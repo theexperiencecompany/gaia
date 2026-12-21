@@ -11,7 +11,7 @@ from types import MappingProxyType
 
 from arq import Retry
 
-from app.agents.prompts.wait_prompts import wait_met_entry
+from app.agents.prompts.wait_prompts import WAIT_MET_SENTENCES, wait_met_entry
 from app.agents.tools.run_record import unblock_integration
 from app.constants.log_tags import LogTag
 from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
@@ -31,6 +31,7 @@ from app.models.wait_models import WaitDocument, WaitMetPayload
 from app.services.analytics_service import capture
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
+from app.services.question_service import open_question_of, resume_with_answer
 from app.services.workflow.queue_service import WorkflowQueueService
 from app.utils.auth_utils import require_owner
 from app.utils.redis_utils import RedisPoolManager
@@ -92,6 +93,14 @@ async def _resume(wait: WaitDocument) -> None:
     # The asking run blocked the integration after its card; if it is still live it must be able to use it now.
     if wait.condition is WaitCondition.INTEGRATION_CONNECTED and wait.stream_id:
         await unblock_integration(wait.stream_id, wait.subject_id)
+    # A todo or workflow whose last run asked about this continues that run, the event its answer:
+    # what the user did, under the run's own rules, not the read-only ones a fresh wake gets.
+    if wait.waiter is not WaiterKind.CHAT and (
+        question := await open_question_of(wait.user_id, wait.waiter, wait.waiter_id)
+    ):
+        met = WAIT_MET_SENTENCES[wait.condition].format(name=wait.subject_name)
+        if await resume_with_answer(question, met, "event"):
+            return
     entry = wait_met_entry(wait.condition, wait.subject_name, age_since(wait.created_at))
     await _RESUMERS[wait.waiter](wait, user, entry)
 

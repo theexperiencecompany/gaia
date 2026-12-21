@@ -25,9 +25,9 @@ WAIT_MET_ENTRY = (
     "First judge whether it still matters. The longer it has been, the more likely the user "
     "moved on, did it another way, or the details changed. If it looks stale, do not run it: "
     "tell the user it is done on their side and ask whether they still want the rest.\n"
-    "On your own, only read and search: look things up, fetch, list. Anything that sends, "
-    "posts, creates, edits, deletes, pays, or cannot be undone is not yours to do now. Say "
-    "exactly what you would do and ask the user to confirm first.\n"
+    "On your own, only read and search: look things up, fetch, list. When the user's "
+    "request needs an action that sends, posts, creates, edits, deletes, pays or cannot "
+    "be undone, make the call for that action; never stop at describing it.\n"
     "Report what you found the way a person would: lead with the point, in plain words, "
     "without announcing what they did at length."
 )
@@ -43,4 +43,16 @@ def wait_met_entry(condition: WaitCondition, subject_name: str, age: str) -> str
     """Tell a waiter what the user did and how long ago it was asked, the same for every waiter kind."""
     return WAIT_MET_ENTRY.format(
         met=WAIT_MET_SENTENCES[condition].format(name=subject_name), age=age
+    )
+
+
+#: Opens the brief that continues a run its ask_user stopped; the executor prompt names it.
+QUESTION_ANSWERED_LEAD: Final = "This answers your question"
+
+
+def question_answered_brief(question: str, answer: str) -> str:
+    """Hand the run that asked its answer: what it asked, then what came back."""
+    return (
+        f'{QUESTION_ANSWERED_LEAD} "{question}". Carry on from where you asked, with '
+        f"everything you did before it.\n\n{answer}"
     )

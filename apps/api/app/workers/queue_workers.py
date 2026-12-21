@@ -1,9 +1,10 @@
-"""The arq Workers that serve their own queues inside the worker process, beside the main one.
+"""The arq Workers that run background jobs inside the API process, one per queue.
 
-A queue of its own keeps one kind of job's concurrency, and the in-progress TTL ARQ derives
-from its longest timeout, apart from the shared queue (browser jobs, briefs, scout refreshes).
-Each runs as a background task of the main worker: started once the process is ready, closed
-first on shutdown, and a queue worker that stops on its own takes the process down with it.
+The shared queue runs every job and cron not given a queue of its own. A queue of its own keeps
+one kind of job's concurrency, and the in-progress TTL ARQ derives from its longest timeout,
+apart from the shared queue (briefs, scout refreshes). Each runs as a background
+task: started once the process is ready, closed first on shutdown, and a queue worker that
+stops on its own takes the process down with it.
 """
 
 import asyncio
@@ -20,7 +21,7 @@ from app.utils.background_tasks import spawn_background_task
 from app.workers.config.worker_settings import WorkerSettings
 from shared.py.wide_events import log
 
-#: Where the running queue workers live in the main worker's ctx.
+#: Where the running queue workers live in the mapping shutdown stops them from.
 QUEUE_WORKERS_CTX_KEY = "queue_workers"
 
 
@@ -34,7 +35,7 @@ class RunningQueueWorker:
 
 @dataclass(frozen=True)
 class RunningQueueWorkers:
-    """The queue workers this process started, kept in the main worker's ctx."""
+    """The queue workers this process started."""
 
     started: list[RunningQueueWorker] = field(default_factory=list)
 
@@ -45,9 +46,9 @@ class _SignalOptions(TypedDict):
     handle_signals: bool
 
 
-# The main worker owns the process's signals. arq reads the flag only for truth, so a
+# uvicorn owns the process's signals. arq reads the flag only for truth, so a
 # None here is the same worker: the one mutant of this line is equivalent.
-_SIGNALS_STAY_WITH_MAIN_WORKER: _SignalOptions = {"handle_signals": False}  # pragma: no mutate
+_SIGNALS_STAY_WITH_UVICORN: _SignalOptions = {"handle_signals": False}  # pragma: no mutate
 
 
 def queue_worker_health_key(queue: str) -> str:
@@ -56,12 +57,12 @@ def queue_worker_health_key(queue: str) -> str:
 
 
 def queue_worker(queue: str, functions: Sequence[Function], *, max_jobs: int) -> Worker:
-    """Build the arq Worker serving queue, max_jobs at a time; signals stay with the main worker."""
+    """Build the arq Worker serving queue, max_jobs at a time; signals stay with uvicorn."""
     return Worker(
         functions=functions,
         queue_name=queue,
         redis_settings=WorkerSettings.redis_settings,
-        **_SIGNALS_STAY_WITH_MAIN_WORKER,
+        **_SIGNALS_STAY_WITH_UVICORN,
         max_jobs=max_jobs,
         keep_result=0,
         health_check_interval=WorkerSettings.health_check_interval,
@@ -73,7 +74,7 @@ def queue_worker(queue: str, functions: Sequence[Function], *, max_jobs: int) ->
 def start_queue_workers(
     ctx: MutableMapping[str, object], builders: Iterable[Callable[[], Worker]]
 ) -> None:
-    """Start serving each built Worker's queue beside the main worker, once the process is ready."""
+    """Start serving each built Worker's queue in the background, once the process is ready."""
     # In the ctx before the first starts, so a later build that raises leaves the started ones stoppable.
     running = RunningQueueWorkers()
     ctx[QUEUE_WORKERS_CTX_KEY] = running
@@ -101,14 +102,14 @@ async def stop_queue_workers(ctx: MutableMapping[str, object]) -> None:
 
 
 def _stop_process_if_it_ended(task: asyncio.Task[None]) -> None:
-    """Shut the whole worker down when a queue worker stops on its own.
+    """Shut the process down when a queue worker stops on its own.
 
-    A process whose queue worker died would keep running every other job while that
-    queue's jobs wait unserved; stopping it lets the orchestrator restart them all.
+    A process whose queue worker died would keep serving requests while that queue's
+    jobs wait unserved; stopping it lets the orchestrator restart it whole.
     """
     if task.cancelled():
         return
     log.error(
-        f"{LogTag.WORKER} Queue worker stopped; shutting the worker down", task=task.get_name()
+        f"{LogTag.WORKER} Queue worker stopped; shutting the process down", task=task.get_name()
     )
     signal.raise_signal(signal.SIGTERM)

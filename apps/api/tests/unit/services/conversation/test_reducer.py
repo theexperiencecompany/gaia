@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.constants.chat import ConversationSource
 from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import (
     ApprovalDecided,
@@ -20,6 +21,7 @@ from app.models.conversation_log_models import (
     RejectReason,
     ReplySettled,
     StartAck,
+    StopBrowser,
     StopBy,
     Transition,
     WithdrawApprovals,
@@ -115,6 +117,12 @@ def test_user_message_wakes_and_acks_unless_voice(voice: bool, effects: tuple[ob
     assert result.effects == effects
 
 
+def test_an_outside_apps_message_wakes_without_an_instant_reaction() -> None:
+    state, _ = fold([user("u1")])
+    result = _accept(state, 2, user("m").model_copy(update={"surface": ConversationSource.MCP}))
+    assert result.effects == (KickStep(),)
+
+
 def test_a_reaction_or_revision_on_a_user_message_never_changes_state() -> None:
     plain = user("m")
     decorated = plain.model_copy(
@@ -132,7 +140,7 @@ def test_stop_without_covers_through_covers_everything_before_it() -> None:
     result = _accept(state, 3, stop("s"))
     assert result.state.stopped_through == 2
     assert result.state.unsettled_waking == ()
-    assert result.effects == (Preempt(stop_through=2),)
+    assert result.effects == (Preempt(stop_through=2), StopBrowser())
 
 
 def test_stop_with_covers_through_drops_only_waking_at_or_before_it() -> None:
@@ -140,7 +148,7 @@ def test_stop_with_covers_through_drops_only_waking_at_or_before_it() -> None:
     result = _accept(state, 4, stop("s", covers_through=2))
     assert result.state.stopped_through == 2
     assert result.state.unsettled_waking == (3,)
-    assert result.effects == (Preempt(stop_through=2),)
+    assert result.effects == (Preempt(stop_through=2), StopBrowser())
 
 
 def test_stop_never_lowers_stopped_through() -> None:
@@ -148,7 +156,7 @@ def test_stop_never_lowers_stopped_through() -> None:
     result = _accept(state, 5, stop("s2", covers_through=1))
     assert result.state.stopped_through == 2
     assert result.state.unsettled_waking == (4,)
-    assert result.effects == (Preempt(stop_through=1),)
+    assert result.effects == (Preempt(stop_through=1), StopBrowser())
 
 
 def test_stop_cancels_exactly_the_work_caused_at_or_before_it() -> None:
@@ -174,7 +182,7 @@ def test_stop_leaves_work_caused_after_it_untouched_and_emits_no_cancel() -> Non
     state, _ = fold([user("u1"), user("u2"), started("w", "t1", 2)])
     result = _accept(state, 4, stop("s", covers_through=1))
     assert result.state.work == state.work
-    assert result.effects == (Preempt(stop_through=1),)
+    assert result.effects == (Preempt(stop_through=1), StopBrowser())
 
 
 @pytest.mark.parametrize("covers_through", [3, 4])
@@ -667,7 +675,12 @@ def test_stop_while_a_reply_is_open() -> None:
         open_reply=None,
         work=(),
     )
-    assert effects == [KickStep(), StartAck(message_id="u1"), Preempt(stop_through=2)]
+    assert effects == [
+        KickStep(),
+        StartAck(message_id="u1"),
+        Preempt(stop_through=2),
+        StopBrowser(),
+    ]
 
 
 def test_stopped_reply_may_settle_answering_nothing() -> None:

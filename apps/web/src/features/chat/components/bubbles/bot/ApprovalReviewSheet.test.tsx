@@ -26,7 +26,6 @@ const card = (id: string, integration: string): ApprovalRequestData => ({
   description: {
     action: `Send ${id}`,
     headline: `Send ${id}`,
-    confirm: "send it",
     details: [],
   },
   args_preview: { to: "b@x" },

@@ -36,6 +36,7 @@ export async function hubMetadata({
       ? t("hub_page_meta_description", counts)
       : t("hub_meta_description"),
     path: hubPagePath(hubPath, page),
+    markdown: !isLaterPage,
     keywords: [...keywords],
     locale,
   });

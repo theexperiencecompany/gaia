@@ -23,7 +23,6 @@ from uuid import uuid4
 
 from langsmith import traceable
 
-from app.agents.core.background.confirmation_gate import record_confirmation_asked
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
 )
@@ -62,8 +61,9 @@ from app.agents.core.subagents.subagent_runner import (
     thread_messages,
     thread_state,
 )
+from app.agents.core.work_made import made_in_apps
 from app.agents.prompts.comms_prompts import outcome_delivery_note
-from app.constants.agents import NON_WAKING_TAGS, AgentTag, OutcomeState
+from app.constants.agents import NON_WAKING_TAGS, AgentTag
 from app.constants.cache import (
     EXECUTOR_ALIVE_TTL,
     EXECUTOR_CONTINUE_BACKOFF,
@@ -92,11 +92,11 @@ from app.models.agent_models import (
     run_analytics_context,
 )
 from app.models.conversation_frame_models import ToolDataEvent
-from app.models.conversation_log_models import WorkOutcome
+from app.models.conversation_log_models import MadeInApp, WorkOutcome
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
 from app.services.analytics_service import agent_run_lifecycle
-from app.services.browser.job_stop import stop_browser_job
+from app.services.browser.live import after_run
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.turns_before import turns_before
@@ -315,7 +315,18 @@ async def _run_executor(
                 if ttft_ms is not None:
                     observe_executor_ttft(ttft_ms / 1000.0, queued=queued)
                 timing_fields = _timing_fields(queue_wait_ms, ttft_ms, active_ms)
-                log.set(executor={"queued": queued, **timing_fields})
+                watch_fields = {
+                    key: value
+                    for key, value in {
+                        "turns": result.turns,
+                        "segments": result.segments,
+                        "spawns": result.spawns,
+                        "checkins": result.checkins,
+                        "watch_cut": result.watch_cut,
+                    }.items()
+                    if value is not None
+                }
+                log.set(executor={"queued": queued, **timing_fields, **watch_fields})
                 run_cancelled = bool(run.stream_id) and await stop_requested(run.stream_id)
                 observe_executor_active(
                     active_ms / 1000.0, status=_active_status(result_type, run_cancelled)
@@ -330,6 +341,11 @@ async def _run_executor(
                 lifecycle.queue_wait_ms = queue_wait_ms
                 lifecycle.executor_ttft_ms = ttft_ms
                 lifecycle.executor_active_ms = active_ms
+                lifecycle.turns = result.turns
+                lifecycle.segments = result.segments
+                lifecycle.spawns = result.spawns
+                lifecycle.checkins = result.checkins
+                lifecycle.watch_cut = result.watch_cut
                 if result_type == "error":
                     lifecycle.failure_reason = error_type
             finally:
@@ -422,37 +438,18 @@ class _ExecutorResult(NamedTuple):
     stopped: bool = False
     #: True when its time slot ended between two steps.
     paused: bool = False
+    #: Run-watcher counters for the run analytics terminal event.
+    turns: int | None = None
+    segments: int | None = None
+    spawns: int | None = None
+    checkins: int | None = None
+    watch_cut: str | None = None
 
 
 def _cut_of(result: _ExecutorResult) -> RunCut | None:
     if result.paused:
         return RunCut.PAUSED
     return RunCut.STOPPED if result.stopped else None
-
-
-async def _cancel_orphaned_browser_job(conversation_id: str, stream_id: str) -> None:
-    """Stop the browser job a failed run left in flight, so it cannot speak a second ending.
-
-    The job outlives the turn, so without this its result wakes a new run
-    minutes after comms said this one failed.
-    """
-    try:
-        job_id = await stop_browser_job(conversation_id)
-    except Exception as e:  # the run's own error message must still reach comms
-        log.error(
-            f"{LogTag.AGENT} Could not cancel the browser job left by a failed executor run",
-            conversation_id=conversation_id,
-            stream_id=stream_id,
-            error=str(e),
-        )
-        return
-    if job_id is not None:
-        log.warning(
-            f"{LogTag.AGENT} Cancelled the browser job orphaned by a failed executor run",
-            conversation_id=conversation_id,
-            stream_id=stream_id,
-            browser={"job_id": job_id},
-        )
 
 
 async def _execute_executor(
@@ -505,22 +502,26 @@ async def _execute_executor(
         if not outcome.answered and not outcome.stopped:
             # Nothing reported means nothing confirmed: the worst case, never "done".
             log.error(f"{LogTag.AGENT} Executor ended without an answer", stream_id=stream_id)
-            await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
             return _ExecutorResult(
                 EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
             )
-        if outcome.stalled:
-            # Its report is the turn's ending, so a job it left running must not speak after it.
-            await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
         return _ExecutorResult(
-            outcome.text, "final", ctx=ctx, stopped=outcome.stopped, paused=outcome.paused
+            outcome.text,
+            "final",
+            ctx=ctx,
+            stopped=outcome.stopped,
+            paused=outcome.paused,
+            turns=outcome.turns,
+            segments=outcome.segments,
+            spawns=outcome.spawns,
+            checkins=outcome.checkins,
+            watch_cut=outcome.watch_cut,
         )
     except Exception as e:
         # The raw exception is for the log, never for comms: a bare string (often
         # empty) is not a story, so comms invented one and offered to re-run work
         # that may have half-landed. Say what happened and ask instead.
         log.error(f"{LogTag.AGENT} Executor run failed", stream_id=stream_id, error=str(e))
-        await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
         return _ExecutorResult(
             EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
         )
@@ -550,6 +551,7 @@ class TerminalOutcome:
     review: OutcomeReview = NOT_REVIEWED
     # A decision on its approval waits unread in the inbox: the run that carries it reports.
     decision_waits: bool = False
+    made: tuple[MadeInApp, ...] = ()
 
 
 async def _finalize_executor_run(
@@ -600,7 +602,21 @@ async def _settle_executor_run(
     if outcome.decision_waits:
         # Started first, so the log shows this work taken over and only the carry run reports.
         await _carry_pending_into_new_run(run, ctx)
-    await _log_work_finished(run, outcome, cut=cut)
+    # Before the log: a browser the run's end releases shows its result card in the work's reply.
+    # A release that fails still lets the work be logged finished; its error propagates after.
+    try:
+        # A paused run has not ended: its browser stays for the run that continues it.
+        if cut is not RunCut.PAUSED:
+            await after_run(
+                run.conversation_id,
+                run.user.user_id,
+                run.task_id,
+                WorkOutcome.FAILED if outcome is None else _work_outcome(outcome, cut=cut),
+                waits_on_user=outcome is not None
+                and (outcome.review.asked is not None or bool(outcome.approval_cards)),
+            )
+    finally:
+        await _log_work_finished(run, outcome, cut=cut)
 
     end_status = (
         "error" if result_type == "error" else ("cancelled" if was_cancelled else "success")
@@ -637,18 +653,17 @@ async def _close_executor_run(
         reason=result_text if result_type == "error" else None,
     )
 
-    review, decision_waits = (
-        await _review_outcome(run.conversation_id, run.task_id, ctx)
-        if ctx is not None and result_type == "final"
-        else (NOT_REVIEWED, False)
+    reading = (
+        await _review_outcome(run, ctx) if ctx is not None and result_type == "final" else _NOT_READ
     )
     return was_cancelled, TerminalOutcome(
         result_text=result_text,
         result_type=result_type,
         was_cancelled=was_cancelled,
         approval_cards=approval_cards,
-        review=review,
-        decision_waits=decision_waits,
+        review=reading.review,
+        decision_waits=reading.decision_waits,
+        made=reading.made,
     )
 
 
@@ -687,32 +702,56 @@ async def _hand_on_pending_work(
     await _carry_pending_into_new_run(run, ctx)
 
 
-async def _review_outcome(
-    conversation_id: str, task_id: str | None, ctx: SubagentExecutionContext
-) -> tuple[OutcomeReview, bool]:
-    """Check the run's declared outcome against its own tool calls, and whether a decision it never read waits.
+class _RunReading(NamedTuple):
+    """What finalize reads from a run's thread: its reviewed outcome, a waiting decision, what it made."""
 
-    The review is an addition to the result, so one that cannot run is dropped, never the result.
+    review: OutcomeReview
+    decision_waits: bool
+    made: tuple[MadeInApp, ...]
+
+
+_NOT_READ = _RunReading(NOT_REVIEWED, False, ())
+
+
+async def _review_outcome(run: ExecutorRun, ctx: SubagentExecutionContext) -> _RunReading:
+    """Check the run's declared outcome against its calls, whether an unread decision waits, and what it made.
+
+    These are additions to the result, so a reading that cannot run is dropped, never the result.
     """
+    task_id = run.task_id
     try:
         state: State = await thread_state(ctx)
         review = review_state(state)
-        inbox = await ExecutorInbox(conversation_id).read()
+        inbox = await ExecutorInbox(run.conversation_id).read()
         waits = task_id is not None and continues_unread(inbox, state.get("messages", []), task_id)
     except Exception:  # checkpointer and Redis reads; the result still delivers without them
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
-        return NOT_REVIEWED, False
-    if review.verified and review.declared is OutcomeState.ASK:
-        await record_confirmation_asked(conversation_id)
+        return _NOT_READ
     log.set(
         executor={
             "outcome": review.declared.value if review.declared else None,
             "outcome_verified": review.verified,
+            "asked": review.asked is not None,
         }
     )
     if review.problem:
         log.warning(f"{LogTag.AGENT} Executor outcome not verified", problem=review.problem)
-    return review, waits
+    return _RunReading(review, waits, await _read_made(run, state))
+
+
+async def _read_made(run: ExecutorRun, state: State) -> tuple[MadeInApp, ...]:
+    """Read what the run made in the user's apps; a reading that fails leaves the report as the model wrote it."""
+    try:
+        made = await made_in_apps(run.user.user_id, state)
+    except Exception as e:  # tool resolution and the read-only classifier's model call
+        log.error(
+            f"{LogTag.AGENT} Could not read what the executor run made",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        return ()
+    log.set(executor={"made_in_apps": len(made)})
+    return made
 
 
 async def _cut_report(run: ExecutorRun, cut: RunCut | None) -> str:
@@ -761,12 +800,13 @@ async def _log_work_finished(
                 if ended_as is WorkOutcome.CANCELLED
                 else outcome.result_text,
                 cards.tool_data,
-                note=outcome_delivery_note(review.declared, review.problem),
+                outcome.made,
+                note=outcome_delivery_note(
+                    review.declared, review.problem, asked=review.asked is not None
+                ),
                 nothing_for_user=review.nothing_for_user,
-                result_follows=review.result_follows,
                 image=published.image,
-                awaits_decision=review.declared is OutcomeState.ASK,
-                blocked=review.declared is OutcomeState.BLOCKED,
+                awaits_decision=review.asked is not None,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )
@@ -828,7 +868,10 @@ async def deliver_to_executor(
         conversation_id=conversation_id,
     )
     await wake_executor_for_inbox(
-        conversation_id, user, workflow_execution_id=workflow_execution_id
+        conversation_id,
+        user,
+        workflow_execution_id=workflow_execution_id,
+        continues=continues,
     )
 
 
@@ -837,6 +880,7 @@ async def wake_executor_for_inbox(
     user: AuthenticatedUser,
     *,
     workflow_execution_id: str | None = None,
+    continues: str | None = None,
 ) -> None:
     """Start a run to read work already in the inbox when no live run will drain it.
 
@@ -849,6 +893,7 @@ async def wake_executor_for_inbox(
         user,
         EXECUTOR_CARRY_TASK,
         workflow_execution_id=workflow_execution_id,
+        continues=continues,
     ):
         log.info(
             f"{LogTag.AGENT} Work landed with no live run; started a carry run",
@@ -885,6 +930,11 @@ async def _prepare_executor_run(
         # What a live run inherits from comms; metering books a run without it as "system".
         source = await conversation_repository.get_source(conversation_id, user_id=user.user_id)
         configurable["conversation_source"] = source.value if source is not None else None
+        # A conversation an app opened carries its asks: work it starts here is held as theirs is.
+        if grant_id := await conversation_repository.connected_app_grant_id(
+            conversation_id, user_id=user.user_id
+        ):
+            configurable["connected_app_grant_id"] = grant_id
         conversation_log = runtime_ports().log
         head = (await conversation_log.state(conversation_id, user.user_id)).head
         before = await turns_before(conversation_log, conversation_id, user.user_id, head + 1)

@@ -17,13 +17,16 @@ from app.agents.core.outcome_review import (
     review_outcome,
     review_state,
     todo_left_asleep,
+    work_calls,
 )
 from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
-from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.agents import OutcomeState
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from app.constants.hil import HIL_STATUS_KWARG
+from app.constants.llm import LOOP_GUARD_POINTER_KWARG
 from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
@@ -65,143 +68,60 @@ def _answered(name: str, args: dict[str, Any], call_id: str, content: str) -> li
     ]
 
 
+class TestWorkCalls:
+    """The calls that ran: a call the gate answered (waiting on the user, or refused) did not."""
+
+    @staticmethod
+    def _gated(status: str) -> list[AnyMessage]:
+        return [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "create_event", "args": {"title": "Dinner"}, "id": "g1"}],
+            ),
+            ToolMessage(
+                content=f"{status.upper()} g1: the gate answered",
+                tool_call_id="g1",
+                name="create_event",
+                status="success",
+                additional_kwargs={HIL_STATUS_KWARG: status},
+            ),
+        ]
+
+    def test_a_call_that_ran_is_listed_with_its_result(self) -> None:
+        thread = [_task(), *_answered("create_event", {"title": "Dinner"}, "c1", '{"id": "e1"}')]
+
+        [(call, result)] = work_calls(State(messages=thread))
+
+        assert (call["name"], call["args"], result) == (
+            "create_event",
+            {"title": "Dinner"},
+            '{"id": "e1"}',
+        )
+
+    @pytest.mark.parametrize("status", ["pending", "denied"])
+    def test_a_call_the_gate_answered_is_not_listed(self, status: str) -> None:
+        thread = [_task(), *self._gated(status)]
+
+        assert work_calls(State(messages=thread)) == []
+
+    def test_only_the_call_that_ran_is_listed_beside_a_held_back_one(self) -> None:
+        thread = [
+            _task(),
+            *self._gated("pending"),
+            *_answered("create_event", {"title": "Lunch"}, "c2", "ok"),
+        ]
+
+        calls = work_calls(State(messages=thread))
+
+        assert [call["id"] for call, _ in calls] == ["c2"]
+
+    def test_a_call_with_some_other_status_note_is_listed(self) -> None:
+        thread = [_task(), *self._gated("error")]
+
+        assert [call["id"] for call, _ in work_calls(State(messages=thread))] == ["g1"]
+
+
 class TestReviewOutcome:
-    @pytest.mark.regression
-    def test_a_redeemed_approval_that_started_a_browser_job_backs_schedule(self) -> None:
-        """Regression: after an approved browser task started, the run had no outcome that fit and told the user to retry."""
-        # The redeem's answer as captured on a live run.
-        started = (
-            "Executed 'ap_1' (executed): Browser task started in the background (job j1). "
-            "It has NOT finished, so do not report an outcome."
-        )
-        review = review_outcome(
-            [
-                _task(),
-                *_answered(
-                    "execute", {"tool_name": "approve", "data": {"id": "ap_1"}}, "c1", started
-                ),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review.verified
-
-    def test_a_refusal_that_echoes_the_started_phrase_does_not_back_schedule(self) -> None:
-        refused = (
-            "I can't open ftp://x.com/Browser task started in the background (job j1): "
-            "only public http(s) sites are reachable."
-        )
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", refused),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert not review.verified
-
-    def test_a_browser_task_started_directly_backs_schedule(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review.verified
-
-    @pytest.mark.regression
-    def test_a_run_that_only_started_a_browser_job_leaves_its_result_to_the_job(self) -> None:
-        """Regression: the start was narrated as a second message beside comms' own (conv 5a9dac9f)."""
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review.result_follows
-
-    def test_a_run_that_did_other_work_beside_the_browser_start_still_reports(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        review = review_outcome(
-            [
-                _task(),
-                *_call("create_calendar_event", {}, "c0"),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review.verified
-        assert not review.result_follows
-
-    def test_a_run_whose_other_work_failed_beside_the_browser_start_still_reports(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        review = review_outcome(
-            [
-                _task(),
-                *_call("create_calendar_event", {}, "c0", error=True),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert not review.result_follows
-
-    def test_a_browser_start_a_fold_took_away_still_leaves_the_result_to_the_job(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        folded = WorkRecord(
-            request_id="request-1",
-            call={"name": "browser_task", "args": {"task": "t"}, "id": "c1", "type": "tool_call"},
-            result=started,
-        )
-
-        review = review_outcome([_task(), *_finish("schedule")], folded=[folded])
-
-        assert review.verified
-        assert review.result_follows
-
-    def test_other_work_a_fold_took_away_still_means_the_run_reports(self) -> None:
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        folded = WorkRecord(
-            request_id="request-1",
-            call={"name": "create_calendar_event", "args": {}, "id": "c0", "type": "tool_call"},
-            result="created",
-        )
-
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", started),
-                *_finish("schedule"),
-            ],
-            folded=[folded],
-        )
-
-        assert review.verified
-        assert not review.result_follows
-
-    def test_a_browser_task_that_did_not_start_does_not_back_schedule(self) -> None:
-        refused = "A browser task is already running in this conversation (job j0)."
-        review = review_outcome(
-            [
-                _task(),
-                *_answered("browser_task", {"task": "t"}, "c1", refused),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review == OutcomeReview(
-            OutcomeState.SCHEDULE,
-            "schedule was declared but no tracked todo was scheduled to wake GAIA",
-        )
-
     def test_no_declared_outcome_is_never_verified(self) -> None:
         review = review_outcome([_task(), *_call("create_todo", {}, "c1"), *_finish(None)])
 
@@ -318,15 +238,29 @@ class TestReviewOutcome:
         assert backed.verified
 
     @pytest.mark.parametrize("outcome", ["ask", "blocked"])
-    def test_ask_and_blocked_need_no_work(self, outcome: str) -> None:
-        assert review_outcome([_task(), *_finish(outcome)]).verified
+    def test_ask_and_blocked_are_no_outcome_a_run_can_end_on(self, outcome: str) -> None:
+        assert review_outcome([_task(), *_finish(outcome)]).declared is None
+
+    def test_a_run_that_asked_the_user_waits_on_its_question_and_needs_no_work(self) -> None:
+        ask = _call(ASK_USER_TOOL_NAME, {"question": "Which database?"}, "a1")
+        ask[-1] = ToolMessage(content="Which database?", tool_call_id="a1", name=ASK_USER_TOOL_NAME)
+
+        assert review_outcome([_task(), *ask]) == OutcomeReview(None, None, asked="Which database?")
+
+    def test_a_refused_ask_is_no_question(self) -> None:
+        ask = _call(ASK_USER_TOOL_NAME, {"question": "Which database?"}, "a1")
+        ask[-1] = ToolMessage(
+            content="nobody to ask", tool_call_id="a1", name=ASK_USER_TOOL_NAME, status="error"
+        )
+
+        assert review_outcome([_task(), *ask]).asked is None
 
     def test_an_unknown_outcome_counts_as_undeclared(self) -> None:
         assert review_outcome([_task(), *_finish("finished")]).declared is None
 
 
 def _finish_saying(nothing_for_user: object, call_id: str = "finish") -> list[AnyMessage]:
-    args = {"result": "nothing new", "outcome": "ask", "nothing_for_user": nothing_for_user}
+    args = {"result": "nothing new", "outcome": "schedule", "nothing_for_user": nothing_for_user}
     return _call(FINISH_TASK_NAME, args, call_id)
 
 
@@ -336,7 +270,11 @@ class TestTheRunSaysItFoundNothingForTheUser:
     def test_the_declaration_is_read_off_the_finish_call(self) -> None:
         review = review_outcome([_task(), *_finish_saying(True)])
 
-        assert review == OutcomeReview(OutcomeState.ASK, None, nothing_for_user=True)
+        assert review == OutcomeReview(
+            OutcomeState.SCHEDULE,
+            "schedule was declared but no tracked todo was scheduled to wake GAIA",
+            nothing_for_user=True,
+        )
 
     @pytest.mark.parametrize("sent", [False, None, "true", 1], ids=repr)
     def test_anything_but_a_plain_true_is_not_the_declaration(self, sent: object) -> None:
@@ -380,36 +318,6 @@ class TestReviewRun:
         ]
 
         assert not review_state(State(messages=thread)).verified
-
-
-class TestARunWokenToTellABackgroundResult:
-    """A finished browser job wakes a run whose whole job is telling its result: no tool call is owed."""
-
-    @staticmethod
-    def _woken(*reply: AnyMessage) -> State:
-        result = HumanMessage(
-            content=wrap_agent_payload(
-                AgentTag.BROWSER_RESULT, "Browser job j1 finished: the page says Hello World!"
-            )
-        )
-        return State(messages=[HumanMessage(content="tell the user the result"), result, *reply])
-
-    def test_its_plain_report_may_end_the_run(self) -> None:
-        """Regression: the gate refused the report forever, so the result never reached the user."""
-        assert finish_gate(self._woken(AIMessage(content="The page says Hello World!"))) is None
-
-    def test_its_done_is_backed_by_the_result_it_tells(self) -> None:
-        assert review_state(self._woken(*_finish("done"))).verified
-
-    def test_a_stopped_job_backs_nothing(self) -> None:
-        stopped = HumanMessage(
-            content=wrap_agent_payload(AgentTag.BROWSER_STOPPED, "Browser job j1 was stopped.")
-        )
-        state = State(
-            messages=[HumanMessage(content="tell the user"), stopped, AIMessage(content="stopped")]
-        )
-
-        assert finish_gate(state) == "no work call succeeded"
 
 
 class TestAFoldKeepsTheWorkItRemoves:
@@ -474,6 +382,47 @@ class TestAFoldKeepsTheWorkItRemoves:
 
         assert [r["call"]["id"] for r in records] == ["c1"]
 
+    @pytest.mark.regression
+    def test_a_folded_activation_keeps_its_artifact_for_a_repeated_call(self) -> None:
+        request = HumanMessage(content="triage my inbox", id="request-1")
+        args: dict[str, object] = {"integration_id": "gmail"}
+        steps = _call("activate_integration", args, "c1")
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        assert isinstance(steps[1], ToolMessage)
+        steps[1].artifact = {"activated_integration": "gmail"}
+
+        records = record_folded_work([request, *steps], steps, kept=[])
+
+        assert records[0]["artifact"] == {"activated_integration": "gmail"}
+        saved = earlier_result(
+            State(messages=[request], work_log=records), "activate_integration", args
+        )
+        assert saved is not None
+        assert saved.folded is True
+        assert saved.artifact == {"activated_integration": "gmail"}
+
+    @pytest.mark.regression
+    def test_a_folded_media_read_records_that_it_cannot_be_replayed_as_text(self) -> None:
+        request = HumanMessage(content="read screenshot", id="request-1")
+        args: dict[str, object] = {"path": "/workspace/x/shot.png"}
+        steps = _call("read", args, "c1")
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        assert isinstance(steps[1], ToolMessage)
+        steps[1].content = [
+            {"type": "text", "text": "Image file /workspace/x/shot.png, shown below."},
+            {"type": "image", "base64": "AAAA", "mime_type": "image/png"},
+        ]
+
+        records = record_folded_work([request, *steps], steps, kept=[])
+
+        assert records[0]["has_media"] is True
+        saved = earlier_result(State(messages=[request], work_log=records), "read", args)
+        assert saved is not None
+        assert saved.folded is True
+        assert saved.has_media is True
+
     def test_the_record_keeps_the_whole_result_a_repeated_read_returns(self) -> None:
         request = HumanMessage(content="read it", id="request-1")
         steps = _answered("read", {"path": "x"}, "c1", "a" * 600)
@@ -485,18 +434,6 @@ class TestAFoldKeepsTheWorkItRemoves:
 
         assert record["result"] == "a" * 600
 
-    def test_a_folded_browser_start_still_backs_schedule(self) -> None:
-        request = HumanMessage(content="log me in", id="request-1")
-        started = "Browser task started in the background (job j1). It has NOT finished."
-        steps = _answered("browser_task", {"task": "t"}, "c1", started)
-        for index, message in enumerate(steps):
-            message.id = f"step-{index}"
-        folded = record_folded_work([request, *steps], steps, kept=[])
-
-        after_fold = State(messages=[request, *_finish("schedule")], work_log=folded)
-
-        assert review_state(after_fold).verified
-
     def test_a_folded_rearm_keeps_a_briefed_todo_awake(self) -> None:
         request = HumanMessage(
             content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}", id="request-1"
@@ -506,10 +443,10 @@ class TestAFoldKeepsTheWorkItRemoves:
             message.id = f"step-{index}"
         folded = record_folded_work([request, *steps], steps, kept=[])
 
-        after_fold = State(messages=[request, *_finish("ask")], work_log=folded)
+        after_fold = State(messages=[request, *_finish("schedule")], work_log=folded)
 
-        assert review_state(after_fold) == OutcomeReview(OutcomeState.ASK, None)
-        assert review_state(State(messages=[request, *_finish("ask")])).problem == LEFT_ASLEEP
+        assert review_state(after_fold) == OutcomeReview(OutcomeState.SCHEDULE, None)
+        assert review_state(State(messages=[request, *_finish("schedule")])).problem == LEFT_ASLEEP
 
     def test_done_with_several_open_items_names_each_one(self) -> None:
         todos: list[Todo] = [
@@ -538,9 +475,19 @@ class TestATodoIsNeverLeftAsleep:
     BRIEFED = HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}")
 
     def test_a_run_that_only_reads_must_close_or_rearm_the_todo(self) -> None:
-        asleep = [self.BRIEFED, *_call("read", {"path": "canvas.md"}, "c1"), *_finish("ask")]
+        asleep = [self.BRIEFED, *_call("read", {"path": "canvas.md"}, "c1"), *_finish("done")]
 
-        assert review_outcome(asleep) == OutcomeReview(OutcomeState.ASK, LEFT_ASLEEP)
+        assert review_outcome(asleep) == OutcomeReview(OutcomeState.DONE, LEFT_ASLEEP)
+
+    def test_a_run_that_asks_the_user_leaves_its_todo_to_the_answer(self) -> None:
+        ask = _call(ASK_USER_TOOL_NAME, {"question": "Share the database?"}, "a1")
+        ask[-1] = ToolMessage(
+            content="Share the database?", tool_call_id="a1", name=ASK_USER_TOOL_NAME
+        )
+
+        review = review_outcome([self.BRIEFED, *_call("read", {}, "c1"), *ask])
+
+        assert review == OutcomeReview(None, None, asked="Share the database?")
 
     @pytest.mark.parametrize(
         "ending",
@@ -750,6 +697,27 @@ class TestAnEarlierResult:
         failed = _call("read_mail", {"id": "t1"}, "c1", error=True)
         read = _answered("read_mail", {"id": "t1"}, "c2", "the thread")
         state = State(messages=[request, *failed, *read], work_log=[])
+
+        assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
+            "the thread", folded=False, later_tools=frozenset()
+        )
+
+    def test_a_pointer_stub_is_never_the_saved_result(self) -> None:
+        request = HumanMessage(content="read it", id="request-1")
+        live = _answered("read_mail", {"id": "t1"}, "c1", "the thread")
+        stub = [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "read_mail", "args": {"id": "t1"}, "id": "c2"}],
+            ),
+            ToolMessage(
+                content="[Loop guard: unchanged; its result is above.]",
+                tool_call_id="c2",
+                name="read_mail",
+                additional_kwargs={LOOP_GUARD_POINTER_KWARG: True},
+            ),
+        ]
+        state = State(messages=[request, *live, *stub], work_log=[])
 
         assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
             "the thread", folded=False, later_tools=frozenset()

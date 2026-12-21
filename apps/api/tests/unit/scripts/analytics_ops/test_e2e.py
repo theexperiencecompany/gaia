@@ -146,7 +146,6 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
             "pending_tasks": 0,
             "subagents": 0,
             "approvals": 0,
-            "browser_jobs": 0,
         },
     ),
     (
@@ -294,6 +293,13 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("short_link:denied", {**WEB_SERVER, "target_type": "todo_deliverable", "reason": "forbidden"}),
     ("short_link:rotated", {**WEB, "target_type": "todo_deliverable", "access": "owner"}),
     ("short_link:revoked", {**WEB, "target_type": "todo_deliverable", "reason": "owner"}),
+    ("connected_app:consent_declined", {**WEB, "registration": "dcr"}),
+    (
+        "connected_app:authorized",
+        {**WEB_SERVER, "registration": "dcr", "access": "read_write", "reauthorized": False},
+    ),
+    ("connected_app:access_narrowed", {**WEB, "registration": "dcr"}),
+    ("connected_app:revoked", {**WEB, "reason": "user"}),
     (
         "chat:message_submitted",
         {**BOT, "source": "telegram", "stream_id": "s-bot", "is_retry": False, "has_files": False},
@@ -425,7 +431,7 @@ def test_an_event_on_another_distinct_id_fails() -> None:
 
     e2e.judge(e2e.build_journeys(Path("/dev/null")), events, [], stack, verdict)
 
-    assert "distinct_id 'someone-else', expected the user's Mongo id" in verdict.failures[0]
+    assert "distinct_id 'someone-else', expected the user's GAIA id" in verdict.failures[0]
 
 
 def test_an_unexpected_catalog_event_on_the_user_fails() -> None:

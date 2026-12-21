@@ -19,12 +19,14 @@ from app.constants.todos import (
     INBOX_DESK_ASKED_ONCE,
     INBOX_DESK_TITLE,
     PROVISION_INBOX_DESK_TASK,
+    ActivityActor,
     InboxDeskAsk,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators.entitlements import is_paid
 from app.models.todo_models import (
     ExternalRef,
@@ -36,10 +38,11 @@ from app.services.analytics_service import capture
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.canvas_markdown import remove_section
 from app.services.integrations.user_integrations import get_connected_integration_ids
-from app.services.todo_activity import record_field_changes
+from app.services.todo_activity import actor, record_field_changes
 from app.services.todo_canvas_storage import repair_notes
 from app.services.todo_observations import with_carried_lines
 from app.services.todos.errors import ExternalRefTakenError
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.utils.cron_utils import get_next_run_time
 from app.utils.redis_utils import RedisPoolManager
@@ -52,9 +55,6 @@ from shared.py.wide_events import log
 _ASKED_ONCE_LINE = re.compile(rf"^\W*{INBOX_DESK_ASKED_ONCE}:(.*)$", re.IGNORECASE | re.MULTILINE)
 
 INBOX_DESK_REF = ExternalRef(source=ExternalRefSource.INBOX_DESK, id=GMAIL_INTEGRATION_ID)
-
-_PROVISIONED_BY = "GAIA, setting up the Inbox desk"
-_FOLLOWED_BY = "GAIA, keeping the Inbox desk ahead of the daily brief"
 
 
 async def provision_inbox_desk(user_id: str) -> None:
@@ -81,10 +81,11 @@ async def provision_inbox_desk(user_id: str) -> None:
     if next_run is None:
         raise LookupError(f"Inbox desk {desk.id} has no next run after it was armed")
     # The job id dedupes an occurrence already queued; a lost job is queued again.
-    await tracked_todo_service.schedule_execution(desk.id, next_run)
+    await schedule_execution(desk.id, next_run)
     log.set_ns("inbox_desk", outcome="armed", todo_id=desk.id, next_run=next_run.isoformat())
 
 
+@unit_of_work
 async def with_desk_notes(doc: TodoDocument) -> TodoDocument:
     """Return the todo as its run reads it: an Inbox desk gets its observations.md first.
 
@@ -158,8 +159,8 @@ async def follow_the_brief(user_id: str, before: str, after: str) -> None:
     moved = await todo_repository.update(desk.id, user_id=user_id, update=schedule)
     if moved is None or moved.scheduled_at is None:
         raise LookupError(f"Inbox desk {desk.id} vanished while it followed the brief")
-    await record_field_changes(desk.id, user_id, schedule, by=_FOLLOWED_BY)
-    await tracked_todo_service.schedule_execution(desk.id, moved.scheduled_at)
+    await record_field_changes(desk.id, user_id, schedule, by=actor(ActivityActor.INBOX_DESK))
+    await schedule_execution(desk.id, moved.scheduled_at)
     log.info("inbox_desk.followed_the_brief", todo_id=desk.id, recurrence=after)
 
 
@@ -173,7 +174,7 @@ async def _desk_schedule(user_id: str) -> TodoUpdate:
 
 
 def _schedule_on(recurrence: str, timezone: str | None) -> TodoUpdate:
-    next_run = get_next_run_time(recurrence, tz=Timezone.parse(timezone))
+    next_run = get_next_run_time(recurrence, tz=Timezone.parse_strict(timezone))
     return TodoUpdate(recurrence=recurrence, scheduled_at=next_run)
 
 
@@ -203,5 +204,5 @@ async def _rearm(desk: TodoDocument, schedule: TodoUpdate) -> TodoDocument:
     rearmed = await todo_repository.update(desk.id, user_id=desk.user_id, update=schedule)
     if rearmed is None:
         raise LookupError(f"Inbox desk {desk.id} vanished while it was being re-armed")
-    await record_field_changes(desk.id, desk.user_id, schedule, by=_PROVISIONED_BY)
+    await record_field_changes(desk.id, desk.user_id, schedule, by=actor(ActivityActor.INBOX_DESK))
     return rearmed

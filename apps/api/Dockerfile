@@ -43,9 +43,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # A cold container used to fetch ~1.5 GB from Hugging Face before the API could
 # serve (self-host first boot: 1.5-4 min, or never on a slow link). Only the
 # files fastembed loads are taken, at a pinned commit, laid out as
-# /opt/models/<repo id>; app/memory/embeddings.py loads them through
+# /opt/models/<repo id>; app/embeddings/engine.py loads them through
 # MEMORY_BAKED_MODELS_DIR. Keyed only on these ARGs and scripts/bake_models.py,
-# so the layer is shared across every build. The repo ids must equal EMBEDDING_MODEL_NAME and
+# so the layer is shared across every build. The repo ids must equal LOCAL_EMBEDDING_MODEL.name and
 # RERANKER_MODEL_NAME in app/constants/memory.py (scripts/ci/audit.sh model-pin).
 FROM python:${PYTHON_VERSION}-slim AS models
 ARG HF_HUB_VERSION=1.5.0
@@ -94,6 +94,7 @@ COPY apps/api/pyproject.toml ./apps/api/
 # invalidate the sync — and with it crawl4ai-setup and the runtime COPY
 # --from layers, ~420s for a one-line library change (measured).
 COPY libs/pyproject.toml ./libs/
+COPY tools/db-migration/pyproject.toml ./tools/db-migration/
 
 # UV_PROJECT_ENVIRONMENT=/usr/local tells uv sync to use the system Python dir
 # instead of creating a .venv — entry points (crawl4ai-setup etc.) land in /usr/local/bin
@@ -101,7 +102,9 @@ COPY libs/pyproject.toml ./libs/
 # ones. Sonar docker:S8541 does not honour NOSONAR, so it is resolved as Accepted in the SonarCloud UI.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=libs,target=/app/libs,rw \
-    uv sync --frozen --no-dev --package gaia --group backend
+    --mount=type=bind,source=tools/db-migration,target=/app/tools/db-migration,rw \
+    uv sync --frozen --no-dev --package gaia --group backend \
+    && uv sync --frozen --no-dev --inexact --package gaia-db-migration
 
 # Vendored test suites (pandas, scipy, numpy, pyarrow, ...) are never imported at
 # runtime; dropping them before the runtime COPY saves ~120 MB.
@@ -256,7 +259,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # env_context) so Loki queries can correlate errors with deploys.
 ARG GIT_COMMIT_SHA=""
 
+# SSL_CERT_FILE: psycopg's wheel bundles an OpenSSL that cannot find Debian's CA store, so a
+# verify-full URL's sslrootcert=system fails without it (libpq reads this variable).
 ENV ENV=production \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -281,6 +287,10 @@ COPY libs/pyproject.toml ./libs/
 COPY libs/shared/__init__.py libs/shared/py.typed libs/shared/bot-identity.json ./libs/shared/
 COPY libs/shared/py ./libs/shared/py
 COPY libs/shared/assets ./libs/shared/assets
+# db-transfer and db-verify (gaia-db-migration's core, no anonymiser), which a self-host
+# upgrade runs in the migrate service; an editable install, and decisions.yaml is read beside src.
+COPY tools/db-migration/pyproject.toml tools/db-migration/decisions.yaml ./tools/db-migration/
+COPY tools/db-migration/src ./tools/db-migration/src
 
 # Setup non-root user and permissions
 # - libs needs to be writable so setuptools can create gaia_shared.egg-info during editable install
@@ -309,6 +319,10 @@ RUN adduser --disabled-password --gecos '' appuser \
 RUN HOME=/home/appuser python -c "from crawl4ai.install import setup_home_directory, run_migration; setup_home_directory(); run_migration()" \
     && chown -R appuser:appuser /home/appuser/.crawl4ai /home/appuser/global.yml
 
+# The tokenizer hosted embeddings cut long inputs with, baked so no request waits on its download.
+ENV TIKTOKEN_CACHE_DIR=/opt/tiktoken
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+
 # The artifact validator: node itself and the one-file bundle validate.py runs.
 COPY --from=artifact-validator /usr/local/bin/node /usr/local/bin/node
 COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifact-validate/dist
@@ -316,6 +330,8 @@ COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifac
 # Copy API application code (root-owned, readable by appuser)
 COPY apps/api/app ./apps/api/app
 COPY apps/api/scripts ./apps/api/scripts
+# The knowledge base the catalog seeds at boot (app/constants/catalog.py GAIA_KNOWLEDGE_PATH).
+COPY docs/GAIA.md ./docs/GAIA.md
 
 # Entrypoint: reads Docker Swarm secrets into env vars before exec-ing the process
 COPY scripts/docker-entrypoint.sh /entrypoint.sh

@@ -1,7 +1,6 @@
 """Model pricing for token cost calculation — the rate card ships in code.
 
-Pricing previously lived in the ai_models Mongo collection, synced by hand
-via scripts/seed_models.py. Nothing enforced the sync, so prod drifted: the
+Pricing used to be synced by hand from a database table. Nothing enforced the sync, so prod drifted: the
 vision/memory model's row went missing and every one of its calls was priced at
 DEFAULT_PRICING (~10x its real input rate) with only an error log to show for
 it. Models are constants in constants/llm.py; their prices now live beside
@@ -9,7 +8,7 @@ them, so a rate changes in the same reviewed deploy as the model id, and the
 unit suite fails if a runtime-referenced model has no rate.
 """
 
-from typing import NamedTuple
+from typing import NamedTuple, TypedDict
 
 from app.config.settings import settings
 from app.constants.llm import (
@@ -89,16 +88,15 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         output_cost_per_1k=0.0012,
         cached_input_cost_per_1k=0.000006,
     ),
-    # BROWSER_AGENT_MODEL / BROWSER_USE_JEV_TEXT_MODEL, and DEFAULT_MODEL_NAME until
-    # 2026-11-02: historical llm_call events still meter at the rate actually served.
+    # The retired browser agent's text model, and DEFAULT_MODEL_NAME
+    # until 2026-11-02: historical llm_call events still meter at the rate actually served.
     "deepseek/deepseek-v4-flash-0731": ModelPricing(
         input_cost_per_1k=0.00004,
         output_cost_per_1k=0.00008,
         cached_input_cost_per_1k=0.000016,
     ),
-    # HIL_JUDGE_MODEL_NAME — the approval gate's judge (+ eval winner 42/50) —
-    # and BROWSER_USE_JEV_TEXT_MODEL, the text helper that writes typed values
-    # for Jev's decisions. Live 2026-09-20: $0.30/$2.50/$0.03 per 1M in/out/cached.
+    # HIL_JUDGE_MODEL_NAME — the approval gate's judge (+ eval winner 42/50).
+    # Live 2026-09-20: $0.30/$2.50/$0.03 per 1M in/out/cached.
     "google/gemini-3.5-flash-lite": ModelPricing(
         input_cost_per_1k=0.0003,
         output_cost_per_1k=0.0025,
@@ -126,7 +124,7 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         output_cost_per_1k=0.00012852,
         cached_input_cost_per_1k=0.000012852,
     ),
-    # BROWSER_USE_JEV_MODEL, TypeSafe's decision model, served by OpenRouter.
+    # The retired browser agent's Jev decision model: historical llm_call events still meter.
     # $0.042 per 1M input tokens, nothing for output (a decision returns choices,
     # not generated tokens). Confirmed billed 1.722e-05 for 410 in / 38 out tokens.
     "~typesafe/jev-latest": ModelPricing(
@@ -209,12 +207,19 @@ def _is_dev_custom_model(model_name: str) -> bool:
     return settings.deployment.dev_tools and model_name == settings.DEV_LLM_MODEL
 
 
+class TokenCost(TypedDict):
+    input_cost: float
+    cached_input_cost: float
+    output_cost: float
+    total_cost: float
+
+
 def calculate_token_cost(
     model_name: str,
     input_tokens: int,
     output_tokens: int,
     cached_tokens: int | None = 0,
-) -> dict[str, float]:
+) -> TokenCost:
     """Calculate the cost in USD for token usage.
 
     cached_tokens is the subset of input_tokens that hit the prompt cache. A request

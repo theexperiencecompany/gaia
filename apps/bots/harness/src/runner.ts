@@ -9,7 +9,7 @@
  * against.
  */
 
-import type { QuietHours } from "@gaia/shared/api/generated";
+import type { QuietHours, TodoListResponse } from "@gaia/shared/api/generated";
 import { allCommands, type PlatformName, withTimeout } from "@gaia/shared/bots";
 import { HarnessAdapter } from "./adapter";
 import { isEmulatablePlatform, resolveEmulation } from "./emulation";
@@ -133,6 +133,41 @@ async function asDevUser<T>(
   return (await res.json()) as T;
 }
 
+/** Why the todos created since `since` break the assertion's todo expectations; [] when they hold. */
+async function todoFailures(
+  apiUrl: string,
+  email: string,
+  since: Date,
+  assertion: ScenarioAssertion,
+): Promise<string[]> {
+  if (!assertion.noTodosTitled && !assertion.createdTodos) return [];
+  const todos = await asDevUser<TodoListResponse>(
+    apiUrl,
+    email,
+    "GET",
+    "/api/v1/todos?per_page=100",
+  );
+  const created = todos.data.filter(
+    (todo) => new Date(todo.created_at) >= since,
+  );
+  const failures = created
+    .filter((todo) => assertion.noTodosTitled?.includes(todo.title))
+    .map(
+      (todo) =>
+        `a todo titled ${JSON.stringify(todo.title)} was created at ${todo.created_at}`,
+    );
+  if (assertion.createdTodos) {
+    const got = created.map((todo) => todo.title).sort();
+    const want = [...assertion.createdTodos].sort();
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      failures.push(
+        `expected todos created ${JSON.stringify(want)}, got ${JSON.stringify(got)}`,
+      );
+    }
+  }
+  return failures;
+}
+
 /**
  * Asks before every call of `askFor` and before no other: the per-tool asks sit
  * on top of "allow always", which is how a user sets them in settings.
@@ -192,7 +227,7 @@ function terminationRequested(): Promise<void> {
 }
 
 /** Boots a HarnessAdapter emulating `platform`, targeting `apiUrl`. */
-async function bootAdapter(
+export async function bootAdapter(
   platform: PlatformName,
   apiUrl: string,
   transcript: TranscriptRecorder,
@@ -309,6 +344,8 @@ export async function runScenario(
   let adapter = await bootAdapter(platform, apiUrl, transcript);
   const cutShort = terminationRequested();
   const failures: string[] = [];
+  // A scenario user keeps the todos of earlier runs; only this run's are its evidence.
+  const runStartedAt = new Date();
 
   try {
     // A fresh session, as /new gives the user: no earlier run's turns in the scenario's context.
@@ -344,7 +381,10 @@ export async function runScenario(
       );
       const turnEvents = transcript.getEvents().slice(before);
       for (const assertion of turn.expect ?? []) {
-        for (const failure of evaluateAssertion(turnEvents, assertion)) {
+        for (const failure of [
+          ...evaluateAssertion(turnEvents, assertion),
+          ...(await todoFailures(apiUrl, user.email, runStartedAt, assertion)),
+        ]) {
           failures.push(`turn ${index + 1} (${turnLabel(turn)}): ${failure}`);
         }
       }

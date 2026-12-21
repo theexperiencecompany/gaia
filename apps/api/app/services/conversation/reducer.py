@@ -1,6 +1,6 @@
 """The pure fold of a conversation's log into its state: state_n = reduce(state_{n-1}, entry_n)."""
 
-from app.constants.chat import ConversationSource
+from app.constants.chat import UNRENDERED_SOURCES
 from app.models.conversation_log_models import (
     ApprovalDecided,
     ApprovalRequested,
@@ -21,6 +21,7 @@ from app.models.conversation_log_models import (
     Reply,
     ReplySettled,
     StartAck,
+    StopBrowser,
     StopRequested,
     TodoWoke,
     Transition,
@@ -52,12 +53,13 @@ def reduce(state: ConversationState, logged: LoggedEntry) -> Transition | Reject
     if seq != state.head + 1:
         return Rejected(reason=RejectReason.OUT_OF_ORDER)
     result = _apply(state.model_copy(update={"head": seq}), seq, logged.entry)
-    if isinstance(result, Transition) and result.state.approvals_asked and not result.state.asking:
-        # None open: the next approval asked is number 1 again.
-        return result.model_copy(
-            update={"state": result.state.model_copy(update={"approvals_asked": 0})}
-        )
-    return result
+    if not isinstance(result, Transition):
+        return result
+    after = result.state
+    if after.asking:
+        return result
+    # None open: the next approval asked is number 1 again.
+    return result.model_copy(update={"state": after.model_copy(update={"approvals_asked": 0})})
 
 
 def stamped(state: ConversationState, entry: Entry) -> Entry:
@@ -108,7 +110,7 @@ def amend_refusal(stored: Reply | UserMessage, revised: Reply | UserMessage) -> 
 
 def _wake_effects(entry: UserMessage | WorkflowFired | WaitMet) -> tuple[Effect, ...]:
     match entry:
-        case UserMessage(id=message_id, surface=surface) if surface is not ConversationSource.VOICE:
+        case UserMessage(id=message_id, surface=surface) if surface not in UNRENDERED_SOURCES:
             return (KickStep(), StartAck(message_id=message_id))
         case _:
             return (KickStep(),)
@@ -166,10 +168,13 @@ def _stop(state: ConversationState, seq: int, entry: StopRequested) -> Transitio
             ),
         }
     )
-    cancel: tuple[Effect, ...] = (
-        (CancelWork(task_ids=cancelled, approval_ids=approvals, by=entry.by),) if cancelled else ()
+    # A Stop covering no work still reaches the browser waiting between runs.
+    cancel = (
+        CancelWork(task_ids=cancelled, approval_ids=approvals, by=entry.by)
+        if cancelled
+        else StopBrowser()
     )
-    return Transition(state=stopped, effects=(Preempt(stop_through=covers), *cancel))
+    return Transition(state=stopped, effects=(Preempt(stop_through=covers), cancel))
 
 
 def _start_work(state: ConversationState, seq: int, entry: WorkStarted) -> Transition | Rejected:

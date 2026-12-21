@@ -11,6 +11,7 @@ from types import MappingProxyType
 
 from app.agents.prompts.quiet_hours_prompts import QUIET_HOURS_BYPASS_NOTE
 from app.agents.prompts.todo_prompts import (
+    APP_LEARNER_RUN_GUIDANCE,
     DELIVERED_RESULT_GUIDANCE,
     DELIVERED_RESULT_RULES,
     GMAIL_THREAD_ACCOUNT_GONE,
@@ -34,8 +35,6 @@ from app.agents.prompts.todo_prompts import (
 from app.agents.prompts.wait_prompts import WAIT_MET_WAKE_REASON
 from app.constants.todos import (
     ACTIVITY_PROMPT_TAIL_CHARS,
-    MAX_HOLD_CHECK_AHEAD,
-    MAX_HOLD_CHECKS,
     SUBSCRIPTION_EXPIRED_TRIGGER,
     TRIGGER_EVENTS_PROMPT_MAX_CHARS,
 )
@@ -48,13 +47,13 @@ from app.models.todo_models import (
     TodoDocument,
     TodoRunContext,
 )
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
 from app.models.wait_models import WaitMetPayload
-from app.services.agent_lab.lab_runs import SANDBOX_RUN_TRIGGER
 from app.services.canvas_markdown import bounded_canvas
 from app.services.hil.utils import untrusted_fence
 from app.services.todo_observations import bounded_observations
-from app.services.todos.open_state import no_reply_plan_words, wake_reason
+from app.services.todos.open_state import wake_reason
 from app.workers.tasks.todo_run_context import NO_CONTEXT
 
 # How a run works the outside object its todo owns, by kind; each takes the ref id as ref_id.
@@ -62,6 +61,7 @@ EXTERNAL_REF_RUN_GUIDANCE: Mapping[ExternalRefSource, str] = MappingProxyType(
     {
         ExternalRefSource.GMAIL_THREAD: GMAIL_THREAD_RUN_GUIDANCE,
         ExternalRefSource.INBOX_DESK: INBOX_DESK_RUN_GUIDANCE,
+        ExternalRefSource.APP_LEARNER: APP_LEARNER_RUN_GUIDANCE,
     }
 )
 
@@ -106,10 +106,10 @@ def inbox_desk_state(doc: TodoDocument) -> str | None:
 
 
 def delivery_guidance(doc: TodoDocument) -> str:
-    """State where the run's final report goes; a kind that sets its own report form gets no second one."""
+    """State where the run's final report goes; a kind whose run guidance forms the report gets no second form."""
     if doc.delivery is WorkflowDelivery.SILENT:
         return SILENT_RUN_GUIDANCE
-    if doc.owns_report_form:
+    if doc.external_ref is not None and doc.external_ref.source in EXTERNAL_REF_RUN_GUIDANCE:
         return DELIVERED_RESULT_RULES
     return DELIVERED_RESULT_GUIDANCE
 
@@ -312,11 +312,5 @@ def _wake_brief(
 
 
 def wake_text(doc: TodoDocument) -> str:
-    """Say why this scheduled run woke, with what was decided earlier and the budget left."""
-    return WAKE_REASON_TEXT[wake_reason(doc)].format(
-        question=doc.question,
-        plan=no_reply_plan_words(doc),
-        hold_checks=doc.hold_checks,
-        max_hold_checks=MAX_HOLD_CHECKS,
-        hold_days=MAX_HOLD_CHECK_AHEAD.days,
-    )
+    """Say why this scheduled run woke."""
+    return WAKE_REASON_TEXT[wake_reason(doc)]

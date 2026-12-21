@@ -16,10 +16,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 import importlib
 import json
+import os
 from pathlib import Path
+import threading
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -40,6 +43,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import StreamMode
 import pytest
+from redis.asyncio import Redis
 from typing_extensions import TypedDict
 
 from app.agents.core.graph_builder.build_graph import (
@@ -49,10 +53,12 @@ from app.agents.core.graph_builder.build_graph import (
 from app.agents.tools.coding.query_json_tool import query_json
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.execute.execute_tool import build_execute_tool
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.agents.workspace.offload import read_offload
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY
 from app.constants.integrations import IntegrationStatus
+from app.db.redis import redis_cache
 from app.models.integration_models import (
     IntegrationAccount,
     IntegrationAccountStatus,
@@ -60,8 +66,10 @@ from app.models.integration_models import (
 )
 from app.models.user_models import UserDocument
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
+from app.utils.concurrency import capture_running_loop
 from app.utils.errors import AppError
 from tests.helpers import BindableToolsFakeModel
+from tests.integration_account_factories import EXPIRED_AT
 
 # Imported for its side effect: app.patches installs the custom-tool schema
 # patches at import time, and the contracts asserted below depend on them.
@@ -70,7 +78,7 @@ importlib.import_module("app.patches")
 pytestmark = pytest.mark.e2e
 
 USER = "user-1"
-# The executor's own user id: analytics only accepts a Mongo ObjectId.
+# The executor's own user id: analytics only accepts an ObjectId.
 USER_OBJECT_ID = "65a1b2c3d4e5f60718293a4b"
 HOME_TZ = "Asia/Kolkata"
 PROXY_SEAM = "app.services.composio.proxy_client._get_composio"
@@ -102,7 +110,10 @@ def _accounts_record(
         else IntegrationStatus.EXPIRED,
         accounts=[
             IntegrationAccount(
-                id=ACCOUNT_ID, connected_account_id=ACCOUNT_ID, label="me", status=status
+                id=ACCOUNT_ID,
+                connected_account_id=ACCOUNT_ID,
+                label="me",
+                expired_at=None if status == IntegrationStatus.CONNECTED else EXPIRED_AT,
             )
         ],
         primary_account_id=ACCOUNT_ID,
@@ -117,6 +128,42 @@ def account_record() -> Any:
         AsyncMock(return_value=_accounts_record()),
     ) as lookup:
         yield lookup
+
+
+@pytest.fixture
+def server_loop(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Give the sync tool bodies the one server loop production gives them, not a fresh loop per call.
+
+    A fresh loop per call strands the pooled Redis client's connection on a loop that has closed.
+    """
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+
+    async def on_loop(coro: Any) -> Any:
+        return await coro
+
+    def run(coro: Any) -> Any:
+        return asyncio.run_coroutine_threadsafe(on_loop(coro), loop).result()
+
+    async def capture() -> None:
+        capture_running_loop()
+
+    client = None
+    try:
+        run(capture())
+        if os.environ.get("USE_REAL_SERVICES") == "1":
+            client = Redis.from_url(redis_cache.redis_url, decode_responses=True)
+            monkeypatch.setattr(redis_cache, "redis", client)
+        yield
+    finally:
+        try:
+            if client is not None:
+                run(client.aclose())
+        finally:
+            loop.call_soon_threadsafe(loop.stop)
+            thread.join()
+            loop.close()
 
 
 # =============================================================================
@@ -459,6 +506,10 @@ def _stub_tool(name: str) -> BaseTool:
     return lc_tool(_stub)
 
 
+def _composio_tool(name: str) -> ResolvedTool:
+    return ResolvedTool(name, _stub_tool(name), is_integration=True, exposed=True)
+
+
 class TestGmailFetchThroughTheExecutor:
     """The real executor graph and middleware stack, a scripted model, the real Gmail tool body.
 
@@ -515,10 +566,15 @@ class TestGmailFetchThroughTheExecutor:
             patch("app.agents.middleware.compaction.write_session_file", fake_write),
             patch("app.agents.tools.coding.query_json_tool.resolve_user_file", fake_resolve),
             patch(f"{build}.get_tool_registry", AsyncMock(return_value=registry)),
-            patch(f"{build}.get_tools_store", AsyncMock(return_value=InMemoryStore())),
+            patch(f"{build}.get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch(f"{build}.get_retrieve_tools_function", return_value=no_retrieval),
             patch(f"{build}.get_checkpointer_manager", AsyncMock(return_value=None)),
-            # The classifier needs Mongo and an LLM; reading the inbox is not destructive.
+            # The gate reads the live tool behind the slug, which Composio's catalog would serve.
+            patch(
+                "app.services.hil.policy.resolve_tool",
+                AsyncMock(return_value=_composio_tool("GMAIL_FETCH_MESSAGES")),
+            ),
+            # The classifier needs Postgres and an LLM; reading the inbox is not destructive.
             patch("app.services.hil.policy.is_tool_destructive", AsyncMock(return_value=False)),
         ):
             model = _InboxAgent(responses=[])
@@ -677,7 +733,7 @@ class TestCalendarDaySummary:
             )
 
         async def fake_user(user_id: str) -> UserDocument:
-            return UserDocument(timezone=HOME_TZ)
+            return UserDocument(email="user@example.com", timezone=HOME_TZ)
 
         async def fake_metadata(user_id: str) -> tuple[dict[str, str], dict[str, str]]:
             return {"primary": "#0b8043"}, {"primary": "Work"}
@@ -729,7 +785,7 @@ class TestCalendarDaySummary:
             )
 
         async def fake_user(user_id: str) -> UserDocument:
-            return UserDocument(timezone=HOME_TZ)
+            return UserDocument(email="user@example.com", timezone=HOME_TZ)
 
         async def fake_metadata(user_id: str) -> tuple[dict[str, str], dict[str, str]]:
             return {}, {}
@@ -814,6 +870,7 @@ class TestCalendarGetEvent:
             )
 
 
+@pytest.mark.usefixtures("server_loop")
 class TestCalendarCreateEvent:
     def test_an_event_is_created_immediately_with_no_draft_step(self, tools):
         """Creation is immediate: the approval card is the confirmation, so there is no draft mode."""

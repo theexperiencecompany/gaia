@@ -385,13 +385,14 @@ class TestTheFinishGateOnAFinish:
         assert finish_gate(state) == "done was declared but no work call succeeded"
 
     @pytest.mark.parametrize("outcome", ["ask", "blocked"])
-    def test_an_ask_or_blocked_needs_no_work_and_may_leave_items_open(self, outcome: str) -> None:
+    def test_ask_and_blocked_are_no_way_to_finish(self, outcome: str) -> None:
+        """A run finishes, or waits on its question through ask_user: these two ended it with neither."""
         state = State(
             messages=[_task(), _finishing(outcome)],
             todos=[{"id": "t1", "content": "send it", "status": "pending"}],
         )
 
-        assert finish_gate(state) is None
+        assert finish_gate(state) == "finish_task declared no valid outcome"
 
     def test_a_finish_with_no_valid_outcome_is_refused(self) -> None:
         state = State(messages=[_task(), *_worked(1), _finishing(None)])
@@ -403,7 +404,7 @@ class TestTheFinishGateOnAFinish:
         turn = AIMessage(
             content="",
             tool_calls=[
-                *_finishing("blocked").tool_calls,
+                *_finishing("schedule").tool_calls,
                 {**_finishing("done").tool_calls[0], "id": "f_2"},
             ],
         )

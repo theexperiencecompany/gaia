@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from app.agents.core.comms_ledger import Closure, drain, still_open
+from app.agents.core.comms_ledger import Closure, clear_attached, drain, peek_attached, still_open
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import (
     EntryUpdatedFrame,
@@ -163,8 +163,11 @@ async def conclude(
     answers, quote = await _answers_and_quote(ports, attempt, stored.seq)
     if settled_as is ReplyOutcome.SILENT:
         quote = None
-    settled = settled_entry(attempt, settled_as, answers, attempt.through, quote, failure)
+    settled = settled_entry(
+        attempt, settled_as, answers, attempt.through, quote, failure
+    ).model_copy(update={"attached": peek_attached(attempt.ledger)})
     await settle_inputs(ports, attempt.claim, attempt.covers, settled, attempt.view)
+    clear_attached(attempt.ledger)
     attempt.last_settle = settled.id
     return stored
 

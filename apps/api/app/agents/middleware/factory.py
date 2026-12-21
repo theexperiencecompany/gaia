@@ -14,7 +14,9 @@ from langchain.agents.middleware.summarization import ContextSize
 from langchain_core.language_models import BaseChatModel, LanguageModelLike
 from langchain_core.tools import BaseTool
 
-from app.agents.middleware.accounting import LLMAccountingMiddleware, SpendLedger
+from app.agents.middleware.accounting import LLMAccountingMiddleware
+from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
+from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.hil_approval import HILApprovalMiddleware
@@ -64,8 +66,6 @@ class AccountingOptions:
 
     enabled: bool = True
     recursion_limit: int = AGENT_RECURSION_LIMIT
-    #: Books the run's spend here instead of the user's allowance, with no budget wall.
-    ledger: SpendLedger | None = None
 
 
 @dataclass(frozen=True)
@@ -136,7 +136,6 @@ def create_middleware_stack(
             LLMAccountingMiddleware(
                 agent_name=agent_name,
                 recursion_limit=accounting.recursion_limit,
-                ledger=accounting.ledger,
             )
         )
         log.debug(f"{LogTag.AGENT} LLMAccountingMiddleware enabled", agent_name=agent_name)
@@ -233,16 +232,21 @@ def create_executor_middleware(
     The executor's SubagentMiddleware needs its tool_registry set after
     creation via set_tools(), since the registry isn't available at factory time.
     """
-    return create_middleware_stack(
+    stack = create_middleware_stack(
         agent_name="executor_agent",
         chat_llm=chat_llm,
         accounting=AccountingOptions(recursion_limit=EXECUTOR_SEGMENT_STEPS),
         # The executor is the tier that spawns, so enablement is not the caller's to choose.
         subagent=replace(subagent or SubagentStackOptions(), enabled=True),
-        context=ContextOptions(
-            compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES,
-        ),
+        context=ContextOptions(compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES),
     )
+    # Outermost tool-call wrappers: they rewrite the thread only after every other
+    # middleware (HIL, compaction, the loop guard) has handled the raw result.
+    return [
+        BrowserSessionToolsMiddleware(),
+        BrowserStopMiddleware(),
+        *stack,
+    ]
 
 
 def create_comms_middleware(

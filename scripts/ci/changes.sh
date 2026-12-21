@@ -77,17 +77,19 @@
 # commits and trees). The script fetches the base ref defensively as well.
 #
 # `base` on a merge_group run — the event carries no PR number and no
-# base_ref. Its base is `merge_group.base_sha`: for the second PR in the queue
-# that is the FIRST PR's group commit, not master's tip, so naming the branch
-# would charge it with the change ahead of it in the queue.
+# GITHUB_BASE_REF. Its base is the queue's target branch (`merge_group.base_ref`),
+# not the group commit it was built on: the queue merges every group below a green
+# head (HEADGREEN) and cancels their runs, so the head's run must cover the PRs
+# ahead of it as well as its own.
 #
 # Env contract:
-#   base           MERGE_GROUP_BASE_SHA (github.event.merge_group.base_sha; wins
-#                  when set), PR_NUMBER (github.event.pull_request.number),
+#   base           QUEUE_BASE_REF (github.event.merge_group.base_ref, e.g.
+#                  refs/heads/master; wins when set), PR_NUMBER (github.event.pull_request.number),
 #                  GITHUB_REPOSITORY, GITHUB_TOKEN (read-only
 #                  `contents`/`pull-requests` is enough), GITHUB_BASE_REF (the
 #                  fallback), GITHUB_OUTPUT (optional).
-#   base-rev       GAIA_PR_BASE or GITHUB_BASE_REF.
+#   base-rev       GAIA_PR_BASE or GITHUB_BASE_REF; with --change, QUEUE_BASE_SHA
+#                  (github.event.merge_group.base_sha) first.
 #   files          GAIA_PR_BASE, GITHUB_BASE_REF, GITHUB_ACTIONS, NX_BASE (local).
 #   py-source      as `files`; also reads pyproject.toml from the repo root.
 #   affected       GITHUB_EVENT_NAME, GAIA_PR_BASE (pull_request, merge_group),
@@ -105,7 +107,8 @@ source "$(dirname "$0")/lib/log.sh"
 # `files` turns that into the full-scan sentinel exactly as before.
 cmd_base() {
 
-  local resolved="${MERGE_GROUP_BASE_SHA:-}"
+  local merge_group_ref="${QUEUE_BASE_REF:-}"
+  local resolved="${merge_group_ref#refs/heads/}"
 
   if [[ -z "$resolved" && -n "${PR_NUMBER:-}" ]]; then
     # A failure here is announced, never swallowed. The fallback is today's
@@ -163,7 +166,16 @@ _resolved_base() {
 
 cmd_base_rev() {
   local base
-  base="$(_resolved_base)"
+  # `--change`: the base of THIS change alone. On a merge group that is the
+  # commit the group was built on (merge_group.base_sha), which already holds
+  # the PRs ahead in the queue; the default base is the target branch, which
+  # makes those PRs part of the diff (right for scoping, wrong for a check
+  # that must charge each PR only with its own tests).
+  if [[ "${1:-}" == "--change" && -n "${QUEUE_BASE_SHA:-}" ]]; then
+    base="$QUEUE_BASE_SHA"
+  else
+    base="$(_resolved_base)"
+  fi
   if [[ -z "$base" ]]; then
     echo "changes.sh base-rev: no base (GAIA_PR_BASE and GITHUB_BASE_REF are both empty)" >&2
     exit 1
@@ -245,7 +257,13 @@ cmd_files() {
   # cap. Stacked PRs feel it worst, their base being another feature branch.
   # Off CI the local base ref is used as is: a commit hook calls this on every
   # commit, and a network fetch there stalls the commit on a slow link.
+  # Only the fetch is best-effort: without timeout the refresh never runs, and
+  # `|| true` would hide that behind a stale base.
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    command -v timeout >/dev/null || {
+      echo "changes.sh files: no timeout command, so the base ref cannot be refreshed; install coreutils" >&2
+      exit 1
+    }
     timeout 60 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 \
       fetch --no-tags origin \
       "+refs/heads/${BASE}:refs/remotes/origin/${BASE}" 2>/dev/null || true
@@ -390,7 +408,7 @@ cmd_scoped() {
 # nx-set-shas reads the event payload, which names a stack's trunk, and on a
 # merge group would charge the PR with the group queued ahead of it.
 cmd_affected() {
-  local event="${GITHUB_EVENT_NAME:?GITHUB_EVENT_NAME is required}" base
+  local event="${CI_EVENT:-${GITHUB_EVENT_NAME:?GITHUB_EVENT_NAME is required}}" base
   # build.yml measures every event from nx-set-shas: a dispatched redeploy
   # ships what changed since the last good run, not every image.
   [[ "${1:-}" == "--since-last-success" ]] && event=push

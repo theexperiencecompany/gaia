@@ -20,12 +20,13 @@ from app.constants.memory import (
     MEMORY_BACKFILL_MAX_USERS_PER_RUN,
     MemorySourceType,
 )
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import Entry, Notice, Reply, UserMessage
 from app.models.conversation_models import StoredConversation
 from app.models.notification.details_models import MemoryReadyNotification
 from app.models.notification.notification_models import notification_id
+from app.models.tell_models import MemoriesAdded, MemorySource, TellLink
 from app.models.user_models import UserDocument
 from app.workers.tasks.memory_backfill_tasks import (
     _conversation_date,
@@ -45,6 +46,7 @@ USER_ID = "507f1f77bcf86cd799439011"
 def _user(**overrides) -> UserDocument:
     fields: dict = {
         "id": USER_ID,
+        "email": "alice@example.com",
         "name": "Alice",
         "memory_backfilled": None,
     }
@@ -126,15 +128,11 @@ class TestConversationDate:
         conversation = _conversation(created_at="2026-01-01T10:00:00")
         assert _conversation_date(conversation) == datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
 
-    def test_unparseable_created_at_falls_back_to_naive_updated_at_as_utc(self):
-        conversation = _conversation(created_at="not-a-date").model_copy(
-            update={"updatedAt": datetime(2026, 2, 3, 4, 5)}
-        )
-        assert _conversation_date(conversation) == datetime(2026, 2, 3, 4, 5, tzinfo=UTC)
-
     def test_no_timestamp_falls_back_to_now(self):
         before = datetime.now(UTC)
-        result = _conversation_date(_conversation(created_at="not-a-date"))
+        result = _conversation_date(
+            _conversation().model_copy(update={"createdAt": None, "updatedAt": None})
+        )
         after = datetime.now(UTC)
         assert before <= result <= after
 
@@ -294,7 +292,7 @@ class TestBackfillUserMemories:
         ]
         retain_kwargs = mocks["retain"].await_args.kwargs
         assert retain_kwargs["source_type"] == MemorySourceType.CONVERSATION
-        assert retain_kwargs["source_id"] == "conv-1"
+        assert retain_kwargs["conversation_id"] == "conv-1"
         assert retain_kwargs["user_name"] == "Alice"
         assert retain_kwargs["now"].tzinfo is not None
         # The debounced consolidation is cancelled and run inline once.
@@ -343,25 +341,22 @@ class TestBackfillUserMemories:
 
 
 class TestNotifyMemoryReady:
-    async def test_notification_redirects_to_the_memory_settings_page(self) -> None:
-        create = AsyncMock()
-        with patch(f"{MODULE}.notification_service.notify", create):
+    async def test_gaia_is_told_the_fact_with_the_memory_page_as_its_button(self) -> None:
+        told = AsyncMock()
+        with patch(f"{MODULE}.tell_user", told):
             await _notify_memory_ready(USER_ID)
 
-        (request,) = create.await_args.args
+        (tell,) = told.await_args.args
         # One id per user: a re-run backfill never tells them twice.
-        assert request.id == notification_id(USER_ID, "memory_ready", USER_ID)
-        assert request.user_id == USER_ID
-        assert request.details == MemoryReadyNotification(kind=NotificationKind.MEMORY_READY)
-        (action,) = request.content.actions
-        redirect = action.config.redirect
-        assert redirect.url == "/settings/memory"
-        assert redirect.open_in_new_tab is False
-        assert redirect.close_notification is True
+        assert tell.id == notification_id(USER_ID, "memory_ready", USER_ID)
+        assert tell.user_id == USER_ID
+        assert tell.details == MemoryReadyNotification(kind=NotificationKind.MEMORY_READY)
+        assert tell.facts == (MemoriesAdded(learned_from=MemorySource.PAST_CONVERSATIONS),)
+        assert tell.links == (TellLink(purpose=LinkPurpose.OPEN_MEMORIES, url="/settings/memory"),)
 
     async def test_a_failed_notification_is_warned_not_raised(self) -> None:
         create = AsyncMock(side_effect=RuntimeError("notification service down"))
-        with patch(f"{MODULE}.notification_service.notify", create):
+        with patch(f"{MODULE}.tell_user", create):
             async with captured_wide_event() as event:
                 await _notify_memory_ready(USER_ID)
 

@@ -124,5 +124,5 @@ class TestBindExactTools:
 
 @pytest.fixture(autouse=True)
 def _no_real_resolver() -> Iterator[None]:
-    with patch.object(retrieval, "resolve_tool", new=AsyncMock(return_value=None)):
+    with patch.object(retrieval, "find_tool", new=AsyncMock(return_value=None)):
         yield

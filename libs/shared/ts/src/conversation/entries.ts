@@ -10,6 +10,7 @@ import type {
   FileData,
   ImageData,
   NoticeItem,
+  NoticeLink,
   Reaction,
   ReplyItem,
   ReplyToMessageData,
@@ -25,6 +26,7 @@ import type {
   WorkItem,
 } from "../api/generated";
 import { TimelineToolCardSchema, ToolDataEntrySchema } from "../chat/schema";
+import { SCREEN_ITEM_KIND, WORK_STATUS } from "./kinds";
 
 /** Zod mirror of the screen's items and the log entries they carry, each tied to its generated API type. */
 
@@ -59,6 +61,7 @@ const ConversationSourceSchema = z.enum([
   "whatsapp",
   "imessage",
   "voice",
+  "mcp",
   "workflow_system",
   "background",
 ]) satisfies z.ZodType<ConversationSource>;
@@ -177,11 +180,8 @@ const ApprovalDetailSchema = z.object({
 const ApprovalDescriptionSchema = z.object({
   action: z.string(),
   headline: z.string(),
-  question: z.string().nullable().default(null),
-  confirm: z.string(),
   details: z.array(ApprovalDetailSchema),
   changes: z.array(ApprovalDetailSchema).default([]),
-  change_note: z.string().nullable().default(null),
 }) satisfies z.ZodType<ApprovalDescription>;
 
 const ApprovalRequestedSchema = z.object({
@@ -242,30 +242,6 @@ const ApprovalCardSchema = z.object({
     always_asks: z.boolean().optional(),
   }),
 }) satisfies z.ZodType<ApprovalRequestEntry>;
-
-export const SCREEN_ITEM_KIND = {
-  USER: "user",
-  REPLY: "reply",
-  WORK: "work",
-  NOTICE: "notice",
-  WORKFLOW_FIRED: "workflow_fired",
-  TODO_WOKE: "todo_woke",
-} as const;
-
-export const WORK_STATUS = {
-  RUNNING: "running",
-  AWAITING_APPROVAL: "awaiting_approval",
-  DONE: "done",
-  FAILED: "failed",
-  CANCELLED: "cancelled",
-  LOST: "lost",
-} as const satisfies Record<string, WorkItem["status"]>;
-
-/** Work whose cards are still streaming onto its item. */
-export const LIVE_WORK_STATUS: ReadonlySet<string> = new Set([
-  WORK_STATUS.RUNNING,
-  WORK_STATUS.AWAITING_APPROVAL,
-]);
 
 const itemPlace = { id, seq: z.number().int().min(1), at: z.string() };
 
@@ -364,6 +340,11 @@ const WorkItemSchema = z.object({
   retry_target: z.string().nullable(),
 }) satisfies z.ZodType<WorkItem>;
 
+const NoticeLinkSchema = z.object({
+  label: z.string(),
+  url: z.string(),
+}) satisfies z.ZodType<NoticeLink>;
+
 const NoticeItemSchema = z.object({
   kind: z.literal(SCREEN_ITEM_KIND.NOTICE),
   ...itemPlace,
@@ -372,6 +353,7 @@ const NoticeItemSchema = z.object({
   timeline: ToolTimelineSchema,
   follow_up_actions: z.array(z.string()),
   image_url: z.string().nullable(),
+  links: z.array(NoticeLinkSchema).default([]),
 }) satisfies z.ZodType<NoticeItem>;
 
 const WorkflowFiredItemSchema = z.object({

@@ -8,7 +8,7 @@ serialize calls and time pause-on-idle correctly.
 The pool is per-API-process, not cross-process. Two API replicas operating on
 the same user will each hold their own AsyncSandbox handle; E2B coordinates
 the underlying sandbox state. That's fine — the lifecycle layer reconciles via
-the Mongo e2b_sandboxes doc as the source of truth for sandbox_id.
+the e2b_sandboxes row as the source of truth for sandbox_id.
 """
 
 from __future__ import annotations

@@ -55,7 +55,6 @@ POOL = FactPool(
         done_since=datetime(2026, 11, 10, tzinfo=UTC),
         recent_openings=[],
     ),
-    criteria={},
 )
 
 
@@ -66,7 +65,7 @@ def _item(item_id: int, title: str, **side: str) -> dict[str, object]:
 COMPOSITION = BriefComposition.model_validate(
     {
         "blocks": [
-            {"kind": "note", "text": "A light day."},
+            {"kind": "note", "text": "A light day.", "covers": []},
             {
                 "kind": "items",
                 "state": "done",
@@ -162,7 +161,7 @@ async def test_an_item_with_neither_side_is_shown_as_neither(model: AsyncMock) -
     bare = BriefComposition.model_validate(
         {
             "blocks": [
-                {"kind": "note", "text": "A light day."},
+                {"kind": "note", "text": "A light day.", "covers": []},
                 {
                     "kind": "items",
                     "state": "done",
@@ -185,7 +184,7 @@ async def test_every_misfit_is_named_with_its_side_or_without_one(model: AsyncMo
     bare = BriefComposition.model_validate(
         {
             "blocks": [
-                {"kind": "note", "text": "A light day."},
+                {"kind": "note", "text": "A light day.", "covers": []},
                 {
                     "kind": "items",
                     "state": "done",
@@ -304,7 +303,9 @@ async def test_a_heading_check_whose_call_fails_fails_loud(model: AsyncMock) -> 
 
 
 async def test_a_composition_without_groups_makes_no_call(model: AsyncMock) -> None:
-    only_note = BriefComposition.model_validate({"blocks": [{"kind": "note", "text": "Quiet."}]})
+    only_note = BriefComposition.model_validate(
+        {"blocks": [{"kind": "note", "text": "Quiet.", "covers": []}]}
+    )
 
     assert await heading_problems(USER_ID, only_note, POOL) == {}
     model.assert_not_awaited()

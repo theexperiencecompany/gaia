@@ -24,6 +24,9 @@ import re
 from typing import Literal, Protocol
 
 from app.constants.hil import (
+    ASK_JUDGE_FAILED,
+    ASK_NEVER_AUTO,
+    ASK_NO_REQUEST,
     HIL_JUDGE_MAX_ASSISTANT_TURNS,
     PermissionScope,
 )
@@ -93,12 +96,15 @@ class AutoHistory:
 class IntentDecision:
     """The judge's call, plus the model-facing why: accept runs the call, ask raises a card.
 
-    standing_scope is set only on a call a standing permission ran, naming where it reaches.
+    standing_scope is set only on a call a standing permission ran, naming where it reaches;
+    user_reason is what the ask card shows the user in place of reason.
     """
 
     outcome: AutoOutcome
     reason: str
     standing_scope: PermissionScope | None = None
+    # The ask card's one plain line: no tool names, scores or arguments. None is "no reason given".
+    user_reason: str | None = None
 
 
 # An approved action that then failed or vanished is not counted as a vote to let it run.
@@ -286,12 +292,13 @@ async def judge_intent(
             f"{LogTag.HIL} intent judge : nothing to verify against; asking",
             tool_name=call.tool_name,
         )
-        return IntentDecision("ask", _NO_REQUEST_REASON)
+        return IntentDecision("ask", _NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
 
     if auto.never_auto:
         return IntentDecision(
             "ask",
             f"{call.tool_name} is on your never-auto list, so it always asks.",
+            user_reason=ASK_NEVER_AUTO,
         )
 
     try:
@@ -309,7 +316,7 @@ async def judge_intent(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return IntentDecision("ask", _JUDGE_FAILED_REASON)
+        return IntentDecision("ask", _JUDGE_FAILED_REASON, user_reason=ASK_JUDGE_FAILED)
 
 
 def _history_blocks(history: AutoHistory) -> bool:

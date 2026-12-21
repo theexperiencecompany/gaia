@@ -13,6 +13,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from langchain_core.tools import StructuredTool
 import time_machine
 
+from app.agents.llm.image_codec import InlineImage
+from app.agents.llm.multimodal import ContentBlock
 from app.agents.tools.desktop_tools import (
     _MISSING_CONTEXT_ERROR,
     _NOT_DESKTOP_ERROR,
@@ -25,8 +27,6 @@ from app.agents.tools.desktop_tools import (
 )
 from app.constants.log_tags import LogTag
 from app.services.desktop.bridge import DesktopToolOutcome
-from app.utils.image_codec import InlineImage
-from app.utils.multimodal import ContentBlock
 from tests.tool_helpers import tool_coroutine
 
 MODULE = "app.agents.tools.desktop_tools"
@@ -343,7 +343,7 @@ class TestTakeScreenshot:
         assert result == "Could not capture the screen: unknown error"
 
     async def test_invalid_image_data_returns_an_error_string(self) -> None:
-        from app.utils.image_codec import InvalidImageError
+        from app.agents.llm.image_codec import InvalidImageError
 
         with (
             patch(f"{MODULE}.current_stream_writer", MagicMock()),

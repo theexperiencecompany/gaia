@@ -1,10 +1,10 @@
 """Constants for platform account linking (Discord, Slack, Telegram, WhatsApp, iMessage)."""
 
 from datetime import timedelta
-from enum import Enum
+from enum import StrEnum
 
 
-class Platform(str, Enum):
+class Platform(StrEnum):
     """Supported platforms for account linking.
 
     Lives in the leaf constants module so models can read it without importing
@@ -42,6 +42,9 @@ IMESSAGE_PENDING_REGISTRATION_TTL = timedelta(hours=24)
 # literal, since a key nothing spends from silently stops applying.
 PLATFORM_LINK_CODE_FEATURE_KEY = "platform_link_code"
 
+#: Linked platform ids read per query when a bot asks for all of them.
+LINKED_USERS_PAGE_SIZE = 500
+
 # Why a link was refused with 409, carried in the error body. Both are
 # resolvable conflicts but in opposite places: one on the platform side, the
 # other on the user's own GAIA account (see platform_link_completion).
@@ -56,6 +59,12 @@ CHAT_LINK_PLATFORMS: frozenset[str] = frozenset(
 
 #: The ARQ task a brand-new chat link enqueues: GAIA's first hello on that platform.
 DAY_ZERO_HELLO_TASK = "send_day_zero_hello"
+#: While the user's first task runs in that chat the hello is held, looking again this often;
+#: after the last hold it goes out anyway (20 x 30 s, about ten minutes).
+DAY_ZERO_HELLO_HOLD_SECONDS = 30
+DAY_ZERO_HELLO_MAX_HOLDS = 20
+#: Each hold's job id: one chain per platform, so a duplicate enqueue only ever drops its own twin.
+DAY_ZERO_HELLO_HELD_JOB_ID = "day_zero_hello:{user_id}:{platform}:held:{held}"
 
 # The web page where chat apps are linked and unlinked; mirrors libs/shared/ts/src/constants/routes.ts.
 LINKED_ACCOUNTS_SETTINGS_PATH = "/settings/linked-accounts"

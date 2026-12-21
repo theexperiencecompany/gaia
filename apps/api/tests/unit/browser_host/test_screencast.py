@@ -16,7 +16,7 @@ import pytest
 from starlette.websockets import WebSocketState
 
 from app.browser_host import screencast
-from app.browser_host.cdp_mux import CdpCommandError, CDPTimeoutError
+from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
 from app.browser_host.host import HostSession
 from app.constants.browser import BROWSER_VIEWPORT_HEIGHT, BROWSER_VIEWPORT_WIDTH
 from shared.py.wide_events import log
@@ -65,8 +65,12 @@ class _Host:
     def __init__(self, session: HostSession, pages: list[str]) -> None:
         self.session = session
         self.pages = pages
+        #: Teardown has closed the connection a page lookup rides.
+        self.connection_gone = False
 
     async def focused_target_id(self, session: HostSession) -> str | None:
+        if self.connection_gone:
+            raise CdpConnectionClosed("browser session connection closed")
         if session.focused_target_id in self.pages:
             return session.focused_target_id
         return self.pages[-1] if self.pages else None
@@ -455,6 +459,18 @@ async def test_when_its_page_closes_the_view_moves_to_what_is_left_then_ends() -
     assert run.mux.closed is False
 
 
+async def test_a_session_torn_down_under_the_view_ends_it_cleanly() -> None:
+    run = _Run()
+    await run.start()
+
+    # Teardown disposes the page, then closes the connection the next page lookup rides.
+    run.host.connection_gone = True
+    run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": run.page_session}})
+    await run.finish()
+
+    assert run.task is not None and run.task.exception() is None
+
+
 async def test_a_viewer_leaving_stops_the_screencast_and_lets_go_of_the_page() -> None:
     run = _Run()
     await run.start()
@@ -659,3 +675,100 @@ async def test_a_finished_side_task_leaves_the_views_set() -> None:
     await _settle()
 
     assert background == set()
+
+
+async def test_the_view_shows_where_the_agent_points_and_clicks() -> None:
+    run = _Run()
+    await run.start()
+
+    await _settle()
+    run.session.move_pointer(120, 340, pressed=False)
+    run.session.move_pointer(121, 341, pressed=True)
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert cursors[-1] == {"type": "cursor", "x": 121, "y": 341, "clicks": 1, "pressed": True}
+    run.viewer.leave()
+    await run.finish()
+
+
+@pytest.mark.regression
+async def test_a_move_to_the_same_point_is_sent_again_so_the_idle_cursor_returns() -> None:
+    run = _Run()
+    await run.start()
+
+    await _settle()
+    run.session.move_pointer(120, 340, pressed=False)
+    await _settle()
+    run.session.move_pointer(120, 340, pressed=False)
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert len(cursors) == 2
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_viewer_joining_late_is_not_shown_a_stale_pointer() -> None:
+    run = _Run()
+    run.session.move_pointer(5, 6, pressed=True)
+    await run.start()
+    await _settle()
+
+    assert [message for message in run.viewer.sent if message["type"] == "cursor"] == []
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_press_the_viewer_joined_after_is_not_sent_as_a_new_one() -> None:
+    run = _Run()
+    for _ in range(5):
+        run.session.move_pointer(5, 6, pressed=True)
+    await run.start()
+    await _settle()
+
+    run.session.move_pointer(7, 8, pressed=False)
+    await _settle()
+    run.session.move_pointer(9, 10, pressed=True)
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert [(c["clicks"], c["pressed"]) for c in cursors] == [(5, False), (6, True)]
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_move_made_while_the_view_connects_is_sent(monkeypatch: pytest.MonkeyPatch) -> None:
+    run = _Run()
+    opened = screencast._open_stream
+
+    async def _open_after_a_move(*args: Any, **kwargs: Any) -> Any:
+        run.session.move_pointer(30, 40, pressed=False)
+        return await opened(*args, **kwargs)
+
+    monkeypatch.setattr(screencast, "_open_stream", _open_after_a_move)
+    await run.start()
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert [(c["x"], c["y"]) for c in cursors] == [(30, 40)]
+    run.viewer.leave()
+    await run.finish()
+
+
+@pytest.mark.regression
+async def test_a_tab_change_does_not_send_a_delivered_press_again() -> None:
+    run = _Run(pages=["t1", "t2"])
+    await run.start()
+    await _settle()
+    run.session.move_pointer(10, 20, pressed=True)
+    await _settle()
+
+    run.host.move_focus("t2")
+    await run.attached(2)
+    await _settle()
+
+    cursors = [message for message in run.viewer.sent if message["type"] == "cursor"]
+    assert [(c["x"], c["y"], c["pressed"]) for c in cursors] == [(10, 20, True)]
+    run.viewer.leave()
+    await run.finish()

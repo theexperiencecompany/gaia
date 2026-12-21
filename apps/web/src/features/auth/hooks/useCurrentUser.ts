@@ -10,11 +10,13 @@
  * comes from the query cache persister (see `layouts/QueryProvider.tsx`).
  */
 
+import { ApiError } from "@shared/api";
 import { type Query, type QueryClient, useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useSyncExternalStore } from "react";
 
 import { authApi, type UserInfo } from "@/features/auth/api/authApi";
 import { hasSessionHint } from "@/features/auth/utils/sessionHint";
+import { HTTP_UNAUTHORIZED } from "@/lib/api/outcome";
 
 /** Identity of the current-user cache entry. Import it; never re-type it. */
 export const CURRENT_USER_QUERY_KEY = ["current-user"] as const;
@@ -85,6 +87,13 @@ export const useCurrentUser = (): UserInfo | undefined => {
   const { data } = useCurrentUserQuery();
   return hydrated ? data : undefined;
 };
+
+export const isUnauthorized = (error: Error | null): boolean =>
+  error instanceof ApiError && error.status === HTTP_UNAUTHORIZED;
+
+/** True once /me answered 401: signed out, as opposed to a user not loaded yet. */
+export const useIsSignedOut = (): boolean =>
+  isUnauthorized(useCurrentUserQuery().error);
 
 /**
  * Whether `dataUpdatedAt` comes from a fetch made in this page session. The

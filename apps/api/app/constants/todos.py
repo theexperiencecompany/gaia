@@ -10,7 +10,7 @@ import re
 from typing import Final
 
 from app.constants.chat import MAX_MESSAGE_LENGTH
-from app.constants.waits import WAIT_MET_TRIGGER
+from app.constants.waits import QUESTION_ANSWERED_TRIGGER, WAIT_MET_TRIGGER
 
 ONBOARDING_TODO_LIMIT = 3
 
@@ -46,6 +46,12 @@ NEEDS_REPLY_LABEL: Final[str] = "needs-reply"
 # A thread todo the user must act on outside the thread (pay, secure, renew); nobody awaits a reply.
 ACTION_NEEDED_LABEL: Final[str] = "action-needed"
 WAITING_FOR_APPROVAL_LABEL: Final[str] = "waiting-for-approval"
+#: A mail-thread todo with no reply owed or awaited expires this long after the thread's last email.
+THREAD_QUIET_DAYS: Final[int] = 7
+#: The completion summary of a mail thread that expired: closed by housekeeping, never done.
+THREAD_EXPIRED_SUMMARY: Final[str] = (
+    "Expired: a week with no new email and no reply owed or awaited"
+)
 BLOCKING_LABEL: Final[str] = "blocked"
 
 BLOCKING_LABELS: Final[frozenset[str]] = frozenset(
@@ -63,7 +69,6 @@ class WaitingOn(StrEnum):
 
     TIME = "time"
     EVENT = "event"
-    USER = "user"
     SUB_TODOS = "sub_todos"
     UNPLANNED = "unplanned"
 
@@ -79,14 +84,6 @@ class TodoCompleter(StrEnum):
     TRIGGER = "trigger"
     #: Housekeeping closed it: it expired, or its parent closed while it was being created.
     SYSTEM = "system"
-
-
-class NoReplyPlan(StrEnum):
-    """What a todo waiting on the user does when its question expires unanswered."""
-
-    ASK_AGAIN = "ask_again"
-    PROCEED = "proceed"
-    HOLD = "hold"
 
 
 # A next check given as a duration from now ("30m", "4h", "3d", "1w").
@@ -110,24 +107,11 @@ class WakeReason(StrEnum):
     BACKUP_CHECK = "backup_check"
     SUB_TODO_CHECK = "sub_todo_check"
     PLAN_IT = "plan_it"
-    REASK_DUE = "reask_due"
-    DEFAULT_DUE = "default_due"
-    HOLD_CHECK = "hold_check"
-    HOLD_LAST_CHECK = "hold_last_check"
-    QUESTION_EXPIRED = "question_expired"
 
 
 # How far out a next check may be set, so a todo can't be silenced with a far date.
 # A todo may live for months; it looks again at least this often.
 MAX_NEXT_CHECK_AHEAD: Final[timedelta] = timedelta(days=14)
-MAX_QUESTION_EXPIRY: Final[timedelta] = timedelta(days=7)
-# Once a question is on hold (nothing can move without the answer), checks slow down.
-MAX_HOLD_CHECK_AHEAD: Final[timedelta] = timedelta(days=31)
-# One re-ask per todo, ever; three hold checks with no answer and the todo closes.
-MAX_REASKS: Final[int] = 1
-MAX_HOLD_CHECKS: Final[int] = 3
-# When a recurring run ends blocked on the user, its first reminder comes this far out.
-BLOCKED_RUN_FIRST_CHECK: Final[timedelta] = timedelta(days=2)
 # When a run ends with no next step even after being sent back, code sets one this far out.
 OPEN_STATE_REPAIR_CHECK: Final[timedelta] = timedelta(days=1)
 # Spread of a check time code picks for many todos at once (a park, a cost-wall reset),
@@ -177,7 +161,9 @@ TRIGGER_EXPIRY_RUN_JOB_ID: Final[str] = "trigger_expiry_run:{subscription_id}"
 # The trigger name of that run's synthetic origin; gaia_ so it can never be a real slug.
 SUBSCRIPTION_EXPIRED_TRIGGER: Final[str] = "gaia_subscription_expired"
 # Wakes GAIA writes itself, not an outside event: a met wait, or a watch that expired unmet.
-GAIA_WAKE_TRIGGERS: Final = frozenset({WAIT_MET_TRIGGER, SUBSCRIPTION_EXPIRED_TRIGGER})
+GAIA_WAKE_TRIGGERS: Final = frozenset(
+    {WAIT_MET_TRIGGER, QUESTION_ANSWERED_TRIGGER, SUBSCRIPTION_EXPIRED_TRIGGER}
+)
 
 # How far past its stored scheduled_at an unstamped fire (queued before jobs
 # carried their occurrence) may land and still run; outside it, it is dropped.
@@ -196,7 +182,7 @@ TODO_RUN_FINISH_TASK: Final[str] = "finish_tracked_todo_run"
 # The job that continues a tracked todo run that ran past its time slot, then delivers it.
 CONTINUE_TRACKED_TODO_TASK: Final[str] = "continue_tracked_todo"
 TODO_RUN_FINISH_JOB_PREFIX: Final[str] = "todo-run-finish:"
-# 1+2+4+8+16 minutes across six tries: a Mongo outage that long is an incident.
+# 1+2+4+8+16 minutes across six tries: a Postgres outage that long is an incident.
 TODO_RUN_FINISH_RETRY_DELAY: Final[timedelta] = timedelta(minutes=1)
 TODO_RUN_FINISH_MAX_TRIES: Final[int] = 6
 
@@ -218,6 +204,8 @@ class TodoRunDeliveryOutcome(StrEnum):
     NOTIFY_OFF = "notify_off"
     NARRATION_FAILED = "narration_failed"
     HELD_FOR_BRIEF = "held_for_brief"
+    #: The run waits on the user's answer: its question went to them on its own.
+    ASKED = "asked"
 
 
 class TodoWakeKind(StrEnum):
@@ -230,7 +218,7 @@ class TodoWakeKind(StrEnum):
 
 
 class TodoActivityEvent(StrEnum):
-    """A lifecycle event code records in a tracked todo's activity.md, as "[event] detail"."""
+    """A lifecycle event code records in a tracked todo's activity.md, as "[event] key=value"."""
 
     CREATED = "created"
     SCHEDULED = "scheduled"
@@ -264,11 +252,36 @@ class TodoActivityEvent(StrEnum):
     REOPENED = "reopened"
 
 
-# The activity detail of a reopen made from the todos page, as completion's is "Completed via UI".
-REOPENED_IN_THE_APP_DETAIL: Final[str] = "via UI"
+class RunSkipReason(StrEnum):
+    """Why a tracked todo's run did not happen, as its activity entry records it."""
 
-# What a reopen starts again from zero, as on a new todo: retries, re-asks and holds.
-REOPEN_RESET_COUNTERS: Final[tuple[str, ...]] = ("gaia_retry_count", "reasks_used", "hold_checks")
+    #: A watched event came while a run was going, and could not be held for later.
+    RUN_IN_PROGRESS = "run_in_progress"
+    APP_NOT_CONNECTED = "app_not_connected"
+    WAITING_ON_ANSWER = "waiting_on_answer"
+    USAGE_LIMIT = "usage_limit"
+    EXPIRED = "expired"
+    #: A fire left over from an earlier schedule.
+    STALE_OCCURRENCE = "stale_occurrence"
+    #: Another run holds the todo's chat.
+    CHAT_BUSY = "chat_busy"
+    SUBSCRIPTION_LAPSED = "subscription_lapsed"
+    USER_DORMANT = "user_dormant"
+    #: An approved run that could not be picked back up.
+    RESUME_DROPPED = "resume_dropped"
+
+
+class ActivityActor(StrEnum):
+    """Who made a change a tracked todo's activity.md records."""
+
+    USER = "user"
+    GAIA = "gaia"
+    #: GAIA keeping the Inbox desk set up and ahead of the daily brief.
+    INBOX_DESK = "inbox_desk"
+
+
+# What a reopen starts again from zero, as on a new todo: its retries.
+REOPEN_RESET_COUNTERS: Final[tuple[str, ...]] = ("gaia_retry_count",)
 
 # What a create sets on a todo it reopens even when left out, as a new todo starts without them.
 REOPEN_CLEARED_SCHEDULE_FIELDS: Final[tuple[str, ...]] = (
@@ -277,9 +290,6 @@ REOPEN_CLEARED_SCHEDULE_FIELDS: Final[tuple[str, ...]] = (
     "due_date",
     "expires_at",
     "waiting_on",
-    "question",
-    "if_no_reply",
-    "default_action",
 )
 
 
@@ -354,6 +364,33 @@ PING_WITH_FOLLOW_THROUGH_RULE: Final[str] = (
     "A ping that GAIA must also see through is ONE tracked todo whose first run gives the "
     "ping: never a reminder beside it, and never the reminder alone."
 )
+
+
+# The standing todo that reads each newly connected app account and keeps what it learns as memories.
+APP_LEARNER_TITLE: Final[str] = "Learn from your connected apps"
+# The app learner's ref id: a user has one learner, so the id names no outside object.
+APP_LEARNER_REF_ID: Final[str] = "connected_apps"
+# The worker job an app connect queues to make sure the learner exists, watches and hears it.
+PROVISION_APP_LEARNER_TASK: Final[str] = "provision_app_learner"
+# The payload fields that name one app account across sign-ins, so its repeats are held off.
+# GAIA's account id, not the name: two accounts of one app can share a name.
+APP_LEARNER_ACCOUNT_FIELDS: Final[tuple[str, ...]] = ("integration_id", "gaia_account_id")
+# One account connecting again within this is not learned again.
+APP_LEARNER_REPEAT_COOLDOWN: Final[timedelta] = timedelta(days=5)
+# Connects this close together ride one run.
+APP_LEARNER_EVENT_WINDOW: Final[timedelta] = timedelta(minutes=5)
+# How far back an account's first read goes.
+APP_LEARNER_FIRST_WINDOW: Final[timedelta] = timedelta(days=90)
+# Records a pattern must rest on before it is kept.
+APP_LEARNER_MIN_EVIDENCE: Final[int] = 3
+# Records a suggested rule must rest on: it changes what GAIA does, so it needs more than a fact.
+APP_LEARNER_SUGGESTION_MIN_EVIDENCE: Final[int] = 10
+# Records one account's pass reads at most, newest first.
+APP_LEARNER_MAX_RECORDS: Final[int] = 500
+# Suffixes an account's learned-through line when its facts could not all be saved, so the
+# next run re-reads it: a line only says how far it got, so a failure must be written down.
+APP_LEARNER_RETRY_MARKER: Final[str] = "retry pending"
+
 # The one tracked todo per user that triages mail and owns its threads; its daily findings go into the morning brief.
 INBOX_DESK_TITLE: Final[str] = "Inbox desk"
 # How long before the user's daily brief the desk sweeps every day, so its report is waiting when the brief runs.
@@ -443,6 +480,7 @@ INBOX_DESK_SUGGEST_AFTER_DAYS: Final[int] = 3
 INBOX_DESK_ASKED_ONCE: Final[str] = "Asked once"
 # The one writer of a desk's Desk state: its account cursors and the questions it asked once.
 RECORD_INBOX_DESK_PROGRESS_TOOL: Final[str] = "record_inbox_desk_progress"
+CHECK_ACCESS_TOOL: Final[str] = "check_access"
 
 
 class InboxDeskAsk(StrEnum):

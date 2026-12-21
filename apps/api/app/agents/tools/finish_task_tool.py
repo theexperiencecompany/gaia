@@ -29,10 +29,9 @@ async def finish_task(
         "Where the request stands. done: the outcome is met by tool calls in this run. "
         "schedule: a tracked todo with a schedule or recurrence set in this run, or the todo "
         "whose brief says it wakes you again, or a browser task started in this run, will wake "
-        "GAIA to pick it up later (a reminder only pings the user and does not count). subscribe: a trigger watch set in this run will. ask: it needs the "
-        "user's decision or approval (put the one question in result). blocked: it "
-        "cannot proceed (put the reason and what would unblock it in result). The "
-        "executor always sets it.",
+        "GAIA to pick it up later (a reminder only pings the user and does not count). "
+        "subscribe: a trigger watch set in this run will. The executor always sets it. "
+        "When the run needs something only the user can give, call ask_user instead.",
     ] = None,
     nothing_for_user: Annotated[
         bool,

@@ -51,11 +51,6 @@ SCHEDULED_TASK_LATENESS_SECONDS = register_once(
     ),
 )
 
-ALL_SCHEDULER_COLLECTORS: Final[tuple[Counter | Histogram, ...]] = (
-    SCHEDULED_TASK_TOTAL,
-    SCHEDULED_TASK_LATENESS_SECONDS,
-)
-
 
 def observe_scheduled_fire(kind: ScheduledTaskKind, outcome: ScheduledTaskOutcome) -> None:
     """Count one fire of a scheduled task by how it ended."""

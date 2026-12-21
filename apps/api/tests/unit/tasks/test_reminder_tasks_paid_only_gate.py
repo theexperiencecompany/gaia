@@ -2,7 +2,7 @@
 
 The HTTP paywall is a middleware; the scheduler never makes an HTTP request, so
 a reminder created while subscribed would keep firing (and keep spending) after
-the subscription lapsed. execute_reminder_by_agent is the single choke point
+the subscription lapsed. execute_reminder is the single choke point
 every fire passes through, so the gate lives there.
 
 A blocked fire is its own outcome, not a success: the scheduler pauses a
@@ -20,9 +20,9 @@ from app.decorators import entitlements
 from app.models.payment_models import PlanType
 from app.models.reminder_models import ReminderModel, ReminderStatus, StaticReminderPayload
 from app.services.delivery.chat_channel import InApp
+from app.services.notification.orchestrator import Notified
 from app.services.reminder_service import reminder_scheduler
-from app.tasks.reminder_tasks import PAYWALL_FEATURE_REMINDER, execute_reminder_by_agent
-from app.utils.notification.orchestrator import Notified
+from app.tasks.reminder_tasks import PAYWALL_FEATURE_REMINDER, execute_reminder
 from shared.py.analytics.catalog.reminders import ReminderCompleted
 
 pytestmark = pytest.mark.unit
@@ -36,9 +36,8 @@ REMINDER_ID = "6812f0b3c9a14e2b7d5a91dd"
 def _reminder(repeat: str | None = None) -> ReminderModel:
     return ReminderModel.model_validate(
         {
-            "_id": REMINDER_ID,
+            "id": REMINDER_ID,
             "user_id": USER_ID,
-            "agent": "static",
             "repeat": repeat,
             "scheduled_at": datetime.now(UTC),
             "payload": StaticReminderPayload(title="Water the plants", body="Now"),
@@ -60,11 +59,11 @@ async def test_free_user_reminder_does_not_fire() -> None:
     with (
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ) as notify,
         patch(f"{MODULE}.capture") as capture,
     ):
-        await execute_reminder_by_agent(_reminder())
+        await execute_reminder(_reminder())
 
     notify.assert_not_awaited()
     captured = [type(call.args[1]) for call in capture.call_args_list]
@@ -77,11 +76,11 @@ async def test_the_block_reaches_the_funnel_under_the_blocked_users_own_id() -> 
     with (
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ),
         patch(f"{MODULE}.capture_paywall_block") as block,
     ):
-        await execute_reminder_by_agent(_reminder())
+        await execute_reminder(_reminder())
 
     block.assert_called_once_with(USER_ID, PAYWALL_FEATURE_REMINDER)
 
@@ -91,11 +90,11 @@ async def test_a_paying_users_reminder_is_never_captured_as_blocked() -> None:
         patch(f"{MODULE}.is_paid", AsyncMock(return_value=True)),
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ),
         patch(f"{MODULE}.capture_paywall_block") as block,
     ):
-        await execute_reminder_by_agent(_reminder())
+        await execute_reminder(_reminder())
 
     block.assert_not_called()
 
@@ -106,11 +105,11 @@ async def test_the_skip_is_recorded_on_the_wide_event_with_both_ids() -> None:
     with (
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ),
         patch(f"{MODULE}.log") as mock_log,
     ):
-        await execute_reminder_by_agent(_reminder())
+        await execute_reminder(_reminder())
 
     mock_log.warning.assert_called_once_with(
         "Reminder skipped — subscription required",
@@ -134,11 +133,11 @@ async def test_a_user_who_just_paid_fires_off_the_row_not_the_stale_cache() -> N
         patch("app.decorators.entitlements.invalidate_plan_cache", new_callable=AsyncMock),
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ) as notify,
         patch(f"{MODULE}.capture"),
     ):
-        await execute_reminder_by_agent(_reminder())
+        await execute_reminder(_reminder())
 
     notify.assert_awaited_once()
 
@@ -150,11 +149,11 @@ async def test_the_gate_asks_about_the_reminders_own_owner() -> None:
         patch(f"{MODULE}.is_paid", is_active),
         patch(
             f"{MODULE}.notification_service.notify",
-            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp("no_chat_app"))),
+            AsyncMock(return_value=Notified(record=MagicMock(), target=InApp())),
         ),
         patch(f"{MODULE}.capture"),
     ):
-        await execute_reminder_by_agent(_reminder())
+        await execute_reminder(_reminder())
 
     is_active.assert_awaited_once_with(USER_ID)
 

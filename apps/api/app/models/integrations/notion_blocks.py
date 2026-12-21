@@ -18,6 +18,8 @@ from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.wire_models import WireModel
+
 
 class NotionAnnotations(BaseModel):
     """A rich-text item's styling flags."""
@@ -111,7 +113,7 @@ class NotionTranscriptionContent(BaseModel):
     title: list[NotionRichText] = Field(default_factory=list)
 
 
-class NotionBlock(BaseModel):
+class NotionBlock(WireModel):
     """A block object; the type-specific content is read through content_as."""
 
     model_config = ConfigDict(extra="allow")
@@ -148,7 +150,7 @@ class NotionTextRun(BaseModel):
     text: NotionTextContent
 
 
-class NotionContentBlock(BaseModel):
+class NotionContentBlock(WireModel):
     """NOTION_ADD_MULTIPLE_PAGE_CONTENT's unwrapped form: the tool parses the
     Markdown in content itself. block_property is one of the tool's block
     kinds (paragraph, heading_1, bulleted_list_item, ...)."""

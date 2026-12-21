@@ -20,15 +20,14 @@ from langchain_core.tools import BaseTool
 from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
 from app.constants.execute import (
     COMPOSIO_CATALOG_LOOKUP_TIMEOUT_SECONDS,
-    GLOBAL_SHAPE_SCOPE,
-    MCP_SHAPE_SCOPE_PREFIX,
     TICKET_NAMES,
     UNKNOWN_CATALOG_SLUG_CACHE_MAX,
 )
 from app.constants.log_tags import LogTag
+from app.models.execute_models import ToolEffect
 from app.services.composio.composio_service import get_composio_service
 from app.services.mcp.mcp_client import mcp_tool_owner
-from app.utils.mcp_utils import canonical_tool_name_map
+from app.services.mcp.mcp_utils import canonical_tool_name_map
 from shared.py.wide_events import log
 
 
@@ -38,10 +37,16 @@ class ResolvedTool(NamedTuple):
     # True for Composio/MCP tools (the execute proxy's scope); False for
     # internal tools, which only run bound inside a graph.
     is_integration: bool
-    # Where this tool's observed shape is stored/read: "global" for catalog tools
-    # (same for every user), "mcp:<integration_id>" for MCP tools, so a private
-    # server's shapes stay visible only to users who can resolve that integration.
-    shape_scope: str = GLOBAL_SHAPE_SCOPE
+    # The MCP integration serving the tool, which its observed shape is kept under so a
+    # private server's shapes reach only users who can resolve it; None for a catalog tool,
+    # whose shape every user shares (a published MCP is one integration, shared by subscribers).
+    mcp_integration_id: str | None = None
+    declared_effect: ToolEffect | None = None
+    # Whether an outside app may call it: its registry category's declaration; always for a
+    # per-user MCP or on-demand Composio tool, which is the user's own integration.
+    exposed: bool = False
+    # Whether it is the agent's own turn machinery: its registry category's declaration.
+    turn_machinery: bool = False
 
 
 # Composio tools materialized on demand outside a toolkit registration; process
@@ -72,6 +77,11 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
     if resolved is not None:
         return resolved
 
+    # Before the alias step: an MCP tool named list-windows is that tool, never list_windows.
+    mcp_resolved = await _resolve_mcp_tool(user_id, tool_name)
+    if mcp_resolved is not None:
+        return mcp_resolved
+
     # Alias forms (dashes, casing) the model commonly emits.
     canonical = canonical_tool_name_map(set(registry.get_tool_names())).get(
         tool_name.replace("-", "_")
@@ -81,11 +91,26 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
         if resolved is not None:
             return resolved
 
-    mcp_resolved = await _resolve_mcp_tool(user_id, tool_name)
-    if mcp_resolved is not None:
-        return mcp_resolved
-
     return await _materialize_composio_tool(tool_name)
+
+
+async def find_tool(user_id: str | None, tool_name: str) -> ResolvedTool | None:
+    """Resolve for a caller whose work goes on without the tool; a resolver failure is logged and reads as None.
+
+    Only for opportunistic reads (retrieval, the loop guard's reuse): an escaped error once
+    retry-looped select_tools to its recursion limit. A caller whose answer depends on the
+    tool's identity, like an approval key, calls resolve_tool and lets the failure surface.
+    """
+    try:
+        return await resolve_tool(user_id, tool_name)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.TOOL} tool resolution failed; proceeding without the tool",
+            tool_name=tool_name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return None
 
 
 def _from_registry(registry: ToolRegistry, tool_name: str) -> ResolvedTool | None:
@@ -94,7 +119,14 @@ def _from_registry(registry: ToolRegistry, tool_name: str) -> ResolvedTool | Non
         return None
     category = registry.get_category(registry.get_category_of_tool(meta.name))
     is_integration = bool(category is not None and category.require_integration)
-    return ResolvedTool(name=meta.name, tool=meta.tool, is_integration=is_integration)
+    return ResolvedTool(
+        name=meta.name,
+        tool=meta.tool,
+        is_integration=is_integration,
+        declared_effect=meta.effect,
+        exposed=category is not None and category.exposes(meta.name),
+        turn_machinery=category is not None and category.turn_machinery,
+    )
 
 
 async def _resolve_mcp_tool(user_id: str | None, tool_name: str) -> ResolvedTool | None:
@@ -109,7 +141,8 @@ async def _resolve_mcp_tool(user_id: str | None, tool_name: str) -> ResolvedTool
                 name=tool.name,
                 tool=tool,
                 is_integration=True,
-                shape_scope=f"{MCP_SHAPE_SCOPE_PREFIX}{owner.integration_id}",
+                mcp_integration_id=owner.integration_id,
+                exposed=True,
             )
     return None
 
@@ -118,7 +151,12 @@ async def _materialize_composio_tool(tool_name: str) -> ResolvedTool | None:
     """Materialize one catalog tool by slug, without registering its whole toolkit."""
     cached = _materialized_composio_tools.get(tool_name)
     if cached is not None:
-        return ResolvedTool(name=tool_name, tool=cached, is_integration=True)
+        return ResolvedTool(
+            name=tool_name,
+            tool=cached,
+            is_integration=True,
+            exposed=True,
+        )
     # Anything else cannot be a Composio slug, and asking Composio for it
     # costs a network round-trip per model typo.
     if not is_catalog_slug(tool_name) or tool_name in _unknown_composio_slugs:
@@ -132,7 +170,12 @@ async def _materialize_composio_tool(tool_name: str) -> ResolvedTool | None:
                 f"{LogTag.TOOL} execute resolver: materialized catalog tool on demand",
                 tool_name=tool_name,
             )
-            return ResolvedTool(name=tool.name, tool=tool, is_integration=True)
+            return ResolvedTool(
+                name=tool.name,
+                tool=tool,
+                is_integration=True,
+                exposed=True,
+            )
     if len(_unknown_composio_slugs) >= UNKNOWN_CATALOG_SLUG_CACHE_MAX:
         _unknown_composio_slugs.clear()
     _unknown_composio_slugs.add(tool_name)

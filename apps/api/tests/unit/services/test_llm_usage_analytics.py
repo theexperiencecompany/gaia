@@ -18,10 +18,11 @@ from app.constants.briefing import (
     BRIEF_HEADING_CHECK_LABEL,
     BRIEF_VOICE_LABEL,
 )
+from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import DEFAULT_MODEL_NAME
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
-from app.constants.scouts import SCOUT_AGENT_NAME
-from app.db.repositories.llm_calls import LLMCallDocument
+from app.constants.scouts import SCOUT_LEARN_LABEL
+from app.models.llm_call_models import LLMCallDocument
 from app.services.analytics_service import AIFeature
 from app.services.llm_usage_analytics import (
     _MEMORY_LABEL_PREFIX,
@@ -70,7 +71,7 @@ def test_a_subagent_inside_a_workflow_is_still_workflow_spend() -> None:
 
 
 def test_a_browser_run_is_browser_spend_not_an_integration() -> None:
-    assert llm_feature("browser_task", None, background=False) is AIFeature.BROWSER
+    assert llm_feature(BROWSER_PAGE_CHECK_LABEL, None, background=False) is AIFeature.BROWSER
 
 
 def test_a_background_call_is_attributed_by_its_label() -> None:
@@ -188,7 +189,7 @@ def test_the_day_zero_hello_is_onboarding_spend() -> None:
 
 @pytest.mark.parametrize(
     "label",
-    [BRIEF_COMPOSITION_LABEL, BRIEF_HEADING_CHECK_LABEL, BRIEF_VOICE_LABEL, SCOUT_AGENT_NAME],
+    [BRIEF_COMPOSITION_LABEL, BRIEF_HEADING_CHECK_LABEL, BRIEF_VOICE_LABEL, SCOUT_LEARN_LABEL],
 )
 def test_every_briefing_label_is_briefing_spend(label: str) -> None:
     """Regression: brief_scout reached the ledger as agent_name and was logged unmapped 21x a day."""
@@ -220,7 +221,7 @@ def test_no_member_claims_a_label_nothing_passes() -> None:
 
 def _row(**overrides: Any) -> LLMCallDocument:
     fields: dict[str, Any] = {
-        "id": "row-1",
+        "id": "0f719b1f3a428a4dd53c61b3",
         "created_at": datetime.now(UTC),
         "user_id": USER,
         "agent_name": "memory:extract",
@@ -250,7 +251,9 @@ def test_the_event_is_attributed_to_the_rows_user(posthog: Any) -> None:
 @pytest.mark.regression
 def test_an_openrouter_alias_model_id_reaches_the_event(posthog: Any) -> None:
     """Regression for GAIA-715: Jev's "~typesafe/jev-latest" failed the model pattern, so no Jev call was captured."""
-    capture_llm_call(_row(agent_name="browser_task", model_requested="~typesafe/jev-latest"))
+    capture_llm_call(
+        _row(agent_name=BROWSER_PAGE_CHECK_LABEL, model_requested="~typesafe/jev-latest")
+    )
     assert _captured(posthog)["properties"]["model"] == "~typesafe/jev-latest"
 
 
@@ -259,7 +262,7 @@ def test_the_rows_upstream_timing_and_context_ids_reach_the_event(posthog: Any) 
         _row(
             provider="anthropic",
             finish_reason="length",
-            duration_ms=812.5,
+            duration_ms=812,
             conversation_id="conv-9",
             workflow_id="wf-3",
         )
@@ -271,7 +274,7 @@ def test_the_rows_upstream_timing_and_context_ids_reach_the_event(posthog: Any) 
     } == {
         "provider": "anthropic",
         "finish_reason": "length",
-        "duration_ms": 812.5,
+        "duration_ms": 812,
         "conversation_id": "conv-9",
         "workflow_id": "wf-3",
     }
@@ -323,7 +326,6 @@ def test_an_error_row_says_it_failed_and_why(posthog: Any) -> None:
             cached_tokens=0,
             reasoning_tokens=0,
             cost_usd=0.0,
-            status="error",
             error_family="timeout",
         )
     )
@@ -333,8 +335,8 @@ def test_an_error_row_says_it_failed_and_why(posthog: Any) -> None:
 
 def test_the_event_is_keyed_by_the_ledger_row(posthog: Any) -> None:
     """One row is one event: a replayed emit collapses, two real calls (two rows) never do."""
-    capture_llm_call(_row(id="row-42"))
-    expected = uuid5(NAMESPACE_URL, f"{AiLlmCallCompleted.event}:{USER}:row-42")
+    capture_llm_call(_row(id="4aed7eeb466400644c1d5e59"))
+    expected = uuid5(NAMESPACE_URL, f"{AiLlmCallCompleted.event}:{USER}:4aed7eeb466400644c1d5e59")
     assert _captured(posthog)["uuid"] == str(expected)
 
 

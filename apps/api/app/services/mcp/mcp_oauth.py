@@ -15,6 +15,14 @@ import secrets
 from typing import TypedDict
 import urllib.parse
 
+from mcp.client.auth.exceptions import OAuthRegistrationError
+from mcp.client.auth.oauth2 import PKCEParameters
+from mcp.client.auth.utils import (
+    create_client_registration_request,
+    get_client_metadata_scopes,
+    handle_registration_response,
+)
+from mcp.shared.auth import OAuthClientMetadata, OAuthMetadata
 from pydantic import AnyHttpUrl, AnyUrl, BaseModel, ConfigDict, JsonValue
 
 from app.constants.integrations import IntegrationStatus
@@ -38,10 +46,15 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
-from app.services.mcp.mcp_errors import DCRNotSupportedError, DCRRegistrationError
+from app.services.mcp.mcp_errors import (
+    DCRNotSupportedError,
+    DCRRegistrationError,
+    OAuthGrantLockUnavailableError,
+)
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import resolve_oauth_client
 from app.services.mcp.oauth_discovery import discover_oauth_config
+from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.utils.mcp_oauth_utils import (
     MCP_PROTOCOL_VERSION,
     basic_auth_header,
@@ -53,14 +66,6 @@ from app.utils.mcp_oauth_utils import (
     validate_pkce_support,
 )
 from app.utils.url_safety import assert_may_carry_credentials
-from mcp.client.auth.exceptions import OAuthRegistrationError
-from mcp.client.auth.oauth2 import PKCEParameters
-from mcp.client.auth.utils import (
-    create_client_registration_request,
-    get_client_metadata_scopes,
-    handle_registration_response,
-)
-from mcp.shared.auth import OAuthClientMetadata, OAuthMetadata
 from shared.py.wide_events import log
 
 
@@ -199,7 +204,7 @@ async def build_oauth_auth_url(
     optional pre-fetched WWW-Authenticate challenge, passed to avoid
     duplicate discovery HTTP calls.
     """
-    # Resolve integration from platform config or MongoDB
+    # Resolve integration from platform config or the database
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not resolved.mcp_config:
         raise ValueError(f"Integration {integration_id} not found")
@@ -226,7 +231,8 @@ async def build_oauth_auth_url(
 
     # Create OAuth state (stores code_verifier for token exchange)
     state = await token_store.create_oauth_state(integration_id, pkce.code_verifier)
-    state_data = f"{state}:{integration_id}:{redirect_path}"
+    safe_redirect_path = redirect_path if is_safe_redirect_path(redirect_path) else "/integrations"
+    state_data = f"{state}:{integration_id}:{safe_redirect_path}"
 
     # Build authorization URL
     auth_endpoint = str(oauth_config.as_metadata.authorization_endpoint)
@@ -486,7 +492,7 @@ async def handle_oauth_callback(
     if not is_valid:
         raise ValueError("Invalid OAuth state - possible CSRF attack or expired state")
 
-    # Resolve integration from platform config or MongoDB
+    # Resolve integration from platform config or the database
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not resolved.mcp_config:
         raise ValueError(f"Integration {integration_id} not found")
@@ -575,28 +581,33 @@ async def handle_oauth_callback(
             scope_granted=token.scope,
         )
 
-    # Store tokens (~20ms) — required before redirect so reconnect can use them.
-    log.info(f"{LogTag.MCP} Storing OAuth tokens to PostgreSQL", integration_id=integration_id)
-    await token_store.store_oauth_tokens(
-        integration_id=integration_id,
-        access_token=access_token,
-        refresh_token=new_refresh_token,
-        expires_at=expires_at,
-    )
-
-    # Optimistically flip status to connected so the redirect fires
-    # immediately; connect_after_oauth reconciles (resets to disconnected)
-    # if credentials prove dead.
-    try:
-        await update_user_integration_status(
-            token_store.user_id, integration_id, IntegrationStatus.CONNECTED
-        )
-    except Exception as status_err:
-        log.warning(
-            f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
+    # Under the grant lock a refresh holds: a refresh that drops the old grant and marks the
+    # integration signed out finishes before these tokens and CONNECTED are written, never after.
+    async with token_store.grant_lock(integration_id).hold() as held:
+        if not held:
+            raise OAuthGrantLockUnavailableError(integration_id)
+        # Store tokens (~20ms) — required before redirect so reconnect can use them.
+        log.info(f"{LogTag.MCP} Storing OAuth tokens to PostgreSQL", integration_id=integration_id)
+        await token_store.store_oauth_tokens(
             integration_id=integration_id,
-            error=str(status_err),
-            error_type=type(status_err).__name__,
+            access_token=access_token,
+            refresh_token=new_refresh_token,
+            expires_at=expires_at,
         )
+
+        # Optimistically flip status to connected so the redirect fires
+        # immediately; connect_after_oauth reconciles (resets to disconnected)
+        # if credentials prove dead.
+        try:
+            await update_user_integration_status(
+                token_store.user_id, integration_id, IntegrationStatus.CONNECTED
+            )
+        except Exception as status_err:
+            log.warning(
+                f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
+                integration_id=integration_id,
+                error=str(status_err),
+                error_type=type(status_err).__name__,
+            )
 
     await connect_after_oauth(integration_id)

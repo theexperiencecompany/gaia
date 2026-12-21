@@ -2,7 +2,7 @@
 
 Regression anchor: in production, gemini-3.1-flash-lite (the vision and
 memory model) was priced at DEFAULT_PRICING — ~10x its real input rate —
-because its row was missing from the prod ai_models Mongo collection and
+because its row was missing from the prod ai_models table and
 nothing enforced the seed. Pricing now ships in code (MODEL_PRICING), so a
 runtime-referenced model without a rate fails this suite instead of silently
 distorting COGS in prod.
@@ -100,11 +100,6 @@ class TestEveryRuntimeModelIsPriced:
     def test_a_referenced_model_never_falls_back_to_default_pricing(self, model_id: str) -> None:
         """DEFAULT_PRICING is ~10x the real rate of the cheap models; a runtime model resolving to it means its COGS numbers are fiction."""
         assert get_model_pricing(model_id) is not DEFAULT_PRICING
-
-    def test_the_browser_lane_models_never_fall_back_to_default_pricing(self) -> None:
-        """The browser lane's decision model and its text helper are settings, metered from Browser-Use's history, so they are read when the test runs rather than frozen at import."""
-        for model_id in (settings.BROWSER_USE_JEV_MODEL, settings.BROWSER_USE_JEV_TEXT_MODEL):
-            assert get_model_pricing(model_id) is not DEFAULT_PRICING, model_id
 
     def test_the_memory_and_vision_model_carries_its_real_rate(self) -> None:
         """The exact production regression: gemini-3.1-flash-lite priced at $0.001/1k input instead of $0.0001."""

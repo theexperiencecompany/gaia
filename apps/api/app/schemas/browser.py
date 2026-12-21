@@ -3,22 +3,25 @@
 * ``BrowserCardSnapshot`` union — the ``browser_task_data`` SSE card payloads
   the runner streams (session header, per-step timeline, live-view handoff
   prompt, final result). The frontend folds the accumulated array by ``kind``.
-* ``HandoffRequest`` — internal runner→tool contract for a mid-run handoff.
 """
 
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.constants.browser import (
     BrowserEventKind,
+    BrowserLoginSource,
     BrowserSessionStatus,
-    EngineFailure,
     HandoffDecision,
+    HandoffMode,
     HandoffStatus,
+    LiveViewCloseCode,
     SensitiveCategory,
 )
+from app.constants.chat import ConversationSource
+from app.schemas.common import ResponseModel
 from app.utils.sites import site_of
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -53,19 +56,6 @@ class BrowserAction(BaseModel):
     target: str | None = None
 
 
-class BrowserActionOutput(BaseModel):
-    """The result text of one executed browser action, by its position in the step.
-
-    A step's action rows show what the agent *called*; this carries what each
-    call *returned* (extracted text, or an error) so the tool thread can show the
-    outcome, not just the attempt. Positional because it is matched back to the
-    action row the mirror already emitted for the same step and position.
-    """
-
-    position: int
-    output: str
-
-
 class BrowserStepSnapshot(BaseModel):
     """Immutable snapshot of one agent step for the task record."""
 
@@ -88,7 +78,9 @@ class BrowserHandoffSnapshot(BaseModel):
 
     kind: Literal[BrowserEventKind.HANDOFF] = BrowserEventKind.HANDOFF
     handoff_id: str
-    category: SensitiveCategory = SensitiveCategory.NONE
+    category: SensitiveCategory
+    #: Set by whoever asks: a step done in the live browser, or a question answered in chat.
+    mode: HandoffMode
     reason: str
     session_id: str | None = None
     #: Required, not defaulted: a snapshot that forgot to say it had been
@@ -99,8 +91,6 @@ class BrowserHandoffSnapshot(BaseModel):
     saves_login: bool = False
     #: The one-time link a chat-platform user takes the browser over with; None on a run asked on the web.
     live_view_url: str | None = None
-    #: The bubbles a chat app shows for a pending ask, as written here; empty on the web and once settled.
-    chat_ask: list[str] = Field(default_factory=list)
 
 
 class BrowserResultSnapshot(BaseModel):
@@ -113,11 +103,6 @@ class BrowserResultSnapshot(BaseModel):
     steps: int = 0
     # A recap slideshow of every step's screenshot — surfaced on success or failure.
     replay_url: str | None = None
-    # What the user said while the run went: messages, and notes left with a
-    # handoff. The closing reply is written against the original request otherwise.
-    user_notes: list[str] = Field(default_factory=list)
-    # The notes among them that replaced the request, as comms' browser_step_done marked them.
-    redirects: list[str] = Field(default_factory=list)
 
 
 BrowserCardSnapshot = (
@@ -125,44 +110,27 @@ BrowserCardSnapshot = (
 )
 
 
-class HandoffRecord(BaseModel):
-    """The Redis-side state of one live-view handoff (see ``services/browser/handoff.py``)."""
+class BrowserTaskFrame(BaseModel):
+    """One recap frame: a step screenshot plus what the browser was doing."""
 
-    status: HandoffStatus
-    user_id: str
+    url: str
+    caption: str | None = None
+
+
+class BrowserTaskResponse(BaseModel):
+    """One row in the user's browser task history (settings)."""
+
+    id: str
+    task: str
+    status: BrowserSessionStatus
+    success: bool
+    steps: int
+    created_at: datetime | None
     conversation_id: str
-    #: The browser job paused on it: a stop said in reply stops this job, never another at the address.
-    job_id: str
-    reason: str = ""
-    # Optional free-text note the user sends back when continuing ("just grab the
-    # photo, skip the login"). Delivered to the agent as guidance on resume.
-    message: str | None = None
-    #: Where a chat reply resolves it (handoff.reply_address).
-    reply_address: str = ""
-
-
-class NewHandoff(BaseModel):
-    """A handoff a run is about to pause on: its job and owner, why, and where a chat reply answers it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    job_id: str
-    user_id: str
-    conversation_id: str
-    reason: str = ""
-    #: The reply address (handoff.reply_address).
-    reply_to: str = ""
-
-
-class HandoffOutcome(BaseModel):
-    """How a handoff resolved: the terminal status plus the user's optional note."""
-
-    status: HandoffStatus
-    message: str | None = None
-    #: The note replaces the task: only comms' browser_step_done says so, never a plain note.
-    redirect: bool = False
-    #: Why a FAILED handoff failed.
-    cause: EngineFailure | None = None
+    source: ConversationSource | None
+    frames: list[BrowserTaskFrame] = Field(
+        description="Recap frames (screenshot + caption), in order."
+    )
 
 
 class LiveCodeRecord(BaseModel):
@@ -180,22 +148,16 @@ class ShotCodeRecord(BaseModel):
 
 
 class ReplayRecord(BaseModel):
-    """What a replay code opens: the screenshots the run actually uploaded."""
+    """What a replay code opens: the frames the run actually uploaded, each with its caption."""
 
     session_id: str
-    shots: list[str]
+    frames: list[BrowserTaskFrame]
 
 
-# ---------------------------------------------------------------------------
-# Internal runner→tool contract
-# ---------------------------------------------------------------------------
+class BrowserReplayResponse(BaseModel):
+    """Body of ``GET /browser/replays/{code}``: the recap page's frames, in step order."""
 
-
-class HandoffRequest(BaseModel):
-    """The runner asks the tool to hand off to the human for a sensitive step."""
-
-    category: SensitiveCategory = SensitiveCategory.NONE
-    reason: str
+    frames: list[BrowserTaskFrame]
 
 
 class HandoffDecisionRequest(BaseModel):
@@ -212,33 +174,14 @@ class HandoffDecisionResponse(BaseModel):
     status: HandoffStatus
 
 
-class LiveViewTokenResponse(BaseModel):
+class LiveViewTokenResponse(ResponseModel):
     """A short-lived takeover token for opening the cross-origin live view."""
 
     token: str
     expires_in: int = Field(description="Seconds until the token expires.")
-
-
-class BrowserTaskFrame(BaseModel):
-    """One recap frame: a step screenshot plus what the agent was doing."""
-
-    url: str
-    caption: str | None = None
-
-
-class BrowserTaskResponse(BaseModel):
-    """One row in the user's browser task history (settings)."""
-
-    id: str
-    task: str
-    status: BrowserSessionStatus
-    success: bool
-    steps: int
-    created_at: datetime | None
-    conversation_id: str
-    source: str
-    frames: list[BrowserTaskFrame] = Field(
-        description="Recap frames (screenshot + caption), in order."
+    session_gone_code: LiveViewCloseCode = Field(
+        default=LiveViewCloseCode.SESSION_GONE,
+        description="The close code the live view ends with once the session is gone: never redial it.",
     )
 
 
@@ -250,7 +193,7 @@ class BrowserLoginResponse(BaseModel):
     expires_at: datetime | None
     # Provenance, present only for logins the CLI imported: source is a
     # BrowserLoginSource value ("import"); the time comes from updated_at.
-    source: str | None
+    source: BrowserLoginSource | None
     source_browser: str | None
     source_ip: str | None
 
@@ -319,7 +262,7 @@ class BrowserImportResponse(BaseModel):
     cookie_count: int
 
 
-class BrowserTaskSecret(BaseModel):
+class BrowserSecret(BaseModel):
     """One credential the user gave for a task, and the one site it may be typed on."""
 
     value: str = Field(description="The credential exactly as the user gave it.")

@@ -33,14 +33,10 @@ from app.constants.llm import (
     PRO_MONTHLY_COST_BUDGET_USD,
 )
 from app.db.redis import redis_cache
-from app.db.repositories.usage_daily import UsageDailyIncrement
+from app.models.llm_call_models import ModelCallSpend
 from app.models.payment_models import PlanType
 from app.services import cost_budget
 from app.services.cost_budget import (
-    DAILY_BUDGET_STOP_FREE,
-    DAILY_BUDGET_STOP_PRO,
-    REQUEST_CEILING_STOP_FREE,
-    REQUEST_CEILING_STOP_PRO,
     BudgetCheck,
     BudgetWall,
     get_budget_stop_reason,
@@ -65,22 +61,13 @@ async def fake_redis() -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
     await client.connection_pool.disconnect()
 
 
-@pytest.fixture(autouse=True)
-def no_rollup() -> Iterator[None]:
-    """Seeding spend uses the real Redis writer; the Mongo sibling is covered in test_usage_activity_rollup.py."""
-    with patch("app.services.cost_budget.record_cost", AsyncMock()):
-        yield
-
-
 async def _spend(amount: float) -> None:
-    await record_model_call_usage(
-        USER, UsageDailyIncrement(cost=amount), None, charge_to_budget=True
-    )
+    await record_model_call_usage(USER, ModelCallSpend(cost=amount), None, charge_to_budget=True)
 
 
 async def _burn_tokens(count: int) -> None:
     await record_model_call_usage(
-        USER, UsageDailyIncrement(cost=0.0, input_tokens=count), REQUEST, charge_to_budget=True
+        USER, ModelCallSpend(cost=0.0, input_tokens=count), REQUEST, charge_to_budget=True
     )
 
 
@@ -96,10 +83,6 @@ async def _spend_earlier_this_month(amount: float) -> None:
 BILLING_DAY = 15
 TODAY = datetime(2099, 1, 20, 9, tzinfo=UTC)
 MONTH_RESET = datetime(2099, 2, 15, tzinfo=UTC)
-STOP_TEXT = (
-    "You've used this month's AI usage allowance, so chat, workflows and tracked "
-    "todos are paused until February 15, when it resets."
-)
 
 
 @pytest.fixture(autouse=True)
@@ -131,7 +114,6 @@ class TestMonthlyWall:
         assert check == BudgetCheck(
             BudgetWall.MONTHLY_USAGE, 0.0, PlanType.PRO, PRO_MONTHLY_COST_BUDGET_USD, MONTH_RESET
         )
-        assert check.stop_reason == STOP_TEXT
 
     async def test_binds_without_a_request_id_too(self) -> None:
         await _spend_earlier_this_month(PRO_MONTHLY_COST_BUDGET_USD)
@@ -141,7 +123,6 @@ class TestMonthlyWall:
         assert check == BudgetCheck(
             BudgetWall.MONTHLY_USAGE, 0.0, PlanType.PRO, PRO_MONTHLY_COST_BUDGET_USD, MONTH_RESET
         )
-        assert check.stop_reason == STOP_TEXT
 
     async def test_lets_a_pro_run_through_one_cent_short_and_reports_the_month(self) -> None:
         await _spend_earlier_this_month(PRO_MONTHLY_COST_BUDGET_USD - 0.01)
@@ -162,18 +143,12 @@ class TestMonthlyWall:
             "in configurable (threading gap?)."
         ]
 
-    def test_the_monthly_stop_text_refuses_to_render_without_its_reset_day(self) -> None:
-        with pytest.raises(
-            ValueError, match="^The monthly wall's stop text needs the day it resets.$"
-        ):
-            BudgetWall.MONTHLY_USAGE.stop_text(PlanType.PRO, None)
-
     async def test_free_has_no_monthly_wall(self) -> None:
         await _spend_earlier_this_month(PRO_MONTHLY_COST_BUDGET_USD * 10)
 
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)
 
-        assert check.stop_reason is None
+        assert check.wall is None
 
 
 @pytest.mark.unit
@@ -197,7 +172,7 @@ class TestDailyWall:
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)
 
         assert check.wall == BudgetWall.DAILY_USAGE
-        assert check.stop_reason == DAILY_BUDGET_STOP_FREE
+        assert (check.wall, check.plan_type) == (BudgetWall.DAILY_USAGE, PlanType.FREE)
         assert check.spent_usd == pytest.approx(get_daily_cost_budget_usd(PlanType.FREE))
         assert check.plan_type == PlanType.FREE
         assert check.reset_at == get_reset_time(RateLimitPeriod.DAY)
@@ -217,15 +192,15 @@ class TestDailyWall:
 
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)
 
-        assert check.stop_reason is None
+        assert check.wall is None
         assert check.spent_usd == pytest.approx(get_daily_cost_budget_usd(PlanType.FREE) - 0.01)
 
-    async def test_a_pro_user_gets_the_neutral_copy_not_the_upgrade_pitch(self) -> None:
+    async def test_a_pro_users_wall_carries_their_plan(self) -> None:
         await _spend(get_daily_cost_budget_usd(PlanType.PRO))
 
         check = await get_budget_stop_reason(USER, PlanType.PRO, REQUEST)
 
-        assert check.stop_reason == DAILY_BUDGET_STOP_PRO
+        assert (check.wall, check.plan_type) == (BudgetWall.DAILY_USAGE, PlanType.PRO)
         assert check.plan_type == PlanType.PRO
 
     async def test_a_free_users_spend_does_not_bind_a_pro_users_budget(self) -> None:
@@ -233,12 +208,12 @@ class TestDailyWall:
         # reading the budget off the wrong plan is how a paying user gets cut off.
         await _spend(get_daily_cost_budget_usd(PlanType.FREE))
 
-        assert (await get_budget_stop_reason(USER, PlanType.PRO, REQUEST)).stop_reason is None
+        assert (await get_budget_stop_reason(USER, PlanType.PRO, REQUEST)).wall is None
 
     async def test_zero_spend_reports_a_real_zero_not_an_absent_read(self) -> None:
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)
 
-        assert check.stop_reason is None
+        assert check.wall is None
         assert check.spent_usd == 0.0
         assert check.plan_type == PlanType.FREE
 
@@ -251,7 +226,7 @@ class TestRequestCeiling:
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)
 
         assert check.wall == BudgetWall.TASK_SIZE
-        assert check.stop_reason == REQUEST_CEILING_STOP_FREE
+        assert check.wall is BudgetWall.TASK_SIZE
         assert check.reset_at is None
 
     async def test_still_reports_the_daily_spend_it_read(self) -> None:
@@ -262,20 +237,20 @@ class TestRequestCeiling:
 
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)
 
-        assert check.stop_reason == REQUEST_CEILING_STOP_FREE
+        assert check.wall is BudgetWall.TASK_SIZE
         assert check.spent_usd == pytest.approx(0.01)
 
     async def test_lets_a_run_through_one_token_short_of_the_ceiling(self) -> None:
         await _burn_tokens(get_per_request_token_ceiling(PlanType.FREE) - 1)
 
-        assert (await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)).stop_reason is None
+        assert (await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)).wall is None
 
     async def test_a_pro_user_gets_the_neutral_copy(self) -> None:
         await _burn_tokens(get_per_request_token_ceiling(PlanType.PRO))
 
         check = await get_budget_stop_reason(USER, PlanType.PRO, REQUEST)
 
-        assert check.stop_reason == REQUEST_CEILING_STOP_PRO
+        assert check.wall is BudgetWall.TASK_SIZE
 
     async def test_the_daily_wall_takes_priority_over_the_ceiling(self) -> None:
         await _spend(get_daily_cost_budget_usd(PlanType.FREE))
@@ -284,12 +259,12 @@ class TestRequestCeiling:
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)
 
         assert check.wall == BudgetWall.DAILY_USAGE
-        assert check.stop_reason == DAILY_BUDGET_STOP_FREE
+        assert (check.wall, check.plan_type) == (BudgetWall.DAILY_USAGE, PlanType.FREE)
 
     async def test_a_free_users_token_burn_does_not_bind_the_pro_ceiling(self) -> None:
         await _burn_tokens(get_per_request_token_ceiling(PlanType.FREE))
 
-        assert (await get_budget_stop_reason(USER, PlanType.PRO, REQUEST)).stop_reason is None
+        assert (await get_budget_stop_reason(USER, PlanType.PRO, REQUEST)).wall is None
 
     @pytest.mark.regression
     async def test_a_cache_heavy_turn_does_not_bind_the_ceiling_on_raw_tokens(self) -> None:
@@ -297,7 +272,7 @@ class TestRequestCeiling:
         for _ in range(10):
             await record_model_call_usage(
                 USER,
-                UsageDailyIncrement(
+                ModelCallSpend(
                     cost=0.003, input_tokens=32_000, output_tokens=800, cached_tokens=27_000
                 ),
                 REQUEST,
@@ -306,7 +281,7 @@ class TestRequestCeiling:
 
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)
 
-        assert check.stop_reason is None
+        assert check.wall is None
 
 
 @pytest.mark.unit
@@ -337,7 +312,7 @@ class TestThreadingGaps:
         ):
             check = await get_budget_stop_reason(USER, None, REQUEST)
 
-        assert check.stop_reason == DAILY_BUDGET_STOP_FREE
+        assert (check.wall, check.plan_type) == (BudgetWall.DAILY_USAGE, PlanType.FREE)
 
     async def test_a_plan_lookup_failure_fails_open_with_nothing_read(self) -> None:
         await _spend(get_daily_cost_budget_usd(PlanType.FREE))
@@ -374,7 +349,7 @@ class TestThreadingGaps:
 
         check = await get_budget_stop_reason(USER, PlanType.FREE, None)
 
-        assert check.stop_reason == DAILY_BUDGET_STOP_FREE
+        assert (check.wall, check.plan_type) == (BudgetWall.DAILY_USAGE, PlanType.FREE)
         assert check.spent_usd == pytest.approx(get_daily_cost_budget_usd(PlanType.FREE))
 
     async def test_a_missing_request_id_still_reports_the_spend_when_nothing_binds(self) -> None:
@@ -383,14 +358,14 @@ class TestThreadingGaps:
 
         check = await get_budget_stop_reason(USER, PlanType.FREE, None)
 
-        assert check.stop_reason is None
+        assert check.wall is None
         assert check.spent_usd == pytest.approx(0.01)
         assert check.plan_type == PlanType.FREE
 
     async def test_a_missing_request_id_cannot_bind_the_token_ceiling(self) -> None:
         await _burn_tokens(get_per_request_token_ceiling(PlanType.FREE))
 
-        assert (await get_budget_stop_reason(USER, PlanType.FREE, None)).stop_reason is None
+        assert (await get_budget_stop_reason(USER, PlanType.FREE, None)).wall is None
 
 
 @pytest.mark.unit
@@ -447,7 +422,7 @@ class TestResolvedPlanSurvivesABoundWall:
 
         check = await get_budget_stop_reason(USER, PlanType.FREE, REQUEST)
 
-        assert check.stop_reason == REQUEST_CEILING_STOP_FREE
+        assert check.wall is BudgetWall.TASK_SIZE
         assert check.plan_type == PlanType.FREE
 
     async def test_the_pro_ceiling_path_reports_the_plan_it_enforced(self) -> None:
@@ -455,7 +430,7 @@ class TestResolvedPlanSurvivesABoundWall:
 
         check = await get_budget_stop_reason(USER, PlanType.PRO, REQUEST)
 
-        assert check.stop_reason == REQUEST_CEILING_STOP_PRO
+        assert check.wall is BudgetWall.TASK_SIZE
         assert check.plan_type == PlanType.PRO
 
     async def test_a_daily_wall_bound_without_a_request_id_still_reports_the_plan(self) -> None:
@@ -464,7 +439,7 @@ class TestResolvedPlanSurvivesABoundWall:
 
         check = await get_budget_stop_reason(USER, PlanType.FREE, None)
 
-        assert check.stop_reason == DAILY_BUDGET_STOP_FREE
+        assert (check.wall, check.plan_type) == (BudgetWall.DAILY_USAGE, PlanType.FREE)
         assert check.plan_type == PlanType.FREE
 
 
@@ -484,5 +459,4 @@ class TestBillingAnchoredMonth:
         with time_machine.travel(datetime(2099, 2, 3, tzinfo=UTC), tick=False):
             check = await get_budget_stop_reason(USER, PlanType.PRO, REQUEST)
 
-        assert check.stop_reason is not None
-        assert "February 15" in check.stop_reason
+        assert (check.wall, check.reset_at) == (BudgetWall.MONTHLY_USAGE, MONTH_RESET)

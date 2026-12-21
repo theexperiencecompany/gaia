@@ -64,7 +64,7 @@ from app.agents.prompts.todo_prompts import (
     TRIGGERED_RELEVANCE_GUIDANCE,
     WAKE_REASON_TEXT,
 )
-from app.agents.prompts.wait_prompts import WAIT_MET_WAKE_REASON
+from app.agents.prompts.wait_prompts import WAIT_MET_WAKE_REASON, question_answered_brief
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
 from app.config.rate_limits import PRIMARY_METERED_FEATURE, RateLimitPeriod
 from app.constants import todos as todo_constants
@@ -77,8 +77,6 @@ from app.constants.todos import (
     FAILED_LABEL,
     LOCK_DEFER_BACKOFF,
     LOCK_TTL_SECONDS,
-    MAX_HOLD_CHECK_AHEAD,
-    MAX_HOLD_CHECKS,
     MAX_RETRY_ATTEMPTS,
     OBSERVATIONS_PROMPT_MAX_CHARS,
     OPEN_STATE_REPAIR_CHECK,
@@ -92,7 +90,7 @@ from app.constants.todos import (
     TODO_SCHEDULE_FIRE_GRACE,
     TRIGGER_TODO_FEATURE_KEY,
     InboxDeskAsk,
-    NoReplyPlan,
+    RunSkipReason,
     TodoActivityEvent,
     TodoWakeKind,
     WaitingOn,
@@ -100,27 +98,38 @@ from app.constants.todos import (
 )
 from app.constants.trigger_gates import GateAuthor, SystemGatePreset
 from app.constants.user_activity import ActivityStatus
-from app.constants.vfs import SYSTEM_USER_ID
-from app.constants.waits import WAIT_MET_TRIGGER
+from app.constants.waits import (
+    QUESTION_ANSWERED_TRIGGER,
+    QUESTION_TTL,
+    WAIT_MET_TRIGGER,
+    WaitCondition,
+    WaiterKind,
+)
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.todos import todo_repository
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.conversation_log_models import (
     ApprovalDecided,
     LoggedEntry,
-    TodoReportForm,
     TodoWoke,
 )
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.notification.details_models import TodoFailedNotification
 from app.models.notification.notification_models import (
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
 )
 from app.models.quiet_hours_models import DEFAULT_QUIET_HOURS, QuietHours
 from app.models.scheduler_models import DeactivationReason
+from app.models.tell_models import (
+    AllowanceNotice,
+    RunAfter,
+    RunBlock,
+    RunNotDone,
+    RunSubject,
+    Tell,
+)
 from app.models.todo_models import (
     ExternalRef,
     ExternalRefSource,
@@ -135,17 +144,23 @@ from app.models.trigger_subscription_models import (
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
+    TodoWatch,
     TriggerOrigin,
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
 from app.models.user_models import AuthenticatedUser, UserDocument
+from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitMetPayload
 from app.models.workflow_models import TriggerType
+from app.services import usage_heads_up
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
-from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
+from app.services.todo_activity import activity_facts
 from app.services.todos import open_state
+from app.services.todos.open_state import next_occurrence, spread_offset
+from app.services.todos.todo_notifications import todo_link
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.services.triggers.batching import MAX_TRIGGER_BATCH_EVENTS
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
@@ -161,7 +176,6 @@ from app.workers.tasks.todo_run_context import collect_reference_learnings, coll
 from app.workers.tasks.todo_run_prompt import build_execution_prompt
 from app.workers.tasks.tracked_todo_tasks import (
     PAYWALL_FEATURE_TRACKED_TODO,
-    _compute_next_run,
     _execute_on_executor,
     _execute_todo_with_retry,
     _mark_todo_failed,
@@ -180,6 +194,7 @@ from shared.py.analytics.context import (
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.wide_events import log
+from tests.factories import closed_when_completed, stable_object_id
 from tests.helpers import (
     UNKNOWN_USER_ID,
     FakeEmailVerdicts,
@@ -191,6 +206,9 @@ from tests.helpers import (
 )
 from tests.integration_account_factories import make_integration_account, make_integration_record
 from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_run
+
+#: An owner id that names no GAIA user.
+NOT_A_USER_ID = "system"
 
 # Analytics attributes a todo run to its owner, so the owner is a real user id.
 OWNER_ID = "6812f0b3c9a14e2b7d5a91cf"
@@ -234,6 +252,7 @@ def _user_context(*, timezone: str | None = None) -> Callable[[str], Authenticat
 
 
 MODULE = "app.workers.tasks.tracked_todo_tasks"
+OPEN_STATE = "app.services.todos.open_state"
 _UTC = Timezone.utc()
 TODO_CHAT_ID = "todo-chat-1"
 LOAD_USER = "app.utils.auth_utils.load_user_context"
@@ -273,7 +292,7 @@ NEW_YORK = ZoneInfo("America/New_York")
 
 def _doc(**overrides) -> TodoDocument:
     fields: dict = {
-        "id": "todo-1",
+        "id": "d7071d09ca908f903e13d1b4",
         "user_id": OWNER_ID,
         "title": "Check the deploy",
         "labels": ["gaia-tracked"],
@@ -281,7 +300,51 @@ def _doc(**overrides) -> TodoDocument:
         "scheduled_at": datetime.now(UTC) - timedelta(minutes=1),
     }
     fields.update(overrides)
-    return TodoDocument(**fields)
+    fields["id"] = stable_object_id(fields["id"])
+    return TodoDocument(**closed_when_completed(fields))
+
+
+def _question(asked_at: datetime, todo_id: str = "d7071d09ca908f903e13d1b4") -> WaitDocument:
+    """Build the question a todo's last run left open in its chat."""
+    return WaitDocument(
+        id="3187f6f0c9a8a087131fdcd8",
+        user_id=OWNER_ID,
+        condition=WaitCondition.QUESTION_ANSWERED,
+        subject_id=TODO_CHAT_ID,
+        subject_name="Share the Hospitality Program Tasks database with GAIA?",
+        waiter=WaiterKind.TODO,
+        waiter_id=todo_id,
+        created_at=asked_at,
+    )
+
+
+QUESTION_TEXT = "Share the Hospitality Program Tasks database with GAIA?"
+
+
+def _answered() -> TriggerOrigin:
+    """Build the wake of the run a question's answer continues."""
+    return TriggerOrigin(
+        subscription_id="3187f6f0c9a8a087131fdcd8",
+        trigger_name=QUESTION_ANSWERED_TRIGGER,
+        payload=QuestionAnsweredPayload(
+            conversation_id=TODO_CHAT_ID, question=QUESTION_TEXT, answer="Use Tasks."
+        ).model_dump(),
+    )
+
+
+def _asked_run() -> FinishedTodoRun:
+    """Build a run that ended waiting on the user's answer."""
+    return FinishedTodoRun(
+        run_id="run-1",
+        todo_id="d7071d09ca908f903e13d1b4",
+        user_id=OWNER_ID,
+        conversation_id=TODO_CHAT_ID,
+        trigger_type=TriggerType.SCHEDULED_TODO,
+        result_text="Share the Hospitality Program Tasks database with GAIA?",
+        write_up="Can you share the Hospitality Program Tasks database with GAIA?",
+        reply=ReplyOutcome.ANSWERED,
+        asked=True,
+    )
 
 
 def _pool() -> MagicMock:
@@ -295,7 +358,7 @@ def _pool() -> MagicMock:
 
 
 def _schedule_writes(repo: MagicMock) -> list[tuple[datetime | None, dict]]:
-    """Return (expected scheduled_at, $set payload) of every compare-and-set schedule write."""
+    """Return (expected scheduled_at, set payload) of every compare-and-set schedule write."""
     return [
         (c.kwargs["expected"], c.kwargs["update"].model_dump(exclude_unset=True))
         for c in repo.update_if_scheduled_at.call_args_list
@@ -304,7 +367,7 @@ def _schedule_writes(repo: MagicMock) -> list[tuple[datetime | None, dict]]:
 
 @pytest.fixture(autouse=True)
 def todo_chat() -> Iterator[AsyncMock]:
-    """Give every run its todo's chat without Mongo; the chat's own get-or-create is tested elsewhere."""
+    """Give every run its todo's chat without the database; the chat's own get-or-create is tested elsewhere."""
     with patch(
         f"{MODULE}.get_or_create_todo_conversation", AsyncMock(return_value=TODO_CHAT_ID)
     ) as chat:
@@ -313,7 +376,7 @@ def todo_chat() -> Iterator[AsyncMock]:
 
 @pytest.fixture(autouse=True)
 def quiet_hours() -> Iterator[AsyncMock]:
-    """Give every run the default quiet hours without Mongo; a test that needs others sets them."""
+    """Give every run the default quiet hours without the database; a test that needs others sets them."""
     with patch(f"{MODULE}.get_quiet_hours", AsyncMock(return_value=DEFAULT_QUIET_HOURS)) as hours:
         yield hours
 
@@ -352,9 +415,11 @@ def _trigger_redis(fake_redis: fakeredis.aioredis.FakeRedis) -> fakeredis.aiored
 
 
 def _recorded(activity: AsyncMock) -> list[tuple[TodoActivityEvent, str]]:
-    """Return (event, detail) of every entry, after checking each landed on todo-1's owner."""
-    assert {c.args[:2] for c in activity.await_args_list} <= {("todo-1", OWNER_ID)}
-    return [(c.args[2], c.args[3]) for c in activity.await_args_list]
+    """Return (event, facts as written) of every entry, after checking each landed on d7071d09ca908f903e13d1b4's owner."""
+    assert {c.args[:2] for c in activity.await_args_list} <= {
+        ("d7071d09ca908f903e13d1b4", OWNER_ID)
+    }
+    return [(c.args[2], activity_facts(c.args[3])) for c in activity.await_args_list]
 
 
 def _starting_run(error: Exception | None = None) -> AsyncMock:
@@ -370,7 +435,7 @@ def _starting_run(error: Exception | None = None) -> AsyncMock:
 
 
 def _updates(repo: MagicMock) -> list[dict]:
-    """Return the $set payload (explicitly-set fields only) of every repo.update call."""
+    """Return the set payload (explicitly-set fields only) of every repo.update call."""
     return [c.kwargs["update"].model_dump(exclude_unset=True) for c in repo.update.call_args_list]
 
 
@@ -382,7 +447,10 @@ def _serving(pool: MagicMock) -> AbstractContextManager[AsyncMock]:
 def _scheduled(at: datetime) -> dict[str, object]:
     """Build the occurrence kwargs of a run armed for at, as the scheduling service enqueues them."""
     stamp = occurrence_stamp(at)
-    return {"scheduled_for": stamp, "_job_id": f"execute_tracked_todo:todo-1:{stamp}"}
+    return {
+        "scheduled_for": stamp,
+        "_job_id": f"execute_tracked_todo:d7071d09ca908f903e13d1b4:{stamp}",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -393,35 +461,43 @@ def _scheduled(at: datetime) -> dict[str, object]:
 class TestExecuteTrackedTodoLock:
     async def test_acquires_lock_with_nx_and_ttl_then_releases_it(self):
         pool = _pool()
-        inner = AsyncMock(return_value="success:todo-1")
+        inner = AsyncMock(return_value="success:d7071d09ca908f903e13d1b4")
         stamp = 1_790_000_000
         with (
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
             patch(f"{MODULE}._execute_todo_with_retry", inner),
             patch(f"{MODULE}.log") as log_mock,
         ):
-            result = await execute_tracked_todo({}, "todo-1", None, stamp)
+            result = await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4", None, stamp)
 
-        assert result == "success:todo-1"
-        pool.set.assert_awaited_once_with("gaia_todo_exec:todo-1", "1", nx=True, ex=1800)
-        pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
+        assert result == "success:d7071d09ca908f903e13d1b4"
+        pool.set.assert_awaited_once_with(
+            "gaia_todo_exec:d7071d09ca908f903e13d1b4", "1", nx=True, ex=1800
+        )
+        pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
         # The retry helper gets the real todo id and the occurrence the job was
         # armed for, decoded; a dropped stamp would let a stale job run ungated.
-        assert inner.await_args.args == ("todo-1", None, datetime.fromtimestamp(stamp, UTC))
+        assert inner.await_args.args == (
+            "d7071d09ca908f903e13d1b4",
+            None,
+            datetime.fromtimestamp(stamp, UTC),
+        )
         # The wide event is stamped with this todo and occurrence; a scheduled run has no origin.
-        log_mock.set.assert_any_call(todo_id="todo-1", trigger_origin=None, scheduled_for=stamp)
+        log_mock.set.assert_any_call(
+            todo_id="d7071d09ca908f903e13d1b4", trigger_origin=None, scheduled_for=stamp
+        )
 
     async def test_an_unreadable_stamp_runs_unstamped_and_is_logged_against_this_todo(self):
-        inner = AsyncMock(return_value="success:todo-1")
+        inner = AsyncMock(return_value="success:d7071d09ca908f903e13d1b4")
         with (
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=_pool())),
             patch(f"{MODULE}._execute_todo_with_retry", inner),
             patch("app.utils.occurrence.log") as occurrence_log,
         ):
-            await execute_tracked_todo({}, "todo-1", None, "not-a-stamp")
+            await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4", None, "not-a-stamp")
 
-        assert inner.await_args.args == ("todo-1", None, None)
-        assert occurrence_log.warning.call_args.kwargs["task_id"] == "todo-1"
+        assert inner.await_args.args == ("d7071d09ca908f903e13d1b4", None, None)
+        assert occurrence_log.warning.call_args.kwargs["task_id"] == "d7071d09ca908f903e13d1b4"
 
     @pytest.mark.parametrize(
         ("origin", "coalesced", "trigger_window", "trigger"),
@@ -448,7 +524,7 @@ class TestExecuteTrackedTodoLock:
 
         async def _record(*_args: object, **_kwargs: object) -> str:
             seen.append(current_analytics_context())
-            return "success:todo-1"
+            return "success:d7071d09ca908f903e13d1b4"
 
         with (
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=_pool())),
@@ -458,7 +534,11 @@ class TestExecuteTrackedTodoLock:
             patch(f"{MODULE}._execute_todo_with_retry", AsyncMock(side_effect=_record)),
         ):
             await execute_tracked_todo(
-                {}, "todo-1", origin, coalesced=coalesced, trigger_window=trigger_window
+                {},
+                "d7071d09ca908f903e13d1b4",
+                origin,
+                coalesced=coalesced,
+                trigger_window=trigger_window,
             )
 
         assert seen == [worker_context(trigger)]
@@ -467,14 +547,14 @@ class TestExecuteTrackedTodoLock:
         """Deleting a lock this run never acquired would break mutual exclusion."""
         pool = _pool()
         pool.set = AsyncMock(return_value=None)
-        inner = AsyncMock(return_value="success:todo-1")
+        inner = AsyncMock(return_value="success:d7071d09ca908f903e13d1b4")
         with (
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
             patch(f"{MODULE}._execute_todo_with_retry", inner),
         ):
-            result = await execute_tracked_todo({}, "todo-1")
+            result = await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4")
 
-        assert result == "skipped:todo-1 (lock held)"
+        assert result == "skipped:d7071d09ca908f903e13d1b4 (lock held)"
         inner.assert_not_awaited()
         pool.delete.assert_not_awaited()
 
@@ -484,29 +564,55 @@ class TestExecuteTrackedTodoLock:
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
             patch(
                 f"{MODULE}._execute_todo_with_retry",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
-            pytest.raises(RuntimeError, match="mongo down"),
+            pytest.raises(RuntimeError, match="database down"),
         ):
-            await execute_tracked_todo({}, "todo-1")
+            await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4")
 
-        pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
+        pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
+
+    async def test_an_answer_drained_behind_another_event_still_continues_the_run_that_asked(
+        self,
+    ):
+        """The answer can be buffered behind an earlier event while a run held the lock."""
+        inner = AsyncMock(return_value="success:d7071d09ca908f903e13d1b4")
+        answer = _answered()
+        later = _GMAIL_ORIGIN.model_copy(update={"subscription_id": "sub-later"})
+        with (
+            patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=_pool())),
+            patch(
+                f"{MODULE}._take_trigger_events",
+                AsyncMock(return_value=[_GMAIL_ORIGIN, answer, later]),
+            ),
+            patch(f"{MODULE}._execute_todo_with_retry", inner),
+            patch(f"{MODULE}.buffer_todo_trigger_event", AsyncMock(return_value=True)) as held,
+        ):
+            await execute_tracked_todo(
+                {}, "d7071d09ca908f903e13d1b4", _GMAIL_ORIGIN, trigger_window=None
+            )
+
+        inner.assert_awaited_once_with("d7071d09ca908f903e13d1b4", answer)
+        assert [c.args for c in held.await_args_list] == [
+            ("d7071d09ca908f903e13d1b4", _GMAIL_ORIGIN),
+            ("d7071d09ca908f903e13d1b4", later),
+        ]
 
     async def test_an_unparseable_stamp_runs_ungated_and_is_logged_against_its_todo(
         self, fake_redis
     ):
         pool = _pool()
-        inner = AsyncMock(return_value="success:todo-1")
+        inner = AsyncMock(return_value="success:d7071d09ca908f903e13d1b4")
         with (
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
             patch(f"{MODULE}._execute_todo_with_retry", inner),
         ):
             async with captured_wide_event() as event:
-                await execute_tracked_todo({}, "todo-1", None, 10**20)
+                await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4", None, 10**20)
 
-        assert inner.await_args.args == ("todo-1", None, None)
+        assert inner.await_args.args == ("d7071d09ca908f903e13d1b4", None, None)
         (warning,) = event["warnings"]
-        assert warning["task_id"] == "todo-1"
+        assert warning["task_id"] == "d7071d09ca908f903e13d1b4"
 
 
 class TestTriggeredExecutionLock:
@@ -529,14 +635,17 @@ class TestTriggeredExecutionLock:
         pool.set = AsyncMock(return_value=None)
         origin = self._origin(payload={"message_id": "m-2"})
         with patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)):
-            result = await execute_tracked_todo({}, "todo-1", origin)
+            result = await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4", origin)
 
-        assert result == "held:todo-1 (lock held)"
-        (held,) = await fake_redis.lrange("trigger_batch:todo:todo-1", 0, -1)
+        assert result == "held:d7071d09ca908f903e13d1b4 (lock held)"
+        (held,) = await fake_redis.lrange("trigger_batch:todo:d7071d09ca908f903e13d1b4", 0, -1)
         assert TriggerOrigin.model_validate_json(held) == origin
         # One drain run for the todo is queued; the fire itself is not re-enqueued.
         pool.enqueue_job.assert_awaited_once()
-        assert pool.enqueue_job.await_args.args == ("execute_tracked_todo", "todo-1")
+        assert pool.enqueue_job.await_args.args == (
+            "execute_tracked_todo",
+            "d7071d09ca908f903e13d1b4",
+        )
         assert "trigger_window" in pool.enqueue_job.await_args.kwargs
         pool.delete.assert_not_awaited()
 
@@ -545,10 +654,12 @@ class TestTriggeredExecutionLock:
         pool.set = AsyncMock(return_value=None)
         events = [self._origin(payload={"message_id": f"m-{n}"}) for n in range(3)]
         with patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)):
-            result = await execute_tracked_todo({}, "todo-1", events[0], None, events[1:])
+            result = await execute_tracked_todo(
+                {}, "d7071d09ca908f903e13d1b4", events[0], None, events[1:]
+            )
 
-        assert result == "held:todo-1 (lock held)"
-        held = await fake_redis.lrange("trigger_batch:todo:todo-1", 0, -1)
+        assert result == "held:d7071d09ca908f903e13d1b4 (lock held)"
+        held = await fake_redis.lrange("trigger_batch:todo:d7071d09ca908f903e13d1b4", 0, -1)
         assert [TriggerOrigin.model_validate_json(event) for event in held] == events
 
     async def test_a_fire_that_cannot_be_held_is_dropped_loudly(self):
@@ -565,16 +676,20 @@ class TestTriggeredExecutionLock:
             patch(f"{MODULE}.record_todo_activity", recorded),
             patch(f"{MODULE}.log") as log_mock,
         ):
-            await execute_tracked_todo({}, "todo-1", self._origin())
+            await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4", self._origin())
 
-        repo.get_by_id.assert_awaited_once_with("todo-1")
+        repo.get_by_id.assert_awaited_once_with("d7071d09ca908f903e13d1b4")
         # The lost event is on the todo's own timeline, not only in the logs.
         todo_id, user_id, event, detail = recorded.await_args.args
-        assert (todo_id, user_id, event) == ("todo-1", OWNER_ID, TodoActivityEvent.RUN_SKIPPED)
-        assert "dropped a gmail_new_message event" in detail
+        assert (todo_id, user_id, event) == (
+            "d7071d09ca908f903e13d1b4",
+            OWNER_ID,
+            TodoActivityEvent.RUN_SKIPPED,
+        )
+        assert detail == {"reason": RunSkipReason.RUN_IN_PROGRESS, "trigger": "gmail_new_message"}
         log_mock.error.assert_called_once_with(
             "tracked_todo.trigger_event_lost_lock_held",
-            todo_id="todo-1",
+            todo_id="d7071d09ca908f903e13d1b4",
             trigger_name="gmail_new_message",
             subscription_id="sub-1",
         )
@@ -588,30 +703,34 @@ class TestTriggeredExecutionLock:
             patch(f"{MODULE}.enqueue_worker_job", enqueue),
             patch(f"{MODULE}.log") as log_mock,
         ):
-            result = await execute_tracked_todo({}, "todo-1")
+            result = await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4")
 
-        assert result == "skipped:todo-1 (lock held)"
+        assert result == "skipped:d7071d09ca908f903e13d1b4 (lock held)"
         enqueue.assert_not_awaited()
         # The skip is logged against this todo — the trail that a scheduled run
         # yielded the lock rather than crashing.
-        log_mock.info.assert_any_call("tracked_todo.execute_lock_held", todo_id="todo-1")
+        log_mock.info.assert_any_call(
+            "tracked_todo.execute_lock_held", todo_id="d7071d09ca908f903e13d1b4"
+        )
 
     async def test_the_origin_reaches_the_execution_helper(self):
         pool = _pool()
-        inner = AsyncMock(return_value="success:todo-1")
+        inner = AsyncMock(return_value="success:d7071d09ca908f903e13d1b4")
         origin = self._origin()
         with (
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
             patch(f"{MODULE}._execute_todo_with_retry", inner),
             patch(f"{MODULE}.log") as log_mock,
         ):
-            await execute_tracked_todo({}, "todo-1", origin)
+            await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4", origin)
 
         assert inner.await_args.args[1] is origin
         # A triggered run stamps the wide event with the trigger's name, not None,
         # so the run is attributable to the watch that woke it.
         log_mock.set.assert_any_call(
-            todo_id="todo-1", trigger_origin="gmail_new_message", scheduled_for=None
+            todo_id="d7071d09ca908f903e13d1b4",
+            trigger_origin="gmail_new_message",
+            scheduled_for=None,
         )
 
 
@@ -1201,18 +1320,11 @@ class TestDeliveryContractInThePrompt:
         assert DELIVERED_REPORT_FORM not in prompt
 
 
-_MONTHLY_STOP = (
-    "You've used this month's AI usage allowance, so chat, workflows and tracked "
-    "todos are paused until December 1, when it resets."
-)
-
-
 def _monthly_wall() -> CostBudgetExceededException:
     return CostBudgetExceededException(
         feature=TRIGGER_TODO_FEATURE_KEY,
         reset_time=datetime(2099, 12, 1, tzinfo=UTC),
         current_plan="pro",
-        message=_MONTHLY_STOP,
         period=RateLimitPeriod.MONTH,
     )
 
@@ -1225,19 +1337,18 @@ def _wall(reset: datetime) -> CostBudgetExceededException:
         feature=TRIGGER_TODO_FEATURE_KEY,
         reset_time=reset,
         current_plan="pro",
-        message=_MONTHLY_STOP,
         period=RateLimitPeriod.MONTH,
     )
 
 
 class _NotifyOncePerId:
-    """notify's contract (tests/contracts/test_notifications_repository.py): a repeated id sends nothing."""
+    """A tell's contract: keyed by its id, so a repeated id is queued and sent once."""
 
     def __init__(self) -> None:
-        self.sent: list[NotificationRequest] = []
+        self.sent: list[Tell] = []
         self._seen: set[str] = set()
 
-    async def __call__(self, request: NotificationRequest) -> None:
+    async def __call__(self, request: Tell) -> None:
         if request.id not in self._seen:
             self._seen.add(request.id)
             self.sent.append(request)
@@ -1269,11 +1380,11 @@ class TestTriggeredExecutionGating:
             patch(f"{MODULE}._execute_on_executor", via_agent),
             patch(f"{MODULE}.enforce_cost_budget", budget),
             patch(f"{MODULE}._execute_on_executor", via_agent),
-            patch.object(notification_service, "notify", notify),
+            patch.object(usage_heads_up, "tell_user", notify),
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone=tz))),
             _serving(_pool()),
         ):
-            self.result = await _execute_todo_with_retry("todo-1", origin)
+            self.result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", origin)
         self.repo = repo
         return budget, via_agent
 
@@ -1284,10 +1395,12 @@ class TestTriggeredExecutionGating:
         log.reset()
         _, via_agent = await self._run(self._origin(), AsyncMock(side_effect=_monthly_wall()))
 
-        assert self.result == "walled:todo-1"
+        assert self.result == "walled:d7071d09ca908f903e13d1b4"
         assert log.get()["tracked_todo"] == {"walled": "month"}
         via_agent.assert_not_awaited()
-        assert (TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}") in _recorded(activity)
+        assert (TodoActivityEvent.RUN_SKIPPED, "reason=usage_limit period=month") in _recorded(
+            activity
+        )
 
     async def test_a_triggered_run_takes_the_cost_wall_first(self):
         # A chatty subscription must not be able to spend a user's whole day of
@@ -1315,9 +1428,11 @@ class TestTriggeredExecutionGating:
         repo_doc = _doc()
         _, via_agent = await self._run(None, AsyncMock(side_effect=_monthly_wall()))
 
-        assert self.result == "walled:todo-1"
+        assert self.result == "walled:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
-        assert (TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}") in _recorded(activity)
+        assert (TodoActivityEvent.RUN_SKIPPED, "reason=usage_limit period=month") in _recorded(
+            activity
+        )
         ((expected, payload),) = _schedule_writes(self.repo)
         assert expected is not None and abs(expected - repo_doc.scheduled_at) < timedelta(minutes=1)
         reset = datetime(2099, 12, 1, tzinfo=UTC)
@@ -1367,14 +1482,19 @@ class TestTriggeredExecutionGating:
         assert other.user_id == "6812f0b3c9a14e2b7d5a91d0"
         assert first.user_id == OWNER_ID
         assert first.source is NotificationSourceEnum.USAGE_LIMIT
-        assert first.content.title == "Your tracked todos are paused"
-        assert "paused until December 3, when your allowance resets" in first.content.body
-        assert "paused until January 3, when your allowance resets" in renewed.content.body
+        assert [fact.resets_on for fact in first.facts if isinstance(fact, AllowanceNotice)] == [
+            "December 3"
+        ]
+        assert [fact.resets_on for fact in renewed.facts if isinstance(fact, AllowanceNotice)] == [
+            "January 3"
+        ]
 
     async def test_a_wall_that_names_no_reset_fails_loudly_for_its_todo(self):
         unnamed = CostBudgetExceededException(feature=TRIGGER_TODO_FEATURE_KEY, reset_time=None)
 
-        with pytest.raises(ValueError, match="todo todo-1 without naming when it lifts"):
+        with pytest.raises(
+            ValueError, match="todo d7071d09ca908f903e13d1b4 without naming when it lifts"
+        ):
             await self._run(None, AsyncMock(side_effect=unnamed))
 
     async def test_the_origin_reaches_the_execution_dispatch(self):
@@ -1383,7 +1503,7 @@ class TestTriggeredExecutionGating:
 
         # The dispatch receives the fetched doc, the loaded user record and the
         # origin. A swapped or dropped argument runs the wrong thing.
-        assert via_agent.await_args.args[0].id == "todo-1"
+        assert via_agent.await_args.args[0].id == "d7071d09ca908f903e13d1b4"
         assert via_agent.await_args.kwargs["user_data"].user_id == OWNER_ID
         assert via_agent.await_args.kwargs["origin"] is origin
 
@@ -1403,9 +1523,13 @@ class TestTriggeredExecutionGating:
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
             _serving(pool),
         ):
-            await _execute_todo_with_retry("todo-1", origin)
+            await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", origin)
 
-        assert pool.enqueue_job.await_args.args[:3] == ("execute_tracked_todo", "todo-1", origin)
+        assert pool.enqueue_job.await_args.args[:3] == (
+            "execute_tracked_todo",
+            "d7071d09ca908f903e13d1b4",
+            origin,
+        )
 
     async def test_a_triggered_retry_keeps_every_event_its_run_carried(self):
         """The coalesced events were drained from the buffer; a retry without them loses them."""
@@ -1425,7 +1549,7 @@ class TestTriggeredExecutionGating:
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
             _serving(pool),
         ):
-            await _execute_todo_with_retry("todo-1", self._origin(), None, later)
+            await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", self._origin(), None, later)
 
         assert pool.enqueue_job.await_args.kwargs["coalesced"] == later
 
@@ -1455,7 +1579,7 @@ class TestARunWaitsForItsAccount:
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone=tz))),
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1")
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
         return result, repo, via_agent
 
     @pytest.mark.parametrize(
@@ -1471,10 +1595,10 @@ class TestARunWaitsForItsAccount:
 
         result, _repo, via_agent = await self._run(_doc(external_ref=ref))
 
-        assert result == "paused:todo-1"
+        assert result == "paused:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
         account.connected.assert_awaited_once_with(OWNER_ID)
-        assert (TodoActivityEvent.RUN_SKIPPED, "skipped: Gmail is not connected") in (
+        assert (TodoActivityEvent.RUN_SKIPPED, "reason=app_not_connected app=gmail") in (
             _recorded(activity)
         )
 
@@ -1497,11 +1621,16 @@ class TestARunWaitsForItsAccount:
             patch(f"{MODULE}.buffer_todo_trigger_event", AsyncMock(return_value=True)) as held,
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1", first, coalesced=[rest])
+            result = await _execute_todo_with_retry(
+                "d7071d09ca908f903e13d1b4", first, coalesced=[rest]
+            )
 
-        assert result == "paused:todo-1"
+        assert result == "paused:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
-        assert [c.args for c in held.await_args_list] == [("todo-1", first), ("todo-1", rest)]
+        assert [c.args for c in held.await_args_list] == [
+            ("d7071d09ca908f903e13d1b4", first),
+            ("d7071d09ca908f903e13d1b4", rest),
+        ]
         repo.update_if_scheduled_at.assert_not_called()
 
     async def test_a_todo_that_reads_no_gmail_runs_without_it(self, account):
@@ -1509,8 +1638,169 @@ class TestARunWaitsForItsAccount:
 
         result, _repo, via_agent = await self._run(_doc())
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         via_agent.assert_awaited_once()
+
+
+class TestATodoWaitingOnItsQuestion:
+    """Prod: a Notion 404 was retried daily for 36 days; a todo that asked now waits for the answer."""
+
+    ASKED_AT = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+
+    @pytest.fixture(autouse=True)
+    def _route_enqueue(self, route_enqueue_via_pool):
+        return
+
+    async def _fire(self, doc, origin=None, coalesced=(), tz="UTC"):
+        pool = _pool()
+        repo = MagicMock()
+        repo.get_by_id = AsyncMock(return_value=doc)
+        repo.update = AsyncMock()
+        repo.update_if_scheduled_at = AsyncMock(return_value=doc)
+        with (
+            patch(f"{MODULE}.todo_repository", repo),
+            patch("app.workers.tasks.todo_run_context.todo_repository", repo),
+            patch(f"{MODULE}._execute_on_executor", AsyncMock(return_value=None)) as via_agent,
+            patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
+            patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone=tz))),
+            patch(
+                f"{MODULE}.open_question_of", AsyncMock(return_value=_question(self.ASKED_AT))
+            ) as open_question,
+            patch(f"{MODULE}.buffer_todo_trigger_event", AsyncMock(return_value=True)) as held,
+            _serving(pool),
+        ):
+            result = await _execute_todo_with_retry(
+                "d7071d09ca908f903e13d1b4", origin, coalesced=coalesced
+            )
+        return SimpleNamespace(
+            result=result,
+            repo=repo,
+            pool=pool,
+            via_agent=via_agent,
+            held=held,
+            open_question=open_question,
+        )
+
+    async def _fire_unheld(self, doc, origin):
+        repo = MagicMock()
+        repo.get_by_id = AsyncMock(return_value=doc)
+        repo.update = AsyncMock()
+        repo.update_if_scheduled_at = AsyncMock(return_value=doc)
+        with (
+            patch(f"{MODULE}.todo_repository", repo),
+            patch("app.workers.tasks.todo_run_context.todo_repository", repo),
+            patch(f"{MODULE}._execute_on_executor", AsyncMock(return_value=None)),
+            patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
+            patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
+            patch(f"{MODULE}.buffer_todo_trigger_event", AsyncMock(return_value=True)),
+            _serving(_pool()),
+        ):
+            return await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", origin)
+
+    async def test_a_scheduled_fire_runs_nothing_and_the_schedule_moves_to_its_next_occurrence(
+        self, activity
+    ):
+        anchor = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
+
+        fired = await self._fire(_doc(scheduled_at=anchor, recurrence="daily"))
+
+        assert fired.result == "asking:d7071d09ca908f903e13d1b4"
+        fired.via_agent.assert_not_awaited()
+        fired.open_question.assert_awaited_once_with(
+            OWNER_ID, WaiterKind.TODO, "d7071d09ca908f903e13d1b4"
+        )
+        ((expected, payload),) = _schedule_writes(fired.repo)
+        assert expected == anchor
+        assert payload["scheduled_at"] - anchor == timedelta(days=1)
+        assert (
+            TodoActivityEvent.RUN_SKIPPED,
+            "reason=waiting_on_answer "
+            'subject="Share the Hospitality Program Tasks database with GAIA?"',
+        ) in _recorded(activity)
+
+    # A cron recurrence counts from now, not from the anchor: the clock is pinned past the anchor.
+    @time_machine.travel(datetime(2026, 12, 4, 5, 0, tzinfo=UTC), tick=False)
+    async def test_a_held_fire_moves_to_the_next_occurrence_on_the_owners_clock(self, activity):
+        anchor = datetime(2026, 12, 4, 4, 5, tzinfo=UTC)  # 09:35 in Kolkata, a Friday
+
+        fired = await self._fire(
+            _doc(scheduled_at=anchor, recurrence="35 9 * * 1-6"), tz="Asia/Kolkata"
+        )
+
+        ((_expected, payload),) = _schedule_writes(fired.repo)
+        assert payload["scheduled_at"] == datetime(2026, 12, 5, 4, 5, tzinfo=UTC)
+
+    async def test_a_one_time_todo_looks_again_when_its_question_expires(self, activity):
+        anchor = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
+
+        fired = await self._fire(_doc(scheduled_at=anchor, recurrence=None))
+
+        assert fired.result == "asking:d7071d09ca908f903e13d1b4"
+        ((_expected, payload),) = _schedule_writes(fired.repo)
+        expiry = self.ASKED_AT + QUESTION_TTL + spread_offset("d7071d09ca908f903e13d1b4")
+        assert payload["scheduled_at"] == expiry
+        fired.pool.enqueue_job.assert_awaited_once_with(
+            "execute_tracked_todo",
+            "d7071d09ca908f903e13d1b4",
+            **_scheduled(expiry),
+            _defer_until=expiry,
+        )
+
+    async def test_a_watched_event_is_held_for_after_the_answer(self, activity):
+        event = TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
+
+        fired = await self._fire(_doc(), origin=event)
+
+        assert fired.result == "asking:d7071d09ca908f903e13d1b4"
+        fired.via_agent.assert_not_awaited()
+        assert [c.args for c in fired.held.await_args_list] == [("d7071d09ca908f903e13d1b4", event)]
+        fired.repo.update_if_scheduled_at.assert_not_called()
+
+    async def test_the_run_its_answer_continues_goes(self, activity):
+        """The answer closed the question before queueing this run, so nothing holds it."""
+        with patch(f"{MODULE}.open_question_of", AsyncMock(return_value=None)):
+            fired = await self._fire_unheld(_doc(), origin=_answered())
+
+        assert fired == "success:d7071d09ca908f903e13d1b4"
+
+
+class TestAnAnswerContinuesTheRunThatAsked:
+    """The answer (a reply in a chat app, the event it waited on) continues the run on its own thread."""
+
+    async def _run(self, origin: TriggerOrigin | None) -> AsyncMock:
+        run = _starting_run()
+        with (
+            patch(f"{MODULE}.run_todo_on_executor", run),
+            patch(f"{MODULE}.record_todo_activity", AsyncMock(return_value=True)),
+            patch(f"{MODULE}._run_brief", AsyncMock(return_value="the todo's full brief")),
+        ):
+            await _execute_on_executor(
+                _doc(),
+                user_data=AuthenticatedUser(user_id=OWNER_ID),
+                user_tz=Timezone.utc(),
+                origin=origin,
+            )
+        return run
+
+    async def test_the_run_continues_its_chat_and_thread_with_the_answer_as_its_input(self):
+        run = await self._run(_answered())
+
+        request: TodoRunRequest = run.await_args.args[0]
+        assert request.conversation_id == TODO_CHAT_ID
+        assert request.fresh_thread is False
+        assert request.task == question_answered_brief(QUESTION_TEXT, "Use Tasks.")
+
+    async def test_any_other_wake_starts_a_new_run(self):
+        met = TriggerOrigin(
+            subscription_id="wait-1",
+            trigger_name=WAIT_MET_TRIGGER,
+            payload=WaitMetPayload(message="The user just connected Notion.").model_dump(),
+        )
+
+        run = await self._run(met)
+
+        request: TodoRunRequest = run.await_args.args[0]
+        assert (request.fresh_thread, request.task) == (True, "the todo's full brief")
 
 
 class TestExecuteTodoWithRetryEarlyExits:
@@ -1531,23 +1821,23 @@ class TestExecuteTodoWithRetryEarlyExits:
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1")
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
         return result, repo, via_agent
 
     async def test_missing_document(self):
         result, _repo, via_agent = await self._run(None)
-        assert result == "not_found:todo-1"
+        assert result == "not_found:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
 
     async def test_already_completed(self):
         result, _repo, via_agent = await self._run(_doc(completed=True))
-        assert result == "completed:todo-1"
+        assert result == "completed:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
 
     async def test_expired_todo_is_skipped(self):
         past = datetime.now(UTC) - timedelta(seconds=1)
         result, _repo, via_agent = await self._run(_doc(expires_at=past))
-        assert result == "expired:todo-1"
+        assert result == "expired:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
 
     async def test_an_expired_todo_leaves_the_schedule_once_and_says_why(self, activity):
@@ -1556,21 +1846,42 @@ class TestExecuteTodoWithRetryEarlyExits:
         _result, repo, _run = await self._run(_doc(expires_at=past))
 
         repo.update.assert_awaited_once_with(
-            "todo-1", user_id=OWNER_ID, update=TodoUpdate(scheduled_at=None)
+            "d7071d09ca908f903e13d1b4", user_id=OWNER_ID, update=TodoUpdate(scheduled_at=None)
         )
         ((event, detail),) = _recorded(activity)
         assert event is TodoActivityEvent.RUN_SKIPPED
-        assert detail == f"not run: the todo expired at {past.isoformat()}"
+        assert detail == f"reason=expired expires_at={past.isoformat()}"
+
+    async def test_a_quiet_mail_thread_is_skipped_as_expired_and_a_reply_owed_still_runs(
+        self, activity
+    ):
+        """Founder rule (Dec 14): a thread with nothing pending expires a week after its last email."""
+        opened = datetime.now(UTC) - timedelta(days=8)
+        ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1")
+        quiet = _doc(labels=["gaia-tracked", "action-needed"], created_at=opened, external_ref=ref)
+        owed = _doc(labels=["gaia-tracked", "needs-reply"], created_at=opened, external_ref=ref)
+
+        skipped, _repo, _run = await self._run(quiet)
+        ((event, detail),) = _recorded(activity)
+        ran, _repo, via_agent = await self._run(owed)
+
+        assert (skipped, event, detail) == (
+            "expired:d7071d09ca908f903e13d1b4",
+            TodoActivityEvent.RUN_SKIPPED,
+            "reason=expired",
+        )
+        assert ran == "success:d7071d09ca908f903e13d1b4"
+        via_agent.assert_awaited_once()
 
     async def test_expiry_in_the_future_still_executes(self):
         future = datetime.now(UTC) + timedelta(days=1)
         result, _repo, via_agent = await self._run(_doc(expires_at=future))
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         via_agent.assert_awaited_once()
 
     async def test_todo_already_marked_failed_is_skipped(self):
         result, _repo, via_agent = await self._run(_doc(labels=["gaia-tracked", FAILED_LABEL]))
-        assert result == "skipped:todo-1 (marked failed)"
+        assert result == "skipped:d7071d09ca908f903e13d1b4 (marked failed)"
         via_agent.assert_not_awaited()
 
     async def test_a_todo_expiring_at_this_instant_is_expired(self):
@@ -1578,7 +1889,7 @@ class TestExecuteTodoWithRetryEarlyExits:
         with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
             clock.now.return_value = now
             result, _repo, via_agent = await self._run(_doc(expires_at=now, scheduled_at=now))
-        assert result == "expired:todo-1"
+        assert result == "expired:d7071d09ca908f903e13d1b4"
         via_agent.assert_not_awaited()
 
 
@@ -1615,27 +1926,29 @@ class TestATodoWhoseOwnerIsNotAUser:
             patch(f"{MODULE}.log") as log_mock,
             _serving(pool),
         ):
-            result = await _execute_todo_with_retry("todo-1")
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
         return result, repo, pool, executor, archive, log_mock
 
     @pytest.mark.regression
-    @pytest.mark.parametrize("owner", [SYSTEM_USER_ID, "", UNKNOWN_USER_ID])
+    @pytest.mark.parametrize("owner", [NOT_A_USER_ID, "", UNKNOWN_USER_ID])
     async def test_it_is_archived_and_never_run(self, owner: str, activity):
         result, repo, pool, executor, archive, log_mock = await self._run(
             _doc(user_id=owner, recurrence="every_1h")
         )
 
-        assert result == "no_owner:todo-1"
+        assert result == "no_owner:d7071d09ca908f903e13d1b4"
         executor.assert_not_awaited()
         pool.enqueue_job.assert_not_awaited()
         assert TodoActivityEvent.RUN_STARTED not in [c.args[2] for c in activity.await_args_list]
         repo.update.assert_awaited_once_with(
-            "todo-1", user_id=owner, update=TodoUpdate(scheduled_at=None)
+            "d7071d09ca908f903e13d1b4", user_id=owner, update=TodoUpdate(scheduled_at=None)
         )
-        archive.assert_awaited_once_with("todo-1", owner, reason="its owner is not a GAIA user")
+        archive.assert_awaited_once_with(
+            "d7071d09ca908f903e13d1b4", owner, reason="its owner is not a GAIA user"
+        )
         log_mock.error.assert_called_once_with(
             "tracked_todo.owner_not_a_user",
-            todo_id="todo-1",
+            todo_id="d7071d09ca908f903e13d1b4",
             user_id=owner,
             error="The owner is not a GAIA user",
         )
@@ -1644,18 +1957,18 @@ class TestATodoWhoseOwnerIsNotAUser:
         """No owner means no plan either; pausing it would keep a fabricated owner's todo for a resume that never comes."""
         account.paid.return_value = False
         result, repo, _pool_, executor, archive, _log = await self._run(
-            _doc(user_id=SYSTEM_USER_ID, recurrence="every_1h")
+            _doc(user_id=NOT_A_USER_ID, recurrence="every_1h")
         )
 
-        assert result == "no_owner:todo-1"
+        assert result == "no_owner:d7071d09ca908f903e13d1b4"
         executor.assert_not_awaited()
         archive.assert_awaited_once()
         account.paid.assert_not_awaited()
 
     async def test_a_failed_archive_raises_and_keeps_the_schedule_for_a_retry(self):
-        doc = _doc(user_id=SYSTEM_USER_ID, recurrence="every_1h")
+        doc = _doc(user_id=NOT_A_USER_ID, recurrence="every_1h")
         repo = self._repo(doc)
-        with pytest.raises(RuntimeError, match="Could not archive todo todo-1"):
+        with pytest.raises(RuntimeError, match="Could not archive todo d7071d09ca908f903e13d1b4"):
             await self._run(doc, archived=False, repo=repo)
 
         repo.update.assert_not_awaited()
@@ -1664,7 +1977,7 @@ class TestATodoWhoseOwnerIsNotAUser:
         owner = "64abc123def4567890abcdef"
         result, _repo, _pool_, executor, archive, _log = await self._run(_doc(user_id=owner))
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         executor.assert_awaited_once()
         archive.assert_not_awaited()
 
@@ -1696,17 +2009,22 @@ class TestExecuteTodoWithRetrySuccess:
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             _serving(pool),
         ):
-            result = await _execute_todo_with_retry("todo-1", origin)
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", origin)
         return result, repo, pool
 
     async def test_a_one_shot_run_that_set_no_next_step_is_parked_for_tomorrow(self, repaired):
         """Seen in real use: a one-shot run cleared its schedule and the todo stayed open forever, unwatched."""
         stale = datetime.now(UTC) - timedelta(minutes=5)
         woke = _doc(scheduled_at=stale, recurrence=None, waiting_on=WaitingOn.TIME)
-        result, repo, pool = await self._run(woke)
+        # A question still open is not this run's: only a run that asked waits on it.
+        with patch(
+            f"{MODULE}.open_question_of",
+            AsyncMock(side_effect=[None, _question(datetime.now(UTC))]),
+        ):
+            result, repo, pool = await self._run(woke)
 
-        assert result == "success:todo-1"
-        assert repo.update_if_scheduled_at.await_args.args == ("todo-1", OWNER_ID)
+        assert result == "success:d7071d09ca908f903e13d1b4"
+        assert repo.update_if_scheduled_at.await_args.args == ("d7071d09ca908f903e13d1b4", OWNER_ID)
         ((expected, payload),) = _schedule_writes(repo)
         assert expected == stale
         next_check = payload.pop("scheduled_at")
@@ -1714,13 +2032,12 @@ class TestExecuteTodoWithRetrySuccess:
         assert payload == {
             "gaia_retry_count": 0,
             "waiting_on": WaitingOn.UNPLANNED,
-            "question": None,
-            "if_no_reply": None,
-            "default_action": None,
-            "hold_checks": 0,
         }
         pool.enqueue_job.assert_awaited_once_with(
-            "execute_tracked_todo", "todo-1", **_scheduled(next_check), _defer_until=next_check
+            "execute_tracked_todo",
+            "d7071d09ca908f903e13d1b4",
+            **_scheduled(next_check),
+            _defer_until=next_check,
         )
         repaired.assert_awaited_once()
         assert repaired.await_args.args[0] is woke
@@ -1760,9 +2077,9 @@ class TestExecuteTodoWithRetrySuccess:
         )
         result, repo, pool = await self._run(woke, rescheduled_meanwhile=True)
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         repo.update.assert_awaited_once_with(
-            "todo-1", user_id=OWNER_ID, update=TodoUpdate(gaia_retry_count=0)
+            "d7071d09ca908f903e13d1b4", user_id=OWNER_ID, update=TodoUpdate(gaia_retry_count=0)
         )
         pool.enqueue_job.assert_not_awaited()
         repaired.assert_not_awaited()
@@ -1783,41 +2100,15 @@ class TestExecuteTodoWithRetrySuccess:
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             _serving(pool),
         ):
-            result = await _execute_todo_with_retry("todo-1")
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         repo.update_if_scheduled_at.assert_not_awaited()
         repo.update.assert_awaited_once_with(
-            "todo-1", user_id=OWNER_ID, update=TodoUpdate(gaia_retry_count=0)
+            "d7071d09ca908f903e13d1b4", user_id=OWNER_ID, update=TodoUpdate(gaia_retry_count=0)
         )
         pool.enqueue_job.assert_not_awaited()
         repaired.assert_not_awaited()
-
-    async def test_a_hold_with_every_check_spent_closes_the_todo(self):
-        woke = _doc(
-            scheduled_at=datetime.now(UTC) - timedelta(minutes=5),
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.HOLD,
-            hold_checks=MAX_HOLD_CHECKS + 1,
-        )
-        archive = AsyncMock(return_value=True)
-        with (
-            patch.object(tracked_todo_service, "archive_tracked_todo", archive),
-            patch(f"{MODULE}.log") as log_mock,
-        ):
-            result, repo, pool = await self._run(woke)
-
-        assert result == "success:todo-1"
-        archive.assert_awaited_once_with(
-            "todo-1",
-            OWNER_ID,
-            reason=f"the question went unanswered through {MAX_HOLD_CHECKS} checks",
-        )
-        log_mock.warning.assert_any_call("tracked_todo.unanswered_hold_closed", todo_id="todo-1")
-        repo.update_if_scheduled_at.assert_not_awaited()
-        repo.update.assert_not_awaited()
-        pool.enqueue_job.assert_not_awaited()
 
     async def test_a_todo_paused_during_its_run_just_ends_the_check_it_spent(self, repaired):
         """Paused todos are re-armed when they resume, so parking one would double-schedule it."""
@@ -1836,7 +2127,7 @@ class TestExecuteTodoWithRetrySuccess:
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             _serving(pool),
         ):
-            await _execute_todo_with_retry("todo-1")
+            await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
 
         ((_expected, payload),) = _schedule_writes(repo)
         assert payload == {"gaia_retry_count": 0, "scheduled_at": None}
@@ -1859,7 +2150,7 @@ class TestExecuteTodoWithRetrySuccess:
             _serving(pool),
             pytest.raises(asyncio.CancelledError),
         ):
-            await _execute_todo_with_retry("todo-1")
+            await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
 
         repo.update.assert_not_awaited()
         repo.update_if_scheduled_at.assert_not_awaited()
@@ -1873,7 +2164,7 @@ class TestExecuteTodoWithRetrySuccess:
             _doc(scheduled_at=anchor, recurrence="daily", gaia_retry_count=1), run=stopped
         )
 
-        assert result == "cancelled:todo-1"
+        assert result == "cancelled:d7071d09ca908f903e13d1b4"
         ((expected, payload),) = _schedule_writes(repo)
         assert expected == anchor
         assert payload["gaia_retry_count"] == 0
@@ -1885,7 +2176,7 @@ class TestExecuteTodoWithRetrySuccess:
         anchor = datetime.now(UTC).replace(microsecond=0) - timedelta(days=2)
         result, repo, pool = await self._run(_doc(scheduled_at=anchor, recurrence="daily"))
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         ((expected, payload),) = _schedule_writes(repo)
         assert expected == anchor
         assert payload["gaia_retry_count"] == 0
@@ -1895,95 +2186,61 @@ class TestExecuteTodoWithRetrySuccess:
         assert (next_run - anchor) % timedelta(days=1) == timedelta(0)
         # Armed for the scheduled_at it just stored, or the next run fires as stale.
         pool.enqueue_job.assert_awaited_once_with(
-            "execute_tracked_todo", "todo-1", **_scheduled(next_run), _defer_until=next_run
+            "execute_tracked_todo",
+            "d7071d09ca908f903e13d1b4",
+            **_scheduled(next_run),
+            _defer_until=next_run,
         )
 
-    @pytest.mark.regression
-    async def test_a_recurring_run_blocked_on_the_user_stops_repeating_and_waits_on_them(self):
-        """Regression: a Mon-Sat retry stuck on an approval only the user could give reran every day."""
-        now = datetime.now(UTC).replace(microsecond=0)
-        anchor = now - timedelta(minutes=1)
-        finished = FinishedTodoRun(
-            run_id="run-1",
-            todo_id="todo-1",
-            user_id=OWNER_ID,
-            conversation_id="conv-1",
-            trigger_type=TriggerType.SCHEDULED_TODO,
-            report_form=TodoReportForm.WRITE_UP,
-            result_text="Approve the Wellfound browser task so I can open the login page.\nMore.",
-            write_up="Approve the Wellfound browser task.",
-            reply=ReplyOutcome.ANSWERED,
-            blocked=True,
+    async def test_a_recurring_run_that_asked_keeps_its_recurrence_and_moves_on(self):
+        """The old blocked ending dropped the recurrence; a question only holds the fires while it is open."""
+        anchor = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
+        result, repo, pool = await self._run(
+            _doc(scheduled_at=anchor, recurrence="35 9 * * 1-6"),
+            run=AsyncMock(return_value=_asked_run()),
         )
-        with (
-            time_machine.travel(now, tick=False),
-            patch(
-                "app.services.todo_activity.record_todo_activity", AsyncMock(return_value=True)
-            ) as recorded,
-        ):
-            result, repo, pool = await self._run(
-                _doc(scheduled_at=anchor, recurrence="35 9 * * 1-6"),
-                run=AsyncMock(return_value=finished),
-            )
 
-        assert result == "blocked:todo-1"
-        assert repo.update_if_scheduled_at.await_args.args == ("todo-1", OWNER_ID)
+        assert result == "success:d7071d09ca908f903e13d1b4"
         ((expected, payload),) = _schedule_writes(repo)
         assert expected == anchor
-        next_check = payload.pop("scheduled_at")
-        assert next_check == now + todo_constants.BLOCKED_RUN_FIRST_CHECK
-        by = "by GAIA, after a run only you or the GAIA team can unblock"
-        assert [c.args for c in recorded.await_args_list] == [
-            (
-                "todo-1",
-                OWNER_ID,
-                TodoActivityEvent.SCHEDULED,
-                f"run at {next_check.isoformat()}, {by}",
-            ),
-            ("todo-1", OWNER_ID, TodoActivityEvent.RECURRENCE_CHANGED, f"no longer repeats, {by}"),
-        ]
-        assert payload == {
-            "recurrence": None,
-            "waiting_on": WaitingOn.USER,
-            "question": "Approve the Wellfound browser task so I can open the login page.",
-            "if_no_reply": NoReplyPlan.HOLD,
-            "default_action": None,
-            "hold_checks": 0,
-            "gaia_retry_count": 0,
-        }
+        assert set(payload) == {"gaia_retry_count", "scheduled_at"}
+        assert payload["scheduled_at"] > datetime.now(UTC)
+        pool.enqueue_job.assert_awaited_once()
+
+    async def test_a_one_time_run_that_asked_looks_again_when_its_question_expires(self):
+        asked_at = datetime.now(UTC).replace(microsecond=0)
+        anchor = asked_at - timedelta(minutes=1)
+        # None at the fire's gate, so the run goes; the question is the one this run asked.
+        with patch(
+            f"{MODULE}.open_question_of", AsyncMock(side_effect=[None, _question(asked_at)])
+        ) as open_question:
+            result, repo, pool = await self._run(
+                _doc(scheduled_at=anchor, recurrence=None, waiting_on=WaitingOn.TIME),
+                run=AsyncMock(return_value=_asked_run()),
+            )
+
+        assert result == "success:d7071d09ca908f903e13d1b4"
+        assert [c.args for c in open_question.await_args_list] == [
+            (OWNER_ID, WaiterKind.TODO, "d7071d09ca908f903e13d1b4")
+        ] * 2
+        ((expected, payload),) = _schedule_writes(repo)
+        expiry = asked_at + QUESTION_TTL + spread_offset("d7071d09ca908f903e13d1b4")
+        assert (expected, payload) == (anchor, {"gaia_retry_count": 0, "scheduled_at": expiry})
         pool.enqueue_job.assert_awaited_once_with(
-            "execute_tracked_todo", "todo-1", **_scheduled(next_check), _defer_until=next_check
+            "execute_tracked_todo",
+            "d7071d09ca908f903e13d1b4",
+            **_scheduled(expiry),
+            _defer_until=expiry,
         )
-
-    async def test_a_blocked_run_with_no_report_asks_under_the_todos_title(self):
-        finished = FinishedTodoRun(
-            run_id="run-1",
-            todo_id="todo-1",
-            user_id=OWNER_ID,
-            conversation_id="conv-1",
-            trigger_type=TriggerType.SCHEDULED_TODO,
-            report_form=TodoReportForm.WRITE_UP,
-            result_text="",
-            write_up="",
-            reply=ReplyOutcome.ANSWERED,
-            blocked=True,
-        )
-        doc = _doc(recurrence="daily", scheduled_at=datetime.now(UTC) - timedelta(minutes=1))
-
-        _result, repo, _pool = await self._run(doc, run=AsyncMock(return_value=finished))
-
-        ((_expected, payload),) = _schedule_writes(repo)
-        assert payload["question"] == doc.title
 
     async def test_a_recurring_run_that_was_not_blocked_keeps_its_recurrence(self):
         anchor = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
         finished = FinishedTodoRun(
             run_id="run-1",
-            todo_id="todo-1",
+            todo_id="d7071d09ca908f903e13d1b4",
             user_id=OWNER_ID,
             conversation_id="conv-1",
             trigger_type=TriggerType.SCHEDULED_TODO,
-            report_form=TodoReportForm.WRITE_UP,
             result_text="Checked.",
             write_up="Checked.",
             reply=ReplyOutcome.ANSWERED,
@@ -1992,7 +2249,7 @@ class TestExecuteTodoWithRetrySuccess:
             _doc(scheduled_at=anchor, recurrence="daily"), run=AsyncMock(return_value=finished)
         )
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         ((_expected, payload),) = _schedule_writes(repo)
         assert "recurrence" not in payload
 
@@ -2002,9 +2259,9 @@ class TestExecuteTodoWithRetrySuccess:
 
         next_run = _schedule_writes(repo)[0][1]["scheduled_at"]
         assert _recorded(activity) == [
-            (TodoActivityEvent.SCHEDULED, f"next run {next_run.isoformat()} (daily)")
+            (TodoActivityEvent.SCHEDULED, f"run_at={next_run.isoformat()} recurrence=daily")
         ]
-        assert activity.await_args.args[:2] == ("todo-1", OWNER_ID)
+        assert activity.await_args.args[:2] == ("d7071d09ca908f903e13d1b4", OWNER_ID)
 
     async def test_recurrence_is_evaluated_in_the_users_timezone(self):
         """A cron recurrence means 9am *local*: 03:30 UTC for Asia/Kolkata."""
@@ -2021,7 +2278,7 @@ class TestExecuteTodoWithRetrySuccess:
             _doc(scheduled_at=stale, recurrence="not-a-recurrence")
         )
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         assert _schedule_writes(repo) == [(stale, {"gaia_retry_count": 0, "scheduled_at": None})]
         pool.enqueue_job.assert_not_awaited()
 
@@ -2029,9 +2286,9 @@ class TestExecuteTodoWithRetrySuccess:
         """Regression: a run that scheduled its own follow-up had it cleared, and that fire then dropped as stale."""
         result, repo, pool = await self._run(_doc(recurrence="daily"), rescheduled_meanwhile=True)
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         repo.update.assert_awaited_once_with(
-            "todo-1", user_id=OWNER_ID, update=TodoUpdate(gaia_retry_count=0)
+            "d7071d09ca908f903e13d1b4", user_id=OWNER_ID, update=TodoUpdate(gaia_retry_count=0)
         )
         pool.enqueue_job.assert_not_awaited()
 
@@ -2043,7 +2300,7 @@ class TestExecuteTodoWithRetrySuccess:
             _doc(scheduled_at=pending, recurrence="daily"), origin=origin
         )
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         repo.update_if_scheduled_at.assert_not_awaited()
         assert _updates(repo) == [{"gaia_retry_count": 0}]
         pool.enqueue_job.assert_not_awaited()
@@ -2059,11 +2316,12 @@ class TestExecuteTodoWithRetryFailure:
     def _route_enqueue(self, route_enqueue_via_pool):
         return
 
-    async def _run(self, doc, origin=None, error: Exception | None = None):
+    async def _run(self, doc, origin=None, error: Exception | None = None, *, moved=False):
         pool = _pool()
         repo = MagicMock()
         repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
+        repo.update_if_scheduled_at = AsyncMock(return_value=None if moved else doc)
         repo.add_labels = AsyncMock()
         mark_failed = AsyncMock()
         failure = error or RuntimeError("boom")
@@ -2076,7 +2334,7 @@ class TestExecuteTodoWithRetryFailure:
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             _serving(pool),
         ):
-            result = await _execute_todo_with_retry("todo-1", origin)
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", origin)
         return result, repo, pool, mark_failed
 
     @pytest.mark.parametrize(
@@ -2088,7 +2346,7 @@ class TestExecuteTodoWithRetryFailure:
         result, repo, pool, mark_failed = await self._run(_doc(gaia_retry_count=retry_count))
         after = datetime.now(UTC)
 
-        assert result == f"retry:todo-1 (attempt {retry_count + 1})"
+        assert result == f"retry:d7071d09ca908f903e13d1b4 (attempt {retry_count + 1})"
         mark_failed.assert_not_awaited()
 
         next_attempt = pool.enqueue_job.await_args.kwargs["_defer_until"]
@@ -2096,7 +2354,7 @@ class TestExecuteTodoWithRetryFailure:
         # A scheduled run's retry (origin None), armed for its backoff slot so the
         # safety net's job for that slot dedupes into it.
         args, kwargs = pool.enqueue_job.await_args
-        assert args == ("execute_tracked_todo", "todo-1")
+        assert args == ("execute_tracked_todo", "d7071d09ca908f903e13d1b4")
         assert kwargs.items() >= _scheduled(next_attempt).items()
 
     @pytest.mark.parametrize("attempt", [0, len(RETRY_BACKOFF) + 1, -1])
@@ -2107,14 +2365,23 @@ class TestExecuteTodoWithRetryFailure:
 
     async def test_retry_parks_scheduled_at_on_the_backoff_target(self):
         """Leaving scheduled_at in the past lets the 30-minute safety net collapse the 1h/4h backoff to 30 minutes."""
-        _result, repo, pool, _mf = await self._run(_doc(gaia_retry_count=0))
+        doc = _doc(gaia_retry_count=0)
+        _result, repo, pool, _mf = await self._run(doc)
 
-        (payload,) = _updates(repo)
-        assert repo.update.await_args.args == ("todo-1",)
-        assert repo.update.await_args.kwargs["user_id"] == OWNER_ID
+        ((expected, payload),) = _schedule_writes(repo)
+        assert repo.update_if_scheduled_at.await_args.args == ("d7071d09ca908f903e13d1b4", OWNER_ID)
+        assert expected == doc.scheduled_at
         assert payload["gaia_retry_count"] == 1
         assert payload["scheduled_at"] == pool.enqueue_job.await_args.kwargs["_defer_until"]
         assert payload["scheduled_at"] > datetime.now(UTC)
+
+    async def test_a_todo_completed_while_its_run_failed_is_not_retried(self):
+        """Prod 2026-12-16: a done todo kept a schedule; a retry must not write one back onto it."""
+        result, _repo, pool, mark_failed = await self._run(_doc(gaia_retry_count=0), moved=True)
+
+        assert result == "retry_dropped:d7071d09ca908f903e13d1b4"
+        pool.enqueue_job.assert_not_awaited()
+        mark_failed.assert_not_awaited()
 
     async def test_a_failed_triggered_run_keeps_the_todos_own_schedule(self):
         """A triggered retry carries its origin, so parking scheduled_at would only overwrite the todo's own next run."""
@@ -2125,10 +2392,10 @@ class TestExecuteTodoWithRetryFailure:
         after = datetime.now(UTC)
 
         repo.update.assert_awaited_once_with(
-            "todo-1", user_id=OWNER_ID, update=TodoUpdate(gaia_retry_count=1)
+            "d7071d09ca908f903e13d1b4", user_id=OWNER_ID, update=TodoUpdate(gaia_retry_count=1)
         )
         args, kwargs = pool.enqueue_job.await_args
-        assert args == ("execute_tracked_todo", "todo-1", origin)
+        assert args == ("execute_tracked_todo", "d7071d09ca908f903e13d1b4", origin)
         assert before + RETRY_BACKOFF[0] <= kwargs["_defer_until"] <= after + RETRY_BACKOFF[0]
         # Not armed for an occurrence: that job id would fold it into a scheduled run.
         assert not {"scheduled_for", "_job_id"} & kwargs.keys()
@@ -2136,11 +2403,11 @@ class TestExecuteTodoWithRetryFailure:
     async def test_a_scheduled_retry_is_on_the_timeline(self, activity):
         _result, repo, _pool, _mf = await self._run(_doc(gaia_retry_count=0))
 
-        retry_at = _updates(repo)[0]["scheduled_at"]
+        retry_at = _schedule_writes(repo)[0][1]["scheduled_at"]
         assert _recorded(activity) == [
             (
                 TodoActivityEvent.RETRY_SCHEDULED,
-                f"attempt 2 of {MAX_RETRY_ATTEMPTS} at {retry_at.isoformat()}",
+                f"attempt=2 of={MAX_RETRY_ATTEMPTS} at={retry_at.isoformat()}",
             )
         ]
 
@@ -2149,7 +2416,7 @@ class TestExecuteTodoWithRetryFailure:
         busy = ExecutorBusyError("the executor is already running in conversation c")
         result, repo, pool, mark_failed = await self._run(_doc(gaia_retry_count=0), error=busy)
 
-        assert result == "skipped:todo-1 (lock held)"
+        assert result == "skipped:d7071d09ca908f903e13d1b4 (lock held)"
         repo.update.assert_not_awaited()
         pool.enqueue_job.assert_not_awaited()
         mark_failed.assert_not_awaited()
@@ -2161,17 +2428,17 @@ class TestExecuteTodoWithRetryFailure:
         with patch(f"{MODULE}.buffer_todo_trigger_event", held):
             result, repo, pool, _mf = await self._run(_doc(), origin, error=busy)
 
-        assert result == "held:todo-1 (lock held)"
-        held.assert_awaited_once_with("todo-1", origin)
+        assert result == "held:d7071d09ca908f903e13d1b4 (lock held)"
+        held.assert_awaited_once_with("d7071d09ca908f903e13d1b4", origin)
         repo.update.assert_not_awaited()
 
     async def test_final_attempt_marks_failed_and_stops_retrying(self):
         doc = _doc(gaia_retry_count=MAX_RETRY_ATTEMPTS - 1)
         result, repo, pool, mark_failed = await self._run(doc)
 
-        assert result == "failed:todo-1 (max retries reached)"
+        assert result == "failed:d7071d09ca908f903e13d1b4 (max retries reached)"
         pool.enqueue_job.assert_not_awaited()
-        mark_failed.assert_awaited_once_with("todo-1", OWNER_ID, doc)
+        mark_failed.assert_awaited_once_with("d7071d09ca908f903e13d1b4", OWNER_ID, doc)
         # The count must be persisted at the cap: the safety net's
         # gaia_retry_count < MAX filter is what keeps it from coming back.
         assert _updates(repo) == [{"gaia_retry_count": MAX_RETRY_ATTEMPTS}]
@@ -2180,7 +2447,7 @@ class TestExecuteTodoWithRetryFailure:
         result, _repo, pool, mark_failed = await self._run(
             _doc(gaia_retry_count=MAX_RETRY_ATTEMPTS + 5)
         )
-        assert result == "failed:todo-1 (max retries reached)"
+        assert result == "failed:d7071d09ca908f903e13d1b4 (max retries reached)"
         pool.enqueue_job.assert_not_awaited()
         mark_failed.assert_awaited_once()
 
@@ -2219,12 +2486,12 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
                 LOAD_USER,
                 AsyncMock(side_effect=_user_context(timezone=timezone)),
             ),
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             patch(f"{MODULE}.teardown_subscriptions", teardown),
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             _serving(pool),
         ):
-            result = await _execute_todo_with_retry("todo-1", origin)
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", origin)
         return result, SimpleNamespace(repo=repo, pool=pool, notify=notify, teardown=teardown)
 
     def _last_attempt(self, **fields: object) -> TodoDocument:
@@ -2241,15 +2508,18 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
         result, seams = await self._run(doc)
 
         next_run = get_next_run_time("0 8 * * *", datetime.now(UTC), Timezone.utc())
-        assert result == "gave_up:todo-1 (max retries reached; the next occurrence is armed)"
+        assert (
+            result
+            == "gave_up:d7071d09ca908f903e13d1b4 (max retries reached; the next occurrence is armed)"
+        )
         seams.repo.update_if_scheduled_at.assert_awaited_once_with(
-            "todo-1",
+            "d7071d09ca908f903e13d1b4",
             OWNER_ID,
             expected=doc.scheduled_at,
             update=TodoUpdate(gaia_retry_count=0, scheduled_at=next_run),
         )
         args, kwargs = seams.pool.enqueue_job.await_args
-        assert args == ("execute_tracked_todo", "todo-1")
+        assert args == ("execute_tracked_todo", "d7071d09ca908f903e13d1b4")
         assert kwargs.items() >= _scheduled(next_run).items()
 
     async def test_it_is_neither_labelled_failed_nor_unwatched(self) -> None:
@@ -2263,18 +2533,24 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
 
         assert _recorded(activity)[0] == (
             TodoActivityEvent.OCCURRENCE_GIVEN_UP,
-            f"gave up after {MAX_RETRY_ATTEMPTS} failed attempts; the next occurrence runs "
-            "as scheduled",
+            f"attempts={MAX_RETRY_ATTEMPTS}",
         )
         (request,) = (c.args[0] for c in seams.notify.await_args_list)
         assert (request.user_id, request.type) == (OWNER_ID, NotificationType.ERROR)
-        assert request.content.title == "Scheduled Task Failed: Inbox desk"
-        assert request.content.body == (
-            f"This run of 'Inbox desk' failed after {MAX_RETRY_ATTEMPTS} attempts. "
-            "It runs again at its next scheduled time."
+        assert request.facts == (
+            RunNotDone(
+                subject=RunSubject.TRACKED_TODO,
+                title="Inbox desk",
+                block=RunBlock.FAILED,
+                after=RunAfter.NEXT_OCCURRENCE,
+                attempts=MAX_RETRY_ATTEMPTS,
+            ),
         )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
         assert request.details == TodoFailedNotification(
-            kind=NotificationKind.TODO_FAILED, todo_id="todo-1", retry_count=MAX_RETRY_ATTEMPTS
+            kind=NotificationKind.TODO_FAILED,
+            todo_id="d7071d09ca908f903e13d1b4",
+            retry_count=MAX_RETRY_ATTEMPTS,
         )
 
     async def test_a_watch_run_that_gives_up_leaves_the_schedule_and_clears_the_count(self) -> None:
@@ -2283,7 +2559,7 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
 
         result, seams = await self._run(self._last_attempt(scheduled_at=pending), origin)
 
-        assert result.startswith("gave_up:todo-1")
+        assert result.startswith("gave_up:d7071d09ca908f903e13d1b4")
         seams.repo.update_if_scheduled_at.assert_not_awaited()
         assert _updates(seams.repo) == [{"gaia_retry_count": 0}]
         seams.repo.add_labels.assert_not_awaited()
@@ -2296,7 +2572,7 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
 
         (call,) = seams.repo.update_if_scheduled_at.await_args_list
         scheduled_at = call.kwargs["update"].scheduled_at
-        assert call.args[:2] == ("todo-1", OWNER_ID)
+        assert call.args[:2] == ("d7071d09ca908f903e13d1b4", OWNER_ID)
         assert scheduled_at.astimezone(KOLKATA).hour == 8
 
     async def test_a_watch_run_delivered_leaves_the_schedule_and_clears_the_count(self) -> None:
@@ -2308,25 +2584,27 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
             self._last_attempt(scheduled_at=pending), origin, fails=False
         )
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         seams.repo.update_if_scheduled_at.assert_not_awaited()
         assert _updates(seams.repo) == [{"gaia_retry_count": 0}]
 
     async def test_a_one_shot_todo_still_stops_as_failed(self) -> None:
         result, seams = await self._run(_doc(recurrence=None, gaia_retry_count=2))
 
-        assert result == "failed:todo-1 (max retries reached)"
+        assert result == "failed:d7071d09ca908f903e13d1b4 (max retries reached)"
         seams.repo.add_labels.assert_awaited_once_with(
-            "todo-1", user_id=OWNER_ID, labels=[FAILED_LABEL]
+            "d7071d09ca908f903e13d1b4", user_id=OWNER_ID, labels=[FAILED_LABEL]
         )
-        seams.teardown.assert_awaited_once_with("todo-1", OWNER_ID, reason="failed")
+        seams.teardown.assert_awaited_once_with(
+            "d7071d09ca908f903e13d1b4", OWNER_ID, reason="failed"
+        )
         seams.repo.update_if_scheduled_at.assert_not_awaited()
 
     async def test_the_failure_is_recorded_on_the_todo_that_failed(self) -> None:
         """The exhausted retry count is written to THIS todo, under its owner."""
         _result, seams = await self._run(_doc(recurrence=None, gaia_retry_count=2))
 
-        assert seams.repo.update.await_args.args == ("todo-1",)
+        assert seams.repo.update.await_args.args == ("d7071d09ca908f903e13d1b4",)
         assert seams.repo.update.await_args.kwargs["user_id"] == OWNER_ID
         assert seams.repo.update.await_args.kwargs["update"] == TodoUpdate(
             gaia_retry_count=MAX_RETRY_ATTEMPTS
@@ -2336,7 +2614,10 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
         """A recurring todo that gave up still owes its user the next 08:00, local to them."""
         result, seams = await self._run(self._last_attempt(), timezone="Asia/Kolkata")
 
-        assert result == "gave_up:todo-1 (max retries reached; the next occurrence is armed)"
+        assert (
+            result
+            == "gave_up:d7071d09ca908f903e13d1b4 (max retries reached; the next occurrence is armed)"
+        )
         (call,) = seams.repo.update_if_scheduled_at.await_args_list
         assert call.kwargs["update"].scheduled_at.astimezone(KOLKATA).hour == 8
 
@@ -2347,7 +2628,7 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
 
         _result, seams = await self._run(self._last_attempt(scheduled_at=pending), origin)
 
-        assert seams.repo.update.await_args.args == ("todo-1",)
+        assert seams.repo.update.await_args.args == ("d7071d09ca908f903e13d1b4",)
         assert seams.repo.update.await_args.kwargs["user_id"] == OWNER_ID
         assert _updates(seams.repo) == [{"gaia_retry_count": 0}]
 
@@ -2368,7 +2649,7 @@ class TestATrackedTodoAlwaysRunsTheAgent:
         repo.get_by_id = AsyncMock(return_value=_doc(workflow_id="wf-9"))
         repo.update = AsyncMock()
         repo.update_if_scheduled_at = AsyncMock(return_value=_doc())
-        via_agent = AsyncMock(return_value="done")
+        via_agent = AsyncMock(return_value=None)
         queue = AsyncMock(return_value=True)
         with (
             patch(f"{MODULE}.todo_repository", repo),
@@ -2381,12 +2662,12 @@ class TestATrackedTodoAlwaysRunsTheAgent:
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1")
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         queue.assert_not_awaited()
         via_agent.assert_awaited_once()
-        assert via_agent.await_args.args[0].id == "todo-1"
+        assert via_agent.await_args.args[0].id == "d7071d09ca908f903e13d1b4"
         assert via_agent.await_args.kwargs["user_data"].user_id == OWNER_ID
 
 
@@ -2405,7 +2686,7 @@ class TestCollectReferenceLearnings:
         with patch.object(todo_repository, "find_by_ids", find):
             return await collect_reference_learnings(ref_ids, OWNER_ID), find
 
-    async def test_no_references_short_circuits_without_touching_mongo(self) -> None:
+    async def test_no_references_short_circuits_without_touching_the_database(self) -> None:
         result, find = await self._run([], [])
 
         assert result == ""
@@ -2489,7 +2770,7 @@ class TestBuildExecutionPrompt:
     def test_title_only(self):
         assert _prompt(_doc(title="Ship it")) == (
             "Execute the following scheduled task: Ship it\n\n"
-            "This todo's id: todo-1.\n\n"
+            "This todo's id: d7071d09ca908f903e13d1b4.\n\n"
             f"{_rearm(WakeReason.SCHEDULED_CHECK)}\n\n"
             f"{DELIVERED_RESULT_GUIDANCE}"
         )
@@ -2497,12 +2778,12 @@ class TestBuildExecutionPrompt:
     def test_a_todo_that_wakes_on_its_own_gets_no_rearm_brief(self):
         assert TODO_REARM_TAG not in _prompt(_doc(title="Brief me", recurrence="daily"))
 
-    def test_a_recurring_run_is_told_to_declare_what_only_the_user_can_unblock(self):
-        """A recurring retry of an approval only the user could give reran Mon-Sat, never declaring it."""
+    def test_a_recurring_run_is_told_to_ask_what_only_the_user_can_unblock(self):
+        """A recurring retry of an approval only the user could give reran Mon-Sat, never asking for it."""
         brief = todo_prompts.TODO_WAKES_AGAIN_BRIEF
 
-        assert "finish_task with outcome blocked" in brief
-        assert "GAIA then stops repeating this todo and holds on their answer." in brief
+        assert "ask_user with the one thing they need to do" in brief
+        assert "Its next runs then wait for their answer" in brief
 
     def test_a_recurring_run_is_told_its_todo_wakes_again(self):
         """Seen live: an hourly todo's run, never told this, re-sent its reminder to back schedule."""
@@ -2604,61 +2885,15 @@ class TestBuildExecutionPrompt:
     def test_the_brief_says_why_it_woke(self, fields, reason):
         assert _rearm(reason) in _prompt(_doc(**fields))
 
-    def test_an_expired_question_names_the_question_and_what_was_decided_then(self):
-        """The run carries out the plan made when the question was asked, not a cold guess."""
-        doc = _doc(
-            waiting_on=WaitingOn.USER,
-            question="Should I ignore Raj's email?",
-            if_no_reply=NoReplyPlan.PROCEED,
-            default_action="archive the thread without replying",
-        )
-        prompt = _prompt(doc)
-        assert "Should I ignore Raj's email?" in prompt
-        assert "proceed: archive the thread without replying" in prompt
-
-    def test_the_one_reask_names_itself_as_the_last(self):
-        doc = _doc(
-            waiting_on=WaitingOn.USER, question="Ship it?", if_no_reply=NoReplyPlan.ASK_AGAIN
-        )
-        assert "this is the todo's one re-ask" in _prompt(doc)
-
-    def test_a_hold_check_counts_the_checks_left_and_how_far_out_the_next_may_be(self):
-        doc = _doc(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.HOLD,
-            hold_checks=2,
-        )
-        assert _rearm(
-            WakeReason.HOLD_CHECK,
-            question="Ship it?",
-            hold_checks=2,
-            max_hold_checks=MAX_HOLD_CHECKS,
-            hold_days=MAX_HOLD_CHECK_AHEAD.days,
-        ) in _prompt(doc)
-
-    def test_the_last_hold_check_tells_the_run_to_close_the_todo(self):
-        doc = _doc(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.HOLD,
-            hold_checks=MAX_HOLD_CHECKS + 1,
-        )
-        prompt = _prompt(doc)
-        assert (
-            _rearm(WakeReason.HOLD_LAST_CHECK, question="Ship it?", max_hold_checks=MAX_HOLD_CHECKS)
-            in prompt
-        )
-
     def test_a_triggered_run_is_told_its_own_id_too(self):
         """A run links a sub-todo to itself with parent_todo_id, so it must know its own id."""
         origin = TriggerOrigin(
             subscription_id="sub-1", trigger_name="gmail_new_message", payload={"thread_id": "t"}
         )
 
-        prompt = _prompt(_doc(id="desk-9"), origin=origin)
+        prompt = _prompt(_doc(id="2780c10fbba4c537700f8e2a"), origin=origin)
 
-        assert "This todo's id: desk-9." in prompt
+        assert "This todo's id: 2780c10fbba4c537700f8e2a." in prompt
 
     def test_all_sections_appear_in_order(self):
         prompt = _prompt(
@@ -2674,7 +2909,7 @@ class TestBuildExecutionPrompt:
         )
         assert prompt.split("\n\n") == [
             "Execute the following scheduled task: Ship it",
-            "This todo's id: todo-1.",
+            "This todo's id: d7071d09ca908f903e13d1b4.",
             "Details: the release",
             "Canvas (canvas.md):\n## Current State\nblocked",
             # Next to the canvas: rules the run obeys, not background reading.
@@ -2903,7 +3138,7 @@ class TestStandingRulesReachTheRun:
         canvas = (
             "## Key Details\n" + "k" * CANVAS_PROMPT_MAX_CHARS + "\n\n"
             "## Standing rules\n- 2026-09-28: brief me in bullets\n\n"
-            "## Context\n" + "c" * CANVAS_PROMPT_MAX_CHARS
+            "## Context\n" + "2e7d2c03a9507ae265ecf5b5" * CANVAS_PROMPT_MAX_CHARS
         )
 
         task, _ = await _run_task(_doc(canvas_content=canvas), _desk())
@@ -2978,7 +3213,7 @@ def _thread(n: int, state: str = "Waiting on Sarah to confirm Friday") -> TodoDo
         id=_ref_id(10 + n),
         title=f"Thread {n}",
         labels=["gaia-tracked", "waiting-for-reply"],
-        parent_todo_id="todo-1",
+        parent_todo_id="d7071d09ca908f903e13d1b4",
         canvas_content=f"## Current State\n{state}\n\n## Context\nold notes\n",
     )
 
@@ -3106,7 +3341,7 @@ class TestStaleScheduledFire:
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1", origin, armed_for)
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", origin, armed_for)
         return result, run, repo
 
     @pytest.mark.parametrize(
@@ -3114,41 +3349,51 @@ class TestStaleScheduledFire:
         [(timedelta(milliseconds=999), True), (timedelta(seconds=1), False)],
     )
     async def test_a_stamped_fire_matches_its_occurrence_to_the_second(self, stored_offset, runs):
-        """The stamp travels as whole seconds while Mongo keeps milliseconds."""
+        """The stamp travels as whole seconds while the database keeps milliseconds."""
         armed_for = datetime(2026, 9, 27, 10, 0, 0, tzinfo=UTC)
 
         result, run, _repo = await self._fire(
             _doc(scheduled_at=armed_for + stored_offset), armed_for=armed_for
         )
 
-        assert result == ("success:todo-1" if runs else "stale_occurrence:todo-1")
+        assert result == (
+            "success:d7071d09ca908f903e13d1b4"
+            if runs
+            else "stale_occurrence:d7071d09ca908f903e13d1b4"
+        )
         assert run.await_count == int(runs)
 
     async def test_a_fire_whose_schedule_was_cleared_does_not_run(self, activity):
         result, run, repo = await self._fire(_doc(scheduled_at=None))
 
-        assert result == "stale_occurrence:todo-1"
+        assert result == "stale_occurrence:d7071d09ca908f903e13d1b4"
         run.assert_not_awaited()
         repo.update.assert_not_awaited()
         assert _recorded(activity) == [
             (
                 TodoActivityEvent.RUN_SKIPPED,
-                "dropped a leftover fire from an earlier schedule (now scheduled: nothing)",
+                "reason=stale_occurrence",
             )
         ]
 
-    async def test_a_fire_whose_schedule_moved_later_does_not_run(self):
+    async def test_a_fire_whose_schedule_moved_later_does_not_run(self, activity):
         later = datetime.now(UTC) + TODO_SCHEDULE_FIRE_GRACE + timedelta(hours=1)
 
         result, run, _repo = await self._fire(_doc(scheduled_at=later))
 
-        assert result == "stale_occurrence:todo-1"
+        assert result == "stale_occurrence:d7071d09ca908f903e13d1b4"
         run.assert_not_awaited()
+        assert _recorded(activity) == [
+            (
+                TodoActivityEvent.RUN_SKIPPED,
+                f"reason=stale_occurrence scheduled_at={later.isoformat()}",
+            )
+        ]
 
     async def test_a_fire_at_its_scheduled_time_runs(self):
         result, run, _repo = await self._fire(_doc(scheduled_at=datetime.now(UTC)))
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         run.assert_awaited_once()
 
     async def test_a_fire_exactly_at_the_end_of_the_grace_still_runs(self):
@@ -3157,7 +3402,7 @@ class TestStaleScheduledFire:
             clock.now.return_value = now
             result, run, _repo = await self._fire(_doc(scheduled_at=now + TODO_SCHEDULE_FIRE_GRACE))
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         run.assert_awaited_once()
 
     async def test_a_stale_fire_is_logged_with_the_schedule_it_found(self):
@@ -3168,7 +3413,7 @@ class TestStaleScheduledFire:
 
         log_mock.warning.assert_called_once_with(
             "tracked_todo.stale_fire_skipped",
-            todo_id="todo-1",
+            todo_id="d7071d09ca908f903e13d1b4",
             scheduled_at=later.isoformat(),
             armed_for=armed_for.isoformat(),
         )
@@ -3178,7 +3423,7 @@ class TestStaleScheduledFire:
 
         result, run, _repo = await self._fire(_doc(scheduled_at=almost))
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         run.assert_awaited_once()
 
     async def test_a_trigger_fire_runs_whatever_the_schedule_says(self):
@@ -3187,7 +3432,7 @@ class TestStaleScheduledFire:
 
         result, run, _repo = await self._fire(_doc(scheduled_at=None), origin)
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         run.assert_awaited_once()
 
 
@@ -3195,12 +3440,12 @@ class TestStaleScheduledFire:
 # One run per scheduled occurrence, through a real ARQ queue
 # ---------------------------------------------------------------------------
 
-_LOCK_KEY = "gaia_todo_exec:todo-1"
+_LOCK_KEY = "gaia_todo_exec:d7071d09ca908f903e13d1b4"
 _TRIGGER = TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
 
 
 class _TodoRow:
-    """One todo's row: reads return it, update applies the $set, the due query filters on it."""
+    """One todo's row: reads return it, updates are applied to it, the due query filters on it."""
 
     def __init__(self, doc: TodoDocument) -> None:
         self.doc = doc
@@ -3211,9 +3456,14 @@ class _TodoRow:
         self.update_if_scheduled_at = AsyncMock(side_effect=self._apply_if_scheduled_at)
         self.add_labels = AsyncMock()
         self.find_due_tracked_all_users = AsyncMock(side_effect=self._due)
-        self.find_active_by_user_and_trigger = AsyncMock(side_effect=lambda *_: [self.doc])
-        self.find_active_by_composio_trigger = AsyncMock(return_value=[])
+        self.find_active_watches = AsyncMock(
+            side_effect=lambda *_, **__: [
+                TodoWatch(self.doc.id, watch) for watch in self.doc.trigger_subscriptions
+            ]
+        )
+        self.find_open_by_ids = AsyncMock(side_effect=lambda _ids: [self.doc])
         self.list_active_tracked = AsyncMock(return_value=[])
+        self.note_watch_event = AsyncMock()
 
     async def _apply(self, _todo_id: str, *, user_id: str, update: TodoUpdate) -> TodoDocument:
         assert user_id == self.doc.user_id
@@ -3305,7 +3555,11 @@ class TestOneRunPerOccurrence:
             patch(
                 "app.services.quiet_hours.user_repository",
                 MagicMock(
-                    get=AsyncMock(return_value=UserDocument(id=OWNER_ID, timezone=kolkata.value))
+                    get=AsyncMock(
+                        return_value=UserDocument(
+                            email="user@example.com", id=OWNER_ID, timezone=kolkata.value
+                        )
+                    )
                 ),
             ),
             patch(f"{_GATE}.capture"),
@@ -3315,7 +3569,7 @@ class TestOneRunPerOccurrence:
             time_machine.travel(datetime(2026, 10, 2, 2, 30, tzinfo=kolkata.tzinfo), tick=False),
         ):
             jev.post(decisions_url(None)).mock(return_value=httpx.Response(200, json=can_wait))
-            await tracked_todo_service.schedule_execution("todo-1", morning.astimezone(UTC))
+            await schedule_execution("d7071d09ca908f903e13d1b4", morning.astimezone(UTC))
             first_of_thread: dict[str, object] = {
                 "thread_id": "m-1",
                 "message_id": "m-1",
@@ -3344,7 +3598,7 @@ class TestOneRunPerOccurrence:
 
         run.assert_awaited_once()
         assert run.await_args.kwargs["origin"] is None
-        assert await fake_redis.llen("trigger_batch:todo:todo-1") == 0
+        assert await fake_redis.llen("trigger_batch:todo:d7071d09ca908f903e13d1b4") == 0
         assert leftover == []
 
     async def test_a_desk_briefing_counts_the_held_events_it_answers(self, arq_queue, fake_redis):
@@ -3356,10 +3610,12 @@ class TestOneRunPerOccurrence:
                 recurrence=_DEFAULT_DESK_RECURRENCE,
             )
         )
-        await tracked_todo_service.schedule_execution("todo-1", row.doc.scheduled_at)
+        await schedule_execution("d7071d09ca908f903e13d1b4", row.doc.scheduled_at)
         for message_id in ("m-1", "m-2"):
             held = _GMAIL_ORIGIN.model_copy(update={"payload": {"message_id": message_id}})
-            await fake_redis.rpush("trigger_batch:todo:todo-1", held.model_dump_json())
+            await fake_redis.rpush(
+                "trigger_batch:todo:d7071d09ca908f903e13d1b4", held.model_dump_json()
+            )
         (scheduled,) = await _queued(arq_queue)
 
         # The task's own arguments; the envelope's are not this run's to read.
@@ -3369,21 +3625,23 @@ class TestOneRunPerOccurrence:
                 await execute_tracked_todo({}, *scheduled.args, **task_kwargs)
 
         assert wide["trigger_events_answered"] == 2
-        assert await fake_redis.llen("trigger_batch:todo:todo-1") == 0
+        assert await fake_redis.llen("trigger_batch:todo:d7071d09ca908f903e13d1b4") == 0
 
     async def test_a_scheduled_run_leaves_held_payloads_for_their_own_run(
         self, arq_queue, fake_redis
     ):
         """Only a desk reads what changed itself; another todo's held event is its run's content."""
         row = _TodoRow(_doc())
-        await tracked_todo_service.schedule_execution("todo-1", row.doc.scheduled_at)
-        await fake_redis.rpush("trigger_batch:todo:todo-1", _GMAIL_ORIGIN.model_dump_json())
+        await schedule_execution("d7071d09ca908f903e13d1b4", row.doc.scheduled_at)
+        await fake_redis.rpush(
+            "trigger_batch:todo:d7071d09ca908f903e13d1b4", _GMAIL_ORIGIN.model_dump_json()
+        )
         (scheduled,) = await _queued(arq_queue)
 
         with self._worker(row):
-            assert await _fire(arq_queue, scheduled) == "success:todo-1"
+            assert await _fire(arq_queue, scheduled) == "success:d7071d09ca908f903e13d1b4"
 
-        assert await fake_redis.llen("trigger_batch:todo:todo-1") == 1
+        assert await fake_redis.llen("trigger_batch:todo:d7071d09ca908f903e13d1b4") == 1
 
     async def test_a_todo_resumed_after_resubscribing_runs_its_missed_occurrence_once(
         self, arq_queue, account
@@ -3391,7 +3649,7 @@ class TestOneRunPerOccurrence:
         due = datetime.now(UTC) - timedelta(hours=3)
         row = _TodoRow(_doc(scheduled_at=due))
         row.find_paused_for_reason = AsyncMock(side_effect=lambda *_: [row.doc])
-        await tracked_todo_service.schedule_execution("todo-1", due)
+        await schedule_execution("d7071d09ca908f903e13d1b4", due)
         (blocked,) = await _queued(arq_queue)
         account.paid.return_value = False
 
@@ -3400,7 +3658,10 @@ class TestOneRunPerOccurrence:
             patch(f"{MODULE}.capture_paywall_block"),
             patch("app.services.tracked_todo_service.todo_repository", row),
         ):
-            assert await _fire(arq_queue, blocked) == "paused:todo-1 (subscription required)"
+            assert (
+                await _fire(arq_queue, blocked)
+                == "paused:d7071d09ca908f903e13d1b4 (subscription required)"
+            )
             account.paid.return_value = True
             resumed = await tracked_todo_service.resume_paused_for(
                 OWNER_ID, DeactivationReason.SUBSCRIPTION_LAPSED
@@ -3408,7 +3669,7 @@ class TestOneRunPerOccurrence:
             results = [await _fire(arq_queue, job) for job in await _queued(arq_queue)]
 
         assert resumed == 1
-        assert results == ["success:todo-1"]
+        assert results == ["success:d7071d09ca908f903e13d1b4"]
         run.assert_awaited_once()
 
     async def test_a_resume_while_the_occurrence_is_still_queued_adds_no_second_run(
@@ -3417,7 +3678,7 @@ class TestOneRunPerOccurrence:
         later = datetime.now(UTC) + timedelta(hours=1)
         row = _TodoRow(_doc(scheduled_at=later, pause_reason="subscription_lapsed"))
         row.find_paused_for_reason = AsyncMock(side_effect=lambda *_: [row.doc])
-        await tracked_todo_service.schedule_execution("todo-1", later)
+        await schedule_execution("d7071d09ca908f903e13d1b4", later)
 
         with patch("app.services.tracked_todo_service.todo_repository", row):
             resumed = await tracked_todo_service.resume_paused_for(
@@ -3431,41 +3692,44 @@ class TestOneRunPerOccurrence:
     async def test_a_job_left_behind_by_a_reschedule_does_not_run(self, arq_queue):
         armed = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=armed))
-        await tracked_todo_service.schedule_execution("todo-1", armed)
+        await schedule_execution("d7071d09ca908f903e13d1b4", armed)
         moved = armed + timedelta(seconds=30)
         row.move(moved)
-        await tracked_todo_service.schedule_execution("todo-1", moved)
+        await schedule_execution("d7071d09ca908f903e13d1b4", moved)
 
         old_job, _moved_job = await _queued(arq_queue)
         with self._worker(row) as run:
             result = await _fire(arq_queue, old_job)
 
-        assert result == "stale_occurrence:todo-1"
+        assert result == "stale_occurrence:d7071d09ca908f903e13d1b4"
         run.assert_not_awaited()
 
     async def test_moving_a_todo_earlier_never_lets_the_old_job_run_it(self, arq_queue):
         """The earlier time's own fire was skipped under a trigger run; the old job must not stand in for it."""
         old = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=old))
-        await tracked_todo_service.schedule_execution("todo-1", old)
+        await schedule_execution("d7071d09ca908f903e13d1b4", old)
         earlier = old - timedelta(minutes=10)
         row.move(earlier)
-        await tracked_todo_service.schedule_execution("todo-1", earlier)
+        await schedule_execution("d7071d09ca908f903e13d1b4", earlier)
 
         earlier_job, old_job = await _queued(arq_queue)
         with self._worker(row) as run:
             await arq_queue.set(_LOCK_KEY, "1")
-            assert await _fire(arq_queue, earlier_job) == "skipped:todo-1 (lock held)"
+            assert (
+                await _fire(arq_queue, earlier_job)
+                == "skipped:d7071d09ca908f903e13d1b4 (lock held)"
+            )
             await arq_queue.delete(_LOCK_KEY)
             result = await _fire(arq_queue, old_job)
 
-        assert result == "stale_occurrence:todo-1"
+        assert result == "stale_occurrence:d7071d09ca908f903e13d1b4"
         run.assert_not_awaited()
 
     async def test_the_safety_net_adds_no_job_for_a_run_already_queued(self, arq_queue):
         due = datetime.now(UTC) - timedelta(seconds=1)
         row = _TodoRow(_doc(scheduled_at=due))
-        await tracked_todo_service.schedule_execution("todo-1", due)
+        await schedule_execution("d7071d09ca908f903e13d1b4", due)
 
         with patch(f"{MODULE}.todo_repository", row):
             result = await safety_net_check_orphaned_todos({})
@@ -3481,32 +3745,35 @@ class TestOneRunPerOccurrence:
             (job,) = await _queued(arq_queue)
             result = await _fire(arq_queue, job)
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         run.assert_awaited_once()
 
     async def test_a_trigger_run_keeps_the_todos_pending_scheduled_run(self, arq_queue):
         """A watched one-shot due Friday that fired Wednesday still has to run Friday."""
         friday = datetime.now(UTC) + timedelta(days=2)
         row = _TodoRow(_doc(scheduled_at=friday))
-        await tracked_todo_service.schedule_execution("todo-1", friday)
+        await schedule_execution("d7071d09ca908f903e13d1b4", friday)
 
         with self._worker(row) as run:
-            assert await arq_task(execute_tracked_todo)({}, "todo-1", _TRIGGER) == "success:todo-1"
+            assert (
+                await arq_task(execute_tracked_todo)({}, "d7071d09ca908f903e13d1b4", _TRIGGER)
+                == "success:d7071d09ca908f903e13d1b4"
+            )
             assert row.doc.scheduled_at == friday
             (job,) = await _queued(arq_queue)
             with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
                 clock.now.return_value = friday
-                assert await _fire(arq_queue, job) == "success:todo-1"
+                assert await _fire(arq_queue, job) == "success:d7071d09ca908f903e13d1b4"
 
         assert run.await_count == 2
 
     async def test_a_trigger_run_does_not_advance_the_recurrence(self, arq_queue):
         next_run = datetime.now(UTC) + timedelta(minutes=30)
         row = _TodoRow(_doc(scheduled_at=next_run, recurrence="every_1h"))
-        await tracked_todo_service.schedule_execution("todo-1", next_run)
+        await schedule_execution("d7071d09ca908f903e13d1b4", next_run)
 
         with self._worker(row):
-            await arq_task(execute_tracked_todo)({}, "todo-1", _TRIGGER)
+            await arq_task(execute_tracked_todo)({}, "d7071d09ca908f903e13d1b4", _TRIGGER)
 
         assert row.doc.scheduled_at == next_run
         assert len(await _queued(arq_queue)) == 1
@@ -3516,15 +3783,19 @@ class TestOneRunPerOccurrence:
     ):
         start = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=start, recurrence="every_1h"))
-        await tracked_todo_service.schedule_execution("todo-1", start)
-        await tracked_todo_service.schedule_execution("todo-1", start + timedelta(seconds=20))
+        await schedule_execution("d7071d09ca908f903e13d1b4", start)
+        await schedule_execution("d7071d09ca908f903e13d1b4", start + timedelta(seconds=20))
 
-        with self._worker(row) as run, patch(f"{MODULE}.datetime", wraps=datetime) as clock:
+        with (
+            self._worker(row) as run,
+            patch(f"{MODULE}.datetime", wraps=datetime) as clock,
+            patch(f"{OPEN_STATE}.datetime", clock),
+        ):
             for hour in range(3):
                 clock.now.return_value = start + timedelta(hours=hour)
                 for job in await _queued(arq_queue):
                     await _fire(arq_queue, job)
-                await arq_task(execute_tracked_todo)({}, "todo-1", _TRIGGER)
+                await arq_task(execute_tracked_todo)({}, "d7071d09ca908f903e13d1b4", _TRIGGER)
                 assert len(await _queued(arq_queue)) == 1
 
         # One scheduled and one triggered run an hour; the stray job never ran.
@@ -3533,18 +3804,18 @@ class TestOneRunPerOccurrence:
     async def test_a_retry_is_the_one_job_for_its_backoff_slot(self, arq_queue):
         due = datetime.now(UTC) - timedelta(seconds=1)
         row = _TodoRow(_doc(scheduled_at=due))
-        await tracked_todo_service.schedule_execution("todo-1", due)
+        await schedule_execution("d7071d09ca908f903e13d1b4", due)
         (first,) = await _queued(arq_queue)
 
         with self._worker(row, AsyncMock(side_effect=[RuntimeError("boom"), None])) as run:
-            assert await _fire(arq_queue, first) == "retry:todo-1 (attempt 1)"
+            assert await _fire(arq_queue, first) == "retry:d7071d09ca908f903e13d1b4 (attempt 1)"
             with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
                 clock.now.return_value = row.doc.scheduled_at + timedelta(seconds=1)
                 await safety_net_check_orphaned_todos({})
             (retry,) = await _queued(arq_queue)
             result = await _fire(arq_queue, retry)
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         assert run.await_count == 2
 
     async def test_a_delivered_run_is_not_rerun_when_its_next_occurrence_cannot_be_queued(
@@ -3553,7 +3824,7 @@ class TestOneRunPerOccurrence:
         """The advance is saved before the enqueue fails, so the safety net picks the next run up."""
         start = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=start, recurrence="every_1h"))
-        await tracked_todo_service.schedule_execution("todo-1", start)
+        await schedule_execution("d7071d09ca908f903e13d1b4", start)
         (job,) = await _queued(arq_queue)
         redis_down = AsyncMock(side_effect=RedisConnectionError("redis down"))
 
@@ -3574,45 +3845,45 @@ class TestOneRunPerOccurrence:
         armed = datetime.now(UTC)
         moved = armed + timedelta(hours=2)
         row = _TodoRow(_doc(scheduled_at=armed))
-        await tracked_todo_service.schedule_execution("todo-1", armed)
+        await schedule_execution("d7071d09ca908f903e13d1b4", armed)
         (job,) = await _queued(arq_queue)
 
         async def reschedule_meanwhile(user_id: str) -> AuthenticatedUser:
             row.move(moved)
-            await tracked_todo_service.schedule_execution("todo-1", moved)
+            await schedule_execution("d7071d09ca908f903e13d1b4", moved)
             return AuthenticatedUser(user_id=user_id, timezone="UTC")
 
         with (
             self._worker(row) as run,
             patch(LOAD_USER, AsyncMock(side_effect=reschedule_meanwhile)),
         ):
-            assert await _fire(arq_queue, job) == "success:todo-1"
+            assert await _fire(arq_queue, job) == "success:d7071d09ca908f903e13d1b4"
             assert row.doc.scheduled_at == moved
             (moved_job,) = await _queued(arq_queue)
             with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
                 clock.now.return_value = moved
-                assert await _fire(arq_queue, moved_job) == "success:todo-1"
+                assert await _fire(arq_queue, moved_job) == "success:d7071d09ca908f903e13d1b4"
 
         assert run.await_count == 2
         # Neither run set a next step, so the second one's check was parked for tomorrow.
         (parked_job,) = await _queued(arq_queue)
         assert parked_job.job_id != moved_job.job_id
         assert row.doc.waiting_on is WaitingOn.UNPLANNED
-        assert row.doc.scheduled_at == open_state.parked_check_at("todo-1", moved)
+        assert row.doc.scheduled_at == open_state.parked_check_at("d7071d09ca908f903e13d1b4", moved)
 
     async def test_a_trigger_retry_landing_on_a_scheduled_run_keeps_its_own_job(self, arq_queue):
         """A triggered retry is no scheduled occurrence, so that occurrence's job id must not absorb it."""
         now = datetime.now(UTC)
         scheduled = now + RETRY_BACKOFF[0]
         row = _TodoRow(_doc(scheduled_at=scheduled, recurrence="daily"))
-        await tracked_todo_service.schedule_execution("todo-1", scheduled)
+        await schedule_execution("d7071d09ca908f903e13d1b4", scheduled)
         failing = AsyncMock(side_effect=RuntimeError("boom"))
 
         with self._worker(row, failing), patch(f"{MODULE}.datetime", wraps=datetime) as clock:
             clock.now.return_value = now
-            result = await arq_task(execute_tracked_todo)({}, "todo-1", _TRIGGER)
+            result = await arq_task(execute_tracked_todo)({}, "d7071d09ca908f903e13d1b4", _TRIGGER)
 
-        assert result == "retry:todo-1 (attempt 1)"
+        assert result == "retry:d7071d09ca908f903e13d1b4 (attempt 1)"
         jobs = await _queued(arq_queue)
         assert len(jobs) == 2
         assert [job for job in jobs if _TRIGGER in job.args]
@@ -3699,11 +3970,11 @@ class TestTriggerEventsCoalesce:
         with self._live(row) as run:
             assert await self._reply(1) == 1
             (first,) = await _queued(arq_queue)
-            assert await _fire(arq_queue, first) == "success:todo-1"
+            assert await _fire(arq_queue, first) == "success:d7071d09ca908f903e13d1b4"
             assert await self._reply(2) == 1
             (follow_up,) = await _queued(arq_queue)
             window_left_ms = follow_up.score - datetime.now(UTC).timestamp() * 1000
-            assert await _fire(arq_queue, follow_up) == "success:todo-1"
+            assert await _fire(arq_queue, follow_up) == "success:d7071d09ca908f903e13d1b4"
 
         first_prompt, second_prompt = self._prompts(run)
         assert '"m-1"' in first_prompt
@@ -3744,40 +4015,52 @@ class TestTriggerEventsCoalesce:
             ("sub-1", "gmail_new_message"),
         ):
             event = TriggerOrigin(subscription_id=subscription_id, trigger_name=trigger_name)
-            await fake_redis.rpush("trigger_batch:todo:todo-1", event.model_dump_json())
+            await fake_redis.rpush(
+                "trigger_batch:todo:d7071d09ca908f903e13d1b4", event.model_dump_json()
+            )
 
         with self._live(_TodoRow(_watching())):
             async with captured_wide_event() as wide:
-                result = await execute_tracked_todo({}, "todo-1", trigger_window=window)
+                result = await execute_tracked_todo(
+                    {}, "d7071d09ca908f903e13d1b4", trigger_window=window
+                )
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         assert (wide["trigger_window"], wide["trigger_events"]) == (window, 3)
         started = [
             detail
             for event, detail in _recorded(activity)
             if event is TodoActivityEvent.RUN_STARTED
         ]
-        assert started[0].startswith("run on 3 events (gmail_email_sent, gmail_new_message) ")
+        assert started[0].startswith(
+            "woken_by=trigger events=3 triggers=gmail_email_sent,gmail_new_message conversation="
+        )
 
     async def test_a_drain_run_for_a_superseded_window_waits_for_the_open_one(
         self, arq_queue, fake_redis
     ):
         """A run since opened a later window; draining now would give the todo two runs in it."""
         now = occurrence_stamp(datetime.now(UTC))
-        await fake_redis.set("todo_trigger_window:todo-1", str(now + 600), ex=600)
+        await fake_redis.set("todo_trigger_window:d7071d09ca908f903e13d1b4", str(now + 600), ex=600)
         held = TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
-        await fake_redis.rpush("trigger_batch:todo:todo-1", held.model_dump_json())
+        await fake_redis.rpush(
+            "trigger_batch:todo:d7071d09ca908f903e13d1b4", held.model_dump_json()
+        )
 
         with self._live(_TodoRow(_watching())) as run:
             async with captured_wide_event() as wide:
-                result = await execute_tracked_todo({}, "todo-1", trigger_window=now - 900)
+                result = await execute_tracked_todo(
+                    {}, "d7071d09ca908f903e13d1b4", trigger_window=now - 900
+                )
 
-        assert result == f"deferred:todo-1 (trigger window open until {now + 600})"
+        assert (
+            result == f"deferred:d7071d09ca908f903e13d1b4 (trigger window open until {now + 600})"
+        )
         assert wide["trigger_window"] == now - 900
         run.assert_not_awaited()
         (drain,) = await _queued(arq_queue)
-        assert drain.job_id == f"trigger_batch:todo:todo-1:{now + 600}"
-        assert await fake_redis.llen("trigger_batch:todo:todo-1") == 1
+        assert drain.job_id == f"trigger_batch:todo:d7071d09ca908f903e13d1b4:{now + 600}"
+        assert await fake_redis.llen("trigger_batch:todo:d7071d09ca908f903e13d1b4") == 1
 
     async def test_a_window_that_cannot_be_opened_still_runs_the_events_it_drained(
         self, arq_queue, fake_redis
@@ -3792,7 +4075,7 @@ class TestTriggerEventsCoalesce:
             await self._reply(2)
             (follow_up,) = await _queued(arq_queue)
             with patch.object(fake_redis, "set", AsyncMock(side_effect=RedisError("reset"))):
-                assert await _fire(arq_queue, follow_up) == "success:todo-1"
+                assert await _fire(arq_queue, follow_up) == "success:d7071d09ca908f903e13d1b4"
 
         _, second_prompt = self._prompts(run)
         assert '"m-2"' in second_prompt
@@ -3846,7 +4129,7 @@ class TestTriggerEventsCoalesce:
 
         assert fired == [1] * burst
         (full,) = [w for w in event["warnings"] if w["msg"] == _BATCH_FULL]
-        assert full["todo_id"] == "todo-1"
+        assert full["todo_id"] == "d7071d09ca908f903e13d1b4"
         assert full["dropped_count"] == 1
         assert full["max_batch"] == MAX_TRIGGER_BATCH_EVENTS
         second_prompt = self._prompts(run)[1]
@@ -3876,11 +4159,16 @@ class TestTriggerEventsCoalesce:
                 during_resume.extend(await self._fire_due(arq_queue))
 
         with self._live(row, AsyncMock(side_effect=reply_lands_during_the_resume)) as run:
-            await resume_tracked_todo({}, "todo-1", "conv-parked", "ap_1", "Send briefing")
+            await resume_tracked_todo(
+                {}, "d7071d09ca908f903e13d1b4", "conv-parked", "ap_1", "Send briefing"
+            )
             after_resume = await self._fire_due(arq_queue)
 
-        assert during_resume == ["held:todo-1 (lock held)", "skipped:todo-1 (lock held)"]
-        assert after_resume == ["success:todo-1"]
+        assert during_resume == [
+            "held:d7071d09ca908f903e13d1b4 (lock held)",
+            "skipped:d7071d09ca908f903e13d1b4 (lock held)",
+        ]
+        assert after_resume == ["success:d7071d09ca908f903e13d1b4"]
         assert '"m-1"' in self._prompts(run)[1]
 
     async def test_a_first_reply_finding_a_scheduled_run_runs_right_after_it(
@@ -3897,12 +4185,15 @@ class TestTriggerEventsCoalesce:
             during_run.extend(await self._fire_due(arq_queue))
 
         with self._live(row, AsyncMock(side_effect=reply_lands_during_the_scheduled_run)) as run:
-            assert await execute_tracked_todo({}, "todo-1") == "success:todo-1"
+            assert (
+                await execute_tracked_todo({}, "d7071d09ca908f903e13d1b4")
+                == "success:d7071d09ca908f903e13d1b4"
+            )
             after_run = await self._fire_due(arq_queue)
-            window_end = await fake_redis.get("todo_trigger_window:todo-1")
+            window_end = await fake_redis.get("todo_trigger_window:d7071d09ca908f903e13d1b4")
 
-        assert during_run[0] == "held:todo-1 (lock held)"
-        assert after_run == ["success:todo-1"]
+        assert during_run[0] == "held:d7071d09ca908f903e13d1b4 (lock held)"
+        assert after_run == ["success:d7071d09ca908f903e13d1b4"]
         assert '"m-1"' in self._prompts(run)[1]
         # The window the reply's own run opened, not one claimed before any run began.
         assert int(window_end) >= occurrence_stamp(datetime.now(UTC)) + 890
@@ -3971,7 +4262,9 @@ class TestQuietHoursHoldAGatedTodosWindow:
         ):
             # Kolkata is the owner's clock alone: a hold read for anyone else would read UTC.
             gate.owner_read.side_effect = lambda user_id: UserDocument(
-                id=user_id, timezone="Asia/Kolkata" if user_id == OWNER_ID else "UTC"
+                email="user@example.com",
+                id=user_id,
+                timezone="Asia/Kolkata" if user_id == OWNER_ID else "UTC",
             )
             gate.jev.mock(return_value=httpx.Response(200, json=_REPLY_CAN_WAIT))
             yield
@@ -4036,11 +4329,11 @@ class TestQuietHoursHoldAGatedTodosWindow:
 
         with self._live(_TodoRow(todo), started), time_machine.travel(night, tick=False):
             # How an urgent reply lands on the batch: the lock was held when it fired.
-            assert await buffer_todo_trigger_event("todo-1", urgent)
+            assert await buffer_todo_trigger_event("d7071d09ca908f903e13d1b4", urgent)
             (drain,) = await _queued(arq_queue)
             result = await _fire(arq_queue, drain)
 
-        assert result == "success:todo-1"
+        assert result == "success:d7071d09ca908f903e13d1b4"
         assert started == [(night, ["m-1"])]
 
 
@@ -4066,8 +4359,10 @@ class TestExecuteOnExecutor:
         return self.run.await_args.args[0]
 
     def _entries(self) -> list[str]:
-        """Each recorded entry as "[event] detail"."""
-        return [f"[{c.args[2].value}] {c.args[3]}" for c in self.timeline.call_args_list]
+        """Each recorded entry as "[event] key=value"."""
+        return [
+            f"[{c.args[2].value}] {activity_facts(c.args[3])}" for c in self.timeline.call_args_list
+        ]
 
     async def _execute(self, doc=None, origin=None, **patches):
         p1, p2, p3 = self._patches(**patches)
@@ -4091,13 +4386,12 @@ class TestExecuteOnExecutor:
         assert request.user is user
         run = request.todo_run
         assert (run.todo_id, run.trigger_type, run.runs_once, run.title, run.message_class) == (
-            "todo-1",
+            "d7071d09ca908f903e13d1b4",
             TriggerType.SCHEDULED_TODO,
             True,
             "Check the deploy",
             ProactiveMessageClass.ROUTINE,
         )
-        assert run.report_form is TodoReportForm.WRITE_UP
         assert "Execute the following scheduled task: Check the deploy" in request.task
         assert "Details: verify staging" in request.task
         assert "Canvas (canvas.md):\n## Current State\nall good" in request.task
@@ -4257,7 +4551,9 @@ class TestExecuteOnExecutor:
 
         assert self._request().todo_run.trigger_type is TriggerType.TODO_TRIGGER
         assert '"thread_id": "t-1"' in self._request().task
-        assert "[run_started] run on gmail_new_message" in self._entries()[0]
+        assert self._entries()[0].startswith(
+            "[run_started] woken_by=trigger events=1 triggers=gmail_new_message conversation="
+        )
 
     async def test_the_start_entry_names_the_runs_conversation(self):
         await self._execute()
@@ -4265,9 +4561,11 @@ class TestExecuteOnExecutor:
         (start,) = self._entries()
         assert (
             start
-            == f"[run_started] scheduled run (conversation {self._request().conversation_id[:8]})"
+            == f"[run_started] woken_by=schedule conversation={self._request().conversation_id}"
         )
-        assert {c.args[:2] for c in self.timeline.call_args_list} == {("todo-1", OWNER_ID)}
+        assert {c.args[:2] for c in self.timeline.call_args_list} == {
+            ("d7071d09ca908f903e13d1b4", OWNER_ID)
+        }
 
     async def test_the_run_prompt_uses_the_users_clock_not_utc(self) -> None:
         """local_now comes from the user's timezone: 17:30 UTC is 23:00 in Kolkata."""
@@ -4294,6 +4592,14 @@ class TestExecuteOnExecutor:
         task = run.await_args.args[0].task
         assert todo_prompts.INBOX_DESK_QUIET_HOURS_NOTE.format(local_time="23:00") in task
 
+    @pytest.mark.parametrize("reads_only_from_apps", [True, False])
+    async def test_a_todo_that_reads_only_from_apps_runs_held_to_reads(
+        self, reads_only_from_apps: bool
+    ) -> None:
+        await self._execute(_doc(reads_only_from_apps=reads_only_from_apps))
+
+        assert self._request().apps_read_only is reads_only_from_apps
+
     async def test_the_run_reads_the_quiet_hours_of_the_todos_owner(
         self, quiet_hours: AsyncMock
     ) -> None:
@@ -4309,8 +4615,8 @@ class TestExecuteOnExecutor:
         await self._execute()
 
         assert [c.args for c in todo_chat.await_args_list] == [
-            (OWNER_ID, "todo-1", "Check the deploy"),
-            (OWNER_ID, "todo-1", "Check the deploy"),
+            (OWNER_ID, "d7071d09ca908f903e13d1b4", "Check the deploy"),
+            (OWNER_ID, "d7071d09ca908f903e13d1b4", "Check the deploy"),
         ]
         request = self._request()
         assert request.conversation_id == TODO_CHAT_ID
@@ -4320,81 +4626,22 @@ class TestExecuteOnExecutor:
     async def test_a_chat_that_cannot_be_had_fails_the_run_before_it_starts(
         self, todo_chat: AsyncMock
     ) -> None:
-        todo_chat.side_effect = RuntimeError("mongo is down")
+        todo_chat.side_effect = RuntimeError("database is down")
 
-        with pytest.raises(RuntimeError, match="mongo is down"):
+        with pytest.raises(RuntimeError, match="database is down"):
             await self._execute()
 
         self.run.assert_not_awaited()
-
-    async def test_a_scheduled_hold_check_spends_its_check_before_the_run_reads_it(self) -> None:
-        held = _doc(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.HOLD,
-            hold_checks=1,
-        )
-        spent = held.model_copy(update={"hold_checks": 2})
-        update = AsyncMock(return_value=spent)
-        with patch(f"{MODULE}.todo_repository.update", update):
-            await self._execute(held)
-
-        update.assert_awaited_once_with(
-            "todo-1", user_id=OWNER_ID, update=TodoUpdate(hold_checks=2)
-        )
-        assert f"(check 2 of {MAX_HOLD_CHECKS})" in self._request().task
-
-    @pytest.mark.parametrize(
-        ("retry_count", "origin"), [(1, None), (0, _GMAIL_ORIGIN)], ids=["retry", "triggered"]
-    )
-    async def test_a_retry_or_a_triggered_run_spends_no_check(
-        self, retry_count: int, origin: TriggerOrigin | None
-    ) -> None:
-        held = _doc(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.HOLD,
-            hold_checks=1,
-            gaia_retry_count=retry_count,
-        )
-        update = AsyncMock()
-        with patch(f"{MODULE}.todo_repository.update", update):
-            await self._execute(held, origin=origin)
-
-        update.assert_not_awaited()
-        self.run.assert_awaited_once()
-
-    async def test_a_todo_gone_before_its_check_is_spent_never_runs(self) -> None:
-        held = _doc(
-            waiting_on=WaitingOn.USER,
-            question="Ship it?",
-            if_no_reply=NoReplyPlan.HOLD,
-            hold_checks=1,
-        )
-        with (
-            patch(f"{MODULE}.todo_repository.update", AsyncMock(return_value=None)),
-            pytest.raises(LookupError) as vanished,
-        ):
-            await self._execute(held)
-
-        assert str(vanished.value) == "tracked todo todo-1 vanished before its run"
-        self.run.assert_not_awaited()
-        assert self._entries() == []
 
     async def test_a_failed_run_leaves_a_failure_entry_and_propagates(self):
         with pytest.raises(TimeoutError):
             await self._execute(run=_starting_run(TimeoutError("executor stalled")))
 
         _start, failed = self._entries()
-        assert failed == "[run_failed] scheduled run failed (TimeoutError: executor stalled)"
-        assert {c.args[:2] for c in self.timeline.call_args_list} == {("todo-1", OWNER_ID)}
-
-    async def test_a_long_failure_reason_is_cut_to_160_characters(self):
-        with pytest.raises(RuntimeError):
-            await self._execute(run=_starting_run(RuntimeError("x" * 200)))
-
-        _start, failed = self._entries()
-        assert failed == f"[run_failed] scheduled run failed (RuntimeError: {'x' * 160})"
+        assert failed == "[run_failed] woken_by=schedule error=TimeoutError"
+        assert {c.args[:2] for c in self.timeline.call_args_list} == {
+            ("d7071d09ca908f903e13d1b4", OWNER_ID)
+        }
 
     async def test_a_run_the_user_stopped_is_recorded_as_stopped_not_failed(self):
         stopped = _starting_run(TodoRunCancelledError("the user stopped the run"))
@@ -4402,8 +4649,10 @@ class TestExecuteOnExecutor:
             await self._execute(run=stopped)
 
         _start, outcome = self._entries()
-        assert outcome == "[run_cancelled] scheduled run stopped by the user"
-        assert {c.args[:2] for c in self.timeline.call_args_list} == {("todo-1", OWNER_ID)}
+        assert outcome == "[run_cancelled] woken_by=schedule"
+        assert {c.args[:2] for c in self.timeline.call_args_list} == {
+            ("d7071d09ca908f903e13d1b4", OWNER_ID)
+        }
 
     async def test_a_chat_busy_with_another_run_is_recorded_as_a_wait_not_a_failure(self):
         """Regression: the start entry was written before the chat's lock, so a run that never ran read as started."""
@@ -4412,8 +4661,10 @@ class TestExecuteOnExecutor:
             await self._execute(run=busy)
 
         (waited,) = self._entries()
-        assert waited == "[run_skipped] scheduled run waits: another run is going in its chat"
-        assert {c.args[:2] for c in self.timeline.call_args_list} == {("todo-1", OWNER_ID)}
+        assert waited == "[run_skipped] reason=chat_busy woken_by=schedule"
+        assert {c.args[:2] for c in self.timeline.call_args_list} == {
+            ("d7071d09ca908f903e13d1b4", OWNER_ID)
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -4430,28 +4681,40 @@ class TestMarkTodoFailed:
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             patch(f"{MODULE}.teardown_subscriptions", teardown),
         ):
             doc = _doc(title="Nightly backup", scheduled_at=datetime(2026, 11, 14, 8, tzinfo=UTC))
-            await _mark_todo_failed("todo-1", OWNER_ID, doc)
+            await _mark_todo_failed("d7071d09ca908f903e13d1b4", OWNER_ID, doc)
 
-        repo.add_labels.assert_awaited_once_with("todo-1", user_id=OWNER_ID, labels=[FAILED_LABEL])
+        repo.add_labels.assert_awaited_once_with(
+            "d7071d09ca908f903e13d1b4", user_id=OWNER_ID, labels=[FAILED_LABEL]
+        )
         # A failed todo is skipped by the execution path until a manual reset, so
         # leaving its subscriptions armed would burn events on a todo that cannot run.
-        teardown.assert_awaited_once_with("todo-1", OWNER_ID, reason="failed")
+        teardown.assert_awaited_once_with("d7071d09ca908f903e13d1b4", OWNER_ID, reason="failed")
         request = notify.await_args.args[0]
         # One id per failed occurrence: a retried job tells the user once.
         assert request.id == notification_id(
-            OWNER_ID, "todo_run_failed", "todo-1", "2026-11-14 08:00:00+00:00"
+            OWNER_ID, "todo_run_failed", "d7071d09ca908f903e13d1b4", "2026-11-14 08:00:00+00:00"
         )
         assert request.user_id == OWNER_ID
         assert request.source == NotificationSourceEnum.BACKGROUND_JOB
         assert request.type == NotificationType.ERROR
-        assert request.content.title == "Scheduled Task Failed: Nightly backup"
-        assert f"after {MAX_RETRY_ATTEMPTS} attempts" in request.content.body
+        assert request.facts == (
+            RunNotDone(
+                subject=RunSubject.TRACKED_TODO,
+                title="Nightly backup",
+                block=RunBlock.FAILED,
+                after=RunAfter.STOPPED,
+                attempts=MAX_RETRY_ATTEMPTS,
+            ),
+        )
+        assert request.links == (todo_link("d7071d09ca908f903e13d1b4"),)
         assert request.details == TodoFailedNotification(
-            kind=NotificationKind.TODO_FAILED, todo_id="todo-1", retry_count=MAX_RETRY_ATTEMPTS
+            kind=NotificationKind.TODO_FAILED,
+            todo_id="d7071d09ca908f903e13d1b4",
+            retry_count=MAX_RETRY_ATTEMPTS,
         )
 
     async def test_stopping_is_on_the_todos_timeline(self, activity):
@@ -4461,17 +4724,18 @@ class TestMarkTodoFailed:
                 "app.workers.tasks.todo_run_context.todo_repository",
                 MagicMock(add_labels=AsyncMock()),
             ),
-            patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+            patch(f"{MODULE}.tell_user", AsyncMock()),
             patch(f"{MODULE}.teardown_subscriptions", AsyncMock(return_value=0)),
         ):
-            await _mark_todo_failed("todo-1", OWNER_ID, _doc())
+            await _mark_todo_failed("d7071d09ca908f903e13d1b4", OWNER_ID, _doc())
 
         ((todo_id, user_id, event, detail),) = (c.args for c in activity.await_args_list)
-        assert (todo_id, user_id, event) == ("todo-1", OWNER_ID, TodoActivityEvent.MARKED_FAILED)
-        assert detail == (
-            f"stopped after {MAX_RETRY_ATTEMPTS} failed attempts; runs resume once the failed "
-            "label is removed"
+        assert (todo_id, user_id, event) == (
+            "d7071d09ca908f903e13d1b4",
+            OWNER_ID,
+            TodoActivityEvent.MARKED_FAILED,
         )
+        assert detail == {"attempts": MAX_RETRY_ATTEMPTS}
 
     async def test_a_notification_failure_never_loses_the_failed_label(self):
         repo = MagicMock()
@@ -4480,25 +4744,25 @@ class TestMarkTodoFailed:
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
             patch(
-                f"{MODULE}.notification_service.notify",
+                f"{MODULE}.tell_user",
                 AsyncMock(side_effect=RuntimeError("notification bus down")),
             ),
             patch(f"{MODULE}.teardown_subscriptions", AsyncMock(return_value=0)),
         ):
-            await _mark_todo_failed("todo-1", OWNER_ID, _doc())
+            await _mark_todo_failed("d7071d09ca908f903e13d1b4", OWNER_ID, _doc())
 
         repo.add_labels.assert_awaited_once()
 
 
 # ---------------------------------------------------------------------------
-# _compute_next_run — cases not covered by test_tracked_todo_recurrence.py
+# next_occurrence — cases not covered by test_tracked_todo_recurrence.py
 # ---------------------------------------------------------------------------
 
 
 class TestComputeNextRunExtra:
     def test_every_4h_is_a_four_hour_delta_from_now(self):
         before = datetime.now(UTC)
-        next_run = _compute_next_run("every_4h")
+        next_run = next_occurrence("every_4h")
         after = datetime.now(UTC)
         assert next_run is not None
         assert before + timedelta(hours=4) <= next_run <= after + timedelta(hours=4)
@@ -4508,7 +4772,7 @@ class TestComputeNextRunExtra:
     )
     def test_without_an_anchor_it_falls_back_to_a_plain_delta(self, recurrence, step):
         before = datetime.now(UTC)
-        next_run = _compute_next_run(recurrence, "Asia/Kolkata", anchor=None)
+        next_run = next_occurrence(recurrence, "Asia/Kolkata", anchor=None)
         after = datetime.now(UTC)
         assert next_run is not None
         assert before + step <= next_run <= after + step
@@ -4517,7 +4781,7 @@ class TestComputeNextRunExtra:
         anchor = (datetime.now(KOLKATA) - timedelta(weeks=5)).replace(
             hour=7, minute=45, second=0, microsecond=0
         )
-        next_run = _compute_next_run("weekly", "Asia/Kolkata", anchor=anchor)
+        next_run = next_occurrence("weekly", "Asia/Kolkata", anchor=anchor)
 
         assert next_run is not None
         assert next_run > datetime.now(UTC)
@@ -4528,24 +4792,42 @@ class TestComputeNextRunExtra:
 
     def test_an_anchor_already_in_the_future_is_kept_as_is(self):
         anchor = datetime.now(UTC) + timedelta(hours=6)
-        assert _compute_next_run("daily", "UTC", anchor=anchor) == anchor
+        assert next_occurrence("daily", "UTC", anchor=anchor) == anchor
 
     def test_an_anchor_exactly_at_now_advances_by_a_full_step(self):
         """The boundary must use <=, or the next run is now and the job re-fires in a tight loop."""
         now = datetime.now(UTC)
-        with patch(f"{MODULE}.datetime") as mock_dt:
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
             mock_dt.now.return_value = now
-            next_run = _compute_next_run("daily", "UTC", anchor=now)
+            next_run = next_occurrence("daily", "UTC", anchor=now)
 
         assert next_run == now + timedelta(days=1)
+
+    def test_an_anchor_days_before_a_dst_change_keeps_its_wall_clock_after_it(self):
+        """Steps are counted in local days: an hour lost to DST must not land the next run in the past."""
+        anchor = datetime(2025, 3, 1, 8, 0, tzinfo=NEW_YORK)
+        frozen_now = datetime(2025, 3, 10, 12, 30, tzinfo=UTC)
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
+            mock_dt.now.return_value = frozen_now
+            next_run = next_occurrence("daily", "America/New_York", anchor=anchor)
+
+        assert next_run == datetime(2025, 3, 11, 12, 0, tzinfo=UTC)
+
+    def test_a_cron_runs_next_after_the_moment_it_is_asked(self):
+        frozen_now = datetime(2025, 1, 1, 8, 0, tzinfo=UTC)
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
+            mock_dt.now.return_value = frozen_now
+            next_run = next_occurrence("0 9 * * *", "UTC")
+
+        assert next_run == datetime(2025, 1, 1, 9, 0, tzinfo=UTC)
 
     def test_daily_across_a_dst_transition_holds_the_local_wall_clock(self):
         """Across the 2025-03-09 US DST transition, 08:00 EST must stay 08:00 EDT: 13:00 UTC becomes 12:00 UTC, not +24h."""
         anchor = datetime(2025, 3, 8, 8, 0, tzinfo=NEW_YORK)
         frozen_now = datetime(2025, 3, 8, 20, 0, tzinfo=UTC)
-        with patch(f"{MODULE}.datetime") as mock_dt:
+        with patch(f"{OPEN_STATE}.datetime") as mock_dt:
             mock_dt.now.return_value = frozen_now
-            next_run = _compute_next_run("daily", "America/New_York", anchor=anchor)
+            next_run = next_occurrence("daily", "America/New_York", anchor=anchor)
 
         assert next_run is not None
         assert next_run.astimezone(NEW_YORK).hour == 8
@@ -4599,7 +4881,7 @@ class TestSafetyNet:
         pool.enqueue_job.assert_not_awaited()
 
     async def test_re_enqueues_an_orphan_with_bounded_jitter(self):
-        orphan = _doc(id="orphan")
+        orphan = _doc(id="88f6811ab5d8fc6d3177f9b7")
         before = datetime.now(UTC)
         result, _repo, pool = await self._run([orphan])
         after = datetime.now(UTC)
@@ -4609,32 +4891,49 @@ class TestSafetyNet:
         # Armed for the todo's own scheduled_at, not the jittered run time: that is
         # the job id a still-queued job for the occurrence already holds.
         stamp = occurrence_stamp(orphan.scheduled_at)
-        assert pool.enqueue_job.await_args.args == ("execute_tracked_todo", "orphan")
+        assert pool.enqueue_job.await_args.args == (
+            "execute_tracked_todo",
+            "88f6811ab5d8fc6d3177f9b7",
+        )
         assert pool.enqueue_job.await_args.kwargs["scheduled_for"] == stamp
         assert (
-            pool.enqueue_job.await_args.kwargs["_job_id"] == f"execute_tracked_todo:orphan:{stamp}"
+            pool.enqueue_job.await_args.kwargs["_job_id"]
+            == f"execute_tracked_todo:{orphan.id}:{stamp}"
         )
         assert before <= run_at <= after + timedelta(seconds=60)
 
     async def test_a_todo_already_executing_is_skipped_not_double_enqueued(self):
         result, _repo, pool = await self._run(
-            [_doc(id="running")], locked={"gaia_todo_exec:running"}
+            [_doc(id="c071cf5f5ed6f884cc70155b")],
+            locked={"gaia_todo_exec:c071cf5f5ed6f884cc70155b"},
         )
         assert result == "re_enqueued:0 skipped:1"
         pool.enqueue_job.assert_not_awaited()
 
     async def test_locked_and_orphaned_todos_are_counted_separately(self):
-        candidates = [_doc(id="a"), _doc(id="b"), _doc(id="c")]
-        result, _repo, pool = await self._run(candidates, locked={"gaia_todo_exec:b"})
+        candidates = [
+            _doc(id="ca978112ca1bbdcafac231b3"),
+            _doc(id="3e23e8160039594a33894f65"),
+            _doc(id="2e7d2c03a9507ae265ecf5b5"),
+        ]
+        result, _repo, pool = await self._run(
+            candidates, locked={"gaia_todo_exec:3e23e8160039594a33894f65"}
+        )
 
         assert result == "re_enqueued:2 skipped:1"
         enqueued = {c.args[1] for c in pool.enqueue_job.call_args_list}
-        assert enqueued == {"a", "c"}
+        assert enqueued == {"ca978112ca1bbdcafac231b3", "2e7d2c03a9507ae265ecf5b5"}
 
     async def test_locked_and_already_queued_todos_both_count_as_skipped(self):
-        candidates = [_doc(id="a"), _doc(id="b"), _doc(id="c")]
+        candidates = [
+            _doc(id="ca978112ca1bbdcafac231b3"),
+            _doc(id="3e23e8160039594a33894f65"),
+            _doc(id="2e7d2c03a9507ae265ecf5b5"),
+        ]
         result, _repo, _pool_ = await self._run(
-            candidates, locked={"gaia_todo_exec:a"}, queued={"b"}
+            candidates,
+            locked={"gaia_todo_exec:ca978112ca1bbdcafac231b3"},
+            queued={"3e23e8160039594a33894f65"},
         )
 
         assert result == "re_enqueued:1 skipped:2"
@@ -4657,7 +4956,7 @@ class _ResumeJob(NamedTuple):
     conversation_id: str
     receipt: str
     attempt: int = 0
-    todo_id: str = "todo-1"
+    todo_id: str = "d7071d09ca908f903e13d1b4"
     approval_id: str = "ap_1"
 
 
@@ -4677,7 +4976,9 @@ class _ResumeRun:
     log: MagicMock
 
     def entries(self) -> list[str]:
-        return [f"[{c.args[2].value}] {c.args[3]}" for c in self.timeline.call_args_list]
+        return [
+            f"[{c.args[2].value}] {activity_facts(c.args[3])}" for c in self.timeline.call_args_list
+        ]
 
 
 @contextmanager
@@ -4691,6 +4992,7 @@ def _approved_ledger_row() -> Iterator[None]:
         tool_name="GMAIL_SEND_EMAIL",
         args={},
         summary="Send briefing",
+        created_at=datetime.now(UTC) - timedelta(hours=2, minutes=5),
     )
     approved = ApprovalDecided(
         id="approval:ap_1:decided",
@@ -4718,7 +5020,7 @@ def _approved_ledger_row() -> Iterator[None]:
 
 class TestResumeTrackedTodo:
     RESUME_MESSAGE = (
-        "APPROVAL_READY ap_1: the user approved Send briefing (unknown age). "
+        "APPROVAL_READY ap_1: the user approved Send briefing (2h5m old). "
         'Run it now with execute(tool_name="approve", data={"id": "ap_1"}) and continue '
         "with its result. If it is no longer needed, say so instead of running it."
     )
@@ -4787,7 +5089,7 @@ class TestResumeTrackedTodo:
         """The parked run's thread holds its reasoning and partial results — a fresh uuid would orphan all of it."""
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))
 
-        assert run.result == "resumed:todo-1"
+        assert run.result == "resumed:d7071d09ca908f903e13d1b4"
         request = run.agent.await_args.args[0]
         assert request.conversation_id == "conv-parked"
         # Its own thread too: a reset would drop the very thread it continues.
@@ -4795,13 +5097,12 @@ class TestResumeTrackedTodo:
         assert request.user is run.user
         run = request.todo_run
         assert (run.todo_id, run.trigger_type, run.runs_once, run.title, run.message_class) == (
-            "todo-1",
+            "d7071d09ca908f903e13d1b4",
             TriggerType.SCHEDULED_TODO,
             True,
             "Check the deploy",
             ProactiveMessageClass.ROUTINE,
         )
-        assert run.report_form is TodoReportForm.WRITE_UP
 
     async def test_a_resume_says_the_approval_woke_it(self) -> None:
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))
@@ -4821,10 +5122,10 @@ class TestResumeTrackedTodo:
     async def test_it_runs_as_the_todos_owner_under_their_daily_budget(self) -> None:
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))
 
-        run.repo.get_by_id.assert_awaited_once_with("todo-1")
+        run.repo.get_by_id.assert_awaited_once_with("d7071d09ca908f903e13d1b4")
         run.load_user.assert_awaited_once_with("user-7")
         run.budget.assert_awaited_once_with("user-7", feature_key=TRIGGER_TODO_FEATURE_KEY)
-        run.log.set.assert_any_call(todo_id="todo-1", approval_id="ap_1")
+        run.log.set.assert_any_call(todo_id="d7071d09ca908f903e13d1b4", approval_id="ap_1")
 
     async def test_a_resume_the_monthly_wall_stops_skips_cleanly_naming_the_reset(self) -> None:
         run = await self._resume(
@@ -4832,10 +5133,13 @@ class TestResumeTrackedTodo:
             budget=AsyncMock(side_effect=_monthly_wall()),
         )
 
-        assert run.result == "walled:todo-1"
+        assert run.result == "walled:d7071d09ca908f903e13d1b4"
         run.agent.assert_not_awaited()
         run.timeline.assert_awaited_once_with(
-            "todo-1", "user-7", TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}"
+            "d7071d09ca908f903e13d1b4",
+            "user-7",
+            TodoActivityEvent.RUN_SKIPPED,
+            {"reason": RunSkipReason.USAGE_LIMIT, "period": "month"},
         )
 
     async def test_it_holds_the_todos_execution_lock_for_the_run(self) -> None:
@@ -4843,9 +5147,9 @@ class TestResumeTrackedTodo:
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))
 
         run.pool.set.assert_awaited_once_with(
-            "gaia_todo_exec:todo-1", "1", nx=True, ex=LOCK_TTL_SECONDS
+            "gaia_todo_exec:d7071d09ca908f903e13d1b4", "1", nx=True, ex=LOCK_TTL_SECONDS
         )
-        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
+        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
 
     async def test_a_resume_logs_no_grant_of_its_own(self) -> None:
         """The decision logs the grant (resume_owner_after_approval), so a deferred resume never logs it twice."""
@@ -4856,33 +5160,29 @@ class TestResumeTrackedTodo:
     async def test_a_failed_resume_is_recorded_raised_and_releases_the_lock(self) -> None:
         run = self._build(agent=AsyncMock(side_effect=RuntimeError("model down")))
         with self._patched(run), pytest.raises(RuntimeError, match="model down"):
-            await resume_tracked_todo({}, "todo-1", "conv-parked", "ap_1", "Send briefing")
+            await resume_tracked_todo(
+                {}, "d7071d09ca908f903e13d1b4", "conv-parked", "ap_1", "Send briefing"
+            )
 
-        assert run.entries()[-1] == "[run_failed] approval resume failed (RuntimeError: model down)"
-        assert run.timeline.call_args_list[-1].args[:2] == ("todo-1", "user-7")
-        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
+        assert run.entries()[-1] == "[run_failed] woken_by=approval error=RuntimeError"
+        assert run.timeline.call_args_list[-1].args[:2] == ("d7071d09ca908f903e13d1b4", "user-7")
+        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
 
     async def test_a_resume_the_user_stopped_is_recorded_as_stopped_not_failed(self) -> None:
         stopped = AsyncMock(side_effect=TodoRunCancelledError("the user stopped the run"))
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"), agent=stopped)
 
-        assert run.result == "cancelled:todo-1"
-        assert run.entries() == ["[run_cancelled] approval resume stopped by the user"]
-        assert run.timeline.call_args_list[-1].args[:2] == ("todo-1", "user-7")
-        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
-
-    async def test_a_long_resume_failure_is_cut_to_160_characters(self) -> None:
-        run = self._build(agent=AsyncMock(side_effect=RuntimeError("y" * 200)))
-        with self._patched(run), pytest.raises(RuntimeError):
-            await resume_tracked_todo({}, "todo-1", "conv-parked", "ap_1", "Send briefing")
-
-        assert run.entries()[-1] == (
-            f"[run_failed] approval resume failed (RuntimeError: {'y' * 160})"
-        )
+        assert run.result == "cancelled:d7071d09ca908f903e13d1b4"
+        assert run.entries() == ["[run_cancelled] woken_by=approval"]
+        assert run.timeline.call_args_list[-1].args[:2] == ("d7071d09ca908f903e13d1b4", "user-7")
+        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
 
     @pytest.mark.parametrize(
         ("doc", "result"),
-        [(None, "not_found:todo-1"), (_doc(completed=True), "completed:todo-1")],
+        [
+            (None, "not_found:d7071d09ca908f903e13d1b4"),
+            (_doc(completed=True), "completed:d7071d09ca908f903e13d1b4"),
+        ],
         ids=["missing", "completed"],
     )
     async def test_an_early_exit_releases_the_lock(
@@ -4891,42 +5191,46 @@ class TestResumeTrackedTodo:
         run = self._build(doc=doc)
         run.repo.get_by_id = AsyncMock(return_value=doc)
         with self._patched(run):
-            run.result = await resume_tracked_todo({}, "todo-1", "conv-x", "ap_1", "r")
+            run.result = await resume_tracked_todo(
+                {}, "d7071d09ca908f903e13d1b4", "conv-x", "ap_1", "r"
+            )
 
         assert run.result == result
-        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
+        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
 
     async def test_an_ownerless_todo_is_retired_and_releases_the_lock(self) -> None:
-        doc = _doc(user_id=SYSTEM_USER_ID)
+        doc = _doc(user_id=NOT_A_USER_ID)
         run = self._build(doc=doc)
-        run.load_user.side_effect = auth_utils.OwnerNotFoundError(SYSTEM_USER_ID)
+        run.load_user.side_effect = auth_utils.OwnerNotFoundError(NOT_A_USER_ID)
         run.repo.update = AsyncMock()
         archive = AsyncMock(return_value=True)
         with (
             self._patched(run),
             patch(f"{MODULE}.tracked_todo_service.archive_tracked_todo", archive),
         ):
-            run.result = await resume_tracked_todo({}, "todo-1", "conv-x", "ap_1", "r")
+            run.result = await resume_tracked_todo(
+                {}, "d7071d09ca908f903e13d1b4", "conv-x", "ap_1", "r"
+            )
 
-        assert run.result == "no_owner:todo-1"
+        assert run.result == "no_owner:d7071d09ca908f903e13d1b4"
         archive.assert_awaited_once_with(
-            "todo-1", SYSTEM_USER_ID, reason="its owner is not a GAIA user"
+            "d7071d09ca908f903e13d1b4", NOT_A_USER_ID, reason="its owner is not a GAIA user"
         )
         run.log.error.assert_called_once_with(
             "tracked_todo.owner_not_a_user",
-            todo_id="todo-1",
-            user_id=SYSTEM_USER_ID,
+            todo_id="d7071d09ca908f903e13d1b4",
+            user_id=NOT_A_USER_ID,
             error="The owner is not a GAIA user",
         )
         run.agent.assert_not_called()
-        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
+        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
 
     async def test_completed_todo_needs_no_resume(self) -> None:
         run = await self._resume(
             _ResumeJob("conv-parked", "Send briefing"), doc=_doc(completed=True)
         )
 
-        assert run.result == "completed:todo-1"
+        assert run.result == "completed:d7071d09ca908f903e13d1b4"
         run.agent.assert_not_called()
 
     async def test_a_resume_with_nothing_to_resume_still_releases_the_lock(self) -> None:
@@ -4935,20 +5239,20 @@ class TestResumeTrackedTodo:
             _ResumeJob("conv-parked", "Send briefing"), doc=_doc(completed=True)
         )
 
-        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
+        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
 
     async def test_a_held_lock_defers_the_resume_one_backoff_step_later(self) -> None:
         before = datetime.now(UTC)
         run = await self._resume(_ResumeJob("conv-x", "r"), lock_acquired=False)
         after = datetime.now(UTC)
 
-        assert run.result == "resume_deferred:todo-1 (lock held)"
+        assert run.result == "resume_deferred:d7071d09ca908f903e13d1b4 (lock held)"
         run.agent.assert_not_called()
         run.pool.delete.assert_not_awaited()
         assert run.enqueue.await_args.args == (
             run.pool,
             "resume_tracked_todo",
-            "todo-1",
+            "d7071d09ca908f903e13d1b4",
             "conv-x",
             "ap_1",
             "r",
@@ -4962,14 +5266,12 @@ class TestResumeTrackedTodo:
         exhausted = len(LOCK_DEFER_BACKOFF)
         run = await self._resume(_ResumeJob("conv-x", "r", exhausted), lock_acquired=False)
 
-        assert run.result == "resume_dropped:todo-1 (lock held)"
+        assert run.result == "resume_dropped:d7071d09ca908f903e13d1b4 (lock held)"
         # The grant entry promised the run would continue, so the todo says it did not.
-        assert run.entries() == [
-            "[run_skipped] ap_1: the run was not continued after the approval (lock held)"
-        ]
+        assert run.entries() == ["[run_skipped] reason=resume_dropped approval=ap_1"]
         run.enqueue.assert_not_awaited()
         run.log.warning.assert_called_once_with(
-            "tracked_todo.resume_dropped", todo_id="todo-1", reason="lock held"
+            "tracked_todo.resume_dropped", todo_id="d7071d09ca908f903e13d1b4", reason="lock held"
         )
 
     async def test_an_executor_busy_in_the_chat_defers_the_resume_one_backoff_step_later(
@@ -4981,12 +5283,12 @@ class TestResumeTrackedTodo:
         run = await self._resume(_ResumeJob("conv-x", "r"), agent=busy)
         after = datetime.now(UTC)
 
-        assert run.result == "resume_deferred:todo-1 (executor busy)"
+        assert run.result == "resume_deferred:d7071d09ca908f903e13d1b4 (executor busy)"
         assert run.entries() == []
         assert run.enqueue.await_args.args == (
             run.pool,
             "resume_tracked_todo",
-            "todo-1",
+            "d7071d09ca908f903e13d1b4",
             "conv-x",
             "ap_1",
             "r",
@@ -4995,7 +5297,7 @@ class TestResumeTrackedTodo:
         retry_at = run.enqueue.await_args.kwargs["_defer_until"]
         assert before + LOCK_DEFER_BACKOFF[0] <= retry_at <= after + LOCK_DEFER_BACKOFF[0]
         # The todo's own lock is released, or its retry would only find it held.
-        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
+        run.pool.delete.assert_awaited_once_with("gaia_todo_exec:d7071d09ca908f903e13d1b4")
         # Waiting is not a failure: the busy error is on the event, not a warning line.
         run.log.set_ns.assert_called_once_with(
             "tracked_todo", resume_deferred_by="ExecutorBusyError"
@@ -5007,17 +5309,19 @@ class TestResumeTrackedTodo:
         exhausted = len(LOCK_DEFER_BACKOFF)
         run = await self._resume(_ResumeJob("conv-x", "r", exhausted), agent=busy)
 
-        assert run.result == "resume_dropped:todo-1 (executor busy)"
-        assert run.entries() == [
-            "[run_skipped] ap_1: the run was not continued after the approval (executor busy)"
-        ]
+        assert run.result == "resume_dropped:d7071d09ca908f903e13d1b4 (executor busy)"
+        assert run.entries() == ["[run_skipped] reason=resume_dropped approval=ap_1"]
         run.enqueue.assert_not_awaited()
         run.log.warning.assert_called_once_with(
-            "tracked_todo.resume_dropped", todo_id="todo-1", reason="executor busy"
+            "tracked_todo.resume_dropped",
+            todo_id="d7071d09ca908f903e13d1b4",
+            reason="executor busy",
         )
         # The drop is written on the todo that was being resumed, for its owner.
-        run.repo.get_by_id.assert_awaited_with("todo-1")
-        assert [c.args[:2] for c in run.timeline.call_args_list] == [("todo-1", "user-7")]
+        run.repo.get_by_id.assert_awaited_with("d7071d09ca908f903e13d1b4")
+        assert [c.args[:2] for c in run.timeline.call_args_list] == [
+            ("d7071d09ca908f903e13d1b4", "user-7")
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -5051,11 +5355,11 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
             patch(f"{MODULE}.capture_paywall_block") as capture,
             _serving(_pool()),
         ):
-            first = await _execute_todo_with_retry("todo-1")
+            first = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
             repo.get_by_id = AsyncMock(
                 return_value=doc.model_copy(update={"pause_reason": "subscription_lapsed"})
             )
-            second = await _execute_todo_with_retry("todo-1")
+            second = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
 
         execute.assert_not_awaited()
         assert first.startswith("paused:") and second.startswith("paused:")
@@ -5078,22 +5382,24 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
             patch(f"{MODULE}.log") as log,
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1")
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
 
-        assert result == "paused:todo-1 (subscription required)"
+        assert result == "paused:d7071d09ca908f903e13d1b4 (subscription required)"
         account.paid.assert_awaited_once_with(OWNER_ID)
         log.warning.assert_called_once_with(
-            "tracked_todo.paused_subscription_required", todo_id="todo-1", user_id=OWNER_ID
+            "tracked_todo.paused_subscription_required",
+            todo_id="d7071d09ca908f903e13d1b4",
+            user_id=OWNER_ID,
         )
         capture.assert_called_once_with(OWNER_ID, PAYWALL_FEATURE_TRACKED_TODO)
         assert [(c.args, c.kwargs["user_id"]) for c in repo.update.call_args_list] == [
-            (("todo-1",), OWNER_ID)
+            (("d7071d09ca908f903e13d1b4",), OWNER_ID)
         ]
         record.assert_awaited_once_with(
-            "todo-1",
+            "d7071d09ca908f903e13d1b4",
             OWNER_ID,
             TodoActivityEvent.RUN_SKIPPED,
-            "paused: runs need an active subscription, and resume when it starts",
+            {"reason": RunSkipReason.SUBSCRIPTION_LAPSED},
         )
 
     async def test_a_lapsed_one_time_run_keeps_its_time_for_the_resume(
@@ -5110,9 +5416,9 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
             patch(f"{MODULE}.capture_paywall_block"),
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1")
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
 
-        assert result == "paused:todo-1 (subscription required)"
+        assert result == "paused:d7071d09ca908f903e13d1b4 (subscription required)"
         assert _updates(repo) == [{"pause_reason": "subscription_lapsed"}]
         repo.update_if_scheduled_at.assert_not_awaited()
 
@@ -5135,11 +5441,16 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
             ) as hold,
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1", first, coalesced=[rest])
+            result = await _execute_todo_with_retry(
+                "d7071d09ca908f903e13d1b4", first, coalesced=[rest]
+            )
 
-        assert result == "paused:todo-1 (subscription required)"
+        assert result == "paused:d7071d09ca908f903e13d1b4 (subscription required)"
         execute.assert_not_awaited()
-        assert [c.args for c in hold.await_args_list] == [("todo-1", first), ("todo-1", rest)]
+        assert [c.args for c in hold.await_args_list] == [
+            ("d7071d09ca908f903e13d1b4", first),
+            ("d7071d09ca908f903e13d1b4", rest),
+        ]
 
     async def test_a_trigger_fire_on_a_lapsed_todo_is_held_not_dropped(
         self, account: SimpleNamespace
@@ -5158,13 +5469,13 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
             ) as hold,
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1", first)
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", first)
 
-        assert result == "paused:todo-1"
+        assert result == "paused:d7071d09ca908f903e13d1b4"
         execute.assert_not_awaited()
         capture.assert_not_called()
         repo.update.assert_not_awaited()
-        hold.assert_awaited_once_with("todo-1", first)
+        hold.assert_awaited_once_with("d7071d09ca908f903e13d1b4", first)
 
     async def test_an_event_that_cannot_be_held_while_paused_is_logged(
         self, account: SimpleNamespace
@@ -5178,11 +5489,11 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
             patch(f"{MODULE}.log") as mock_log,
             _serving(_pool()),
         ):
-            await _execute_todo_with_retry("todo-1", first)
+            await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", first)
 
         mock_log.error.assert_called_once_with(
             "tracked_todo.trigger_event_lost_paused",
-            todo_id="todo-1",
+            todo_id="d7071d09ca908f903e13d1b4",
             trigger_name="gmail_new_message",
             subscription_id="sub-1",
         )
@@ -5214,18 +5525,18 @@ class TestADormantOwnersTodoPausesUntilTheyReturn:
             patch(f"{MODULE}.record_todo_activity", record),
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1")
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
 
-        assert result == "paused:todo-1 (owner dormant)"
+        assert result == "paused:d7071d09ca908f903e13d1b4 (owner dormant)"
         status.assert_awaited_once_with(OWNER_ID)
         execute.assert_not_awaited()
         assert _updates(repo) == [{"pause_reason": DeactivationReason.USER_DORMANT.value}]
         repo.update_if_scheduled_at.assert_not_awaited()
         record.assert_awaited_once_with(
-            "todo-1",
+            "d7071d09ca908f903e13d1b4",
             OWNER_ID,
             TodoActivityEvent.RUN_SKIPPED,
-            "paused: you have been away a while; runs resume when you are back",
+            {"reason": RunSkipReason.USER_DORMANT},
         )
 
     async def test_a_dormant_owners_trigger_events_are_held_for_the_return(
@@ -5243,9 +5554,9 @@ class TestADormantOwnersTodoPausesUntilTheyReturn:
             ) as hold,
             _serving(_pool()),
         ):
-            await _execute_todo_with_retry("todo-1", first)
+            await _execute_todo_with_retry("d7071d09ca908f903e13d1b4", first)
 
-        assert [c.args for c in hold.await_args_list] == [("todo-1", first)]
+        assert [c.args for c in hold.await_args_list] == [("d7071d09ca908f903e13d1b4", first)]
 
     async def test_an_unpaid_dormant_owner_is_paused_for_the_plan_first(
         self, account: SimpleNamespace
@@ -5260,9 +5571,9 @@ class TestADormantOwnersTodoPausesUntilTheyReturn:
             patch(f"{MODULE}.capture_paywall_block"),
             _serving(_pool()),
         ):
-            result = await _execute_todo_with_retry("todo-1")
+            result = await _execute_todo_with_retry("d7071d09ca908f903e13d1b4")
 
-        assert result == "paused:todo-1 (subscription required)"
+        assert result == "paused:d7071d09ca908f903e13d1b4 (subscription required)"
 
 
 class TestCollectRunContext:
@@ -5273,11 +5584,11 @@ class TestCollectRunContext:
         with (
             patch(
                 "app.workers.tasks.todo_run_context.todo_repository.list_active_tracked",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(
                 "app.workers.tasks.todo_run_context.todo_repository.find_by_ids",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch("app.workers.tasks.todo_run_context.log") as mock_log,
         ):
@@ -5287,8 +5598,8 @@ class TestCollectRunContext:
         assert mock_log.warning.call_count == 2
         for call in mock_log.warning.call_args_list:
             assert call.args[0] == "tracked_todo.run_context_incomplete"
-            assert call.kwargs["todo_id"] == "todo-1"
-            assert call.kwargs["error"] == "mongo down"
+            assert call.kwargs["todo_id"] == "d7071d09ca908f903e13d1b4"
+            assert call.kwargs["error"] == "database down"
             assert call.kwargs["error_type"] == "RuntimeError"
         assert {c.kwargs["section"] for c in mock_log.warning.call_args_list} == {
             "sub_todos",
@@ -5296,13 +5607,13 @@ class TestCollectRunContext:
         }
 
     async def test_a_healthy_section_survives_a_failed_sibling(self) -> None:
-        parent = _doc(id="parent-1", canvas_content="## Standing rules\nBe kind.\n")
-        doc = _doc(parent_todo_id="parent-1")
+        parent = _doc(id="f2a0ede82b5b172b5fe082f3", canvas_content="## Standing rules\nBe kind.\n")
+        doc = _doc(parent_todo_id="f2a0ede82b5b172b5fe082f3")
 
         async def _get(todo_id: str, *, user_id: str) -> TodoDocument | None:
-            if todo_id == "parent-1":
+            if todo_id == "f2a0ede82b5b172b5fe082f3":
                 return parent
-            raise RuntimeError("mongo down")
+            raise RuntimeError("database down")
 
         with (
             patch(
@@ -5311,7 +5622,7 @@ class TestCollectRunContext:
             ),
             patch(
                 "app.workers.tasks.todo_run_context.todo_repository.list_active_tracked",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch("app.workers.tasks.todo_run_context.log"),
         ):
@@ -5353,14 +5664,14 @@ class TestCollectRunContext:
 
     async def test_a_parent_rules_read_failure_raises_for_a_retry(self) -> None:
         """Governing rules are not enrichment: the run retries rather than acting blind."""
-        doc = _doc(parent_todo_id="parent-1")
+        doc = _doc(parent_todo_id="f2a0ede82b5b172b5fe082f3")
         with (
             patch(
                 "app.workers.tasks.todo_run_context.todo_repository.get",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch("app.workers.tasks.todo_run_context.log") as mock_log,
-            pytest.raises(RuntimeError, match="mongo down"),
+            pytest.raises(RuntimeError, match="database down"),
         ):
             await collect_run_context(doc, Timezone.utc())
 

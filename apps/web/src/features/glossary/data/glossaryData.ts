@@ -28,6 +28,8 @@ export interface GlossaryTerm {
   relatedComparisons?: string[];
   /** Slugs of /automate combos that demonstrate the term (only on terms about connecting or automating tools). */
   relatedAutomations?: string[];
+  /** Slug of the root guide that targets the same query with product intent; linked so the two pages do not compete. */
+  relatedGuide?: string;
 }
 
 const FEATURE = "glossary";

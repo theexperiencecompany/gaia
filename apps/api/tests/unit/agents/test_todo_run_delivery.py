@@ -18,7 +18,6 @@ from app.agents.core.background.todo_run_delivery import (
     FinishedTodoRun,
     finish_todo_run,
     hand_unfinished_run_to_job,
-    report_form_of,
     write_up_note,
 )
 from app.agents.prompts.comms_prompts import tracked_todo_delivery_note
@@ -26,7 +25,7 @@ from app.config.settings import settings
 from app.constants import todos as todo_constants
 from app.constants.briefing import DAILY_BRIEFING_WORKFLOW_KEY, BriefItemSource
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationKind, ProactiveMessageClass
+from app.constants.notifications import NotificationChannel, NotificationKind, ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
@@ -49,15 +48,17 @@ from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.links.placeholders import link_placeholder
+from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
+from app.services.todo_activity import activity_facts, run_finished_marker
 from app.services.tracked_todo_service import CANVAS_TEMPLATE
 from app.utils import auth_utils
-from app.utils.notification.orchestrator import Notified
 from app.workers.tasks import tracked_todo_tasks
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRunResultDelivered
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyOutcome
 from tests.briefing_helpers import brief_loop_awake
+from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event
 from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_run
 
@@ -69,7 +70,7 @@ USER = AuthenticatedUser(user_id=USER_ID)
 _RUN = typed_todo_run()
 SCHEDULED = _RUN.model_copy(
     update={
-        "todo_id": "todo-1",
+        "todo_id": "d7071d09ca908f903e13d1b4",
         "title": "Watch the deploy",
         "trigger_type": TriggerType.SCHEDULED_TODO,
         "runs_once": True,
@@ -114,7 +115,7 @@ def _seams(
     sent_on: object = None,
     daily_brief: SimpleNamespace | None = None,
 ) -> Iterator[_Seams]:
-    target = MagicMock(return_value=InApp(reason="no_chat_app"))
+    target = MagicMock(return_value=InApp())
     notify = AsyncMock(side_effect=lambda request: _notified(request, sent_on, target()))
     seams = _Seams(
         todo=todo,
@@ -145,10 +146,16 @@ def _seams(
 
 def _notified(request: NotificationRequest, sent_on: object, target: ProactiveTarget) -> Notified:
     """Answer as the pipeline does: the inbox always took it, a chat app when sent_on names one."""
-    channels = [ChannelDeliveryStatus(channel_type="inapp", status=NotificationStatus.DELIVERED)]
+    channels = [
+        ChannelDeliveryStatus(
+            channel_type=NotificationChannel.INAPP, status=NotificationStatus.DELIVERED
+        )
+    ]
     if isinstance(sent_on, ConversationSource):
         channels.append(
-            ChannelDeliveryStatus(channel_type=sent_on.value, status=NotificationStatus.DELIVERED)
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel(sent_on.value), status=NotificationStatus.DELIVERED
+            )
         )
     record = NotificationRecord(
         id=request.id,
@@ -171,16 +178,13 @@ async def deliver(
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE,
 ) -> None:
     """Write the run up as the step does, under its note, then hand what its reply settled to delivery."""
-    form = report_form_of(seams.todo) if seams.todo is not None else kind.report_form
-    run = kind.model_copy(update={"report_form": form})
-    seams.note = await write_up_note(run)
+    seams.note = await write_up_note(kind)
     finished = FinishedTodoRun(
         run_id="s1",
-        todo_id=run.todo_id,
+        todo_id=kind.todo_id,
         user_id=USER_ID,
         conversation_id="run-conv",
-        trigger_type=run.trigger_type,
-        report_form=form,
+        trigger_type=kind.trigger_type,
         result_text=report,
         write_up=seams.write_up if reply is ReplyOutcome.ANSWERED else "",
         reply=reply,
@@ -193,7 +197,14 @@ async def deliver(
 
 def _todo(**fields: object) -> TodoDocument:
     return TodoDocument.model_validate(
-        {"id": "todo-1", "user_id": USER_ID, "title": "Watch the deploy", **fields}
+        closed_when_completed(
+            {
+                "id": "d7071d09ca908f903e13d1b4",
+                "user_id": USER_ID,
+                "title": "Watch the deploy",
+                **fields,
+            }
+        )
     )
 
 
@@ -205,14 +216,16 @@ def _thread_todo(**fields: object) -> TodoDocument:
 class TestALinkInTheWriteUp:
     async def test_reaches_the_user_as_its_live_link(self) -> None:
         """The write-up carries a placeholder; delivery is where it becomes the URL."""
-        target = RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id="todo-1")
+        target = RecordTarget(
+            type=ShortLinkTargetType.TODO_DELIVERABLE, id="d7071d09ca908f903e13d1b4"
+        )
         live = ShortLink(slug="loglink1234", user_id=USER_ID, target=target)
         with (
             _seams(
                 todo=_todo(), write_up=f"Deploy failed. [The log]({link_placeholder(target)})"
             ) as seams,
             patch(
-                "app.services.links.placeholders.short_link_repository.live_for_owner",
+                "app.services.links.placeholders.short_link_repository.live_by_short_ids",
                 AsyncMock(return_value=[live]),
             ),
         ):
@@ -239,7 +252,7 @@ class TestResultsThatReachNobody:
             await deliver(seams, SCHEDULED, "report", reply=ReplyOutcome.FAILED)
 
         seams.send.assert_not_awaited()
-        assert "result not sent: it could not be written up" in seams.entry()
+        assert seams.entry().startswith("outcome=narration_failed ")
         assert seams.event().outcome == "narration_failed"
 
     async def test_with_no_linked_chat_app_the_result_arrives_in_the_app(self) -> None:
@@ -252,8 +265,10 @@ class TestResultsThatReachNobody:
         assert request.type is NotificationType.INFO
         assert request.content.title == "Watch the deploy"
         assert request.content.body == "Deploy failed."
-        assert request.details == TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1")
-        assert seams.entry() == "result sent as an in-app notification (summary='report')"
+        assert request.details == TodoNotification(
+            kind=NotificationKind.TODO, todo_id="d7071d09ca908f903e13d1b4"
+        )
+        assert seams.entry() == "outcome=delivered summary=report"
         assert seams.event().outcome == "delivered"
         assert seams.event().platform is None
 
@@ -278,7 +293,7 @@ class TestResultsThatReachNobody:
             seams.in_app.side_effect = None
             seams.in_app.return_value = Notified(
                 record=MagicMock(status=NotificationStatus.FAILED, channels=[]),
-                target=InApp(reason="no_chat_app"),
+                target=InApp(),
             )
             await deliver(seams, SCHEDULED, "report")
 
@@ -290,76 +305,83 @@ class TestResultsThatReachNobody:
         )
 
 
-class TestABriefingThatOwnsItsForm:
-    """The desk's run guidance sets its briefing's form; comms decides only whether it is sent."""
+class TestEveryReportReachesTheUserOnlyAsItsWriteUp:
+    """The run's own report is its record; what the user reads is always the write-up."""
 
-    BRIEFING = "1 need you\n\nNeeds you\n- Priya · pitch deck · by Fri · draft ready"
-
-    def _desk(self) -> TodoDocument:
-        return _todo(
-            external_ref=todo_models.ExternalRef(
-                source=todo_models.ExternalRefSource.INBOX_DESK, id="int-1"
-            )
-        )
-
-    @pytest.mark.regression
-    async def test_a_desk_briefing_reaches_the_app_as_the_desk_wrote_it(self) -> None:
-        """Regression: comms retold a sectioned desk briefing as flat lines, its headings gone."""
-        with _seams(todo=self._desk(), write_up="Priya: send the deck by Friday.") as seams:
-            await deliver(seams, SCHEDULED, self.BRIEFING)
-
-        assert seams.in_app.await_args.args[0].content.body == self.BRIEFING
-
-    async def test_a_desk_briefing_reaches_a_chat_app_as_the_desk_wrote_it(self) -> None:
-        with _seams(
-            todo=self._desk(),
-            write_up="Priya: send the deck by Friday.",
-            sent_on=ConversationSource.TELEGRAM,
-        ) as seams:
-            await deliver(seams, SCHEDULED, self.BRIEFING)
-
-        assert seams.send.await_args.args[0].message == self.BRIEFING
-
-    async def test_its_write_up_can_still_keep_a_desk_briefing_quiet(self) -> None:
-        with _seams(todo=self._desk()) as seams:
-            await deliver(seams, SCHEDULED, self.BRIEFING, reply=ReplyOutcome.SILENT)
-
-        seams.send.assert_not_awaited()
-        seams.in_app.assert_not_awaited()
-        assert seams.event().outcome == "silenced"
-
-    @pytest.mark.regression
-    async def test_a_thread_todos_alert_reaches_the_user_as_written(self) -> None:
-        """Regression: comms retold a thread's one-email alert, dropping its who, what and where."""
-        with _seams(todo=_thread_todo()) as seams:
-            await deliver(seams, SCHEDULED, "report")
-
-        assert seams.in_app.await_args.args[0].content.body == "report"
-
-
-class TestARunThatFoundNothingForTheUser:
-    """A report-form todo's run declares it; its note is the run's record, never a message."""
-
-    NOTE = "Nothing needs the user now; the next briefing lists this open Stripe thread."
+    REPORT = (
+        "Relevant event: two duplicate github_pr_event synchronize payloads for PR 55. "
+        "CI run 48468047788 passed lint. No reply is needed on the Vercel alert threads."
+    )
+    WRITE_UP = "The Vercel build on PR 55 is still running; lint and types passed."
 
     @pytest.mark.parametrize(
         "source",
         [todo_models.ExternalRefSource.GMAIL_THREAD, todo_models.ExternalRefSource.INBOX_DESK],
     )
+    @pytest.mark.parametrize("sent_on", [None, ConversationSource.TELEGRAM])
+    async def test_a_mail_todos_raw_report_is_never_sent(
+        self, source: todo_models.ExternalRefSource, sent_on: ConversationSource | None
+    ) -> None:
+        """Regression, seen live on Dec 10: a thread todo's raw run report reached Telegram as written."""
+        todo = _todo(external_ref=todo_models.ExternalRef(source=source, id="ref-1"))
+        with _seams(todo=todo, write_up=self.WRITE_UP, sent_on=sent_on) as seams:
+            await deliver(seams, WATCHING, self.REPORT)
+
+        request = seams.send.await_args.args[0]
+        assert (request.content.body, request.message) == (self.WRITE_UP, self.WRITE_UP)
+
+    async def test_a_finish_job_queued_with_the_old_report_form_still_sends_the_write_up(
+        self,
+    ) -> None:
+        """A durable job queued before the deploy carries the retired field; it must still load."""
+        with _seams(todo=_thread_todo(), write_up=self.WRITE_UP) as seams:
+            await finish_todo_run(
+                _finished(report_form="as_written", result_text=self.REPORT, write_up=self.WRITE_UP)
+            )
+
+        assert seams.send.await_args.args[0].message == self.WRITE_UP
+
+    async def test_its_write_up_can_still_keep_a_mail_todo_quiet(self) -> None:
+        with _seams(todo=_thread_todo()) as seams:
+            await deliver(seams, WATCHING, self.REPORT, reply=ReplyOutcome.SILENT)
+
+        seams.send.assert_not_awaited()
+        assert seams.event().outcome == "silenced"
+
+
+class TestARunThatFoundNothingForTheUser:
+    """A run declares it; its note is the run's record, never a message."""
+
+    NOTE = "Nothing needs the user now; the next briefing lists this open Stripe thread."
+
+    @pytest.mark.parametrize(
+        ("source", "delivery"),
+        [
+            (todo_models.ExternalRefSource.GMAIL_THREAD, WorkflowDelivery.NOW),
+            (todo_models.ExternalRefSource.INBOX_DESK, WorkflowDelivery.NOW),
+            (todo_models.ExternalRefSource.APP_LEARNER, WorkflowDelivery.BRIEF),
+        ],
+    )
     async def test_its_note_is_sent_nowhere_whatever_comms_would_have_said(
-        self, source: todo_models.ExternalRefSource
+        self, source: todo_models.ExternalRefSource, delivery: WorkflowDelivery
     ) -> None:
         """Regression, seen live: comms answered the note instead of silencing it, and the note was sent."""
-        todo = _todo(external_ref=todo_models.ExternalRef(source=source, id="ref-1"))
+        todo = _todo(
+            external_ref=todo_models.ExternalRef(source=source, id="ref-1"), delivery=delivery
+        )
         with _seams(
-            todo=todo, write_up="Nothing new.", sent_on=ConversationSource.TELEGRAM
+            todo=todo,
+            write_up="Nothing new.",
+            sent_on=ConversationSource.TELEGRAM,
+            daily_brief=_LIVE_BRIEF,
         ) as seams:
             await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
         seams.target.assert_not_called()
         seams.send.assert_not_awaited()
         seams.in_app.assert_not_awaited()
-        assert seams.entry() == (
-            f"result not sent: the run found nothing for the user (summary={self.NOTE!r})"
+        seams.hold.assert_not_awaited()
+        assert seams.entry() == activity_facts(
+            {"outcome": "nothing_to_report", "summary": self.NOTE}
         )
         seams.capture.assert_called_once_with(
             UserId(USER_ID),
@@ -374,23 +396,21 @@ class TestARunThatFoundNothingForTheUser:
     async def test_a_run_that_did_not_declare_it_is_still_left_to_comms(self) -> None:
         with _seams(todo=_thread_todo()) as seams:
             await deliver(seams, WATCHING, "Priya · pitch deck")
-        assert seams.in_app.await_args.args[0].content.body == "Priya · pitch deck"
-
-    async def test_a_todo_that_sets_no_report_form_is_written_up_whatever_its_run_declared(
-        self,
-    ) -> None:
-        """Only a kind whose guidance defines the declaration may silence itself with it."""
-        with _seams(todo=_todo()) as seams:
-            await deliver(seams, SCHEDULED, "report", nothing_for_user=True)
         assert seams.in_app.await_args.args[0].content.body == "Deploy failed."
-        assert seams.event().outcome == "delivered"
+
+    async def test_any_todos_run_that_declares_it_sends_nothing(self) -> None:
+        """A watch check with nothing for the user is never a message, whatever its todo's kind."""
+        with _seams(todo=_todo()) as seams:
+            await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
+        seams.send.assert_not_awaited()
+        assert seams.event().outcome == "nothing_to_report"
 
     async def test_with_delivery_off_the_run_is_recorded_as_delivery_off(self) -> None:
         with _seams(todo=_thread_todo(delivery=WorkflowDelivery.SILENT)) as seams:
             await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
 
         assert seams.event().outcome == "notify_off"
-        assert "result not sent: delivery is off for this todo" in seams.entry()
+        assert seams.entry().startswith("outcome=notify_off ")
 
     async def test_the_wide_event_names_the_outcome(self) -> None:
         with _seams(todo=_thread_todo()) as seams:
@@ -398,7 +418,7 @@ class TestARunThatFoundNothingForTheUser:
                 await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
 
         assert event["todo_delivery"] == {
-            "todo_id": "todo-1",
+            "todo_id": "d7071d09ca908f903e13d1b4",
             "reply": "answered",
             "outcome": "nothing_to_report",
         }
@@ -411,6 +431,17 @@ class TestARunThatFoundNothingForTheUser:
                 await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
 
         assert queue.await_args.args[2].nothing_for_user is True
+
+
+class TestARunThatAskedTheUser:
+    async def test_its_write_up_is_not_sent_again_beside_its_question(self) -> None:
+        """The question went to the user when it was asked; the run's write-up of it would be a second copy."""
+        with _seams(todo=_todo()) as seams:
+            await finish_todo_run(_finished(result_text="Which Notion database?", asked=True))
+
+        seams.in_app.assert_not_awaited()
+        assert seams.event().outcome == "asked"
+        assert seams.entry().startswith("outcome=asked ")
 
 
 class TestAOneTimeTodoAlwaysAnswers:
@@ -461,17 +492,15 @@ class TestAttribution:
             await deliver(seams, SCHEDULED, "a\nlong\nreport")
 
         todo_id, user_id, run_id, detail = seams.activity.await_args.args
-        assert (todo_id, user_id, run_id) == ("todo-1", OWNER_ID, "s1")
-        assert "(summary='a long report')" in detail
+        assert (todo_id, user_id, run_id) == ("d7071d09ca908f903e13d1b4", OWNER_ID, "s1")
+        assert detail == 'outcome=delivered summary="a long report"'
 
 
 class TestTheEventSaysWhereTheResultWasRouted:
     """Routing is measurable: the event names the destination kind and the rule that chose it."""
 
     async def test_a_result_sent_where_the_user_is_active_names_that_chat_app(self) -> None:
-        active = ChatChannel(
-            source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="recent_activity"
-        )
+        active = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
         with _seams(todo=_todo(), sent_on=ConversationSource.TELEGRAM) as seams:
             seams.target.return_value = active
             await deliver(seams, SCHEDULED, "report")
@@ -485,13 +514,13 @@ class TestTheEventSaysWhereTheResultWasRouted:
                 recurring=False,
                 platform="telegram",
                 destination="chat_app",
-                destination_basis="recent_activity",
+                destination_basis="priority",
             ),
         )
 
     async def test_a_result_kept_in_the_app_for_an_active_user_says_so(self) -> None:
         with _seams(todo=_todo()) as seams:
-            seams.target.return_value = InApp(reason="active_in_app")
+            seams.target.return_value = InApp()
             await deliver(seams, SCHEDULED, "report")
 
         seams.capture.assert_called_once_with(
@@ -502,7 +531,7 @@ class TestTheEventSaysWhereTheResultWasRouted:
                 trigger_type=TriggerType.SCHEDULED_TODO.value,
                 recurring=False,
                 destination="in_app",
-                destination_basis="active_in_app",
+                destination_basis="no_chat_app",
             ),
         )
 
@@ -523,7 +552,7 @@ class TestTheWideEventSaysWhatHappened:
                 await deliver(seams, SCHEDULED, "report")
 
         assert event["todo_delivery"] == {
-            "todo_id": "todo-1",
+            "todo_id": "d7071d09ca908f903e13d1b4",
             "reply": "answered",
             "outcome": "delivered",
         }
@@ -535,7 +564,7 @@ class TestTheWideEventSaysWhatHappened:
 
         (warning,) = event["warnings"]
         assert warning["msg"] == f"{LogTag.AGENT} todo run finished for a deleted todo"
-        assert warning["todo_id"] == "todo-1"
+        assert warning["todo_id"] == "d7071d09ca908f903e13d1b4"
 
 
 class TestTheDecisionSeesTheStandingRules:
@@ -549,7 +578,9 @@ class TestTheDecisionSeesTheStandingRules:
         with _seams(todo=todo) as seams:
             await deliver(seams, SCHEDULED, "report")
 
-        assert {read.args for read in seams.read_todo.await_args_list} == {("todo-1",)}
+        assert {read.args for read in seams.read_todo.await_args_list} == {
+            ("d7071d09ca908f903e13d1b4",)
+        }
         assert seams.note == tracked_todo_delivery_note(
             "Watch the deploy",
             long_rules[: todo_constants.STANDING_RULES_MAX_CHARS],
@@ -661,11 +692,10 @@ def _finished(**fields: object) -> FinishedTodoRun:
     return FinishedTodoRun.model_validate(
         {
             "run_id": "run-1",
-            "todo_id": "todo-1",
+            "todo_id": "d7071d09ca908f903e13d1b4",
             "user_id": USER_ID,
             "conversation_id": "run-conv",
             "trigger_type": TriggerType.SCHEDULED_TODO,
-            "report_form": "write_up",
             "result_text": "report",
             "write_up": "Deploy failed.",
             "reply": ReplyOutcome.ANSWERED,
@@ -676,12 +706,12 @@ def _finished(**fields: object) -> FinishedTodoRun:
 
 @contextmanager
 def _job_seams() -> Iterator[AsyncMock]:
-    """Queue finish jobs into a recorder and skip the Mongo retry's backoff sleeps."""
+    """Queue finish jobs into a recorder and skip the store retry's backoff sleeps."""
     enqueue = AsyncMock()
     with (
         patch.object(trd, "enqueue_worker_job", enqueue),
         patch.object(trd, "RedisPoolManager", MagicMock(get_pool=AsyncMock())),
-        patch("app.db.mongodb.retry.TRANSIENT_MONGO_RETRY.sleep", AsyncMock()),
+        patch("app.db.repositories.retry.TRANSIENT_STORE_RETRY.sleep", AsyncMock()),
         patch.object(auth_utils, "load_user_context", AsyncMock(return_value=USER)),
     ):
         yield enqueue
@@ -718,7 +748,7 @@ class TestAFinishedRunIsNeverRunAgainForItsDelivery:
 
         seams.send.assert_awaited_once()
         assert seams.send.await_args.args[0].message == "Deploy failed."
-        assert "result sent on telegram (summary='report')" in seams.entry()
+        assert seams.entry() == "outcome=delivered summary=report platform=telegram"
 
     async def test_an_entry_that_keeps_failing_is_written_by_its_job_without_a_second_send(
         self,
@@ -737,7 +767,7 @@ class TestAFinishedRunIsNeverRunAgainForItsDelivery:
             await tracked_todo_tasks.finish_tracked_todo_run({"job_try": 1}, payload)
 
         seams.send.assert_awaited_once()
-        assert "result sent on telegram" in seams.entry()
+        assert "outcome=delivered " in seams.entry() and "platform=telegram" in seams.entry()
 
     async def test_the_job_keeps_what_the_runs_reply_settled_to(self) -> None:
         """A retried job must not send a write-up its run's reply settled silent."""
@@ -752,8 +782,7 @@ class TestAFinishedRunIsNeverRunAgainForItsDelivery:
         seams.in_app.assert_not_awaited()
 
     async def test_a_job_for_a_run_already_finished_sends_nothing(self) -> None:
-        marker = f"[{todo_constants.TodoActivityEvent.RUN_FINISHED.value}] run run-1:"
-        todo = _todo(activity_content=f"- t {marker} result sent")
+        todo = _todo(activity_content=f"- t {run_finished_marker('run-1')}outcome=delivered")
         with _seams(todo=todo) as seams, _job_seams():
             await tracked_todo_tasks.finish_tracked_todo_run({"job_try": 1}, _finished())
 
@@ -799,16 +828,16 @@ class TestABriefTodoFeedsTheMorningBrief:
             activated=True,
             trigger_config=SimpleNamespace(next_run=_DESK_RAN_AT + timedelta(hours=22)),
         )
-        with _seams(todo=_desk(), daily_brief=brief_went) as seams:
-            await deliver(seams, SCHEDULED, _DESK_FINDINGS)
+        with _seams(todo=_desk(), write_up=_DESK_FINDINGS, daily_brief=brief_went) as seams:
+            await deliver(seams, SCHEDULED, "report")
 
         seams.hold.assert_not_awaited()
         assert seams.send.await_args.args[0].message == _DESK_FINDINGS
         assert seams.event().outcome == "delivered"
 
     async def test_each_finding_is_held_as_one_brief_item_and_nothing_is_sent(self) -> None:
-        with _seams(todo=_desk(), daily_brief=_LIVE_BRIEF) as seams:
-            await deliver(seams, SCHEDULED, _DESK_FINDINGS)
+        with _seams(todo=_desk(), write_up=_DESK_FINDINGS, daily_brief=_LIVE_BRIEF) as seams:
+            await deliver(seams, SCHEDULED, "report")
 
         seams.send.assert_not_awaited()
         held = [call.args[0] for call in seams.hold.await_args_list]
@@ -817,11 +846,11 @@ class TestABriefTodoFeedsTheMorningBrief:
             "3 product updates · Linear, Vercel pricing, Notion AI",
         ]
         assert {
-            (item.user_id, item.source, item.source_id, item.source_title, item.conversation_id)
+            (item.user_id, item.source, item.todo_id, item.source_title, item.conversation_id)
             for item in held
-        } == {(USER_ID, BriefItemSource.TODO, "todo-1", "Inbox desk", "run-conv")}
+        } == {(USER_ID, BriefItemSource.TODO, "d7071d09ca908f903e13d1b4", "Inbox desk", "run-conv")}
         assert seams.event().outcome == "held_for_brief"
-        assert seams.entry().startswith("result held for the next brief (summary=")
+        assert seams.entry().startswith("outcome=held_for_brief summary=")
         seams.daily_brief.assert_awaited_once_with(USER_ID, DAILY_BRIEFING_WORKFLOW_KEY)
 
     async def test_a_silent_write_up_holds_nothing(self) -> None:
@@ -865,3 +894,8 @@ class TestABriefTodoFeedsTheMorningBrief:
 
         seams.send.assert_awaited_once()
         seams.hold.assert_not_awaited()
+
+
+def test_a_queued_finish_still_carries_the_form_a_worker_from_before_the_change_requires() -> None:
+    """A rollout runs old workers beside new ones; they reject a finish job with no report_form."""
+    assert _finished().model_dump(mode="json")["report_form"] == "write_up"

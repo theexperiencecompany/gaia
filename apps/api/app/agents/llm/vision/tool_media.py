@@ -17,6 +17,7 @@ from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
+from app.agents.llm.multimodal import InlineMediaBlock, extract_text_content, media_blocks
 from app.agents.llm.vision.capability import model_can_view_images
 from app.agents.llm.vision.describe import describe_image
 from app.constants.log_tags import LogTag
@@ -27,7 +28,6 @@ from app.constants.media import (
     TOOL_MEDIA_DESCRIBE_PROMPT,
 )
 from app.models.agent_models import AgentConfigurable, agent_configurable
-from app.utils.multimodal import InlineMediaBlock, extract_text_content, media_blocks
 from shared.py.wide_events import log
 
 

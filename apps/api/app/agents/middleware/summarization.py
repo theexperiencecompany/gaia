@@ -47,13 +47,13 @@ from app.agents.core.delegation_window import running_turn_start
 from app.agents.core.outcome_review import WorkRecord, record_folded_work
 from app.agents.llm.client import SILENT_LLM_CONFIG, with_llm_retry
 from app.agents.llm.lane import run_input_window
+from app.agents.llm.multimodal import extract_text_content
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.agents.tools.todo_tools import format_work_list
 from app.constants.log_tags import LogTag
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.services.storage import JuiceFSUnavailable, write_session_file
-from app.utils.multimodal import extract_text_content
 from shared.py.wide_events import log
 
 # The {messages} placeholder is filled with the folded messages (XML): older

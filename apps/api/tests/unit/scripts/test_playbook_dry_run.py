@@ -28,6 +28,7 @@ from shared.py.analytics.context import (
 
 MODULE = "app.scripts.playbook_dry_run"
 REMINDER = "calendar:meeting_reminder"
+OWNER = "owner@example.com"
 
 
 def _patches(workflow: MagicMock | None, events: list[GoogleCalendarEventResource], run: AsyncMock):
@@ -56,7 +57,7 @@ class TestPlaybookDryRun:
     async def test_a_sync_integration_lookup_runs_on_the_scripts_own_loop(
         self, registered: MagicMock
     ) -> None:
-        """Regression: the first calendar read crashed, its Mongo lookup bound to another loop."""
+        """Regression: the first calendar read crashed, its database lookup bound to another loop."""
         script_loop = asyncio.get_running_loop()
         seen: list[asyncio.AbstractEventLoop] = []
 
@@ -75,7 +76,7 @@ class TestPlaybookDryRun:
             await script._run(argparse.Namespace(user_id="u1", key=REMINDER))
 
         assert seen == [script_loop]
-        registered.assert_called_once_with("arq_worker")
+        registered.assert_called_once_with()
 
     def test_the_replay_runs_as_system_work(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Regression: the first replayed tool call raised MissingAnalyticsContextError."""
@@ -149,7 +150,8 @@ class TestPlaybookDryRun:
         assert failed == 0
         kwargs = run.await_args.kwargs
         assert isinstance(kwargs["dry_run"], DryRun)
-        assert kwargs["trigger"] == {
+        assert kwargs["fire"].instructions == "p"
+        assert kwargs["fire"].trigger == {
             "trigger_type": "integration",
             "trigger_data": {
                 "event_id": "evt_9",
@@ -164,7 +166,7 @@ class TestPlaybookDryRun:
         assert run.await_args.args[0].created_at.tzinfo is UTC
         playbook = run.await_args.args[0]
         assert (playbook.workflow_id, playbook.user_id) == ("wf_1", "u1")
-        assert playbook.authored_run == f"recipe:{REMINDER}"
+        assert playbook.authored_run_id is None
         assert playbook.workflow_hash == workflow_hash("p", [])
         assert playbook.steps == SYSTEM_RECIPES[REMINDER]().steps
 
@@ -294,7 +296,7 @@ class TestPlaybookDryRun:
             await script._run(argparse.Namespace(user_id="u404", key=None))
 
     async def test_a_user_with_no_name_or_timezone_replays_in_utc(self) -> None:
-        user = MagicMock(email=None, timezone=None)
+        user = MagicMock(email=OWNER, timezone=None)
         user.name = None
         workflow = MagicMock(id="wf_1", prompt="p", steps=[])
         run = AsyncMock(return_value=PlaybookRunResult(ok=True, text="t"))
@@ -311,7 +313,7 @@ class TestPlaybookDryRun:
         ):
             await script._run(argparse.Namespace(user_id="u1", key=REMINDER))
 
-        assert run.await_args.kwargs["user"] == PlaybookUser(email="", name="", timezone="UTC")
+        assert run.await_args.kwargs["user"] == PlaybookUser(email=OWNER, name="", timezone="UTC")
 
     async def test_every_stopped_recipe_is_counted(self) -> None:
         workflow = MagicMock(id="wf_1", prompt="p", steps=[])

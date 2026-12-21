@@ -21,6 +21,8 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import Field
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware
+from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
+from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.factory import (
@@ -334,7 +336,7 @@ class TestBuildGraphChatLlmPassThrough:
 
         llm = scripted_model(["hi"])
         with (
-            patch.object(bg, "get_tools_store", AsyncMock(return_value=InMemoryStore())),
+            patch.object(bg, "get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch.object(bg, "get_checkpointer_manager", AsyncMock(return_value=None)),
             patch.object(bg, "create_agent", new=MagicMock(return_value=MagicMock())),
             patch.object(bg, "create_comms_middleware", new=spy),
@@ -488,6 +490,8 @@ class TestExecutorStackComposition:
         stack = self._executor(_fake_llm(), ToolRuntimeConfig(), {})
 
         assert _types(stack) == [
+            BrowserSessionToolsMiddleware,
+            BrowserStopMiddleware,
             LLMAccountingMiddleware,
             HILApprovalMiddleware,
             SubagentMiddleware,
@@ -512,7 +516,7 @@ class TestExecutorStackComposition:
         assert spawner._tool_runtime_config is runtime
 
     def test_the_executor_compacts_everything_but_the_self_bounded_tools(self) -> None:
-        """The exclusion set is a union: coding tools are capped, spawn_subagent digests, offloaders write their own format."""
+        """The exclusion set is a union: coding tools are capped, spawn_subagent digests, the newest page is acted on."""
         stack = self._executor(_fake_llm(), ToolRuntimeConfig(), {})
         compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
 
@@ -537,7 +541,9 @@ class TestExecutorStackComposition:
                 excluded_tools={"handoff"},
                 tool_runtime_config=runtime,
             ),
-            "context": ContextOptions(compaction_excluded_tools=COMPACTION_EXCLUSIONS),
+            "context": ContextOptions(
+                compaction_excluded_tools=COMPACTION_EXCLUSIONS,
+            ),
         }
 
 

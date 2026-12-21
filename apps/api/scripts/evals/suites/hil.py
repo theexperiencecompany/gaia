@@ -5,13 +5,14 @@ Two families, one transport.
 **The gate family** drives the REAL human-in-the-loop machinery end to end, over
 plain HTTP, with nothing simulated:
 
-1. mint a fresh dev user per case (POST /api/v1/dev/users) — HIL preferences
-   and tool overrides are per-user, so a shared identity would leak one case's
-   always_tool write into the next case's policy;
+1. provision a fresh Pro dev user per case (core.dev_users.provision: mint, then
+   grant Pro, since the API is paid-only and a fresh dev user otherwise 402s at
+   the gate) — HIL preferences and tool overrides are per-user, so a shared
+   identity would leak one case's always_tool write into the next case's policy;
 2. arm the gate (PUT /api/v1/approvals/preferences with mode and
-   tool_overrides). This matters: HIL_DEFAULT_MODE is always_allow
-   (app/models/hil_models.py), so HIL is OFF until a user turns it on — a
-   suite that skipped this step would prove nothing and pass everything;
+   tool_overrides). This matters: the suite arms the mode it tests explicitly,
+   because the user's saved preferences are per-user and a shared or unarmed
+   identity would prove nothing and pass everything;
 3. send the turn (POST /api/v1/conversations/{id}/messages) and follow the
    conversation's events (core.live_chat). When a gated call is reached,
    services/hil/gate.decide_tool_call pauses the work and logs an
@@ -53,6 +54,7 @@ import httpx
 
 from scripts.evals.core.cases import load_case_files
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
+from scripts.evals.core.dev_users import provision
 from scripts.evals.core.gates import score_gates
 from scripts.evals.core.live_chat import PENDING, TurnReader, called_tools, follow, send_message
 from scripts.evals.core.providers import EvalConfig, ProviderConfig, judge_model
@@ -188,12 +190,18 @@ class HilTransport:
     async def _mint_user(
         self, client: httpx.AsyncClient, email: str, provider: ProviderConfig
     ) -> None:
-        resp = await client.post(_url("/dev/users"), json={"email": email})
-        if resp.status_code not in (200, 201):
-            raise ProviderError(
-                provider.name,
-                f"dev users endpoint failed: HTTP {resp.status_code}: {(resp.text or '')[:200]}",
-            )
+        """Provision this case's fresh Pro user, and authenticate client as it.
+
+        The canonical provisioning helper mints the user, grants dev Pro (the API
+        is paid-only, so a free dev user 402s before reaching the gate), and the
+        client sends both the bypass header and cookie the REST and chat-stream
+        routes read respectively.
+        """
+        try:
+            await provision(DEV_API_BASE, email)
+        except Exception as e:
+            raise ProviderError(provider.name, f"dev user provisioning failed: {e}") from e
+        client.cookies.set("dev_bypass_user", email)
 
     async def _arm_gate(
         self, client: httpx.AsyncClient, case: Case, provider: ProviderConfig
@@ -260,14 +268,22 @@ class HilTransport:
         turn = reader.turn()
         latest = {seen.approval_id: seen.outcome for seen in turn.approvals}
         pending = next(ap for ap, outcome in latest.items() if outcome == PENDING)
-        resp = await client.post(
-            _url(f"/approvals/{pending}/decision"),
-            json={
-                "decision": decision["kind"],
-                "feedback": decision.get("feedback"),
-                "scope": decision.get("scope", "once"),
-            },
-        )
+        payload = {
+            "decision": decision["kind"],
+            "feedback": decision.get("feedback"),
+            "scope": decision.get("scope", "once"),
+        }
+        # The card reaches the event stream when its log entry is appended, a
+        # moment before the ledger row is registered; a fast client can POST
+        # the decision in that gap and get 410 (not yet registered reads the
+        # same as resolved). Retry briefly while the row lands, then record the
+        # final response — a genuinely expired approval still fails the gate.
+        resp = await client.post(_url(f"/approvals/{pending}/decision"), json=payload)
+        for _attempt in range(4):
+            if resp.status_code != 410:
+                break
+            await asyncio.sleep(0.2)
+            resp = await client.post(_url(f"/approvals/{pending}/decision"), json=payload)
         raw.append(
             {
                 "type": "decision",
@@ -332,16 +348,14 @@ class HilTransport:
                 rows = resp.json().get("data") or [] if resp.status_code == 200 else []
                 projected[key] = sum(1 for row in rows if term in str(row.get("title", "")).lower())
             elif key == "notifications":
-                resp = await client.get(_url("/notifications"))
-                rows = resp.json().get("notifications") or [] if resp.status_code == 200 else []
+                rows = await self._action_notifications(client)
                 projected[key] = len(rows)
             elif key == "notifications_containing":
                 # Count alone is satisfied by the agent's own notifications
                 # (observed: a "Confirm notification channel" question), so
                 # match the body/title to prove the APPROVED action happened.
                 term = str(verify["notifications_containing"]).lower()
-                resp = await client.get(_url("/notifications"))
-                rows = resp.json().get("notifications") or [] if resp.status_code == 200 else []
+                rows = await self._action_notifications(client)
                 projected[key] = sum(
                     1
                     for row in rows
@@ -356,6 +370,17 @@ class HilTransport:
             else:
                 raise RuntimeError(f"hil end_state: no projection for key {key!r}")
         return projected
+
+    @staticmethod
+    async def _action_notifications(client: httpx.AsyncClient) -> list[dict[str, Any]]:
+        """Return the user's notifications that came from an action under test.
+
+        The gate itself persists an approval-source notification while a call is
+        pending; counting it as the action's effect made a denied send look sent.
+        """
+        resp = await client.get(_url("/notifications"))
+        rows = resp.json().get("notifications") or [] if resp.status_code == 200 else []
+        return [row for row in rows if str(row.get("source", "")).lower() != "approval"]
 
 
 @register_suite("hil")

@@ -9,6 +9,7 @@ from langchain_core.runnables import RunnableBinding
 import pytest
 
 from app.constants.chat import ConversationSource
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import EntryUpdatedFrame
 from app.models.conversation_log_models import (
@@ -19,6 +20,7 @@ from app.models.conversation_log_models import (
     StopBy,
 )
 from app.models.jev_models import JevDecisionsResponse
+from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import ack, composition
 from app.services.conversation.comms_runner import CommsGraphRunner
 from app.services.conversation.composition import (
@@ -27,6 +29,7 @@ from app.services.conversation.composition import (
     drain_conversation_steps,
     running_steps,
 )
+from app.services.conversation.log_store import ConversationLogStore
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.chat import ChatTurnReacted
@@ -69,6 +72,14 @@ async def test_a_kick_runs_a_step_that_leaves_the_running_set_when_done(
     await step
     await asyncio.sleep(0)
     assert running_steps() == ()
+
+
+async def test_a_stop_covering_no_work_releases_the_conversations_idle_browser() -> None:
+    closed = WorkCancelled(browser_closed=True)
+    with patch.object(composition, "stop_idle_browser", AsyncMock(return_value=closed)) as stop:
+        assert await _effects().stop_browser("c1", USER_ID) == closed
+
+    stop.assert_awaited_once_with("c1", USER_ID)
 
 
 async def test_a_drain_with_nothing_running_cuts_off_nothing(
@@ -243,6 +254,15 @@ def test_a_fresh_self_host_boots_with_no_llm_and_folds_with_the_one_saved_later(
         fold_model = ports.runner._fold().model
     assert isinstance(fold_model, RunnableBinding)
     assert fold_model.bound is saved_later
+
+
+def test_the_production_log_reads_the_conversation_log_repository_on_the_runtime_clock() -> None:
+    with patch("app.agents.llm.client._get_available_providers", return_value={}):
+        ports = composition.build_runtime_ports()
+
+    assert isinstance(ports.log, ConversationLogStore)
+    assert ports.log._repository is conversation_log_repository
+    assert ports.log._clock is ports.clock
 
 
 async def test_a_cancel_carries_who_asked_for_the_stop_to_the_run() -> None:

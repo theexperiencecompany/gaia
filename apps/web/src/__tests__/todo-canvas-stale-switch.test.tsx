@@ -9,7 +9,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TodoSidebar } from "@/components/layout/sidebar/right-variants/TodoSidebar";
-import { getTodoCanvas } from "@/features/todo/api/todoApi";
+import { getTodoCanvas, type TodoNotes } from "@/features/todo/api/todoApi";
 import { makeTodo } from "./fixtures/todo";
 
 /**
@@ -128,10 +128,10 @@ describe("TodoSidebar canvas.md across todo switches", () => {
     const todoB = makeTodo("todo-b");
 
     // Hold A's fetch pending so it resolves after the switch.
-    let resolveA!: (notes: { content: string; activity: string }) => void;
+    let resolveA!: (notes: TodoNotes) => void;
     vi.mocked(getTodoCanvas).mockImplementationOnce(
       () =>
-        new Promise<{ content: string; activity: string }>((resolve) => {
+        new Promise<TodoNotes>((resolve) => {
           resolveA = resolve;
         }),
     );
@@ -158,7 +158,7 @@ describe("TodoSidebar canvas.md across todo switches", () => {
       />,
     );
     await act(async () => {
-      resolveA({ content: "# canvas for todo-a", activity: "" });
+      resolveA({ content: "# canvas for todo-a", activity: [] });
     });
 
     // A's late response must be discarded, not shown under B's title.

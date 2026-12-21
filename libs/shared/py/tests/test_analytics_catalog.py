@@ -55,7 +55,6 @@ _CATALOG_MODULE = "shared.py.analytics.catalog"
 _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
     "agent:run_started": (2, "the comms run and the executor run are different runs"),
     "approval:decided": (2, "the single and the batch decision routes; props say which"),
-    "browser:handoff_resolved": (3, "card reply or button, card stop button, chat stop tool"),
     "calendar:event_created": (2, "the single and the batch route; batch props say which"),
     "calendar:event_deleted": (2, "the single and the batch route; batch props say which"),
     "calendar:event_updated": (2, "the single and the batch route; batch props say which"),

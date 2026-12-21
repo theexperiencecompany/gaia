@@ -42,7 +42,6 @@ from app.models.conversation_log_models import (
     LoggedEntry,
     Reply,
     ReplySettled,
-    TodoReportForm,
     TodoWoke,
     WorkFinished,
     WorkOutcome,
@@ -482,7 +481,6 @@ class TestWhatTheRunsReplySettledTo:
             "written up",
             "report",
         )
-        assert finished.report_form is TodoReportForm.WRITE_UP
 
     def test_an_urgent_run_is_handed_on_as_urgent(self) -> None:
         urgent = replace(
@@ -605,6 +603,14 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
     assert turn.user_messages == ["Tracked todo: Watch the Acme thread"]
     assert turn.user_preferences == {"profession": "engineer"}
     assert turn.writing_style == {"summary": "terse"}
+
+
+async def test_a_run_held_to_app_reads_hands_that_to_its_executor() -> None:
+    built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
+    with patch.object(todo_run, "build_agent_config", built):
+        await _todo_run_configurable(replace(REQUEST, apps_read_only=True), "stream-1")
+
+    assert built.await_args.kwargs["turn"].apps_read_only is True
 
 
 async def test_the_executors_memory_recall_queries_the_todo_title_not_its_brief() -> None:
@@ -745,13 +751,16 @@ class TestTheFinishedRunsFields:
         )
         assert (finished.conversation_id, finished.trigger_type) == ("run-conv", RUN.trigger_type)
 
-    def test_it_carries_the_runs_own_word_that_it_is_blocked(self) -> None:
+    @pytest.mark.parametrize(("awaits", "asked"), [(True, True), (False, False)])
+    def test_it_carries_whether_the_run_waits_on_the_users_answer(
+        self, awaits: bool, asked: bool
+    ) -> None:
         done = _done("t1")
-        stuck = done.work[0].model_copy(update={"blocked": True})
+        work = done.work[0].model_copy(update={"awaits_decision": awaits})
 
-        finished = _finished_run(REQUEST, "t1", EntryOutcome(done.settled, done.reply, (stuck,)))
+        finished = _finished_run(REQUEST, "t1", EntryOutcome(done.settled, done.reply, (work,)))
 
-        assert finished.blocked is True
+        assert finished.asked is asked
 
     def test_work_that_never_finished_fails_the_run_saying_so(self) -> None:
         done = _done("t1")

@@ -4,10 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from unittest.mock import MagicMock
 from uuid import UUID
 
-from bson import ObjectId
 import pytest
 from scripts.analytics_ops import backfill_history
 from scripts.analytics_ops.backfill_history import (
@@ -19,6 +17,7 @@ from scripts.analytics_ops.backfill_history import (
 )
 from scripts.analytics_ops.posthog_api import Sender
 
+from app.db.repositories.analytics_ground_truth import UserCreated
 from app.models.payment_models import SubscriptionDocument
 from shared.py.analytics.catalog.billing import SubscriptionActivated
 from tests.unit.scripts.analytics_ops.conftest import FakeReader
@@ -27,8 +26,8 @@ ALICE = "6ac74a19fa5dfaf1f5770471"
 CREATED = datetime(2025, 11, 3, 9, 30, tzinfo=UTC)
 
 
-def _user(user_id: str = ALICE, created: datetime = CREATED) -> dict[str, object]:
-    return {"_id": ObjectId(user_id), "created_at": created}
+def _user(user_id: str = ALICE, created: datetime = CREATED) -> UserCreated:
+    return UserCreated(user_id, created)
 
 
 def _subscription(**overrides: object) -> SubscriptionDocument:
@@ -200,29 +199,18 @@ class TestOwnerFallbackIsPerSubscription:
         assert ([row.dodo_subscription_id for row in backfill], review) == (["sub_1", "sub_2"], [])
 
 
-class _Collection:
-    def __init__(self, docs: list[dict[str, object]]) -> None:
-        self.docs = docs
-
-    def find(self, _query: object) -> list[dict[str, object]]:
-        return self.docs
-
-    def find_one(self, _query: object, sort: object = None) -> dict[str, object] | None:
-        return min(self.docs, key=lambda doc: str(doc["created_at"]), default=None)
-
-
 def test_an_owners_activation_already_matched_by_id_does_not_cover_an_older_subscription() -> None:
     """The owner fallback counted sub_1's own activation as proof for sub_2, so sub_2 was never sent."""
     activations_on_alice = [(ALICE, "sub_1")]
-    subscriptions = _Collection(
-        [
-            _subscription(dodo_subscription_id="sub_1").model_dump(),
-            _subscription(dodo_subscription_id="sub_2").model_dump(),
-        ]
+    facts = backfill_history.HistoryFacts(
+        users_before_tracking=[],
+        earliest_user=None,
+        subscriptions=[
+            _subscription(dodo_subscription_id="sub_1"),
+            _subscription(dodo_subscription_id="sub_2"),
+        ],
+        earliest_subscription=CREATED,
     )
-    db = MagicMock()
-    db.subscriptions = subscriptions
-    db.__getitem__.side_effect = {"subscriptions": subscriptions}.__getitem__
 
     def unmatched_owners(values: Mapping[str, object]) -> list[list[object]]:
         ids, known = values["ids"], values["known"]
@@ -240,7 +228,7 @@ def test_an_owners_activation_already_matched_by_id_does_not_cover_an_older_subs
         }
     )
 
-    planned, review = backfill_history.plan_activations(reader, db)
+    planned, review = backfill_history.plan_activations(reader, facts)
 
     events = [backfill.event for backfill in planned]
     assert [e.subscription_id for e in events if isinstance(e, SubscriptionActivated)] == ["sub_2"]

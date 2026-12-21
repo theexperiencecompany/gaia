@@ -17,12 +17,15 @@ from langgraph.types import StreamMode
 import pytest
 
 from app.agents.tools.execute import dispatch as dispatch_module
-from app.agents.tools.execute.dispatch import ToolExecutionResult, dispatch_tool
+from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace, dispatch_tool
 from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.models.conversation_log_models import ApprovalDecided
+from app.models.execute_models import AllowedEffect, Exposure
 from app.services.hil import ledger_decide
 from shared.py.approvals import ActionResult, ApprovalOutcome
+
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CARD_FRAME = {"integration_connection_required": {"integration_id": "gmail"}}
@@ -37,7 +40,7 @@ async def show_card() -> str:
 
 @tool
 async def start_job(tool_call_id: Annotated[str, InjectedToolCallId], task: str) -> str:
-    """Start a job tied to the call that ran it, as browser_task does."""
+    """Start a job tied to the call that ran it, as a tool injecting its call id does."""
     return f"started {task} for {tool_call_id}"
 
 
@@ -48,7 +51,11 @@ class _State(TypedDict):
 async def _redeem_node(state: _State, config: RunnableConfig) -> _State:
     del state
     result = await dispatch_tool(
-        user_id=USER_ID, tool_name="approve", data={"id": "ap_card"}, config=config
+        user_id=USER_ID,
+        tool_name="approve",
+        data={"id": "ap_card"},
+        config=config,
+        space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
     )
     return {"result": result}
 
@@ -96,6 +103,7 @@ async def test_an_approved_tool_streams_its_card_on_the_run_that_redeems_it() ->
     with (
         patch.object(ledger_decide, "approval_ledger_repository", new=repo),
         patch.object(ledger_decide, "_settle_terminal", new=AsyncMock()),
+        patch.object(ledger_decide, "stopped_since_decided", new=AsyncMock(return_value=False)),
         patch.object(
             ledger_decide,
             "logged_decision",
@@ -128,7 +136,7 @@ async def test_an_approved_tool_streams_its_card_on_the_run_that_redeems_it() ->
 async def test_an_approved_tool_that_takes_its_call_id_runs_under_the_execute_call_that_redeems_it() -> (
     None
 ):
-    """Regression: every approved browser_task failed with 'must always be invoked with a full model ToolCall'."""
+    """Regression: every approved tool taking its call id failed with 'must always be invoked with a full model ToolCall'."""
     repo = MagicMock()
     repo.get_by_approval_id = AsyncMock(
         return_value=_approved_row("start_job", {"task": "wellfound login"})
@@ -156,6 +164,7 @@ async def test_an_approved_tool_that_takes_its_call_id_runs_under_the_execute_ca
     with (
         patch.object(ledger_decide, "approval_ledger_repository", new=repo),
         patch.object(ledger_decide, "_settle_terminal", new=AsyncMock()),
+        patch.object(ledger_decide, "stopped_since_decided", new=AsyncMock(return_value=False)),
         patch.object(
             ledger_decide,
             "logged_decision",

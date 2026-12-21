@@ -129,7 +129,8 @@
         "ci": {
           "job": "lint-python",
           "check": "voice-tests",
-          "area": "tests"
+          "area": "tests",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },

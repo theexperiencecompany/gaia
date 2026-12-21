@@ -6,6 +6,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.models.short_link_models import (
+    DeletedTarget,
     LinkAccess,
     LinkDenial,
     LinkSnapshot,
@@ -48,6 +49,7 @@ def _link(access: LinkAccess, **overrides: object) -> ShortLink:
 
 
 _RECIPIENT = Granted(LinkViewerKind.RECIPIENT)
+GONE = DeletedTarget(type=ShortLinkTargetType.TODO_DELIVERABLE)
 _OWNER = Granted(LinkViewerKind.OWNER)
 _SIGN_IN = Denied(LinkDenial.SIGN_IN_REQUIRED)
 _FORBIDDEN = Denied(LinkDenial.FORBIDDEN)
@@ -93,6 +95,19 @@ DEAD_STATES = [
         Denied(LinkDenial.TARGET_DELETED),
     ),
     ({"suspended": True}, LinkDenial.REMOVED, Denied(LinkDenial.REMOVED)),
+    ({"target": GONE}, LinkDenial.TARGET_DELETED, Denied(LinkDenial.TARGET_DELETED)),
+    # A deleted target outranks a suspension and an expiry: nothing is left to restore.
+    (
+        {"target": GONE, "suspended": True, "expires_at": NOW},
+        LinkDenial.TARGET_DELETED,
+        Denied(LinkDenial.TARGET_DELETED),
+    ),
+    # Turned off before its target went, it stays the owner's to open; the open says it is deleted.
+    (
+        {"target": GONE, "revoked": True, "revoked_reason": RevokeReason.OWNER},
+        LinkDenial.REVOKED,
+        _OWNER,
+    ),
     # Suspension wins over a later expiry: the link was removed first.
     (
         {"suspended": True, "expires_at": NOW - timedelta(days=1)},

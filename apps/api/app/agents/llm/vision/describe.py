@@ -10,9 +10,9 @@ from app.agents.llm.client import (
     resolve_model,
     silent_metered_config,
 )
+from app.agents.llm.multimodal import image_content_block
 from app.constants.llm import ModelUse
 from app.constants.log_tags import LogTag
-from app.utils.multimodal import image_content_block
 from shared.py.wide_events import log
 
 

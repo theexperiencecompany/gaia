@@ -1,4 +1,4 @@
-"""Write .env.worktree: this worktree's own ports, Mongo database, Redis and RabbitMQ vhost.
+"""Write .env.worktree: this worktree's own ports, Postgres database, Redis and RabbitMQ vhost.
 
 The main checkout keeps the defaults (8000/3000, the shared GAIA database). A linked
 worktree gets a slot no other worktree holds, and every port, name and URL derives from it.
@@ -12,25 +12,54 @@ import argparse
 from collections.abc import Iterable
 from dataclasses import dataclass
 import fcntl
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.parse import urlsplit, urlunsplit
 import zlib
 
 ENV_FILE = ".env.worktree"
-TEST_SERVICES = Path(__file__).resolve().parents[2] / "scripts" / "ci" / "test-services.sh"
+# The local dev Postgres (infra/docker/docker-compose.yml), used when the shell sets no POSTGRES_URL.
+DEV_POSTGRES_URL = (
+    "postgresql://postgres:postgres@localhost:5432/langgraph"  # pragma: allowlist secret
+)
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TEST_SERVICES = REPO_ROOT / "scripts" / "ci" / "test-services.sh"
+DEV_COMPOSE = REPO_ROOT / "infra" / "docker" / "docker-compose.yml"
 SLOT_COUNT = 199
 PORT_STEP = 10
-# Ports a linked worktree must never take: the main checkout's own, the shared docker
-# infra's, and the macOS AirPlay receiver's. reserved_test_lane_ports() adds the test lanes'.
+# The default host side of a published port, behind an optional bind address given literally
+# or as a variable: `- "${BIND:-127.0.0.1}:${VAR:-8083}:8081"`, `- "ip:8083:8081"`, `- "8083:8081"`.
+_COMPOSE_HOST_PORT = re.compile(
+    r'^\s*-\s*"(?:(?:[\d.]+|\$\{\w+:-[\d.]+\}):)?(?:\$\{\w+:-(\d+)\}|(\d+)):\d+"',
+    re.MULTILINE,
+)
+
+
+def dev_stack_ports() -> frozenset[int]:
+    """Return the default host port of every port the shared dev compose stack publishes."""
+    matches = _COMPOSE_HOST_PORT.findall(DEV_COMPOSE.read_text())
+    return frozenset(int(default or literal) for default, literal in matches)
+
+
+# Ports a linked worktree must never take: the main checkout's own, the shared dev stack's,
+# other local tools', and the macOS AirPlay receiver's. reserved_test_lane_ports() adds the test lanes'.
 MAIN_CHECKOUT_PORTS = (3000, 3200, 3201, 3202, 3203, 3204, 8000, 9100, 9797)
-SHARED_INFRA_PORTS = (5432, 5672, 6379, 8080, 8765, 8888, 15672, 15692, 27017)
+OTHER_LOCAL_PORTS = (8080, 8765)
 AIRPLAY_PORTS = (5000, 7000)
-RESERVED_PORTS = frozenset((*MAIN_CHECKOUT_PORTS, *SHARED_INFRA_PORTS, *AIRPLAY_PORTS))
+RESERVED_PORTS = frozenset(
+    (*MAIN_CHECKOUT_PORTS, *dev_stack_ports(), *OTHER_LOCAL_PORTS, *AIRPLAY_PORTS)
+)
 _SLOT_LINE = re.compile(r"^GAIA_WT_SLOT=(\d+)$", re.MULTILINE)
 _LEGACY_API_PORT_LINE = re.compile(r"^API_PORT=(\d+)$", re.MULTILINE)
 _BOTS = ("DISCORD", "SLACK", "TELEGRAM", "WHATSAPP", "IMESSAGE")
+
+
+def postgres_url_for(base_url: str, database: str) -> str:
+    """Return base_url with its database replaced by database."""
+    return urlunsplit(urlsplit(base_url)._replace(path=f"/{database}"))
 
 
 @dataclass(frozen=True)
@@ -51,7 +80,6 @@ class Allocation:
             "API_PORT": 8000 + o,
             "WEB_PORT": 3000 + o,
             "LLM_STUB_PORT": 9797 + o,
-            "ARQ_METRICS_PORT": 9100 if self.slot == 0 else 8005 + o,
         }
         for index, bot in enumerate(_BOTS):
             ports[f"BOT_{bot}_PORT"] = 3200 + index if self.slot == 0 else 3001 + o + index
@@ -80,14 +108,13 @@ class Allocation:
             f"HOST=http://localhost:{api}",
         ]
         if self.slot:
-            # Named by offset, so a worktree keeps the Chroma collections it already indexed.
+            # Named by offset, so a worktree keeps the databases it already filled.
             name = f"gaia_wt{self.offset}"
             lines += [
-                f"MONGO_DB_NAME={name}",
+                f"POSTGRES_URL={postgres_url_for(os.environ.get('POSTGRES_URL', DEV_POSTGRES_URL), name)}",
                 f"REDIS_URL=redis://localhost:{ports['WT_REDIS_PORT']}/0",
                 f"RABBITMQ_VHOST={name}",
                 f"RABBITMQ_URL=amqp://guest:guest@localhost:5672/{name}",  # pragma: allowlist secret
-                f"GAIA_CHROMA_COLLECTION_SUFFIX=_wt{self.offset}",
             ]
         return lines
 

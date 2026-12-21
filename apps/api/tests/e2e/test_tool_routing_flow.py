@@ -7,7 +7,7 @@ the Gmail path through the real HTTP route and app.services.mail.mail_service.
 Real here: app.override.langgraph_bigtool.create_agent over the GAIA State schema, and the model
 node's call through ainvoke_llm, which lays out each tool call and its results before the model
 sees them. Doubled: the LLM (a fake that rejects a request the way OpenAI does), the store
-(InMemoryStore, no ChromaDB), the checkpointer (MemorySaver, no PostgreSQL), and the routed tool
+(InMemoryStore, no pgvector), the checkpointer (MemorySaver, no PostgreSQL), and the routed tool
 itself; the graph infrastructure is production code.
 """
 

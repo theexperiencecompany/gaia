@@ -21,12 +21,13 @@ from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
 from app.constants.todos import FUTURE_TIME_FORMAT_HINT, TodoActivityEvent
-from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
+from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS, GAIA_EVENT_TRIGGERS
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import ExternalRef, TodoDocument
 from app.models.trigger_gate_models import TriggerGate
 from app.models.trigger_subscription_models import (
     ConditionMatch,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
@@ -35,13 +36,15 @@ from app.models.trigger_subscription_models import (
 )
 from app.models.workflow_models import TriggerConfig, TriggerType
 from app.services.analytics_service import capture
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import ActivityFacts, record_todo_activity
 from app.services.todos.ref_watch_spec import ref_watch
 from app.services.triggers import get_handler_by_name
+from app.services.triggers.base import TriggerHandler
 from app.services.triggers.subscription_lifetime import schedule_expiry
 from app.services.triggers.subscription_validation import (
     ValidationOutcome,
     validate_conditions,
+    validate_repeat_cooldown,
 )
 from app.services.workflow.trigger_service import ResyncOutcome, TriggerService
 from app.utils.exceptions import TriggerRegistrationError
@@ -90,9 +93,11 @@ async def register_subscription(
     gate: TriggerGate | None = None,
     max_fires: int | None = None,
     expires_at: datetime | None = None,
+    repeat_cooldown: RepeatCooldown | None = None,
 ) -> tuple[TriggerSubscription, ValidationOutcome, bool]:
     """Validate, register with Composio, and store one subscription on todo_id.
 
+    An event GAIA emits itself (GAIA_EVENT_TRIGGERS) has nothing upstream to register.
     Returns the stored row, the validation outcome, and whether this call stored
     it — a concurrent winner's row must not be treated as this call's own.
     """
@@ -108,8 +113,8 @@ async def register_subscription(
         capture(UserId(user_id), TodosSubscriptionFailed(trigger_name=trigger_name, reason=reason))
         return SubscriptionError(message)
 
-    handler = get_handler_by_name(trigger_name)
-    if handler is None:
+    handler = None if trigger_name in GAIA_EVENT_TRIGGERS else get_handler_by_name(trigger_name)
+    if handler is None and trigger_name not in GAIA_EVENT_TRIGGERS:
         raise _fail(
             "unknown_trigger",
             f"'{trigger_name}' has no trigger handler and cannot be watched.",
@@ -122,18 +127,8 @@ async def register_subscription(
     outcome = validate_conditions(trigger_name, conditions)
     if not outcome.ok:
         raise _fail("invalid_conditions", " ".join(outcome.errors))
-
-    # Registration config (a calendar's reminder window, a channel id) is validated
-    # by the discriminated union, and an out-of-range value must come back as
-    # something the caller can act on rather than a raw pydantic traceback.
-    try:
-        config = build_trigger_config(trigger_name, trigger_data)
-    except ValidationError as e:
-        first_error: ErrorDetails = e.errors()[0]
-        raise _fail(
-            "invalid_config",
-            f"Invalid configuration for '{trigger_name}': {first_error['msg']}",
-        ) from e
+    if repeat_errors := validate_repeat_cooldown(trigger_name, repeat_cooldown):
+        raise _fail("invalid_conditions", " ".join(repeat_errors))
 
     # Built before Composio is called: a row its own rules refuse (a gate on a
     # watch that starts no run) must leave no trigger instance upstream.
@@ -145,9 +140,10 @@ async def register_subscription(
             match=match,
             action=action,
             cooldown_seconds=cooldown_seconds,
+            repeat_cooldown=repeat_cooldown,
             resolution=(
                 SubscriptionResolution.TRIGGER_ID
-                if handler.registers_instances
+                if handler is not None and handler.registers_instances
                 else SubscriptionResolution.ACCOUNT
             ),
             trigger_data=dict(trigger_data or {}),
@@ -160,30 +156,21 @@ async def register_subscription(
         raise _fail("invalid_subscription", f"Invalid subscription: {refusal['msg']}") from e
     if (refused := _storing_refusal(todo, subscription)) is not None:
         raise _fail(*refused)
-
-    try:
-        trigger_ids = await TriggerService.register_triggers(user_id, todo_id, trigger_name, config)
-    except TriggerRegistrationError as e:
-        raise _fail("registration_failed", f"Could not register '{trigger_name}': {e}") from e
-
-    # An account-level trigger returning nothing is success. A per-resource one
-    # returning nothing registered nothing, so the subscription could never fire —
-    # storing it would be a watch that silently does nothing forever.
-    if handler.registers_instances and not trigger_ids:
-        raise _fail(
-            "no_trigger_instance",
-            f"Registering '{trigger_name}' returned no trigger instance, so the "
-            "subscription would never fire. Check the trigger configuration.",
-        )
-    subscription.composio_trigger_ids = trigger_ids
+    if handler is not None:
+        upstream = await _register_upstream(handler, subscription, user_id, todo_id)
+        if isinstance(upstream, tuple):
+            raise _fail(*upstream)
+        subscription.composio_trigger_ids = upstream
 
     stored = await store_subscription(
         todo,
         subscription,
         repaired=bool(outcome.repairs),
-        activity=(
-            f"watching {trigger_name} ({len(outcome.conditions)} condition(s)) to {action.value}"
-        ),
+        activity={
+            "trigger": trigger_name,
+            "conditions": len(outcome.conditions),
+            "action": action.value,
+        },
     )
     if stored is None:
         # The Composio instance registered above has no stored row: without a
@@ -197,6 +184,38 @@ async def register_subscription(
         # redundant.
         await _release_unstored_registration(todo_id, user_id, subscription)
     return row, outcome, created
+
+
+async def _register_upstream(
+    handler: TriggerHandler,
+    subscription: TriggerSubscription,
+    user_id: str,
+    todo_id: str,
+) -> list[str] | tuple[SubscriptionFailureReason, str]:
+    """Register the watch's Composio trigger; return its instance ids, or why it could not be."""
+    trigger_name, trigger_data = subscription.trigger_name, subscription.trigger_data
+    # Registration config (a calendar's reminder window, a channel id) is validated
+    # by the discriminated union, and an out-of-range value must come back as
+    # something the caller can act on rather than a raw pydantic traceback.
+    try:
+        config = build_trigger_config(trigger_name, trigger_data)
+    except ValidationError as e:
+        first_error: ErrorDetails = e.errors()[0]
+        return "invalid_config", f"Invalid configuration for '{trigger_name}': {first_error['msg']}"
+    try:
+        trigger_ids = await TriggerService.register_triggers(user_id, todo_id, trigger_name, config)
+    except TriggerRegistrationError as e:
+        return "registration_failed", f"Could not register '{trigger_name}': {e}"
+    # An account-level trigger returning nothing is success. A per-resource one
+    # returning nothing registered nothing, so the subscription could never fire —
+    # storing it would be a watch that silently does nothing forever.
+    if handler.registers_instances and not trigger_ids:
+        return (
+            "no_trigger_instance",
+            f"Registering '{trigger_name}' returned no trigger instance, so the "
+            "subscription would never fire. Check the trigger configuration.",
+        )
+    return trigger_ids
 
 
 def _storing_refusal(
@@ -232,7 +251,7 @@ def _same_watch(left: TriggerSubscription, right: TriggerSubscription) -> bool:
     """Whether two watches would fire on exactly the same events, with the same settings.
 
     How a watch ends is not part of it: a retried "4h" deadline lands on another second.
-    Mirrored in Mongo by the todo repository's _same_active_watch, which dedupes the append.
+    Mirrored in the database by the todo repository's _same_active_watch, which dedupes the append.
     """
     return (
         left.trigger_name == right.trigger_name
@@ -241,6 +260,7 @@ def _same_watch(left: TriggerSubscription, right: TriggerSubscription) -> bool:
         and left.match == right.match
         and set(left.conditions) == set(right.conditions)
         and left.cooldown_seconds == right.cooldown_seconds
+        and left.repeat_cooldown == right.repeat_cooldown
         and left.trigger_data == right.trigger_data
         # A paused row is resync-owned: returning it as the duplicate would hand
         # back a watch that cannot fire, so only active rows dedupe.
@@ -274,7 +294,11 @@ async def _release_unstored_registration(
 
 
 async def store_subscription(
-    todo: TodoDocument, subscription: TriggerSubscription, *, repaired: bool, activity: str
+    todo: TodoDocument,
+    subscription: TriggerSubscription,
+    *,
+    repaired: bool,
+    activity: ActivityFacts,
 ) -> tuple[TriggerSubscription, bool] | None:
     """Append a ready subscription to the todo; count it and put it on the timeline if stored.
 
@@ -356,12 +380,11 @@ async def unregister_subscription(
                 error_type=type(e).__name__,
             )
 
-    why = f" ({reason})" if reason else ""
     await record_todo_activity(
         todo_id,
         user_id,
         TodoActivityEvent.WATCH_REMOVED,
-        f"stopped watching {target.trigger_name}{why}",
+        {"trigger": target.trigger_name} | ({"reason": reason} if reason else {}),
     )
     log.info(
         "todo_subscription.unregistered",
@@ -409,9 +432,12 @@ async def teardown_subscriptions(todo_id: str, user_id: str, *, reason: str) -> 
             )
 
     count = len(before.trigger_subscriptions)
-    names = ", ".join(sorted({sub.trigger_name for sub in before.trigger_subscriptions}))
+    names = ",".join(sorted({sub.trigger_name for sub in before.trigger_subscriptions}))
     await record_todo_activity(
-        todo_id, user_id, TodoActivityEvent.WATCH_REMOVED, f"stopped watching {names} ({reason})"
+        todo_id,
+        user_id,
+        TodoActivityEvent.WATCH_REMOVED,
+        {"triggers": names, "reason": reason},
     )
     log.info("todo_subscription.torn_down", todo_id=todo_id, count=count, reason=reason)
     return count
@@ -464,12 +490,46 @@ async def pause_subscriptions_for_trigger_names(
                 todo.id,
                 user_id,
                 TodoActivityEvent.WATCH_PAUSED,
-                f"{trigger_name} paused: the account it watches was disconnected",
+                {"trigger": trigger_name, "reason": "account_disconnected"},
             )
             paused += 1
     if paused:
         log.info("todo_subscription.paused", user_id=user_id, todo_count=paused)
     return paused
+
+
+async def remove_subscriptions_for_account(
+    user_id: str, trigger_names: set[str], account_id: str
+) -> int:
+    """Stop every watch limited to account_id on trigger_names; returns how many todos lost one.
+
+    For an account removed for good: its row is what the watch's account_id names, so the
+    watch ends first (leaving its Composio trigger to the refcount and a line in the todo's
+    activity) instead of being paused for an account that can never come back.
+    """
+    ended = 0
+    for trigger_name in trigger_names:
+        todos = {
+            todo.id: todo
+            for todo in [
+                *await todo_repository.find_active_by_user_and_trigger(user_id, trigger_name),
+                *await todo_repository.find_paused_by_user_and_trigger(user_id, trigger_name),
+            ]
+        }
+        for todo in todos.values():
+            hit = [
+                s
+                for s in todo.trigger_subscriptions
+                if s.trigger_name == trigger_name and s.account_id == account_id
+            ]
+            for subscription in hit:
+                await unregister_subscription(
+                    todo.id, user_id, subscription.id, reason="the account it watched was removed"
+                )
+            ended += bool(hit)
+    if ended:
+        log.info("todo_subscription.account_removed", user_id=user_id, todo_count=ended)
+    return ended
 
 
 async def resync_subscriptions_for_trigger_names(
@@ -514,7 +574,7 @@ async def resync_subscriptions_for_trigger_names(
                 todo.id,
                 user_id,
                 TodoActivityEvent.WATCH_RESUMED,
-                f"{trigger_name} resumed: the account it watches was reconnected",
+                {"trigger": trigger_name, "reason": "account_reconnected"},
             )
             resynced += 1
     if resynced:

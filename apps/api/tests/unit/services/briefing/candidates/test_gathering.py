@@ -8,11 +8,11 @@ from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
-from tests.factories import make_user_id
+from tests.factories import make_user_id, stable_object_id
 from tests.helpers import captured_wide_event
 
-from app.constants import briefing as briefing_constants
-from app.constants.briefing import BRIEF_POOL_PER_SOURCE, BriefAction, BriefItemSource
+from app.constants.briefing import BriefAction, BriefItemSource
+from app.constants.integrations import ReadReason
 from app.constants.todos import GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, WaitingOn
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.reminders import reminder_repository
@@ -20,6 +20,7 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
+from app.models import scout_models
 from app.models.brief_candidate_models import (
     BriefCandidate,
     CandidateOrigin,
@@ -62,15 +63,21 @@ NOW = datetime(2026, 11, 11, 2, 30, tzinfo=UTC)
 #: When the last stored brief was made, before which the passed-over rows were first read.
 LAST_BRIEF = NOW - timedelta(hours=20)
 TZ = ZoneInfo("Asia/Kolkata")
-CLOCK = UserClock(tz=TZ, now_local=NOW.astimezone(TZ), date_str="2026-11-11", day_of_year=315)
+CLOCK = UserClock(tz=TZ, now_local=NOW.astimezone(TZ))
 
 
 @pytest.fixture(autouse=True)
 def memory(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
-    """Signal memory as Mongo holds it: nothing seen before unless a test says so."""
-    seams = {"find_for": AsyncMock(return_value=[]), "record_seen": AsyncMock()}
+    """Signal memory as Postgres holds it: nothing seen before unless a test says so."""
+    seams = {
+        "find_for": AsyncMock(return_value=[]),
+        "record_seen": AsyncMock(),
+        "record_signals": AsyncMock(),
+        "find_gone_since": AsyncMock(return_value=[]),
+    }
     for name, mock in seams.items():
-        monkeypatch.setattr(signal_memory_repository, name, mock)
+        # raising=False: the regression lane runs these tests on a base without every seam.
+        monkeypatch.setattr(signal_memory_repository, name, mock, raising=False)
     return seams
 
 
@@ -93,7 +100,7 @@ def quiet_stores(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _thread_todo(thread_id: str, title: str) -> TodoDocument:
     return TodoDocument(
-        id=f"todo-{thread_id}",
+        id=stable_object_id(f"todo-{thread_id}"),
         user_id=USER_ID,
         title=title,
         description="Maya asked for sign-off on the revised preference",
@@ -122,16 +129,13 @@ def _scouts(*remembered: RememberedSignal) -> ScoutSignals:
     return ScoutSignals(
         results=[ScoutResult(integration_id="gmail", app="Gmail", outcome=ScoutOutcome.REPLAYED)],
         remembered=list(remembered),
-        criteria={},
     )
 
 
 async def _gathered(
     work: TrackedWork, scouts: ScoutSignals, open_own: list[TodoDocument] | None = None
 ) -> GatheredCandidates:
-    sources = CandidateSources(
-        work, scouts, [], CLOCK.day_start(days_ago=-1), open_own or [], last_brief_at=LAST_BRIEF
-    )
+    sources = CandidateSources(work, scouts, [], CLOCK.day_start(days_ago=-1), open_own or [])
     return await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
 
@@ -148,7 +152,7 @@ def _found(
         app="Gmail",
         state=ItemState.YOU,
         title=title,
-        ref=OutsideRef(integration_id="gmail", external_id="t1"),
+        ref=OutsideRef(integration_id="gmail", external_id="628b49d96dcde97a430dd4f5"),
         detail=detail,
         due_at=due_at,
         todo_id=todo_id,
@@ -210,7 +214,6 @@ class TestTheCalendarJoinsThePool:
             events,
             CLOCK.day_start(days_ago=-1),
             [],
-            last_brief_at=LAST_BRIEF,
         )
 
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -219,32 +222,58 @@ class TestTheCalendarJoinsThePool:
         assert (event.title, event.is_event, event.time) == ("Board call", True, "3:00 PM")
 
 
+class TestGoneRowsJoinThePool:
+    async def test_a_row_a_complete_read_found_gone_since_the_last_brief_is_named_by_its_app(
+        self, memory: dict[str, AsyncMock]
+    ) -> None:
+        gone = _shown("t-old", "Unread", 1, integration_id="gmail").model_copy(
+            update={"last_title": "Invoice from Acme", "gone_at": NOW}
+        )
+        memory["find_gone_since"].return_value = [gone]
+        sources = CandidateSources(TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [])
+
+        gathered = await gather_candidates(USER_ID, CLOCK, LAST_BRIEF, NOW, sources)
+
+        memory["find_gone_since"].assert_awaited_once_with(USER_ID, LAST_BRIEF)
+        [found] = gathered.pool.values()
+        assert (found.title, found.app, found.gone) == ("Invoice from Acme", "Gmail", True)
+
+
 class TestOwnTodosJoinThePool:
     async def test_the_users_own_todos_due_by_their_next_local_midnight_wait_on_them(
         self,
     ) -> None:
         midnight = datetime(2026, 11, 11, 18, 30, tzinfo=UTC)
-        own = TodoDocument(id="own-1", user_id=USER_ID, title="File the VAT return", due_date=NOW)
-        tomorrow = TodoDocument(id="own-3", user_id=USER_ID, title="Pay rent", due_date=midnight)
+        own = TodoDocument(
+            id="05aad0d1fb78e0efe93f95d9",
+            user_id=USER_ID,
+            title="File the VAT return",
+            due_date=NOW,
+        )
+        tomorrow = TodoDocument(
+            id="759803c1e72c65671c43c898", user_id=USER_ID, title="Pay rent", due_date=midnight
+        )
 
         gathered = await _gathered(TrackedWork(), _scouts(), [own, tomorrow])
 
         [item] = gathered.pool.values()
         assert (item.title, item.todo_id, item.state, item.action) == (
             "File the VAT return",
-            "own-1",
+            "05aad0d1fb78e0efe93f95d9",
             "you",
             BriefAction.ATTEND,
         )
 
     async def test_an_undated_own_todo_is_offered_with_no_due_date(self) -> None:
-        undated = TodoDocument(id="own-2", user_id=USER_ID, title="Sort the garage")
+        undated = TodoDocument(
+            id="54e23c8fdaca700d2064d50c", user_id=USER_ID, title="Sort the garage"
+        )
 
         gathered = await _gathered(TrackedWork(), _scouts(), [undated])
 
         [item] = gathered.pool.values()
         assert (item.todo_id, item.due_at, item.state, item.action) == (
-            "own-2",
+            "54e23c8fdaca700d2064d50c",
             None,
             "you",
             BriefAction.ATTEND,
@@ -253,14 +282,19 @@ class TestOwnTodosJoinThePool:
 
 def _tracked(todo_id: str, title: str, label: str) -> TodoDocument:
     return TodoDocument(
-        id=todo_id, user_id=USER_ID, title=title, labels=[GAIA_TRACKED_LABEL, label]
+        id=stable_object_id(todo_id),
+        user_id=USER_ID,
+        title=title,
+        labels=[GAIA_TRACKED_LABEL, label],
     )
 
 
-def _shown(external_id: str, state: str, times: int) -> SignalMemoryDocument:
+def _shown(
+    external_id: str, state: str, times: int, integration_id: str | None = None
+) -> SignalMemoryDocument:
     return SignalMemoryDocument(
         user_id=USER_ID,
-        integration_id="gaia",
+        integration_id=integration_id,
         external_id=external_id,
         first_seen=datetime(2026, 11, 8, 2, 30, tzinfo=UTC),
         times_shown=times,
@@ -280,7 +314,7 @@ class TestHowMemoryKeysACandidate:
             seen_as=GaiaRef(kind=GaiaRefKind.APPROVAL, id="ap_1"),
         )
 
-        assert sighting(approval) == Sighting("gaia", "approval:ap_1", "you")
+        assert sighting(approval) == Sighting(None, "approval:ap_1", "you")
 
     def test_an_app_signal_is_kept_under_its_apps_own_id_and_state(self) -> None:
         signal = _gmail_signal("t-maya", "Term sheet").signal.model_copy(
@@ -315,34 +349,41 @@ class TestWhatEarlierBriefsShowedIsNotNews:
     async def test_a_thing_shown_before_as_it_stands_is_a_repeat_and_no_news(
         self, memory: dict[str, AsyncMock]
     ) -> None:
-        approve = _tracked("t1", "Approve the MSA", NEEDS_REPLY_LABEL)
-        memory["find_for"].return_value = [_shown("todo:t1", "you", times=2)]
+        approve = _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", NEEDS_REPLY_LABEL)
+        memory["find_for"].return_value = [_shown("todo:628b49d96dcde97a430dd4f5", "you", times=2)]
 
         gathered = await _gathered(TrackedWork(blocked=[approve]), _scouts())
 
         (candidate,) = gathered.pool.values()
         assert candidate.is_repeat
         assert not gathered.has_news
-        memory["find_for"].assert_awaited_once_with(USER_ID, [Sighting("gaia", "todo:t1", "you")])
+        memory["find_for"].assert_awaited_once_with(
+            USER_ID, [Sighting(None, "todo:628b49d96dcde97a430dd4f5", "you")]
+        )
         memory["record_seen"].assert_awaited_once_with(
-            USER_ID, [Sighting("gaia", "todo:t1", "you")], NOW
+            USER_ID, [Sighting(None, "todo:628b49d96dcde97a430dd4f5", "you")], NOW
         )
 
     async def test_a_thing_that_moved_since_is_news_again(
         self, memory: dict[str, AsyncMock]
     ) -> None:
-        memory["find_for"].return_value = [_shown("todo:t1", "gaia", times=3)]
+        memory["find_for"].return_value = [_shown("todo:628b49d96dcde97a430dd4f5", "gaia", times=3)]
 
         gathered = await _gathered(
-            TrackedWork(blocked=[_tracked("t1", "Approve", NEEDS_REPLY_LABEL)]), _scouts()
+            TrackedWork(
+                blocked=[_tracked("628b49d96dcde97a430dd4f5", "Approve", NEEDS_REPLY_LABEL)]
+            ),
+            _scouts(),
         )
 
         (candidate,) = gathered.pool.values()
         assert candidate.moved and not candidate.is_repeat
         assert gathered.has_news
 
-    async def test_a_scout_row_the_last_brief_passed_over_stays_out_of_the_pool(self) -> None:
-        """The run's look-back start decides passed over: rows first read before it, left out, drop."""
+    async def test_a_scout_row_an_earlier_brief_left_out_stays_in_the_pool_while_it_is_news(
+        self,
+    ) -> None:
+        """Regression (Dec 14): a row read before the last brief and left out was dropped for good."""
         memory = SignalMemoryDocument(
             user_id=USER_ID,
             integration_id="gmail",
@@ -361,10 +402,13 @@ class TestWhatEarlierBriefsShowedIsNotNews:
             TrackedWork(), _scouts(passed, _gmail_signal("new", "New thread"))
         )
 
-        assert [c.title for c in gathered.pool.values()] == ["New thread"]
+        assert [(c.title, c.is_news) for c in gathered.pool.values()] == [
+            ("New thread", True),
+            ("Old thread", True),
+        ]
 
     async def test_an_undated_own_todo_alone_is_no_news(self) -> None:
-        undated = TodoDocument(id="u1", user_id=USER_ID, title="Plan Q1")
+        undated = TodoDocument(id="bb82030dbc2bcaba32a90bf2", user_id=USER_ID, title="Plan Q1")
 
         gathered = await _gathered(TrackedWork(), _scouts(), [undated])
 
@@ -380,10 +424,10 @@ class TestWhereGaiaCanAct:
         connected = AsyncMock(return_value=["gmail", "notion"])
         monkeypatch.setattr(candidates_pool, "get_connected_integration_ids", connected)
         notion = _gmail_signal("n-1", "Roadmap page shared").signal.model_copy(
-            update={"integration_id": "notion", "app": "Notion"}
+            update={"integration_id": "notion", "app": "Notion", "url": "https://notion.so/n-1"}
         )
         linear = _gmail_signal("l-1", "Fix the login redirect").signal.model_copy(
-            update={"integration_id": "linear", "app": "Linear"}
+            update={"integration_id": "linear", "app": "Linear", "url": "https://linear.app/l-1"}
         )
         scouts = ScoutSignals(
             results=[
@@ -396,12 +440,11 @@ class TestWhereGaiaCanAct:
                 ),
             ],
             remembered=[RememberedSignal(signal=notion), RememberedSignal(signal=linear)],
-            criteria={},
         )
         work = TrackedWork(
             blocked=[
                 _thread_todo("t-maya", "Reply to Maya on the term sheet"),
-                _tracked("t1", "Approve the MSA", NEEDS_REPLY_LABEL),
+                _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", NEEDS_REPLY_LABEL),
             ]
         )
         events = [BriefingEvent(date="2026-11-11", start="15:00", title="Board call")]
@@ -411,9 +454,7 @@ class TestWhereGaiaCanAct:
             CLOCK,
             NOW,
             NOW,
-            CandidateSources(
-                work, scouts, events, CLOCK.day_start(days_ago=-1), [], last_brief_at=LAST_BRIEF
-            ),
+            CandidateSources(work, scouts, events, CLOCK.day_start(days_ago=-1), []),
         )
 
         assert [(c.source, c.gaia_acts) for c in gathered.pool.values()] == [
@@ -429,7 +470,7 @@ class TestWhereGaiaCanAct:
 class TestGaiasOpenWorkJoinsThePool:
     async def test_when_gaia_looks_again_is_said_on_the_users_own_day(self) -> None:
         later = TodoDocument(
-            id="r1",
+            id="82f3e9c695dc6b8d1b11818d",
             user_id=USER_ID,
             title="Chase the venue",
             labels=[GAIA_TRACKED_LABEL],
@@ -456,7 +497,7 @@ class TestOneItemPerThing:
         [item] = gathered.pool.values()
         assert (item.title, item.todo_id, item.action) == (
             "Reply to Maya on the term sheet",
-            "todo-t-maya",
+            "2c901b4db91378d494662428",
             BriefAction.REPLY,
         )
         assert item.signal is not None and item.signal.external_id == "t-maya"
@@ -498,9 +539,14 @@ def _app_signal(
 ) -> RememberedSignal:
     found = _gmail_signal(f"t{n}", f"{app} {n}")
     signal = found.signal.model_copy(
-        update={"importance": importance, "integration_id": app.lower(), "app": app}
+        update={
+            "importance": importance,
+            "integration_id": app.lower(),
+            "app": app,
+            "url": f"https://{app.lower()}.example/{n}",
+        }
     )
-    memory = _shown(f"t{n}", signal.state or "", 1) if shown else None
+    memory = _shown(f"t{n}", signal.state or "", 1, app.lower()) if shown else None
     return RememberedSignal(signal=signal, memory=memory)
 
 
@@ -512,7 +558,6 @@ async def _gathered_signals(*remembered: RememberedSignal) -> GatheredCandidates
         events,
         CLOCK.day_start(days_ago=-1),
         [],
-        last_brief_at=LAST_BRIEF,
     )
     return await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
@@ -521,31 +566,23 @@ def _titles(gathered: GatheredCandidates, source: str) -> list[str]:
     return [c.title for c in gathered.pool.values() if c.source == source]
 
 
-class TestEachSourceIsCappedByRank:
-    async def test_a_flooded_source_keeps_its_most_important_finds_and_others_keep_theirs(
-        self,
-    ) -> None:
-        normal = [_app_signal(n) for n in range(briefing_constants.BRIEF_POOL_PER_APP)]
-        high = [_app_signal(n, SignalImportance.HIGH) for n in range(100, 102)]
-        linear = [_app_signal(n, app="Linear") for n in range(200, 202)]
+class TestNothingIsDroppedByCount:
+    @pytest.mark.regression
+    async def test_a_busy_app_brings_every_row_with_news_and_the_others_keep_theirs(self) -> None:
+        """Regression (Dec 8-14): a cap of 8 per app dropped 293 candidates a day before anything judged them."""
+        linear = [_app_signal(n, app="Linear") for n in range(28)]
+        slack = [_app_signal(n, app="Slack") for n in range(100, 102)]
 
         async with captured_wide_event() as event:
-            gathered = await _gathered_signals(*normal, *high, *linear)
+            gathered = await _gathered_signals(*linear, *slack)
 
-        assert list(gathered.pool) == list(range(1, briefing_constants.BRIEF_POOL_PER_APP + 4))
-        assert _titles(gathered, "gmail") == [
-            "Gmail 100",
-            "Gmail 101",
-            *(f"Gmail {n}" for n in range(briefing_constants.BRIEF_POOL_PER_APP - 2)),
-        ]
-        assert _titles(gathered, "linear") == ["Linear 200", "Linear 201"]
-        assert [c.title for c in gathered.pool.values() if c.is_event] == ["Board call"]
-        assert event["briefing"]["pool_capped"] == 2
+        assert list(gathered.pool) == list(range(1, 32))
+        assert len(_titles(gathered, "linear")) == 28
+        assert _titles(gathered, "slack") == ["Slack 100", "Slack 101"]
+        assert "pool_capped" not in event.get("briefing", {})
 
-    async def test_what_waits_on_the_user_outranks_what_gaia_finished(self) -> None:
-        done = [
-            _tracked(f"d{n}", f"Done {n}", NEEDS_REPLY_LABEL) for n in range(BRIEF_POOL_PER_SOURCE)
-        ]
+    async def test_everything_gaia_finished_stays_beside_what_waits_on_the_user(self) -> None:
+        done = [_tracked(f"d{n}", f"Done {n}", NEEDS_REPLY_LABEL) for n in range(45)]
         work = TrackedWork(
             blocked=[_tracked("w1", "Approve the MSA", NEEDS_REPLY_LABEL)], completed=done
         )
@@ -553,11 +590,7 @@ class TestEachSourceIsCappedByRank:
         gathered = await _gathered(work, _scouts())
 
         titles = _titles(gathered, "gaia")
-        assert (len(titles), titles[0], titles[-1]) == (
-            BRIEF_POOL_PER_SOURCE,
-            "Approve the MSA",
-            f"Done {BRIEF_POOL_PER_SOURCE - 2}",
-        )
+        assert (len(titles), titles[0]) == (46, "Approve the MSA")
 
     @pytest.mark.regression
     async def test_a_row_an_earlier_brief_already_showed_unchanged_is_not_weighed_again(
@@ -570,30 +603,12 @@ class TestEachSourceIsCappedByRank:
 
         assert _titles(gathered, "gmail") == ["Gmail 100", "Gmail 101"]
 
-    @pytest.mark.regression
-    async def test_one_busy_app_brings_a_handful_of_rows_not_its_whole_backlog(self) -> None:
-        """Regression: Linear brought 28 rows and Docs 40, crowding every other app out."""
-        linear = [_app_signal(n, app="Linear") for n in range(28)]
-        slack = [_app_signal(n, app="Slack") for n in range(100, 102)]
-
-        gathered = await _gathered_signals(*linear, *slack)
-
-        assert len(_titles(gathered, "linear")) == briefing_constants.BRIEF_POOL_PER_APP <= 8
-        assert _titles(gathered, "slack") == ["Slack 100", "Slack 101"]
-
-    async def test_a_pool_within_its_caps_drops_nothing_and_says_nothing(self) -> None:
-        async with captured_wide_event() as event:
-            gathered = await _gathered_signals(_app_signal(1))
-
-        assert _titles(gathered, "gmail") == ["Gmail 1"]
-        assert "pool_capped" not in event.get("briefing", {})
-
     async def test_every_calendar_event_stays_for_the_calendar_is_listed_whole(self) -> None:
         events = [
             BriefingEvent(
                 date="2026-11-11", start=f"{8 + n // 4:02d}:{15 * (n % 4):02d}", title=f"Call {n}"
             )
-            for n in range(BRIEF_POOL_PER_SOURCE + 3)
+            for n in range(43)
         ]
         sources = CandidateSources(
             TrackedWork(),
@@ -601,7 +616,6 @@ class TestEachSourceIsCappedByRank:
             events,
             CLOCK.day_start(days_ago=-1),
             [],
-            last_brief_at=LAST_BRIEF,
         )
 
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -652,10 +666,10 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
     @staticmethod
     def _held(held_id: str, title: str, text: str) -> PendingBriefItemDocument:
         return PendingBriefItemDocument(
-            id=held_id,
+            id=stable_object_id(held_id),
             user_id=USER_ID,
             source=BriefItemSource.WORKFLOW,
-            source_id=f"wf-{held_id}",
+            workflow_id=f"wf-{held_id}",
             source_title=title,
             conversation_id=f"conv-{held_id}",
             text=text,
@@ -664,9 +678,11 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
     async def test_a_held_result_titled_like_another_candidate_or_an_earlier_held_one_is_folded(
         self,
     ) -> None:
-        approve = _tracked("t1", "Approve  the MSA: signed", NEEDS_REPLY_LABEL)
+        approve = _tracked(
+            "628b49d96dcde97a430dd4f5", "Approve  the MSA: signed", NEEDS_REPLY_LABEL
+        )
         held = [
-            self._held("h-msa", "approve the msa", "Signed"),
+            self._held("8700b022eb25fef942c7391a", "approve the msa", "Signed"),
             self._held("h-digest", "Weekly digest", "Revenue up 4%"),
             self._held("h-digest-again", "WEEKLY digest", "revenue up 4%"),
             self._held("h-invoice", "Invoice", "Paid in full"),
@@ -679,7 +695,6 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
             CLOCK.day_start(days_ago=-1),
             [],
             held=held,
-            last_brief_at=LAST_BRIEF,
         )
 
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -690,7 +705,10 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
             "Invoice: Paid in full",
             "Standup",
         ]
-        assert gathered.duplicate_held_ids == ["h-msa", "h-digest-again"]
+        assert gathered.duplicate_held_ids == [
+            "8700b022eb25fef942c7391a",
+            stable_object_id("h-digest-again"),
+        ]
 
 
 async def test_reminders_are_read_from_the_users_day_start_to_the_spans_end(
@@ -705,7 +723,7 @@ async def test_reminders_are_read_from_the_users_day_start_to_the_spans_end(
         CLOCK,
         NOW,
         NOW,
-        CandidateSources(TrackedWork(), _scouts(), [], due_before, [], last_brief_at=LAST_BRIEF),
+        CandidateSources(TrackedWork(), _scouts(), [], due_before, []),
     )
 
     find.assert_awaited_once_with(USER_ID, CLOCK.day_start(), due_before)
@@ -726,9 +744,11 @@ async def test_approvals_are_read_for_the_user_and_one_a_tracked_todo_parked_on_
             owner_id=owner_id,
         )
 
-    pending = AsyncMock(return_value=[ledger("ap_own", "t1"), ledger("ap_free", "t9")])
+    pending = AsyncMock(
+        return_value=[ledger("ap_own", "628b49d96dcde97a430dd4f5"), ledger("ap_free", "t9")]
+    )
     monkeypatch.setattr(approval_ledger_repository, "list_pending_for_user", pending)
-    approve = _tracked("t1", "Approve the MSA", NEEDS_REPLY_LABEL)
+    approve = _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", NEEDS_REPLY_LABEL)
 
     gathered = await _gathered(TrackedWork(blocked=[approve]), _scouts())
 
@@ -744,9 +764,7 @@ async def test_failed_runs_are_read_for_the_user_since_the_last_brief(
     runs = AsyncMock(return_value=[])
     monkeypatch.setattr(workflow_repository, "find_system_workflows", system)
     monkeypatch.setattr(workflow_executions_repository, "list_since", runs)
-    sources = CandidateSources(
-        TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [], last_brief_at=LAST_BRIEF
-    )
+    sources = CandidateSources(TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [])
 
     await gather_candidates(USER_ID, CLOCK, since, NOW, sources)
 
@@ -760,10 +778,10 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
     desk = AsyncMock(return_value=None)
     monkeypatch.setattr(todo_repository, "find_latest_by_external_ref", desk)
     held = PendingBriefItemDocument(
-        id="h-1",
+        id="54f50aff0c05f509a804604b",
         user_id=USER_ID,
         source=BriefItemSource.WORKFLOW,
-        source_id="wf-1",
+        workflow_id="wf-1",
         source_title="Digest",
         conversation_id="conv-h",
         text="Revenue up 4%",
@@ -775,7 +793,6 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
         CLOCK.day_start(days_ago=-1),
         [],
         held=[held],
-        last_brief_at=LAST_BRIEF,
     )
 
     await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -783,7 +800,8 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
     desk.assert_awaited_once_with(USER_ID, INBOX_DESK_REF)
 
 
-async def test_an_app_the_brief_could_not_read_is_named_with_why() -> None:
+async def test_an_app_the_brief_could_not_read_is_named_with_why_its_read_says() -> None:
+    """Dec 17: an app out of time or a utility was named unread; only a real failure is."""
     scouts = ScoutSignals(
         results=[
             ScoutResult(integration_id="gmail", app="Gmail", outcome=ScoutOutcome.REPLAYED),
@@ -791,15 +809,35 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why() -> None:
                 integration_id="slack",
                 app="Slack",
                 outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.BUDGET,
+                skip_reason=ScoutSkipReason.OUT_OF_TIME,
+            ),
+            ScoutResult(
+                integration_id="context7",
+                app="Context7",
+                outcome=ScoutOutcome.UTILITY,
+                state=scout_models.AppState.UTILITY,
+            ),
+            ScoutResult(
+                integration_id="notion",
+                app="Notion",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.NOT_SHARED,
+                state=scout_models.AppState.NOT_SHARED,
+            ),
+            ScoutResult(
+                integration_id="mail",
+                app="email automation",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.SIGNED_OUT,
+                state=scout_models.AppState.SIGNED_OUT,
             ),
         ],
         remembered=[],
-        criteria={},
     )
 
     gathered = await _gathered(TrackedWork(), scouts)
 
     assert gathered.sources_unavailable == [
-        UnreadSource(app="Slack", reason=ScoutSkipReason.BUDGET)
+        UnreadSource(app="Notion", reason=ReadReason.NOT_SHARED),
+        UnreadSource(app="email automation", reason=ReadReason.SIGNED_OUT),
     ]

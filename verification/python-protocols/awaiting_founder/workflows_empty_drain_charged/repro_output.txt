@@ -1,0 +1,3 @@
+run -> 'Workflow wf-probe-1 skipped — trigger batch empty'; workflow runs used today: 0 before, 1 after
+E       AssertionError: the empty drain run was charged a workflow run
+E       assert 1 == 0

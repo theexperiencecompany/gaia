@@ -148,8 +148,9 @@ class SettingsDesktopPreferenceChanged(WebEvent):
     event: ClassVar[str] = "settings:desktop_preference_changed"
     budget_per_user_day: ClassVar[int] = 50
 
-    setting: Literal["popup_shortcut", "app_icon"]
+    setting: Literal["popup_shortcut", "app_icon", "wake_word"]
     app_icon_id: Identifier | None = None
+    enabled: bool | None = None
 
 
 class ProfileUpdated(ServerEvent):
@@ -177,7 +178,7 @@ class AccountSettingChanged(ServerEvent):
     event: ClassVar[str] = "account:setting_changed"
     budget_per_user_day: ClassVar[int] = 10
 
-    area: Literal["notifications", "preferences", "custom_instructions", "voice"]
+    area: Literal["notifications", "preferences", "custom_instructions", "voice", "brief_app_rules"]
 
 
 class FeatureDiscovered(WebEvent):

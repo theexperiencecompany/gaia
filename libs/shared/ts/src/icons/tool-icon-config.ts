@@ -39,8 +39,6 @@ export const iconAliases: Record<string, string> = {
   google_calendar: "googlecalendar",
   planner: "plan_tasks",
   gaia_knowledge_guide: "gaia",
-  // The "browser" tool category reuses the browser_task tool's icon.
-  browser: "browser_task",
 };
 
 export const toolIconConfigs: Record<string, ToolIconConfig> = {
@@ -455,7 +453,7 @@ export const toolIconConfigs: Record<string, ToolIconConfig> = {
     iconColorRaw: "#c084fc",
     isImage: false,
   },
-  browser_task: {
+  browser: {
     icon: "AiWebBrowsingIcon",
     bgColor: "bg-[#00bbff]/20 backdrop-blur",
     iconColor: "text-[#00bbff]",

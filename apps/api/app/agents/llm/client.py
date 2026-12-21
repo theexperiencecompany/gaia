@@ -5,7 +5,6 @@ from dataclasses import dataclass, replace
 from functools import cache, partial
 import time
 from typing import Any, Literal, TypedDict, TypeVar, cast
-from urllib.parse import urlparse
 
 from langchain_core.callbacks import (
     AsyncCallbackHandler,
@@ -21,10 +20,8 @@ from langchain_core.messages.ai import InputTokenDetails, OutputTokenDetails, Us
 from langchain_core.outputs import LLMResult
 from langchain_core.runnables import (
     Runnable,
-    RunnableBinding,
     RunnableConfig,
     RunnableLambda,
-    RunnableSequence,
 )
 from langchain_core.runnables.utils import ConfigurableField
 from langchain_core.utils.function_calling import convert_to_openai_tool
@@ -60,6 +57,7 @@ from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.agents.llm.schema_caps import without_size_caps
 from app.agents.llm.transcript import provider_input
 from app.agents.llm.types import LLMFallback, LLMProvider, ProviderLLM
+from app.agents.llm.wire import bind_sticky_session, is_openai_wire, wire_client
 from app.agents.llm.workers_ai import ChatWorkersAI
 from app.config.settings import settings
 from app.constants.llm import (
@@ -126,6 +124,7 @@ from app.services.llm_metering import (
     record_failed_llm_call,
     record_llm_call,
     reported_spend,
+    resolve_cause_seq,
     resolve_channel,
 )
 from app.services.providers.provider_credentials_service import (
@@ -1095,55 +1094,6 @@ def _materialize_fallback(fallback: LLMFallback) -> Runnable | None:
     return fallback() if callable(fallback) and not isinstance(fallback, Runnable) else fallback
 
 
-#: How many wrapper hops to follow looking for the underlying client. Two is
-#: what production builds (sequence -> binding -> model); the margin absorbs a
-#: future wrapper without ever letting the walk run away.
-_WIRE_WALK_MAX_HOPS = 6
-
-
-def _wire_client(runnable: Runnable) -> object:
-    """Return the chat model runnable ultimately calls, or None when the walk finds none.
-
-    A tool-bound or structured runnable arrives wrapped, so the two wrappers
-    LangChain builds are walked rather than type-checked: bind_tools/bind yield
-    a RunnableBinding, with_structured_output a RunnableSequence. Bounded,
-    since walking arbitrary attributes could hang on an object that generates them.
-    """
-    node: object = runnable
-    for _ in range(_WIRE_WALK_MAX_HOPS):
-        if isinstance(node, RunnableBinding):
-            node = node.bound
-        elif isinstance(node, RunnableSequence):
-            node = node.first
-        else:
-            return node
-    return None
-
-
-def _is_default_or_host(base: object, host: str) -> bool:
-    """Whether a client's base URL is unset (the SDK default) or points at exactly host."""
-    return base is None or urlparse(str(base)).hostname == host
-
-
-def _is_openrouter_wire(runnable: Runnable) -> bool:
-    """Whether runnable calls OpenRouter's own service, the only one that understands session_id."""
-    client = _wire_client(runnable)
-    if not isinstance(client, ChatOpenRouter):
-        return False
-    # A ChatOpenRouter aimed at another OpenAI-compatible endpoint (the sim stub) rejects it.
-    base = client.openrouter_api_base
-    return _is_default_or_host(base, "openrouter.ai")
-
-
-def _is_openai_wire(runnable: Runnable) -> bool:
-    """Whether runnable calls OpenAI's own API, the only one that understands prompt_cache_key."""
-    client = _wire_client(runnable)
-    if not isinstance(client, ChatOpenAI):
-        return False
-    base = client.openai_api_base
-    return _is_default_or_host(base, "api.openai.com")
-
-
 def _primary_leg(
     label: str, provider: LLMProviderName | None, primary: Runnable
 ) -> dict[str, object]:
@@ -1203,9 +1153,6 @@ def _resolve_fallback(
 
     Re-raises primary_error when no fallback is available.
     """
-    # ``session_id`` is BOUND, not passed in config: the config value is dropped before
-    # the wire, while a bind survives bind_tools. Only onto an OpenRouter-wire fallback --
-    # Google's client rejects unknown kwargs and would raise on the outage path itself.
     resolved = _materialize_fallback(fallback)
     leg = _primary_leg(label, provider, primary)
     if resolved is None:
@@ -1222,8 +1169,7 @@ def _resolve_fallback(
         **failed_call_fields(primary_error),
     )
     requested = _requested_model(resolved)
-    if session_id and _is_openrouter_wire(resolved):
-        resolved = resolved.bind(session_id=session_id)
+    resolved = bind_sticky_session(resolved, session_id)
     return with_llm_retry(resolved), requested, resolved
 
 
@@ -1242,14 +1188,14 @@ def _call_provider(runnable: Runnable, config: RunnableConfig | None) -> LLMProv
     named = configurable.get("provider")
     if named in LLMProviderName:
         return LLMProviderName(named)
-    client = _wire_client(runnable)
+    client = wire_client(runnable)
     if isinstance(client, ChatOpenRouter):
         return LLMProviderName.OPENROUTER
     if isinstance(client, ChatGoogleGenerativeAI):
         return LLMProviderName.GEMINI
     if isinstance(client, ChatWorkersAI):
         return LLMProviderName.CLOUDFLARE
-    if _is_openai_wire(runnable):
+    if is_openai_wire(runnable):
         return LLMProviderName.OPENAI
     return None
 
@@ -1269,7 +1215,7 @@ def _sticky_session_id(config: RunnableConfig | None, *, auxiliary: bool = False
     return f"{session_id}{AUX_SESSION_SUFFIX}" if auxiliary else str(session_id)
 
 
-def _requested_model(runnable: Any) -> str:  # noqa: ANN401 -- any Runnable shape
+def _requested_model(runnable: Runnable) -> str:
     """Return the model id this runnable was going to ask for, or UNKNOWN_MODEL_NAME.
 
     A failed call has no reply to read the served model off, so the ledger's
@@ -1277,7 +1223,7 @@ def _requested_model(runnable: Any) -> str:  # noqa: ANN401 -- any Runnable shap
     the runnable is a chat model on the graph lane but a with_structured_output
     sequence on the auxiliary one, and a sequence names no model itself.
     """
-    client = _wire_client(runnable)
+    client = wire_client(runnable)
     for attribute in ("model_name", "model"):
         value = getattr(client, attribute, None)
         if isinstance(value, str) and value:
@@ -1290,7 +1236,7 @@ def _invoke_context(
     label: str,
     *,
     background: bool,
-    duration_ms: float | None,
+    duration_ms: int | None,
 ) -> LLMCallContext:
     """Build the ledger identity of a call made through this seam.
 
@@ -1312,6 +1258,7 @@ def _invoke_context(
         workflow_id=str(workflow_id) if workflow_id else None,
         channel=resolve_channel(configurable, background=background),
         duration_ms=duration_ms,
+        cause_seq=resolve_cause_seq(configurable),
     )
 
 
@@ -1365,12 +1312,12 @@ async def ainvoke_llm(
     config: RunnableConfig | None = None,
     label: str = "model",
     options: LLMInvokeOptions | None = None,
-) -> Any:  # noqa: ANN401 -- overrides LangChain Runnable methods typed Any upstream
+) -> object:
     """Invoke a runnable: retry transient errors, then fall back on a provider failure.
 
     Bugs and CancelledError propagate. timeout wall-clocks retries, backoff and the fallback attempt (None disables it) — expiring mid-fallback raises TimeoutError rather than starting a second unbounded attempt.
 
-    Return stays Any (Type Safety item 14): a parametrized Runnable[LanguageModelInput, _ResultT] -> _ResultT breaks because _resolve_fallback's Runnable is unparametrized, and structured-output runnables return dict[str, Any] | BaseModel, defeating narrowing. Callers narrow it themselves (cast).
+    Returns object: a parametrized Runnable[LanguageModelInput, _ResultT] -> _ResultT breaks because _resolve_fallback's Runnable is unparametrized, and structured-output runnables return dict | BaseModel, defeating narrowing. Callers narrow it themselves (cast).
     """
     # The one metering seam for auxiliary spend. The agent graph also comes
     # through here but is already metered by LLMAccountingMiddleware, so it
@@ -1455,7 +1402,7 @@ async def ainvoke_llm(
                     config,
                     label,
                     background=opts.meter_auxiliary,
-                    duration_ms=round((time.monotonic() - invoke_start) * 1000, 2),
+                    duration_ms=round((time.monotonic() - invoke_start) * 1000),
                 ),
             )
             # The deadline fires outside the provider call, so a hung provider is counted here.
@@ -1474,7 +1421,7 @@ async def ainvoke_llm(
                     config,
                     label,
                     background=True,
-                    duration_ms=round((time.monotonic() - invoke_start) * 1000, 2),
+                    duration_ms=round((time.monotonic() - invoke_start) * 1000),
                 ),
                 facts=(generation_handler.facts if generation_handler else ResponseFacts()),
                 failure=failure,
@@ -1489,7 +1436,7 @@ def invoke_llm(
     config: RunnableConfig | None = None,
     label: str = "model",
     options: LLMInvokeOptions | None = None,
-) -> Any:  # noqa: ANN401 -- overrides LangChain Runnable methods typed Any upstream
+) -> object:
     """Sync counterpart of :func:ainvoke_llm.
 
     Only options.max_attempts, options.fallback_config and
@@ -1682,7 +1629,7 @@ class _GenerationIdCallback(BaseCallbackHandler):
         response: LLMResult,
         # The callback contract passes run_id/parent_run_id/tags by keyword;
         # the base signature types them Any and this handler reads none.
-        **_kwargs: Any,  # noqa: ANN401 -- LangChain BaseCallbackHandler contract
+        **_kwargs: object,
     ) -> None:
         self._attempts += 1
         reported = _reported_cost(response)
@@ -1779,7 +1726,7 @@ async def _record_auxiliary_usage(
     ainvoke_structured runs outside the agent graph, so LLMAccountingMiddleware
     never sees it. Deliberately NOT charged to the user's allowance
     (charge_to_budget=False) — background work, not usage they asked for.
-    Booked durably per user (usage_daily.aux_cost); llm_call carries background=True.
+    The ledger row carries background=True.
     """
     # A fanned-out call cannot attribute one price/generation to any one model,
     # so only the single-model case takes the reported figures. Resolved ONCE,
@@ -1811,7 +1758,7 @@ async def _record_auxiliary_usage(
                 **failed_with,
             )
 
-        cost = await record_llm_call(
+        await record_llm_call(
             user_id=user_id,
             model_name=model_name,
             usage=TokenUsage(
@@ -1831,27 +1778,6 @@ async def _record_auxiliary_usage(
                 provider=booked_provider,
                 finish_reason=facts.finish_reason,
             ),
-        )
-        log.info(
-            "llm_call",
-            llm_event="llm_call",
-            background=True,
-            # What was actually booked, not merely available: a multi-model
-            # fan-out is priced from the table even when a figure was
-            # reported, or coverage reporting counts table prices as provider.
-            cost_source="provider" if booked_cost is not None else "table",
-            agent_name=label,
-            model=model_name,
-            # The attributed id, not the merely-captured one, so the event and
-            # the ledger row for this call always name the same generation.
-            generation_id=booked_generation_id,
-            user_id=user_id,
-            input_tokens=input_tokens,
-            cached_tokens=cached_tokens,
-            output_tokens=output_tokens,
-            reasoning_tokens=reasoning_tokens,
-            duration_ms=context.duration_ms,
-            cost_usd=cost,
         )
 
 
@@ -1952,7 +1878,7 @@ def _structured_tool_choice(llm: BaseChatModel) -> str:
     Offered, OpenAI models answer in prose instead: gpt-6-luna on the Responses API
     3 of 3, gpt-5.6-luna on OpenAI's chat completions on every follow-up.
     """
-    forced = isinstance(llm, ChatOpenAI) and (llm.use_responses_api or _is_openai_wire(llm))
+    forced = isinstance(llm, ChatOpenAI) and (llm.use_responses_api or is_openai_wire(llm))
     return "required" if forced else "auto"
 
 
@@ -2039,10 +1965,7 @@ def _structured_runnable(
         options.use, temperature=options.temperature, reasoning=options.reasoning, exclude=exclude
     )
     structured = structured_runnable(model, schema, held=options.schema_held)
-    session_id = _sticky_session_id(config, auxiliary=True)
-    if session_id and _is_openrouter_wire(structured):
-        structured = structured.bind(session_id=session_id)
-    return structured
+    return bind_sticky_session(structured, _sticky_session_id(config, auxiliary=True))
 
 
 def _structured_fallback(

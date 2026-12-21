@@ -5,6 +5,7 @@ loosens the scheme allowlist, drops one of the reserved-range checks, or stops
 rejecting a resolved private address, one of these assertions must fail loudly.
 """
 
+import asyncio
 from unittest.mock import patch
 
 import pytest
@@ -17,7 +18,7 @@ from app.utils.url_safety import (
     assert_public_http_url,
     assert_public_http_url_sync,
     assert_safe_url_shape,
-    private_address_of,
+    resolve_public_addresses,
 )
 
 # Addresses that must always be refused, by category. 169.254.169.254 is the
@@ -391,27 +392,44 @@ async def test_an_unresolvable_host_is_a_lookup_failure_not_a_policy_refusal() -
     assert not isinstance(raised.value, CredentialsNeedHttpsError)
 
 
-# ---------------------------------------------------------------------------
-# private_address_of — what browser_task refuses before a run starts
-# ---------------------------------------------------------------------------
+def test_resolve_public_addresses_rejects_metadata_hosts_before_lookup() -> None:
+    with patch("app.utils.url_safety._resolve") as resolve:
+        with pytest.raises(ValueError, match="metadata host"):
+            asyncio.run(resolve_public_addresses("Metadata.Google.Internal.", 80))
+        resolve.assert_not_called()
 
 
-async def test_a_literal_private_address_is_named_without_a_lookup() -> None:
-    with patch("app.utils.url_safety._resolve", side_effect=OSError("no dns")) as mock_resolve:
-        assert str(await private_address_of("10.0.0.5")) == "10.0.0.5"
-    mock_resolve.assert_not_called()
+async def test_resolve_public_addresses_returns_validated_addresses() -> None:
+    with patch(
+        "app.utils.url_safety._resolve", return_value=["93.184.216.34", "1.1.1.1"]
+    ) as resolve:
+        addresses = await resolve_public_addresses("example.com", 8443)
+    assert addresses == ["93.184.216.34", "1.1.1.1"]
+    resolve.assert_called_once_with("example.com", 8443)
 
 
-async def test_a_name_resolving_to_a_tailnet_address_is_named() -> None:
-    with patch("app.utils.url_safety._resolve", return_value=["93.184.216.34", "100.126.190.120"]):
-        assert str(await private_address_of("docs.lab.heygaia.io")) == "100.126.190.120"
+async def test_resolve_public_addresses_wraps_dns_failure() -> None:
+    with (
+        patch("app.utils.url_safety._resolve", side_effect=OSError("nxdomain")),
+        pytest.raises(ValueError, match="DNS resolution failed"),
+    ):
+        await resolve_public_addresses("missing.example.com", 80)
 
 
-async def test_a_public_name_has_no_private_address() -> None:
-    with patch("app.utils.url_safety._resolve", return_value=["93.184.216.34"]):
-        assert await private_address_of("example.com") is None
+async def test_resolve_public_addresses_rejects_an_empty_answer() -> None:
+    with (
+        patch("app.utils.url_safety._resolve", return_value=[]),
+        pytest.raises(ValueError, match="no addresses"),
+    ):
+        await resolve_public_addresses("empty.example.com", 80)
 
 
-async def test_a_name_that_resolves_nowhere_has_no_private_address() -> None:
-    with patch("app.utils.url_safety._resolve", side_effect=OSError("nxdomain")):
-        assert await private_address_of("report.pdf") is None
+async def test_resolve_public_addresses_rejects_any_non_public_answer() -> None:
+    with (
+        patch(
+            "app.utils.url_safety._resolve",
+            return_value=["93.184.216.34", "127.0.0.1"],
+        ),
+        pytest.raises(ValueError, match="non-public"),
+    ):
+        await resolve_public_addresses("mixed.example.com", 443)

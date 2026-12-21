@@ -10,16 +10,17 @@ Flow:
 """
 
 import asyncio
+from collections.abc import Mapping
 from difflib import SequenceMatcher
 import json
 from pathlib import Path
 import re
 import time
-from typing import Any, TypedDict
+from typing import TypedDict
 
 from bs4 import BeautifulSoup  # For HTML cleaning
 import ftfy
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.llm.client import ainvoke_structured, metered_config
 from app.config.settings import settings
@@ -250,7 +251,17 @@ Here are recent emails RECEIVED by the user from {platform}:
 Extract the RECIPIENT's username/handle ONLY if explicitly written (not inferred):"""
 
 
-async def _write_debug_json(platform: str, kind: str, payload: dict[str, Any]) -> None:
+class ProfileEmail(BaseModel):
+    """The fields of a Gmail message the username extraction reads."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    subject: str | None = None
+    sender: str | None = None
+    message_text: str = Field(default="", alias="messageText")
+
+
+async def _write_debug_json(platform: str, kind: str, payload: Mapping[str, object]) -> None:
     """Dump a debug payload beside this module when DEBUG_EMAIL_PROCESSING is on.
 
     The write runs in a worker thread: this is called from the async extraction
@@ -278,8 +289,8 @@ def validate_username(username: str, platform: str) -> bool:
     if platform not in PLATFORM_CONFIG:
         return False
 
-    pattern = PLATFORM_CONFIG[platform]["regex_pattern"]
-    return bool(re.match(pattern, username.strip()))
+    config: PlatformConfig = PLATFORM_CONFIG[platform]
+    return bool(re.match(config["regex_pattern"], username.strip()))
 
 
 def build_profile_url(username: str, platform: str) -> str:
@@ -287,8 +298,8 @@ def build_profile_url(username: str, platform: str) -> str:
     if platform not in PLATFORM_CONFIG:
         return ""
 
-    template = PLATFORM_CONFIG[platform]["url_template"]
-    return template.format(username=username)
+    config: PlatformConfig = PLATFORM_CONFIG[platform]
+    return config["url_template"].format(username=username)
 
 
 def _filter_garbage_content(text: str) -> str:
@@ -317,7 +328,7 @@ def _filter_garbage_content(text: str) -> str:
     return text
 
 
-def _deduplicate_emails(emails: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _deduplicate_emails(emails: list[ProfileEmail]) -> list[ProfileEmail]:
     """Remove near-duplicate emails by comparing normalized body similarity.
 
     Run before sending to the LLM. No count limit, just dedup.
@@ -350,12 +361,12 @@ def _deduplicate_emails(emails: list[dict[str, Any]]) -> list[dict[str, Any]]:
         # Use SequenceMatcher for robust similarity comparison
         return SequenceMatcher(None, text1, text2).ratio()
 
-    unique_emails = []
+    unique_emails: list[ProfileEmail] = []
     normalized_bodies: list[str] = []
 
     for email in emails:
         # Get full email body (not truncated)
-        content = email.get("messageText", "").strip()
+        content = email.message_text.strip()
 
         if not content:
             continue
@@ -385,7 +396,11 @@ def _deduplicate_emails(emails: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 async def extract_username_with_llm(
-    platform: str, emails: list[dict[str, Any]], user_name: str | None = None, *, user_id: str
+    platform: str,
+    emails: list[dict[str, object]],
+    user_name: str | None = None,
+    *,
+    user_id: str,
 ) -> str:
     """Use an LLM with structured output to extract the user's username from platform emails.
 
@@ -397,7 +412,7 @@ async def extract_username_with_llm(
         return "NOT_FOUND"
 
     # Deduplicate similar emails to avoid sending redundant context
-    unique_emails = _deduplicate_emails(emails)
+    unique_emails = _deduplicate_emails([ProfileEmail.model_validate(e) for e in emails])
     log.info(
         f"{LogTag.MEMORY} Deduplicated platform emails",
         platform=platform,
@@ -413,17 +428,15 @@ async def extract_username_with_llm(
             "original_count": len(emails),
             "deduplicated_count": len(unique_emails),
             "removed_count": len(emails) - len(unique_emails),
-            "unique_emails": [
-                {"subject": e.get("subject"), "sender": e.get("sender")} for e in unique_emails
-            ],
+            "unique_emails": [{"subject": e.subject, "sender": e.sender} for e in unique_emails],
         },
     )
 
     # Build context from unique emails with better cleaning
     email_context = []
     for i, email in enumerate(unique_emails, 1):
-        subject = email.get("subject", "[No Subject]")
-        raw_content = email.get("messageText", "")
+        subject = email.subject if email.subject is not None else "[No Subject]"
+        raw_content = email.message_text
 
         # Filter garbage content first
         cleaned_content = _filter_garbage_content(raw_content)

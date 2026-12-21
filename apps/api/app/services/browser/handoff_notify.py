@@ -1,49 +1,91 @@
-"""What a chat app shows for a browser step waiting on the user, and telling a background run's user.
+"""Telling a chat-app user about a browser step only they can take.
 
-The API writes the ask (chat_ask_bubbles); a bot shows the card's bubbles as they are. A
-todo's or a workflow's run has no client or bot following its chat, so its ask goes where its
-approvals go (delivery/unwatched.py), and a reply there answers it (the hand-off's reply address).
+GAIA writes the ask from its facts (conversation/tell.py) for every chat app. Where it is
+answered depends on the chat: a DM's reply reaches the run, a group's ask goes to the
+requester's DM and sends them back to the group, and a todo's or a workflow's run has no
+follower, so its ask is queued for the user's ask batch (hil/notify.py), which tells it with
+the run's other asks, answered on the live page or in the run's chat in GAIA.
 """
 
-from app.constants.browser import (
-    BROWSER_HANDOFF_PUSH_TITLE,
-    BROWSER_HANDOFF_REPLY_PROMPT,
-    BROWSER_LIVE_VIEW_LINE,
-    BROWSER_LOGIN_SAVED_NOTE,
-)
-from app.constants.notifications import ProactiveMessageClass
+from enum import StrEnum
+
+from app.constants.notifications import LinkPurpose, ProactiveMessageClass
 from app.models.notification.notification_models import (
-    NotificationContent,
-    NotificationRequest,
+    ChannelConfig,
     NotificationSourceEnum,
     notification_id,
 )
+from app.models.tell_models import AskedWhere, BrowserAsk, Tell, TellLink
 from app.schemas.browser import BrowserHandoffSnapshot
-from app.services.delivery.chat_channel import ChatChannel
-from app.services.delivery.unwatched import waiting_channels
-from app.services.notification_service import notification_service
+from app.services.conversation.tell_queue import tell_user
+from app.services.hil.notify import PendingHandoffAsk, queue_handoff_ask
+from app.utils.artifact_utils import FILE_LINKS
 
 
-def chat_ask_bubbles(handoff: BrowserHandoffSnapshot, live_view_url: str) -> list[str]:
-    """Return the bubbles a chat app shows for this pending ask: the step, the live view, how to answer."""
-    step = (
-        f"{handoff.reason}\n{BROWSER_LOGIN_SAVED_NOTE}" if handoff.saves_login else handoff.reason
-    )
-    return [step, BROWSER_LIVE_VIEW_LINE.format(link=live_view_url), BROWSER_HANDOFF_REPLY_PROMPT]
+class AskedIn(StrEnum):
+    """The chat app chat a hand-off's ask is shown in, which says where it is answered."""
+
+    DM = "dm"
+    GROUP = "group"
+    #: A background run's chat, which nobody follows.
+    UNWATCHED = "unwatched"
 
 
-async def notify_handoff_pending(
-    user_id: str, handoff: BrowserHandoffSnapshot, chat: ChatChannel
+_ANSWERED: dict[AskedIn, AskedWhere] = {
+    AskedIn.DM: AskedWhere.REPLY_HERE,
+    AskedIn.GROUP: AskedWhere.IN_THE_GROUP,
+    # A reply in the chat app reaches no background run: its live page or its chat in GAIA does.
+    AskedIn.UNWATCHED: AskedWhere.IN_GAIA,
+}
+
+
+async def tell_handoff_pending(
+    user_id: str,
+    conversation_id: str,
+    handoff: BrowserHandoffSnapshot,
+    asked_in: AskedIn,
+    channels: tuple[ChannelConfig, ...],
 ) -> None:
-    """Send the pending ask to the user's phone and chat app at once, quiet hours or not: it lapses in minutes."""
-    await notification_service.notify(
-        NotificationRequest(
+    """Tell the user about the pending step at once, quiet hours or not: it lapses unanswered.
+
+    A background run's step is queued for the ask batch instead, which tells it with the run's other asks.
+    """
+    ask = BrowserAsk(
+        step=handoff.reason,
+        mode=handoff.mode,
+        saves_login=handoff.saves_login,
+        answered=_ANSWERED[asked_in],
+    )
+    links = _links(handoff)
+    if asked_in is AskedIn.UNWATCHED:
+        # Answered in GAIA: with no live page to take over, the conversation is the way in.
+        chat = TellLink(
+            purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page(conversation_id)
+        )
+        await queue_handoff_ask(
+            user_id,
+            handoff.handoff_id,
+            PendingHandoffAsk(
+                conversation_id=conversation_id, ask=ask, link=links[0] if links else chat
+            ),
+        )
+        return
+    await tell_user(
+        Tell(
             id=notification_id(user_id, "browser_handoff", handoff.handoff_id),
             user_id=user_id,
+            conversation_id=conversation_id,
+            facts=(ask,),
+            links=links,
             source=NotificationSourceEnum.BACKGROUND_JOB,
-            channels=waiting_channels(chat),
-            content=NotificationContent(title=BROWSER_HANDOFF_PUSH_TITLE, body=handoff.reason),
-            message="\n\n".join(handoff.chat_ask),
+            channels=channels,
             message_class=ProactiveMessageClass.EXPIRING,
         )
     )
+
+
+def _links(handoff: BrowserHandoffSnapshot) -> tuple[TellLink, ...]:
+    """Link the live browser to take the step in; a reply-ask has none, a reply answers it."""
+    if handoff.live_view_url is not None:
+        return (TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=handoff.live_view_url),)
+    return ()

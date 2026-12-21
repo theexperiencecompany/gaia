@@ -8,13 +8,13 @@
 #                        release` just built and guarantee they exist in GHCR.
 #                        Writes apps_tag / bots_tag to $GITHUB_OUTPUT.
 #   promote-latest       Re-point :latest for the repos the Swarm deploy does
-#                        not own (gaia-web, gaia-grafana), registry-side.
+#                        not own (gaia-web, gaia-postgres, gaia-grafana), registry-side.
 #   dispatch-cli-publish Dispatch the CLI publish workflow and block until the
 #                        version is actually on npm.
-#   cli-release-images   Does HEAD release the CLI? Its gaia + gaia-web images
+#   cli-release-images   Does HEAD release the CLI? Its gaia, gaia-web + gaia-postgres images
 #                        must then be published even when nx sees api/web
 #                        unaffected. Writes required=true|false.
-#   pin-selfhost-release Wait for the release commit's gaia + gaia-web +
+#   pin-selfhost-release Wait for the release commit's gaia, gaia-web, gaia-postgres +
 #                        self-host bot :<sha> images and ci.yml's quality
 #                        gate on it, then tag them v<CLI version>, the set that
 #                        CLI release's `gaia update` pins.
@@ -38,6 +38,9 @@
 #                        files and Caddyfile a self-host install runs, plus a
 #                        manifest) and its .sha256, and attach both to the
 #                        cli-v<version> GitHub Release.
+#   mirror-semgrep       Copy the semgrep engine image from Docker Hub to our GHCR by
+#                        digest (the pull audit.sh semgrep runs), and fail unless the
+#                        copy carries the digest service-images.sh pins.
 #   disable-cf-builds    Probe Cloudflare for a Git-connected Workers Build and
 #                        say how to disconnect it (dashboard-only API).
 #   sync-uv-lock         Re-lock uv.lock on the open release PR branch: the api
@@ -56,7 +59,7 @@
 # Env contract:
 #   resolve-image-tags    VERSION_SCHEME, APPS_RELEASE_OUTCOME,
 #                         BOTS_RELEASE_OUTCOME (required); GITHUB_OUTPUT.
-#   promote-latest        WEB_IMAGE_TAG / GRAFANA_IMAGE_TAG — the immutable tag
+#   promote-latest        WEB_IMAGE_TAG / GRAFANA_IMAGE_TAG / POSTGRES_IMAGE_TAG — the immutable tag
 #                         pushed by this run's build phase; empty means that
 #                         image wasn't built this run. Needs a GHCR login.
 #   dispatch-cli-publish  GH_TOKEN (actions:write), TAG, VERSION, SHA (required).
@@ -80,6 +83,7 @@
 #                         dist/selfhost); RELEASE_TAG (optional: cli-v<VERSION>,
 #                         uploads; needs GH_TOKEN contents:write); DRY_RUN=1
 #                         builds and names the upload without making it.
+#   mirror-semgrep        a GHCR login that can push packages.
 #   disable-cf-builds     CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
 #                         WORKER_NAME (all optional; no token = manual steps).
 #   sync-uv-lock          RELEASE_BRANCH (required); a checkout whose origin
@@ -207,8 +211,8 @@ cmd_resolve_image_tags() {
 }
 
 # Promotes gate-passed images to :latest for the repos the Swarm deploy does
-# not own: gaia-web (a self-host package publish, never deployed by us) and
-# gaia-grafana when no backend deploy runs to retag it. Registry-side manifest
+# not own: gaia-web (a self-host package publish, never deployed by us),
+# gaia-postgres (self-host and production's database image) and gaia-grafana when no backend deploy runs to retag it. Registry-side manifest
 # aliasing only (`docker buildx imagetools create`) — no layers move.
 #
 # Backend repos are deliberately absent: their :latest is re-pointed
@@ -234,8 +238,16 @@ cmd_promote_latest() {
     promoted=true
   fi
 
+  if [[ -n "${POSTGRES_IMAGE_TAG:-}" ]]; then
+    echo "Pointing $GHCR_NAMESPACE/$POSTGRES_IMAGE_REPO:latest -> :$POSTGRES_IMAGE_TAG"
+    docker buildx imagetools create \
+      -t "$GHCR_NAMESPACE/$POSTGRES_IMAGE_REPO:latest" \
+      "$GHCR_NAMESPACE/$POSTGRES_IMAGE_REPO:$POSTGRES_IMAGE_TAG"
+    promoted=true
+  fi
+
   if [[ "$promoted" = "false" ]]; then
-    ci_ok "promote-latest: no image tags to promote (neither web nor grafana was built this run)."
+    ci_ok "promote-latest: no image tags to promote (none of web, postgres or grafana was built this run)."
   fi
 }
 
@@ -307,6 +319,7 @@ cmd_dispatch_cli_publish() {
     return 0
   fi
 
+  ensure_release_verification "$SHA" "$TAG"
   echo "Dispatching $WORKFLOW for $TAG ($VERSION)"
   gh workflow run "$WORKFLOW" --ref master -f "tag=$TAG" -f "version=$VERSION" -f "sha=$SHA"
 
@@ -548,7 +561,7 @@ cmd_cli_release_images() {
 }
 
 # Gives a CLI release its own immutable image set. `gaia update` pins
-# GAIA_VERSION=v<CLI version> for gaia (API + worker), gaia-web and the
+# GAIA_VERSION=v<CLI version> for gaia (the API), gaia-web and the
 # self-host bots together, so each must carry that tag before the CLI reaches
 # npm, and each must be the release commit's own build (build.yml tags every
 # master build :<sha>). That
@@ -596,6 +609,37 @@ ci_quality_gate() {
   echo "$verdict"
 }
 
+# A queue group lands on master as several commits in one push, and only the
+# push head gets a ci.yml push run and build.yml images; the others' merge_group
+# runs are cancelled. A release commit that is not the head would wait for a
+# push gate and :<sha> images that never come, so it is verified on its own:
+# ci.yml and build.yml dispatched on the tag, whose head_sha is exactly sha.
+ensure_release_verification() {
+  local sha="$1" ref="$2" api existing
+  api="repos/${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}/actions/workflows/ci.yml/runs?head_sha=$sha"
+  existing=$(gh api "$api&event=push" --jq '.workflow_runs | length') ||
+    ci_die "could not read ci.yml's push runs for $sha from the Actions API (GH_TOKEN needs actions:read)."
+  if ((existing > 0)); then
+    return 0
+  fi
+  echo "$sha had no ci.yml push run (not its push's head); verifying it on $ref"
+  # Each workflow is checked on its own, so a retry after one dispatch failed
+  # still dispatches the other.
+  local workflow
+  for workflow in ci.yml build.yml; do
+    existing=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$sha&event=workflow_dispatch" \
+      --jq "[.workflow_runs[] | select(.head_branch == \"$ref\")] | length") ||
+      ci_die "could not read $workflow's dispatched runs for $sha from the Actions API (GH_TOKEN needs actions:read)."
+    if ((existing > 0)); then
+      echo "$workflow was already dispatched on $sha"
+    elif [[ "$workflow" == build.yml ]]; then
+      gh workflow run build.yml --ref "$ref" -f release_images=true
+    else
+      gh workflow run ci.yml --ref "$ref"
+    fi
+  done
+}
+
 # A merge right after the release superseded its runs; the release still needs
 # its own verdict, so re-run each cancelled one (GH_TOKEN needs actions:write).
 rerun_cancelled_gate() {
@@ -612,8 +656,9 @@ cmd_wait_quality_gate() {
   : "${RELEASE_TAG:?RELEASE_TAG is required}"
   local sha gate deadline=$((SECONDS + ${GATE_WAIT_SECONDS:-1800}))
   sha="$(git rev-parse "$RELEASE_TAG^{commit}")"
+  ensure_release_verification "$sha" "$RELEASE_TAG"
   while :; do
-    gate=$(ci_quality_gate "$sha" push) ||
+    gate=$(ci_quality_gate "$sha" push workflow_dispatch) ||
       ci_die "could not read ci.yml's runs for $sha from the Actions API (GH_TOKEN needs actions:read)."
     case "$gate" in
       passed) ci_ok "ci.yml's quality gate passed on $sha ($RELEASE_TAG)"; return 0 ;;
@@ -639,12 +684,13 @@ cmd_pin_selfhost_release() {
   [[ "$head" == "$SHA" ]] || ci_die "checked-out commit $head is not the release commit $SHA"
 
   local tag="v${VERSION}"
-  # A stable release is a master commit, judged by its push run. A beta may be
+  # A stable release is a master commit, judged by its push run, or by the
+  # ci.yml dispatched on it when it was not its push's head. A beta may be
   # cut from a PR head, whose only gate is that PR's run on the same sha.
-  local gate_events=(push)
+  local gate_events=(push workflow_dispatch)
   is_cli_beta "$VERSION" && gate_events+=(pull_request)
   local repo pending=()
-  for repo in gaia "$WEB_IMAGE_REPO" "${SELFHOST_BOT_IMAGE_REPOS[@]}"; do
+  for repo in gaia "$WEB_IMAGE_REPO" "$POSTGRES_IMAGE_REPO" "${SELFHOST_BOT_IMAGE_REPOS[@]}"; do
     if docker buildx imagetools inspect "$GHCR_NAMESPACE/$repo:$tag" >/dev/null 2>&1; then
       ci_ok "$GHCR_NAMESPACE/$repo:$tag already exists; keeping it."
     else
@@ -766,6 +812,31 @@ cmd_selfhost_bots_manifest() {
   ci_ok "selfhost-bots-manifest: ${SELFHOST_BOT_IMAGE_REPOS[*]} tagged :$COMMIT_SHA (amd64 + arm64)"
 }
 
+# Copies SEMGREP_MIRROR_SOURCE to SEMGREP_IMAGE's GHCR repo, registry-side, so the scan never
+# pulls from Docker Hub. The index carries the repository-source annotation: without it GHCR
+# does not link the new package to this repo and refuses the workflow token's push. The
+# annotation makes the index digest differ from upstream's, so the check is that the platform
+# images under it (the layers a scan runs) are exactly upstream's, and that the index is
+# the one SEMGREP_IMAGE pins. Idempotent.
+mirror_children() {
+  docker buildx imagetools inspect --raw "$1" \
+    | python3 -c 'import json, sys; print("\n".join(sorted(m["digest"] for m in json.load(sys.stdin)["manifests"])))'
+}
+
+cmd_mirror_semgrep() {
+  # shellcheck source=scripts/ci/lib/service-images.sh
+  source "$(dirname "$0")/lib/service-images.sh"
+  local digest="${SEMGREP_IMAGE##*@}" target="${SEMGREP_IMAGE%@*}" got
+  docker buildx imagetools create -t "$target" \
+    --annotation "index:org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY:-theexperiencecompany/gaia}" \
+    "docker.io/$SEMGREP_MIRROR_SOURCE"
+  [[ "$(mirror_children "$target")" == "$(mirror_children "docker.io/$SEMGREP_MIRROR_SOURCE")" ]] \
+    || ci_die "mirror-semgrep: $target holds different platform images than $SEMGREP_MIRROR_SOURCE"
+  got="$(docker buildx imagetools inspect "$target" --format '{{.Manifest.Digest}}')"
+  [[ "$got" == "$digest" ]] || ci_die "mirror-semgrep: $target is $got, but service-images.sh pins SEMGREP_IMAGE at $digest; pin the new digest"
+  ci_ok "mirror-semgrep: $target@$digest"
+}
+
 # What a self-host install runs from disk, relative to the repo root: the
 # compose files (the stack, the code-sandbox and bot overrides) and the files
 # they mount or extend. Never docker-compose.build.yml: building needs the
@@ -776,6 +847,7 @@ SELFHOST_BUNDLE_GLOBS=(
   "packages/cli/selfhost/docker-compose.bot-*.yml"
   packages/cli/selfhost/Caddyfile
   packages/cli/selfhost/bot.yml
+  # gaia db migrate runs its temporary MongoDB under it (rseq off on Linux 6.19+).
   packages/cli/selfhost/seccomp-mongo.json
 )
 SELFHOST_BUNDLE_MANIFEST="gaia-selfhost.json"
@@ -850,16 +922,24 @@ cmd_sync_uv_lock() {
   fi
   ((status == 0)) || ci_die "sync-uv-lock: git ls-remote origin failed (exit $status)"
   git fetch --quiet --depth=1 origin "$RELEASE_BRANCH"
-  git checkout --quiet -B "$RELEASE_BRANCH" FETCH_HEAD
-  uv lock
-  if git diff --quiet -- uv.lock; then
-    ci_ok "sync-uv-lock: uv.lock on $RELEASE_BRANCH already matches its pyproject versions"
-    return 0
-  fi
-  git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" \
-    commit --quiet -m "chore: sync uv.lock with the release versions" -- uv.lock
-  git push --quiet origin "HEAD:$RELEASE_BRANCH"
-  ci_ok "sync-uv-lock: pushed the re-locked uv.lock to $RELEASE_BRANCH"
+  # A worktree of its own: the job's local composite actions re-read their
+  # action.yml from this checkout in their post steps, so it must never move.
+  local tree
+  tree="$(mktemp -d)/release"
+  git worktree add --quiet --detach "$tree" FETCH_HEAD
+  (
+    trap 'git worktree remove --force "$tree"' EXIT
+    cd "$tree"
+    uv lock
+    if git diff --quiet -- uv.lock; then
+      ci_ok "sync-uv-lock: uv.lock on $RELEASE_BRANCH already matches its pyproject versions"
+      exit 0
+    fi
+    git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" \
+      commit --quiet -m "chore: sync uv.lock with the release versions" -- uv.lock
+    git push --quiet origin "HEAD:$RELEASE_BRANCH"
+    ci_ok "sync-uv-lock: pushed the re-locked uv.lock to $RELEASE_BRANCH"
+  )
 }
 
 usage() {
@@ -881,6 +961,7 @@ main() {
     connect-cross-check) cmd_connect_cross_check "$@" ;;
     connect-binaries)     cmd_connect_binaries "$@" ;;
     selfhost-bundle)      cmd_selfhost_bundle "$@" ;;
+    mirror-semgrep)       cmd_mirror_semgrep "$@" ;;
     disable-cf-builds)    cmd_disable_cf_builds "$@" ;;
     sync-uv-lock)         cmd_sync_uv_lock "$@" ;;
     missing-latest)       cmd_missing_latest "$@" ;;

@@ -1,53 +1,65 @@
-"""Repository for the scout_recipes collection: one learned watch per integration tool list, shared or one user's."""
+"""Repository for the scout_recipes table.
 
-from pymongo import ReturnDocument
+One learned watch per integration tool list, shared (user_id NULL) or one user's; the key
+(integration_id, tool_fingerprint, user_id) is UNIQUE with NULLs colliding, so two shared recipes
+for one tool list cannot coexist.
+"""
 
-from app.db.repositories.base import MongoRepository
+from collections.abc import Sequence
+
+from sqlalchemy import select
+
+from app.db.repositories.errors import RepositoryError
+from app.db.repositories.postgres_base import PostgresRepository
+from app.db.tables.briefings import ScoutRecipeRow
+from app.db.unit_of_work import unit_of_work
 from app.models.scout_models import ScoutRecipeDocument, ScoutRecipeUpdate
 
+_KEY = (ScoutRecipeRow.integration_id, ScoutRecipeRow.tool_fingerprint, ScoutRecipeRow.user_id)
 
-class ScoutRecipesRepository(MongoRepository[ScoutRecipeDocument, ScoutRecipeUpdate]):
-    collection_name = "scout_recipes"
+
+class ScoutRecipesRepository(PostgresRepository[ScoutRecipeDocument, ScoutRecipeUpdate]):
+    table = ScoutRecipeRow
     document_model = ScoutRecipeDocument
     update_model = ScoutRecipeUpdate
     uses_object_id = True
-    cache_policy = None
 
     async def find_shared(
         self, integration_id: str, tool_fingerprint: str
     ) -> ScoutRecipeDocument | None:
         """Return the recipe any user of the integration's tool list may adopt, or None."""
         return await self._find_one(
-            {
-                "integration_id": integration_id,
-                "tool_fingerprint": tool_fingerprint,
-                "user_id": None,
-            }
+            ScoutRecipeRow.integration_id == integration_id,
+            ScoutRecipeRow.tool_fingerprint == tool_fingerprint,
+            ScoutRecipeRow.user_id.is_(None),
         )
 
+    async def lock_existing(self, recipe_ids: Sequence[str]) -> list[str]:
+        """Lock the recipes that exist until the transaction ends; return their ids.
+
+        A scout adopting a locked recipe waits, then fails its foreign key once the recipe is deleted.
+        """
+        statement = (
+            select(ScoutRecipeRow.id).where(ScoutRecipeRow.id.in_(recipe_ids)).with_for_update()
+        )
+        return [str(recipe_id) for recipe_id in await self._scalars(statement)]
+
+    @unit_of_work
     async def store(self, recipe: ScoutRecipeDocument) -> ScoutRecipeDocument:
-        """Store recipe on its key, replacing the one learned before with no failures; return it with its id."""
-        key = {
-            "integration_id": recipe.integration_id,
-            "tool_fingerprint": recipe.tool_fingerprint,
-            "user_id": recipe.user_id,
-        }
-        raw = await self._raw_collection().find_one_and_update(
-            key,
-            {"$set": recipe.model_dump(exclude={"id"})},
-            upsert=True,
-            return_document=ReturnDocument.AFTER,
-        )
-        return self._to_model(raw)
-
-    async def add_failed_user(self, recipe_id: str, user_id: str) -> ScoutRecipeDocument | None:
-        """Count user_id among the users whose replay failed the recipe; return it as it now stands."""
-        raw = await self._raw_collection().find_one_and_update(
-            self._identity_filter(recipe_id),
-            {"$addToSet": {"failed_user_ids": user_id}},
-            return_document=ReturnDocument.AFTER,
-        )
-        return None if raw is None else self._to_model(raw)
+        """Store recipe on its key, replacing the one learned before; return it with its id."""
+        upsert = self._insert_statement(recipe)
+        statement = upsert.on_conflict_do_update(
+            index_elements=list(_KEY),
+            set_={
+                "watch": upsert.excluded.watch,
+                "learned_at": upsert.excluded.learned_at,
+            },
+        ).returning(ScoutRecipeRow.id)
+        recipe_id = str((await self._scalars(statement))[0])
+        stored = await self.get(recipe_id)
+        if stored is None:
+            raise RepositoryError(f"scout recipe {recipe_id} vanished mid-store")
+        return stored
 
 
 scout_recipes_repository = ScoutRecipesRepository()

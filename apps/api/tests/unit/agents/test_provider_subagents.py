@@ -76,7 +76,6 @@ def _make_integration(
         description="Test",
         category="test",
         provider=provider,
-        scopes=[],
         managed_by=managed_by,  # type: ignore[arg-type]  # fixture uses a plain string for the managed_by Literal
         mcp_config=mcp_config,
         subagent_config=subagent_config,

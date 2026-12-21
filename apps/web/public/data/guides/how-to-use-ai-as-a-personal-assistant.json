@@ -116,6 +116,17 @@
       "href": "/use-cases",
       "label": "Workflow ideas",
       "description": "Ready-made workflows you can copy into your account."
+    },
+    {
+      "href": "/ai-assistant",
+      "label": "AI assistant: what it does",
+      "description": "What an AI assistant should handle, what GAIA does on its own, and where its limits are."
+    },
+    {
+      "href": "/ai-assistant-with-memory",
+      "label": "An AI assistant with memory",
+      "description": "What GAIA remembers about you, and how to view, edit or delete it."
     }
-  ]
+  ],
+  "updated": "2026-12-18"
 }

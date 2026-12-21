@@ -35,7 +35,7 @@ async def _run(apply: bool) -> int:
         print("dry run: pass --apply to re-register")
         return 0
     # No app lifespan here: capture this loop for the Composio worker threads and register the providers.
-    boot_process("main_app")
+    boot_process()
     workflows = ResyncOutcome()
     for user_id in workflow_users:
         workflows.absorb(

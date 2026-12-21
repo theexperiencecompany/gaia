@@ -50,12 +50,10 @@ def _load_suites() -> None:
         "hil",
         "ownership",
         "hil_judge",
-        "hil_reply",
         "trigger_gate",
         "reaction_ack",
         "longmemeval",
         "regression",
-        "browser",
     ):
         import_module(f".suites.{_suite_module}", __package__)
 

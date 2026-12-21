@@ -1,6 +1,7 @@
 """MCP OAuth flow: exact client_id resolution errors, scope string, DCR request and callback side effects."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 import secrets
 from types import SimpleNamespace
@@ -22,7 +23,7 @@ from app.constants.mcp import (
 from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
-from app.services.mcp.mcp_errors import DCRNotSupportedError
+from app.services.mcp.mcp_errors import DCRNotSupportedError, OAuthGrantLockUnavailableError
 from app.services.mcp.mcp_oauth import (
     _build_oauth_scope_string,
     _obtain_auth_client_id,
@@ -78,7 +79,6 @@ def _discovery(
         as_metadata=metadata or _metadata(),
         resource=RESOURCE,
         initial_scope=initial_scope,
-        discovery_method="direct",
         prm=prm,
     )
 
@@ -402,6 +402,51 @@ class TestHandleOauthCallback:
         flow.status.assert_awaited_once_with("user-1", INTEGRATION_ID, "connected")
         flow.connect.assert_awaited_once_with(INTEGRATION_ID)
 
+    @pytest.mark.regression
+    @respx.mock
+    async def test_the_new_tokens_and_connected_are_written_under_the_grant_lock_a_refresh_holds(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        """A refresh that drops the old grant must finish marking it signed out before a reconnect lands."""
+        flow = _Callback()
+        events: list[str] = []
+
+        @asynccontextmanager
+        async def hold() -> AsyncIterator[bool]:
+            events.append("lock")
+            yield True
+            events.append("unlock")
+
+        flow.store.grant_lock.return_value.hold = hold
+        flow.store.store_oauth_tokens.side_effect = lambda **_: events.append("tokens")
+        flow.status.side_effect = lambda *_: events.append("connected")
+
+        await flow.run(respx_mock)
+
+        flow.store.grant_lock.assert_called_once_with(INTEGRATION_ID)
+        assert events == ["lock", "tokens", "connected", "unlock"]
+
+    @respx.mock
+    async def test_a_grant_lock_that_cannot_be_taken_stores_and_marks_nothing(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        flow = _Callback()
+
+        @asynccontextmanager
+        async def not_held() -> AsyncIterator[bool]:
+            yield False
+
+        flow.store.grant_lock.return_value.hold = not_held
+
+        with pytest.raises(OAuthGrantLockUnavailableError) as unavailable:
+            await flow.run(respx_mock)
+
+        assert INTEGRATION_ID in str(unavailable.value)
+
+        flow.store.store_oauth_tokens.assert_not_awaited()
+        flow.status.assert_not_awaited()
+        flow.connect.assert_not_awaited()
+
     @respx.mock
     async def test_invalid_state_is_rejected_with_the_csrf_message(
         self, respx_mock: respx.MockRouter
@@ -515,7 +560,7 @@ class TestHandleOauthCallback:
         self, respx_mock: respx.MockRouter
     ) -> None:
         flow = _Callback()
-        flow.status.side_effect = RuntimeError("mongo down")
+        flow.status.side_effect = RuntimeError("db down")
 
         with patch.object(log, "warning") as warning:
             await flow.run(respx_mock)
@@ -523,7 +568,7 @@ class TestHandleOauthCallback:
         warning.assert_called_once_with(
             f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
             integration_id=INTEGRATION_ID,
-            error="mongo down",
+            error="db down",
             error_type="RuntimeError",
         )
         flow.connect.assert_awaited_once_with(INTEGRATION_ID)

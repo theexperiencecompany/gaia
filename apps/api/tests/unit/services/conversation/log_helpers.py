@@ -22,7 +22,6 @@ from app.models.conversation_log_models import (
     ReplySettled,
     StopBy,
     StopRequested,
-    TodoReportForm,
     TodoRun,
     TodoWoke,
     UserMessage,
@@ -94,7 +93,7 @@ def fired(entry_id: str, execution_id: str = "ex_1") -> WorkflowFired:
     return WorkflowFired(id=entry_id, run=workflow_run(execution_id))
 
 
-def todo_run(report_form: TodoReportForm = TodoReportForm.WRITE_UP) -> TodoRun:
+def todo_run() -> TodoRun:
     return TodoRun(
         todo_id="todo_1",
         run_id="run_1",
@@ -102,7 +101,6 @@ def todo_run(report_form: TodoReportForm = TodoReportForm.WRITE_UP) -> TodoRun:
         trigger_type=TriggerType.SCHEDULED_TODO,
         runs_once=False,
         wake=TodoRunWake(kind=TodoWakeKind.SCHEDULE, trigger_names=[], approval_summary=None),
-        report_form=report_form,
         attribution=worker_context(Trigger.SCHEDULE).attribution,
     )
 
@@ -129,16 +127,17 @@ def started(entry_id: str, task_id: str, cause_through: int) -> WorkStarted:
     return WorkStarted(id=entry_id, task_id=task_id, cause_through=cause_through)
 
 
-SEND_EMAIL = ApprovalDescription(
+# Built without validation so this shared helper also imports against an older ApprovalDescription
+# (the regression-proof lane runs these tests on the base's app code).
+SEND_EMAIL = ApprovalDescription.model_construct(
     action="Send an email",
     headline='Send an email to sam@x.com: "Q3 numbers"',
-    confirm="send it",
     details=[ApprovalDetail(label="To", value="sam@x.com")],
 )
 
 
 def described(headline: str) -> ApprovalDescription:
-    return ApprovalDescription(action=headline, headline=headline, confirm="do it", details=[])
+    return ApprovalDescription.model_construct(action=headline, headline=headline, details=[])
 
 
 def asked(

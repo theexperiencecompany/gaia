@@ -118,7 +118,6 @@ def dump_playbook(body: PlaybookBody) -> str:
     document = {
         "description": body.description,
         "steps": [step.to_document() for step in body.steps],
-        "result_brief": body.result_brief,
     }
     # sort_keys=False and sort_keys=None are byte-identical to PyYAML (it only
     # tests truthiness), so that mutation is provably equivalent and exempt.
@@ -404,7 +403,7 @@ def _check_required_args(
     a run-result match agrees with an empty mapping trivially.
     """
     tool = space.tools[tool_name]
-    for name in sorted(_required_args(tool) - set(step.args)):
+    for name in sorted(required_args(tool) - set(step.args)):
         walk.issues.append(
             PlaybookIssue(
                 kind=PlaybookRefusal.ARG_SCHEMA,
@@ -415,8 +414,8 @@ def _check_required_args(
         )
 
 
-def _required_args(tool: BaseTool) -> set[str]:
-    """Return the arg names a tool cannot be called without, from its own call schema.
+def call_schema(tool: BaseTool) -> JsonSchemaNode:
+    """Return the tool's own call schema, with its required list and property map.
 
     tool.args is only the property map; the required list lives one
     level up, on the schema that tool_call_schema renders. langchain hands
@@ -430,7 +429,12 @@ def _required_args(tool: BaseTool) -> set[str]:
         rendered = schema.model_json_schema()
     else:
         rendered = schema.schema()
-    return set(JsonSchemaNode.model_validate(rendered).required or [])
+    return JsonSchemaNode.model_validate(rendered)
+
+
+def required_args(tool: BaseTool) -> set[str]:
+    """Return the arg names a tool cannot be called without, from its own call schema."""
+    return set(call_schema(tool).required or [])
 
 
 def _check_ask_slot(slot: Mapping[str, object], where: str, walk: _Walk) -> None:
@@ -717,36 +721,6 @@ def _check_value_type(
             problem=f"expected {_describe(node)}, got {type(value).__name__}",
         )
     )
-
-
-def _scalar_from_text(text: str, accepted: tuple[type, ...]) -> object:
-    """Return text read as the one scalar type its schema takes, or text itself when it reads as none."""
-    if accepted == (bool,):
-        return {"true": True, "false": False}.get(text.strip().lower(), text)
-    if accepted in ((int,), (int, float)):
-        try:
-            number = float(text)
-        except ValueError:
-            return text
-        return int(number) if number.is_integer() else number
-    return text
-
-
-def typed_args(args: Mapping[str, object], tool: BaseTool) -> dict[str, object]:
-    """Return args with each plain string the tool takes as a number or boolean read as one.
-
-    A model often writes a count as "5"; the tool coerces it when called, but a frozen call
-    is checked against the schema as written, so it is read as the tool reads it.
-    """
-    typed = dict(args)
-    for key, value in args.items():
-        schema = tool.args.get(key)
-        if not isinstance(value, str) or not isinstance(schema, dict):
-            continue
-        typed[key] = _scalar_from_text(
-            value, _accepted_types(JsonSchemaNode.model_validate(schema))
-        )
-    return typed
 
 
 def _variants(node: JsonSchemaNode) -> list[JsonSchemaNode]:

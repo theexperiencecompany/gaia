@@ -15,7 +15,10 @@ on:
     types: [opened, edited, synchronize, reopened]
   # A required check must report on the merge group too, or the queue waits for
   # it forever. The title was validated on the PR before it could be queued.
+  # gitea-mq/**: gitea-mq's batch branches, the same queue run as a push.
   merge_group:
+  push:
+    branches: ["gitea-mq/**"]
 
 permissions:
   contents: read
@@ -31,7 +34,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      actions: write # rescope: force-cancel and re-run this head's CI run
+      actions: write # rescope: force-cancel and re-run a head's CI run
     steps:
       - name: Validate PR title follows Conventional Commit format
         if: github.event_name == 'pull_request'
@@ -65,13 +68,13 @@ jobs:
           validateSingleCommit: false
 
       - name: Pass in the merge queue (the title was validated on the PR)
-        if: github.event_name == 'merge_group'
+        if: github.event_name != 'pull_request'
         run: echo "Merge group - every queued PR passed this check before it could be queued." >> "$GITHUB_STEP_SUMMARY"
 
       # `changes.base` is in the payload only on a retarget; absent it is null,
       # which compares equal to ''.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event.action == 'edited' && github.event.changes.base != ''
+        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 1
           persist-credentials: false

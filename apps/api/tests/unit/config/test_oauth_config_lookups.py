@@ -35,6 +35,12 @@ class TestGetIntegrationByServerUrl:
         assert integration is not None
         assert integration.id == "deepwiki"
 
+    def test_the_plain_posthog_url_finds_the_split_mode_integration(self) -> None:
+        integration = get_integration_by_server_url("https://mcp.posthog.com/mcp")
+
+        assert integration is not None
+        assert integration.id == "posthog"
+
     def test_an_unknown_endpoint_finds_nothing(self) -> None:
         assert get_integration_by_server_url("https://mcp.example.com/mcp") is None
 
@@ -65,7 +71,6 @@ class TestFindIntegrationByName:
             description="A user-added toolkit",
             category="productivity",
             provider="splitwise",
-            scopes=[],
             managed_by="composio",
             origin="user",
             composio_config=ComposioConfig(auth_config_id="ac_user", toolkit="SPLITWISE"),

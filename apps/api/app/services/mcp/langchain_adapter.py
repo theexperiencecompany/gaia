@@ -15,33 +15,10 @@ Three concerns the base mcp_use adapter doesn't cover:
 import asyncio
 from collections.abc import Iterable
 import copy
+import json
 from typing import NoReturn, TypedDict, cast
 
 from langchain_core.tools import BaseTool
-
-# Module import (not a direct symbol import) so this adapter picks up the
-# memoized jsonschema_to_pydantic that resilient_adapter patches onto the module.
-import mcp_use.agents.adapters.langchain_adapter as _mcp_use_lc_adapter
-from mcp_use.agents.adapters.langchain_adapter import LangChainAdapter
-from mcp_use.client.connectors.base import BaseConnector
-from mcp_use.errors.error_formatting import format_error
-from pydantic import BaseModel, JsonValue, TypeAdapter
-
-from app.constants.mcp import (
-    EMPTY_TOOL_RESULT,
-    MCP_MEDIA_DROPPED_NOTICE,
-    MCP_UNSUPPORTED_CONTENT_NOTICE,
-)
-from app.constants.media import MAX_MEDIA_BLOCKS_PER_TOOL_RESULT
-from app.models.json_schema_models import JsonSchemaNode
-from app.services.mcp.mcp_errors import McpToolResultError
-from app.utils.image_codec import ImageCodec, InvalidImageError
-from app.utils.multimodal import (
-    ContentBlock,
-    extract_text_content,
-    has_media_blocks,
-    text_content_block,
-)
 from mcp.types import (
     CallToolResult,
     ContentBlock as McpContentBlock,
@@ -51,6 +28,31 @@ from mcp.types import (
     TextResourceContents,
     Tool as MCPTool,
 )
+
+# Module import (not a direct symbol import) so this adapter picks up the
+# memoized jsonschema_to_pydantic that resilient_adapter patches onto the module.
+import mcp_use.agents.adapters.langchain_adapter as _mcp_use_lc_adapter
+from mcp_use.agents.adapters.langchain_adapter import LangChainAdapter
+from mcp_use.client.connectors.base import BaseConnector
+from mcp_use.errors.error_formatting import format_error
+from pydantic import BaseModel, JsonValue, TypeAdapter
+
+from app.agents.llm.image_codec import ImageCodec, InvalidImageError
+from app.agents.llm.multimodal import (
+    ContentBlock,
+    extract_text_content,
+    has_media_blocks,
+    text_content_block,
+)
+from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
+from app.constants.mcp import (
+    EMPTY_TOOL_RESULT,
+    MCP_MEDIA_DROPPED_NOTICE,
+    MCP_UNSUPPORTED_CONTENT_NOTICE,
+)
+from app.constants.media import MAX_MEDIA_BLOCKS_PER_TOOL_RESULT
+from app.models.json_schema_models import JsonSchemaNode
+from app.services.mcp.mcp_errors import McpToolResultError
 
 
 class _FormattedToolError(TypedDict):
@@ -82,7 +84,7 @@ async def _tool_result_to_content(result: CallToolResult) -> str | list[ContentB
     Text-only results collapse to a plain string; image items become inline
     media blocks. Each image is bounded/validated by ImageCodec, capped at
     MAX_MEDIA_BLOCKS_PER_TOOL_RESULT; a rejected image degrades to a note
-    rather than failing the tool call.
+    rather than failing the tool call. A structured result reads as its document.
     """
     images = [item for item in result.content if isinstance(item, ImageContent)]
     kept = images[:MAX_MEDIA_BLOCKS_PER_TOOL_RESULT]
@@ -91,10 +93,13 @@ async def _tool_result_to_content(result: CallToolResult) -> str | list[ContentB
     # (budget-bounded) batch at once rather than serializing the result's images.
     decoded = iter(await asyncio.gather(*(_image_block(item) for item in kept)))
 
-    blocks: list[ContentBlock] = []
+    structured = _structured_text(result)
+    blocks: list[ContentBlock] = [] if structured is None else [text_content_block(structured)]
     for item in result.content:
         if isinstance(item, TextContent):
-            blocks.append(text_content_block(item.text))
+            # A structured result's text items are its serialization and notes, already in it.
+            if structured is None:
+                blocks.append(text_content_block(item.text))
         elif isinstance(item, ImageContent):
             block = next(decoded, None)
             if block is not None:
@@ -109,6 +114,34 @@ async def _tool_result_to_content(result: CallToolResult) -> str | list[ContentB
     if has_media_blocks(list(blocks)):
         return blocks
     return extract_text_content(blocks)
+
+
+def _structured_text(result: CallToolResult) -> str | None:
+    """Return a structured result's document as JSON, its prose text items after it as notes.
+
+    The MCP spec makes structuredContent the result and a text item its serialization,
+    so text items that are JSON are dropped; prose ("Input adjusted: ...") is kept after
+    the note separator, which a reader of the document skips. None when unstructured.
+    """
+    if result.structuredContent is None:
+        return None
+    document = json.dumps(result.structuredContent)
+    notes = [
+        item.text
+        for item in result.content
+        if isinstance(item, TextContent) and not _is_json(item.text)
+    ]
+    if not notes:
+        return document
+    return TOOL_RESULT_NOTE_SEPARATOR.join([document, "\n".join(notes)])
+
+
+def _is_json(text: str) -> bool:
+    try:
+        json.loads(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _non_media_text(item: McpContentBlock) -> str:

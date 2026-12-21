@@ -101,6 +101,7 @@ def _make_onboarding_request(**overrides) -> dict:
 def _make_user_doc(**overrides) -> UserDocument:
     base = {
         "id": "507f1f77bcf86cd799439011",
+        "email": "user@example.com",
         "name": "Test User",
         "onboarding": {
             "phase": "personalization_complete",
@@ -111,10 +112,8 @@ def _make_user_doc(**overrides) -> UserDocument:
             "suggested_workflows": [],
             "overlay_color": "rgba(0,0,0,0)",
             "overlay_opacity": 40,
-            "account_number": 42,
-            "member_since": "Jan 01, 2025",
         },
-        "created_at": None,
+        "created_at": datetime(2025, 1, 1, tzinfo=UTC),
     }
     base.update(overrides)
     return UserDocument.model_validate(base)
@@ -144,7 +143,7 @@ class TestCompleteOnboarding:
             patch(
                 _GET_USER,
                 new_callable=AsyncMock,
-                return_value=UserDocument(email_memory_processed=False),
+                return_value=UserDocument(email="user@example.com"),
             ),
             patch(
                 _REDIS_POOL_MANAGER + ".get_pool",
@@ -173,6 +172,11 @@ class TestCompleteOnboarding:
 
         assert response.status_code == 200
         assert log.set.call_args_list[0].kwargs["user"] == {"id": FAKE_USER_ID}
+        assert log.set.call_args_list[0].kwargs["onboarding"] == {
+            "operation": "complete",
+            "is_complete": True,
+            "timezone": "UTC",
+        }
         user_id, submitted = mock_complete.await_args.args
         assert user_id == FAKE_USER_ID
         assert submitted.profession == "Developer"
@@ -650,10 +654,11 @@ class TestGetPersonalization:
     async def test_get_personalization_no_phase_defaults(self, client: AsyncClient):
         """User doc with empty onboarding should return default values."""
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name="New User",
             onboarding=OnboardingSubdocument(),
-            created_at=None,
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         mock_composio = MagicMock()
         mock_composio.check_connection_status = AsyncMock(return_value={"gmail": False})
@@ -672,6 +677,7 @@ class TestGetPersonalization:
     async def test_get_personalization_defaults_are_pinned(self, client: AsyncClient):
         """Every fallback literal on an empty onboarding doc, pinned exactly."""
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name=None,
             onboarding=OnboardingSubdocument(),
@@ -708,26 +714,6 @@ class TestGetPersonalization:
             "triage_summary": None,
             "onboarding_todos": None,
         }
-
-    async def test_get_personalization_unknown_historical_phase_reads_as_unset(
-        self, client: AsyncClient
-    ):
-        """A phase outside today's enum (an old row) reads as unset: the endpoint reports the initial phase and has_personalization=False, never a 500."""
-        user_doc = _make_user_doc(
-            onboarding={"phase": "email_connected", "bio_status": "completed"}
-        )
-        mock_composio = MagicMock()
-        with (
-            patch(_GET_USER, new_callable=AsyncMock, return_value=user_doc),
-            patch(_COUNT_BEFORE, new_callable=AsyncMock, return_value=5),
-            patch(_COMPOSIO_SERVICE, return_value=mock_composio),
-        ):
-            response = await client.get(PERSONALIZATION_URL)
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["phase"] == "initial"
-        assert data["has_personalization"] is False
 
     async def test_get_personalization_social_profile_defaults_missing_keys(
         self, client: AsyncClient
@@ -805,10 +791,11 @@ class TestGetPersonalizationPins:
 
     async def test_phase_defaults_to_initial_and_is_logged(self, client: AsyncClient):
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name="New User",
             onboarding=OnboardingSubdocument(),
-            created_at=None,
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         mock_composio = MagicMock()
         mock_composio.check_connection_status = AsyncMock(return_value={"gmail": False})
@@ -839,8 +826,6 @@ class TestGetPersonalizationPins:
                 "user_bio": "Stored bio.",
                 "overlay_color": "#101010",
                 "overlay_opacity": 77,
-                "account_number": 7,
-                "member_since": "Feb 02, 2024",
                 "suggested_workflows": ["wf-2", "wf-1"],
                 "social_profiles": [{"platform": "github", "url": "https://github.com/me"}],
                 "triage_summary": {
@@ -854,24 +839,24 @@ class TestGetPersonalizationPins:
                 "first_message_conversation_id": "conv-77",
                 "first_message": "Hello GAIA",
             },
+            created_at=datetime(2024, 2, 2, tzinfo=UTC),
         )
         wf_docs = [
             SimpleNamespace(
                 id="wf-2",
                 title="Second workflow",
                 description="d2",
-                steps=[{"title": "Step B", "description": "do b"}],
+                steps=[{"id": "step-b", "title": "Step B", "description": "do b"}],
             ),
             SimpleNamespace(id="wf-1", title="First workflow", description="d1", steps=[]),
         ]
-        todos = [
-            SimpleNamespace(id="t-1", title="Todo one", description="Do it", source_email=None)
-        ]
+        todos = [SimpleNamespace(id="t-1", title="Todo one", description="Do it")]
         with (
             patch("app.api.v1.endpoints.onboarding.log") as log,
             patch(_GET_USER, new_callable=AsyncMock, return_value=user_doc) as get_user,
             patch(_WF_FIND_BY_IDS, new_callable=AsyncMock, return_value=wf_docs) as find_wf,
             patch(_TODO_LIST, new_callable=AsyncMock, return_value=todos) as list_todos,
+            patch(_COUNT_BEFORE, new_callable=AsyncMock, return_value=6) as rank,
         ):
             response = await client.get(PERSONALIZATION_URL)
 
@@ -893,7 +878,7 @@ class TestGetPersonalizationPins:
                     "description": "d2",
                     "steps": [
                         {
-                            "id": "",
+                            "id": "step-b",
                             "title": "Step B",
                             "category": "general",
                             "description": "do b",
@@ -915,11 +900,10 @@ class TestGetPersonalizationPins:
                 "patterns": ["newsletters"],
                 "important_emails": [],
             },
-            "onboarding_todos": [
-                {"id": "t-1", "title": "Todo one", "description": "Do it", "source_email": None}
-            ],
+            "onboarding_todos": [{"id": "t-1", "title": "Todo one", "description": "Do it"}],
         }
         get_user.assert_awaited_once_with(uid)
+        rank.assert_awaited_once_with(datetime(2024, 2, 2, tzinfo=UTC))
         find_wf.assert_awaited_once_with(["wf-2", "wf-1"])
         list_todos.assert_awaited_once_with(uid, limit=ONBOARDING_TODO_LIMIT)
         log.set.assert_called_once_with(
@@ -1017,10 +1001,11 @@ class TestGetPersonalizationFullShape:
     async def test_minimal_doc_produces_the_exact_default_response(self, client: AsyncClient):
         """Every literal default in the endpoint is pinned in one assertion."""
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name=None,
             onboarding=OnboardingSubdocument(),
-            created_at=None,
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         mock_composio = MagicMock()
         mock_composio.check_connection_status = AsyncMock(return_value={"gmail": False})
@@ -1041,10 +1026,11 @@ class TestGetPersonalizationFullShape:
 
     async def test_log_context_is_exact(self, client: AsyncClient):
         user_doc = UserDocument(
+            email="user@example.com",
             id="507f1f77bcf86cd799439011",
             name="New User",
             onboarding=OnboardingSubdocument(),
-            created_at=None,
+            created_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
         mock_composio = MagicMock()
         mock_composio.check_connection_status = AsyncMock(return_value={"gmail": False})

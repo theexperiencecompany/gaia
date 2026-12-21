@@ -1,4 +1,4 @@
-"""One bounded background agent graph over a fixed tool set, as replays and scout learns run it.
+"""One bounded background agent graph over a fixed tool set, as playbook replays run it.
 
 Every tool is bound up front (no retrieval), nothing is summarized, and only
 metadata is set by hand, since LangGraph does not derive it from configurable.

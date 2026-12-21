@@ -8,7 +8,8 @@ and a subagent builds one bound to its own dict.
 
 from datetime import UTC, datetime
 import json
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
@@ -24,11 +25,19 @@ from app.agents.tools.execute.dispatch import (
 from app.agents.tools.execute.execute_tool import build_execute_tool, execute
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.execute import EXECUTE_TOOL_NAME
-from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
+from app.models.execute_models import (
+    AllowedEffect,
+    ConnectedApp,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+)
 from shared.py.approvals import ActionResult
 from tests.factories import make_tool_call
 
 MODULE = "app.agents.tools.execute.execute_tool"
+GRANT_ID = "6812f0b3c9a14e2b7d5a9100"
 SENT_AT = datetime(2026, 10, 10, 12, 0, tzinfo=UTC)
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
@@ -82,6 +91,7 @@ class TestDispatchTicketNames:
                 tool_name="approve",
                 data={"id": "ap_1"},
                 config=self._config(),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
 
         resolve.assert_not_awaited()
@@ -111,6 +121,7 @@ class TestDispatchTicketNames:
                 tool_name="revoke",
                 data={"id": "ap_1"},
                 config=self._config(),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
 
         resolve.assert_not_awaited()
@@ -129,6 +140,7 @@ class TestDispatchTicketNames:
             tool_name="approve",
             data={},
             config=self._config(),
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
 
         assert result.ok is True
@@ -154,7 +166,11 @@ class TestDispatchTicketNames:
                 tool_name="approve",
                 data={"id": "ap_1"},
                 config=self._config(),
-                space=ToolSpace(integration_only=True),
+                space=ToolSpace(
+                    effect=AllowedEffect.READ_WRITE,
+                    exposure=Exposure.INTERNAL,
+                    integration_only=True,
+                ),
             )
 
         assert result.ok is False
@@ -185,7 +201,11 @@ class TestDispatchTicketNames:
                     tool_name="approve",
                     data={"id": "ap_1"},
                     config=self._config(),
-                    space=ToolSpace(tool_names={"GMAIL_SEND_EMAIL"}),
+                    space=ToolSpace(
+                        effect=AllowedEffect.READ_WRITE,
+                        exposure=Exposure.INTERNAL,
+                        tool_names={"GMAIL_SEND_EMAIL"},
+                    ),
                 )
 
         redeem.assert_awaited_once()
@@ -198,7 +218,9 @@ class TestExecuteToolScope:
         """The executor's space is the whole registry — scoping it would refuse every tool it is supposed to run."""
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             await _invoke(execute)
-        assert dispatch.await_args.kwargs["space"].tool_names is None
+        assert dispatch.await_args.kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL, tool_names=None
+        )
 
     async def test_a_scoped_instance_passes_its_live_tool_set(self) -> None:
         """Read at CALL time, not build time: a subagent keeps adding to its dict (todo tools, finish_task) after execute is put in it, and a snapshot taken then would refuse every tool added afterwards."""
@@ -234,6 +256,104 @@ class TestExecuteToolScope:
 
 
 @pytest.mark.unit
+class TestAConnectedAppsAsk:
+    """A run answering an app's ask_gaia reaches tools through execute in the app's own space."""
+
+    GRANT = ConnectedAppGrantDocument(
+        id=GRANT_ID,
+        user_id=USER_ID,
+        client_id="client-1",
+        scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+        last_seen_at=datetime.now(UTC),
+    )
+
+    async def test_the_call_dispatches_in_the_asking_apps_space(self) -> None:
+        with (
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch,
+            patch(
+                "app.services.connected_apps.grants.get_active_grant",
+                AsyncMock(return_value=self.GRANT),
+            ),
+            patch("app.services.connected_apps.clients.get_client", AsyncMock()),
+            patch(
+                "app.services.connected_apps.clients.client_identity",
+                MagicMock(return_value=SimpleNamespace(name="Claude")),
+            ),
+        ):
+            await execute.ainvoke(
+                make_tool_call(
+                    "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
+                ),
+                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": GRANT_ID}},
+            )
+
+        space = dispatch.await_args.kwargs["space"]
+        assert space.exposure is Exposure.EXTERNAL
+        assert space.app == ConnectedApp(grant_id=GRANT_ID, name="Claude")
+
+    async def test_a_scoped_read_only_ask_keeps_its_tools_and_effect_in_the_apps_space(
+        self,
+    ) -> None:
+        scoped_tools = {
+            "create_todo": StructuredTool.from_function(
+                func=lambda: None, name="create_todo", description="Add a todo."
+            )
+        }
+        with (
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch,
+            patch(
+                "app.services.connected_apps.grants.get_active_grant",
+                AsyncMock(return_value=self.GRANT),
+            ) as active,
+            patch("app.services.connected_apps.clients.get_client", AsyncMock()) as client,
+            patch(
+                "app.services.connected_apps.clients.client_identity",
+                MagicMock(return_value=SimpleNamespace(name="Claude")),
+            ),
+        ):
+            await build_execute_tool(scoped_tools).ainvoke(
+                make_tool_call(
+                    "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
+                ),
+                config={
+                    "configurable": {
+                        "user_id": USER_ID,
+                        "connected_app_grant_id": GRANT_ID,
+                        "read_only": True,
+                    }
+                },
+            )
+
+        active.assert_awaited_once_with(GRANT_ID)
+        client.assert_awaited_once_with("client-1")
+        assert dispatch.await_args.kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_ONLY,
+            exposure=Exposure.EXTERNAL,
+            tool_names={"create_todo"},
+            app=ConnectedApp(grant_id=GRANT_ID, name="Claude"),
+        )
+
+    async def test_an_ask_whose_grant_ended_runs_nothing_and_says_the_app_disconnected(
+        self,
+    ) -> None:
+        with (
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
+            patch(
+                "app.services.connected_apps.grants.get_active_grant", AsyncMock(return_value=None)
+            ),
+        ):
+            answer = await build_execute_tool().ainvoke(
+                make_tool_call(
+                    "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
+                ),
+                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": GRANT_ID}},
+            )
+
+        dispatch.assert_not_awaited()
+        assert "no longer connected to GAIA with write access" in str(answer.content)
+
+
+@pytest.mark.unit
 class TestTicketIdentity:
     """A ticket is checked against the caller's own identity; missing parts are blank, never another run's."""
 
@@ -262,6 +382,7 @@ class TestTicketIdentity:
                 tool_name="revoke",
                 data={"id": "ap_1"},
                 config={"configurable": configurable},
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         revoke.assert_awaited_once_with("ap_1", **expected)
 
@@ -271,7 +392,11 @@ class TestTicketIdentity:
     ) -> None:
         with patch("app.services.hil.ledger_decide.revoke_ticket", new=AsyncMock()) as revoke:
             result = await dispatch_tool(
-                user_id=USER_ID, tool_name="revoke", data={"id": ticket_id}, config=CONFIG
+                user_id=USER_ID,
+                tool_name="revoke",
+                data={"id": ticket_id},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         revoke.assert_not_awaited()
         assert result.output == 'Name the ticket: revoke needs data {"id": "<approval_id>"}.'

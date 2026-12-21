@@ -13,12 +13,12 @@ import json
 from cryptography.fernet import Fernet, InvalidToken
 from playwright.sync_api import StorageState, StorageStateCookie
 
+from app.browser_host.storage_state_types import OriginState
 from app.config.settings import settings
 from app.constants.browser import BrowserLoginSource
 from app.constants.log_tags import LogTag
 from app.db.repositories.browser_profiles import browser_profile_repository
 from app.models.browser_models import BrowserLoginProvenance, BrowserProfileDocument
-from app.services.browser.storage_state_types import OriginState
 from app.utils.sites import host_of, on_site
 from shared.py.wide_events import log
 
@@ -85,6 +85,12 @@ async def last_login_saved_on(user_id: str, domain: str) -> datetime | None:
         (p.updated_at for p in profiles if p.updated_at and on_site(p.domain, domain)),
         default=None,
     )
+
+
+async def login_saved_on_for_loading(user_id: str, domain: str) -> datetime | None:
+    """Return when the login a load for domain would seed was saved (domain or a parent), or None when it has none."""
+    record = await _saved_profile_for(user_id, domain)
+    return record.updated_at if record else None
 
 
 async def load_storage_state(user_id: str, domain: str | None) -> StorageState | None:
@@ -171,6 +177,12 @@ async def save_storage_state(
     )
 
 
+async def refresh_storage_state(user_id: str, domain: str, state: StorageState) -> None:
+    """Write a seeded run's state back over the login it was seeded with; one the user removed meanwhile stays removed."""
+    if await _saved_profile_for(user_id, domain) is not None:
+        await save_storage_state(user_id, domain, state)
+
+
 async def forget_browser_logins(user_id: str, domain: str | None = None) -> int:
     """Delete saved logins for user_id, optionally scoped to one domain.
 
@@ -215,29 +227,6 @@ def _hosts_in(state: StorageState) -> set[str]:
     """Return every host state holds a cookie or localStorage for."""
     hosts = {host for cookie in state.get("cookies", []) if (host := _cookie_host(cookie))}
     return hosts | {host for origin in state.get("origins", []) if (host := _origin_host(origin))}
-
-
-def overlay_storage_state(
-    base: StorageState | None, live: StorageState, held_hosts: set[str]
-) -> StorageState:
-    """Lay live over base, with live's cookies the whole truth for every host it covers.
-
-    Covered: a host live has a cookie or origin for, or one of held_hosts, the sites
-    the live browser had open. A base cookie for a covered host is dropped, since its
-    absence from live may be a logout; localStorage merges per origin (_merge_origins).
-    """
-    if base is None:
-        return live
-    covered = _hosts_in(live) | held_hosts
-    return StorageState(
-        cookies=[
-            cookie
-            for cookie in base.get("cookies", [])
-            if not any(_cookie_scopes_to(cookie, host) for host in covered)
-        ]
-        + live.get("cookies", []),
-        origins=_merge_origins(base.get("origins", []), live.get("origins", [])),
-    )
 
 
 def storage_state_for_host(state: StorageState, host: str) -> StorageState:

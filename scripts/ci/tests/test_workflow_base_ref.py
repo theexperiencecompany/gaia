@@ -34,14 +34,11 @@ DETECTOR = {"ci.yml": "detect"}
 RESOLVER = "scripts/ci/changes.sh base"
 BASE_ENV = "GAIA_PR_BASE"
 
-# Jobs that legitimately never scope a diff: runner routing, the resolver
+# Jobs that legitimately never scope a diff: the resolver
 # itself, the engine build, the gate that only reads results, and the
 # master-only publish and deploy path.
 UNSCOPED = {
     "obscura-bin",
-    "select-runner",
-    "runner-watchdog",
-    "probe",
     # Validates the PR title only; it never diffs the tree, so it has nothing to
     # scope against the resolved base.
     "pr-title",
@@ -56,6 +53,9 @@ UNSCOPED = {
     "web-build",
     "desktop-build",
     "selfhost-e2e",
+    # Reusable e2e workflow: ci.yml's detect names the paths and the caller's
+    # `if` gates it; the workflow itself never diffs the tree.
+    "e2e-agentic",
     "deploy-web",
     # Deploys the Worker whole on master once detect's nx answer named its build.
     "deploy-usercontent-worker",
@@ -80,8 +80,12 @@ def test_the_run_resolves_the_real_base_once(named_workflow: tuple[str, dict[str
     env = resolver[0].get("env", {})
     assert "GITHUB_TOKEN" in env
     assert "pull_request.number" in str(env.get("PR_NUMBER", ""))
-    # A merge group has no PR number: its base is the commit it was built on.
-    assert "merge_group.base_sha" in str(env.get("MERGE_GROUP_BASE_SHA", ""))
+    # A queue run has no PR number: its base is the queue's target branch, set
+    # once for the whole workflow so a gitea-mq batch push gets master too.
+    queue_base = str(workflow.get("env", {}).get("QUEUE_BASE_REF", ""))
+    assert "merge_group.base_ref" in queue_base
+    assert "refs/heads/gitea-mq/" in queue_base
+    assert "QUEUE_BASE_REF" not in env, "a step-level override would blank it on a gitea-mq push"
 
 
 def test_the_resolved_base_is_published_as_a_job_output(

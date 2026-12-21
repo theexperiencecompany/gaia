@@ -18,7 +18,6 @@ from app.agents.tools.tracked_todo_fields import (
     gives_sub_todo_rules,
     parse_next_check,
     plan_creation_schedule,
-    waiting_fields,
 )
 from app.agents.tools.tracked_todo_formatting import (
     format_canvas_match,
@@ -31,23 +30,22 @@ from app.agents.tools.tracked_todo_formatting import (
     parse_conditions,
     parse_match,
     render_catalog,
+    repeat_cooldown_of,
 )
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     LIST_TRACKED_TODOS_LIMIT,
-    MAX_HOLD_CHECKS,
     MAX_NEXT_CHECK_AHEAD,
-    MAX_QUESTION_EXPIRY,
     NEXT_CHECK_DURATION,
-    NoReplyPlan,
     TodoCompleter,
     WaitingOn,
 )
 from app.constants.trigger_gates import GateAuthor
 from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
 from app.db.repositories.todos import todo_repository
+from app.db.vector.canvas_vectors import search_canvas_context
 from app.models.agent_models import get_user_id, read_agent_configurable
 from app.models.brief_settings_models import BriefFreeDelivery
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
@@ -71,7 +69,12 @@ from app.services.briefing.held import release_on_tell_me_now
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.links.placeholders import LINK_NOTE, link_placeholder
 from app.services.links.service import attach_link
-from app.services.todo_activity import agent_actor, record_field_changes, record_waiting_change
+from app.services.todo_activity import (
+    ActivityFacts,
+    agent_actor,
+    record_field_changes,
+    record_waiting_change,
+)
 from app.services.todos.account_refs import owned_gmail_thread_ref, watched_account_id
 from app.services.todos.errors import (
     CanvasShapeError,
@@ -86,7 +89,10 @@ from app.services.todos.open_state import (
     open_state_problems,
     state_after,
     touches_open_state,
-    with_waiting_normalized,
+)
+from app.services.todos.tracked_lifecycle import (
+    complete_tracked_todo as complete_tracked_todo_service,
+    schedule_execution,
 )
 from app.services.tracked_todo_service import require_sub_todo_parent, tracked_todo_service
 from app.services.triggers.subscription_service import (
@@ -95,7 +101,6 @@ from app.services.triggers.subscription_service import (
     unregister_subscription,
 )
 from app.services.triggers.subscription_validation import validate_scope
-from app.utils.canvas_vector_utils import search_canvas_context
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.wide_events import log
 
@@ -122,28 +127,16 @@ SUB_TODO_STANDING_RULES_REFUSAL = (
 )
 _SCHEDULED_AT_DESC = (
     "When GAIA next looks at this todo. Every open todo without a recurrence needs one, so it "
-    "can never be forgotten. An ISO datetime with the user's offset "
-    "(e.g. '2026-03-20T09:00:00+05:30', never 'Z' unless they say UTC), or a duration from "
+    "can never be forgotten. An ISO datetime with the user's offset (never 'Z' unless they say "
+    "UTC) taken from the deadline or event the work itself has, never a time of day you chose, "
+    "or a duration from "
     f"now: '30m', '4h', '3d', '1w'. {NEXT_CHECK_HINT} At most {MAX_NEXT_CHECK_AHEAD.days} "
-    f"days out ({MAX_QUESTION_EXPIRY.days} for a question to the user): a longer wait is "
-    "fine, look again by then. With a delta recurrence ('daily', 'weekly', 'every_4h', "
+    "days out: a longer wait is fine, look again by then. With a delta recurrence ('daily', 'weekly', 'every_4h', "
     "'every_1h') it is the first-fire anchor; for a cron recurrence OMIT it."
 )
 _WAITING_ON_DESC = (
     "What this todo waits for until scheduled_at; required on every todo without a "
     f"recurrence: {WAITING_ON_CHOICES}."
-)
-_QUESTION_DESC = "With waiting_on='user': the exact question you asked them."
-_IF_NO_REPLY_DESC = (
-    "With waiting_on='user': what happens when the question expires unanswered. Decide it "
-    "now, while you know why you asked: 'ask_again' (it matters: ask once more; one re-ask "
-    "per todo), 'proceed' (carry out default_action), 'hold' (nothing can move without the "
-    f"answer: GAIA checks back slowly and after {MAX_HOLD_CHECKS} unanswered checks closes "
-    "the todo and tells the user)."
-)
-_DEFAULT_ACTION_DESC = (
-    "With if_no_reply='proceed': exactly what you will do if they never answer "
-    "('archive the thread without replying')."
 )
 
 
@@ -152,7 +145,7 @@ async def _schedule_execution_after_create(
 ) -> str | None:
     """Hand the new todo to the scheduler; translate any failure into user-facing text."""
     try:
-        await tracked_todo_service.schedule_execution(todo_id, parsed_scheduled_at)
+        await schedule_execution(todo_id, parsed_scheduled_at)
     except Exception as e:
         log.warning(
             "tracked_todo.schedule_after_create_failed",
@@ -279,9 +272,6 @@ async def create_tracked_todo(
     priority: Annotated[Priority, "Priority"] = Priority.NONE,
     scheduled_at: Annotated[str | None, _SCHEDULED_AT_DESC] = None,
     waiting_on: Annotated[WaitingOn | None, _WAITING_ON_DESC] = None,
-    question: Annotated[str | None, _QUESTION_DESC] = None,
-    if_no_reply: Annotated[NoReplyPlan | None, _IF_NO_REPLY_DESC] = None,
-    default_action: Annotated[str | None, _DEFAULT_ACTION_DESC] = None,
     recurrence: Annotated[
         str | None,
         "How often to repeat. Options: 'daily', 'weekly', 'every_4h', 'every_1h', "
@@ -300,7 +290,7 @@ async def create_tracked_todo(
     expires_at: Annotated[
         str | None,
         "ISO datetime string when this todo becomes irrelevant. "
-        "Always include the user's timezone offset (e.g., '2026-04-01T23:59:00+05:30'). "
+        "Always include the user's timezone offset (an ISO datetime, never 'Z' unless they say UTC). "
         "Use for time-sensitive context like 'check if package arrived' (expires in 3 days) "
         "or 'follow up if no reply' (expires in 2 weeks). "
         "Different from due_date: due_date means 'should be done by'; expires_at means 'no longer matters after'.",
@@ -344,6 +334,11 @@ async def create_tracked_todo(
         "Integration ids its later runs depend on (e.g. ['gmail'] to watch for replies). "
         "Nothing is created while one is not connected.",
     ] = None,
+    reads_only_from_apps: Annotated[
+        bool,
+        "True when its runs must only read from the user's apps: every app tool that could "
+        "change anything is refused. Its own canvas and memory still work.",
+    ] = False,
 ) -> str:
     """
     Create a tracked todo: a GAIA-managed todo with a working-memory canvas.
@@ -380,9 +375,8 @@ async def create_tracked_todo(
     scheduled_at: When GAIA next looks: an ISO datetime with the user's offset, or a duration
                   from now ('4h', '3d', '1w'). The first-fire anchor for a delta recurrence
                   ('daily'/'weekly'/'every_4h'); for cron recurrence, OMIT it.
-    waiting_on: What it waits for until then: time, event, user, sub_todos or unplanned.
-    question / if_no_reply / default_action: with waiting_on='user', the question asked and
-                what happens if it expires unanswered.
+    waiting_on: What it waits for until then: time, event, sub_todos or unplanned. To wait
+                on the user, ask_user instead.
     recurrence: How often to repeat. Options: 'daily', 'weekly', 'every_4h', or a cron expression.
                 Cron does NOT require scheduled_at; delta shortcuts use scheduled_at as their
                 first-fire anchor.
@@ -403,11 +397,13 @@ async def create_tracked_todo(
                 usable creates nothing and says why.
     needs_integrations: Integration ids its later runs depend on; a promise to watch or act
                 later needs the means, so nothing is created while one is not connected.
+    reads_only_from_apps: Its runs only read from the user's apps; app writes are refused.
     """
     user_id = get_user_id(config)
     # conversation_id lives in `configurable`, not `metadata` (matching
     # reminder_tool). None for a non-chat root (onboarding/REST).
-    source_conversation_id = read_agent_configurable(config).conversation_id
+    configurable = read_agent_configurable(config)
+    source_conversation_id = configurable.conversation_id
 
     # The user's timezone computes a cron's first fire and says "now" in a refusal.
     user_tz_name = await get_user_tz(user_id)
@@ -417,7 +413,7 @@ async def create_tracked_todo(
         scheduled_at,
         due_date,
         expires_at,
-        waiting_fields(waiting_on, question, if_no_reply, default_action),
+        {"waiting_on": waiting_on} if waiting_on else {},
         user_tz_name,
     )
     if isinstance(planned, str):
@@ -451,6 +447,8 @@ async def create_tracked_todo(
             schedule=planned.update,
             done_when=done_when or (),
             evidence=evidence,
+            # A restricted run cannot hand its work a wider reach than its own.
+            reads_only_from_apps=reads_only_from_apps or configurable.apps_read_only,
         )
     except (
         OpenStateError,
@@ -462,12 +460,14 @@ async def create_tracked_todo(
     ) as refused:
         return _refused_create_text(refused, user_tz_name)
 
-    if planned.first_fire:
-        schedule_error = await _schedule_execution_after_create(created.todo.id, planned.first_fire)
+    # The service may have moved the first check (an email's own deadline); queue the saved one.
+    first_fire = created.todo.scheduled_at if planned.first_fire else None
+    if first_fire:
+        schedule_error = await _schedule_execution_after_create(created.todo.id, first_fire)
         if schedule_error:
             return schedule_error
 
-    return format_create_output(created, planned.first_fire, user_tz_name, planned.notes)
+    return format_create_output(created, first_fire, user_tz_name, planned.notes)
 
 
 @tool
@@ -537,21 +537,20 @@ async def complete_tracked_todo(
             "complete_tracked_todo again with stop_recurrence=true."
         )
 
-    success = await tracked_todo_service.complete_tracked_todo(
+    success = await complete_tracked_todo_service(
         todo_id=todo_id, user_id=user_id, summary=summary, by=TodoCompleter.GAIA
     )
     if not success:
         return f"Error: could not complete tracked todo {todo_id}, not found or missing vfs_path"
     # Linked here, not in the service: this is the one completion path that hands
     # the result to the user. Sweeps, sub-todo cascades and the UI share nothing.
-    link = await attach_link(
-        user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
-    )
+    deliverable = RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
+    link = await attach_link(user_id, deliverable)
     if link is None:
         return f"Tracked todo {todo_id} completed and archived."
     return (
         f"Tracked todo {todo_id} completed and archived. {LINK_NOTE} Link to the result: "
-        f"{link_placeholder(link.target)}"
+        f"{link_placeholder(deliverable)}"
     )
 
 
@@ -571,9 +570,10 @@ async def _rollback_stale_move(user_id: str, todo_id: str, parent_todo_id: str) 
     return None
 
 
-async def _save_field_update(existing: TodoDocument, update: TodoUpdate, actor: str) -> str | None:
+async def _save_field_update(
+    existing: TodoDocument, update: TodoUpdate, actor: ActivityFacts
+) -> str | None:
     """Persist a field update and move the scheduled run; an error string when refused."""
-    update = with_waiting_normalized(existing, update)
     problems = (
         open_state_problems(state_after(existing, update), datetime.now(UTC))
         if touches_open_state(update)
@@ -587,7 +587,7 @@ async def _save_field_update(existing: TodoDocument, update: TodoUpdate, actor: 
         return f"Error: tracked todo {existing.id} not found or not a tracked todo."
     # A real datetime here (agent-passed or cron-derived) means the ARQ job moves.
     if update.scheduled_at is not None:
-        await tracked_todo_service.schedule_execution(existing.id, update.scheduled_at)
+        await schedule_execution(existing.id, update.scheduled_at)
     await record_field_changes(existing.id, existing.user_id, update, by=actor)
     await record_waiting_change(existing.id, existing.user_id, update, by=actor)
     await release_on_tell_me_now(existing.user_id, [existing.id], update.delivery)
@@ -616,9 +616,6 @@ async def update_tracked_todo(
     priority: Annotated[Priority | None, "Priority"] = None,
     scheduled_at: Annotated[str | None, _SCHEDULED_AT_DESC] = None,
     waiting_on: Annotated[WaitingOn | None, _WAITING_ON_DESC] = None,
-    question: Annotated[str | None, _QUESTION_DESC] = None,
-    if_no_reply: Annotated[NoReplyPlan | None, _IF_NO_REPLY_DESC] = None,
-    default_action: Annotated[str | None, _DEFAULT_ACTION_DESC] = None,
     recurrence: Annotated[
         str | None,
         "Recurrence pattern: 'daily', 'weekly', 'every_4h', 'every_1h', or 5-field cron "
@@ -659,7 +656,7 @@ async def update_tracked_todo(
         due_date: Set or clear due date.
         priority: Change priority.
         scheduled_at: Move the next check (ISO or a duration like '3d'); the todo must keep one.
-        waiting_on / question / if_no_reply / default_action: change what it waits for.
+        waiting_on: change what it waits for.
         recurrence: Set or clear recurrence pattern.
         expires_at: Set or clear the expiry datetime (when the todo becomes irrelevant).
         references: IDs of the user's tracked todos to link (appended to existing).
@@ -681,11 +678,11 @@ async def update_tracked_todo(
     if error := await apply_field_updates(inputs, user_id, update_fields, notes):
         return error
     plain_fields = {
+        "waiting_on": waiting_on,
         "delivery": delivery,
         "parent_todo_id": parent_todo_id or None,
     }
     update_fields.update({name: value for name, value in plain_fields.items() if value is not None})
-    update_fields.update(waiting_fields(waiting_on, question, if_no_reply, default_action))
 
     if not update_fields and not references:
         return "No fields to update. Provide at least one field to change."
@@ -869,8 +866,18 @@ async def subscribe_todo_to_trigger(
     expires_at: Annotated[
         str | None,
         "End the subscription at this time: an ISO datetime with the user's timezone offset "
-        "(e.g. '2026-04-01T23:00:00+05:30'), or a duration from now ('4h', '3d'). If it has "
+        "(never 'Z' unless they say UTC), or a duration from now ('4h', '3d'). If it has "
         "never fired by then, the todo wakes so you can tell the user. Omit for no deadline.",
+    ] = None,
+    ignore_repeats_of: Annotated[
+        list[str] | None,
+        "Fields from list_trigger_fields that together name what one event is about (e.g. "
+        "['integration_id', 'account_label']). With ignore_repeats_for_hours, an event about the "
+        "same thing as one that already fired this watch is dropped.",
+    ] = None,
+    ignore_repeats_for_hours: Annotated[
+        int | None,
+        "With ignore_repeats_of: how long one subject's fire holds off its repeats (at least 1).",
     ] = None,
 ) -> str:
     """Make a tracked todo react to an integration event instead of only a schedule.
@@ -912,6 +919,10 @@ async def subscribe_todo_to_trigger(
     if arg_errors or parsed_action is None or parsed_match is None:  # pragma: no mutate
         return "\n".join(arg_errors)
 
+    repeat_cooldown = repeat_cooldown_of(ignore_repeats_of, ignore_repeats_for_hours)
+    if isinstance(repeat_cooldown, str):
+        return f"Error: {repeat_cooldown}"
+
     parsed_conditions, condition_error = parse_conditions(conditions or [])
     if condition_error:
         return f"Error: {condition_error}\n\n{render_catalog(trigger_name)}"
@@ -944,6 +955,7 @@ async def subscribe_todo_to_trigger(
             gate=gate,
             max_fires=max_fires,
             expires_at=parsed_expires_at,
+            repeat_cooldown=repeat_cooldown,
         )
     except SubscriptionError as e:
         # The catalog rides along on failure so the retry has what it needs.

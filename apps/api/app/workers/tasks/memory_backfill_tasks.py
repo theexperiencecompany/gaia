@@ -23,7 +23,7 @@ from app.constants.memory import (
     MEMORY_BACKFILL_MAX_USERS_PER_RUN,
     MemorySourceType,
 )
-from app.constants.notifications import MEMORY_SETTINGS_URL, NotificationKind
+from app.constants.notifications import MEMORY_SETTINGS_URL, LinkPurpose, NotificationKind
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.users import user_repository
 from app.memory.consolidation import cancel_consolidation
@@ -32,18 +32,11 @@ from app.models.conversation_log_models import Reply, UserMessage
 from app.models.conversation_models import StoredConversation
 from app.models.notification.details_models import MemoryReadyNotification
 from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
-    NotificationAction,
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
-    NotificationType,
-    RedirectConfig,
     notification_id,
 )
-from app.services.notification_service import notification_service
+from app.models.tell_models import MemoriesAdded, MemorySource, Tell, TellLink
+from app.services.conversation.tell_queue import tell_user
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import as_utc
 from app.workers.queue import enqueue_worker_job
@@ -110,7 +103,7 @@ async def backfill_user_memories(ctx: Mapping[str, object], user_id: str) -> str
             user_id,
             messages,
             source_type=MemorySourceType.CONVERSATION,
-            source_id=conversation.conversation_id,
+            conversation_id=conversation.conversation_id,
             user_name=user_name,
             now=_conversation_date(conversation),
         )
@@ -159,45 +152,21 @@ def _conversation_to_messages(conversation: StoredConversation) -> list[dict[str
 def _conversation_date(conversation: StoredConversation) -> datetime:
     """Best-effort original timestamp so replayed facts land on the right day."""
     created_at = conversation.createdAt
-    try:
-        stamp = datetime.fromisoformat(created_at) if created_at else conversation.updatedAt
-    except ValueError:
-        stamp = conversation.updatedAt
+    stamp = datetime.fromisoformat(created_at) if created_at else conversation.updatedAt
     return as_utc(stamp) or datetime.now(UTC)
 
 
 async def _notify_memory_ready(user_id: str) -> None:
-    """Tell the user their memory was just seeded, linking to the memory page."""
+    """Tell the user their memory was just seeded, with the memory page as the button."""
     try:
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(user_id, "memory_ready", user_id),
                 user_id=user_id,
+                facts=(MemoriesAdded(learned_from=MemorySource.PAST_CONVERSATIONS),),
+                links=(TellLink(purpose=LinkPurpose.OPEN_MEMORIES, url=MEMORY_SETTINGS_URL),),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
-                type=NotificationType.INFO,
                 priority=2,
-                content=NotificationContent(
-                    title="Your memory is ready",
-                    body=(
-                        "GAIA just organized memories from your past conversations — it now "
-                        "remembers your context, preferences, and the people you mention. "
-                        "Review or edit anything anytime."
-                    ),
-                    actions=[
-                        NotificationAction(
-                            type=ActionType.REDIRECT,
-                            label="View memories",
-                            style=ActionStyle.PRIMARY,
-                            config=ActionConfig(
-                                redirect=RedirectConfig(
-                                    url=MEMORY_SETTINGS_URL,
-                                    open_in_new_tab=False,
-                                    close_notification=True,
-                                )
-                            ),
-                        )
-                    ],
-                ),
                 details=MemoryReadyNotification(kind=NotificationKind.MEMORY_READY),
             )
         )

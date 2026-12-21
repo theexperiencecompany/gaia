@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from enum import Enum, StrEnum
 from typing import Annotated, NamedTuple
+import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -11,19 +12,20 @@ from app.constants.todos import (
     TODO_RECURRENCE_SHORTCUTS,
     TODO_UPCOMING_DAYS,
     InboxDeskAsk,
-    NoReplyPlan,
+    TodoActivityEvent,
     TodoCompleter,
     WaitingOn,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.models.brief_settings_models import BriefFreeDelivery
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import DistinctIds, Int32, Int64, IsoDay, NonBlankStr
 from app.models.scheduler_models import DeactivationReason
 from app.models.trigger_subscription_models import TriggerSubscription, TriggerSubscriptionView
 from app.models.workflow_models import WorkflowWithIntegrations
 from app.schemas.common import ResponseModel
 from app.utils.schedule import validate_recurring_schedule
-from app.utils.timezone import Timezone
+from app.utils.timezone import Timezone, ValidTimezone
 
 
 def validate_todo_recurrence(recurrence: str) -> str:
@@ -50,11 +52,13 @@ class ExternalRefSource(StrEnum):
     GMAIL_THREAD = "gmail_thread"
     # A mailbox the Inbox desk triages, keyed by its integration id.
     INBOX_DESK = "inbox_desk"
+    # The one todo that learns the user from their connected apps, keyed by APP_LEARNER_REF_ID.
+    APP_LEARNER = "app_learner"
 
     @property
-    def owns_report_form(self) -> bool:
-        """Whether this kind's run guidance sets its final report's form, so it reaches the user as written."""
-        return self in (ExternalRefSource.INBOX_DESK, ExternalRefSource.GMAIL_THREAD)
+    def stands_open(self) -> bool:
+        """Whether this kind's todo is never finished, so the brief never lists it as work in progress."""
+        return self in (ExternalRefSource.INBOX_DESK, ExternalRefSource.APP_LEARNER)
 
     @property
     def speaks_under_parent(self) -> bool:
@@ -88,7 +92,9 @@ class SubTask(ResponseModel):
         from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
-    id: str = Field(default="", description="Unique identifier for the subtask")
+    id: NonBlankStr = Field(
+        default_factory=lambda: str(uuid.uuid4()), description="Unique identifier for the subtask"
+    )
     title: str = Field(..., description="Title of the subtask")
     completed: bool = Field(default=False, description="Whether the subtask is completed")
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -108,7 +114,7 @@ class TodoBase(BaseModel):
         default_factory=list, max_length=10, description="Labels for categorization"
     )
     due_date: datetime | None = Field(default=None, description="Due date for the todo item")
-    due_date_timezone: str | None = Field(
+    due_date_timezone: ValidTimezone | None = Field(
         default=None, description="Timezone for the due date (e.g., 'America/New_York')"
     )
     priority: Priority = Field(default=Priority.NONE, description="Priority level")
@@ -143,7 +149,7 @@ class TodoBase(BaseModel):
         default=None,
         description="When this todo becomes irrelevant regardless of completion (LLM-set relevance window)",
     )
-    references: list[str] = Field(
+    references: DistinctIds = Field(
         default_factory=list,
         description="IDs of related past tracked todos (institutional memory references)",
     )
@@ -153,6 +159,13 @@ class TodoBase(BaseModel):
             "Where a tracked todo's scheduled or triggered run result goes: now to the "
             "user's chat platform (comms may hold one that can wait for the brief), into "
             "the next brief, or nowhere. Unrelated to the todo being marked completed."
+        ),
+    )
+    reads_only_from_apps: bool = Field(
+        default=False,
+        description=(
+            "On a tracked todo, its runs only read from the user's apps: every tool that "
+            "could write to, send from or change one is refused."
         ),
     )
 
@@ -182,7 +195,7 @@ class TodoUpdateRequest(BaseModel):
     description: Annotated[str, Field(max_length=2000)] | None = None
     labels: list[str] | None = None
     due_date: datetime | None = None
-    due_date_timezone: str | None = None
+    due_date_timezone: ValidTimezone | None = None
     priority: Priority | None = None
     project_id: str | None = None
     completed: bool | None = None
@@ -336,13 +349,6 @@ class PaginationMeta(ResponseModel):
     has_prev: bool = Field(..., description="Whether there's a previous page")
 
 
-class SubTodoCount(BaseModel):
-    """One $group row: a parent (its _id) with the number of its open sub-todos."""
-
-    parent_todo_id: str = Field(validation_alias="_id")
-    count: int
-
-
 class TodoLabelCount(BaseModel):
     """One label with the number of (incomplete) todos carrying it."""
 
@@ -368,11 +374,23 @@ class TodoListResponse(ResponseModel):
     stats: TodoStats | None = None
 
 
+class TodoActivityEntry(BaseModel):
+    """One line of a tracked todo's activity.md: an event code recorded, or text GAIA wrote."""
+
+    #: When code recorded it; None for a line GAIA wrote in its own words.
+    at: datetime | None = None
+    event: TodoActivityEvent | None = None
+    #: The event's facts by name, each value as recorded.
+    facts: dict[str, str] = Field(default_factory=dict)
+    #: A line GAIA wrote, or the detail of an entry recorded before entries were facts.
+    text: str | None = None
+
+
 class TodoCanvasResponse(BaseModel):
-    """A tracked todo's notes: canvas.md and activity.md. Empty strings when unset."""
+    """A tracked todo's notes: canvas.md, and activity.md as its entries."""
 
     content: str
-    activity: str
+    activity: list[TodoActivityEntry]
 
 
 class TodoConversationResponse(BaseModel):
@@ -388,7 +406,7 @@ class SearchMode(str, Enum):
     HYBRID = "hybrid"
 
 
-# due_date_end is inclusive; Mongo keeps milliseconds, so one microsecond before a boundary is its last instant.
+# due_date_end is inclusive; Postgres keeps microseconds, so one microsecond before a boundary is its last instant.
 _LAST_INSTANT_BEFORE = timedelta(microseconds=1)
 
 
@@ -626,51 +644,73 @@ class InboxDeskState(BaseModel):
     """
 
     #: Each Gmail account's last processed time, in Unix seconds, keyed by account id.
-    processed_at: dict[str, int] = Field(default_factory=dict)
+    processed_at: dict[NonBlankStr, Int64] = Field(default_factory=dict)
     #: Each question the desk asked once, and the ISO day it asked it.
-    asked: dict[InboxDeskAsk, str] = Field(default_factory=dict)
+    asked: dict[InboxDeskAsk, IsoDay] = Field(default_factory=dict)
 
 
-# TodoDocument (superset of TodoResponse) adds tracked-todo fields (canvas/log,
-# scheduling, retry) the executor reads/writes; dormant legacy fields drop on
-# read via extra="ignore" but persist on write, since updates are $set-only.
+class TrackedTodoHead(BaseModel):
+    """A tracked todo's index fields, read without its note bodies.
+
+    updated_at is the row's revision: every write to the todo moves it, so it says
+    when the bodies changed.
+    """
+
+    id: str
+    title: str
+    labels: list[str]
+    due_date: datetime | None
+    due_date_timezone: ValidTimezone | None
+    priority: Priority
+    project_id: str | None
+    completed: bool
+    completed_at: datetime | None
+    scheduled_at: datetime | None
+    recurrence: str | None
+    expires_at: datetime | None
+    references: DistinctIds
+    created_at: datetime
+    updated_at: datetime | None
 
 
 class TodoDocument(UserScopedDocument):
-    """A todo as stored in MongoDB. Base stamps created_at/updated_at on write."""
+    """A todo as stored in Postgres, its subtasks and watches read from their child tables.
+
+    A superset of TodoResponse: the tracked-todo fields (notes, scheduling, retry) the executor
+    reads and writes. The base stamps created_at and updated_at on write.
+    """
 
     title: str
     description: str | None = None
     labels: list[str] = Field(default_factory=list)
     due_date: datetime | None = None
-    due_date_timezone: str | None = None
+    due_date_timezone: ValidTimezone | None = None
     priority: Priority = Priority.NONE
     project_id: str | None = None
     completed: bool = False
     subtasks: list[SubTask] = Field(default_factory=list)
     workflow_id: str | None = None
-    workflow_activated: bool = False
     vfs_path: str | None = None
     scheduled_at: datetime | None = None
     recurrence: str | None = None
-    gaia_retry_count: int = 0
+    gaia_retry_count: Int32 = 0
     expires_at: datetime | None = None
-    references: list[str] = Field(default_factory=list)
+    references: DistinctIds = Field(default_factory=list)
     # Set only through tracked_todo_service, which enforces one level under an open tracked todo.
     parent_todo_id: str | None = None
     delivery: WorkflowDelivery = WorkflowDelivery.NOW
+    #: Its runs only read from the user's apps: every app tool that could change anything is refused.
+    reads_only_from_apps: bool = False
     #: Why the system paused this tracked todo's runs; None while it runs normally.
     pause_reason: DeactivationReason | None = None
+    #: When the system paused it; the repository keeps it with pause_reason.
+    paused_at: datetime | None = None
     # A tracked todo's open state: what it waits for until scheduled_at (see open_state.py).
     waiting_on: WaitingOn | None = None
-    question: str | None = None
-    if_no_reply: NoReplyPlan | None = None
-    default_action: str | None = None
-    reasks_used: int = 0
-    hold_checks: int = 0
     completed_at: datetime | None = None
     #: Who closed it; None while open, and on completions recorded before it was.
     completed_by: TodoCompleter | None = None
+
     # Canvas, activity, observations and log bodies for tracked todos live on the document itself.
     canvas_content: str | None = None
     activity_content: str | None = None
@@ -679,25 +719,46 @@ class TodoDocument(UserScopedDocument):
     trigger_subscriptions: list[TriggerSubscription] = Field(default_factory=list)
     #: The Inbox desk's own state; None on every other todo.
     inbox_desk: InboxDeskState | None = None
-    # Sender of the email an onboarding-seeded todo was extracted from.
-    source_email: str | None = None
     # The chat that created this tracked todo, captured at creation. None for todos
     # created outside a chat (onboarding/REST).
     source_conversation_id: str | None = None
     # Set only at insert, never updated: the unique index keys on it while the todo is open.
     external_ref: ExternalRef | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
+    #: When the user or GAIA last acted on it: every write but a note repair moves it.
+    activity_at: datetime | None = None
+
+    @field_validator("inbox_desk")
+    @classmethod
+    def _a_desk_with_no_progress_is_no_desk(
+        cls, desk: InboxDeskState | None
+    ) -> InboxDeskState | None:
+        return desk if desk is not None and (desk.processed_at or desk.asked) else None
+
+    @field_validator("trigger_subscriptions")
+    @classmethod
+    def _watches_in_the_order_they_are_read(
+        cls, watches: list[TriggerSubscription]
+    ) -> list[TriggerSubscription]:
+        return sorted(watches, key=lambda watch: (watch.created_at, watch.id))
+
+    @model_validator(mode="after")
+    def _state_agrees_with_what_the_table_checks(self) -> "TodoDocument":
+        for children in (self.subtasks, self.trigger_subscriptions):
+            ids = [child.id for child in children]
+            if len(ids) != len(set(ids)):
+                raise ValueError("a todo lists each subtask and each watch once, by id")
+        if self.completed != (self.completed_at is not None):
+            raise ValueError("completed and completed_at are set together")
+        if self.paused_at is not None and self.pause_reason is None:
+            raise ValueError("paused_at belongs to a system pause with a pause_reason")
+        return self
 
     @property
     def runs_once(self) -> bool:
         """Whether nothing will wake this todo again: no recurrence and no watch."""
         return not (self.recurrence or self.trigger_subscriptions)
-
-    @property
-    def owns_report_form(self) -> bool:
-        """Whether the outside object this todo is about is a kind whose run guidance sets its report's form."""
-        return self.external_ref is not None and self.external_ref.source.owns_report_form
 
 
 class TodoUpdate(BaseModel):
@@ -709,27 +770,22 @@ class TodoUpdate(BaseModel):
     description: str | None = None
     labels: list[str] | None = None
     due_date: datetime | None = None
-    due_date_timezone: str | None = None
+    due_date_timezone: ValidTimezone | None = None
     priority: Priority | None = None
     project_id: str | None = None
     completed: bool | None = None
     subtasks: list[SubTask] | None = None
-    workflow_activated: bool | None = None
     vfs_path: str | None = None
     scheduled_at: datetime | None = None
     recurrence: str | None = None
-    gaia_retry_count: int | None = None
+    gaia_retry_count: Int32 | None = None
     expires_at: datetime | None = None
-    references: list[str] | None = None
+    references: DistinctIds | None = None
     parent_todo_id: str | None = None
     delivery: WorkflowDelivery | None = None
+    reads_only_from_apps: bool | None = None
     pause_reason: DeactivationReason | None = None
     waiting_on: WaitingOn | None = None
-    question: str | None = None
-    if_no_reply: NoReplyPlan | None = None
-    default_action: str | None = None
-    reasks_used: int | None = None
-    hold_checks: int | None = None
     completed_at: datetime | None = None
     completed_by: TodoCompleter | None = None
     canvas_content: str | None = None
@@ -740,13 +796,13 @@ class TodoUpdate(BaseModel):
 
 
 class ProjectDocument(UserScopedDocument):
-    """A project as stored in MongoDB. Base stamps created_at/updated_at on write."""
+    """A project as stored in Postgres. Base stamps created_at/updated_at on write."""
 
     name: str
     description: str | None = None
     color: str | None = None
     is_default: bool = False
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 
 

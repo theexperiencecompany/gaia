@@ -19,10 +19,12 @@ from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.constants.agents import (
     PLAYBOOK_CHECK_TAG,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
+    TODO_WAKES_AGAIN_TAG,
     AgentTag,
     leading_agent_tag,
 )
 from app.constants.general import FINISH_TASK_NAME
+from app.constants.llm import STOP_ANSWER_METADATA_KEY
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -333,6 +335,10 @@ class TestShouldContinueBehavior:
         )
 
 
+#: A run for a todo that wakes GAIA again on its own: it may finish on schedule with no work.
+_WAKES_AGAIN_TASK = f"triage my inbox\n\n{TODO_WAKES_AGAIN_TAG}"
+
+
 class TestFinishGateWiring:
     """The executor's finish gate, from the graph's side.
 
@@ -373,8 +379,25 @@ class TestFinishGateWiring:
                 refused.append(text)
         return refused
 
+    @pytest.mark.asyncio
+    async def test_a_stop_answered_in_place_of_the_model_is_never_sent_back(self):
+        """A browser or budget stop ends the run: sending it back would only ask the model to go on."""
+        stop = AIMessage(content="I couldn't reach shop.test: ERR_CONNECTION_REFUSED")
+        stop.response_metadata[STOP_ANSWER_METADATA_KEY] = True
+        graph = self._compile_executor(
+            BindableToolsFakeModel(responses=[stop, AIMessage(content="Trying another site.")])
+        )
+
+        result = await graph.ainvoke(
+            {"messages": [HumanMessage(content="check shop.test")]},
+            config={"configurable": {"thread_id": "gate-stop"}},
+        )
+
+        assert self._refusals(result) == []
+        assert result["messages"][-1].content == stop.content
+
     @staticmethod
-    def _finish(outcome: str | None = "blocked") -> AIMessage:
+    def _finish(outcome: str | None = "schedule") -> AIMessage:
         args: dict[str, str] = {"result": "ok"}
         if outcome is not None:
             args["outcome"] = outcome
@@ -398,7 +421,7 @@ class TestFinishGateWiring:
         )
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-1"}},
         )
 
@@ -442,9 +465,10 @@ class TestFinishGateWiring:
         graph = self._compile_executor(
             BindableToolsFakeModel(responses=[self._finish(), self._finish()])
         )
+        brief = f"run the workflow\n\n{TODO_WAKES_AGAIN_TAG}\n\n{PLAYBOOK_CHECK_TAG}\n..."
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content=f"run the workflow\n\n{PLAYBOOK_CHECK_TAG}\n...")]},
+            {"messages": [HumanMessage(content=brief)]},
             config={"configurable": {"thread_id": "gate-finish-1"}},
         )
 
@@ -468,7 +492,7 @@ class TestFinishGateWiring:
         graph = self._compile_executor(BindableToolsFakeModel(responses=[self._finish()]))
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-finish-2"}},
         )
 
@@ -555,11 +579,11 @@ class TestFinishGateWiring:
     async def test_done_declared_with_no_work_is_refused_as_a_tool_error(self):
         """The run grading itself is the failure: done with nothing run goes back to the agent."""
         graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[self._finish("done"), self._finish("blocked")])
+            BindableToolsFakeModel(responses=[self._finish("done"), self._finish()])
         )
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-6"}},
         )
 
@@ -570,11 +594,11 @@ class TestFinishGateWiring:
     @pytest.mark.asyncio
     async def test_a_finish_without_an_outcome_is_refused(self):
         graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[self._finish(None), self._finish("blocked")])
+            BindableToolsFakeModel(responses=[self._finish(None), self._finish()])
         )
 
         result = await graph.ainvoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-7"}},
         )
 
@@ -588,7 +612,7 @@ class TestFinishGateWiring:
         )
 
         result = graph.invoke(
-            {"messages": [HumanMessage(content="triage my inbox")]},
+            {"messages": [HumanMessage(content=_WAKES_AGAIN_TASK)]},
             config={"configurable": {"thread_id": "gate-sync"}},
         )
 
@@ -619,7 +643,7 @@ class TestFinishGateWiring:
 
     @pytest.mark.asyncio
     async def test_the_agent_call_is_not_metered_twice(self):
-        """LLMAccountingMiddleware already charges this call; metering it again double-books usage_daily."""
+        """LLMAccountingMiddleware already charges this call; metering it again double-books spend."""
         with patch(
             "app.override.langgraph_bigtool.create_agent.ainvoke_llm",
             new=AsyncMock(return_value=AIMessage(content="done")),

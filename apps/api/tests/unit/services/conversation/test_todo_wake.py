@@ -6,7 +6,6 @@ from app.models.conversation_log_models import (
     Batch,
     Entry,
     LoggedEntry,
-    TodoReportForm,
     TodoWoke,
     WorkFinished,
     WorkOutcome,
@@ -45,7 +44,7 @@ def _batch(*waking: LoggedEntry) -> Batch:
 async def test_finished_work_reports_the_todo_run_that_woke_it_and_skips_work_it_never_logged() -> (
     None
 ):
-    run = todo_run(TodoReportForm.AS_WRITTEN)
+    run = todo_run()
     log, [_, _, _, done] = await _log(
         user("u0"),
         TodoWoke(id="tw1", run=run),
@@ -61,7 +60,7 @@ async def test_finished_work_reports_the_todo_run_that_woke_it_and_skips_work_it
 
 async def test_a_todo_run_that_found_nothing_has_nothing_to_report() -> None:
     log, [_, _, done] = await _log(
-        TodoWoke(id="tw1", run=todo_run(TodoReportForm.AS_WRITTEN)),
+        TodoWoke(id="tw1", run=todo_run()),
         WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("tw1",)),
         _work_finished("f1", "t1", nothing_for_user=True),
     )
@@ -78,27 +77,12 @@ async def test_a_batch_holding_a_message_beside_the_todo_run_needs_a_reply() -> 
 
 async def test_work_that_answers_no_todo_reports_none_even_after_one_woke() -> None:
     log, [_, _, done] = await _log(
-        TodoWoke(id="tw1", run=todo_run(TodoReportForm.AS_WRITTEN)),
+        TodoWoke(id="tw1", run=todo_run()),
         WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=()),
         _work_finished("f1", "t1", nothing_for_user=True),
     )
 
     assert await todo_runs_reported(log, CONVERSATION, USER, _batch(done)) == []
-
-
-@pytest.mark.regression
-async def test_chat_work_whose_result_follows_from_its_browser_job_has_nothing_to_report() -> None:
-    """Regression: a run that only started a browser job was narrated as a second message (conv 5a9dac9f)."""
-    started = WorkFinished(
-        id="f1", task_id="t1", outcome=WorkOutcome.DONE, report="started", result_follows=True
-    )
-    log, [_, _, done] = await _log(
-        user("u0"),
-        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u0",)),
-        started,
-    )
-
-    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is True
 
 
 async def test_chat_work_with_a_result_of_its_own_needs_a_reply() -> None:
@@ -111,11 +95,11 @@ async def test_chat_work_with_a_result_of_its_own_needs_a_reply() -> None:
     assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
 
 
-async def test_a_todo_whose_report_is_a_write_up_always_reports() -> None:
+async def test_a_todo_run_that_did_not_declare_it_needs_a_reply() -> None:
     log, [_, _, done] = await _log(
-        TodoWoke(id="tw1", run=todo_run(TodoReportForm.WRITE_UP)),
+        TodoWoke(id="tw1", run=todo_run()),
         WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("tw1",)),
-        _work_finished("f1", "t1", nothing_for_user=True),
+        _work_finished("f1", "t1", nothing_for_user=False),
     )
 
     assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False

@@ -10,6 +10,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
 
+// useCurrentUser fires GET /user/me on mount; with no API in the test, its network error is
+// logged after the file finishes and tears the worker down mid-log (EnvironmentTeardownError).
+vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
+  useCurrentUser: () => null,
+}));
+
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient()}>
     {children}

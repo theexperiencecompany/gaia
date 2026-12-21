@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.db.chroma.chroma_triggers_store import TRIGGERS_NAMESPACE
+from app.constants.catalog import TRIGGERS_NAMESPACE
 from app.models.trigger_config import (
     TriggerConfig,
     TriggerConfigFieldSchema,
@@ -44,7 +44,7 @@ async def _search(
     store = SimpleNamespace(asearch=AsyncMock(return_value=hits))
     with (
         patch(
-            "app.services.workflow.trigger_search.get_triggers_store",
+            "app.services.workflow.trigger_search.get_catalog_store",
             new_callable=AsyncMock,
             return_value=store,
         ),
@@ -93,7 +93,7 @@ class TestSearch:
         ]
 
     async def test_a_failed_connection_check_reads_as_not_connected(self) -> None:
-        status = AsyncMock(side_effect=RuntimeError("mongo down"))
+        status = AsyncMock(side_effect=RuntimeError("db down"))
 
         results, _ = await _search([_hit(EVENT_CREATED, "googlecalendar")], status)
 

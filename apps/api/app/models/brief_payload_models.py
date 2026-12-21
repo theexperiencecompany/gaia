@@ -3,28 +3,24 @@
 One payload feeds every renderer (the edition, email, chat prose), so styling is the
 renderers' and the payload only fills slots."""
 
+import datetime as dt
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from app.constants.briefing import (
-    BRIEF_ITEM_DETAIL_MAX_CHARS,
-    BRIEF_ITEM_TITLE_MAX_CHARS,
     HUE_MAX,
-    MAX_BRIEF_CAPTION_CHARS,
-    MAX_BRIEF_HEADLINE_CHARS,
-    MAX_BRIEF_LEDE_CHARS,
     MAX_BRIEF_MESSAGE_CHARS,
     BriefAction,
     BriefForm,
     BriefOutcome,
     EditionFamily,
 )
+from app.constants.integrations import ReadReason
 from app.models.brief_composition_models import BriefBlock
 from app.models.brief_item_models import ItemState
 from app.models.calendar_models import CalendarResponse
-from app.models.scout_models import ScoutSkipReason
 
 
 # ``mood`` keys the hero treatment (gradient + typographic emphasis) client-side.
@@ -59,10 +55,10 @@ class BriefingItem(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     #: The item's title: one short line that reads on its own.
-    text: str = Field(min_length=1, max_length=BRIEF_ITEM_TITLE_MAX_CHARS)
+    text: str = Field(min_length=1)
     action: BriefAction | None = None
     outcome: BriefOutcome | None = None
-    detail: str | None = Field(default=None, min_length=1, max_length=BRIEF_ITEM_DETAIL_MAX_CHARS)
+    detail: str | None = Field(default=None, min_length=1)
     todo_id: str | None = None
     kind: ItemState = ItemState.NOTE
     # heygaia.link to the item's artifact (canvas), a capability anyone holding it opens. The
@@ -134,13 +130,40 @@ class BriefingEvent(BaseModel):
     guests: int = 0
 
 
+#: The scout skip reasons briefs stored before ReadReason; each was a failed read but a sign-in.
+_STORED_SKIP_REASONS = frozenset(
+    {
+        "failed",
+        "budget",
+        "learn_deferred",
+        "backoff",
+        "learn_failed",
+        "source_failed",
+        "no_read_only_tools",
+        "unknown_integration",
+        "out_of_time",
+        "free_plan",
+        "dormant",
+    }
+)
+
+
+def _read_reason(value: object) -> object:
+    """Read a brief stored before ReadReason: its scout skip reasons were all a failed read but a sign-in."""
+    if isinstance(value, str) and value in _STORED_SKIP_REASONS:
+        return ReadReason.READ_FAILED
+    return value
+
+
 class UnreadSource(BaseModel):
     """A connected app the brief could not read this time, and why."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     app: str
-    reason: ScoutSkipReason
+    reason: Annotated[ReadReason, BeforeValidator(_read_reason)]
+    #: Briefs in a row a down app has not answered, this one included; 0 for any other reason.
+    down_days: int = Field(default=0, ge=0)
 
 
 class BriefingTallies(BaseModel):
@@ -180,10 +203,21 @@ class NewStamp(BaseModel):
 class BriefVoice(BaseModel):
     """The prose a brief's model writes over code-built facts, as written or as rendered."""
 
-    headline: str = Field(max_length=MAX_BRIEF_HEADLINE_CHARS)
-    lede: str = Field(max_length=MAX_BRIEF_LEDE_CHARS)
-    caption: str = Field(max_length=MAX_BRIEF_CAPTION_CHARS)
+    # Lengths are the prompt's guidance; the edition sets a long headline smaller to fit.
+    headline: str
+    lede: str
+    caption: str
     mood: BriefingMood
+    message: str = Field(min_length=1, max_length=MAX_BRIEF_MESSAGE_CHARS)
+
+
+class QuietVoice(BaseModel):
+    """The words a quiet day's note says, which its model writes over code-read facts."""
+
+    # Whitespace is stripped first, so a blank note fails its length check and is asked again.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    headline: str = Field(min_length=1)
     message: str = Field(min_length=1, max_length=MAX_BRIEF_MESSAGE_CHARS)
 
 
@@ -193,7 +227,7 @@ class BriefingPayload(BaseModel):
     model_config = ConfigDict(frozen=True, json_schema_serialization_defaults_required=True)
 
     kicker: str
-    date: str
+    date: dt.date
     headline: str
     lede: str
     stats: list[BriefingStat] = Field(default_factory=list)

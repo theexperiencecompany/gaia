@@ -8,6 +8,7 @@ workflow-execution branch so nothing hardcodes these values.
 from collections.abc import Mapping
 from datetime import timedelta
 from enum import StrEnum
+import re
 from types import MappingProxyType
 from typing import Final
 
@@ -58,14 +59,32 @@ BRIEFING_EXPIRY_PAGE: Final[int] = 200
 PENDING_BRIEF_ITEM_RETENTION_SECONDS: Final[int] = 30 * 24 * 60 * 60
 
 
-#: The most candidates GAIA's own work puts in a brief's pool, so the composition prompt stays
-#: bounded; a weekly recap counts every todo it finished.
-BRIEF_POOL_PER_SOURCE: Final[int] = 40
-#: The most candidates one connected app puts in a brief's pool: a handful, so one busy app's
-#: backlog never crowds every other app out of the brief (Linear once brought 28 rows, Docs 40).
-BRIEF_POOL_PER_APP: Final[int] = 8
+#: The prompt's share for one group's items: whole lines while the first lasts, then titles
+#: while the second does; the rest are counted. No item is dropped for a number, only listed shorter.
+BRIEF_GROUP_LINES_CHARS: Final[int] = 4000
+BRIEF_GROUP_TITLES_CHARS: Final[int] = 2000
+#: How much of a mail thread's Key Details an item's line carries: the email's gist, not the thread.
+THREAD_GIST_MAX_CHARS: Final[int] = 400
+#: An app's state that means the item failed, is at risk or waits on someone: it ranks first.
+URGENT_STATE: Final = re.compile(
+    r"fail|error|overdue|past.?due|blocked|alert|bounce|disput|declin|reject|triggered|pending|"
+    r"awaiting|needs?.?(action|response|review)|open",
+    re.IGNORECASE,
+)
+#: An app's state that says the thing is fine: an alert not firing, a deploy that succeeded.
+HEALTHY_STATE: Final = re.compile(
+    r"not.?firing|resolved|healthy|\bok\b|succeeded|success|passing|inactive|ready|closed|done|completed",
+    re.IGNORECASE,
+)
+#: A word of a title, for telling one thing from another across apps.
+TITLE_WORD: Final = re.compile(r"[a-z0-9]+")
 #: Past its first day overdue, a daily brief shows an overdue item at most once in this many days.
 OVERDUE_RESHOW_DAYS: Final[int] = 3
+
+
+#: The one line a user gets when today's brief could not be written after its retries (a fixed
+#: text, approved by the founder: no model may be needed to say the model failed).
+BRIEF_FAILED_NOTICE: Final[str] = "Something went wrong with today's brief."
 
 
 # Masthead labels, set by code on each kind's payload (never by the model).
@@ -108,27 +127,19 @@ class BriefOutcome(StrEnum):
     SENT = "sent"
     FINISHED = "finished"
     STARTED = "started"
+    #: News that needs nothing and has no word of its own: printed with no label.
     CHANGED = "changed"
     FAILED = "failed"
+    #: Worth-knowing outcomes, each its item's own word instead of "changed".
+    NEW = "new"
+    PAID = "paid"
+    MERGED = "merged"
+    CLOSED = "closed"
+    RECOVERED = "recovered"
 
 
-# Title of the in-app note that releases what was held when no daily brief will carry it.
-HELD_RELEASE_TITLE: Final[str] = "While you were away"
 #: What the lead's section is headed: the composition gives the lead no heading of its own.
 LEAD_HEADING: Final[str] = "First up"
-#: A group code heads (a salvage, a misfit heading) when every item asks one act.
-ACTION_HEADINGS: Final[Mapping[BriefAction, str]] = MappingProxyType(
-    {
-        BriefAction.APPROVE: "To approve",
-        BriefAction.REPLY: "Replies to send",
-        BriefAction.REVIEW: "To review",
-        BriefAction.RETRY: "To retry",
-        BriefAction.READ: "To read",
-        BriefAction.ATTEND: "To do",
-    }
-)
-#: A group code heads when it holds only the user's own undated todos.
-BACKLOG_HEADING: Final[str] = "Still on your list"
 #: Section numerals, in reading order, for the editions that number their sections.
 SECTION_NUMERALS: Final[tuple[str, ...]] = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII")
 # Every brief item is a short noun-phrase title and at most one muted detail line.
@@ -142,11 +153,15 @@ BRIEF_COMPOSITION_LABEL: Final[str] = "brief_composition"
 BRIEF_HEADING_CHECK_LABEL: Final[str] = "brief_heading_check"
 #: The voice call's metering label: the brief's headline, lede, caption and message.
 BRIEF_VOICE_LABEL: Final[str] = "brief_voice"
+#: The quiet note's metering label: a quiet day's headline and message.
+BRIEF_QUIET_NOTE_LABEL: Final[str] = "brief_quiet_note"
 #: The heading check judges, it does not write: the same groups get the same verdict.
 BRIEF_HEADING_CHECK_TEMPERATURE: Final[float] = 0.0
 # The page budget a composition is held to: what one edition image and a minute's read can carry.
 MAX_BRIEF_BLOCKS: Final[int] = 7
 MAX_ITEMS_PER_BLOCK: Final[int] = 5
+#: The most items a brief is held to show: every block but the lead full of them.
+BRIEF_MUST_SHOW_LIMIT: Final[int] = (MAX_BRIEF_BLOCKS - 1) * MAX_ITEMS_PER_BLOCK
 #: Apps waiting on the user from which a brief must place something of each: one app may not crowd
 #: out the rest, and none holds more than its share while another's asks go unsaid.
 BRIEF_SPREAD_MIN_APPS: Final[int] = 3
@@ -171,13 +186,19 @@ QUOTE_MAX_CHARS: Final[int] = 200
 #: What a candidate's source is when GAIA itself, not a connected app, produced it.
 GAIA_SOURCE: Final[str] = "gaia"
 GAIA_APP_NAME: Final[str] = "GAIA"
-# Longest render that fits (Chromium, real renderers, worst of 20 skin seeds): headline 3 lines
-# of gradient's 46px h1, the tightest family; lede 3 lines, caption 1, of the classic edition.
+# The voice's length guidance, never a rejection: a headline this long sets in 3 lines of
+# gradient's 46px h1, the tightest family; a longer one is set smaller (DECK_*).
 MAX_BRIEF_HEADLINE_CHARS: Final[int] = 52
 MAX_BRIEF_LEDE_CHARS: Final[int] = 247
 MAX_BRIEF_CAPTION_CHARS: Final[int] = 148
 # The message is a text, not a wall: about 20 short lines on the busiest day.
 MAX_BRIEF_MESSAGE_CHARS: Final[int] = 2700
+#: The most lines an edition sets its headline in before setting it smaller to fit.
+DECK_MAX_LINES: Final[int] = 3
+#: The smallest an edition sets a headline, as a share of its family's size; past it, more lines.
+DECK_MIN_SCALE: Final[float] = 0.6
+#: The marks a brief message may start a bullet with.
+MESSAGE_BULLETS: Final[frozenset[str]] = frozenset({"-", "•", "*"})
 # How many recent briefs' opening lines the model sees, so today's opens differently.
 RECENT_BRIEFS_RECALLED: Final[int] = 5
 #: Words that say how often something happens; the voice may use one only where a fact does.
@@ -195,12 +216,12 @@ FREQUENCY_CLAIMS: Final[tuple[str, ...]] = (
     "as always",
     "once again",
 )
-# Voice attempts per brief: one mend of the last brief when its slots fail the facts (the
-# mend shows it what it wrote), then code voices it plainly from its facts (briefing.checked_call).
-MAX_VOICE_ATTEMPTS: Final[int] = 2
-#: The plain voice a brief gets when the model's never holds to its facts.
-PLAIN_BRIEF_HEADLINE: Final[str] = "Your brief"
-PLAIN_BRIEF_EMPTY: Final[str] = "Here is your brief."
+# Voice attempts per run, each mend shown what it wrote and what broke the facts; past the
+# last the run fails and is tried again (briefing.pipeline); the team is alerted when its last try fails.
+MAX_VOICE_ATTEMPTS: Final[int] = 3
+#: Sentences one line of the brief's message may hold: a bullet is a sentence or two, never a
+#: paragraph (the first line may hold its greeting besides).
+MESSAGE_LINE_MAX_SENTENCES: Final[int] = 2
 
 # The user's own todos due today or overdue the daily brief weighs as candidates.
 DUE_TODO_CANDIDATES_LIMIT: Final[int] = 20
@@ -224,38 +245,6 @@ class BriefForm(StrEnum):
 
     EDITION = "edition"
     QUIET_NOTE = "quiet_note"
-
-
-#: A quiet day's or week's note: nothing new and nothing on the calendar, so no edition, no
-#: filler. Its first line says what is new, then how the calendar stands; a quiet brief after
-#: a quiet brief says it is still quiet and since when, so a quiet streak never reads the same.
-DAILY_QUIET_HEADLINE: Final[str] = "Nothing needs you today"
-WEEKLY_QUIET_HEADLINE: Final[str] = "Nothing needs you this week"
-DAILY_QUIET_NOTHING_NEW: Final[str] = "Nothing new needs you today"
-WEEKLY_QUIET_NOTHING_NEW: Final[str] = "Nothing moved this week"
-QUIET_NOTE_STILL: Final[str] = "Still nothing new, as in your last briefs"
-QUIET_NOTE_STILL_SINCE: Final[str] = "Still nothing new since your brief {when}"
-QUIET_NOTE_STILL_FOR: Final[str] = "Still nothing new: {days} days since your brief {when}"
-DAILY_QUIET_CALENDAR_CLEAR: Final[str] = ", and your calendar is clear."
-WEEKLY_QUIET_CALENDAR_CLEAR: Final[str] = ", and next week's calendar is clear."
-QUIET_NOTE_NO_CALENDAR: Final[str] = "."
-QUIET_NOTE_CALENDAR_UNREAD: Final[str] = (
-    ". I couldn't read your calendar, so check it before you plan."
-)
-QUIET_NOTE_OVERDUE: Final[str] = "{count} of your own todos are past due."
-#: A quiet brief that could not read every app: its quiet is only of what it read.
-QUIET_NOTE_UNREAD_HEADLINE: Final[str] = "Nothing new in what I could read"
-QUIET_NOTE_UNREAD: Final[str] = "I couldn't read {apps} this time, so I can't say what they hold."
-# The unread apps a quiet note names before it counts the rest: a line, never a roll call.
-QUIET_NOTE_UNREAD_SHOWN: Final[int] = 3
-QUIET_NOTE_SIGNED_OUT: Final[str] = (
-    "Your {apps} sign-in expired: reconnect it in Settings, Integrations and I'll read it again."
-)
-QUIET_NOTE_SIGNED_OUT_MANY: Final[str] = (
-    "Your {apps} sign-ins expired: reconnect them in Settings, Integrations and I'll read them "
-    "again."
-)
-QUIET_NOTE_WATCH: Final[str] = "I'll flag anything that comes in."
 
 
 class DailyBriefDays(StrEnum):
@@ -367,6 +356,8 @@ class BriefItemSource(StrEnum):
 
     WORKFLOW = "workflow"
     TODO = "todo"
+    #: A question or sign-in a todo or workflow run needs the user for.
+    ASK = "ask"
 
 
 class EditionChoice(StrEnum):
@@ -414,6 +405,9 @@ BRIEF_RUN_LOCK_PREFIX: Final[str] = "briefing:run:"
 BRIEF_RUN_LOCK_LEASE_SECONDS: Final[int] = 60
 BRIEF_RUN_LOCK_RENEW_SECONDS: Final[int] = 20
 BRIEF_RUN_LOCK_MAX_HOLD_SECONDS: Final[int] = 1800
+# A failed run is tried again a few minutes later, inside its lock; 3 tries fit well within the hold.
+BRIEF_RUN_ATTEMPTS: Final[int] = 3
+BRIEF_RUN_RETRY_DELAY_SECONDS: Final[int] = 180
 
 # The workflow execution's summary for each outcome, shown in the run history.
 BRIEFING_RUN_SUMMARIES: Final[dict[BriefingRunOutcome, str]] = {
@@ -467,12 +461,8 @@ BRIEF_TITLES: Final[dict[BriefingKind, str]] = {
     BriefingKind.DAILY: "Your daily brief \u00b7 {when}",
     BriefingKind.WEEKLY: "Your weekly digest \u00b7 {when}",
 }
-#: The greeting every brief's message opens on, by the hour it was written: (from hour, words).
-BRIEF_GREETINGS: Final[tuple[tuple[int, str], ...]] = (
-    (0, "Good morning"),
-    (12, "Good afternoon"),
-    (17, "Good evening"),
-)
+#: The button under a brief that collected a new stamp, which opens the stamps page.
+BRIEF_STAMPS_BUTTON_LABEL: Final[str] = "See your stamps"
 #: The days a weekly digest covers, ending on the Sunday it lands.
 WEEKLY_DIGEST_SPAN_DAYS: Final[int] = 7
 

@@ -21,7 +21,6 @@ FIVE_MINUTES_TTL = 300
 
 # TTL Aliases
 DEFAULT_CACHE_TTL = ONE_HOUR_TTL
-CUSTOM_INT_METADATA_TTL = ONE_HOUR_TTL
 # Subscription plan tier, cached for hot paths (rate limiting, per-request model
 # routing). Eventually consistent: a plan change takes effect within the TTL.
 SUBSCRIPTION_PLAN_CACHE_PREFIX = "subscription:"
@@ -48,6 +47,7 @@ FAVICON_CACHE_TTL = SIX_MONTH_TTL
 RUN_STOP_TTL = FIVE_MINUTES_TTL
 STATE_TOKEN_TTL = TEN_MINUTES_TTL
 MOBILE_REDIRECT_TTL = FIVE_MINUTES_TTL
+LOGIN_STATE_TTL = TEN_MINUTES_TTL
 
 # Long TTLs with event-driven invalidation — short TTLs are a symptom of
 # missing invalidation, not a safety net.
@@ -64,7 +64,7 @@ REPO_QUERY_TTL = ONE_HOUR_TTL
 # Scope segment for non-user-scoped (global) repositories.
 REPO_GLOBAL_SCOPE = "global"
 # Debounce window for mark_user_seen — one last_active_at write per user per
-# minute, so per-request recording never storms Mongo.
+# minute, so per-request recording never storms Postgres.
 LAST_ACTIVE_DEBOUNCE_SECONDS = 60
 
 # Per-repository cache-key prefixes (one namespace per domain).
@@ -85,7 +85,6 @@ LAST_ACTIVE_GATE_PREFIX = "last_active_gate"
 USER_PRESENCE_PREFIX = "user_presence"
 
 # Cache key prefixes
-CUSTOM_INT_METADATA_CACHE_PREFIX = "custom_int_metadata"
 OAUTH_STATE_PREFIX = "mcp_oauth_state"
 OAUTH_EXCLUDED_SCOPES_PREFIX = "mcp_oauth_excluded_scopes"
 # v2: discovery is now cached as the OAuthDiscovery model (model_dump) rather
@@ -166,10 +165,6 @@ EXECUTOR_BUSY_PREFIX = "executor:busy:"
 # when it ends. Short on purpose: the conversation log keeps the fire's run apart from other work.
 WORKFLOW_FIRE_ADMISSION_PREFIX = "workflow:fire_admission:"
 WORKFLOW_FIRE_ADMISSION_TTL = 120
-# Set when an executor run ends asking the user to confirm; only then may the
-# next call_executor carry irreversible_approved (confirmation_gate.py).
-AWAITING_CONFIRMATION_PREFIX = "executor:awaiting_confirmation:"
-AWAITING_CONFIRMATION_TTL = ONE_HOUR_TTL
 EXECUTOR_BUSY_TTL = THIRTY_MINUTES_TTL
 # Keyed by holder: whatever holds the busy lock renews this while its process lives (a parked
 # run for as long as its park); a lock without it is a dead holder, reclaimable by anyone.
