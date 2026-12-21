@@ -214,3 +214,6 @@ apps/api/.grimp_cache/
 # e2e run output; the replay cache is committed so CI replays recorded agent steps.
 .e2e/*
 !.e2e/cache/
+
+# The self-host e2e lane's own CLI config dir (scripts/ci/selfhost.sh, run locally)
+.selfhost-e2e/

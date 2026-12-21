@@ -3,7 +3,9 @@
 #
 # Subcommands:
 #   prepare        Free runner disk for two image builds and record this
-#                  checkout as the CLI's install, so `gaia up` boots it.
+#                  checkout as the CLI's install, so `gaia up` boots it. The
+#                  record goes in the lane's own CLI config dir (GAIA_CONFIG_DIR),
+#                  never the developer's ~/.gaia.
 #   stub           Start the scripted LLM stub (tools/llm-stub) on this host's
 #                  private address. Writes base_url to $GITHUB_OUTPUT.
 #   up             Build the CLI from this checkout, run `gaia up --yes
@@ -15,6 +17,8 @@
 #                  $OUT_DIR.
 #
 # Env contract:
+#   every command  RUNNER_TEMP: the lane's CLI config dir is $RUNNER_TEMP/gaia-config
+#                  (.selfhost-e2e/gaia-config in the checkout without it).
 #   prepare        GITHUB_ACTIONS (frees disk only on a runner).
 #   stub           LLM_STUB_PORT (default 9797), OUT_DIR, GITHUB_OUTPUT.
 #   up             IMAGE_TAG (optional: pull gaia + gaia-web at that tag; empty
@@ -29,6 +33,9 @@ source "$(dirname "$0")/lib/log.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 COMPOSE_PROJECT="gaia-selfhost"
+# The CLI reads its config from here (packages/cli/src/lib/config.ts), so `gaia up`
+# boots this checkout without touching the developer's own ~/.gaia.
+export GAIA_CONFIG_DIR="${RUNNER_TEMP:-$REPO_ROOT/.selfhost-e2e}/gaia-config"
 
 # Prints the container id of one service of the self-host compose project.
 _service_container() {
@@ -52,8 +59,8 @@ cmd_prepare() {
   fi
 
   # `gaia up` boots the recorded install; record this checkout so it never clones.
-  mkdir -p "$HOME/.gaia"
-  printf '{\n  "repoPath": "%s"\n}\n' "$REPO_ROOT" > "$HOME/.gaia/config.json"
+  mkdir -p "$GAIA_CONFIG_DIR"
+  printf '{\n  "repoPath": "%s"\n}\n' "$REPO_ROOT" > "$GAIA_CONFIG_DIR/config.json"
   ci_ok "selfhost prepare: install recorded at $REPO_ROOT"
 }
 
@@ -132,10 +139,10 @@ cmd_logs() {
 
   : "${OUT_DIR:?OUT_DIR is required}"
   mkdir -p "$OUT_DIR"
-  # A failed `gaia up` prints only "Full log: ~/.gaia/logs/…"; the compile error is in there.
+  # A failed `gaia up` prints only "Full log: <config dir>/logs/…"; the compile error is in there.
   # Copied before the Docker calls: they abort under set -e when the daemon is down.
-  if [[ -d "$HOME/.gaia/logs" ]]; then
-    cp -R "$HOME/.gaia/logs" "$OUT_DIR/gaia-cli"
+  if [[ -d "$GAIA_CONFIG_DIR/logs" ]]; then
+    cp -R "$GAIA_CONFIG_DIR/logs" "$OUT_DIR/gaia-cli"
   fi
   docker ps -a --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" > "$OUT_DIR/containers.txt"
   local id service
@@ -147,7 +154,7 @@ cmd_logs() {
 }
 
 usage() {
-  sed -n '2,23p' "$0" >&2
+  sed -n '2,28p' "$0" >&2
 }
 
 main() {
