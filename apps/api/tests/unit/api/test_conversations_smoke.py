@@ -15,6 +15,7 @@ Covers:
 - GET /messages/pinned — get pinned messages
 """
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 from httpx import AsyncClient
@@ -48,7 +49,7 @@ class TestCreateConversation:
         mock_resp = CreateConversationResponse(
             conversation_id="conv_123",
             user_id="user_1",
-            createdAt="2024-01-01T00:00:00+00:00",
+            createdAt=datetime(2024, 1, 1, tzinfo=UTC),
             detail="Conversation created successfully",
         )
         with (

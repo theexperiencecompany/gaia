@@ -13,8 +13,8 @@ from app.models.field_types import Int32, NonBlankStr
 class E2bSandboxState(str, Enum):
     """Lifecycle states the repository writes to ``e2b_sandboxes.state``.
 
-    ``str``-valued so the repository's raw ``$set`` writes (plain strings) and
-    its ``{"state": {"$ne": "dead"}}`` filters keep working untouched.
+    ``str``-valued so the repository's raw writes (plain strings) and its
+    ``state != "dead"`` filters keep working untouched.
     """
 
     ACTIVE = "active"
@@ -56,6 +56,6 @@ class SandboxAcquisition:
 
 
 class E2bSandboxUpdate(BaseModel):
-    """Sandbox writes are raw ($set/$setOnInsert/$inc), never typed updates."""
+    """Sandbox writes are raw statements, never typed updates."""
 
     model_config = ConfigDict(extra="forbid")

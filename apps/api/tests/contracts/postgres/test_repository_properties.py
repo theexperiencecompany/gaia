@@ -64,7 +64,7 @@ from app.db.repositories.postgres_base import (
     UserScopedPostgresRepository,
     _PostgresBase,
 )
-from app.models.field_types import EMAIL_SHAPE, is_iso_datetime, is_iso_day
+from app.models.field_types import EMAIL_SHAPE, is_iso_day
 from app.models.workflow_models import WorkflowOrigin
 from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.ids import new_object_id
@@ -206,7 +206,6 @@ _ZONE_NAMES = sorted(
 _ZONE_VALIDATOR = cast(Callable[[str], str], cast(AfterValidator, get_args(ValidTimezone)[1]).func)
 _VALIDATED_SHAPES: dict[Callable[[str], str], st.SearchStrategy[str]] = {
     is_iso_day: st.dates().map(date.isoformat),
-    is_iso_datetime: st.datetimes(timezones=st.just(UTC)).map(datetime.isoformat),
     _ZONE_VALIDATOR: st.sampled_from([*_ZONE_NAMES, "+05:30", "-08:00"]),
 }
 

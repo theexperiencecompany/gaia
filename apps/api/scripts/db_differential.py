@@ -905,11 +905,25 @@ _DEV_SEED_NOTIFICATIONS = (
     "the dev seed (a dev-only route) gained in-app notification seeding on this branch, so its summary"
     " counts the notifications it created"
 )
+_CREATED_AT_TYPED = (
+    "conversation createdAt and the bot's account_created_at are datetimes (#2182), which Pydantic"
+    " writes with Z where the hand-written isoformat() wrote +00:00; the instant is unchanged"
+)
 _SUBSCRIPTION_STATUS_STEPS = (
     "payments.subscription_status",
     "payments.subscription_status.after_webhook",
 )
 ACCEPTED_CHANGES: dict[tuple[str, str], str] = {
+    **dict.fromkeys(
+        (
+            ("conversations.create", "$.createdAt"),
+            ("conversations.get", "$.createdAt"),
+            ("conversations.list", "$.conversations[0].createdAt"),
+            ("chat_tools.create", "$.createdAt"),
+            ("bot.settings", "$.account_created_at"),
+        ),
+        _CREATED_AT_TYPED,
+    ),
     **{
         ("memory.list", f"$.memories[0].{field}"): _MEMORY_SOURCE_TYPED
         for field in ("source_id", "source_conversation_id")

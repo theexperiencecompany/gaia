@@ -77,7 +77,7 @@ def _conversation(cid: str, content: str) -> StoredConversation:
             UserMessage(id="m1", text=content, surface=ConversationSource.WEB),
             Reply(id="r1", reply_id="r1", attempt_id="a1", text=f"answer: {content}"),
         ],
-        created_at="2025-06-01T10:00:00Z",
+        created_at=datetime(2025, 6, 1, 10, 0, tzinfo=UTC),
     )
 
 

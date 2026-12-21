@@ -156,7 +156,7 @@ def _stored_conversation(user_id: str, conversation_id: str) -> dict[str, object
         "is_onboarding_demo": False,
         "user_id": user_id,
         "artifacts": [],
-        "createdAt": "2026-12-09T03:04:47.493170+00:00",
+        "createdAt": datetime(2026, 12, 9, 3, 4, 47, 493170, tzinfo=UTC),
         "updatedAt": datetime(2026, 12, 9, 3, 4, 47, tzinfo=UTC),
         "log_head": 3,
         "outbox": {},

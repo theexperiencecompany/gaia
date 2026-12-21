@@ -161,7 +161,7 @@ def open_or_completed_since(since: datetime) -> ColumnElement[bool]:
 
 
 def watching(*where: ColumnElement[bool]) -> ColumnElement[bool]:
-    """Whether the todo holds a watch matching where (the $elemMatch on trigger_subscriptions)."""
+    """Whether the todo holds a watch matching where (a row of its trigger subscriptions)."""
     return exists().where(Watch.todo_id == Todo.id, *where)
 
 
