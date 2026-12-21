@@ -156,6 +156,14 @@ async def test_it_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> Non
     }
 
 
+async def test_every_piece_of_lost_work_on_a_head_is_counted(seams: Seams) -> None:
+    head = _head("a", work=(_work("dead-1"), _work("dead-2")))
+    seams.repo.list_heads_to_sweep.side_effect = [[head]]
+    seams.lost.return_value = True
+
+    assert await sweep_conversations() == SweepReport(lost_work=2)
+
+
 async def test_a_quiet_head_is_left_alone(seams: Seams) -> None:
     seams.repo.list_heads_to_sweep.side_effect = [[_head("a", work=(_work("live"),))]]
 
