@@ -9,15 +9,18 @@ from typing import Annotated
 
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolCallId, ToolException, tool
+from langchain_core.tools import ToolException, tool
 from pydantic import BaseModel, StringConstraints, ValidationError
 
 from app.agents.core.agent_utils import ToolCallView
 from app.config.oauth_config import get_integration_by_id
 from app.constants.general import ASK_USER_TOOL_NAME
 from app.constants.waits import WaitCondition
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.waits import wait_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.agent_config import get_user_id, read_agent_configurable
+from app.models.wait_models import WaitDocument
 from app.services.hil.notify import notify_question_pending
 from app.services.question_service import ask_question
 from app.services.wait_service import wait_for_user
@@ -27,24 +30,29 @@ class AskUserArgs(BaseModel):
     """The question ask_user puts to the user, as the model sent it."""
 
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    choices: list[str] | None = None
+    about: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    choices: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]] | None = (
+        None
+    )
 
     @property
     def worded(self) -> str:
-        """The question as the user reads it, its choices after it."""
+        """The question as the user reads it, its choices after it as one: "Work, Personal or Family?"."""
         if not self.choices:
             return self.question
-        return f"{self.question} ({' / '.join(choice.strip() for choice in self.choices)})"
+        *rest, last = self.choices
+        offered = f"{', '.join(rest)} or {last}" if rest else last
+        return f"{self.question} {offered}?"
 
 
 @tool(
     ASK_USER_TOOL_NAME,
     description=(
         "Ask the user the one thing only they can give, and wait for it: a missing integration, "
-        "a choice between resources you found, a login, a payment or plan choice, a yes before "
-        "an irreversible action. This ends the run; their answer continues it, with everything "
-        "you did so far, so do every step you can before asking. Call it alone, never beside "
-        "other calls, and never to report a result: a finished run calls finish_task."
+        "a choice between resources you found, a login, a payment or plan choice. This ends "
+        "the run; their answer continues it, with everything you did so far, so do every step "
+        "you can before asking. Call it alone, never beside other calls, and never to report a "
+        "result: a finished run calls finish_task."
     ),
 )
 async def ask_user(
@@ -53,8 +61,12 @@ async def ask_user(
         "One concrete question in the user's words, with what you already tried when that "
         "helps them answer. Never two questions.",
     ],
+    about: Annotated[
+        str,
+        "The one name the question is about, as the user would say it: 'WHOOP', 'Snapchat', "
+        "'the dentist booking'. A reply naming it answers this question.",
+    ],
     config: RunnableConfig,
-    tool_call_id: Annotated[str, InjectedToolCallId],
     choices: Annotated[
         list[str] | None, "The options to pick from, when the answer is one of a few."
     ] = None,
@@ -64,8 +76,10 @@ async def ask_user(
         "connecting it continues the run with no message needed.",
     ] = None,
 ) -> str:
+    if choices is not None and not all(choice.strip() for choice in choices):
+        raise ToolException("Each choice needs words; leave out the blank one.")
     try:
-        args = AskUserArgs(question=question, choices=choices)
+        args = AskUserArgs(question=question, about=about, choices=choices)
     except ValidationError as e:
         raise ToolException("Ask one concrete question; this one has no words.") from e
     integration = None
@@ -78,23 +92,54 @@ async def ask_user(
             )
     run = read_agent_configurable(config)
     user_id = get_user_id(config)
-    asked = await ask_question(run, user_id, args.worded)
-    if asked is None:
-        raise ToolException(
-            "This run has nobody to ask. Finish with finish_task and say in the result what is "
-            "missing."
+    if run.conversation_id and run.stream_id:
+        waiting = await approval_ledger_repository.find_waiting_from_run(
+            run.conversation_id, run.stream_id
         )
-    if integration is not None:
-        await wait_for_user(
-            run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration.id, integration.name
+        if waiting is not None:
+            raise ToolException(
+                f"The user was already asked to approve {waiting.summary}; that ask is this "
+                "run's question. Do not ask about it again: finish, saying the run waits on it."
+            )
+
+    @unit_of_work
+    async def ask() -> tuple[WaitDocument, WaitDocument | None]:
+        asked = await ask_question(
+            run,
+            user_id,
+            args.worded,
+            about=args.about,
+            choices=args.choices or (),
+            connects_integration=integration.id if integration is not None else None,
         )
+        if asked is None:
+            raise ToolException(
+                "This run has nobody to ask. Finish with finish_task and say in the result what "
+                "is missing."
+            )
+        connection = None
+        if integration is not None:
+            connection = await wait_for_user(
+                run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration.id, integration.name
+            )
+        return asked, connection
+
+    asked, connection = await ask()
     try:
-        await notify_question_pending(asked, tool_call_id)
+        await notify_question_pending(asked, connection)
     except Exception:
         # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
-        await wait_repository.take(asked)
+        await _withdraw(asked, connection)
         raise
     return args.worded
+
+
+@unit_of_work
+async def _withdraw(asked: WaitDocument, connection: WaitDocument | None) -> None:
+    """Take back the question and the connection wait this call kept for it."""
+    await wait_repository.take(asked)
+    if connection is not None:
+        await wait_repository.take(connection)
 
 
 # A refusal (nobody to ask, an unknown integration) is the model's to correct: a result, not a raise.

@@ -3,7 +3,7 @@
 # dev auth bypass, on this worktree's own ports, database, Redis and RabbitMQ vhost.
 #
 #   sim-stack.sh up [--no-web] [--no-seed]   start detached; return once every process is ready
-#   sim-stack.sh down [--purge]              stop what `up` started (--purge drops the Mongo database)
+#   sim-stack.sh down [--purge]              stop what `up` started (--purge drops the Postgres database)
 #   sim-stack.sh status                      each process, its pid, port and log
 #   sim-stack.sh logs [name]                 log paths, or the last 100 lines of one
 #
@@ -133,6 +133,9 @@ cmd_up() {
   bash "$root/scripts/dev/check-ports.sh" "${port_args[@]}"
 
   bash "$root/scripts/dev/docker-up.sh"
+  # The API draws postmarks and editions with its Chromium shell, which uv does not install.
+  uv run --directory "$root/apps/api" --group backend --group dev \
+    bash "$root/scripts/ci/browser.sh" install-playwright-chromium python
 
   mkdir -p "$state_dir"
   export DEV_AUTH_BYPASS_EMAIL="${DEV_USER:-dev@gaia.local}"
@@ -142,12 +145,12 @@ cmd_up() {
   export LLM_STUB_PORT="${LLM_STUB_PORT:-9797}"
   # Forced, never inherited: an OPENROUTER_BASE_URL from Infisical would reach the real model.
   export OPENROUTER_BASE_URL="http://localhost:$LLM_STUB_PORT/api/v1"
-  # Hosted memory embeddings are asked of the stub, on a stub OpenAI key.
-  export OPENAI_EMBEDDINGS_BASE_URL="http://localhost:$LLM_STUB_PORT/api/v1"
-  export OPENAI_API_KEY="sk-stub-dev" # pragma: allowlist secret
   # A scripted model's traces mean nothing, and exporting them logs an OTEL ERROR per
   # batch whenever the Langfuse host is unreachable; blank is "not configured".
   export LANGFUSE_HOST=""
+  # The keys settings validation needs, when Infisical or apps/api/.env did not give them.
+  # shellcheck source=scripts/ci/lib/fixture-env.sh
+  source "$root/scripts/ci/lib/fixture-env.sh"
   local api="http://localhost:$(ports_of api)"
 
   started=()
@@ -159,13 +162,13 @@ cmd_up() {
   {
     echo "commit=$(git -C "$root" rev-parse --short HEAD)"
     echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "slot=${GAIA_WT_SLOT:-0} mongo_db=${MONGO_DB_NAME:-GAIA} redis=${REDIS_URL:-shared} vhost=${RABBITMQ_VHOST:-/}"
+    echo "slot=${GAIA_WT_SLOT:-0} postgres_db=${POSTGRES_URL##*/} redis=${REDIS_URL:-shared} vhost=${RABBITMQ_VHOST:-/}"
     echo "user=$DEV_AUTH_BYPASS_EMAIL api=$api web=http://localhost:$(ports_of web) stub=$OPENROUTER_BASE_URL"
   } >"$state_dir/state"
 
   echo "sim stack starting (logs in $state_dir/):"
   wait_for stub "curl -sf --max-time $probe_timeout_s -o /dev/null http://localhost:$LLM_STUB_PORT/health"
-  # /health/ready, not /health: it answers only once Mongo, Postgres, Redis and RabbitMQ do.
+  # /health/ready, not /health: it answers only once Postgres, Redis and RabbitMQ do.
   wait_for api "curl -sf --max-time $probe_timeout_s -o /dev/null $api/health/ready"
   if [ "${GAIA_WT_SLOT:-0}" -ne 0 ]; then
     wait_for 'queue worker' queue_worker_registered
@@ -174,7 +177,9 @@ cmd_up() {
   fi
   [ -n "$web" ] && wait_for web "curl -sf --max-time $probe_timeout_s -o /dev/null http://localhost:$(ports_of web)/"
   if [ -n "$seed" ]; then
-    SEED_TODOS=0 SEED_CONVERSATIONS=0 DEV_USER="$DEV_AUTH_BYPASS_EMAIL" mise run seed >/dev/null
+    # What the CI sim lanes seed: no postmarks, whose images need a storage bucket a bare
+    # checkout has no keys for.
+    SEED_TODOS=0 SEED_CONVERSATIONS=0 SEED_POSTMARKS=0 DEV_USER="$DEV_AUTH_BYPASS_EMAIL" mise run seed >/dev/null
     echo "  $DEV_AUTH_BYPASS_EMAIL minted with Pro"
   fi
   trap - EXIT INT TERM
@@ -188,13 +193,11 @@ cmd_down() {
   if [ "${GAIA_WT_SLOT:-0}" -ne 0 ]; then
     worktree_redis down >/dev/null 2>&1
     if [ -n "$purge" ]; then
-      docker exec mongo mongosh --quiet --eval "db.getSiblingDB('$MONGO_DB_NAME').dropDatabase()" >/dev/null
-      echo "dropped Mongo database $MONGO_DB_NAME"
       docker exec postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"${POSTGRES_URL##*/}\" WITH (FORCE)" >/dev/null
       echo "dropped Postgres database ${POSTGRES_URL##*/}"
     fi
   elif [ -n "$purge" ]; then
-    echo "ERROR: --purge refuses the main checkout, whose database is the shared GAIA one." >&2
+    echo "ERROR: --purge refuses the main checkout, whose database is the shared one." >&2
     exit 1
   fi
   echo "sim stack down"

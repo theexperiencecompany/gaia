@@ -188,9 +188,9 @@ const config: KnipConfig = {
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
   // package.json). Includes nx target names invoked as `nx run <target>`.
   ignoreBinaries: [
-    // The e2e selfhost and payment helpers shell out to mongosh; CI's sim stack
-    // installs it, and a developer has it via Docker.
-    "mongosh",
+    // The e2e database helpers shell out to psql, which the CI test services
+    // and a developer's Docker Postgres both provide.
+    "psql",
     "wrangler",
     // shadow-utils on the self-host box: the CLI re-runs itself under the
     // docker group right after adding the user to it (packages/cli docker-group).
@@ -207,6 +207,10 @@ const config: KnipConfig = {
     // iproute2 on a Linux self-host box: the CLI asks it whether a port GAIA
     // needs is taken (packages/cli prerequisites).
     "ss",
+    // procps, on every macOS and Linux box: the desktop probes under
+    // verification/typescript/probes count and reap the child processes they started.
+    "pgrep",
+    "pkill",
     "biome",
     "clean",
     "check",
@@ -285,7 +289,7 @@ const config: KnipConfig = {
         // pnpm workspace hoisting, so knip reads them as unlisted at the root.
         "@babel/parser",
         "@babel/traverse",
-        // Invoked dynamically as `pnpm exec jscpd` inside
+        // Run as a binary from node_modules/.bin by
         // scripts/ci/checks.mjs duplication, so knip can't see the usage.
         "jscpd",
         // Imported by scripts/openui/generate-prompts.ts (the OpenUI prompt
@@ -509,6 +513,20 @@ const config: KnipConfig = {
       includeEntryExports: false,
       // Peers of @openuidev/react-ui that the validator bundle inlines; nothing imports them directly.
       ignoreDependencies: ["react", "react-dom"],
+    },
+
+    // ── TLA-ts models ────────────────────────────────────────────────
+    "verification/typescript": {
+      entry: [
+        // The tla CLI loads each model by glob and calls its exported actions and invariants.
+        "**/*.tla.ts",
+        // Probes and bug repros are run by hand with node (their header names the command).
+        "**/*.probe.mts",
+        "**/*.repro.mts",
+        // loader/register.mjs serves each stand-in to GAIA code by file path, not by import.
+        "shims/*.ts",
+      ],
+      includeEntryExports: false,
     },
 
     // ── Wake-word Library ────────────────────────────────────────────

@@ -32,18 +32,23 @@ const turbopackRoot = isWorktreeWithSharedDeps
   ? path.join(__dirname, "../../..")
   : path.join(__dirname, "../..");
 
-/** The first path segment of every (landing) route: each directory there that holds a route. */
+/** The first path segment of every (landing) route: each static directory that holds a route, plus the guides the [guide] route serves. */
 function landingSections() {
   const landingDir = path.join(__dirname, "src/app/[locale]/(landing)");
-  return fs
+  const staticSections = fs
     .readdirSync(landingDir, { withFileTypes: true })
     .filter(
       (entry) =>
         entry.isDirectory() &&
+        !entry.name.startsWith("[") &&
         fs.readdirSync(path.join(landingDir, entry.name), { recursive: true })
           .some((file) => /(^|\/)page\.(tsx|mdx)$/.test(String(file))),
     )
     .map((entry) => entry.name);
+  const guides = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "public/data/guides/_slugs.json"), "utf8"),
+  );
+  return [...staticSections, ...guides];
 }
 
 const withBundleAnalyzer = bundleAnalyzer({

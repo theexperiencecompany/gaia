@@ -2,12 +2,11 @@
 
 Non-blocking: spawns executor as a background asyncio task and returns
 immediately. The executor saves its terminal text as a new bot message
-in MongoDB and pushes it via WebSocket when it completes — see
+in Postgres and pushes it via WebSocket when it completes — see
 run_executor_background.
 """
 
 import asyncio
-from datetime import UTC, datetime
 import time
 from typing import Annotated
 from uuid import uuid4
@@ -44,13 +43,14 @@ from app.db.redis import redis_cache
 from app.models.agent_config import StepTurnRef, get_user_id
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.ownership_models import ExecutorIntent
+from app.models.wait_models import WaitDocument
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation.work_log import (
     approvals_awaited_by,
     record_gaia_stop,
     record_work_started,
 )
-from app.services.hil.question_reply import confirms_irreversible, question_answered_in_chat
+from app.services.hil.open_items import chat_question_answered
 from app.services.question_service import close_question
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
@@ -134,12 +134,20 @@ async def call_executor(
         "Every safe default you picked for a missing detail (e.g. '3pm for this "
         "afternoon'), so the result names it. Omit when none.",
     ] = None,
-    irreversible_approved: Annotated[
-        bool,
-        "True only when the user's own message already said yes to the exact delete, "
-        "bulk change, send or post this task performs. False makes the executor "
-        "prepare it and ask.",
-    ] = False,
+    answer_words: Annotated[
+        str | None,
+        "When the user's message answers a question waiting on them: only the words that answer "
+        "it, copied exactly. Omit when the message is a new request.",
+    ] = None,
+    choice: Annotated[
+        str | None,
+        "When the question offered options and they picked one: the option, as offered.",
+    ] = None,
+    requests: Annotated[
+        list[str] | None,
+        "With answer_words: every part of the same message that asks for something new, copied "
+        "exactly, such as 'add Dune 3 to my calendar'. Those words never answer the question.",
+    ] = None,
     active_todo_id: Annotated[
         str | None,
         "Optional tracked-todo ID to BIND this executor run to. When set, "
@@ -158,6 +166,7 @@ async def call_executor(
 
     The executor runs in the background and posts its result to the
     conversation as a new bot message when it completes.
+
     """
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
@@ -204,14 +213,22 @@ async def call_executor(
         else ""
     )
 
-    # The user's own message answers the question the conversation's work waits on only when it
-    # really answers it; any other message is a new request and the question stays open.
-    said = base_configurable.get("user_request") or ""
-    question = await question_answered_in_chat(user_id, conversation_id, said) if said else None
-    # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.
-    confirmed = question is not None and confirms_irreversible(question, said, datetime.now(UTC))
+    # The question closes only when the message passes the open-item reason check; any other message
+    # is a new request and the question stays open.
+    question = (
+        await _question_answered_by(
+            user_id, conversation_id, for_messages, answer_words, choice, requests or []
+        )
+        if answer_words
+        else None
+    )
+    # A run resumed after the user approved its step redeems it; the ticket rides verbatim, like the request.
+    approved = base_configurable.get("approval_ticket")
+    asked_task = f"{task}\n\n{approved}" if approved else task
     composed_task = compose_executor_brief(
-        task if question is None else question_answered_brief(question.subject_name, task),
+        asked_task
+        if question is None
+        else question_answered_brief(question.subject_name, asked_task),
         acceptance_criteria,
         verbatim_request=base_configurable.get("user_request"),
         last_run=last_run,
@@ -220,7 +237,6 @@ async def call_executor(
             desired_outcome=desired_outcome,
             time_horizon=time_horizon,
             defaults_assumed=tuple(defaults_assumed or ()),
-            irreversible_approved=irreversible_approved and confirmed,
         ),
     )
 
@@ -246,6 +262,24 @@ async def call_executor(
         if question is not None:
             await close_question(question, "reply")
     return dispatched
+
+
+async def _question_answered_by(
+    user_id: str,
+    conversation_id: str,
+    for_messages: list[int],
+    answer_words: str,
+    choice: str | None,
+    requests: list[str],
+) -> WaitDocument | None:
+    """Return the open question the answer words close, read from the newest handled message that holds them."""
+    for seq in reversed(for_messages):
+        question = await chat_question_answered(
+            user_id, conversation_id, seq, answer_words, choice, requests
+        )
+        if question is not None:
+            return question
+    return None
 
 
 # Naming a message that is not open (NotOpenError) is the model's to correct: a result, not a raise.

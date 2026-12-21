@@ -113,11 +113,6 @@ on:
 # Deploys queue one behind another and never cancel. A build phase takes a group
 # of its own: a group keeps one pending entry, so an older run's deploy phase
 # joining it cancelled the newer run's waiting build (run 45297800153).
-# Every x64 job here, the master web bundle build, detect on a master push and
-# both production deploys run on vars.CI_DEPLOY_RUNNER (a Blacksmith label), so a
-# deploy never queues behind PR work for GitHub's 20 hosted slots: in Nov 2026
-# that wait was ~30 of a 51-min merge-to-prod. Unset it to fall back to
-# ubuntu-24.04 in one step (e.g. if Blacksmith stops serving jobs).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.phase == 'build' && format('-build-{0}', github.run_id) || '' }}
   cancel-in-progress: false
@@ -128,7 +123,7 @@ jobs:
   # phase consumes the build phase's outputs via inputs).
   affected:
     if: inputs.phase != 'deploy'
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -249,7 +244,7 @@ jobs:
 
   docker-release:
     needs: [affected]
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
@@ -450,7 +445,7 @@ jobs:
   docker-api-manifest:
     needs: [docker-release, docker-api-arm64]
     if: ${{ !cancelled() && needs.docker-release.outputs.apps_tag != '' }}
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       packages: write
@@ -536,7 +531,7 @@ jobs:
   docker-bots-manifest:
     needs: [affected, docker-release, docker-bots-arm64]
     if: ${{ !cancelled() && needs.affected.outputs.cli_release == 'true' && needs.docker-release.outputs.bots_tag != '' }}
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -637,7 +632,7 @@ jobs:
   # Tags the multi-platform gaia-web index from both platform digests.
   docker-web:
     needs: [docker-web-build]
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       packages: write
@@ -708,7 +703,7 @@ jobs:
   docker-postgres:
     needs: [affected]
     if: needs.affected.outputs.postgres_image == 'true'
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -768,7 +763,7 @@ jobs:
   # gaia-grafana:latest.
   docker-grafana:
     if: inputs.phase != 'deploy'
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -852,9 +847,9 @@ jobs:
     # Never in phase=build: that invocation runs BEFORE the quality gate, and
     # its GATE_RESULT would fall through to the legacy 'success' default —
     # planning there would deploy ungated code in parallel with the gate.
-    needs: [docker-release, docker-api-manifest, docker-api-fortress, docker-grafana, docker-postgres]
+    needs: [docker-release, docker-api-manifest, docker-api-fortress, docker-grafana]
     if: always() && inputs.phase != 'build'
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     outputs:
       backend_deploy: ${{ steps.plan.outputs.backend_deploy }}
       backend_orphaned: ${{ steps.plan.outputs.backend_orphaned }}
@@ -868,7 +863,6 @@ jobs:
       # docker-grafana pushes :<full sha> unconditionally every run; pin it
       # only when that lane actually succeeded this run.
       grafana_image_tag: ${{ inputs.phase == 'deploy' && inputs.grafana_image_tag || (needs.docker-grafana.result == 'success' && github.sha) || '' }}
-      postgres_image_tag: ${{ inputs.phase == 'deploy' && inputs.postgres_image_tag || (needs.docker-postgres.result == 'success' && github.sha) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -902,7 +896,7 @@ jobs:
   notify-publish-without-deploy:
     needs: [deployment-plan]
     if: always() && inputs.phase != 'build' && needs.deployment-plan.outputs.backend_orphaned == 'true'
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       # failing-checks reads this commit's check-runs to name the cause.
@@ -954,7 +948,6 @@ jobs:
       apps_image_tag: ${{ needs.deployment-plan.outputs.apps_image_tag }}
       bots_image_tag: ${{ needs.deployment-plan.outputs.bots_image_tag }}
       grafana_image_tag: ${{ needs.deployment-plan.outputs.grafana_image_tag }}
-      postgres_image_tag: ${{ needs.deployment-plan.outputs.postgres_image_tag }}
       manual_deploy: ${{ inputs.deployment_mode == 'deploy' }}
     secrets: inherit
 
@@ -968,7 +961,7 @@ jobs:
   # and a superseded run must not point :latest at images prod never ran.
   promote-latest:
     if: github.ref == 'refs/heads/master' && inputs.phase == 'deploy' && inputs.gate_result == 'success' && (inputs.web_image_tag != '' || inputs.grafana_image_tag != '' || inputs.postgres_image_tag != '')
-    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read

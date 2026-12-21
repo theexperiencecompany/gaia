@@ -1,14 +1,9 @@
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { fillCurrentYear } from "@/lib/feature-data";
 import type { BestHubConfig } from "./bestAssistantHubConfig";
-import type { RankedPick } from "./bestAssistantHubData";
 
 export interface BestHubConfigProps {
   readonly config: BestHubConfig;
-}
-
-export interface BestHubRankedProps {
-  readonly ranked: readonly RankedPick[];
 }
 
 export function BestHubBreadcrumb({ config }: BestHubConfigProps) {

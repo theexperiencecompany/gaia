@@ -14,6 +14,7 @@ from app.constants.trigger_gates import (
     TRIGGER_GATE_URGENT_QUESTION_KEY,
     UrgentChoice,
 )
+from app.models.field_types import Probability
 from app.models.jev_models import JevChoiceAnswer, JevDecisionsResponse
 
 _URGENT_LABELS = frozenset(TRIGGER_GATE_URGENT_CRITERIA)
@@ -24,7 +25,7 @@ class Urgency(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    probability: float
+    probability: Probability
     choice: UrgentChoice
 
     @property

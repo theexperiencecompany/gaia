@@ -2,6 +2,13 @@
 
 from app.constants.browser import BROWSER_APPROVAL_STOP
 
+#: The caption under a step's photo is GAIA narrating its own work, never a line addressed to the user.
+STEP_CAPTION = (
+    "What you did in this step, a few words in your own voice and the past tense, shown "
+    'under its photo ("Opened your AWS support case", "Filled in the contact form"); '
+    'never an instruction to the user ("Check the case page").'
+)
+
 BROWSER_OPEN = """
 Open a page in this conversation's browser and return where it landed. You drive the
 browser yourself with browser_python: there is no separate browser agent, so you keep
@@ -10,13 +17,19 @@ everything you know (the conversation, the user's memory, earlier pages) and use
 The browser stays open across your calls and your later runs in this chat, on the
 page you left it, until you call browser_close. The user's saved login for the
 site loads on its own. Use it ONLY for tasks that need a real website (forms,
-bookings, pages behind clicks); prefer web_search / fetch_webpages for reading and
-an integration when one exists.
+bookings, pages behind clicks). Before browser_open, check for a direct tool:
+the CONNECTED INTEGRATIONS in your context first, then activate_integration
+and its tools through execute. A suitable direct tool wins over the browser.
+Open the browser when no suitable direct tool exists and the task needs a
+live session or UI interaction. Prefer web_search / fetch_webpages for
+reading public pages.
 
 Args:
     task: What the user wants done in the browser, one sentence; shown to the user.
     url: The page to open (http or https), exactly as the user gave it: never
         rewrite its scheme, host or port.
+    goal: The caption of the opening step, in your own voice ("Opened your AWS
+        support case"); never the bare URL.
     secrets: Credentials the user gave for this task, by a short name, each with
         its site, e.g. {"password": {"value": "...", "site": "github.com"}}. In
         browser_python, type one with type_secret("password"); never the value.
@@ -73,8 +86,9 @@ user asked and nothing past it; once the page shows their task done, call browse
 
 Args:
     code: The Python to run.
-    goal: What this step does, a few plain words the user reads on its step card
-        ("Filling in the contact form").
+    goal: What you did in this step, in your own voice and the past tense, the
+        caption under its photo ("Filled in the contact form"); never an
+        instruction to the user.
 """
 
 BROWSER_SUBMIT = f"""

@@ -219,7 +219,7 @@ if (!gotTheLock) {
 } else {
   // Windows/Linux: a second instance was launched (e.g. via deep link)
   app.on("second-instance", (_event, commandLine) => {
-    console.log("[Main] Second instance detected, command line:", commandLine);
+    console.log("[Main] Second instance detected");
 
     const url = commandLine.find((arg) => arg.startsWith("gaia://"));
     if (url) handleDeepLink(url, getMainWindow());
@@ -234,7 +234,7 @@ if (!gotTheLock) {
   // macOS: deep link while the app is already running
   app.on("open-url", (event, url) => {
     event.preventDefault();
-    console.log("[Main] open-url event:", url);
+    console.log("[Main] open-url event received");
 
     const win = getMainWindow();
     if (win && !win.isDestroyed()) {
@@ -296,7 +296,7 @@ if (!gotTheLock) {
     // Check for deep link in launch args (Windows/Linux cold start)
     const deepLinkArg = process.argv.find((arg) => arg.startsWith("gaia://"));
     if (deepLinkArg) {
-      console.log("[Main] Deep link from command line:", deepLinkArg);
+      console.log("[Main] Deep link from command line received");
       setPendingDeepLink(deepLinkArg);
     }
   });

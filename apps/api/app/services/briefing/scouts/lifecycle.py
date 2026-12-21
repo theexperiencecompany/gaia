@@ -11,14 +11,16 @@ from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK, SCOUT_FORG
 from app.db.repositories.scouts import scouts_repository
 from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.services.integrations.hooks import IntegrationHooks
+from app.db.unit_of_work import unit_of_work
+from app.services.integrations.hooks import IntegrationConnection, IntegrationHooks
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 
 
-async def queue_scout_learn(user_id: str, integration_id: str) -> None:
+async def queue_scout_learn(connection: IntegrationConnection) -> None:
     """Enqueue a learn so the next brief already scouts a newly connected integration."""
     pool = await RedisPoolManager.get_pool()
+    user_id, integration_id = connection.user_id, connection.integration_id
     await enqueue_worker_job(
         pool,
         LEARN_SCOUT_TASK,
@@ -41,6 +43,7 @@ async def queue_scout_forget(user_id: str, integration_id: str) -> None:
     )
 
 
+@unit_of_work
 async def forget_integration(user_id: str, integration_id: str) -> bool:
     """Drop the integration's scout and signal memory unless it is connected again; say whether it was."""
     if await user_integration_repository.is_connected(user_id, integration_id):

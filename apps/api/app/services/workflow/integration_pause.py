@@ -28,6 +28,7 @@ from app.services.system_workflows.registry import UNPAUSABLE_KEYS
 from app.services.triggers.subscription_service import (
     AccountScope,
     pause_subscriptions_for_trigger_names,
+    remove_subscriptions_for_account,
     resync_subscriptions_for_trigger_names,
 )
 from app.services.workflow.integration_requirements import (
@@ -208,6 +209,15 @@ async def pause_watches_for_expired_account(
     )
 
 
+async def end_watches_for_removed_account(
+    user_id: str, integration_id: str, account_id: str
+) -> int:
+    """End the todo watches limited to an account the user removed; returns how many todos lost one."""
+    return await remove_subscriptions_for_account(
+        user_id, _trigger_names_for_integration(integration_id), account_id
+    )
+
+
 async def resume_watches_for_connected_account(
     user_id: str, integration_id: str, account_id: str
 ) -> int:
@@ -297,3 +307,33 @@ async def resume_workflows_for_reconnected_integration(user_id: str, integration
             resumed=resumed,
         )
     return resumed
+
+
+@dataclass(frozen=True, slots=True)
+class ResumedWork:
+    """What one connect resumed: workflows back on, and todos whose watches fire again."""
+
+    workflows: int
+    todos: int
+
+
+async def resume_paused_work(
+    user_id: str, integration_id: str, account_id: str | None, primary_live: bool
+) -> ResumedWork:
+    """Resume what the integration's death paused, for any kind of connect.
+
+    Workflows bind to the primary account, so they come back only when it is live; an
+    integration with no accounts (an MCP server) always is. Todo watches come back with
+    the account that signed in.
+    """
+    workflows = (
+        await resume_workflows_for_reconnected_integration(user_id, integration_id)
+        if primary_live
+        else 0
+    )
+    todos = (
+        await resume_watches_for_connected_account(user_id, integration_id, account_id)
+        if account_id is not None
+        else 0
+    )
+    return ResumedWork(workflows=workflows, todos=todos)

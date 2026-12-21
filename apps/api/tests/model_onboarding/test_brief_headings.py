@@ -56,7 +56,6 @@ _POOL = FactPool(
         done_since=datetime(2026, 11, 10, tzinfo=UTC),
         recent_openings=[],
     ),
-    criteria={},
 )
 
 

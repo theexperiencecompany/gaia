@@ -7,9 +7,11 @@ import json
 from typing import Literal, cast
 from unittest.mock import AsyncMock, MagicMock
 
-from langgraph.store.base import GetOp, ListNamespacesOp, Op, PutOp, SearchOp
+from langgraph.store.base import GetOp, ListNamespacesOp, Op, PutOp, SearchItem, SearchOp
 import pytest
+from sqlalchemy import CursorResult
 
+from app.agents.tools.core.hosted_embeddings import HostedEmbeddings
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
 from app.constants.catalog import (
@@ -18,7 +20,7 @@ from app.constants.catalog import (
     CATALOG_WRITE_CHUNK_DOCS,
     GEMINI_EMBEDDING_MODEL,
 )
-from app.constants.memory import LOCAL_EMBEDDING_MODEL
+from app.constants.memory import HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL
 from app.core.lazy_loader import providers
 from app.db.vector import catalog_store
 from app.db.vector.catalog_store import (
@@ -186,6 +188,14 @@ class TestCatalogEmbedder:
 
         assert (await catalog_embedder()).model == LOCAL_EMBEDDING_MODEL.name
 
+    async def test_hosted_embeddings_key_rows_by_the_hosted_model(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        embeddings = HostedEmbeddings()
+        monkeypatch.setattr(providers, "aget", AsyncMock(return_value=embeddings))
+
+        assert (await catalog_embedder()).model == HOSTED_EMBEDDING_MODEL.name
+
 
 class TestEmbeddedText:
     def test_the_index_fields_are_joined_with_a_space_in_order(self) -> None:
@@ -209,6 +219,18 @@ class TestEmbeddedText:
             match=r"^catalog put \('gmail',\)/'send' must name the fields to embed$",
         ):
             _embedded_text(op)
+
+    def test_a_put_with_no_value_is_refused_naming_the_document(self) -> None:
+        op = PutOp(namespace=("gmail",), key="send", value=None, index=["description"])
+
+        with pytest.raises(
+            ValueError, match=r"^catalog put \('gmail',\)/'send' has no value to embed$"
+        ):
+            _embedded_text(op)
+
+    def test_a_delete_that_returns_no_cursor_result_is_refused_naming_its_type(self) -> None:
+        with pytest.raises(TypeError, match=r"^a catalog DELETE returns a CursorResult, got str$"):
+            catalog_store._rowcount("not a result")
 
 
 class TestContentHashValue:
@@ -268,43 +290,48 @@ class TestBatchRouting:
     async def test_each_op_answers_at_its_own_position(
         self, seams: _Seams, embedder: _Embedder, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        got, found = object(), [object()]
+        got = object()
         get = AsyncMock(return_value=got)
-        search = AsyncMock(return_value=found)
         monkeypatch.setattr(seams.store, "_get", get)
-        monkeypatch.setattr(seams.store, "_search", search)
         get_op = GetOp(("gmail",), "send")
-        search_op = SearchOp(("gmail",), None, 5, 0, "mail")
+        stamp = datetime(2026, 1, 1, tzinfo=UTC)
+        session = new_session(rows((0, "send", {"d": 1}, stamp, stamp, 0.9)))
 
-        results = await seams.store.abatch([_doc("a", "x"), get_op, search_op])
+        with patched_session(_SESSION, session):
+            results = await seams.store.abatch(
+                [_doc("a", "x"), get_op, SearchOp(("gmail",), None, 5, 0, "mail")]
+            )
 
-        assert results == [None, got, found]
+        assert results[:2] == [None, got]
+        assert [(i.namespace, i.key, i.score) for i in cast(list[SearchItem], results[2])] == [
+            (("gmail",), "send", 0.9)
+        ]
         get.assert_awaited_once_with(get_op)
-        search.assert_awaited_once_with(search_op, "test-model", [0.5])
 
     async def test_each_distinct_query_of_a_batch_is_embedded_once(
-        self, seams: _Seams, embedder: _Embedder, monkeypatch: pytest.MonkeyPatch
+        self, seams: _Seams, embedder: _Embedder
     ) -> None:
         """One retrieval searches several namespaces for the same text: one embedding call, not one per namespace."""
         vectors = {"mail": [1.0], "files": [2.0]}
         embedder.query.side_effect = lambda text: vectors[text]
-        search = AsyncMock(side_effect=lambda op, _model, vector: [(op.namespace_prefix, vector)])
-        monkeypatch.setattr(seams.store, "_search", search)
+        session = new_session(rows())
 
-        results = await seams.store.abatch(
-            [
-                SearchOp(("gmail",), None, 5, 0, "mail"),
-                SearchOp(("general",), None, 5, 0, "mail"),
-                SearchOp(("drive",), None, 5, 0, "files"),
-            ]
-        )
+        with patched_session(_SESSION, session):
+            await seams.store.abatch(
+                [
+                    SearchOp(("gmail",), None, 5, 0, "mail"),
+                    SearchOp(("general",), None, 5, 0, "mail"),
+                    SearchOp(("drive",), None, 5, 0, "files"),
+                ]
+            )
 
-        assert results == [
-            [(("gmail",), [1.0])],
-            [(("general",), [1.0])],
-            [(("drive",), [2.0])],
-        ]
+        _, params = compiled(executed(session)[0])
         assert [c.args for c in embedder.query.await_args_list] == [("mail",), ("files",)]
+        assert [v for k, v in sorted(params.items()) if k.startswith("embedding")] == [
+            [1.0],
+            [1.0],
+            [2.0],
+        ]
 
     async def test_an_unknown_op_is_refused_naming_its_type(self, seams: _Seams) -> None:
         with pytest.raises(ValueError, match="^Unknown operation type: <class 'str'>$"):
@@ -345,45 +372,93 @@ class TestGet:
 
 
 class TestSearch:
-    async def test_the_vector_is_ranked_within_the_namespace_under_the_model(self) -> None:
+    async def test_every_search_of_a_batch_is_one_statement_ranked_within_its_namespace(
+        self, embedder: _Embedder
+    ) -> None:
         session = new_session(rows())
 
-        with patched_session(_SESSION, session):
-            await CatalogStore()._search(
-                SearchOp(("gmail",), None, 5, 2, "send mail"), "test-model", [0.5]
+        with patched_session(_SESSION, session) as factory:
+            await CatalogStore().abatch(
+                [
+                    SearchOp(("gmail",), None, 5, 2, "send mail"),
+                    SearchOp(("general",), None, 3, 0, "send mail"),
+                ]
             )
 
+        factory.assert_called_once()
         sql, params = compiled(executed(session)[0])
         assert sql == (
-            "SELECT catalog_embeddings.key, catalog_embeddings.value, "
-            "catalog_embeddings.created_at, catalog_embeddings.updated_at, "
-            "%(param_1)s - (catalog_embeddings.embedding <=> %(embedding_1)s) AS similarity "
+            "SELECT anon_1.branch, anon_1.key, anon_1.value, anon_1.created_at, "
+            "anon_1.updated_at, anon_1.score FROM ("
+            "(SELECT %(param_1)s AS branch, catalog_embeddings.key AS key, "
+            "catalog_embeddings.value AS value, catalog_embeddings.created_at AS created_at, "
+            "catalog_embeddings.updated_at AS updated_at, "
+            "%(param_2)s - (catalog_embeddings.embedding <=> %(embedding_1)s) AS score "
             "FROM catalog_embeddings WHERE catalog_embeddings.model = %(model_1)s "
             "AND catalog_embeddings.namespace = %(namespace_1)s "
-            "ORDER BY similarity DESC LIMIT %(param_2)s OFFSET %(param_3)s"
+            "ORDER BY score DESC LIMIT %(param_3)s OFFSET %(param_4)s)"
+            " UNION ALL "
+            "(SELECT %(param_5)s AS branch, catalog_embeddings.key AS key, "
+            "catalog_embeddings.value AS value, catalog_embeddings.created_at AS created_at, "
+            "catalog_embeddings.updated_at AS updated_at, "
+            "%(param_6)s - (catalog_embeddings.embedding <=> %(embedding_2)s) AS score "
+            "FROM catalog_embeddings WHERE catalog_embeddings.model = %(model_2)s "
+            "AND catalog_embeddings.namespace = %(namespace_2)s "
+            "ORDER BY score DESC LIMIT %(param_7)s OFFSET %(param_8)s)"
+            ") AS anon_1 ORDER BY anon_1.branch, anon_1.score DESC"
         )
         assert params == {
-            "param_1": 1,
+            "param_1": 0,
+            "param_2": 1,
             "embedding_1": [0.5],
             "model_1": "test-model",
             "namespace_1": "gmail",
-            "param_2": 5,
-            "param_3": 2,
+            "param_3": 5,
+            "param_4": 2,
+            "param_5": 1,
+            "param_6": 1,
+            "embedding_2": [0.5],
+            "model_2": "test-model",
+            "namespace_2": "general",
+            "param_7": 3,
+            "param_8": 0,
         }
 
-    async def test_rows_become_search_items_with_their_similarity(self) -> None:
+    async def test_rows_go_back_to_their_own_search_in_rank_order(
+        self, embedder: _Embedder
+    ) -> None:
         created, updated = datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 2, tzinfo=UTC)
-        session = new_session(rows(("send", {"description": "d"}, created, updated, 0.75)))
+        session = new_session(
+            rows(
+                (0, "send", {"description": "d"}, created, updated, 0.75),
+                (0, "draft", {"description": "e"}, created, updated, 0.5),
+                (2, "post", {"description": "f"}, created, updated, 0.25),
+            )
+        )
 
         async with captured_wide_event() as event:
             with patched_session(_SESSION, session):
-                (item,) = await CatalogStore()._search(
-                    SearchOp(("gmail",), None, 5, 0, "mail"), "test-model", [0.5]
+                gmail, general, slack = await CatalogStore().abatch(
+                    [
+                        SearchOp(("gmail",), None, 5, 0, "mail"),
+                        SearchOp(("general",), None, 5, 0, "mail"),
+                        SearchOp(("slack",), None, 5, 0, "mail"),
+                    ]
                 )
 
-        assert (item.namespace, item.key, item.value) == (("gmail",), "send", {"description": "d"})
-        assert (item.created_at, item.updated_at, item.score) == (created, updated, 0.75)
-        assert event["vector"]["result_count"] == 1
+        assert [(i.namespace, i.key, i.score) for i in cast(list[SearchItem], gmail)] == [
+            (("gmail",), "send", 0.75),
+            (("gmail",), "draft", 0.5),
+        ]
+        assert general == []
+        (post,) = cast(list[SearchItem], slack)
+        assert (post.namespace, post.value, post.created_at, post.updated_at) == (
+            ("slack",),
+            {"description": "f"},
+            created,
+            updated,
+        )
+        assert event["vector"]["result_count"] == 3
 
 
 class TestStoredHashes:
@@ -425,7 +500,7 @@ class TestSyncReadsTheNamespaces:
 
 class TestDeleteNamespace:
     async def test_every_row_of_the_namespace_goes_under_every_model(self) -> None:
-        result = MagicMock()
+        result = MagicMock(spec=CursorResult)
         result.rowcount = 4
         session = new_session(result)
 
@@ -480,12 +555,11 @@ class TestApply:
         sql, params = compiled(executed(session)[0])
         assert sql == (
             "INSERT INTO catalog_embeddings "
-            "(namespace, key, model, value, content_hash, embedding, created_at, updated_at) "
+            "(namespace, key, model, value, content_hash, embedding) "
             "VALUES (%(namespace_m0)s, %(key_m0)s, %(model_m0)s, %(value_m0)s::JSONB, "
-            "%(content_hash_m0)s, %(embedding_m0)s, now(), now()) "
+            "%(content_hash_m0)s, %(embedding_m0)s) "
             "ON CONFLICT (namespace, key, model) DO UPDATE SET value = excluded.value, "
-            "content_hash = excluded.content_hash, embedding = excluded.embedding, "
-            "updated_at = now()"
+            "content_hash = excluded.content_hash, embedding = excluded.embedding"
         )
         assert params == {
             "namespace_m0": "gmail",

@@ -39,6 +39,7 @@ from app.models.integration_card_models import (
 from app.models.integration_models import IntegrationAccount
 from app.models.tool_card_registry import tool_card
 from app.services.connect_link_service import build_connect_link_url
+from app.services.hil.notify import queue_for_ask_batch
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
@@ -105,9 +106,8 @@ async def _standalone_mcp_auth(
 
 
 class _Ask(NamedTuple):
-    """What the user is asked to do, as the card says it and as the agent is told."""
+    """What the user is asked to do, as the agent is told; the card carries only facts."""
 
-    card: str
     lead: str
     verb: str
     gap: str
@@ -117,8 +117,6 @@ class _Ask(NamedTuple):
 def _ask(mode: ConnectMode, expired: bool, name: str, account: str | None) -> _Ask:
     if account is not None:
         return _Ask(
-            card=f"Your {name} account {account} lost its connection. Sign in as {account} "
-            "again to keep using it.",
             lead=f"The user's {name} account {account} lost its connection and must be signed "
             f"in again. {ACCOUNT_NEEDS_RECONNECT_HINT}",
             verb="reconnect",
@@ -127,7 +125,6 @@ def _ask(mode: ConnectMode, expired: bool, name: str, account: str | None) -> _A
         )
     if mode is ConnectMode.ADD_ACCOUNT:
         return _Ask(
-            card=f"Add another {name} account. Sign in with the account you want to add.",
             lead=f"The user wants to add another {name} account; their current accounts stay "
             "connected.",
             verb="add another account to",
@@ -136,7 +133,6 @@ def _ask(mode: ConnectMode, expired: bool, name: str, account: str | None) -> _A
         )
     if mode is ConnectMode.RECONNECT and not expired:
         return _Ask(
-            card=f"Your {name} connection needs fresh authorization. Reauthorize to keep using it.",
             lead=f"The user's {name} connection needs fresh authorization; they need to "
             "reconnect to refresh access.",
             verb="reconnect",
@@ -145,7 +141,6 @@ def _ask(mode: ConnectMode, expired: bool, name: str, account: str | None) -> _A
         )
     if expired:
         return _Ask(
-            card=f"Your {name} connection expired. Sign in again to keep using it.",
             lead=f"The user's {name} connection EXPIRED. They had it connected and the "
             f"access has since died, so they must sign in again. Do NOT tell them to connect "
             f"{name} for the first time.",
@@ -154,7 +149,6 @@ def _ask(mode: ConnectMode, expired: bool, name: str, account: str | None) -> _A
             button="reconnect button",
         )
     return _Ask(
-        card=f"To use {name} features, please connect your account first.",
         lead=f"{name} needs to be connected.",
         verb="connect",
         gap=f"{name} is not connected",
@@ -312,16 +306,18 @@ async def request_integration_connection(
     # endpoints), so there is no stream for a card to travel on. A run shows
     # one card per integration however many calls hit the gap.
     if source_category is not None and first_ask:
-        await wait_for_user(
+        waited = await wait_for_user(
             run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration_id, integration_name
         )
+        # Nobody watches a background run's card: its sign-in goes to the user with the other asks.
+        if waited is not None and run is not None and run.execution_mode == "background":
+            await queue_for_ask_batch(waited)
         card = IntegrationConnectionData(
             integration_id=integration_id,
             integration_name=integration_name,
             expired=not adding
             and (expired or mode is ConnectMode.RECONNECT or account is not None),
             add_account=adding,
-            message=ask.card,
             connected_accounts=(
                 await _connected_account_names(user_id, integration_id) if adding else []
             ),

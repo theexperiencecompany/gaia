@@ -8,6 +8,7 @@ from pydantic import ValidationError
 import pytest
 from tests.briefing_helpers import user_clock
 
+from app.agents.prompts import brief_check_prompts as says
 from app.constants.briefing import (
     BRIEF_CHART_TITLE_MAX_CHARS,
     BRIEF_HEADING_MAX_CHARS,
@@ -22,7 +23,7 @@ from app.constants.briefing import (
     BriefAction,
     BriefOutcome,
 )
-from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
+from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, MustShowReason
 from app.models.brief_composition_models import BriefComposition, ComposedItems
 from app.models.brief_item_models import ItemState
 from app.models.brief_pool_models import (
@@ -32,7 +33,7 @@ from app.models.brief_pool_models import (
     SeriesPoint,
     SeriesShape,
 )
-from app.services.briefing.composition.checks import composition_problems
+from app.services.briefing.composition.checks import composition_problems, must_show_problems
 from app.services.briefing.composition.compose import pool_values
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 
@@ -140,7 +141,6 @@ POOL = FactPool(
         done_since=datetime(2026, 11, 10, tzinfo=UTC),
         recent_openings=[],
     ),
-    criteria={},
 )
 
 
@@ -190,7 +190,7 @@ class TestAHoldingComposition:
                 _chart("meetings", takeaway="Today holds [[series:meetings.peak]] hours."),
                 _chart("threads_closed", "threads_taken", chart="stacked_bar"),
                 {"kind": "progress", "goal_id": "g1"},
-                {"kind": "note", "text": "A light day after [[fact:13]]."},
+                {"kind": "note", "text": "A light day after [[fact:13]].", "covers": []},
             )
             == []
         )
@@ -347,35 +347,6 @@ class TestThePageBudget:
         assert _problems(*charts) == ["3 charts; a brief holds at most 2"]
 
 
-class TestEveryAppThatNeedsTheUser:
-    _POOL = replace(
-        POOL,
-        items={
-            **{n: _item(f"Issue {n}", source="linear", app="Linear") for n in range(1, 6)},
-            6: _item("Prod alert", source="slack", app="Slack"),
-            7: _item("Spec comment", source="notion", app="Notion"),
-        },
-    )
-
-    @pytest.mark.regression
-    def test_a_brief_that_leaves_out_an_app_waiting_on_the_user_is_sent_back(self) -> None:
-        composition = BriefComposition.model_validate(
-            {"blocks": [_items(1, 2, 3, 4, 5), _items(6, heading="Slack")]}
-        )
-
-        problems = composition_problems(composition, self._POOL, pool_values(self._POOL))
-
-        assert any("Notion" in p for p in problems)
-        assert any("Linear" in p and "share" in p for p in problems)
-
-    def test_a_brief_that_covers_every_app_holds(self) -> None:
-        composition = BriefComposition.model_validate(
-            {"blocks": [_items(1, 2), _items(6, heading="Slack"), _items(7, heading="Notion")]}
-        )
-
-        assert composition_problems(composition, self._POOL, pool_values(self._POOL)) == []
-
-
 class TestAGroupHoldsWhatItsStateSays:
     """Live brief: started work stood under "Landed overnight" through every retry."""
 
@@ -412,6 +383,18 @@ class TestAGroupHoldsWhatItsStateSays:
                 "block 1 (items), item 5 has action review, which a done group does not hold; "
                 "move it to a needs_you group",
             ),
+            (
+                "done",
+                _placed(4, outcome="changed", title="Lisbon flights moved"),
+                "block 1 (items), item 4 has outcome changed, which a done group does not "
+                "hold; move it to a worth_knowing group",
+            ),
+            (
+                "worth_knowing",
+                _placed(2, outcome="booked", title="Offsite venues"),
+                "block 1 (items), item 2 has outcome booked, which a worth_knowing group does "
+                "not hold; move it to a done group",
+            ),
         ],
     )
     def test_an_item_its_groups_state_does_not_hold_is_named_with_where_it_belongs(
@@ -427,6 +410,7 @@ class TestAGroupHoldsWhatItsStateSays:
             ("needs_you", _placed(1, action="reply", title="Acme invoice")),
             ("done", _placed(2, outcome="booked", title="Offsite venues")),
             ("in_progress", _placed(3, outcome="started", title="Board deck numbers")),
+            ("worth_knowing", _placed(4, outcome="changed", title="Lisbon flights moved")),
         ],
     )
     def test_an_item_its_groups_state_holds_is_no_problem(
@@ -483,14 +467,35 @@ class TestEachBlockHasItsShape:
             == []
         )
 
-    def test_a_title_is_measured_as_the_brief_shows_it_with_its_slots_filled(self) -> None:
-        long_title = _placed(14, action="reply", title="[[fact:14]]")
+    @pytest.mark.parametrize(
+        ("item", "problem"),
+        [
+            (
+                _placed(5, action="review", title="Review GitHub and Linear permissions"),
+                "block 1 (items), item 5: the edition prints review before the title, so the "
+                "title must not open with it again",
+            ),
+            (
+                _placed(2, outcome="booked", title="booked: the offsite venues"),
+                "block 1 (items), item 2: the edition prints booked before the title, so the "
+                "title must not open with it again",
+            ),
+        ],
+    )
+    def test_a_title_opening_with_the_word_printed_before_it_is_sent_back(
+        self, item: dict[str, object], problem: str
+    ) -> None:
+        """Live brief, Dec 16: the edition printed "Review Review GitHub and Linear permissions"."""
+        state = "needs_you" if item["action"] else "done"
+        group = {"kind": "items", "state": state, "heading": "Account checks", "items": [item]}
 
-        assert _problems(
-            {"kind": "items", "state": "needs_you", "heading": "Waiting", "items": [long_title]}
-        ) == [
-            f"block 1 (items), item 14: a title of 63 characters, over {BRIEF_ITEM_TITLE_MAX_CHARS}"
-        ]
+        assert problem in _problems(group)
+
+    def test_a_title_whose_first_word_only_starts_like_its_action_holds(self) -> None:
+        item = _placed(5, action="review", title="Reviewers asked for the checkout bug")
+        group = {"kind": "items", "state": "needs_you", "heading": "Code", "items": [item]}
+
+        assert _problems(group) == []
 
     def test_an_item_the_composition_left_untitled_is_named(self) -> None:
         untitled: dict[str, object] = {
@@ -549,12 +554,10 @@ class TestEachBlockHasItsShape:
 
         assert "2 leads; a brief has at most one" in _problems(lead, {**lead, "item": _ask(2)})
 
-    def test_a_heading_past_its_length_or_missing_is_refused(self) -> None:
+    def test_a_missing_heading_is_refused_and_a_long_one_is_not(self) -> None:
         long = "h" * (BRIEF_HEADING_MAX_CHARS + 1)
 
-        assert _problems(_items(1, heading=long)) == [
-            f"block 1 (items): a heading of {BRIEF_HEADING_MAX_CHARS + 1} characters, over {BRIEF_HEADING_MAX_CHARS}"
-        ]
+        assert _problems(_items(1, heading=long)) == []
         assert _problems(
             {"kind": "items", "state": "needs_you", "heading": "", "items": [_ask(1)]}
         ) == ["block 1 (items): no heading"]
@@ -581,7 +584,7 @@ class TestTheSchemaAProviderHolds:
             ComposedItems.model_validate(
                 {"kind": "items", "state": "done", "heading": "Empty", "items": []}
             )
-        notes = [{"kind": "note", "text": "A note."}] * (MAX_BRIEF_BLOCKS + 1)
+        notes = [{"kind": "note", "text": "A note.", "covers": []}] * (MAX_BRIEF_BLOCKS + 1)
         with pytest.raises(ValidationError):
             BriefComposition.model_validate({"blocks": notes})
 
@@ -599,86 +602,73 @@ class TestTheSchemaAProviderHolds:
         assert kinds == {"lead", "items", "chart", "quote", "progress", "note"}
 
 
+class TestANoteCoversOnlyGroupsThePoolHas:
+    def test_a_note_naming_a_group_the_pool_lacks_is_sent_back_naming_only_the_missing(
+        self,
+    ) -> None:
+        note = {"kind": "note", "text": "A light day.", "covers": ["G1", "G7", "G9"]}
+
+        assert _problems(note) == [
+            says.NO_POOL_GROUP.format(
+                where=says.BLOCK_AT.format(number=1, kind="note"), ids="G7, G9"
+            )
+        ]
+
+    def test_a_note_covering_real_groups_holds(self) -> None:
+        assert _problems({"kind": "note", "text": "A light day.", "covers": ["G1"]}) == []
+
+
 class TestNoFreeNumbers:
     def test_an_events_time_and_a_due_date_are_slots(self) -> None:
         note: dict[str, object] = {
             "kind": "note",
             "text": "Clear until [[fact:13]] at [[fact:13.time]].",
+            "covers": [],
         }
 
         assert _problems(note) == []
-        assert _problems({"kind": "note", "text": "Then [[fact:1.time]]."}) == [
+        assert _problems({"kind": "note", "text": "Then [[fact:1.time]].", "covers": []}) == [
             "the block 1 (note) text: [[fact:1.time]]: fact 1 has no time"
         ]
 
     def test_a_figure_no_fact_carries_is_refused_in_a_takeaway_or_a_note(self) -> None:
         assert _problems(_chart("meetings", takeaway="Today holds 7 hours.")) == []
-        assert _problems({"kind": "note", "text": "You closed 41 threads."}) == [
+        assert _problems({"kind": "note", "text": "You closed 41 threads.", "covers": []}) == [
             "the block 1 (note) text types '41', a figure no fact carries; say it in words, "
             "from the facts, or leave it out"
         ]
 
     def test_a_slot_on_a_series_the_pool_does_not_hold_or_a_field_it_lacks_is_refused(self) -> None:
-        assert _problems({"kind": "note", "text": "Up to [[series:ghost.peak]]."}) == [
-            "the block 1 (note) text: [[series:ghost.peak]]: ghost is no series shown today"
-        ]
-        assert _problems({"kind": "note", "text": "Latest [[series:invoices.latest]]."}) == [
+        assert _problems(
+            {"kind": "note", "text": "Up to [[series:ghost.peak]].", "covers": []}
+        ) == ["the block 1 (note) text: [[series:ghost.peak]]: ghost is no series shown today"]
+        assert _problems(
+            {"kind": "note", "text": "Latest [[series:invoices.latest]].", "covers": []}
+        ) == [
             "the block 1 (note) text: [[series:invoices.latest]]: series invoices offers "
             "total, peak, peak_at, low, as [[series:invoices.field]]"
         ]
 
 
-_LONG_FACT = "[[fact:14]]"
-_LONG_FACT_CHARS = len(POOL.items[14].title)
+class TestLengthIsGuidanceNotARejection:
+    def test_a_chart_note_title_or_detail_past_its_guidance_is_no_problem(self) -> None:
+        chart = {
+            **_chart("meetings"),
+            "title": "t" * (BRIEF_CHART_TITLE_MAX_CHARS + 1),
+            "takeaway": "k" * (BRIEF_TAKEAWAY_MAX_CHARS + 1),
+        }
+        note = {"kind": "note", "text": "n" * (BRIEF_NOTE_MAX_CHARS + 1), "covers": []}
+        item = _placed(
+            1,
+            action="reply",
+            title="i" * (BRIEF_ITEM_TITLE_MAX_CHARS + 1),
+            detail="d" * (BRIEF_ITEM_DETAIL_MAX_CHARS + 1),
+        )
+        items = {"kind": "items", "state": "needs_you", "heading": "Waiting", "items": [item]}
 
-
-def _filled_to(slots: int) -> tuple[str, int]:
-    """Return text of that many long-fact slots and the characters it reads as once filled."""
-    return " ".join([_LONG_FACT] * slots), slots * _LONG_FACT_CHARS + slots - 1
-
-
-class TestTextIsMeasuredAsTheBriefShowsIt:
-    def test_a_heading_whose_filled_slots_run_past_its_limit_is_named(self) -> None:
-        text, chars = _filled_to(1)
-
-        assert _problems(_items(1, heading=text)) == [
-            f"block 1 (items): a heading of {chars} characters, over {BRIEF_HEADING_MAX_CHARS}"
-        ]
-
-    def test_a_chart_title_and_takeaway_are_measured_filled(self) -> None:
-        title, title_chars = _filled_to(1)
-        takeaway, takeaway_chars = _filled_to(3)
-        chart = {**_chart("meetings"), "title": title, "takeaway": takeaway}
-
-        assert _problems(chart) == [
-            f"block 1 (chart): a title of {title_chars} characters, over {BRIEF_CHART_TITLE_MAX_CHARS}",
-            f"block 1 (chart): a takeaway of {takeaway_chars} characters, over {BRIEF_TAKEAWAY_MAX_CHARS}",
-        ]
-
-    def test_a_note_is_measured_filled(self) -> None:
-        text, chars = _filled_to(4)
-
-        assert _problems({"kind": "note", "text": text}) == [
-            f"block 1 (note): a text of {chars} characters, over {BRIEF_NOTE_MAX_CHARS}"
-        ]
-
-    def test_a_field_exactly_at_its_limit_holds(self) -> None:
-        assert _problems(_items(1, heading="h" * BRIEF_HEADING_MAX_CHARS)) == []
-
-    def test_an_item_detail_over_its_limit_is_named_and_at_it_holds(self) -> None:
-        def detailed(detail: str) -> dict[str, object]:
-            item = _placed(1, action="reply", title="Acme invoice", detail=detail)
-            return {"kind": "items", "state": "needs_you", "heading": "Waiting", "items": [item]}
-
-        assert _problems(detailed("d" * BRIEF_ITEM_DETAIL_MAX_CHARS)) == []
-        assert _problems(detailed("d" * (BRIEF_ITEM_DETAIL_MAX_CHARS + 1))) == [
-            f"block 1 (items), item 1: a detail over {BRIEF_ITEM_DETAIL_MAX_CHARS} characters"
-        ]
-
-    def test_a_linked_phrase_is_measured_as_its_phrase(self) -> None:
-        linked = {"kind": "note", "text": "See [the board call](fact:13) soon."}
-
-        assert _problems(linked) == []
+        assert _problems(chart) == []
+        assert _problems(note) == []
+        assert _problems(items) == []
 
 
 class TestEveryProblemOfABlockIsReported:
@@ -686,6 +676,7 @@ class TestEveryProblemOfABlockIsReported:
         chart = {**_chart("meetings"), "title": " ", "takeaway": ""}
 
         assert _problems(chart) == ["block 1 (chart): no title", "block 1 (chart): no takeaway"]
+        assert _problems({"kind": "note", "text": " ", "covers": []}) == ["block 1 (note): no text"]
 
     def test_a_chart_with_a_blank_title_still_names_the_series_it_cannot_draw(self) -> None:
         chart = {**_chart("short"), "title": ""}
@@ -722,10 +713,10 @@ class TestEveryProblemOfABlockIsReported:
 
     def test_slot_problems_in_blocks_and_in_items_all_come_back_in_order(self) -> None:
         bad = "[[fact:1.time]]"
-        first_note = {"kind": "note", "text": f"One {bad}."}
+        first_note = {"kind": "note", "text": f"One {bad}.", "covers": []}
         item = _placed(1, action="reply", title=bad, detail=bad)
         group = {"kind": "items", "state": "needs_you", "heading": "Waiting", "items": [item]}
-        second_note = {"kind": "note", "text": f"Two {bad}."}
+        second_note = {"kind": "note", "text": f"Two {bad}.", "covers": []}
 
         assert _problems(first_note, group, second_note) == [
             "the block 1 (note) text: [[fact:1.time]]: fact 1 has no time",
@@ -745,3 +736,25 @@ def test_every_id_placed_twice_is_listed_in_order() -> None:
     assert _problems(_items(1, 2), _items(2, 1, heading="Also")) == [
         "placed more than once: item 1, item 2"
     ]
+
+
+class TestMustShow:
+    def test_every_must_show_item_placed_nowhere_is_named_once(self) -> None:
+        pool = replace(
+            POOL,
+            items={
+                **POOL.items,
+                30: _item("Deploy failed", must_show=MustShowReason.FAILED),
+                31: _item("Sync failed", must_show=MustShowReason.FAILED),
+                32: _item("Sync overdue", must_show=MustShowReason.FAILED),
+            },
+        )
+
+        assert must_show_problems([1, 31], pool) == [says.MUST_SHOW_LEFT_OUT.format(ids="30, 32")]
+
+    def test_a_pool_whose_must_show_items_are_all_placed_has_no_problem(self) -> None:
+        pool = replace(
+            POOL, items={**POOL.items, 30: _item("Deploy failed", must_show=MustShowReason.FAILED)}
+        )
+
+        assert must_show_problems([30], pool) == []

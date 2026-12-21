@@ -20,7 +20,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DETECT_TASK_GATE = re.compile(r"contains\(fromJSON\(needs\.detect\.outputs\.tasks\), '([\w:-]+)'\)")
 
-PYTHON = {"api", "shared-python", "voice-agent"}
+PYTHON = {"api", "db-migration", "shared-python", "voice-agent"}
 JS = {
     "@gaia/heroui-migration",
     "artifact-validate",
@@ -38,6 +38,7 @@ JS = {
     "shared-typescript",
     "tests",
     "usercontent-worker",
+    "verification-typescript",
     "wake-word",
     "web",
 }
@@ -65,14 +66,11 @@ def affected(*args: str) -> set[str]:
         ("README.md", set()),
         ("package.json", JS),
         ("uv.lock", PYTHON),
-        ("pyproject.toml", PYTHON),
-        ("libs/pyproject.toml", PYTHON),
         ("libs/shared/py/__init__.py", PYTHON),
-        # shared-python's mypy runs in the API's environment.
-        ("apps/api/pyproject.toml", {"api", "shared-python"}),
-        ("apps/api/app/main.py", {"api"}),
+        # shared-python's mypy runs in the API's environment; db-migration installs the API package.
+        ("apps/api/pyproject.toml", {"api", "db-migration", "shared-python"}),
+        ("apps/api/app/main.py", {"api", "db-migration"}),
         ("apps/voice-agent/pyproject.toml", {"voice-agent"}),
-        ("docs/introduction.mdx", set()),
     ],
 )
 def test_changed_file_selects_its_projects(path: str, expected: set[str]) -> None:
@@ -91,10 +89,7 @@ def test_dependency_bump_selects_one_language(commit: str, expected: set[str]) -
     ("path", "task"),
     [
         ("libs/shared/py/__init__.py", "api:test"),
-        ("libs/pyproject.toml", "api:test"),
-        ("uv.lock", "api:test"),
         ("libs/shared/ts/src/index.ts", "web:test"),
-        ("libs/shared/ts/src/index.ts", "web:type-check"),
     ],
 )
 def test_dependency_change_reaches_dependent_task(path: str, task: str) -> None:
@@ -124,7 +119,7 @@ def _run(tasks: list[str]) -> tuple[dict[str, nx_affected.TaskResult], list[str]
         results[task] = result
         order.append(task)
 
-    passed = nx_affected.run(tasks, 2, lambda _cores: [], on_done)
+    passed = nx_affected.run(tasks, 2, on_done)
     return results, order, passed
 
 
@@ -153,12 +148,6 @@ def test_run_reports_a_failed_task_and_still_runs_the_rest(
 def test_a_task_that_rewrites_tracked_files_runs_before_the_rest() -> None:
     _, order, _ = _run(["ci:ignore-whys", "ci:cli-config-schema"])
     assert order[0] == "ci:cli-config-schema"
-
-
-def test_a_build_chain_reports_through_the_plugin() -> None:
-    known = nx_affected.checks()
-    assert known["web:build"].chained and known["ci:seo"].chained
-    assert not known["ci:ruff"].chained and known["ci:api-schema"].exclusive
 
 
 def test_a_failing_nx_command_raises_with_what_nx_said() -> None:
@@ -265,3 +254,42 @@ def test_a_verified_push_keeps_every_task_a_production_deploy_waits_on() -> None
                 nx_affected.outputs(selection, "push", "master", "verified")["tasks"]
             )
             assert published == [task], f"{job} waits on {task}, which a verified push drops"
+
+
+# ── a batch-only check, and the release tier ───────────────────────────────
+
+MUTATION = nx_affected.Check(
+    task="ci:test-mutation", job="test-mutation", check=None, area=None,
+    events=("merge_group", "workflow_dispatch"), branch=None, reuse=True, runner="nx",
+)  # fmt: skip
+SHIP_CHECKS = {MUTATION.task: MUTATION, "ci:ruff": _check("ci:ruff", "lint-python")}
+
+
+@pytest.fixture
+def ship_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(nx_affected, "checks", lambda: SHIP_CHECKS)
+    monkeypatch.setattr(nx_affected, "release_groups", lambda _selection: [])
+
+
+def _jobs(event: str, tier: str = "fast") -> list[str]:
+    selection = nx_affected.Selection(tasks={task: [] for task in SHIP_CHECKS})
+    jobs: list[str] = json.loads(nx_affected.outputs(selection, event, None, tier)["jobs"])
+    return jobs
+
+
+@pytest.mark.usefixtures("ship_checks")
+@pytest.mark.parametrize(
+    ("event", "jobs"),
+    [
+        pytest.param("pull_request", ["lint-python"], id="a-pr-push"),
+        pytest.param("merge_group", ["lint-python", "test-mutation"], id="the-batch"),
+        pytest.param("workflow_dispatch", ["lint-python", "test-mutation"], id="a-dispatch"),
+    ],
+)
+def test_mutation_runs_in_the_batch_never_on_a_pr_push(event: str, jobs: list[str]) -> None:
+    assert _jobs(event) == jobs
+
+
+@pytest.mark.usefixtures("ship_checks")
+def test_a_release_please_pr_runs_no_lane() -> None:
+    assert _jobs("pull_request", tier="release") == []

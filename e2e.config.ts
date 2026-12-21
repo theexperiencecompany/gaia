@@ -5,7 +5,7 @@ import { htmlReporter } from "@e2e-dev/html-reporter";
 import { web } from "@e2e-dev/web";
 import type { E2EConfig } from "e2e";
 import { liveStepWarnings } from "./tests/support/live-steps";
-import { agentModel } from "./tests/support/model";
+import { agentModel, replayOnly } from "./tests/support/model";
 
 /**
  * e2e config: runs against an already-running dev stack on this worktree's
@@ -44,6 +44,9 @@ export default {
       ].join(" "),
     },
   },
+  // CI never writes the cache; under E2E_REPLAY_ONLY a stale recording fails
+  // with REPLAY_STALE instead of handing the step to the model.
+  cache: { strict: replayOnly() },
   timeout: 180_000,
   // Next dev compiles routes on first visit; a cold page can spend several
   // seconds before the shell renders, so give locators more than the 5s default.

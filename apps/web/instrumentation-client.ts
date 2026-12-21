@@ -16,6 +16,7 @@ import {
   filterSentryEvent,
   IGNORED_EXCEPTION_MESSAGES,
 } from "@/lib/observability/exception-filter";
+import { redactRecapCode } from "@/lib/observability/recap-redaction";
 // Type-only import — zero runtime cost.
 import type * as SentryNs from "@/lib/observability/sentryClient";
 
@@ -113,9 +114,8 @@ if (typeof window !== "undefined") {
         // request sends them. Also masks ad click ids (gclid etc.), barely used.
         mask_personal_data_properties: true,
         custom_personal_data_properties: [...DODO_RETURN_IDENTIFYING_PARAMS],
-        // Drop the same crawler / extension / third-party exception noise
-        // Sentry filters above so both sinks stay in agreement.
-        before_send: filterExceptionBeforeSend,
+        // Drop the exception noise Sentry filters above, then strip a recap link's code.
+        before_send: [filterExceptionBeforeSend, redactRecapCode],
       });
 
       // Synchronously, before posthog's next-tick initial pageview can carry a

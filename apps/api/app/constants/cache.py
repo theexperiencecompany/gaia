@@ -47,6 +47,7 @@ FAVICON_CACHE_TTL = SIX_MONTH_TTL
 RUN_STOP_TTL = FIVE_MINUTES_TTL
 STATE_TOKEN_TTL = TEN_MINUTES_TTL
 MOBILE_REDIRECT_TTL = FIVE_MINUTES_TTL
+LOGIN_STATE_TTL = TEN_MINUTES_TTL
 
 # Long TTLs with event-driven invalidation — short TTLs are a symptom of
 # missing invalidation, not a safety net.
@@ -63,7 +64,7 @@ REPO_QUERY_TTL = ONE_HOUR_TTL
 # Scope segment for non-user-scoped (global) repositories.
 REPO_GLOBAL_SCOPE = "global"
 # Debounce window for mark_user_seen — one last_active_at write per user per
-# minute, so per-request recording never storms Mongo.
+# minute, so per-request recording never storms Postgres.
 LAST_ACTIVE_DEBOUNCE_SECONDS = 60
 
 # Per-repository cache-key prefixes (one namespace per domain).

@@ -2,13 +2,14 @@
 
 Each public method orchestrates the concern-specific helpers (store, sandbox,
 summaries) into one readable flow. Durable storage (the blob store) and metadata
-(Mongo) are authoritative; vector indexing and the sandbox mirror are best-effort.
+(Postgres) are authoritative; vector indexing and the sandbox mirror are best-effort.
 """
 
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 import uuid
 
@@ -18,6 +19,7 @@ from app.agents.workspace.paths import USER_UPLOADED_DIRNAME
 from app.constants.cache import FILES_CACHE_PATTERN
 from app.constants.files import BlobKind
 from app.db.repositories.files import file_repository
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.decorators.caching import CacheInvalidator
 from app.models.files_models import FileDocument, FileUpdate, PageWiseSummary
 from app.models.message_models import FileData as MessageFileData
@@ -32,11 +34,7 @@ from app.services.files.sandbox import (
     workspace_upload_name,
     write_summary_sidecar,
 )
-from app.services.files.store import (
-    delete_from_index,
-    index_file,
-    insert_metadata,
-)
+from app.services.files.store import index_file
 from app.services.files.summaries import (
     process_summary,
     render_summary_markdown,
@@ -108,7 +106,7 @@ def _build_file_metadata(
     sandbox_path: str | None,
     conversation_id: str | None,
 ) -> FileDocument:
-    """Assemble the authoritative Mongo document for an uploaded file."""
+    """Assemble the authoritative database document for an uploaded file."""
     now = datetime.now(UTC)
     return FileDocument(
         file_id=upload.file_id,
@@ -140,7 +138,7 @@ class FileService:
     ) -> FileDocument:
         """Validate, store, summarize, and mirror an upload into the session.
 
-        The blob store + Mongo (metadata) always persist. The summary, the
+        The blob store + Postgres (metadata) always persist. The summary, the
         vector index, and the sandbox copy + .summary.md sidecar are layered on
         top; the latter two need JuiceFS and degrade gracefully without it.
         """
@@ -164,6 +162,10 @@ class FileService:
             content_type=content_type,
         )
 
+        # pragma: no mutate start — an empty path and None both skip the workspace delete
+        sandbox_path: str | None = None
+        # pragma: no mutate end
+        row_created = False
         try:
             # 1. Durable blob + AI content summary, in parallel.
             blob_url, generated_summary = await asyncio.gather(
@@ -204,7 +206,7 @@ class FileService:
                 else None
             )
 
-            # 3. Persist authoritative metadata (Mongo) + vector index (Postgres).
+            # 3. Persist authoritative metadata + vector index (both Postgres).
             metadata = _build_file_metadata(
                 upload,
                 user_id=user_id,
@@ -213,10 +215,10 @@ class FileService:
                 sandbox_path=sandbox_path,
                 conversation_id=conversation_id,
             )
-            await asyncio.gather(
-                insert_metadata(metadata),
-                index_file(file_id=upload.file_id, user_id=user_id, summary=generated_summary),
-            )
+            # The vectors reference the file row, so they are written after it.
+            await file_repository.create(metadata)
+            row_created = True
+            await index_file(file_id=upload.file_id, user_id=user_id, summary=generated_summary)
             log.info("[files] upload complete file_id", file_id=upload.file_id)
 
             capture(
@@ -232,6 +234,10 @@ class FileService:
         except HTTPException:
             raise
         except Exception as e:
+            if not row_created:
+                await FileService._discard_unreferenced_upload(
+                    user_id, upload, conversation_id, sandbox_path
+                )
             log.error(
                 "[files] upload failed file_id",
                 file_id=upload.file_id,
@@ -244,15 +250,31 @@ class FileService:
             raise HTTPException(status_code=500, detail=f"Failed to upload file: {e!s}") from e
 
     @staticmethod
+    async def _discard_unreferenced_upload(
+        user_id: str,
+        upload: _PreparedUpload,
+        conversation_id: str | None,
+        sandbox_path: str | None,
+    ) -> None:
+        """Remove the blob and workspace copy of an upload whose row was never stored: nothing else references them."""
+        await blob_store().delete(user_id, upload.public_id)
+        if sandbox_path and conversation_id:
+            await delete_upload(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                name=Path(sandbox_path).name,
+            )
+
+    @staticmethod
     async def get_uploads(
         file_ids: list[str], user_id: str, conversation_id: str | None
     ) -> list[MessageFileData]:
         """Return this turn's uploads as server-owned context, in request order.
 
-        Mongo is authoritative here: filename, summary, mimetype and workspace
+        Postgres is authoritative here: filename, summary, mimetype and workspace
         path all come from the stored document, never from the inbound payload.
         Files the user does not own, or that belong to another conversation,
-        are omitted.
+        are omitted; an upload not yet attached to any is this turn's to attach.
         """
         if not file_ids:
             return []
@@ -270,7 +292,7 @@ class FileService:
             )
             for file_id in dict.fromkeys(file_ids)
             if (document := by_id.get(file_id)) is not None
-            and document.conversation_id == conversation_id
+            and document.conversation_id in (None, conversation_id)
         ]
 
     @staticmethod
@@ -296,7 +318,7 @@ class FileService:
     @staticmethod
     @CacheInvalidator(key_patterns=[FILES_CACHE_PATTERN])
     async def delete(file_id: str, user_id: str | None) -> FileDeletedResponse:
-        """Delete a file from Mongo, the blob store, and the vector index."""
+        """Delete a file from Postgres, the blob store, and the vector index."""
         log.info("[files] delete start file_id", file_id=file_id)
         if user_id is None:
             raise HTTPException(status_code=400, detail="User ID is required")
@@ -307,9 +329,8 @@ class FileService:
             log.warning("[files] delete: file not found for user", file_id=file_id, user_id=user_id)
             raise HTTPException(status_code=404, detail="File not found")
 
-        if not await file_repository.delete_by_file_id(file_id, user_id):
-            raise HTTPException(status_code=404, detail="File not found")
-
+        # The row goes last: a failed blob or workspace delete fails the request with the row
+        # intact, so the retry finds the file again, and neither delete leaves an unreachable orphan.
         public_id = file_data.public_id
         if public_id:
             await blob_store().delete(user_id, public_id)
@@ -320,13 +341,15 @@ class FileService:
                 user_id=user_id,
             )
 
-        await delete_from_index(file_id)
         if file_data.sandbox_path and file_data.conversation_id:
             await delete_upload(
                 user_id=user_id,
                 conversation_id=file_data.conversation_id,
                 name=Path(file_data.sandbox_path).name,
             )
+
+        if not await file_repository.delete_by_file_id(file_id, user_id):
+            raise HTTPException(status_code=404, detail="File not found")
         log.info("[files] delete complete file_id", file_id=file_id)
 
         return FileDeletedResponse(
@@ -357,7 +380,7 @@ class FileService:
         # can never mass-assign protected ones (user_id, …).
         update = FileUpdate.model_validate(update_data.model_dump(exclude_none=True))
 
-        # updated_at is stamped by the repository.
+        # The touch_updated_at trigger stamps updated_at.
         updated_file = await file_repository.apply_metadata_update(
             file_id, user_id=user_id, update=update
         )
@@ -389,16 +412,17 @@ class FileService:
         return updated_file
 
     @staticmethod
+    @unit_of_work
     async def attach_uploads(
         file_ids: Sequence[str],
         user_id: str,
         conversation_id: str,
     ) -> None:
-        """Scope this turn's uploads to the conversation and mirror them on disk.
+        """Scope this turn's uploads to the conversation, then mirror them on disk once that commits.
 
-        Idempotent: a file already scoped and present is untouched. The blob is
-        located from Mongo, never the request, so a client cannot choose what
-        the server reads.
+        The scoping joins the caller's unit (the append that proved the conversation exists); the
+        mirror is network and filesystem I/O, so it runs after the commit, never under a row lock.
+        Idempotent, and the blob is located from the stored row, never the request.
         """
         unique_ids = list(dict.fromkeys(file_ids))
         if not unique_ids:
@@ -409,17 +433,17 @@ class FileService:
             file_count=len(unique_ids),
             conversation_id=conversation_id,
         )
-        await asyncio.gather(
-            *(FileService._attach_one(file_id, user_id, conversation_id) for file_id in unique_ids)
+        uow = current_unit()
+        scoped = await asyncio.gather(
+            *(FileService._scope_one(file_id, user_id, conversation_id) for file_id in unique_ids)
         )
+        documents = [document for document in scoped if document is not None]
+        if documents:
+            uow.after_commit(partial(FileService._mirror_all, documents, user_id, conversation_id))
 
     @staticmethod
-    async def _attach_one(
-        file_id: str,
-        user_id: str,
-        conversation_id: str,
-    ) -> None:
-        """Attach one uploaded file to its conversation (see attach_uploads)."""
+    async def _scope_one(file_id: str, user_id: str, conversation_id: str) -> FileDocument | None:
+        """Stamp one upload with its conversation; None when it is not this conversation's to mirror."""
         document = await file_repository.get_by_file_id(file_id, user_id)
         if document is None:
             log.warning(
@@ -428,7 +452,7 @@ class FileService:
                 user_id=user_id,
                 conversation_id=conversation_id,
             )
-            return
+            return None
 
         if document.conversation_id not in (None, conversation_id):
             log.warning(
@@ -438,10 +462,10 @@ class FileService:
                 conversation_id=conversation_id,
                 user_id=user_id,
             )
-            return
+            return None
 
         try:
-            safe_name = workspace_upload_name(file_id, document.filename)
+            workspace_upload_name(file_id, document.filename)
         except ValueError as e:
             log.warning(
                 "[files] attach: skipping file, unsafe filename",
@@ -451,23 +475,43 @@ class FileService:
                 user_id=user_id,
                 conversation_id=conversation_id,
             )
-            return
+            return None
 
-        relative_path = f"{USER_UPLOADED_DIRNAME}/{safe_name}"
+        if document.conversation_id != conversation_id:
+            await file_repository.apply_metadata_update(
+                file_id, user_id=user_id, update=FileUpdate(conversation_id=conversation_id)
+            )
+        return document
+
+    @staticmethod
+    async def _mirror_all(
+        documents: Sequence[FileDocument], user_id: str, conversation_id: str
+    ) -> None:
+        await asyncio.gather(
+            *(FileService._mirror_one(document, user_id, conversation_id) for document in documents)
+        )
+
+    @staticmethod
+    async def _mirror_one(document: FileDocument, user_id: str, conversation_id: str) -> None:
+        """Mirror one scoped upload into the session workspace and record where it landed.
+
+        Nothing retries a failed mirror but a resend of the same file, so a failure is an error.
+        """
+        file_id = document.file_id
+        relative_path = (
+            f"{USER_UPLOADED_DIRNAME}/{workspace_upload_name(file_id, document.filename)}"
+        )
         if document.conversation_id == conversation_id and document.sandbox_path:
             mirrored = session_root(user_id, conversation_id) / relative_path
             if await asyncio.to_thread(mirrored.exists):
                 return
 
-        # Starts with sandbox_path unset (the model default) so a stale
-        # /workspace path is cleared unless this attempt mirrors the file.
-        update = FileUpdate(conversation_id=conversation_id)
         try:
             if not document.public_id:
                 raise FileNotFoundError(f"file {file_id} has no stored blob")
             content = await blob_store().read(user_id, document.public_id, document.url)
-        except Exception as e:
-            log.warning(
+        except Exception as e:  # the message stands without the mirror; the agent sees no path
+            log.error(
                 "[files] attach: download failed",
                 file_id=file_id,
                 filename=document.filename,
@@ -476,20 +520,23 @@ class FileService:
                 user_id=user_id,
                 conversation_id=conversation_id,
             )
-        else:
-            sandbox_path = await mirror_upload(
-                user_id=user_id,
-                conversation_id=conversation_id,
-                upload=UploadMirror(
-                    file_id=file_id,
-                    filename=document.filename,
-                    content=content,
-                    content_type=document.type,
-                    description=document.description,
-                    page_wise_summary=document.page_wise_summary,
-                ),
-            )
-            if sandbox_path is not None:
-                update.sandbox_path = sandbox_path
+            return
 
-        await file_repository.apply_metadata_update(file_id, user_id=user_id, update=update)
+        sandbox_path = await mirror_upload(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            upload=UploadMirror(
+                file_id=file_id,
+                filename=document.filename,
+                content=content,
+                content_type=document.type,
+                description=document.description,
+                page_wise_summary=document.page_wise_summary,
+            ),
+        )
+        if sandbox_path is not None:
+            await file_repository.apply_metadata_update(
+                file_id,
+                user_id=user_id,
+                update=FileUpdate(conversation_id=conversation_id, sandbox_path=sandbox_path),
+            )

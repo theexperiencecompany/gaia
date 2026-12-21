@@ -8,12 +8,15 @@ from app.agents.core.comms_ledger import (
     Closure,
     NotOpenError,
     answer_sole,
+    attach_files,
+    clear_attached,
     close,
     close_ledger,
     drain,
     named,
     open_ledger,
     owe,
+    peek_attached,
     still_open,
 )
 
@@ -121,3 +124,33 @@ def test_a_run_given_no_message_names_and_closes_nothing() -> None:
         assert drain("fire-run") == []
     finally:
         close_ledger("fire-run")
+
+
+def test_attached_paths_stay_until_cleared_in_order_without_repeats(
+    config: RunnableConfig,
+) -> None:
+    attach_files(config, ["a.pdf", "b.png"])
+    attach_files(config, ["a.pdf"])
+
+    assert peek_attached(RUN) == ("a.pdf", "b.png")
+    assert peek_attached(RUN) == ("a.pdf", "b.png")
+    clear_attached(RUN)
+    assert peek_attached(RUN) == ()
+
+
+def test_taking_attachments_from_a_closed_ledger_yields_none() -> None:
+    assert peek_attached("never-opened") == ()
+
+
+def test_attaching_with_no_ledger_is_refused(config: RunnableConfig) -> None:
+    with pytest.raises(NotOpenError, match="^there is no reply to attach files to in this run$"):
+        attach_files(NO_LEDGER, ["a.pdf"])
+
+
+def test_a_run_given_no_message_still_carries_the_files_its_reply_attaches() -> None:
+    open_ledger("work-result-run", {})
+    try:
+        attach_files({"configurable": {"comms_run": "work-result-run"}}, ["report.pdf"])
+        assert peek_attached("work-result-run") == ("report.pdf",)
+    finally:
+        close_ledger("work-result-run")

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.constants.browser import (
     BrowserEventKind,
+    BrowserLoginSource,
     BrowserSessionStatus,
     HandoffDecision,
     HandoffMode,
@@ -19,6 +20,7 @@ from app.constants.browser import (
     LiveViewCloseCode,
     SensitiveCategory,
 )
+from app.constants.chat import ConversationSource
 from app.schemas.common import ResponseModel
 from app.utils.sites import site_of
 from shared.py.analytics.catalog.properties import Identifier
@@ -87,12 +89,8 @@ class BrowserHandoffSnapshot(BaseModel):
     #: A sign-in the user finishes here is kept for the next task. False when
     #: login persistence is off, so no surface promises a save that never happens.
     saves_login: bool = False
-    #: What a chat app says under the ask when saves_login: the one copy of that promise, for every bot.
-    login_note: str | None = None
     #: The one-time link a chat-platform user takes the browser over with; None on a run asked on the web.
     live_view_url: str | None = None
-    #: The bubbles a background run's ask is sent to the user's chat app as; empty for a followed chat.
-    chat_ask: list[str] = Field(default_factory=list)
 
 
 class BrowserResultSnapshot(BaseModel):
@@ -129,7 +127,7 @@ class BrowserTaskResponse(BaseModel):
     steps: int
     created_at: datetime | None
     conversation_id: str
-    source: str
+    source: ConversationSource | None
     frames: list[BrowserTaskFrame] = Field(
         description="Recap frames (screenshot + caption), in order."
     )
@@ -150,10 +148,16 @@ class ShotCodeRecord(BaseModel):
 
 
 class ReplayRecord(BaseModel):
-    """What a replay code opens: the screenshots the run actually uploaded."""
+    """What a replay code opens: the frames the run actually uploaded, each with its caption."""
 
     session_id: str
-    shots: list[str]
+    frames: list[BrowserTaskFrame]
+
+
+class BrowserReplayResponse(BaseModel):
+    """Body of ``GET /browser/replays/{code}``: the recap page's frames, in step order."""
+
+    frames: list[BrowserTaskFrame]
 
 
 class HandoffDecisionRequest(BaseModel):
@@ -189,7 +193,7 @@ class BrowserLoginResponse(BaseModel):
     expires_at: datetime | None
     # Provenance, present only for logins the CLI imported: source is a
     # BrowserLoginSource value ("import"); the time comes from updated_at.
-    source: str | None
+    source: BrowserLoginSource | None
     source_browser: str | None
     source_ip: str | None
 

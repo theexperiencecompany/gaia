@@ -330,7 +330,7 @@ create_tracked_todo(
     scheduled_at="1h",  # only if this turn ends before it is completed
     initial_canvas="# Sent Q2 report to Sarah\n\n## Key Details\n- Recipient: sarah@example.com\n\n## Current State\n\n## Learnings\n",
 )
-# activate gmail → draft, confirm, send via execute → add entry to activity.md → complete
+# activate gmail → draft, send via execute → add entry to activity.md → complete
 ```
 
 ### Long-running: follow-up with expiry

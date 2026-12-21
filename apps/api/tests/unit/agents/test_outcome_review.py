@@ -17,6 +17,7 @@ from app.agents.core.outcome_review import (
     review_outcome,
     review_state,
     todo_left_asleep,
+    work_calls,
 )
 from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
@@ -24,6 +25,8 @@ from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
 from app.constants.agents import OutcomeState
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from app.constants.hil import HIL_STATUS_KWARG
+from app.constants.llm import LOOP_GUARD_POINTER_KWARG
 from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
@@ -63,6 +66,59 @@ def _answered(name: str, args: dict[str, Any], call_id: str, content: str) -> li
         AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}]),
         ToolMessage(content=content, tool_call_id=call_id, name=name, status="success"),
     ]
+
+
+class TestWorkCalls:
+    """The calls that ran: a call the gate answered (waiting on the user, or refused) did not."""
+
+    @staticmethod
+    def _gated(status: str) -> list[AnyMessage]:
+        return [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "create_event", "args": {"title": "Dinner"}, "id": "g1"}],
+            ),
+            ToolMessage(
+                content=f"{status.upper()} g1: the gate answered",
+                tool_call_id="g1",
+                name="create_event",
+                status="success",
+                additional_kwargs={HIL_STATUS_KWARG: status},
+            ),
+        ]
+
+    def test_a_call_that_ran_is_listed_with_its_result(self) -> None:
+        thread = [_task(), *_answered("create_event", {"title": "Dinner"}, "c1", '{"id": "e1"}')]
+
+        [(call, result)] = work_calls(State(messages=thread))
+
+        assert (call["name"], call["args"], result) == (
+            "create_event",
+            {"title": "Dinner"},
+            '{"id": "e1"}',
+        )
+
+    @pytest.mark.parametrize("status", ["pending", "denied"])
+    def test_a_call_the_gate_answered_is_not_listed(self, status: str) -> None:
+        thread = [_task(), *self._gated(status)]
+
+        assert work_calls(State(messages=thread)) == []
+
+    def test_only_the_call_that_ran_is_listed_beside_a_held_back_one(self) -> None:
+        thread = [
+            _task(),
+            *self._gated("pending"),
+            *_answered("create_event", {"title": "Lunch"}, "c2", "ok"),
+        ]
+
+        calls = work_calls(State(messages=thread))
+
+        assert [call["id"] for call, _ in calls] == ["c2"]
+
+    def test_a_call_with_some_other_status_note_is_listed(self) -> None:
+        thread = [_task(), *self._gated("error")]
+
+        assert [call["id"] for call, _ in work_calls(State(messages=thread))] == ["g1"]
 
 
 class TestReviewOutcome:
@@ -325,6 +381,47 @@ class TestAFoldKeepsTheWorkItRemoves:
         records = record_folded_work(thread, thread, kept=[])
 
         assert [r["call"]["id"] for r in records] == ["c1"]
+
+    @pytest.mark.regression
+    def test_a_folded_activation_keeps_its_artifact_for_a_repeated_call(self) -> None:
+        request = HumanMessage(content="triage my inbox", id="request-1")
+        args: dict[str, object] = {"integration_id": "gmail"}
+        steps = _call("activate_integration", args, "c1")
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        assert isinstance(steps[1], ToolMessage)
+        steps[1].artifact = {"activated_integration": "gmail"}
+
+        records = record_folded_work([request, *steps], steps, kept=[])
+
+        assert records[0]["artifact"] == {"activated_integration": "gmail"}
+        saved = earlier_result(
+            State(messages=[request], work_log=records), "activate_integration", args
+        )
+        assert saved is not None
+        assert saved.folded is True
+        assert saved.artifact == {"activated_integration": "gmail"}
+
+    @pytest.mark.regression
+    def test_a_folded_media_read_records_that_it_cannot_be_replayed_as_text(self) -> None:
+        request = HumanMessage(content="read screenshot", id="request-1")
+        args: dict[str, object] = {"path": "/workspace/x/shot.png"}
+        steps = _call("read", args, "c1")
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        assert isinstance(steps[1], ToolMessage)
+        steps[1].content = [
+            {"type": "text", "text": "Image file /workspace/x/shot.png, shown below."},
+            {"type": "image", "base64": "AAAA", "mime_type": "image/png"},
+        ]
+
+        records = record_folded_work([request, *steps], steps, kept=[])
+
+        assert records[0]["has_media"] is True
+        saved = earlier_result(State(messages=[request], work_log=records), "read", args)
+        assert saved is not None
+        assert saved.folded is True
+        assert saved.has_media is True
 
     def test_the_record_keeps_the_whole_result_a_repeated_read_returns(self) -> None:
         request = HumanMessage(content="read it", id="request-1")
@@ -600,6 +697,27 @@ class TestAnEarlierResult:
         failed = _call("read_mail", {"id": "t1"}, "c1", error=True)
         read = _answered("read_mail", {"id": "t1"}, "c2", "the thread")
         state = State(messages=[request, *failed, *read], work_log=[])
+
+        assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
+            "the thread", folded=False, later_tools=frozenset()
+        )
+
+    def test_a_pointer_stub_is_never_the_saved_result(self) -> None:
+        request = HumanMessage(content="read it", id="request-1")
+        live = _answered("read_mail", {"id": "t1"}, "c1", "the thread")
+        stub = [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "read_mail", "args": {"id": "t1"}, "id": "c2"}],
+            ),
+            ToolMessage(
+                content="[Loop guard: unchanged; its result is above.]",
+                tool_call_id="c2",
+                name="read_mail",
+                additional_kwargs={LOOP_GUARD_POINTER_KWARG: True},
+            ),
+        ]
+        state = State(messages=[request, *live, *stub], work_log=[])
 
         assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
             "the thread", folded=False, later_tools=frozenset()

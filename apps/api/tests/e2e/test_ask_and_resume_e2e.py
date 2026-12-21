@@ -1,18 +1,17 @@
 """E2E: a tracked todo's run asks the user one question, waits, and its answer continues the same run.
 
-Its schedule holds while the question is open; the answer (a reply in its chat or in the chat
-app it was sent to, numbered when several are open, or connecting the integration it named)
+Its schedule holds while the question is open; the answer (a reply in its chat, a reply in the
+chat app it was sent to that the chat agent passes on, or connecting the integration it named)
 continues the run that asked, on its own executor thread.
 
 Real: the worker's run step and tasks, the todo's chat, the executor lock and stream on Redis,
-both compiled graphs on the Postgres checkpointer, the waits collection and the notifications
-on real Mongo, the wait-met jobs read off the real ARQ queue. Substituted: both graphs' model
+both compiled graphs on the Postgres checkpointer, the waits table and the notifications
+on real Postgres, the wait-met jobs read off the real ARQ queue. Substituted: both graphs' model
 (scripted), the tool store, the memory engine and the WebSocket fan-out (recorded).
 
-Not exercised: a real LLM or reply classifier (its one call is scripted), a real Composio
-connect callback (report_wait_met is called as the integration status writer calls it), the
-Telegram transport (the question is told in the app; test_notify_pipeline_real covers the bot
-message), an ARQ worker process (queued jobs are run by the test).
+Not exercised: a real LLM (so not whether a real chat agent picks the right open item), a real
+Composio connect callback (report_wait_met is called as the status writer calls it), the
+Telegram transport (test_notify_pipeline_real covers the bot message), an ARQ worker process.
 """
 
 from __future__ import annotations
@@ -26,36 +25,40 @@ from uuid import uuid4
 
 from arq.connections import ArqRedis
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
 from app.agents.prompts.wait_prompts import QUESTION_ANSWERED_LEAD
 from app.constants.chat import ConversationSource
-from app.constants.hil import HIL_JEV_ANSWER_QUESTION_KEY
+from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import (
-    QUESTION_ANSWERED_ACK,
     QUESTION_ANSWERED_TRIGGER,
     WaitCondition,
     WaiterKind,
 )
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import Reply, TodoWoke, WorkFinished, WorkOutcome
 from app.models.conversation_send_models import SendMessageRequest
-from app.models.jev_models import JevDecisionsResponse, JevNoulAnswer
+from app.models.tell_models import AskedWhere, QuestionAsk, Tell
 from app.models.user_models import AuthenticatedUser
+from app.models.wait_models import WaitDocument
 from app.models.workflow_models import TriggerType
+from app.services.bot_service import BotService
 from app.services.conversation.send import submit_message
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.delivery.unwatched import waiting_channels
 from app.services.wait_service import report_wait_met
 from app.utils.occurrence import occurrence_stamp
 from app.utils.timezone import Timezone
+from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.tracked_todo_tasks import _execute_on_executor, execute_tracked_todo
 from app.workers.tasks.wait_tasks import resume_waiter
 from tests.e2e._harness.background import drain_background_runs
-from tests.e2e._harness.graph_run import call
-from tests.e2e._harness.step_stack import OpenStack, replayed
+from tests.e2e._harness.graph_run import ToolCall, call
+from tests.e2e._harness.step_stack import OpenStack, Stack, replayed
 from tests.e2e.test_tracked_todo_chat_e2e import (
     NARRATED,
     _chat_of,
@@ -67,7 +70,7 @@ from tests.e2e.test_tracked_todo_chat_e2e import (
 
 pytestmark = [
     pytest.mark.e2e,
-    pytest.mark.usefixtures("conversation_indexes", "offline_todo_seams", "mongo_db"),
+    pytest.mark.usefixtures("offline_todo_seams"),
 ]
 
 QUESTION = "Share the Hospitality Program Tasks database with GAIA, or tell me which one to use?"
@@ -75,37 +78,75 @@ ANSWER = "Shared it. It is the one called Hospitality Program Tasks."
 SYNCED = "Synced 14 tasks from Hospitality Program Tasks."
 ASKED_ALOUD = "Can you share the Hospitality Program Tasks database with me, or name the right one?"
 OTHER_QUESTION = "Which calendar should the standups go on, work or personal?"
-QUESTION_REPLY = "app.services.hil.question_reply"
+TELEGRAM_CHAT = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1")
+PASSED_ON = "Passed that on."
+
+
+def _answer_item(text: str) -> ToolCall:
+    """Script the chat agent's answer to an open item; its item_id is filled once the question exists."""
+    return call(
+        "answer_open_item",
+        {"item_id": "", "user_words": text, "anchor": "follows", "sure": "yes"},
+        call_id="tc_answer",
+    )
+
+
+def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
+    """Point the scripted answer at the open item the chat agent was shown."""
+    scripted = stack.comms_model.responses[at]
+    assert isinstance(scripted, AIMessage)
+    scripted.tool_calls[0]["args"]["item_id"] = item_id
 
 
 def _ask(question: str = QUESTION, **args: Any) -> Any:
-    return call("ask_user", {"question": question, **args}, call_id="tc_ask")
-
-
-@contextmanager
-def _answers_read_as_answers() -> Iterator[None]:
-    """Script the reply classifier's one call: the reply answers the question."""
-    body = JevDecisionsResponse(
-        answers={HIL_JEV_ANSWER_QUESTION_KEY: JevNoulAnswer(type="noul", noul=0.95)}
-    )
-    with patch(f"{QUESTION_REPLY}.post_decisions", AsyncMock(return_value=body)):
-        yield
+    return call("ask_user", {"question": question, "about": "Notion", **args}, call_id="tc_ask")
 
 
 @contextmanager
 def _told_in_telegram() -> Iterator[None]:
     """Make Telegram the user's chat app, so a question is sent there and a reply there answers it."""
-    chat = ChatChannel(ConversationSource.TELEGRAM, "tg-ask-1", "priority")
     with (
-        patch("app.services.hil.notify.unwatched_chat", AsyncMock(return_value=chat)),
+        patch("app.services.hil.notify.unwatched_chat", AsyncMock(return_value=TELEGRAM_CHAT)),
         patch("app.services.hil.notify.waiting_channels", lambda _chat: waiting_channels(None)),
+        patch(
+            "app.workers.tasks.ask_batch_tasks.resolve_proactive_target",
+            AsyncMock(return_value=TELEGRAM_CHAT),
+        ),
     ):
         yield
 
 
+async def _tell_the_asks(owner: AuthenticatedUser) -> list[Tell]:
+    """Run the user's ask batch, as the job the questions queued does; return what it handed to be written."""
+    with patch("app.workers.tasks.ask_batch_tasks.tell_user", AsyncMock()) as told:
+        await deliver_ask_batch({"job_id": f"batch-{uuid4().hex[:8]}"}, owner.user_id)
+    return [call.args[0] for call in told.await_args_list]
+
+
 async def _reply_in_telegram(owner: AuthenticatedUser, text: str) -> str:
-    """One message the user sends in their Telegram chat with GAIA; return that chat's id."""
-    conversation_id = f"tg-{uuid4()}"
+    """Deliver the open questions to the user's Telegram DM, then send text there; return the DM's id.
+
+    Each question is posted by post_to_platform_chat, the call the Telegram notification channel
+    makes, so the DM's log holds it as the user saw it; only the notification routing is skipped.
+    """
+    for question in await _questions(owner.user_id):
+        await post_to_platform_chat(
+            user=owner,
+            channel=TELEGRAM_CHAT,
+            message=ProactiveMessage(
+                notice_id=f"notice:{question.id}",
+                text=question.subject_name,
+                origin="question",
+                message_class=ProactiveMessageClass.USER_TRIGGERED,
+            ),
+        )
+    conversation_id = await BotService.get_or_create_session(
+        platform=TELEGRAM_CHAT.source.value,
+        platform_user_id=TELEGRAM_CHAT.platform_user_id,
+        channel_id=None,
+        user=owner,
+        is_dm=True,
+    )
     body = SendMessageRequest(message_id=str(uuid4()), text=text)
     await submit_message(conversation_id, owner, body, ConversationSource.TELEGRAM)
     await drain_background_runs()
@@ -116,12 +157,8 @@ async def _bot_says(conversation_id: str, user_id: str) -> list[str]:
     return [e.text for e in await replayed(conversation_id, user_id) if isinstance(e, Reply)]
 
 
-async def _questions(mongo_db: AsyncIOMotorDatabase, user_id: str) -> list[dict[str, Any]]:
-    return (
-        await mongo_db["waits"]
-        .find({"user_id": user_id, "condition": WaitCondition.QUESTION_ANSWERED.value})
-        .to_list(None)
-    )
+async def _questions(user_id: str) -> list[WaitDocument]:
+    return await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED)
 
 
 async def _finished_work(conversation_id: str, user_id: str) -> list[WorkFinished]:
@@ -156,25 +193,25 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         worker_pool: ArqRedis,
     ) -> None:
         due = datetime.now(UTC)
         todo_id = await _new_due_tracked_todo(owner, due)
         comms = [
             ASKED_ALOUD,
-            # The reply is #6: the run's wake, work, finish, write-up and its settle come first.
-            call("call_executor", {"task": ANSWER, "for_messages": [6]}, call_id="tc_exec"),
-            "On it.",
+            _answer_item(ANSWER),
+            PASSED_ON,
             NARRATED,
         ]
 
         async with open_stack(executor=[_ask(), *executor_run(SYNCED)], comms=comms) as stack:
             with _paid():
                 first = await execute_tracked_todo({}, todo_id, scheduled_for=occurrence_stamp(due))
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+            told = await _tell_the_asks(owner)
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             asked = await _finished_work(conversation_id, owner.user_id)
-            questions = await _questions(mongo_db, owner.user_id)
+            questions = await _questions(owner.user_id)
             threads_when_asked = await stack.threads_of(conversation_id)
             model_calls_when_asked = len(stack.executor_model.chat_messages_log)
 
@@ -187,8 +224,16 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
                 )
             model_calls_while_held = len(stack.executor_model.chat_messages_log)
 
-            with _answers_read_as_answers():
-                await _follow_up(conversation_id, owner, ANSWER)
+            _aim_answer(stack, 1, questions[0].id)
+            await _follow_up(conversation_id, owner, ANSWER)
+            (wake,) = [
+                job
+                for job in await _jobs(worker_pool, "execute_tracked_todo")
+                if len(job) > 1
+                and getattr(job[1], "trigger_name", None) == QUESTION_ANSWERED_TRIGGER
+            ]
+            with _paid():
+                await execute_tracked_todo({}, *wake)
             await drain_background_runs()
             threads_after = await stack.threads_of(conversation_id)
 
@@ -201,14 +246,14 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
             True,
         )
         (question,) = questions
-        assert (question["waiter"], question["waiter_id"], question["subject_id"]) == (
-            WaiterKind.TODO.value,
+        assert (question.waiter, question.waiter_id, question.subject_id) == (
+            WaiterKind.TODO,
             todo_id,
             conversation_id,
         )
-        # The question reached the user once, on the approvals' path (in the app here).
-        (note,) = await mongo_db["notifications"].find({"user_id": owner.user_id}).to_list(None)
-        assert QUESTION in str(note)
+        # The question is queued for the user's ask batch, which tells it once.
+        (batch,) = told
+        assert batch.facts == (QuestionAsk(question=QUESTION, answered=AskedWhere.IN_GAIA),)
         assert held == f"asking:{todo_id}"
         assert model_calls_while_held == model_calls_when_asked
 
@@ -221,7 +266,7 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
         # And it finished, the question closed.
         finished = await _finished_work(conversation_id, owner.user_id)
         assert [(w.outcome, w.report) for w in finished][-1] == (WorkOutcome.DONE, SYNCED)
-        assert await _questions(mongo_db, owner.user_id) == []
+        assert await _questions(owner.user_id) == []
 
 
 class TestConnectingTheIntegrationContinuesTheRun:
@@ -229,7 +274,7 @@ class TestConnectingTheIntegrationContinuesTheRun:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         worker_pool: ArqRedis,
     ) -> None:
         todo_id = await _new_due_tracked_todo(owner, datetime.now(UTC))
@@ -242,7 +287,7 @@ class TestConnectingTheIntegrationContinuesTheRun:
         ) as stack:
             with _paid():
                 await _execute_on_executor(doc, user_data=owner, user_tz=Timezone.utc())
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             threads_when_asked = await stack.threads_of(conversation_id)
 
             # Connecting Notion reports the wait met, as the integration status writer does.
@@ -271,16 +316,16 @@ class TestConnectingTheIntegrationContinuesTheRun:
         )
         finished = await _finished_work(conversation_id, owner.user_id)
         assert [(w.outcome, w.report) for w in finished][-1] == (WorkOutcome.DONE, SYNCED)
-        assert await _questions(mongo_db, owner.user_id) == []
-        assert await mongo_db["waits"].count_documents({"user_id": owner.user_id}) == 0
+        assert await _questions(owner.user_id) == []
+        assert await wait_repository.count_for_user(owner.user_id) == 0
 
 
 class TestAReplyInTheChatAppContinuesTheRun:
-    async def test_a_bare_reply_to_the_one_open_question_continues_the_run_that_asked(
+    async def test_the_chat_agent_passes_a_reply_on_to_the_run_that_asked(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         worker_pool: ArqRedis,
     ) -> None:
         todo_id = await _new_due_tracked_todo(owner, datetime.now(UTC))
@@ -288,22 +333,25 @@ class TestAReplyInTheChatAppContinuesTheRun:
         assert doc is not None
 
         async with open_stack(
-            executor=[_ask(), *executor_run(SYNCED)], comms=[ASKED_ALOUD, NARRATED]
+            executor=[_ask(), *executor_run(SYNCED)],
+            comms=[ASKED_ALOUD, _answer_item(ANSWER), PASSED_ON, NARRATED],
         ) as stack:
             with _paid(), _told_in_telegram():
                 await _execute_on_executor(doc, user_data=owner, user_tz=Timezone.utc())
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+                await _tell_the_asks(owner)
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             threads_when_asked = await stack.threads_of(conversation_id)
+            (question,) = await _questions(owner.user_id)
+            _aim_answer(stack, 1, question.id)
 
-            with _answers_read_as_answers():
-                telegram = await _reply_in_telegram(owner, ANSWER)
+            telegram = await _reply_in_telegram(owner, ANSWER)
             (wake,) = await _jobs(worker_pool, "execute_tracked_todo")
             with _paid():
                 ran = await execute_tracked_todo({}, *wake)
             await drain_background_runs()
             threads_after = await stack.threads_of(conversation_id)
 
-        assert await _bot_says(telegram, owner.user_id) == [QUESTION_ANSWERED_ACK]
+        assert await _bot_says(telegram, owner.user_id) == [PASSED_ON]
         assert wake[0] == todo_id and wake[1].trigger_name == QUESTION_ANSWERED_TRIGGER
         assert ran == f"success:{todo_id}"
         answering = _prompt_answering(stack.executor_model.chat_messages_log)
@@ -313,13 +361,13 @@ class TestAReplyInTheChatAppContinuesTheRun:
         assert threads_after[executor_thread] == threads_when_asked[executor_thread]
         finished = await _finished_work(conversation_id, owner.user_id)
         assert [(w.outcome, w.report) for w in finished][-1] == (WorkOutcome.DONE, SYNCED)
-        assert await _questions(mongo_db, owner.user_id) == []
+        assert await _questions(owner.user_id) == []
 
-    async def test_a_numbered_reply_answers_that_one_of_two_open_questions(
+    async def test_with_two_open_questions_the_answer_reaches_the_one_the_agent_named(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         worker_pool: ArqRedis,
     ) -> None:
         first_id = await _new_due_tracked_todo(owner, datetime.now(UTC))
@@ -327,32 +375,26 @@ class TestAReplyInTheChatAppContinuesTheRun:
 
         async with open_stack(
             executor=[_ask(), _ask(OTHER_QUESTION), *executor_run(SYNCED)],
-            comms=[ASKED_ALOUD, ASKED_ALOUD, NARRATED],
-        ):
+            comms=[ASKED_ALOUD, ASKED_ALOUD, _answer_item("the work one"), PASSED_ON, NARRATED],
+        ) as stack:
             with _paid(), _told_in_telegram():
                 for todo_id in (first_id, second_id):
                     doc = await todo_repository.get_by_id(todo_id)
                     assert doc is not None
                     await _execute_on_executor(doc, user_data=owner, user_tz=Timezone.utc())
-            questions = await _questions(mongo_db, owner.user_id)
-            numbered = {q["waiter_id"]: q["number"] for q in questions}
+                await _tell_the_asks(owner)
+            asked = {q.waiter_id: q.id for q in await _questions(owner.user_id)}
+            _aim_answer(stack, 2, asked[second_id])
 
-            # A bare reply could answer either, so it answers neither.
-            with _answers_read_as_answers():
-                await _reply_in_telegram(owner, "the work one")
-            unanswered = await _jobs(worker_pool, "execute_tracked_todo")
-
-            telegram = await _reply_in_telegram(owner, "2: the work one")
+            telegram = await _reply_in_telegram(owner, "the work one")
             (wake,) = await _jobs(worker_pool, "execute_tracked_todo")
             with _paid():
                 ran = await execute_tracked_todo({}, *wake)
             await drain_background_runs()
 
-        assert numbered == {first_id: 1, second_id: 2}
-        assert unanswered == []
-        assert await _bot_says(telegram, owner.user_id) == [QUESTION_ANSWERED_ACK]
+        assert await _bot_says(telegram, owner.user_id) == [PASSED_ON]
         assert wake[0] == second_id
         assert wake[1].payload["answer"] == "the work one"
         assert ran == f"success:{second_id}"
-        (still_open,) = await _questions(mongo_db, owner.user_id)
-        assert (still_open["waiter_id"], still_open["subject_name"]) == (first_id, QUESTION)
+        (still_open,) = await _questions(owner.user_id)
+        assert (still_open.waiter_id, still_open.subject_name) == (first_id, QUESTION)

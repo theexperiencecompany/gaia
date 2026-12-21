@@ -28,6 +28,7 @@ from app.constants.cache import ALL_USERS_TOOLS_CACHE_PATTERN
 from app.constants.integrations import MAX_USER_ADDED_TOOLKITS, IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators.caching import CacheInvalidator
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.oauth_models import OAuthIntegration
@@ -273,10 +274,13 @@ async def enable_toolkit(
         slug, entry.name, _auth_options(entry.name, plan, credentials)
     )
 
-    origin: Literal["code", "instance"]
-    if code_integration is not None:
-        integration, origin = code_integration, "code"
-    else:
+    scheme = plan.scheme
+
+    @unit_of_work
+    async def enable() -> OAuthIntegration:
+        if code_integration is not None:
+            await set_stored_auth_config(code_integration.id, auth_config_id)
+            return code_integration
         if user_definition is not None:
             log.set_ns(
                 "composio_toolkit_takeover",
@@ -285,10 +289,14 @@ async def enable_toolkit(
                 reused_auth_config=reusable is not None,
             )
             await delete_user_toolkit(slug)
-        integration = await save_toolkit(_toolkit_record(entry, plan.scheme))
-        origin = "instance"
+        saved = await save_toolkit(_toolkit_record(entry, scheme))
+        await set_stored_auth_config(saved.id, auth_config_id)
+        return saved
+
+    integration = await enable()
+    origin: Literal["code", "instance"] = "code" if code_integration is not None else "instance"
+    if code_integration is None:
         spawn_background_task(_index_toolkit_tools(integration))
-    await set_stored_auth_config(integration.id, auth_config_id)
     log.set_ns(
         "composio_toolkit",
         slug=slug,
@@ -387,12 +395,17 @@ async def add_toolkit_for_user(user_id: str, slug: str) -> AddedToolkit:
         return AddedToolkit(integration.id, integration.name, False, already_added=True)
     if integration is None or integration.origin == "user":
         await _refuse_over_user_cap(user_id)
-    created_definition = integration is None
-    if integration is None:
-        integration, created_definition = await _define_user_toolkit(user_id, toolkit)
-        if created_definition:
-            spawn_background_task(_index_toolkit_tools(integration))
-    await add_user_integration(user_id, integration.id, initial_status=IntegrationStatus.CREATED)
+    known = integration
+
+    @unit_of_work
+    async def add() -> tuple[OAuthIntegration, bool]:
+        added, created = (known, False) if known else await _define_user_toolkit(user_id, toolkit)
+        await add_user_integration(user_id, added.id, initial_status=IntegrationStatus.CREATED)
+        return added, created
+
+    integration, created_definition = await add()
+    if created_definition:
+        spawn_background_task(_index_toolkit_tools(integration))
     capture(
         UserId(user_id),
         IntegrationToolkitAdded(
@@ -405,6 +418,7 @@ async def add_toolkit_for_user(user_id: str, slug: str) -> AddedToolkit:
 
 
 @CacheInvalidator(key=ALL_USERS_TOOLS_CACHE_PATTERN)
+@unit_of_work
 async def disable_toolkit(slug: str) -> None:
     """Remove a toolkit the admin enabled; its Composio auth config is left in their project."""
     if not await remove_toolkit(slug):

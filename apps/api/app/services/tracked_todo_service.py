@@ -1,5 +1,5 @@
 """
-Tracked todo service — Mongo-backed lifecycle for GAIA's working memory todos.
+Tracked todo service — Postgres-backed lifecycle for GAIA's working memory todos.
 
 A tracked todo is a regular todo with:
 - vfs_path (display label) set to /workspace/gaia-tasks/{todo_id}
@@ -19,25 +19,32 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from app.constants.todos import (
+    ACTION_NEEDED_LABEL,
     ACTIVE_TRACKED_SUMMARY_LIMIT,
     CANVAS_DONE_WHEN_SECTION,
     CANVAS_EVIDENCE_SECTION,
     CANVAS_STANDING_RULES_SECTION,
-    EXECUTE_TRACKED_TODO_TASK,
     GAIA_TRACKED_LABEL,
+    MAX_NEXT_CHECK_AHEAD,
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
-    SUB_TODO_PARENT_WAKE_DELAY,
     TodoActivityEvent,
     TodoCompleter,
-    WaitingOn,
 )
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
+from app.db.vector.canvas_vectors import (
+    CanvasRow,
+    update_canvas_embedding,
+)
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
     ExternalRef,
+    ExternalRefSource,
     Priority,
     TodoDocument,
     TodoModel,
@@ -47,6 +54,7 @@ from app.models.todo_models import (
     default_delivery,
 )
 from app.services.analytics_service import capture
+from app.services.briefing.run_times import next_brief_at, user_brief_slots
 from app.services.canvas_markdown import (
     canvas_problems,
     normalize_canvas,
@@ -56,11 +64,11 @@ from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
 from app.services.question_service import open_todo_questions
 from app.services.storage._vfs_common import folder_name
 from app.services.todo_activity import (
+    ActivityFacts,
     activity_line,
     agent_actor,
     field_change_lines,
     record_field_changes,
-    record_todo_activity,
     record_waiting_change,
     waiting_change_line,
 )
@@ -79,6 +87,7 @@ from app.services.todos.errors import (
 from app.services.todos.external_ref_watch import watch_external_ref
 from app.services.todos.open_state import (
     describe_open_state,
+    reopened_next_step,
     require_open_state,
 )
 from app.services.todos.todo_service import (
@@ -88,16 +97,9 @@ from app.services.todos.todo_service import (
     require_project,
     todo_responses,
 )
-from app.services.triggers.subscription_service import teardown_subscriptions
+from app.services.todos.tracked_lifecycle import complete_tracked_todo, schedule_execution
 from app.services.triggers.todo_trigger_window import release_trigger_events_held_while_paused
-from app.utils.canvas_vector_utils import (
-    CanvasRow,
-    set_canvas_completed,
-    update_canvas_embedding,
-)
-from app.utils.occurrence import occurrence_stamp
-from app.utils.redis_utils import RedisPoolManager
-from app.workers.queue import enqueue_worker_job
+from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRefReopened
 from shared.py.wide_events import log
@@ -210,7 +212,7 @@ async def _reconcile_parent_completion(user_id: str, parent_todo_id: str, child_
     try:
         await require_sub_todo_parent(user_id, parent_todo_id)
     except SubTodoParentError:
-        await TrackedTodoService.complete_tracked_todo(
+        await complete_tracked_todo(
             child_id,
             user_id,
             summary="Parent completed while this sub-todo was being created.",
@@ -254,8 +256,8 @@ def _format_tracked_todo_line(
     questions: dict[str, str],
 ) -> str:
     """Format one tracked-todo doc as a context-injection summary line."""
-    age_days = (now - (doc.created_at or now)).days
-    last_update = (now - (doc.updated_at or now)).days
+    age_days = (now - doc.created_at).days
+    last_update = (now - (doc.activity_at or now)).days
     labels = [lbl for lbl in doc.labels if lbl != GAIA_TRACKED_LABEL]
     labels_str = f" [{', '.join(labels)}]" if labels else ""
     prefix = "⭐ ACTIVE " if doc.id == active_todo_id else ""
@@ -272,6 +274,39 @@ def _format_tracked_todo_line(
         f" | {describe_open_state(doc, now)}{asked}"
         f" | ID: {doc.id} | files: /workspace/gaia-tasks/{folder_name(doc.id, doc.title)}/"
     )
+
+
+async def _action_needed_first_check(
+    user_id: str,
+    labels: Sequence[str],
+    external_ref: ExternalRef | None,
+    schedule: TodoUpdate,
+    now: datetime,
+) -> TodoUpdate:
+    """Return the schedule with an action-needed email todo's first check set by the email, never a guessed hour.
+
+    The email's own deadline when it is still ahead (looked at again by the next-check limit when it is further out), otherwise the next brief, which
+    lists the todo. Any other todo, and a user with no brief, keeps the schedule it came with.
+    """
+    if (
+        external_ref is None
+        or external_ref.source is not ExternalRefSource.GMAIL_THREAD
+        or ACTION_NEEDED_LABEL not in labels
+    ):
+        return schedule
+    deadline = schedule.due_date
+    if deadline is not None and deadline > now:
+        return schedule.model_copy(
+            update={"scheduled_at": min(deadline, now + MAX_NEXT_CHECK_AHEAD)}
+        )
+    user = await user_repository.get(user_id)
+    if user is None:
+        raise LookupError(f"Cannot schedule an email todo for unknown user {user_id}")
+    briefs = (await briefing_state_repository.state_for(user_id)).schedule
+    brief = next_brief_at(
+        user_brief_slots(user, briefs), now.astimezone(Timezone.parse_strict(user.timezone).tzinfo)
+    )
+    return schedule.model_copy(update={"scheduled_at": brief}) if brief else schedule
 
 
 class TrackedTodoService:
@@ -298,21 +333,26 @@ class TrackedTodoService:
         schedule: TodoUpdate | None = None,
         done_when: Sequence[str] = (),
         evidence: str | None = None,
+        reads_only_from_apps: bool = False,
+        reopen_completed: bool = True,
     ) -> TrackedTodoCreation:
         """Create a todo with its canvas (done_when / evidence in their sections), activity and log.
 
-        external_ref makes it that object's one open, watching todo; when the object's newest
-        todo is completed, that one is reopened instead. Raises OpenStateError, ExternalRefTakenError,
-        SubTodoParentError, CanvasShapeError and UnwatchedTodoKeptError (watch and rollback failed).
+        external_ref makes it that object's one open, watching todo; when that todo is completed
+        it is reopened instead, unless reopen_completed is False (then it stays closed and raises
+        ExternalRefTakenError). Raises OpenStateError, SubTodoParentError, CanvasShapeError and
+        UnwatchedTodoKeptError (watch and rollback failed).
         """
         if parent_todo_id is not None:
             await require_sub_todo_parent(user_id, parent_todo_id)
         if delivery is None:
             delivery = default_delivery(parent_todo_id=parent_todo_id, external_ref=external_ref)
-        schedule = schedule or TodoUpdate()
         all_labels = list(labels or [])
         if GAIA_TRACKED_LABEL not in all_labels:
             all_labels.append(GAIA_TRACKED_LABEL)
+        schedule = await _action_needed_first_check(
+            user_id, all_labels, external_ref, schedule or TodoUpdate(), datetime.now(UTC)
+        )
         require_open_state(
             TodoDocument(user_id=user_id, title=title, labels=all_labels).model_copy(
                 update=schedule.model_dump(exclude_unset=True)
@@ -325,6 +365,8 @@ class TrackedTodoService:
             else None
         )
         if previous is not None and previous.completed:
+            if not reopen_completed:
+                raise ExternalRefTakenError(previous)
             # As on a new todo, a schedule field the create leaves out ends up empty; the
             # project, description, references and priority it does not give stay as they were.
             if project_id is not None:
@@ -343,6 +385,7 @@ class TrackedTodoService:
                     "title": title,
                     "labels": all_labels,
                     "delivery": delivery,
+                    "reads_only_from_apps": reads_only_from_apps,
                     "parent_todo_id": parent_todo_id,
                     **{field: value for field, value in given.items() if value is not None},
                 }
@@ -369,6 +412,7 @@ class TrackedTodoService:
             recurrence=schedule.recurrence,
             due_date=schedule.due_date,
             expires_at=schedule.expires_at,
+            reads_only_from_apps=reads_only_from_apps,
         )
         canvas_content = initial_canvas or CANVAS_TEMPLATE.format(title=title)
         # Models still compose an "## Activity Log" (or skip a section) inside
@@ -387,12 +431,11 @@ class TrackedTodoService:
         # Moved legacy entries come first (oldest-first, like the migration); the
         # creation entries stay last so an edit-append has a line to anchor on,
         # and models reach for edit before write.
-        origin = f"from conversation {source_conversation_id[:8]}" if source_conversation_id else ""
         actor = agent_actor(source_conversation_id)
         waiting_line = waiting_change_line(schedule, by=actor, at=now)
         created = "\n".join(
             [
-                activity_line(TodoActivityEvent.CREATED, origin, at=now),
+                activity_line(TodoActivityEvent.CREATED, actor, at=now),
                 *field_change_lines(schedule, by=actor, at=now),
                 *([waiting_line] if waiting_line else []),
             ]
@@ -425,7 +468,6 @@ class TrackedTodoService:
             CanvasRow(
                 todo_id=todo_id,
                 user_id=user_id,
-                title=title,
                 text="\n\n".join(p for p in (canvas_content, activity_content) if p),
             )
         )
@@ -451,7 +493,7 @@ class TrackedTodoService:
         *,
         done_when: Sequence[str],
         evidence: str | None,
-        actor: str,
+        actor: ActivityFacts,
     ) -> TodoResponse:
         """Reopen the completed todo a create's outside object already had, as that create.
 
@@ -482,7 +524,7 @@ class TrackedTodoService:
                 "completed_at": None,
             }
         )
-        async with reopening_todos(user_id, [previous.id], reopening=True, detail=f"by {actor}"):
+        async with reopening_todos(user_id, [previous.id], reopening=True, by=actor):
             try:
                 written = await todo_repository.update_if_completed(
                     previous.id, user_id, update=update
@@ -525,88 +567,6 @@ class TrackedTodoService:
         return response
 
     @staticmethod
-    async def complete_tracked_todo(
-        todo_id: str, user_id: str, summary: str, *, by: TodoCompleter
-    ) -> bool:
-        """Complete a tracked todo and its open sub-todos, as by: log it, mark it done, stop its watches."""
-        doc = await todo_repository.get(todo_id, user_id=user_id)
-        if not doc:
-            return False
-
-        # Guard against double-completion
-        if doc.completed:
-            return True
-
-        # Sub-todos first, so a retry after a partial failure finds the parent still open.
-        await TrackedTodoService._complete_open_sub_todos(doc, summary, by)
-
-        now = datetime.now(UTC)
-
-        await record_todo_activity(todo_id, user_id, TodoActivityEvent.COMPLETED, summary)
-
-        # Derived, never the stored one: legacy docs carry a host-side /users/<uid>/todos/<id>
-        # label this heals. The repository's cache refresh shows the completion at once.
-        await todo_repository.update(
-            todo_id,
-            user_id=user_id,
-            update=TodoUpdate(
-                completed=True,
-                completed_at=now,
-                completed_by=by,
-                vfs_path=build_vfs_label(todo_id),
-            ),
-        )
-
-        await set_canvas_completed(todo_id, completed=True)
-
-        # A completed todo must stop watching. Teardown lives here rather than at
-        # the callers (tool, sweep, worker) so no completion path can forget it.
-        await teardown_subscriptions(todo_id, user_id, reason="completed")
-
-        # Again, for any sub-todo created after the first sweep and before the parent closed.
-        await TrackedTodoService._complete_open_sub_todos(doc, summary, by)
-        # A sub-todo reports to its parent: its outcome is in the parent's next run.
-        if doc.parent_todo_id:
-            await record_todo_activity(
-                doc.parent_todo_id,
-                user_id,
-                TodoActivityEvent.SUB_TODO_COMPLETED,
-                f'"{doc.title}" ({todo_id}): {summary}',
-            )
-            await TrackedTodoService._wake_waiting_parent(doc.parent_todo_id, user_id)
-
-        log.info("tracked_todo.completed", todo_id=todo_id, user_id=user_id, summary=summary)
-        schedule_gaia_tasks_sync(user_id)
-        return True
-
-    @staticmethod
-    async def _wake_waiting_parent(parent_id: str, user_id: str) -> None:
-        """Run a parent that waits on its sub-todos soon after one of them completes."""
-        parent = await todo_repository.get(parent_id, user_id=user_id)
-        if parent is None or parent.completed or parent.waiting_on is not WaitingOn.SUB_TODOS:
-            return
-        wake_at = datetime.now(UTC) + SUB_TODO_PARENT_WAKE_DELAY
-        if parent.scheduled_at is not None and parent.scheduled_at <= wake_at:
-            return
-        await todo_repository.update(
-            parent_id, user_id=user_id, update=TodoUpdate(scheduled_at=wake_at)
-        )
-        await TrackedTodoService.schedule_execution(parent_id, wake_at)
-
-    @staticmethod
-    async def _complete_open_sub_todos(
-        parent: TodoDocument, summary: str, by: TodoCompleter
-    ) -> None:
-        for child in await todo_repository.find_sub_todos(parent.user_id, [parent.id]):
-            if not child.completed:
-                await TrackedTodoService.complete_tracked_todo(
-                    child.id,
-                    parent.user_id,
-                    summary=f'Parent "{parent.title}" completed: {summary}',
-                    by=by,
-                )
-
-    @staticmethod
     async def get_active_tracked_summary(user_id: str, active_todo_id: str | None = None) -> str:
         """Format active top-level tracked todos, each with its open sub-todo count.
 
@@ -643,6 +603,7 @@ class TrackedTodoService:
         )
 
     @staticmethod
+    @unit_of_work
     async def normalize_stored_canvas(doc: TodoDocument) -> bool:
         """Repair a canvas into the template's shape (see normalize_canvas). True when it wrote.
 
@@ -676,31 +637,28 @@ class TrackedTodoService:
         return repaired is not None
 
     @staticmethod
-    async def schedule_execution(
-        todo_id: str,
-        scheduled_at: datetime,
-        *,
-        defer_until: datetime | None = None,
-    ) -> bool:
-        """Queue the run armed for scheduled_at; False when that occurrence is already queued.
-
-        Store scheduled_at on the todo first: the job id dedupes a repeat enqueue,
-        and a fire whose todo has moved off its stamp is dropped as stale, which is
-        how a reschedule retires the job ARQ cannot cancel. defer_until only delays it.
-        """
-        # Mongo stores a naive datetime as UTC, so the stamp must name that instant.
-        armed_for = scheduled_at if scheduled_at.tzinfo else scheduled_at.replace(tzinfo=UTC)
-        stamp = occurrence_stamp(armed_for)
-        pool = await RedisPoolManager.get_pool()
-        job = await enqueue_worker_job(
-            pool,
-            EXECUTE_TRACKED_TODO_TASK,
-            todo_id,
-            scheduled_for=stamp,
-            _job_id=f"{EXECUTE_TRACKED_TODO_TASK}:{todo_id}:{stamp}",
-            _defer_until=defer_until or armed_for,
-        )
-        return job is not None
+    async def rearm_reopened(user_id: str, todo_ids: Sequence[str]) -> None:
+        """Give each reopened tracked todo left without a schedule its next step back, and queue it."""
+        hours = await user_repository.get_hours(user_id)
+        if hours is None:
+            raise LookupError(f"Reopened todos {list(todo_ids)} belong to no user {user_id}")
+        now = datetime.now(UTC)
+        for doc in await todo_repository.find_by_ids(user_id, list(todo_ids)):
+            if doc.completed:
+                continue
+            if doc.scheduled_at is not None:
+                await schedule_execution(doc.id, doc.scheduled_at)
+                continue
+            step = reopened_next_step(doc, hours.timezone, now)
+            armed = await todo_repository.update_if_scheduled_at(
+                doc.id, user_id, expected=None, update=step
+            )
+            if armed is None or armed.scheduled_at is None:
+                # Scheduled by someone else since it was read; that schedule stands.
+                continue
+            await record_field_changes(doc.id, user_id, step, by=agent_actor(None))
+            await record_waiting_change(doc.id, user_id, step, by=agent_actor(None))
+            await schedule_execution(doc.id, armed.scheduled_at)
 
     @staticmethod
     async def _rearm_resumed(todo: TodoDocument) -> None:
@@ -710,10 +668,19 @@ class TrackedTodoService:
         a job for that same occurrence is still queued, it is the run and none is added.
         """
         if todo.scheduled_at is not None:
-            await TrackedTodoService.schedule_execution(
+            await schedule_execution(
                 todo.id, todo.scheduled_at, defer_until=max(todo.scheduled_at, datetime.now(UTC))
             )
         await release_trigger_events_held_while_paused(todo.id)
+
+    @staticmethod
+    @unit_of_work
+    async def _resume(todo: TodoDocument) -> None:
+        """Un-pause the todo and re-arm it as one unit: a failed re-arm rolls the un-pause back, so the retry finds it by reason."""
+        await todo_repository.update(
+            todo.id, user_id=todo.user_id, update=TodoUpdate(pause_reason=None)
+        )
+        await TrackedTodoService._rearm_resumed(todo)
 
     @staticmethod
     async def resume_paused_for(user_id: str, reason: DeactivationReason) -> int:
@@ -727,17 +694,7 @@ class TrackedTodoService:
         failures: list[Exception] = []
         for todo in await todo_repository.find_paused_for_reason(user_id, reason):
             try:
-                await todo_repository.update(
-                    todo.id, user_id=user_id, update=TodoUpdate(pause_reason=None)
-                )
-                try:
-                    await TrackedTodoService._rearm_resumed(todo)
-                except Exception:
-                    # Re-paused so the resume retry, which finds todos by this reason, re-arms it.
-                    await todo_repository.update(
-                        todo.id, user_id=user_id, update=TodoUpdate(pause_reason=reason)
-                    )
-                    raise
+                await TrackedTodoService._resume(todo)
             except Exception as e:  # the rest of the user's todos must still resume
                 log.warning(
                     "tracked_todo.resume_failed",
@@ -758,14 +715,14 @@ class TrackedTodoService:
 
     @staticmethod
     async def archive_tracked_todo(todo_id: str, user_id: str, reason: str) -> bool:
-        """Archive a tracked todo by marking it completed with a system-generated summary.
+        """Archive a tracked todo by marking it completed by the system, for reason.
 
         Used by maintenance sweep when a todo expires cleanly (no action needed);
         the completion entry in activity.md carries the reason.
         """
         try:
-            return await TrackedTodoService.complete_tracked_todo(
-                todo_id, user_id, summary=f"Auto-archived: {reason}", by=TodoCompleter.SYSTEM
+            return await complete_tracked_todo(
+                todo_id, user_id, summary=None, by=TodoCompleter.SYSTEM, reason=reason
             )
         except Exception as e:
             log.warning("tracked_todo.archive_failed", todo_id=todo_id, error=str(e))

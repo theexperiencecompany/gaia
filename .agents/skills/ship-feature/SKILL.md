@@ -145,7 +145,7 @@ or settings changes, re-sync and restart the stack. On every page: act like
 the user, exercise the unhappy paths (empty states, invalid input, the
 second submit), and check for console errors and failed network requests
 (chrome-devtools MCP when you need that introspection; a feature that
-renders but errors underneath is not done). Verify data landed in Mongo, not
+renders but errors underneath is not done). Verify data landed in Postgres, not
 stdout (driving-gaia §4). If the journey needs state the dev seed cannot
 create (OAuth integrations, external data), fabricate it under `--sim`
 directives or verify that layer directly via the dev routes (driving-gaia
@@ -193,7 +193,7 @@ exist. Design is a gate in this pipeline, not a coat of paint:
       not exercised is named in the PR
 - [ ] BEFORE and AFTER screenshots captured live and rendering in the PR for
       every changed UI surface; features with no UI surface substitute
-      equivalent live evidence (bot transcript, curl + Mongo output) and say so
+      equivalent live evidence (bot transcript, curl + psql output) and say so
 - [ ] Local gates green for every touched language; review findings fixed or
       refuted
 - [ ] PR open against `master`, both CI gates green, CodeRabbit threads all

@@ -14,7 +14,12 @@
       }
     },
     "selfhost-e2e": {
-      "executor": "nx:noop",
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/selfhost.sh e2e",
+        "cwd": "{workspaceRoot}"
+      },
+      "cache": false,
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/apps/api/Dockerfile",
@@ -36,7 +41,6 @@
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/health.py",
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/readiness.py",
         "{workspaceRoot}/apps/api/scripts/post_deploy.py",
-        "{workspaceRoot}/apps/api/scripts/migrate_conversations.py",
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/setup.py",
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/auth_local.py",
         "{workspaceRoot}/apps/api/app/api/v1/endpoints/members.py",

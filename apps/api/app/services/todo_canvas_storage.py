@@ -1,4 +1,4 @@
-"""MongoDB-backed canvas/activity/observations/log storage for tracked todos.
+"""Postgres-backed canvas/activity/observations/log storage for tracked todos.
 
 Canvas (canvas.md), activity (activity.md), observations (observations.md) and
 log (log.md) content live as fields on the todo document itself. Reading,
@@ -13,16 +13,17 @@ The legacy vfs_path field is a display label (/workspace/gaia-tasks/{todo_id}),
 no longer a filesystem path, and never carries the host-side /users/<uid> prefix.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 
 from app.db.repositories.todos import todo_repository
-from app.models.todo_models import TodoDocument, TodoUpdate
-from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
-from app.utils.canvas_vector_utils import (
+from app.db.vector.canvas_vectors import (
     CanvasRow,
     delete_canvas_embedding,
     update_canvas_embedding,
 )
+from app.models.todo_models import TodoDocument, TodoUpdate
+from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
 from shared.py.wide_events import log, spawn_logged_task
 
 
@@ -45,11 +46,8 @@ def canvas_row(doc: TodoDocument) -> CanvasRow | None:
     return CanvasRow(
         todo_id=doc.id,
         user_id=doc.user_id,
-        title=doc.title,
         text=text,
-        revision=doc.updated_at.isoformat() if doc.updated_at is not None else None,
-        completed=doc.completed,
-        completed_at=doc.completed_at,
+        revision=doc.updated_at,
     )
 
 
@@ -91,7 +89,7 @@ async def repair_notes(
 ) -> TodoDocument | None:
     """Replace note bodies as a system repair of their shape; None when the revision moved.
 
-    updated_at stays put (dormancy and recency read it), and nothing is re-embedded:
+    activity_at stays put (dormancy and recency read it), and nothing is re-embedded:
     a repair only moves text between the bodies and adds empty headings.
     """
     repaired = await todo_repository.replace_note_fields(
@@ -136,11 +134,11 @@ async def write_activity(
 
 
 async def append_activity(
-    todo_id: str, user_id: str, entry: str, *, once: str | None = None
+    todo_id: str, user_id: str, entry: str, *, once: Sequence[str] = ()
 ) -> bool:
     """Append an entry at the end of the activity log (chronological order).
 
-    once names the entry: a log that already holds it is left as is.
+    once names the entry: a log that already holds any of those names is left as is.
     """
     suffix = entry if entry.startswith("\n") else f"\n{entry}"
     updated = await todo_repository.append_text_field(

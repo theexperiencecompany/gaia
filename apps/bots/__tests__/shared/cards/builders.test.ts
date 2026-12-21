@@ -86,14 +86,15 @@ describe("integration_connection_required card", () => {
       connect_url_valid_minutes: null,
     });
     expect(card.actions).toEqual([]);
-    expect(renderCardText(card)).toContain(connectFixture.message);
+    // The chat reply says why: the card carries no sentence of its own.
+    expect(card.blocks).toEqual([]);
   });
 });
 
 describe("rate_limit_data card", () => {
   const rateLimit = getFixture("rate_limit_data")?.data as RateLimitData;
 
-  it("names the feature and links the upgrade when one applies", () => {
+  it("links the upgrade when one applies and writes no sentence of its own", () => {
     const card = postedCard({
       tool_name: "rate_limit_data",
       data: {
@@ -103,9 +104,7 @@ describe("rate_limit_data card", () => {
         upgrade_url: "https://heygaia.io/checkout/x",
       },
     });
-    expect(renderCardText(card)).toContain(
-      "You've reached your Deep Research limit.",
-    );
+    expect(card.blocks).toEqual([]);
     expect(card.actions).toEqual([
       {
         kind: "link",
@@ -141,11 +140,8 @@ describe("approval_request card", () => {
       integration_name: "Gmail",
       description: {
         headline: "Send the deck to Vee",
-        question: "Send this email?",
-        confirm: "Send email",
         details: [],
         changes: [],
-        change_note: null,
       },
       args_preview: {},
       status,
@@ -160,49 +156,12 @@ describe("approval_request card", () => {
     },
   });
 
-  it("asks a waiting approval with a reply hint and its question", () => {
+  it("shows a waiting approval as its headline with a reply hint", () => {
     const text = renderCardText(postedCard(approval("waiting")));
     expect(text).toContain("**Send the deck to Vee**");
-    expect(text).toContain("Send this email?");
     expect(text).toContain(
       "Reply **yes** to approve, **no** to decline, or tell me what to change.",
     );
-  });
-
-  it("names a re-ask's change once, in the question that leads with it", () => {
-    const text = renderCardText(
-      postedCard(
-        approval("waiting", {
-          description: {
-            headline: "Send the deck to Vee",
-            question: "Updated subject to Deck v2 — still OK to send it?",
-            confirm: "Send email",
-            details: [],
-            changes: [],
-            change_note: "Updated subject to Deck v2",
-          },
-        }),
-      ),
-    );
-    expect(text.split("Updated subject to Deck v2")).toHaveLength(2);
-  });
-
-  it("keeps the change note when there is no question to carry it", () => {
-    const text = renderCardText(
-      postedCard(
-        approval("waiting", {
-          description: {
-            headline: "Send the deck to Vee",
-            question: null,
-            confirm: "Send email",
-            details: [],
-            changes: [],
-            change_note: "Updated subject to Deck v2",
-          },
-        }),
-      ),
-    );
-    expect(text).toContain("Updated subject to Deck v2");
   });
 
   it("shows how long ago the approval was asked", () => {
@@ -211,6 +170,32 @@ describe("approval_request card", () => {
     ).toISOString();
     const card = postedCard(approval("waiting", { asked_at: twoDaysAgo }));
     expect(card.footer).toContain("asked 2d ago");
+  });
+
+  it("shows a changed fact the detail cap left out, and a shown one once", () => {
+    const card = postedCard(
+      approval("waiting", {
+        description: {
+          headline: "Send the deck to Vee",
+          details: [
+            { label: "To", value: "vee@x.com" },
+            { label: "Subject", value: "Deck" },
+          ],
+          changes: [
+            { label: "Subject", value: "Deck" },
+            { label: "Cc", value: "sam@x.com" },
+          ],
+        },
+      }),
+    );
+    const fields = card.blocks.flatMap((b) =>
+      b.kind === "fields" ? b.fields : [],
+    );
+    expect(fields).toEqual([
+      { label: "To", value: "vee@x.com" },
+      { label: "Subject", value: "Deck" },
+      { label: "Cc", value: "sam@x.com" },
+    ]);
   });
 
   it("posts nothing for a settled approval", () => {
@@ -256,21 +241,21 @@ describe("code_data card", () => {
 });
 
 describe("email_thread_data card", () => {
-  it("skips whitespace-only content.text to read html or snippet", () => {
-    const card = postedCard({
-      tool_name: "email_thread_data",
-      data: {
-        subject: "Update",
-        messages: [
-          {
-            from: "vee@fund.com",
-            content: { text: "   \n ", html: "<p>Real HTML body</p>" },
-            snippet: "fallback",
-          },
-        ],
-      },
-    });
-    expect(renderCardText(card)).toContain("Real HTML body");
+  it("posts nothing on bots: web shows the thread view, bots never do", () => {
+    const data = {
+      subject: "Update",
+      messages: [
+        {
+          from: "vee@fund.com",
+          content: { text: "Real body", html: "<p>Real HTML body</p>" },
+          snippet: "fallback",
+        },
+      ],
+    };
+    expect(toolCardsFor({ tool_name: "email_thread_data", data })).toEqual([]);
+    expect(
+      expandTimelineCard({ tool_name: "email_thread_data", data: [data] }),
+    ).toEqual([]);
   });
 });
 
@@ -332,4 +317,43 @@ it("posts nothing for a tool bots don't show", () => {
   expect(
     toolCardsFor({ tool_name: "memory_data", data: { memories: [] } }),
   ).toEqual([]);
+});
+
+it("posts nothing for search_results: web shows it, bots never do", () => {
+  const data = getFixture("search_results")?.data;
+  expect(toolCardsFor({ tool_name: "search_results", data })).toEqual([]);
+  expect(
+    expandTimelineCard({ tool_name: "search_results", data: [data] }),
+  ).toEqual([]);
+});
+
+describe("email_compose_data card", () => {
+  it("opens the saved draft in Gmail from a button, never a link in the text", () => {
+    const card = postedCard({
+      tool_name: "email_compose_data",
+      data: [
+        {
+          to: ["priya@northwind.io"],
+          subject: "Re: prep call",
+          body: "Hi Priya, I can't make Monday.",
+          open_url: "https://mail.google.com/mail/u/0/#drafts/r-1",
+        },
+      ],
+    });
+
+    expect(card.actions).toContainEqual({
+      kind: "link",
+      label: "Open in Gmail",
+      url: "https://mail.google.com/mail/u/0/#drafts/r-1",
+    });
+  });
+
+  it("has no Open button before Gmail saved the draft", () => {
+    const card = postedCard({
+      tool_name: "email_compose_data",
+      data: [{ to: ["a@test.com"], subject: "S", body: "B" }],
+    });
+
+    expect(card.actions?.some((action) => action.kind === "link")).toBe(false);
+  });
 });

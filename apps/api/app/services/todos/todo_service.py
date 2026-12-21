@@ -6,12 +6,11 @@ from datetime import UTC, datetime
 from http import HTTPStatus
 import math
 from typing import NamedTuple, NoReturn
-import uuid
 
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     NO_INBOX_PROJECT_ID,
-    REOPENED_IN_THE_APP_DETAIL,
+    ActivityActor,
     TodoActivityEvent,
     TodoCompleter,
 )
@@ -20,6 +19,14 @@ from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.unit_of_work import unit_of_work
+from app.db.vector.todo_vectors import (
+    TodoSearchFilters,
+    changes_embedded_text,
+    hybrid_search_todos as vector_hybrid_search,
+    semantic_search_todos as vector_search,
+    store_todo_embedding,
+)
 from app.models.todo_models import (
     BulkMoveRequest,
     BulkOperationResponse,
@@ -33,7 +40,6 @@ from app.models.todo_models import (
     ProjectResponse,
     ProjectUpdate,
     SearchMode,
-    SubTask,
     TodoCounts,
     TodoDayWindow,
     TodoDocument,
@@ -54,7 +60,7 @@ from app.services.briefing.held import release_on_tell_me_now
 from app.services.conversation_service import delete_todo_conversations
 from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
 from app.services.hil.pending import pending_approvals_by_owner
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import ActivityFacts, actor, record_todo_activity
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
@@ -65,20 +71,13 @@ from app.services.todos.errors import (
     TrackedTodoWorkflowError,
 )
 from app.services.todos.external_ref_watch import release_watches, watch_external_ref
+from app.services.todos.thread_expiry import restart_quiet_week
+from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.user_todos_fs import schedule_user_todos_sync
 from app.utils.auth_utils import require_owner
-from app.utils.canvas_vector_utils import delete_canvas_embedding, set_canvas_completed
 from app.utils.errors import AppError
 from app.utils.schedule import InvalidScheduleError
-from app.utils.todo_vector_utils import (
-    TodoSearchFilters,
-    changes_embedded_text,
-    delete_todo_embedding,
-    hybrid_search_todos as vector_hybrid_search,
-    semantic_search_todos as vector_search,
-    store_todo_embedding,
-)
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import (
     TodosCreated,
@@ -148,27 +147,14 @@ async def todo_responses(user_id: str, todos: list[TodoDocument]) -> list[TodoRe
     ]
 
 
-def _ensure_subtask_ids(subtasks: list[SubTask]) -> list[SubTask]:
-    """Give every subtask a stable id, generating one where it is missing."""
-    result: list[SubTask] = []
-    for subtask in subtasks:
-        result.append(
-            subtask if subtask.id else subtask.model_copy(update={"id": str(uuid.uuid4())})
-        )
-    return result
-
-
 def _to_todo_update(updates: TodoUpdateRequest) -> TodoUpdate:
-    """Project a partial API update onto the repository's $set model.
+    """Project a partial API update onto the repository's update model.
 
     None means "not provided" on this API — no field can be cleared through
     it — so None-valued fields are dropped rather than written as nulls, and the
     resulting model's set fields are exactly what will be written.
     """
-    update = TodoUpdate(**updates.model_dump(exclude_none=True, exclude={"workflow_id"}))
-    if update.subtasks is not None:
-        update.subtasks = _ensure_subtask_ids(update.subtasks)
-    return update
+    return TodoUpdate(**updates.model_dump(exclude_none=True, exclude={"workflow_id"}))
 
 
 async def _refuse_what_a_tracked_todo_cannot_take(
@@ -285,14 +271,14 @@ async def _refuse_a_reopen_under_a_closed_parent(user_id: str, todo_ids: list[st
 
 @asynccontextmanager
 async def reopening_todos(
-    user_id: str, todo_ids: list[str], *, reopening: bool, detail: str
+    user_id: str, todo_ids: list[str], *, reopening: bool, by: ActivityFacts
 ) -> AsyncIterator[None]:
     """Wrap the write that reopens the completed todos among todo_ids.
 
     Before it, a ref another open todo holds is refused and each reopened todo's ref is
     watched again, as a completed todo's watch never fires; when the write does not land,
     those watches go and every todo stays completed. Once it lands, each reopened tracked
-    todo logs the reopen (detail) and shows as open in canvas search again.
+    todo logs the reopen (detail), is scheduled again and shows as open in canvas search.
     """
     if not reopening:
         yield
@@ -313,11 +299,19 @@ async def reopening_todos(
                 if todo_id in still_completed:
                     await release_watches(todo_id, user_id, watches)
         raise
-    reopened_tracked = [todo.id for todo in todos if todo.completed and todo.vfs_path]
+    reopened = [todo for todo in todos if todo.completed]
+    for todo in reopened:
+        await restart_quiet_week(todo, datetime.now(UTC), because="reopened")
+    reopened_tracked = [todo.id for todo in reopened if todo.vfs_path]
     for todo_id in reopened_tracked:
-        await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, detail)
-        await set_canvas_completed(todo_id, completed=False)
+        await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, by)
     if reopened_tracked:
+        from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
+            tracked_todo_service,
+        )
+
+        # Completing ended its schedule; the reopened todo gets its next step back.
+        await tracked_todo_service.rearm_reopened(user_id, reopened_tracked)
         schedule_gaia_tasks_sync(user_id)
 
 
@@ -350,7 +344,7 @@ async def with_sub_todos(user_id: str, todo_ids: list[str]) -> list[str]:
 async def _refuse_a_bulk_update(request: BulkUpdateRequest, user_id: str) -> None:
     """Refuse, before any write, a bulk update that may only be made one todo at a time, or no brief carries."""
     await refuse_a_missing_brief(user_id, request.updates.delivery)
-    # A bulk $set skips the per-todo check that keeps a tracked todo unlinked.
+    # A bulk update skips the per-todo check that keeps a tracked todo unlinked.
     if request.updates.workflow_id is not None:
         raise AppError(
             message="A workflow is linked one todo at a time, not in bulk",
@@ -377,12 +371,8 @@ async def _complete_tracked_among(user_id: str, todo_ids: list[str]) -> _Tracked
     """Complete the tracked todos among todo_ids one by one; one failing does not stop the rest.
 
     A tracked todo's completion tears down its watches and completes its sub-todos,
-    which a bulk $set cannot do.
+    which a bulk update cannot do.
     """
-    from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
-        tracked_todo_service,
-    )
-
     tracked_docs = [
         doc for doc in await todo_repository.find_by_ids(user_id, todo_ids) if doc.vfs_path
     ]
@@ -395,7 +385,7 @@ async def _complete_tracked_among(user_id: str, todo_ids: list[str]) -> _Tracked
     )
     for todo_id in (todo_id for todo_id in todo_ids if todo_id in tracked):
         try:
-            await tracked_todo_service.complete_tracked_todo(
+            await complete_tracked_todo(
                 todo_id, user_id, summary="Completed via bulk operation", by=TodoCompleter.USER
             )
         except Exception as e:
@@ -455,22 +445,16 @@ def _drop_completion_fields(update: TodoUpdate) -> TodoUpdate:
 
 
 async def _complete_if_tracked(todo_id: str, user_id: str, update: TodoUpdate) -> TodoUpdate:
-    """Complete a tracked todo through tracked_todo_service, then return update without its completion fields.
+    """Complete a tracked todo, then return update without its completion fields.
 
-    That service archives the canvas and sets the completion fields itself, so they are
+    Completion archives the canvas and sets the completion fields itself, so they are
     stripped here and the update neither re-trips the guard nor clobbers vfs_path.
     """
     existing = await todo_repository.get(todo_id, user_id=user_id)
     if not (existing and existing.vfs_path):
         return update
     try:
-        from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
-            tracked_todo_service,
-        )
-
-        await tracked_todo_service.complete_tracked_todo(
-            todo_id, user_id, summary="Completed via UI", by=TodoCompleter.USER
-        )
+        await complete_tracked_todo(todo_id, user_id, summary=None, by=TodoCompleter.USER)
     except Exception as e:
         log.warning("tracked_todo.ui_complete_failed", todo_id=todo_id, error=str(e))
     return _drop_completion_fields(update)
@@ -549,9 +533,8 @@ class TodoService:
             priority=todo.priority,
             project_id=todo.project_id,
             completed=False,
-            subtasks=_ensure_subtask_ids(todo.subtasks),
+            subtasks=todo.subtasks,
             workflow_id=todo.workflow_id,
-            workflow_activated=True,  # Start activated by default
             vfs_path=todo.vfs_path,
             scheduled_at=todo.scheduled_at,
             recurrence=todo.recurrence,
@@ -559,6 +542,7 @@ class TodoService:
             expires_at=todo.expires_at,
             references=todo.references,
             delivery=todo.delivery,
+            reads_only_from_apps=todo.reads_only_from_apps,
             external_ref=external_ref,
             parent_todo_id=parent_todo_id,
         )
@@ -667,9 +651,12 @@ class TodoService:
         if reopening:
             await _refuse_a_reopen_under_a_closed_parent(user_id, [todo_id])
         async with reopening_todos(
-            user_id, [todo_id], reopening=reopening, detail=REOPENED_IN_THE_APP_DETAIL
+            user_id, [todo_id], reopening=reopening, by=actor(ActivityActor.USER)
         ):
             updated = await _persist_update(todo_id, user_id, updates.workflow_id, update)
+        if reopening and updated:
+            # The reopen's re-arm and a mail thread's restarted quiet week wrote after the update above.
+            updated = await todo_repository.get(todo_id, user_id=user_id)
 
         if not updated:
             raise TodoNotFoundError(todo_id)
@@ -725,23 +712,11 @@ class TodoService:
         if doc.trigger_subscriptions:
             await teardown_subscriptions(todo_id, user_id, reason="deleted")
 
-        # Tracked-todo canvas/log content lives on the doc, so it disappears with
-        # the delete below — only the canvas vector needs cleanup.
-        if doc.vfs_path:
-            try:
-                await delete_canvas_embedding(todo_id)
-            except Exception as e:
-                log.warning("todo.canvas_embedding_delete_failed", todo_id=todo_id, error=str(e))
-
         # Before the todo: a failed chat delete keeps the todo, so a retry deletes both.
         await delete_todo_conversations(user_id, [todo_id])
+        # The todo's search and canvas vectors go with it (ON DELETE CASCADE).
         if not await todo_repository.delete(todo_id, user_id=user_id):
             raise TodoNotFoundError(todo_id)
-
-        try:
-            await delete_todo_embedding(todo_id)
-        except Exception as e:
-            log.warning("todo.index_remove_failed", todo_id=todo_id, error=str(e))
 
         schedule_user_todos_sync(user_id)
         capture(UserId(user_id), TodosDeleted(todo_id=todo_id))
@@ -780,7 +755,7 @@ class TodoService:
             if reopening:
                 await _refuse_a_reopen_under_a_closed_parent(user_id, plain_ids)
             async with reopening_todos(
-                user_id, plain_ids, reopening=reopening, detail=REOPENED_IN_THE_APP_DETAIL
+                user_id, plain_ids, reopening=reopening, by=actor(ActivityActor.USER)
             ):
                 try:
                     modified = await todo_repository.bulk_update(user_id, plain_ids, update)
@@ -817,22 +792,12 @@ class TodoService:
         for doc in todos_to_delete:
             if doc.trigger_subscriptions:
                 await teardown_subscriptions(doc.id, user_id, reason="bulk_deleted")
-            if doc.vfs_path:
-                try:
-                    await delete_canvas_embedding(doc.id)
-                except Exception as e:
-                    log.warning("todo.canvas_embedding_delete_failed", todo_id=doc.id, error=str(e))
 
         # As in the single delete: chats first, so a failure keeps their todos.
         await delete_todo_conversations(user_id, [todo.id for todo in todos_to_delete])
         deleted = await todo_repository.bulk_delete(user_id, todo_ids)
 
         if deleted > 0:
-            for todo in todos_to_delete:
-                try:
-                    await delete_todo_embedding(todo.id)
-                except Exception as e:
-                    log.warning("todo.index_remove_failed", todo_id=todo.id, error=str(e))
             schedule_user_todos_sync(user_id)
             capture(UserId(user_id), TodosDeleted(count=deleted))
 
@@ -928,6 +893,7 @@ class ProjectService:
     """Service for project operations."""
 
     @staticmethod
+    @unit_of_work
     async def create_project(project: ProjectCreate, user_id: str) -> ProjectResponse:
         log.set(
             component="todo_service",
@@ -935,15 +901,13 @@ class ProjectService:
             user_id=user_id,
             project_name=project.name,
         )
-        await project_repository.get_or_create_inbox(user_id)  # ensure inbox exists
-
+        await project_repository.get_or_create_inbox(user_id)
         created = await project_repository.create(
             ProjectDocument(
                 user_id=user_id,
                 name=project.name,
                 description=project.description,
                 color=project.color,
-                is_default=False,
             )
         )
         todo_count = await todo_repository.count_in_project(user_id, created.id)
@@ -981,6 +945,7 @@ class ProjectService:
         return ProjectResponse.from_document(updated, todo_count=todo_count)
 
     @staticmethod
+    @unit_of_work
     async def delete_project(project_id: str, user_id: str) -> None:
         """Delete a project and move its todos to inbox."""
         log.set(
@@ -993,8 +958,8 @@ class ProjectService:
         if project.is_default:
             raise ValueError("Cannot delete default Inbox project")
 
-        inbox_id = await project_repository.get_or_create_inbox(user_id)
-        await todo_repository.move_todos_to_project(user_id, project_id, inbox_id.id)
+        inbox = await project_repository.get_or_create_inbox(user_id)
+        await todo_repository.move_todos_to_project(user_id, project_id, inbox.id)
         await project_repository.delete(project_id, user_id=user_id)
 
 

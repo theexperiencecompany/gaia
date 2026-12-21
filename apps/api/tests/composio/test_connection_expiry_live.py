@@ -1,15 +1,15 @@
 """Live, opt-in proof that GAIA detects and recovers from a dead Composio connection.
 
-Nothing is patched: real Composio API, real third-party account, real user_integrations in Mongo.
+Nothing is patched: real Composio API, real third-party account, real user_integrations rows in Postgres.
 l1 creates then deletes a pending account; l5 runs one read-only tool (false-positive guard, run
 first, needs a healthy connection); l2 (tool) and l3 (webhook) are DESTRUCTIVE revocations; l4 is
-INTERACTIVE OAuth (run with -s). Needs COMPOSIO_KEY, USE_REAL_SERVICES=1 (else Mongo is a
-MagicMock; Mongo/Redis must be the API's), COMPOSIO_LIVE_USER_ID, COMPOSIO_LIVE_INTEGRATION_ID
+INTERACTIVE OAuth (run with -s). Needs COMPOSIO_KEY, USE_REAL_SERVICES=1 (else Redis is a
+stub; Postgres/Redis must be the API's), COMPOSIO_LIVE_USER_ID, COMPOSIO_LIVE_INTEGRATION_ID
 (already connected) and COMPOSIO_LIVE_TOOL_SLUG[/_ARGS] (read-only). COMPOSIO_LIVE_REVOKE=tool|webhook
 and COMPOSIO_LIVE_RECONNECT=1 arm l2/l3/l4. One revocation per reconnect and pytest-randomly
 shuffles, so exclusivity lives in the gates; l5 refuses to run with any knob set. l3 needs a public
 GAIA API, a Composio webhook to /api/v1/webhook/composio and a matching COMPOSIO_WEBHOOK_SECRET;
-l4 needs a GAIA API sharing this Redis/Mongo at settings.HOST. One invocation each, in order:
+l4 needs a GAIA API sharing this Redis/Postgres at settings.HOST. One invocation each, in order:
 -k "l1 or l5"; REVOKE=tool -k l2; RECONNECT=1 -k l4 -s; REVOKE=webhook -k l3; RECONNECT=1 -k l4 -s.
 Tools run in a one-node StateGraph, not the executor: tool selection, executor hooks and the SSE
 bridge are not exercised.
@@ -94,11 +94,11 @@ _BASE_REASON = _base_skip_reason()
 
 requires_live_composio = pytest.mark.skipif(bool(_BASE_REASON), reason=_BASE_REASON or "configured")
 
-requires_real_mongo = pytest.mark.skipif(
+requires_real_services = pytest.mark.skipif(
     not REAL_SERVICES,
     reason=(
-        "needs USE_REAL_SERVICES=1: the root conftest swaps the Mongo client for a MagicMock "
-        "otherwise, so every user_integrations assertion would be meaningless"
+        "needs USE_REAL_SERVICES=1: the root conftest fences Redis with a stub "
+        "otherwise, so the live API and these assertions would not share state"
     ),
 )
 
@@ -128,7 +128,7 @@ requires_interactive_reconnect = pytest.mark.skipif(
     LIVE_RECONNECT != "1",
     reason=(
         "INTERACTIVE: a human must complete OAuth in a browser against a running GAIA API sharing "
-        "this Redis and Mongo. Set COMPOSIO_LIVE_RECONNECT=1 and run pytest with -s"
+        "this Redis and Postgres. Set COMPOSIO_LIVE_RECONNECT=1 and run pytest with -s"
     ),
 )
 
@@ -340,7 +340,7 @@ async def test_l1_connect_account_mints_a_reachable_connect_link(
 @pytest.mark.composio
 @requires_healthy_connection
 @requires_live_tool
-@requires_real_mongo
+@requires_real_services
 @requires_live_composio
 async def test_l5_healthy_connected_account_is_left_alone(
     composio_service: ComposioService,
@@ -388,7 +388,7 @@ async def test_l5_healthy_connected_account_is_left_alone(
 @pytest.mark.composio
 @requires_revoke_via_tool
 @requires_live_tool
-@requires_real_mongo
+@requires_real_services
 @requires_live_composio
 async def test_l2_revoked_account_expires_the_integration_at_tool_execution(
     composio_service: ComposioService,
@@ -454,7 +454,7 @@ async def test_l2_revoked_account_expires_the_integration_at_tool_execution(
 
 @pytest.mark.composio
 @requires_revoke_via_webhook
-@requires_real_mongo
+@requires_real_services
 @requires_live_composio
 async def test_l3_expired_webhook_delivery_expires_the_integration(
     composio_service: ComposioService, auth_config_id: str
@@ -495,7 +495,7 @@ async def test_l3_expired_webhook_delivery_expires_the_integration(
 
 @pytest.mark.composio
 @requires_interactive_reconnect
-@requires_real_mongo
+@requires_real_services
 @requires_live_composio
 async def test_l4_reconnecting_clears_the_expiry_and_records_the_new_account(
     integration: OAuthIntegration,
@@ -532,7 +532,7 @@ async def test_l4_reconnecting_clears_the_expiry_and_records_the_new_account(
     assert restored is not None, (
         f"the integration never returned to 'connected' within {_RECONNECT_TIMEOUT_S}s. "
         "Check the GAIA API is running, reachable at settings.HOST from the browser, and shares "
-        "this Redis (the OAuth state token) and Mongo"
+        "this Redis (the OAuth state token) and Postgres"
     )
     assert restored.expired_at is None, "reconnecting left a stale expired_at behind"
     assert restored.expired_reason is None, "reconnecting left a stale expired_reason behind"

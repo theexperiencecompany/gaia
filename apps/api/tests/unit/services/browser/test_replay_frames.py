@@ -1,8 +1,8 @@
-"""Regression: the recap slideshow derived image URLs it never checked existed.
+"""A recap link opens the frames the run really uploaded, each with its caption, on the web app.
 
-render_replay_page built a step image URL for every step from a count, so any
-step whose screenshot upload failed showed a broken image in the shared recap
-link. Same root cause as the task-history thumbnails.
+Regression: the recap once derived a frame URL for every step from a count, so a step whose
+upload failed showed a broken image. Its link was also built on the API's own host, a domain
+the user should never be handed.
 """
 
 from __future__ import annotations
@@ -12,9 +12,9 @@ import pytest
 
 from app.constants.browser import BROWSER_REPLAY_CODE_TTL_SECONDS
 from app.db.redis import redis_cache
-from app.schemas.browser import ReplayRecord
+from app.schemas.browser import BrowserTaskFrame, ReplayRecord
 from app.services.browser import replay as replay_module
-from app.services.browser.replay import create_replay_link, render_replay_page, resolve_replay_code
+from app.services.browser.replay import create_replay_link, resolve_replay_code
 from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit
@@ -22,41 +22,27 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture(autouse=True)
 def link_base(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("app.services.browser.links.settings.HOST", "https://api.heygaia.io/")
+    monkeypatch.setattr("app.services.browser.replay.settings.FRONTEND_URL", "https://heygaia.io")
+
+
+_FRAMES = [
+    BrowserTaskFrame(url="https://cdn/1.jpg", caption="Opened your AWS case"),
+    BrowserTaskFrame(url="https://cdn/3.jpg", caption=None),
+]
 
 
 def _code(link: str) -> str:
-    return link.rsplit("/replays/", 1)[1]
-
-
-def test_page_shows_only_the_screenshots_that_uploaded() -> None:
-    page = render_replay_page(
-        ReplayRecord(session_id="s1", shots=["https://cdn/1.jpg", "https://cdn/3.jpg"])
-    )
-
-    assert '["https://cdn/1.jpg", "https://cdn/3.jpg"]' in page
-    assert "__URLS__" not in page
-
-
-def test_closing_script_tags_in_urls_are_escaped_for_safe_embedding() -> None:
-    page = render_replay_page(ReplayRecord(session_id="s1", shots=["https://cdn/</script>.jpg"]))
-
-    # The raw closing sequence must never appear inside the inlined <script> block.
-    assert "</script>.jpg" not in page
-    assert "<\\/script>.jpg" in page
+    return link.rsplit("/recap/", 1)[1]
 
 
 async def test_a_recap_link_opens_the_screenshots_the_run_uploaded_for_a_week(
     fake_redis: fakeredis.aioredis.FakeRedis,
 ) -> None:
-    link = await create_replay_link("s1", ["https://cdn/1.jpg", "https://cdn/2.jpg"])
+    link = await create_replay_link("s1", _FRAMES)
 
     assert link is not None
-    # A trailing slash on the base must not survive into a double slash before "replays".
-    assert link.startswith("https://api.heygaia.io/api/v1/browser/replays/")
-    assert await resolve_replay_code(_code(link)) == ReplayRecord(
-        session_id="s1", shots=["https://cdn/1.jpg", "https://cdn/2.jpg"]
-    )
+    assert link.startswith("https://heygaia.io/recap/")
+    assert await resolve_replay_code(_code(link)) == ReplayRecord(session_id="s1", frames=_FRAMES)
     ttl = await fake_redis.ttl(f"browser:replay:{_code(link)}")
     assert BROWSER_REPLAY_CODE_TTL_SECONDS - 10 < ttl <= BROWSER_REPLAY_CODE_TTL_SECONDS
     assert await resolve_replay_code("never-minted") is None
@@ -76,7 +62,7 @@ async def test_no_recap_link_when_its_code_was_not_kept_and_the_run_says_why(
     monkeypatch.setattr(redis_cache, "redis", None)
 
     async with captured_wide_event() as event:
-        assert await create_replay_link("s1", ["https://cdn/1.jpg"]) is None
+        assert await create_replay_link("s1", _FRAMES[:1]) is None
 
     (error,) = event["errors"]
     assert "replay" in error["msg"]
@@ -90,6 +76,6 @@ async def test_minting_reports_the_session_its_frame_count_and_latency_on_the_wi
     monkeypatch.setattr(replay_module, "perf_counter", lambda: next(clock))
 
     async with captured_wide_event() as event:
-        await create_replay_link("s1", ["https://cdn/1.jpg", "https://cdn/3.jpg"])
+        await create_replay_link("s1", _FRAMES)
 
     assert event["browser"] == {"session_id": "s1", "replay_shots": 2, "replay_mint_ms": 750}

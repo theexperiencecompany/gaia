@@ -45,6 +45,8 @@ class AgentTag(StrEnum):
     RUN_STALLED = "run_stalled"
     #: Why the executor may not end yet, told to it when it tries to.
     FINISH_GATE = "finish_gate"
+    #: A turn-budget check-in: the run is asked about progress, not given new work.
+    RUN_CHECKIN = "run_checkin"
 
 
 #: Entries that only inform: they wait for the next run's drain and never start one.
@@ -194,15 +196,6 @@ TIME_HORIZON_BRIEF: dict[TimeHorizon, str] = {
         "recurrence or trigger watch before you finish."
     ),
 }
-
-IRREVERSIBLE_APPROVED_BRIEF = (
-    "Irreversible actions: the user approved them for this request. Do exactly what was "
-    "approved, nothing broader."
-)
-IRREVERSIBLE_UNAPPROVED_BRIEF = (
-    "Irreversible actions: NOT approved. Deleting, bulk-changing, sending or posting needs the "
-    "user's yes first: prepare it (the draft, the exact items), then ask_user for that yes."
-)
 
 #: What a delegator reads when a worker ended with no answer. Silence is not success:
 #: the literal "Task completed" once stood in here and comms told the user it was done.

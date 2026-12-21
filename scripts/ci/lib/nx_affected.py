@@ -48,6 +48,9 @@ TASK_FILES_ENV = "TASK_FILES_PATH"
 # (verdict.py queue-verified): it builds what a deploy ships and publishes what only
 # a master push may, and checks nothing the queue checked.
 VERIFIED_TIER = "verified"
+# detect's tier for a release-please PR: it only bumps versions and the changelog,
+# which validate-manifest checks in detect; the merge queue runs the full tier on it.
+RELEASE_TIER = "release"
 DEPLOY_BRANCH = "master"
 # ci.yml's web-build job builds the bundle deploy-web ships; web:build is what opens it,
 # and usercontent-worker:build opens deploy-usercontent-worker.
@@ -79,8 +82,14 @@ class Check:
     exclusive: bool = False
     # It depends on other tasks (a build chain), so it runs in the one shared nx run.
     chained: bool = False
+    # Its target runs a command (not nx:noop), so ci:local can run it where CI runs a step.
+    command: bool = True
+    # A whole CI job (no check of its own): how to run it on a developer's machine, or why not.
+    local: str | None = None
+    why_not_local: str | None = None
 
     def runs_on(self, event: str, branch: str | None) -> bool:
+        """Say whether it runs on this event and branch."""
         if self.events is not None and event not in self.events:
             return False
         return self.branch is None or self.branch == branch
@@ -139,6 +148,8 @@ class CiMetadata(TypedDict, total=False):
     reuse: bool
     runner: str
     fallback: str
+    local: str
+    why_not_local: str
 
 
 class TargetMetadata(TypedDict, total=False):
@@ -146,6 +157,7 @@ class TargetMetadata(TypedDict, total=False):
 
 
 class Target(TypedDict, total=False):
+    executor: str
     options: dict[str, str]
     metadata: TargetMetadata
     parallelism: bool
@@ -194,6 +206,9 @@ def checks() -> dict[str, Check]:
                 fallback=ci.get("fallback"),
                 exclusive=spec.get("parallelism") is False,
                 chained=bool(spec.get("dependsOn")),
+                command=spec.get("executor") != "nx:noop",
+                local=ci.get("local"),
+                why_not_local=ci.get("why_not_local"),
             )
     return found
 
@@ -257,13 +272,11 @@ class TaskResult(TypedDict):
 
 # The nx task statuses that mean the check passed (a cache hit replays a pass).
 PASSED = frozenset({"success", "local-cache", "local-cache-kept-existing", "remote-cache"})
-# A CPU-slot prefix for a command that uses this many cores ([] off the box's governor).
-Wrap = Callable[[int], list[str]]
 # Called with each task's result the moment it has one.
 OnDone = Callable[[str, TaskResult], None]
 
 
-def run(tasks: list[str], parallel: int, wrap: Wrap, on_done: OnDone) -> bool:
+def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
     """Run exactly `tasks` through nx, hand each result to `on_done` as it lands; True when all pass.
 
     A task that writes tracked files runs first, alone. Build chains share one
@@ -282,17 +295,17 @@ def run(tasks: list[str], parallel: int, wrap: Wrap, on_done: OnDone) -> bool:
             on_done(task, result)
 
     # Lists, not generators: all() would stop running checks at the first red one.
-    outcomes = [_run_one(t, wrap, report) for t in exclusive]
+    outcomes = [_run_one(t, report) for t in exclusive]
     if chained:
-        outcomes.append(_run_many(chained, parallel, wrap, report))
+        outcomes.append(_run_many(chained, parallel, report))
     with ThreadPoolExecutor(max_workers=max(parallel, 1)) as pool:
-        outcomes += list(pool.map(lambda t: _run_one(t, wrap, report), alone))
+        outcomes += list(pool.map(lambda t: _run_one(t, report), alone))
     return all(outcomes)
 
 
-def _run_one(task: str, wrap: Wrap, report: OnDone) -> bool:
+def _run_one(task: str, report: OnDone) -> bool:
     proc = subprocess.run(
-        [*wrap(1), "pnpm", "exec", "nx", "run", task, "--output-style=stream-without-prefixes"],
+        ["pnpm", "exec", "nx", "run", task, "--output-style=stream-without-prefixes"],
         cwd=REPO_ROOT,
         env={**os.environ, "NX_NO_CLOUD": "true"},
         stdout=subprocess.PIPE,
@@ -306,7 +319,7 @@ def _run_one(task: str, wrap: Wrap, report: OnDone) -> bool:
     return proc.returncode == 0
 
 
-def _run_many(tasks: list[str], parallel: int, wrap: Wrap, report: OnDone) -> bool:
+def _run_many(tasks: list[str], parallel: int, report: OnDone) -> bool:
     """Run tasks in nx run-many calls; the nx-ci-status plugin hands back each task's result."""
     passed = True
     with tempfile.TemporaryDirectory() as scratch:
@@ -314,7 +327,7 @@ def _run_many(tasks: list[str], parallel: int, wrap: Wrap, report: OnDone) -> bo
             part = Path(scratch) / f"{index}.json"
             proc = subprocess.run(
                 [
-                    *wrap(parallel), "pnpm", "exec", "nx", "run-many",
+                    "pnpm", "exec", "nx", "run-many",
                     "-p", ",".join(projects), "-t", ",".join(targets),
                     # stream: static replays a task's output in one write that process.exit() truncates.
                     f"--parallel={parallel}", "--output-style=stream",
@@ -409,10 +422,17 @@ def _shipping(check: Check | None, task: str) -> bool:
     )
 
 
-def outputs(selection: Selection, event: str, branch: str | None, tier: str = "") -> dict[str, str]:
+def outputs(
+    selection: Selection,
+    event: str,
+    branch: str | None,
+    tier: str = "",
+) -> dict[str, str]:
     """Build detect's outputs; a job reads each as the same name upper-cased, and ci:local sets them too."""
     jobs = job_tasks(selection, event, branch)
     tasks = sorted(selection.tasks)
+    if tier == RELEASE_TIER:
+        jobs, tasks = {}, []
     if tier == VERIFIED_TIER:
         known = checks()
         tasks = [task for task in tasks if _shipping(known.get(task), task)]
@@ -475,7 +495,8 @@ def main() -> int:
         Path(target).write_text(json.dumps(task_files(selection)))
     published = outputs(
         selection,
-        os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
+        # CI_EVENT: ci.yml names a gitea-mq branch push merge_group (lib/github.py ci_event).
+        os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME", LOCAL_EVENT),
         os.environ.get("GITHUB_REF_NAME"),
         os.environ.get("CI_TIER", ""),
     )

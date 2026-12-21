@@ -2,7 +2,7 @@
 
 Real gate, grant tool, permissions service and HIL preferences over the in-memory
 conversation log; the user store, the tool catalog and the intent judge's model are the
-seams. Which reply answers the question is hil.conversational's, tested there.
+seams. Which reply answers the question is hil.open_items', tested there.
 """
 
 from collections.abc import Iterator
@@ -25,7 +25,7 @@ from app.constants.hil import (
     PermissionScope,
 )
 from app.models.conversation_log_models import UserMessage, WorkStarted
-from app.models.hil_models import StandingPermission
+from app.models.hil_models import HILPreferences, StandingPermission
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.hil import gate
@@ -44,8 +44,9 @@ class UserStore:
     permissions: list[StandingPermission] = field(default_factory=list)
 
     async def get(self, user_id: str) -> SimpleNamespace | None:
-        held = [p.model_dump(mode="json") for p in self.permissions]
-        return SimpleNamespace(hil_preferences={"standing_permissions": held})
+        return SimpleNamespace(
+            hil_preferences=HILPreferences(standing_permissions=list(self.permissions))
+        )
 
     async def add_standing_permission(
         self, user_id: str, permission: StandingPermission
@@ -74,7 +75,7 @@ def store() -> Iterator[UserStore]:
     ledger = MagicMock()
     ledger.recent_tool_outcomes = AsyncMock(return_value=[])
     ledger.find_live = AsyncMock(return_value=None)
-    ledger.find_latest_denied = AsyncMock(return_value=None)
+    ledger.find_latest_ended = AsyncMock(return_value=None)
     ledger.find_amended = AsyncMock(return_value=None)
     ledger.register = AsyncMock(return_value="ap_abc1234567")
     registry = MagicMock()

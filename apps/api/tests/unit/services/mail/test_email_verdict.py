@@ -221,6 +221,7 @@ def _answers(**overrides: float) -> dict[Judgment, float]:
         Judgment.RELEVANT: 0.05,
         Judgment.BULK: 0.05,
         Judgment.NAMES_DEADLINE_OR_PERSON: 0.05,
+        Judgment.ACCOUNT_NOTICE: 0.05,
     }
     answers.update({Judgment(k): p for k, p in overrides.items()})
     return answers
@@ -262,6 +263,55 @@ def test_a_person_reporting_an_issue_is_an_act_without_a_deadline() -> None:
     verdict = _verdict(is_person=0.95, reports_issue=0.95, deadline_or_person=0.05)
 
     assert verdict.bucket is DeskBucket.ACT
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "notice",
+    [
+        {"asks_user": 0.76, "reports_issue": 0.51},
+        {"asks_user": 0.34, "relevant": 0.63},
+        {"asks_user": 0.4, "reports_issue": 0.5, "relevant": 0.4},
+    ],
+    ids=["sign-in-from-a-new-device", "was-this-you", "settings-changed"],
+)
+def test_an_account_notice_no_deadline_or_person_waits_on_is_worth_knowing(
+    notice: dict[str, float],
+) -> None:
+    """Regression (Dec 14): sign-in, settings and install notices went unsure, and the desk made them todos."""
+    assert _verdict(**notice, account_notice=0.9).bucket is DeskBucket.FYI
+
+
+@pytest.mark.parametrize(
+    ("answers", "bucket"),
+    [
+        ({"reports_issue": 0.9, "deadline_or_person": 0.3}, None),
+        ({"reports_issue": 0.5, "deadline_or_person": 0.5}, None),
+        ({"reports_issue": 0.5, "is_person": 0.5}, None),
+        ({"reports_issue": 0.5, "account_notice": 0.5}, None),
+        ({"reports_issue": 0.5, "account_notice": 0.1}, None),
+        ({"reports_issue": 0.9, "asks_user": 0.9, "deadline_or_person": 0.9}, DeskBucket.ACT),
+    ],
+    ids=[
+        "failed-payment",
+        "invoice-maybe-due",
+        "maybe-a-person",
+        "maybe-a-notice",
+        "no-notice",
+        "pay-by-a-date",
+    ],
+)
+def test_a_real_action_or_an_unsettled_one_is_never_waved_through_as_a_notice(
+    answers: dict[str, float], bucket: DeskBucket | None
+) -> None:
+    assert _verdict(**{"asks_user": 0.4, "account_notice": 0.9, **answers}).bucket is bucket
+
+
+def test_an_answer_recorded_before_the_notice_judgment_reads_as_the_old_table() -> None:
+    answers = _answers(asks_user=0.4)
+    del answers[Judgment.ACCOUNT_NOTICE]
+
+    assert desk_bucket(answers, conversation=False) is None
 
 
 @pytest.mark.regression

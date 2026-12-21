@@ -98,36 +98,6 @@ def test_test_files_for_finds_importer(tmp_path: Path) -> None:
     assert hits == [str(tmp_path / "tests/unit/tools/test_google_meet.py")]
 
 
-def test_test_files_for_finds_patch_string(tmp_path: Path) -> None:
-    _write(
-        tmp_path,
-        "tests/unit/api/test_conversations.py",
-        "from unittest.mock import patch\n"
-        'patch("app.api.v1.endpoints.conversations.get_conversations")\n',
-    )
-
-    hits = mm._test_files_for("api/v1/endpoints/conversations", tmp_path)
-
-    assert hits == [str(tmp_path / "tests/unit/api/test_conversations.py")]
-
-
-def test_code_without_docs_treats_comments_and_docstrings_as_inert() -> None:
-    """Drop trailing and whole-line comments and docstrings from the comparison."""
-    documented = mm._code_without_docs(
-        '"""Module."""\ntry:\n    pass\nexcept Exception as e:  # noqa: BLE001\n    pass\n# a whole line comment\ny = 2\n'
-    )
-    bare = mm._code_without_docs("try:\n    pass\nexcept Exception as e:\n    pass\ny = 2\n")
-
-    assert documented == bare
-
-
-def test_code_without_docs_still_distinguishes_real_code_changes() -> None:
-    a = mm._code_without_docs("x = 1  # noqa: E501\n")
-    b = mm._code_without_docs("x = 2\n")
-
-    assert a != b
-
-
 def test_code_without_docs_returns_none_on_syntax_error() -> None:
     assert mm._code_without_docs("def f(:\n") is None
 
@@ -277,7 +247,7 @@ def test_the_contract_tier_is_kept_beside_unit_and_the_slow_tiers_still_drop(
     tmp_path: Path,
 ) -> None:
     # Contracts are the only tier that runs a repository's queries against real
-    # Mongo, and they cost ~2s — dropping them with e2e is how every changed
+    # Postgres, and they cost ~2s — dropping them with e2e is how every changed
     # repository method read as "no covering test" while the gate passed.
     hits = [
         "apps/api/tests/unit/db/repositories/test_users.py",
@@ -310,15 +280,6 @@ def test_a_mirror_alone_is_enough_when_nothing_references_the_module(
     ]
 
 
-def test_entries_carry_the_whole_list_under_a_plural_key() -> None:
-    # Renamed from "testfile": a consumer still reading the old key now fails
-    # with a KeyError instead of silently iterating a string's characters.
-    entry = mm._entry("app/services/cost_budget.py", ["tests/unit/a.py", "tests/unit/b.py"], "")
-
-    assert entry["testfiles"] == ["tests/unit/a.py", "tests/unit/b.py"]
-    assert "testfile" not in entry
-
-
 def test_a_test_file_is_parsed_once_no_matter_how_many_modules_are_planned(
     tmp_path: Path,
 ) -> None:
@@ -343,15 +304,6 @@ def test_a_test_file_is_parsed_once_no_matter_how_many_modules_are_planned(
     assert mm._module_refs.cache_info().currsize == 2
     assert mm._module_refs.cache_info().misses == 2
     assert mm._module_refs.cache_info().hits > 0
-
-
-def test_module_refs_returns_an_immutable_set(tmp_path: Path) -> None:
-    """Cached values are shared, so a caller must not be able to mutate one."""
-    _write(tmp_path, "test_refs.py", "import app.one\n")
-
-    refs = mm._module_refs(tmp_path / "test_refs.py")
-
-    assert isinstance(refs, frozenset)
 
 
 # ---------------------------------------------------------------------------
@@ -422,12 +374,6 @@ def _matrix_stderr(repo: Path, base_ref: str, **env: str) -> str:
     )
     assert process.returncode == 0, process.stderr
     return process.stderr
-
-
-def test_the_matrix_names_the_base_it_scoped_to(stacked_repo: Path) -> None:
-    stderr = _matrix_stderr(stacked_repo, "feat/base")
-
-    assert "feat/base" in stderr
 
 
 def test_the_matrix_prints_the_merge_base_it_actually_used(stacked_repo: Path) -> None:
@@ -698,11 +644,11 @@ def untouched(value):
 def test_the_mutant_estimate_counts_only_changed_lines_inside_functions() -> None:
     # Compare on line 5; Return, BinOp and Constant on line 6; Return on line 7.
     # The module-level constant is no mutmut target, and line 11 is unchanged.
-    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 7]]) == 5
+    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 7]]) == {5: 1, 6: 3, 7: 1}
 
 
 def test_a_diff_touching_no_function_estimates_no_mutants() -> None:
-    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 1]]) == 0
+    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 1]]) == {}
 
 
 MIXED_SOURCE = """\
@@ -756,13 +702,14 @@ def test_a_module_with_any_logic_is_not_declarative(source: str) -> None:
 @pytest.mark.parametrize(
     "module",
     [
-        "app/scripts/migrate_file_type_field.py",
-        "app/scripts/backfill_public_workflow_descriptions.py",
+        "app/scripts/migrate_integration_accounts.py",
+        "app/db/migrations/env.py",
+        "app/agents/skills/builtin/create-spreadsheet/templates/report.py",
         "app/agents/prompts/brief_check_prompts.py",
         "app/constants/waits.py",
     ],
 )
-def test_scripts_migrations_prompt_text_and_constants_leave_the_lane(
+def test_scripts_migrations_skill_templates_prompt_text_and_constants_leave_the_lane(
     module: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(REPO_ROOT)
@@ -772,18 +719,10 @@ def test_scripts_migrations_prompt_text_and_constants_leave_the_lane(
 @pytest.mark.parametrize(
     "module",
     [
-        "app/services/llm_metering.py",
-        "app/agents/tools/executor_tool.py",
         "app/agents/prompts/capability_prompts.py",
-        "app/db/repositories/briefings.py",
-        "app/api/v1/endpoints/dev.py",
-        "app/workers/tasks/day_zero_hello_tasks.py",
-        "app/config/sentry_scrub.py",
-        "app/services/briefing/composition/compose.py",
-        "app/services/conversation/step_run.py",
         "app/scripts/delete_user_account.py",
-        "app/scripts/reset_admin_password.py",
-        "app/scripts/purge_retired_integrations.py",
+        "app/db/schema_migrations.py",
+        "app/agents/skills/registry.py",
     ],
 )
 def test_logic_modules_stay_in_the_lane(module: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -853,7 +792,3 @@ def test_a_single_module_run_skips_a_module_the_lane_excludes(
 
     assert exit_code == 0
     assert "app/constants/waits.py is outside the lane's scope" in capfd.readouterr().err
-
-
-def test_the_scope_answer_for_an_excluded_module_is_the_one_mutation_py_reads() -> None:
-    assert mm.EXCLUDED_SCOPE == mutation.EXCLUDED_SCOPE

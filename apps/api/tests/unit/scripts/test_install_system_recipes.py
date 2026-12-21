@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Awaitable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -79,3 +80,24 @@ class TestInstallSystemRecipes:
             f"    2  {REMINDER}: edited by the user, left alone\n"
             f"    2  {REMINDER}: recipe installed\n"
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("argv", "apply"), [([], False), (["--apply"], True)])
+def test_main_runs_the_script_inside_postgres_with_the_apply_flag(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], apply: bool
+) -> None:
+    ran: list[argparse.Namespace] = []
+
+    async def fake_run(args: argparse.Namespace) -> None:
+        ran.append(args)
+
+    async def passthrough(work: Awaitable[None]) -> None:
+        await work
+
+    monkeypatch.setattr("sys.argv", ["install_system_recipes", *argv])
+    monkeypatch.setattr(f"{MODULE}._run", fake_run)
+    monkeypatch.setattr(f"{MODULE}.run_with_postgres", passthrough)
+
+    assert script.main() == 0
+    assert [args.apply for args in ran] == [apply]

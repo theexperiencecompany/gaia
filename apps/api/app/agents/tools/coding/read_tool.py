@@ -93,7 +93,7 @@ async def _read_special(
         log.set(read_via="memory")
         return _format_text_read(target.abs_path, body, page.offset, page.limit, target.session_id)
     # Tracked-todo files live on the todo document, not on disk: serve them
-    # from Mongo so they read the same in native dev (no projection) and in
+    # from the database so they read the same in native dev (no projection) and in
     # the sandbox, and never pay a sandbox resume.
     try:
         task_ref = await gaia_task_files.resolve(target.rel, target.user_id)

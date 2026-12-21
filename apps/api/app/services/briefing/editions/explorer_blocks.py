@@ -5,10 +5,10 @@ chart's points, labels, range and legend, a goal's counts. The templates only dr
 The day's calendar is the edition's own block, placed after the first group of items.
 """
 
-from datetime import date, datetime
+from datetime import date, time
 from typing import Literal, TypedDict
 
-from app.constants.briefing import EDITION_ROWS_SHOWN
+from app.constants.briefing import EDITION_ROWS_SHOWN, BriefOutcome
 from app.constants.integrations import GOOGLE_CALENDAR_INTEGRATION_ID
 from app.models.brief_composition_models import (
     BriefBlock,
@@ -19,7 +19,6 @@ from app.models.brief_composition_models import (
     SectionBlock,
 )
 from app.models.brief_payload_models import (
-    EVENT_TIME_FORMAT,
     BriefingEvent,
     BriefingItem,
     BriefingSection,
@@ -143,10 +142,17 @@ ExplorerBlock = (
 )
 
 
+def _outcome_word(outcome: BriefOutcome | None) -> str | None:
+    """Print an outcome as its own word; plain news with no word of its own prints none."""
+    if outcome is None or outcome is BriefOutcome.CHANGED:
+        return None
+    return outcome.value.capitalize()
+
+
 def _item(item: BriefingItem) -> ExplorerItem:
     return {
         "verb": item.action.value.capitalize() if item.action is not None else None,
-        "outcome": item.outcome.value.capitalize() if item.outcome is not None else None,
+        "outcome": _outcome_word(item.outcome),
         "title": item.text,
         "detail": item.detail,
         "logo": logo_key(item.source),
@@ -154,12 +160,12 @@ def _item(item: BriefingItem) -> ExplorerItem:
     }
 
 
-def _event(event: BriefingEvent, today: str) -> ExplorerEvent:
-    start = datetime.strptime(event.start, EVENT_TIME_FORMAT) if event.start else None
+def _event(event: BriefingEvent, today: date) -> ExplorerEvent:
+    start = time.fromisoformat(event.start) if event.start else None
     return {
         "t12": clock_time(start) if start else None,
         "t24": event.start or None,
-        "day": None if event.date == today else short_weekday(date.fromisoformat(event.date)),
+        "day": None if (on := date.fromisoformat(event.date)) == today else short_weekday(on),
         "title": event.title,
         "detail": event.location or None,
         "logo": GOOGLE_CALENDAR_INTEGRATION_ID,
@@ -259,7 +265,7 @@ def _data_block(block: BriefBlock) -> ExplorerBlock:
     raise ValueError(f"a {block.kind} block is drawn from its section")
 
 
-def _calendar(events: list[BriefingEvent], today: str) -> ExplorerCalendar:
+def _calendar(events: list[BriefingEvent], today: date) -> ExplorerCalendar:
     starts = sorted(e.start for e in events if e.start)
     return {
         "kind": "calendar",
@@ -274,7 +280,7 @@ def build_blocks(
     blocks: list[BriefBlock],
     sections: list[BriefingSection],
     calendar: list[BriefingEvent],
-    today: str,
+    today: date,
 ) -> list[ExplorerBlock]:
     """Return the edition's blocks in reading order, the calendar after the first group of items."""
     drawn: list[ExplorerBlock] = [

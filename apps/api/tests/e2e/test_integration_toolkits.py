@@ -53,6 +53,7 @@ from app.agents.core.graph_builder.build_graph import (
 from app.agents.tools.coding.query_json_tool import query_json
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.execute.execute_tool import build_execute_tool
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.agents.workspace.offload import read_offload
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY
@@ -68,6 +69,7 @@ from app.services.composio.custom_tools.registry import CustomToolsRegistry
 from app.utils.concurrency import capture_running_loop
 from app.utils.errors import AppError
 from tests.helpers import BindableToolsFakeModel
+from tests.integration_account_factories import EXPIRED_AT
 
 # Imported for its side effect: app.patches installs the custom-tool schema
 # patches at import time, and the contracts asserted below depend on them.
@@ -76,7 +78,7 @@ importlib.import_module("app.patches")
 pytestmark = pytest.mark.e2e
 
 USER = "user-1"
-# The executor's own user id: analytics only accepts a Mongo ObjectId.
+# The executor's own user id: analytics only accepts an ObjectId.
 USER_OBJECT_ID = "65a1b2c3d4e5f60718293a4b"
 HOME_TZ = "Asia/Kolkata"
 PROXY_SEAM = "app.services.composio.proxy_client._get_composio"
@@ -108,7 +110,10 @@ def _accounts_record(
         else IntegrationStatus.EXPIRED,
         accounts=[
             IntegrationAccount(
-                id=ACCOUNT_ID, connected_account_id=ACCOUNT_ID, label="me", status=status
+                id=ACCOUNT_ID,
+                connected_account_id=ACCOUNT_ID,
+                label="me",
+                expired_at=None if status == IntegrationStatus.CONNECTED else EXPIRED_AT,
             )
         ],
         primary_account_id=ACCOUNT_ID,
@@ -501,6 +506,10 @@ def _stub_tool(name: str) -> BaseTool:
     return lc_tool(_stub)
 
 
+def _composio_tool(name: str) -> ResolvedTool:
+    return ResolvedTool(name, _stub_tool(name), is_integration=True, exposed=True)
+
+
 class TestGmailFetchThroughTheExecutor:
     """The real executor graph and middleware stack, a scripted model, the real Gmail tool body.
 
@@ -560,7 +569,12 @@ class TestGmailFetchThroughTheExecutor:
             patch(f"{build}.get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch(f"{build}.get_retrieve_tools_function", return_value=no_retrieval),
             patch(f"{build}.get_checkpointer_manager", AsyncMock(return_value=None)),
-            # The classifier needs Mongo and an LLM; reading the inbox is not destructive.
+            # The gate reads the live tool behind the slug, which Composio's catalog would serve.
+            patch(
+                "app.services.hil.policy.resolve_tool",
+                AsyncMock(return_value=_composio_tool("GMAIL_FETCH_MESSAGES")),
+            ),
+            # The classifier needs Postgres and an LLM; reading the inbox is not destructive.
             patch("app.services.hil.policy.is_tool_destructive", AsyncMock(return_value=False)),
         ):
             model = _InboxAgent(responses=[])
@@ -719,7 +733,7 @@ class TestCalendarDaySummary:
             )
 
         async def fake_user(user_id: str) -> UserDocument:
-            return UserDocument(timezone=HOME_TZ)
+            return UserDocument(email="user@example.com", timezone=HOME_TZ)
 
         async def fake_metadata(user_id: str) -> tuple[dict[str, str], dict[str, str]]:
             return {"primary": "#0b8043"}, {"primary": "Work"}
@@ -771,7 +785,7 @@ class TestCalendarDaySummary:
             )
 
         async def fake_user(user_id: str) -> UserDocument:
-            return UserDocument(timezone=HOME_TZ)
+            return UserDocument(email="user@example.com", timezone=HOME_TZ)
 
         async def fake_metadata(user_id: str) -> tuple[dict[str, str], dict[str, str]]:
             return {}, {}

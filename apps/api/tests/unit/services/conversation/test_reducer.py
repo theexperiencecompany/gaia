@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.constants.chat import ConversationSource
 from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import (
     ApprovalDecided,
@@ -114,6 +115,12 @@ def test_user_message_wakes_and_acks_unless_voice(voice: bool, effects: tuple[ob
     result = _accept(state, 2, user("m", voice=voice))
     assert result.state.unsettled_waking == (1, 2)
     assert result.effects == effects
+
+
+def test_an_outside_apps_message_wakes_without_an_instant_reaction() -> None:
+    state, _ = fold([user("u1")])
+    result = _accept(state, 2, user("m").model_copy(update={"surface": ConversationSource.MCP}))
+    assert result.effects == (KickStep(),)
 
 
 def test_a_reaction_or_revision_on_a_user_message_never_changes_state() -> None:
@@ -1142,40 +1149,3 @@ def test_numbering_starts_over_once_no_approval_is_open() -> None:
         ]
     )
     assert numbers == [1, 1]
-
-
-def test_a_card_approved_with_a_change_owes_a_re_ask_until_the_next_settle() -> None:
-    """B10: whether a re-ask was owed was read off the log in the step, beside the reducer's own asking."""
-    amended = ApprovalDecided(
-        id="d",
-        approval_id="ap1",
-        outcome=ApprovalOutcome.APPROVED,
-        decider=ApprovalDecider.USER,
-        feedback="use my other email",
-    )
-    owed = _accept(_before_park(), 6, amended).state
-    assert owed.owes_re_ask and not owed.asking
-
-    plain = amended.model_copy(update={"feedback": None})
-    assert not _accept(_before_park(), 6, plain).state.owes_re_ask
-
-    asked_again = _accept(owed, 7, user("u2")).state
-    opened_reply = _accept(asked_again, 8, opened("r2-open", "r2")).state
-    answered = _accept(opened_reply, 9, settled("r2", ["u2"], 7, reply_id="r2")).state
-    assert not answered.owes_re_ask
-
-
-def test_a_settle_through_the_amending_decision_owes_no_re_ask() -> None:
-    amended = ApprovalDecided(
-        id="d",
-        approval_id="ap1",
-        outcome=ApprovalOutcome.APPROVED,
-        decider=ApprovalDecider.USER,
-        feedback="use my other email",
-    )
-    asked_on = _accept(_before_park(), 6, user("u2")).state
-    owed = _accept(asked_on, 7, amended).state
-    opened_reply = _accept(owed, 8, opened("r2-open", "r2")).state
-    answered = _accept(opened_reply, 9, settled("r2", ["u2"], 7, reply_id="r2")).state
-    assert answered.settled_through == 7
-    assert not answered.owes_re_ask

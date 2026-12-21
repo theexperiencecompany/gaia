@@ -1,8 +1,8 @@
 // Release layout for the `gaia-connect` Go tool. CI publishes these assets on
 // the CLI's own release-please tag, so the CLI version pins the binary version.
 
-import * as os from "node:os";
 import * as path from "node:path";
+import { GAIA_CONFIG_DIR } from "../../lib/config.js";
 import { CLI_VERSION } from "../../lib/version.js";
 
 const RELEASE_BASE =
@@ -41,8 +41,7 @@ export function assetUrl(assetName: string): string {
 export function binaryPath(platform: string): string {
   const suffix = platform === "win32" ? ".exe" : "";
   return path.join(
-    os.homedir(),
-    ".gaia",
+    GAIA_CONFIG_DIR,
     "bin",
     `gaia-connect-${CLI_VERSION}${suffix}`,
   );

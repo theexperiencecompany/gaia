@@ -58,8 +58,7 @@ def mock_deps():
         patch(f"{_MOD}.invalidate_public_pages", new_callable=AsyncMock) as m_pages,
     ):
         m_repo.get = AsyncMock(return_value=None)
-        m_repo.ensure_unique_slug = AsyncMock(return_value="my-integration")
-        m_repo.publish = AsyncMock(return_value=True)
+        m_repo.publish = AsyncMock(return_value="my-integration")
         m_repo.get_by_creator = AsyncMock(return_value=None)
         m_repo.unpublish = AsyncMock(return_value=True)
         m_user.is_connected = AsyncMock(return_value=True)
@@ -103,7 +102,7 @@ class TestPublishCustomIntegration:
 
     async def test_a_refused_publish_leaves_the_cached_pages_alone(self, mock_deps):
         mock_deps.repo.get.return_value = _integration()
-        mock_deps.repo.publish.return_value = False
+        mock_deps.repo.publish.return_value = None
 
         with pytest.raises(PublishError):
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
@@ -116,13 +115,9 @@ class TestPublishCustomIntegration:
         result = await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         assert result == "/marketplace/my-integration"
-        assert mock_deps.repo.ensure_unique_slug.await_args.kwargs == {
-            "name": "My Integration",
-            "category": "productivity",
-            "integration_id": INTEGRATION_ID,
-        }
         assert mock_deps.repo.publish.await_args.kwargs["created_by"] == USER_ID
-        assert mock_deps.repo.publish.await_args.kwargs["slug"] == "my-integration"
+        assert mock_deps.repo.publish.await_args.kwargs["name"] == "My Integration"
+        assert mock_deps.repo.publish.await_args.kwargs["category"] == "productivity"
         # The validator takes the dumped tools and the vector index the stored
         # models: a None here publishes an integration whose tools are
         # unsearchable and unvalidated, with nothing else going wrong.
@@ -187,7 +182,7 @@ class TestPublishCustomIntegration:
 
     async def test_already_published_detected(self, mock_deps):
         mock_deps.repo.get.return_value = _integration()
-        mock_deps.repo.publish.return_value = False
+        mock_deps.repo.publish.return_value = None
         mock_deps.repo.get_by_creator.return_value = _integration(is_public=True)
 
         with pytest.raises(PublishError) as exc_info:
@@ -197,7 +192,7 @@ class TestPublishCustomIntegration:
 
     async def test_publish_failure_without_creator_doc_is_404(self, mock_deps):
         mock_deps.repo.get.return_value = _integration()
-        mock_deps.repo.publish.return_value = False
+        mock_deps.repo.publish.return_value = None
 
         with pytest.raises(PublishError) as exc_info:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)

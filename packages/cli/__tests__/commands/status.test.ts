@@ -40,12 +40,12 @@ const SELFHOST_CONTAINERS = [
   "proxy|running|Up 2 minutes",
   "gaia-backend|running|Up 2 minutes (healthy)",
   "gaia-web|running|Up 2 minutes",
-  "mongo|running|Up 2 minutes (healthy)",
+  "postgres|running|Up 2 minutes (healthy)",
 ].join("\n");
 
 const READY = {
   status: "ready",
-  dependencies: [{ name: "mongodb", ok: true, latency_ms: 3 }],
+  dependencies: [{ name: "postgres", ok: true, latency_ms: 3 }],
 };
 
 beforeEach(() => {
@@ -260,7 +260,7 @@ describe("gaia status on a self-host install", () => {
       readiness: {
         reachable: true,
         ready: true,
-        dependencies: [{ name: "mongodb", ok: true, latency_ms: 2 }],
+        dependencies: [{ name: "postgres", ok: true, latency_ms: 2 }],
       },
       services: [],
       webUrl: "http://localhost:3000",

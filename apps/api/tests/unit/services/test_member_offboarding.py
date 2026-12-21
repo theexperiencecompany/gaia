@@ -25,6 +25,7 @@ class Seams:
     update_todo: AsyncMock
     disconnect_platform: AsyncMock
     revoke_links: AsyncMock
+    revoke_connected_apps: AsyncMock
     finders: tuple[AsyncMock, ...]
 
 
@@ -55,6 +56,9 @@ def seams() -> Iterator[Seams]:
             side_effect=activated,
         ) as find_workflows,
         patch(f"{_MOD}.revoke_all_links_for_user", new_callable=AsyncMock) as revoke_links,
+        patch(
+            f"{_MOD}.revoke_all_for_removed_member", new_callable=AsyncMock
+        ) as revoke_connected_apps,
         patch(f"{_MOD}.WorkflowService.deactivate_workflow", new_callable=AsyncMock) as deactivate,
         patch(
             f"{_MOD}.reminder_repository.find_scheduled_for_user",
@@ -81,6 +85,7 @@ def seams() -> Iterator[Seams]:
             update_todo,
             disconnect,
             revoke_links,
+            revoke_connected_apps,
             (find_workflows, find_reminders, find_todos, find_platforms),
         )
 
@@ -114,8 +119,24 @@ class TestStopActingForRemovedMember:
 
         seams.revoke_links.assert_awaited_once_with(USER)
 
+    async def test_every_connected_app_loses_its_access(self, seams: Seams) -> None:
+        await stop_acting_for_removed_member(USER)
+
+        seams.revoke_connected_apps.assert_awaited_once_with(USER)
+
+    async def test_connected_apps_that_would_not_revoke_are_named_in_the_error(
+        self, seams: Seams
+    ) -> None:
+        seams.revoke_connected_apps.side_effect = RuntimeError("postgres down")
+
+        with pytest.raises(AppError) as raised:
+            await stop_acting_for_removed_member(USER)
+
+        assert raised.value.why == "Could not stop: connected_apps"
+        seams.revoke_links.assert_awaited_once()
+
     async def test_links_that_would_not_revoke_are_named_in_the_error(self, seams: Seams) -> None:
-        seams.revoke_links.side_effect = RuntimeError("mongo down")
+        seams.revoke_links.side_effect = RuntimeError("db down")
 
         with pytest.raises(AppError) as raised:
             await stop_acting_for_removed_member(USER)
@@ -157,6 +178,41 @@ class TestStopActingForRemovedMember:
         seams.update_todo.assert_awaited_once()
         assert seams.disconnect_platform.await_count == 2
 
+    @pytest.mark.parametrize("lookup", ["workflows", "reminders", "tracked_todos", "platforms"])
+    async def test_a_lookup_that_fails_stops_nothing_else_and_is_named_in_the_error(
+        self, seams: Seams, lookup: str
+    ) -> None:
+        finder = dict(zip(("workflows", "reminders", "tracked_todos", "platforms"), seams.finders))
+        finder[lookup].side_effect = RuntimeError("postgres down")
+
+        with pytest.raises(AppError) as raised:
+            await stop_acting_for_removed_member(USER)
+
+        assert raised.value.why == f"Could not stop: lookup:{lookup}"
+        assert raised.value.meta == {"user_id": USER, "failed": [f"lookup:{lookup}"]}
+        seams.revoke_links.assert_awaited_once_with(USER)
+        seams.revoke_connected_apps.assert_awaited_once_with(USER)
+        assert seams.disconnect_platform.await_count == (0 if lookup == "platforms" else 2)
+
+    async def test_a_failed_lookup_is_warned_with_its_name_and_the_member(
+        self, seams: Seams
+    ) -> None:
+        seams.finders[1].side_effect = RuntimeError("postgres down")
+
+        async with captured_wide_event() as event:
+            with pytest.raises(AppError):
+                await stop_acting_for_removed_member(USER)
+
+        assert event["warnings"] == [
+            {
+                "msg": "[members] could not stop an item for a removed member",
+                "user_id": USER,
+                "item": "lookup:reminders",
+                "error": "postgres down",
+                "error_type": "RuntimeError",
+            }
+        ]
+
     async def test_only_the_removed_members_own_items_are_looked_up(self, seams: Seams) -> None:
         await stop_acting_for_removed_member(USER)
 
@@ -168,7 +224,7 @@ class TestStopActingForRemovedMember:
         async with captured_wide_event() as event:
             await stop_acting_for_removed_member(USER)
 
-        assert event["member_offboarding"] == {"stopped": 8, "failed": 0}
+        assert event["member_offboarding"] == {"stopped": 9, "failed": 0}
 
     async def test_what_could_not_stop_is_warned_counted_and_named_in_the_error(
         self, seams: Seams
@@ -189,7 +245,7 @@ class TestStopActingForRemovedMember:
         assert (
             error.fix == "Remove the member again; each removal retries whatever is still running"
         )
-        assert event["member_offboarding"] == {"stopped": 6, "failed": 2}
+        assert event["member_offboarding"] == {"stopped": 7, "failed": 2}
         assert event["warnings"] == [
             {
                 "msg": "[members] could not stop an item for a removed member",

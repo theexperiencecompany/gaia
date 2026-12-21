@@ -178,6 +178,7 @@ class TestFeatureLimits:
         "memory",
         "sandbox_creation",
         "bash_execution",
+        "connected_app_run_code",
         "workspace_read",
         "workspace_write",
         "workspace_edit",
@@ -576,13 +577,6 @@ class TestGetFeatureInfo:
         assert isinstance(result, FeatureInfo)
         assert result.title == ""
         assert result.description == "Usage for "
-
-
-@pytest.mark.unit
-class TestActivityPolicy:
-    def test_trigger_workflow_executions_never_counts_as_activity(self) -> None:
-        """System-driven fires are not user actions: counting them let automation keep a user "active" forever and inflated the activity heatmap."""
-        assert FEATURE_LIMITS["trigger_workflow_executions"].counts_as_activity is False
 
 
 def _tier(

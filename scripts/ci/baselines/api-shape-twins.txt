@@ -29,6 +29,8 @@ apps/mobile/src/features/notifications/types/inapp-notification-types.ts:InAppNo
 apps/mobile/src/features/settings/api/settings-api.ts:UserProfile=AuthenticatedUserResponse
 apps/mobile/src/features/settings/components/SupportScreen.tsx:SupportRequest=Body_support_submit_support_request_with_attachments
 apps/mobile/src/features/settings/components/SupportScreen.tsx:SupportResponse=SupportRequestSubmissionResponse
+# growth approved by aryanranderiya on 2026-12-10: mobile is not under development; the generated MemoryEntry has a nullable id and date the mobile screens do not handle
+apps/mobile/src/features/memory/api/memory-api.ts:Memory=MemoryEntry
 apps/mobile/src/features/settings/components/sections/memory-section.tsx:Memory=MemoryEntry
 apps/mobile/src/features/todos/components/create/todo-create-sheet.tsx:ManualSelections=TodoModel
 apps/mobile/src/features/todos/types/todo-types.ts:TodoCreate=TodoModel
@@ -61,7 +63,6 @@ apps/web/src/features/support/hooks/useContactSupport.ts:ContactFormData=Body_su
 apps/web/src/features/use-cases/components/MetaInfoCard.tsx:MetaInfoCardProps=SkillTarget
 apps/web/src/features/workflows/components/shared/useWorkflowCardActions.ts:UseWorkflowCardActionsParams=SelectedWorkflowDataInput
 # Owned by the concurrent lib/api migration, which deletes ErrorBody outright.
-apps/web/src/lib/blog.types.ts:Author=AuthorDetails
 apps/web/src/types/features/calendarTypes.ts:GoogleCalendarEvent=GoogleCalendarEventResource
 apps/web/src/types/features/workflowTypes.ts:UseCase=PublicWorkflowCard
 libs/shared/ts/src/bots/types/index.ts:ChatRequest=BotChatRequest

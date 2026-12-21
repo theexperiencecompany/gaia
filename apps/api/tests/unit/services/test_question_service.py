@@ -1,4 +1,4 @@
-"""A question to the user: kept as its owner's wait under a short number, closed once, and its answer resuming the run."""
+"""A question to the user: kept as its owner's wait, closed once, and its answer resuming the run."""
 
 from __future__ import annotations
 
@@ -24,11 +24,13 @@ from app.services.question_service import (
     close_question,
     open_question_of,
     open_todo_questions,
+    questions_asked_in,
     resume_with_answer,
     take_question_of,
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import QuestionAnswered, QuestionAsked
+from tests.factories import stable_object_id
 
 MODULE = "app.services.question_service"
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -42,16 +44,15 @@ TODO_RUN = AgentConfigurableView(
 
 
 def _question(
-    wait_id: str = "w1",
+    wait_id: str = "60c5590f72eef292f9545afc",
     asked_at: datetime = datetime(2026, 12, 4, 11, 0, tzinfo=UTC),
     *,
     waiter: WaiterKind = WaiterKind.TODO,
     waiter_id: str = "todo-1",
     subject_id: str = "todo-chat",
-    number: int | None = 1,
 ) -> WaitDocument:
     return WaitDocument(
-        id=wait_id,
+        id=stable_object_id(wait_id),
         user_id=USER,
         condition=QUESTION,
         subject_id=subject_id,
@@ -59,7 +60,6 @@ def _question(
         waiter=waiter,
         waiter_id=waiter_id,
         created_at=asked_at,
-        number=number,
     )
 
 
@@ -67,11 +67,12 @@ class TestAsking:
     async def test_the_question_is_kept_for_the_runs_owner_in_its_chat(self) -> None:
         kept = _question()
         with (
-            patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=[])),
             patch(f"{MODULE}.wait_repository.keep", AsyncMock(return_value=kept)) as keep,
             patch(f"{MODULE}.capture") as capture,
         ):
-            asked = await ask_question(TODO_RUN, USER, "Which database?")
+            asked = await ask_question(
+                TODO_RUN, USER, "Which database?", about="Notion", choices=["Tasks", "Projects"]
+            )
 
         assert asked is kept
         keep.assert_awaited_once_with(
@@ -82,35 +83,19 @@ class TestAsking:
                 waiter=WaiterKind.TODO,
                 waiter_id="todo-1",
             ),
-            WaitUpdate(subject_name="Which database?", stream_id="stream-1", number=1),
+            WaitUpdate(
+                subject_name="Which database?",
+                stream_id="stream-1",
+                about="Notion",
+                choices=["Tasks", "Projects"],
+            ),
         )
         capture.assert_called_once_with(UserId(USER), QuestionAsked(waiter="todo"))
-
-    async def test_it_takes_the_lowest_number_no_other_open_question_holds(self) -> None:
-        others = [
-            _question("w1", number=1, waiter_id="todo-9", subject_id="chat-9"),
-            _question("w3", number=3, waiter_id="todo-8", subject_id="chat-8"),
-            # The same todo still waits in another chat: that number stays taken.
-            _question("w2", number=2, subject_id="older-chat"),
-            # Another waiter's question in the same chat keeps its number.
-            _question("w4", number=4, waiter=WaiterKind.WORKFLOW, waiter_id="wf-1"),
-            # The same todo asking again in its chat keeps no number of its own from before.
-            _question("w5", number=5),
-        ]
-        with (
-            patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=others)) as found,
-            patch(f"{MODULE}.wait_repository.keep", AsyncMock(return_value=_question())) as keep,
-            patch(f"{MODULE}.capture"),
-        ):
-            await ask_question(TODO_RUN, USER, "Which database?")
-
-        found.assert_awaited_once_with(USER, QUESTION)
-        assert keep.await_args.args[1].number == 5
 
     async def test_a_run_speaking_for_nobody_cannot_ask(self) -> None:
         nobody = AgentConfigurableView(conversation_id="bg-conv", execution_mode="background")
         with patch(f"{MODULE}.wait_repository.keep", AsyncMock()) as keep:
-            assert await ask_question(nobody, USER, "Which database?") is None
+            assert await ask_question(nobody, USER, "Which database?", about="Notion") is None
 
         keep.assert_not_awaited()
 
@@ -157,8 +142,22 @@ class TestClosing:
         ] * 2
         assert capture.call_args.args[1].via == "new_run"
 
+    async def test_the_questions_asked_in_a_chat_are_read_oldest_first(self) -> None:
+        older = _question().model_copy(update={"created_at": datetime(2026, 12, 1, tzinfo=UTC)})
+        newer = _question().model_copy(update={"created_at": datetime(2026, 12, 2, tzinfo=UTC)})
+        with patch(
+            f"{MODULE}.wait_repository.find_met", AsyncMock(return_value=[newer, older])
+        ) as find:
+            asked = await questions_asked_in(USER, "chat-1")
+
+        assert asked == [older, newer]
+        find.assert_awaited_once_with(USER, QUESTION, "chat-1")
+
     async def test_each_todo_reads_the_question_it_waits_on(self) -> None:
-        asked = [_question("w1"), _question("w2", waiter_id="todo-2")]
+        asked = [
+            _question("60c5590f72eef292f9545afc"),
+            _question("06f8faea3b5f697691b6d063", waiter_id="todo-2"),
+        ]
         with patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=asked)) as found:
             questions = await open_todo_questions(USER)
 
@@ -206,6 +205,24 @@ class TestAnAnswerResumesTheRun:
             "wf-1",
             USER,
             context={WAIT_MET_CONTEXT_KEY: question_answered_brief("Which database?", "Use Tasks")},
+        )
+
+    async def test_a_chats_executor_is_handed_the_answer_in_the_chat_that_asked(
+        self, _closes
+    ) -> None:
+        """Regression: an answer given in a newer chat ran as a new task there and left the asking chat's work paused."""
+        asked = _question(waiter=WaiterKind.CHAT, waiter_id="chat-a", subject_id="chat-a")
+        with patch(
+            "app.agents.core.background.executor_runner.deliver_to_executor", AsyncMock()
+        ) as delivered:
+            assert await resume_with_answer(asked, "the first one", "reply") is True
+
+        _closes.assert_awaited_once_with(asked, "reply")
+        (chat, user, task), _ = delivered.await_args
+        assert (chat, user.user_id, task) == (
+            "chat-a",
+            USER,
+            question_answered_brief("Which database?", "the first one"),
         )
 
     async def test_a_workflow_that_cannot_be_queued_says_so(self) -> None:

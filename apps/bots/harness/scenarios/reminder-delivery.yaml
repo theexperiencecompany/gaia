@@ -11,5 +11,5 @@ turns:
     # The reminder fires 20 s after it is set; the outbound consumer waits for it.
     settleMs: 60000
     expect:
-      # Once, as its own message, and never a second time through the queue.
-      - delivered: ["I will remind you.", "<b>Stretch</b>\nTime to stretch."]
+      # Once, as its own message, in the user's own words (no bold title), never twice.
+      - delivered: ["I will remind you.", "Stretch\nTime to stretch."]

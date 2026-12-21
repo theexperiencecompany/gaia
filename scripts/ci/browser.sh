@@ -17,6 +17,17 @@
 #                   INSTALL_ATTEMPTS times, INSTALL_RETRY_SECONDS apart: an Ubuntu
 #                   mirror that 404s a package its index still names clears itself
 #                   within seconds. The last attempt's error fails the lane.
+#   install-playwright-chromium PYTHON
+#                   Install the headless Chromium shell of the Playwright that PYTHON
+#                   imports, with the same retries: for a base venv whose Playwright
+#                   differs from the head's (regression-proof), and on a developer's
+#                   machine, where no setup step installs it (`mise test:one`, the dev
+#                   sim stack, `mise setup:deps`).
+#   needs-playwright-chromium ARG...
+#                   Exit 0 when these pytest arguments select a test that launches that
+#                   shell: a path into apps/api/tests/integration/render, or a directory
+#                   holding it. Node ids and flags are fine; a relative path is read from
+#                   apps/api, where pytest runs. Exit 1 otherwise.
 #
 # Env contract:
 #   locate        RUNNER_TEMP, GITHUB_ENV; CADDY_RELEASE_URL / CADDY_SHA512 and
@@ -30,7 +41,9 @@ source "$(dirname "$0")/lib/log.sh"
 source "$(dirname "$0")/lib/pinned-release.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
+# The only tests that launch Playwright's headless Chromium shell (app.services.render).
+PLAYWRIGHT_CHROMIUM_TESTS="$REPO_ROOT/apps/api/tests/integration/render"
 # The Ubuntu mirror 404ed a package its own index named (run 139875169011, web-e2e-screen 2/2).
 INSTALL_ATTEMPTS=3
 INSTALL_RETRY_SECONDS="${INSTALL_RETRY_SECONDS:-5}"
@@ -109,8 +122,41 @@ cmd_install_chromium() {
   ci_die "chromium install failed after ${INSTALL_ATTEMPTS} attempts"
 }
 
+cmd_install_playwright_chromium() {
+  local python="${1:?usage: browser.sh install-playwright-chromium <python>}" attempt
+  for ((attempt = 1; attempt <= INSTALL_ATTEMPTS; attempt++)); do
+    if "$python" -m playwright install chromium-headless-shell; then
+      return 0
+    fi
+    [ "$attempt" -lt "$INSTALL_ATTEMPTS" ] || break
+    ci_warn "playwright chromium install ${attempt}/${INSTALL_ATTEMPTS} failed, retrying in ${INSTALL_RETRY_SECONDS}s"
+    sleep "$INSTALL_RETRY_SECONDS"
+  done
+  ci_die "playwright chromium install failed after ${INSTALL_ATTEMPTS} attempts"
+}
+
+cmd_needs_playwright_chromium() {
+  local arg path
+  for arg in "$@"; do
+    [[ "$arg" == -* ]] && continue
+    path="${arg%%::*}"
+    [[ "$path" == /* ]] || path="$REPO_ROOT/apps/api/$path"
+    if [ -d "$path" ]; then
+      path="$(cd "$path" && pwd -P)"
+    elif [ -e "$path" ]; then
+      path="$(cd "$(dirname "$path")" && pwd -P)/$(basename "$path")"
+    else
+      continue
+    fi
+    if [[ "$path/" == "$PLAYWRIGHT_CHROMIUM_TESTS/"* || "$PLAYWRIGHT_CHROMIUM_TESTS/" == "$path/"* ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 usage() {
-  sed -n '2,24p' "$0" >&2
+  sed -n '2,35p' "$0" >&2
 }
 
 main() {
@@ -119,6 +165,8 @@ main() {
   case "$sub" in
     locate) cmd_locate "$@" ;;
     install-chromium) cmd_install_chromium "$@" ;;
+    install-playwright-chromium) cmd_install_playwright_chromium "$@" ;;
+    needs-playwright-chromium) cmd_needs_playwright_chromium "$@" ;;
     *)
       echo "browser.sh: unknown subcommand '${sub}'" >&2
       usage

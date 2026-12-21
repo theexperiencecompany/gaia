@@ -8,6 +8,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.field_types import FiniteFloat
+
 
 class SeriesShape(StrEnum):
     """How a series' points are laid out, which decides the charts that can draw it."""
@@ -24,7 +26,7 @@ class SeriesPoint(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     x: str = Field(min_length=1)
-    y: float
+    y: FiniteFloat
 
 
 class DataSeries(BaseModel):
@@ -78,7 +80,7 @@ class GoalState(BaseModel):
     #: Of those, the ones GAIA finished and the ones the user did.
     done_by_gaia: int = Field(default=0, ge=0)
     done_by_you: int = Field(default=0, ge=0)
-    #: The user-local day (YYYY-MM-DD) the window those count over opens; text, as Mongo holds no bare date.
+    #: The user-local day (YYYY-MM-DD) the window those count over opens; text, not a datetime.
     since: str | None = None
     #: Linked todos still open.
     open: int = Field(ge=0)
@@ -86,3 +88,21 @@ class GoalState(BaseModel):
     linked: list[str] = Field(default_factory=list)
     #: The open linked todos untouched for GOAL_WORK_STALLED_AFTER or longer: work that is stuck.
     stalled: list[str] = Field(default_factory=list)
+
+
+class ThreadActivity(BaseModel):
+    """How many mail threads the desk took on and closed on each day of a window, oldest day first."""
+
+    model_config = ConfigDict(frozen=True)
+
+    taken: list[int]
+    closed: list[int]
+
+
+class RunsPerDay(BaseModel):
+    """How many workflow runs succeeded and failed on each day of a window, oldest day first."""
+
+    model_config = ConfigDict(frozen=True)
+
+    succeeded: list[int]
+    failed: list[int]

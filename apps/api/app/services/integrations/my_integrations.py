@@ -8,7 +8,7 @@ tools are fetched on demand via get_integration_tools.
 """
 
 import asyncio
-from typing import TypedDict, cast
+from typing import cast
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.cache import MY_INTEGRATIONS_SNAPSHOT_KEY, ONE_DAY_TTL
@@ -29,22 +29,15 @@ from app.services.composio.auth_config_resolver import (
     resolve_auth_configs,
 )
 from app.services.integrations.integration_connection_service import build_integrations_config
-from app.services.integrations.integration_resolver import IntegrationResolver
-from app.services.integrations.integration_status import get_all_integrations_status
-from app.services.integrations.user_integrations import (
-    check_user_has_integration,
-    get_user_integrations,
+from app.services.integrations.integration_resolver import (
+    IntegrationResolver,
+    can_user_access_integration,
 )
+from app.services.integrations.integration_status import get_all_integrations_status
+from app.services.integrations.user_integrations import get_user_integrations
 from app.services.tools.tools_service import get_integration_tool_list, get_tool_categories
 from app.utils.errors import create_error
 from shared.py.wide_events import log
-
-
-class _CustomDocVisibility(TypedDict, total=False):
-    """Visibility flags on a dumped custom-integration doc (always present)."""
-
-    is_public: bool | None
-    created_by: str | None
 
 
 async def get_my_integrations(user_id: str) -> MyIntegrationsResponse:
@@ -62,7 +55,7 @@ async def get_my_integrations(user_id: str) -> MyIntegrationsResponse:
 
 
 async def get_my_integrations_snapshot(user_id: str) -> MyIntegrationsResponse:
-    """Return the cached catalog from Mongo without external status checks."""
+    """Return the cached catalog from Postgres without external status checks."""
     snapshot = cast(
         MyIntegrationsResponse,
         await _get_cached_my_integrations_snapshot(user_id),
@@ -135,7 +128,7 @@ def _platform_item(
     counts: dict[str, int],
 ) -> MyIntegrationItem:
     """One catalogued integration with the user's connection state, if they added it."""
-    # Mongo-only snapshot: not added means not connected here; liveness
+    # Database-only snapshot: not added means not connected here; liveness
     # arrives via the overlay in get_my_integrations, never here.
     status: MyIntegrationStatus = ui.status if ui is not None else "not_connected"
     catalog_count = counts.get(cfg.id.lower(), 0)
@@ -149,7 +142,9 @@ def _platform_item(
         managed_by=cfg.managed_by,
         status=status,
         expired_at=ui.expired_at if ui is not None else None,
+        last_verified_at=ui.last_verified_at if ui is not None else None,
         tools_setup=ui.tools_setup if ui is not None else None,
+        read_issue=ui.read_issue if ui is not None else None,
         requires_auth=cfg.requires_auth,
         auth_type=cfg.auth_type,
         is_featured=cfg.is_featured,
@@ -185,7 +180,7 @@ def _build_my_integrations_response(
         user_toolkit = get_integration_by_id(ui.integration_id)
         if user_toolkit is not None:
             # A Composio toolkit this user added: catalogued for them alone, so it
-            # is never a custom Mongo integration and never in the shared config.
+            # is never a custom integration row and never in the shared config.
             items.append(_platform_item(user_toolkit, ui, counts))
             continue
         integ = ui.integration
@@ -199,7 +194,9 @@ def _build_my_integrations_response(
                 managed_by=integ.managed_by,
                 status=ui.status,
                 expired_at=ui.expired_at,
+                last_verified_at=ui.last_verified_at,
                 tools_setup=ui.tools_setup,
+                read_issue=ui.read_issue,
                 requires_auth=integ.requires_auth,
                 auth_type=integ.auth_type,
                 is_featured=integ.is_featured,
@@ -233,19 +230,12 @@ async def get_integration_tools(integration_id: str, user_id: str) -> Integratio
     if resolved is None:
         return IntegrationToolsResponse(integration_id=integration_id, tools=[], count=0)
 
-    if resolved.source == "custom":
-        doc: _CustomDocVisibility = cast(_CustomDocVisibility, resolved.custom_doc or {})
-        visible = (
-            bool(doc.get("is_public"))
-            or doc.get("created_by") == user_id
-            or await check_user_has_integration(user_id, integration_id)
+    if resolved.source == "custom" and not await can_user_access_integration(resolved, user_id):
+        raise create_error(
+            message="Integration not accessible",
+            why="This integration is private and not in your workspace",
+            status_code=403,
         )
-        if not visible:
-            raise create_error(
-                message="Integration not accessible",
-                why="This integration is private and not in your workspace",
-                status_code=403,
-            )
 
     tools = await get_integration_tool_list(integration_id)
     return IntegrationToolsResponse(integration_id=integration_id, tools=tools, count=len(tools))

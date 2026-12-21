@@ -4,7 +4,7 @@ How todos, subscriptions, conditions, and creation outcomes render as the
 model-facing strings the @tool entry points in tracked_todo_tools return.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from app.agents.tools.tracked_todo_fields import format_first_fire_note
@@ -13,12 +13,15 @@ from app.constants.todos import (
     EXISTING_TODO_STATE_EXCERPT_CHARS,
     GAIA_TRACKED_LABEL,
 )
+from app.db.vector.canvas_vectors import CanvasSearchMatch
 from app.models.todo_models import TodoDocument, TrackedTodoCreation
 from app.models.trigger_subscription_models import (
     OPERATORS_BY_FIELD_TYPE,
+    REPEAT_COOLDOWN_MAX_SECONDS,
     ConditionArgs,
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     TriggerSubscription,
@@ -36,7 +39,6 @@ from app.services.todos.open_state import describe_open_state
 from app.services.triggers.matchable_fields import MATCHABLE_TRIGGERS, get_matchable_trigger
 from app.services.triggers.scope_catalog import scope_fields_for
 from app.services.triggers.subscription_service import SubscriptionError
-from app.utils.canvas_vector_utils import CanvasSearchMatch
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
 
@@ -67,8 +69,8 @@ def format_tracked_todo_full(doc: TodoDocument, now: datetime) -> str:
     """Format one tracked-todo doc as the multi-line block used by list_tracked_todos."""
     labels = [lbl for lbl in doc.labels if lbl != GAIA_TRACKED_LABEL]
     labels_str = f" [{', '.join(labels)}]" if labels else ""
-    age_days = (now - (doc.created_at or now)).days
-    last_update = (now - (doc.updated_at or now)).days
+    age_days = (now - doc.created_at).days
+    last_update = (now - (doc.activity_at or now)).days
 
     parts = [
         f'- "{doc.title}"{labels_str} (ID: {doc.id})',
@@ -244,6 +246,18 @@ def parse_match(match: str) -> ConditionMatch | None:
         return ConditionMatch(match.strip().lower())
     except ValueError:
         return None
+
+
+def repeat_cooldown_of(fields: list[str] | None, hours: int | None) -> RepeatCooldown | str | None:
+    """Turn the tool's repeat args into a cooldown, or say why they do not make one."""
+    if not fields and hours is None:
+        return None
+    if not fields or hours is None or hours < 1:
+        return "ignore_repeats_of and ignore_repeats_for_hours (at least 1) go together."
+    max_hours = REPEAT_COOLDOWN_MAX_SECONDS // 3600
+    if hours > max_hours:
+        return f"ignore_repeats_for_hours must be between 1 and {max_hours}."
+    return RepeatCooldown(key_fields=fields, seconds=int(timedelta(hours=hours).total_seconds()))
 
 
 def parse_conditions(

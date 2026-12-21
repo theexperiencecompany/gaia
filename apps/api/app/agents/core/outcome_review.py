@@ -10,14 +10,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from pydantic import BaseModel
 
 from app.agents.core.delegation_window import current_delegation, running_turn_start
 from app.agents.core.run_progress import call_key
-from app.agents.llm.multimodal import extract_text_content
+from app.agents.llm.multimodal import extract_text_content, has_media_blocks
 from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
 from app.agents.tools.todo_tools import Todo, open_todos
 from app.constants.agents import (
@@ -30,9 +30,11 @@ from app.constants.agents import (
     OutcomeState,
 )
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import (
     COMPLETION_NON_WORK_TOOLS,
     COMPLETION_PROMISE_MARKERS,
+    LOOP_GUARD_POINTER_KWARG,
 )
 from app.override.langgraph_bigtool.utils import State
 
@@ -45,6 +47,13 @@ class WorkRecord(TypedDict):
     call: ToolCall
     #: Its result as the thread held it (a spilled result is its stub and file path).
     result: str
+    #: The tool's structured artifact, when it returned one a repeat can reuse.
+    artifact: NotRequired[object | None]
+    #: Whether the original result carried inline media a text-only replay cannot restore.
+    has_media: NotRequired[bool]
+
+
+_HELD_BACK_STATUSES = frozenset({"pending", "denied"})
 
 
 @dataclass(frozen=True)
@@ -53,6 +62,10 @@ class _Work:
 
     call: ToolCall
     result: str
+    artifact: object | None = None
+    has_media: bool = False
+    #: The gate answered instead of the tool: the call is waiting on the user or was refused, so nothing ran.
+    held_back: bool = False
 
 
 def is_successful_work(message: AnyMessage) -> bool:
@@ -67,9 +80,16 @@ def is_successful_work(message: AnyMessage) -> bool:
 def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
     """Return the work calls among messages whose results came back without error, in order."""
     results = {
-        m.tool_call_id: extract_text_content(m.content)
+        m.tool_call_id: (
+            extract_text_content(m.content),
+            m.artifact,
+            has_media_blocks(m.content),
+            m.additional_kwargs.get(HIL_STATUS_KWARG) in _HELD_BACK_STATUSES,
+        )
         for m in messages
-        if isinstance(m, ToolMessage) and is_successful_work(m)
+        if isinstance(m, ToolMessage)
+        and is_successful_work(m)
+        and m.additional_kwargs.get(LOOP_GUARD_POINTER_KWARG) is not True
     }
     work: list[_Work] = []
     for message in messages:
@@ -78,13 +98,19 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
         call: ToolCall
         for call in message.tool_calls:
             if call["id"] is not None and (result := results.get(call["id"])) is not None:
-                work.append(_Work(call, result))
+                work.append(_Work(call, result[0], result[1], result[2], result[3]))
     return work
 
 
 def _work_done(delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord]) -> list[_Work]:
     """Return every successful work call of the delegation: the folded ones first, then the live ones."""
-    return [*(_Work(r["call"], r["result"]) for r in folded), *_live_work(delegation)]
+    return [
+        *(
+            _Work(r["call"], r["result"], r.get("artifact"), r.get("has_media", False))
+            for r in folded
+        ),
+        *_live_work(delegation),
+    ]
 
 
 def record_folded_work(
@@ -102,24 +128,30 @@ def record_folded_work(
     return [
         *(r for r in kept if r["request_id"] == request_id),
         *(
-            WorkRecord(
-                request_id=request_id,
-                call=work.call,
-                result=work.result,
-            )
+            _work_record(request_id, work)
             for work in _live_work([m for m in folded if m.id in steps])
         ),
     ]
 
 
-def _effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
+def _work_record(request_id: str | None, work: _Work) -> WorkRecord:
+    """Build the durable record of one folded work call, keeping a reusable artifact."""
+    record: WorkRecord = {"request_id": request_id, "call": work.call, "result": work.result}
+    if work.artifact is not None:
+        record["artifact"] = work.artifact
+    if work.has_media:
+        record["has_media"] = True
+    return record
+
+
+def effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
     """Return the tool a call really ran, seen through the execute proxy."""
     return unwrap_execute_call(call["name"], call["args"])
 
 
 def _wakes_later(call: ToolCall) -> bool:
     """Return whether this successful call leaves something that wakes GAIA again."""
-    name, args = _effective_call(call)
+    name, args = effective_call(call)
     if name in OUTCOME_TRACKED_TODO_TOOLS:
         return any(args.get(key) for key in OUTCOME_SCHEDULE_ARGS)
     return False
@@ -127,7 +159,7 @@ def _wakes_later(call: ToolCall) -> bool:
 
 def _keeps_a_todo_awake(call: ToolCall) -> bool:
     """Return whether this call closes a todo or gives it its next check."""
-    return _effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
+    return effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
 
 
 def _briefed_with(delegation: Sequence[AnyMessage], tag: str) -> bool:
@@ -259,7 +291,7 @@ def _unbacked(
     ):
         return "schedule was declared but no tracked todo was scheduled to wake GAIA"
     if declared is OutcomeState.SUBSCRIBE and not any(
-        _effective_call(c)[0] == OUTCOME_SUBSCRIBE_TOOL for c in calls
+        effective_call(c)[0] == OUTCOME_SUBSCRIBE_TOOL for c in calls
     ):
         return "subscribe was declared but no trigger watch was set"
     return None
@@ -286,6 +318,14 @@ def review_state(state: State) -> OutcomeReview:
     return review_outcome(*_state_evidence(state))
 
 
+def work_calls(state: State) -> list[tuple[ToolCall, str]]:
+    """Return the delegation's work calls that ran, folded ones included, each with its result's text."""
+    delegation, folded, _ = _state_evidence(state)
+    return [
+        (work.call, work.result) for work in _work_done(delegation, folded) if not work.held_back
+    ]
+
+
 class SavedResult(NamedTuple):
     """What an earlier identical call returned, whether a fold took it away, and what ran since.
 
@@ -296,6 +336,8 @@ class SavedResult(NamedTuple):
     result: str
     folded: bool
     later_tools: frozenset[str]
+    artifact: object | None = None
+    has_media: bool = False
 
 
 def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedResult | None:
@@ -312,8 +354,14 @@ def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedRes
     for index, work in reversed(list(enumerate(done))):
         call: ToolCall = work.call
         if _identity(call["name"], call["args"]) == wanted:
-            later = frozenset(_effective_call(w.call)[0] for w in done[index + 1 :])
-            return SavedResult(work.result, folded=index < len(folded), later_tools=later)
+            later = frozenset(effective_call(w.call)[0] for w in done[index + 1 :])
+            return SavedResult(
+                work.result,
+                folded=index < len(folded),
+                later_tools=later,
+                artifact=work.artifact,
+                has_media=work.has_media,
+            )
     return None
 
 

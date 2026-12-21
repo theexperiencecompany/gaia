@@ -50,9 +50,10 @@ test.describe("todos", () => {
     );
     await target.waitFor();
 
-    await agent.act("Mark the todo titled {title} as complete.", {
-      params: { title: todo.title },
-    });
+    await agent.act(
+      "Mark the todo titled {title} as complete, then wait until it has left the list.",
+      { params: { title: todo.title } },
+    );
 
     await app.open("/todos");
 

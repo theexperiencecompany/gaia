@@ -221,6 +221,16 @@ export class ImessageAdapter extends BaseBotAdapter {
       message_type: content.type,
     });
 
+    if (content.type !== "read") {
+      void space.read(message).catch((err: unknown) =>
+        this.adapterLogger.error("read_receipt_failed", {
+          user_hash: handleHash,
+          message_id: message.id,
+          ...sanitizeErrorForLog(err),
+        }),
+      );
+    }
+
     if (content.type === "text" || content.type === "markdown") {
       const text = content.type === "text" ? content.text : content.markdown;
       void this.arrivals

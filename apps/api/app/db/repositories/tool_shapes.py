@@ -1,47 +1,60 @@
-"""Repository for the tool_output_shapes collection — observed tool shapes.
+"""Repository for the tool_output_shapes table: the observed output shape of each tool.
 
-Keyed by the business (scope, tool_name) pair; the incidental Mongo _id never
-surfaces above this boundary. scope is what keeps a private MCP server's shapes
-invisible to other users (see ResolvedTool.shape_scope).
+Keyed by the business (integration_id, tool_name) pair (UNIQUE, NULLs equal); the row id never
+surfaces above this boundary. A NULL integration_id is a catalog tool's shape, shared by every
+user; an MCP tool's shape is kept under its integration, so a private server's shapes stay
+invisible to other users (see ResolvedTool.mcp_integration_id).
 """
 
-from collections.abc import Mapping
 from datetime import UTC, datetime
 
-from pymongo.errors import DuplicateKeyError
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.db.repositories.base import MongoRepository
+from app.db.repositories.postgres_base import PostgresRepository
+from app.db.tables.automation import ToolOutputShapeRow
 from app.models.tool_shape_models import ToolOutputShapeDocument, ToolOutputShapeUpdate
+from shared.py.ids import new_object_id
 
 
-class ToolShapesRepository(MongoRepository[ToolOutputShapeDocument, ToolOutputShapeUpdate]):
-    collection_name = "tool_output_shapes"
+class ToolShapesRepository(PostgresRepository[ToolOutputShapeDocument, ToolOutputShapeUpdate]):
+    table = ToolOutputShapeRow
     document_model = ToolOutputShapeDocument
     update_model = ToolOutputShapeUpdate
     uses_object_id = True
-    identity_field = "tool_name"
 
-    async def get_shape(self, scope: str, tool_name: str) -> ToolOutputShapeDocument | None:
-        return await self._find_one({"scope": scope, "tool_name": tool_name})
+    async def get_shape(
+        self, integration_id: str | None, tool_name: str
+    ) -> ToolOutputShapeDocument | None:
+        """Return the shape last recorded for this tool under this integration, or None."""
+        return await self._find_one(
+            ToolOutputShapeRow.integration_id.is_not_distinct_from(integration_id),
+            ToolOutputShapeRow.tool_name == tool_name,
+        )
 
-    async def record(self, scope: str, tool_name: str, output_schema: dict[str, object]) -> None:
+    async def record(
+        self, integration_id: str | None, tool_name: str, output_schema: dict[str, object]
+    ) -> None:
         """Store the merged schema for one more observation of the tool.
 
-        Two first observations of the same scoped tool can both miss the upsert
-        and both insert; the unique (scope, tool_name) index rejects the loser
-        with DuplicateKeyError, and the retry merges into the winner — one
-        document, never a duplicate that splits call_count.
+        One INSERT ... ON CONFLICT (integration_id, tool_name) DO UPDATE: two first observations
+        of one tool both land on the one row, so call_count never splits.
         """
-        key = {"scope": scope, "tool_name": tool_name}
-        update: dict[str, Mapping[str, object]] = {
-            "$set": {"output_schema": output_schema, "last_seen": datetime.now(UTC)},
-            "$inc": {"call_count": 1},
-        }
-        try:
-            await self._apply_raw_update(key, update, upsert=True)
-        except DuplicateKeyError:
-            # Equivalent under mutation: the retry runs once the winner's row exists, so upsert is moot.
-            await self._apply_raw_update(key, update, upsert=True)  # pragma: no mutate
+        # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+        seen = {"output_schema": output_schema, "last_seen": datetime.now(UTC)}
+        # pragma: no mutate end
+        statement = pg_insert(ToolOutputShapeRow).values(
+            id=new_object_id(),
+            integration_id=integration_id,
+            tool_name=tool_name,
+            call_count=1,
+            **seen,
+        )
+        await self._rowcount(
+            statement.on_conflict_do_update(
+                index_elements=[ToolOutputShapeRow.integration_id, ToolOutputShapeRow.tool_name],
+                set_={**seen, "call_count": ToolOutputShapeRow.call_count + 1},
+            )
+        )
 
 
 tool_shapes_repository = ToolShapesRepository()

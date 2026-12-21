@@ -1,0 +1,38 @@
+# gaia-tell-failed — fires when any message GAIA writes from facts was never sent in the last 15 minutes.
+#
+# gaia_tell_total{outcome} counts every tell; both series exist at 0 from process start.
+# A write that is retried is not a failure: only outcome="failed" (retries exhausted) counts.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-tell-failed fires on one message never written
+    interval: 1m
+    input_series:
+      - series: 'gaia_tell_total{outcome="failed"}'
+        values: '0x20 1x40'
+      - series: 'gaia_tell_total{outcome="sent"}'
+        values: '0+2x60'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: gaia-tell-failed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: api
+            exp_annotations:
+              description: >-
+                An approval, a question or a browser step is waiting on a user who was never told: the message could not be written (the model failed every retry) or every notification channel refused it. The "tell: the message could not be written and sent" log line carries the tell id, the user, the conversation and the error_type: read it before choosing between fixing the model or provider and fixing the channel. The ask itself still waits in its chat in GAIA.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-tell-failed
+
+  - name: gaia-tell-failed stays quiet while every message is sent
+    interval: 1m
+    input_series:
+      - series: 'gaia_tell_total{outcome="failed"}'
+        values: '0x60'
+      - series: 'gaia_tell_total{outcome="sent"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: gaia-tell-failed
+        exp_alerts: []

@@ -1,0 +1,92 @@
+"""The outbox effects: each runs its stored payload through the real handler."""
+
+from collections.abc import Iterator
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from app.constants.outbox import OutboxEffect
+from app.models.outbox_models import ProviderAccountRevoke
+from app.services.outbox.effects import EFFECTS, _effect
+
+EFFECTS_MODULE = "app.services.outbox.effects"
+USER_ID = "507f1f77bcf86cd799439011"
+WELCOME = {"user_id": USER_ID, "dodo_subscription_id": "sub_1"}
+
+
+@pytest.fixture
+def users() -> Iterator[MagicMock]:
+    with patch(f"{EFFECTS_MODULE}.user_repository") as repository:
+        repository.get = AsyncMock(
+            return_value=SimpleNamespace(name="Alice Smith", email="alice@example.com")
+        )
+        yield repository
+
+
+@pytest.fixture
+def send_email() -> Iterator[AsyncMock]:
+    with patch(f"{EFFECTS_MODULE}.send_pro_subscription_email", new_callable=AsyncMock) as send:
+        yield send
+
+
+@pytest.mark.unit
+class TestTheWelcomeEmail:
+    async def test_mails_the_subscriber_once_per_subscription(
+        self, users: MagicMock, send_email: AsyncMock
+    ) -> None:
+        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
+
+        users.get.assert_awaited_once_with(USER_ID)
+        send_email.assert_awaited_once_with(
+            user_name="Alice",
+            user_email="alice@example.com",
+            user_id=USER_ID,
+            idempotency_key="pro-subscription-email:sub_1",
+        )
+
+    async def test_a_user_without_an_email_is_never_mailed(
+        self, users: MagicMock, send_email: AsyncMock
+    ) -> None:
+        users.get = AsyncMock(return_value=SimpleNamespace(name="Alice Smith", email=None))
+
+        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
+
+        send_email.assert_not_awaited()
+
+    async def test_a_user_with_no_first_name_is_greeted_generically(
+        self, users: MagicMock, send_email: AsyncMock
+    ) -> None:
+        users.get = AsyncMock(return_value=SimpleNamespace(name=None, email="a@example.com"))
+
+        await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
+
+        assert send_email.await_args.kwargs["user_name"] == "User"
+
+    async def test_a_mail_failure_raises_for_the_drain_to_retry(
+        self, users: MagicMock, send_email: AsyncMock
+    ) -> None:
+        send_email.side_effect = RuntimeError("provider down")
+
+        with pytest.raises(RuntimeError, match="provider down"):
+            await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
+
+    async def test_a_payload_that_does_not_match_its_effect_is_refused(
+        self, users: MagicMock, send_email: AsyncMock
+    ) -> None:
+        with pytest.raises(ValueError, match="dodo_subscription_id"):
+            await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL]({"user_id": USER_ID})
+
+        send_email.assert_not_awaited()
+
+
+async def test_an_effect_is_paired_with_a_run_fed_the_stored_payload_validated_into_its_model() -> (
+    None
+):
+    run = AsyncMock()
+
+    effect, validated = _effect(ProviderAccountRevoke, run)
+    await validated({"connected_account_id": "ca_1"})
+
+    assert effect is OutboxEffect.PROVIDER_ACCOUNT_REVOKE
+    run.assert_awaited_once_with(ProviderAccountRevoke(connected_account_id="ca_1"))

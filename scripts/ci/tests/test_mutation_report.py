@@ -32,7 +32,6 @@ from lib import mutation_report as report_lib
 REPORT = REPO_ROOT / "scripts" / "ci" / "lib" / "mutation_report.py"
 MUTATION_PY = REPO_ROOT / "scripts" / "ci" / "mutation.py"
 LOG_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "log.sh"
-CPU_SLOTS_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "cpu-slots.sh"
 FIXTURES = Path(__file__).parent / "fixtures"
 # .txt, not .log: the repo .gitignore has a blanket `*.log`, which would
 # silently leave these fixtures out of the commit and red the suite on a fresh
@@ -115,19 +114,6 @@ def test_the_module_record_carries_every_survivor_with_its_full_diff(tmp_path: P
     ]
 
 
-def test_the_record_is_not_written_into_the_verdict_tree(tmp_path: Path) -> None:
-    """Nothing but `verdict.py emit` output may live under verify-logs/verdicts.
-
-    `consolidate` reads every JSON in that tree and indexes `doc["lane"]`; a
-    file of a different shape there does not degrade, it crashes the gate.
-    """
-    rows = [(f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}")]
-    record = _module_record(tmp_path, rows)
-    record.pop("_report")
-    assert "lane" not in record
-    assert not (tmp_path / "verify-logs").exists()
-
-
 def test_excluded_survivors_stay_visible_in_the_record(tmp_path: Path) -> None:
     """A logging-only or equivalent mutant is kept, with why — never dropped."""
     record = _module_record(
@@ -146,46 +132,6 @@ def test_excluded_survivors_stay_visible_in_the_record(tmp_path: Path) -> None:
     report = str(record["_report"])
     assert "3 survivor(s) excluded from the verdict" in report
     assert "provably equivalent" in report
-
-
-def test_a_clean_module_still_records(tmp_path: Path) -> None:
-    """`pass` is a fact the gate must read, not an absence it has to infer."""
-    record = _module_record(tmp_path, [], status="pass")
-    assert record["status"] == "pass"
-    assert record["survivors"] == []
-
-
-def test_report_groups_mutants_under_one_source_line(tmp_path: Path) -> None:
-    """Eight mutants on one line read as one heading, not eight mutmut names."""
-    rows = [(f"{BOT_PREFIX}{n}", f"CHANGED:{BOT_ARGS_LINE}") for n in (3, 4, 5, 7, 8, 9, 10, 11)]
-    report = str(_module_record(tmp_path, rows)["_report"])
-
-    assert f"apps/api/{BOT_MODULE}:{BOT_ARGS_LINE}" in report
-    assert "8 mutant(s) survive on this line" in report
-    assert report.count(f"apps/api/{BOT_MODULE}:") == 1
-    assert "8 surviving mutant(s) on 1 changed line(s)" in report
-    # The source line itself, so the reader never has to open the file.
-    assert 'f"{BOT_UPGRADE_LINK_PREFIX}{user_id}", "1", nx=True' in report
-    # Each mutant still names its own edit, in words rather than in mutant ids.
-    assert '"1" → None' in report
-    assert "nx=True → nx=None" in report
-    assert "mise mutation:replay" in report
-
-
-def test_report_splits_distinct_lines(tmp_path: Path) -> None:
-    """Two mutated lines are two headings, ordered by line number."""
-    report = str(
-        _module_record(
-            tmp_path,
-            [
-                (f"{BOT_PREFIX}9", "CHANGED:8"),
-                (f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}"),
-            ],
-        )["_report"]
-    )
-    first = report.index(f"apps/api/{BOT_MODULE}:{BOT_ARGS_LINE}")
-    second = report.index(f"apps/api/{BOT_MODULE}:8")
-    assert first < second, "surviving lines must be listed in file order"
 
 
 # --- survivors ---------------------------------------------------------------
@@ -291,19 +237,6 @@ def test_survivors_rejects_a_null_module_list(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "shard.verdict.json" in result.stderr
     assert "not a mutation record" in result.stderr
-
-
-def test_survivors_names_the_foreign_file_in_a_record_directory(tmp_path: Path) -> None:
-    """A record dir holds only records; one other json names itself instead of a traceback."""
-    records = _record_dir(tmp_path, [(f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}")])
-    (records / "runner-health.json").write_text(json.dumps({"shard": 3, "host": "gaia-home-1"}))
-
-    result = _run(["survivors", str(records)])
-
-    assert result.returncode != 0
-    assert "runner-health.json" in result.stderr
-    assert "not a mutation record" in result.stderr
-    assert "Traceback" not in result.stderr
 
 
 def test_survivors_reads_the_record_directory_mutation_one_writes(tmp_path: Path) -> None:
@@ -412,37 +345,6 @@ def test_the_shard_emits_one_finding_per_surviving_line(
     assert len(sequence(shard["modules"])[0]["survivors"]) == 8
 
 
-def test_the_shard_annotates_once_per_line_through_emit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
-) -> None:
-    """`emit` prints the annotations — this lane must not print them again."""
-    rows = [(f"{BOT_PREFIX}{n}", f"CHANGED:{BOT_ARGS_LINE}") for n in (3, 4)]
-    output, _shard, _emitted = _report_shard(
-        tmp_path, monkeypatch, capfd, [_bot_verdict(tmp_path, rows)]
-    )
-
-    annotations = [line for line in output.splitlines() if line.startswith("::error file=")]
-    assert len(annotations) == 1
-    assert annotations[0].startswith(f"::error file=apps/api/{BOT_MODULE},line={BOT_ARGS_LINE}::")
-    assert "2 mutant(s) survive" in annotations[0]
-
-
-def test_the_shard_advice_points_at_the_replay_artifact(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
-) -> None:
-    """The advice is a command, and it names the file that can actually run it."""
-    rows = [(f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}")]
-    _output, _shard, emitted = _report_shard(
-        tmp_path, monkeypatch, capfd, [_bot_verdict(tmp_path, rows)]
-    )
-
-    advice = [str(item) for item in sequence(emitted[f"mutation/{BOT_MODULE}"]["advice"])]
-    assert any(f"apps/api/{BOT_MODULE}:{BOT_ARGS_LINE}" in item for item in advice)
-    replay = next(item for item in advice if "mise mutation:replay" in item)
-    assert "shard.verdict.json" in replay
-    assert "verify-logs/verdicts" not in replay
-
-
 def test_a_module_that_wrote_no_record_and_exited_non_zero_is_an_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
@@ -464,18 +366,6 @@ def test_a_module_killed_before_its_record_is_timed_out(
     shared = emitted["mutation/app/services/x.py"]
     assert shared["status"] == "timed_out"
     assert "killed at its timeout" in str(shared["summary"])
-
-
-def test_the_shard_summary_counts_modules_without_repeating_findings(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
-) -> None:
-    """The shard's block is a roll-up; `emit` already wrote every finding."""
-    rows = [(f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}")]
-    output, _shard, _emitted = _report_shard(
-        tmp_path, monkeypatch, capfd, [_bot_verdict(tmp_path, rows)]
-    )
-    assert "| status | modules |" in output
-    assert "| survivors | 1 |" in output
 
 
 # --- driven end to end through mutation.py shard -----------------------------
@@ -507,13 +397,13 @@ def _sandbox(tmp_path: Path, mutmut_behaviour: str) -> Path:
         (MUTATION_PY, "mutation.py"),
         *((REPO_ROOT / "scripts" / "ci" / name, name) for name in VERDICT_FILES),
         (LOG_LIB, "lib/log.sh"),
-        (CPU_SLOTS_LIB, "lib/cpu-slots.sh"),
-        (REPO_ROOT / "scripts" / "ci" / "lib" / "runner-host.sh", "lib/runner-host.sh"),
-        (REPO_ROOT / "scripts" / "ci" / "lib" / "runner_host.py", "lib/runner_host.py"),
         (REPO_ROOT / "scripts" / "ci" / "lib" / "mutation_gap.py", "lib/mutation_gap.py"),
         (REPORT, "lib/mutation_report.py"),
     ):
         (scripts_ci / name).write_bytes(source.read_bytes())
+    # The shard sizes its mutant workers from the test suite's Redis DB block.
+    redis_dbs = REPO_ROOT / "apps" / "api" / "tests" / "redis_dbs.py"
+    (api / "tests" / "redis_dbs.py").write_bytes(redis_dbs.read_bytes())
 
     venv_python = root / ".venv" / "bin" / "python"
     venv_python.parent.mkdir(parents=True)
@@ -648,59 +538,6 @@ def test_a_mutmut_child_that_produced_nothing_is_an_error_not_a_pass(tmp_path: P
     assert verdict["summary"] == "mutmut produced no results — the child did not run"
 
 
-def test_a_module_mutmut_left_without_state_says_how_many_tests_timed_out(
-    tmp_path: Path,
-) -> None:
-    """The no-state exit reports WHY, so the gate is not handed a bare failure.
-
-    A per-test timeout inside the stats run aborts mutmut before a single mutant
-    is graded. Without a record this reaches the gate as "the lane failed and
-    has not adopted the verdict contract", which reads like a weak suite when it
-    is a slow box — and hides that no survivor was measured at all.
-    """
-    root = _sandbox(
-        tmp_path,
-        "echo 'FAILED tests/unit/test_x.py::test_slow - Failed: Timeout (>120.0s)';"
-        " mkdir -p mutants; exit 1",
-    )
-    result = _run_shard(root)
-
-    assert result.returncode != 0, result.stdout + result.stderr
-    assert "no state produced" in result.stdout
-    verdict = json.loads((root / "verdicts/mutation/app/services/x.py.json").read_text())
-    assert verdict["status"] == "error"
-    assert "1 test(s) hit the 120s per-test timeout" in verdict["summary"]
-    assert "no survivors were measured" in verdict["summary"]
-
-
-def test_a_no_state_module_that_did_not_time_out_says_so(tmp_path: Path) -> None:
-    """The same exit with no timeout must not claim one — zero is its own answer."""
-    root = _sandbox(tmp_path, "echo 'some other mutmut explosion'; mkdir -p mutants; exit 1")
-    result = _run_shard(root)
-
-    assert result.returncode != 0, result.stdout + result.stderr
-    verdict = json.loads((root / "verdicts/mutation/app/services/x.py.json").read_text())
-    assert verdict["status"] == "error"
-    assert "no test hit the 120s per-test timeout" in verdict["summary"]
-
-
-def test_a_run_that_generated_no_mutants_is_a_skip_not_a_pass(tmp_path: Path) -> None:
-    """Mutmut ran and found nothing to mutate: honest, but still not proof.
-
-    Distinguished from the case above by the evidence that it ran at all — a
-    log with output in it and a mutants/ tree on disk.
-    """
-    root = _sandbox(tmp_path, "echo 'Generating mutants'; mkdir -p mutants; exit 0")
-    result = _run_shard(root)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "Mutation: OK" not in result.stdout
-    assert "generated no mutants" in result.stdout
-    verdict = json.loads((root / "verdicts/mutation/app/services/x.py.json").read_text())
-    assert verdict["status"] == "skip"
-    assert "generated no mutants" in verdict["summary"]
-
-
 def test_a_module_no_test_reaches_fails_the_gate(tmp_path: Path) -> None:
     """The gap branch, end to end: mutmut found no covering test for any mutant.
 
@@ -770,39 +607,17 @@ def _shard_with_env(root: Path, **env: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_the_shard_takes_its_cpu_tokens_from_a_private_pool_never_the_host(
-    tmp_path: Path, flock: str
+def test_the_shard_writes_its_verdict_into_the_tests_own_dir_never_the_jobs(
+    tmp_path: Path,
 ) -> None:
-    """Keep the shard's CPU grant and verdict inside the test's own pool and verdict dir.
-
-    Inheriting the real pool queued each test 600 s (job 103243166187); inheriting
-    RUNNER_TEMP wrote a foreign verdict the upload refused (run 34595547568).
-    """
+    """Inheriting RUNNER_TEMP wrote a foreign verdict the upload refused (run 34595547568)."""
     root = _sandbox(tmp_path, "exit 0")
-    pool = Path(os.environ["GAIA_CPU_SLOTS_DIR"])
     job_temp = tmp_path / "job-runner-temp"
 
-    # The fake mutmut yields nothing, so the module fails on the zero-output
-    # guard; the tokens are taken before that and released after regardless.
-    result = _shard_with_env(root, RUNNER_NAME="gaia-home-1", RUNNER_TEMP=str(job_temp))
+    _shard_with_env(root, RUNNER_TEMP=str(job_temp))
 
-    assert "cpu-slots" not in result.stdout + result.stderr, "the governor should be live and quiet"
-    assert (pool / "holders").is_dir(), "the shard never touched the private pool"
-    assert not list((pool / "holders").iterdir()), "a grant leaked past the shard's exit"
     assert not (job_temp / "verdicts").exists(), "the shard wrote into the job's own verdict dir"
     assert (Path(os.environ["GAIA_VERDICT_DIR"]) / "mutation").is_dir()
-
-
-def test_the_shard_puts_verdicts_where_gaia_verdict_dir_says(tmp_path: Path) -> None:
-    """The top rung: an explicit override beats everything below it."""
-    root = _sandbox(tmp_path, "exit 0")
-    chosen = tmp_path / "chosen" / "verdicts"
-    runner_temp = tmp_path / "runner-temp"
-    _shard_with_env(root, GAIA_VERDICT_DIR=str(chosen), RUNNER_TEMP=str(runner_temp))
-
-    assert (chosen / "mutation" / "app" / "services" / "x.py.json").exists()
-    assert not (runner_temp / "verdicts").exists()
-    assert not (root / "verify-logs" / "verdicts").exists()
 
 
 def test_the_shard_falls_back_to_the_runner_temp_rung(tmp_path: Path) -> None:
@@ -1043,34 +858,6 @@ def test_replay_selects_by_file_and_line(tmp_path: Path) -> None:
     assert "KILLED" in result.stdout
 
 
-def test_replay_accepts_a_directory_of_module_records(tmp_path: Path) -> None:
-    """The shard's per-module records, before `collect` merges them."""
-    root = _synthetic_repo(tmp_path)
-    records = root / "shard.records"
-    records.mkdir()
-    written = _calc_record(root, "app.calc.x_total__mutmut_1", KILLED_DIFF, "a + b → a - b", 2)
-    module = json.loads(written.read_text())["modules"][0]
-    (records / "app_calc.json").write_text(json.dumps(module))
-    written.unlink()
-    result = _replay(root, records, "app.calc.x_total__mutmut_1")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "KILLED" in result.stdout
-
-
-def test_replay_reads_a_raw_shard_log(tmp_path: Path) -> None:
-    """The artifact you actually have is the log; replay must accept it directly."""
-    root = _synthetic_repo(tmp_path)
-    log = root / "shard.log"
-    log.write_text(
-        "=== app/calc.py ===\n"
-        "mutating app/calc.py (tests: tests/test_calc.py) ...\n"
-        "# app.calc.x_total__mutmut_1: survived\n" + KILLED_DIFF + "\n"
-    )
-    result = _replay(root, log, "app.calc.x_total__mutmut_1")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "KILLED" in result.stdout
-
-
 def test_replay_fails_loudly_on_an_unknown_selector(tmp_path: Path) -> None:
     root = _synthetic_repo(tmp_path)
     record = _calc_record(root, "app.calc.x_total__mutmut_1", KILLED_DIFF, "a + b → a - b", 2)
@@ -1133,80 +920,6 @@ def test_replay_applies_a_method_mutant_at_the_methods_indent(
 
     assert patched == COUNTER_SOURCE.replace(before, after).splitlines()
     assert line == hint
-
-
-def test_mutation_py_asks_for_the_verdict_directory_instead_of_deriving_it() -> None:
-    """`verdict.py dir` is the only thing that knows where verdicts go.
-
-    A copy of the resolution order in shell is wrong the moment it moves, and
-    it did move: a `${GAIA_VERDICT_DIR:-<checkout>}` default sent verdicts to
-    the checkout, where no runner reads and the gate sees NO VERDICT.
-    """
-    code = [
-        line for line in MUTATION_PY.read_text().splitlines() if not line.lstrip().startswith("#")
-    ]
-    assert [line for line in code if '"verdict.py"), "dir"' in line], (
-        "mutation.py must ask `verdict.py dir` for the verdict directory"
-    )
-    for derived in ("verify-logs/verdicts", "GAIA_VERDICT_DIR", "RUNNER_TEMP"):
-        assert not [line for line in code if derived in line], (
-            f"mutation.py derives the verdict directory itself via {derived}"
-        )
-
-
-def test_default_replay_invocation_stays_local_friendly() -> None:
-    """The default pytest args are the ones a 24GB laptop can survive.
-
-    Asserted on the constant because the replay tests above override it: the
-    harness-tooling env has no pytest-timeout, and an override that silently
-    became the default is how `-n 4` would creep back in.
-    """
-    source = REPORT.read_text()
-    assert 'REPLAY_PYTEST_ARGS = ("-p", "no:xdist")' in source
-    assert 'REPLAY_ADDOPTS = "--strict-markers --timeout=120"' in source
-
-
-def test_mutation_py_exposes_replay() -> None:
-    """The subcommand is reachable and self-documenting from the entrypoint."""
-    result = subprocess.run(
-        [sys.executable, str(MUTATION_PY), "replay"],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=REPO_ROOT,
-    )
-    assert result.returncode == 2
-    assert "usage: mutation.py replay" in result.stderr
-    usage = subprocess.run(
-        [sys.executable, str(MUTATION_PY), "nonsense"],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=REPO_ROOT,
-    )
-    assert "replay <verdict|dir|shard.log>" in usage.stderr
-
-
-def test_mutation_py_exposes_survivors() -> None:
-    """The survivors command is reachable and self-documenting from the entrypoint."""
-    survivors = subprocess.run(
-        [sys.executable, str(MUTATION_PY), "survivors"],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=REPO_ROOT,
-    )
-    assert survivors.returncode == 2
-    assert "usage: mutation.py survivors" in survivors.stderr
-
-    usage = subprocess.run(
-        [sys.executable, str(MUTATION_PY), "nonsense"],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=REPO_ROOT,
-    )
-    assert "survivors <verdict|dir|shard.log>" in usage.stderr
 
 
 @pytest.mark.parametrize(

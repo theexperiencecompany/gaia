@@ -1,7 +1,7 @@
 """Schemathesis contract gate for the real API, driven over HTTP.
 
 Boots the REAL GAIA app as a subprocess (uvicorn app.main:app) with real
-Postgres/Redis/Mongo/pgvector in Docker and the dev-auth bypass, then fuzzes
+Postgres (with pgvector)/Redis in Docker and the dev-auth bypass, then fuzzes
 SCOPED_OPERATIONS below from the live OpenAPI schema — asserting no 5xx,
 schema-valid responses, and no undocumented status codes on those paths.
 
@@ -16,6 +16,7 @@ hand-written curl. SCHEMA_FUZZ_FULL=1 also raises SCHEMA_FUZZ_EXAMPLES.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -30,15 +31,13 @@ import time
 
 import httpx
 from hypothesis import given, settings, strategies as st
-from pymongo import MongoClient
 import pytest
 from redis import Redis
 
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX
-from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
-from app.db.repositories.plans import PlansRepository
-from app.db.repositories.subscriptions import SubscriptionsRepository
-from app.models.payment_models import PlanTier
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.plans import plan_repository
+from app.models.payment_models import PlanDocument, PlanDuration, PlanTier
 from tests.helpers import pick_free_port, worker_redis_url
 
 pytestmark = [
@@ -117,76 +116,43 @@ def _tail(log_path: Path, limit: int = 20000) -> str:
         return f"<could not read server log {log_path}: {exc}>"
 
 
+async def _seed_a_plan() -> str | None:
+    """Insert one free plan when the catalogue is empty; return its id, or None when one existed."""
+    if await plan_repository.list_plans(active_only=False):
+        return None
+    now = datetime.now(UTC)
+    plan = await plan_repository.create(
+        PlanDocument(
+            name="Schemathesis Precondition Plan",
+            plan_type=PlanTier.FREE,
+            amount=0,
+            currency="USD",
+            duration=PlanDuration.MONTHLY,
+            is_active=True,
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    return plan.id
+
+
+async def _drop_plan(plan_id: str) -> None:
+    await plan_repository.delete(plan_id)
+
+
 @pytest.fixture(scope="session")
-def _seeded_startup_requirements(mongodb_url: str) -> Iterator[None]:
+def _seeded_startup_requirements() -> Iterator[None]:
     """Satisfy the app's own startup gate before booting it.
 
-    startup_validation.py aborts boot when subscription_plans is empty; CI's
-    Mongo is empty. Only inserted into an empty collection, and only the
-    inserted row is removed afterwards.
+    startup_validation.py aborts boot when subscription_plans is empty; CI's Postgres is
+    empty. Only an empty catalogue is seeded, and only the seeded row is removed afterwards.
     """
-    # The app pins its database name and ignores the one in the URL path, so
-    # seeding the URL's default database would silently seed the wrong place.
-    client: MongoClient = MongoClient(mongodb_url)
-    database = client[MONGO_DATABASE_NAME]
-    now = datetime.now(UTC)
-    seeded: list[tuple[str, object]] = []
-
-    fixtures: dict[str, dict[str, object]] = {
-        PlansRepository.collection_name: {
-            "name": "Schemathesis Precondition Plan",
-            "plan_type": PlanTier.FREE.value,
-            "amount": 0,
-            "currency": "USD",
-            "duration": "monthly",
-            "is_active": True,
-            "created_at": now,
-            "updated_at": now,
-        },
-    }
-
+    seeded = asyncio.run(run_with_postgres(_seed_a_plan()))
     try:
-        for collection_name, document in fixtures.items():
-            collection = database[collection_name]
-            if collection.count_documents({}, limit=1) == 0:
-                seeded.append((collection_name, collection.insert_one(document).inserted_id))
         yield
     finally:
-        for collection_name, inserted_id in seeded:
-            database[collection_name].delete_one({"_id": inserted_id})
-        client.close()
-
-
-def _make_fuzz_user_pro(
-    mongodb_url: str, redis_url: str, user_id: str
-) -> tuple[MongoClient, object]:
-    """Give the fuzz user a real active subscription, and return it for cleanup.
-
-    EntitlementMiddleware 402s non-PRO callers, which 402 is not a documented
-    status, so a free fuzz user would hide every handler behind a paywall.
-    Seeded via the subscriptions collection rather than bypassed, so it
-    exercises the real gate.
-    """
-    client: MongoClient = MongoClient(mongodb_url)
-    now = datetime.now(UTC)
-    inserted = client[MONGO_DATABASE_NAME][SubscriptionsRepository.collection_name].insert_one(
-        {
-            "dodo_subscription_id": f"sub_schemathesis_{user_id}",
-            "user_id": user_id,
-            "status": "active",
-            "created_at": now,
-            "updated_at": now,
-        }
-    )
-    # The plan is Redis-cached for five minutes, so a FREE entry left by an
-    # earlier run against the same Redis would outlive this row and re-402 the
-    # whole fuzz. Dropped here, and again on teardown.
-    redis_client = Redis.from_url(redis_url)
-    try:
-        redis_client.delete(f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{user_id}")
-    finally:
-        redis_client.close()
-    return client, inserted.inserted_id
+        if seeded is not None:
+            asyncio.run(run_with_postgres(_drop_plan(seeded)))
 
 
 def _fail_if_parallel() -> None:
@@ -263,8 +229,8 @@ def _wait_until_serving(proc: subprocess.Popen[bytes], url: str, log_path: Path)
 def _mint_dev_user(url: str, log_path: Path) -> str:
     """Create the user the dev-auth bypass authenticates every request as.
 
-    The bypass authenticates every request as DEV_USER; that user must exist in
-    Mongo (the dev router is idempotent). Retries with backoff — the server
+    The bypass authenticates every request as DEV_USER; that user must exist
+    (the dev router is idempotent). Retries with backoff — the server
     being up is already proven by the readiness poll.
     """
     mint_error: Exception | None = None
@@ -280,31 +246,28 @@ def _mint_dev_user(url: str, log_path: Path) -> str:
 
 
 @contextmanager
-def _pro_subscription(mongodb_url: str, redis_url: str, fuzz_user_id: str) -> Iterator[None]:
-    """Give the fuzz user a Pro plan for the session, then take it back.
+def _pro_subscription(url: str, redis_url: str) -> Iterator[None]:
+    """Give the fuzz user Pro through the dev seed for the session, then delete the user.
 
-    The API is paid-only, so a free fuzz user would 402 on most of the scoped
-    operations and the gate would assert nothing.
+    The API is paid-only, so a free fuzz user would 402 on most of the scoped operations and
+    the gate would assert nothing. The plan is Redis-cached for five minutes, so a FREE entry an
+    earlier run left would outlive the grant: dropped before and after.
     """
-    subscription_client, subscription_id = _make_fuzz_user_pro(mongodb_url, redis_url, fuzz_user_id)
+    seeded = httpx.post(f"{url}/api/v1/dev/seed", json={"email": DEV_USER, "pro": True}, timeout=60)
+    seeded.raise_for_status()
+    fuzz_user_id = str(seeded.json()["user_id"])
+    redis_client = Redis.from_url(redis_url)
     try:
+        redis_client.delete(f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{fuzz_user_id}")
         yield
     finally:
-        subscription_client[MONGO_DATABASE_NAME][
-            SubscriptionsRepository.collection_name
-        ].delete_one({"_id": subscription_id})
-        subscription_client.close()
-        redis_client = Redis.from_url(redis_url)
-        try:
-            redis_client.delete(f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{fuzz_user_id}")
-        finally:
-            redis_client.close()
+        httpx.delete(f"{url}/api/v1/dev/users/{DEV_USER}", timeout=60)
+        redis_client.delete(f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{fuzz_user_id}")
+        redis_client.close()
 
 
 @pytest.fixture(scope="session")
-def live_api_url(
-    _seeded_startup_requirements: None, mongodb_url: str, redis_url: str
-) -> Iterator[str]:
+def live_api_url(_seeded_startup_requirements: None, redis_url: str) -> Iterator[str]:
     """Boot the real API in a subprocess and wait until it serves /openapi.json."""
     _fail_if_parallel()
 
@@ -312,14 +275,14 @@ def live_api_url(
     log_path = log_dir / "server.log"
     url = f"http://127.0.0.1:{PORT}"
     # DB 0 is shared by every lane on one Redis; its cache would hand this lane
-    # another lane's fuzz user, whose id is absent from this lane's Mongo.
+    # another lane's fuzz user, whose id is absent from this lane's database.
     server_redis_url = worker_redis_url(redis_url)
 
     try:
         with _uvicorn_process(log_path, server_redis_url) as proc:
             _wait_until_serving(proc, url, log_path)
-            fuzz_user_id = _mint_dev_user(url, log_path)
-            with _pro_subscription(mongodb_url, server_redis_url, fuzz_user_id):
+            _mint_dev_user(url, log_path)
+            with _pro_subscription(url, server_redis_url):
                 yield url
     finally:
         shutil.rmtree(log_dir, ignore_errors=True)

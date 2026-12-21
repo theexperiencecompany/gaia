@@ -41,7 +41,12 @@ dependencies = [
   "genson>=1.4.0",
   "filetype>=1.2.0",
   "pgvector>=0.5.1",
+  "mcp>=1.30,<2",
 ]
+
+# The API runs from a flat layout that also holds runtime dirs (logs/); name the one package.
+[tool.setuptools.packages.find]
+include = ["app*"]
 
 [tool.taskipy.tasks]
 dev = "uv run --group backend --group voice_agent uvicorn app.main:app --port 8000 --reload --log-level warning"
@@ -68,6 +73,8 @@ detect_secrets = "uvx detect-secrets scan --all-files"  # pragma: allowlist secr
 
 [dependency-groups]
 dev = [
+  # the migration tool's load path is tested against the real schema (tests/contracts/postgres)
+  "gaia-db-migration",
   "mypy>=1.16.1",
   "ruff>=0.4.4",
   "pre-commit>=4.2.0",
@@ -142,8 +149,6 @@ backend = [
   "authlib>=1.9.1",
   "workos==5.24.0",
   "infisicalsdk>=1.0.7",
-  "motor==3.7.1",
-  "pymongo==4.18.3",
   "redis==5.2.1",
   "psycopg2-binary>=2.9.10",
   "psycopg[binary,pool]>=3.3.4",
@@ -213,10 +218,18 @@ backend = [
   "segno>=1.6.6",
   "python-barcode>=0.16.1",
   "pdf417gen>=0.8.1",
+  "alembic>=1.20.1",
+  "sqlalchemy[asyncio]>=2.0.45",
 ]
+# The TLA+ protocol models under verification/python-protocols: tla-py translates them and runs TLC.
+verification = ["tla-python==0.4.0"]
+
+# CrossHair proves the properties under verification/python-contracts; exact pin so a re-lock never changes what is proven.
+contracts = ["crosshair-tool==0.0.118"]
 
 [tool.uv.sources]
 gaia-shared = { workspace = true }
+gaia-db-migration = { workspace = true }
 
 [tool.uv]
 prerelease = "if-necessary-or-explicit"

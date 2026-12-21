@@ -1,13 +1,13 @@
 """The one way GAIA asks the user something: a question (ask_user), kept as a wait of the run's owner.
 
 A question is open in the conversation it was asked in until it is answered, its owner
-starts a new run, or QUESTION_TTL passes. Each carries a short number, so a reply in the bot
-chat it was sent to can name it. An answer given anywhere but the asking chat (a bot reply,
-the event it waited on) resumes its owner's run here, on the thread that asked.
+starts a new run, or QUESTION_TTL passes. An answer given anywhere but the asking chat (a
+reply in the bot chat it was sent to, the event it waited on) resumes its owner's run here,
+on the thread that asked.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from itertools import count
 from typing import Literal
 
 from app.agents.prompts.wait_prompts import question_answered_brief
@@ -19,8 +19,10 @@ from app.constants.waits import (
     WaiterKind,
 )
 from app.db.repositories.waits import wait_repository
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
 from app.models.trigger_subscription_models import TriggerOrigin
+from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitKey, WaitUpdate
 from app.services.analytics_service import capture
 from app.services.wait_service import waiter_of
@@ -40,9 +42,15 @@ class QuestionNotResumedError(RuntimeError):
 
 
 async def ask_question(
-    run: AgentConfigurableView, user_id: str, question: str
+    run: AgentConfigurableView,
+    user_id: str,
+    question: str,
+    *,
+    about: str,
+    choices: Sequence[str] = (),
+    connects_integration: str | None = None,
 ) -> WaitDocument | None:
-    """Keep the run's owner waiting on its question, under the lowest number free; None for a run speaking for nobody."""
+    """Keep the run's owner waiting on its question, with what it is about and the answers it offers; None for a run speaking for nobody."""
     waiter = waiter_of(run)
     if waiter is None or not run.conversation_id:
         return None
@@ -54,23 +62,24 @@ async def ask_question(
         waiter=kind,
         waiter_id=waiter_id,
     )
-    taken = {
-        wait.number
-        for wait in await wait_repository.find_open(user_id, QUESTION)
-        if wait.subject_id != run.conversation_id or wait.waiter_id != waiter_id
-    }
-    number = next(n for n in count(1) if n not in taken)
     asked = await wait_repository.keep(
-        key, WaitUpdate(subject_name=question, stream_id=run.stream_id, number=number)
+        key,
+        WaitUpdate(
+            subject_name=question,
+            stream_id=run.stream_id,
+            about=about,
+            choices=list(choices),
+            connects_integration=connects_integration,
+        ),
     )
     capture(UserId(user_id), QuestionAsked(waiter=kind.value))
     return asked
 
 
-async def open_question_in(user_id: str, conversation_id: str) -> WaitDocument | None:
-    """Return the newest question open in the conversation, without closing it."""
+async def questions_asked_in(user_id: str, conversation_id: str) -> list[WaitDocument]:
+    """Return the open questions asked in the conversation, oldest first, without closing them."""
     asked = await wait_repository.find_met(user_id, QUESTION, conversation_id)
-    return max(asked, key=lambda wait: wait.created_at, default=None)
+    return sorted(asked, key=lambda wait: wait.created_at)
 
 
 async def open_question_of(user_id: str, waiter: WaiterKind, waiter_id: str) -> WaitDocument | None:
@@ -99,29 +108,32 @@ async def take_question_of(
     return closed[0] if closed else None
 
 
+@unit_of_work
 async def close_question(question: WaitDocument, via: ClosedBy) -> bool:
     """Close this question once; False when its answer, or its expiry, came first."""
+    uow = current_unit()
     closed = await wait_repository.take(question)
     if closed is None:
         return False
     waited = datetime.now(UTC) - closed.created_at
-    capture(
-        UserId(question.user_id),
-        QuestionAnswered(
-            via=via,
-            waiter=closed.waiter.value,
-            waited_minutes=int(waited.total_seconds()) // 60,
-        ),
+    answered = QuestionAnswered(
+        via=via, waiter=closed.waiter.value, waited_minutes=int(waited.total_seconds()) // 60
     )
+
+    async def _capture() -> None:
+        capture(UserId(question.user_id), answered)
+
+    uow.after_commit(_capture)
     return True
 
 
 async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy) -> bool:
     """Close the question and continue its owner's run with the answer; False when it was already closed.
 
-    For an answer given outside the asking chat: a todo runs again on the thread that asked,
-    a workflow fires with the answer in its context. A chat's own question is answered in the
-    chat, by the next dispatch there.
+    A todo runs again on the thread that asked, a workflow fires with the answer in its
+    context, a chat's executor is handed the answer in the chat that asked, whichever chat the
+    user answered in. A chat's own question answered in that chat is closed by the dispatch that
+    carries its answer on (call_executor), which does not come through here.
     """
     if not await close_question(question, via):
         return False
@@ -144,4 +156,14 @@ async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy)
                 question.waiter_id, question.user_id, context={WAIT_MET_CONTEXT_KEY: brief}
             ):
                 raise QuestionNotResumedError(question.waiter_id)
+        case WaiterKind.CHAT:
+            from app.agents.core.background.executor_runner import (  # noqa: PLC0415 -- the executor runner reaches this module through the tracked-todo service, so a top-level import is circular
+                deliver_to_executor,
+            )
+
+            await deliver_to_executor(
+                question.waiter_id,
+                AuthenticatedUser(user_id=question.user_id),
+                question_answered_brief(question.subject_name, answer),
+            )
     return True

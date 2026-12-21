@@ -1,0 +1,39 @@
+[project]
+name = "gaia-db-migration"
+version = "0.1.0"
+description = "One-time MongoDB to Postgres migration tooling: inventory, anonymised snapshot, transfer, verify"
+requires-python = ">=3.12"
+dependencies = [
+  "gaia",
+  "pymongo==4.18.3",
+  "pyyaml>=6.0.3",
+]
+
+[project.optional-dependencies]
+# Only the local rehearsal's db-snapshot anonymises; self-host ships the core tools without these.
+anonymise = [
+  "faker>=40.0.0",
+  "presidio-analyzer>=2.2.360",
+  "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+]
+
+[tool.uv.sources]
+gaia = { workspace = true }
+
+[project.scripts]
+db-inventory = "gaia_db_migration.inventory:main"
+db-snapshot = "gaia_db_migration.snapshot:main"
+db-shape = "gaia_db_migration.shape:main"
+db-transfer = "gaia_db_migration.transfer:main"
+db-catchup-native = "gaia_db_migration.native_catchup:main"
+db-verify = "gaia_db_migration.verify:main"
+db-export-back = "gaia_db_migration.export_back:main"
+db-archive = "gaia_db_migration.archive:main"
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+

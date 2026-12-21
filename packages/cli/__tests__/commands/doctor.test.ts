@@ -1,6 +1,7 @@
 import * as net from "node:net";
 import { tmpdir } from "node:os";
 import { stripVTControlCharacters } from "node:util";
+import type { DeploymentStatus } from "@gaia/shared/api/generated";
 import { execa, type ResultPromise } from "execa";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -37,6 +38,30 @@ import { printDoctorReport } from "../../src/commands/doctor/report.js";
 import type { CheckResult } from "../../src/commands/doctor/types.js";
 
 const mockedExeca = vi.mocked(execa);
+
+/** An instance's profile as GET /setup/status returns it: self-hosted with nothing optional set, unless overridden. */
+function deploymentStatus(
+  overrides: Partial<DeploymentStatus> = {},
+): DeploymentStatus {
+  return {
+    kind: "selfhost",
+    bills: false,
+    local_code_sandbox: false,
+    blob_store: "local",
+    gaia_support: false,
+    instance_toolkits: true,
+    private_network_endpoints: true,
+    mcp_server_url: null,
+    ...overrides,
+  };
+}
+
+const CLOUD_PROFILE: Partial<DeploymentStatus> = {
+  kind: "production",
+  bills: true,
+  instance_toolkits: false,
+  private_network_endpoints: false,
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -124,7 +149,7 @@ describe("areServicesRunning / describeUnhealthyServices", () => {
       { service: "postgres", state: "running" },
       { service: "gaia-web", state: "running" },
       { service: "redis", state: "running" },
-      { service: "mongo", state: "exited" },
+      { service: "worker", state: "exited" },
     ];
     expect(areServicesRunning(containers, expected)).toBe(true);
   });
@@ -177,15 +202,7 @@ describe("evaluateSetupReadiness", () => {
         },
         has_admin_account: false,
         registration_policy: "invite_only",
-        deployment: {
-          kind: "production",
-          bills: true,
-          local_code_sandbox: false,
-          blob_store: "local",
-          gaia_support: false,
-          instance_toolkits: false,
-          private_network_endpoints: false,
-        },
+        deployment: deploymentStatus(CLOUD_PROFILE),
         providers: {
           openrouter: {
             configured: false,
@@ -221,15 +238,7 @@ describe("evaluateSetupReadiness", () => {
         },
         has_admin_account: true,
         registration_policy: "invite_only",
-        deployment: {
-          kind: "production",
-          bills: true,
-          local_code_sandbox: false,
-          blob_store: "local",
-          gaia_support: false,
-          instance_toolkits: false,
-          private_network_endpoints: false,
-        },
+        deployment: deploymentStatus(CLOUD_PROFILE),
         providers: {
           gemini: { configured: true, source: "stored", env_shadowed: false },
           tavily: { configured: false, source: "unset", env_shadowed: false },
@@ -256,15 +265,7 @@ describe("evaluateSetupReadiness", () => {
         },
         has_admin_account: true,
         registration_policy: "invite_only",
-        deployment: {
-          kind: "selfhost",
-          bills: false,
-          local_code_sandbox: false,
-          blob_store: "local",
-          gaia_support: false,
-          instance_toolkits: true,
-          private_network_endpoints: true,
-        },
+        deployment: deploymentStatus(),
         providers: {
           ollama: { configured: true, source: "stored", env_shadowed: false },
           openrouter: {
@@ -299,15 +300,7 @@ describe("evaluateSetupReadiness", () => {
         },
         has_admin_account: true,
         registration_policy: "invite_only",
-        deployment: {
-          kind: "selfhost",
-          bills: false,
-          local_code_sandbox: false,
-          blob_store: "local",
-          gaia_support: false,
-          instance_toolkits: true,
-          private_network_endpoints: true,
-        },
+        deployment: deploymentStatus(),
         providers: {
           tavily: { configured: true, source: "stored", env_shadowed: false },
         },
@@ -335,15 +328,7 @@ describe("evaluateSetupReadiness", () => {
         },
         has_admin_account: true,
         registration_policy: "invite_only",
-        deployment: {
-          kind: "selfhost",
-          bills: false,
-          local_code_sandbox: false,
-          blob_store: "local",
-          gaia_support: false,
-          instance_toolkits: true,
-          private_network_endpoints: true,
-        },
+        deployment: deploymentStatus(),
         providers: {
           openrouter: {
             configured: true,
@@ -375,15 +360,7 @@ describe("evaluateSetupReadiness", () => {
         },
         has_admin_account: true,
         registration_policy: "invite_only",
-        deployment: {
-          kind: "selfhost",
-          bills: false,
-          local_code_sandbox: false,
-          blob_store: "local",
-          gaia_support: false,
-          instance_toolkits: true,
-          private_network_endpoints: true,
-        },
+        deployment: deploymentStatus(),
         providers: {
           openrouter: {
             configured: true,
@@ -413,15 +390,7 @@ describe("evaluateSetupReadiness", () => {
       },
       has_admin_account: true,
       registration_policy: "invite_only" as const,
-      deployment: {
-        kind: "selfhost" as const,
-        bills: false,
-        local_code_sandbox: false,
-        blob_store: "local" as const,
-        gaia_support: false,
-        instance_toolkits: true,
-        private_network_endpoints: true,
-      },
+      deployment: deploymentStatus(),
       providers: {
         openrouter: {
           configured: true,
@@ -457,15 +426,7 @@ describe("evaluateSetupReadiness", () => {
         },
         has_admin_account: false,
         registration_policy: "invite_only",
-        deployment: {
-          kind: "selfhost",
-          bills: false,
-          local_code_sandbox: false,
-          blob_store: "local",
-          gaia_support: false,
-          instance_toolkits: true,
-          private_network_endpoints: true,
-        },
+        deployment: deploymentStatus(),
         providers: {},
       },
       LLM_KEYS,
@@ -538,7 +499,6 @@ describe("checkComposeContainers", () => {
     const stdout = [
       "postgres|running",
       "redis|running",
-      "mongo|running",
       "rabbitmq|running",
       "gaia-backend|restarting",
       // gaia-web missing entirely
@@ -883,15 +843,7 @@ describe("checkSetupReadiness", () => {
       },
       has_admin_account: false,
       registration_policy: "invite_only",
-      deployment: {
-        kind: "selfhost",
-        bills: false,
-        local_code_sandbox: false,
-        blob_store: "local",
-        gaia_support: false,
-        instance_toolkits: true,
-        private_network_endpoints: true,
-      },
+      deployment: deploymentStatus(),
       providers: {
         openai: { configured: true, source: "env", env_shadowed: false },
       },
@@ -922,15 +874,7 @@ describe("checkSetupReadiness", () => {
       },
       has_admin_account: true,
       registration_policy: "invite_only",
-      deployment: {
-        kind: "selfhost",
-        bills: false,
-        local_code_sandbox: false,
-        blob_store: "local",
-        gaia_support: false,
-        instance_toolkits: true,
-        private_network_endpoints: true,
-      },
+      deployment: deploymentStatus(),
       providers: {},
     });
 
@@ -965,15 +909,7 @@ describe("checkSetupReadiness", () => {
       },
       has_admin_account: true,
       registration_policy: "invite_only",
-      deployment: {
-        kind: "production",
-        bills: true,
-        local_code_sandbox: false,
-        blob_store: "local",
-        gaia_support: false,
-        instance_toolkits: false,
-        private_network_endpoints: false,
-      },
+      deployment: deploymentStatus(CLOUD_PROFILE),
       providers: {
         openrouter: { configured: true, source: "stored", env_shadowed: false },
       },
@@ -1005,15 +941,7 @@ describe("checkSetupReadiness", () => {
       },
       has_admin_account: true,
       registration_policy: "invite_only",
-      deployment: {
-        kind: "selfhost",
-        bills: false,
-        local_code_sandbox: false,
-        blob_store: "local",
-        gaia_support: false,
-        instance_toolkits: true,
-        private_network_endpoints: true,
-      },
+      deployment: deploymentStatus(),
       providers: {
         openrouter: { configured: true, source: "stored", env_shadowed: false },
       },
@@ -1044,15 +972,7 @@ describe("checkSetupReadiness", () => {
       },
       has_admin_account: true,
       registration_policy: "invite_only",
-      deployment: {
-        kind: "selfhost",
-        bills: false,
-        local_code_sandbox: false,
-        blob_store: "local",
-        gaia_support: false,
-        instance_toolkits: true,
-        private_network_endpoints: true,
-      },
+      deployment: deploymentStatus(),
       providers: {
         openai: { configured: true, source: "stored", env_shadowed: false },
       },

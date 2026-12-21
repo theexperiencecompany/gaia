@@ -1,21 +1,22 @@
 import asyncio
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, assert_never
 
 from fastapi import Request
 
 from app.constants.log_tags import LogTag
 from app.constants.notifications import (
-    CHANNEL_TYPE_CONVERSATION,
     CHANNEL_TYPE_PUSH,
     EXTERNAL_NOTIFICATION_CHANNELS,
+    DeliveryChannelType,
     NotificationChannel,
 )
 from app.core.websocket_manager import websocket_manager
-from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.notifications import notification_repository
-from app.models.chat_models import BOT_CONVERSATION_SOURCES, ConversationSource
+from app.db.unit_of_work import unit_of_work
+from app.models.chat_models import ConversationSource
 from app.models.notification.notification_models import (
     ActionResult,
     BulkActions,
@@ -27,13 +28,13 @@ from app.models.notification.notification_models import (
     NotificationRecord,
     NotificationRequest,
     NotificationStatus,
+    NotificationUpdate,
     NotificationView,
 )
 from app.services.delivery.chat_channel import (
     ChatChannel,
     InApp,
     ProactiveTarget,
-    is_active_place,
     resolve_proactive_target,
 )
 from app.services.notification.actions import (
@@ -44,7 +45,6 @@ from app.services.notification.actions import (
 )
 from app.services.notification.channels import (
     ChannelAdapter,
-    ConversationChannelAdapter,
     DiscordChannelAdapter,
     EmailChannelAdapter,
     ImessageChannelAdapter,
@@ -56,7 +56,7 @@ from app.services.notification.channels import (
 )
 from app.services.notification.channels.email import EmailRenderers
 from app.services.notification.storage import (
-    MongoDBNotificationStorage,
+    NotificationStorage,
 )
 from shared.py.wide_events import NotificationContext, log
 
@@ -71,6 +71,8 @@ class Notified:
 
     record: NotificationRecord
     target: ProactiveTarget | None
+    # A channel this call sent on held the message for quiet hours.
+    held: bool = False
 
     @property
     def chat_app(self) -> ConversationSource | None:
@@ -81,27 +83,17 @@ class Notified:
         return None
 
 
-def _lands_in_conversation(target: ProactiveTarget, source: ConversationSource | None) -> bool:
-    """Whether a fact goes back into its conversation: yes, unless the user is active somewhere else."""
-    if not is_active_place(target):
-        return True
-    if isinstance(target, ChatChannel):
-        return source is target.source
-    # Anything not a chat app's conversation is an app chat.
-    return source not in BOT_CONVERSATION_SOURCES
-
-
 class NotificationOrchestrator:
     """Core notification engine: creation, multi-channel delivery, actions, bulk operations, and status management."""
 
     def __init__(
-        self, email_renderers: EmailRenderers, storage: MongoDBNotificationStorage | None = None
+        self, email_renderers: EmailRenderers, storage: NotificationStorage | None = None
     ) -> None:
-        self.storage = storage or MongoDBNotificationStorage()
+        self.storage = storage or NotificationStorage()
         # Erased element type: the registry is heterogeneous by design (each
         # adapter has its own payload shape). ``_deliver_via_channel`` rebinds
         # the real one per adapter, so transform → deliver stays checked.
-        self.channel_adapters: dict[str, ChannelAdapter[Any]] = {}
+        self.channel_adapters: dict[DeliveryChannelType, ChannelAdapter[Any]] = {}
         self.action_handlers: dict[str, ActionHandler] = {}
 
         self._register_default_components(email_renderers)
@@ -109,7 +101,6 @@ class NotificationOrchestrator:
     # INITIALIZATION & REGISTRATION METHODS
     def _register_default_components(self, email_renderers: EmailRenderers) -> None:
         """Register default adapters, handlers, and sources."""
-        self.register_channel_adapter(ConversationChannelAdapter())
         self.register_channel_adapter(PushChannelAdapter())
         self.register_channel_adapter(TelegramChannelAdapter())
         self.register_channel_adapter(DiscordChannelAdapter())
@@ -136,13 +127,11 @@ class NotificationOrchestrator:
         )
 
     # NOTIFICATION CREATION & DELIVERY
-    async def notify(self, request: NotificationRequest) -> Notified:
-        """Store the notification once and send it once per channel; a retry with the same id sends nothing new.
-
-        The record is inserted only if absent and each channel is claimed on it
-        before its send, so a retried producer resumes only the channels never started.
-        """
-        log.set(notification=NotificationContext(operation="send", notification_id=request.id))
+    @unit_of_work
+    async def _claim(
+        self, request: NotificationRequest, channels: Sequence[DeliveryChannelType]
+    ) -> list[DeliveryChannelType]:
+        """Store the notification once and claim each channel this attempt may deliver on."""
         await notification_repository.insert_if_absent(
             NotificationRecord(
                 id=request.id,
@@ -152,22 +141,23 @@ class NotificationOrchestrator:
                 original_request=request,
             )
         )
-        channels, target = await self._route(request)
-        claimed = [
+        return [
             channel
             for channel in channels
             if await notification_repository.claim_channel(request.id, channel)
         ]
-        outcomes = await asyncio.gather(
-            *(
-                self._deliver_via_channel(request, self.channel_adapters[channel])
-                for channel in claimed
-                if channel != NotificationChannel.INAPP
-            )
-        )
+
+    @unit_of_work
+    async def _record_outcomes(
+        self,
+        request: NotificationRequest,
+        outcomes: Sequence[ChannelDeliveryStatus],
+        *,
+        announce: bool,
+    ) -> NotificationRecord:
+        """Record each channel's delivery, the in-app one when announced, and settle the notification."""
         for outcome in outcomes:
             await notification_repository.record_channel(request.id, outcome)
-        announce = NotificationChannel.INAPP in claimed
         if announce:
             # The stored record is the in-app delivery; the one event below announces it.
             await notification_repository.record_channel(
@@ -178,7 +168,26 @@ class NotificationOrchestrator:
                     delivered_at=datetime.now(UTC),
                 ),
             )
-        record = await self._settle(request)
+        return await self._settle(request)
+
+    async def notify(self, request: NotificationRequest) -> Notified:
+        """Store the notification once and send it once per channel; a retry with the same id sends nothing new.
+
+        The record is inserted only if absent and each channel is claimed on it
+        before its send, so a retried producer resumes only the channels never started.
+        """
+        log.set(notification=NotificationContext(operation="send", notification_id=request.id))
+        channels, target = await self._route(request)
+        claimed = await self._claim(request, channels)
+        outcomes = await asyncio.gather(
+            *(
+                self._deliver_via_channel(request, self.channel_adapters[channel])
+                for channel in claimed
+                if channel != NotificationChannel.INAPP
+            )
+        )
+        announce = NotificationChannel.INAPP in claimed
+        record = await self._record_outcomes(request, outcomes, announce=announce)
         if announce:
             await websocket_manager.broadcast_to_user(
                 request.user_id,
@@ -188,7 +197,11 @@ class NotificationOrchestrator:
                     "notification": self._serialize_notification(record).model_dump(mode="json"),
                 },
             )
-        return Notified(record=record, target=target)
+        return Notified(
+            record=record,
+            target=target,
+            held=any(outcome.status is NotificationStatus.PENDING for outcome in outcomes),
+        )
 
     async def _settle(self, request: NotificationRequest) -> NotificationRecord:
         """Set the overall status from every channel's outcome so far and return the stored record."""
@@ -206,18 +219,17 @@ class NotificationOrchestrator:
             success=status == NotificationStatus.DELIVERED,
         )
         await self.storage.update_notification(
-            request.id, {"status": status.value, "delivered_at": delivered_at}
+            request.id, NotificationUpdate(status=status, delivered_at=delivered_at)
         )
         return record.model_copy(update={"status": status, "delivered_at": delivered_at})
 
     async def _route(
         self, request: NotificationRequest
-    ) -> tuple[list[str], ProactiveTarget | None]:
+    ) -> tuple[list[DeliveryChannelType], ProactiveTarget | None]:
         """Choose the channels once: the ones the request names, else by where the user is reached.
 
-        By default: the inbox; the conversation the fact belongs to, unless the
-        user is active somewhere else; the chat app the user is reached on, unless
-        that conversation already is its chat; and push to the user's phones for an approval.
+        By default: the inbox, the one chat app the user is reached on wherever the
+        fact began, and push to the user's phones for an approval.
         """
         if request.channels:
             named = [
@@ -227,23 +239,15 @@ class NotificationOrchestrator:
             ]
             return list(dict.fromkeys(named)), None
         target = await self._proactive_target(request.user_id)
-        channels: list[str] = [NotificationChannel.INAPP]
+        channels: list[DeliveryChannelType] = [NotificationChannel.INAPP]
         chat_app = target.source if isinstance(target, ChatChannel) else None
-        if request.conversation_id is not None:
-            source = await conversation_repository.get_source(
-                request.conversation_id, user_id=request.user_id
-            )
-            if _lands_in_conversation(target, source):
-                channels.append(CHANNEL_TYPE_CONVERSATION)
-                if source is chat_app:
-                    chat_app = None
         if chat_app is not None:
-            channels.append(chat_app.value)
+            channels.append(NotificationChannel(chat_app.value))
         if self._can_send(CHANNEL_TYPE_PUSH, request):
             channels.append(CHANNEL_TYPE_PUSH)
         return channels, target
 
-    def _can_send(self, channel_type: str, request: NotificationRequest) -> bool:
+    def _can_send(self, channel_type: DeliveryChannelType, request: NotificationRequest) -> bool:
         """Whether a channel the request names exists and takes this request; the inbox always does."""
         if channel_type == NotificationChannel.INAPP:
             return True
@@ -265,7 +269,7 @@ class NotificationOrchestrator:
                 error=str(e),
                 error_type=type(e).__name__,
             )
-            return InApp(reason="no_chat_app")
+            return InApp()
 
     async def _deliver_via_channel(
         self, request: NotificationRequest, adapter: ChannelAdapter[TContent]
@@ -347,12 +351,8 @@ class NotificationOrchestrator:
             notification.mark_action_as_executed(action_id)
 
             # Update the notification in storage with the executed action
-            await self.storage.update_notification(
-                notification_id,
-                {
-                    "original_request": notification.original_request.model_dump(),
-                    "updated_at": notification.updated_at,
-                },
+            await self.storage.record_content(
+                notification_id, notification.original_request.content
             )
 
         # Update notification if needed (additional updates from handler)
@@ -369,7 +369,9 @@ class NotificationOrchestrator:
                 {
                     "type": "notification.updated",
                     "notification_id": notification_id,
-                    "updates": result.update_notification,
+                    "updates": result.update_notification.model_dump(
+                        mode="json", exclude_unset=True
+                    ),
                 },
             )
 
@@ -390,10 +392,7 @@ class NotificationOrchestrator:
 
         await self.storage.update_notification(
             notification_id,
-            {
-                "status": NotificationStatus.READ.value,
-                "read_at": datetime.now(UTC),
-            },
+            NotificationUpdate(status=NotificationStatus.READ, read_at=datetime.now(UTC)),
         )
 
         updated_notification = await self.storage.get_notification(notification_id, user_id)
@@ -404,7 +403,9 @@ class NotificationOrchestrator:
 
         return updated_notification
 
-    async def mark_all_read(self, user_id: str, channel_type: str | None = None) -> int:
+    async def mark_all_read(
+        self, user_id: str, channel_type: DeliveryChannelType | None = None
+    ) -> int:
         """Mark every delivered notification for a user as read in one write.
 
         Unlike bulk_actions, this does not require the caller to already know
@@ -437,10 +438,7 @@ class NotificationOrchestrator:
 
         await self.storage.update_notification(
             notification_id,
-            {
-                "status": NotificationStatus.ARCHIVED.value,
-                "archived_at": datetime.now(UTC),
-            },
+            NotificationUpdate(status=NotificationStatus.ARCHIVED),
         )
 
         return True
@@ -468,17 +466,27 @@ class NotificationOrchestrator:
         self, notification_ids: list[str], user_id: str, action: BulkActions
     ) -> dict[str, bool]:
         """Perform a bulk action across notifications, returning per-ID success."""
-        results = {}
+        apply: Callable[[str], Awaitable[bool]]
+        match action:
+            case BulkActions.MARK_READ:
 
+                async def apply(notification_id: str) -> bool:
+                    """Mark one notification read; False when it does not exist."""
+                    return await self.mark_as_read(notification_id, user_id) is not None
+
+            case BulkActions.ARCHIVE:
+
+                async def apply(notification_id: str) -> bool:
+                    """Archive one notification; False when it does not exist."""
+                    return await self.archive_notification(notification_id, user_id)
+
+            case _:
+                assert_never(action)
+
+        results: dict[str, bool] = {}
         for notification_id in notification_ids:
             try:
-                if action == BulkActions.MARK_READ:
-                    result = await self.mark_as_read(notification_id, user_id)
-                    success = result is not None
-                elif action == BulkActions.ARCHIVE:
-                    success = await self.archive_notification(notification_id, user_id)
-
-                results[notification_id] = success
+                results[notification_id] = await apply(notification_id)
             except Exception as e:
                 log.error(
                     f"{LogTag.NOTIFICATION} Bulk action failed for",

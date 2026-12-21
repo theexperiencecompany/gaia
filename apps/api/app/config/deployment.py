@@ -115,6 +115,9 @@ class DeploymentProfile:
     voice: bool
     # The auth bypass, dev router, open API docs, model selector and custom lane.
     dev_tools: bool
+    # The process migrates its own schema on boot, so a hot reload picks up a new
+    # revision. Elsewhere the release step owns DDL and the app's role cannot run it.
+    migrates_on_boot: bool
 
 
 def baseline_profile(kind: DeploymentKind) -> DeploymentProfile:
@@ -199,4 +202,5 @@ def deployment_profile(
         browser_automation=kind is not DeploymentKind.SELFHOST,
         voice=kind is not DeploymentKind.SELFHOST,
         dev_tools=kind is DeploymentKind.DEVELOPMENT,
+        migrates_on_boot=kind is DeploymentKind.DEVELOPMENT,
     )

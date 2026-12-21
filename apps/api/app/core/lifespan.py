@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from posthog import Posthog
 
 from app.agents.llm.metrics import create_llm_series
+from app.api.mcp_server import running_mcp_sessions
 from app.api.v1.middleware.internal_caller_metrics import create_internal_caller_series
 from app.config.settings import settings
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
@@ -28,6 +29,7 @@ from app.services.conversation.composition import (
     build_runtime_ports,
     drain_conversation_steps,
 )
+from app.services.conversation.metrics import create_tell_series
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.stream_metrics import create_events_stream_series
 from app.services.delivery_alerts.dead_letter_tap import (
@@ -42,6 +44,7 @@ from app.services.device.up_listener import start_up_listener, stop_up_listener
 from app.services.latency_metrics import create_chat_turn_series
 from app.services.links.metrics import create_link_mint_series
 from app.services.oauth.metrics import create_oauth_callback_series
+from app.services.outbox.metrics import create_outbox_series
 from app.services.payments.webhook_metrics import create_payment_webhook_series
 from app.services.render.chromium import close_chromium
 from app.services.scheduler_metrics import create_scheduled_task_series
@@ -82,6 +85,8 @@ async def _stop_background_jobs(
 def _create_alerted_series() -> None:
     """Create every series an alert reads at zero, so an alert on a rate has a baseline from boot."""
     create_link_mint_series()
+    create_tell_series()
+    create_outbox_series()
     create_internal_caller_series()
     create_chat_turn_series()
     create_events_stream_series()
@@ -104,13 +109,22 @@ def _stop_process_if_jobs_failed_to_start(task: asyncio.Task[None]) -> None:
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Manage application lifespan with lazy providers, handling startup and shutdown.
 
     Boot runs in its own boundary so a failed start is one queryable api_startup
     event; the boundary covers startup only, not the yield, or the pod would
     emit a single event at exit.
     """
+    if settings.MAINTENANCE_MODE:
+        # The middleware answers every request without a service, and the cutover is
+        # copying the databases: start nothing that could connect to or write them.
+        log.warning(
+            f"{LogTag.STARTUP} Maintenance mode: startup skipped, no database touched, "
+            "background jobs held; queued jobs stay in Redis until the next boot without it"
+        )
+        yield
+        return
     posthog_client: Posthog | None = None
     # Holds the background job runners started below, for shutdown to stop.
     background_jobs: MutableMapping[str, object] = {}
@@ -142,12 +156,19 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
             _create_alerted_series()
             # Last: jobs run on everything above. On a non-blocking boot they wait
             # for the background init to bring the required services up.
-            jobs_starter = spawn_background_task(
-                _start_background_jobs(services_ready, background_jobs),
-                name="background_jobs_start",
-                on_done=_stop_process_if_jobs_failed_to_start,
-            )
-        yield
+            if settings.background_work_enabled:
+                jobs_starter = spawn_background_task(
+                    _start_background_jobs(services_ready, background_jobs),
+                    name="background_jobs_start",
+                    on_done=_stop_process_if_jobs_failed_to_start,
+                )
+            else:
+                log.warning(
+                    f"{LogTag.STARTUP} BACKGROUND_WORK is off: no queue workers, crons, "
+                    "dead-letter tap or boot-time scheduling; serving requests only"
+                )
+        async with running_mcp_sessions(app):
+            yield
 
     except Exception as e:
         raise RuntimeError("Startup failed") from e
@@ -155,7 +176,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     finally:
         # First: a cancelled job's cleanup still needs the services torn down below.
         await _stop_background_jobs(jobs_starter, background_jobs)
-        # While Mongo and Redis are still up: running steps settle, none start.
+        # While Postgres and Redis are still up: running steps settle, none start.
         await drain_conversation_steps()
         remove_shutdown_signal()
         await stop_up_listener()

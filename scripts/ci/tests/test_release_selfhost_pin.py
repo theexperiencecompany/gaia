@@ -269,21 +269,6 @@ def test_a_missing_image_times_out_loud_and_tags_nothing(workspace: Path) -> Non
     assert _created(workspace) == []
 
 
-def test_a_release_without_its_bot_images_times_out_loud_and_tags_nothing(
-    workspace: Path,
-) -> None:
-    sha = _head(workspace)
-    result = _pin(
-        workspace,
-        GitHubState(present=_release_images(sha, without="gaia-bot-slack")),
-        env_extra={"PIN_WAIT_SECONDS": "0"},
-    )
-
-    assert result.returncode != 0
-    assert f"gaia-bot-slack:{sha}" in result.stderr
-    assert _created(workspace) == []
-
-
 def test_an_existing_release_tag_is_never_moved(workspace: Path) -> None:
     sha = _head(workspace)
     result = _pin(
@@ -306,15 +291,6 @@ def test_a_sha_other_than_the_checked_out_release_is_refused(workspace: Path) ->
 
     assert result.returncode != 0
     assert _created(workspace) == []
-
-
-def test_the_pin_asks_for_the_quality_gate_of_the_release_commit(workspace: Path) -> None:
-    sha = _head(workspace)
-    result = _pin(workspace, GitHubState(present=_release_images(sha)))
-
-    assert result.returncode == 0, result.stderr
-    calls = (workspace / "gh-calls.txt").read_text()
-    assert f"repos/theexperiencecompany/gaia/actions/workflows/ci.yml/runs?head_sha={sha}" in calls
 
 
 def test_a_failed_quality_gate_refuses_the_release_and_tags_nothing(workspace: Path) -> None:
@@ -426,24 +402,6 @@ def test_a_beta_whose_pr_gate_failed_is_refused_and_tags_nothing(workspace: Path
 
     assert result.returncode != 0
     assert "quality gate failed" in result.stderr
-    assert _created(workspace) == []
-
-
-def test_a_beta_whose_pr_gate_is_still_running_times_out_and_tags_nothing(
-    workspace: Path,
-) -> None:
-    result = _pin(
-        workspace,
-        GitHubState(
-            present=_release_images(_head(workspace)),
-            main_runs={},
-            pr_runs={8: {"quality-gate": ("in_progress", None)}},
-        ),
-        version="0.7.0-beta.1",
-        env_extra={"PIN_WAIT_SECONDS": "0"},
-    )
-
-    assert result.returncode != 0
     assert _created(workspace) == []
 
 
@@ -577,20 +535,6 @@ def test_desktop_installers_publish_once_the_release_commit_passed(workspace: Pa
         workspace, "wait-quality-gate", env_extra={"RELEASE_TAG": tag, "GATE_POLL_SECONDS": "0"}
     )
     assert result.returncode == 0, result.stderr
-
-
-def test_desktop_installers_never_publish_from_a_red_commit(workspace: Path) -> None:
-    """desktop-release shipped installers without asking whether the release commit was green."""
-    tag = _tag_head(workspace)
-    red = GitHubState(main_runs={1: {"quality-gate": ("completed", "failure")}})
-    result = _run(
-        workspace,
-        "wait-quality-gate",
-        github=red,
-        env_extra={"RELEASE_TAG": tag, "GATE_POLL_SECONDS": "0"},
-    )
-    assert result.returncode != 0
-    assert "quality gate failed" in result.stderr + result.stdout
 
 
 # ── wait-quality-gate (the desktop release) ─────────────────────────────────

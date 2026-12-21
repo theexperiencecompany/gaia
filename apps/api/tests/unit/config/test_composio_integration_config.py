@@ -35,7 +35,6 @@ def _composio_integration(*, available: bool, auth_config_id: str) -> OAuthInteg
         description="Example",
         category="productivity",
         provider="example",
-        scopes=[],
         available=available,
         managed_by="composio",
         composio_config=ComposioConfig(auth_config_id=auth_config_id, toolkit="EXAMPLE"),
@@ -147,11 +146,14 @@ async def test_provider_catalog_skips_unavailable_integrations() -> None:
             return_value=composio_service,
         ),
         patch("app.db.vector.tool_catalog.index_tools_to_store", new=AsyncMock()),
-        patch("app.agents.tools.core.registry.store_mcp_tools_batch", new=AsyncMock()),
+        patch(
+            "app.agents.tools.core.registry.store_mcp_tools_batch", new=AsyncMock()
+        ) as store_batch,
     ):
         total = await ToolRegistry().populate_provider_catalog()
 
     assert total == 1
+    store_batch.assert_awaited_once_with([("live", [{"name": "LIVE_TOOL", "description": "d"}])])
     composio_service.get_raw_tools_metadata.assert_awaited_once_with(
         tool_kit="LIVE", specific_tools=None
     )
@@ -167,3 +169,22 @@ def test_gmail_filter_tools_stay_out_of_the_agents_reach(tool: str) -> None:
 
     assert gmail is not None and gmail.subagent_config is not None
     assert tool in (gmail.subagent_config.exclude_tools or [])
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("integration_id", "tool_name"),
+    [
+        ("gmail", "GMAIL_MOVE_TO_TRASH"),
+        ("googlecalendar", "GOOGLECALENDAR_CUSTOM_CREATE_EVENT"),
+        ("googlecalendar", "GOOGLECALENDAR_CUSTOM_DELETE_EVENT"),
+        ("linear", "LINEAR_CUSTOM_BULK_UPDATE_ISSUES"),
+    ],
+)
+def test_cleanup_and_bulk_actions_are_curated_as_destructive(
+    integration_id: str, tool_name: str
+) -> None:
+    integration = get_integration_by_id(integration_id)
+    assert integration is not None
+    assert integration.destructive_tools is not None
+    assert tool_name in integration.destructive_tools

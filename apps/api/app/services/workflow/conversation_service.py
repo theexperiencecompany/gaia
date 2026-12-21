@@ -9,7 +9,7 @@ from app.agents.core.agent_utils import format_tool_call_entry
 from app.db.repositories.conversations import conversation_repository
 from app.models.chat_models import SystemPurpose
 from app.models.conversation_frame_models import StreamPayload, ToolDataEvent, ToolOutputEvent
-from app.models.conversation_log_models import Notice
+from app.models.conversation_log_models import Entry, Notice
 from app.models.message_models import SelectedWorkflowData
 from app.models.playbook_models import PlaybookDocument, PlaybookStep
 from app.models.stream_events import ToolOutputPayload
@@ -19,36 +19,22 @@ from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation_service import (
-    create_system_conversation,
+    OpenedConversation,
+    SystemChat,
+    log_in_system_conversation,
 )
 from shared.py.conversation_wire import ToolDataEntry
 
 
-async def get_or_create_workflow_conversation(
-    workflow_id: str, user_id: str, workflow_title: str
-) -> str:
-    """Get the workflow's existing conversation id, or create one bound to it."""
-    # Reuse the existing workflow conversation if one already exists.
-    if existing := await conversation_repository.find_workflow_conversation_id(
-        user_id, workflow_id
-    ):
-        return existing
-
-    conversation = await create_system_conversation(
-        user_id=user_id,
-        description=workflow_title,
-        system_purpose=SystemPurpose.WORKFLOW_EXECUTION,
+async def log_in_workflow_conversation(
+    workflow: Workflow, user_id: str, entry: Entry
+) -> OpenedConversation:
+    """Log entry in the workflow's one conversation, opening it with entry when it has none yet."""
+    existing = await conversation_repository.find_workflow_conversation_id(user_id, workflow.id)
+    chat = SystemChat(
+        user_id, workflow.title, SystemPurpose.WORKFLOW_EXECUTION, existing, workflow.id
     )
-
-    # Tag the new conversation with its workflow binding (source + metadata).
-    await conversation_repository.set_workflow_binding(
-        conversation.conversation_id,
-        user_id=user_id,
-        workflow_id=workflow_id,
-        workflow_title=workflow_title,
-    )
-
-    return conversation.conversation_id
+    return await log_in_system_conversation(runtime_ports(), chat, entry)
 
 
 def build_selected_workflow_data(workflow: Workflow) -> SelectedWorkflowData:

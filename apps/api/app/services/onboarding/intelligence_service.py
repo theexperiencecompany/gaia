@@ -29,21 +29,18 @@ from app.config.settings import settings
 from app.constants.email import ONBOARDING_EMAIL_SCAN_LIMIT
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.log_tags import LogTag
-from app.constants.notifications import MEMORY_SETTINGS_URL, NotificationKind
+from app.constants.notifications import (
+    MEMORY_SETTINGS_URL,
+    LinkPurpose,
+    NotificationKind,
+)
 from app.constants.onboarding import TRIAGE_EARLY_THRESHOLD
 from app.db.repositories.users import user_repository
 from app.models.mail_models import GmailMessageSummary
 from app.models.notification.details_models import GmailPersonalizedNotification
 from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
-    NotificationAction,
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
-    RedirectConfig,
     notification_id,
 )
 from app.models.onboarding_models import (
@@ -54,17 +51,16 @@ from app.models.onboarding_models import (
     TriageEmailSummary,
     WritingStyleProfile,
 )
+from app.models.tell_models import MemoriesAdded, MemorySource, Tell, TellLink
 from app.models.user_models import OnboardingSubdocument, PersonalizationBundle, UserDocument
 from app.services.composio.composio_service import get_composio_service
-from app.services.conversation.seeding_utils import seed_holo_card_conversation
-from app.services.notification_service import notification_service
+from app.services.conversation.tell_queue import tell_user
 from app.services.onboarding import inbox_scan_cache
 from app.services.onboarding.inbox_triage_service import triage_inbox
 from app.services.onboarding.intelligence_job import personalization_already_ran
 from app.services.onboarding.profile_card import (
     generate_holo_card_content,
     generate_profile_card_design,
-    get_user_metadata,
 )
 from app.services.onboarding.social_profile_service import (
     dedup_profiles_by_platform,
@@ -80,12 +76,6 @@ from shared.py.wide_events import log
 # The public holo-card page. `card_id` in that route is the user's own id — the
 # card is shareable the moment its content is saved; there is no publish step.
 _HOLO_CARD_PATH = "/profile"
-
-_PERSONALIZATION_NOTIFICATION_TITLE = "Check your memories — I just added a lot"
-_MEMORIES_NOTIFICATION_BODY = (
-    "I read through your inbox and saved what matters — the people you work with, "
-    "how you write, what you're on top of."
-)
 
 
 @dataclass
@@ -208,8 +198,8 @@ async def process_onboarding_intelligence(user_id: str) -> None:
     social_profiles = await _run_social_profiles(user_id, ctx.name, ctx.user_email)
     card_ready = await _run_holo_card(ctx, user, social_profiles)
 
-    conversation_id = await _announce_personalization(user_id, card_ready=card_ready)
-    await user_repository.mark_gmail_personalization_done(user_id, conversation_id=conversation_id)
+    await _announce_personalization(user_id, card_ready=card_ready)
+    await user_repository.mark_gmail_personalization_done(user_id)
 
     log.info(
         f"{LogTag.ONBOARDING} pipeline done",
@@ -218,8 +208,8 @@ async def process_onboarding_intelligence(user_id: str) -> None:
         writing_style_learned=writing_style is not None,
         triage_important_count=len(triage.important_emails) if triage else 0,
         social_profiles_count=len(social_profiles),
-        conversation_seeded=conversation_id is not None,
-        outcome=("ok" if conversation_id else "partial"),
+        holo_card_ready=card_ready,
+        outcome=("ok" if card_ready else "partial"),
         duration_s=round(time.monotonic() - pipeline_start, 2),
     )
 
@@ -458,9 +448,6 @@ async def _run_holo_card(
             context_parts.append(f"{kind.capitalize()}: {value}")
         context_summary = "\n".join(context_parts)
 
-        t_meta = time.monotonic()
-        metadata = await get_user_metadata(ctx.user_id, user=user)
-        meta_duration_s = round(time.monotonic() - t_meta, 2)
         card_design = generate_profile_card_design()
         t_phrase_bio = time.monotonic()
         phrase, user_bio, bio_status = await generate_holo_card_content(
@@ -475,8 +462,6 @@ async def _run_holo_card(
                 personality_phrase=phrase,
                 user_bio=user_bio,
                 bio_status=bio_status,
-                account_number=metadata.account_number,
-                member_since=metadata.member_since,
                 overlay_color=card_design.overlay_color,
                 overlay_opacity=card_design.overlay_opacity,
             ),
@@ -490,7 +475,6 @@ async def _run_holo_card(
             house=card_design.house,
             bio_status=str(bio_status),
             context_chars=len(context_summary),
-            meta_duration_s=meta_duration_s,
             phrase_bio_duration_s=phrase_bio_duration_s,
             save_duration_s=round(time.monotonic() - t_save, 2),
             duration_s=round(time.monotonic() - t0, 2),
@@ -519,65 +503,25 @@ def holo_card_url(user_id: str) -> str:
     return f"{settings.FRONTEND_URL.rstrip('/')}{_HOLO_CARD_PATH}/{user_id}"
 
 
-def _holo_card_message(card_url: str) -> str:
-    """Return the seeded chat message announcing the card.
+async def _announce_personalization(user_id: str, *, card_ready: bool) -> None:
+    """Tell the user what GAIA learned, with their holo card's button when it is ready.
 
-    Chat has no holo-card renderer, so the card travels as its public link
-    rather than as a payload the client would silently drop.
+    Fail-soft: an undelivered announcement must not fail the pipeline or cost the user
+    their personalization marker.
     """
-    return (
-        "Your holo card is ready — I built it from what I learned in your inbox.\n\n"
-        f"{card_url}\n\n"
-        "I also added a lot to your memories while I was in there."
-    )
-
-
-async def _announce_personalization(user_id: str, *, card_ready: bool) -> str | None:
-    """Notify the user on every channel and seed a web conversation with the card link.
-
-    Returns the seeded conversation id, or None when there is no card or
-    seeding failed. Fail-soft: an undelivered announcement must not fail the
-    pipeline or cost the user their personalization marker.
-    """
-    card_url = holo_card_url(user_id)
-    body = _MEMORIES_NOTIFICATION_BODY
-    actions = [
-        NotificationAction(
-            type=ActionType.REDIRECT,
-            label="View memories",
-            style=ActionStyle.PRIMARY,
-            config=ActionConfig(
-                redirect=RedirectConfig(
-                    url=MEMORY_SETTINGS_URL,
-                    open_in_new_tab=False,
-                    close_notification=True,
-                )
-            ),
-        )
-    ]
+    links = [TellLink(purpose=LinkPurpose.OPEN_MEMORIES, url=MEMORY_SETTINGS_URL)]
     if card_ready:
-        body = f"{body} Your holo card is ready too."
-        actions.append(
-            NotificationAction(
-                type=ActionType.REDIRECT,
-                label="See your holo card",
-                config=ActionConfig(redirect=RedirectConfig(url=card_url)),
-            )
-        )
-
+        links.append(TellLink(purpose=LinkPurpose.OPEN_HOLO_CARD, url=holo_card_url(user_id)))
     try:
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(user_id, "personalization_ready", user_id),
                 user_id=user_id,
+                facts=(MemoriesAdded(learned_from=MemorySource.INBOX, holo_card_ready=card_ready),),
+                links=tuple(links),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
                 type=NotificationType.SUCCESS,
                 priority=2,
-                content=NotificationContent(
-                    title=_PERSONALIZATION_NOTIFICATION_TITLE,
-                    body=body,
-                    actions=actions,
-                ),
                 details=GmailPersonalizedNotification(kind=NotificationKind.GMAIL_PERSONALIZED),
             )
         )
@@ -590,20 +534,13 @@ async def _announce_personalization(user_id: str, *, card_ready: bool) -> str | 
             error_type=type(e).__name__,
         )
 
-    conversation_id = (
-        await seed_holo_card_conversation(user_id, _holo_card_message(card_url))
-        if card_ready
-        else None
-    )
     log.info(
         f"{LogTag.ONBOARDING} announce done",
         user_id=user_id,
         step="announce",
         card_ready=card_ready,
-        outcome="ok" if conversation_id else "partial",
-        conversation_id=conversation_id,
+        outcome="ok" if card_ready else "partial",
     )
-    return conversation_id
 
 
 async def _persist_social_profiles(user_id: str, social_profiles: list[SocialProfile]) -> None:

@@ -12,7 +12,7 @@ class WaitCondition(StrEnum):
 
     #: subject: the integration id.
     INTEGRATION_CONNECTED = "integration_connected"
-    #: subject: the workflow id, or the draft id of a workflow not created yet.
+    #: subject: the workflow id.
     WORKFLOW_TRIGGER_CONFIGURED = "workflow_trigger_configured"
     #: subject: the conversation the question was asked in; subject_name is the question.
     QUESTION_ANSWERED = "question_answered"
@@ -29,6 +29,20 @@ class WaiterKind(StrEnum):
     WORKFLOW = "workflow"
 
 
+class AskAnnouncement(StrEnum):
+    """Where a question stands in reaching the user: queued for the next ask batch, or told already."""
+
+    PENDING = "pending"
+    #: Taken by an ask batch that has not told the user yet; free again once its lease passes.
+    CLAIMED = "claimed"
+    SENT = "sent"
+    #: Needed no telling: a connection the run waited on while it was already connected.
+    SKIPPED = "skipped"
+
+
+#: How long an ask batch holds the asks it took, before a lost one's asks go to the next batch:
+#: longer than the 30-minute job deadline, so a batch still running never has its asks taken.
+ASK_CLAIM_LEASE: Final = timedelta(minutes=35)
 #: How long an unanswered ask to do something (connect, configure) keeps its waiter.
 ASK_TTL: Final = timedelta(days=7)
 #: How long an unanswered question holds its owner's schedule before it expires quietly.
@@ -41,7 +55,7 @@ WAIT_TTL: Final[Mapping[WaitCondition, timedelta]] = MappingProxyType(
         WaitCondition.QUESTION_ANSWERED: QUESTION_TTL,
     }
 )
-#: The TTL index's horizon: past the longest live ask, Mongo drops the document.
+#: The retention horizon: past the longest live ask, the sweep drops the row.
 WAIT_TTL_SECONDS: Final = int(max(WAIT_TTL.values()).total_seconds())
 #: The worker job that picks one waiter back up.
 RESUME_WAITER_TASK: Final = "resume_waiter"
@@ -55,9 +69,5 @@ RESUME_WAITER_RETRY_DELAY: Final = timedelta(seconds=30)
 WAIT_MET_TRIGGER: Final = "gaia_wait_met"
 #: The trigger name of the run its question's answer continues, on the thread that asked.
 QUESTION_ANSWERED_TRIGGER: Final = "gaia_question_answered"
-#: What a bot reply that answered a question is acknowledged with; the run reports on its own.
-QUESTION_ANSWERED_ACK: Final = "Got it, picking that back up."
-#: How long a yes to GAIA's question still confirms an irreversible action (a send, a payment, a delete).
-IRREVERSIBLE_CONFIRM_WINDOW: Final = timedelta(hours=1)
 #: The workflow run context key carrying why the run was started.
 WAIT_MET_CONTEXT_KEY: Final = "wait_met"

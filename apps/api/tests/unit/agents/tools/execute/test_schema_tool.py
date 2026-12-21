@@ -12,7 +12,7 @@ import pytest
 
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.schema_tool import get_tool_schema
-from app.agents.tools.execute.tool_info import ToolContract, _args_schema_of, full_tool_info
+from app.agents.tools.execute.tool_info import ToolContract, args_schema_of, full_tool_info
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.tool_shapes import tool_shapes_repository
 from app.models.tool_shape_models import ToolOutputShapeDocument
@@ -158,7 +158,7 @@ class TestFullToolInfo:
         compact: str,
     ) -> None:
         resolved = ResolvedTool(
-            "GMAIL_FETCH_EMAILS", _catalog_tool(provider), True, shape_scope="mcp:gmail"
+            "GMAIL_FETCH_EMAILS", _catalog_tool(provider), True, mcp_integration_id="gmail"
         )
         get_shape = AsyncMock(return_value=observed)
         with (
@@ -167,11 +167,11 @@ class TestFullToolInfo:
         ):
             contract = await full_tool_info("u1", "GMAIL_FETCH_EMAILS")
         resolve.assert_awaited_once_with("u1", "GMAIL_FETCH_EMAILS")
-        get_shape.assert_awaited_once_with("mcp:gmail", "GMAIL_FETCH_EMAILS")
+        get_shape.assert_awaited_once_with("gmail", "GMAIL_FETCH_EMAILS")
         assert contract == ToolContract(
             tool_name="GMAIL_FETCH_EMAILS",
             description="Fetch emails.",
-            input_schema=_args_schema_of(resolved.tool),
+            input_schema=args_schema_of(resolved.tool),
             provider_output_schema=provider,
             observed_output_schema=OBSERVED,
             observed_call_count=4,
@@ -202,7 +202,7 @@ class TestFullToolInfo:
 
     async def test_a_shape_store_outage_leaves_the_provider_contract(self) -> None:
         resolved = ResolvedTool("GMAIL_FETCH_EMAILS", _catalog_tool(PROVIDER), True)
-        outage = AsyncMock(side_effect=RepositoryError("mongo down"))
+        outage = AsyncMock(side_effect=RepositoryError("database down"))
         with (
             patch(f"{INFO}.resolve_tool", new=AsyncMock(return_value=resolved)),
             patch.object(tool_shapes_repository, "get_shape", new=outage),
@@ -245,7 +245,7 @@ class TestArgsSchemaOf:
             },
             "required": ["q", "__runnable_config__"],
         }
-        assert _args_schema_of(tool) == {
+        assert args_schema_of(tool) == {
             "type": "object",
             "properties": {"q": {"anyOf": [{"type": "string"}]}},
             "required": ["q"],
@@ -264,7 +264,7 @@ class TestArgsSchemaOf:
             "required": ["title"],
             "$defs": {"title": {"title": "TitleModel", "type": "string"}},
         }
-        assert _args_schema_of(tool) == {
+        assert args_schema_of(tool) == {
             "type": "object",
             "properties": {
                 "title": {"type": "string"},
@@ -292,7 +292,7 @@ class TestArgsSchemaOf:
             },
             "required": required,
         }
-        schema = _args_schema_of(tool)
+        schema = args_schema_of(tool)
         assert schema["required"] == cleaned
         properties = schema["properties"]
         assert isinstance(properties, dict)
@@ -310,7 +310,7 @@ class TestArgsSchemaOf:
             """Send an email."""
             return to
 
-        assert _args_schema_of(send) == {
+        assert args_schema_of(send) == {
             "type": "object",
             "properties": {"to": {"type": "string"}},
             "required": ["to"],
@@ -318,4 +318,4 @@ class TestArgsSchemaOf:
 
     def test_a_tool_without_a_schema_takes_no_args(self) -> None:
         tool = StructuredTool.from_function(func=lambda: None, name="PING", description="Ping.")
-        assert _args_schema_of(tool) == {"type": "object", "properties": {}}
+        assert args_schema_of(tool) == {"type": "object", "properties": {}}

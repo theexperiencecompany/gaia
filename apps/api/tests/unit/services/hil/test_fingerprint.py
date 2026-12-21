@@ -69,6 +69,14 @@ class TestApprovalFingerprint:
             "07371097c12999ecec6e9ff510fd1465"
         )
 
+    def test_each_grant_is_its_own_call_and_its_bytes_are_pinned(self) -> None:
+        """An outside app's asks are matched by this value: one app's approval never answers another's."""
+        gaias = approval_fingerprint("GMAIL_SEND_EMAIL", {"to": "b@x"})
+        claude = approval_fingerprint("GMAIL_SEND_EMAIL", {"to": "b@x"}, grant="grant-claude")
+        cursor = approval_fingerprint("GMAIL_SEND_EMAIL", {"to": "b@x"}, grant="grant-cursor")
+        assert len({gaias, claude, cursor}) == 3
+        assert claude == "3d4f0ceee113938e380b53fce2882067"
+
     def test_draft_hash_splits_draft_content_without_moving_ordinary_calls(self) -> None:
         base = approval_fingerprint("GMAIL_SEND_DRAFT", {"draft_id": "d-1"})
         assert base == approval_fingerprint(

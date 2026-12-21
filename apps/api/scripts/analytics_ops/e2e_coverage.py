@@ -11,7 +11,7 @@ class Gap(StrEnum):
     SELF_HOST = "needs a self-host instance and its admin"
     BACKGROUND = "background or system work with no user journey"
     NOT_DRIVABLE = "the dev-bypass sim stack cannot reach it"
-    RECONCILE = "counted against Mongo by mise analytics:reconcile instead"
+    RECONCILE = "counted against Postgres by mise analytics:reconcile instead"
     VOICE_SESSION = "needs a LiveKit voice session"
     WEB_CLIENT = "a browser interaction; the e2e drives the API, not a browser"
 
@@ -155,6 +155,7 @@ UNCOVERED: dict[str, Gap] = {
     "chat:background_update_resolved": Gap.BACKGROUND,
     "feature_flag:evaluated": Gap.BACKGROUND,
     "nurture:email_sent": Gap.BACKGROUND,
+    "todos:app_learner_provisioned": Gap.BACKGROUND,
     "todos:inbox_desk_provisioned": Gap.BACKGROUND,
     "todos:open_state_repaired": Gap.BACKGROUND,
     "todos:ref_reopened": Gap.BACKGROUND,
@@ -169,7 +170,7 @@ UNCOVERED: dict[str, Gap] = {
     "user:logged_in": Gap.NOT_DRIVABLE,  # emitted only by the WorkOS callbacks, which need a real code exchange
     "user:logged_out": Gap.NOT_DRIVABLE,  # POST /user/logout needs a sealed WorkOS session cookie
     "workflow:result_delivered": Gap.NOT_DRIVABLE,  # the sim comms replies itself; the run never reaches result delivery
-    "ai:llm_call_completed": Gap.RECONCILE,  # the sim stub reports zero tokens; the ledger row is asserted in Mongo
+    "ai:llm_call_completed": Gap.RECONCILE,  # the sim stub reports zero tokens; the ledger row is asserted in Postgres
     "payment:failed": Gap.RECONCILE,
     "subscription:cancelled": Gap.RECONCILE,
     "subscription:renewed": Gap.RECONCILE,
@@ -186,6 +187,7 @@ UNCOVERED: dict[str, Gap] = {
     "chat:slash_command_selected": Gap.WEB_CLIENT,
     "chat:tools_button_clicked": Gap.WEB_CLIENT,
     "chat:voice_mode_toggled": Gap.WEB_CLIENT,
+    "connected_app:server_url_copied": Gap.WEB_CLIENT,
     "cta:get_started_clicked": Gap.WEB_CLIENT,
     "desktop_popup:dismissed": Gap.WEB_CLIENT,
     "desktop_popup:opened": Gap.WEB_CLIENT,

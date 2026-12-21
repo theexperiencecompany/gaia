@@ -30,6 +30,7 @@ class EntrySurface(StrEnum):
     DESKTOP = "desktop"
     BOT = "bot"
     VOICE = "voice"
+    MCP = "mcp"
     WORKER = "worker"
 
 

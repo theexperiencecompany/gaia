@@ -1,17 +1,12 @@
 from dataclasses import replace
 from unittest.mock import AsyncMock
 
+from arq.connections import ArqRedis
 import fakeredis.aioredis
 import pytest
 
 from app.config.settings import settings
 from app.constants.browser import (
-    BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT,
-    BROWSER_HANDOFF_ANSWER_PROMPT,
-    BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT,
-    BROWSER_HANDOFF_DONE_PROMPT,
-    BROWSER_LIVE_VIEW_LINE,
-    BROWSER_LOGIN_SAVED_NOTE,
     HANDOFF_ASKED,
     HandoffDecision,
     HandoffKind,
@@ -20,15 +15,16 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.notifications import LinkPurpose
+from app.constants.platform_links import Platform
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversations import conversation_repository
 from app.models.bot_models import BotSessionDocument
 from app.models.conversation_log_models import WorkOutcome
-from app.models.notification.notification_models import NotificationRequest, notification_id
+from app.models.tell_models import AskedWhere, BrowserAsk, Tell, TellLink
 from app.schemas.browser import BrowserHandoffSnapshot
-from app.services.browser import handoff, live
+from app.services.browser import handoff, handoff_notify, live
 from app.services.browser.exceptions import BrowserWaitsOnUser
 from app.services.browser.handoff import hand_over
 from app.services.browser.live import LiveBrowser, settle_handoff
@@ -36,28 +32,27 @@ from app.services.browser.registry import get_handoff_entry
 from app.services.browser.store import load_record, save_record
 from app.services.delivery import unwatched
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.notification_service import notification_service
+from app.services.hil.notify import take_handoff_asks
+from app.utils.artifact_utils import FILE_LINKS
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
 _USER = "6812f0b3c9a14e2b7d5a91cc"
-_WHATSAPP = ChatChannel(
-    source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
-)
+_WHATSAPP = ChatChannel(source=ConversationSource.WHATSAPP, platform_user_id="918884557494")
 
 
 class _Shown:
-    """The handoff cards shown, and what was sent to the user's phone and chat app."""
+    """The handoff cards shown, and the facts GAIA was handed to tell the user."""
 
     def __init__(self, host: FakeHostClient) -> None:
         #: The host every live browser here reads its page from.
         self.host = host
         self.cards: list[BrowserHandoffSnapshot] = []
-        self.sent: list[NotificationRequest] = []
+        self.told: list[Tell] = []
 
-    async def notify(self, request: NotificationRequest) -> None:
-        self.sent.append(request)
+    async def tell(self, tell: Tell) -> None:
+        self.told.append(tell)
 
     async def show(self, browser: LiveBrowser, card: BrowserHandoffSnapshot) -> None:
         assert isinstance(browser, LiveBrowser)
@@ -69,11 +64,12 @@ def shown(
     monkeypatch: pytest.MonkeyPatch,
     fake_redis: fakeredis.aioredis.FakeRedis,
     leases: FakeHostClient,
+    arq_queue: ArqRedis,
 ) -> _Shown:
     leases.url = "https://accounts.test/login"
     fake = _Shown(leases)
     monkeypatch.setattr(handoff, "show_handoff", fake.show)
-    monkeypatch.setattr(notification_service, "notify", fake.notify)
+    monkeypatch.setattr(handoff_notify, "tell_user", fake.tell)
     # A conversation a client or bot follows unless a test makes it a background run's.
     monkeypatch.setattr(
         conversation_repository,
@@ -257,18 +253,20 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app(
 
     [card] = shown.cards
     assert card.live_view_url == f"https://live.test/s1/{_USER}/{card.handoff_id}"
-    [sent] = shown.sent
-    assert sent.id == notification_id(_USER, "browser_handoff", card.handoff_id)
-    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
-    # The ask the card carries is the one text the chat app gets, link included.
-    assert sent.message == "\n\n".join(card.chat_ask)
-    assert card.chat_ask[0] == "Solve the CAPTCHA"
-    assert card.live_view_url in sent.message
-    # Held past quiet hours it would lapse unanswered: it is delivered now.
-    assert sent.message_class is ProactiveMessageClass.EXPIRING
+    # Not told at once: a background run's step is queued for the user's ask batch, with its link.
+    assert shown.told == []
+    queued = (await take_handoff_asks(_USER, "batch"))[card.handoff_id]
+    assert queued.conversation_id == "c1"
+    assert queued.ask == BrowserAsk(
+        step="Solve the CAPTCHA",
+        mode=HandoffMode.TAKE_OVER,
+        saves_login=False,
+        answered=AskedWhere.IN_GAIA,
+    )
+    assert queued.link == TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=card.live_view_url)
 
 
-async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
+async def test_a_background_runs_reply_ask_has_no_link_a_reply_answers_it(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
@@ -281,15 +279,18 @@ async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
 
     [card] = shown.cards
     assert card.live_view_url is None
-    [sent] = shown.sent
-    assert "/c/c1" in sent.message
+    assert shown.told == []
+    queued = (await take_handoff_asks(_USER, "batch"))[card.handoff_id]
+    assert queued.link == TellLink(
+        purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page("c1")
+    )
 
 
 def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
     session = BotSessionDocument(
         session_key=f"telegram:42:{channel_id or 42}",
         conversation_id="c1",
-        platform="telegram",
+        platform=Platform.TELEGRAM,
         platform_user_id="42",
         channel_id=channel_id,
     )
@@ -301,28 +302,27 @@ def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
     )
 
 
-async def test_a_handoff_in_a_followed_chat_sends_nothing_besides_its_card(
+async def test_a_handoff_in_a_followed_chat_is_told_in_that_chat_app_with_its_live_link(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _bot_chat(monkeypatch, None)
     browser = await _browser(ConversationSource.TELEGRAM)
     await hand_over(browser, "Solve the CAPTCHA", HandoffKind.CAPTCHA, HandoffMode.TAKE_OVER)
-    assert shown.sent == []
     [card] = shown.cards
-    assert card.chat_ask == [
-        "Solve the CAPTCHA",
-        BROWSER_LIVE_VIEW_LINE.format(link=card.live_view_url),
-        BROWSER_HANDOFF_DONE_PROMPT,
-    ]
+    [told] = shown.told
+    # No push: the user is in that chat.
+    assert told.conversation_id == "c1"
+    assert [c.channel_type for c in told.channels] == ["telegram"]
+    assert told.links == (TellLink(purpose=LinkPurpose.LIVE_BROWSER, url=card.live_view_url),)
 
 
 @pytest.mark.parametrize(
-    ("channel_id", "mode", "prompt"),
+    ("channel_id", "mode", "answered"),
     [
-        (None, HandoffMode.REPLY, BROWSER_HANDOFF_ANSWER_PROMPT),
-        ("42", HandoffMode.REPLY, BROWSER_HANDOFF_ANSWER_PROMPT),
-        ("-100777", HandoffMode.TAKE_OVER, BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT),
-        ("-100777", HandoffMode.REPLY, BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT),
+        (None, HandoffMode.REPLY, AskedWhere.REPLY_HERE),
+        ("42", HandoffMode.REPLY, AskedWhere.REPLY_HERE),
+        ("-100777", HandoffMode.TAKE_OVER, AskedWhere.IN_THE_GROUP),
+        ("-100777", HandoffMode.REPLY, AskedWhere.IN_THE_GROUP),
     ],
 )
 async def test_a_bot_chats_ask_says_where_it_is_answered_by_its_chat_kind(
@@ -330,15 +330,16 @@ async def test_a_bot_chats_ask_says_where_it_is_answered_by_its_chat_kind(
     monkeypatch: pytest.MonkeyPatch,
     channel_id: str | None,
     mode: HandoffMode,
-    prompt: str,
+    answered: AskedWhere,
 ) -> None:
-    """B2: the bot wrote its own copy for a followed chat; a group's ask must send the user back there."""
+    """B2: a group's ask must send the user back to the group that asked."""
     _bot_chat(monkeypatch, channel_id)
     browser = await _browser(ConversationSource.TELEGRAM)
     await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, mode)
-    [card] = shown.cards
-    assert card.chat_ask[0] == "Which size?"
-    assert card.chat_ask[-1] == prompt
+    [told] = shown.told
+    [fact] = told.facts
+    assert isinstance(fact, BrowserAsk)
+    assert (fact.step, fact.answered) == ("Which size?", answered)
 
 
 async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the_user_acts(
@@ -373,16 +374,20 @@ async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the
     assert await live.attached_browser(replace(rerun, stream_id="run-4")) is not None
 
 
-async def test_a_sign_in_that_saves_its_login_carries_the_note_every_chat_app_shows(
+async def test_a_sign_in_that_saves_its_login_tells_the_writer_it_is_kept(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "BROWSER_PERSIST_LOGINS", True)
     browser = await _browser(ConversationSource.TELEGRAM)
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
     await hand_over(browser, "Pay", HandoffKind.PAYMENT, HandoffMode.TAKE_OVER)
-    sign_in, payment = shown.cards
-    assert sign_in.login_note == BROWSER_LOGIN_SAVED_NOTE
-    assert payment.login_note is None
+    saves = [
+        fact.saves_login
+        for told in shown.told
+        for fact in told.facts
+        if isinstance(fact, BrowserAsk)
+    ]
+    assert saves == [True, False]
 
 
 async def test_a_handoff_asks_whether_its_own_conversation_is_one_nobody_follows(
@@ -393,6 +398,19 @@ async def test_a_handoff_asks_whether_its_own_conversation_is_one_nobody_follows
     browser = await _browser()
     await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
     asked.assert_awaited_once_with(_USER, "c1")
+
+
+async def test_a_background_runs_step_is_queued_for_the_ask_batch_not_told_on_its_own(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reach = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
+    monkeypatch.setattr(handoff, "unwatched_chat", AsyncMock(return_value=reach))
+    browser = await _browser()
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+
+    assert shown.told == []
+    [queued] = (await take_handoff_asks(_USER, "batch")).values()
+    assert queued.conversation_id == "c1"
 
 
 async def test_a_handoff_in_the_web_chat_gets_no_live_link_on_its_card(shown: _Shown) -> None:
@@ -424,15 +442,15 @@ async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_result
     browser = await _browser(ConversationSource.TELEGRAM)
     await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
 
-    [card] = shown.cards
-    assert card.chat_ask[0] == "Which size?"
-    assert "/c/c1" in card.chat_ask[-1]
-    [sent] = shown.sent
-    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
+    assert shown.told == []
+    [queued] = (await take_handoff_asks(_USER, "batch")).values()
+    assert queued.link == TellLink(
+        purpose=LinkPurpose.OPEN_CHAT, url=FILE_LINKS.conversation_page("c1")
+    )
     looked_up.assert_awaited_with("c1")
 
 
-async def test_a_bot_chat_its_session_follows_is_not_sent_the_ask_again(
+async def test_a_bot_chat_its_session_follows_is_told_once_in_that_chat_app(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
@@ -440,5 +458,6 @@ async def test_a_bot_chat_its_session_follows_is_not_sent_the_ask_again(
     )
     browser = await _browser(ConversationSource.TELEGRAM)
     await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
-    assert shown.sent == []
-    assert shown.cards[0].chat_ask[-1] == BROWSER_HANDOFF_ANSWER_PROMPT
+    [told] = shown.told
+    assert [c.channel_type for c in told.channels] == ["telegram"]
+    assert told.links == ()

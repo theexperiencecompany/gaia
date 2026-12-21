@@ -31,10 +31,12 @@ export async function handleDeepLink(
   url: string,
   mainWindow: BrowserWindow | null,
 ): Promise<void> {
-  console.log("[Main] Deep link received:", url);
-
   try {
     const urlObj = new URL(url);
+    console.log(
+      "[Main] Deep link received:",
+      `${urlObj.protocol}//${urlObj.hostname}${urlObj.pathname}`,
+    );
 
     if (urlObj.hostname !== "auth" || urlObj.pathname !== "/callback") return;
     if (!mainWindow || mainWindow.isDestroyed()) return;

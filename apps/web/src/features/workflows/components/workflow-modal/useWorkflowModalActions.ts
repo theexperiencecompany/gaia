@@ -22,15 +22,19 @@ import { type Workflow, workflowApi } from "../../api/workflowApi";
 import { REGENERATION_REASONS } from "../../constants/regeneration";
 import {
   chosenDelivery,
+  chosenDeliveryChannel,
   type WorkflowFormData,
   workflowFormSchema,
   workflowToFormData,
 } from "../../schemas/workflowFormSchema";
 import { findTriggerSchema } from "../../triggers/utils";
+import { draftedFromForm } from "../../utils/draftedWorkflow";
 import { gateEditFor } from "../../utils/gateEdit";
 import { mentionedIntegrationIds } from "../../utils/integrationMentions";
 import { missingIntegrationsMessage } from "../shared/workflowCardHelpers";
+import type { DraftApproval } from "./draftApproval";
 import type { WorkflowModalUiAction, WorkflowModalUiState } from "./modalState";
+import { useDraftApproval } from "./useDraftApproval";
 
 interface UseWorkflowModalActionsParams {
   mode: "create" | "edit" | "preview";
@@ -44,8 +48,8 @@ interface UseWorkflowModalActionsParams {
   /** Pre-built steps from a community/public workflow (create flow) */
   hasPredefinedSteps: boolean;
   predefinedSteps?: PublicWorkflowStep[];
-  /** The chat draft this modal was opened from (create flow) */
-  draftId?: string;
+  /** The approval that creates the chat draft this modal was opened from */
+  draftApproval?: DraftApproval;
   /** Create-and-send immediately executes the workflow in chat after creation */
   createAndSend: boolean;
   onWorkflowSaved?: (workflowId: string) => void;
@@ -75,7 +79,7 @@ export function useWorkflowModalActions({
   triggerSchemas,
   hasPredefinedSteps,
   predefinedSteps,
-  draftId,
+  draftApproval,
   createAndSend,
   onWorkflowSaved,
   onWorkflowDeleted,
@@ -237,6 +241,11 @@ export function useWorkflowModalActions({
     [connectingId, connectIntegration],
   );
 
+  const approveDraft = useDraftApproval(draftApproval, dispatch, async () => {
+    await invalidateWorkflows();
+    handleClose();
+  });
+
   // Create a brand-new workflow (optionally with predefined community steps).
   const handleCreate = async (data: WorkflowFormData) => {
     console.debug("[workflow:create] phase -> creating");
@@ -255,37 +264,26 @@ export function useWorkflowModalActions({
       return;
     }
 
-    // Create the request object that matches the backend API
+    const drafted = draftedFromForm(data, selectedIntegrationSlugs);
+    if (approveDraft !== null) {
+      await approveDraft(drafted);
+      return;
+    }
+
     const createRequest = {
-      title: data.title,
-      description: data.description || undefined,
-      prompt: data.prompt,
-      icon: data.icon ?? undefined,
-      icon_color: data.icon_color ?? undefined,
-      trigger_config: toTriggerConfig(data.trigger_config),
-      // The server refuses a condition on a trigger with no event to read.
-      runs_only_when:
-        isIntegrationTrigger(data.trigger_config) && data.gate.enabled
-          ? data.gate.condition.trim() || undefined
-          : undefined,
+      ...drafted,
       // When predefined steps are supplied (from a community/featured
       // workflow), forward them so the backend reuses them instead of
       // regenerating a fresh plan.
       steps: hasPredefinedSteps
         ? predefinedSteps?.map((step) => ({
-            id: step.id ?? "",
+            id: step.id,
             title: step.title,
             description: step.description,
             category: step.category,
           }))
         : undefined,
       generate_immediately: !hasPredefinedSteps,
-      delivery: chosenDelivery(data),
-      integration_ids:
-        selectedIntegrationSlugs.length > 0
-          ? selectedIntegrationSlugs
-          : undefined,
-      draft_id: draftId,
     };
 
     const result = await createWorkflow(createRequest);
@@ -348,7 +346,7 @@ export function useWorkflowModalActions({
       const regenResult = await workflowApi.regenerateWorkflowSteps(
         workflow.id,
         {
-          instruction: "Update steps to match the new workflow definition",
+          reason: "Update steps to match the new workflow definition",
           force_different_tools: false,
           integration_ids:
             selectedIntegrationSlugs.length > 0
@@ -399,6 +397,7 @@ export function useWorkflowModalActions({
         icon_color: data.icon_color,
         trigger_config: toTriggerConfig(data.trigger_config),
         delivery: chosenDelivery(data),
+        delivery_channel: chosenDeliveryChannel(data),
         integration_ids: selectedIntegrationSlugs,
       };
 
@@ -553,7 +552,7 @@ export function useWorkflowModalActions({
 
   // Handle step regeneration
   const handleRegenerateSteps = async (
-    instruction: string = "Generate alternative workflow approach",
+    reason: string = "Generate alternative workflow approach",
     forceDifferentTools: boolean = true,
   ) => {
     if (mode !== "edit" || !currentWorkflow) return;
@@ -565,7 +564,7 @@ export function useWorkflowModalActions({
       const result = await workflowApi.regenerateWorkflowSteps(
         currentWorkflow.id,
         {
-          instruction,
+          reason,
           force_different_tools: forceDifferentTools,
           integration_ids:
             selectedIntegrationSlugs.length > 0
@@ -660,12 +659,12 @@ export function useWorkflowModalActions({
     }
   };
 
-  // Handle regeneration with a specific reason. The reason's instruction is the
+  // Handle regeneration with a specific reason. The reason text is the
   // single source of truth in constants/regeneration.ts (shared with the panel).
-  const handleRegenerateWithReason = (instructionKey: string) => {
-    const reason = REGENERATION_REASONS.find((r) => r.key === instructionKey);
-    if (reason) {
-      handleRegenerateSteps(reason.instruction, true); // Always force different tools
+  const handleRegenerateWithReason = (reasonKey: string) => {
+    const entry = REGENERATION_REASONS.find((r) => r.key === reasonKey);
+    if (entry) {
+      handleRegenerateSteps(entry.reason, true); // Always force different tools
     }
   };
 

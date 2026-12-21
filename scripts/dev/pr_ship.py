@@ -1,65 +1,60 @@
 #!/usr/bin/env python3
-"""mise pr:ship <PR> [<PR> ...] — take PRs from a green gate through the merge queue to a deployed master.
+"""mise pr:ship <PR> [<PR> ...] — hand PRs to gitea-mq, the merge queue that lands them on master.
 
-For each PR, in order: refuse it when it is closed, a draft or has an unresolved
-review thread; wait for its quality-gate to pass (a red gate prints what
-`mise ci:status` would and stops); then enqueue it — `gh stack merge <PR> --yes`
-for a PR in a gh stack, the GraphQL enqueuePullRequest mutation otherwise.
-Then follow every PR through the queue. An ejected PR prints the queue's
-reason and its merge group's failing lanes. Once all have merged, the deploy of
-the newest merge commit is watched as `mise ci:watch master` watches it.
+gitea-mq enqueues a PR when it carries the `merge-queue` label, tests up to five queued PRs
+together on a batch branch (lint, tests, mutation and everything else the PR's own pushes
+skip) and lands each one as its own squash merge on master. An ejected PR gets a comment
+from gitea-mq. Each PR is refused when it is not open, a draft, has unresolved review
+threads, or has a title the master ruleset rejects; more than MAX_FILES changed files is a
+warning. Then:
 
-A GitHub outage that outlasts lib/github.py's retries skips one poll, not the run.
+  - a PR on master is labelled as it is: nothing is merged, squashed or pushed, so the checks
+    its last push already passed still hold and it enters a batch at once. It is refused when
+    GitHub reports it CONFLICTING with master: merge origin/master into the branch, push, rerun;
+  - a PR in a gh stack is synced with `gh stack rebase` and pushed, in the worktree that has
+    its branch checked out, and only the top PR of the stack is labelled (the push re-runs its
+    checks, so the label goes on after it).
 
-Exit codes: 0 = every PR merged and the deploy succeeded;
-            1 = a PR is not shippable, a gate went red, a PR left the queue, the deploy
-                failed, or a wait ran out;
+This command never waits.
+
+Exit codes: 0 = every PR queued; 1 = a PR is not shippable or a git/gh step failed;
             2 = usage, auth or config error.
 """
 
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
-import time
-from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
-import ci_remote
 from gaia_gh import eprint, exit_code, parse_repo
-from lib.github import GitHub, GitHubError, Json, field_of, records
+from lib.github import GitHub, GitHubError, Json, field_of
+from pr_comments import fetch_threads
+from pr_conflicts import BASE_BRANCH, git
 
-T = TypeVar("T")
-
-DEFAULT_INTERVAL_S = 30
-# One budget per wait (gate, queue, deploy), as `mise ci:watch` uses.
-DEFAULT_MAX_WAIT_S = 3600
 DEFAULT_TIMEOUT_S = 45
-# A push's CI run shows up within seconds; one still missing after this never started.
-NO_RUN_GRACE_S = 120
-MAX_THREADS = 100
-MERGE_GROUP_BRANCH = "gh-readonly-queue/{base}/pr-{number}-"
-MERGED_REMOVAL = "merged"
+MAX_FILES = 50
+QUEUE_LABEL = "merge-queue"
+REMOTE = "origin"
+DASHBOARD_URL = "https://mq.heygaia.io/repo/github/{owner}/{name}/pr/{number}"
+TITLE_PATTERN = re.compile(
+    r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([\w\-\.]+\))?: .+"
+)
+GH_STACK_REBASE_CONFLICT = 3
+CONFLICTING = "CONFLICTING"
 
-PR_QUERY = f"""
-query($owner:String!,$name:String!,$number:Int!){{
-  repository(owner:$owner,name:$name){{ pullRequest(number:$number){{
-    id number state isDraft headRefName baseRefName isInMergeQueue mergedAt
-    mergeCommit{{ oid }} stack{{ number }}
-    reviewThreads(first:{MAX_THREADS}){{ totalCount nodes{{ isResolved }} }}
-    timelineItems(itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT], last:1){{
-      nodes{{ ... on RemovedFromMergeQueueEvent{{ id reason }} }} }}
-  }} }} }}
-"""
-ENQUEUE_MUTATION = """
-mutation($id:ID!){ enqueuePullRequest(input:{pullRequestId:$id}){ mergeQueueEntry{ position state } } }
+PR_QUERY = """
+query($owner:String!,$name:String!,$number:Int!){
+  repository(owner:$owner,name:$name){ pullRequest(number:$number){
+    number url title state isDraft mergeable headRefName baseRefName changedFiles
+    stack{ number entries(first: 100){ nodes{ pullRequest{ number state } } } }
+  } } }
 """
 
 
@@ -72,260 +67,174 @@ class ShipError(Exception):
 
 
 @dataclass(frozen=True)
-class Removal:
-    """The newest RemovedFromMergeQueueEvent on a PR."""
-
-    event_id: str
-    reason: str
-
-
-@dataclass(frozen=True)
 class PrState:
-    node_id: str
     number: int
+    url: str
+    title: str
     state: str
     is_draft: bool
+    mergeable: str
     head: str
     base: str
-    in_queue: bool
-    merged_at: str | None
-    merge_commit: str | None
-    stacked: bool
+    changed_files: int
+    in_stack: bool
     unresolved_threads: int
-    last_removal: Removal | None
+    # The other open PRs of its native gh stack: GitHub's stack merge needs every one mergeable.
+    stack_members: tuple[int, ...] = ()
+
+    @property
+    def stacked(self) -> bool:
+        return self.in_stack or self.base != BASE_BRANCH
 
 
 @dataclass(frozen=True)
-class Budget:
-    interval: int
-    max_wait: int
+class Repo:
+    owner: str
+    name: str
+    github: GitHub
+
+    def labels_path(self, number: int) -> str:
+        return f"repos/{self.owner}/{self.name}/issues/{number}/labels"
+
+    def dashboard(self, number: int) -> str:
+        return DASHBOARD_URL.format(owner=self.owner, name=self.name, number=number)
 
 
-def read_pr(repo: ci_remote.Repo, number: int) -> PrState:
+def read_pr(repo: Repo, number: int) -> PrState:
     variables = {"owner": repo.owner, "name": repo.name, "number": number}
     data = repo.github.graphql(PR_QUERY, variables)
     pr = field_of(field_of(data, "repository", dict), "pullRequest", dict)
-    threads = field_of(pr, "reviewThreads", dict)
-    nodes = records(threads, "nodes")
-    if field_of(threads, "totalCount", int) > len(nodes):
-        raise ShipError(f"#{number} has more than {MAX_THREADS} review threads; read them by hand")
-    removals = records(field_of(pr, "timelineItems", dict), "nodes")
-    merge_commit = pr.get("mergeCommit")
+    threads, _, truncated = fetch_threads(repo.github, repo.owner, repo.name, number, quiet=True)
+    if truncated:
+        raise ShipError(f"#{number} has too many review threads to read; check `mise pr:comments`")
     return PrState(
-        node_id=field_of(pr, "id", str),
         number=number,
+        url=field_of(pr, "url", str),
+        title=field_of(pr, "title", str),
         state=field_of(pr, "state", str),
         is_draft=field_of(pr, "isDraft", bool),
+        mergeable=field_of(pr, "mergeable", str),
         head=field_of(pr, "headRefName", str),
         base=field_of(pr, "baseRefName", str),
-        in_queue=field_of(pr, "isInMergeQueue", bool),
-        merged_at=pr.get("mergedAt") if isinstance(pr.get("mergedAt"), str) else None,
-        merge_commit=field_of(merge_commit, "oid", str) if isinstance(merge_commit, dict) else None,
-        stacked=isinstance(pr.get("stack"), dict),
-        unresolved_threads=sum(1 for t in nodes if not t.get("isResolved")),
-        last_removal=Removal(
-            field_of(removals[-1], "id", str), field_of(removals[-1], "reason", str)
-        )
-        if removals
-        else None,
+        changed_files=field_of(pr, "changedFiles", int),
+        in_stack=isinstance(pr.get("stack"), dict),
+        unresolved_threads=sum(1 for thread in threads if not thread.get("isResolved")),
+        stack_members=open_stack_members(pr, number),
     )
 
 
+def open_stack_members(pr: Json, number: int) -> tuple[int, ...]:
+    stack = pr.get("stack")
+    if not isinstance(stack, dict):
+        return ()
+    members = []
+    for entry in field_of(field_of(stack, "entries", dict), "nodes", list):
+        member = field_of(entry, "pullRequest", dict)
+        if field_of(member, "state", str) == "OPEN" and field_of(member, "number", int) != number:
+            members.append(field_of(member, "number", int))
+    return tuple(members)
+
+
 def refuse_unshippable(pr: PrState) -> None:
-    if pr.state == "CLOSED":
-        raise ShipError(f"#{pr.number} is closed")
+    if pr.state != "OPEN":
+        raise ShipError(f"#{pr.number} is {pr.state.lower()}, not open")
     if pr.is_draft:
         raise ShipError(f"#{pr.number} is a draft; mark it ready for review first")
     if pr.unresolved_threads:
         raise ShipError(
-            f"#{pr.number} has {ci_remote.plural(pr.unresolved_threads, 'unresolved review thread')}, "
-            f"and the queue refuses it until they are resolved: `mise pr:comments {pr.number}`"
+            f"#{pr.number} has {pr.unresolved_threads} unresolved review thread(s): "
+            f"`mise pr:comments {pr.number}`"
         )
-
-
-def poll(read: Callable[[], T | None], what: str, budget: Budget) -> T:
-    """Call read every interval until it returns a value; a transient outage skips one poll."""
-    deadline = time.monotonic() + budget.max_wait
-    while True:
-        try:
-            result = read()
-        except GitHubError as err:
-            if not err.transient or time.monotonic() + budget.interval > deadline:
-                raise
-            eprint(f"pr:ship {datetime.now(UTC).strftime('%H:%M:%S')}: poll skipped — {err}")
-            result = None
-        if result is not None:
-            return result
-        if time.monotonic() + budget.interval > deadline:
-            raise ShipError(f"{what}: still waiting after {budget.max_wait}s")
-        time.sleep(budget.interval)
-
-
-class RunWatch:
-    """Fails a wait on a head no gate run exists for, once the grace a fresh push needs has passed."""
-
-    def __init__(self) -> None:
-        self.missing_since: float | None = None
-
-    def check(self, pr: PrState, report: Json) -> None:
-        if report["gate_runs"]:
-            self.missing_since = None
-            return
-        now = time.monotonic()
-        if self.missing_since is None:
-            self.missing_since = now
-        if now - self.missing_since >= NO_RUN_GRACE_S:
-            raise ShipError(
-                f"no CI run exists for {report['head']['sha']}: close and reopen the PR or push "
-                f"(#{pr.number})"
-            )
-
-
-def gate_passed(repo: ci_remote.Repo, pr: PrState, watch: RunWatch) -> bool | None:
-    """Return True once the PR's quality-gate passed, None while it is still coming."""
-    target = ci_remote.Target(pr.head, pr.number)
-    report, _ = ci_remote.snapshot_once(repo, target, with_stack=False)
-    meta = report["pr"] or {}
-    if report["blocking_red"] or meta.get("mergeable") == "CONFLICTING":
-        print(json.dumps(ci_remote.compact_report(report), indent=2))
-        raise ShipError(f"#{pr.number} cannot pass its gate: see the report above")
-    watch.check(pr, report)
-    gate = [c for c in report["checks"] if c["name"] == ci_remote.GATE_CHECK]
-    return True if gate and all(c["status"] == "passed" for c in gate) else None
-
-
-def enqueue(repo: ci_remote.Repo, pr: PrState, timeout_s: int) -> None:
-    if not pr.stacked:
-        repo.github.graphql(ENQUEUE_MUTATION, {"id": pr.node_id})
-        print(f"#{pr.number}: enqueued")
-        return
-    proc = subprocess.run(
-        ["gh", "stack", "merge", str(pr.number), "--yes"],
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise ShipError(f"`gh stack merge {pr.number} --yes` failed: {proc.stderr.strip()}")
-    print(f"#{pr.number}: its stack is enqueued up to it (gh stack merge)")
-
-
-def merge_group_run(repo: ci_remote.Repo, pr: PrState) -> Json | None:
-    """Return the newest merge-group run the queue built for the PR, None when it built none."""
-    runs, _ = ci_remote.fetch_pages(repo, "actions/runs", "workflow_runs", "event=merge_group&")
-    prefix = MERGE_GROUP_BRANCH.format(base=pr.base, number=pr.number)
-    ours = [run for run in runs if str(run.get("head_branch", "")).startswith(prefix)]
-    return max(ours, key=lambda run: field_of(run, "id", int)) if ours else None
-
-
-def explain_ejection(repo: ci_remote.Repo, pr: PrState, reason: str) -> None:
-    print(f"#{pr.number} left the merge queue: {reason}")
-    run = merge_group_run(repo, pr)
-    if run is None:
-        print("  The queue built no merge group for it, so no lane ran.")
-        return
-    branch, sha = field_of(run, "head_branch", str), field_of(run, "head_sha", str)
-    report, _ = ci_remote.snapshot_once(
-        repo, ci_remote.Target(branch, None, sha=sha), with_stack=False
-    )
-    ci_remote.render(report, verbose=False)
-
-
-def queue_outcome(repo: ci_remote.Repo, pr: PrState, before: Removal | None) -> PrState | None:
-    """Return the PR once it merged or left the queue, None while it is still queued."""
-    now = read_pr(repo, pr.number)
-    if now.state == "MERGED":
-        print(f"#{pr.number}: merged as {now.merge_commit}")
-        return now
-    if now.state == "CLOSED":
-        raise ShipError(f"#{pr.number} was closed while queued")
-    removal = now.last_removal
-    # The queue also records a removal when it merges a PR, a read or two before the state says so.
-    if removal is None or removal == before or removal.reason == MERGED_REMOVAL or now.in_queue:
-        return None
-    return now
-
-
-def follow_queue(
-    repo: ci_remote.Repo, queued: dict[int, Removal | None], prs: dict[int, PrState], budget: Budget
-) -> list[PrState]:
-    """Wait until every queued PR merged or left the queue; return the merged ones, or raise."""
-    outcomes: dict[int, PrState] = {}
-
-    def settled() -> bool | None:
-        for number, before in queued.items():
-            if number not in outcomes and (done := queue_outcome(repo, prs[number], before)):
-                outcomes[number] = done
-        return True if len(outcomes) == len(queued) else None
-
-    poll(settled, "merge queue", budget)
-    ejected = [pr for pr in outcomes.values() if pr.state != "MERGED"]
-    for pr in ejected:
-        explain_ejection(repo, pr, pr.last_removal.reason if pr.last_removal else "unknown")
-    if ejected:
-        numbers = ", ".join(f"#{pr.number}" for pr in ejected)
+    if not TITLE_PATTERN.match(pr.title):
         raise ShipError(
-            f"{numbers} left the merge queue; fix the lanes above and run pr:ship again"
+            f"#{pr.number} title {pr.title!r} is not a conventional commit "
+            f"(`type(scope): subject`), which master's ruleset requires"
         )
-    return list(outcomes.values())
+    if pr.changed_files > MAX_FILES:
+        print(
+            f"pr:ship: warning: #{pr.number} changes {pr.changed_files} files; a stack of PRs under "
+            f"{MAX_FILES} files each lands, reviews and reverts more safely (gh stack)",
+            file=sys.stderr,
+            flush=True,
+        )
 
 
-def watch_deploy(repo: ci_remote.Repo, merge_commit: str, budget: Budget) -> int:
-    """Watch master's run for the commit as `mise ci:watch master` does, rollback included."""
-    options = ci_remote.Options(
-        as_json=False,
-        compact=False,
-        verbose=False,
-        watch=True,
-        fail_fast=True,
-        with_stack=False,
-        stack_only=False,
-        rerun_timeouts=False,
-        interval=budget.interval,
-        max_wait=budget.max_wait,
-        timeout_s=repo.timeout_s,
+def refuse_conflicting(pr: PrState) -> None:
+    if pr.mergeable == CONFLICTING:
+        raise ShipError(
+            f"#{pr.number} conflicts with {BASE_BRANCH}: merge {REMOTE}/{BASE_BRANCH} into "
+            f"{pr.head}, push, then rerun"
+        )
+
+
+def checked(proc: subprocess.CompletedProcess[str], what: str) -> str:
+    if proc.returncode != 0:
+        raise ShipError(f"{what} failed: {(proc.stderr or proc.stdout).strip()}")
+    return proc.stdout.strip()
+
+
+def gh_stack(args: list[str], cwd: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["gh", "stack", *args], capture_output=True, text=True, check=False, cwd=cwd
     )
-    target = ci_remote.Target(ci_remote.TRUNK, None, sha=merge_commit)
-    report, code = ci_remote.watch(repo, target, options)
-    ci_remote.render(report, verbose=False)
-    return code
 
 
-def ship(repo: ci_remote.Repo, numbers: list[int], budget: Budget) -> int:
-    prs = {number: read_pr(repo, number) for number in numbers}
-    # Every PR is checked before any wait, so a thread on the last PR fails in seconds.
-    for pr in prs.values():
+def worktree_of(branch: str, cwd: str | None = None) -> str:
+    """Return the path of the worktree that has the branch checked out."""
+    listing = checked(git(["worktree", "list", "--porcelain"], cwd), "git worktree list")
+    path = ""
+    for line in listing.splitlines():
+        if line.startswith("worktree "):
+            path = line.removeprefix("worktree ")
+        elif line == f"branch refs/heads/{branch}":
+            return path
+    raise ShipError(f"no worktree has {branch} checked out; check it out first")
+
+
+def sync_stack(pr: PrState, tree: str) -> None:
+    """Rebase the stack onto master locally; refuse a PR that is not the stack's top."""
+    view = checked(gh_stack(["view", "--json"], tree), "gh stack view --json")
+    branches = field_of(json.loads(view), "branches", list)
+    if not branches:
+        raise ShipError(f"#{pr.number}: gh stack reports no branches in its stack")
+    top = branches[-1]
+    if top.get("name") != pr.head:
+        top_pr = (top.get("pr") or {}).get("number")
+        raise ShipError(
+            f"#{pr.number} is not the top of its stack; ship the top PR "
+            f"({f'#{top_pr}' if top_pr else top.get('name')}) instead"
+        )
+    rebase = gh_stack(["rebase", "--remote", REMOTE], tree)
+    if rebase.returncode == GH_STACK_REBASE_CONFLICT:
+        raise ShipError(
+            f"#{pr.number}'s stack conflicts with {BASE_BRANCH}: resolve it in {tree} "
+            f"(`gh stack rebase --continue`), then rerun"
+        )
+    checked(rebase, "gh stack rebase")
+
+
+def ship_one(repo: Repo, pr: PrState, cwd: str | None = None) -> None:
+    if pr.stacked:
+        tree = worktree_of(pr.head, cwd)
+        sync_stack(pr, tree)
+        checked(gh_stack(["push", "--remote", REMOTE], tree), "gh stack push")
+    repo.github.post(repo.labels_path(pr.number), {"labels": [QUEUE_LABEL]})
+
+
+def ship(repo: Repo, numbers: list[int], cwd: str | None = None) -> None:
+    prs = [read_pr(repo, number) for number in numbers]
+    # Every PR is checked before any is touched, so a refusal on the last one costs nothing.
+    # A stack lands through GitHub's stack merge, which refuses the whole stack when any
+    # member is not mergeable (an unresolved thread on #2316 sank #2319's landed batch).
+    for pr in prs:
         refuse_unshippable(pr)
-    queued: dict[int, Removal | None] = {}
-    merged: list[PrState] = []
-    for number in numbers:
-        pr = read_pr(repo, number)
-        if pr.state == "MERGED":
-            print(f"#{number}: already merged")
-            merged.append(pr)
-            continue
-        if not pr.in_queue:
-            print(f"#{number}: waiting for {ci_remote.GATE_CHECK}")
-            watch = RunWatch()
-            poll(
-                lambda pr=pr, watch=watch: gate_passed(repo, pr, watch),
-                f"#{number}'s {ci_remote.GATE_CHECK}",
-                budget,
-            )
-            # Threads can be opened while the gate runs, and the queue refuses those.
-            pr = read_pr(repo, number)
-            refuse_unshippable(pr)
-            if not pr.in_queue:
-                enqueue(repo, pr, repo.timeout_s)
-        queued[number] = pr.last_removal
-        prs[number] = pr
-    merged += follow_queue(repo, queued, prs, budget)
-    newest = max(merged, key=lambda pr: pr.merged_at or "")
-    if newest.merge_commit is None:
-        raise ShipError(f"#{newest.number} merged but GitHub reports no merge commit")
-    print(f"Watching the deploy of {newest.merge_commit} (#{newest.number}).")
-    return watch_deploy(repo, newest.merge_commit, budget)
+        if not pr.stacked:
+            refuse_conflicting(pr)
+        for member in pr.stack_members:
+            refuse_unshippable(read_pr(repo, member))
+    for pr in prs:
+        ship_one(repo, pr, cwd)
+        print(f"queued: {pr.url} — dashboard {repo.dashboard(pr.number)}", flush=True)
 
 
 def positive_int(raw: str) -> int:
@@ -337,18 +246,9 @@ def positive_int(raw: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Gate, enqueue and follow PRs through the merge queue, then watch the deploy."
+        description="Label PRs for gitea-mq (a stack is rebased and pushed first), then exit."
     )
     parser.add_argument("prs", nargs="+", type=positive_int, metavar="PR", help="PR numbers")
-    parser.add_argument(
-        "--interval", type=positive_int, default=DEFAULT_INTERVAL_S, help="seconds between polls"
-    )
-    parser.add_argument(
-        "--max-wait",
-        type=positive_int,
-        default=DEFAULT_MAX_WAIT_S,
-        help="seconds each wait (gate, queue, deploy) may take",
-    )
     parser.add_argument(
         "--timeout",
         type=positive_int,
@@ -363,12 +263,12 @@ def main(argv: list[str] | None = None) -> int:
     owner, name = parse_repo()
     try:
         github = replace(GitHub.from_env(), timeout=float(args.timeout))
-        repo = ci_remote.Repo(owner, name, args.timeout, github)
-        return ship(repo, args.prs, Budget(args.interval, args.max_wait))
-    except (GitHubError, ci_remote.CiRemoteError, ShipError) as err:
+        ship(Repo(owner, name, github), args.prs)
+    except (GitHubError, ShipError) as err:
         code = exit_code(err) if isinstance(err, GitHubError) else err.code
         eprint(f"pr:ship: {err}")
         return code
+    return 0
 
 
 if __name__ == "__main__":

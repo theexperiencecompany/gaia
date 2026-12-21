@@ -1,13 +1,8 @@
 """Trigger context template for workflow generation, from raw trigger config data as JSON."""
 
 import json
-from typing import Any
 
 from app.models.workflow_models import TriggerConfig
-
-# Both functions also handle the raw-dict form the workflow/scheduler
-# codebase still produces elsewhere (see scheduler_service.py ANN401 note).
-TriggerConfigInput = TriggerConfig | dict[str, Any]
 
 TRIGGER_CONTEXT_TEMPLATE = """## TRIGGER CONTEXT:
 
@@ -26,17 +21,12 @@ TRIGGER_CONTEXT_TEMPLATE = """## TRIGGER CONTEXT:
 """
 
 
-def generate_trigger_specific_guidance(trigger_config: TriggerConfigInput | None) -> str:
+def generate_trigger_specific_guidance(trigger_config: TriggerConfig | None) -> str:
     """Generate specific guidance based on trigger type."""
     if not trigger_config:
         return "No specific trigger guidance - this is a manual workflow."
 
-    # Get trigger type - handle both dict and object forms
-    trigger_type = None
-    if hasattr(trigger_config, "type"):
-        trigger_type = trigger_config.type
-    elif isinstance(trigger_config, dict):
-        trigger_type = trigger_config.get("type")
+    trigger_type = trigger_config.type
 
     if trigger_type == "email":
         return """
@@ -71,16 +61,12 @@ def generate_trigger_specific_guidance(trigger_config: TriggerConfigInput | None
 """
 
 
-def generate_trigger_context(trigger_config: TriggerConfigInput | None = None) -> str:
+def generate_trigger_context(trigger_config: TriggerConfig | None = None) -> str:
     """Generate trigger context for workflow prompts."""
     if not trigger_config:
         return "No trigger configuration provided - this is a manual workflow."
 
-    if hasattr(trigger_config, "model_dump"):
-        config_dict = trigger_config.model_dump(mode="json")
-    else:
-        config_dict = trigger_config
-    trigger_data = json.dumps(config_dict, indent=2)
+    trigger_data = json.dumps(trigger_config.model_dump(mode="json"), indent=2)
 
     trigger_specific_guidance = generate_trigger_specific_guidance(trigger_config)
 

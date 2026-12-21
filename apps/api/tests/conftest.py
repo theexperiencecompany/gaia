@@ -45,11 +45,12 @@ load_hypothesis_profile()
 # here (not at the top) because it must run before any app module loads.
 import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side effects
 
-# Imported after the env setup above: document models extend MongoDocument,
+# Imported after the env setup above: document models extend StoredDocument,
 # pulling in app.config.settings which instantiates settings at import
 # time; without ENV set first it boots as production and fails.
+from app.agents.tools.core.registry import init_tool_registry
 from app.config.posthog import init_posthog
-from app.core.lazy_loader import MissingKeyStrategy, providers
+from app.core.lazy_loader import MissingKeyStrategy, ProviderRegistry, providers
 from app.db.redis import redis_cache
 from app.embeddings import engine as embeddings_engine
 from app.models.payment_models import (
@@ -64,8 +65,8 @@ from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySur
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 
 # Hermetic by default (USE_REAL_SERVICES=0): a bare local run stays offline
-# via the global _get_mongodb_instance mock. CI sets USE_REAL_SERVICES=1 so
-# integration/service/e2e tests reach the real Postgres/Redis/MongoDB/pgvector.
+# via the Redis fence below. CI sets USE_REAL_SERVICES=1 so
+# integration/service/e2e tests reach the real Postgres (with pgvector) and Redis.
 
 _USE_REAL_SERVICES = os.environ.get("USE_REAL_SERVICES", "0") == "1"
 
@@ -106,7 +107,7 @@ _rate_limiting_patches = [
 ]
 
 # ---------------------------------------------------------------------------
-# Redis fence — mirror of the MongoDB fence, at the same gate.
+# Redis fence, behind the USE_REAL_SERVICES gate.
 
 # The unit tier is hermetic, but Redis was not fenced: any path reaching
 # redis_cache.client opened a real socket, which hangs where the port is
@@ -253,21 +254,24 @@ class _FenceAsyncRedis:
 
 _fence_redis_client = _FenceAsyncRedis()
 
-# Only mock MongoDB/Redis when real services are NOT available. When
-# USE_REAL_SERVICES=1 the CI service containers are running MongoDB/Redis and
+
+async def _fence_arq_pool(*_args: object, **_kwargs: object) -> ArqRedis:
+    """Serve the ARQ pool from a fresh in-process fakeredis instead of arq's 5 x 1 s connect retries."""
+    return ArqRedis(pool_or_conn=fakeredis.aioredis.FakeRedis().connection_pool)
+
+
+# Only fence Redis when real services are NOT available. When
+# USE_REAL_SERVICES=1 the CI service containers are running Postgres/Redis and
 # integration/e2e/service tests should reach them.
 _infra_patches = (
     []
     if _USE_REAL_SERVICES
     else [
         patch(
-            "app.db.mongodb.collections._get_mongodb_instance",
-            return_value=MagicMock(),
-        ),
-        patch(
             "app.db.redis.TimedRedis.from_url",
             return_value=_fence_redis_client,
         ),
+        patch("arq.create_pool", new_callable=AsyncMock, side_effect=_fence_arq_pool),
     ]
 )
 
@@ -381,6 +385,14 @@ def onboarding_finish_on_link() -> Iterator[AsyncMock]:
         "app.services.platform_link_completion.complete_onboarding_on_platform_link", AsyncMock()
     ) as finish:
         yield finish
+
+
+@pytest.fixture
+def no_stored_home_timezone() -> Iterator[AsyncMock]:
+    with patch(
+        "app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)
+    ) as lookup:
+        yield lookup
 
 
 @pytest.fixture
@@ -629,7 +641,7 @@ def pytest_configure(config):
     )
     config.addinivalue_line(
         "markers",
-        "service: Service integration tests (require real Postgres/Redis/MongoDB)",
+        "service: Service integration tests (require real Postgres/Redis)",
     )
     config.addinivalue_line("markers", "e2e: End-to-end tests (real or near-real services)")
     config.addinivalue_line("markers", "composio: Composio integration tests (require credentials)")
@@ -790,6 +802,20 @@ def free_plan() -> Iterator[MagicMock]:
 
 
 @pytest.fixture
+def real_tool_registry() -> ProviderRegistry:
+    """Register the real global ToolRegistry provider (in-process only, no pgvector/network).
+
+    format_tool_call_entry needs get_tool_registry() registered to resolve a
+    streamed tool call's category. The provider registry is a process-wide
+    singleton with no reset between tests, so registration happens once and is
+    reused exactly as in a running app.
+    """
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    return providers
+
+
+@pytest.fixture
 def core_tool_registry() -> Iterator[None]:
     """Serve MCP connects GAIA's real core tool registry, whose names they rename around."""
     from app.agents.tools.core.registry import ToolRegistry
@@ -802,11 +828,6 @@ def core_tool_registry() -> Iterator[None]:
         return_value=registry,
     ):
         yield
-
-
-@pytest.fixture
-def mock_mongodb():
-    return AsyncMock()
 
 
 @pytest.fixture
@@ -853,7 +874,7 @@ _ENQUEUE_CALL_SITES = (
     "app.workers.tasks.tracked_todo_tasks",
     "app.services.workflow.queue_service",
     "app.services.oauth.oauth_service",
-    "app.services.tracked_todo_service",
+    "app.services.todos.tracked_lifecycle",
     "app.services.scheduler_service",
     "app.services.onboarding.intelligence_job",
     "app.workers.tasks.memory_backfill_tasks",

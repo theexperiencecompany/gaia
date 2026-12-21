@@ -25,6 +25,7 @@ MAX_FINDINGS = 200
 VITEST_FRAME_WINDOW = 40
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+FLAKY_TRACEBACK_LINES = 30
 
 
 class Finding(TypedDict):
@@ -368,3 +369,46 @@ def read(text: str, *, fallback: str | None = None, path_prefix: str = "") -> li
             ):
                 finding["file"] = f"{path_prefix}{finding['file']}"
     return found
+
+
+class FlakyTest(TypedDict):
+    """A test that failed, then passed on pytest-rerunfailures' rerun, with its first failure."""
+
+    nodeid: str
+    traceback: str
+
+
+_RERUN_HEADER = re.compile(r"^={3,} rerun test summary info ={3,}$")
+_RERUN_ENTRY = re.compile(r"^RERUN (?P<node>\S.*)$")
+_PASSED_ENTRY = re.compile(r"^PASSED (?P<node>\S.*)$")
+_SUMMARY_ENTRY = re.compile(r"^(?:FAILED|ERROR|SKIPPED|XFAIL|XPASS) ")
+# The next report section, or the closing `-q` line that carries no `=` rule.
+_RERUN_SECTION_END = re.compile(r"^(?:={3,}|\d+ \w[\w ,]* in [\d.]+s)")
+
+
+def flaky_tests(text: str) -> list[FlakyTest]:
+    """Every test the run's `-rR` summary shows failing, then passing on its rerun, in output order."""
+    lines = [ANSI.sub("", raw) for raw in text.splitlines()]
+    start = next((i for i, line in enumerate(lines) if _RERUN_HEADER.match(line)), None)
+    if start is None:
+        return []
+    first_attempts: dict[str, list[str]] = {}
+    passed: set[str] = set()
+    current: list[str] | None = None
+    for line in lines[start + 1 :]:
+        if _RERUN_SECTION_END.match(line):
+            break
+        if match := _RERUN_ENTRY.match(line):
+            current = first_attempts.setdefault(match["node"], [])
+        elif match := _PASSED_ENTRY.match(line):
+            passed.add(match["node"])
+            current = None
+        elif _SUMMARY_ENTRY.match(line):
+            current = None
+        elif current is not None:
+            current.append(line)
+    return [
+        {"nodeid": node, "traceback": "\n".join(first_attempts[node][-FLAKY_TRACEBACK_LINES:])}
+        for node in first_attempts
+        if node in passed
+    ]

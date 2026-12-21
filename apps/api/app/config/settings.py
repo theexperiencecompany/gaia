@@ -75,13 +75,10 @@ class Settings(BrowserHostSettings):
     # Dev-only overrides; production code reads them (app/agents/llm/client.py
     # evaluates GAIA_SIM_MODE at import time), and a real deployment refuses to boot with one set.
     GAIA_SIM_MODE: bool = False  # every LLM factory resolves to the local scripted stub
-    # Where the scripted stub lives when sim mode is on; consumed only by
-    # _sim_llm (defaults to SIM_STUB_BASE_URL when unset).
+    # Where the scripted stub lives when sim mode is on; every sim client (models,
+    # artifacts, embeddings) asks it there (defaults to SIM_STUB_BASE_URL when unset).
     OPENROUTER_BASE_URL: str | None = None
-    # Dev-only: where hosted memory embeddings are asked instead of api.openai.com/v1;
-    # the sim stack points it at the stub's /embeddings route.
-    OPENAI_EMBEDDINGS_BASE_URL: str | None = None
-    # Every request authenticates as this Mongo user with no WorkOS session.
+    # Every request authenticates as this user with no WorkOS session.
     DEV_AUTH_BYPASS_EMAIL: str | None = None
     # Dev-only: lift every per-user rate limit. Eval harnesses drive thousands
     # of requests/day against a free-plan dev user, which 429s at 200/day
@@ -91,6 +88,13 @@ class Settings(BrowserHostSettings):
     # docker-compose.sandbox.yml override (`gaia up --code-sandbox`), which is
     # also what mounts the Docker socket it needs.
     LOCAL_CODE_SANDBOX: bool = False
+    # Answers every request 503 MAINTENANCE and closes every WebSocket with 1013 without
+    # touching a database; flip with an env var and a restart (see MaintenanceMiddleware).
+    MAINTENANCE_MODE: bool = False
+    # False serves HTTP normally but starts no queue worker, cron, dead-letter tap or
+    # boot-time job scheduling. Requests can still enqueue jobs, so a private copy that
+    # must not act on user data needs its own Redis.
+    BACKGROUND_WORK: bool = True
     # Where files live; unset is the deployment's default (see deployment_profile).
     BLOB_STORE: BlobStoreKind | None = None
     # Where blobs live under BLOB_STORE=local; the self-host compose mounts the
@@ -124,7 +128,18 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Database Connections
     # ----------------------------------------------
-    MONGO_DB: str
+    POSTGRES_URL: str
+    # The role the release step runs DDL as (scripts/post_deploy.py), so the app's own
+    # role needs only reads and writes. Unset where one role does both (development, self-host).
+    POSTGRES_MIGRATION_URL: str | None = None
+    # Engine + checkpointer = PgBouncer's 20 server connections (default_pool_size) per process,
+    # so a burst queues in the app pool where gaia_db_pool_wait_seconds sees it. No overflow: an
+    # idle client holds no server connection behind transaction pooling.
+    POSTGRES_POOL_SIZE: int = 10
+    POSTGRES_MAX_OVERFLOW: int = 0
+    POSTGRES_CHECKPOINTER_POOL_SIZE: int = 10
+    # Below the ~15 min after which Swarm's conntrack drops an idle TCP flow.
+    POSTGRES_POOL_RECYCLE_SECONDS: int = 300
     REDIS_URL: str
 
     # WorkOS credentials only required in workos mode (see the AUTH_MODE
@@ -144,7 +159,7 @@ class Settings(BrowserHostSettings):
         return v
 
     # Instance-wide secret. Env wins; otherwise generated once and persisted in
-    # Mongo by the secrets store (survives container recreation). Signs local
+    # Postgres by the secrets store (survives container recreation). Signs local
     # sessions and derives Fernet keys for stored provider credentials.
     INSTANCE_SECRET: str | None = None
 
@@ -204,6 +219,11 @@ class Settings(BrowserHostSettings):
             local_code_sandbox=self.LOCAL_CODE_SANDBOX,
             blob_store=self.BLOB_STORE,
         )
+
+    @property
+    def background_work_enabled(self) -> bool:
+        """Whether this process may start background work; the one owner of that decision."""
+        return self.BACKGROUND_WORK and not self.MAINTENANCE_MODE
 
     @property
     def telegram_bot_username(self) -> str | None:
@@ -291,7 +311,7 @@ class Settings(BrowserHostSettings):
     BROWSER_RUN_CAP_SECONDS: int = BROWSER_RUN_CAP_SECONDS
 
     # Fernet key (32 url-safe base64 bytes) encrypting each user's saved browser
-    # login (storage_state) at rest in Mongo. Infisical-provided in production;
+    # login (storage_state) at rest in Postgres. Infisical-provided in production;
     # persistence fails loud if a save/load is attempted while it's unset.
     BROWSER_STATE_ENCRYPTION_KEY: str | None = None
     # HMAC secret (>=32 chars) for the short-lived live-view takeover JWT handed
@@ -424,7 +444,6 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Database & Message Queue Connections
     # ----------------------------------------------
-    POSTGRES_URL: str | None = None
     RABBITMQ_URL: str | None = None
 
     # ----------------------------------------------
@@ -494,7 +513,6 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # Content Management
     # ----------------------------------------------
-    BLOG_BEARER_TOKEN: str | None = None  # Bearer token for blog management operations
 
     # ----------------------------------------------
     # Code Execution Environment
@@ -790,7 +808,6 @@ class Settings(BrowserHostSettings):
             "DEV_AUTH_BYPASS_EMAIL": bool(self.DEV_AUTH_BYPASS_EMAIL),
             "DEV_UNLIMITED_RATE_LIMITS": self.DEV_UNLIMITED_RATE_LIMITS,
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
-            "OPENAI_EMBEDDINGS_BASE_URL": bool(self.OPENAI_EMBEDDINGS_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
         }
 
@@ -825,7 +842,7 @@ def get_settings() -> Settings:
     log.info(f"{LogTag.STARTUP} Starting settings initialization...")
     _ensure_infisical_loaded()
     try:
-        settings_obj = Settings()  # type: ignore[call-arg]  # pydantic-settings fills MONGO_DB/REDIS_URL from env; mypy sees only the init signature
+        settings_obj = Settings()  # type: ignore[call-arg]  # pydantic-settings fills POSTGRES_URL/REDIS_URL from env; mypy sees only the init signature
     except Exception as e:
         log.error(
             f"{LogTag.STARTUP} Error initializing settings",

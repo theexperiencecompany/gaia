@@ -6,6 +6,7 @@ than the edition template's markup. The email wraps an already-stored image, so
 its tests also prove it never rasterizes a second copy.
 """
 
+from datetime import date
 from typing import Any
 
 from pydantic import ValidationError
@@ -180,13 +181,6 @@ class TestEditionRendering:
 
         assert harness.render_calls[0]["edition_no"] == 1
 
-    @pytest.mark.parametrize("bad_date", ["not-a-date", ""])
-    async def test_an_unparseable_date_fails_the_render_loudly(
-        self, harness: Harness, bad_date: str
-    ) -> None:
-        with pytest.raises(ValueError, match="Invalid isoformat"):
-            await host(make_payload(date=bad_date))
-
 
 @pytest.mark.unit
 class TestImage:
@@ -345,5 +339,5 @@ class TestTextStrip:
 @pytest.mark.unit
 class TestEditionNumber:
     def test_editions_count_days_from_the_epoch(self) -> None:
-        assert edition_email._edition_no("2026-01-01") == 1
-        assert edition_email._edition_no("2026-10-14") == 287
+        assert edition_email._edition_no(date(2026, 1, 1)) == 1
+        assert edition_email._edition_no(date(2026, 10, 14)) == 287

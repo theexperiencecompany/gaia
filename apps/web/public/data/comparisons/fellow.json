@@ -1,0 +1,102 @@
+{
+  "slug": "fellow",
+  "name": "Fellow",
+  "domain": "fellow.ai",
+  "tagline": "Secure AI meeting note taker for Zoom, Meet and Teams",
+  "description": "Fellow is an AI meeting note taker that records, transcribes and summarizes meetings and pulls out action items, with strong security controls. GAIA does not record meetings; it is a proactive assistant for your inbox, calendar and workflows.",
+  "metaTitle": "Fellow Alternative: Assistant for Email and Calendar",
+  "metaDescription": "Fellow records and summarizes meetings. GAIA works around them: it sorts Gmail, moves meetings and runs workflows from chat. Compare features and pricing.",
+  "keywords": [
+    "Fellow alternative",
+    "Fellow.app alternative",
+    "GAIA vs Fellow",
+    "Fellow AI alternative",
+    "AI meeting assistant",
+    "AI meeting note taker alternative",
+    "AI assistant for meetings and email",
+    "self-hosted AI assistant"
+  ],
+  "intro": "Fellow is an AI meeting note taker. It records, transcribes and summarizes meetings on Zoom, Google Meet and Microsoft Teams, in person or without a bot, and it pulls out action items. Its pages lean hard on security and governance: SOC 2 Type II, HIPAA and GDPR, retention controls and audit logs. GAIA is a different tool. It is not built as a meeting recorder. It is a proactive assistant for the work around meetings: it moves meetings and checks your calendar from plain requests, sorts every new Gmail message, drafts replies, runs workflows when something happens in your tools and answers in chat on WhatsApp, Telegram and iMessage.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive personal AI assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "AI meeting note taker for teams that care about privacy, security and governance; records, transcribes and summarizes meetings and identifies action items"
+    },
+    {
+      "feature": "Calendar and scheduling",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests. A scheduled workflow can list overlapping meetings and propose which to move, and you approve. It does not auto-schedule a task list into time blocks",
+      "competitor": "Captures meetings on Zoom, Google Meet, Microsoft Teams and in person; its feature table lists collaborative agendas, pre-meeting reminders and post-meeting recaps. Booking or rescheduling meetings with other people is not described on fellow.ai as of 2026-12-19"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk, ahead of the morning briefing. It never sends mail; drafts wait in Gmail. With Outlook, GAIA reads, searches and drafts on request",
+      "competitor": "Not an email tool; Ask Fellow can help turn conversations into follow-up emails and documents, and it can connect meeting context to Claude, ChatGPT and Copilot"
+    },
+    {
+      "feature": "Proactive work and workflows",
+      "gaia": "Runs workflows on a schedule or when something happens in a connected app (a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket), plus a morning briefing of what needs your decision",
+      "competitor": "Agentic workflows for meeting prep and follow-up; action items go to tools such as Asana, Jira, Linear and ClickUp, and meeting insights sync to Salesforce and HubSpot"
+    },
+    {
+      "feature": "Recording and compliance",
+      "gaia": "Not built as a meeting recorder; GAIA covers the calendar, email and follow-up work around meetings, with approval rules per tool in settings",
+      "competitor": "Bot or botless recording (Mac and Windows desktop apps), consent capture, zero-day retention, redaction, audit logs; SOC 2 Type II, HIPAA and GDPR; never trains AI on your meeting data"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of your preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "Ask Fellow answers questions across your meeting notes; meeting context can be exposed to AI tools through an MCP server"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "competitor": "50+ tools including Zoom, Google Meet, Microsoft Teams, Slack, Salesforce, HubSpot, Notion, Asana, Jira, Linear, Claude, ChatGPT and Zapier"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "competitor": "Web, desktop apps for Mac and Windows, iOS and Android apps and a Chrome extension. A self-hosted version is not described on fellow.ai as of 2026-12-19"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "competitor": "Free: $0 per user per month with 5 AI notes lifetime per user. Team $7 per user per month billed annually ($11 monthly); Business $15 ($23 monthly); Enterprise $25 billed annually, starting at 10 users. Checked 2026-12-19"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
+    "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+    "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
+    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+  ],
+  "competitorAdvantages": [
+    "Records, transcribes and summarizes meetings, including botless desktop recording and in-person capture, which GAIA does not do",
+    "A compliance stack aimed at regulated teams: SOC 2 Type II, HIPAA, GDPR, zero-day retention, redaction, SSO and audit logs",
+    "A free plan and paid plans from $7 per user per month billed annually, with 50+ integrations"
+  ],
+  "verdict": "Choose Fellow if you need meetings recorded, transcribed and summarized with enterprise security and retention controls. Choose GAIA if what you need is help with the work around meetings: sorting your inbox, moving events from chat and running workflows on events in your tools. They solve different problems, and some people will use both.",
+  "faqs": [
+    {
+      "question": "Is Fellow better than GAIA for meeting notes?",
+      "answer": "Yes. Fellow records, transcribes and summarizes meetings on Zoom, Google Meet, Microsoft Teams and in person, and extracts action items. GAIA is not built as a meeting recorder, so for meeting notes Fellow is the better pick."
+    },
+    {
+      "question": "Can I self-host Fellow?",
+      "answer": "No self-hosted version of Fellow is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+    },
+    {
+      "question": "How much does Fellow cost compared with GAIA?",
+      "answer": "As of 2026-12-19, fellow.ai lists a free plan with 5 AI notes per user for life, Team at $7 per user per month billed annually ($11 monthly), Business at $15 ($23 monthly) and Enterprise at $25 billed annually, starting at 10 users. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+    },
+    {
+      "question": "Does Fellow train AI on my meeting data?",
+      "answer": "Fellow says it never uses meeting recordings, transcripts or summaries to train AI models, on every plan including the free one, and that this also applies to the models of its AI providers. When you self-host GAIA, your data stays in your own Docker volumes."
+    }
+  ],
+  "relatedPersonas": [
+    "project-managers",
+    "team-leads",
+    "product-managers"
+  ]
+}

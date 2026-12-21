@@ -1,6 +1,6 @@
 """Channel adapter unit tests: the base status helpers, the CommonMark a chat app is sent and how a post maps to a status.
 
-Delivery itself (publish, DM session, Notice) is proven against real Mongo in
+Delivery itself (publish, DM session, Notice) is proven against real Postgres in
 tests/integration/real/test_notify_pipeline_real.py.
 """
 
@@ -10,13 +10,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.notifications import (
-    CHANNEL_TYPE_CONVERSATION,
     NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
 )
 from app.models.chat_models import ConversationSource
-from app.models.conversation_log_models import Notice
+from app.models.conversation_log_models import NoticeLink
 from app.models.notification.details_models import TodoNotification
 from app.models.notification.notification_models import (
     ActionConfig,
@@ -33,10 +32,6 @@ from app.models.notification.notification_models import (
 )
 from app.models.user_models import UserDocument
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.notification.channels.conversation import (
-    ConversationChannelAdapter,
-    ConversationPayload,
-)
 from app.services.notification.channels.discord import DiscordChannelAdapter
 from app.services.notification.channels.external import ExternalPayload, notice_origin
 from app.services.notification.channels.imessage import ImessageChannelAdapter
@@ -44,7 +39,6 @@ from app.services.notification.channels.slack import SlackChannelAdapter
 from app.services.notification.channels.telegram import TelegramChannelAdapter
 from app.services.notification.channels.whatsapp import WhatsAppChannelAdapter
 from app.services.outbound_delivery import OutboundResult
-from app.utils.errors import ConversationNotFoundError
 
 _SENTINEL = object()
 _DETAILS = TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1")
@@ -59,12 +53,12 @@ def _make_request(
 ) -> NotificationRequest:
     resolved_channels: list[ChannelConfig]
     if channels is _SENTINEL:
-        resolved_channels = [ChannelConfig(channel_type="inapp", enabled=True)]
+        resolved_channels = [ChannelConfig(channel_type=NotificationChannel.INAPP, enabled=True)]
     else:
         resolved_channels = channels
     return NotificationRequest(
         id="notif-1",
-        user_id="user-1",
+        user_id="c6c289e49e9c05b214586038",
         source=NotificationSourceEnum.AI_TODO_ADDED,
         type=NotificationType.INFO,
         priority=2,
@@ -120,12 +114,13 @@ class TestChannelAdapterBaseHelpers:
 
 @pytest.mark.asyncio
 class TestExternalPlatformTransform:
-    async def test_standard_message_parts(self) -> None:
+    async def test_a_chat_reads_the_body_never_the_title_above_it(self) -> None:
+        """A chat once read a bold code-built title above the message it repeated."""
         request = _make_request(title="My Title", body="My body")
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**My Title**\nMy body"
+        assert content.text == "My body"
         assert content.origin == notice_origin(request)
         assert content.message_class is request.message_class
 
@@ -136,15 +131,18 @@ class TestExternalPlatformTransform:
             content = await DiscordChannelAdapter().transform(request)
         assert content.text == "just body"
 
-    async def test_redirect_actions_appended_as_commonmark_link(self) -> None:
+    async def test_a_redirect_action_rides_as_a_button_never_in_the_text(self) -> None:
         action = _make_redirect_action(label="View Task", url="/todos/1")
         request = _make_request(title="Task", body="details", actions=[action])
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert "[View Task](https://app.example.com/todos/1)" in content.text
+        assert content.text == "details"
+        assert content.links == (
+            NoticeLink(label="View Task", url="https://app.example.com/todos/1"),
+        )
 
-    async def test_the_whole_payload_carries_every_link_on_one_line_after_the_text(
+    async def test_the_whole_payload_carries_every_link_as_a_button(
         self,
     ) -> None:
         actions = [
@@ -158,13 +156,22 @@ class TestExternalPlatformTransform:
             content = await DiscordChannelAdapter().transform(request)
         assert content == ExternalPayload(
             notification_id="notif-1",
-            text=(
-                "**Task**\ndetails\n\n"
-                "[View Task](https://example.com/INBOX/todos/1) · [Open](https://example.com/INBOX/x)"
-            ),
+            text="details",
             origin=notice_origin(request),
             message_class=ProactiveMessageClass.ROUTINE,
+            links=(
+                NoticeLink(label="View Task", url="https://example.com/INBOX/todos/1"),
+                NoticeLink(label="Open", url="https://example.com/INBOX/x"),
+            ),
         )
+
+    async def test_an_absolute_link_is_kept_as_it_is(self) -> None:
+        action = _make_redirect_action(label="Open", url="https://live.test/s1")
+        request = _make_request(title="", body="step", actions=[action])
+        with patch("app.services.notification.channels.external.settings") as s:
+            s.FRONTEND_URL = "https://app.example.com"
+            content = await DiscordChannelAdapter().transform(request)
+        assert content.links == (NoticeLink(label="Open", url="https://live.test/s1"),)
 
     async def test_rich_content_is_ignored(self) -> None:
         # Workflow results now reach the user as real chat messages, not through
@@ -182,10 +189,14 @@ class TestExternalPlatformTransform:
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**Workflow Done**\nCompleted in 30s"
+        assert content.text == "Completed in 30s"
 
 
-LINKED_USER = UserDocument(id="user-1", platform_links={"discord": {"id": "dc-7"}})
+LINKED_USER = UserDocument(
+    email="user@example.com",
+    id="c6c289e49e9c05b214586038",
+    platform_links={"discord": {"id": "dc-7"}},
+)
 EXTERNAL = "app.services.notification.channels.external"
 
 
@@ -209,12 +220,14 @@ class TestExternalPlatformDeliver:
                 return_value=OutboundResult.PUBLISHED,
             ) as post,
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
 
         kwargs = post.await_args.kwargs
-        assert kwargs["user"].user_id == "user-1"
+        assert kwargs["user"].user_id == "c6c289e49e9c05b214586038"
         assert kwargs["channel"] == ChatChannel(
-            source=ConversationSource.DISCORD, platform_user_id="dc-7", basis="priority"
+            source=ConversationSource.DISCORD, platform_user_id="dc-7"
         )
         assert (kwargs["message"].text, kwargs["message"].origin) == (
             "hello",
@@ -226,17 +239,45 @@ class TestExternalPlatformDeliver:
         assert status.status == NotificationStatus.DELIVERED
         assert status.skipped is False
 
+    async def test_deliver_hands_the_links_to_the_chat_as_buttons(self) -> None:
+        link = NoticeLink(label="Open in GAIA", url="https://app.example.com/c/1")
+        payload = ExternalPayload(
+            notification_id="notif-1",
+            text="hello",
+            origin="o",
+            message_class=ProactiveMessageClass.ROUTINE,
+            links=(link,),
+        )
+        with (
+            patch(f"{EXTERNAL}.user_repository.get", AsyncMock(return_value=LINKED_USER)),
+            patch(
+                f"{EXTERNAL}.post_to_platform_chat",
+                new_callable=AsyncMock,
+                return_value=OutboundResult.PUBLISHED,
+            ) as post,
+        ):
+            await DiscordChannelAdapter().deliver(payload, "c6c289e49e9c05b214586038")
+
+        message = post.await_args.kwargs["message"]
+        assert (message.text, message.links) == ("hello", (link,))
+
     async def test_an_unlinked_platform_is_skipped_without_posting(self) -> None:
         with (
             patch(
                 f"{EXTERNAL}.user_repository.get",
-                AsyncMock(return_value=UserDocument(id="user-1")),
+                AsyncMock(
+                    return_value=UserDocument(
+                        email="user@example.com", id="c6c289e49e9c05b214586038"
+                    )
+                ),
             ) as get,
             patch(f"{EXTERNAL}.post_to_platform_chat", new_callable=AsyncMock) as post,
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
 
-        get.assert_awaited_once_with("user-1")
+        get.assert_awaited_once_with("c6c289e49e9c05b214586038")
         post.assert_not_awaited()
         assert status.status == NotificationStatus.FAILED
         assert status.skipped is True
@@ -244,7 +285,9 @@ class TestExternalPlatformDeliver:
 
     async def test_blank_text_is_skipped_without_a_lookup(self) -> None:
         with patch(f"{EXTERNAL}.user_repository.get", new_callable=AsyncMock) as get:
-            status = await DiscordChannelAdapter().deliver(_payload("  "), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("  "), "c6c289e49e9c05b214586038"
+            )
 
         get.assert_not_awaited()
         assert status.skipped is True
@@ -259,7 +302,9 @@ class TestExternalPlatformDeliver:
                 return_value=OutboundResult.DEFERRED,
             ),
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
 
         assert status.status == NotificationStatus.PENDING
         assert status.skipped is False
@@ -274,7 +319,9 @@ class TestExternalPlatformDeliver:
                 return_value=OutboundResult.SKIPPED,
             ),
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
         assert status.status == NotificationStatus.FAILED
         assert status.skipped is True
         assert status.error_message == "discord: not linked or nothing to send"
@@ -290,7 +337,9 @@ class TestExternalPlatformDeliver:
                 return_value=OutboundResult.FAILED,
             ),
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
         assert status.status == NotificationStatus.FAILED
         assert status.skipped is False
         assert status.error_message == "discord: outbound post failed"
@@ -320,22 +369,13 @@ class TestExternalAdapterIdentity:
 class TestExternalTransformBrutalEdges:
     """Pins the exact CommonMark output: no stray whitespace, no platform-specific markdown leaking through."""
 
-    async def test_title_only_has_no_trailing_newline(self) -> None:
-        # A reminder with a title and empty body must not emit a dangling "\n".
-        request = _make_request(title="Reminder", body="")
-        with patch("app.services.notification.channels.external.settings") as s:
-            s.FRONTEND_URL = "https://app.example.com"
-            content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**Reminder**"
-
-    async def test_actions_only_has_no_leading_newline(self) -> None:
-        # With empty title/body, an action link must not be prefixed by "\n\n".
+    async def test_actions_only_leave_no_text(self) -> None:
         action = _make_redirect_action(label="Open", url="/x")
         request = _make_request(title="", body="", actions=[action])
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "[Open](https://app.example.com/x)"
+        assert content.text == ""
 
     @pytest.mark.parametrize(
         "adapter_cls",
@@ -350,12 +390,12 @@ class TestExternalTransformBrutalEdges:
     async def test_transform_emits_commonmark_for_every_platform(self, adapter_cls) -> None:
         # The refactor's core promise: Python emits platform-AGNOSTIC CommonMark.
         # If convert_to_whatsapp_markdown (etc.) is re-added here, WhatsApp's
-        # title becomes *Reminder* — this catches that regression on all five.
-        request = _make_request(title="Reminder", body="Take a break")
+        # bold becomes *Take* — this catches that regression on all five.
+        request = _make_request(title="Reminder", body="**Take** a break")
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await adapter_cls().transform(request)
-        assert content.text == "**Reminder**\nTake a break"
+        assert content.text == "**Take** a break"
 
     async def test_redirect_action_with_no_url_is_skipped_not_crashed(self) -> None:
         # A REDIRECT action whose config.redirect is None must be skipped, not
@@ -370,83 +410,4 @@ class TestExternalTransformBrutalEdges:
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**T**\nB"
-
-
-_CONVERSATION = "app.services.notification.channels.conversation"
-
-
-class TestConversationChannel:
-    def test_it_handles_only_a_notification_that_names_a_conversation(self) -> None:
-        adapter = ConversationChannelAdapter()
-        request = _make_request()
-
-        assert adapter.channel_type == CHANNEL_TYPE_CONVERSATION
-        assert adapter.can_handle(request) is False
-        assert adapter.can_handle(request.model_copy(update={"conversation_id": "c1"})) is True
-
-    async def test_transform_carries_the_conversation_the_text_and_the_origin(self) -> None:
-        request = _make_request(title="Standup").model_copy(
-            update={"conversation_id": "c1", "message": "standup moved to 10"}
-        )
-
-        payload = await ConversationChannelAdapter().transform(request)
-
-        assert payload == ConversationPayload(
-            conversation_id="c1",
-            notification_id="notif-1",
-            text="standup moved to 10",
-            origin=f'{NotificationSourceEnum.AI_TODO_ADDED.value} "Standup" (id notif-1)',
-        )
-
-    async def test_transform_refuses_a_notification_without_a_conversation(self) -> None:
-        with pytest.raises(ValueError) as refused:
-            await ConversationChannelAdapter().transform(_make_request())
-        assert (
-            str(refused.value) == "a conversation notice needs the notification's conversation_id"
-        )
-
-    async def test_deliver_logs_the_notice_once_under_the_notification_id(self) -> None:
-        payload = ConversationPayload("c1", "notif-1", "hi", "origin")
-        ports = object()
-        with (
-            patch(f"{_CONVERSATION}.runtime_ports", return_value=ports),
-            patch(f"{_CONVERSATION}.accept", new=AsyncMock()) as accept,
-        ):
-            result = await ConversationChannelAdapter().deliver(payload, "user-1")
-
-        accept.assert_awaited_once_with(
-            ports, "c1", "user-1", Notice(id="notice:notif-1", text="hi", origin="origin")
-        )
-        assert (result.channel_type, result.status, result.error_message) == (
-            CHANNEL_TYPE_CONVERSATION,
-            NotificationStatus.DELIVERED,
-            None,
-        )
-
-    @pytest.mark.parametrize(
-        ("text", "refusal", "error"),
-        [
-            ("  ", None, "conversation: nothing to say"),
-            (
-                "hi",
-                ConversationNotFoundError(message="conversation c1 not found"),
-                "conversation: deleted",
-            ),
-        ],
-    )
-    async def test_deliver_skips_an_empty_notice_and_a_deleted_conversation(
-        self, text: str, refusal: Exception | None, error: str
-    ) -> None:
-        payload = ConversationPayload("c1", "notif-1", text, "origin")
-        with (
-            patch(f"{_CONVERSATION}.runtime_ports"),
-            patch(f"{_CONVERSATION}.accept", new=AsyncMock(side_effect=refusal)),
-        ):
-            result = await ConversationChannelAdapter().deliver(payload, "user-1")
-
-        assert (result.status, result.skipped, result.error_message) == (
-            NotificationStatus.FAILED,
-            True,
-            error,
-        )
+        assert content.text == "B"

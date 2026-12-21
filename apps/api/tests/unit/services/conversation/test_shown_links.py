@@ -33,7 +33,7 @@ URL = build_url("ab12cd")
 @pytest.fixture
 def live_link() -> Iterator[AsyncMock]:
     live = AsyncMock(return_value=[ShortLink(slug="ab12cd", user_id=USER, target=TARGET)])
-    with patch.object(short_link_repository, "live_for_owner", live):
+    with patch.object(short_link_repository, "live_by_short_ids", live):
         yield live
 
 

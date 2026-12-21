@@ -39,11 +39,14 @@ from app.constants.auth import (
     WOS_SESSION_COOKIE,
     WOS_SESSION_MAX_AGE_SECONDS,
 )
+from app.constants.connected_apps import CONNECTED_APP_AUTH_PROVIDER
 from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
 from app.core.request_context import get_authenticated_user
+from app.models.connected_app_models import ConnectedAppScope
 from app.models.user_models import AuthenticatedUser, Impersonator, UserDocument
 from app.services.analytics_service import capture
+from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
 from app.utils.auth_utils import clear_session_cookie
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE, SESSION_TTL_SECONDS
@@ -706,7 +709,7 @@ class TestPostHogRequestContextIdentity:
     async def test_authenticated_request_is_identified_by_gaia_user_id(
         self, posthog_provider
     ) -> None:
-        """A capture in the route handler is attributed to the stable Mongo user id, with no call site repeating it."""
+        """A capture in the route handler is attributed to the stable user id, with no call site repeating it."""
         posthog_provider(available=True, client=object())
 
         response, downstream = await _dispatch(
@@ -897,6 +900,9 @@ class TestRequestAttribution:
 
         @app.post("/api/v1/conversations/conv-1/messages")
         @app.post("/api/v1/payments/webhooks/dodo")
+        @app.post("/api/v1/sandbox/execute")
+        @app.post("/api/v1/sandbox/tool-schema")
+        @app.post("/mcp")
         async def route() -> dict:
             capture(UserId(GAIA_USER_ID), CHAT_TURN)
             return {"ok": True}
@@ -972,6 +978,25 @@ class TestRequestAttribution:
 
         assert self._attribution(posthog_events) == ("agent", "webhook", "worker")
 
+    @pytest.mark.parametrize("path", ["/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema"])
+    def test_a_sandbox_script_callback_is_the_agents_work_not_the_users(self, posthog_events, path):
+        """Regression: a script's callback carries no session or header, so it read as the user on the web."""
+        self._client({}).post(path)
+
+        assert self._attribution(posthog_events) == ("agent", "system", "worker")
+
+    def test_a_connected_apps_call_is_its_models_work_on_the_mcp_surface(self, posthog_events):
+        principal = ConnectedAppPrincipal(
+            grant_id="grant-1",
+            user_id=GAIA_USER_ID,
+            client_id="7b4f2d3e-1a2b-4c5d-8e9f-0a1b2c3d4e5f",
+            scopes=frozenset({ConnectedAppScope.READ}),
+        )
+        user = AuthenticatedUser(user_id=GAIA_USER_ID, auth_provider=CONNECTED_APP_AUTH_PROVIDER)
+        self._client({"user": user, "connected_app": principal}).post("/mcp")
+
+        assert self._attribution(posthog_events) == ("agent", "interactive", "mcp")
+
     def test_a_malformed_session_header_joins_no_session(self, posthog_events):
         user = AuthenticatedUser(user_id=GAIA_USER_ID)
         with patch("app.api.v1.middleware.auth.log") as mock_log:
@@ -1032,8 +1057,8 @@ class TestActivityRecording:
         recorded_activity.assert_not_awaited()
 
 
-class TestDevBypassWithoutAMongoUser:
-    """A bypass target with no Mongo user fails loud, as the one envelope."""
+class TestDevBypassWithoutAUser:
+    """A bypass target with no user row fails loud, as the one envelope."""
 
     def test_the_401_names_the_target_and_how_to_mint_it(self, monkeypatch) -> None:
         from app.config.settings import settings
@@ -1055,7 +1080,7 @@ class TestDevBypassWithoutAMongoUser:
         }
 
 
-class TestDevBypassWithAMongoUser:
+class TestDevBypassWithAUser:
     """The bypass resolves the requested user and hands the route a dev-bypass context."""
 
     _USER = UserDocument.model_validate(
@@ -1320,11 +1345,11 @@ class TestLocalSessionDispatch:
             ),
             (
                 AsyncMock(return_value=LOCAL_USER.id),
-                AsyncMock(side_effect=ConnectionError("mongo down")),
+                AsyncMock(side_effect=ConnectionError("database down")),
                 {
                     "msg": f"{LogTag.API} local session account lookup error",
                     "error_type": "ConnectionError",
-                    "error": "mongo down",
+                    "error": "database down",
                 },
             ),
         ],

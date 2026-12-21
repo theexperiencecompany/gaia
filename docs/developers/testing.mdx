@@ -33,11 +33,13 @@ API tests live in `apps/api/tests/`, one folder per **tier**. A tier is a level 
 | End to end | `tests/e2e/` | Nothing. The real agent graphs with a fake model | A user journey through the agents |
 | Stress | `tests/stress/` | Nothing | Retries, races or idempotency |
 | Meta | `tests/meta/` | Nothing | Architecture rules, such as which module may import which |
-| Real infra | `tests/integration/real/` | Docker and `USE_REAL_SERVICES=1` | The behavior only shows against real Postgres, Redis or Mongo |
-| Contracts | `tests/contracts/` | Real Mongo and Redis | You change a repository (database access) class |
+| Real infra | `tests/integration/real/` | Docker and `USE_REAL_SERVICES=1` | The behavior only shows against real Postgres or Redis |
+| Contracts | `tests/contracts/` | Real Postgres and Redis | You change a repository (database access) class |
 | Live | `tests/composio/`, `tests/model_onboarding/` | Real credentials, costs money | Rarely. Excluded by default |
 
 By default pytest deselects the tests marked `composio`, `model_onboarding` and `schemathesis`. Real-infra and contract tests skip themselves unless `USE_REAL_SERVICES=1` is set.
+
+The Schemathesis API contract fuzz is a manual run, not part of the merge queue. Locally, run `nx run api:test:schemathesis` against the Docker services. In CI, dispatch `ci.yml` with the `contract_fuzz` input (`gh workflow run ci.yml --ref <branch> -f contract_fuzz=true`), which runs it after the integration slice.
 
 Broader runs, when you need them:
 

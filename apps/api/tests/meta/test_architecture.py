@@ -8,6 +8,7 @@ repo-scanning invariant tests (git ls-files, assert offenders == []).
 from __future__ import annotations
 
 import ast
+import functools
 import importlib
 import logging
 import os
@@ -20,6 +21,8 @@ os.environ.setdefault("ENV", "development")
 logger = logging.getLogger(__name__)
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
+#: Alembic entry points: they run a migration on import and only import inside an alembic run.
+ALEMBIC_ENTRY_MODULES = frozenset({"app.db.migrations.env"})
 
 
 def _git_tracked_py_files() -> list[Path]:
@@ -38,7 +41,7 @@ def test_every_app_module_imports_cleanly() -> None:
         if not all(part.isidentifier() for part in parts):
             continue
         module = ".".join(parts)
-        if module.split(".")[-1] == "__init__":
+        if module.split(".")[-1] == "__init__" or module in ALEMBIC_ENTRY_MODULES:
             continue
         try:
             importlib.import_module(module)
@@ -51,6 +54,52 @@ def test_every_app_module_imports_cleanly() -> None:
     assert not failures, "import failures:\n" + "\n".join(failures[:30])
 
 
+#: The only modules that speak the mcp library's authorization-server types; everything else
+#: speaks GAIA's own (ConnectedAppPrincipal, ConnectedAppAccess, the grant row).
+MCP_SERVER_AUTH_IMPORTERS = frozenset(
+    {
+        "app.api.authorization_server",
+        "app.config.connected_apps",
+        "app.services.connected_apps.provider",
+    }
+)
+
+
+def _imports_of(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(), filename=str(path))
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            # "from mcp.server import auth" imports mcp.server.auth, so each name may be a module.
+            names.add(node.module)
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return names
+
+
+def test_the_import_scanner_sees_a_module_imported_by_name_from_its_package(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "importer.py"
+    source.write_text("from mcp.server import (\n    auth,\n)\nfrom . import sibling\n")
+
+    names = _imports_of(source)
+
+    assert "mcp.server.auth" in names
+    assert "sibling" not in names
+
+
+def test_mcp_server_auth_stays_behind_the_connected_apps_provider() -> None:
+    """import-linter squashes an external package to its root, so this fence lives here."""
+    importers: set[str] = set()
+    for path in _git_tracked_py_files():
+        if any(name.startswith("mcp.server.auth") for name in _imports_of(path)):
+            importers.add(".".join(path.relative_to(APP_DIR.parent).with_suffix("").parts))
+
+    assert importers == MCP_SERVER_AUTH_IMPORTERS
+
+
 def test_the_conversation_core_imports_without_settings() -> None:
     """The log, frames, reducer, verdict and the step on its ports never load settings, a database or LangGraph."""
     probe = (
@@ -59,7 +108,7 @@ def test_the_conversation_core_imports_without_settings() -> None:
         "import app.services.conversation.reducer, app.services.conversation.verdict\n"
         "import app.services.conversation.ports, app.services.conversation.log\n"
         "import app.services.conversation.step\n"
-        "banned = ('app.config.settings', 'langgraph', 'pymongo', 'motor', 'redis')\n"
+        "banned = ('app.config.settings', 'langgraph', 'sqlalchemy', 'asyncpg', 'redis')\n"
         "loaded = [name for name in banned if name in sys.modules]\n"
         "sys.exit(f'imported {loaded}' if loaded else 0)\n"
     )
@@ -83,6 +132,7 @@ def test_the_configurable_key_matches_langgraphs() -> None:
     assert CONFIGURABLE_KEY == CONF
 
 
+@functools.cache
 def _calls(path: Path) -> list[ast.Call]:
     return [node for node in ast.walk(ast.parse(path.read_text())) if isinstance(node, ast.Call)]
 

@@ -14,12 +14,14 @@ from app.constants.briefing import (
     DUE_TODO_CANDIDATES_LIMIT,
     GAIA_APP_NAME,
     GAIA_SOURCE,
+    THREAD_GIST_MAX_CHARS,
     UNDATED_TODO_CANDIDATES_LIMIT,
     BriefAction,
     BriefOutcome,
 )
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.todos import (
+    CANVAS_KEY_DETAILS_SECTION,
     NEEDS_REPLY_LABEL,
     WAITING_FOR_APPROVAL_LABEL,
     WAITING_FOR_REPLY_LABEL,
@@ -31,7 +33,8 @@ from app.models.todo_models import ExternalRefSource, TodoDocument
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.candidates.subjects import subject_key
 from app.services.briefing.work import TrackedWork, finished_by
-from app.utils.timezone import as_utc
+from app.services.canvas_markdown import section_body
+from app.utils.general_utils import clip_text
 
 
 def _source(doc: TodoDocument) -> tuple[str, str]:
@@ -112,13 +115,29 @@ def waiting_candidates(work: TrackedWork) -> list[BriefCandidate]:
     """Return the tracked todos waiting on the user, then the ones that failed."""
     tracked = CandidateOrigin.TRACKED
     waiting = _grouped(work.blocked, tracked, ItemState.YOU, action=_asked(work.questions))
-    # Of a todo the brief says only what is meant for the user: the question GAIA asked them.
-    # Its description is GAIA's own brief to itself, never theirs to read.
+    # Of a todo the brief says the question GAIA asked the user, or for a mail thread what its
+    # email says (its canvas's Key Details); its description is GAIA's brief to itself, never theirs.
+    gists = {doc.id: gist for doc in work.blocked if (gist := thread_gist(doc)) is not None}
     asked = [
-        c.model_copy(update={"detail": work.questions.get(c.todo_id) if c.todo_id else None})
+        c.model_copy(
+            update={
+                "detail": (work.questions.get(c.todo_id) or gists.get(c.todo_id))
+                if c.todo_id
+                else None
+            }
+        )
         for c in waiting
     ]
     return asked + _grouped(work.failed, tracked, ItemState.FAILED, action=_retried)
+
+
+def thread_gist(doc: TodoDocument) -> str | None:
+    """Return what a mail thread's email says, as its canvas's Key Details hold it; None for any other todo."""
+    ref = doc.external_ref
+    if ref is None or ref.source is not ExternalRefSource.GMAIL_THREAD:
+        return None
+    body = section_body(doc.canvas_content, CANVAS_KEY_DETAILS_SECTION)
+    return clip_text(" ".join(body.split()), THREAD_GIST_MAX_CHARS) if body else None
 
 
 def own_todo_candidates(
@@ -133,11 +152,11 @@ def own_todo_candidates(
     tracked_ids = {doc.id for doc in tracked}
     tracked_subjects = {subject_key(doc) for doc in tracked}
     due = sorted(
-        (d for d in open_own if d.due_date is not None and as_utc(d.due_date) < due_before),
-        key=lambda d: (as_utc(d.due_date), d.id),
+        (d for d in open_own if d.due_date is not None and d.due_date < due_before),
+        key=lambda d: (d.due_date, d.id),
     )[:DUE_TODO_CANDIDATES_LIMIT]
     undated = sorted(
-        (d for d in open_own if d.due_date is None), key=lambda d: (as_utc(d.created_at), d.id)
+        (d for d in open_own if d.due_date is None), key=lambda d: (d.created_at, d.id)
     )[:UNDATED_TODO_CANDIDATES_LIMIT]
     own = [
         d
