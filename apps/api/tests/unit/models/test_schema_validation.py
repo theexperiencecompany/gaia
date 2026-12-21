@@ -142,9 +142,11 @@ class TestBatchSyncRequest:
         assert r.conversations[1].last_updated is None
         assert r.conversations[0].last_updated == datetime(2024, 1, 1, tzinfo=UTC)
 
-    def test_a_last_updated_that_is_not_a_timestamp_is_rejected(self):
+    def test_a_last_updated_that_is_not_a_timestamp_is_rejected(self) -> None:
         with pytest.raises(ValidationError, match="last_updated"):
-            ConversationSyncItem(conversation_id="c1", last_updated="yesterday")
+            ConversationSyncItem.model_validate(
+                {"conversation_id": "c1", "last_updated": "yesterday"}
+            )
 
 
 class TestOnboardingRequest:
