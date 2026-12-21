@@ -8,6 +8,7 @@ workflow-execution branch so nothing hardcodes these values.
 from collections.abc import Mapping
 from datetime import timedelta
 from enum import StrEnum
+import re
 from types import MappingProxyType
 from typing import Final
 
@@ -64,10 +65,26 @@ BRIEF_GROUP_LINES_CHARS: Final[int] = 4000
 BRIEF_GROUP_TITLES_CHARS: Final[int] = 2000
 #: How much of a mail thread's Key Details an item's line carries: the email's gist, not the thread.
 THREAD_GIST_MAX_CHARS: Final[int] = 400
-#: How long an app row the brief has not shown stays news, counted from when its app last touched it.
-APP_ROW_NEWS_DAYS: Final[int] = 7
+#: An app's state that means the item failed, is at risk or waits on someone: it ranks first.
+URGENT_STATE: Final = re.compile(
+    r"fail|error|overdue|past.?due|blocked|alert|bounce|disput|declin|reject|triggered|pending|"
+    r"awaiting|needs?.?(action|response|review)|open",
+    re.IGNORECASE,
+)
+#: An app's state that says the thing is fine: an alert not firing, a deploy that succeeded.
+HEALTHY_STATE: Final = re.compile(
+    r"not.?firing|resolved|healthy|\bok\b|succeeded|success|passing|inactive|ready|closed|done|completed",
+    re.IGNORECASE,
+)
+#: A word of a title, for telling one thing from another across apps.
+TITLE_WORD: Final = re.compile(r"[a-z0-9]+")
 #: Past its first day overdue, a daily brief shows an overdue item at most once in this many days.
 OVERDUE_RESHOW_DAYS: Final[int] = 3
+
+
+#: The one line a user gets when today's brief could not be written after its retries (a fixed
+#: text, approved by the founder: no model may be needed to say the model failed).
+BRIEF_FAILED_NOTICE: Final[str] = "Something went wrong with today's brief."
 
 
 # Masthead labels, set by code on each kind's payload (never by the model).
@@ -110,8 +127,15 @@ class BriefOutcome(StrEnum):
     SENT = "sent"
     FINISHED = "finished"
     STARTED = "started"
+    #: News that needs nothing and has no word of its own: printed with no label.
     CHANGED = "changed"
     FAILED = "failed"
+    #: Worth-knowing outcomes, each its item's own word instead of "changed".
+    NEW = "new"
+    PAID = "paid"
+    MERGED = "merged"
+    CLOSED = "closed"
+    RECOVERED = "recovered"
 
 
 #: What the lead's section is headed: the composition gives the lead no heading of its own.

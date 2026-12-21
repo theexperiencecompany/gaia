@@ -35,6 +35,11 @@ def test_a_down_app_is_said_to_have_not_answered_and_asked_about_once() -> None:
     assert today is not None and "Didn't answer today: Linear" in today
     assert "check it" not in today
     assert asked is not None and "ask the user, this once, to check it" in asked
+    assert asked.startswith("Not read this time: Linear.")
+    assert asked.endswith(
+        f" Linear has not answered for {SCOUT_DOWN_DAYS_BEFORE_ASK} days in a row: ask the user,"
+        " this once, to check it."
+    )
     assert after is not None and "check it" not in after
 
 

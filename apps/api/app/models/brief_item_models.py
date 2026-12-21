@@ -31,7 +31,16 @@ GROUP_OUTCOMES: Mapping[GroupState, frozenset[BriefOutcome]] = MappingProxyType(
             }
         ),
         GroupState.IN_PROGRESS: frozenset({BriefOutcome.STARTED}),
-        GroupState.WORTH_KNOWING: frozenset({BriefOutcome.CHANGED}),
+        GroupState.WORTH_KNOWING: frozenset(
+            {
+                BriefOutcome.CHANGED,
+                BriefOutcome.NEW,
+                BriefOutcome.PAID,
+                BriefOutcome.MERGED,
+                BriefOutcome.CLOSED,
+                BriefOutcome.RECOVERED,
+            }
+        ),
     }
 )
 

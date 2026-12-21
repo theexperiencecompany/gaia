@@ -1,7 +1,6 @@
 """App signals as candidates: what the scouts found in the user's connected apps."""
 
 from collections.abc import Mapping, Sequence
-from datetime import timedelta
 import math
 
 from app.agents.prompts.brief_fact_prompts import (
@@ -13,10 +12,16 @@ from app.agents.prompts.brief_fact_prompts import (
     REASSIGNED,
     RETITLED,
 )
-from app.constants.briefing import APP_ROW_NEWS_DAYS
+from app.constants.briefing import HEALTHY_STATE, TITLE_WORD, URGENT_STATE
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, OutsideRef
 from app.models.brief_item_models import ItemState
-from app.models.scout_models import RememberedSignal, SignalImportance, assignees_of
+from app.models.scout_models import (
+    LearnQuestion,
+    RememberedSignal,
+    Signal,
+    SignalImportance,
+    assignees_of,
+)
 from app.services.briefing.clock import UserClock, due_on
 from app.services.briefing.scouts.facts import memory_note
 from app.utils.timezone import as_utc
@@ -68,21 +73,89 @@ def change_notes(item: RememberedSignal, clock: UserClock) -> list[str]:
     return notes
 
 
-def _rank(item: RememberedSignal) -> tuple[bool, float]:
-    """Order signals by the scout's urgency, then by how recently the app saw them move, undated last."""
-    return (item.signal.importance is not SignalImportance.HIGH, -_touched(item))
+#: The order records rank in by the question their call answers: what needs the user first.
+_QUESTION_ORDER = (
+    LearnQuestion.NEEDS_ME,
+    LearnQuestion.BROKEN,
+    LearnQuestion.COMING_UP,
+    LearnQuestion.CHANGED,
+    LearnQuestion.NUMBERS,
+)
+
+
+def _mentions_a_goal(signal: Signal, goal_terms: Sequence[str]) -> bool:
+    said = [signal.title, signal.kind, *([signal.text] if signal.text else [])]
+    return any(term.casefold() in part.casefold() for term in goal_terms if term for part in said)
+
+
+def _rank(
+    item: RememberedSignal, goal_terms: Sequence[str]
+) -> tuple[bool, int, bool, float, bool, float, float]:
+    """Order records most urgent first, never in the app's own order.
+
+    What needs the user, then what is broken, coming up, changed, a number; within each, a state
+    that failed or waits on someone, then the soonest due, then what serves the user's goals,
+    then the largest amount, then the most recently moved.
+    """
+    signal = item.signal
+    due = as_utc(signal.due_at)
+    return (
+        signal.importance is not SignalImportance.HIGH,
+        _QUESTION_ORDER.index(signal.question) if signal.question else len(_QUESTION_ORDER),
+        not (signal.state is not None and URGENT_STATE.search(signal.state) is not None),
+        due.timestamp() if due is not None else math.inf,
+        not _mentions_a_goal(signal, goal_terms),
+        -(signal.amount or 0),
+        -_touched(item),
+    )
+
+
+#: The questions whose records wait on the user; the rest (changed, numbers, coming up) are news.
+_ASKS = frozenset({LearnQuestion.NEEDS_ME, LearnQuestion.BROKEN})
+
+
+def _item_state(signal: Signal) -> ItemState:
+    """Read a record as waiting on the user only when its question asks and its own state agrees.
+
+    A PostHog alert read by a "what is broken" call but showing not_firing is fine: worth knowing at
+    most, never a retry (Dec 18 replay). A record read by no question keeps the old reading.
+    """
+    healthy = signal.state is not None and HEALTHY_STATE.search(signal.state) is not None
+    if signal.question is None:
+        return ItemState.YOU
+    return ItemState.YOU if signal.question in _ASKS and not healthy else ItemState.NOTE
+
+
+def _merge_key(signal: Signal) -> tuple[str, ...]:
+    """Name one thing the same in every app: its link, else its title in plain lowercase words."""
+    return (signal.url,) if signal.url else tuple(TITLE_WORD.findall(signal.title.casefold()))
+
+
+def _merged(ranked: Sequence[RememberedSignal]) -> list[RememberedSignal]:
+    """Keep one record per thing across apps, the most urgent: a Vercel email and a Manufact alert are one line.
+
+    Two records of one app are two things: only another app's record of the same thing merges.
+    """
+    first_app: dict[tuple[str, ...], str] = {}
+    kept: list[RememberedSignal] = []
+    for item in ranked:
+        key = _merge_key(item.signal)
+        app = first_app.setdefault(key, item.signal.integration_id)
+        if app == item.signal.integration_id:
+            kept.append(item)
+    return kept
 
 
 def app_signal_candidates(
-    remembered: Sequence[RememberedSignal], clock: UserClock
+    remembered: Sequence[RememberedSignal], clock: UserClock, goal_terms: Sequence[str]
 ) -> list[BriefCandidate]:
-    """Return one candidate per signal, important then most recently moved first."""
+    """Return one candidate per thing the apps hold, most urgent first, duplicates across apps merged."""
     return [
         BriefCandidate(
             origin=CandidateOrigin.APP_SIGNAL,
             source=item.signal.integration_id,
             app=item.signal.app,
-            state=ItemState.YOU,
+            state=_item_state(item.signal),
             title=item.signal.title,
             detail=_detail(item, clock),
             changes=change_notes(item, clock),
@@ -97,23 +170,12 @@ def app_signal_candidates(
             ),
             memory=item.memory,
             moved=item.previous_state is not None or item.previous is not None,
-            seen_before=item.baseline or _stale(item, clock),
+            seen_before=item.baseline,
         )
-        for item in sorted(_newest_per_thread(remembered), key=_rank)
+        for item in _merged(
+            sorted(_newest_per_thread(remembered), key=lambda i: _rank(i, goal_terms))
+        )
     ]
-
-
-def _stale(item: RememberedSignal, clock: UserClock) -> bool:
-    """Whether an unmoved row is past its news: its app last touched it APP_ROW_NEWS_DAYS ago or more.
-
-    A row its app gives no date carries its news from when GAIA first read it.
-    """
-    if item.previous_state is not None or item.previous is not None:
-        return False
-    touched = as_utc(item.signal.updated_at or item.signal.created_at)
-    if touched is None and item.memory is not None:
-        touched = as_utc(item.memory.first_seen)
-    return touched is not None and clock.now_local - touched >= timedelta(days=APP_ROW_NEWS_DAYS)
 
 
 def _touched(item: RememberedSignal) -> float:

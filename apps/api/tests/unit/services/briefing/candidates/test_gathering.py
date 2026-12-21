@@ -423,10 +423,10 @@ class TestWhereGaiaCanAct:
         connected = AsyncMock(return_value=["gmail", "notion"])
         monkeypatch.setattr(candidates_pool, "get_connected_integration_ids", connected)
         notion = _gmail_signal("n-1", "Roadmap page shared").signal.model_copy(
-            update={"integration_id": "notion", "app": "Notion"}
+            update={"integration_id": "notion", "app": "Notion", "url": "https://notion.so/n-1"}
         )
         linear = _gmail_signal("l-1", "Fix the login redirect").signal.model_copy(
-            update={"integration_id": "linear", "app": "Linear"}
+            update={"integration_id": "linear", "app": "Linear", "url": "https://linear.app/l-1"}
         )
         scouts = ScoutSignals(
             results=[
@@ -538,7 +538,12 @@ def _app_signal(
 ) -> RememberedSignal:
     found = _gmail_signal(f"t{n}", f"{app} {n}")
     signal = found.signal.model_copy(
-        update={"importance": importance, "integration_id": app.lower(), "app": app}
+        update={
+            "importance": importance,
+            "integration_id": app.lower(),
+            "app": app,
+            "url": f"https://{app.lower()}.example/{n}",
+        }
     )
     memory = _shown(f"t{n}", signal.state or "", 1, app.lower()) if shown else None
     return RememberedSignal(signal=signal, memory=memory)
