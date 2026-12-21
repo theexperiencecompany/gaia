@@ -22,10 +22,11 @@ from langchain_core.runnables.config import var_child_runnable_config
 from pydantic import ValidationError
 import pytest
 
+from app.agents.tools.execute.dispatch import dispatch_config_for
 from app.agents.tools.integrations.calendar_tool import (
+    _calendar_card,
     _extract_datetime,
-    _format_calendar_for_stream,
-    _get_user_timezone,
+    _run_config_home_timezone,
     _run_sync,
     register_calendar_custom_tools,
 )
@@ -53,12 +54,12 @@ from app.models.calendar_models import (
 from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.user_models import UserDocument
+from app.services.calendar_service import format_event_for_frontend
 from app.services.composio.account_scope import account_scope, current_selection
 from app.services.composio.proxy_client import ProxyRequest
 from app.utils.calendar_utils import CALENDAR_API_BASE
 from app.utils.concurrency import reset_captured_loop, run_on_captured_loop
 from app.utils.errors import AppError
-from tests.helpers import captured_wide_event
 
 MODULE = "app.agents.tools.integrations.calendar_tool"
 AUTH: dict[str, Any] = {"user_id": "user-42"}
@@ -91,6 +92,11 @@ def _tools() -> dict[str, Any]:
 @pytest.fixture
 def tools() -> dict[str, Any]:
     return _tools()
+
+
+def _display_rows(events: list[GoogleCalendarEventResource]) -> list[dict[str, object]]:
+    """Return the rows a card shows when calendar names and colours could not be loaded."""
+    return [format_event_for_frontend(event, {}, {}).model_dump() for event in events]
 
 
 def _assert_metadata_failure_logged(logged: MagicMock, error_type: str, error: str) -> None:
@@ -197,25 +203,20 @@ class TestExtractDatetime:
 
 
 # ---------------------------------------------------------------------------
-# _format_calendar_for_stream
+# _calendar_card
 # ---------------------------------------------------------------------------
 
 
-# ---------------------------------------------------------------------------
-# _format_calendar_for_stream
-# ---------------------------------------------------------------------------
-
-
-class TestFormatCalendarForStream:
+class TestCalendarCard:
     def test_google_shape(self) -> None:
-        assert _format_calendar_for_stream(
+        assert _calendar_card(
             CalendarSummary(
                 summary="Work",
                 id="work@group.calendar.google.com",
                 description="team",
                 backgroundColor="#ff0000",
             )
-        ) == {
+        ).model_dump() == {
             "name": "Work",
             "id": "work@group.calendar.google.com",
             "description": "team",
@@ -223,10 +224,10 @@ class TestFormatCalendarForStream:
         }
 
     def test_missing_fields_do_not_raise(self) -> None:
-        out = _format_calendar_for_stream(CalendarSummary())
-        assert out["name"] is None
-        assert out["id"] is None
-        assert out["backgroundColor"] is None
+        out = _calendar_card(CalendarSummary())
+        assert out.name is None
+        assert out.id is None
+        assert out.backgroundColor is None
 
 
 # ---------------------------------------------------------------------------
@@ -262,7 +263,7 @@ class TestAuthCredentials:
 
 
 # ---------------------------------------------------------------------------
-# _get_user_timezone
+# _run_config_home_timezone
 # ---------------------------------------------------------------------------
 
 
@@ -270,21 +271,21 @@ class TestGetUserTimezone:
     def test_returns_tzinfo_from_config(self) -> None:
         cfg = {"configurable": {"user_timezone": "+05:30"}}
         with patch(f"{MODULE}.get_config", return_value=cfg):
-            tz = _get_user_timezone()
+            tz = _run_config_home_timezone()
         assert tz is not None
         assert tz.utcoffset(None) == timedelta(hours=5, minutes=30)
 
     def test_returns_none_when_config_has_no_timezone(self) -> None:
         with patch(f"{MODULE}.get_config", return_value={"configurable": {}}):
-            assert _get_user_timezone() is None
+            assert _run_config_home_timezone() is None
 
     def test_returns_none_when_configurable_is_none(self) -> None:
         with patch(f"{MODULE}.get_config", return_value={"configurable": None}):
-            assert _get_user_timezone() is None
+            assert _run_config_home_timezone() is None
 
     def test_returns_none_outside_runnable_context(self) -> None:
         with patch(f"{MODULE}.get_config", side_effect=RuntimeError("no context")):
-            assert _get_user_timezone() is None
+            assert _run_config_home_timezone() is None
 
 
 # ---------------------------------------------------------------------------
@@ -442,9 +443,16 @@ class TestGetDaySummary:
         metadata_mock = (
             AsyncMock(side_effect=RuntimeError("calendar list down"))
             if raises_metadata
-            else AsyncMock(return_value=metadata or ({}, {}))
+            # Only the caller's calendars are named; anyone else's lookup fails.
+            else AsyncMock(
+                side_effect=lambda user_id: {AUTH["user_id"]: metadata or ({}, {})}[user_id]
+            )
         )
-        user_doc = UserDocument.model_validate(user) if user is not None else None
+        user_doc = (
+            UserDocument.model_validate({"email": "user@example.com", **user})
+            if user is not None
+            else None
+        )
         with (
             patch(f"{MODULE}.user_repository.get", new=AsyncMock(return_value=user_doc)),
             patch(
@@ -472,7 +480,11 @@ class TestGetDaySummary:
         assert out["timezone"] == "Asia/Kolkata"
 
     def test_user_lookup_is_for_the_caller_and_bounded_to_five_seconds(self, tools, writer) -> None:
-        user_lookup = AsyncMock(return_value=UserDocument.model_validate({"timezone": "UTC"}))
+        user_lookup = AsyncMock(
+            return_value=UserDocument.model_validate(
+                {"email": "user@example.com", "timezone": "UTC"}
+            )
+        )
         with (
             patch(f"{MODULE}.user_repository.get", new=user_lookup),
             patch(
@@ -514,7 +526,7 @@ class TestGetDaySummary:
         with (
             patch(
                 f"{MODULE}.user_repository.get",
-                new=AsyncMock(side_effect=RuntimeError("mongo down")),
+                new=AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(
                 "app.services.calendar_service.get_calendar_events",
@@ -634,7 +646,7 @@ class TestGetDaySummary:
             out, _ = self._run(
                 tools, GetDaySummaryInput(date="2026-03-15"), events=events, raises_metadata=True
             )
-        assert out["events"] == [event.model_dump() for event in events]
+        assert out["events"] == _display_rows(events)
         _assert_metadata_failure_logged(logged, "RuntimeError", "calendar list down")
 
     def test_a_failed_user_lookup_falls_back_to_utc_and_says_so(self, tools, writer) -> None:
@@ -749,11 +761,13 @@ class TestFetchEvents:
         out, _ = self._run(tools, FetchEventsInput(), events=[])
         assert out["has_more"] is False
 
-    def test_metadata_failure_falls_back_to_raw_events(self, tools, writer) -> None:
+    def test_metadata_failure_still_streams_display_rows(self, tools, writer) -> None:
+        """A raw Google event in the card would throw in the web chat and take the view down."""
         events = [_timed_event("2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z")]
         with patch(f"{MODULE}.log") as logged:
             out, _ = self._run(tools, FetchEventsInput(), events=events, raises_metadata=True)
-        assert out["calendar_fetch_data"] == [event.model_dump() for event in events]
+        assert out["calendar_fetch_data"] == _display_rows(events)
+        writer.assert_called_once_with({"calendar_fetch_data": _display_rows(events)})
         _assert_metadata_failure_logged(logged, "RuntimeError", "down")
 
     def test_nothing_is_streamed_when_there_are_no_events(self, tools, writer) -> None:
@@ -831,7 +845,7 @@ class TestFindEvent:
                 matching_events=events,
                 raises_metadata=True,
             )
-        assert out["calendar_search_data"] == [event.model_dump() for event in events]
+        assert out["calendar_search_data"] == _display_rows(events)
         _assert_metadata_failure_logged(logged, "RuntimeError", "down")
 
 
@@ -868,20 +882,62 @@ class TestGetEvent:
         with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
             out = tools["CUSTOM_GET_EVENT"](
                 GetEventInput(
-                    events=[EventReference(event_id="ok"), EventReference(event_id="missing")]
+                    events=[EventReference(event_id="missing"), EventReference(event_id="ok")]
                 ),
                 EXECUTE_REQUEST,
                 AUTH,
             )
 
-        assert len(out["events"]) == 1
+        assert out["events"] == [
+            {"event_id": "ok", "calendar_id": "primary", "event": {"id": "ok"}}
+        ]
+        assert out["not_found"] == [{"event_id": "missing", "calendar_id": "primary"}]
+        assert out["errors"] == []
+
+    @pytest.mark.regression
+    def test_a_failure_other_than_not_found_is_reported_as_one(self, tools) -> None:
+        def side_effect(request: ProxyRequest) -> dict[str, Any]:
+            if request.endpoint.endswith("broken"):
+                raise AppError(message="GOOGLECALENDAR API error (500)", status_code=500)
+            return {"id": "ok"}
+
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
+            out = tools["CUSTOM_GET_EVENT"](
+                GetEventInput(
+                    events=[EventReference(event_id="ok"), EventReference(event_id="broken")]
+                ),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+
+        assert out["not_found"] == []
         assert out["errors"] == [
             {
-                "event_id": "missing",
+                "event_id": "broken",
                 "calendar_id": "primary",
-                "error": "Event not found: Not Found",
+                "error": "Failed to get: GOOGLECALENDAR API error (500)",
             }
         ]
+
+    @pytest.mark.regression
+    def test_an_event_that_no_longer_exists_is_a_not_found_result_not_a_raise(self, tools) -> None:
+        """Sentry GAIA-BACKEND-442: a deleted recurring instance raised RuntimeError out of a workflow run."""
+        ref = EventReference(event_id="3nm5422n897t4kb7hkesmde7gu_20261130T143000Z")
+        with (
+            patch(
+                f"{MODULE}.proxy_request_sync",
+                side_effect=AppError(message="GOOGLECALENDAR API error (404)", status_code=404),
+            ),
+            patch(f"{MODULE}.log") as logged,
+        ):
+            out = tools["CUSTOM_GET_EVENT"](GetEventInput(events=[ref]), EXECUTE_REQUEST, AUTH)
+
+        assert out == {
+            "events": [],
+            "not_found": [{"event_id": ref.event_id, "calendar_id": "primary"}],
+            "errors": [],
+        }
+        logged.error.assert_not_called()
 
     def test_no_errors_key_noise_on_full_success(self, tools) -> None:
         with patch(f"{MODULE}.proxy_request_sync", return_value={"id": "e1"}):
@@ -889,11 +945,12 @@ class TestGetEvent:
                 GetEventInput(events=[EventReference(event_id="e1")]), EXECUTE_REQUEST, AUTH
             )
         assert out["errors"] == []
+        assert out["not_found"] == []
 
     def test_total_failure_raises(self, tools) -> None:
         with patch(
             f"{MODULE}.proxy_request_sync",
-            side_effect=AppError(message="Not Found", why="gone", status_code=404),
+            side_effect=AppError(message="Forbidden", why="no access", status_code=403),
         ):
             with pytest.raises(RuntimeError, match="Failed to get events"):
                 tools["CUSTOM_GET_EVENT"](
@@ -1002,17 +1059,24 @@ class TestDeleteEvent:
         def side_effect(request: ProxyRequest) -> None:
             if request.endpoint.endswith("locked"):
                 raise AppError(message="Forbidden", why="read-only calendar", status_code=403)
+            if request.endpoint.endswith("gone"):
+                raise AppError(message="Gone", why="deleted", status_code=410)
 
         with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
             out = tools["CUSTOM_DELETE_EVENT"](
                 DeleteEventInput(
-                    events=[EventReference(event_id="ok"), EventReference(event_id="locked")]
+                    events=[
+                        EventReference(event_id="gone"),
+                        EventReference(event_id="ok"),
+                        EventReference(event_id="locked"),
+                    ]
                 ),
                 EXECUTE_REQUEST,
                 AUTH,
             )
 
         assert out["deleted"] == [{"event_id": "ok", "calendar_id": "primary"}]
+        assert out["not_found"] == [{"event_id": "gone", "calendar_id": "primary"}]
         assert out["errors"] == [
             {
                 "event_id": "locked",
@@ -1020,6 +1084,52 @@ class TestDeleteEvent:
                 "error": "Failed to delete: Forbidden",
             }
         ]
+
+    def test_a_gone_event_beside_a_failed_delete_is_a_partial_result(self, tools) -> None:
+        def side_effect(request: ProxyRequest) -> None:
+            if request.endpoint.endswith("locked"):
+                raise AppError(message="Forbidden", why="read-only calendar", status_code=403)
+            raise AppError(message="Gone", why="deleted", status_code=404)
+
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
+            out = tools["CUSTOM_DELETE_EVENT"](
+                DeleteEventInput(
+                    events=[EventReference(event_id="gone"), EventReference(event_id="locked")]
+                ),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+
+        assert out == {
+            "deleted": [],
+            "not_found": [{"event_id": "gone", "calendar_id": "primary"}],
+            "errors": [
+                {
+                    "event_id": "locked",
+                    "calendar_id": "primary",
+                    "error": "Failed to delete: Forbidden",
+                }
+            ],
+        }
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("status", [404, 410])
+    def test_an_event_already_gone_is_reported_not_found_not_raised(
+        self, tools, status: int
+    ) -> None:
+        with patch(
+            f"{MODULE}.proxy_request_sync",
+            side_effect=AppError(message="Gone", why="deleted", status_code=status),
+        ):
+            out = tools["CUSTOM_DELETE_EVENT"](
+                DeleteEventInput(events=[EventReference(event_id="e1")]), EXECUTE_REQUEST, AUTH
+            )
+
+        assert out == {
+            "deleted": [],
+            "not_found": [{"event_id": "e1", "calendar_id": "primary"}],
+            "errors": [],
+        }
 
     def test_total_failure_raises(self, tools) -> None:
         with patch(
@@ -1341,13 +1451,7 @@ class TestCreateEvent:
         # BUG (production ap_8ded): deliberate reversal of the old always-send-naive
         # behavior — Google 400s a naked wall time, so posting it can only fail after
         # approval. Reject with a clear error; the model adds an explicit offset.
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(
-                f"{MODULE}.user_repository.get",
-                new=AsyncMock(return_value=None),
-            ),
-        ):
+        with patch(f"{MODULE}.get_config", return_value={"configurable": {}}):
             with pytest.raises(ValueError, match="no UTC offset"):
                 self._run(
                     tools,
@@ -1357,27 +1461,6 @@ class TestCreateEvent:
                         ],
                     ),
                 )
-
-    def test_naive_start_uses_stored_timezone_when_config_has_none(self, tools, writer) -> None:
-        # Backend dispatch (ticket redeem) synthesizes a config carrying only
-        # the user id — the stored profile zone must fill the gap, or every
-        # naive approve fails despite the user having a zone.
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(
-                f"{MODULE}.user_repository.get",
-                new=AsyncMock(
-                    return_value=UserDocument.model_validate({"timezone": "Asia/Calcutta"})
-                ),
-            ),
-        ):
-            _, proxy = self._run(
-                tools,
-                CreateEventInput(
-                    events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],
-                ),
-            )
-        assert proxy.call_args.args[0].body["start"]["dateTime"].endswith("+05:30")
 
     def test_naive_end_is_stamped_and_may_cross_midnight(self, tools, writer) -> None:
         with patch(
@@ -1400,55 +1483,20 @@ class TestCreateEvent:
         assert body["start"] == {"dateTime": "2026-01-15T23:00:00+05:30"}
         assert body["end"] == {"dateTime": "2026-01-16T01:30:00+05:30"}
 
-    def test_the_stored_zone_is_read_for_the_calling_user(self, tools, writer) -> None:
-        lookup = AsyncMock(return_value=UserDocument.model_validate({"timezone": "Asia/Calcutta"}))
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(f"{MODULE}.user_repository.get", new=lookup),
-        ):
-            self._run(
-                tools,
-                CreateEventInput(
-                    events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],
-                ),
-            )
-        lookup.assert_awaited_once_with(AUTH["user_id"])
-
-    async def _rejected_warnings(self, tools, lookup: AsyncMock) -> list[dict[str, Any]]:
+    async def test_an_off_graph_call_with_no_stored_zone_is_rejected_not_booked_at_utc(
+        self, tools, writer
+    ) -> None:
+        user = UserDocument.model_validate({"email": "user@example.com", "timezone": None})
         naive = CreateEventInput(
             events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],
         )
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(f"{MODULE}.user_repository.get", new=lookup),
-        ):
-            async with captured_wide_event() as event:
-                with pytest.raises(ValueError, match=re.escape(_NO_ZONE_FAILURE)):
-                    await asyncio.to_thread(self._run, tools, naive)
-        return event["warnings"]
-
-    async def test_a_failed_user_lookup_is_a_warning_and_a_clear_rejection(
-        self, tools, writer
-    ) -> None:
-        lookup = AsyncMock(side_effect=ConnectionError("mongo down"))
-        (warning,) = await self._rejected_warnings(tools, lookup)
-        assert warning["msg"].endswith("Could not load user for effective timezone")
-        assert warning["user_id"] == AUTH["user_id"]
-        assert warning["error_type"] == "ConnectionError"
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)):
+            config = await dispatch_config_for(AUTH["user_id"])
+        with patch(f"{MODULE}.get_config", return_value=config):
+            with pytest.raises(ValueError, match=re.escape(_NO_ZONE_FAILURE)):
+                await asyncio.to_thread(self._run, tools, naive)
 
     @pytest.mark.regression
-    async def test_an_unrecognized_stored_zone_is_rejected_not_booked_at_utc(
-        self, tools, writer
-    ) -> None:
-        """Timezone.parse falls back to UTC, so an unrecognized stored zone booked naive times at UTC."""
-        user = UserDocument.model_validate({"timezone": "Mars/Olympus"})
-        (warning,) = [
-            w
-            for w in await self._rejected_warnings(tools, AsyncMock(return_value=user))
-            if w["msg"].endswith("Could not parse stored home timezone")
-        ]
-        assert warning["error_type"] == "unrecognized_timezone"
-
     def test_a_naive_end_is_stamped_even_when_the_start_is_aware(self, tools, writer) -> None:
         with patch(
             f"{MODULE}.get_config", return_value={"configurable": {"user_timezone": "+09:00"}}

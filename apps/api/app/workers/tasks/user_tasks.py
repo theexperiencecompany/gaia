@@ -10,8 +10,8 @@ from app.constants.notifications import NotificationChannel
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
+from app.services.notification.channel_preferences import normalize_channel_preferences
 from app.services.user_activity.reactivation import reactivate_user
-from app.utils.notification.channel_preferences import normalize_channel_preferences
 from app.utils.timezone import as_utc
 from app.workers.task_envelope import RETRY_BACKOFF_BASE, ArqJobContext
 from shared.py.wide_events import UserContext, log
@@ -29,9 +29,7 @@ def _emails_sent_this_episode(user: UserDocument) -> int:
     # An email older than last_active_at belongs to a previous inactivity episode.
     if not last_email_sent or (last_active and last_email_sent < last_active):
         return 0
-    # Docs written before the counter existed recorded their one send via the timestamp only.
-    count: int = user.inactive_email_count or 1
-    return count
+    return user.inactive_email_count
 
 
 def _should_send_inactive_email(user: UserDocument, now: datetime) -> bool:
@@ -67,7 +65,7 @@ async def check_inactive_users(ctx: ArqJobContext) -> str:  # noqa: ARG001 -- co
     email_count = 0
     email_failures = 0
     for user in idle_users:
-        if not user.email or not _should_send_inactive_email(user, now):
+        if not _should_send_inactive_email(user, now):
             continue
         try:
             await send_inactive_user_email(user.email, user.id, user.name)

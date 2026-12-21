@@ -11,6 +11,7 @@ someone configured on purpose (an MCP server, a model provider): the caller
 passes allow_private from the deployment, and link-local and metadata
 addresses and URLs carrying credentials stay refused regardless.
 endpoint_http_client runs that check before every request it sends.
+assert_may_carry_credentials: a token travels over https, or plain http to the LAN only.
 """
 
 import asyncio
@@ -29,6 +30,10 @@ HTTP_SCHEMES = ("http", "https")
 # Opens one hop and yields its response. Streaming or buffered is the caller's
 # choice; ``client.stream("GET", url)`` is already this shape.
 ResponseOpener = Callable[[str], AbstractAsyncContextManager[httpx.Response]]
+
+
+class DnsResolutionFailed(ValueError):
+    """The host's name did not resolve: an outage to retry, unlike a refused address."""
 
 
 def _parse_http_host_port(url: str) -> tuple[str, int]:
@@ -59,11 +64,15 @@ def http_origin(url: str) -> str:
     return f"{scheme}://{f'[{host}]' if ':' in host else host}:{port}"
 
 
-def _assert_ip_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+def _is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     # ``is_global`` rejects private, loopback, link-local (incl.
     # 169.254.169.254), reserved, multicast, unspecified, CGNAT
     # (100.64.0.0/10) and benchmarking (198.18.0.0/15) ranges.
-    if not ip.is_global:
+    return ip.is_global
+
+
+def _assert_ip_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+    if not _is_public(ip):
         raise ValueError(f"refusing to connect to non-public address {ip}")
 
 
@@ -115,7 +124,7 @@ async def assert_endpoint_url_allowed(url: str, *, allow_private: bool) -> None:
     try:
         addresses = await asyncio.to_thread(_resolve, host, port)
     except OSError as e:
-        raise ValueError(f"DNS resolution failed: {e}") from e
+        raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     for address in addresses:
         _assert_ip_allowed(ipaddress.ip_address(address), allow_private=allow_private)
 
@@ -131,6 +140,61 @@ def endpoint_http_client(*, allow_private: bool) -> httpx.AsyncClient:
         await assert_endpoint_url_allowed(str(request.url), allow_private=allow_private)
 
     return httpx.AsyncClient(event_hooks={"request": [_guard]})
+
+
+# Plain http may carry a token only inside these: RFC1918, IPv6 unique-local and
+# 100.64.0.0/10 (Tailscale/WireGuard, encrypted end to end; *.ts.net resolves there).
+# Loopback and link-local are matched by the ipaddress predicates.
+_PRIVATE_LAN_NETWORKS = tuple(
+    ipaddress.ip_network(net)
+    for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7")
+)
+_LOCAL_HOSTNAME_SUFFIX = ".local"  # mDNS names, which only resolve on the LAN
+
+
+class CredentialsNeedHttpsError(ValueError):
+    """Raised when a token would travel over plain http to a host outside the local network."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This server needs a sign-in, so its URL has to start with https://. "
+            "Plain http works only for a server on this machine or your local network."
+        )
+
+
+def _is_local_network(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return (
+        ip.is_loopback
+        or ip.is_link_local
+        or any(ip in network for network in _PRIVATE_LAN_NETWORKS)
+    )
+
+
+async def assert_may_carry_credentials(url: str) -> None:
+    """Raise CredentialsNeedHttpsError unless url may carry an OAuth or bearer token.
+
+    https always may; plain http only when the host is localhost, an mDNS .local
+    name, or resolves to loopback, link-local, private-LAN or tailnet addresses only.
+    """
+    if httpx.URL(url).scheme == "https":
+        return
+    host, port = _endpoint_host_port(url)
+    name = host.lower().rstrip(".")
+    if name == "localhost" or name.endswith(_LOCAL_HOSTNAME_SUFFIX):
+        return
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            addresses = [
+                ipaddress.ip_address(a) for a in await asyncio.to_thread(_resolve, host, port)
+            ]
+        except OSError as e:
+            raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
+    if not all(_is_local_network(address) for address in addresses):
+        raise CredentialsNeedHttpsError
 
 
 def _resolve(host: str, port: int) -> list[str]:
@@ -164,7 +228,7 @@ def assert_public_http_url_sync(url: str) -> None:
     try:
         addresses = _resolve(host, port)
     except OSError as e:
-        raise ValueError(f"DNS resolution failed: {e}") from e
+        raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     for address in addresses:
         _assert_ip_public(ipaddress.ip_address(address))
 
@@ -175,6 +239,21 @@ async def assert_public_http_url(url: str) -> None:
     Resolves DNS off the event loop via asyncio.to_thread.
     """
     await asyncio.to_thread(assert_public_http_url_sync, url)
+
+
+async def resolve_public_addresses(host: str, port: int) -> list[str]:
+    """Resolve host once and return its addresses after proving every one is public."""
+    if host.lower().rstrip(".") in _METADATA_HOSTNAMES:
+        raise ValueError(f"refusing to connect to metadata host {host}")
+    try:
+        addresses = await asyncio.to_thread(_resolve, host, port)
+    except OSError as e:
+        raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
+    if not addresses:
+        raise ValueError(f"DNS resolution returned no addresses for {host}")
+    for address in addresses:
+        _assert_ip_public(ipaddress.ip_address(address))
+    return addresses
 
 
 @asynccontextmanager

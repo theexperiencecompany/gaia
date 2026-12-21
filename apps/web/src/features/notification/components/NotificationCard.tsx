@@ -1,5 +1,6 @@
 "use client";
 
+import { Tooltip } from "@heroui/react";
 import {
   ArrowRight01Icon,
   CheckmarkCircle02Icon,
@@ -106,34 +107,57 @@ export const NotificationCard = ({
     <div
       className={surfaceVariants({
         tone,
-        faded: !isUnread,
-        className: "w-full rounded-2xl p-4 transition-colors",
+        className: "w-full rounded-2xl p-4",
       })}
     >
       <div className="min-w-0">
         <div className="flex min-h-6 items-center gap-2">
-          <h3
-            className={cn(
-              "truncate text-sm font-medium",
-              isUnread ? "text-zinc-100" : "text-zinc-400",
+          {/* w-0 keeps the title's length out of the panel scroller's width, so a long one truncates */}
+          <div className="flex w-0 min-w-0 flex-1 items-center gap-2">
+            <h3
+              className={cn(
+                "min-w-0 truncate text-sm font-medium",
+                isUnread ? "text-zinc-100" : "text-zinc-400",
+              )}
+            >
+              {card ? BRIEF_LABEL : title}
+            </h3>
+            {isUnread && (
+              <span
+                role="img"
+                aria-label="Unread"
+                className="size-1.5 shrink-0 rounded-full bg-accent"
+              />
             )}
-          >
-            {card ? BRIEF_LABEL : title}
-          </h3>
-          {isUnread && (
-            <span className="size-1.5 shrink-0 rounded-full bg-accent" />
-          )}
+          </div>
           <span
-            className="shrink-0 text-xs whitespace-nowrap text-zinc-500"
+            className="shrink-0 text-xs whitespace-nowrap text-zinc-500 tabular-nums"
             suppressHydrationWarning
           >
             {formatDistanceToNow(new Date(notification.created_at), {
               addSuffix: true,
             })}
           </span>
+          {isUnread && onMarkAsRead && (
+            <Tooltip delay={300}>
+              <GaiaButton
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                tone="faint"
+                hoverTone="accent"
+                aria-label="Mark as read"
+                className="-my-1 -mr-1.5 shrink-0"
+                onPress={handleMarkAsRead}
+              >
+                <CheckmarkCircle02Icon className="size-4" />
+              </GaiaButton>
+              <Tooltip.Content>Mark as read</Tooltip.Content>
+            </Tooltip>
+          )}
         </div>
         {card ? (
-          <div className="mt-2 w-full max-w-56">
+          <div className="mt-3 w-full max-w-56">
             <BriefingFold
               brief={foldedBrief(card)}
               briefingId={card.briefing_id}
@@ -151,7 +175,7 @@ export const NotificationCard = ({
           <MarkdownRenderer
             content={body}
             className={cn(
-              "mt-0.5 text-sm",
+              "mt-1 text-sm",
               clampBody && "line-clamp-2",
               isUnread ? "text-zinc-400" : "text-zinc-500",
             )}
@@ -160,13 +184,8 @@ export const NotificationCard = ({
         )}
       </div>
 
-      {(actions.length > 0 || (isUnread && onMarkAsRead)) && (
-        <div
-          className={cn(
-            "mt-3 flex flex-wrap items-center gap-2",
-            !isUnread && "opacity-70",
-          )}
-        >
+      {actions.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           {actions.map((action) => {
             const isExecuted = Boolean(action.executed);
             const isLoading = loading === action.id;
@@ -188,18 +207,6 @@ export const NotificationCard = ({
               </GaiaButton>
             );
           })}
-          {isUnread && onMarkAsRead && (
-            <GaiaButton
-              size="sm"
-              variant="ghost"
-              shape="md"
-              tone="faint"
-              onPress={handleMarkAsRead}
-            >
-              <CheckmarkCircle02Icon className="size-4" />
-              Mark as read
-            </GaiaButton>
-          )}
         </div>
       )}
 

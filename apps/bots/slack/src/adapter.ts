@@ -27,9 +27,14 @@ import {
   type BotCommand,
   type BotFileData,
   buildAuthLinkMessage,
+  CARD_REPLY_PROMPTS,
+  type Card,
+  type CardTarget,
   type ConversationSurface,
   createBotLogger,
+  decodeCardReplyData,
   extractSubcommandArgs,
+  handleCardTap,
   hashLogIdentifier,
   type IncomingAttachment,
   type MediaBatchOutcome,
@@ -37,31 +42,42 @@ import {
   type PlatformName,
   REACTION_OUTCOME,
   type ReactionOutcome,
-  type RichMessage,
-  type RichMessageTarget,
   recordBotFailure,
   renderForPlatform,
-  richMessageToMarkdown,
   type SentMessage,
+  SLACK_CARD_ACTION_PATTERN,
   setPlatformConnected,
   withWideEvent,
 } from "@gaia/shared/bots";
 import {
   App,
+  type BlockButtonAction,
   type CodedError,
   type Context,
   SocketModeReceiver,
 } from "@slack/bolt";
 import { which } from "node-emoji";
+import { renderSlackCard } from "./card";
 import {
   downloadSlackFile,
   type SlackInboundFile,
   slackFileMedia,
 } from "./media";
 
-/** What Slack shows while GAIA prepares a reply: it has no typing indicator for bots. */
 /** The reaction on the user's message while GAIA prepares its reply; Slack gives bots no typing indicator. */
 const SLACK_TYPING_REACTION = "eyes";
+/** The Web API's error when the bot already has that reaction on the message. */
+const SLACK_ALREADY_REACTED = "already_reacted";
+
+/** The error code a Slack Web API call answered with (`data.error`), if it answered one. */
+function slackErrorCode(err: unknown): string | undefined {
+  if (typeof err !== "object" || err === null || !("data" in err))
+    return undefined;
+  const { data } = err;
+  if (typeof data !== "object" || data === null || !("error" in data))
+    return undefined;
+  return typeof data.error === "string" ? data.error : undefined;
+}
 
 /** Bolt's respond function for slash command responses. */
 type SlackRespondFn = (
@@ -172,7 +188,7 @@ export class SlackAdapter extends BaseBotAdapter {
    * Each command's handler:
    * 1. Calls `ack()` immediately (Slack's 3-second requirement)
    * 2. Special-cases `/gaia` to post and follow the conversation
-   * 3. All others create a {@link RichMessageTarget} and dispatch to the unified command
+   * 3. All others create a {@link CardTarget} and dispatch to the unified command
    */
   protected async registerCommands(commands: BotCommand[]): Promise<void> {
     for (const cmd of commands) {
@@ -258,6 +274,63 @@ export class SlackAdapter extends BaseBotAdapter {
         attachments,
       );
     });
+
+    // Every card button. A link button opens its URL in the browser and carries no
+    // value, but Slack still posts the click: unacknowledged, it shows a warning icon.
+    // An invoke button carries its action id: perform it, then re-render the card.
+    this.app.action<BlockButtonAction>(
+      SLACK_CARD_ACTION_PATTERN,
+      async ({ ack, body, action, client, respond }) => {
+        const actionId = action.value;
+        if (!actionId) {
+          await withWideEvent(
+            "card_link_click",
+            {
+              platform: this.platform,
+              component: "adapter",
+              user_hash: hashLogIdentifier(body.user.id),
+            },
+            async () => {
+              await ack();
+            },
+          );
+          return;
+        }
+        // "Suggest changes": ask; the answer is an ordinary message in this chat.
+        const prompt = decodeCardReplyData(actionId);
+        if (prompt) {
+          await ack();
+          await respond({
+            text: CARD_REPLY_PROMPTS[prompt],
+            response_type: "ephemeral",
+            replace_original: false,
+          });
+          return;
+        }
+        await handleCardTap({
+          gaia: this.gaia,
+          user: { platform: this.platform, platformUserId: body.user.id },
+          actionId,
+          acknowledge: () => ack(),
+          show: async (result) => {
+            await respond({
+              text: result.message,
+              response_type: "ephemeral",
+              replace_original: false,
+            });
+            const message = body.message;
+            const channel = body.channel?.id;
+            // An ephemeral card has no message to update.
+            if (!result.card || !message || !channel) return;
+            await client.chat.update({
+              channel,
+              ts: message.ts,
+              ...renderSlackCard(result.card),
+            });
+          },
+        });
+      },
+    );
 
     // DM messages; one carrying files arrives with subtype file_share. Bolt's
     // ignoreSelf drops the bot's own uploads, so outbound files never loop back.
@@ -364,6 +437,17 @@ export class SlackAdapter extends BaseBotAdapter {
     );
   }
 
+  protected override async deliverOutboundCard(
+    destinationId: string,
+    card: Card,
+    isChannel: boolean,
+  ): Promise<void> {
+    const { text, blocks } = renderSlackCard(card);
+    await this.sendToConversation(destinationId, isChannel, (channel) =>
+      this.app.client.chat.postMessage({ channel, text, blocks }),
+    );
+  }
+
   /**
    * Uploads an agent-generated file artifact via files.uploadV2, with the
    * caption as the message comment: into the channel when `isChannel`, else
@@ -414,6 +498,9 @@ export class SlackAdapter extends BaseBotAdapter {
       });
       return REACTION_OUTCOME.ATTACHED;
     } catch (err) {
+      // A repeat (a resumed follow placing what a dead bot already had) is the reaction in place.
+      if (slackErrorCode(err) === SLACK_ALREADY_REACTED)
+        return REACTION_OUTCOME.ATTACHED;
       this.adapterLogger.warn("outbound_reaction_attach_failed", {
         channel_hash: hashLogIdentifier(channel),
         ...(err instanceof Error
@@ -598,6 +685,12 @@ export class SlackAdapter extends BaseBotAdapter {
           true,
           replaces,
         ),
+      sendCard: async (card: Card) => {
+        await client.chat.postMessage({
+          channel: channelId,
+          ...renderSlackCard(card),
+        });
+      },
       startTyping: (answering) => this.markAnswering(channelId, answering),
     };
   }
@@ -669,10 +762,10 @@ export class SlackAdapter extends BaseBotAdapter {
   // ---------------------------------------------------------------------------
 
   /**
-   * Create a {@link RichMessageTarget} for Slack slash command responses.
+   * Create a {@link CardTarget} for Slack slash command responses.
    *
    * Uses Bolt's `respond` for ephemeral replies and the Web API `client` for
-   * public messages; rich messages render as markdown (Slack has no embeds).
+   * public messages; cards render as Block Kit.
    */
   private createCommandTarget(
     userId: string,
@@ -680,7 +773,7 @@ export class SlackAdapter extends BaseBotAdapter {
     client: SlackWebClient,
     respond: SlackRespondFn,
     userName?: string,
-  ): RichMessageTarget {
+  ): CardTarget {
     return {
       platform: "slack",
       userId,
@@ -719,9 +812,8 @@ export class SlackAdapter extends BaseBotAdapter {
         };
       },
 
-      sendRich: async (msg: RichMessage): Promise<SentMessage> => {
-        const markdown = renderForPlatform(richMessageToMarkdown(msg), "slack");
-        await respond({ text: markdown, response_type: "ephemeral" });
+      sendCard: async (card: Card): Promise<SentMessage> => {
+        await respond({ ...renderSlackCard(card), response_type: "ephemeral" });
         return {
           id: "ephemeral",
           edit: async (_t: string) => {

@@ -15,6 +15,7 @@ from app.constants.openui_artifacts import (
     ARTIFACT_DONE_EVENT,
 )
 from app.decorators import with_doc, with_rate_limiting
+from app.models.agent_config import home_timezone_from_config
 from app.models.agent_models import current_stream_writer, get_session_id, get_user_id
 from app.models.conversation_frame_models import StreamPayloadType
 from app.models.openui_artifact_models import (
@@ -25,12 +26,12 @@ from app.models.openui_artifact_models import (
     ArtifactStreamHeader,
 )
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
+from app.models.tool_card_registry import tool_card
 from app.services.links.placeholders import LINK_NOTE, link_placeholder
 from app.services.links.service import attach_link
 from app.services.openui_artifacts.create import ArtifactCreationError, create_openui_artifact
 from app.services.openui_artifacts.generate import ArtifactRequest
 from app.templates.docstrings.artifact_tool_docs import CREATE_ARTIFACT
-from app.utils.timezone import home_timezone_from_config
 
 
 class _DeltaBatcher:
@@ -61,7 +62,7 @@ class _DeltaBatcher:
 
 
 def _write_card(writer: StreamWriter, card: ArtifactCard) -> None:
-    writer({ARTIFACT_DONE_EVENT: card.model_dump(mode="json", exclude_none=True)})
+    writer(tool_card(ARTIFACT_DONE_EVENT, card))
 
 
 @tool
@@ -114,16 +115,15 @@ async def create_artifact(
         )
         raise
     batcher.flush()
-    link = await attach_link(
-        request.user_id, RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id=artifact.id)
-    )
+    shared = RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id=artifact.id)
+    link = await attach_link(request.user_id, shared)
     _write_card(
         writer,
         ArtifactCard(
             **header.model_dump(mode="json"), status=ArtifactStatus.READY, artifact_id=artifact.id
         ),
     )
-    link_line = f" {LINK_NOTE} Its link: {link_placeholder(link.target)}" if link else ""
+    link_line = f" {LINK_NOTE} Its link: {link_placeholder(shared)}" if link else ""
     return (
         f'Created the {kind.value} "{title}". The user sees it as a card in chat and can '
         f"open it there; do not repeat its contents in your reply.{link_line}"

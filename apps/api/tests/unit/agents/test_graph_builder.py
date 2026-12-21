@@ -11,17 +11,21 @@ Covers:
 from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
+from psycopg.sql import SQL, Composed, Identifier
 import pytest
 
 from app.agents.core.background.executor_channel import drain_inbox_hook
 from app.agents.core.nodes.adapt_media import adapt_media_node
 from app.agents.core.nodes.drain_conversation_log import drain_conversation_log_hook
-from app.agents.core.nodes.filter_messages import filter_messages_node
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware
-from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
-from app.constants.general import FINISH_TASK_NAME
+from app.agents.tools.ask_user_tool import asks_user
+from app.config.deployment import DeploymentKind, baseline_profile
+from app.config.settings import Settings
+from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
+from app.constants.db import LANGGRAPH_REDUNDANT_INDEXES, LANGGRAPH_SETUP_LOCK_ID
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 
 _MOD = "app.agents.core.graph_builder.build_graph"
 _CM_MOD = "app.agents.core.graph_builder.checkpointer_manager"
@@ -52,7 +56,7 @@ def _apply_patches(stack: ExitStack, overrides: dict | None = None):
 
     defaults = {
         f"{_MOD}.init_llm": MagicMock(return_value=mock_llm),
-        f"{_MOD}.get_tools_store": AsyncMock(return_value=MagicMock(name="store")),
+        f"{_MOD}.get_catalog_store": AsyncMock(return_value=MagicMock(name="store")),
         f"{_MOD}.get_tool_registry": AsyncMock(
             return_value=MagicMock(get_tool_dict=MagicMock(return_value={"tool_a": MagicMock()})),
         ),
@@ -101,6 +105,18 @@ def _mock_pool() -> AsyncMock:
 class TestCheckpointerManager:
     """Tests for CheckpointerManager lifecycle."""
 
+    @pytest.fixture(autouse=True)
+    def lock_connection(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        """Stand in for the connection migrate_langgraph_tables locks and runs the saver's DDL on."""
+        conn = AsyncMock()
+        opened = AsyncMock()
+        opened.__aenter__ = AsyncMock(return_value=conn)
+        opened.__aexit__ = AsyncMock(return_value=False)
+        self.connect = AsyncMock(return_value=opened)
+        monkeypatch.setattr(f"{_CM_MOD}.AsyncConnection.connect", self.connect)
+        self.lock_conn = conn
+        return conn
+
     def _make_manager(self, conninfo: str = _TEST_DB_URL):
         from app.agents.core.graph_builder.checkpointer_manager import (
             CheckpointerManager,
@@ -134,24 +150,14 @@ class TestCheckpointerManager:
         mgr.checkpointer = fake_cp
         assert mgr.get_checkpointer() is fake_cp
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
-    async def test_setup_creates_pool_and_checkpointer(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls
-    ):
+    async def test_setup_creates_pool_and_checkpointer(self, mock_pool_cls, mock_saver_cls):
         mock_pool = _mock_pool()
         mock_pool_cls.return_value = mock_pool
 
         mock_saver = AsyncMock()
         mock_saver_cls.return_value = mock_saver
-
-        # AsyncPostgresStore.from_conn_string returns an async context manager
-        mock_store_instance = AsyncMock()
-        mock_store_ctx = AsyncMock()
-        mock_store_ctx.__aenter__ = AsyncMock(return_value=mock_store_instance)
-        mock_store_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_store_cls.from_conn_string.return_value = mock_store_ctx
 
         mgr = self._make_manager()
         result = await mgr.setup()
@@ -159,37 +165,24 @@ class TestCheckpointerManager:
         assert result is mgr
         mock_pool.open.assert_awaited_once_with(wait=True, timeout=30)
         mock_saver.setup.assert_awaited_once()
-        mock_store_instance.setup.assert_awaited_once()
         assert mgr.pool is mock_pool
         assert mgr.checkpointer is mock_saver
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
-    async def test_setup_returns_self(self, mock_pool_cls, mock_saver_cls, mock_store_cls):
+    async def test_setup_returns_self(self, mock_pool_cls, mock_saver_cls):
         mock_pool_cls.return_value = _mock_pool()
         mock_saver_cls.return_value = AsyncMock()
-        mock_store_ctx = AsyncMock()
-        mock_store_ctx.__aenter__ = AsyncMock(return_value=AsyncMock())
-        mock_store_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_store_cls.from_conn_string.return_value = mock_store_ctx
 
         mgr = self._make_manager()
         result = await mgr.setup()
         assert result is mgr
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
-    async def test_setup_pool_connection_kwargs(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls
-    ):
+    async def test_setup_pool_connection_kwargs(self, mock_pool_cls, mock_saver_cls):
         mock_pool_cls.return_value = _mock_pool()
         mock_saver_cls.return_value = AsyncMock()
-        mock_store_ctx = AsyncMock()
-        mock_store_ctx.__aenter__ = AsyncMock(return_value=AsyncMock())
-        mock_store_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_store_cls.from_conn_string.return_value = mock_store_ctx
 
         mgr = self._make_manager()
         await mgr.setup()
@@ -201,6 +194,33 @@ class TestCheckpointerManager:
         conn_kwargs = pool_kwargs["kwargs"]
         assert conn_kwargs["autocommit"] is True
         assert conn_kwargs["prepare_threshold"] == 0
+
+    @patch(f"{_CM_MOD}.AsyncPostgresSaver")
+    @patch(f"{_CM_MOD}.AsyncConnectionPool")
+    async def test_outside_development_setup_runs_no_ddl(
+        self, mock_pool_cls, mock_saver_cls, monkeypatch
+    ):
+        """The release step owns LangGraph's tables there; the app's role may not create them."""
+        monkeypatch.setattr(
+            Settings, "deployment", property(lambda _: baseline_profile(DeploymentKind.PRODUCTION))
+        )
+        mock_pool_cls.return_value = _mock_pool()
+
+        mgr = await self._make_manager().setup()
+
+        assert mgr.checkpointer is mock_saver_cls.return_value
+        mock_saver_cls.return_value.setup.assert_not_called()
+        self.lock_conn.execute.assert_not_called()
+
+    @patch(f"{_CM_MOD}.AsyncPostgresSaver")
+    @patch(f"{_CM_MOD}.AsyncConnectionPool")
+    async def test_setup_migrates_the_managers_own_database(self, mock_pool_cls, mock_saver_cls):
+        mock_pool_cls.return_value = _mock_pool()
+        mock_saver_cls.return_value = AsyncMock()
+
+        await self._make_manager(conninfo="postgresql://localhost/own").setup()
+
+        assert self.connect.await_args.args == ("postgresql://localhost/own",)
 
     async def test_close_closes_pool(self):
         mgr = self._make_manager()
@@ -215,22 +235,20 @@ class TestCheckpointerManager:
         # Should not raise
         await mgr.close()
 
-    @staticmethod
     def _record_setup_order(
+        self,
         mock_pool_cls,
         mock_saver_cls,
-        mock_store_cls,
         *,
-        store_error: Exception | None = None,
         lock_answers: tuple[bool, ...] = (True,),
     ) -> MagicMock:
         """Record setup's statements in order; pg_try_advisory_lock answers lock_answers in turn, then True."""
         order = MagicMock()
         pool = _mock_pool()
-        conn = pool.connection.return_value.__aenter__.return_value
+        conn = self.lock_conn
         answers = iter(lock_answers)
 
-        def execute(sql: str, params: tuple[int, ...]) -> MagicMock:
+        def execute(sql: str | Composed, params: tuple[int, ...] | None = None) -> MagicMock:
             order.execute(sql, params)
             cursor = MagicMock()
             cursor.fetchone = AsyncMock(return_value=(next(answers, True),))
@@ -242,46 +260,39 @@ class TestCheckpointerManager:
         saver = AsyncMock()
         saver.setup.side_effect = lambda: order.saver_setup()
         mock_saver_cls.return_value = saver
-
-        store = AsyncMock()
-        store.setup.side_effect = store_error or (lambda: order.store_setup())
-        store_ctx = AsyncMock()
-        store_ctx.__aenter__ = AsyncMock(return_value=store)
-        store_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_store_cls.from_conn_string.return_value = store_ctx
         return order
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
-    async def test_migrations_run_under_the_advisory_lock(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls
-    ):
+    async def test_migrations_run_under_the_advisory_lock(self, mock_pool_cls, mock_saver_cls):
         """Concurrent starters must not race langgraph's CREATE TYPE checkpoint_migrations."""
-        order = self._record_setup_order(mock_pool_cls, mock_saver_cls, mock_store_cls)
+        order = self._record_setup_order(mock_pool_cls, mock_saver_cls)
 
         await self._make_manager().setup()
 
-        mock_store_cls.from_conn_string.assert_called_once_with(_TEST_DB_URL)
         lock = (LANGGRAPH_SETUP_LOCK_ID,)
         assert order.mock_calls == [
             call.execute("SELECT pg_try_advisory_lock(%s)", lock),
             call.saver_setup(),
-            call.store_setup(),
+            *(
+                call.execute(
+                    SQL("DROP INDEX CONCURRENTLY IF EXISTS {}").format(Identifier(index)), None
+                )
+                for index in LANGGRAPH_REDUNDANT_INDEXES
+            ),
             call.execute("SELECT pg_advisory_unlock(%s)", lock),
         ]
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
     async def test_a_starter_waits_for_the_lock_by_asking_again_never_inside_a_statement(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls, monkeypatch
+        self, mock_pool_cls, mock_saver_cls, monkeypatch
     ):
         """A blocking wait sits in a transaction the holder's CREATE INDEX CONCURRENTLY waits on."""
         monkeypatch.setattr(f"{_CM_MOD}.LANGGRAPH_SETUP_LOCK_POLL_SECONDS", 0)
         monkeypatch.setattr(f"{_CM_MOD}.LANGGRAPH_SETUP_LOCK_ATTEMPTS", 3)
         order = self._record_setup_order(
-            mock_pool_cls, mock_saver_cls, mock_store_cls, lock_answers=(False, False, True)
+            mock_pool_cls, mock_saver_cls, lock_answers=(False, False, True)
         )
 
         await self._make_manager().setup()
@@ -294,16 +305,15 @@ class TestCheckpointerManager:
             call.saver_setup(),
         ]
 
-    @patch(f"{_CM_MOD}.AsyncPostgresStore")
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
     async def test_a_lock_never_released_fails_setup_loud_without_migrating(
-        self, mock_pool_cls, mock_saver_cls, mock_store_cls, monkeypatch
+        self, mock_pool_cls, mock_saver_cls, monkeypatch
     ):
         monkeypatch.setattr(f"{_CM_MOD}.LANGGRAPH_SETUP_LOCK_POLL_SECONDS", 0)
         monkeypatch.setattr(f"{_CM_MOD}.LANGGRAPH_SETUP_LOCK_ATTEMPTS", 3)
         order = self._record_setup_order(
-            mock_pool_cls, mock_saver_cls, mock_store_cls, lock_answers=(False, False, False)
+            mock_pool_cls, mock_saver_cls, lock_answers=(False, False, False)
         )
 
         with pytest.raises(RuntimeError, match=f"setup lock {LANGGRAPH_SETUP_LOCK_ID} still held"):
@@ -441,10 +451,8 @@ class TestBuildCommsGraph:
             assert kwargs["tools_config"].initial_tool_ids == [
                 "call_executor",
                 "cancel_executor",
-                "browser_step_done",
-                "stop_browser_task",
-                "tell_browser_task",
-                "find_integration",
+                "answer_open_item",
+                "find_integrations",
                 "search_public_workflows",
                 web_search_tool.name,
                 fetch_webpages.name,
@@ -506,7 +514,6 @@ class TestBuildCommsGraph:
             kwargs = deps["mocks"][f"{_MOD}.create_agent"].call_args.kwargs
             pre_model_hooks = kwargs["hooks_config"].pre_model_hooks
             assert pre_model_hooks == [
-                filter_messages_node,
                 drain_conversation_log_hook,
                 manage_system_prompts_node,
             ]
@@ -557,6 +564,8 @@ class TestBuildExecutorGraph:
             kwargs = deps["mocks"][f"{_MOD}.create_agent"].call_args.kwargs
 
         assert kwargs["hooks_config"].require_finish_to_end is True
+        # Asking the user is the run's other ending: the turn ends once ask_user ran.
+        assert kwargs["hooks_config"].turn_ending is asks_user
         assert "save_learned_skill" in kwargs["tools_config"].initial_tool_ids
 
     async def test_activate_integration_is_the_only_integration_entry_and_handoff_is_gone(self):
@@ -577,7 +586,7 @@ class TestBuildExecutorGraph:
         assert "handoff" not in registry
 
     async def test_activate_integration_leads_the_initial_tool_set(self):
-        """activate_integration leads, finish_task follows; the full initial set after."""
+        """activate_integration leads, then the two endings (finish_task, ask_user); the full initial set after."""
         from app.agents.core.graph_builder.build_graph import EXECUTOR_INITIAL_TOOL_IDS
 
         with ExitStack() as stack:
@@ -589,7 +598,12 @@ class TestBuildExecutorGraph:
 
             kwargs = deps["mocks"][f"{_MOD}.create_agent"].call_args.kwargs
 
-        expected = ["activate_integration", FINISH_TASK_NAME, *EXECUTOR_INITIAL_TOOL_IDS]
+        expected = [
+            "activate_integration",
+            FINISH_TASK_NAME,
+            ASK_USER_TOOL_NAME,
+            *EXECUTOR_INITIAL_TOOL_IDS,
+        ]
         assert kwargs["tools_config"].initial_tool_ids == expected
 
     async def test_no_join_tool_bound(self):
@@ -667,6 +681,7 @@ class TestBuildExecutorGraph:
             assert kwargs["tools_config"].initial_tool_ids == [
                 "activate_integration",
                 "finish_task",
+                "ask_user",
                 "execute",
                 "get_tool_schema",
                 "plan_tasks",
@@ -675,11 +690,16 @@ class TestBuildExecutorGraph:
                 "write",
                 "edit",
                 "bash",
+                "query_json",
+                "grep",
                 "deep_research",
                 "list_running_subagents",
                 "message_subagent",
                 "cancel_subagent",
                 "read_manual",
+                "find_integrations",
+                "connect_integration",
+                "disconnect_integration",
                 "create_tracked_todo",
                 "update_tracked_todo",
                 "complete_tracked_todo",
@@ -692,7 +712,8 @@ class TestBuildExecutorGraph:
                 "update_skill",
                 "get_user_instructions",
                 "update_user_instructions",
-                "browser_task",
+                BrowserTool.OPEN,
+                "search_memory",
                 "create_artifact",
                 "read_run_record",
                 "write_playbook",
@@ -732,6 +753,8 @@ class TestBuildExecutorGraph:
                     "message_subagent",
                     "cancel_subagent",
                     "update_user_instructions",
+                    *BROWSER_SESSION_TOOLS,
+                    "ask_user",
                 },
                 tool_runtime_config=runtime_config,
                 inherit_parent_tools=True,
@@ -751,7 +774,6 @@ class TestBuildExecutorGraph:
             # The drain is what lets work handed over mid-run reach the executor
             # at all; the todo instructions live in its static prompt, not a hook.
             assert pre_model_hooks == [
-                filter_messages_node,
                 adapt_media_node,
                 drain_inbox_hook,
                 manage_system_prompts_node,
@@ -792,7 +814,7 @@ class TestBuildExecutorGraph:
         assert compile_kwargs["checkpointer"] is fake_checkpointer
 
     async def test_subagent_middleware_wired_when_present(self):
-        """When SubagentMiddleware is in the middleware stack, set_llm/set_tools/set_store are called."""
+        """When SubagentMiddleware is in the middleware stack, set_tools/set_store are called."""
 
         mock_sub_mw = MagicMock(spec=SubagentMiddleware)
 
@@ -806,7 +828,6 @@ class TestBuildExecutorGraph:
             async with build_executor_graph(chat_llm=deps["llm"], in_memory_checkpointer=True) as _:
                 pass
 
-        mock_sub_mw.set_llm.assert_called_once_with(deps["llm"])
         mock_sub_mw.set_tools.assert_called_once()
         mock_sub_mw.set_store.assert_called_once()
 
@@ -1027,7 +1048,7 @@ class TestCompileKwargs:
         with ExitStack() as stack:
             deps = _apply_patches(
                 stack,
-                {f"{_MOD}.get_tools_store": AsyncMock(return_value=mock_store)},
+                {f"{_MOD}.get_catalog_store": AsyncMock(return_value=mock_store)},
             )
             from app.agents.core.graph_builder.build_graph import build_comms_graph
 
@@ -1042,7 +1063,7 @@ class TestCompileKwargs:
         with ExitStack() as stack:
             deps = _apply_patches(
                 stack,
-                {f"{_MOD}.get_tools_store": AsyncMock(return_value=mock_store)},
+                {f"{_MOD}.get_catalog_store": AsyncMock(return_value=mock_store)},
             )
             from app.agents.core.graph_builder.build_graph import build_executor_graph
 
@@ -1072,14 +1093,23 @@ class TestCommsToolRegistry:
         with ExitStack() as stack:
             deps = _apply_patches(stack)
             from app.agents.core.graph_builder.build_graph import build_comms_graph
-            from app.agents.tools.discovery_tools import (
-                find_integration,
-                search_public_workflows,
-            )
+            from app.agents.tools.discovery_tools import search_public_workflows
+            from app.agents.tools.integration_tool import find_integrations
 
             async with build_comms_graph(chat_llm=deps["llm"], in_memory_checkpointer=True) as _:
                 pass
 
             registry = deps["mocks"][f"{_MOD}.create_agent"].call_args.args[1]
-            assert registry["find_integration"] is find_integration
+            assert registry["find_integrations"] is find_integrations
             assert registry["search_public_workflows"] is search_public_workflows
+
+
+class TestExecutorToolDict:
+    def test_the_executors_todo_tools_are_built_for_the_executor_source(self) -> None:
+        from app.agents.core.graph_builder.build_graph import executor_tool_dict
+
+        registry = MagicMock(get_tool_dict=MagicMock(return_value={}))
+        with patch(f"{_MOD}.create_todo_tools", return_value=[]) as todo_tools:
+            executor_tool_dict(registry)
+
+        todo_tools.assert_called_once_with(source="executor")

@@ -6,6 +6,7 @@ message, as one structured answer. The day-zero hello is still a silent agent tu
 """
 
 from dataclasses import dataclass, field
+from datetime import date
 
 from app.agents.prompts.brief_fact_prompts import FACT_LINES_NOTE
 from app.agents.prompts.comms_prompts import GAIA_PERSONA, GAIA_VOICE
@@ -53,39 +54,52 @@ _MESSAGE_VOICE = """
 
 ``message`` is the brief as the user actually reads it, in their chat app, their
 inbox and the app. Write it the way a thoughtful assistant who knows them well
-texts them first thing: warm, personal, plainly on their side, never cheesy. The
-edition image goes out first with the headline as its caption, so the message must not
-restate or paraphrase the headline, and must not open on a count or a summary
-of the day ("Five items are waiting on you today"). Open on the single most
-useful specific thing, named: the person, the decision, the time.
+texts them: warm, personal, plainly on their side, never cheesy. Open with a plain greeting
+by their first name when you know it, fitting the time of day ("Good morning, Aryan."), then go
+straight into the first thing. The message is the caption of the edition image, which prints the
+headline, so the message never restates or paraphrases the headline, and never opens with a summary line
+before the bullets ("A few things need your attention today"). Say each thing exactly once: a
+fact in one bullet is never counted, summed up or repeated in another bullet, the opening or the
+closing line. Say only what the facts support; on a thin day say less, never fill the space.
 
-- Length follows the day: 2-4 short lines on a quiet day, roughly 8-20 on a busy
-  one. Short paragraphs and line breaks, the way a person texts. A light list
-  (one "- " line each) only when it genuinely helps, like several meetings in a
-  row. Never section labels, headers or bold.
-- Cover everything waiting on the user and every event on the calendar, each
-  with the specifics that make it useful: who, what, the time. A fact marked
-  ``N requests, one item`` is one thing: say it once, with its count. Then what got
-  done or came in while they were away, briefly.
+Shape, every time:
+- Bullets in the brief's order. First what needs them, one bullet each: what happened, why it
+  needs them, what to do. Then what is worth knowing, one bullet per theme the brief grouped
+  it under (GAIA's own results by workflow, with their counts: "Investor sourcing found six new
+  prospects, no duplicates"). Then at most one short line for what came in and needs nothing.
+  Explain, never echo a title: say what happened and whether it still matters, from the facts
+  ("Grafana flagged the public API as down overnight" when the facts say so), and link the item
+  through its link slot when it is linkable. A fact marked ``N requests, one item`` is one
+  item: one bullet, with its count.
+- Say a sign-in alert as the brief's own item says it: what the service saw, and that it needs
+  nothing if it was them. Never add "unrecognized", "suspicious" or "unauthorized" that the
+  item's title left out: that is the service's word, not a fact about the user.
+- Most important first. A bullet is one short sentence, two at most.
+- End when the last bullet ends. No closing line that sums up, counts, ranks or points back at
+  the bullets ("The first four checks are the ones to review today", "I'd start with the
+  alerts"), and never a sign-off.
+- A bullet that groups several things names each one once. Never end it by listing again the
+  apps or names it just said ("... Vercel reported failed builds. GitHub, WorkOS, Mem0, Vercel.").
+- On a quiet day with nothing to list, two or three short lines instead of bullets.
+- Never section labels, headers or bold.
 - Every name, time, number and title comes from what you were given. Connect
   work to the goal it serves when the context names one, and never chain two
   different goals into one causal sentence.
 - Sound like a person who knows them: plain words, contractions always, real
-  specifics, and natural transitions that carry one thought into the next ("then",
-  "after that", "meanwhile") instead of a stack of disconnected lines. Their first
-  name at most once, only when you were told it and only where it lands
-  naturally, never as a greeting.
+  specifics. Vary how bullets open and how long they run, so the list reads like a
+  person wrote it, not a template. Use their name only in your greeting.
 - When the facts show real effort or progress (things they finished, work GAIA
   wrapped up for them, a goal that moved), acknowledge it once, briefly and
   specifically. Never praise what the facts do not show.
 - One light human touch is allowed (a small aside, a dry note about the shape of
   the day), only when it grows out of the facts. Warm, never performative.
-- Never: a greeting ("Hey there!", "Good morning!"), a sign-off, more than one
+- Never: a stock greeting with no name ("Hey there!"), a sign-off, more than one
   exclamation mark, em dashes or en dashes, corporate words (leverage, streamline,
   synergy, actionable, circle back), fake enthusiasm ("What a day!", "You've got
   this!"), emoji.
-- Vary it. Never open the way a recent brief opened (listed when there are
-  any), and never start two lines the same way.
+- Vary it. Never start the first bullet the way a recent brief's did (listed when there
+  are any), and never start two bullets the same way. Do not overcorrect into quirks,
+  slang or gimmicks: natural and clear is the goal.
 - At most ONE gentle suggestion, only when the facts support it (a deadline
   lands right before a meeting, a failed task needs a decision).
 - Never paste a raw URL: every surface adds the link to the full brief itself,
@@ -139,7 +153,9 @@ _VOICE_OUTPUT = """
 ## OUTPUT (read twice)
 
 Return the brief's voice, every field filled:
-- headline: one sharp plain-voice line, no markup, no emoji
+- headline: one plain line that sums up the day: what kind of day it is and what matters most
+  ("A security check and three replies before lunch"). Never an item's title or an instruction
+  lifted from one ("Review Photon's sign-in"). No markup, no emoji
 - lede: {lede}
 - caption: one witty closing line
 - mood: {moods}
@@ -170,6 +186,8 @@ NEVER LINK FACTS BY CAUSE: two facts side by side are not one blocking the other
 thing causes, blocks or frees another only where the line of a fact the sentence names says so.
 NEVER CLAIM HOW LONG: say how long something has stood, or that it is still or again so, only of
 a fact whose line dates it (its time, "already shown", an age such as "updated 4 days ago").
+NEVER GUESS A PRONOUN: a name does not tell you anyone's pronouns, so say the person's name
+again or "they", never "he" or "she" of someone the facts only name.
 """.strip()
 
 # How every brief's prose reads, past what its headline and lede are written from.
@@ -201,9 +219,12 @@ can do and pick the one with the most leverage, a goal's linked work first; the 
 lede puts it in front of them. A fact "On their list, undated" is background: at
 most a passing mention in the message, never the headline or lede, never called a
 decision or something waiting. A fact marked "already shown, still open" is not
-news: say it is still open, never as if it just arrived. Finished work is the supporting cast, never the
-opener, whenever something is waiting on them. If nothing needs the user, open
-on the biggest finished result instead.
+news: never give it a line of its own; name the open asks already shown, up to three, in one
+"Still open:" line with "and N more" for the rest, unless one is due today or asks a decision
+today, which gets its own line again. Finished work is the supporting cast, never the
+opener, whenever something is waiting on them. If nothing needs the user, say so
+calmly and plainly ("Nothing needs you today. Here's what moved") and go on to what
+moved: never dress news up as an ask or invent urgency.
 
 ALWAYS summarise, THEN maybe link — never a bare link. Finished work carries a
 ``summary:`` of its result (concrete specifics) you MUST voice; every work fact carries a
@@ -304,9 +325,9 @@ def _signals_section(signals: str, fence: str) -> str:
     return f"""
 ## ACROSS THEIR APPS (real, current state of their connected apps)
 {fenced(signals, fence)}
-Voice these in the message, grouped by app. An important item gets its own line, named
-concretely, linked with its fact's link slot when it is linkable. The rest of an app's items
-share one line ("plus a few more open in Linear"), linking the ones you name. Use each item's memory: an item
+Voice each of these in the message as its own bullet, named concretely, linked with its fact's
+link slot when it is linkable. Cover every app that has one: no app's items crowd out
+another's. Use each item's memory: an item
 mentioned yesterday and unchanged gets a short "still" or is left out; one that moved gets
 the move; one marked new is news. An item only first seen today is not new to them (the app
 dates it earlier, or not at all): never call it new, just assigned or today's. Never invent an
@@ -318,10 +339,7 @@ def reader_line(first_name: str | None) -> str:
     """Tell the voice who it is writing to, by the first name they go by when there is one."""
     if not first_name:
         return "You don't know their name, so never address them by name."
-    return (
-        f"You're writing to {first_name}. Use their name at most once, only where a friend "
-        "naturally would, never as a greeting."
-    )
+    return f"You're writing to {first_name}. Greet them by it once, at the start of the message."
 
 
 @dataclass(frozen=True)
@@ -331,17 +349,13 @@ class RecentLines:
     headlines: list[str] = field(default_factory=list)
     ledes: list[str] = field(default_factory=list)
     captions: list[str] = field(default_factory=list)
-    #: The first line of each message.
+    #: The first point of each message, its greeting aside.
     openings: list[str] = field(default_factory=list)
-
-    def every(self) -> list[str]:
-        """Return every line, whatever field printed it."""
-        return [*self.headlines, *self.ledes, *self.captions, *self.openings]
 
 
 _RECENT_LINES_HEADING = (
     "## WHAT YOUR LAST BRIEFS SAID (say today's in fresh words: never reuse one of these "
-    "lines, or open the same way)"
+    "lines, or start the first point the same way; the greeting may stay the same)"
 )
 
 
@@ -466,7 +480,7 @@ class VoiceSituation:
 
 def build_briefing_voice_prompt(
     *,
-    date_local: str,
+    date_local: date,
     blocks: VoicePromptBlocks,
     situation: VoiceSituation,
     recent: RecentLines,
@@ -585,7 +599,7 @@ _SERIES_TOTAL = value_slot_text(SlotKind.SERIES, SERIES_PLACEHOLDER, SeriesField
 
 
 def build_weekly_voice_prompt(
-    *, date_local: str, blocks: VoicePromptBlocks, recent: RecentLines, fence: str, goodbye: bool
+    *, date_local: date, blocks: VoicePromptBlocks, recent: RecentLines, fence: str, goodbye: bool
 ) -> str:
     """Voice pass over the week's code-built facts: what moved, what waits, and the week ahead.
 

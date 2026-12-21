@@ -1,4 +1,5 @@
 import type { UserItem } from "../api/generated";
+import { ToolTimelineSchema } from "./entries";
 import founderFrames from "./fixtures/c41f18c5.frames.json";
 import { parseConversationEvent } from "./frames";
 import type {
@@ -68,7 +69,7 @@ export const groupedTimeline = (
 ): Extract<ScreenItem, { kind: "reply" }>["timeline"] => {
   const [first] = cards;
   if (!first) return NO_TIMELINE;
-  return {
+  return ToolTimelineSchema.parse({
     steps: [],
     cards: [
       {
@@ -82,7 +83,7 @@ export const groupedTimeline = (
       },
     ],
     progress: null,
-  };
+  });
 };
 
 /** A reply item of one bubble, or of the bubbles given; outcome null while it is still being written. */
@@ -126,6 +127,7 @@ export const noticeItem = (
   timeline: NO_TIMELINE,
   follow_up_actions: [],
   image_url: null,
+  links: [],
 });
 
 /** A patch at the log head given; by default the head its item's own entry was logged at. */
@@ -163,10 +165,19 @@ export const timelineDelta = (
   payload: { type: "timeline", changes },
 });
 
+type HeldCards = Extract<ConversationFrame, { kind: "screen" }>["held_cards"];
+
+/** A screen at the log head given; heldCards as a resumed screen names them for work it sends. */
 export const screenFrame = (
   items: ScreenItem[],
   head = Math.max(0, ...items.map((item) => item.seq)),
-): ConversationFrame => ({ kind: "screen", items, head });
+  heldCards: HeldCards = {},
+): ConversationFrame => ({
+  kind: "screen",
+  items,
+  held_cards: heldCards,
+  head,
+});
 
 export const replyDelta = (
   attemptId: string,
@@ -235,11 +246,8 @@ export const approvalAsked = (
   description: {
     action: headline,
     headline,
-    question: null,
-    confirm: "do it",
     details: [],
     changes: [],
-    change_note: null,
     ...described,
   },
   expires_at: expiresAt,

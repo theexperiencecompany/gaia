@@ -5,9 +5,9 @@ from itertools import pairwise
 
 from hypothesis import given, strategies as st
 from pydantic import JsonValue
+import pytest
 
-from app.constants.chat import BROWSER_TASK_TOOL_NAME, SUBAGENT_GROUP_TOOL_NAME
-from app.services.conversation.tool_cards import TOOL_CALLS_CARD
+from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
 from app.services.conversation.tool_timeline import tool_timeline
 from shared.py.conversation_wire import (
     TimelineStepKind,
@@ -259,6 +259,21 @@ def test_grouped_cards_fold_into_one_card_each_ahead_of_the_single_cards() -> No
     assert tool_timeline(cards).steps == ()
 
 
+@pytest.mark.regression
+def test_a_grouped_card_is_stamped_with_its_newest_member() -> None:
+    """A continuation joining this item after another run on its browser must read as the newer card."""
+    cards: list[ToolDataEntry] = [
+        {"tool_name": "browser_task_data", "data": {"n": 1}, "timestamp": "2026-12-05T10:00:00Z"},
+        {"tool_name": "browser_task_data", "data": {"n": 2}, "timestamp": None},
+        {"tool_name": "browser_task_data", "data": {"n": 3}, "timestamp": "2026-12-05T10:05:00Z"},
+        {"tool_name": "browser_task_data", "data": {"n": 4}, "timestamp": ""},
+    ]
+
+    [shown] = tool_timeline(cards).cards
+
+    assert shown.card["timestamp"] == "2026-12-05T10:05:00Z"
+
+
 def test_a_subagent_group_card_that_is_not_an_object_shows_as_its_own_card() -> None:
     timeline = tool_timeline([_group_card("broken"), _calls(_call("c1"))])
 
@@ -424,6 +439,27 @@ def test_a_streamed_group_takes_the_place_of_the_handoff_that_opened_it() -> Non
     ]
 
 
+def test_a_group_whose_result_was_cut_names_the_results_full_length() -> None:
+    spawned = _group("s1", "Task Agent", "spawned")
+    spawn = _call("c1", "spawn_subagent", output="cut", output_original_length=500_000)
+
+    ((_, _, row),) = _rows([_calls(spawn), _group_card(spawned)])
+
+    assert isinstance(row, dict)
+    assert (row["handoff_output"], row["handoff_output_original_length"]) == ("cut", 500_000)
+
+
+def test_a_group_whose_result_is_whole_names_no_length() -> None:
+    spawned = _group("s1", "Task Agent", "spawned")
+
+    ((_, _, row),) = _rows(
+        [_calls(_call("c1", "spawn_subagent", output="all")), _group_card(spawned)]
+    )
+
+    assert isinstance(row, dict)
+    assert "handoff_output_original_length" not in row
+
+
 def test_unanswered_handoffs_drop_and_groups_never_opened_trail() -> None:
     namesake = _group("s1", "Gmail", "spawned")
     gmail, notion = _group("g1", "Gmail", "handoff"), _group("g2", "Notion", "handoff")
@@ -536,40 +572,6 @@ def test_a_group_already_nested_by_its_parent_does_not_repeat_as_a_root() -> Non
     ]
 
 
-def test_a_browser_task_opens_its_own_browser_group_once() -> None:
-    booked = _group("browser:bt1", "Browser", "browser", [_call("click")])
-    unopened = _group("browser:", "Browser", "browser")
-    mismatched = _group("browser:ws", "Browser", "browser")
-    opener = _call("bt1", BROWSER_TASK_TOOL_NAME, inputs={"task": "book"}, output="booked")
-    again, lone = _call("bt1", BROWSER_TASK_TOOL_NAME), _call("bt2", BROWSER_TASK_TOOL_NAME)
-    blank = _call("", BROWSER_TASK_TOOL_NAME)
-    cards = [
-        _calls(opener, again, lone, blank, _call("ws")),
-        _group_card(booked),
-        _group_card(unopened),
-        _group_card(mismatched),
-    ]
-
-    assert _rows(cards) == [
-        (
-            SUBAGENT,
-            "sa-browser:bt1",
-            {
-                **booked,
-                "handoff_input": "book",
-                "handoff_output": "booked",
-                "step_keys": ["browser:bt1-tc-click"],
-            },
-        ),
-        (TOOL, "tc-bt1", again),
-        (TOOL, "tc-bt2", lone),
-        (TOOL, "tc-bt2#0", blank),
-        (TOOL, "tc-ws", _call("ws")),
-        (SUBAGENT, "sa-browser:", {**unopened, "step_keys": []}),
-        (SUBAGENT, "sa-browser:ws", {**mismatched, "step_keys": []}),
-    ]
-
-
 # --- properties over random turns ----------------------------------------------------------------
 
 
@@ -582,13 +584,11 @@ def _random_call(index: int, kind: str) -> _Json:
             return _call(call_id, "spawn_subagent")
         case "thought":
             return _thought(f"r{index}")
-        case "browser":
-            return _call(call_id, BROWSER_TASK_TOOL_NAME)
         case _:
             return _call(call_id)
 
 
-_KINDS = st.sampled_from(["plain", "handoff", "spawn", "thought", "browser"])
+_KINDS = st.sampled_from(["plain", "handoff", "spawn", "thought"])
 
 
 @given(kinds=st.lists(_KINDS, max_size=12), streamed=st.booleans())
@@ -599,7 +599,6 @@ def test_the_timeline_is_pure_and_keys_every_row_once(kinds: list[str], streamed
         cards += [
             _group_card(_group("g", "Gmail", "handoff", [_call("x0"), _thought("a")])),
             _group_card(_group("s", "Task Agent", "spawned")),
-            _group_card(_group("browser:c1", "Browser", "browser")),
         ]
     before = copy.deepcopy(cards)
 

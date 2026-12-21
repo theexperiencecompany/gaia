@@ -2,14 +2,15 @@
 
 import { Separator } from "@heroui/react";
 import { InformationCircleIcon } from "@icons";
+import type { MyIntegrationItem } from "@shared/api/generated";
 import type { Control, FieldErrors, UseFormSetValue } from "react-hook-form";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
-import type { Integration } from "@/features/integrations/types";
 import type { PublicWorkflowStep } from "@/types/features/workflowTypes";
 import type { Workflow } from "../../api/workflowApi";
 import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
 import { MissingIntegrationsAlert } from "../shared/WorkflowCardComponents";
+import WorkflowChannelField from "./WorkflowChannelField";
 import WorkflowDeliveryField from "./WorkflowDeliveryField";
 import WorkflowDescriptionField from "./WorkflowDescriptionField";
 import WorkflowFooter from "./WorkflowFooter";
@@ -50,7 +51,7 @@ interface WorkflowModalFormViewProps {
   currentWorkflow: Workflow | null;
   existingWorkflow: Workflow | null;
   activation: WorkflowActivationState;
-  missingIntegrations: Integration[];
+  missingIntegrations: MyIntegrationItem[];
   connectingId: string | null;
   onConnect: (integrationId: string) => void;
   /** @-mentioned integration slugs from the prompt (persisted with the workflow) */
@@ -180,6 +181,7 @@ export default function WorkflowModalFormView({
               />
 
               <WorkflowDeliveryField control={control} isDisabled={isPreview} />
+              <WorkflowChannelField control={control} isDisabled={isPreview} />
             </div>
           </fieldset>
         </div>
@@ -189,7 +191,7 @@ export default function WorkflowModalFormView({
           <div className="flex min-h-0 shrink-0 flex-col lg:w-[22rem] lg:pb-6">
             <WorkflowStepsPreviewCard
               steps={(predefinedSteps ?? []).map((step) => ({
-                id: step.id ?? "",
+                id: step.id,
                 title: step.title,
                 description: step.description,
                 category: step.category,

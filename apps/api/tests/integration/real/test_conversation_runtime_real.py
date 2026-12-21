@@ -1,6 +1,6 @@
-"""The conversation runtime wired end to end on real Mongo, Redis and Postgres, with a scripted model.
+"""The conversation runtime wired end to end on real Postgres and Redis, with a scripted model.
 
-Production ports throughout (the Mongo log, the comms graph runner, the Redis frames stream,
+Production ports throughout (the Postgres log, the comms graph runner, the Redis frames stream,
 the effects that kick steps), except the turn builder, which skips the user's memory and
 context slots, and the instant reaction, which is never asked for.
 """
@@ -17,7 +17,6 @@ from typing import Any, Protocol, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 import httpx
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
 from langchain_core.messages import (
@@ -31,16 +30,16 @@ from langchain_core.messages import (
 )
 from langchain_core.outputs import ChatGenerationChunk
 from langgraph.config import get_config
-from motor.motor_asyncio import AsyncIOMotorCollection, AsyncIOMotorDatabase
-from pymongo.errors import AutoReconnect
+from pydantic import PrivateAttr
 import pytest
 from redis.asyncio import Redis
 from redis.asyncio.client import Pipeline
 from redis.exceptions import ConnectionError as RedisConnectionError
+from sqlalchemy import event, text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.context.slots import TIME_CONTEXT_MARKER, PromptSlot, mark, slot_of
 from app.agents.core.background import (
-    executor_queue,
     executor_runner,
     todo_run,
     todo_run_delivery,
@@ -49,8 +48,8 @@ from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
     build_lock_value,
+    hold_run_alive,
     keep_alive,
-    run_is_lost,
     try_acquire_lock,
 )
 from app.agents.core.background.executor_runner import (
@@ -58,8 +57,11 @@ from app.agents.core.background.executor_runner import (
     wake_executor_for_inbox,
 )
 from app.agents.core.background.session import ExecutorRun, RunKind
-from app.agents.core.background.todo_run import TodoRunRequest, run_todo_on_executor
-from app.agents.core.background.todo_run_delivery import report_form_of
+from app.agents.core.background.todo_run import (
+    ExecutorBusyError,
+    TodoRunRequest,
+    run_todo_on_executor,
+)
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
@@ -73,28 +75,46 @@ from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededExceptio
 from app.config.settings import settings
 from app.constants import conversation as conversation_constants
 from app.constants.agents import AgentTag
-from app.constants.browser import HandoffDecision, HandoffStatus
-from app.constants.cache import EXECUTOR_ALIVE_PREFIX, EXECUTOR_BUSY_PREFIX
+from app.constants.browser import (
+    BrowserEngine,
+    HandoffDecision,
+    HandoffMode,
+    HandoffStatus,
+    SensitiveCategory,
+)
+from app.constants.cache import (
+    EXECUTOR_BUSY_PREFIX,
+    EXECUTOR_BUSY_TTL,
+    EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
+)
 from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.conversation import (
     EVENTS_STREAM_MAXLEN,
+    RUNNER_ALIVE_BEATS_PER_TTL,
+    RUNNER_ALIVE_TTL_SECONDS,
     STEP_TICK_SECONDS,
-    WORK_LOST_REPORT,
 )
 from app.constants.graphs import GraphName
-from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
+from app.constants.hil import (
+    APPROVAL_REQUEST_TOOL_NAME,
+    APPROVAL_TICKET_CONTEXT_KEY,
+    BackgroundOwner,
+)
+from app.constants.notifications import NotificationChannel
 from app.constants.todos import TodoWakeKind
+from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.core.lazy_loader import providers
-from app.db.mongodb.indexes import CONVERSATION_ID_UNIQUE_KEYS, CONVERSATION_ID_UNIQUE_OPTIONS
-from app.db.mongodb.retry import TRANSIENT_MONGO_RETRY
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.files import file_repository
+from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.playbooks import playbook_repository
+from app.db.repositories.waits import wait_repository
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
 from app.models.agent_models import AgentRunnableConfig
 from app.models.chat_models import ReactionBy, SourceCategory
@@ -113,14 +133,13 @@ from app.models.conversation_log_models import (
     CancelWork,
     DisplayState,
     Entry,
-    EntryKind,
-    IntegrationConnected,
     LoggedEntry,
     Notice,
     Reaction,
     Reply,
     ReplySettled,
     StepClaim,
+    StopBy,
     StopRequested,
     TodoRun,
     TodoWoke,
@@ -135,11 +154,14 @@ from app.models.conversation_screen_models import (
     ScreenInsertFrame,
     ScreenItem,
     ScreenUpdateFrame,
+    WorkflowFiredItem,
     WorkItem,
     WorkStatus,
 )
 from app.models.conversation_send_models import SendMessageRequest
+from app.models.files_models import FileDocument
 from app.models.hil_models import ApprovalProposal
+from app.models.llm_call_models import LLMCallDocument
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
     NotificationRecord,
@@ -151,23 +173,24 @@ from app.models.stream_events import ApprovalRequestEntry
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.todo_wake_models import TodoRunWake
 from app.models.user_models import AuthenticatedUser
+from app.models.wait_models import WaitKey, WaitUpdate
 from app.models.work_cancel_models import WorkCancelled
 from app.models.workflow_execution_models import RecordedCall
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
-from app.schemas.browser import NewHandoff
 from app.services import analytics_service, conversation_service, conversation_stop_service
-from app.services.browser.handoff import create_pending_handoff
+from app.services.browser import host_client
 from app.services.browser.handoff_buttons import decide_handoff_by_button
+from app.services.browser.session import BrowserHostSession
+from app.services.browser.store import BrowserRecord, PendingHandoff, save_record
 from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation import (
     composition,
     event_stream,
-    mongo_log_claim,
-    mongo_log_hint,
+    log_store_claim,
+    log_store_hint,
     step as step_module,
     sweeper,
 )
-from app.services.conversation.approval_replies import HilApprovalReplies
 from app.services.conversation.bot_followers import list_active_bot_conversations
 from app.services.conversation.comms_runner import (
     CommsGraphRunner,
@@ -187,15 +210,11 @@ from app.services.conversation.event_stream import (
     follow,
     read_frames,
 )
-from app.services.conversation.integration_log import (
-    continue_after_connect,
-    record_integration_needed,
-)
 from app.services.conversation.log import Accepted, accept
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import (
+    AnswerPlainReply,
     Appended,
-    ApprovalReplies,
     EntryRejected,
     RuntimePorts,
 )
@@ -219,25 +238,37 @@ from app.services.conversation.work_log import (
 from app.services.conversation_stop_service import press_stop
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.hil import jev_client, ledger_decide
+from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.gate import GateContext, read_gate_context
 from app.services.hil.jev_client import decisions_url
+from app.services.hil.open_items import (
+    AnswerOutcome,
+    ItemAnswer,
+    answer_open_item,
+    answer_plain_reply,
+    open_items,
+)
+from app.services.hil.prompts import INSTANT_DENY_FACT
+from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.workflow import thread_reset
-from app.services.workflow.conversation_service import log_playbook_run
-from app.services.workflow.execution_service import WorkflowFireOverlapped, WorkflowTurnFailed
+from app.services.workflow.conversation_service import (
+    build_selected_workflow_data,
+    log_playbook_run,
+)
+from app.services.workflow.execution_service import (
+    WorkflowFireOverlapped,
+    WorkflowRunContinues,
+    WorkflowTurnFailed,
+)
 from app.services.workflow.playbook import runner as playbook_runner
 from app.services.workflow.playbook.runner import PlaybookNarration
 from app.services.workflow.playbook.scripted_model import ScriptedCall
-from app.services.workflow.service import WorkflowService
 from app.utils.artifact_utils import FILE_LINKS
-from app.utils.errors import ConversationIdTakenError, ConversationStoreError
-from app.utils.notification.channels.conversation import (
-    ConversationChannelAdapter,
-    ConversationPayload,
-)
-from app.utils.notification.orchestrator import Notified
+from app.utils.errors import ConversationIdTakenError
 from app.workers.tasks import workflow_tasks
+from app.workers.tasks.wait_tasks import resume_waiter
 from app.workers.tasks.workflow_tasks import (
     _admit_fire_to_conversation,
     _Fire,
@@ -272,8 +303,10 @@ from shared.py.conversation_wire import (
     TimelineStepKind,
     ToolDataEntry,
 )
+from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
 from tests.e2e._harness.graph_run import call as graph_call, comms_graph
+from tests.factories import stable_object_id
 from tests.helpers import item_text, shown_items
 from tests.integration.real.ledger_fixtures import Edges
 from tests.unit.services.conversation.log_helpers import described, workflow_run
@@ -290,11 +323,7 @@ from tests.unit.services.hil.conftest import make_request
 
 EntryT = TypeVar("EntryT")
 _SETTLE_SECONDS = 30.0
-# A beat every 10 ms renews a live run's key long before this; only a stopped beat waits it out.
-_BEAT_AGAIN_SECONDS = 5.0
 _CONFIRM_SECONDS = 0.05
-_SHORT_TTL_SECONDS = 1
-_TRICKLE_SECONDS = 0.02
 # Later than the approval register grace and a decision hand-off lease: what a sweep that late finds stuck is stuck.
 _PAST_EVERY_SWEEP_GRACE = timedelta(minutes=3)
 
@@ -304,7 +333,7 @@ class _Effects(RuntimeEffects):
 
     def __init__(
         self,
-        log: MongoConversationLog,
+        log: ConversationLogStore,
         frames: RedisStreamFrames,
         ports: Callable[[], RuntimePorts],
     ) -> None:
@@ -391,7 +420,7 @@ class RigFactory(Protocol):
         history: Sequence[dict[str, str]] = (),
         build_turn: CommsTurnBuilder | None = None,
         tick: Callable[[], Awaitable[None]] = ...,
-        approvals: ApprovalReplies | None = None,
+        approvals: AnswerPlainReply | None = None,
     ) -> Awaitable[Rig]: ...
 
 
@@ -454,10 +483,6 @@ async def rig_for(
     real_redis: Redis,
 ) -> AsyncIterator[RigFactory]:
     """Build a step-run conversation whose comms graph answers with model."""
-    # The identity the runtime keys threads, streams and locks on, as production declares it.
-    await conversation_repository._raw_collection().create_index(
-        CONVERSATION_ID_UNIQUE_KEYS, **CONVERSATION_ID_UNIQUE_OPTIONS
-    )
     async with AsyncExitStack() as stack:
 
         async def build(
@@ -465,12 +490,12 @@ async def rig_for(
             history: Sequence[dict[str, str]] = (),
             build_turn: CommsTurnBuilder | None = None,
             tick: Callable[[], Awaitable[None]] = _quick_tick,
-            approvals: ApprovalReplies | None = None,
+            approvals: AnswerPlainReply | None = None,
         ) -> Rig:
             conversation_id = f"convrt-{uuid4().hex[:10]}"
             await make_conversation(user_id, conversation_id, messages=list(history))
             turns: list[tuple[StepClaim, Batch]] = []
-            log = MongoConversationLog(conversation_log_repository, _now)
+            log = ConversationLogStore(conversation_log_repository, _now)
             frames = RedisStreamFrames()
             holder: list[RuntimePorts] = []
             effects = _Effects(log, frames, lambda: holder[0])
@@ -730,7 +755,7 @@ async def test_a_stop_cancels_only_the_work_before_it_and_reports_what_it_cancel
     ):
         stopped = await press_stop(rig.conversation_id, rig.user_id)
     state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
-    assert asked == [CancelWork(task_ids=("t1",), approval_ids=("a1",))]
+    assert asked == [CancelWork(task_ids=("t1",), approval_ids=("a1",), by=StopBy.USER)]
     assert (stopped.work.executor_stopped, stopped.work.executor_task_id) == (True, "t1")
     assert await real_redis.get(lock) == "stream-2:t2"
     assert [work.task_id for work in state.work] == ["t2"]
@@ -966,70 +991,53 @@ async def test_one_append_streams_one_entry_frame_and_at_most_one_state_frame(
 
 @dataclass(frozen=True)
 class _Budget:
-    """Mongo operations and Redis round trips (a pipeline is one), before the reply opened and in all."""
+    """Postgres statements and Redis round trips (a pipeline is one), before the reply opened and in all."""
 
-    mongo: int
-    mongo_before_text: int
+    postgres: int
+    postgres_before_text: int
     redis: int
     redis_before_text: int
 
 
-# Before the reply opens: accept 2, claim 1, unsettled 1, comms 1, pinned 2 (kept through summarization).
-# Redis includes one list-push PUBLISH per sync-clock advance (message, reply, settle), off the writer's path.
-# At the production tick, no hint read or memory side work; after text, the follow-up read (head, entries).
-PLAIN_TURN = _Budget(mongo=27, mongo_before_text=7, redis=30, redis_before_text=17)
+# Second turn at the production tick (no hint read, no memory work); Redis counts one PUBLISH per
+# activity advance; after the text the usage row locks its chat first (live_parents).
+PLAIN_TURN = _Budget(postgres=29, postgres_before_text=11, redis=30, redis_before_text=17)
 # The same turn with the attempt also logging the work it hands the executor before any text (its push too).
-WORK_TURN = _Budget(mongo=46, mongo_before_text=15, redis=32, redis_before_text=20)
+WORK_TURN = _Budget(postgres=46, postgres_before_text=21, redis=32, redis_before_text=20)
 
 
-@dataclass(frozen=True)
-class _MongoOp:
-    collection: str
-    op: str
+@contextmanager
+def _counting_statements(engine: AsyncEngine) -> Iterator[list[str]]:
+    """Record every statement the repository engine sends while the block runs."""
+    statements: list[str] = []
 
+    def record(
+        _connection: object,
+        _cursor: object,
+        statement: str,
+        _parameters: object,
+        _context: object,
+        _executemany: bool,
+    ) -> None:
+        statements.append(statement)
 
-# A collection only the reply-opening mark reads, so its profiler row splits the turn exactly.
-_REPLY_OPENS_MARK = "reply_opens_mark"
-
-
-async def _profiled(
-    mongo_db: AsyncIOMotorDatabase[dict[str, object]], turn: Callable[[], Awaitable[None]]
-) -> list[_MongoOp]:
-    """Run turn with Mongo's profiler recording every operation, and return them in the order they finished."""
-    await mongo_db.command("profile", 0)
-    await mongo_db["system.profile"].drop()
-    await mongo_db.command("profile", 2)
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
     try:
-        await turn()
+        yield statements
     finally:
-        await mongo_db.command("profile", 0)
-    ops = []
-    # system.profile is capped: natural order is write order, exact where ms timestamps tie.
-    async for doc in mongo_db["system.profile"].find({}).sort("$natural", 1):
-        collection = str(doc.get("ns", "")).split(".", 1)[-1]
-        if collection.startswith("system.") or collection == "$cmd":
-            continue
-        command = doc.get("command")
-        name = next(iter(command)) if isinstance(command, dict) and command else doc.get("op")
-        ops.append(_MongoOp(collection, str(name)))
-    return ops
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
 
 
 @contextmanager
 def _marking_reply_opens(
-    rig: Rig,
-    mongo_db: AsyncIOMotorDatabase[dict[str, object]],
-    trips: list[float],
-    marks: list[int],
+    rig: Rig, statements: list[str], trips: list[float], marks: list[tuple[int, int]]
 ) -> Iterator[None]:
-    """Just before the turn's reply is appended, note the Redis trips so far and leave a mark in Mongo's profile."""
+    """Just before the turn's reply is appended, note the statements and Redis trips so far."""
     append_fenced = rig.ports.log.append_fenced
 
     async def mark_then_append(claim: StepClaim, entry: Entry) -> Appended:
         if isinstance(entry, Reply) and not marks:
-            marks.append(len(trips))
-            # Synchronous, so nothing on the loop runs between the mark and the append.
-            mongo_db.delegate[_REPLY_OPENS_MARK].find_one({})
+            marks.append((len(statements), len(trips)))
         return await append_fenced(claim, entry)
 
     with patch.object(rig.ports.log, "append_fenced", mark_then_append):
@@ -1057,15 +1065,12 @@ def _count_redis_trips(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 @dataclass(frozen=True)
 class _Turn:
     spent: _Budget
-    before_text: list[_MongoOp]
-    after_text: list[_MongoOp]
+    statements: list[str]
+    #: One entry per llm_calls ledger insert in the turn: whether the reply had opened by then.
+    ledger_after_text: list[bool]
 
 
-async def _measured_turn(
-    rig: Rig,
-    mongo_db: AsyncIOMotorDatabase[dict[str, object]],
-    monkeypatch: pytest.MonkeyPatch,
-) -> _Turn:
+async def _measured_turn(rig: Rig, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> _Turn:
     """Submit a second message, settle, and count what its turn cost before its first text and in all."""
     # The memory node's spawned retain and precompute are no turn's own: unawaited, so the first
     # turn's lands in the second's window, and their cost depends on the process's Postgres and models.
@@ -1075,63 +1080,51 @@ async def _measured_turn(
     ):
         await rig.send("m1", "hi")
         await rig.settle()
-        trips: list[float] = []
-        marks: list[int] = []
+        marks: list[tuple[int, int]] = []
+        ledger_after_text: list[bool] = []
+        insert = llm_calls_repository.create
 
-        async def turn() -> None:
-            counted = _count_redis_trips(monkeypatch)
-            with _marking_reply_opens(rig, mongo_db, counted, marks):
-                with patch("app.services.conversation.send.capture"):
-                    await rig.submit("m2", "and again")
-                await rig.settle()
-            trips.extend(counted)
+        async def noted_insert(doc: LLMCallDocument) -> LLMCallDocument:
+            ledger_after_text.append(bool(marks))
+            return await insert(doc)
 
-        ops = await _profiled(mongo_db, turn)
-    [redis_before_text] = marks
-    [boundary] = [i for i, op in enumerate(ops) if op.collection == _REPLY_OPENS_MARK]
-    before_text, after_text = ops[:boundary], ops[boundary + 1 :]
+        monkeypatch.setattr(llm_calls_repository, "create", noted_insert)
+        trips = _count_redis_trips(monkeypatch)
+        with (
+            _counting_statements(engine) as statements,
+            _marking_reply_opens(rig, statements, trips, marks),
+            # The claim's liveness beat is the wall clock's (an EXPIRE every 2.5 s held), not the turn's.
+            patch.object(rig.ports.log, "beat", AsyncMock(return_value=True)),
+        ):
+            with patch("app.services.conversation.send.capture"):
+                await rig.submit("m2", "and again")
+            await rig.settle()
+    [(postgres_before_text, redis_before_text)] = marks
     spent = _Budget(
-        mongo=len(before_text) + len(after_text),
-        mongo_before_text=len(before_text),
+        postgres=len(statements),
+        postgres_before_text=postgres_before_text,
         redis=len(trips),
         redis_before_text=redis_before_text,
     )
-    return _Turn(spent=spent, before_text=before_text, after_text=after_text)
-
-
-async def _all_flushed(rig: Rig, mongo_db: AsyncIOMotorDatabase[dict[str, object]]) -> list[str]:
-    """Wait for the turn's spawned flushes to empty the outbox, then return the stored entry ids in seq order."""
-    head_filter = {"conversation_id": rig.conversation_id, "user_id": rig.user_id}
-    async with asyncio.timeout(_SETTLE_SECONDS):
-        while True:
-            head = await mongo_db["conversations"].find_one(head_filter)
-            if not (head or {}).get("outbox"):
-                break
-            await asyncio.sleep(0.01)
-    rows = mongo_db["conversation_entries"].find(head_filter).sort("seq", 1)
-    return [str(row["id"]) async for row in rows]
+    return _Turn(spent=spent, statements=statements, ledger_after_text=ledger_after_text)
 
 
 def _within(spent: _Budget, budget: _Budget) -> None:
-    assert spent.mongo <= budget.mongo, spent
-    assert spent.mongo_before_text <= budget.mongo_before_text, spent
+    assert spent.postgres <= budget.postgres, spent
+    assert spent.postgres_before_text <= budget.postgres_before_text, spent
     assert spent.redis <= budget.redis, spent
     assert spent.redis_before_text <= budget.redis_before_text, spent
 
 
 @pytest.mark.service
-async def test_a_plain_turn_stays_within_its_mongo_and_redis_budget(
-    rig_for: RigFactory,
-    mongo_db: AsyncIOMotorDatabase[dict[str, object]],
-    monkeypatch: pytest.MonkeyPatch,
+async def test_a_plain_turn_stays_within_its_postgres_and_redis_budget(
+    rig_for: RigFactory, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rig = await rig_for(gated("first answer", "second answer"), tick=_no_tick)
-    turn = await _measured_turn(rig, mongo_db, monkeypatch)
+    turn = await _measured_turn(rig, pg_engine, monkeypatch)
     _within(turn.spent, PLAIN_TURN)
     # The optional writes wait for the first text and still happen exactly once.
-    assert [op.op for op in turn.after_text if op.collection == "llm_calls"] == ["insert"]
-    assert not [op for op in turn.before_text if op.collection == "llm_calls"]
-    assert await _all_flushed(rig, mongo_db) == [logged.entry.id for logged in await rig.entries()]
+    assert turn.ledger_after_text == [True]
 
 
 @pytest.mark.service
@@ -1144,7 +1137,7 @@ async def test_a_message_over_the_budget_is_refused_before_it_is_logged_or_answe
     before = await rig.entries()
     refused = AsyncMock(side_effect=CostBudgetExceededException(feature="chat_messages"))
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", refused),
+        patch("app.services.conversation.send.charge_turn", refused),
         pytest.raises(CostBudgetExceededException),
     ):
         await rig.submit("m2", "and again")
@@ -1153,10 +1146,8 @@ async def test_a_message_over_the_budget_is_refused_before_it_is_logged_or_answe
 
 
 @pytest.mark.service
-async def test_a_turn_that_hands_off_work_stays_within_its_mongo_and_redis_budget(
-    rig_for: RigFactory,
-    mongo_db: AsyncIOMotorDatabase[dict[str, object]],
-    monkeypatch: pytest.MonkeyPatch,
+async def test_a_turn_that_hands_off_work_stays_within_its_postgres_and_redis_budget(
+    rig_for: RigFactory, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = gated("first answer", "on it")
     rig = await rig_for(model, tick=_no_tick)
@@ -1166,7 +1157,7 @@ async def test_a_turn_that_hands_off_work_stays_within_its_mongo_and_redis_budge
         started.append(await rig.start_work("t1"))
 
     _during(model, 1, dispatch)
-    turn = await _measured_turn(rig, mongo_db, monkeypatch)
+    turn = await _measured_turn(rig, pg_engine, monkeypatch)
     assert started == [True]
     _within(turn.spent, WORK_TURN)
 
@@ -1262,164 +1253,39 @@ async def test_the_sweep_reports_work_whose_executor_died_in_a_reply_narrating_i
     await sweep_conversations()
     await rig.settle()
     finished = await rig.of(WorkFinished)
-    assert [(f.task_id, f.outcome, f.report) for f in finished] == [
-        ("t9", WorkOutcome.LOST, WORK_LOST_REPORT)
-    ]
+    assert [(f.task_id, f.outcome) for f in finished] == [("t9", WorkOutcome.LOST)]
     assert (await rig.of(Reply))[-1].narrates == ("t9",)
 
 
 @pytest.mark.service
 @pytest.mark.regression
-async def test_an_executor_run_stays_alive_while_its_finish_is_still_being_saved(
-    rig_for: RigFactory, real_redis: Redis
+async def test_a_connect_the_chat_waited_on_is_answered_without_the_user_typing(
+    rig_for: RigFactory,
 ) -> None:
-    """The beat stopped before the finish save, so a save that outlasted the liveness left read as a dead run."""
-    rig = await _rig_with_work_running(rig_for, "your inbox is clean")
-    alive_key = f"{EXECUTOR_ALIVE_PREFIX}{rig.conversation_id}:t9"
-    saving, may_save, beat = asyncio.Event(), asyncio.Event(), asyncio.Event()
-    save = executor_runner.record_work_finished
-    hold = executor_queue.hold_run_alive
-
-    async def held_save(*args: Any, **kwargs: Any) -> None:
-        saving.set()
-        await may_save.wait()
-        await save(*args, **kwargs)
-
-    async def beating(*args: Any, **kwargs: Any) -> None:
-        await hold(*args, **kwargs)
-        beat.set()
-
-    ran = executor_runner._ExecutorResult("inbox cleaned", "final")
-    with (
-        patch.object(executor_runner, "_execute_executor", AsyncMock(return_value=ran)),
-        patch.object(executor_runner, "record_work_finished", held_save),
-        patch.object(executor_queue, "hold_run_alive", beating),
-        patch.object(executor_queue, "EXECUTOR_ALIVE_BEAT_SECONDS", 0.01),
-    ):
-        running = asyncio.ensure_future(
-            executor_runner.run_executor_background(
-                run=_executor_run(rig, "t9"), task="clean my inbox", configurable={}
-            )
-        )
-        try:
-            async with asyncio.timeout(_SETTLE_SECONDS):
-                await saving.wait()
-            # The liveness the run had left runs out while its finish is still being saved.
-            await real_redis.delete(alive_key)
-            beat.clear()
-            async with asyncio.timeout(_BEAT_AGAIN_SECONDS):
-                await beat.wait()
-            lost = await run_is_lost(rig.conversation_id, "t9")
-        finally:
-            may_save.set()
-            await running
-        await rig.settle()
-
-    assert lost is False
-    assert [(f.task_id, f.outcome) for f in await rig.of(WorkFinished)] == [
-        ("t9", WorkOutcome.DONE)
-    ]
-
-
-@contextmanager
-def _store_refusing_finishes(times: int | None = None) -> Iterator[None]:
-    """Drop the connection under the commit of a WorkFinished: the first times of them, or every one."""
-    commit = AsyncIOMotorCollection.update_one
-    left = [times]
-
-    async def update_one(
-        collection: Any, expected: Mapping[str, object], update: Mapping[str, Any], **options: Any
-    ) -> Any:
-        staged = update.get("$set", {}).values()
-        finishing = any(
-            isinstance(document, dict) and document.get("kind") == EntryKind.WORK_FINISHED
-            for document in staged
-        )
-        if finishing and left[0] != 0:
-            left[0] = None if left[0] is None else left[0] - 1
-            raise AutoReconnect("connection reset by peer")
-        return await commit(collection, expected, update, **options)
-
-    with (
-        patch.object(AsyncIOMotorCollection, "update_one", update_one),
-        patch.object(TRANSIENT_MONGO_RETRY, "sleep", AsyncMock()),
-    ):
-        yield
-
-
-async def _rig_with_work_running(rig_for: RigFactory, narration: str) -> Rig:
-    model = gated("working on it", narration)
+    model = gated("connect Gmail first", "Gmail is in, the report is on its way")
     rig = await rig_for(model)
-    _during(model, 0, lambda: rig.start_work("t9"))
-    await rig.send("m1", "clean my inbox")
-    await rig.settle()
-    return rig
-
-
-@pytest.mark.service
-@pytest.mark.regression
-async def test_work_whose_finish_the_store_refused_once_is_saved_and_never_reported_lost(
-    rig_for: RigFactory,
-) -> None:
-    rig = await _rig_with_work_running(rig_for, "your inbox is clean")
-    with _store_refusing_finishes(times=1):
-        await record_work_finished(
-            rig.conversation_id, rig.user_id, "t9", WorkOutcome.DONE, WorkReport("inbox cleaned")
-        )
-    await rig.settle()
-    # Its executor has stopped beating by now, so a sweep would call unfinished work lost.
-    await sweep_conversations()
-    await rig.settle()
-    finished = await rig.of(WorkFinished)
-    assert [(f.task_id, f.outcome, f.report) for f in finished] == [
-        ("t9", WorkOutcome.DONE, "inbox cleaned")
-    ]
-    assert (await rig.of(Reply))[-1].text == "your inbox is clean"
-
-
-@pytest.mark.service
-@pytest.mark.regression
-async def test_work_whose_finish_was_never_saved_is_reported_unsaved_not_lost_with_its_server(
-    rig_for: RigFactory,
-) -> None:
-    rig = await _rig_with_work_running(rig_for, "that ran, but I could not save its result")
-    with _store_refusing_finishes(), pytest.raises(ConversationStoreError):
-        await record_work_finished(
-            rig.conversation_id, rig.user_id, "t9", WorkOutcome.DONE, WorkReport("inbox cleaned")
-        )
-    assert await rig.of(WorkFinished) == []
-    await sweep_conversations()
-    await rig.settle()
-    finished = await rig.of(WorkFinished)
-    assert [(f.task_id, f.outcome) for f in finished] == [("t9", WorkOutcome.FAILED)]
-    assert finished[0].report == conversation_constants.WORK_UNRECORDED_REPORT
-    assert (await rig.of(Reply))[-1].narrates == ("t9",)
-
-
-@pytest.mark.service
-async def test_connecting_an_integration_continues_the_work_waiting_on_it(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("connect Gmail first", "done, the email is sent")
-    rig = await rig_for(model)
-    _during(
-        model,
-        0,
-        lambda: record_integration_needed(
-            rig.step(), rig.conversation_id, rig.user_id, "gmail", "Gmail"
-        ),
-    )
     await rig.send("m1", "email Sam the report")
     await rig.settle()
-    await asyncio.gather(*_spawned_tasks, return_exceptions=True)
-    woken = await continue_after_connect(rig.user_id, "gmail")
+    await wait_repository.keep(
+        WaitKey(
+            user_id=rig.user_id,
+            condition=WaitCondition.INTEGRATION_CONNECTED,
+            subject_id="gmail",
+            waiter=WaiterKind.CHAT,
+            waiter_id=rig.conversation_id,
+        ),
+        WaitUpdate(subject_name="Gmail", stream_id=None),
+    )
+    [wait] = await wait_repository.find_met(
+        rig.user_id, WaitCondition.INTEGRATION_CONNECTED, "gmail"
+    )
+    await resume_waiter({"job_id": "job-wait-met"}, rig.user_id, wait.id)
     await rig.settle()
     await asyncio.gather(*_spawned_tasks, return_exceptions=True)
-    assert woken == 1
-    assert await continue_after_connect(rig.user_id, "gmail") == 0
-    assert len(await rig.of(IntegrationConnected)) == 1
-    assert any("just connected Gmail" in text for text in humans(model.prompts[1]))
-    assert [reply.text for reply in await rig.of(Reply)][-1] == "done, the email is sent"
+    assert [reply.text for reply in await rig.of(Reply)][-1] == (
+        "Gmail is in, the report is on its way"
+    )
+    assert any("The user just connected Gmail." in text for text in humans(model.prompts[1]))
 
 
 async def _paused_on(rig: Rig, model: GatedModel, expires_at: datetime | None) -> None:
@@ -1543,7 +1409,7 @@ async def test_an_approval_holds_the_work_until_the_user_decides(
 
 @pytest.mark.service
 async def test_work_that_ended_on_a_pending_approval_waits_for_it_and_a_stop_closes_it(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     """Regression (live test): the proposing task finished at once, so its question landed after the decision and Stop missed the approval."""
     model = gated("on it", "unused")
@@ -1597,7 +1463,6 @@ async def test_work_that_ended_on_a_pending_approval_waits_for_it_and_a_stop_clo
     assert row is not None and row.outcome is ApprovalOutcome.CANCELLED
     assert (late.committed, late.outcome) == (False, ApprovalOutcome.CANCELLED)
     assert (await rig.ports.log.state(rig.conversation_id, rig.user_id)).work == ()
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 async def _legacy_turn(rig: Rig, said: str) -> None:
@@ -1623,7 +1488,7 @@ async def test_a_conversation_continues_on_the_step_with_its_logged_history(
     )
     await _legacy_turn(rig, "when should I visit Paris?")
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
     ):
         accepted = await submit_message(
@@ -1830,7 +1695,7 @@ async def test_an_image_the_work_generated_stays_on_its_work_and_survives_a_relo
 
 @pytest.mark.service
 async def test_an_approved_action_that_failed_still_says_so_on_its_card_after_a_reload(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     """Regression: after a reload an approval card said only "Approved"; the action's result was never logged."""
     model = gated("on it", "The email did not go through")
@@ -1891,12 +1756,11 @@ async def test_an_approved_action_that_failed_still_says_so_on_its_card_after_a_
     [card] = work.approvals
     assert (card.tool_name, card.data.approval_id) == (APPROVAL_REQUEST_TOOL_NAME, approval_id)
     assert (card.data.outcome, card.data.action) == (ApprovalOutcome.APPROVED, ActionResult.FAILED)
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_an_agent_withdrawing_its_approval_reaches_the_log_and_every_device(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     """Regression: a revoke settled only the ledger row, so another device's card stayed open."""
     model = gated("on it")
@@ -1945,27 +1809,24 @@ async def test_an_agent_withdrawing_its_approval_reaches_the_log_and_every_devic
     assert streamed == [(approval_id, ApprovalOutcome.WITHDRAWN)]
     state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
     assert [w.pending_approvals for w in state.work] == [()]
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
-async def test_a_messages_attached_files_are_listed_to_the_model(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
-) -> None:
+async def test_a_messages_attached_files_are_listed_to_the_model(rig_for: RigFactory) -> None:
     model = gated("that invoice is due Friday")
     rig = await rig_for(model)
-    await mongo_db["files"].insert_one(
-        {
-            "file_id": "f-1",
-            "user_id": rig.user_id,
-            "conversation_id": rig.conversation_id,
-            "filename": "invoice-march.pdf",
-            "type": "application/pdf",
-            "size": 10,
-            "url": "https://files.example/f-1",
-            "description": "An invoice for March, due Friday",
-            "created_at": _now(),
-        }
+    await file_repository.create(
+        FileDocument(
+            file_id="f-1",
+            user_id=rig.user_id,
+            conversation_id=rig.conversation_id,
+            filename="invoice-march.pdf",
+            type="application/pdf",
+            size=10,
+            url="https://files.example/f-1",
+            description="An invoice for March, due Friday",
+            created_at=_now(),
+        )
     )
     message = UserMessage(
         id="m1", text="when is this due?", surface=ConversationSource.WEB, file_ids=("f-1",)
@@ -2060,13 +1921,15 @@ async def test_a_pinned_tool_and_a_replied_to_message_reframe_the_turn_as_a_chat
 
 @pytest.mark.service
 async def test_a_restarted_bot_finds_the_conversation_whose_work_is_still_running(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory, pg_engine: AsyncEngine
 ) -> None:
     model = gated("on it", "here are your flights")
     rig = await rig_for(model)
-    await mongo_db["conversations"].update_one(
-        {"conversation_id": rig.conversation_id}, {"$set": {"source": "telegram"}}
-    )
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("UPDATE conversations SET source = 'telegram' WHERE conversation_id = :c"),
+            {"c": rig.conversation_id},
+        )
     platform_user = f"tg-{uuid4().hex[:8]}"
     await bot_session_repository.claim_session(
         session_key=f"telegram:{platform_user}:{platform_user}",
@@ -2074,7 +1937,6 @@ async def test_a_restarted_bot_finds_the_conversation_whose_work_is_still_runnin
         platform_user_id=platform_user,
         channel_id=None,
         candidate_conversation_id=rig.conversation_id,
-        timestamp=_now().isoformat(),
     )
     _during(model, 0, lambda: rig.start_work("t1"))
     await rig.send("m1", "find me flights")
@@ -2149,23 +2011,37 @@ async def test_a_comms_run_on_the_step_emits_run_started_once_attributed_to_the_
 
 @pytest.mark.service
 async def test_a_handoff_decided_by_its_button_continues_the_conversation(
-    rig_for: RigFactory,
+    rig_for: RigFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = gated("Signing in now", "Continuing, and skipping the upvote")
     rig = await rig_for(model)
     _during(model, 0, lambda: rig.start_work("t1"))
     await rig.send("m1", "log in and upvote the post")
     await rig.settle()
-    await create_pending_handoff(
-        "h1",
-        NewHandoff(
-            job_id="job-1",
-            user_id=rig.user_id,
-            conversation_id=rig.conversation_id,
-            reason="Sign in",
-            reply_to=rig.conversation_id,
+    host = BrowserHostSession(
+        session_id="sess-1",
+        cdp_url="ws://host/cdp/sess-1",
+        host_url="http://host",
+        engine=BrowserEngine.CHROMIUM,
+        live_ws=None,
+        start_domain="news.test",
+    )
+    waiting = BrowserRecord(
+        user_id=rig.user_id,
+        host=host,
+        task="Log in and upvote",
+        source=None,
+        opened_at=0.0,
+        handoff=PendingHandoff(
+            handoff_id="h1",
+            category=SensitiveCategory.CREDENTIALS,
+            mode=HandoffMode.TAKE_OVER,
+            url="https://news.test/login",
         ),
     )
+    await save_record(rig.conversation_id, waiting)
+    # The settle's write holds the host context as long as the record lives; no host runs here.
+    monkeypatch.setattr(host_client, "renew_session_lease", AsyncMock())
     decided = await decide_handoff_by_button(
         "h1", HandoffDecision.CONTINUE, rig.user_id, "skip the upvote"
     )
@@ -2268,14 +2144,51 @@ async def test_a_stop_cancels_the_work_an_approval_started_after_its_turn(
     assert len(await rig.of(Reply)) == 1
 
 
+@pytest.mark.service
+async def test_a_stop_after_a_yes_the_running_work_never_read_starts_no_run(
+    rig_for: RigFactory, real_redis: Redis, pg_engine: AsyncEngine
+) -> None:
+    """Regression for the s11 stop scenario: the yes left its ticket for the live run, and the stopped run's end started a run that redid the form."""
+    model = gated("I need your approval to send it")
+    rig = await rig_for(model)
+    approval_id = await _asking_on_a_ledger_approval(rig, model)
+    await real_redis.set(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}", "stream-1:t1")
+    spawned = _Spawned(rig)
+    stopped_run = ExecutorRun(
+        stream_id="stream-1",
+        conversation_id=rig.conversation_id,
+        user=AuthenticatedUser(user_id=rig.user_id),
+        kind=RunKind.QUEUED,
+        task_id="t1",
+        user_message_id=None,
+    )
+
+    with patch.object(executor_runner, "_spawn_detached_run", spawned.spawn):
+        await ledger_decide.decide_ledger(
+            approval_id, user_id=rig.user_id, kind="approve", via="card"
+        )
+        await press_stop(rig.conversation_id, rig.user_id)
+        # The cut run's end hands on whatever its inbox still holds.
+        await executor_runner._carry_pending_into_new_run(stopped_run, None)
+    await rig.settle()
+
+    assert spawned.task_ids == []
+    assert [w.task_id for w in await rig.of(WorkStarted)] == ["t1"]
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("DELETE FROM approval_ledger WHERE conversation_id = :conversation_id"),
+            {"conversation_id": rig.conversation_id},
+        )
+
+
 # ---- tracked todo runs on the step ----
 
 
-def _todo_doc(user_id: str, *, as_written: bool = False) -> TodoDocument:
-    ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="thread_1") if as_written else None
+def _todo_doc(user_id: str, *, thread: bool = False) -> TodoDocument:
+    ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="thread_1") if thread else None
     return TodoDocument.model_validate(
         {
-            "id": "todo_acme",
+            "id": stable_object_id("todo_acme"),
             "user_id": user_id,
             "title": "Watch the Acme thread",
             "external_ref": ref,
@@ -2316,7 +2229,9 @@ def _sent_on_telegram(request: NotificationRequest, channel: ChatChannel) -> Not
         user_id=request.user_id,
         status=delivered,
         created_at=request.created_at,
-        channels=[ChannelDeliveryStatus(channel_type="telegram", status=delivered)],
+        channels=[
+            ChannelDeliveryStatus(channel_type=NotificationChannel.TELEGRAM, status=delivered)
+        ],
         original_request=request,
     )
     return Notified(record=record, target=channel)
@@ -2327,14 +2242,12 @@ async def _todo_rig(
     rig_for: RigFactory,
     model: GatedModel,
     todo: TodoDocument,
-    executor: Callable[..., Awaitable[None]],
+    executor: Callable[..., Awaitable[object]],
 ) -> AsyncIterator[tuple[Rig, _TodoDelivery]]:
     rig = await rig_for(model, build_turn=build_comms_turn)
     repo = MagicMock()
     repo.get_by_id = AsyncMock(return_value=todo.model_copy(update={"user_id": rig.user_id}))
-    channel = ChatChannel(
-        source=ConversationSource.TELEGRAM, platform_user_id="tg_1", basis="recent_activity"
-    )
+    channel = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg_1")
     delivery = _TodoDelivery(
         sent=AsyncMock(side_effect=lambda request: _sent_on_telegram(request, channel)),
         finished=AsyncMock(),
@@ -2360,7 +2273,6 @@ def _todo_request(rig: Rig, todo: TodoDocument) -> TodoRunRequest:
             wake=TodoRunWake(
                 kind=TodoWakeKind.TRIGGER, trigger_names=["gmail"], approval_summary=None
             ),
-            report_form=report_form_of(todo),
             attribution=worker_context(Trigger.INTEGRATION_TRIGGER).attribution,
         ),
         task="Check the Acme thread for a reply",
@@ -2396,9 +2308,116 @@ async def test_a_todo_wake_gets_one_write_up_in_its_chat_and_that_write_up_is_wh
         == "Acme accepted the quote and asked for the invoice"
     )
     assert delivery.finished.await_args.args[2] == "run_acme"
-    assert "result sent on telegram" in delivery.finished.await_args.args[3]
+    assert {"outcome=delivered", "platform=telegram"} <= set(
+        delivery.finished.await_args.args[3].split()
+    )
     # The todo's chat is reached from the todo: its write-up leaves no unread dot.
     assert await _unread(rig) is False
+
+
+@pytest.mark.service
+@pytest.mark.regression
+async def test_a_thread_todos_raw_report_never_reaches_the_user(rig_for: RigFactory) -> None:
+    """Regression, Dec 10: a Gmail thread todo's run report reached Telegram as written, ids and all."""
+    report = (
+        "Relevant event: duplicate github_pr_event payloads for PR 55, CI run 48468047788. "
+        "No reply is needed on the Vercel alert threads."
+    )
+    model = gated("The Vercel build on PR 55 is still running; lint and types passed")
+    todo = _todo_doc("owner", thread=True)
+    async with _todo_rig(rig_for, model, todo, _fake_executor(report)) as (rig, delivery):
+        await run_todo_on_executor(_todo_request(rig, todo))
+        await rig.settle()
+    delivery.sent.assert_awaited_once()
+    request = delivery.sent.await_args.args[0]
+    assert request.message == "The Vercel build on PR 55 is still running; lint and types passed"
+    assert report not in (request.message, request.content.body)
+
+
+#: A run's lock from a worker that exited mid-run: old enough to judge, its liveness lapsed.
+_DEAD_RUN_LOCK = build_lock_value("stream-dead", "t-dead")
+
+
+async def _lock_left_by_a_run_that_died(conversation_id: str) -> None:
+    await redis_cache.client.set(
+        f"{EXECUTOR_BUSY_PREFIX}{conversation_id}",
+        _DEAD_RUN_LOCK,
+        ex=EXECUTOR_BUSY_TTL - EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
+    )
+
+
+@pytest.mark.service
+@pytest.mark.regression
+async def test_a_todo_run_takes_a_chat_whose_executor_died_with_its_worker(
+    rig_for: RigFactory,
+) -> None:
+    """Regression: a deploy killed a todo run's executor, and its retry waited out the 30-minute lock."""
+    model = gated("Acme accepted the quote")
+    todo = _todo_doc("owner")
+    async with _todo_rig(rig_for, model, todo, _fake_executor("quote accepted")) as (
+        rig,
+        delivery,
+    ):
+        await _lock_left_by_a_run_that_died(rig.conversation_id)
+        await run_todo_on_executor(_todo_request(rig, todo))
+        await rig.settle()
+    [woke] = await rig.of(TodoWoke)
+    assert woke.run.run_id == "run_acme"
+    delivery.sent.assert_awaited_once()
+
+
+@pytest.mark.service
+async def test_a_todo_run_waits_for_a_chat_whose_executor_is_alive(
+    rig_for: RigFactory,
+) -> None:
+    model = gated("unused")
+    todo = _todo_doc("owner")
+    async with _todo_rig(rig_for, model, todo, _fake_executor("unused")) as (rig, delivery):
+        await _lock_left_by_a_run_that_died(rig.conversation_id)
+        await hold_run_alive(rig.conversation_id, _DEAD_RUN_LOCK)
+        with pytest.raises(ExecutorBusyError):
+            await run_todo_on_executor(_todo_request(rig, todo))
+    assert await rig.of(TodoWoke) == []
+    delivery.sent.assert_not_awaited()
+    assert await redis_cache.client.get(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}") == (
+        _DEAD_RUN_LOCK
+    )
+
+
+@pytest.mark.service
+@pytest.mark.regression
+async def test_a_cancelled_todo_job_stops_its_run_and_its_retry_takes_the_chat_at_once(
+    rig_for: RigFactory,
+) -> None:
+    """Regression: a deploy cancelled the todo job, its shielded run kept the chat, and the retry waited 30 minutes."""
+    model = gated("Acme accepted the quote")
+    todo = _todo_doc("owner")
+    mid_run = asyncio.Event()
+
+    async def a_long_executor_call(*_: object) -> None:
+        mid_run.set()
+        await asyncio.Event().wait()
+
+    async with _todo_rig(rig_for, model, todo, executor_runner.run_executor_background) as (
+        rig,
+        delivery,
+    ):
+        with patch.object(executor_runner, "_execute_executor", a_long_executor_call):
+            job = asyncio.create_task(run_todo_on_executor(_todo_request(rig, todo)))
+            await asyncio.wait_for(mid_run.wait(), 5)
+            job.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await job
+        assert await redis_cache.client.get(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}") is None
+        [stopped] = await rig.of(WorkFinished)
+        assert (stopped.outcome, stopped.report) == (
+            WorkOutcome.CANCELLED,
+            conversation_constants.WORK_INTERRUPTED_REPORT,
+        )
+        with patch.object(todo_run, "run_executor_background", _fake_executor("quote accepted")):
+            await run_todo_on_executor(_todo_request(rig, todo))
+        await rig.settle()
+    delivery.sent.assert_awaited_once()
 
 
 @pytest.mark.service
@@ -2406,7 +2425,7 @@ async def test_a_todo_run_that_found_nothing_for_the_user_settles_silent_and_sen
     rig_for: RigFactory,
 ) -> None:
     model = gated()
-    todo = _todo_doc("owner", as_written=True)
+    todo = _todo_doc("owner", thread=True)
     executor = _fake_executor("No new mail on the thread", nothing_for_user=True)
     async with _todo_rig(rig_for, model, todo, executor) as (rig, delivery):
         await run_todo_on_executor(_todo_request(rig, todo))
@@ -2418,7 +2437,7 @@ async def test_a_todo_run_that_found_nothing_for_the_user_settles_silent_and_sen
     ]
     assert [(r.text, r.tool_data) for r in await rig.of(Reply)] == [("", ())]
     delivery.sent.assert_not_awaited()
-    assert "the run found nothing for the user" in delivery.finished.await_args.args[3]
+    assert delivery.finished.await_args.args[3].startswith("outcome=nothing_to_report ")
 
 
 @pytest.mark.service
@@ -2433,7 +2452,11 @@ async def test_a_playbook_replay_is_logged_work_whose_finish_carries_its_cards(
     replay.release.set()
     with _replay_seams(rig, replay):
         conversation_id, result = await execute_workflow_as_playbook(
-            workflow, AuthenticatedUser(user_id=rig.user_id), {}, _playbook(rig.user_id)
+            workflow,
+            AuthenticatedUser(user_id=rig.user_id),
+            {},
+            _playbook(rig.user_id),
+            execution_id="exec_replay",
         )
         await log_playbook_run(conversation_id, rig.user_id, workflow, result.text)
     [started] = await rig.of(WorkStarted)
@@ -2451,6 +2474,36 @@ async def test_a_playbook_replay_is_logged_work_whose_finish_carries_its_cards(
     assert running_steps() == ()
 
 
+@pytest.mark.regression
+@pytest.mark.service
+@pytest.mark.usefixtures("tool_registry")
+async def test_a_playbook_replay_leads_with_the_workflow_card_an_agent_run_shows(
+    rig_for: RigFactory,
+) -> None:
+    """The replay's fire is the card above its work, and a card nobody answers: no step runs for it."""
+    model = gated()
+    rig = await rig_for(model)
+    workflow = _workflow(rig.user_id)
+    replay = _GatedReplay()
+    replay.release.set()
+    with _replay_seams(rig, replay):
+        await execute_workflow_as_playbook(
+            workflow,
+            AuthenticatedUser(user_id=rig.user_id),
+            {},
+            _playbook(rig.user_id),
+            execution_id="exec_replay",
+        )
+    await rig.settle()
+
+    screen = project_screen(rig.conversation_id, await rig.entries(), FILE_LINKS)
+    [card] = [item for item in screen if isinstance(item, WorkflowFiredItem)]
+    [work] = [item for item in screen if isinstance(item, WorkItem)]
+    assert card.workflow == build_selected_workflow_data(workflow)
+    assert card.seq < work.seq
+    assert model.prompts == []
+
+
 @pytest.mark.service
 @pytest.mark.usefixtures("tool_registry")
 async def test_a_replay_holds_its_conversation_against_fires_and_a_stop_cancels_it(
@@ -2463,7 +2516,11 @@ async def test_a_replay_holds_its_conversation_against_fires_and_a_stop_cancels_
     with _replay_seams(rig, replay):
         running = asyncio.create_task(
             execute_workflow_as_playbook(
-                workflow, AuthenticatedUser(user_id=rig.user_id), {}, _playbook(rig.user_id)
+                workflow,
+                AuthenticatedUser(user_id=rig.user_id),
+                {},
+                _playbook(rig.user_id),
+                execution_id="exec_replay",
             )
         )
         await replay.entered.wait()
@@ -2488,7 +2545,8 @@ async def test_a_replay_holds_its_conversation_against_fires_and_a_stop_cancels_
         "run_playbook",
         "GMAIL_FETCH_EMAILS",
     ]
-    assert await rig.of(WorkflowFired) == []
+    # Only the replay's own fire: the one refused beside it was never logged.
+    assert [fire.id for fire in await rig.of(WorkflowFired)] == ["workflow:exec_replay:replay"]
 
 
 @dataclass
@@ -2518,7 +2576,6 @@ def _playbook(user_id: str) -> PlaybookDocument:
             ToolStep(id="fetch", tool="GMAIL_FETCH_EMAILS", args={}),
             ToolStep(id="send", tool="GMAIL_SEND_EMAIL", args={}),
         ],
-        result_brief="s",
         created_at=now,
         updated_at=now,
     )
@@ -2534,8 +2591,8 @@ def _replay_seams(rig: Rig, replay: _GatedReplay) -> Iterator[None]:
     """Replay against the rig's conversation; the tools answer through replay, the narration says Two sent."""
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(playbook_runner, "_replay_call", replay.call),
@@ -2609,8 +2666,8 @@ async def _fire_rig(
     notified = AsyncMock()
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(workflow_tasks, "_notify_run_finished", notified),
@@ -2754,7 +2811,7 @@ async def test_a_fire_during_a_users_chat_turn_is_answered_after_it_never_merged
             await appended.wait()
 
         model._during[0] = fire_mid_chat
-        with patch.object(workflow_tasks, "accept", accept_and_say):
+        with patch.object(conversation_service, "accept", accept_and_say):
             await rig.send("m1", "what time is it?")
             await model.entered(0).wait()
             await appended.wait()
@@ -2794,7 +2851,6 @@ async def test_a_successful_fire_records_success_and_emits_workflow_executed_onc
                 "get_for_workflow",
                 AsyncMock(return_value=None),
             ),
-            patch.object(WorkflowService, "increment_execution_count", AsyncMock()),
             patch.object(workflow_tasks, "complete_execution", completed),
             patch.object(workflow_tasks, "distrust_fresh_playbook", AsyncMock()),
             patch.object(workflow_tasks, "_rearm_quietly", AsyncMock()),
@@ -2870,14 +2926,13 @@ async def test_a_delivered_reminder_is_one_notice_shown_once(
     rig_for: RigFactory,
 ) -> None:
     rig = await rig_for(gated())
-    payload = ConversationPayload(
-        conversation_id=rig.conversation_id,
-        notification_id="stretch",
+    reminder_notice = Notice(
+        id="notice:stretch",
         text="time to stretch",
         origin="reminder",
     )
     for _ in range(2):  # a retried notification job
-        await ConversationChannelAdapter().deliver(payload, rig.user_id)
+        await accept(rig.ports, rig.conversation_id, rig.user_id, reminder_notice)
     (notice,) = await rig.of(Notice)
     stored = await conversation_repository.get(rig.conversation_id, user_id=rig.user_id)
     assert notice.text == "time to stretch"
@@ -2916,8 +2971,69 @@ async def test_a_reply_to_the_users_own_message_leaves_the_conversation_read(
     assert await _unread(rig) is False
 
 
+class _ClaimClock:
+    """The step claim's clock, driven by the test: advancing it ages the live key and fires the beat due."""
+
+    def __init__(self, redis: Redis) -> None:
+        self._redis = redis
+        self._prove: Callable[[], Awaitable[bool]] | None = None
+        self._context: Mapping[str, str] = {}
+        self.every = 0.0
+        self.user_id = ""
+
+    def keep_proving(
+        self,
+        prove: Callable[[], Awaitable[bool]],
+        *,
+        every: float,
+        give_up_after: float,
+        name: str,
+        what: str,
+        context: Mapping[str, str],
+    ) -> asyncio.Task[None]:
+        """Take the step's beat instead of timing it on the wall clock; advance fires it."""
+        self._prove, self._context, self.every = prove, context, every
+        return asyncio.create_task(self._until_cancelled(), name=name)
+
+    @staticmethod
+    async def _until_cancelled() -> None:
+        await asyncio.Event().wait()
+
+    async def advance_one_beat(self) -> None:
+        """Let one beat interval pass on the live key, then beat as the step's own task would."""
+        assert self._prove is not None
+        key = log_store_claim.alive_key(
+            self._context["conversation_id"], self.user_id, int(self._context["epoch"])
+        )
+        left_ms = await self._redis.pttl(key) - round(self.every * 1000)
+        if left_ms > 0:
+            await self._redis.pexpire(key, left_ms)
+        else:
+            await self._redis.delete(key)
+        assert await self._prove()
+
+
 class _TrickleModel(GatedModel):
-    """Streams its reply a character every _TRICKLE_SECONDS, faster than the step's tick."""
+    """Streams its reply a character per beat of the claim's clock, pausing for the test at midway."""
+
+    _clock: _ClaimClock = PrivateAttr()
+    _midway: int = PrivateAttr()
+    _paused: asyncio.Event = PrivateAttr(default_factory=asyncio.Event)
+    _resume: asyncio.Event = PrivateAttr(default_factory=asyncio.Event)
+
+    @classmethod
+    def streaming(cls, reply: AIMessage, clock: _ClaimClock, midway: int) -> "_TrickleModel":
+        model = cls(responses=[AIMessage(content="unused")], profile={"max_input_tokens": 10**6})
+        model._replies = [reply]
+        model._clock, model._midway = clock, midway
+        return model
+
+    async def wait_paused(self) -> None:
+        async with asyncio.timeout(_SETTLE_SECONDS):
+            await self._paused.wait()
+
+    def resume(self) -> None:
+        self._resume.set()
 
     async def _astream(
         self,
@@ -2929,8 +3045,11 @@ class _TrickleModel(GatedModel):
         self._prompts.append(list(messages))
         reply = self._replies[len(self._prompts) - 1]
         assert isinstance(reply, AIMessage)
-        for char in str(reply.content):
-            await asyncio.sleep(_TRICKLE_SECONDS)
+        for index, char in enumerate(str(reply.content)):
+            if index == self._midway:
+                self._paused.set()
+                await self._resume.wait()
+            await self._clock.advance_one_beat()
             chunk = ChatGenerationChunk(message=AIMessageChunk(content=char))
             if run_manager is not None:
                 await run_manager.on_llm_new_token(char, chunk=chunk)
@@ -2950,22 +3069,24 @@ async def _production_tick() -> None:
 @pytest.mark.service
 async def test_a_reply_streaming_longer_than_the_claims_ttl_is_answered_once(
     rig_for: RigFactory,
+    real_redis: Redis,
 ) -> None:
-    text = "x" * int(3 * _SHORT_TTL_SECONDS / _TRICKLE_SECONDS)
-    model = _TrickleModel(
-        responses=[AIMessage(content="unused")], profile={"max_input_tokens": 10**6}
-    )
+    clock = _ClaimClock(real_redis)
+    # One character per beat: the reply streams for three TTLs, and the sweep comes after two.
+    text = "x" * (3 * RUNNER_ALIVE_BEATS_PER_TTL)
     named = {"name": ANSWERED_TOOL_NAME, "args": {"message_ids": [1]}, "id": "named"}
-    model._replies = [AIMessage(content=text, tool_calls=[named])]
+    model = _TrickleModel.streaming(
+        AIMessage(content=text, tool_calls=[named]), clock, midway=2 * RUNNER_ALIVE_BEATS_PER_TTL
+    )
     rig = await rig_for(model, tick=_production_tick)
-    with (
-        patch.object(mongo_log_claim, "RUNNER_ALIVE_TTL_SECONDS", _SHORT_TTL_SECONDS),
-        patch.object(step_module, "RUNNER_ALIVE_TTL_SECONDS", _SHORT_TTL_SECONDS),
-    ):
+    clock.user_id = rig.user_id
+    with patch.object(step_module, "keep_proving", clock.keep_proving):
         await rig.send("m1", "tell me a long story")
-        # Mid-stream, well past the TTL, the sweep looks for a dead holder.
-        await asyncio.sleep(2 * _SHORT_TTL_SECONDS)
+        await model.wait_paused()
+        assert clock.every == RUNNER_ALIVE_TTL_SECONDS / RUNNER_ALIVE_BEATS_PER_TTL
+        # Two TTLs into the stream, the sweep looks for a dead holder.
         await sweep_conversations()
+        model.resume()
         await rig.settle()
     assert await rig.answered() == [(ReplyOutcome.ANSWERED, ("m1",))]
     assert [reply.text for reply in await rig.of(Reply)] == [text]
@@ -3045,15 +3166,13 @@ async def test_two_concurrent_first_sends_make_one_conversation_holding_both(
     rig.effects.hold_kicks = True
     fresh = f"convrt-{uuid4().hex[:10]}"
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
     ):
         await asyncio.gather(*(_submit(fresh, rig.user_id, f"m{n}") for n in range(4)))
-    heads = await conversation_repository._raw_collection().count_documents(
-        {"conversation_id": fresh}
-    )
+    heads = await conversation_repository.owners_of([fresh])
     entries = await rig.ports.log.read_after(fresh, rig.user_id, 0)
-    assert heads == 1
+    assert len(heads) == 1
     assert sorted(logged.entry.id for logged in entries) == ["m0", "m1", "m2", "m3"]
 
 
@@ -3062,15 +3181,13 @@ async def test_another_users_conversation_id_is_refused(rig_for: RigFactory) -> 
     rig = await rig_for(gated("hi"))
     rig.effects.hold_kicks = True
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
         pytest.raises(ConversationIdTakenError),
     ):
-        await _submit(rig.conversation_id, str(ObjectId()), "x1")
-    heads = await conversation_repository._raw_collection().count_documents(
-        {"conversation_id": rig.conversation_id}
-    )
-    assert heads == 1
+        await _submit(rig.conversation_id, new_object_id(), "x1")
+    heads = await conversation_repository.owners_of([rig.conversation_id])
+    assert heads == {rig.conversation_id: rig.user_id}
 
 
 @pytest.mark.service
@@ -3108,13 +3225,17 @@ async def test_a_fire_resets_its_threads_inside_the_step_that_answers_it(
 
 
 @pytest.mark.service
-async def test_a_fire_that_timed_out_is_never_answered_later(rig_for: RigFactory) -> None:
+async def test_a_fire_that_outlives_its_wait_is_handed_on_never_stopped(
+    rig_for: RigFactory,
+) -> None:
+    """Regression: the wait's end logged a GAIA Stop, so the run died and read "You stopped this"."""
     model = gated("too late", hold=[0])
     turns = _Turns()
     async with _fire_rig(rig_for, model, turns) as (rig, _notified):
         with (
             patch.object(workflow_tasks, "BACKGROUND_EXECUTOR_WAIT_TIMEOUT", 0.5),
-            pytest.raises(TimeoutError),
+            patch.object(workflow_tasks, "_hand_fire_wait_to_job", AsyncMock()) as handed,
+            pytest.raises(WorkflowRunContinues),
         ):
             await execute_workflow_as_chat(
                 _workflow(rig.user_id),
@@ -3122,10 +3243,13 @@ async def test_a_fire_that_timed_out_is_never_answered_later(rig_for: RigFactory
                 {},
                 execution_id="exec_t",
             )
-        state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
-        assert state.unsettled_waking == ()
+        entries = await rig.ports.log.read_after(rig.conversation_id, rig.user_id, 0)
+        assert not any(isinstance(logged.entry, StopRequested) for logged in entries)
+        (wait,) = handed.await_args.args
+        assert (wait.execution_id, wait.conversation_id) == ("exec_t", rig.conversation_id)
+        # Its run is still going, as it should be; the user's Stop is what ends it.
+        await record_user_stop(rig.conversation_id, rig.user_id, "s1")
         await rig.settle()
-    assert [outcome for outcome, _answers in await rig.answered()] != [ReplyOutcome.ANSWERED]
 
 
 @pytest.mark.service
@@ -3141,7 +3265,7 @@ async def test_a_stop_whose_hint_write_failed_is_still_what_the_step_reads(
     async def redis_down(*_: object) -> None:
         raise RedisConnectionError("redis down")
 
-    with patch.object(mongo_log_hint, "raise_hint", redis_down):
+    with patch.object(log_store_hint, "raise_hint", redis_down):
         await record_user_stop(rig.conversation_id, rig.user_id, "s1")
     # A running attempt decides on this read: a stale hint would let its reply settle answered.
     hint = await rig.ports.log.hint(rig.conversation_id, rig.user_id)
@@ -3305,8 +3429,8 @@ async def _parked_on_a_ledger_approval(
     model: GatedModel,
     *,
     expires_at: datetime | None = None,
-    owner_run_type: str = "",
-    owner_id: str = "",
+    owner_run_type: BackgroundOwner | None = None,
+    owner_id: str | None = None,
 ) -> str:
     """Start t1 asking for a ledger approval, then end t1 waiting on it."""
     approval_id = await _asking_on_a_ledger_approval(
@@ -3318,7 +3442,7 @@ async def _parked_on_a_ledger_approval(
         "t1",
         WorkOutcome.DONE,
         WorkReport("Approve the send?"),
-        continued_by_decision=not owner_run_type,
+        continued_by_decision=owner_run_type is None,
     )
     await rig.settle()
     return approval_id
@@ -3329,8 +3453,8 @@ async def _asking_on_a_ledger_approval(
     model: GatedModel,
     *,
     expires_at: datetime | None = None,
-    owner_run_type: str = "",
-    owner_id: str = "",
+    owner_run_type: BackgroundOwner | None = None,
+    owner_id: str | None = None,
 ) -> str:
     """Start t1 in a chat turn, register its gated call and log it as the gate does; t1 is still running."""
     _during(model, 0, lambda: rig.start_work("t1"))
@@ -3378,9 +3502,7 @@ def _approval_card(conversation_id: str, entries: Sequence[LoggedEntry]) -> Appr
 
 
 @pytest.mark.service
-async def test_an_approval_tapped_twice_resumes_its_work_once(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
-) -> None:
+async def test_an_approval_tapped_twice_resumes_its_work_once(rig_for: RigFactory) -> None:
     model = gated("I need your approval to send it", "unused")
     rig = await rig_for(model)
     approval_id = await _parked_on_a_ledger_approval(rig, model)
@@ -3406,14 +3528,12 @@ async def test_an_approval_tapped_twice_resumes_its_work_once(
         _approval_card(rig.conversation_id, await rig.entries()).data.outcome
         is ApprovalOutcome.APPROVED
     )
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 @pytest.mark.parametrize(("feedback", "runs"), [(None, 0), ("call it run7 instead", 1)])
 async def test_a_plain_no_ends_the_parked_work_and_starts_no_run_to_say_it_again(
     rig_for: RigFactory,
-    mongo_db: AsyncIOMotorDatabase[dict[str, object]],
     feedback: str | None,
     runs: int,
 ) -> None:
@@ -3433,12 +3553,11 @@ async def test_a_plain_no_ends_the_parked_work_and_starts_no_run_to_say_it_again
     assert len(spawned.task_ids) == runs
     state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
     assert "t1" not in [work.task_id for work in state.work]
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_a_new_request_while_an_approval_waits_is_not_answered_with_the_old_ask(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     """Regression for conversation 1737e031: a new todo request got the parked work's approval ask back."""
     model = gated("I need your approval to send it", "On it: adding groceries")
@@ -3451,12 +3570,11 @@ async def test_a_new_request_while_an_approval_waits_is_not_answered_with_the_ol
     assert not any("Approve the send?" in text for text in humans(model.prompts[-1]))
     assert "add a todo called groceries" in humans(model.prompts[-1])
     assert (await rig.answered())[-1] == (ReplyOutcome.ANSWERED, ("m2",))
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_an_approval_decided_before_its_run_ends_is_never_asked_again(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     """Regression for conversation 741603c7: a fast Approve was followed by "please approve it in the card"."""
     model = gated("I need your approval to send it", "Sent the invoice to Acme")
@@ -3485,12 +3603,11 @@ async def test_an_approval_decided_before_its_run_ends_is_never_asked_again(
         "Approve the send?" in text for prompt in model.prompts for text in humans(prompt)
     )
     assert [r.text for r in await rig.of(Reply)][-1] == "Sent the invoice to Acme"
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_an_expired_approval_shows_expired_from_the_log_and_refuses_a_late_tap(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     model = gated("I need your approval to send it", "the approval expired")
     rig = await rig_for(model)
@@ -3509,12 +3626,11 @@ async def test_an_expired_approval_shows_expired_from_the_log_and_refuses_a_late
     assert (late.committed, late.outcome) == (False, ApprovalOutcome.EXPIRED)
     row = await approval_ledger_repository.get_by_approval_id(approval_id)
     assert row is not None and row.outcome is ApprovalOutcome.EXPIRED
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_an_expired_approval_resumes_its_parked_work_once_with_the_expiry(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     model = gated("I need your approval to send it", "It expired, so nothing was sent")
     rig = await rig_for(model)
@@ -3543,18 +3659,21 @@ async def test_an_expired_approval_resumes_its_parked_work_once_with_the_expiry(
     state = await rig.ports.log.state(rig.conversation_id, rig.user_id)
     assert state.work == ()
     assert [reply.text for reply in await rig.of(Reply)][-1] == "It expired, so nothing was sent"
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_a_parked_approval_with_no_ledger_entry_resumes_its_work_once_as_withdrawn(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory, pg_engine: AsyncEngine
 ) -> None:
     """Regression: the sweep's failed finish shared the parked work's own finish id, so it was dropped and the work later read as lost."""
     model = gated("I need your approval to send it", "It was withdrawn, so nothing was sent")
     rig = await rig_for(model)
     approval_id = await _parked_on_a_ledger_approval(rig, model)
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("DELETE FROM approval_ledger WHERE conversation_id = :c"),
+            {"c": rig.conversation_id},
+        )
     spawned = _Spawned(rig, finish_with="Withdrawn.")
 
     with patch.object(executor_runner, "_spawn_detached_run", spawned.spawn):
@@ -3579,7 +3698,7 @@ async def test_a_parked_approval_with_no_ledger_entry_resumes_its_work_once_as_w
 
 @pytest.mark.service
 async def test_an_approve_whose_hand_off_failed_is_carried_out_once_by_the_sweep(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     """Regression for review finding 1: the card showed approved, the retried tap read it back, and the work was never told."""
     model = gated("I need your approval to send it", "unused")
@@ -3590,7 +3709,7 @@ async def test_an_approve_whose_hand_off_failed_is_carried_out_once_by_the_sweep
 
     with patch.object(executor_runner, "_spawn_detached_run", spawned.spawn):
         with (
-            patch.object(executor_runner, "reclaim_dead_lock", blip),
+            patch.object(executor_runner, "_start_executor_run", blip),
             pytest.raises(RedisConnectionError),
         ):
             await ledger_decide.decide_ledger(
@@ -3609,12 +3728,11 @@ async def test_an_approve_whose_hand_off_failed_is_carried_out_once_by_the_sweep
     row = await approval_ledger_repository.get_by_approval_id(approval_id)
     assert row is not None and row.outcome is ApprovalOutcome.APPROVED
     assert row.delivering_since is None
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_a_decision_whose_ledger_write_failed_is_followed_and_handed_off_by_the_sweep(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     """Regression for review finding 1: the log took the deny, the ledger row stayed live, and the work never heard."""
     model = gated("I need your approval to send it", "unused")
@@ -3622,7 +3740,7 @@ async def test_a_decision_whose_ledger_write_failed_is_followed_and_handed_off_b
     approval_id = await _parked_on_a_ledger_approval(rig, model)
     spawned = _Spawned(rig)
     settle = approval_ledger_repository.settle
-    failing_once = AsyncMock(side_effect=[ConnectionError("mongo blip"), settle])
+    failing_once = AsyncMock(side_effect=[ConnectionError("database blip"), settle])
 
     async def _settle_after_a_blip(*args: Any, **kwargs: Any) -> bool:
         outcome = await failing_once(*args, **kwargs)
@@ -3644,12 +3762,11 @@ async def test_a_decision_whose_ledger_write_failed_is_followed_and_handed_off_b
     assert row is not None
     assert (row.outcome, row.feedback) == (ApprovalOutcome.DENIED, "call it run7")
     assert len(spawned.task_ids) == 1
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_a_tap_after_the_approval_expired_expires_it_and_never_approves(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     """Regression for review finding 21: before the sweep's grace ran out, a late Approve still ran the call."""
     model = gated("I need your approval to send it", "It expired, so nothing was sent")
@@ -3669,12 +3786,11 @@ async def test_a_tap_after_the_approval_expired_expires_it_and_never_approves(
     assert (decided.outcome, decided.decider) == (ApprovalOutcome.EXPIRED, None)
     row = await approval_ledger_repository.get_by_approval_id(approval_id)
     assert row is not None and row.outcome is ApprovalOutcome.EXPIRED
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_once(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     model = gated("the workflow needs your approval", "unused")
     rig = await rig_for(model)
@@ -3687,7 +3803,6 @@ async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_o
     with (
         patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn),
         patch("app.services.hil.resume.WorkflowQueueService.queue_workflow_execution", new=queued),
-        patch("app.services.hil.resume.get_last_run_brief", new=AsyncMock(return_value="")),
     ):
         for _ in range(2):
             await ledger_decide.decide_ledger(
@@ -3696,17 +3811,16 @@ async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_o
 
     [resumed] = queued.await_args_list
     assert resumed.args[:2] == ("wf-1", rig.user_id)
-    assert resumed.args[2]["resume_from_approval"] == approval_id
+    assert approval_id in str(resumed.args[2][APPROVAL_TICKET_CONTEXT_KEY])
     assert (
         _approval_card(rig.conversation_id, await rig.entries()).data.outcome
         is ApprovalOutcome.APPROVED
     )
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 async def test_an_approval_pending_across_a_restart_is_still_asked_and_still_decides(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
+    rig_for: RigFactory,
 ) -> None:
     model = gated("I need your approval to send it", "unused")
     rig = await rig_for(model)
@@ -3730,7 +3844,6 @@ async def test_an_approval_pending_across_a_restart_is_still_asked_and_still_dec
     assert state.display is DisplayState.AWAITING_APPROVAL
     assert decided.committed is True
     assert len(spawned.task_ids) == 1
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 def _call(call_id: str, name: str, subagent_id: str | None = None) -> ToolDataEntry:
@@ -3761,7 +3874,7 @@ async def _finish_work(rig: Rig, task_id: str, text: str) -> None:
     outcome = executor_runner.TerminalOutcome(
         result_text=text, result_type="final", was_cancelled=False
     )
-    await executor_runner._log_work_finished(_executor_run(rig, task_id), outcome, stopped=False)
+    await executor_runner._log_work_finished(_executor_run(rig, task_id), outcome, cut=None)
     await rig.settle()
 
 
@@ -3939,42 +4052,45 @@ async def _ask_again_in_t1(rig: Rig, title: str) -> str:
 
 
 @pytest.mark.service
-async def test_approval_numbers_stay_put_when_one_of_them_is_decided(
-    rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
-) -> None:
+async def test_approval_numbers_stay_put_when_one_of_them_is_decided(rig_for: RigFactory) -> None:
     """Regression: after "yes 1" the server renumbered the rest, so "no 2" fell out of range and #2 waited forever."""
-    model = gated("on it", "unused", "unused")
-    rig = await rig_for(model, approvals=HilApprovalReplies())
+    model = gated("on it")
+    rig = await rig_for(model, approvals=answer_plain_reply)
     first = await _ask_on_a_bot(rig, model)
     second = await _ask_again_in_t1(rig, "bread")
 
-    with (
-        _jev_out_of_credit(),
-        patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn),
-    ):
-        await rig.send("m2", "yes 1", ConversationSource.TELEGRAM)
-        await rig.settle()
-        await rig.send("m3", "no 2", ConversationSource.TELEGRAM)
+    with patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn):
+        asked = await conversation_log_repository.read_log(
+            rig.conversation_id, user_id=rig.user_id, ids=[f"approval:{first}"]
+        )
+        assert asked
+        said = SaidTurn(
+            message=UserMessage(id="m-yes", text="yes 1", surface=ConversationSource.TELEGRAM),
+            before=(asked[0].entry,),
+        )
+        why = Justification(user_words="yes", anchor="follows")
+        answered = await answer_open_item(
+            rig.user_id,
+            rig.conversation_id,
+            first,
+            ItemAnswer(why=why, sure=True, decision="approve"),
+            said,
+        )
+        assert answered.outcome is AnswerOutcome.TAKEN
         await rig.settle()
 
-    assert [(r.approval_id, r.number) for r in await rig.of(ApprovalRequested)] == [
-        (first, 1),
-        (second, 2),
-    ]
-    assert {d.approval_id: d.outcome for d in await rig.of(ApprovalDecided)} == {
-        first: ApprovalOutcome.APPROVED,
-        second: ApprovalOutcome.DENIED,
-    }
-    await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
+    still_open = await open_items(rig.user_id, rig.conversation_id)
+    assert [(item.id, item.number) for item in still_open] == [(second, 2)]
 
 
 @pytest.mark.service
 @pytest.mark.parametrize("reply", ["yes", "Yes!"])
-async def test_a_plain_yes_on_a_bot_decides_its_approval_with_the_classifier_down(
+async def test_a_plain_yes_on_a_bot_decides_its_approval_and_sends_nothing_of_its_own(
     rig_for: RigFactory, edges: Edges, reply: str
 ) -> None:
-    model = gated("on it")
-    rig = await rig_for(model, approvals=HilApprovalReplies())
+    """Regression: a plain yes got an acknowledgement before the work's result, two messages for one answer."""
+    model = gated("on it", "done")
+    rig = await rig_for(model, approvals=answer_plain_reply)
     approval_id = await _ask_on_a_bot(rig, model)
     with _jev_out_of_credit():
         await rig.send("m2", reply, ConversationSource.TELEGRAM)
@@ -3982,8 +4098,44 @@ async def test_a_plain_yes_on_a_bot_decides_its_approval_with_the_classifier_dow
 
     [decided] = edges.logged.await_args_list
     assert decided.args[2:4] == (approval_id, ApprovalOutcome.APPROVED)
-    assert len(model._prompts) == 1  # the ack, not a comms run, answered it
-    assert [r.text for r in await rig.of(Reply)][1:] == ["Got it, I'll add a todo."]
+    assert [r.text for r in await rig.of(Reply) if r.text] == ["on it"]
+
+
+@pytest.mark.service
+async def test_a_numbered_no_on_a_bot_declines_that_approval_and_never_approves_it(
+    rig_for: RigFactory, edges: Edges
+) -> None:
+    """Regression: "1 yes 2 no" left the AI to read it, and it approved #2."""
+    model = gated("on it", "done")
+    rig = await rig_for(model, approvals=answer_plain_reply)
+    first = await _ask_on_a_bot(rig, model)
+    second = await _ask_again_in_t1(rig, "bread")
+    with _jev_out_of_credit():
+        await rig.send("m2", "1 yes 2 no", ConversationSource.TELEGRAM)
+        await rig.settle()
+
+    decided = [call.args[2:4] for call in edges.logged.await_args_list]
+    assert sorted(decided) == sorted(
+        [(first, ApprovalOutcome.APPROVED), (second, ApprovalOutcome.DENIED)]
+    )
+
+
+@pytest.mark.service
+async def test_a_plain_no_on_a_bot_gets_one_reply_from_the_turn(
+    rig_for: RigFactory, edges: Edges
+) -> None:
+    model = gated("on it", "Okay, I won't add it.")
+    rig = await rig_for(model, approvals=answer_plain_reply)
+    approval_id = await _ask_on_a_bot(rig, model)
+    with _jev_out_of_credit():
+        await rig.send("m2", "no", ConversationSource.TELEGRAM)
+        await rig.settle()
+
+    [decided] = edges.logged.await_args_list
+    assert decided.args[2:4] == (approval_id, ApprovalOutcome.DENIED)
+    told = INSTANT_DENY_FACT.format(summary="Create todo")
+    assert told in [message.content for message in model._prompts[-1]]
+    assert [r.text for r in await rig.of(Reply) if r.text] == ["on it", "Okay, I won't add it."]
 
 
 @pytest.mark.service
@@ -3991,7 +4143,7 @@ async def test_a_new_request_on_a_bot_runs_with_the_classifier_down_and_the_appr
     rig_for: RigFactory, edges: Edges
 ) -> None:
     model = gated("on it", "added bread")
-    rig = await rig_for(model, approvals=HilApprovalReplies())
+    rig = await rig_for(model, approvals=answer_plain_reply)
     approval_id = await _ask_on_a_bot(rig, model)
     with _jev_out_of_credit():
         await rig.send("m2", "also add a todo called bread", ConversationSource.TELEGRAM)

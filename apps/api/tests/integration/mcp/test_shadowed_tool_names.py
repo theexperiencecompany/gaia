@@ -70,7 +70,6 @@ async def _connect(server_url: str) -> tuple[MCPClient, list[BaseTool]]:
     client = MCPClient(user_id="test-user")
     client.token_store = MagicMock(
         get_bearer_token=AsyncMock(return_value=None),
-        is_token_expiring_soon=AsyncMock(return_value=False),
         store_unauthenticated=AsyncMock(),
     )
     with _integration_at(server_url):
@@ -86,7 +85,7 @@ class TestShadowedToolNames:
         client, tools = await _connect(dodo_like_server_url)
 
         assert {t.name for t in tools} == {RENAMED_EXECUTE, "search_docs"}
-        assert client.find_integration(RENAMED_EXECUTE) == INTEGRATION_ID
+        assert (await client._naming()).owner_of(RENAMED_EXECUTE) == INTEGRATION_ID
 
     @pytest.mark.usefixtures("no_observed_tool_shapes")
     async def test_the_model_is_told_the_server_calls_it_by_its_old_name(

@@ -1,21 +1,17 @@
 """CRUD for the episodic journal: one row per (user, local date)."""
 
 from datetime import date as date_type
-from typing import TypedDict, cast as typing_cast
+from typing import TypedDict
 
-from sqlalchemy import cast, or_, select
-from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
-from sqlalchemy.sql import func
+from sqlalchemy import insert, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry
 from app.memory.pg_store._session import LIKE_ESCAPE_CHAR, escape_like, memory_session
-from app.models.memory_db_models import MemoryEpisode
 
 
-class EpisodeEntry(TypedDict, total=False):
-    """One journal line under a day's episode: time, text and source.
-
-    total=False because old rows can store only a text; readers must .get.
-    """
+class EpisodeEntry(TypedDict):
+    """One journal line to write under a day's episode: time, text and source."""
 
     time: str
     text: str
@@ -23,20 +19,17 @@ class EpisodeEntry(TypedDict, total=False):
 
 
 def journal_entries(episode: MemoryEpisode | None) -> list[EpisodeEntry]:
-    """Return a day's stored journal entries in the shape declared above.
-
-    MemoryEpisode.entries is a JSONB column arriving as untyped mappings; the
-    shape is named once here so every reader shares one declaration instead of
-    re-guessing keys.
-    """
+    """Return a day's stored journal lines, in ingestion order."""
     if episode is None:
         return []
-    return typing_cast(list[EpisodeEntry], episode.entries)
+    return [
+        EpisodeEntry(time=row.time, text=row.text, source=row.source) for row in episode.entries
+    ]
 
 
 def entry_text(entry: EpisodeEntry) -> str:
-    """Return the journal line of an entry row; empty when the key is absent."""
-    return entry.get("text", "")
+    """Return the journal line of an entry."""
+    return entry["text"]
 
 
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
@@ -56,33 +49,34 @@ async def append_episode_entries(
 ) -> None:
     """Append timestamped journal lines to a day, creating the row if needed.
 
-    Atomic upsert: concurrent ingestions concatenate instead of clobbering.
-    Lines whose text already exists in the day are dropped first — every turn
-    of a conversation re-ingests the full transcript, so without this the
+    One transaction of set-based statements, so concurrent ingestions each add their rows
+    instead of overwriting each other. Lines whose text already exists in the day are dropped
+    first: every turn of a conversation re-ingests the full transcript, so without this the
     journal repeats earlier lines ("Introduced myself" x4) on every message.
     """
     if not entries:
         return
-    existing = await get_episode(user_id, date)
-    if existing is not None:
-        seen = set()
-        for raw_entry in existing.entries:
-            # JSONB comes back as untyped dicts; the shape is this module's.
-            entry: EpisodeEntry = typing_cast(EpisodeEntry, raw_entry)
-            seen.add(_entry_key(entry_text(entry)))
-        entries = [entry for entry in entries if _entry_key(entry_text(entry)) not in seen]
-        if not entries:
-            return
-    statement = pg_insert(MemoryEpisode).values(user_id=user_id, date=date, entries=entries)
-    statement = statement.on_conflict_do_update(
-        constraint="uq_memory_episodes_user_date",
-        set_={
-            "entries": MemoryEpisode.entries.op("||")(cast(entries, JSONB)),
-            "updated_at": func.now(),
-        },
-    )
     async with memory_session() as session:
-        await session.execute(statement)
+        stored = await session.execute(
+            select(MemoryEpisodeEntry.text)
+            .join(MemoryEpisode, MemoryEpisode.id == MemoryEpisodeEntry.episode_id)
+            .where(MemoryEpisode.user_id == user_id, MemoryEpisode.date == date)
+        )
+        seen = {_entry_key(text) for (text,) in stored.all()}
+        fresh = [entry for entry in entries if _entry_key(entry_text(entry)) not in seen]
+        if not fresh:
+            return
+        upsert = pg_insert(MemoryEpisode).values(user_id=user_id, date=date)
+        episode_id = await session.scalar(
+            upsert.on_conflict_do_update(
+                constraint="uq_memory_episodes_user_date", set_={"date": upsert.excluded.date}
+            ).returning(MemoryEpisode.id)
+        )
+        await session.execute(
+            insert(MemoryEpisodeEntry).values(
+                [{"episode_id": episode_id, "user_id": user_id, **entry} for entry in fresh]
+            )
+        )
         await session.commit()
 
 
@@ -138,34 +132,35 @@ async def search_episode_entries(
 ) -> list[tuple[date_type, EpisodeEntry]]:
     """Return journal entries since since matching ANY query token, newest day first.
 
-    Each row's JSONB entries are expanded with jsonb_array_elements and
-    matched with ILIKE; the indexed user_id + date filter bounds this to one
-    row per day in the window, so a JSONB GIN index would buy nothing here.
+    Lines are matched with ILIKE; the indexed user_id + date filter bounds the scan to the
+    days in the window.
     """
     if not tokens:
         return []
-    entry = func.jsonb_array_elements(MemoryEpisode.entries).table_valued(
-        "value", joins_implicitly=True
-    )
-    entry_text = entry.c.value.op("->>")("text")
     statement = (
-        select(MemoryEpisode.date, entry.c.value)
+        select(MemoryEpisode.date, MemoryEpisodeEntry)
+        .join(MemoryEpisodeEntry, MemoryEpisodeEntry.episode_id == MemoryEpisode.id)
         .where(
             MemoryEpisode.user_id == user_id,
             MemoryEpisode.date >= since,
             or_(
                 *[
-                    entry_text.ilike(f"%{escape_like(token)}%", escape=LIKE_ESCAPE_CHAR)
+                    MemoryEpisodeEntry.text.ilike(
+                        f"%{escape_like(token)}%", escape=LIKE_ESCAPE_CHAR
+                    )
                     for token in tokens
                 ]
             ),
         )
-        .order_by(MemoryEpisode.date.desc())
+        .order_by(MemoryEpisode.date.desc(), MemoryEpisodeEntry.id)
         .limit(limit)
     )
     async with memory_session() as session:
         result = await session.execute(statement)
-        return [(date, entry_value) for date, entry_value in result.all()]
+        return [
+            (date, EpisodeEntry(time=row.time, text=row.text, source=row.source))
+            for date, row in result.all()
+        ]
 
 
 async def get_unsummarized_episode_dates(user_id: str, before_date: date_type) -> list[date_type]:

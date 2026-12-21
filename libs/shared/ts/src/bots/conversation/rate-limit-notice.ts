@@ -1,24 +1,24 @@
 /**
  * The usage limit a run hit, as a chat platform shows it: the server streams a
- * rate_limit_data card the web renders as a card, and a bot words it as one line
- * with the upgrade link.
+ * rate_limit_data card, and a bot shows it as the limit card. The card carries the
+ * server's own message and the upgrade button, never a sentence the bot wrote.
  */
 
-import type { ToolTimeline } from "../../api/generated";
+import type { RateLimitCardData, ToolTimeline } from "../../api/generated";
 import { cardData } from "../../conversation/selectors";
+import { buildRateLimitCards } from "../cards/builders/rate-limit";
+import type { Card } from "../cards/types";
 import type { FollowLinks } from "./follower.types";
 
-const RATE_LIMIT_TOOL = "rate_limit_data";
+/** The tool_name of a usage limit's card. */
+export const RATE_LIMIT_TOOL = "rate_limit_data";
 const TOP_PLAN = "pro";
 
-/** The card's data, as build_rate_limit_card writes it. */
-interface RateLimitCardData {
-  feature: string;
-  current_plan: string;
-  message?: string;
-}
+/** What the card reads; message is absent on cards stored before it existed. */
+type RateLimitNotice = Pick<RateLimitCardData, "feature" | "current_plan"> &
+  Partial<Pick<RateLimitCardData, "message">>;
 
-const isRateLimitData = (data: unknown): data is RateLimitCardData =>
+const isRateLimitData = (data: unknown): data is RateLimitNotice =>
   typeof data === "object" &&
   data !== null &&
   "feature" in data &&
@@ -26,22 +26,17 @@ const isRateLimitData = (data: unknown): data is RateLimitCardData =>
   "current_plan" in data &&
   typeof data.current_plan === "string";
 
-const noticeLine = (card: RateLimitCardData, pricingUrl: string): string => {
-  // The card's own message names the wall that actually bound, as on web.
-  const said = card.message
-    ? `⏳ ${card.message}`
-    : `⏳ You've reached your ${card.feature.replaceAll("_", " ")} limit. Please try again later.`;
-  return card.current_plan === TOP_PLAN
-    ? said
-    : `${said} [Upgrade to Pro](${pricingUrl}) for higher limits.`;
-};
-
-/** One line per usage limit in the timeline, in the order they were hit. */
-export function rateLimitNotices(
+/** One limit card per usage limit in the timeline, in the order they were hit. */
+export function rateLimitCards(
   timeline: ToolTimeline,
   links: FollowLinks,
-): string[] {
+): Card[] {
   return cardData(timeline, RATE_LIMIT_TOOL).flatMap((card) =>
-    isRateLimitData(card) ? [noticeLine(card, links.pricing)] : [],
+    isRateLimitData(card)
+      ? buildRateLimitCards({
+          message: card.message,
+          upgrade_url: card.current_plan === TOP_PLAN ? null : links.pricing,
+        })
+      : [],
   );
 }

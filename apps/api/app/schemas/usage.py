@@ -1,9 +1,10 @@
 """Response schemas for the usage endpoints.
 
-The wire contract these describe is mirrored in TypeScript at
-``libs/shared/ts/src/types/usage.ts`` (``UsageSummary`` and friends) — change
-both together.
+Clients read these through the generated OpenAPI types (``mise api:types``).
 """
+
+from datetime import date as calendar_date
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -61,13 +62,17 @@ class ActivityDay(ResponseModel):
     counts them (``cost_budget.record_model_call_usage``).
     """
 
-    date: str
+    date: calendar_date
     count: int
     tokens: int
     input_tokens: int
     output_tokens: int
     cached_tokens: int
     reasoning_tokens: int
+
+
+# Activity badge tiers, weakest to strongest.
+BadgeTier = Literal["bronze", "silver", "gold", "diamond"]
 
 
 class UsageActivityResponse(ResponseModel):
@@ -78,7 +83,7 @@ class UsageActivityResponse(ResponseModel):
     total_tokens: int
     streak: int
     percentile: float | None = None
-    tier: str | None = None
+    tier: BadgeTier | None = None
 
 
 class UsageSummary(ResponseModel):

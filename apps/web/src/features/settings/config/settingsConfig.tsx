@@ -3,6 +3,7 @@ import {
   Brain02Icon,
   ChartLineData02Icon,
   ComputerIcon,
+  ConnectIcon,
   CreditCardIcon,
   DiscordIcon,
   EarthIcon,
@@ -118,7 +119,7 @@ export const settingsPageItems: SettingsMenuItem[] = [
   },
   {
     key: "subscription",
-    label: "Subscription",
+    label: "Billing & subscription",
     icon: CreditCardIcon,
     href: "/settings/subscription",
   },
@@ -163,6 +164,13 @@ export const settingsPageItems: SettingsMenuItem[] = [
     label: "Devices",
     icon: ComputerIcon,
     href: "/settings/devices",
+    isNew: true,
+  },
+  {
+    key: "connected-apps",
+    label: "Connected Apps",
+    icon: ConnectIcon,
+    href: "/settings/connected-apps",
     isNew: true,
   },
   {
@@ -211,7 +219,7 @@ const INSTANCE_ADMIN_SETTINGS_KEYS = new Set([
 /** Whether an account with this instance role may open a settings section. */
 export function isSettingsSectionAllowed(
   key: string,
-  role: InstanceRole | undefined,
+  role: InstanceRole | null | undefined,
 ): boolean {
   return !INSTANCE_ADMIN_SETTINGS_KEYS.has(key) || role === "admin";
 }

@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.constants.integrations import ComposioAuthConfigSource
+from app.models.oauth_models import IntegrationOrigin
 from app.schemas.common import ResponseModel
 
 
@@ -26,8 +27,9 @@ class ComposioIntegrationSetup(ResponseModel):
     detected: list[ComposioAuthConfigCandidate] = Field(
         description="Matching auth configs found in the Composio project"
     )
-    origin: Literal["code", "instance"] = Field(
-        description="instance: a toolkit the admin enabled from the catalog"
+    origin: IntegrationOrigin = Field(
+        description="instance: a toolkit the admin enabled from the catalog; "
+        "user: a toolkit a user added from chat"
     )
     icon_url: str | None = Field(description="Logo for integrations GAIA ships no icon for")
 

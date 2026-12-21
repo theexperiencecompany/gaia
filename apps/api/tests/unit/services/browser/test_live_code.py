@@ -8,7 +8,7 @@ import fakeredis.aioredis
 import pytest
 
 from app.config.settings import settings
-from app.constants.browser import BROWSER_LIVE_CODE_ENTROPY_BYTES
+from app.constants.browser import BROWSER_AWAIT_USER_SECONDS, BROWSER_LIVE_CODE_ENTROPY_BYTES
 from app.schemas.browser import LiveCodeRecord
 from app.services.browser import live_code, live_view
 
@@ -25,11 +25,7 @@ async def test_a_code_opens_its_session_for_the_handoffs_window_until_revoked(
     assert await live_code.resolve_live_code(code) == LiveCodeRecord(
         session_id="sess-abc", user_id="user-1", handoff_id="h1"
     )
-    assert (
-        0
-        < await fake_redis.ttl(f"browser:livecode:{code}")
-        <= (settings.BROWSER_USE_HANDOFF_TIMEOUT_SECONDS)
-    )
+    assert 0 < await fake_redis.ttl(f"browser:livecode:{code}") <= BROWSER_AWAIT_USER_SECONDS
 
     # The handoff's own pointer to its code lapses with it too.
     assert await fake_redis.ttl("browser:livecode:handoff:h1") > 0

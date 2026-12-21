@@ -55,7 +55,7 @@ def _patch_resolver(server_url: str):
 
 
 def _patch_post_connect_side_effects():
-    """Stub the database side effects in _do_connect (Mongo/Postgres/Chroma/Redis) so only the reconnect path under test needs no real infra."""
+    """Stub the database side effects in _do_connect (Postgres/pgvector/Redis) so only the reconnect path under test needs no real infra."""
     return [
         patch(
             "app.services.mcp.mcp_client.update_user_integration_status",
@@ -76,7 +76,6 @@ def _make_unauth_token_store():
     """Token store stub for an unauthenticated MCP — every lookup returns None."""
     store = MagicMock()
     store.get_bearer_token = AsyncMock(return_value=None)
-    store.is_token_expiring_soon = AsyncMock(return_value=False)
     store.store_unauthenticated = AsyncMock()
     return store
 

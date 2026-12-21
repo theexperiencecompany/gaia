@@ -114,7 +114,7 @@ async def _comms_status() -> str:
 
 
 @pytest.fixture
-async def running() -> AsyncIterator[tuple[GatedModel, asyncio.Task[None]]]:
+async def running() -> AsyncIterator[tuple[GatedModel, asyncio.Task[er.RunCut | None]]]:
     model = _model()
     async with executor_graph([], model=model) as graph:
         run = ExecutorRun(

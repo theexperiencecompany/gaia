@@ -8,16 +8,20 @@ import asyncio
 from collections.abc import Coroutine, Iterator
 from contextlib import ExitStack
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from uuid import UUID
 
 import pytest
 
 from app.agents.core.background import session as sess, todo_run
-from app.agents.core.background.session import RunKind, executor_abandoned
+from app.agents.core.background.executor_queue import build_lock_value
+from app.agents.core.background.executor_runner import RunCut
+from app.agents.core.background.session import RunKind
 from app.agents.core.background.todo_run import (
     ExecutorBusyError,
+    PausedTodoRun,
     TodoRunCancelledError,
     TodoRunFailedError,
     TodoRunRequest,
@@ -25,10 +29,12 @@ from app.agents.core.background.todo_run import (
     _todo_run_configurable,
     run_todo_on_executor,
 )
+from app.agents.core.background.todo_run_delivery import FinishedTodoRun
 from app.agents.llm.lane import AgentRole
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
+from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
 from app.db.repositories.conversation_entries import EMPTY_LOG_STATE
 from app.models.conversation_log_models import (
     ConversationState,
@@ -36,7 +42,6 @@ from app.models.conversation_log_models import (
     LoggedEntry,
     Reply,
     ReplySettled,
-    TodoReportForm,
     TodoWoke,
     WorkFinished,
     WorkOutcome,
@@ -115,7 +120,7 @@ class _Seams:
 def seams() -> Iterator[_Seams]:
     found = _Seams([])
     ports = SimpleNamespace(log=SimpleNamespace(state=found.state))
-    configurable = {"user_id": "user-1", "stream_id": "s"}
+    configurable = {"user_id": "user-1", "stream_id": "s", "root_request_id": "root-run"}
     with ExitStack() as stack:
         stack.enter_context(patch.object(todo_run, "reset_conversation_threads", found.reset))
         stack.enter_context(patch.object(todo_run, "release_lock_if_owned", found.release))
@@ -138,7 +143,7 @@ async def test_a_conversation_already_running_the_executor_is_refused_before_spa
 ) -> None:
     spawned = AsyncMock()
     with (
-        patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=False)),
+        patch.object(todo_run, "claim_conversation", AsyncMock(return_value=False)),
         patch.object(todo_run, "run_executor_background", spawned),
         pytest.raises(ExecutorBusyError, match="already running in conversation run-conv"),
     ):
@@ -153,8 +158,9 @@ async def test_a_conversation_already_running_the_executor_is_refused_before_spa
 async def test_the_run_is_logged_as_started_only_once_the_chat_is_its_own(seams: _Seams) -> None:
     started = AsyncMock(side_effect=lambda: seams.order.append("started"))
     run = _recording_run(seams.order)
+    claim = AsyncMock(return_value=True)
     with (
-        patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+        patch.object(todo_run, "claim_conversation", claim),
         patch.object(todo_run, "run_executor_background", run),
     ):
         await run_todo_on_executor(replace(REQUEST, on_started=started))
@@ -162,6 +168,12 @@ async def test_the_run_is_logged_as_started_only_once_the_chat_is_its_own(seams:
     assert seams.order == ["started", "wake", "run"]
     dispatched = run.await_args.kwargs["run"]
     assert dispatched.task_id == seams.task_ids[0]
+    assert UUID(dispatched.task_id).version == 4
+    # The todo's job continues a run that ran past its slot, so the runner must not queue its own.
+    assert (dispatched.owner_continues, dispatched.resumes) == (True, False)
+    claim.assert_awaited_once_with(
+        "run-conv", build_lock_value(dispatched.stream_id, dispatched.task_id), taking_over=None
+    )
     (finished,) = seams.finish.await_args.args
     assert (finished.run_id, finished.write_up, finished.result_text) == (
         "run_1",
@@ -175,7 +187,7 @@ async def test_a_wake_the_log_refuses_frees_the_lock_and_runs_nothing(seams: _Se
     seams.wake.side_effect = TodoRunCancelledError("a Stop came first")
     spawned = AsyncMock()
     with (
-        patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+        patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
         patch.object(todo_run, "run_executor_background", spawned),
         pytest.raises(TodoRunCancelledError, match="a Stop came first"),
     ):
@@ -199,7 +211,7 @@ async def test_a_run_parked_on_an_approval_delivers_nothing_yet(seams: _Seams) -
 
     seams.state.side_effect = parked
     with (
-        patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+        patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
         patch.object(todo_run, "run_executor_background", AsyncMock()),
     ):
         await run_todo_on_executor(REQUEST)
@@ -208,29 +220,257 @@ async def test_a_run_parked_on_an_approval_delivers_nothing_yet(seams: _Seams) -
     seams.finish.assert_not_awaited()
 
 
-async def test_a_run_that_never_finishes_is_stopped_before_the_attempt_fails(
-    seams: _Seams,
-) -> None:
-    """Regression: a run left going past its wait kept calling tools while the worker's retry ran the todo again."""
-    abandoned_when_stopped: list[bool] = []
+class TestARunPastItsTimeSlot:
+    """Prod: runs were cut at 25 minutes and redone from nothing, or told the user they stopped them."""
 
-    async def stall(*, run, task, configurable) -> None:
+    async def test_one_still_mid_step_is_paused_and_handed_on_never_failed(
+        self, seams: _Seams
+    ) -> None:
+        """Regression: a run past its wait was failed, and the retry redid it on a fresh thread."""
+        paused_when_cut: list[bool] = []
+
+        async def mid_step(*, run, task, configurable) -> None:
+            try:
+                await asyncio.Event().wait()
+            finally:
+                paused_when_cut.append(sess.executor_paused(run.stream_id))
+
+        handed = AsyncMock()
+        with (
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
+            patch.object(todo_run, "run_executor_background", mid_step),
+            patch.object(todo_run, "BACKGROUND_EXECUTOR_WAIT_TIMEOUT", 0.01),
+            patch.object(todo_run, "hand_paused_run_to_job", handed),
+        ):
+            delivered = await run_todo_on_executor(REQUEST)
+
+        assert delivered is None
+        assert paused_when_cut == [True]
+        (paused,) = handed.await_args.args
+        assert (paused.task_id, paused.woke, paused.todo_run) == (
+            seams.task_ids[0],
+            WOKE,
+            REQUEST.todo_run,
+        )
+        assert paused.root_request_id == "root-run"
+        seams.finish.assert_not_awaited()
+
+    async def test_its_continuation_runs_nothing_for_work_a_stop_ended(self, seams: _Seams) -> None:
+        paused = PausedTodoRun(
+            todo_id=REQUEST.todo_run.todo_id,
+            user_id="user-1",
+            todo_run=REQUEST.todo_run,
+            task=REQUEST.task,
+            conversation_id=REQUEST.conversation_id,
+            task_id="task-paused",
+            woke=WOKE,
+            paused_stream_id="s-paused",
+            root_request_id=None,
+        )
+        run, released, claim = AsyncMock(), AsyncMock(), AsyncMock(return_value=True)
+        with (
+            patch.object(todo_run, "paused_work_open", AsyncMock(return_value=False)),
+            patch.object(todo_run, "claim_conversation", claim),
+            patch.object(todo_run, "release_lock_if_owned", released),
+            patch.object(todo_run, "run_executor_background", run),
+        ):
+            assert await run_todo_on_executor(replace(REQUEST, continues=paused)) is None
+
+        # The check follows the claim, so the lock the continuation took is given back.
+        conversation_id, stream_id, task_id = released.await_args.args
+        assert (conversation_id, task_id) == ("run-conv", "task-paused")
+        assert claim.await_args.args[1] == build_lock_value(stream_id, task_id)
+        run.assert_not_awaited()
+        seams.finish.assert_not_awaited()
+
+    async def test_a_hand_off_that_cannot_be_queued_ends_the_work_and_fails_loudly(
+        self, seams: _Seams
+    ) -> None:
+        ended = AsyncMock()
+        with (
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
+            patch.object(
+                todo_run, "run_executor_background", AsyncMock(return_value=RunCut.PAUSED)
+            ),
+            patch.object(
+                todo_run, "hand_paused_run_to_job", AsyncMock(side_effect=ConnectionError("down"))
+            ),
+            patch.object(todo_run, "end_paused_work", ended),
+            pytest.raises(
+                TodoRunFailedError, match="^the paused run's continuation could not be queued$"
+            ),
+        ):
+            await run_todo_on_executor(REQUEST)
+
+        conversation_id, user_id, task_id, stream_id = ended.await_args.args
+        assert (conversation_id, user_id, task_id) == ("run-conv", "user-1", seams.task_ids[0])
+        assert stream_id
+
+    async def test_one_that_paused_itself_is_handed_on(self, seams: _Seams) -> None:
+        handed = AsyncMock()
+        with (
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
+            patch.object(
+                todo_run, "run_executor_background", AsyncMock(return_value=RunCut.PAUSED)
+            ),
+            patch.object(todo_run, "hand_paused_run_to_job", handed),
+        ):
+            assert await run_todo_on_executor(REQUEST) is None
+
+        handed.assert_awaited_once()
+        seams.outcome.assert_not_awaited()
+
+    async def test_its_continuation_resumes_the_same_work_and_delivers_it(
+        self, seams: _Seams
+    ) -> None:
+        paused = PausedTodoRun(
+            todo_id=REQUEST.todo_run.todo_id,
+            user_id="user-1",
+            todo_run=REQUEST.todo_run,
+            task=REQUEST.task,
+            conversation_id=REQUEST.conversation_id,
+            task_id="task-paused",
+            woke=WOKE,
+            paused_stream_id="s-paused",
+            root_request_id="root-1",
+        )
+        seams.task_ids.append("task-paused")
+        run = AsyncMock(return_value=None)
+        is_open, claim = AsyncMock(return_value=True), AsyncMock(return_value=True)
+        with (
+            patch.object(todo_run, "paused_work_open", is_open),
+            patch.object(todo_run, "claim_conversation", claim),
+            patch.object(todo_run, "run_executor_background", run),
+        ):
+            finished = await run_todo_on_executor(
+                replace(REQUEST, fresh_thread=True, continues=paused)
+            )
+
+        is_open.assert_awaited_once_with("run-conv", "user-1", "task-paused")
+        # The paused run's kept lock passes to the continuation in one step.
+        assert claim.await_args.kwargs == {
+            "taking_over": build_lock_value("s-paused", "task-paused")
+        }
+        dispatched = run.await_args.kwargs["run"]
+        assert (dispatched.task_id, dispatched.resumes) == ("task-paused", True)
+        # Every slot of the run spends one per-request token ceiling.
+        assert run.await_args.kwargs["configurable"]["root_request_id"] == "root-1"
+        seams.wake.assert_not_awaited()
+        seams.reset.assert_not_awaited()
+        assert finished is not None
+        seams.finish.assert_awaited_once()
+
+
+class _RunMidCall:
+    """A run parked in a long call; its finalize waits for release, so a test holds the job's wait open."""
+
+    def __init__(self) -> None:
+        self.mid_call = asyncio.Event()
+        self.finalizing = asyncio.Event()
+        self.release = asyncio.Event()
+        self.ended: list[str] = []
+
+    async def __call__(self, *, run, task, configurable) -> None:
+        self.ended.append(run.stream_id)
+        self.mid_call.set()
         try:
             await asyncio.Event().wait()
         finally:
-            abandoned_when_stopped.append(executor_abandoned(run.stream_id))
+            self.finalizing.set()
+            await self.release.wait()
+            self.ended.append("finalized")
 
-    with (
-        patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
-        patch.object(todo_run, "run_executor_background", stall),
-        patch.object(todo_run, "BACKGROUND_EXECUTOR_WAIT_TIMEOUT", 0.01),
-        pytest.raises(TodoRunFailedError, match="did not finish"),
-    ):
-        await run_todo_on_executor(REQUEST)
 
-    # Stopped before the attempt failed, and marked abandoned first so its finalize logs nothing.
-    assert abandoned_when_stopped == [True]
-    seams.finish.assert_not_awaited()
+class TestACancelledJob:
+    """A worker shutting down cancels the job: its shielded run must not outlive it holding the chat."""
+
+    @staticmethod
+    async def _cancelled_mid_call(run: _RunMidCall) -> asyncio.Task[FinishedTodoRun | None]:
+        job = asyncio.create_task(run_todo_on_executor(REQUEST))
+        await run.mid_call.wait()
+        job.cancel()
+        return job
+
+    @staticmethod
+    def _seamed(run: _RunMidCall, stop: AsyncMock) -> ExitStack:
+        stack = ExitStack()
+        stack.enter_context(
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True))
+        )
+        stack.enter_context(patch.object(todo_run, "run_executor_background", run))
+        stack.enter_context(patch.object(todo_run, "stop_stream", stop))
+        return stack
+
+    @pytest.mark.regression
+    async def test_the_run_is_stopped_and_its_finalize_awaited_before_the_job_ends(
+        self, seams: _Seams
+    ) -> None:
+        run, stop = _RunMidCall(), AsyncMock(return_value=[])
+        with self._seamed(run, stop):
+            job = await self._cancelled_mid_call(run)
+            await run.finalizing.wait()
+            assert not job.done()
+            run.release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await job
+
+        stream_id = run.ended[0]
+        stop.assert_awaited_once_with("run-conv", stream_id)
+        assert run.ended == [stream_id, "finalized"]
+        seams.finish.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_a_finalize_that_hangs_does_not_hold_the_job_past_its_bound(
+        self, seams: _Seams
+    ) -> None:
+        run = _RunMidCall()
+        async with captured_wide_event() as event:
+            with (
+                self._seamed(run, AsyncMock(return_value=[])),
+                patch.object(todo_run, "TODO_RUN_STOP_FINALIZE_SECONDS", 0),
+            ):
+                job = await self._cancelled_mid_call(run)
+                with pytest.raises(asyncio.CancelledError):
+                    await job
+
+        assert "finalized" not in run.ended
+        assert event.get("tracked_todo") == {"stopped_with_job": True, "finalize_cut_off": True}
+
+    @pytest.mark.regression
+    async def test_a_stop_that_fails_still_cuts_the_run_off_and_the_job_ends_cancelled(
+        self, seams: _Seams
+    ) -> None:
+        """A stop error that replaced the cancel read as a failed attempt: retried, and on a recurring todo given up."""
+        run = _RunMidCall()
+        run.release.set()
+        async with captured_wide_event() as event:
+            with self._seamed(run, AsyncMock(side_effect=ConnectionError("redis down"))):
+                job = await self._cancelled_mid_call(run)
+                with pytest.raises(asyncio.CancelledError):
+                    await job
+
+        assert run.ended[-1] == "finalized"
+        assert [e["error_type"] for e in event["errors"]] == ["ConnectionError"]
+
+    @pytest.mark.regression
+    async def test_a_stop_that_stalls_is_bounded_and_still_cuts_the_run_off(
+        self, seams: _Seams
+    ) -> None:
+        run = _RunMidCall()
+        run.release.set()
+
+        async def stalls(*_: object) -> None:
+            await asyncio.Event().wait()
+
+        with (
+            self._seamed(run, AsyncMock(side_effect=stalls)),
+            patch.object(todo_run, "TODO_RUN_STOP_REQUEST_SECONDS", 0),
+        ):
+            job = await self._cancelled_mid_call(run)
+            with pytest.raises(asyncio.CancelledError):
+                await job
+
+        assert run.ended[-1] == "finalized"
 
 
 class TestWhatTheRunsReplySettledTo:
@@ -241,7 +481,6 @@ class TestWhatTheRunsReplySettledTo:
             "written up",
             "report",
         )
-        assert finished.report_form is TodoReportForm.WRITE_UP
 
     def test_an_urgent_run_is_handed_on_as_urgent(self) -> None:
         urgent = replace(
@@ -282,7 +521,7 @@ class TestTheExecutorThreadReset:
     ) -> None:
         run = _recording_run(seams.order)
         with (
-            patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", run),
             patch.object(todo_run, "log") as log,
         ):
@@ -298,7 +537,7 @@ class TestTheExecutorThreadReset:
         seams.reset.side_effect = None
         seams.reset.return_value = None
         with (
-            patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", AsyncMock()),
             patch.object(todo_run, "log") as log,
         ):
@@ -311,7 +550,7 @@ class TestTheExecutorThreadReset:
 
     async def test_an_approval_resume_continues_the_thread_it_parked(self, seams: _Seams) -> None:
         with (
-            patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", AsyncMock()),
         ):
             await run_todo_on_executor(REQUEST)
@@ -325,7 +564,7 @@ class TestTheExecutorThreadReset:
         seams.reset.side_effect = RuntimeError("postgres is down")
         run = AsyncMock()
         with (
-            patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", run),
             pytest.raises(RuntimeError, match="postgres is down"),
         ):
@@ -366,6 +605,24 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
     assert turn.writing_style == {"summary": "terse"}
 
 
+async def test_a_run_held_to_app_reads_hands_that_to_its_executor() -> None:
+    built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
+    with patch.object(todo_run, "build_agent_config", built):
+        await _todo_run_configurable(replace(REQUEST, apps_read_only=True), "stream-1")
+
+    assert built.await_args.kwargs["turn"].apps_read_only is True
+
+
+async def test_the_executors_memory_recall_queries_the_todo_title_not_its_brief() -> None:
+    """Recalling on the 8-20k-char brief cost a median 5.2s per todo run start in prod."""
+    request = replace(REQUEST, task="Canvas (canvas.md):\n" + "notes " * 3000)
+    built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
+    with patch.object(todo_run, "build_agent_config", built):
+        await _todo_run_configurable(request, "stream-1")
+
+    assert built.await_args.kwargs["turn"].user_request == "Watch the Acme thread"
+
+
 class TestARunThatFinishedHandsItsResultOn:
     """run_todo_on_executor past the wait: the run it spawned, the outcome it reads, what it hands on."""
 
@@ -389,7 +646,7 @@ class TestARunThatFinishedHandsItsResultOn:
 
         run_executor = AsyncMock(side_effect=_run)
         with (
-            patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", run_executor),
             patch.object(todo_run, "spawn_background_task", spawn),
             patch.object(todo_run, "hand_unfinished_run_to_job", AsyncMock()) as handed,
@@ -401,7 +658,11 @@ class TestARunThatFinishedHandsItsResultOn:
         assert seams.wake.await_args.args == (REQUEST, seams.task_ids[-1])
         kwargs = run_executor.await_args.kwargs
         assert kwargs["task"] == REQUEST.task
-        assert kwargs["configurable"] == {"user_id": "user-1", "stream_id": "s"}
+        assert kwargs["configurable"] == {
+            "user_id": "user-1",
+            "stream_id": "s",
+            "root_request_id": "root-run",
+        }
         run = kwargs["run"]
         task_id = seams.task_ids[-1]
         assert (run.conversation_id, run.task_id, run.kind) == ("run-conv", task_id, RunKind.LIVE)
@@ -421,7 +682,7 @@ class TestARunThatFinishedHandsItsResultOn:
         undone = object()
         seams.finish.return_value = undone
         with (
-            patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", AsyncMock()),
             patch.object(todo_run, "hand_unfinished_run_to_job", AsyncMock()) as handed,
         ):
@@ -432,7 +693,7 @@ class TestARunThatFinishedHandsItsResultOn:
     async def test_a_run_whose_chat_was_deleted_delivers_nothing(self, seams: _Seams) -> None:
         seams.state.side_effect = ConversationNotFoundError("gone")
         with (
-            patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", AsyncMock()),
         ):
             async with captured_wide_event() as event:
@@ -455,7 +716,7 @@ class TestARunThatFinishedHandsItsResultOn:
 
         seams.state.side_effect = parked
         with (
-            patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", AsyncMock()),
         ):
             async with captured_wide_event() as event:
@@ -467,7 +728,7 @@ class TestARunThatFinishedHandsItsResultOn:
         other = LiveWork(task_id="someone-else", cause_through=3, answers=(), pending_approvals=())
         seams.state.return_value = EMPTY_LOG_STATE.model_copy(update={"work": (other,)})
         with (
-            patch.object(todo_run, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(todo_run, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(todo_run, "run_executor_background", AsyncMock()),
         ):
             await run_todo_on_executor(REQUEST)
@@ -490,6 +751,17 @@ class TestTheFinishedRunsFields:
         )
         assert (finished.conversation_id, finished.trigger_type) == ("run-conv", RUN.trigger_type)
 
+    @pytest.mark.parametrize(("awaits", "asked"), [(True, True), (False, False)])
+    def test_it_carries_whether_the_run_waits_on_the_users_answer(
+        self, awaits: bool, asked: bool
+    ) -> None:
+        done = _done("t1")
+        work = done.work[0].model_copy(update={"awaits_decision": awaits})
+
+        finished = _finished_run(REQUEST, "t1", EntryOutcome(done.settled, done.reply, (work,)))
+
+        assert finished.asked is asked
+
     def test_work_that_never_finished_fails_the_run_saying_so(self) -> None:
         done = _done("t1")
         other = done.work[0].model_copy(update={"task_id": "t2"})
@@ -498,3 +770,53 @@ class TestTheFinishedRunsFields:
             _finished_run(REQUEST, "t1", EntryOutcome(done.settled, done.reply, (other,)))
 
         assert str(raised.value) == "its work never finished"
+
+
+async def test_a_first_hand_off_is_due_at_once() -> None:
+    paused = PausedTodoRun(
+        todo_id=RUN.todo_id,
+        user_id="user-1",
+        todo_run=RUN,
+        task=REQUEST.task,
+        conversation_id="run-conv",
+        task_id="task-1",
+        woke=WOKE,
+        paused_stream_id="s-paused",
+        root_request_id="root-1",
+    )
+    with (
+        patch.object(todo_run, "hold_paused_work", AsyncMock()) as held,
+        patch(f"{todo_run.__name__}.RedisPoolManager.get_pool", AsyncMock()),
+        patch.object(todo_run, "enqueue_worker_job", AsyncMock()) as enqueue,
+    ):
+        await todo_run.hand_paused_run_to_job(paused)
+
+    held.assert_awaited_once_with("run-conv", "task-1", timedelta(0))
+    assert enqueue.await_args.args[3] == 0
+    assert enqueue.await_args.kwargs == {"_defer_by": timedelta(0)}
+
+
+async def test_a_paused_run_is_held_alive_until_its_continuation_is_due() -> None:
+    paused = PausedTodoRun(
+        todo_id=RUN.todo_id,
+        user_id="user-1",
+        todo_run=RUN,
+        task=REQUEST.task,
+        conversation_id="run-conv",
+        task_id="task-1",
+        woke=WOKE,
+        paused_stream_id="s-paused",
+        root_request_id="root-1",
+    )
+    pool = object()
+    with (
+        patch.object(todo_run, "hold_paused_work", AsyncMock()) as held,
+        patch(f"{todo_run.__name__}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
+        patch.object(todo_run, "enqueue_worker_job", AsyncMock()) as enqueue,
+    ):
+        await todo_run.hand_paused_run_to_job(paused, attempt=2, after=timedelta(minutes=3))
+
+    held.assert_awaited_once_with("run-conv", "task-1", timedelta(minutes=3))
+    enqueue.assert_awaited_once_with(
+        pool, CONTINUE_TRACKED_TODO_TASK, paused, 2, _defer_by=timedelta(minutes=3)
+    )

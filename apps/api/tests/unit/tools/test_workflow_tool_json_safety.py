@@ -24,7 +24,7 @@ from app.models.agent_config import AgentConfigurableView
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowWithIntegrations
 
 MODULE = "app.agents.tools.workflow_tool"
-UTILS_MODULE = "app.utils.workflow_utils"
+UTILS_MODULE = "app.services.workflow.workflow_utils"
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 
@@ -51,12 +51,10 @@ def _make_real_workflow() -> WorkflowWithIntegrations:
         steps=[],
         trigger_config=TriggerConfig(
             type=TriggerType.SCHEDULE,
-            enabled=True,
             cron_expression="0 16 * * *",
             timezone="Asia/Kolkata",
             next_run=datetime.now(UTC) + timedelta(hours=5),
         ),
-        scheduled_at=datetime.now(UTC) + timedelta(hours=5),
         last_executed_at=datetime.now(UTC) - timedelta(days=1),
         created_at=datetime.now(UTC) - timedelta(days=30),
         updated_at=datetime.now(UTC) - timedelta(hours=1),
@@ -144,7 +142,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
 
     async def test_apply_workflow_edit_stream_frame_is_json_safe(self) -> None:
         from app.services.workflow.subagent_output import FinalizedOutput
-        from app.utils.workflow_utils import apply_workflow_edit
+        from app.services.workflow.workflow_utils import apply_workflow_edit
 
         current = _make_real_workflow()
         updated = _make_real_workflow()
@@ -179,7 +177,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
     async def test_create_directly_uses_prompt_not_description_as_instructions(self) -> None:
         """create_workflow_directly builds the execution instructions from the draft's prompt, falling back to its description only when absent."""
         from app.services.workflow.subagent_output import FinalizedOutput
-        from app.utils.workflow_utils import create_workflow_directly
+        from app.services.workflow.workflow_utils import create_workflow_directly
 
         workflow = _make_real_workflow()
         draft = FinalizedOutput(
@@ -199,8 +197,54 @@ class TestWorkflowToolPayloadsAreJsonSafe:
                 user_id=FAKE_USER_ID,
                 writer=MagicMock(),
                 delivery=WorkflowDelivery.NOW,
+                source_conversation_id=None,
             )
 
         assert result is not None
         request = mock_service.create_workflow.await_args.kwargs["request"]
         assert request.prompt == "The detailed execution instructions."
+
+    async def test_a_workflow_created_directly_streams_its_created_card(self) -> None:
+        from app.services.workflow.subagent_output import FinalizedOutput
+        from app.services.workflow.workflow_utils import create_workflow_directly
+
+        workflow = _make_real_workflow()
+        workflow.trigger_config.trigger_name = "gmail_poll_inbox"
+        workflow.integration_ids = ["gmail"]
+        writer = MagicMock()
+        draft = FinalizedOutput(
+            type="finalized",
+            title="Daily digest",
+            description="Send the digest",
+            prompt="Send the digest",
+            trigger_type="scheduled",
+            direct_create=True,
+        )
+
+        with patch("app.services.workflow.service.WorkflowService") as mock_service:
+            mock_service.create_workflow = AsyncMock(return_value=workflow)
+            await create_workflow_directly(
+                draft=draft,
+                user_id=FAKE_USER_ID,
+                writer=writer,
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=None,
+            )
+
+        writer.assert_called_once_with(
+            {
+                "workflow_created": {
+                    "id": workflow.id,
+                    "title": "Daily digest",
+                    "description": "Send the digest",
+                    "trigger_config": {
+                        "type": "schedule",
+                        "cron_expression": "0 16 * * *",
+                        "trigger_name": "gmail_poll_inbox",
+                        "timezone": "Asia/Kolkata",
+                    },
+                    "integration_ids": ["gmail"],
+                    "activated": workflow.activated,
+                }
+            }
+        )

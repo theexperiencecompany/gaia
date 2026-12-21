@@ -1,5 +1,6 @@
 import { Chip } from "@heroui/react";
 import { RedoIcon } from "@icons";
+import type { MyIntegrationItem } from "@shared/api/generated";
 import {
   CONNECT_ACTION_LABEL,
   formatRelativeTime,
@@ -9,10 +10,13 @@ import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import type { Integration } from "../types";
+import {
+  READ_ISSUE_CHIPS,
+  SIGNED_OUT_CHIP,
+} from "@/features/integrations/constants/readIssue";
 
 const IntegrationRow: React.FC<{
-  integration: Integration;
+  integration: MyIntegrationItem;
   onConnect: (id: string) => void;
   onClick: (id: string) => void;
 }> = ({ integration, onConnect, onClick }) => {
@@ -27,6 +31,12 @@ const IntegrationRow: React.FC<{
     state === "expired" && integration.expiredAt
       ? formatRelativeTime(integration.expiredAt)
       : null;
+  const statusChip =
+    state === "expired"
+      ? SIGNED_OUT_CHIP
+      : isConnected && integration.readIssue
+        ? READ_ISSUE_CHIPS[integration.readIssue]
+        : null;
 
   const handleClick = () => {
     onClick(integration.id);
@@ -49,7 +59,14 @@ const IntegrationRow: React.FC<{
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="font-medium">{integration.name}</div>
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="truncate font-medium">{integration.name}</div>
+            {statusChip && (
+              <Chip size="sm" variant="soft" color="warning">
+                {statusChip}
+              </Chip>
+            )}
+          </div>
           <div className="flex min-w-0 items-center gap-2">
             <div className="truncate text-sm font-light text-zinc-400">
               {integration.description}
@@ -95,7 +112,7 @@ const IntegrationRow: React.FC<{
 
 interface IntegrationSectionProps {
   title: string;
-  integrations: Integration[];
+  integrations: MyIntegrationItem[];
   chipColor?: "primary" | "default";
   onConnect: (id: string) => void;
   onIntegrationClick?: (id: string) => void;

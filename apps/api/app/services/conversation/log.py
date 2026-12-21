@@ -9,10 +9,11 @@ from app.models.conversation_log_models import (
     Entry,
     KickStep,
     StartAck,
+    StopBrowser,
     WithdrawApprovals,
 )
 from app.models.work_cancel_models import WorkCancelled
-from app.services.conversation.ports import Appended, Effects, Frames, RuntimePorts
+from app.services.conversation.ports import Alongside, Appended, Effects, Frames, RuntimePorts
 from shared.py.wide_events import log
 
 
@@ -30,9 +31,23 @@ class Accepted:
         return any(isinstance(effect, KickStep) for effect in self.failed_effects)
 
 
-async def accept(ports: RuntimePorts, conversation_id: str, user_id: str, entry: Entry) -> Accepted:
+async def accept(
+    ports: RuntimePorts,
+    conversation_id: str,
+    user_id: str,
+    entry: Entry,
+    *,
+    alongside: Alongside | None = None,
+) -> Accepted:
     """Append entry, publish it, and run its effects; a duplicate does neither."""
-    appended = await ports.log.append(conversation_id, user_id, entry)
+    appended = await ports.log.append(conversation_id, user_id, entry, alongside=alongside)
+    return await deliver_appended(ports, conversation_id, user_id, appended)
+
+
+async def deliver_appended(
+    ports: RuntimePorts, conversation_id: str, user_id: str, appended: Appended
+) -> Accepted:
+    """Publish a committed append and run its effects; a duplicate does neither."""
     if appended.duplicate:
         return Accepted(appended=appended, failed_effects=())
     await publish_appended(ports.frames, conversation_id, appended)
@@ -40,7 +55,7 @@ async def accept(ports: RuntimePorts, conversation_id: str, user_id: str, entry:
     cancelled = WorkCancelled()
     for effect in appended.effects:
         try:
-            outcome = await _run(ports.effects, conversation_id, user_id, effect)
+            outcome = await run_effect(ports.effects, conversation_id, user_id, effect)
         except (
             Exception
         ) as error:  # the entry is already durable; the caller gets the failed effect back
@@ -68,15 +83,17 @@ async def publish_appended(frames: Frames, conversation_id: str, appended: Appen
         await frames.publish(conversation_id, entry)
 
 
-async def _run(
+async def run_effect(
     effects: Effects, conversation_id: str, user_id: str, effect: Effect
 ) -> WorkCancelled | None:
-    """Run one effect; a CancelWork returns what it cancelled."""
+    """Run one effect; a CancelWork or StopBrowser returns what it cancelled."""
     match effect:
         case KickStep():
             await effects.kick(conversation_id, user_id)
         case CancelWork():
             return await effects.cancel_work(conversation_id, user_id, effect)
+        case StopBrowser():
+            return await effects.stop_browser(conversation_id, user_id)
         case WithdrawApprovals():
             await effects.withdraw_approvals(conversation_id, user_id, effect)
         case StartAck(message_id=message_id):

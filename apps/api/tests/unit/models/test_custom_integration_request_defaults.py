@@ -1,7 +1,7 @@
 """Default and constraint coverage for the custom-integration request model.
 
 These fields are declared optional (default=) so callers such as the
-add_custom_mcp_server tool can omit them; the defaults are load-bearing (a
+connect_integration tool can omit them; the defaults are load-bearing (a
 missing bearer_token must stay None, a new server must default to private), so
 they are pinned here.
 """
@@ -9,7 +9,11 @@ they are pinned here.
 from pydantic import ValidationError
 import pytest
 
-from app.models.integration_models import CreateCustomIntegrationRequest
+from app.models.integration_models import (
+    CreateCustomIntegrationRequest,
+    Integration,
+    IntegrationResponse,
+)
 
 
 def test_optional_fields_default_to_safe_values() -> None:
@@ -28,3 +32,16 @@ def test_description_over_the_length_cap_is_rejected() -> None:
         CreateCustomIntegrationRequest(
             name="Sentry", server_url="https://mcp.sentry.dev/mcp", description="x" * 501
         )
+
+
+def test_an_integration_response_counts_no_clones_unless_the_read_knows_them() -> None:
+    integration = Integration(
+        integration_id="sentry",
+        name="Sentry",
+        description="Errors",
+        category="custom",
+        managed_by="internal",
+    )
+
+    assert IntegrationResponse.from_integration(integration).clone_count == 0
+    assert IntegrationResponse.from_integration(integration, clone_count=3).clone_count == 3

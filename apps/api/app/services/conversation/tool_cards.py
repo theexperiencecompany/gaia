@@ -3,20 +3,29 @@
 Pure: the same payloads always fold to the same cards. A comms reply, finished work, a
 running work item on the screen and a replayed workflow playbook all fold through it, so a
 card looks the same live, settled and reloaded.
+
+A stored card keeps a bounded share of outputs and thinking (capped_outputs), or none past
+its retention (dropped_outputs). A thinking step left with no text is not kept, and a card
+left with nothing is removed.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TypeVar, cast
 
 from pydantic import BaseModel, ConfigDict
 
-from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME
+from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
 from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
 from app.constants.openui_artifacts import ARTIFACT_DONE_EVENT
+from app.constants.summarization import (
+    MAX_CARD_TEXT_CHARS,
+    MAX_ENTRY_TEXT_CHARS,
+    MAX_OUTPUT_CHARS,
+)
 from app.models.conversation_frame_models import (
     ArtifactDeltaEvent,
     ImageEvent,
@@ -29,14 +38,21 @@ from app.models.conversation_frame_models import (
     ToolOutputEvent,
 )
 from app.models.openui_artifact_models import ArtifactCard, ArtifactDelta, ArtifactStatus
-from app.models.stream_events import SubagentEndPayload, SubagentStartPayload, ToolOutputPayload
+from app.models.stream_events import (
+    SubagentEndPayload,
+    SubagentGroupCardData,
+    SubagentStartPayload,
+    ToolOutputPayload,
+)
+from app.models.tool_card_registry import tool_card_data
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 
-TOOL_CALLS_CARD = "tool_calls_data"
 TODO_PROGRESS_CARD = "todo_progress"
 MCP_APP_CARD = "mcp_app"
 #: tool_name and tool_category of a thinking step riding the tool-call channel.
 REASONING_STEP = "reasoning"
+#: On a tool call whose output was cut: how many characters the tool returned.
+OUTPUT_ORIGINAL_LENGTH = "output_original_length"
 _DEFAULT_TODO_SOURCE = "executor"
 
 _Json = dict[str, object]
@@ -56,24 +72,6 @@ class _TodoSource(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     source: str | None = None
-
-
-@dataclass(frozen=True)
-class _SubagentGroup:
-    """A subagent_group card's data as its start opens it; its end fills duration, tokens and completion."""
-
-    subagent_id: str
-    subagent: str | None
-    subagent_name: str
-    agent_type: str
-    started_at: str
-    icon_url: str | None
-    tool_category: str | None
-    tool_calls: list[object] = field(default_factory=list)
-    duration_ms: int | None = None
-    token_count: int | None = None
-    completed_at: str | None = None
-    nested_subagents: list[object] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -108,7 +106,103 @@ def fold_cards(
                 image = made
             case ArtifactDeltaEvent(artifact_delta=delta):
                 _take_artifact_delta(cards, delta)
-    return FoldedCards(tool_data=tuple(cards), image=image)
+    return FoldedCards(tool_data=capped_outputs(cards), image=image)
+
+
+def capped_outputs(cards: Iterable[ToolDataEntry]) -> tuple[ToolDataEntry, ...]:
+    """Return cards with their tool outputs and thinking cut to what a log entry stores.
+
+    A call keeps MAX_OUTPUT_CHARS of each, a card MAX_CARD_TEXT_CHARS and the cards together
+    MAX_ENTRY_TEXT_CHARS, spent in order; a cut output names its full length. An MCP App's
+    tool_result is its app's data and stays whole.
+    """
+    entry = _Budget(MAX_ENTRY_TEXT_CHARS)
+    return _kept_cards(cards, lambda: _Budget(MAX_CARD_TEXT_CHARS, entry))
+
+
+def dropped_outputs(cards: Iterable[ToolDataEntry]) -> tuple[ToolDataEntry, ...]:
+    """Return cards with every tool output and all thinking dropped; a card left with nothing is removed."""
+    return _kept_cards(cards, lambda: _Budget(0))
+
+
+def _kept_cards(
+    cards: Iterable[ToolDataEntry], budget_of: Callable[[], _Budget]
+) -> tuple[ToolDataEntry, ...]:
+    kept = (_capped_card(card, budget_of()) for card in cards)
+    return tuple(card for card in kept if card is not None)
+
+
+@dataclass
+class _Budget:
+    """Characters of output and thinking still to keep; a card's budget also spends its entry's."""
+
+    remaining: int
+    entry: _Budget | None = None
+
+    def kept(self, text: str) -> str:
+        room = min(MAX_OUTPUT_CHARS, self.remaining)
+        if self.entry is not None:
+            room = min(room, self.entry.remaining)
+        kept = text[:room]
+        self.remaining -= len(kept)
+        if self.entry is not None:
+            self.entry.remaining -= len(kept)
+        return kept
+
+
+def _capped_card(card: ToolDataEntry, budget: _Budget) -> ToolDataEntry | None:
+    """Return the card cut to the budget; None for a calls card the cut left with no step."""
+    name, data = card["tool_name"], card["data"]
+    if name == TOOL_CALLS_CARD:
+        if not isinstance(data, list):
+            call = _capped_call(data, budget)
+            return None if _is_empty_thinking(call) else cast(ToolDataEntry, {**card, "data": call})
+        capped = _capped_calls(data, budget)
+        return cast(ToolDataEntry, {**card, "data": capped}) if capped or not data else None
+    if name == SUBAGENT_GROUP_TOOL_NAME and isinstance(data, dict):
+        return cast(ToolDataEntry, {**card, "data": _capped_group(data, budget)})
+    return card
+
+
+def _capped_group(group: _Group, budget: _Budget) -> _Group:
+    return {
+        **group,
+        "tool_calls": _capped_calls(_calls(group), budget),
+        "nested_subagents": [
+            _capped_group(nested, budget) if isinstance(nested, dict) else nested
+            for nested in _nested(group)
+        ],
+    }
+
+
+def _capped_calls(calls: Sequence[object], budget: _Budget) -> list[object]:
+    """Cut each call to the budget, leaving out a thinking step with no thinking left."""
+    capped = (_capped_call(call, budget) for call in calls)
+    return [call for call in capped if not _is_empty_thinking(call)]
+
+
+def _is_empty_thinking(call: object) -> bool:
+    return (
+        isinstance(call, dict)
+        and call.get("tool_name") == REASONING_STEP
+        and call.get("reasoning") == ""
+    )
+
+
+def _capped_call(call: object, budget: _Budget) -> object:
+    if not isinstance(call, dict):
+        return call
+    capped = dict(call)
+    if isinstance(reasoning := call.get("reasoning"), str):
+        capped["reasoning"] = budget.kept(reasoning)
+    if isinstance(output := call.get("output"), str):
+        kept = budget.kept(output)
+        if len(kept) < len(output):
+            # A seed cut before keeps the length its tool really returned.
+            whole = call.get(OUTPUT_ORIGINAL_LENGTH)
+            capped["output"] = kept
+            capped[OUTPUT_ORIGINAL_LENGTH] = whole if isinstance(whole, int) else len(output)
+    return capped
 
 
 def merged_thinking(calls: Iterable[dict[str, _Value]]) -> list[dict[str, _Value]]:
@@ -308,8 +402,9 @@ def _take_reasoning(cards: list[ToolDataEntry], content: str, subagent_id: str |
 
 
 def _take_start(cards: list[ToolDataEntry], start: SubagentStartPayload) -> None:
-    group = asdict(
-        _SubagentGroup(
+    group = tool_card_data(
+        SUBAGENT_GROUP_TOOL_NAME,
+        SubagentGroupCardData(
             subagent_id=start.subagent_id,
             subagent=start.subagent,
             subagent_name=start.subagent_name,
@@ -317,7 +412,7 @@ def _take_start(cards: list[ToolDataEntry], start: SubagentStartPayload) -> None
             started_at=start.started_at,
             icon_url=start.icon_url,
             tool_category=start.tool_category,
-        )
+        ),
     )
     if start.parent_subagent_id:
         _update_group(

@@ -795,7 +795,7 @@ def _naming(reply: SayResponse, handles: list[int], available_tools: frozenset[s
 
 # Payloads a tier hands the next one to re-voice: a run's result, never a context slot.
 _RESULT_PAYLOAD_RE = re.compile(
-    r"<(?P<tag>executor_result|executor_error|browser_[a-z_]+)(?:\s[^>]*)?>\n?(?P<body>.*?)\n?</(?P=tag)>",
+    r"<(?P<tag>executor_result|executor_error)(?:\s[^>]*)?>\n?(?P<body>.*?)\n?</(?P=tag)>",
     re.DOTALL,
 )
 

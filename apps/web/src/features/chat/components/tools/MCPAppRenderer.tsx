@@ -1,9 +1,14 @@
 "use client";
 
-import { AppBridge, AppFrame, type McpUiHostContext } from "@mcp-ui/client";
+import {
+  AppBridge,
+  AppFrame,
+  type McpUiHostContext,
+  type SandboxConfig,
+} from "@mcp-ui/client";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { McpAppData } from "@shared/api/generated";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MCPAppData } from "@/config/registries/toolRegistry";
 import {
   callMCPAppTool,
   listMCPPrompts,
@@ -14,6 +19,7 @@ import {
 import { MCP_APP_INITIAL_HEIGHT_PX } from "@/features/chat/constants/mcpApp";
 import { sendMessage } from "@/features/chat/live/sendMessage";
 import { getBrowserTimezone } from "@/lib/timezone";
+import { sanitizeRedirectUrl } from "@/lib/url-safety";
 
 type DisplayMode = "inline" | "fullscreen";
 
@@ -34,7 +40,7 @@ function getTheme(): "dark" | "light" {
 }
 
 interface Props {
-  data: MCPAppData;
+  data: McpAppData;
 }
 
 export function MCPAppRenderer({ data }: Props) {
@@ -55,9 +61,9 @@ export function MCPAppRenderer({ data }: Props) {
 
   const hasCsp = data.csp !== undefined;
   const cspKey = useMemo(() => JSON.stringify(data.csp ?? null), [data.csp]);
-  const stableCsp = useMemo((): MCPAppData["csp"] | undefined => {
+  const stableCsp = useMemo((): SandboxConfig["csp"] => {
     if (!hasCsp) return undefined;
-    return JSON.parse(cspKey) as MCPAppData["csp"];
+    return JSON.parse(cspKey) as SandboxConfig["csp"];
   }, [cspKey, hasCsp]);
 
   const sandbox = useMemo(
@@ -106,8 +112,10 @@ export function MCPAppRenderer({ data }: Props) {
     };
 
     b.onopenlink = async ({ url }) => {
+      const safeUrl = sanitizeRedirectUrl(url);
+      if (!safeUrl) return {};
       const a = document.createElement("a");
-      a.href = url;
+      a.href = safeUrl;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       document.body.appendChild(a);

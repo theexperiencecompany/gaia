@@ -5,7 +5,7 @@ an urgent one is queued now, carrying why it could not wait.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 import json
 from types import SimpleNamespace
@@ -16,7 +16,6 @@ from arq.connections import ArqRedis
 from arq.jobs import JobDef
 import fakeredis.aioredis
 import httpx
-from pymongo.errors import PyMongoError
 import pytest
 from sentry_sdk.types import Event
 import time_machine
@@ -24,11 +23,11 @@ import time_machine
 from app.constants.trigger_gates import GateAuthor
 from app.constants.workflows import WorkflowDelivery
 from app.db.redis import redis_cache
+from app.db.repositories.errors import RepositoryError
 from app.models.trigger_configs import GmailPollInboxConfig
 from app.models.trigger_gate_models import AuthoredGate, TriggerGate
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services.triggers.handlers.gmail import GmailTriggerHandler
-from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.triggers import TriggerGateDecided
 from tests.helpers import captured_wide_event, trigger_gate_seams
@@ -242,17 +241,9 @@ async def test_matched_workflows_are_gated_at_the_same_time(seams: SimpleNamespa
 
 
 @pytest.fixture
-async def arq() -> AsyncIterator[ArqRedis]:
-    """Serve a real ArqRedis on fakeredis, so a queued run's job and its time are as in production."""
-    server = fakeredis.aioredis.FakeRedis()
-    pool = ArqRedis(pool_or_conn=server.connection_pool)
-    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
-        yield pool
-    await server.aclose()
-
-
-@pytest.fixture
-def night(fake_redis: fakeredis.aioredis.FakeRedis, arq: ArqRedis) -> Iterator[SimpleNamespace]:
+def night(
+    fake_redis: fakeredis.aioredis.FakeRedis, arq_queue: ArqRedis
+) -> Iterator[SimpleNamespace]:
     """Gate a workflow with the real queue and batch underneath; the test sets the clock."""
     with (
         trigger_gate_seams(Timezone.parse(KOLKATA)) as gate,
@@ -264,7 +255,7 @@ def night(fake_redis: fakeredis.aioredis.FakeRedis, arq: ArqRedis) -> Iterator[S
             jev=gate.jev,
             claim=claim,
             skipped=gate.workflow_skips,
-            arq=arq,
+            arq=arq_queue,
             redis=fake_redis,
             owner=gate.owner,
         )
@@ -495,7 +486,7 @@ async def test_a_skip_whose_gate_write_fails_is_reported_and_still_skips(
     seams: SimpleNamespace, sentry_events: list[Event]
 ) -> None:
     seams.jev.mock(return_value=httpx.Response(200, json=_jev_body(0.99)))
-    seams.skipped.side_effect = PyMongoError("history down")
+    seams.skipped.side_effect = RepositoryError("history down")
 
     async with captured_wide_event() as event:
         await _fire([_workflow(), _workflow(gate=None, workflow_id="wf_ungated0001")])
@@ -507,11 +498,11 @@ async def test_a_skip_whose_gate_write_fails_is_reported_and_still_skips(
             "owner": "workflow",
             "job_id": WORKFLOW_ID,
             "user_id": USER_ID,
-            "error_type": "PyMongoError",
+            "error_type": "RepositoryError",
             "error": "history down",
         }
     ]
-    assert [e["exception"]["values"][-1]["type"] for e in sentry_events] == ["PyMongoError"]
+    assert [e["exception"]["values"][-1]["type"] for e in sentry_events] == ["RepositoryError"]
 
 
 async def test_a_workflow_that_fails_to_queue_names_its_trigger(seams: SimpleNamespace) -> None:

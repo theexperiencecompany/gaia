@@ -7,12 +7,14 @@ from pydantic import AwareDatetime, BaseModel, Field, JsonValue, model_validator
 
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
+from app.constants.waits import WaitCondition
 from app.models.chat_models import ReactionBy
 from app.models.hil_models import ApprovalDescription
 from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
 from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_models import TriggerType
 from app.models.workflow_trigger_models import WorkflowTriggerContext
+from app.utils.timezone import ValidTimezone
 from shared.py.analytics.catalog.attribution import Attribution
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome
@@ -41,8 +43,7 @@ class EntryKind(StrEnum):
     WORK_FINISHED = "work_finished"
     REPLY = "reply"
     REPLY_SETTLED = "reply_settled"
-    INTEGRATION_NEEDED = "integration_needed"
-    INTEGRATION_CONNECTED = "integration_connected"
+    WAIT_MET = "wait_met"
 
 
 #: The kinds whose append advances a conversation's sync clock: each adds or ends a row a client shows.
@@ -153,7 +154,7 @@ class WorkflowRun(BaseModel):
     # The execution record this run closes; its tool calls are recorded under this id.
     execution_id: str = Field(min_length=1)
     # The zone the run's clock reads, resolved by the fire.
-    timezone: str = Field(min_length=1)
+    timezone: ValidTimezone
     trigger: WorkflowTriggerContext
     # Who fired it, so the run that answers the fire is attributed to its schedule, trigger or user.
     attribution: Attribution
@@ -164,18 +165,19 @@ class WorkflowFired(_Entry):
 
     kind: Literal[EntryKind.WORKFLOW_FIRED] = EntryKind.WORKFLOW_FIRED
     run: WorkflowRun
+    # Answered by its playbook replay, whose work it causes: it wakes no step.
+    replayed: bool = False
 
 
 class TodoReportForm(StrEnum):
-    """What a tracked todo's run owes the user: a write-up, or its report as the todo's guidance formed it."""
+    """The report form a run logged before every report became a write-up; read from old entries only."""
 
     WRITE_UP = "write_up"
-    # The reply only decides whether the report goes; the report goes as written.
     AS_WRITTEN = "as_written"
 
 
 class TodoRun(BaseModel):
-    """One run of a tracked todo: the todo, the run, what woke it and the report it owes."""
+    """One run of a tracked todo: the todo, the run and what woke it."""
 
     model_config = WIRE_CONFIG
 
@@ -187,7 +189,6 @@ class TodoRun(BaseModel):
     # Read when the run starts: a run that completes its todo tears its watches down.
     runs_once: bool
     wake: TodoRunWake
-    report_form: TodoReportForm
     attribution: Attribution
     # URGENT when an event the trigger gate let through quiet hours woke the run.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
@@ -200,6 +201,15 @@ class TodoWoke(_Entry):
     run: TodoRun
 
 
+class NoticeLink(BaseModel):
+    """A link a notice carries as a button: a chat app's inline button, or the bare URL where it has none."""
+
+    model_config = WIRE_CONFIG
+
+    label: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+
+
 class Notice(_Entry):
     """Text delivered to the user outside a step, with the cards of the work it reports."""
 
@@ -210,6 +220,8 @@ class Notice(_Entry):
     follow_up_actions: tuple[str, ...] = ()
     # A hosted image a chat platform shows as a photo, captioned with the first bubble.
     image_url: str | None = None
+    # Shown as buttons under the text, never written into it.
+    links: tuple[NoticeLink, ...] = ()
 
 
 class WorkStarted(_Entry):
@@ -217,9 +229,10 @@ class WorkStarted(_Entry):
 
     kind: Literal[EntryKind.WORK_STARTED] = EntryKind.WORK_STARTED
     task_id: str
-    cause_through: int = Field(ge=1)
+    # 0: carried work started in an empty conversation, caused by nothing logged before it.
+    cause_through: int = Field(ge=0)
     # The oldest seq of the inputs it answers, where its reply's quote looks from; 1 on older work.
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...] = ()
     # The live task this one was handed to while it ran; the two finish, and stop, as one.
     joins: str | None = None
@@ -274,6 +287,16 @@ class ApprovalDecided(_Entry):
     feedback: str | None = None
 
 
+class MadeInApp(BaseModel):
+    """One write a work's run made in a connected app: what its call sent and what the app gave back."""
+
+    tool: str
+    # The call's own arguments, as the model wrote them.
+    arguments: dict[str, JsonValue]
+    # The ids and links the app's result held, keyed by where they sat in it.
+    returned: dict[str, str] = Field(default_factory=dict)
+
+
 class WorkFinished(_Entry):
     """Background work ended."""
 
@@ -281,6 +304,8 @@ class WorkFinished(_Entry):
     task_id: str
     outcome: WorkOutcome
     report: str
+    # What the run made in the user's apps, read from its own calls rather than its report.
+    made: tuple[MadeInApp, ...] = ()
     # The cards the work showed; they stay in the work's bubble, which the narrating reply names.
     tool_data: tuple[ToolDataEntry, ...] = ()
     # What the review of the run's declared outcome adds for the reply; not part of the report.
@@ -292,8 +317,10 @@ class WorkFinished(_Entry):
     # A chat run that left its proposals to the user: the decision starts the work that carries
     # them out, so while one waits this work is not finished. Todo and workflow runs report instead.
     continued_by_decision: bool = False
-    # The run ended asking the user to decide; an approval it asked that is already decided answers it.
+    # The run ended waiting on the user's answer to its question (ask_user).
     awaits_decision: bool = False
+    # Read only: an entry logged before ask_user, whose run ended blocked on the user.
+    blocked: bool = False
 
     @property
     def left_to_decision(self) -> bool:
@@ -301,22 +328,13 @@ class WorkFinished(_Entry):
         return self.continued_by_decision and self.outcome is WorkOutcome.DONE
 
 
-class IntegrationNeeded(_Entry):
-    """Work in this conversation is waiting on the user to connect an integration."""
+class WaitMet(_Entry):
+    """The user did what this conversation's work was waiting on; it wakes the step like a message."""
 
-    kind: Literal[EntryKind.INTEGRATION_NEEDED] = EntryKind.INTEGRATION_NEEDED
-    integration_id: str
-    integration_name: str
-
-
-class IntegrationConnected(_Entry):
-    """The user connected an integration this conversation's work was waiting on."""
-
-    kind: Literal[EntryKind.INTEGRATION_CONNECTED] = EntryKind.INTEGRATION_CONNECTED
-    integration_id: str
-    integration_name: str
-    # The IntegrationNeeded entry this connect answers.
-    needed_id: str
+    kind: Literal[EntryKind.WAIT_MET] = EntryKind.WAIT_MET
+    condition: WaitCondition
+    subject_name: str
+    asked_at: AwareDatetime
 
 
 class Reply(_Entry):
@@ -368,6 +386,9 @@ class ReplySettled(_Entry):
     # The seqs of the inputs this reply answered, as its closures named them; None on a settle
     # written before, which settles every input through.
     answered_seqs: tuple[int, ...] | None = None
+    # The files the replying model attached; the reply sends exactly these. None on a settle
+    # written before attaching existed, which sent every file its work wrote.
+    attached: tuple[str, ...] | None = None
 
     @model_validator(mode="after")
     def _answers_unless_cut_short(self) -> "ReplySettled":
@@ -391,12 +412,11 @@ Entry = Annotated[
     | WorkFinished
     | Reply
     | ReplySettled
-    | IntegrationNeeded
-    | IntegrationConnected,
+    | WaitMet,
     Field(discriminator="kind"),
 ]
 
-WakingEntry = UserMessage | WorkflowFired | WorkFinished | IntegrationConnected
+WakingEntry = UserMessage | WorkflowFired | WorkFinished | WaitMet
 
 
 class LoggedEntry(BaseModel):
@@ -407,6 +427,17 @@ class LoggedEntry(BaseModel):
     seq: int = Field(ge=1)
     at: AwareDatetime
     entry: Entry
+
+
+class ScreenWindow(BaseModel):
+    """The entries a screen at the log's head projects from, in seq order, and where its own run of them starts.
+
+    Entries below start are only what the run's items read beside them: none of their items is
+    the window's to show.
+    """
+
+    entries: list[LoggedEntry]
+    start: int = Field(ge=1)
 
 
 class CommsPhase(StrEnum):
@@ -433,7 +464,7 @@ class LiveWork(BaseModel):
 
     task_id: str
     cause_through: int
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...]
     # In the order they were asked: with work in start order, the order a reply numbers them.
     pending_approvals: tuple[str, ...]
@@ -445,6 +476,8 @@ class LiveWork(BaseModel):
     ended: bool = False
     # Approvals it asked that a decision the decision path carries on has already answered.
     decided_approvals: tuple[str, ...] = ()
+    # A later work continues it (WorkStarted.continues) while it still runs: that work reports.
+    taken_over: bool = False
 
 
 class FinishedWork(BaseModel):
@@ -455,8 +488,14 @@ class FinishedWork(BaseModel):
     seq: int = Field(ge=1)
     task_id: str
     cause_through: int
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...]
+    # Approvals the work asked that the user answered before its result reached them.
+    decided_approvals: tuple[str, ...] = ()
+
+
+# Fields a stored state may still carry from before their removal (extra keys are forbidden).
+_RETIRED_STATE_FIELDS = frozenset({"amended_approvals"})
 
 
 class ConversationState(BaseModel):
@@ -481,6 +520,14 @@ class ConversationState(BaseModel):
     unsettled_fires: tuple[int, ...] = ()
     # How many approvals were asked since none was open: the next request takes the number after it.
     approvals_asked: int = Field(default=0, ge=0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired_fields(cls, value: object) -> object:
+        """Read a state stored before a field was retired: its key is dropped, the next write omits it."""
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key not in _RETIRED_STATE_FIELDS}
+        return value
 
     @property
     def owed_answers(self) -> frozenset[str]:
@@ -529,6 +576,14 @@ class CancelWork(BaseModel):
 
     task_ids: tuple[str, ...] = Field(min_length=1)
     approval_ids: tuple[str, ...] = ()
+    # Who asked for the Stop this cancel carries out; None for one logged before it was kept.
+    by: StopBy | None = None
+
+
+class StopBrowser(BaseModel):
+    """Release the conversation's browser if it waits between runs: a Stop covering no work still stops it."""
+
+    model_config = WIRE_CONFIG
 
 
 class WithdrawApprovals(BaseModel):
@@ -547,7 +602,7 @@ class StartAck(BaseModel):
     message_id: str
 
 
-Effect = KickStep | Preempt | CancelWork | WithdrawApprovals | StartAck
+Effect = KickStep | Preempt | CancelWork | StopBrowser | WithdrawApprovals | StartAck
 
 
 class Transition(BaseModel):
@@ -618,6 +673,8 @@ class Batch(BaseModel):
     end: int = Field(ge=1)
     waking: tuple[LoggedEntry, ...]
     first_at: AwareDatetime
+    #: What the batch's plain yes or no already decided, told to each of its runs.
+    decided: str | None = None
 
 
 class PreemptHint(BaseModel):

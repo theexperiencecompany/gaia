@@ -47,7 +47,6 @@ async def test_each_example_write_builds_over_its_record_and_validates(
     built = build_playbook(
         str(write["description"]),
         [PlaybookPick.model_validate(step) for step in steps],
-        str(write["result_brief"]),
         record_entries(record, ()),
     )
     assert built.issues == []
@@ -64,7 +63,6 @@ def test_the_for_each_example_repeats_one_draft_call_over_the_picked_threads() -
     built = build_playbook(
         "d",
         [PlaybookPick.model_validate(step) for step in steps],
-        "r",
         record_entries(PLAYBOOK_FOR_EACH_RECORD, ()),
     )
     assert built.body is not None
@@ -83,7 +81,6 @@ def test_each_examples_mail_fetch_stays_inline_for_the_ask_that_reads_it(
     built = build_playbook(
         str(write["description"]),
         [PlaybookPick.model_validate(step) for step in steps],
-        str(write["result_brief"]),
         record_entries(record, ()),
     )
     assert built.body is not None

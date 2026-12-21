@@ -9,7 +9,14 @@ Provides:
 """
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterator,
+    MutableMapping,
+)
 import contextlib
 from contextlib import asynccontextmanager
 import importlib
@@ -18,6 +25,7 @@ import re
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from arq.connections import ArqRedis
 import fakeredis.aioredis
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -37,12 +45,14 @@ load_hypothesis_profile()
 # here (not at the top) because it must run before any app module loads.
 import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side effects
 
-# Imported after the env setup above: document models extend MongoDocument,
+# Imported after the env setup above: document models extend StoredDocument,
 # pulling in app.config.settings which instantiates settings at import
 # time; without ENV set first it boots as production and fails.
+from app.agents.tools.core.registry import init_tool_registry
 from app.config.posthog import init_posthog
-from app.core.lazy_loader import MissingKeyStrategy, providers
+from app.core.lazy_loader import MissingKeyStrategy, ProviderRegistry, providers
 from app.db.redis import redis_cache
+from app.embeddings import engine as embeddings_engine
 from app.models.payment_models import (
     PlanType,
     SubscriptionStatus,
@@ -55,8 +65,8 @@ from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySur
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 
 # Hermetic by default (USE_REAL_SERVICES=0): a bare local run stays offline
-# via the global _get_mongodb_instance mock. CI sets USE_REAL_SERVICES=1 so
-# integration/service/e2e tests reach the real Postgres/Redis/MongoDB/ChromaDB.
+# via the Redis fence below. CI sets USE_REAL_SERVICES=1 so
+# integration/service/e2e tests reach the real Postgres (with pgvector) and Redis.
 
 _USE_REAL_SERVICES = os.environ.get("USE_REAL_SERVICES", "0") == "1"
 
@@ -97,7 +107,7 @@ _rate_limiting_patches = [
 ]
 
 # ---------------------------------------------------------------------------
-# Redis fence — mirror of the MongoDB fence, at the same gate.
+# Redis fence, behind the USE_REAL_SERVICES gate.
 
 # The unit tier is hermetic, but Redis was not fenced: any path reaching
 # redis_cache.client opened a real socket, which hangs where the port is
@@ -135,7 +145,6 @@ _REDIS_COMMAND_RESULTS: dict[str, object] = {
     "hset": 1,
     "hgetall": {},
     "publish": 0,
-    "xadd": "0-0",
     "xread": [],
     "eval": None,
 }
@@ -245,21 +254,24 @@ class _FenceAsyncRedis:
 
 _fence_redis_client = _FenceAsyncRedis()
 
-# Only mock MongoDB/Redis when real services are NOT available. When
-# USE_REAL_SERVICES=1 the CI service containers are running MongoDB/Redis and
+
+async def _fence_arq_pool(*_args: object, **_kwargs: object) -> ArqRedis:
+    """Serve the ARQ pool from a fresh in-process fakeredis instead of arq's 5 x 1 s connect retries."""
+    return ArqRedis(pool_or_conn=fakeredis.aioredis.FakeRedis().connection_pool)
+
+
+# Only fence Redis when real services are NOT available. When
+# USE_REAL_SERVICES=1 the CI service containers are running Postgres/Redis and
 # integration/e2e/service tests should reach them.
 _infra_patches = (
     []
     if _USE_REAL_SERVICES
     else [
         patch(
-            "app.db.mongodb.collections._get_mongodb_instance",
-            return_value=MagicMock(),
-        ),
-        patch(
             "app.db.redis.TimedRedis.from_url",
             return_value=_fence_redis_client,
         ),
+        patch("arq.create_pool", new_callable=AsyncMock, side_effect=_fence_arq_pool),
     ]
 )
 
@@ -308,7 +320,9 @@ _CREDENTIAL_ENV_RE = re.compile(r"(API_KEY|TOKEN|SECRET|_KEY|_SECRET)")
 # Keys the harness provisions with fake values at import time: test
 # fixtures, not developer secrets, backing code paths the suite exercises.
 # Blanking them would break the suite, not make it safer.
-_HERMETIC_ALLOWLIST = frozenset({"WORKOS_API_KEY", "MCP_ENCRYPTION_KEY", "AGENT_SECRET"})
+_HERMETIC_ALLOWLIST = frozenset(
+    {"WORKOS_API_KEY", "MCP_ENCRYPTION_KEY", "AGENT_SECRET", "BROWSER_TAKEOVER_TOKEN_SECRET"}
+)
 
 # Live-credential tiers declare the keys their tests need via
 # HERMETIC_ALLOW_KEYS (comma-separated) in their own conftest, before the
@@ -331,6 +345,18 @@ _HERMETIC_FAKE_KEYS = {
 }
 
 
+def fence_credentials(environ: MutableMapping[str, str], allowed: frozenset[str]) -> None:
+    """Blank every credential not allowed, then give each fake key its fake unless a real one is allowed and set."""
+    for key in list(environ):
+        if _CREDENTIAL_ENV_RE.search(key) and key not in allowed:
+            environ[key] = ""
+    # After the blanking pass: fake keys match the regex, and a declared live key
+    # (a real-model tier's GOOGLE_API_KEY) must reach the run, not its fake.
+    for key, fake in _HERMETIC_FAKE_KEYS.items():
+        if key not in allowed or not environ.get(key):
+            environ[key] = fake
+
+
 @pytest.fixture(autouse=True)
 def _no_captured_loop_carryover() -> Iterator[None]:
     """Forget a server loop a test captured (unified_startup does); the next test's loop is new, that one closed."""
@@ -345,6 +371,13 @@ def _no_arq_pool_carryover() -> Iterator[None]:
     RedisPoolManager._pool = None
 
 
+@pytest.fixture(autouse=True)
+def _no_hosted_query_carryover() -> Iterator[None]:
+    """Forget the hosted query embeddings a test shared; their tasks belong to that test's loop."""
+    yield
+    embeddings_engine._hosted_queries.clear()
+
+
 @pytest.fixture
 def onboarding_finish_on_link() -> Iterator[AsyncMock]:
     """Double the onboarding finish a new platform link runs, for link tests that double the user DB."""
@@ -352,6 +385,14 @@ def onboarding_finish_on_link() -> Iterator[AsyncMock]:
         "app.services.platform_link_completion.complete_onboarding_on_platform_link", AsyncMock()
     ) as finish:
         yield finish
+
+
+@pytest.fixture
+def no_stored_home_timezone() -> Iterator[AsyncMock]:
+    with patch(
+        "app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)
+    ) as lookup:
+        yield lookup
 
 
 @pytest.fixture
@@ -366,6 +407,16 @@ async def fake_redis(
     await client.connection_pool.disconnect()
 
 
+@pytest.fixture
+async def arq_queue() -> AsyncIterator[ArqRedis]:
+    """Serve a real ArqRedis on fakeredis, so job-id dedupe and each job's time are as in production."""
+    server = fakeredis.aioredis.FakeRedis()
+    pool = ArqRedis(pool_or_conn=server.connection_pool)
+    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
+        yield pool
+    await server.aclose()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _delivery_alert_fence() -> Iterator[None]:
     """Keep every failed publish's alert off the real ARQ queue.
@@ -376,6 +427,22 @@ def _delivery_alert_fence() -> Iterator[None]:
     call queue_delivery_failure directly or patch this seam.
     """
     with patch("app.services.delivery_alerts.reporting.queue_delivery_failure", AsyncMock()):
+        yield
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _catalog_seed_fence() -> Iterator[None]:
+    """Keep the catalog store provider from embedding the whole production catalog on first access.
+
+    The seed embeds ~230 documents on the local model: minutes under xdist, where every worker
+    starts it at once, and cancelled with the test's loop before it finishes, so the next test
+    starts it again. A test that needs catalog content seeds the namespace it reads.
+    """
+    with (
+        patch("app.db.vector.catalog_provider.seed_tool_catalog", AsyncMock()),
+        patch("app.db.vector.catalog_provider.seed_trigger_catalog", AsyncMock()),
+        patch("app.db.vector.catalog_provider.seed_knowledge_catalog", AsyncMock()),
+    ):
         yield
 
 
@@ -407,15 +474,8 @@ def _hermetic_environment() -> Iterator[None]:
     get_settings.cache_clear() reload (see _create_test_app) sees no secrets.
     """
     snapshot = os.environ.copy()
-    allowed = _hermetic_allowed_keys()
     try:
-        for key in list(os.environ):
-            if _CREDENTIAL_ENV_RE.search(key) and key not in allowed:
-                os.environ[key] = ""
-        # After the blanking pass: fake keys must survive it (they match the
-        # regex), and must be deterministic regardless of the developer's .env.
-        for key, fake in _HERMETIC_FAKE_KEYS.items():
-            os.environ[key] = fake
+        fence_credentials(os.environ, _hermetic_allowed_keys())
         os.environ["TZ"] = "UTC"
         # glibc reads TZ once and caches it; without tzset the box's own zone
         # (IST) stays in force and every naive datetime.now() is hours off UTC.
@@ -423,10 +483,6 @@ def _hermetic_environment() -> Iterator[None]:
         os.environ["LANG"] = "C.UTF-8"
         os.environ["LC_ALL"] = "C.UTF-8"
         os.environ["PYTHONHASHSEED"] = "0"
-        # worker/lifecycle/startup.py setdefaults GAIA_SERVICE_NAME=arq_worker
-        # at import; pinning it here keeps a test importing that chain (e.g.
-        # test_worker_smoke) from leaking the var and tripping the pollution guard.
-        os.environ.setdefault("GAIA_SERVICE_NAME", "")
         yield
     finally:
         os.environ.clear()
@@ -585,7 +641,7 @@ def pytest_configure(config):
     )
     config.addinivalue_line(
         "markers",
-        "service: Service integration tests (require real Postgres/Redis/MongoDB)",
+        "service: Service integration tests (require real Postgres/Redis)",
     )
     config.addinivalue_line("markers", "e2e: End-to-end tests (real or near-real services)")
     config.addinivalue_line("markers", "composio: Composio integration tests (require credentials)")
@@ -746,6 +802,20 @@ def free_plan() -> Iterator[MagicMock]:
 
 
 @pytest.fixture
+def real_tool_registry() -> ProviderRegistry:
+    """Register the real global ToolRegistry provider (in-process only, no pgvector/network).
+
+    format_tool_call_entry needs get_tool_registry() registered to resolve a
+    streamed tool call's category. The provider registry is a process-wide
+    singleton with no reset between tests, so registration happens once and is
+    reused exactly as in a running app.
+    """
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    return providers
+
+
+@pytest.fixture
 def core_tool_registry() -> Iterator[None]:
     """Serve MCP connects GAIA's real core tool registry, whose names they rename around."""
     from app.agents.tools.core.registry import ToolRegistry
@@ -761,14 +831,11 @@ def core_tool_registry() -> Iterator[None]:
 
 
 @pytest.fixture
-def mock_mongodb():
-    return AsyncMock()
-
-
-@pytest.fixture
 def cloudinary_configured() -> Iterator[None]:
     """Let uploads past require_cloudinary; the uploader itself stays each test's own mock."""
-    with patch("app.config.cloudinary.providers", MagicMock(get=MagicMock(return_value=True))):
+    with patch(
+        "app.services.cloudinary_config.providers", MagicMock(get=MagicMock(return_value=True))
+    ):
         yield
 
 
@@ -807,7 +874,7 @@ _ENQUEUE_CALL_SITES = (
     "app.workers.tasks.tracked_todo_tasks",
     "app.services.workflow.queue_service",
     "app.services.oauth.oauth_service",
-    "app.services.tracked_todo_service",
+    "app.services.todos.tracked_lifecycle",
     "app.services.scheduler_service",
     "app.services.onboarding.intelligence_job",
     "app.workers.tasks.memory_backfill_tasks",

@@ -9,55 +9,97 @@
  * - a reply item streams its deltas into edited messages on live platforms
  *   (Telegram, Slack); the others send its text once it settles. Its quote makes
  *   its first message a native reply to that user message's platform message;
- * - a user item's reaction becomes a native reaction on it;
+ * - a user item's reaction becomes a native reaction on it, or text where the platform refuses it;
  * - a work item's open approvals are asked in chat once each, numbered among every open one,
  *   and its browser run's cards are shown to the requester as they arrive (browser-progress.ts);
  * - a usage limit the run hit is one line with the upgrade link (rate-limit-notice.ts);
  * - notices, and replies the platform's message window has closed on, go through sendNotice;
  * - the typing indicator runs while GAIA is thinking or working.
  *
- * Items at or below the floor (the seq the follow started after) in the screen the
- * follow opens on are history, delivered by an earlier follow; a reply that follow
- * sent only its first bubbles of sends the rest. After each platform step the
- * follower records how far it delivered, so a restart resumes exactly there.
+ * The follow opens after its floor (the seq an earlier follow delivered through), so
+ * the server sends only what is new or changed since. An item at or below the floor
+ * is history the first time it is seen, whenever that is: what it shows then was
+ * delivered by an earlier follow, and only what it gains later is rendered (for work
+ * that was not running at that head the server names the cards it showed then, so the
+ * cards a re-run published while the bot was away are rendered too). A reply
+ * that follow sent only its first bubbles of sends the rest. A reaction amends its message
+ * at no seq of its own, so the server owes it apart from the floor until a follow reports
+ * it placed. After each platform step the follower records how far it delivered, so a
+ * restart resumes exactly there.
  */
 
 import type {
   ApprovalRequested,
+  MessageReaction,
   NoticeItem,
+  NoticeLink,
   PartialReply,
   ReplyFile,
   ReplyItem,
   ToolTimeline,
   UserItem,
 } from "../../api/generated";
-import { SCREEN_ITEM_KIND } from "../../conversation/entries";
-import { DISPLAY_STATE, FRAME_KIND } from "../../conversation/frames";
+import { APPROVAL_REQUEST_TOOL_NAME } from "../../chat/approvals";
+import type { ApprovalRequestData } from "../../chat/approvals.types";
+import {
+  DISPLAY_STATE,
+  FRAME_KIND,
+  LIVE_WORK_STATUS,
+  SCREEN_ITEM_KIND,
+  WORK_STATUS,
+} from "../../conversation/kinds";
 import type {
   ConversationFrame,
   ConversationView,
   ScreenItem,
 } from "../../conversation/types";
 import { applyFrame, EMPTY_CONVERSATION_VIEW } from "../../conversation/view";
+import {
+  type CardSourceEntry,
+  expandTimelineCard,
+  toolCardsFor,
+} from "../cards/registry";
+import { renderCardText } from "../cards/render-text";
+import type { Card } from "../cards/types";
 import { isChatGone } from "../utils/failure-reasons";
 import { PLATFORM_MARKDOWN } from "../utils/formatters";
 import { createBotLogger, sanitizeErrorForLog } from "../utils/logger";
 import { REACTION_OUTCOME } from "../utils/reaction-outcome";
 import { chunkResponse } from "../utils/text";
-import { formatApprovalPrompt } from "./approval-prompt";
-import { BrowserProgress, browserCards } from "./browser-progress";
+import {
+  BROWSER_CARD_TOOL,
+  BrowserProgress,
+  browserCards,
+  browserStillOpen,
+} from "./browser-progress";
 import type {
   DeliveryCursor,
+  DeliveryReport,
   FollowStart,
   FollowSummary,
   FollowSurface,
   PrivateSurface,
   StreamingOptions,
 } from "./follower.types";
-import { rateLimitNotices } from "./rate-limit-notice";
+import { OwedReactions } from "./owed-reactions";
+import { RATE_LIMIT_TOOL, rateLimitCards } from "./rate-limit-notice";
 import { ReplyDelivery } from "./reply-delivery";
 
 const logger = createBotLogger("shared", "conversation-follower");
+
+/** Timeline cards already handled by dedicated follower helpers. */
+const SKIP_TIMELINE_CARDS: ReadonlySet<string> = new Set([
+  BROWSER_CARD_TOOL,
+  RATE_LIMIT_TOOL,
+  APPROVAL_REQUEST_TOOL_NAME,
+]);
+
+/** Card types whose payload needs server preparation (connect links, action tokens). */
+const PREPARE_CARD_TOOLS: ReadonlySet<string> = new Set([
+  "integration_connection_required",
+  "email_compose_data",
+  APPROVAL_REQUEST_TOOL_NAME,
+]);
 
 /** Display states during which the user should see GAIA typing. */
 const TYPING_DISPLAYS: ReadonlySet<string> = new Set([
@@ -112,10 +154,15 @@ export class ConversationFollower {
   private readonly deliveredReplies = new Set<string>();
   /** The emoji GAIA has on each user message, by entry id. */
   private readonly placed = new Map<string, string>();
+  private readonly owedReactions: OwedReactions;
   /** Work items whose usage limit was told: a limit ends the work, so it is told once. */
   private readonly limitTold = new Set<string>();
   /** Each work item's browser run, by item id. */
   private readonly browserRuns = new Map<string, BrowserProgress>();
+  /** How many entries of each timeline card have already been rendered or held as history, per item id. */
+  private readonly seenCardCounts = new Map<string, Map<string, number>>();
+  /** Items at or below the floor already taken as history. */
+  private readonly history = new Set<string>();
   private stopTyping: (() => void) | null = null;
   private previewTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPreviewAt = 0;
@@ -134,7 +181,7 @@ export class ConversationFollower {
 
   private readonly floor: number;
   /** The cursor last recorded. */
-  private recorded: DeliveryCursor;
+  private recorded: Omit<DeliveryCursor, "owed_reactions">;
   /** The reply past the cursor, as far as its bubbles are final on the platform. */
   private progress: PartialReply | null;
 
@@ -150,16 +197,35 @@ export class ConversationFollower {
       delivered_seq: start.floor,
       partial_reply: start.partialReply,
     };
+    this.owedReactions = new OwedReactions(start.owedReactions);
+    for (const { message_id, emoji } of start.placedReactions)
+      this.placed.set(message_id, emoji);
+  }
+
+  /** The emoji this follow has on each user message, for the next follow here. */
+  get placedReactions(): MessageReaction[] {
+    return [...this.placed].map(([message_id, emoji]) => ({
+      message_id,
+      emoji,
+    }));
   }
 
   /** How far this follow has put the conversation on the platform. */
   get delivered(): DeliveryCursor {
-    return this.recorded;
+    return {
+      ...this.recorded,
+      owed_reactions: this.owedReactions.all,
+    };
   }
 
-  /** The log head a reconnect resumes after; null while the follower holds no screen it can trust. */
+  /**
+   * The log head a connection opens after: the floor until a screen arrived, then the
+   * head that screen reached. Null asks for the whole screen, once a change had no place.
+   */
   get resumeAfter(): number | null {
-    return this.opened && !this.stale ? this.view.screenHead : null;
+    if (this.stale) return null;
+    const head = this.opened ? this.view.screenHead : this.floor;
+    return head > 0 ? head : null;
   }
 
   /** A message posted into this conversation: the follow stays until it is answered. */
@@ -175,12 +241,26 @@ export class ConversationFollower {
     );
   }
 
-  /** Idle, and every posted message answered or stopped. */
+  /** Idle, every posted message answered or stopped, and no stopped run's browser still on its way to its recap. */
   get finished(): boolean {
     return (
       this.stated &&
       this.view.display === DISPLAY_STATE.IDLE &&
-      [...this.expected].every((seq) => seq <= this.view.head)
+      [...this.expected].every((seq) => seq <= this.view.head) &&
+      !this.browserClosing
+    );
+  }
+
+  /**
+   * A Stop logs idle before its effects release the browser, so the run it stopped still shows
+   * the browser open; its result card and its end arrive on the item after the idle.
+   */
+  private get browserClosing(): boolean {
+    return this.view.items.some(
+      (item) =>
+        item.kind === SCREEN_ITEM_KIND.WORK &&
+        item.status === WORK_STATUS.RUNNING &&
+        browserStillOpen(browserCards(item.timeline)),
     );
   }
 
@@ -248,11 +328,12 @@ export class ConversationFollower {
   private async renderFrame(frame: ConversationFrame): Promise<void> {
     switch (frame.kind) {
       case FRAME_KIND.SCREEN:
-        await this.renderItems(this.opening(frame.items));
+        this.opened = true;
+        await this.renderItems(this.pastHistory(frame.items, frame.held_cards));
         return;
       case FRAME_KIND.SCREEN_INSERT:
       case FRAME_KIND.SCREEN_UPDATE:
-        await this.renderItems([frame.item]);
+        await this.renderItems(this.pastHistory([frame.item]));
         return;
       case FRAME_KIND.SCREEN_PATCH:
         await this.renderItems(
@@ -278,30 +359,70 @@ export class ConversationFollower {
     }
   }
 
-  /** Take the first screen's history as delivered; return the items left to render. */
-  private opening(items: readonly ScreenItem[]): readonly ScreenItem[] {
-    if (this.opened) return items;
-    this.opened = true;
-    for (const item of items) {
-      // Work started before the floor may ask an approval logged after it.
-      if (item.kind === SCREEN_ITEM_KIND.WORK && item.asked_seq <= this.floor)
-        for (const request of item.asking) this.asked.add(request.approval_id);
-      if (item.seq > this.floor) continue;
-      if (item.kind === SCREEN_ITEM_KIND.WORK) {
-        this.browserRun(item.id).skip(browserCards(item.timeline));
-        this.limitTold.add(item.id);
-      }
+  /**
+   * Take as delivered what each item at or below the floor shows the first time it is
+   * seen; return the items left to render: the rest, and work asking past the floor.
+   */
+  private pastHistory(
+    items: readonly ScreenItem[],
+    heldCards: Readonly<Record<string, Record<string, number>>> = {},
+  ): readonly ScreenItem[] {
+    return items.filter((item) => {
+      if (item.seq > this.floor || this.history.has(item.id)) return true;
+      this.history.add(item.id);
+      if (item.kind === SCREEN_ITEM_KIND.WORK)
+        return this.workPastHistory(item, heldCards[item.id]);
+      // A reaction still owed was never placed, however old its message.
+      if (
+        item.kind === SCREEN_ITEM_KIND.USER &&
+        this.owedReactions.has(item.id)
+      )
+        return true;
       if (item.kind === SCREEN_ITEM_KIND.USER && item.message.reaction)
         this.placed.set(item.id, item.message.reaction.emoji);
       if (item.kind === SCREEN_ITEM_KIND.REPLY && item.outcome !== null)
         this.finishedReplies.add(item.id);
       if (item.kind === SCREEN_ITEM_KIND.NOTICE) this.noticed.add(item.id);
+      return false;
+    });
+  }
+
+  /**
+   * Take as delivered what work at or below the floor showed, and return whether it has more to
+   * render. held is how many entries of each card the server says finished work showed at the
+   * head this follow opened after, so what it gained since is rendered; without it, everything
+   * it shows now is history.
+   */
+  private workPastHistory(
+    item: Extract<ScreenItem, { kind: "work" }>,
+    held: Readonly<Record<string, number>> | undefined,
+  ): boolean {
+    // Work started before the floor may ask an approval logged after it.
+    if (item.asked_seq <= this.floor)
+      for (const request of item.asking) this.asked.add(request.approval_id);
+    const { links } = this.surface;
+    const steps = held
+      ? (held[BROWSER_CARD_TOOL] ?? 0)
+      : browserCards(item.timeline).length;
+    const limits = held
+      ? (held[RATE_LIMIT_TOOL] ?? 0)
+      : rateLimitCards(item.timeline, links).length;
+    this.browserRun(item.id).skip(steps);
+    // Work that never hit a limit may still hit one when it runs again.
+    if (limits > 0) this.limitTold.add(item.id);
+    const counts = this.seenCardCountsFor(item.id);
+    if (held) {
+      for (const [toolName, count] of Object.entries(held)) {
+        counts.set(toolName, count);
+      }
+    } else {
+      for (const { card } of item.timeline.cards) {
+        const current = counts.get(card.tool_name) ?? 0;
+        const delta = Array.isArray(card.data) ? card.data.length : 1;
+        counts.set(card.tool_name, current + delta);
+      }
     }
-    return items.filter(
-      (item) =>
-        item.seq > this.floor ||
-        (item.kind === SCREEN_ITEM_KIND.WORK && item.asked_seq > this.floor),
-    );
+    return held !== undefined || item.asked_seq > this.floor;
   }
 
   private async renderItems(items: readonly ScreenItem[]): Promise<void> {
@@ -309,7 +430,7 @@ export class ConversationFollower {
       switch (item.kind) {
         case SCREEN_ITEM_KIND.USER:
           // react-doctor-disable-next-line async-await-in-loop -- screen items render to the platform in log order
-          if (item.seq > this.floor) await this.renderReaction(item);
+          await this.renderReaction(item);
           break;
         case SCREEN_ITEM_KIND.REPLY:
           if (item.outcome !== null) await this.finishReply(item);
@@ -321,6 +442,12 @@ export class ConversationFollower {
             await this.askApproval();
           await this.browserRun(item.id).render(browserCards(item.timeline));
           await this.tellLimit(item.id, item.timeline);
+          if (!LIVE_WORK_STATUS.has(item.status)) {
+            await this.renderTimelineCards(
+              item.timeline,
+              this.seenCardCountsFor(item.id),
+            );
+          }
           break;
         case SCREEN_ITEM_KIND.NOTICE:
           await this.sendNotice(item);
@@ -337,12 +464,28 @@ export class ConversationFollower {
     }
   }
 
+  /**
+   * Put a user message's reaction on the platform once, then settle it as placed: one the platform
+   * refuses for good is settled too, like a refused file, so it never holds the follow.
+   */
   private async renderReaction({ id, message }: UserItem): Promise<void> {
     const { reaction, platform_message_id: target } = message;
-    if (!reaction || !target) return;
+    if (!reaction) return;
     const replaces = this.placed.get(id) ?? null;
-    if (replaces === reaction.emoji) return;
-    this.placed.set(id, reaction.emoji);
+    if (replaces !== reaction.emoji) {
+      this.owedReactions.owe({ message_id: id, emoji: reaction.emoji });
+      this.placed.set(id, reaction.emoji);
+      // A message with no platform id (one typed on the web) has nowhere to take it.
+      if (target) await this.placeReaction(target, reaction, replaces);
+    }
+    this.owedReactions.settle(id);
+  }
+
+  private async placeReaction(
+    target: string,
+    reaction: NonNullable<UserItem["message"]["reaction"]>,
+    replaces: string | null,
+  ): Promise<void> {
     const outcome = await this.surface.react(target, reaction.emoji, replaces);
     if (outcome === REACTION_OUTCOME.ATTACHED) {
       this.summary.reactionsPlaced += 1;
@@ -362,10 +505,39 @@ export class ConversationFollower {
       ? await this.sendNoticePhoto(imageUrl, bubbles[0] ?? "")
       : false;
     const lines = photoSent ? bubbles.slice(1) : bubbles;
-    const textSent = await this.sendLines(
+    const textSent = await this.sendTextWithLinks(
       imageUrl && !photoSent ? [...lines, imageUrl] : lines,
+      notice.links ?? [],
     );
-    if (photoSent || textSent) this.summary.noticesDelivered += 1;
+    // react-doctor-disable-next-line server-sequential-independent-await -- notice text bubbles must land before its timeline cards
+    const cardsSent = await this.renderTimelineCards(notice.timeline);
+    if (photoSent || textSent || cardsSent) this.summary.noticesDelivered += 1;
+  }
+
+  /**
+   * Send a notice's text with its links as buttons on its last bubble: a card where the
+   * platform has buttons, the bare URLs after the text where it has none. The text never
+   * carries a link the server meant as a button.
+   */
+  private async sendTextWithLinks(
+    lines: readonly string[],
+    links: readonly NoticeLink[],
+  ): Promise<boolean> {
+    if (links.length === 0) return this.sendLines(lines);
+    const { platform } = this.options;
+    // A card carries one chunk: the earlier chunks go as plain bubbles so none is clamped.
+    const chunks = chunkResponse(
+      lines.at(-1) ?? "",
+      platform,
+      PLATFORM_MARKDOWN[platform],
+    );
+    const last = chunks.pop();
+    await this.sendLines([...lines.slice(0, -1), ...chunks]);
+    await this.deliverCard({
+      blocks: last ? [{ kind: "text", markdown: last }] : [],
+      actions: links.map(({ label, url }) => ({ kind: "link", label, url })),
+    });
+    return true;
   }
 
   /** Send a notice's image captioned with its first bubble; false when the platform would not take it, so the text and link go instead. */
@@ -402,10 +574,13 @@ export class ConversationFollower {
     timeline: ToolTimeline,
   ): Promise<void> {
     if (this.limitTold.has(itemId)) return;
-    const lines = rateLimitNotices(timeline, this.surface.links);
-    if (lines.length === 0) return;
+    const cards = rateLimitCards(timeline, this.surface.links);
+    if (cards.length === 0) return;
     this.limitTold.add(itemId);
-    await this.sendLines(lines);
+    for (const card of cards) {
+      // react-doctor-disable-next-line async-await-in-loop -- limit cards post in the order they were hit
+      await this.deliverCard(card);
+    }
   }
 
   private browserRun(itemId: string): BrowserProgress {
@@ -420,7 +595,10 @@ export class ConversationFollower {
     return run;
   }
 
-  /** Ask about each approval the work waits on that is not asked yet, numbered among every open one. */
+  /**
+   * Show each approval the work waits on that is not shown yet, as its card: buttons where the
+   * platform has them, the card's own text where it has none.
+   */
   private async askApproval(): Promise<void> {
     const open = this.view.items.flatMap((item) =>
       item.kind === SCREEN_ITEM_KIND.WORK ? item.asking : [],
@@ -428,12 +606,125 @@ export class ConversationFollower {
     const fresh = open.filter(
       ({ approval_id }) => !this.asked.has(approval_id),
     );
+    if (fresh.length === 0) return;
     for (const request of fresh) this.asked.add(request.approval_id);
-    const { platform } = this.options;
-    await this.surface.send(
-      PLATFORM_MARKDOWN[platform](formatApprovalPrompt(open, fresh)),
-      null,
-    );
+    const approvalsById = new Map<string, ApprovalRequestData>();
+    for (const item of this.view.items) {
+      if (item.kind !== SCREEN_ITEM_KIND.WORK) continue;
+      for (const entry of item.approvals) {
+        approvalsById.set(entry.data.approval_id, entry.data);
+      }
+    }
+    for (const request of fresh) {
+      const data =
+        approvalsById.get(request.approval_id) ??
+        this.approvalEntryData(request);
+      // react-doctor-disable-next-line async-await-in-loop -- approval cards post in request order
+      await this.deliverPreparedEntry({
+        tool_name: APPROVAL_REQUEST_TOOL_NAME,
+        data,
+      });
+    }
+  }
+
+  private approvalEntryData(request: ApprovalRequested): ApprovalRequestData {
+    return {
+      approval_id: request.approval_id,
+      tool_call_id: request.tool_call_id,
+      gated_tool_name: request.gated_tool_name,
+      integration_name: request.integration_name,
+      description: request.description,
+      args_preview: request.args_preview,
+      status: "waiting",
+      outcome: null,
+      decider: null,
+      action: null,
+      feedback: null,
+      auto_reason: request.auto_reason,
+      asked_at: null,
+      always_asks: request.always_asks,
+    };
+  }
+
+  private seenCardCountsFor(itemId: string): Map<string, number> {
+    let counts = this.seenCardCounts.get(itemId);
+    if (!counts) {
+      counts = new Map();
+      this.seenCardCounts.set(itemId, counts);
+    }
+    return counts;
+  }
+
+  private async renderTimelineCards(
+    timeline: ToolTimeline,
+    seenCounts?: Map<string, number>,
+  ): Promise<boolean> {
+    const skips = new Map(seenCounts);
+    const totals = new Map<string, number>();
+    const entries: CardSourceEntry[] = [];
+    for (const { card } of timeline.cards) {
+      const { tool_name: name, data } = card;
+      if (SKIP_TIMELINE_CARDS.has(name)) continue;
+      if (Array.isArray(data)) {
+        const count = data.length;
+        totals.set(name, (totals.get(name) ?? 0) + count);
+        const skip = skips.get(name) ?? 0;
+        skips.set(name, Math.max(0, skip - count));
+        const fresh = skip > 0 ? data.slice(skip) : data;
+        if (fresh.length === 0) continue;
+        entries.push(...expandTimelineCard({ tool_name: name, data: fresh }));
+      } else {
+        totals.set(name, (totals.get(name) ?? 0) + 1);
+        const skip = skips.get(name) ?? 0;
+        if (skip > 0) {
+          skips.set(name, skip - 1);
+          continue;
+        }
+        entries.push(...expandTimelineCard({ tool_name: name, data }));
+      }
+    }
+    if (seenCounts) {
+      seenCounts.clear();
+      for (const [name, count] of totals) seenCounts.set(name, count);
+    }
+    let delivered = false;
+    for (const entry of entries) {
+      // react-doctor-disable-next-line async-await-in-loop -- cards land on the platform in timeline order
+      if (await this.deliverPreparedEntry(entry)) delivered = true;
+    }
+    return delivered;
+  }
+
+  private async deliverPreparedEntry(entry: CardSourceEntry): Promise<boolean> {
+    let prepared = entry;
+    if (PREPARE_CARD_TOOLS.has(entry.tool_name) && this.surface.prepareCard) {
+      try {
+        prepared = await this.surface.prepareCard(entry, this.conversationId);
+      } catch (error) {
+        if (isChatGone(error)) throw error;
+        logger.warn("card_prepare_failed", sanitizeErrorForLog(error));
+      }
+    }
+    const built = toolCardsFor(prepared);
+    if (built.length === 0) return false;
+    for (const { card } of built) {
+      // react-doctor-disable-next-line async-await-in-loop -- cards built from one entry stay in order
+      await this.deliverCard(card);
+    }
+    return true;
+  }
+
+  private async deliverCard(card: Card): Promise<void> {
+    if (this.surface.sendCard) {
+      try {
+        await this.surface.sendCard(card);
+        return;
+      } catch (error) {
+        if (isChatGone(error)) throw error;
+        logger.warn("card_delivery_failed", sanitizeErrorForLog(error));
+      }
+    }
+    await this.sendLines([renderCardText(card)]);
   }
 
   /** The open reply an attempt streams into, once its item is past the floor; null for history. */
@@ -474,19 +765,23 @@ export class ConversationFollower {
     if (this.finishedReplies.has(reply.id)) return;
     this.finishedReplies.add(reply.id);
     this.clearPreview();
-    const tail = [
-      ...rateLimitNotices(reply.timeline, this.surface.links),
-      ...(reply.failure_line ? [reply.failure_line] : []),
-    ];
-    const says = reply.bubbles.length > 0 || tail.length > 0;
+    const limits = rateLimitCards(reply.timeline, this.surface.links);
+    const tail = reply.failure_line ? [reply.failure_line] : [];
+    const says =
+      reply.bubbles.length > 0 || tail.length > 0 || limits.length > 0;
     if (says && !this.open && (await this.surface.windowClosed())) {
       // Outside the platform's window only the approved template reaches the user.
-      if (await this.sendLines([...reply.bubbles, ...tail]))
-        this.summary.repliesDelivered += 1;
+      const lines = [...reply.bubbles, ...tail, ...limits.map(renderCardText)];
+      if (await this.sendLines(lines)) this.summary.repliesDelivered += 1;
     } else {
       await this.streamReply(reply);
       await this.sendLines(tail);
+      for (const card of limits) {
+        // react-doctor-disable-next-line async-await-in-loop -- limit cards post in the order they were hit
+        await this.deliverCard(card);
+      }
     }
+    await this.renderTimelineCards(reply.timeline);
     for (const file of reply.files) {
       // react-doctor-disable-next-line async-await-in-loop -- files follow the reply in the order it attached them
       await this.sendFile(file);
@@ -532,12 +827,18 @@ export class ConversationFollower {
       : null;
   }
 
-  /** The platform message of the user message a reply quotes, when this follow holds it. */
-  private quoteTarget(messageId: string | null): string | null {
-    if (!messageId) return null;
-    const found = this.view.items.find((item) => item.id === messageId);
+  /**
+   * The platform message of the user message a reply quotes, which the reply names. An API
+   * from before it did sends no name: the message is then read off the screen, when held.
+   */
+  private quoteTarget(reply: ReplyItem): string | null {
+    if (!reply.quote) return null;
+    if (reply.quote_platform_message_id !== undefined)
+      return reply.quote_platform_message_id;
+    const { id } = reply.quote;
+    const found = this.view.items.find((item) => item.id === id);
     if (found?.kind !== SCREEN_ITEM_KIND.USER) {
-      logger.info("reply_quote_unknown", { message_id: messageId });
+      logger.info("reply_quote_unknown", { message_id: id });
       return null;
     }
     return found.message.platform_message_id;
@@ -556,7 +857,7 @@ export class ConversationFollower {
     return new ReplyDelivery(
       { live: streaming, platform, render: PLATFORM_MARKDOWN[platform] },
       this.surface,
-      this.quoteTarget(reply.quote?.id ?? null),
+      this.quoteTarget(reply),
       earlier,
       async (bubbles, openMessageIds) => {
         this.progress =
@@ -572,23 +873,33 @@ export class ConversationFollower {
     );
   }
 
-  /** Record how far the platform has the conversation, when that moved since the last record. */
+  /** Record how far the platform has the conversation, when that moved or a reaction was placed since the last record. */
   private async recordDelivered(): Promise<void> {
-    const cursor: DeliveryCursor = {
+    const report: DeliveryReport = {
       delivered_seq: this.deliveredThrough(),
       partial_reply: this.progress,
+      placed_reactions: [...this.owedReactions.unreported],
     };
     const { recorded } = this;
     if (
-      cursor.delivered_seq === recorded.delivered_seq &&
-      samePartial(cursor.partial_reply, recorded.partial_reply)
+      report.delivered_seq === recorded.delivered_seq &&
+      samePartial(report.partial_reply, recorded.partial_reply) &&
+      report.placed_reactions.length === 0
     )
       return;
-    this.recorded = cursor;
-    await this.start.record(cursor);
+    this.recorded = {
+      delivered_seq: report.delivered_seq,
+      partial_reply: report.partial_reply,
+    };
+    this.owedReactions.takeUnreported();
+    await this.start.record(report);
   }
 
-  /** The newest seq at or below which every item is on the platform; never behind the last record. */
+  /**
+   * The newest seq at or below which every item is on the platform, never behind the last
+   * record. With nothing owed it is the log head the screen reached: the next follow opens
+   * after it, and the stream vouches for a head, not for an item whose entry was amended.
+   */
   private deliveredThrough(): number {
     const { items } = this.view;
     const owed = items.flatMap((item) =>
@@ -597,7 +908,7 @@ export class ConversationFollower {
     const through =
       owed.length > 0
         ? Math.min(...owed) - 1
-        : Math.max(0, ...items.map(deliverySeq));
+        : Math.max(this.view.screenHead, ...items.map(deliverySeq));
     return Math.max(this.recorded.delivered_seq, through);
   }
 

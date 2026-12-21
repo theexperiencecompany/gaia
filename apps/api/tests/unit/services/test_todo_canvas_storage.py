@@ -1,4 +1,4 @@
-"""Unit tests for todo_canvas_storage (Mongo-backed canvas/log read/write/append).
+"""Unit tests for todo_canvas_storage (Postgres-backed canvas/log read/write/append).
 
 The storage primitives funnel every read and write through the todos
 repository — a write only succeeds when the repository confirms the update
@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.db.vector.canvas_vectors import CanvasRow
 from app.models.todo_models import TodoDocument
 from app.services.todo_canvas_storage import (
     _schedule_reindex,
@@ -26,7 +27,7 @@ from app.services.todo_canvas_storage import (
 
 _MOD = "app.services.todo_canvas_storage"
 USER_ID = "507f1f77bcf86cd799439011"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 
 
 def _todo_doc(**overrides: object) -> TodoDocument:
@@ -75,8 +76,15 @@ class TestEmbeddingText:
 
 
 class TestScheduleReindex:
-    def test_reindexes_with_the_exact_arguments(self):
-        doc = _todo_doc(canvas_content="c", activity_content="a", labels=["x"])
+    def test_reindexes_with_the_exact_row(self):
+        done_at = datetime(2026, 1, 2, tzinfo=UTC)
+        doc = _todo_doc(
+            canvas_content="c",
+            activity_content="a",
+            labels=["x"],
+            completed=True,
+            completed_at=done_at,
+        )
         with patch(f"{_MOD}.update_canvas_embedding", new_callable=AsyncMock) as embed:
             with patch(f"{_MOD}.spawn_logged_task") as spawn:
                 _schedule_reindex(doc)
@@ -84,14 +92,14 @@ class TestScheduleReindex:
         name, coro = spawn.call_args.args
         assert name == "canvas_reindex"
         coro.close()
-        assert embed.call_args.kwargs == {
-            "todo_id": TODO_ID,
-            "canvas_content": "c\n\na",
-            "user_id": USER_ID,
-            "title": "Ship the thing",
-            "labels": ["x"],
-            "revision": doc.updated_at.isoformat(),
-        }
+        assert embed.call_args.args == (
+            CanvasRow(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                text="c\n\na",
+                revision=doc.updated_at,
+            ),
+        )
 
     def test_empty_bodies_delete_the_embedding_instead(self):
         doc = _todo_doc(canvas_content=None, activity_content=None)

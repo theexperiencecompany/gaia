@@ -24,7 +24,7 @@ _WINBACK_RECENT = 10
 
 async def last_brief(user_id: str, clock: UserClock, kind: BriefingKind) -> BriefingModel | None:
     """Return the latest brief of kind before today; a same-day re-run looks past its own."""
-    return await briefing_repository.get_before_date(user_id, kind=kind, before_date=clock.date_str)
+    return await briefing_repository.get_before_date(user_id, kind=kind, before_date=clock.today)
 
 
 def lookback_since(clock: UserClock, last: BriefingModel | None) -> datetime:

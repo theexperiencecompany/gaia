@@ -12,6 +12,7 @@ import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import CanvasViewer from "@/features/todo/components/CanvasViewer";
 import { OpenTodoChatButton } from "@/features/todo/components/OpenTodoChatButton";
 import { SubscriptionGateLine } from "@/features/todo/components/SubscriptionGateLine";
+import { SubscriptionLifetimeLine } from "@/features/todo/components/SubscriptionLifetimeLine";
 import { SubTodosSection } from "@/features/todo/components/SubTodosSection";
 import SubtaskManager from "@/features/todo/components/shared/SubtaskManager";
 import TodoFieldsRow from "@/features/todo/components/shared/TodoFieldsRow";
@@ -20,6 +21,7 @@ import {
   TodoSidebarTitle,
 } from "@/features/todo/components/TodoSidebarEditors";
 import WorkflowSection from "@/features/todo/components/WorkflowSection";
+import { TODO_GATES_HEADING } from "@/features/todo/constants";
 import { useTodoSidebar } from "@/features/todo/hooks/useTodoSidebar";
 import type {
   Priority,
@@ -51,9 +53,13 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
     handleFieldChange,
     handleWorkflowLinked,
   } = useTodoSidebar({ todo, onUpdate, onDelete });
-  const userTimezone = user?.timezone;
+  const userTimezone = user?.timezone ?? undefined;
 
   if (!todo) return null;
+  const gatedSubscriptions = todo.trigger_subscriptions.flatMap(
+    (subscription) =>
+      subscription.gate ? [{ ...subscription, gate: subscription.gate }] : [],
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -62,6 +68,7 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
           <TodoSidebarTitle
             title={todo.title}
             completed={todo.completed}
+            priority={todo.priority}
             onToggleComplete={handleToggleComplete}
             onSave={handleTitleSave}
           />
@@ -83,26 +90,37 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
             </p>
           )}
 
-          {(isTrackedTodo(todo) ||
-            todo.trigger_subscriptions.some(({ gate }) => gate)) && (
+          {gatedSubscriptions.length > 0 && (
+            <section className="space-y-2" aria-label={TODO_GATES_HEADING}>
+              <p className="text-xs font-medium text-zinc-400">
+                {TODO_GATES_HEADING}
+              </p>
+              <PanelRowGroup>
+                {gatedSubscriptions.map(({ id, trigger_name, gate }) => (
+                  <SubscriptionGateLine
+                    // The stored text resets the line's draft once a save comes back.
+                    key={`${id}:${gate.display_condition}`}
+                    todoId={todo.id}
+                    subscriptionId={id}
+                    triggerName={trigger_name}
+                    gate={gate}
+                  />
+                ))}
+              </PanelRowGroup>
+            </section>
+          )}
+
+          {/* Canvas working memory — only for gaia-tracked todos */}
+          {isTrackedTodo(todo) && (
             <PanelRowGroup>
-              {todo.trigger_subscriptions.map(
-                (subscription) =>
-                  subscription.gate && (
-                    <SubscriptionGateLine
-                      // The stored text resets the line's draft once a save comes back.
-                      key={`${subscription.id}:${subscription.gate.display_condition}`}
-                      todoId={todo.id}
-                      subscriptionId={subscription.id}
-                      triggerName={subscription.trigger_name}
-                      gate={subscription.gate}
-                    />
-                  ),
-              )}
-              {/* Canvas working memory — only for gaia-tracked todos */}
-              {isTrackedTodo(todo) && (
-                <CanvasViewer todoId={todo.id} todoTitle={todo.title} />
-              )}
+              {todo.trigger_subscriptions.map((subscription) => (
+                <SubscriptionLifetimeLine
+                  key={`${subscription.id}:lifetime`}
+                  subscription={subscription}
+                  timeZone={userTimezone}
+                />
+              ))}
+              <CanvasViewer todoId={todo.id} todoTitle={todo.title} />
             </PanelRowGroup>
           )}
 
@@ -116,12 +134,8 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
           {/* Editable Fields */}
           <div className="py-2">
             <TodoFieldsRow
-              priority={todo.priority}
-              projectId={todo.project_id ?? undefined}
+              todo={todo}
               projects={projects}
-              dueDate={todo.due_date ?? undefined}
-              dueDateTimezone={todo.due_date_timezone ?? undefined}
-              labels={todo.labels}
               onPriorityChange={(priority: Priority) =>
                 handleFieldChange("priority", priority)
               }

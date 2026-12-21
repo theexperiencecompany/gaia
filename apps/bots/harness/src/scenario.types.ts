@@ -11,6 +11,11 @@ export interface ScenarioAssertion {
   bubbleCount?: number;
   /** Lower bound on delivered `send` bubbles. */
   minBubbles?: number;
+  /**
+   * Exact number of text reply bubbles, cards not counted: for a turn whose tool
+   * may or may not post a card (a web search card exists only when results came back).
+   */
+  replyCount?: number;
   /** At least one delivered bubble/ephemeral text contains this substring. */
   contains?: string;
   /** Every delivered bubble's rendered length is ≤ this (the platform limit). */
@@ -34,6 +39,8 @@ export interface ScenarioAssertion {
    * 1-based position in the turn (a burst's order). `[]` asserts none did.
    */
   reactedTo?: number[];
+  /** No emoji was placed twice on one message: a resumed bot repeats no reaction. */
+  noRepeatedReactions?: true;
   /**
    * Which inbound message each bubble quotes, by the bubble's text: a key is a
    * substring of one bubble's final text, its value the 1-based position (in
@@ -41,10 +48,22 @@ export interface ScenarioAssertion {
    * bubble that quotes nothing.
    */
   quotes?: Record<string, number | null>;
+  /**
+   * True: typing was shown in the turn, and every time on one of the turn's
+   * inbound messages, never on none.
+   */
+  typingOnAMessage?: boolean;
   /** True: no bubble was deleted or edited to shorter text — nothing shown was taken back. */
   noTakeBacks?: boolean;
   /** No delivered message's final text contains any of these substrings. */
   excludes?: string[];
+  /**
+   * Titles no todo created during this run may have, read from the user's todos
+   * after the turn settles: a call can run with nothing in the chat to show it.
+   */
+  noTodosTitled?: string[];
+  /** Exactly the titles of the todos created during this run, in any order. */
+  createdTodos?: string[];
 }
 
 /** One message of a {@link ScenarioTurn.burst}. */
@@ -85,6 +104,17 @@ export interface ScenarioTurn {
    * slower start to the reply cannot move the restart outside a bubble.
    */
   restartAfterSends?: number;
+  /**
+   * The bot process restarts this many milliseconds after the turn's messages
+   * were posted, whatever it has sent: a restart while work runs and no reply
+   * is open.
+   */
+  restartAfterMs?: number;
+  /**
+   * The bot process dies inside its first react call of the turn, before the reaction is
+   * placed, and a fresh one boots and resumes.
+   */
+  restartOnReact?: boolean;
   /** Assertions on the transcript this turn generated. */
   expect?: ScenarioAssertion[];
   /**

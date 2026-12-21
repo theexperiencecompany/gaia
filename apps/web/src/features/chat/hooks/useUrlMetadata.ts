@@ -7,6 +7,8 @@ import { api } from "@/lib/api/typed";
 
 type UrlMetadata = URLResponse;
 
+const HTTP_BAD_REQUEST = 400;
+
 const isEmail = (str: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str);
 
 const isValidHttpUrl = (str: string): boolean => {
@@ -22,6 +24,29 @@ const isValidHttpUrl = (str: string): boolean => {
 // the backend resolves them via Google Contacts / Gravatar.
 const isPreviewable = (str: string): boolean =>
   isValidHttpUrl(str) || isEmail(str) || str.startsWith("mailto:");
+
+/**
+ * Signed-out readers use the public, allowlisted, rate-limited route. A host it
+ * does not cover answers 400, which is "no preview", not a failure.
+ */
+const fetchPublicPreview = async (url: string): Promise<UrlMetadata | null> => {
+  try {
+    return await api.get("/api/v1/link-preview", {
+      query: { url },
+      silent: true,
+      background: true,
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === HTTP_BAD_REQUEST) {
+      return null;
+    }
+    throw error;
+  }
+};
+
+/** Signed-out and signed-in previews of one link differ (host coverage, emails), so they never share an entry. */
+const urlMetadataKey = (url: string, signedIn: boolean) =>
+  ["url-metadata", signedIn ? "member" : "public", url] as const;
 
 // Global batch manager for automatic request batching
 const pendingBatch = new Set<string>();
@@ -93,17 +118,22 @@ const batchUrlRequest = (url: string): Promise<UrlMetadata> => {
  */
 export const useUrlMetadata = (url: string | undefined | null) => {
   const isValidUrl = url && isPreviewable(url);
-  // The endpoint needs a session; a signed-out reader of a blog post would get a 401.
-  const { userId } = useCurrentUser();
+  // The batch endpoint needs a session and covers emails; a signed-out reader gets
+  // the public route, which previews web links only.
+  const userId = useCurrentUser()?.user_id;
+  const canPreview = Boolean(
+    url && (userId ? isPreviewable(url) : isValidHttpUrl(url)),
+  );
 
-  const result = useQuery<UrlMetadata, Error>({
-    enabled: Boolean(isValidUrl && userId),
-    queryKey: ["url-metadata", url],
+  const result = useQuery<UrlMetadata | null, Error>({
+    enabled: canPreview,
+    queryKey: urlMetadataKey(url ?? "", Boolean(userId)),
     queryFn: async () => {
       if (!url) {
         throw new Error("URL is required");
       }
 
+      if (!userId) return await fetchPublicPreview(url);
       // Use batched request - automatically groups URLs that are requested within 100ms
       return await batchUrlRequest(url);
     },
@@ -140,13 +170,13 @@ export const useUrlMetadata = (url: string | undefined | null) => {
  */
 export const usePrefetchUrlMetadata = () => {
   const queryClient = useQueryClient();
-  const { userId } = useCurrentUser();
+  const userId = useCurrentUser()?.user_id;
 
   return (url: string) => {
     if (!userId || !url || !isPreviewable(url)) return;
 
     queryClient.prefetchQuery({
-      queryKey: ["url-metadata", url],
+      queryKey: urlMetadataKey(url, true),
       queryFn: async () => {
         return await batchUrlRequest(url);
       },

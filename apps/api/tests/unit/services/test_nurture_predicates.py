@@ -21,7 +21,7 @@ from app.services.nurture.predicates import (
 from app.services.system_workflows.registry import UNLISTED_KEYS
 
 
-def _user(user_id: str = "u-1", **overrides) -> UserDocument:
+def _user(user_id: str = "a24a7f55f278dd49fb1f99c5", **overrides) -> UserDocument:
     return UserDocument(id=user_id, email="u@example.com", **overrides)
 
 
@@ -42,7 +42,7 @@ class TestUsedChat:
     async def test_true_with_a_real_conversation(self, mock_count) -> None:
         mock_count.return_value = 1
         assert await used_chat(_user()) is True
-        mock_count.assert_awaited_once_with("u-1")
+        mock_count.assert_awaited_once_with("a24a7f55f278dd49fb1f99c5")
 
     @patch(
         "app.services.nurture.predicates.conversation_repository.count_non_onboarding",
@@ -92,7 +92,7 @@ class TestHasWorkflow:
         mock_count.return_value = 1
         assert await has_workflow(_user()) is True
         mock_count.assert_awaited_once_with(
-            "u-1", unlisted_keys=UNLISTED_KEYS, exclude_todo_workflows=False
+            "a24a7f55f278dd49fb1f99c5", unlisted_keys=UNLISTED_KEYS, exclude_todo_workflows=False
         )
 
     @patch(
@@ -110,7 +110,7 @@ class TestLinkedPlatform:
 
     async def test_false_when_links_empty_or_unlinked(self) -> None:
         assert await linked_platform(_user()) is False
-        user = _user(platform_links={"whatsapp": {}})
+        user = _user(platform_links={})
         assert await linked_platform(user) is False
 
 

@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.utils.sites import PLACEHOLDER, UserSites, host_of, on_site, site_of
+from app.utils.sites import PLACEHOLDER, host_of, on_site, registrable_domain, site_of
 
 pytestmark = pytest.mark.unit
 
@@ -52,35 +52,19 @@ def test_a_placeholder_is_read_as_browser_use_reads_it_and_never_spans_two() -> 
 
 
 @pytest.mark.parametrize(
-    ("page", "named"),
+    ("host", "domain"),
     [
-        # Written in the task, bare or with a scheme, in any case; "www." names the whole site.
-        ("https://booking.com/hotels", True),
-        ("https://secure.booking.com/pay", True),
-        ("https://news.ycombinator.com/item?id=1", True),
-        # The page the run starts on, and the site a secret was given for.
-        ("https://shop.test/cart", True),
-        ("https://bank.test/login", True),
-        # Anything else, and a host that only ends in the same letters.
-        ("https://ads.test/x", False),
-        ("https://notbooking.com/", False),
-        # An email's domain is someone's address, not a site to open.
-        ("https://mail.test/", False),
-        ("about:blank", False),
-        (None, False),
+        ("accounts.shopify.com", "shopify.com"),
+        ("admin.shopify.com", "shopify.com"),
+        ("shop.example.co.uk", "example.co.uk"),
+        # github.io is a public suffix: each user's pages are their own domain.
+        ("ada.github.io", "ada.github.io"),
+        ("co.uk", None),
+        ("127.0.0.1", None),
+        ("localhost", None),
     ],
 )
-def test_a_page_is_on_a_named_site_only_when_the_task_named_it(
-    page: str | None, named: bool
+def test_registrable_domain_is_one_label_under_the_public_suffix(
+    host: str, domain: str | None
 ) -> None:
-    sites = UserSites(
-        "Compare prices on WWW.Booking.com and https://news.ycombinator.com/ then mail ada@mail.test",
-        "https://www.shop.test/",
-        ["bank.test"],
-    )
-
-    assert sites.named(page) is named
-
-
-def test_a_task_that_names_no_site_names_none() -> None:
-    assert UserSites("find a cheap flight", None, ()).named("https://flights.test/") is False
+    assert registrable_domain(host) == domain

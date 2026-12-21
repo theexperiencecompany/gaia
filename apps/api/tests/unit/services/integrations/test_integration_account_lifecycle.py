@@ -17,13 +17,15 @@ from tests.integration_account_factories import (
     with_nickname,
 )
 
-from app.constants.integrations import IntegrationStatus
+from app.constants.integrations import MAX_ACCOUNTS_PER_INTEGRATION, IntegrationStatus
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
 )
 from app.services.integrations.integration_account_lifecycle import (
+    AccountLimitReached,
     composio_integration,
+    record_connected_account,
     remove_account,
     update_account,
 )
@@ -68,6 +70,7 @@ class Seams:
     subscriptions: AsyncMock
     composio: MagicMock
     disconnect: AsyncMock
+    end_watches: AsyncMock
 
 
 @pytest.fixture
@@ -83,6 +86,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{LIFECYCLE}.resync_subscriptions_for_trigger_names", AsyncMock()) as subscriptions,
         patch(f"{LIFECYCLE}.get_composio_service", return_value=composio),
         patch(f"{LIFECYCLE}.disconnect_integration", AsyncMock()) as disconnect,
+        patch(f"{LIFECYCLE}.end_watches_for_removed_account", AsyncMock()) as end_watches,
     ):
         name.side_effect = lambda _u, _i, account_id, nickname: with_nickname(
             get_record.return_value, account_id, nickname
@@ -97,6 +101,7 @@ def seams() -> Iterator[Seams]:
             subscriptions=subscriptions,
             composio=composio,
             disconnect=disconnect,
+            end_watches=end_watches,
         )
 
 
@@ -285,6 +290,19 @@ class TestRemoveAccount:
             UserId(USER_ID), IntegrationAccountRemoved(integration_id="gmail", account_count=2)
         )
 
+    async def test_a_watch_limited_to_the_removed_account_is_ended_not_left_dead(
+        self, seams: Seams
+    ) -> None:
+        """Regression: its events stopped and nothing paused it, so the user never learned."""
+        seams.get_record.return_value = _record(
+            make_integration_account("ca_1"), make_integration_account("ca_2"), primary="ca_2"
+        )
+
+        await remove_account(USER_ID, "gmail", "ca_1")
+
+        # Watches on every account keep firing: another account lives.
+        seams.end_watches.assert_awaited_once_with(USER_ID, "gmail", "ca_1")
+
     @pytest.mark.regression
     async def test_a_revoke_that_raises_captures_nothing(self, seams: Seams) -> None:
         """Regression: the removal was captured before Composio revoked the account."""
@@ -333,7 +351,31 @@ class TestRemoveAccount:
 
         assert result is None
         seams.disconnect.assert_awaited_once_with(USER_ID, "gmail")
+        seams.end_watches.assert_awaited_once_with(USER_ID, "gmail", "ca_1")
         seams.save.assert_not_awaited()
         seams.capture.assert_called_once_with(
             UserId(USER_ID), IntegrationAccountRemoved(integration_id="gmail", account_count=0)
         )
+
+
+class TestRecordConnectedAccount:
+    async def test_an_account_past_the_limit_is_revoked_and_the_users_integration_caches_cleared(
+        self, seams: Seams
+    ) -> None:
+        full = _record(
+            *(make_integration_account(f"ca_{n}") for n in range(MAX_ACCOUNTS_PER_INTEGRATION))
+        )
+        invalidate = AsyncMock()
+        with (
+            patch(f"{LIFECYCLE}.user_integration_repository") as repository,
+            patch(f"{LIFECYCLE}.fetch_account_identity", AsyncMock(return_value={})),
+            patch(f"{LIFECYCLE}.invalidate_user_integration_caches", invalidate),
+        ):
+            repository.lock_record = AsyncMock(return_value=full)
+            result = await record_connected_account(
+                USER_ID, composio_integration("gmail"), "provider_new"
+            )
+
+        assert result == AccountLimitReached(limit=MAX_ACCOUNTS_PER_INTEGRATION)
+        seams.composio.delete_connected_account.assert_awaited_once_with("provider_new")
+        invalidate.assert_awaited_once_with(USER_ID)

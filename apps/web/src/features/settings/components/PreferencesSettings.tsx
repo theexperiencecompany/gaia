@@ -16,6 +16,7 @@ import {
   patchCurrentUser,
   useCurrentUser,
 } from "@/features/auth/hooks/useCurrentUser";
+import { professionOptions } from "@/features/onboarding/constants/options";
 import { CustomResponseStyleInput } from "@/features/settings/components/CustomResponseStyleInput";
 import { HilApprovalMode } from "@/features/settings/components/HilApprovalMode";
 import { StatusIndicator } from "@/features/settings/components/StatusIndicator";
@@ -40,22 +41,6 @@ const responseStyleOptions = [
     label: "Professional - Maintain a formal and business-like tone",
   },
   { value: "other", label: "Other - Define your own response style" },
-];
-
-const professionOptions = [
-  { value: "student", label: "Student" },
-  { value: "developer", label: "Software Developer" },
-  { value: "designer", label: "Designer" },
-  { value: "manager", label: "Manager" },
-  { value: "entrepreneur", label: "Entrepreneur" },
-  { value: "consultant", label: "Consultant" },
-  { value: "researcher", label: "Researcher" },
-  { value: "teacher", label: "Teacher" },
-  { value: "writer", label: "Writer" },
-  { value: "analyst", label: "Analyst" },
-  { value: "engineer", label: "Engineer" },
-  { value: "marketer", label: "Marketer" },
-  { value: "other", label: "Other" },
 ];
 
 interface PreferenceValues {
@@ -210,9 +195,9 @@ export default function PreferencesSettings({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   const [preferences, setPreferences] = useState<PreferenceValues>({
-    profession: user.onboarding?.preferences?.profession || "",
-    response_style: user.onboarding?.preferences?.response_style || "",
-    timezone: normalizeTimezone(user.timezone || "UTC"),
+    profession: user?.onboarding?.preferences?.profession || "",
+    response_style: user?.onboarding?.preferences?.response_style || "",
+    timezone: normalizeTimezone(user?.timezone || "UTC"),
   });
 
   const updateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -252,7 +237,7 @@ export default function PreferencesSettings({
         if (response.success) {
           patchCurrentUser(
             queryClient,
-            mergedOnboardingUpdate(user.onboarding, {
+            mergedOnboardingUpdate(user?.onboarding, {
               profession: profession || undefined,
               response_style: response_style || undefined,
             }),
@@ -281,7 +266,7 @@ export default function PreferencesSettings({
         setIsUpdating(false);
       }
     },
-    [updateTimezone, queryClient, user.onboarding],
+    [updateTimezone, queryClient, user?.onboarding],
   );
 
   // Debounced update function
@@ -345,13 +330,13 @@ export default function PreferencesSettings({
   // Update preferences when user data changes
   useEffect(() => {
     const newPreferences = {
-      profession: user.onboarding?.preferences?.profession || "",
-      response_style: user.onboarding?.preferences?.response_style || "",
-      timezone: normalizeTimezone(user.timezone || "") || "UTC", // Normalize legacy timezone names
+      profession: user?.onboarding?.preferences?.profession || "",
+      response_style: user?.onboarding?.preferences?.response_style || "",
+      timezone: normalizeTimezone(user?.timezone || "") || "UTC", // Normalize legacy timezone names
     };
     setPreferences(newPreferences);
     lastSavedPreferences.current = newPreferences;
-  }, [user.onboarding?.preferences, user.timezone]);
+  }, [user?.onboarding?.preferences, user?.timezone]);
 
   return (
     <SettingsPage>

@@ -26,6 +26,7 @@ from app.services.storage.metrics import (
 )
 from app.services.storage.sessions import (
     ArtifactInfo,
+    ArtifactsScanIncomplete,
     chmod_path,
     delete_session_dir,
     list_artifacts,
@@ -44,6 +45,7 @@ from app.services.storage.sessions import (
 
 __all__ = [
     "ArtifactInfo",
+    "ArtifactsScanIncomplete",
     "FsOps",
     "JuiceFSUnavailable",
     "add_fs_bytes",

@@ -96,4 +96,5 @@ async def run_executor_direct(
         thread_id=run_configurable.get("thread_id", ""),
         agent=ctx.agent_name,
         message=outcome.text,
+        converged=not outcome.stalled,
     )

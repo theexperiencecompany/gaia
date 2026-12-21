@@ -9,14 +9,13 @@ The expected JSON block format lives in the subagent prompt
 (app/agents/prompts/subagent_prompts.py); this module validates it.
 """
 
-from typing import Literal, Self, TypedDict
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.constants.log_tags import LogTag
-from app.constants.workflows import WorkflowDelivery
 from app.models.trigger_gate_models import GateCondition
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import ResultChannel, TriggerType
 from app.utils.markdown_utils import json_blocks
 from shared.py.wide_events import log
 
@@ -47,23 +46,6 @@ class ClarifyingOutput(BaseModel):
     message: str = Field(description="The clarifying question to ask the user")
 
 
-class WorkflowDraftPayload(TypedDict):
-    """The workflow_draft stream frame the chat's draft card renders."""
-
-    suggested_title: str
-    suggested_description: str
-    prompt: str
-    trigger_type: str
-    trigger_slug: str | None
-    integration_ids: list[str]
-    cron_expression: str | None
-    runs_only_when: str | None
-    direct_create: bool
-    delivery: str
-    #: Sent back on create, so whatever waited on the user setting it up is picked back up.
-    draft_id: str
-
-
 class FinalizedOutput(BaseModel):
     """Output when workflow is ready to be created."""
 
@@ -73,7 +55,20 @@ class FinalizedOutput(BaseModel):
         description="Short description for display in cards/UI (1-2 sentences summarizing what the workflow does)"
     )
     prompt: str = Field(
-        description="Detailed instructions/prompt for the workflow execution. This should be comprehensive and include all necessary context, specific actions to take, data to use, and expected outcomes."
+        description=(
+            "Detailed instructions/prompt for the workflow execution. This should be "
+            "comprehensive and include all necessary context, specific actions to take, data "
+            "to use, and expected outcomes. Never say where the result is sent (WhatsApp, "
+            "Telegram, 'notify me on ...'): that is delivery_channel."
+        )
+    )
+    delivery_channel: ResultChannel | None = Field(
+        default=None,
+        description=(
+            "The chat app the user named for receiving each result (e.g. 'send it to me on "
+            "WhatsApp' -> 'whatsapp'); None when they named none. Not an app the workflow "
+            "acts in: posting to a team Slack channel is a step, not delivery."
+        ),
     )
     trigger_type: Literal["manual", "scheduled", "integration"] = Field(
         description="When the workflow runs"
@@ -115,30 +110,6 @@ class FinalizedOutput(BaseModel):
     def backend_trigger_type(self) -> TriggerType:
         """Return this draft's trigger in the vocabulary the rest of the system uses."""
         return TRIGGER_TYPE_BY_DRAFT_TYPE.get(self.trigger_type, TriggerType.MANUAL)
-
-    def to_stream_payload(
-        self, delivery: WorkflowDelivery, draft_id: str
-    ) -> dict[Literal["workflow_draft"], WorkflowDraftPayload]:
-        """Convert to the format expected by frontend stream handler.
-
-        delivery is not the assistant's to choose: the calling agent sets it from
-        the user's intent, and the draft carries it to the confirming modal.
-        """
-        return {
-            "workflow_draft": {
-                "suggested_title": self.title,
-                "suggested_description": self.description,
-                "prompt": self.prompt,
-                "trigger_type": self.backend_trigger_type.value,
-                "trigger_slug": self.trigger_slug,
-                "integration_ids": self.integration_ids,
-                "cron_expression": self.cron_expression,
-                "runs_only_when": self.runs_only_when,
-                "direct_create": self.direct_create,
-                "delivery": delivery.value,
-                "draft_id": draft_id,
-            }
-        }
 
 
 # =============================================================================

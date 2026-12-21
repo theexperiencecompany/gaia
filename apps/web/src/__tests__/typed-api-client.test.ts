@@ -23,7 +23,8 @@ vi.mock("@/lib/analytics", () => ({
 }));
 
 import type * as ApiClient from "@/lib/api/client";
-import { type ApiBody, type ApiResponse, api } from "@/lib/api/typed";
+import { api } from "@/lib/api/typed";
+import type { ApiBody, ApiResponse } from "@/lib/api/typed.types";
 
 /** The URL the transport was actually asked for, for the nth call. */
 const requestedUrl = (nth: number): unknown =>
@@ -160,6 +161,30 @@ describe("path-typed api client — schema contract", () => {
       expect(apiError.envelope?.fix).toBe("Upgrade your plan");
     },
   );
+
+  it("fetches binary bodies byte-for-byte, never through text decoding", async () => {
+    const pdfBytes = new Uint8Array([
+      0x25, 0x50, 0x44, 0x46, 0x1a, 0xff, 0xfe, 0x80,
+    ]);
+    request.mockResolvedValueOnce({
+      status: 200,
+      data: pdfBytes.buffer,
+      headers: { "content-type": "application/pdf" },
+    });
+
+    const blob = await api.blob("/api/v1/payments/invoices/{payment_id}", {
+      path: { payment_id: "pay_1" },
+    });
+
+    expect(blob).toBeInstanceOf(Blob);
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(pdfBytes);
+    const sent = request.mock.calls[0]?.[0] as {
+      responseType?: unknown;
+      headers: Record<string, string>;
+    };
+    expect(sent.responseType).toBe("arraybuffer");
+    expect(sent.headers["x-gaia-parse-as"]).toBeUndefined();
+  });
 
   it("types a required query and a form body from the schema", () => {
     expectTypeOf<

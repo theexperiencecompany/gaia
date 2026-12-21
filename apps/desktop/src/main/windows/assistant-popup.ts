@@ -17,7 +17,8 @@ import { join } from "node:path";
 import { app, BrowserWindow, screen } from "electron";
 import { IPC } from "../../ipc-channels";
 import { applyLiquidGlass, supportsLiquidGlass } from "./glass";
-import { loadAppRoute } from "./load-url";
+import { loadBackgroundRoute } from "./load-url";
+import { installNavigationGuards } from "./navigation-guard";
 
 /** Width of both popup windows, in px. */
 const POPUP_WIDTH = 420;
@@ -198,8 +199,8 @@ function islandOptions(
     visualEffectState: "active",
     roundedCorners: true,
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
-      sandbox: false,
+      preload: join(import.meta.dirname, "../preload/index.js"),
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -219,10 +220,8 @@ function pinToAllSpaces(win: BrowserWindow): void {
 
 /**
  * Create both popup windows (hidden) and start loading their routes.
- *
- * @param serverReady - Returns `true` once the production server is up.
  */
-export function createAssistantPopup(serverReady: () => boolean): void {
+export function createAssistantPopup(): void {
   // Liquid glass is the default: only its native view honors the custom
   // capsule cornerRadius (vibrancy windows are stuck with the standard
   // macOS radius). Non-key dimming is held off via keepActive below.
@@ -239,6 +238,7 @@ export function createAssistantPopup(serverReady: () => boolean): void {
   // No blur-dismiss: the popup stays until Esc, the X button, the
   // shortcut toggle, or a renderer-initiated dismissal.
   for (const win of [composerWindow, feedWindow]) {
+    installNavigationGuards(win);
     pinToAllSpaces(win);
     // Cmd/Ctrl+W (menu "Close Window") targets the focused window — for a
     // popup island that must mean "dismiss", never "destroy": a destroyed
@@ -270,12 +270,8 @@ export function createAssistantPopup(serverReady: () => boolean): void {
     });
   }
 
-  loadAppRoute(composerWindow, "/desktop-popup", serverReady).catch(
-    console.error,
-  );
-  loadAppRoute(feedWindow, "/desktop-popup/feed", serverReady).catch(
-    console.error,
-  );
+  loadBackgroundRoute(composerWindow, "/desktop-popup").catch(console.error);
+  loadBackgroundRoute(feedWindow, "/desktop-popup/feed").catch(console.error);
 }
 
 /** Work area of the display the cursor is currently on. */

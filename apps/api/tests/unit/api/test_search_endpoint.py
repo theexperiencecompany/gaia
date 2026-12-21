@@ -13,8 +13,8 @@ import pytest
 
 from app.api.v1.dependencies.oauth_dependencies import get_optional_user
 from app.models.search_models import MessageSearchResult, SearchResultsResponse
+from app.models.web_search_models import SearchResultItem, WebSearchResult
 from app.utils.log_identifiers import user_text_shape
-from app.utils.search.models import SearchResultItem, WebSearchResult
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.search import SearchPerformed
 from tests.conftest import FAKE_USER
@@ -169,7 +169,15 @@ class TestSearchLogsNoUserText:
         with patch("app.api.v1.endpoints.search.log") as log:
             await client.get(f"{SEARCH_BASE}/search/email", params={"query": "my divorce papers"})
 
-        assert [c.kwargs["search"] for c in log.set.call_args_list] == [
+        assert log.set.call_args_list[0].kwargs == {
+            "user": {"id": "507f1f77bcf86cd799439011"},
+            "search": {
+                "query": user_text_shape("my divorce papers"),
+                "mode": "web",
+                "scope": ["emails"],
+            },
+        }
+        assert [c.kwargs["search"] for c in log.set.call_args_list if "search" in c.kwargs] == [
             {"query": user_text_shape("my divorce papers"), "mode": "web", "scope": ["emails"]},
             {"result_count": 2},
         ]

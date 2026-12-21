@@ -293,13 +293,39 @@ class _ParticipantCredentials:
     trace_id: str
     # Repeated metadata events (join + metadata_changed) must not re-apply the same voice.
     applied_voice_id: str | None = None
+    allowed_backend_urls: frozenset[str] = frozenset()
     tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
-    async def apply(self, md: str | None, origin: str, who: str) -> None:
-        """Apply whatever credentials this participant metadata carries."""
+    async def apply(
+        self, md: str | None, origin: str, who: str, *, update_credentials: bool
+    ) -> None:
+        """Apply session metadata; mutable credential fields are only trusted on join."""
+        expected_identity = f"user_{self.identity['user_id']}"
+        if who != expected_identity:
+            log.warning(
+                f"{LogTag.AGENT} ignoring metadata from unexpected participant",
+                phase="credentials_ignored",
+                participant=who,
+                origin=origin,
+                **self.identity,
+            )
+            return
         meta = extract_meta_data(md)
         token, conv_id, voice_id = meta.agent_token, meta.conversation_id, meta.voice_id
-        if token:
+        backend_url = meta.backend_url.rstrip("/") if meta.backend_url else None
+        if update_credentials and backend_url:
+            allowed = self.allowed_backend_urls or frozenset(
+                {get_settings().GAIA_BACKEND_URL.rstrip("/")}
+            )
+            if backend_url not in allowed:
+                log.warning(
+                    f"{LogTag.AGENT} rejected backend url from participant metadata",
+                    phase="backend_url_rejected",
+                    participant=who,
+                    **self.identity,
+                )
+                raise ValueError("participant metadata names a disallowed backend URL")
+        if update_credentials and token:
             self.conversation.agent_token = token
             log.debug(
                 f"{LogTag.AGENT} token set",
@@ -308,14 +334,11 @@ class _ParticipantCredentials:
                 origin=origin,
                 **self.identity,
             )
-        if meta.backend_url and meta.backend_url != self.conversation.base_url:
-            # Multi-backend deployments (staging previews) run ONE shared agent;
-            # each session's metadata names the API that minted it.
-            self.conversation.set_backend_url(meta.backend_url)
+        if update_credentials and backend_url and backend_url != self.conversation.base_url:
+            self.conversation.set_backend_url(backend_url)
             log.info(
                 f"{LogTag.AGENT} backend url set",
                 phase="backend_url_set",
-                backend_url=meta.backend_url,
                 participant=who,
                 **self.identity,
             )
@@ -328,21 +351,19 @@ class _ParticipantCredentials:
             log.info(
                 f"{LogTag.AGENT} voice set",
                 phase="voice_set",
-                voice_id=voice_id,
                 participant=who,
                 **self.identity,
             )
-        if conv_id:
+        if update_credentials and conv_id:
             await self.conversation.set_conversation_id(conv_id)
             log.debug(
                 f"{LogTag.AGENT} conversation id set",
                 phase="conv_id_set",
-                conversation_id=conv_id,
                 participant=who,
                 **self.identity,
             )
 
-    def spawn(self, md: str | None, origin: str, who: str) -> None:
+    def spawn(self, md: str | None, origin: str, who: str, *, update_credentials: bool) -> None:
         """Run apply in its own wide event, kept alive in tasks.
 
         It is spawned from room callbacks that fire long after the entrypoint's
@@ -365,7 +386,7 @@ class _ParticipantCredentials:
                         participant=who,
                     )
                 )
-                await self.apply(md, origin, who)
+                await self.apply(md, origin, who, update_credentials=update_credentials)
 
         task: asyncio.Task[None] = asyncio.create_task(_run())
         self.tasks.add(task)
@@ -453,8 +474,20 @@ async def entrypoint(ctx: JobContext) -> None:
 
         _register_session_logging(ctx, session, identity, session_trace_id, analytics, user)
 
+        allowed_backends = {
+            settings.GAIA_BACKEND_URL.rstrip("/"),
+            *(
+                url.strip().rstrip("/")
+                for url in settings.VOICE_AGENT_ALLOWED_BACKEND_URLS.split(",")
+                if url.strip()
+            ),
+        }
         credentials = _ParticipantCredentials(
-            conversation=conversation, tts=tts, identity=identity, trace_id=session_trace_id
+            conversation=conversation,
+            tts=tts,
+            identity=identity,
+            trace_id=session_trace_id,
+            allowed_backend_urls=frozenset(allowed_backends),
         )
 
         @ctx.room.on("participant_connected")
@@ -465,11 +498,22 @@ async def entrypoint(ctx: JobContext) -> None:
                 participant=p.identity,
                 **identity,
             )
-            credentials.spawn(getattr(p, "metadata", None), "participant_connected", p.identity)
+            credentials.spawn(
+                getattr(p, "metadata", None),
+                "participant_connected",
+                p.identity,
+                update_credentials=True,
+            )
 
         @ctx.room.on("participant_metadata_changed")
         def _on_participant_metadata_changed(p: rtc.Participant, _old_md: str, new_md: str) -> None:
-            credentials.spawn(new_md, "participant_metadata_changed", p.identity)
+            # Only voice selection is mutable post-join; never credentials/backend/conversation.
+            credentials.spawn(
+                new_md,
+                "participant_metadata_changed",
+                p.identity,
+                update_credentials=False,
+            )
 
         # session.start() runs ctx.connect() CONCURRENTLY with its own setup
         # (RoomIO, STT, noise cancellation, agent track) — the previous serial
@@ -497,7 +541,12 @@ async def entrypoint(ctx: JobContext) -> None:
                 participant=p.identity,
                 **identity,
             )
-            credentials.spawn(getattr(p, "metadata", None), "existing_participant", p.identity)
+            credentials.spawn(
+                getattr(p, "metadata", None),
+                "existing_participant",
+                p.identity,
+                update_credentials=True,
+            )
 
         log.info(
             f"{LogTag.AGENT} session start",

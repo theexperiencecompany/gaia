@@ -81,12 +81,17 @@ function undrawnLines(payload: BriefingEditionPayload): string[] {
 
 function ItemRow({ text, href }: { text: string; href: string | null }) {
   if (!href) {
-    return <p className="text-sm font-medium text-zinc-200">{text}</p>;
+    return (
+      <p className="truncate text-sm font-medium text-zinc-200" title={text}>
+        {text}
+      </p>
+    );
   }
   return (
     <Link
       href={href}
-      className="block text-sm font-medium text-zinc-200 hover:text-zinc-50"
+      title={text}
+      className="block truncate text-sm font-medium text-zinc-200 hover:text-zinc-50"
     >
       {text}
     </Link>
@@ -102,7 +107,9 @@ function ItemGroup({
 }) {
   return (
     <section className="rounded-2xl bg-zinc-900 p-3">
-      <p className="mb-2 text-xs text-zinc-500">{title}</p>
+      <p className="mb-2 truncate text-xs text-zinc-500" title={title}>
+        {title}
+      </p>
       <div className="space-y-2">{children}</div>
     </section>
   );

@@ -61,8 +61,6 @@ STRING_KEY_READ = "TB002"
 # reads. Keyed by path (a file, or a directory prefix ending in "/") relative
 # to the repo root; every entry states why.
 BOUNDARY_MODULES: dict[str, str] = {
-    "apps/api/app/db/repositories/base.py": "the Mongo document -> model boundary",
-    "apps/api/app/db/repositories/cached_base.py": "the cached half of the same boundary: a write filter is a Mongo document, and a cached finder's result type is any model",
     "apps/api/app/schemas/errors.py": "the error-body boundary: whatever detail a caller raised "
     "is parsed into ErrorEnvelope here once, and FastAPI types responses= as dict[str, Any]",
     "apps/api/app/override/": "vendored overrides of third-party library internals",
@@ -72,9 +70,12 @@ BOUNDARY_MODULES: dict[str, str] = {
     "apps/api/app/browser_host/engine.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/storage.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/proxy.py": "the CDP wire: Chrome owns every command and result shape",
+    "apps/api/app/browser_host/context_filter.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/screencast.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/services/conversation/tool_cards.py": "the tool-card boundary: each tool owns the "
     "JSON its card carries (ToolDataEntry.data is open), folded into FoldedCards here once",
+    "apps/api/app/models/tool_card_schema.py": "the OpenAPI boundary: it rewrites the raw "
+    "JSON Schema pydantic generates for ToolDataEntry into the per-tool union",
     "apps/api/app/services/conversation/tool_timeline.py": "the tool-card boundary: the open call and "
     "subagent-group JSON the cards carry is read into the typed ToolTimeline here once",
 }
@@ -83,6 +84,8 @@ BOUNDARY_MODULES: dict[str, str] = {
 # header name, an environment variable), so reading it by string is honest.
 PROTOCOL_MAPS = ("os.environ",)
 PROTOCOL_MAP_ATTRIBUTES = ("headers", "query_params", "path_params", "cookies")
+# Attributes that always hold a TypedDict: pydantic's ``model_config`` is a ConfigDict.
+TYPEDDICT_ATTRIBUTES = ("model_config",)
 
 # A key read on a TypedDict is a declared shape, not a guess: mypy checks the key
 # (apps/api/CLAUDE.md, Type Safety item 6). Repo TypedDicts are discovered from
@@ -100,8 +103,6 @@ EXTERNAL_TYPEDDICTS = (
     "ToolExecuteParams",
     # resend.Emails.SendResponse: what Emails.send returns (its message id).
     "SendResponse",
-    # chromadb.api.types.GetResult: what Collection.get returns.
-    "GetResult",
 )
 # Library TypedDicts app classes subclass, by the path they are imported from: the
 # local name is often an alias (``State as _BigtoolState``), so the bare name can't
@@ -113,10 +114,6 @@ EXTERNAL_TYPEDDICT_PATHS = frozenset(
         "langgraph.graph.message.MessagesState",
         "langchain.agents.AgentState",
         "langchain.agents.middleware.types.AgentState",
-        "chromadb.GetResult",
-        "chromadb.QueryResult",
-        "chromadb.api.types.GetResult",
-        "chromadb.api.types.QueryResult",
         "langchain_core.messages.ReasoningContentBlock",
         "langchain_core.messages.content.ReasoningContentBlock",
         "langgraph.store.base.IndexConfig",
@@ -124,29 +121,6 @@ EXTERNAL_TYPEDDICT_PATHS = frozenset(
         "playwright.async_api.FloatRect",
         "playwright.sync_api.StorageState",
         "playwright.sync_api.StorageStateCookie",
-        "cdp_use.cdp.dom.commands.ResolveNodeReturns",
-        "cdp_use.cdp.domsnapshot.commands.CaptureSnapshotReturns",
-        "cdp_use.cdp.domsnapshot.types.DocumentSnapshot",
-        "cdp_use.cdp.domsnapshot.types.NodeTreeSnapshot",
-        "cdp_use.cdp.domsnapshot.types.RareBooleanData",
-        "cdp_use.cdp.domsnapshot.types.RareStringData",
-        "cdp_use.cdp.network.events.LoadingFailedEvent",
-        "cdp_use.cdp.network.events.LoadingFinishedEvent",
-        "cdp_use.cdp.network.events.RequestWillBeSentEvent",
-        "cdp_use.cdp.page.commands.CaptureScreenshotReturns",
-        "cdp_use.cdp.page.commands.GetNavigationHistoryReturns",
-        "cdp_use.cdp.page.events.FrameNavigatedEvent",
-        "cdp_use.cdp.page.events.FrameRequestedNavigationEvent",
-        "cdp_use.cdp.page.events.FrameStartedNavigatingEvent",
-        "cdp_use.cdp.page.events.FrameStoppedLoadingEvent",
-        "cdp_use.cdp.page.types.Frame",
-        "cdp_use.cdp.page.types.NavigationEntry",
-        "cdp_use.cdp.runtime.commands.CallFunctionOnReturns",
-        "cdp_use.cdp.runtime.commands.EvaluateReturns",
-        "cdp_use.cdp.runtime.types.ExceptionDetails",
-        "cdp_use.cdp.runtime.types.RemoteObject",
-        "cdp_use.cdp.target.events.TargetCreatedEvent",
-        "cdp_use.cdp.target.types.TargetInfo",
     }
 )
 # Collections whose one type argument is the element a loop over them yields.
@@ -215,10 +189,13 @@ def _loose_annotations(tree: ast.AST) -> list[int]:
     return lines
 
 
-def _is_protocol_map(receiver: ast.expr) -> bool:
+def _is_declared_map(receiver: ast.expr) -> bool:
     if ast.unparse(receiver) in PROTOCOL_MAPS:
         return True
-    return isinstance(receiver, ast.Attribute) and receiver.attr in PROTOCOL_MAP_ATTRIBUTES
+    return isinstance(receiver, ast.Attribute) and receiver.attr in (
+        *PROTOCOL_MAP_ATTRIBUTES,
+        *TYPEDDICT_ATTRIBUTES,
+    )
 
 
 def _is_string_key_get(node: ast.AST) -> bool:
@@ -229,7 +206,7 @@ def _is_string_key_get(node: ast.AST) -> bool:
         and bool(node.args)
         and isinstance(node.args[0], ast.Constant)
         and isinstance(node.args[0].value, str)
-        and not _is_protocol_map(node.func.value)
+        and not _is_declared_map(node.func.value)
     )
 
 
@@ -241,7 +218,7 @@ def _is_string_key_load(node: ast.AST) -> bool:
         and isinstance(node.slice, ast.Constant)
         and isinstance(node.slice.value, str)
         and ast.unparse(node.value).split(".")[-1] != "Literal"
-        and not _is_protocol_map(node.value)
+        and not _is_declared_map(node.value)
     )
 
 
@@ -255,8 +232,63 @@ def _decorator_ids(tree: ast.AST) -> set[int]:
     }
 
 
+def _annotation_ids(tree: ast.AST) -> set[int]:
+    """Every node inside a type annotation: ``list["Group"]`` names a type, it reads no key."""
+    annotations: list[ast.expr] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.AnnAssign) or (
+            isinstance(node, ast.arg) and node.annotation is not None
+        ):
+            annotations.append(node.annotation)
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.returns is not None:
+            annotations.append(node.returns)
+    return {id(inner) for annotation in annotations for inner in ast.walk(annotation)}
+
+
+def _union_arms(annotation: ast.expr) -> list[ast.expr]:
+    """Return the types a union names: A | B, Union[A, B] and Annotated[A | B, ...] all give A and B."""
+    if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
+        return [*_union_arms(annotation.left), *_union_arms(annotation.right)]
+    if isinstance(annotation, ast.Subscript) and _base_name(annotation.value) in (
+        "Annotated",
+        "Union",
+    ):
+        inner = annotation.slice
+        arms = list(inner.elts) if isinstance(inner, ast.Tuple) else [inner]
+        return (
+            _union_arms(arms[0])
+            if _base_name(annotation.value) == "Annotated"
+            else [arm for item in arms for arm in _union_arms(item)]
+        )
+    return [annotation]
+
+
+def _typeddict_aliases(trees: list[ast.AST], names: set[str]) -> set[str]:
+    """Module-level ``X = A | B`` aliases whose every arm but None is one of ``names``."""
+    found: set[str] = set()
+    for tree in trees:
+        for node in getattr(tree, "body", []):
+            if not (
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+            ):
+                continue
+            arms = [
+                arm
+                for arm in _union_arms(node.value)
+                if not (isinstance(arm, ast.Constant) and arm.value is None)
+            ]
+            if arms and all(
+                isinstance(arm, ast.Name | ast.Attribute) and _base_name(arm) in names
+                for arm in arms
+            ):
+                found.add(node.targets[0].id)
+    return found
+
+
 def typeddict_names(trees: list[ast.AST]) -> set[str]:
-    """Every TypedDict class name in ``trees``, subclasses included, plus the external ones."""
+    """Every TypedDict class name in ``trees``, subclasses and union aliases included, plus the external ones."""
     classes = [node for tree in trees for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
     names = {"TypedDict", *EXTERNAL_TYPEDDICTS, *_imported_external_typeddicts(trees)}
     grew = True
@@ -265,7 +297,7 @@ def typeddict_names(trees: list[ast.AST]) -> set[str]:
             node.name
             for node in classes
             if node.name not in names and any(_base_name(base) in names for base in node.bases)
-        }
+        } | (_typeddict_aliases(trees, names - {"TypedDict"}) - names)
         names |= found
         grew = bool(found)
     return names - {"TypedDict"}
@@ -521,12 +553,14 @@ def _receiver(node: ast.AST) -> ast.expr | None:
 
 def _string_key_reads(tree: ast.AST, typeddicts: set[str]) -> list[int]:
     decorators = _decorator_ids(tree)
+    annotations = _annotation_ids(tree)
     typed_receivers = _typed_receivers(tree, typeddicts, set(), {})
     return [
         node.lineno
         for node in ast.walk(tree)
         if isinstance(node, ast.Call | ast.Subscript)
         and id(node) not in typed_receivers
+        and id(node) not in annotations
         and ((_is_string_key_get(node) and id(node) not in decorators) or _is_string_key_load(node))
     ]
 

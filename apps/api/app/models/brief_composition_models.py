@@ -11,6 +11,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.briefing import (
+    BRIEF_ITEM_DETAIL_MAX_CHARS,
+    BRIEF_ITEM_TITLE_MAX_CHARS,
     MAX_BRIEF_BLOCKS,
     MAX_ITEMS_PER_BLOCK,
     BriefAction,
@@ -41,8 +43,14 @@ class ComposedItem(BaseModel):
     outcome: BriefOutcome | None = Field(
         description="Where it got to, when it needs nothing from them; else null"
     )
-    title: str = Field(description="A noun phrase naming the thing, never a sentence")
-    detail: str | None = Field(description="The one fact that matters, or null")
+    title: str = Field(
+        description="Who or what and what happened or is asked, readable on its own, in plain "
+        f"words; at most {BRIEF_ITEM_TITLE_MAX_CHARS} characters"
+    )
+    detail: str | None = Field(
+        description=f"The one fact that matters, at most {BRIEF_ITEM_DETAIL_MAX_CHARS} "
+        "characters, or null"
+    )
 
 
 class ComposedLead(BaseModel):
@@ -58,7 +66,8 @@ class ComposedItems(BaseModel):
     kind: Literal["items"]
     state: GroupState = Field(
         description="needs_you: every item has an action; done: every item finished; "
-        "in_progress: every item started and still running"
+        "in_progress: every item started and still running; "
+        "worth_knowing: every item moved or arrived and needs nothing"
     )
     heading: str
     items: list[ComposedItem] = Field(min_length=1, max_length=MAX_ITEMS_PER_BLOCK)
@@ -93,6 +102,9 @@ class ComposedNote(BaseModel):
 
     kind: Literal["note"]
     text: str
+    covers: list[str] = Field(
+        description="The pool groups (G1, G2) this note sums up; [] for a note about none"
+    )
 
 
 #: One block as the composition writes it. Every field is required and every kind an enum, so a

@@ -1,5 +1,6 @@
 import { Chip, Input, Spinner } from "@heroui/react";
 import { AlertCircleIcon } from "@icons";
+import type { MyIntegrationItem } from "@shared/api/generated";
 import {
   type ConnectionPromptState,
   connectionPromptState,
@@ -11,18 +12,14 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useInlineIntegrationConnect } from "@/features/integrations/hooks/useInlineIntegrationConnect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
-import type {
-  Integration,
-  IntegrationConnectionData,
-} from "@/features/integrations/types";
+import type { IntegrationConnectionData } from "@/features/integrations/types";
 
 interface IntegrationConnectionPromptProps {
   integration_connection_required: IntegrationConnectionData;
 }
 
 interface IntegrationConnectCardProps {
-  integration: Integration;
-  message: string;
+  integration: MyIntegrationItem;
   expired?: boolean;
   addAccount?: boolean;
   connectedAccounts?: string[];
@@ -59,7 +56,6 @@ function StatusChip({
 }
 
 interface InlineConnectActionProps {
-  message: string;
   error: string | undefined;
   failed: boolean;
   state: ConnectionPromptState;
@@ -71,7 +67,6 @@ interface InlineConnectActionProps {
 }
 
 function InlineConnectAction({
-  message,
   error,
   failed,
   state,
@@ -84,15 +79,18 @@ function InlineConnectAction({
   const isDanger = failed || state === "expired";
   return (
     <div className="flex w-full flex-col gap-2">
-      <div className="flex w-fit items-center gap-2 rounded-xl bg-warning-100/10 p-3">
-        <AlertCircleIcon
-          className="mt-0.5 shrink-0 text-warning-500"
-          size={16}
-        />
-        <p className="text-xs text-warning-700 dark:text-warning-400">
-          {failed ? error : message}
-        </p>
-      </div>
+      {/* The chat reply says why; the card only reports a connect that failed. */}
+      {failed && (
+        <div className="flex w-fit items-center gap-2 rounded-xl bg-warning-100/10 p-3">
+          <AlertCircleIcon
+            className="mt-0.5 shrink-0 text-warning-500"
+            size={16}
+          />
+          <p className="text-xs text-warning-700 dark:text-warning-400">
+            {error}
+          </p>
+        </div>
+      )}
 
       <div className="flex items-center gap-2">
         {needsBearerToken && (
@@ -123,7 +121,6 @@ function InlineConnectAction({
 // on success — never a chat message, a tool argument, or persisted anywhere.
 function IntegrationConnectCard({
   integration,
-  message,
   expired,
   addAccount,
   connectedAccounts,
@@ -190,7 +187,6 @@ function IntegrationConnectCard({
 
         {!isConnected && isAvailable && (
           <InlineConnectAction
-            message={message}
             error={error}
             failed={failed}
             state={state}
@@ -211,7 +207,6 @@ export default function IntegrationConnectionPrompt({
 }: IntegrationConnectionPromptProps) {
   const {
     integration_id,
-    message,
     expired,
     add_account,
     connected_accounts,
@@ -244,7 +239,6 @@ export default function IntegrationConnectionPrompt({
       {integration ? (
         <IntegrationConnectCard
           integration={integration}
-          message={message}
           expired={expired}
           addAccount={add_account}
           connectedAccounts={connected_accounts}

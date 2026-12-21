@@ -5,6 +5,8 @@ Centralized cache-related constants including TTL values and key prefixes.
 Import these instead of defining local constants in services.
 """
 
+from datetime import timedelta
+
 # TTL values (in seconds)
 ONE_YEAR_TTL = 31_536_000
 SIX_MONTH_TTL = 15_552_000
@@ -19,7 +21,6 @@ FIVE_MINUTES_TTL = 300
 
 # TTL Aliases
 DEFAULT_CACHE_TTL = ONE_HOUR_TTL
-CUSTOM_INT_METADATA_TTL = ONE_HOUR_TTL
 # Subscription plan tier, cached for hot paths (rate limiting, per-request model
 # routing). Eventually consistent: a plan change takes effect within the TTL.
 SUBSCRIPTION_PLAN_CACHE_PREFIX = "subscription:"
@@ -40,13 +41,13 @@ OAUTH_STATE_TTL = TEN_MINUTES_TTL
 OAUTH_DISCOVERY_TTL = ONE_DAY_TTL
 MCP_TOOLS_CACHE_TTL = ONE_DAY_TTL
 USER_SKILLS_CACHE_TTL = TWELVE_HOUR_TTL
-SKILLS_TEXT_CACHE_TTL = TWELVE_HOUR_TTL
 USER_INSTRUCTIONS_CACHE_TTL = ONE_DAY_TTL
 COMMUNITY_CACHE_TTL = FIVE_MINUTES_TTL
 FAVICON_CACHE_TTL = SIX_MONTH_TTL
 RUN_STOP_TTL = FIVE_MINUTES_TTL
 STATE_TOKEN_TTL = TEN_MINUTES_TTL
 MOBILE_REDIRECT_TTL = FIVE_MINUTES_TTL
+LOGIN_STATE_TTL = TEN_MINUTES_TTL
 
 # Long TTLs with event-driven invalidation — short TTLs are a symptom of
 # missing invalidation, not a safety net.
@@ -63,7 +64,7 @@ REPO_QUERY_TTL = ONE_HOUR_TTL
 # Scope segment for non-user-scoped (global) repositories.
 REPO_GLOBAL_SCOPE = "global"
 # Debounce window for mark_user_seen — one last_active_at write per user per
-# minute, so per-request recording never storms Mongo.
+# minute, so per-request recording never storms Postgres.
 LAST_ACTIVE_DEBOUNCE_SECONDS = 60
 
 # Per-repository cache-key prefixes (one namespace per domain).
@@ -84,7 +85,6 @@ LAST_ACTIVE_GATE_PREFIX = "last_active_gate"
 USER_PRESENCE_PREFIX = "user_presence"
 
 # Cache key prefixes
-CUSTOM_INT_METADATA_CACHE_PREFIX = "custom_int_metadata"
 OAUTH_STATE_PREFIX = "mcp_oauth_state"
 OAUTH_EXCLUDED_SCOPES_PREFIX = "mcp_oauth_excluded_scopes"
 # v2: discovery is now cached as the OAuthDiscovery model (model_dump) rather
@@ -109,8 +109,6 @@ USER_INTEGRATION_CACHE_PATTERNS = [
 ]
 MCP_TOOLS_CACHE_KEY = "mcp:tools:all"
 USER_SKILLS_CACHE_KEY = "skills:user:{user_id}:agent:{agent_name}"
-# v2: the listing now merges in-memory builtin skills; bump busts stale empty entries.
-SKILLS_TEXT_CACHE_KEY = "skills:text:v2:{user_id}:{agent_name}"
 USER_INSTRUCTIONS_CACHE_KEY = "user_instructions:{user_id}"
 # A user's uploaded-file listings; busted on every file upload/update/delete.
 FILES_CACHE_PATTERN = "files:{user_id}:*"
@@ -167,10 +165,6 @@ EXECUTOR_BUSY_PREFIX = "executor:busy:"
 # when it ends. Short on purpose: the conversation log keeps the fire's run apart from other work.
 WORKFLOW_FIRE_ADMISSION_PREFIX = "workflow:fire_admission:"
 WORKFLOW_FIRE_ADMISSION_TTL = 120
-# Set when an executor run ends asking the user to confirm; only then may the
-# next call_executor carry irreversible_approved (confirmation_gate.py).
-AWAITING_CONFIRMATION_PREFIX = "executor:awaiting_confirmation:"
-AWAITING_CONFIRMATION_TTL = ONE_HOUR_TTL
 EXECUTOR_BUSY_TTL = THIRTY_MINUTES_TTL
 # Keyed by holder: whatever holds the busy lock renews this while its process lives (a parked
 # run for as long as its park); a lock without it is a dead holder, reclaimable by anyone.
@@ -215,6 +209,19 @@ RUNNING_SUBAGENT_THREAD_PREFIX = "subagents:thread:"
 #: means the job gets cut first mid-bookkeeping. Seen live: a stopped-mid-run
 #: executor left a record stuck 'running'.
 BACKGROUND_EXECUTOR_WAIT_TIMEOUT = 25 * 60
+#: An executor run's time slot: past it the run pauses at its next step and a fresh job
+#: continues its thread. Inside the wait above, so the job that waits sees it pause.
+EXECUTOR_TIME_SLOT_SECONDS = BACKGROUND_EXECUTOR_WAIT_TIMEOUT - 5 * 60
+#: How long a continuation that found its conversation busy waits before each retry.
+EXECUTOR_CONTINUE_BACKOFF: tuple[timedelta, ...] = (
+    timedelta(0),
+    timedelta(minutes=1),
+    timedelta(minutes=3),
+    timedelta(minutes=10),
+)
+#: Together inside the 10 s Docker stop grace: a cancelled todo job's stop request, then its run's finalize.
+TODO_RUN_STOP_REQUEST_SECONDS = 2
+TODO_RUN_STOP_FINALIZE_SECONDS = 5
 # ElevenLabs voice lists (account + shared library) cached for the voice picker.
 ELEVENLABS_VOICES_CACHE_KEY = "voice:elevenlabs_voices"
 ELEVENLABS_SHARED_VOICES_CACHE_KEY = "voice:elevenlabs_shared_voices"
@@ -226,3 +233,12 @@ COST_BUDGET_NEAR_NOTIFIED_KEY = "cost_budget_near_notified:{user_id}:{window}"
 #: Prefix of the tiered rate limiter's per-user counters: ``{prefix}:{user_id}:{feature}:{period}:{window}``.
 #: Named so a dev tool can clear one user's counters without knowing the rest of the key.
 RATE_LIMIT_KEY_PREFIX = "rate_limit"
+
+# What a button on a bot card does, stored under the opaque id the button
+# carries (app.services.bot.card_actions). A card is acted on within days, not
+# months; past this the button answers that it expired.
+BOT_CARD_ACTION_PREFIX = "bot:card-action:"
+BOT_CARD_ACTION_TTL = 7 * ONE_DAY_TTL
+# The card those buttons sit on, as it stands after each tap, so the bot redraws
+# it; kept as long as its buttons.
+BOT_CARD_PREFIX = "bot:card:"

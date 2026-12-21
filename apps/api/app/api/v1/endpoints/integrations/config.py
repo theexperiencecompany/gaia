@@ -9,29 +9,42 @@ from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_use
 from app.api.v1.middleware.rate_limiter import limiter
 from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED
+from app.constants.cache import OAUTH_STATE_TTL
+from app.constants.integrations import MANAGED_BY_MCP
 from app.constants.log_tags import LogTag
+from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
 from app.db.repositories.users import user_repository
 from app.models.user_models import AuthenticatedUser
-from app.schemas.integrations.requests import ConnectIntegrationRequest
+from app.schemas.integrations.requests import ConnectIntegrationRequest, ConnectLinkPreviewRequest
 from app.schemas.integrations.responses import (
     ConnectIntegrationResponse,
+    ConnectLinkPreviewResponse,
     IntegrationsConfigResponse,
     IntegrationSuccessResponse,
     IntegrationToolsResponse,
     MyIntegrationsResponse,
 )
 from app.services.analytics_service import capture
-from app.services.connect_link_service import resolve_and_consume_connect_code
+from app.services.connect_link_service import (
+    preview_connect_code,
+    resolve_and_consume_connect_code,
+)
 from app.services.integrations.integration_connection_service import (
     build_integrations_config,
     disconnect_integration,
     initiate_integration_connection,
 )
-from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.integrations.integration_resolver import (
+    IntegrationResolver,
+    can_user_access_integration,
+)
 from app.services.integrations.my_integrations import (
     get_integration_tools,
     get_my_integrations,
 )
+from app.services.mcp.mcp_oauth import oauth_state_token
+from app.services.mcp.mcp_token_store import bind_oauth_state_to_browser, oauth_browser_cookie
+from app.utils.auth_utils import session_cookie_secure
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
     IntegrationConnected,
@@ -134,6 +147,8 @@ async def connect_integration_endpoint(
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved:
         raise HTTPException(status_code=404, detail=f"Integration {integration_id} not found")
+    if not await can_user_access_integration(resolved, user_id):
+        raise HTTPException(status_code=404, detail=f"Integration {integration_id} not found")
 
     auth_type: str | None = None
     if resolved.mcp_config:
@@ -191,11 +206,46 @@ def _connect_link_error(reason: str) -> RedirectResponse:
     )
 
 
+async def _bind_to_this_browser(
+    request: Request, response: RedirectResponse, auth_url: str, integration_id: str
+) -> None:
+    """Tie the MCP flow this connect link starts to this browser, the only one its callback accepts."""
+    # SameSite defaults to lax: the provider's redirect back is a top-level GET, which lax lets through.
+    response.set_cookie(
+        key=oauth_browser_cookie(integration_id),
+        value=await bind_oauth_state_to_browser(oauth_state_token(auth_url)),
+        max_age=OAUTH_STATE_TTL,
+        path=MCP_OAUTH_CALLBACK_PATH,
+        secure=session_cookie_secure(request),
+        httponly=True,
+    )
+
+
+@router.post("/connect-link/preview")
+@limiter.limit("10/minute")
+async def connect_link_preview_endpoint(
+    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    body: ConnectLinkPreviewRequest,
+) -> ConnectLinkPreviewResponse:
+    """Show what a connect link connects, and for which account, without spending the code.
+
+    Same credential and rate limit as /connect-link; answers only the integration
+    and a masked email, so a guessed code learns nothing it could not use anyway.
+    """
+    log.set(operation="connect_link_preview")
+    preview = await preview_connect_code(body.code)
+    if preview is None:
+        log.set(outcome="rejected")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="invalid_or_expired_link")
+    log.set(outcome="success", integration={"id": preview.integration_id})
+    return preview
+
+
 @router.post(
     "/connect-link", response_class=RedirectResponse, status_code=status.HTTP_303_SEE_OTHER
 )
 @limiter.limit("10/minute")
-async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) -> RedirectResponse:  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) -> RedirectResponse:
     """Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.
 
     POST-only because spending the code is a state change: link-preview
@@ -252,7 +302,7 @@ async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) 
         return _connect_link_error("invalid_or_expired_link")
 
     resolved = await IntegrationResolver.resolve(integration_id)
-    if not resolved:
+    if not resolved or not await can_user_access_integration(resolved, user_id):
         log.set(outcome="error")
         return _connect_link_error("could_not_start")
     result = await initiate_integration_connection(
@@ -267,7 +317,10 @@ async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) 
             IntegrationConnectInitiated(integration_id=integration_id, source="connect_link"),
         )
         log.set(outcome="redirect")
-        return RedirectResponse(url=result.redirect_url, status_code=status.HTTP_303_SEE_OTHER)
+        response = RedirectResponse(url=result.redirect_url, status_code=status.HTTP_303_SEE_OTHER)
+        if resolved.managed_by == MANAGED_BY_MCP:
+            await _bind_to_this_browser(request, response, result.redirect_url, integration_id)
+        return response
 
     log.set(outcome="error")
     return _connect_link_error("could_not_start")

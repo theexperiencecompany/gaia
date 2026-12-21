@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import ToolException
 import pytest
@@ -8,9 +8,11 @@ import pytest
 from app.agents.core.comms_ledger import (
     Closing,
     Closure,
+    NotOpenError,
     close_ledger,
     drain,
     open_ledger,
+    peek_attached,
     still_open,
 )
 from app.agents.prompts.comms_prompts import COMMS_AGENT_PROMPT
@@ -25,7 +27,7 @@ from app.agents.tools.comms_turn_tools import (
     unanswered_in_words,
 )
 from app.constants.chat import ConversationSource
-from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME
+from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.conversation import LOG_SEQ
 from app.constants.reactions import TELEGRAM_REACTION_PALETTE, THANKS_REACTION_EMOJI
 from tests.tool_helpers import tool_coroutine
@@ -81,6 +83,63 @@ async def test_answered_closes_messages_a_reply_written_after_them_answers(
     assert drain(RUN) == [Closure(how=Closing.ANSWERED, seqs=(1,))]
 
 
+async def test_answered_carries_exactly_the_files_the_model_attached(
+    config: RunnableConfig,
+) -> None:
+    said = [asked(1), AIMessage(content="Here is the report.")]
+
+    await tool_coroutine(answered, str)(
+        message_ids=[1], attach=["report.pdf"], config=config, messages=said
+    )
+
+    assert peek_attached(RUN) == ("report.pdf",)
+
+
+async def test_a_finished_tasks_result_attaches_files_with_no_message_open() -> None:
+    open_ledger("result-run", {})
+    config: RunnableConfig = {"configurable": {"comms_run": "result-run"}}
+    try:
+        await tool_coroutine(answered, str)(
+            attach=["summary.md"], config=config, messages=[AIMessage(content="Here it is.")]
+        )
+        assert peek_attached("result-run") == ("summary.md",)
+    finally:
+        close_ledger("result-run")
+
+
+async def test_answered_naming_nothing_and_attaching_nothing_is_refused(
+    config: RunnableConfig,
+) -> None:
+    with pytest.raises(
+        ToolException, match=r"^Name the messages you answered, attach files, or both\.$"
+    ):
+        await tool_coroutine(answered, str)(config=config, messages=[AIMessage(content="x")])
+
+
+def test_a_call_that_attaches_without_naming_a_message_ends_the_turn() -> None:
+    call = ToolCall(name=ANSWERED_TOOL_NAME, args={"attach": ["summary.md"]}, id="1")
+
+    assert turn_ending(AIMessage(content="Here.", tool_calls=[call]), {"configurable": {}}) == (
+        AnsweredArgs(attach=["summary.md"])
+    )
+
+
+async def test_answered_without_attach_attaches_nothing(config: RunnableConfig) -> None:
+    said = [asked(1), AIMessage(content="36")]
+
+    await tool_coroutine(answered, str)(message_ids=[1], config=config, messages=said)
+
+    assert peek_attached(RUN) == ()
+
+
+async def test_attaching_in_a_run_with_no_reply_to_carry_it_fails_loud() -> None:
+    said = [asked(1), AIMessage(content="36")]
+    with pytest.raises(NotOpenError, match="no reply to attach"):
+        await tool_coroutine(answered, str)(
+            message_ids=[1], attach=["a.pdf"], config={"configurable": {}}, messages=said
+        )
+
+
 async def test_answered_with_no_words_names_every_unanswered_message_and_closes_none(
     config: RunnableConfig,
 ) -> None:
@@ -117,6 +176,31 @@ async def test_stay_silent_closes_the_messages_it_names(config: RunnableConfig) 
     assert drain(RUN) == [Closure(how=Closing.SILENT, seqs=(1, 3))]
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("closer", "args"),
+    [
+        (STAY_SILENT_TOOL_NAME, {"reason": "nothing new", "message_ids": [9]}),
+        (REACT_TOOL_NAME, {"emoji": "👀", "message_id": 9}),
+    ],
+)
+async def test_naming_a_message_not_open_answers_the_model_instead_of_raising(
+    config: RunnableConfig, closer: str, args: dict[str, object]
+) -> None:
+    """Sentry GAIA-BACKEND-48D: the refusal left the tool as an exception, and every one became a Sentry error."""
+    tool = {STAY_SILENT_TOOL_NAME: stay_silent, REACT_TOOL_NAME: react}[closer]
+    call = ToolCall(name=closer, args=args, id="call-1", type="tool_call")
+
+    result = await tool.ainvoke(call, config=config)
+
+    assert isinstance(result, ToolMessage)
+    assert result.status == "error"
+    assert result.content == (
+        "name messages still open in this conversation (open now: #1, #2, #3); not open: #9"
+    )
+    assert set(still_open(RUN)) == {1, 2, 3}
+
+
 def test_a_reaction_beside_answered_decides_how_the_turn_ends() -> None:
     calls = [
         ToolCall(name=ANSWERED_TOOL_NAME, args={"message_ids": [1]}, id="a"),
@@ -127,4 +211,24 @@ def test_a_reaction_beside_answered_decides_how_the_turn_ends() -> None:
     )
     assert turn_ending(AIMessage(content="", tool_calls=calls[:1]), {}) == AnsweredArgs(
         message_ids=[1]
+    )
+
+
+def test_an_answered_call_naming_nothing_and_attaching_nothing_is_no_ending() -> None:
+    call = ToolCall(name=ANSWERED_TOOL_NAME, args={}, id="1")
+
+    assert turn_ending(AIMessage(content="x", tool_calls=[call]), {"configurable": {}}) is None
+    with pytest.raises(
+        ValueError, match=r"Value error, name the messages answered, attach files, or both \[type="
+    ):
+        AnsweredArgs()
+
+
+def test_an_attachment_only_call_with_null_handles_ends_the_turn() -> None:
+    call = ToolCall(
+        name=ANSWERED_TOOL_NAME, args={"message_ids": None, "attach": ["summary.md"]}, id="1"
+    )
+
+    assert turn_ending(AIMessage(content="Here.", tool_calls=[call]), {"configurable": {}}) == (
+        AnsweredArgs(attach=["summary.md"])
     )

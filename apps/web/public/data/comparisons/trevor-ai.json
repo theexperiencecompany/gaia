@@ -1,0 +1,103 @@
+{
+  "slug": "trevor-ai",
+  "name": "Trevor AI",
+  "domain": "trevorai.com",
+  "tagline": "AI daily planner that time-blocks tasks around your calendar",
+  "description": "Trevor AI is a daily planner that brings your tasks and calendars into one plan, with AI suggestions and drag-and-drop time blocking. GAIA is a proactive assistant that works in your email, chat and workflows, but does not auto-schedule tasks into time blocks.",
+  "metaTitle": "Trevor AI Alternative: Planner vs Proactive Assistant",
+  "metaDescription": "Trevor AI time-blocks tasks around meetings. GAIA sorts your Gmail, moves meetings from chat and runs workflows. Compare features, pricing and self-hosting.",
+  "keywords": [
+    "Trevor AI alternative",
+    "GAIA vs Trevor AI",
+    "Trevor AI vs GAIA",
+    "AI daily planner",
+    "AI time blocking app",
+    "AI task and calendar planner",
+    "Motion alternative",
+    "Reclaim alternative",
+    "self-hosted AI assistant"
+  ],
+  "intro": "Trevor AI is a daily planner. It puts your tasks and calendars in one view, suggests when each task fits around your meetings and lets you drag tasks onto the calendar yourself. You review the suggested time blocks and accept them. That is a different job from GAIA's. GAIA does not auto-schedule a task list into time blocks. It moves meetings and checks your calendar from plain requests, flags double-booked meetings in a workflow for your approval, sorts every new Gmail message, drafts replies and runs workflows when something happens in your tools. If your goal is a planned, time-blocked day, Trevor is the more direct fit.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive personal AI assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
+      "competitor": "AI daily planner that brings tasks and calendars into one plan; AI suggests when each task fits and you decide what goes on your day"
+    },
+    {
+      "feature": "Calendar and scheduling",
+      "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests. A scheduled workflow can list overlapping meetings and propose which to move, and you approve. It does not auto-schedule a task list into time blocks",
+      "competitor": "Drag-and-drop time blocking; Plan My Day proposes time blocks around existing events that you accept one by one or all together; the chat agent moves tasks, and you review changes before they apply"
+    },
+    {
+      "feature": "Email",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day and sorts it into reply (todo plus drafted reply), act, FYI or junk, ahead of the morning briefing. It never sends mail; drafts wait in Gmail. With Outlook, GAIA reads, searches and drafts on request",
+      "competitor": "The pages I read describe tasks and calendars, not an inbox; email triage is not described on trevorai.com as of 2026-12-19"
+    },
+    {
+      "feature": "Proactive work and workflows",
+      "gaia": "Runs workflows on a schedule or when something happens in a connected app (a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket), plus a morning briefing of what needs your decision",
+      "competitor": "Pro adds a smart scheduling queue, rescheduling suggestions and insights, and an opt-in Start My Day email; focus mode points you at your next task"
+    },
+    {
+      "feature": "Task management",
+      "gaia": "Tracked todos plus Todoist, Linear, Asana, ClickUp, Trello and Google Tasks; inbox triage turns emails into todos with drafted replies",
+      "competitor": "Task lists, flexible and recurring tasks, and a built-in calendar if you connect none; syncs Todoist, Google Tasks and Microsoft To Do"
+    },
+    {
+      "feature": "Memory",
+      "gaia": "Long-term memory of your preferences, people and plans across chats; you can view, edit and delete each memory",
+      "competitor": "A personal AI scheduling model on Pro; a general memory you can edit is not described"
+    },
+    {
+      "feature": "Integrations",
+      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "competitor": "Google Calendar, Outlook, iCloud and CalDAV calendars; Todoist, Google Tasks and Microsoft To Do"
+    },
+    {
+      "feature": "Where it runs and self-hosting",
+      "gaia": "Web app, desktop app (macOS, Windows, Linux) and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots. Self-hostable with Docker; source-available under the PolyForm Noncommercial license (WhatsApp and iMessage are hosted-only)",
+      "competitor": "Web in a browser on desktop or mobile; iOS and Android apps are in public beta. Self-hosting is not described on trevorai.com as of 2026-12-19; data export and account deletion are in Settings"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
+      "competitor": "Free: $0 with one connected calendar account, smart scheduling suggestions and focus mode. Pro: $5/month billed annually ($60 a year) or $6 monthly; the site says prices may include a signup discount. Checked 2026-12-19"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Sorts every new Gmail message each day into reply, act, FYI or junk ahead of the morning briefing, with drafted replies waiting in Gmail",
+    "Reachable from a web app, a desktop app and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
+    "Runs workflows on a schedule or when something happens in a connected app, so work moves without a prompt from you",
+    "Can be self-hosted with Docker (personal and noncommercial use) under a source-available license, with Ollama for fully local models"
+  ],
+  "competitorAdvantages": [
+    "Purpose-built time blocking: drag tasks onto your calendar, and Plan My Day proposes blocks around your meetings",
+    "Low price, with a free plan and a Pro plan at $5/month billed annually",
+    "Connects task apps such as Todoist, Google Tasks and Microsoft To Do with Google, Microsoft, iCloud and CalDAV calendars"
+  ],
+  "verdict": "Choose Trevor AI if you want a visual planner that fits your tasks around your meetings and lets you time-block your day. Choose GAIA if you want an assistant that sorts your inbox, handles requests in chat, moves meetings and runs workflows on its own, and you do not need tasks auto-placed into time blocks.",
+  "faqs": [
+    {
+      "question": "Is Trevor AI better than GAIA for time blocking?",
+      "answer": "Yes. Trevor is built for it: you drag tasks onto your calendar, and Plan My Day proposes time blocks around your meetings for you to accept. GAIA does not auto-schedule a task list into time blocks. It creates, moves and checks events from plain requests and can flag double-booked meetings in a workflow for you to approve."
+    },
+    {
+      "question": "Can I self-host Trevor AI?",
+      "answer": "No self-hosted version of Trevor AI is described on its website as of 2026-12-19. GAIA can be self-hosted with Docker (`curl -fsSL https://heygaia.io/install.sh | sh`, then `gaia up`); that is free for personal and other noncommercial use only, and it is source-available under the PolyForm Noncommercial license. It needs Docker, 8 GB of RAM, 2 or more cores and 20 GB of disk."
+    },
+    {
+      "question": "How much does Trevor AI cost compared with GAIA?",
+      "answer": "As of 2026-12-19, trevorai.com lists a free plan and a Pro plan at $5/month billed annually ($60 a year) or $6 billed monthly, and notes that prices may include a signup discount. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+    },
+    {
+      "question": "Does Trevor AI read my email like GAIA does?",
+      "answer": "The Trevor pages I read describe tasks and calendars, not an inbox, and email triage is not described on trevorai.com as of 2026-12-19. GAIA's inbox desk sorts each new Gmail message into reply, act, FYI or junk ahead of the morning briefing and leaves drafted replies in Gmail without sending anything."
+    }
+  ],
+  "relatedPersonas": [
+    "freelancers",
+    "solopreneurs",
+    "students"
+  ]
+}

@@ -120,6 +120,11 @@ class RepositoryMisconfiguredError(AppError):
 
 
 @dataclass
+class ReminderNotArmedError(AppError):
+    """A reminder is stored but its job could not be queued, so it would fire late or never."""
+
+
+@dataclass
 class ConversationNotFoundError(AppError):
     """The conversation a write named does not exist for this user."""
 
@@ -149,16 +154,8 @@ class ConversationEntryNotFoundError(AppError):
 
 
 @dataclass
-class UnmigratedConversationError(AppError):
-    """A conversation still keeps its messages only in the embedded array the entries migration replaces."""
-
-
-@dataclass
 class ConversationStoreError(AppError):
     """The conversation store failed or kept losing a conditional write; the operation did not happen."""
-
-    # The write would pass Mongo's document size cap: the same write fails the same way every time.
-    too_large: bool = False
 
 
 @dataclass
@@ -183,6 +180,5 @@ __all__ = [
     "RepositoryMisconfiguredError",
     "ShownReplyRetriedError",
     "ShownTextTakenBackError",
-    "UnmigratedConversationError",
     "create_error",
 ]

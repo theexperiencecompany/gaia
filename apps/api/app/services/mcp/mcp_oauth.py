@@ -15,6 +15,14 @@ import secrets
 from typing import TypedDict
 import urllib.parse
 
+from mcp.client.auth.exceptions import OAuthRegistrationError
+from mcp.client.auth.oauth2 import PKCEParameters
+from mcp.client.auth.utils import (
+    create_client_registration_request,
+    get_client_metadata_scopes,
+    handle_registration_response,
+)
+from mcp.shared.auth import OAuthClientMetadata, OAuthMetadata
 from pydantic import AnyHttpUrl, AnyUrl, BaseModel, ConfigDict, JsonValue
 
 from app.constants.integrations import IntegrationStatus
@@ -26,9 +34,8 @@ from app.constants.mcp import (
     GAIA_OAUTH_TOS_PATH,
     MAX_OAUTH_INVALID_SCOPE_DROPS,
 )
-from app.helpers.mcp_helpers import get_api_base_url, get_frontend_url
+from app.helpers.mcp_helpers import get_frontend_url
 from app.models.mcp_config import (
-    DCRClientRegistration,
     McpAuthChallenge,
     MCPConfig,
     OAuthDiscovery,
@@ -39,32 +46,26 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
-from app.services.mcp.mcp_errors import DCRNotSupportedError, DCRRegistrationError
+from app.services.mcp.mcp_errors import (
+    DCRNotSupportedError,
+    DCRRegistrationError,
+    OAuthGrantLockUnavailableError,
+)
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.oauth_client import resolve_oauth_client
 from app.services.mcp.oauth_discovery import discover_oauth_config
-from app.services.mcp.token_management import resolve_client_credentials
+from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.utils.mcp_oauth_utils import (
     MCP_PROTOCOL_VERSION,
-    OAuthSecurityError,
     basic_auth_header,
-    get_client_metadata_document_url,
-    is_localhost_url,
     mcp_http_client,
     oauth_token_expiry,
     parse_oauth_error_response,
     parse_rejected_scopes,
-    validate_https_url,
     validate_jwt_issuer,
     validate_pkce_support,
 )
-from mcp.client.auth.exceptions import OAuthRegistrationError
-from mcp.client.auth.oauth2 import PKCEParameters
-from mcp.client.auth.utils import (
-    create_client_registration_request,
-    get_client_metadata_scopes,
-    handle_registration_response,
-)
-from mcp.shared.auth import OAuthClientMetadata, OAuthMetadata
+from app.utils.url_safety import assert_may_carry_credentials
 from shared.py.wide_events import log
 
 
@@ -96,51 +97,6 @@ class _ClientBranding(TypedDict, total=False):
     policy_uri: AnyHttpUrl
 
 
-def _metadata_document_candidate() -> tuple[str, bool, str]:
-    """Compute (api_base, is_localhost, client metadata document URL).
-
-    Shared by auth-URL building and token exchange so client_id can't
-    drift between them. Per draft-ietf-oauth-client-id-metadata-document,
-    client_id can be that document's URL, but only when the auth server
-    can fetch it (non-localhost API base).
-    """
-    api_base = get_api_base_url()
-    return api_base, is_localhost_url(api_base), get_client_metadata_document_url(api_base)
-
-
-async def _client_id_from_metadata_or_dcr(
-    token_store: MCPTokenStore,
-    integration_id: str,
-    oauth_config: OAuthDiscovery,
-    redirect_uri: str,
-) -> str | None:
-    """Fallback client_id sources: metadata document URL (priority 3) or fresh DCR (priority 4)."""
-    _, is_localhost, metadata_doc_url = _metadata_document_candidate()
-
-    if oauth_config.as_metadata.client_id_metadata_document_supported and not is_localhost:
-        log.info(
-            f"{LogTag.MCP} Using client metadata document URL as client_id for",
-            integration_id=integration_id,
-            client_id=metadata_doc_url,
-        )
-        return metadata_doc_url
-
-    # Fall back to Dynamic Client Registration (DCR). Also required when
-    # running locally since the auth server cannot reach localhost to
-    # validate the client metadata document.
-    if oauth_config.as_metadata.registration_endpoint:
-        client_id = await _register_client(
-            token_store,
-            integration_id,
-            oauth_config.as_metadata,
-            redirect_uri,
-        )
-        log.info(f"{LogTag.MCP} Registered new client via DCR for", integration_id=integration_id)
-        return client_id
-
-    return None
-
-
 async def _obtain_auth_client_id(
     token_store: MCPTokenStore,
     integration_id: str,
@@ -148,24 +104,18 @@ async def _obtain_auth_client_id(
     oauth_config: OAuthDiscovery,
     redirect_uri: str,
 ) -> str:
-    """Resolve client_id per MCP spec priority: configured creds → stored DCR → metadata doc → DCR."""
-    # Priority order per MCP spec: pre-configured credentials, then stored
-    # DCR client, then Client Metadata Document URL (non-localhost only),
-    # then Dynamic Client Registration (DCR) as last resort.
-    client_id, _ = resolve_client_credentials(mcp_config)
+    """Resolve the client to authorize as, registering one via DCR when none exists yet."""
+    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    client_id = client.client_id if client else None
 
-    if not client_id:
-        # Priority 2: Check for stored DCR client from a previous registration.
-        # This is effectively "pre-registered" for this specific integration.
-        dcr_data: DCRClientRegistration | None = await token_store.get_dcr_client(integration_id)
-        if dcr_data:
-            client_id = dcr_data.get("client_id")
-            log.debug(f"{LogTag.MCP} Using stored DCR client for", integration_id=integration_id)
-
-    if not client_id:
-        client_id = await _client_id_from_metadata_or_dcr(
-            token_store, integration_id, oauth_config, redirect_uri
+    if client_id is None and oauth_config.as_metadata.registration_endpoint:
+        client_id = await _register_client(
+            token_store,
+            integration_id,
+            oauth_config.as_metadata,
+            redirect_uri,
         )
+        log.info(f"{LogTag.MCP} Registered new client via DCR for", integration_id=integration_id)
 
     if not client_id:
         raise ValueError(
@@ -201,12 +151,14 @@ def _build_oauth_scope_string(
             or ""
         )
 
-    # Inject offline_access when the server supports it and it's missing:
-    # without it many OAuth servers issue short-lived refresh tokens,
-    # breaking "connect once, stay forever". Only added when advertised.
-    scopes_supported = oauth_config.scopes_supported
+    # Without offline_access many servers issue no refresh token. It is an
+    # auth-server scope: Manicule's resource lists only "mcp", its server lists it.
+    advertised = {
+        *oauth_config.scopes_supported,
+        *(oauth_config.as_metadata.scopes_supported or []),
+    }
     scope_parts = scope_str.split() if scope_str else []
-    if "offline_access" in scopes_supported and "offline_access" not in scope_parts:
+    if "offline_access" in advertised and "offline_access" not in scope_parts:
         scope_parts.append("offline_access")
         log.info(
             f"{LogTag.MCP} Added offline_access scope for long-lived refresh token",
@@ -229,6 +181,15 @@ def _build_oauth_scope_string(
     return " ".join(scope_parts)
 
 
+def oauth_state_token(auth_url: str) -> str:
+    """Return the state token a provider authorization URL built by build_oauth_auth_url carries."""
+    query = urllib.parse.parse_qsl(urllib.parse.urlsplit(auth_url).query)
+    state = next((value for name, value in query if name == "state"), None)
+    if not state:
+        raise ValueError("an MCP authorization URL carries no state")
+    return state.partition(":")[0]
+
+
 async def build_oauth_auth_url(
     token_store: MCPTokenStore,
     integration_id: str,
@@ -243,12 +204,13 @@ async def build_oauth_auth_url(
     optional pre-fetched WWW-Authenticate challenge, passed to avoid
     duplicate discovery HTTP calls.
     """
-    # Resolve integration from platform config or MongoDB
+    # Resolve integration from platform config or the database
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not resolved.mcp_config:
         raise ValueError(f"Integration {integration_id} not found")
 
     mcp_config = resolved.mcp_config
+    await assert_may_carry_credentials(mcp_config.server_url)
     # Full MCP OAuth discovery - pass challenge_data to avoid re-probe
     oauth_config = await discover_oauth_config(
         token_store, integration_id, mcp_config, challenge_data=challenge_data
@@ -269,12 +231,20 @@ async def build_oauth_auth_url(
 
     # Create OAuth state (stores code_verifier for token exchange)
     state = await token_store.create_oauth_state(integration_id, pkce.code_verifier)
-    state_data = f"{state}:{integration_id}:{redirect_path}"
+    safe_redirect_path = redirect_path if is_safe_redirect_path(redirect_path) else "/integrations"
+    state_data = f"{state}:{integration_id}:{safe_redirect_path}"
 
     # Build authorization URL
     auth_endpoint = str(oauth_config.as_metadata.authorization_endpoint)
 
     scope_str = _build_oauth_scope_string(integration_id, mcp_config, oauth_config, excluded_scopes)
+    log.set_ns(
+        "oauth",
+        operation="authorize",
+        provider=resolved.name,
+        integration_id=integration_id,
+        scope_requested=scope_str,
+    )
 
     # Get resource URL for token binding (RFC 8707)
     # This ensures the token is bound to the specific MCP server
@@ -416,35 +386,6 @@ async def _register_client(
         raise ValueError(f"Dynamic Client Registration failed: {e}") from e
 
 
-async def _resolve_token_exchange_credentials(
-    token_store: MCPTokenStore,
-    integration_id: str,
-    mcp_config: MCPConfig,
-    oauth_config: OAuthDiscovery,
-) -> tuple[str | None, str | None]:
-    """Resolve client credentials using the same priority as build_oauth_auth_url."""
-    # 1. Pre-configured credentials
-    resolved_id, resolved_secret = resolve_client_credentials(mcp_config)
-    if resolved_id:
-        return resolved_id, resolved_secret
-
-    # 2. Stored DCR client
-    dcr_data: DCRClientRegistration | None = await token_store.get_dcr_client(integration_id)
-    if dcr_data:
-        return dcr_data.get("client_id"), dcr_data.get("client_secret")
-
-    # 3. Client Metadata Document URL (must match build_oauth_auth_url logic)
-    _, is_localhost, metadata_doc_url = _metadata_document_candidate()
-    if oauth_config.as_metadata.client_id_metadata_document_supported and not is_localhost:
-        log.info(
-            f"{LogTag.MCP} Using client metadata document URL as client_id for token exchange",
-            client_id=metadata_doc_url,
-        )
-        return metadata_doc_url, None
-
-    return None, None
-
-
 async def _exchange_code_for_tokens(
     integration_id: str,
     token_endpoint: str,
@@ -551,7 +492,7 @@ async def handle_oauth_callback(
     if not is_valid:
         raise ValueError("Invalid OAuth state - possible CSRF attack or expired state")
 
-    # Resolve integration from platform config or MongoDB
+    # Resolve integration from platform config or the database
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not resolved.mcp_config:
         raise ValueError(f"Integration {integration_id} not found")
@@ -561,24 +502,11 @@ async def handle_oauth_callback(
     # Get OAuth config (should be cached from build_oauth_auth_url)
     oauth_config = await discover_oauth_config(token_store, integration_id, mcp_config)
     token_endpoint = str(oauth_config.as_metadata.token_endpoint)
+    # The code, the PKCE verifier and any client secret go to it.
+    await assert_may_carry_credentials(token_endpoint)
 
-    # Validate token endpoint uses HTTPS
-    try:
-        validate_https_url(token_endpoint)
-    except OAuthSecurityError as e:
-        log.warning(
-            f"{LogTag.MCP} Token endpoint security warning",
-            error=str(e),
-            error_type=type(e).__name__,
-            integration_id=integration_id,
-        )
-
-    # Resolve client credentials using same priority as build_oauth_auth_url
-    # to ensure the same client_id is used for both authorization and token exchange.
-    client_id, client_secret = await _resolve_token_exchange_credentials(
-        token_store, integration_id, mcp_config, oauth_config
-    )
-    if not client_id:
+    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    if client is None:
         raise ValueError(
             f"Could not resolve client_id for token exchange ({integration_id}). "
             "No pre-configured credentials, no DCR registration, "
@@ -588,7 +516,7 @@ async def handle_oauth_callback(
     log.info(
         f"{LogTag.MCP} client_id resolved for token exchange",
         integration_id=integration_id,
-        has_secret=client_secret is not None,
+        has_secret=client.client_secret is not None,
     )
 
     # Get resource for token binding (RFC 8707)
@@ -601,8 +529,8 @@ async def handle_oauth_callback(
             "code": code,
             "redirect_uri": redirect_uri,
             "resource": resource,
-            "client_id": client_id,
-            "client_secret": client_secret,
+            "client_id": client.client_id,
+            "client_secret": client.client_secret,
             "code_verifier": code_verifier,
         },
     )
@@ -632,29 +560,54 @@ async def handle_oauth_callback(
         has_refresh_token=new_refresh_token is not None,
         expires_at=expires_at,
     )
-
-    # Store tokens (~20ms) — required before redirect so reconnect can use them.
-    log.info(f"{LogTag.MCP} Storing OAuth tokens to PostgreSQL", integration_id=integration_id)
-    await token_store.store_oauth_tokens(
+    log.set_ns(
+        "oauth",
+        operation="callback",
+        provider=resolved.name,
         integration_id=integration_id,
-        access_token=access_token,
-        refresh_token=new_refresh_token,
-        expires_at=expires_at,
+        scope_granted=token.scope,
+        has_refresh_token=new_refresh_token is not None,
+        expires_in_s=token.expires_in,
     )
-
-    # Optimistically flip status to connected so the redirect fires
-    # immediately; connect_after_oauth reconciles (resets to disconnected)
-    # if credentials prove dead.
-    try:
-        await update_user_integration_status(
-            token_store.user_id, integration_id, IntegrationStatus.CONNECTED
-        )
-    except Exception as status_err:
+    if new_refresh_token is None and expires_at is not None:
+        # Manicule, 2026-12-04: a 15-minute token and no refresh token read as a
+        # successful connect, then the integration expired mid-run.
         log.warning(
-            f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
+            f"{LogTag.MCP} OAuth grant cannot be refreshed: the server issued no refresh token, "
+            "so the connection ends when this access token expires",
             integration_id=integration_id,
-            error=str(status_err),
-            error_type=type(status_err).__name__,
+            provider=resolved.name,
+            expires_at=expires_at,
+            scope_granted=token.scope,
         )
+
+    # Under the grant lock a refresh holds: a refresh that drops the old grant and marks the
+    # integration signed out finishes before these tokens and CONNECTED are written, never after.
+    async with token_store.grant_lock(integration_id).hold() as held:
+        if not held:
+            raise OAuthGrantLockUnavailableError(integration_id)
+        # Store tokens (~20ms) — required before redirect so reconnect can use them.
+        log.info(f"{LogTag.MCP} Storing OAuth tokens to PostgreSQL", integration_id=integration_id)
+        await token_store.store_oauth_tokens(
+            integration_id=integration_id,
+            access_token=access_token,
+            refresh_token=new_refresh_token,
+            expires_at=expires_at,
+        )
+
+        # Optimistically flip status to connected so the redirect fires
+        # immediately; connect_after_oauth reconciles (resets to disconnected)
+        # if credentials prove dead.
+        try:
+            await update_user_integration_status(
+                token_store.user_id, integration_id, IntegrationStatus.CONNECTED
+            )
+        except Exception as status_err:
+            log.warning(
+                f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
+                integration_id=integration_id,
+                error=str(status_err),
+                error_type=type(status_err).__name__,
+            )
 
     await connect_after_oauth(integration_id)

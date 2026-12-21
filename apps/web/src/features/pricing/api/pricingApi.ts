@@ -2,7 +2,9 @@ import type {
   CreateCheckoutSessionRequest,
   CreateSubscriptionRequest,
   CreateSubscriptionResponse,
+  CustomerPortalLink,
   DiscountCodesResponse,
+  PaymentHistoryEntry,
   PaymentVerificationResponse,
   PlanResponse,
   SubscriptionDocument,
@@ -15,7 +17,8 @@ export type {
   UserSubscriptionStatus,
 } from "@shared/api/generated";
 
-import { api, type RequestOrigin } from "@/lib/api/typed";
+import { api } from "@/lib/api/typed";
+import type { RequestOrigin } from "@/lib/api/typed.types";
 
 export type Plan = PlanResponse;
 
@@ -81,6 +84,29 @@ class PricingApi {
     return api.post("/api/v1/payments/subscriptions/cancel", {
       successMessage: "Subscription cancelled",
       errorMessage: "Failed to cancel subscription",
+    });
+  }
+
+  // Mint a hosted billing portal session (invoices, payment method, cancel, reactivation)
+  createCustomerPortal(): Promise<CustomerPortalLink> {
+    return api.post("/api/v1/payments/customer-portal", {
+      errorMessage: "Failed to open billing portal",
+    });
+  }
+
+  // This user's charges, newest first
+  getPaymentHistory(limit = 50): Promise<PaymentHistoryEntry[]> {
+    return api.get("/api/v1/payments/payment-history", {
+      query: { limit },
+      silent: true,
+    });
+  }
+
+  // The invoice PDF, fetched through the authenticated client: an OS-browser
+  // navigation would lose the desktop app's Electron-session auth (401).
+  downloadInvoice(paymentId: string): Promise<Blob> {
+    return api.blob("/api/v1/payments/invoices/{payment_id}", {
+      path: { payment_id: paymentId },
     });
   }
 }

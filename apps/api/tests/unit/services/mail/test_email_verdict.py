@@ -220,6 +220,8 @@ def _answers(**overrides: float) -> dict[Judgment, float]:
         Judgment.OFFICIAL: 0.05,
         Judgment.RELEVANT: 0.05,
         Judgment.BULK: 0.05,
+        Judgment.NAMES_DEADLINE_OR_PERSON: 0.05,
+        Judgment.ACCOUNT_NOTICE: 0.05,
     }
     answers.update({Judgment(k): p for k, p in overrides.items()})
     return answers
@@ -241,3 +243,81 @@ def test_bulk_mail_from_a_person_on_another_topic_is_junk() -> None:
     verdict = _verdict(is_person=0.95, relevant=0.05, bulk=0.95)
 
     assert (verdict.bucket, verdict.skips) == (DeskBucket.JUNK, True)
+
+
+@pytest.mark.regression
+def test_an_automated_security_alert_that_names_no_deadline_or_person_is_fyi_not_a_todo() -> None:
+    """Regression: a WorkOS Radar alert became a todo on the user's list."""
+    verdict = _verdict(reports_issue=0.95, asks_user=0.9, relevant=0.6, deadline_or_person=0.05)
+
+    assert verdict.bucket is DeskBucket.FYI
+
+
+def test_an_automated_notice_that_asks_by_a_deadline_is_still_an_act() -> None:
+    verdict = _verdict(reports_issue=0.95, asks_user=0.9, deadline_or_person=0.9)
+
+    assert verdict.bucket is DeskBucket.ACT
+
+
+def test_a_person_reporting_an_issue_is_an_act_without_a_deadline() -> None:
+    verdict = _verdict(is_person=0.95, reports_issue=0.95, deadline_or_person=0.05)
+
+    assert verdict.bucket is DeskBucket.ACT
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "notice",
+    [
+        {"asks_user": 0.76, "reports_issue": 0.51},
+        {"asks_user": 0.34, "relevant": 0.63},
+        {"asks_user": 0.4, "reports_issue": 0.5, "relevant": 0.4},
+    ],
+    ids=["sign-in-from-a-new-device", "was-this-you", "settings-changed"],
+)
+def test_an_account_notice_no_deadline_or_person_waits_on_is_worth_knowing(
+    notice: dict[str, float],
+) -> None:
+    """Regression (Dec 14): sign-in, settings and install notices went unsure, and the desk made them todos."""
+    assert _verdict(**notice, account_notice=0.9).bucket is DeskBucket.FYI
+
+
+@pytest.mark.parametrize(
+    ("answers", "bucket"),
+    [
+        ({"reports_issue": 0.9, "deadline_or_person": 0.3}, None),
+        ({"reports_issue": 0.5, "deadline_or_person": 0.5}, None),
+        ({"reports_issue": 0.5, "is_person": 0.5}, None),
+        ({"reports_issue": 0.5, "account_notice": 0.5}, None),
+        ({"reports_issue": 0.5, "account_notice": 0.1}, None),
+        ({"reports_issue": 0.9, "asks_user": 0.9, "deadline_or_person": 0.9}, DeskBucket.ACT),
+    ],
+    ids=[
+        "failed-payment",
+        "invoice-maybe-due",
+        "maybe-a-person",
+        "maybe-a-notice",
+        "no-notice",
+        "pay-by-a-date",
+    ],
+)
+def test_a_real_action_or_an_unsettled_one_is_never_waved_through_as_a_notice(
+    answers: dict[str, float], bucket: DeskBucket | None
+) -> None:
+    assert _verdict(**{"asks_user": 0.4, "account_notice": 0.9, **answers}).bucket is bucket
+
+
+def test_an_answer_recorded_before_the_notice_judgment_reads_as_the_old_table() -> None:
+    answers = _answers(asks_user=0.4)
+    del answers[Judgment.ACCOUNT_NOTICE]
+
+    assert desk_bucket(answers, conversation=False) is None
+
+
+@pytest.mark.regression
+async def test_gaias_own_mail_is_junk_without_asking_jev(seams: SimpleNamespace) -> None:
+    """Regression: GAIA's own "daily brief" email became a todo."""
+    verdict = await email_verdict(USER_ID, "m1", EMAIL, thread=None, from_gaia=True)
+
+    assert (verdict.bucket, verdict.skips) == (DeskBucket.JUNK, True)
+    assert seams.jev.call_count == 0

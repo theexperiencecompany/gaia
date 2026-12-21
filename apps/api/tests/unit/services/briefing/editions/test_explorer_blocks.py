@@ -7,8 +7,10 @@ from tests.briefing_factories import make_brief_item, make_briefing_payload
 
 from app.constants.briefing import EDITION_ROWS_SHOWN, BriefAction, BriefOutcome
 from app.models.brief_composition_models import SectionBlock
+from app.models.brief_payload_models import BriefingItem
 from app.services.briefing.editions.explorer_blocks import (
     _data_block,
+    _item,
     build_blocks,
     events_past_rows,
     left_out_items,
@@ -426,3 +428,21 @@ def test_the_page_gets_the_days_events_past_the_calendars_rows() -> None:
 
     assert [e.title for e in events_past_rows(payload.calendar)] == [f"Event {EDITION_ROWS_SHOWN}"]
     assert events_past_rows(payload.calendar[:EDITION_ROWS_SHOWN]) == []
+
+
+@pytest.mark.parametrize(
+    ("outcome", "printed"),
+    [
+        (BriefOutcome.CHANGED, None),
+        (BriefOutcome.PAID, "Paid"),
+        (BriefOutcome.NEW, "New"),
+        (BriefOutcome.FAILED, "Failed"),
+    ],
+)
+def test_an_item_prints_its_own_outcome_word_and_plain_news_prints_none(
+    outcome: BriefOutcome, printed: str | None
+) -> None:
+    """Dec 17: "Changed · Meta: Muse Ember 1.1 surfaced today" read oddly before news."""
+    item = BriefingItem.model_validate(make_brief_item("Stripe payout", outcome=outcome))
+
+    assert _item(item)["outcome"] == printed

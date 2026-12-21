@@ -12,8 +12,8 @@ import pytest
 from app.constants.integrations import ToolsSetup
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_UNLISTED_CONNECT_MAX
-from app.helpers.namespace_utils import derive_integration_namespace
 from app.services.mcp.mcp_client import MCPClient, get_mcp_client
+from app.services.mcp.tool_naming import stamp_tool_metadata
 from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit
@@ -64,6 +64,9 @@ class TestDoConnect:
             patch.object(client, "_convert_tools_safe", AsyncMock(return_value=[ui_tool])),
             patch(f"{_MODULE}.reserved_tool_names", AsyncMock(return_value=set())),
             patch(f"{_MODULE}.connected_tool_records", AsyncMock(return_value=[])),
+            patch(
+                f"{_MODULE}.user_integration_repository.list_for_user", AsyncMock(return_value=[])
+            ),
             patch(f"{_MODULE}.wrap_tools_with_null_filter", side_effect=lambda tools, **_: tools),
             patch(f"{_MODULE}.update_user_integration_status", AsyncMock()),
             patch(f"{_MODULE}.spawn_logged_task", side_effect=_close_task),
@@ -81,7 +84,7 @@ class TestPersistAndIndexTools:
         resolved.source = "platform"
 
         with (
-            patch(f"{_MODULE}.store_mcp_tools", AsyncMock(side_effect=RuntimeError("mongo down"))),
+            patch(f"{_MODULE}.store_mcp_tools", AsyncMock(side_effect=RuntimeError("db down"))),
             patch.object(client, "_index_platform_mcp_tools", AsyncMock()),
             patch(f"{_MODULE}.invalidate_user_integration_caches", AsyncMock()),
         ):
@@ -92,8 +95,8 @@ class TestPersistAndIndexTools:
             {
                 "msg": f"{LogTag.MCP} post-connect task failed",
                 "integration_id": INTEGRATION_ID,
-                "label": "store_tools_mongo",
-                "error": "mongo down",
+                "label": "store_tools_postgres",
+                "error": "db down",
                 "error_type": "RuntimeError",
             }
         ]
@@ -206,9 +209,18 @@ class TestToolsSetupAfterOauth:
         self, tools_setup: list[ToolsSetup]
     ) -> None:
         client = MCPClient(USER_ID)
-        client._tools[INTEGRATION_ID] = [_tool("search")]
+        warm = _tool("search")
+        stamp_tool_metadata([warm], INTEGRATION_ID, SERVER_URL, "Acme")
+        client._tools[INTEGRATION_ID] = [warm]
 
-        with patch(f"{_MODULE}._spawn_background", _closing_spawn(None, [])):
+        with (
+            patch(f"{_MODULE}._spawn_background", _closing_spawn(None, [])),
+            patch(f"{_MODULE}.reserved_tool_names", AsyncMock(return_value=set())),
+            patch(f"{_MODULE}.connected_tool_records", AsyncMock(return_value=[])),
+            patch(
+                f"{_MODULE}.user_integration_repository.list_for_user", AsyncMock(return_value=[])
+            ),
+        ):
             await client.connect_after_oauth(INTEGRATION_ID)
 
         assert tools_setup == [ToolsSetup.RUNNING, ToolsSetup.READY]
@@ -310,31 +322,22 @@ class TestDropLocal:
 
 @contextmanager
 def _disconnect_seams(
-    client: MCPClient, resolved: MagicMock | None, spawn_result: MagicMock | None
-) -> Iterator[tuple[list[str], AsyncMock, AsyncMock, AsyncMock, AsyncMock]]:
+    client: MCPClient, spawn_result: MagicMock | None
+) -> Iterator[tuple[list[str], AsyncMock, AsyncMock]]:
     spawned: list[str] = []
     with (
         patch(f"{_MODULE}._spawn_background", _closing_spawn(spawn_result, spawned)),
         patch(f"{_MODULE}.revoke_integration_tokens", AsyncMock()) as revoke,
-        patch(f"{_MODULE}.IntegrationResolver.resolve", AsyncMock(return_value=resolved)) as res,
-        patch(f"{_MODULE}.delete_cache", AsyncMock()) as delete,
         patch.object(client, "_reset_to_disconnected", AsyncMock()) as reset,
     ):
-        yield spawned, revoke, res, delete, reset
-
-
-def _resolved(source: str, server_url: str) -> MagicMock:
-    resolved = MagicMock()
-    resolved.source = source
-    resolved.mcp_config.server_url = server_url
-    return resolved
+        yield spawned, revoke, reset
 
 
 class TestDisconnect:
     async def test_revoke_is_spawned_in_the_background_for_this_users_tokens(self) -> None:
         client = MCPClient(USER_ID)
 
-        with _disconnect_seams(client, None, MagicMock()) as (spawned, revoke, _, _, _):
+        with _disconnect_seams(client, MagicMock()) as (spawned, revoke, _):
             await client.disconnect(INTEGRATION_ID)
 
         assert spawned == ["revoke_int-1"]
@@ -344,93 +347,10 @@ class TestDisconnect:
     async def test_revoke_is_awaited_inline_when_nothing_can_be_spawned(self) -> None:
         client = MCPClient(USER_ID)
 
-        with _disconnect_seams(client, None, None) as (_, revoke, _, _, _):
+        with _disconnect_seams(client, None) as (_, revoke, _):
             await client.disconnect(INTEGRATION_ID)
 
         revoke.assert_awaited_once_with(client.token_store, INTEGRATION_ID)
-
-    async def test_custom_integration_drops_its_url_derived_chroma_marker(self) -> None:
-        client = MCPClient(USER_ID)
-
-        with _disconnect_seams(client, _resolved("custom", SERVER_URL), MagicMock()) as (
-            _,
-            _,
-            resolve,
-            delete,
-            reset,
-        ):
-            await client.disconnect(INTEGRATION_ID)
-
-        namespace = derive_integration_namespace(INTEGRATION_ID, SERVER_URL, is_custom=True)
-        assert namespace != INTEGRATION_ID
-        resolve.assert_awaited_once_with(INTEGRATION_ID)
-        delete.assert_awaited_once_with(f"chroma:indexed:{namespace}")
-        reset.assert_awaited_once_with(INTEGRATION_ID)
-
-    async def test_custom_integration_without_a_url_is_keyed_by_its_id(self) -> None:
-        client = MCPClient(USER_ID)
-
-        with _disconnect_seams(client, _resolved("custom", ""), MagicMock()) as (
-            _,
-            _,
-            _,
-            delete,
-            _,
-        ):
-            await client.disconnect(INTEGRATION_ID)
-
-        delete.assert_awaited_once_with("chroma:indexed:int-1")
-
-    async def test_platform_integration_is_keyed_by_its_id(self) -> None:
-        client = MCPClient(USER_ID)
-
-        with _disconnect_seams(client, _resolved("platform", SERVER_URL), MagicMock()) as (
-            _,
-            _,
-            _,
-            delete,
-            _,
-        ):
-            await client.disconnect(INTEGRATION_ID)
-
-        delete.assert_awaited_once_with("chroma:indexed:int-1")
-
-    @pytest.mark.parametrize("resolved", [None, MagicMock(mcp_config=None)])
-    async def test_an_integration_without_mcp_config_has_no_chroma_marker_to_drop(
-        self, resolved: MagicMock | None
-    ) -> None:
-        client = MCPClient(USER_ID)
-
-        async with captured_wide_event() as event:
-            with _disconnect_seams(client, resolved, MagicMock()) as (_, _, _, delete, _):
-                await client.disconnect(INTEGRATION_ID)
-
-        delete.assert_not_awaited()
-        assert event.get("warnings", []) == []
-
-    async def test_a_chroma_marker_failure_warns_and_the_teardown_still_runs(self) -> None:
-        client = MCPClient(USER_ID)
-
-        async with captured_wide_event() as event:
-            with _disconnect_seams(client, _resolved("platform", SERVER_URL), MagicMock()) as (
-                _,
-                _,
-                _,
-                delete,
-                reset,
-            ):
-                delete.side_effect = RuntimeError("redis down")
-                await client.disconnect(INTEGRATION_ID)
-
-        assert event["warnings"] == [
-            {
-                "msg": f"{LogTag.MCP} Failed to invalidate ChromaDB cache",
-                "error": "redis down",
-                "error_type": "RuntimeError",
-                "integration_id": INTEGRATION_ID,
-            }
-        ]
-        reset.assert_awaited_once_with(INTEGRATION_ID)
 
 
 def _unlisted_client(

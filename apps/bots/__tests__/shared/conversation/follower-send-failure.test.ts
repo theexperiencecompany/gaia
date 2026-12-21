@@ -133,14 +133,14 @@ describe("a send to a chat that no longer exists", () => {
       { platform: "telegram", platformUserId: "1" },
       "stale",
       1,
-      { delivered_seq: 0, partial_reply: null },
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
       surface(staleSent, chatNotFound),
     );
     followers.follow(
       { platform: "telegram", platformUserId: "2" },
       "live",
       1,
-      { delivered_seq: 0, partial_reply: null },
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
       surface(liveSent, null),
     );
     await followers.idle();
@@ -149,6 +149,36 @@ describe("a send to a chat that no longer exists", () => {
     expect(unhandled).toEqual([]);
     expect(staleSent).toEqual([]);
     expect(liveSent.at(-1)).toBe("Your flight is booked.");
+  });
+
+  it("reports a permanently refused send as a lost reply", async () => {
+    const reported: Array<{ kind: string; destination_id?: string }> = [];
+    const source: ConversationEventSource = async function* () {
+      yield* conversation("r1", "Reminder: call mom.");
+    };
+    const followers = new ConversationFollowers(
+      source,
+      TELEGRAM,
+      NOT_KEPT,
+      (failure) => {
+        reported.push(failure);
+      },
+    );
+
+    followers.follow(
+      { platform: "telegram", platformUserId: "1" },
+      "stale",
+      1,
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
+      surface([], chatNotFound),
+    );
+    await followers.idle();
+    await flushTimers();
+
+    expect(unhandled).toEqual([]);
+    expect(reported).toHaveLength(1);
+    expect(reported[0].kind).toBe("reply_failed");
+    expect(reported[0].destination_id).toBe("1");
   });
 
   it("ends the follow on a send the platform refuses for good, instead of reopening the stream into a closed follow", async () => {
@@ -163,7 +193,7 @@ describe("a send to a chat that no longer exists", () => {
       { platform: "telegram", platformUserId: "1" },
       "stale",
       1,
-      { delivered_seq: 0, partial_reply: null },
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
       surface([], () => grammyError(400, "Bad Request: message is too long")),
     );
     const ended = await Promise.race([
@@ -208,7 +238,7 @@ describe("a platform outage mid-reply", () => {
       { platform: "telegram", platformUserId: "1" },
       "c1",
       1,
-      { delivered_seq: 0, partial_reply: null },
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
       {
         ...platform,
         send,
@@ -264,7 +294,7 @@ describe("an edit during a platform outage", () => {
       { platform: "telegram", platformUserId: "1" },
       "c1",
       1,
-      { delivered_seq: 0, partial_reply: null },
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
       {
         ...platform,
         send,
@@ -310,7 +340,7 @@ describe("an events stream the API answers with a 4xx", () => {
       { platform: "telegram", platformUserId: "1" },
       "c1",
       1,
-      { delivered_seq: 0, partial_reply: null },
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
       surface(sent, null),
     );
     let ended = false;
@@ -361,7 +391,7 @@ describe("an events stream the API answers with a 4xx", () => {
       { platform: "telegram", platformUserId: "1" },
       "c1",
       1,
-      { delivered_seq: 0, partial_reply: null },
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
       surface(sent, null),
     );
     let ended = false;
@@ -412,7 +442,7 @@ describe("a platform outage longer than one send's retries", () => {
       { platform: "telegram", platformUserId: "1" },
       "c1",
       1,
-      { delivered_seq: 0, partial_reply: null },
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
       { ...platform, send },
     );
     let ended = false;
@@ -448,7 +478,7 @@ describe("a platform outage longer than one send's retries", () => {
       { platform: "telegram", platformUserId: "1" },
       "c1",
       1,
-      { delivered_seq: 0, partial_reply: null },
+      { delivered_seq: 0, partial_reply: null, owed_reactions: [] },
       { ...platform, send },
     );
     let ended = false;

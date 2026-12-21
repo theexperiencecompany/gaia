@@ -31,6 +31,39 @@ CALENDAR_LISTED_IN = "Calendar {span}: {count} event(s), every one listed below.
 BACKLOG_STATE = "on their list, undated"
 #: How an item an earlier brief already showed, unchanged, is marked: still open, not news.
 REPEAT_MARK = "already shown, still open"
+#: How an item the brief must show is marked, with why.
+MUST_SHOW_MARK = "must show: {reason}"
+#: The pool's groups, one line each: its id, its app, its items and how many of them are news.
+GROUP_LINE = "{group} | {app} | items {ids} | {news} with news"
+#: A flooded group's items: the ones the ITEMS part lists, and how many it left out.
+GROUP_MORE = "{ids} and {count} more"
+#: A scout row a complete read of its app no longer returns: closed, done or out of the user's view.
+GONE_DETAIL = (
+    "gone from {app} since the last brief (last seen {state}): closed, done or no longer theirs"
+)
+#: How a scout row's tracked fields changed since the last brief, each said only when it did.
+DUE_MOVED = "due moved from {was} to {now}"
+DUE_CLEARED = "no longer has a due date (was {was})"
+RETITLED = "retitled from {was}"
+REASSIGNED = "reassigned from {was} to {now}"
+AMOUNT_CHANGED = "amount was {was}, now {now}"
+#: Which of the five questions an app row's call answers, as its line says it.
+QUESTION_NOTES = {
+    "needs_me": "answers: what needs the user",
+    "broken": "answers: what is broken or at risk",
+    "changed": "answers: what changed in their things or things they follow",
+    "numbers": "answers: a number that matters",
+    "coming_up": "answers: what is coming up",
+}
+NOBODY = "nobody"
+#: How a group's news splits since the last brief: arrived, or moved on from where it stood.
+GROUP_CHANGES = ": {new} new since the last brief, {moved} moved, {gone} gone"
+#: How an item of GAIA's own that moved since the last brief says where it stood then.
+MOVED_SINCE = "moved since the last brief: was {was}"
+#: An item past its group's share of the prompt for whole lines: its title alone.
+TITLE_ONLY_LINE = "{head}: {title}"
+#: The items past even their group's share for titles: counted, for the group's note to sum up.
+UNLISTED_LINE = "and {count} more items of {group}, not listed: sum them up in the group's note"
 #: The head state of GAIA's open work that is not being worked on right now.
 OPEN_STATE = "open"
 #: How many tracked todos one item stands for, as its line says it.
@@ -45,6 +78,8 @@ DONE_BY: Mapping[TodoCompleter | None, str] = MappingProxyType(
         None: "done, who finished it is not recorded",
     }
 )
+#: A row an app's scout read: the app's own state is on its line, and so is the question it answers.
+SCOUT_STATE = "found by its scout"
 #: What each item state means, said beside the pool's items so every reader reads them alike.
 ITEM_STATES_LEGEND = (
     "done by GAIA / done by the user / closed: finished since {done_since}, by whoever its "
@@ -53,6 +88,8 @@ ITEM_STATES_LEGEND = (
     f"{ItemState.YOU.label.lower()}: needs the user; "
     f"{ItemState.FAILED.label.lower()}: broke and needs the user; "
     f"{ItemState.NOTE.label.lower()}: news that needs nothing; "
+    f"{SCOUT_STATE}: a row from one of the user's apps, its line says how the app shows it and "
+    "which question it answers; "
     f"{BACKLOG_STATE}: an undated todo of their own, never news and never the lead. "
     f"An item marked {REPEAT_MARK} was already shown, unchanged: not news, so it never leads"
 )
@@ -117,7 +154,7 @@ SHOWN_NOT_TOTAL_SERIES = (
     "never the app's whole total"
 )
 #: The pool's parts, and what a part with nothing in it says.
-POOL_PARTS = ("ITEMS", "SERIES", "QUOTES", "GOALS")
+POOL_PARTS = ("ITEMS", "GROUPS", "SERIES", "QUOTES", "GOALS")
 POOL_PART_EMPTY = "(none)"
 RECENT_OPENINGS = (
     "Recent briefs opened on: {openings}. Lead somewhere new unless the same thing still matters "
@@ -126,11 +163,20 @@ RECENT_OPENINGS = (
 
 UNREAD_NOTE = (
     "Not read this time: {apps}. Nothing is known about what they hold today: never say "
-    "they hold nothing, or that nothing there needs the user."
+    "they hold nothing, or that nothing there needs the user. Name every one of them in the "
+    "message, in one short plain line near the end."
 )
 SIGNED_OUT_NOTE = (
     " Signed out: {apps}. Their sign-in expired, so they stay unread until the user reconnects "
-    "them in Settings, Integrations: say so in one short line."
+    "them in Settings, Integrations: say so in that line."
+)
+NOT_SHARED_NOTE = (
+    " Not shared with GAIA: {apps}. The app refused GAIA a page or database it reads: ask the "
+    "user to share it with GAIA in that app, in that line."
+)
+DOWN_NOTE = " Didn't answer today: {apps}. The app itself did not answer (an outage): say so."
+DOWN_ASK_NOTE = (
+    " {app} has not answered for {days} days in a row: ask the user, this once, to check it."
 )
 
 #: Said after a day or week whose facts hold no item.

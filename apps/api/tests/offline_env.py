@@ -22,16 +22,13 @@ os.environ["DEV_UNLIMITED_RATE_LIMITS"] = "false"
 os.environ["GAIA_SIM_MODE"] = "false"
 # A dev project's auth config ids would replace the production ids tests pin.
 os.environ["COMPOSIO_AUTH_CONFIG_OVERRIDES"] = "{}"
+os.environ["COMPOSIO_MCP_SERVER_OVERRIDES"] = "{}"
 # Code mode mints per-invocation tokens; pin it off so a developer's .env
 # cannot leak execute env into hermetic bash tests. Opt in per test.
 os.environ["ENABLE_CODE_MODE"] = "false"
 # The console sink enqueues to a background thread, which only races the tests that
 # assert on captured stdout/stderr. Write inline instead.
 os.environ["LOG_ENQUEUE"] = "false"
-os.environ.setdefault(
-    "MONGO_DB",
-    "mongodb://localhost:27017/gaia_test?serverSelectionTimeoutMS=100&connectTimeoutMS=100",
-)
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 os.environ.setdefault("WORKOS_API_KEY", "sk_test_fake")
 os.environ.setdefault("WORKOS_CLIENT_ID", "client_fake")
@@ -44,15 +41,13 @@ os.environ.setdefault(
     "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==",  # pragma: allowlist secret
 )
 os.environ.setdefault("AGENT_SECRET", "test-agent-secret-" + "x" * 32)  # pragma: allowlist secret
-# Signs brief edition URLs, which every brief view carries; env wins over the Mongo-held secret.
+# Signs brief edition URLs, which every brief view carries; env wins over the stored secret.
 os.environ.setdefault(
     "INSTANCE_SECRET", "test-instance-secret-" + "x" * 32
 )  # pragma: allowlist secret
 # The self-host profile's infra-only required set (capability_requirements.py): the
 # schema export boots under ENV=selfhost, so these need hermetic values too.
 # setdefault-only — a test or export that sets them wins.
-os.environ.setdefault("CHROMADB_HOST", "localhost")
-os.environ.setdefault("CHROMADB_PORT", "8001")
 os.environ.setdefault(
     "INTERNAL_API_TOKEN", "test-internal-token-" + "x" * 32
 )  # pragma: allowlist secret
@@ -74,6 +69,8 @@ if os.environ.setdefault("POSTGRES_URL", os.environ["DATABASE_URL"]) != os.envir
 os.environ.setdefault("RABBITMQ_URL", "amqp://localhost:5672")
 os.environ.setdefault("E2B_DOMAIN", "e2b.local")
 os.environ.setdefault("BOT_SESSION_TOKEN_SECRET", "test-bot-session-secret-" + "x" * 16)
+# Forced: a shell that exports it blank or short would fail Settings at import, before any fixture.
+os.environ["BROWSER_TAKEOVER_TOKEN_SECRET"] = "test-browser-takeover-secret-" + "x" * 16
 
 # LangChain ships every graph run to LangSmith when these are truthy (a dev .env sets
 # them): runs get rate-limited (429s), the exporter retries on shutdown, and every
@@ -89,9 +86,9 @@ os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
 os.environ["LANGFUSE_HOST"] = ""
 
-# chromadb's telemetry client is a background network thread that makes the process
-# fork-hostile: mutmut forking a child hit SIGTRAP (exit -5) before it wrote a byte,
-# so every mutant of chroma_store came back "suspicious" and was ungradeable.
+# A telemetry client is a background network thread that makes the process fork-hostile:
+# mutmut forking a child hit SIGTRAP (exit -5) before it wrote a byte, so every mutant
+# came back "suspicious" and was ungradeable.
 os.environ["ANONYMIZED_TELEMETRY"] = "false"
 # darwin getproxies() hits the non-fork-safe SystemConfiguration framework, segfaulting
 # a mutmut child that builds an httpx client there. A non-empty proxy var short-circuits

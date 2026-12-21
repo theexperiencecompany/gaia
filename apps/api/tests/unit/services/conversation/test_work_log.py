@@ -6,25 +6,26 @@ from dataclasses import dataclass, field
 from unittest.mock import AsyncMock, patch
 
 import fakeredis.aioredis
-from pymongo.errors import PyMongoError, ServerSelectionTimeoutError
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.agents.core.background.executor_queue import build_lock_value
 from app.constants.cache import EXECUTOR_ALIVE_GIVE_UP_SECONDS, EXECUTOR_BUSY_PREFIX
-from app.constants.chat import ARTIFACT_CARD
 from app.constants.conversation import (
     STEP_DRAIN_GRACE_SECONDS,
     WORK_ENDED_KEY_PREFIX,
     WORK_ENDED_TTL_SECONDS,
     WORK_LOST_REPORT,
+    WORK_UNRECORDED_REPORT,
 )
-from app.constants.db import MONGO_TRANSIENT_RETRY_ATTEMPTS
-from app.db.mongodb.retry import TRANSIENT_MONGO_RETRY
+from app.constants.db import TRANSIENT_STORE_RETRY_ATTEMPTS
+from app.db.repositories.errors import RepositoryError
+from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.models.agent_config import StepTurnRef
 from app.models.conversation_frame_models import EntryFrame
 from app.models.conversation_log_models import (
     Entry,
+    MadeInApp,
     StopBy,
     StopRequested,
     WorkFinished,
@@ -34,7 +35,7 @@ from app.models.conversation_log_models import (
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import work_log
 from app.services.conversation.log import accept
-from app.services.conversation.ports import Appended
+from app.services.conversation.ports import Alongside, Appended
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.work_log import (
     Continuing,
@@ -42,13 +43,13 @@ from app.services.conversation.work_log import (
     approvals_awaited_by,
     record_approval_requested,
     record_gaia_stop,
+    record_user_stop,
     record_work_carried,
     record_work_finished,
     record_work_lost,
     record_work_started,
     work_of_run,
 )
-from app.utils.errors import ConversationStoreError
 from app.workers.config.worker_settings import ARQ_BACKSTOP_GRACE_SECONDS
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from tests.helpers import captured_wide_event
@@ -56,6 +57,7 @@ from tests.unit.services.conversation.log_helpers import asked, stop, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     USER,
+    EffectCall,
     Runtime,
 )
 
@@ -147,9 +149,13 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
     assert await record_work_carried(CONVERSATION, USER, "t1")
     shown: ToolDataEntry = {"tool_name": "weather", "data": {"city": "Pune"}}
     image = ImageData(url="https://img", prompt="a map")
+    made = MadeInApp(
+        tool="GMAIL_CREATE_EMAIL_DRAFT", arguments={"body": "hi"}, returned={"id": "r"}
+    )
     report = WorkReport(
         text="done it",
         tool_data=[shown],
+        made=[made],
         note="checked",
         nothing_for_user=True,
         image=image,
@@ -163,6 +169,7 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
         task_id="t1",
         outcome=WorkOutcome.DONE,
         report="done it",
+        made=(made,),
         tool_data=(shown,),
         note="checked",
         nothing_for_user=True,
@@ -175,10 +182,6 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
 CARD: ToolDataEntry = {"tool_name": "weather", "data": {"city": "Pune"}}
 IMAGE = ImageData(url="https://img", prompt="a map")
 ENDED_KEY = f"{WORK_ENDED_KEY_PREFIX}{CONVERSATION}:t1"
-FILE_CARD: ToolDataEntry = {
-    "tool_name": ARTIFACT_CARD,
-    "data": {"event": "upsert", "path": "report.csv"},
-}
 
 
 @dataclass
@@ -194,7 +197,7 @@ async def live(rt: Runtime, fake_redis: fakeredis.aioredis.FakeRedis) -> AsyncIt
     """Return the runtime with work t1 running, and no wait between its store retries."""
     await accept(rt.ports, CONVERSATION, USER, user("u1"))
     assert await record_work_carried(CONVERSATION, USER, "t1")
-    with patch.object(TRANSIENT_MONGO_RETRY, "sleep", AsyncMock()):
+    with patch.object(TRANSIENT_STORE_RETRY, "sleep", AsyncMock()):
         yield rt
 
 
@@ -202,30 +205,28 @@ def refuse(
     rt: Runtime,
     monkeypatch: pytest.MonkeyPatch,
     fake_redis: fakeredis.aioredis.FakeRedis,
-    refusing: Callable[[WorkFinished, int], Exception | None],
+    refusing: Callable[[int], Exception | None],
 ) -> Refusals:
-    """Make the log refuse each WorkFinished that refusing, given the entry and its attempt, returns an error for."""
+    """Make the log refuse each WorkFinished that refusing, given its attempt, returns an error for."""
     seen = Refusals()
     append = rt.log.append
 
-    async def refusing_append(conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def refusing_append(
+        conversation_id: str, user_id: str, entry: Entry, *, alongside: Alongside | None = None
+    ) -> Appended:
         if isinstance(entry, WorkFinished):
             seen.asked.append(entry)
             seen.marked_ended.append(bool(await fake_redis.exists(ENDED_KEY)))
-            if (error := refusing(entry, len(seen.asked))) is not None:
+            if (error := refusing(len(seen.asked))) is not None:
                 raise error
-        return await append(conversation_id, user_id, entry)
+        return await append(conversation_id, user_id, entry, alongside=alongside)
 
     monkeypatch.setattr(rt.log, "append", refusing_append)
     return seen
 
 
-def unreachable() -> ConversationStoreError:
-    return ConversationStoreError(message="conversation store log append failed")
-
-
-def too_large() -> ConversationStoreError:
-    return ConversationStoreError(message="conversation store log append failed", too_large=True)
+def unreachable() -> RepositoryError:
+    return RepositoryError("OperationalError: connection refused")
 
 
 async def finish(report: WorkReport) -> None:
@@ -236,7 +237,7 @@ async def test_a_finish_the_store_refused_while_unreachable_is_retried_and_saved
     live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> None:
     seen = refuse(
-        live, monkeypatch, fake_redis, lambda _, attempt: unreachable() if attempt <= 3 else None
+        live, monkeypatch, fake_redis, lambda attempt: unreachable() if attempt <= 3 else None
     )
 
     async with captured_wide_event() as event:
@@ -258,104 +259,20 @@ async def test_a_finish_the_store_refused_while_unreachable_is_retried_and_saved
     assert "errors" not in event
 
 
-async def test_a_finish_too_large_for_the_store_is_saved_with_only_its_file_cards(
-    live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
-) -> None:
-    """Regression for #1947 review: dropping every card also dropped the link to a document the work made."""
-    seen = refuse(
-        live,
-        monkeypatch,
-        fake_redis,
-        lambda entry, _: too_large() if CARD in entry.tool_data else None,
-    )
-
-    async with captured_wide_event() as event:
-        await finish(WorkReport("done it", [CARD, FILE_CARD, CARD], note="checked", image=IMAGE))
-
-    saved = (await live.entries())[-1].entry
-    assert saved == WorkFinished(
-        id="work:t1:finished",
-        task_id="t1",
-        outcome=WorkOutcome.DONE,
-        report="done it",
-        tool_data=(FILE_CARD,),
-        note="checked",
-        image=IMAGE,
-    )
-    assert [len(entry.tool_data) for entry in seen.asked] == [3, 1]
-    assert not await fake_redis.exists(ENDED_KEY)
-    assert event["warnings"][-1] == {
-        "msg": "work finish too large; saved with only its file cards",
-        "conversation_id": CONVERSATION,
-        "task_id": "t1",
-        "cards_dropped": 2,
-        "error_type": "ConversationStoreError",
-    }
-    assert "errors" not in event
-
-
-async def test_a_finish_refused_through_every_retry_keeps_its_cards_and_stays_unsaved(
-    live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
-) -> None:
-    """Regression for #1947 review: an outage dropped the cards, though the store never said they were the problem."""
-    refused = unreachable()
-    seen = refuse(
-        live, monkeypatch, fake_redis, lambda entry, _: refused if entry.tool_data else None
-    )
-
-    with pytest.raises(ConversationStoreError) as raised:
-        await finish(WorkReport("done it", [CARD]))
-
-    assert raised.value is refused
-    assert [len(entry.tool_data) for entry in seen.asked] == [1] * MONGO_TRANSIENT_RETRY_ATTEMPTS
-    assert not any(isinstance(logged.entry, WorkFinished) for logged in await live.entries())
-
-
-async def test_a_retry_that_turns_out_too_large_stops_retrying_and_keeps_only_file_cards(
-    live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
-) -> None:
-    def refusing(entry: WorkFinished, attempt: int) -> Exception | None:
-        if not entry.tool_data:
-            return None
-        return unreachable() if attempt == 1 else too_large()
-
-    seen = refuse(live, monkeypatch, fake_redis, refusing)
-
-    await finish(WorkReport("done it", [CARD]))
-
-    assert [len(entry.tool_data) for entry in seen.asked] == [1, 1, 0]
-
-
-async def test_a_lean_finish_the_store_cannot_reach_is_tried_again_from_the_whole_one(
-    live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
-) -> None:
-    def refusing(entry: WorkFinished, attempt: int) -> Exception | None:
-        if entry.tool_data:
-            return too_large()
-        return unreachable() if attempt == 2 else None
-
-    seen = refuse(live, monkeypatch, fake_redis, refusing)
-
-    await finish(WorkReport("done it", [CARD]))
-
-    assert [len(entry.tool_data) for entry in seen.asked] == [1, 0, 1, 0]
-    assert (await live.entries())[-1].entry == WorkFinished(
-        id="work:t1:finished", task_id="t1", outcome=WorkOutcome.DONE, report="done it"
-    )
-
-
+@pytest.mark.regression
 async def test_a_finish_never_saved_raises_and_is_marked_ended_for_the_sweep(
     live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> None:
+    """Regression for #1947: an unsaved finish left its work live, and the sweep told the user its server went down."""
     refused = unreachable()
-    seen = refuse(live, monkeypatch, fake_redis, lambda *_: refused)
+    seen = refuse(live, monkeypatch, fake_redis, lambda _: refused)
 
     async with captured_wide_event() as event:
-        with pytest.raises(ConversationStoreError) as raised:
+        with pytest.raises(RepositoryError) as raised:
             await finish(WorkReport("done it", [CARD]))
 
     assert raised.value is refused
-    assert len(seen.asked) == MONGO_TRANSIENT_RETRY_ATTEMPTS
+    assert len(seen.asked) == TRANSIENT_STORE_RETRY_ATTEMPTS
     assert not any(seen.marked_ended)
     assert not any(isinstance(logged.entry, WorkFinished) for logged in await live.entries())
     assert await fake_redis.get(ENDED_KEY) == "1"
@@ -365,44 +282,21 @@ async def test_a_finish_never_saved_raises_and_is_marked_ended_for_the_sweep(
             "msg": "work finish not saved",
             "conversation_id": CONVERSATION,
             "task_id": "t1",
-            "error_type": "ConversationStoreError",
-            "too_large": False,
+            "error_type": "RepositoryError",
         }
     ]
 
 
-@pytest.mark.parametrize(
-    ("report", "files"),
-    [(WorkReport("done it", image=IMAGE), 0), (WorkReport("done it", [FILE_CARD]), 1)],
-    ids=["no_cards", "only_file_cards"],
-)
-async def test_a_finish_too_large_with_nothing_to_drop_raises_at_once_and_is_marked_ended(
-    live: Runtime,
-    monkeypatch: pytest.MonkeyPatch,
-    fake_redis: fakeredis.aioredis.FakeRedis,
-    report: WorkReport,
-    files: int,
-) -> None:
-    refused = too_large()
-    seen = refuse(live, monkeypatch, fake_redis, lambda *_: refused)
-
-    async with captured_wide_event() as event:
-        with pytest.raises(ConversationStoreError) as raised:
-            await finish(report)
-
-    assert raised.value is refused
-    assert [len(entry.tool_data) for entry in seen.asked] == [files]
-    assert await fake_redis.exists(ENDED_KEY)
-    assert event["errors"][0]["too_large"] is True
-
-
+@pytest.mark.regression
 async def test_a_finish_the_store_never_answers_is_given_up_on_at_its_deadline(
     live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> None:
-    """Regression for #1947 review: each store call could wait out its own 30 s, with nothing bounding the save."""
+    """Regression for #1947: each store call could wait out its own timeout, with nothing bounding the save."""
     waiting: list[str] = []
 
-    async def never_answers(conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def never_answers(
+        conversation_id: str, user_id: str, entry: Entry, *, alongside: Alongside | None = None
+    ) -> Appended:
         try:
             await asyncio.Event().wait()
         finally:
@@ -410,7 +304,6 @@ async def test_a_finish_the_store_never_answers_is_given_up_on_at_its_deadline(
         raise AssertionError("unreachable")
 
     monkeypatch.setattr(live.log, "append", never_answers)
-    # Nothing to wait for before the append, so the deadline is spent on the store alone.
     monkeypatch.setattr(work_log, "reconcile_artifacts", AsyncMock(return_value=()))
     monkeypatch.setattr(work_log, "WORK_FINISH_SAVE_SECONDS", 0)
 
@@ -420,10 +313,7 @@ async def test_a_finish_the_store_never_answers_is_given_up_on_at_its_deadline(
 
     assert waiting == ["cancelled"]
     assert await fake_redis.exists(ENDED_KEY)
-    assert (event["errors"][0]["error_type"], event["errors"][0]["too_large"]) == (
-        "TimeoutError",
-        False,
-    )
+    assert event["errors"][0]["error_type"] == "TimeoutError"
 
 
 def test_the_finish_saves_budget_fits_a_shutdown_and_a_timed_out_jobs_cleanup() -> None:
@@ -436,11 +326,11 @@ async def test_a_finish_never_saved_raises_what_the_store_said_when_it_cannot_be
     live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> None:
     refused = unreachable()
-    refuse(live, monkeypatch, fake_redis, lambda *_: refused)
+    refuse(live, monkeypatch, fake_redis, lambda _: refused)
     monkeypatch.setattr(fake_redis, "set", AsyncMock(side_effect=RedisConnectionError("down")))
 
     async with captured_wide_event() as event:
-        with pytest.raises(ConversationStoreError) as raised:
+        with pytest.raises(RepositoryError) as raised:
             await finish(WorkReport("done it", [CARD]))
 
     assert raised.value is refused
@@ -452,10 +342,31 @@ async def test_a_finish_never_saved_raises_what_the_store_said_when_it_cannot_be
     }
 
 
+async def test_a_stalled_redis_cannot_hold_back_the_save_error(
+    live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    """Regression for #1947 review: the ended marker's SET had no deadline of its own."""
+    refused = unreachable()
+    refuse(live, monkeypatch, fake_redis, lambda _: refused)
+
+    async def stalls(*_: object, **__: object) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(fake_redis, "set", stalls)
+    monkeypatch.setattr(work_log, "WORK_ENDED_MARK_SECONDS", 0)
+
+    async with captured_wide_event() as event:
+        with pytest.raises(RepositoryError) as raised:
+            await finish(WorkReport("done it", [CARD]))
+
+    assert raised.value is refused
+    assert event["errors"][-1]["error_type"] == "TimeoutError"
+
+
 async def test_a_finish_that_fails_outside_the_store_is_not_retried_and_is_marked_ended(
     live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
 ) -> None:
-    seen = refuse(live, monkeypatch, fake_redis, lambda *_: RuntimeError("frames down"))
+    seen = refuse(live, monkeypatch, fake_redis, lambda _: RuntimeError("frames down"))
 
     with pytest.raises(RuntimeError):
         await finish(WorkReport("done it", [CARD]))
@@ -472,15 +383,14 @@ async def _never() -> tuple[ToolDataEntry, ...]:
 @pytest.mark.parametrize(
     ("reconcile", "raised"),
     [
-        (AsyncMock(side_effect=ServerSelectionTimeoutError("no primary")), PyMongoError),
+        (AsyncMock(side_effect=RepositoryError("no database")), RepositoryError),
         (lambda *_: _never(), TimeoutError),
     ],
-    ids=["driver_error", "hangs_past_the_deadline"],
+    ids=["store_error", "hangs_past_the_deadline"],
 )
 async def test_a_finish_whose_file_cards_cannot_be_read_is_unsaved_never_lost_with_its_server(
     live: Runtime,
     monkeypatch: pytest.MonkeyPatch,
-    fake_redis: fakeredis.aioredis.FakeRedis,
     reconcile: Callable[..., Awaitable[tuple[ToolDataEntry, ...]]],
     raised: type[Exception],
 ) -> None:
@@ -494,34 +404,7 @@ async def test_a_finish_whose_file_cards_cannot_be_read_is_unsaved_never_lost_wi
     assert await record_work_lost(CONVERSATION, USER, "t1") is WorkOutcome.FAILED
     ended = (await live.entries())[-1].entry
     assert isinstance(ended, WorkFinished)
-    assert ended.report != WORK_LOST_REPORT
-
-
-async def test_a_finish_that_lands_after_its_deadline_is_the_works_one_ending(
-    live: Runtime, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
-) -> None:
-    """Motor runs the driver call in a thread, which a cancelled await does not stop: the write can still land."""
-    append = live.log.append
-    landing: list[asyncio.Task[Appended]] = []
-
-    async def lands_late(conversation_id: str, user_id: str, entry: Entry) -> Appended:
-        landing.append(asyncio.ensure_future(append(conversation_id, user_id, entry)))
-        await asyncio.Event().wait()
-        raise AssertionError("unreachable")
-
-    monkeypatch.setattr(live.log, "append", lands_late)
-    # Nothing to wait for before the append, so the deadline is spent on the store alone.
-    monkeypatch.setattr(work_log, "reconcile_artifacts", AsyncMock(return_value=()))
-    monkeypatch.setattr(work_log, "WORK_FINISH_SAVE_SECONDS", 0)
-
-    with pytest.raises(TimeoutError):
-        await finish(WorkReport("done it", [CARD]))
-    await asyncio.gather(*landing)
-
-    finished = [e.entry for e in await live.entries() if isinstance(e.entry, WorkFinished)]
-    assert [(f.id, f.outcome) for f in finished] == [("work:t1:finished", WorkOutcome.DONE)]
-    # No longer live, so the sweep has nothing of it to end a second time.
-    assert (await live.log.state(CONVERSATION, USER)).work == ()
+    assert ended.report == WORK_UNRECORDED_REPORT
 
 
 async def test_work_no_process_runs_is_lost_under_its_own_id_so_a_late_result_is_never_its_duplicate(
@@ -546,10 +429,7 @@ async def test_work_whose_own_process_ended_it_unsaved_is_failed_as_unsaved_neve
     assert await record_work_lost(CONVERSATION, USER, "t1") is WorkOutcome.FAILED
 
     assert (await live.entries())[-1].entry == WorkFinished(
-        id="work:t1:lost",
-        task_id="t1",
-        outcome=WorkOutcome.FAILED,
-        report="The background work ended, but its result could not be saved, so it cannot be shown.",
+        id="work:t1:lost", task_id="t1", outcome=WorkOutcome.FAILED, report=WORK_UNRECORDED_REPORT
     )
 
 
@@ -585,6 +465,21 @@ async def test_carried_work_with_no_cause_is_caused_by_everything_logged(rt: Run
     assert (await rt.entries())[-1].entry == WorkStarted(
         id="work:t1", task_id="t1", cause_through=2, cause_from=2, detached=True, exclusive=True
     )
+
+
+@pytest.mark.regression
+async def test_carried_work_in_an_empty_conversation_starts_and_a_later_stop_cancels_it(
+    rt: Runtime,
+) -> None:
+    # Sentry GAIA-BACKEND-49K: a playbook replay into a brand-new workflow conversation.
+    assert await record_work_carried(CONVERSATION, USER, "t1", detached=True, exclusive=True)
+    assert (await rt.entries())[-1].entry == WorkStarted(
+        id="work:t1", task_id="t1", cause_through=0, cause_from=0, detached=True, exclusive=True
+    )
+    assert await record_user_stop(CONVERSATION, USER, "s1") == WorkCancelled(
+        pending_task_ids=["t1"]
+    )
+    assert (await rt.log.state(CONVERSATION, USER)).work == ()
 
 
 async def test_carried_work_answering_a_cause_names_it(rt: Runtime) -> None:
@@ -723,8 +618,11 @@ async def test_gaias_stop_covers_what_came_before_its_batch_and_cancels_that_wor
 
 async def test_gaias_stop_with_nothing_running_cancels_nothing(rt: Runtime) -> None:
     step = await step_answering(rt, "u1")
+    rt.effects.addressed.clear()
     assert await record_gaia_stop(step, CONVERSATION, USER, "x") == WorkCancelled()
     assert [call.name for call in rt.effects.calls if call.name == "cancel_work"] == []
+    assert EffectCall("stop_browser") in rt.effects.calls
+    assert rt.effects.addressed == [(CONVERSATION, USER)]
 
 
 async def test_live_work_lists_only_the_approvals_its_own_tasks_wait_on(rt: Runtime) -> None:

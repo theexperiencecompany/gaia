@@ -21,19 +21,15 @@ from app.agents.workspace.paths import MountRole, detect_content_type, session_a
 from app.config.settings import settings
 from app.constants.sandbox import ARTIFACT_ENUMERATE_TIMEOUT_SECONDS
 from app.models.short_link_models import ShortLink, ShortLinkTargetType, WorkspaceFileTarget
-from app.services.artifact_events import ArtifactFileEvent
 from app.services.links.placeholders import LINK_NOTE, link_placeholder
 from app.services.storage import ArtifactInfo
 
 WRITER = "app.agents.tools.coding._context.current_stream_writer"
 MTIME = 1_700_000_000.0
-LINK = ShortLink(
-    slug="abcdefghijk",
-    user_id="u1",
-    target=WorkspaceFileTarget(
-        type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id="c1", path="report.html"
-    ),
+LINK_TARGET = WorkspaceFileTarget(
+    type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id="c1", path="report.html"
 )
+LINK = ShortLink(slug="abcdefghijk", user_id="u1", target=LINK_TARGET)
 
 
 @pytest.fixture(autouse=True)
@@ -129,7 +125,7 @@ async def test_a_file_written_this_turn_carries_its_link(mint: AsyncMock) -> Non
             "u1", "c1", _artifact("report.html", 12), written_this_turn=True
         )
 
-    assert handed == link_placeholder(LINK.target)
+    assert handed == link_placeholder(LINK_TARGET)
     assert _card(written[0])["short_url"] == f"{settings.SHORTLINK_BASE_URL}/abcdefghijk"
     mint.assert_awaited_once_with("u1", LINK.target)
 
@@ -171,7 +167,7 @@ def _sandbox(stdout: str) -> MagicMock:
 
 async def test_bash_cards_every_file_find_lists_in_one_round_trip() -> None:
     sandbox = _sandbox("a.md\x005\x001.5\x00b/c.txt\x0010\x00")
-    written: list[dict[str, ArtifactFileEvent]] = []
+    written: list[Mapping[str, object]] = []
     with patch(WRITER, return_value=written.append):
         await bash_tool._publish_artifacts(sandbox, "u1", "c1", changed_since=MTIME)
 
@@ -195,7 +191,7 @@ async def test_bash_cards_every_file_find_lists_in_one_round_trip() -> None:
 
 async def test_bash_cards_every_complete_record_when_none_is_cut_short() -> None:
     sandbox = _sandbox("a.md\x005\x001.5\x00b/c.txt\x0010\x002.5\x00")
-    written: list[dict[str, ArtifactFileEvent]] = []
+    written: list[Mapping[str, object]] = []
     with patch(WRITER, return_value=written.append):
         await bash_tool._publish_artifacts(sandbox, "u1", "c1", changed_since=MTIME)
 
@@ -208,5 +204,8 @@ async def test_bash_links_only_the_files_its_command_wrote(mint: AsyncMock) -> N
     with patch(WRITER, return_value=lambda _: None):
         links = await bash_tool._publish_artifacts(sandbox, "u1", "c1", changed_since=MTIME)
 
-    assert links == {"new.html": link_placeholder(LINK.target)}
+    new_file = WorkspaceFileTarget(
+        type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id="c1", path="new.html"
+    )
+    assert links == {"new.html": link_placeholder(new_file)}
     mint.assert_awaited_once()

@@ -20,25 +20,8 @@ from app.models.mail_models import (
     GmailSearchFilters,
     GmailToolResult,
 )
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.mail import EmailReplied, EmailSent
-from tests.conftest import FAKE_USER
 
 MAIL_BASE = "/api/v1"
-ANALYTICS_PATCH = "app.api.v1.endpoints.mail.capture"
-
-
-@pytest.fixture(autouse=True)
-def _noop_analytics():
-    """Neutralize capture for every test in this module.
-
-    The test app runs a no-op lifespan, so the PostHog provider is never
-    registered; a bare capture call would raise KeyError on the
-    missing provider. Tests that assert on captures patch the call site again
-    and assert on their own mock.
-    """
-    with patch(ANALYTICS_PATCH):
-        yield
 
 
 # All tests in this module need the integration check to pass.
@@ -100,135 +83,6 @@ class TestSearchEmails:
         assert call_kwargs["max_results"] == 20
 
 
-class TestMailAnalytics:
-    """Analytics captures on mail endpoints."""
-
-    @patch(
-        "app.api.v1.endpoints.mail.send_email",
-        new_callable=AsyncMock,
-    )
-    async def test_send_with_thread_captures_email_replied(
-        self, mock_send: AsyncMock, client: AsyncClient
-    ):
-        mock_send.return_value = GmailToolResult.model_validate(
-            {"data": {"id": "sent-002"}, "error": None, "successful": True}
-        )
-        with patch(ANALYTICS_PATCH) as mock_capture:
-            response = await client.post(
-                f"{MAIL_BASE}/gmail/send",
-                data={
-                    "to": "recipient@example.com",
-                    "subject": "Hello",
-                    "body": "Test email body",
-                    "thread_id": "thread-1",
-                },
-            )
-
-        assert response.status_code == 200
-        mock_capture.assert_called_once_with(
-            UserId(FAKE_USER.user_id),
-            EmailReplied(has_attachments=False, attachment_count=0),
-        )
-
-    @patch(
-        "app.api.v1.endpoints.mail.send_email",
-        new_callable=AsyncMock,
-    )
-    async def test_a_reply_with_an_attachment_reports_it(
-        self, mock_send: AsyncMock, client: AsyncClient
-    ):
-        mock_send.return_value = GmailToolResult.model_validate(
-            {"data": {"id": "sent-005"}, "error": None, "successful": True}
-        )
-        with patch(ANALYTICS_PATCH) as mock_capture:
-            response = await client.post(
-                f"{MAIL_BASE}/gmail/send",
-                data={
-                    "to": "recipient@example.com",
-                    "subject": "Hello",
-                    "body": "Test email body",
-                    "thread_id": "thread-1",
-                },
-                files={"attachments": ("note.txt", b"hello", "text/plain")},
-            )
-
-        assert response.status_code == 200
-        mock_capture.assert_called_once_with(
-            UserId(FAKE_USER.user_id),
-            EmailReplied(has_attachments=True, attachment_count=1),
-        )
-
-    @patch(
-        "app.api.v1.endpoints.mail.send_email",
-        new_callable=AsyncMock,
-    )
-    async def test_send_without_thread_captures_email_sent(
-        self, mock_send: AsyncMock, client: AsyncClient
-    ):
-        """No thread id -> the capture names EMAIL_SENT, not EMAIL_REPLIED."""
-        mock_send.return_value = GmailToolResult.model_validate(
-            {"data": {"id": "sent-003"}, "error": None, "successful": True}
-        )
-        with patch(ANALYTICS_PATCH) as mock_capture:
-            response = await client.post(
-                f"{MAIL_BASE}/gmail/send",
-                data={
-                    "to": "recipient@example.com",
-                    "subject": "Hello",
-                    "body": "Test email body",
-                },
-            )
-
-        assert response.status_code == 200
-        mock_capture.assert_called_once_with(
-            UserId(FAKE_USER.user_id),
-            EmailSent(has_attachments=False, attachment_count=0),
-        )
-
-    @patch("app.api.v1.endpoints.mail.log")
-    @patch(
-        "app.api.v1.endpoints.mail.send_email",
-        new_callable=AsyncMock,
-    )
-    async def test_send_with_attachments_captures_attachment_count(
-        self, mock_send: AsyncMock, mock_log: AsyncMock, client: AsyncClient
-    ):
-        """Attachments are reported truthfully in the capture payload."""
-        mock_send.return_value = GmailToolResult.model_validate(
-            {"data": {"id": "sent-004"}, "error": None, "successful": True}
-        )
-        with patch(ANALYTICS_PATCH) as mock_capture:
-            response = await client.post(
-                f"{MAIL_BASE}/gmail/send",
-                data={
-                    "to": "recipient@example.com",
-                    "subject": "Hello",
-                    "body": "Test email body",
-                },
-                files={
-                    "attachments": (
-                        "note.txt",
-                        b"hello",
-                        "text/plain",
-                    )
-                },
-            )
-
-        assert response.status_code == 200
-        mock_capture.assert_called_once_with(
-            UserId(FAKE_USER.user_id),
-            EmailSent(has_attachments=True, attachment_count=1),
-        )
-        final_set = mock_log.set.call_args_list[-1]
-        assert final_set.kwargs == {
-            "operation": "send_email",
-            "thread_id": None,
-            "has_attachment": True,
-            "attachments_count": 1,
-            "outcome": "success",
-        }
-
-
 # ---------------------------------------------------------------------------
 # POST /api/v1/gmail/drafts/{draft_id}/send
 # ---------------------------------------------------------------------------
@@ -243,9 +97,7 @@ class TestSendDraft:
         mock_send.return_value = GmailToolResult.model_validate(
             {"successful": True, "id": "sent-001", "threadId": "thread-001"}
         )
-        with patch(ANALYTICS_PATCH) as mock_capture:
-            response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
-        mock_capture.assert_called_once_with(UserId(FAKE_USER.user_id), EmailSent())
+        response = await client.post(f"{MAIL_BASE}/gmail/drafts/draft-001/send")
         assert response.status_code == 200
         data = response.json()
         assert data["successful"] is True

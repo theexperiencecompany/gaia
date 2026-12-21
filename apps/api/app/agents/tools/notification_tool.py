@@ -2,15 +2,24 @@ from typing import Annotated, Any, Literal, NotRequired, TypeAlias, TypedDict
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, tool
+from pydantic import JsonValue
 
 from app.constants.chat import ConversationSource, SourceCategory
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NOTIFICATION_CHANNEL_TYPES, NotificationChannel
-from app.constants.workflows import WorkflowDelivery
+from app.constants.notifications import (
+    NOTIFICATION_CHANNEL_TYPES,
+    DeliveryChannelType,
+    NotificationChannel,
+)
+from app.constants.workflows import WORKFLOW_RESULT_ROUTED_BY_DELIVERY, WorkflowDelivery
 from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_config import AgentConfigurableView, read_agent_configurable
 from app.models.agent_models import current_stream_writer, get_user_id
+from app.models.notification.notification_card_models import (
+    NotificationListCard,
+    SentNotificationCard,
+)
 from app.models.notification.notification_models import (
     BulkActions,
     ChannelConfig,
@@ -23,6 +32,7 @@ from app.models.notification.notification_models import (
     NotificationView,
     notification_id,
 )
+from app.models.tool_card_registry import tool_card, tool_card_data
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import (
     InApp,
@@ -30,6 +40,7 @@ from app.services.delivery.chat_channel import (
     proactive_destination,
     resolve_proactive_target,
 )
+from app.services.notification.channel_preferences import fetch_channel_preferences
 from app.services.notification_service import notification_service
 from app.templates.docstrings.notification_tool_docs import (
     GET_NOTIFICATION_COUNT,
@@ -39,7 +50,6 @@ from app.templates.docstrings.notification_tool_docs import (
     SEARCH_NOTIFICATIONS,
     SEND_NOTIFICATION,
 )
-from app.utils.notification.channel_preferences import fetch_channel_preferences
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import NotificationAgentSent
 from shared.py.wide_events import log
@@ -75,19 +85,6 @@ class MarkReadResult(TypedDict):
     error: NotRequired[str]
 
 
-class SentNotificationResult(TypedDict):
-    """``send_notification`` on success — also the ``send_notification_data``
-    stream payload that renders the "notification sent" chat card."""
-
-    success: Literal[True]
-    notification_id: str
-    title: str
-    message: str
-    notification_type: str
-    status: str
-    delivered_channels: list[str]
-
-
 #: Where a run's own reply lands: a chat app's conversation, or the GAIA app.
 ReplyChannel: TypeAlias = ConversationSource | Literal[NotificationChannel.INAPP]
 
@@ -96,7 +93,7 @@ class NotificationFoldedIntoReply(TypedDict):
     """``send_notification`` landing where the run's own result is delivered: nothing is sent."""
 
     success: Literal[True]
-    delivered_channels: list[str]
+    delivered_channels: list[DeliveryChannelType]
     delivered_via_conversation: ReplyChannel
     note: str
 
@@ -116,6 +113,9 @@ class NotificationPreferencesResult(TypedDict):
     available_channels: NotRequired[list[str]]
     enabled_channels: NotRequired[list[str]]
     error: NotRequired[str]
+
+
+SENT_NOTIFICATION_CARD = "send_notification_data"
 
 
 @tool
@@ -153,9 +153,9 @@ async def get_notifications(
         # views are dumped back to dicts here rather than handed over as models.
         serialized = [n.model_dump(mode="json") for n in notifications]
 
-        # Stream to frontend with notification list UI
-        writer = current_stream_writer()
-        writer({"notification_data": {"notifications": serialized}})
+        current_stream_writer()(
+            tool_card("notification_data", NotificationListCard(notifications=notifications))
+        )
 
         return {"notifications": serialized}
 
@@ -198,11 +198,11 @@ async def search_notifications(
                 matching_notifications.append(notification)
 
         # Apply limit
-        serialized = [n.model_dump(mode="json") for n in matching_notifications[:limit]]
-
-        # Stream to frontend with notification list UI
-        writer = current_stream_writer()
-        writer({"notification_data": {"notifications": serialized}})
+        matched = matching_notifications[:limit]
+        serialized = [n.model_dump(mode="json") for n in matched]
+        current_stream_writer()(
+            tool_card("notification_data", NotificationListCard(notifications=matched))
+        )
 
         return {"notifications": serialized}
 
@@ -288,11 +288,9 @@ def reply_channel_of_run(configurable: AgentConfigurableView) -> ReplyChannel | 
 async def result_is_delivered_automatically(
     configurable: AgentConfigurableView, user_id: str
 ) -> bool:
-    """True for a background workflow or tracked-todo run whose own result is sent to the user."""
+    """True for a background tracked-todo run whose own result is sent to the user."""
     if configurable.execution_mode != "background":
         return False
-    if configurable.workflow_id:
-        return configurable.workflow_delivery is WorkflowDelivery.NOW
     if configurable.active_todo_id:
         todo = await todo_repository.get(configurable.active_todo_id, user_id=user_id)
         return todo is not None and todo.delivery is not WorkflowDelivery.SILENT
@@ -322,7 +320,7 @@ async def send_notification(
         NotificationType | None,
         "Notification type: 'info', 'success', 'warning', or 'error'",
     ] = NotificationType.INFO,
-) -> SentNotificationResult | NotificationFoldedIntoReply | SendNotificationFailure:
+) -> JsonValue | NotificationFoldedIntoReply | SendNotificationFailure:
     """Send a notification to the user on their connected channels."""
     user_id = get_user_id(config)
 
@@ -339,10 +337,14 @@ async def send_notification(
         resolved_message = message.strip()
         resolved_type = notification_type or NotificationType.INFO
 
+        configurable = read_agent_configurable(config)
+        if configurable.execution_mode == "background" and configurable.workflow_id:
+            # The workflow's delivery setting is the one owner of where its results go.
+            return {"error": WORKFLOW_RESULT_ROUTED_BY_DELIVERY, "success": False}
+
         # Never an empty list: the orchestrator would auto-inject every user-enabled
         # channel and over-notify. Unnamed means where the user is reachable now, so
         # the fold below still keeps it out of the chat they are already reading.
-        configurable = read_agent_configurable(config)
         reply_channel = reply_channel_of_run(configurable)
         target: ProactiveTarget | None = None
         if not channels:
@@ -350,7 +352,7 @@ async def send_notification(
             channels = (
                 [NotificationChannel.INAPP] if isinstance(target, InApp) else [target.source.value]
             )
-            # A workflow or tracked-todo run's result goes to this same place on its own.
+            # A tracked-todo run's result goes to this same place on its own.
             if reply_channel is None and await result_is_delivered_automatically(
                 configurable, user_id
             ):
@@ -397,7 +399,7 @@ async def send_notification(
                         "in your result instead of notifying."
                     ),
                 }
-        channel_configs = [ChannelConfig(channel_type=ch) for ch in channels]
+        channel_configs = [ChannelConfig(channel_type=NotificationChannel(ch)) for ch in channels]
 
         request = NotificationRequest(
             # The tool call is the fact: a replayed call sends nothing twice.
@@ -428,21 +430,21 @@ async def send_notification(
             }
         )
 
-        result: SentNotificationResult = {
-            "success": True,
-            "notification_id": record.id,
-            "title": resolved_title,
-            "message": resolved_message,
-            "notification_type": resolved_type.value,
-            "status": record.status.value,
-            "delivered_channels": delivered_channels,
-        }
+        sent = tool_card_data(
+            SENT_NOTIFICATION_CARD,
+            SentNotificationCard(
+                success=True,
+                notification_id=record.id,
+                title=resolved_title,
+                message=resolved_message,
+                notification_type=resolved_type,
+                status=record.status,
+                delivered_channels=delivered_channels,
+            ),
+        )
+        current_stream_writer()({SENT_NOTIFICATION_CARD: sent})
 
-        # Stream to frontend so the chat renders a "notification sent" card
-        writer = current_stream_writer()
-        writer({"send_notification_data": result})
-
-        return result
+        return sent
 
     except Exception as e:
         log.error(f"{LogTag.TOOL} Error sending notification", error_type=type(e).__name__)

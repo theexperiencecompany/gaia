@@ -27,7 +27,7 @@ from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY
 from app.constants.email import MessageFieldLiteral
 from app.constants.log_tags import LogTag
 from app.constants.offload import OFFLOAD_MIN_MESSAGES
-from app.models.agent_config import read_agent_configurable
+from app.models.agent_config import home_timezone_from_config, read_agent_configurable
 from app.models.agent_models import current_run_config, current_stream_writer
 from app.models.common_models import GatherContextInput
 from app.models.composio_schemas.gmail import (
@@ -55,6 +55,8 @@ from app.models.composio_schemas.gmail import (
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.gmail import GmailThreadData
 from app.models.integrations.gmail_messages import GmailApiMessage, RelayedGmailMessage
+from app.models.mail_card_models import EmailListItem
+from app.models.tool_card_registry import tool_card
 from app.services.composio.custom_tools.fetched_mail_buckets import installed_fetched_mail_bucketer
 from app.services.composio.custom_tools.gmail_constants import (
     _DAYS_PER_UNIT,
@@ -74,7 +76,7 @@ from app.services.composio.proxy_client import ProxyMethod, ProxyRequest, proxy_
 from app.services.contact_service import build_contact_index
 from app.utils.concurrency import ContextThreadPoolExecutor, run_on_captured_loop
 from app.utils.errors import AppError
-from app.utils.timezone import Timezone, home_timezone_from_config
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 # =============================================================================
@@ -387,18 +389,20 @@ def _emit_email_card(views: list[GmailMessageView]) -> None:
     """
     if not views:
         return
-    email_fetch_data = [
-        {
-            "from": view.sender,
-            "subject": view.subject,
-            "time": view.time,
-            "thread_id": view.thread_id,
-            "id": view.id,
-        }
-        for view in views
-    ]
     current_stream_writer()(
-        {"email_fetch_data": email_fetch_data, "resultSize": len(email_fetch_data)}
+        tool_card(
+            "email_fetch_data",
+            [
+                EmailListItem(
+                    sender=view.sender,
+                    subject=view.subject,
+                    time=view.time,
+                    thread_id=view.thread_id,
+                    id=view.id,
+                )
+                for view in views
+            ],
+        )
     )
 
 

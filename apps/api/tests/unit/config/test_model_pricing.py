@@ -2,7 +2,7 @@
 
 Regression anchor: in production, gemini-3.1-flash-lite (the vision and
 memory model) was priced at DEFAULT_PRICING — ~10x its real input rate —
-because its row was missing from the prod ai_models Mongo collection and
+because its row was missing from the prod ai_models table and
 nothing enforced the seed. Pricing now ships in code (MODEL_PRICING), so a
 runtime-referenced model without a rate fails this suite instead of silently
 distorting COGS in prod.
@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.config import model_pricing
 from app.config.model_pricing import (
     DEFAULT_PRICING,
     MODEL_PRICING,
@@ -24,13 +25,16 @@ from app.config.settings import settings
 from app.constants.llm import (
     AUX_MODEL_NAME,
     COMMS_MODEL_NAME,
+    DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
     HIL_JUDGE_MODEL_NAME,
     MEMORY_MODEL_NAME,
+    OPENAI_AGENT_MODEL_NAME,
     OPENROUTER_MODEL_TOOL_IMAGE_SUPPORT,
     PAID_MODEL_NAME,
     SIM_STUB_MODEL_NAME,
     VISION_MODEL_NAME,
+    WHISPER_MODEL_NAME,
     LLMProviderName,
 )
 from app.constants.providers import LLM_MODEL_PROFILES
@@ -96,11 +100,6 @@ class TestEveryRuntimeModelIsPriced:
     def test_a_referenced_model_never_falls_back_to_default_pricing(self, model_id: str) -> None:
         """DEFAULT_PRICING is ~10x the real rate of the cheap models; a runtime model resolving to it means its COGS numbers are fiction."""
         assert get_model_pricing(model_id) is not DEFAULT_PRICING
-
-    def test_the_browser_lane_models_never_fall_back_to_default_pricing(self) -> None:
-        """The browser lane's decision model and its text helper are settings, metered from Browser-Use's history, so they are read when the test runs rather than frozen at import."""
-        for model_id in (settings.BROWSER_USE_JEV_MODEL, settings.BROWSER_USE_JEV_TEXT_MODEL):
-            assert get_model_pricing(model_id) is not DEFAULT_PRICING, model_id
 
     def test_the_memory_and_vision_model_carries_its_real_rate(self) -> None:
         """The exact production regression: gemini-3.1-flash-lite priced at $0.001/1k input instead of $0.0001."""
@@ -315,3 +314,65 @@ class TestCalculateTokenCost:
 
         assert result["input_cost"] == 0.0
         assert result["cached_input_cost"] == pytest.approx(0.0001)
+
+
+class TestLongContextPricing:
+    """OpenAI bills a gpt-6-luna request past 272K input tokens at 2x input and 1.5x output, whole."""
+
+    @pytest.mark.regression
+    def test_a_request_past_the_tier_is_billed_at_the_long_context_rate(self) -> None:
+        result = calculate_token_cost(
+            OPENAI_AGENT_MODEL_NAME,
+            input_tokens=300_000,
+            output_tokens=1_000,
+            cached_tokens=280_000,
+        )
+
+        # 20K uncached @ $0.20/1M, 280K cached @ $0.02/1M, 1K out @ $0.75/1M
+        assert result["input_cost"] == pytest.approx(0.004)
+        assert result["cached_input_cost"] == pytest.approx(0.0056)
+        assert result["output_cost"] == pytest.approx(0.00075)
+        assert result["total_cost"] == pytest.approx(0.01035)
+
+    def test_a_request_at_the_tier_stays_on_the_standard_rate(self) -> None:
+        result = calculate_token_cost(
+            OPENAI_AGENT_MODEL_NAME, input_tokens=272_000, output_tokens=1_000, cached_tokens=0
+        )
+
+        assert result["input_cost"] == pytest.approx(0.0272)
+        assert result["output_cost"] == pytest.approx(0.0005)
+
+    @pytest.mark.regression
+    def test_the_openrouter_id_carries_the_same_tier(self) -> None:
+        result = calculate_token_cost(DEFAULT_MODEL_NAME, input_tokens=300_000, output_tokens=0)
+
+        assert result["input_cost"] == pytest.approx(0.06)
+
+
+class TestInputTokenBudget:
+    @pytest.mark.regression
+    def test_a_tiered_model_budgets_up_to_its_price_tier(self) -> None:
+        assert model_pricing.input_token_budget(OPENAI_AGENT_MODEL_NAME) == 272_000
+
+    def test_an_untiered_model_budgets_the_whole_window(self) -> None:
+        assert model_pricing.input_token_budget(HIL_JUDGE_MODEL_NAME) == DEFAULT_MAX_TOKENS
+
+    def test_a_routing_variant_budgets_as_its_base_model(self) -> None:
+        assert model_pricing.input_token_budget(f"{DEFAULT_MODEL_NAME}:nitro") == 272_000
+
+    def test_no_model_budgets_the_whole_window(self) -> None:
+        assert model_pricing.input_token_budget(None) == DEFAULT_MAX_TOKENS
+
+
+class TestAudioPricing:
+    def test_a_minute_of_whisper_audio_costs_its_list_price(self) -> None:
+        assert model_pricing.calculate_audio_cost(WHISPER_MODEL_NAME, 60.0) == pytest.approx(0.006)
+
+    def test_a_fraction_of_a_second_rounds_to_a_millionth_of_a_dollar(self) -> None:
+        assert model_pricing.calculate_audio_cost(WHISPER_MODEL_NAME, 0.123) == 0.000012
+
+    def test_no_audio_costs_nothing(self) -> None:
+        assert model_pricing.calculate_audio_cost(WHISPER_MODEL_NAME, -3.0) == 0.0
+
+    def test_a_token_model_bills_no_audio(self) -> None:
+        assert model_pricing.calculate_audio_cost(OPENAI_AGENT_MODEL_NAME, 60.0) == 0.0

@@ -33,6 +33,13 @@ export const browserApi = {
       errorMessage: "Could not remove this task",
     }),
 
+  /** The frames a recap link's code opens; its page says itself when the code is gone. */
+  getRecap: (code: string) =>
+    api.get("/api/v1/browser/replays/{code}", {
+      path: { code },
+      silent: true,
+    }),
+
   listLogins: () => api.get("/api/v1/browser/logins", { silent: true }),
 
   forgetLogin: (domain: string) =>

@@ -32,7 +32,7 @@ def _cors_only(app: FastAPI) -> None:
 
 async def _ready() -> ReadinessResponse:
     return ReadinessResponse(
-        status="ready", dependencies=[DependencyStatus(name="mongodb", ok=True, latency_ms=1.0)]
+        status="ready", dependencies=[DependencyStatus(name="chromadb", ok=True, latency_ms=1.0)]
     )
 
 
@@ -85,7 +85,7 @@ async def test_gaia_cloud_refuses_readiness_without_the_metrics_token(
 
     assert anonymous.status_code in (401, 403)
     assert wrong.status_code == 403
-    assert "mongodb" not in anonymous.text
+    assert "chromadb" not in anonymous.text
 
 
 async def test_gaia_cloud_serves_readiness_to_the_metrics_scraper(
@@ -126,16 +126,6 @@ async def test_real_deployments_hide_the_api_docs(
         statuses = [(await client.get(path)).status_code for path in DOC_PATHS]
 
     assert statuses == [404, 404, 404]
-
-
-@pytest.mark.parametrize("path", ["/health", "/health/ready"])
-async def test_root_routes_document_the_error_envelope(
-    monkeypatch: pytest.MonkeyPatch, path: str
-) -> None:
-    async with _as_deployment(monkeypatch, DeploymentKind.DEVELOPMENT, None) as client:
-        schema = (await client.get("/openapi.json")).json()
-
-    assert {"4XX", "5XX"} <= set(schema["paths"][path]["get"]["responses"])
 
 
 def test_token_gated_readiness_documents_the_error_envelope(

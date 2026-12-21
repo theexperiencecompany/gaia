@@ -3,10 +3,11 @@
  * when none does, and keep its events stream connected until the
  * conversation is idle with every posted message answered.
  *
- * A dropped connection reconnects after the log head the follower's screen reached,
- * so the server sends only what changed since; a new follower holds no screen and
- * opens on the whole one (the follower is idempotent, so an item it already rendered
- * renders nothing). A server
+ * A new follower opens after its delivery cursor, and a dropped connection reconnects
+ * after the log head the follower's screen reached, so the server sends only what is
+ * new or changed since; a change with no place in the screen held reopens on the whole
+ * one (an item the follower already rendered, or one from before its cursor, renders
+ * nothing). A server
  * that refuses the stream (4xx) ends the follow; anything else is retried. A follow
  * a transient failure ended (a platform outage, a stream that would not reopen)
  * starts again from its delivery cursor under UNTIL_IT_LANDS, so no reply is dropped.
@@ -14,6 +15,7 @@
  * keeps, so a restarted bot resumes from that cursor.
  */
 
+import type { MessageReaction } from "../../api/generated";
 import type { ConversationFrame } from "../../conversation/types";
 import {
   isRetryableStatus,
@@ -21,6 +23,11 @@ import {
   reconnectDelayMs,
   withRetry,
 } from "../../retry";
+import {
+  DELIVERY_FAILURE_KIND,
+  describeErrorForAlert,
+  type ReportDeliveryFailure,
+} from "../delivery-failures";
 import type { BotUserContext } from "../types";
 import {
   classifyBotFailure,
@@ -38,11 +45,12 @@ import { ConversationFollower } from "./follower";
 import type {
   AwaitedDecision,
   DeliveryCursor,
+  DeliveryReport,
   FollowSurface,
   StreamingOptions,
 } from "./follower.types";
 
-/** Opens one connection to a conversation's events stream; after is the log head the follower's screen reached, null for the whole screen. */
+/** Opens one connection to a conversation's events stream; after is the log head the follower opens after, null for the whole screen. */
 export type ConversationEventSource = (
   ctx: BotUserContext,
   conversationId: string,
@@ -54,12 +62,36 @@ export type ConversationEventSource = (
 export type DeliveryRecorder = (
   ctx: BotUserContext,
   conversationId: string,
-  cursor: DeliveryCursor,
+  report: DeliveryReport,
 ) => Promise<void>;
 
 interface Followed {
   follower: ConversationFollower;
   abort: AbortController;
+}
+
+/** A mark that sets field on the active wide event to the ms since it was made, the first time only. */
+function timeOnce(field: string): () => void {
+  const since = Date.now();
+  let marked = false;
+  return () => {
+    if (marked) return;
+    marked = true;
+    wideLog.set({ [field]: Date.now() - since });
+  };
+}
+
+/** The surface, recording on the follow's wide event how long after the follow opened its first message went out. */
+function timedFirstMessage(surface: FollowSurface): FollowSurface {
+  const firstMessage = timeOnce("first_message_ms");
+  return {
+    ...surface,
+    send: async (text, replyTo) => {
+      const sent = await surface.send(text, replyTo);
+      firstMessage();
+      return sent;
+    },
+  };
 }
 
 /** A follow a transient failure ended: what it delivered is on its cursor, and the rest is still owed. */
@@ -74,8 +106,13 @@ export class ConversationFollowers {
   private readonly active = new Map<string, Followed>();
   /** The cursor a follow of each conversation started from or delivered to, so a late wake repeats nothing. */
   private readonly reached = new Map<string, DeliveryCursor>();
+  /**
+   * The reactions a follow of each conversation put on the platform: a wake carries the
+   * cursor from when a reaction was owed, which may already be placed here.
+   */
+  private readonly placed = new Map<string, MessageReaction[]>();
   private readonly runs = new Set<Promise<void>>();
-  /** Waiters woken after a follow renders a frame, so settled re-checks what the follows wait on. */
+  /** Waiters woken after a follow renders a frame or ends, so settled re-checks what the follows wait on. */
   private readonly changes = new Set<() => void>();
   /** Aborted on shutdown: ends the waits between a follow's restarts. */
   private readonly stopping = new AbortController();
@@ -84,6 +121,7 @@ export class ConversationFollowers {
     private readonly events: ConversationEventSource,
     private readonly options: StreamingOptions,
     private readonly record: DeliveryRecorder,
+    private readonly reportFailure?: ReportDeliveryFailure,
   ) {}
 
   /**
@@ -159,6 +197,8 @@ export class ConversationFollowers {
       })
       .finally(() => {
         this.runs.delete(run);
+        // A follow ending is a change settled waits on: another may stay parked on its approval.
+        this.changed();
       });
     this.runs.add(run);
     return follower;
@@ -185,17 +225,20 @@ export class ConversationFollowers {
     const start =
       reached && reached.delivered_seq > from.delivered_seq ? reached : from;
     this.reach(conversationId, start);
-    const follower = new ConversationFollower(
+    const follower: ConversationFollower = new ConversationFollower(
       {
         floor: start.delivered_seq,
         partialReply: start.partial_reply,
-        record: async (cursor) => {
-          this.reach(conversationId, cursor);
-          await this.record(ctx, conversationId, cursor);
+        owedReactions: start.owed_reactions,
+        placedReactions: this.placed.get(conversationId) ?? [],
+        record: async (report) => {
+          this.reach(conversationId, follower.delivered);
+          this.placed.set(conversationId, follower.placedReactions);
+          await this.record(ctx, conversationId, report);
         },
       },
       this.options,
-      surface,
+      timedFirstMessage(surface),
       conversationId,
     );
     const followed = { follower, abort: new AbortController() };
@@ -231,8 +274,7 @@ export class ConversationFollowers {
         awaited.every(({ approvals }) => approvals.length > 0)
       )
         return awaited;
-      const changed = new Promise<void>((resolve) => this.changes.add(resolve));
-      await Promise.race([Promise.allSettled([...this.runs]), changed]);
+      await new Promise<void>((resolve) => this.changes.add(resolve));
     }
     return [];
   }
@@ -268,10 +310,15 @@ export class ConversationFollowers {
           if (this.active.get(conversationId) === followed)
             this.active.delete(conversationId);
           followed.follower.close();
+          // The next follow here takes on the reactions this one saw, placed or not.
+          this.reach(conversationId, followed.follower.delivered);
+          this.placed.set(conversationId, followed.follower.placedReactions);
           const { summary } = followed.follower;
           wideLog.set({
             replies_delivered: summary.repliesDelivered,
             reactions_placed: summary.reactionsPlaced,
+            notices_delivered: summary.noticesDelivered,
+            files_delivered: summary.filesDelivered,
           });
         }
       },
@@ -285,6 +332,8 @@ export class ConversationFollowers {
   ): Promise<void> {
     let failures = 0;
     let reconnects = 0;
+    // The stream opens only once the POST returned: this is its open plus the server's first read.
+    const firstFrame = timeOnce("events_first_frame_ms");
     while (!abort.signal.aborted) {
       try {
         for await (const frame of this.events(
@@ -293,6 +342,7 @@ export class ConversationFollowers {
           abort.signal,
           follower.resumeAfter,
         )) {
+          firstFrame();
           await follower.apply(frame);
           this.changed();
           failures = 0;
@@ -312,6 +362,14 @@ export class ConversationFollowers {
           recordBotFailure("conversation_delivery_failed", error, {
             conversation_id: conversationId,
             user_hash: hashLogIdentifier(ctx.platformUserId),
+          });
+          // A permanent send rejection lost the reply: report it as an
+          // incident, or a restricted number rejects every reply in silence.
+          this.reportFailure?.({
+            kind: DELIVERY_FAILURE_KIND.REPLY_FAILED,
+            reason: classifyBotFailure(error),
+            error_message: describeErrorForAlert(error, "chat"),
+            destination_id: ctx.platformUserId,
           });
           return;
         }

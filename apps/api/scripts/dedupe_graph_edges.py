@@ -16,12 +16,11 @@ import uuid
 
 from sqlalchemy import delete, select
 
-from app.db.chroma.chromadb import init_chroma
 from app.db.postgresql import init_postgresql_engine
 from app.db.repositories.users import user_repository
+from app.db.tables.memory import MemoryGraphEdge
 from app.memory.pg_store._session import memory_session
 from app.memory.pg_store.graph import _canonical_pair
-from app.models.memory_db_models import MemoryGraphEdge
 
 
 async def dedupe_user(user_id: str, dry_run: bool) -> int:
@@ -83,7 +82,6 @@ async def main() -> None:
     args = parser.parse_args()
 
     init_postgresql_engine()
-    init_chroma()
 
     if args.user_id:
         user_ids = [args.user_id]

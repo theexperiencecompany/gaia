@@ -10,11 +10,13 @@ Principle: if MCPClient._tools dict handling logic changes, these tests break.
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 from langchain_core.tools import BaseTool
 import pytest
 
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.server_routing import _find_integration_id_by_server_url
+from app.services.mcp.tool_naming import stamp_tool_metadata
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -45,7 +47,7 @@ def _patch_external_io(
     if resolver_return is None:
         mock_resolved = MagicMock()
         mock_resolved.mcp_config = MagicMock()
-        mock_resolved.mcp_config.server_url = "http://test-server"  # NOSONAR
+        mock_resolved.mcp_config.server_url = "https://test-server"
         mock_resolved.mcp_config.transport = "streamable-http"
         mock_resolved.mcp_config.requires_auth = False
         mock_resolved.source = "platform"
@@ -65,7 +67,7 @@ class _MockExternalIO:
         self.mock_base_client_instance = None
 
     def __enter__(self):
-        # Patch IntegrationResolver (MongoDB)
+        # Patch IntegrationResolver (Postgres)
         p_resolver = patch(
             "app.services.mcp.mcp_client.IntegrationResolver.resolve",
             new=AsyncMock(return_value=self._resolved),
@@ -116,7 +118,6 @@ def _build_client_with_no_auth(user_id: str = "test-user") -> MCPClient:
     client.token_store = MagicMock()
     client.token_store.get_bearer_token = AsyncMock(return_value=None)
     client.token_store.get_oauth_token = AsyncMock(return_value=None)
-    client.token_store.is_token_expiring_soon = AsyncMock(return_value=False)
     client.token_store.get_refresh_token = AsyncMock(return_value=None)
     client.token_store.store_unauthenticated = AsyncMock()
     client.token_store.get_oauth_discovery = AsyncMock(return_value=None)
@@ -140,13 +141,12 @@ class TestMCPConnectionFlow:
     async def test_cached_tools_returned_on_second_connect(self):
         client = _build_client_with_no_auth("user-cache-hit")
         pre_seeded = [_make_fake_tool("cached_tool")]
+        stamp_tool_metadata(pre_seeded, "my-integration", "https://test-server", "Test")
         client._tools["my-integration"] = pre_seeded
 
-        # No patches needed – the cached path must not reach any I/O
         result = await client.connect("my-integration")
 
-        assert result is pre_seeded, "Should return the exact same list object"
-        assert len(result) == 1
+        assert [t.name for t in result] == ["cached_tool"]
 
     # ------------------------------------------------------------------
     # 1b. A revoked integration must not keep working off the warm session
@@ -217,10 +217,11 @@ class TestMCPConnectionFlow:
         """Control: a still-connected integration keeps its warm-path return."""
         client = _build_client_with_no_auth("user-still-live")
         warm = [_make_fake_tool("live_tool")]
+        stamp_tool_metadata(warm, "live", "https://test-server", "Test")
         client._tools["live"] = warm
         client.is_connected_db = AsyncMock(return_value=True)
 
-        assert await client.ensure_connected("live") is warm
+        assert [t.name for t in await client.ensure_connected("live")] == ["live_tool"]
 
     # ------------------------------------------------------------------
     # 2. _tools dict is populated after a fresh connect
@@ -238,10 +239,10 @@ class TestMCPConnectionFlow:
         assert "test-integration" in client._tools, (
             "_tools must contain the integration after connect()"
         )
-        assert client._tools["test-integration"] is tools, (
-            "_tools[key] must be the same list returned to the caller"
+        held = client._tools["test-integration"]
+        assert [t.name for t in held] == [t.name for t in tools] == ["tool_a", "tool_b"], (
+            "the caller gets the held tools under their names"
         )
-        assert len(client._tools["test-integration"]) == 2
 
     # ------------------------------------------------------------------
     # 3. _clients dict is populated (client tracking)
@@ -363,7 +364,7 @@ class TestMCPConnectionFlow:
 
         resolved = MagicMock()
         resolved.mcp_config = MagicMock()
-        resolved.mcp_config.server_url = "http://test-server"  # NOSONAR
+        resolved.mcp_config.server_url = "https://test-server"
         resolved.mcp_config.transport = "streamable-http"
         # Intentionally mark as no-auth at the config level; bearer token
         # overrides that path in _build_config.
@@ -439,7 +440,7 @@ class TestMCPConnectionFlow:
 
         resolved = MagicMock()
         resolved.mcp_config = MagicMock()
-        resolved.mcp_config.server_url = "http://test-server"  # NOSONAR
+        resolved.mcp_config.server_url = "https://test-server"
         resolved.mcp_config.transport = "streamable-http"
         resolved.mcp_config.requires_auth = True  # OAuth branch
         resolved.source = "platform"
@@ -485,21 +486,18 @@ class TestMCPConnectionFlow:
             # No bearer token; OAuth token present
             client.token_store.get_bearer_token = AsyncMock(return_value=None)
             client.token_store.get_oauth_token = AsyncMock(return_value=oauth_token)
-            client.token_store.is_token_expiring_soon = AsyncMock(return_value=False)
 
             tools = await client.connect("oauth-integration")
 
         assert len(tools) == 1
         assert "oauth-integration" in client._tools
 
-        # Verify the OAuth token was threaded through to BaseMCPClient
+        # The session's requests carry the stored OAuth token, read when each is sent.
         assert len(captured_configs) == 1
-        server_cfg = captured_configs[0]["mcpServers"]["oauth-integration"]
-        assert server_cfg["auth"] == oauth_token, (
-            f"Expected auth='{oauth_token}' in BaseMCPClient config, "
-            f"got: {server_cfg.get('auth')!r}"
-        )
-        assert server_cfg["headers"]["Authorization"] == f"Bearer {oauth_token}"
+        session_auth = captured_configs[0]["mcpServers"]["oauth-integration"]["auth"]
+        request = httpx.Request("POST", "https://test-server")
+        await anext(session_auth.async_auth_flow(request))
+        assert request.headers["Authorization"] == f"Bearer {oauth_token}"
 
     # ------------------------------------------------------------------
     # 9. connect() raises when requires_auth=True but no token stored
@@ -508,7 +506,7 @@ class TestMCPConnectionFlow:
     async def test_connect_raises_when_auth_required_but_no_token(self):
         resolved = MagicMock()
         resolved.mcp_config = MagicMock()
-        resolved.mcp_config.server_url = "http://secure-server"  # NOSONAR
+        resolved.mcp_config.server_url = "https://secure-server"
         resolved.mcp_config.transport = "streamable-http"
         resolved.mcp_config.requires_auth = True
         resolved.source = "platform"
@@ -522,7 +520,9 @@ class TestMCPConnectionFlow:
             # Explicitly return no tokens
             client.token_store.get_bearer_token = AsyncMock(return_value=None)
             client.token_store.get_oauth_token = AsyncMock(return_value=None)
-            client.token_store.is_token_expiring_soon = AsyncMock(return_value=False)
+            client.token_store.oauth_token_unavailable_reason = AsyncMock(
+                return_value="never_connected"
+            )
 
             with (
                 patch(
@@ -552,7 +552,7 @@ class TestMCPConnectionFlow:
 
         resolved = MagicMock()
         resolved.mcp_config = MagicMock()
-        resolved.mcp_config.server_url = "http://test-server"  # NOSONAR
+        resolved.mcp_config.server_url = "https://test-server"
         resolved.mcp_config.transport = "streamable-http"
         resolved.mcp_config.requires_auth = False
         resolved.source = "platform"
@@ -613,12 +613,12 @@ class TestMCPConnectionFlow:
     # ------------------------------------------------------------------
 
     async def test_token_refresh_on_401(self):
-        """Retries once via the _retry_<integration_id> flag in _do_connect() after a 401 triggers _try_refresh_token()."""
+        """Retries once via the _retry_<integration_id> flag in _do_connect() after a 401 triggers refresh_oauth_grant()."""
         oauth_token_after_refresh = "refreshed-oauth-token"  # nosec B105
 
         resolved = MagicMock()
         resolved.mcp_config = MagicMock()
-        resolved.mcp_config.server_url = "http://test-server"
+        resolved.mcp_config.server_url = "https://test-server"
         resolved.mcp_config.transport = "streamable-http"
         resolved.mcp_config.requires_auth = True
         resolved.source = "platform"
@@ -675,19 +675,18 @@ class TestMCPConnectionFlow:
             # After refresh the token store returns a valid OAuth token
             client.token_store.get_bearer_token = AsyncMock(return_value=None)
             client.token_store.get_oauth_token = AsyncMock(return_value=oauth_token_after_refresh)
-            client.token_store.is_token_expiring_soon = AsyncMock(return_value=False)
 
-            # Patch _try_refresh_token directly on the instance to avoid the real
+            # Patch refresh_oauth_grant directly on the instance to avoid the real
             # OAuth discovery HTTP call while still exercising the retry branch.
             async def _mock_refresh(_integration_id, _mcp_cfg):
                 # Simulate successful refresh: token store now has a new token
                 return True
 
-            client._try_refresh_token = _mock_refresh
+            client.refresh_oauth_grant = _mock_refresh
 
             tools = await client.connect("auth-integration")
 
-        assert tools == adapter_tools, (
+        assert [t.name for t in tools] == [t.name for t in adapter_tools], (
             "After a 401 + successful refresh, connect() must return the tools "
             f"from the retry. Got: {tools!r}"
         )
@@ -720,7 +719,7 @@ class TestMCPConnectionFlow:
 
         resolved = MagicMock()
         resolved.mcp_config = MagicMock()
-        resolved.mcp_config.server_url = "http://test-server"
+        resolved.mcp_config.server_url = "https://test-server"
         resolved.mcp_config.transport = "streamable-http"
         resolved.mcp_config.requires_auth = False
         resolved.source = "platform"

@@ -357,7 +357,7 @@ class TestMalformedEvents:
 
         assert transcript.tool_names() == ["GMAIL_FETCH_MESSAGES"]
 
-    @pytest.mark.parametrize("node", ["filter_messages", "manage_system_prompts", "tools"])
+    @pytest.mark.parametrize("node", ["adapt_media", "manage_system_prompts", "tools"])
     async def test_only_the_agent_node_emits_cards(self, node: str):
         """Same stale-replay hazard as the comms stream: hooks re-emit historical AIMessages."""
         historical = AIMessage(
@@ -430,11 +430,11 @@ class TestRunShape:
 
         assert set(graph.astream_kwargs["stream_mode"]) == {"messages", "custom", "updates"}
 
-    async def test_checkpoints_are_written_once_at_exit(self):
-        """durability="exit" collapses O(steps) Postgres checkpoint writes to one per run."""
+    async def test_every_superstep_is_checkpointed(self):
+        """The next segment, or a crash's resume, starts from the last superstep, never from nothing."""
         _, _, graph = await run_subagent([])
 
-        assert graph.astream_kwargs["durability"] == "exit"
+        assert graph.astream_kwargs["durability"] == "async"
 
     async def test_the_subagent_id_is_threaded_into_the_run_config(self):
         """Nested spawn_subagent calls read this back as parent_subagent_id, or render as a sibling."""

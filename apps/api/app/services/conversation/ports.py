@@ -1,4 +1,4 @@
-"""The interfaces the conversation step runs against: the log, the comms run, frames, effects, approvals."""
+"""The interfaces the conversation step runs against: the log, the comms run, frames, effects, plain replies."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -20,11 +20,11 @@ from app.models.conversation_log_models import (
     PreemptHint,
     RejectReason,
     Reply,
+    ScreenWindow,
     StepClaim,
     UserMessage,
     WithdrawApprovals,
 )
-from app.models.message_models import MessageDict
 from app.models.work_cancel_models import WorkCancelled
 from app.utils.file_links import FileLinks
 from shared.py.analytics import Dedupe
@@ -69,10 +69,21 @@ class Unsettled:
     entries: Sequence[LoggedEntry]
 
 
+# A write the new entry names, made in the entry's transaction and only when it is not a duplicate.
+Alongside: TypeAlias = Callable[[], Awaitable[None]]
+
+
 class ConversationLog(Protocol):
     """One conversation's ordered record, its folded state, and the step's claim on it."""
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         """Store entry at the next seq; the same id again returns the stored entry as a duplicate, with the current state and no effects."""
         ...
 
@@ -88,6 +99,16 @@ class ConversationLog(Protocol):
         self, conversation_id: str, user_id: str, seq: int
     ) -> Sequence[LoggedEntry]:
         """Return the entries after seq in order, with their current content."""
+        ...
+
+    async def read_screen(
+        self, conversation_id: str, user_id: str, *, after: int | None, limit: int
+    ) -> ScreenWindow:
+        """Return the entries after after (the newest limit when None) that a screen projects from.
+
+        The run reaches back to the newest user message, to the opener of every span it holds and
+        of running work and the reply being written, and carries the entries its items read beside them.
+        """
         ...
 
     async def state(self, conversation_id: str, user_id: str) -> ConversationState:
@@ -288,6 +309,10 @@ class Effects(Protocol):
         """Cancel exactly the effect's tasks and close its approvals; return what that came to."""
         ...
 
+    async def stop_browser(self, conversation_id: str, user_id: str) -> WorkCancelled:
+        """Release the conversation's browser when no run drives it; return whether it was closed."""
+        ...
+
     async def withdraw_approvals(
         self, conversation_id: str, user_id: str, withdraw: WithdrawApprovals
     ) -> None:
@@ -308,20 +333,18 @@ class Effects(Protocol):
 
 
 @dataclass(frozen=True)
-class ApprovalAnswer:
-    """A typed reply that answered pending approvals; ack is None when the work's re-ask is the reply."""
+class PlainReplyAnswer:
+    """A plain yes or no that decided the one approval waiting; turn_fact None means no turn runs.
 
-    ack: str | None
+    An approval's work reports its own result, and that result is the one reply the user gets.
+    """
+
+    turn_fact: str | None
 
 
-class ApprovalReplies(Protocol):
-    """Reads a typed reply on a button-less surface as an answer to pending approvals."""
-
-    async def resolve(
-        self, conversation_id: str, user_id: str, message_text: str, history: list[MessageDict]
-    ) -> ApprovalAnswer | None:
-        """Return the answer the message gives, read against the turns before it; None when it is not one."""
-        ...
+#: Answers the one approval waiting from a reply that is only a plain yes or no, before the turn
+#: reads it (services/hil/open_items.answer_plain_reply); None when it decided nothing.
+AnswerPlainReply: TypeAlias = Callable[[str, str, str], Awaitable[PlainReplyAnswer | None]]
 
 
 #: What the step counts about a turn: how its reply ended, or the reaction it resolved to.
@@ -352,7 +375,7 @@ class RuntimePorts:
     runner: CommsRunner
     frames: Frames
     effects: Effects
-    approvals: ApprovalReplies
+    approvals: AnswerPlainReply
     analytics: TurnAnalytics
     clock: Callable[[], datetime]
     tick: Callable[[], Awaitable[None]]

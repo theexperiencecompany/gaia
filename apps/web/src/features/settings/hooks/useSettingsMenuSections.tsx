@@ -65,12 +65,12 @@ export function useSettingsMenuSections({
   const deployment = useDeployment();
   const billingHidden = !deployment.bills;
   const selfHosted = deployment.kind === "selfhost";
-  const { role } = useCurrentUser();
+  const role = useCurrentUser()?.role;
   const { unseen: unseenReleases } = useReleases();
 
   // Entries surfaced directly in this menu; billing-only ones drop out on self-host.
   const quickSettingsKeys = new Set(
-    ["memory", "linked-accounts", "providers", "usage"].filter(
+    ["memory", "linked-accounts", "providers", "subscription", "usage"].filter(
       (key) => !(billingHidden && BILLING_ONLY_SETTINGS_KEYS.has(key)),
     ),
   );

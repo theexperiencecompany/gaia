@@ -299,8 +299,3 @@ async def fetch_favicon_from_url(server_url: str) -> str | None:
             error_type=type(e).__name__,
         )
         return None
-
-
-async def fetch_favicon_uncached(server_url: str) -> str | None:
-    """Resolve a favicon bypassing the cache (for diagnostics / dev tooling)."""
-    return await _fetch_favicon_impl(server_url)

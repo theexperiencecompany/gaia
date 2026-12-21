@@ -22,26 +22,26 @@ from app.services.composio.custom_tools.context_tool import (
     tool_namespace,
 )
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
-from app.utils.composio_hooks.gmail_hooks import (
+from app.services.composio.hooks.gmail_hooks import (
     gmail_compose_before_hook,
-    gmail_create_draft_after_hook,
+    gmail_draft_saved_after_hook,
     gmail_drafts_after_hook,
     gmail_send_email_schema_modifier,
 )
-from app.utils.composio_hooks.reddit_hooks import (
+from app.services.composio.hooks.reddit_hooks import (
     process_reddit_comment,
     process_reddit_post,
     reddit_search_after_hook,
 )
-from app.utils.composio_hooks.registry import (
+from app.services.composio.hooks.registry import (
     ComposioHookRegistry,
     hook_registry,
     master_after_execute_hook,
     master_before_execute_hook,
     master_schema_modifier,
 )
-from app.utils.composio_hooks.slack_hooks import slack_search_schema_modifier
-from app.utils.composio_hooks.twitter_hooks import (
+from app.services.composio.hooks.slack_hooks import slack_search_schema_modifier
+from app.services.composio.hooks.twitter_hooks import (
     twitter_search_after_hook,
     twitter_search_schema_modifier,
 )
@@ -419,7 +419,7 @@ class TestGmailBeforeHooks:
             }
         )
 
-        with patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer") as mock_writer:
+        with patch("app.services.composio.hooks.gmail_hooks.current_stream_writer") as mock_writer:
             mock_writer.return_value = MagicMock()
             result = gmail_compose_before_hook("GMAIL_SEND_EMAIL", "gmail", params)
 
@@ -452,14 +452,14 @@ class TestGmailBeforeHooks:
         )
 
         with patch(
-            "app.utils.composio_hooks.gmail_hooks.current_stream_writer",
+            "app.services.composio.hooks.gmail_hooks.current_stream_writer",
             return_value=writer_mock,
         ):
             gmail_compose_before_hook("GMAIL_CREATE_EMAIL_DRAFT", "gmail", params)
             # Nothing streams yet: a card with attachments needs the draft id its
             # Send button uses, and that only exists once the tool has run.
             writer_mock.assert_not_called()
-            gmail_create_draft_after_hook(
+            gmail_draft_saved_after_hook(
                 "GMAIL_CREATE_EMAIL_DRAFT",
                 "gmail",
                 {"data": {"id": "draft-77"}, "successful": True, "error": None},
@@ -471,7 +471,7 @@ class TestGmailBeforeHooks:
         assert payload["email_compose_data"][0]["subject"] == "Draft subject"
         # This draft has no attachments, so the card stays editable: carrying the
         # id would make Send ignore the user's edits and post the stored draft.
-        assert "draft_id" not in payload["email_compose_data"][0]
+        assert payload["email_compose_data"][0]["draft_id"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -807,7 +807,7 @@ class TestTwitterHooks:
         }
 
         with patch(
-            "app.utils.composio_hooks.twitter_hooks.current_stream_writer",
+            "app.services.composio.hooks.twitter_hooks.current_stream_writer",
             return_value=MagicMock(),
         ):
             result = twitter_search_after_hook("TWITTER_RECENT_SEARCH", "twitter", raw_response)
@@ -857,7 +857,7 @@ class TestRedditHooks:
         }
 
         with patch(
-            "app.utils.composio_hooks.reddit_hooks.current_stream_writer",
+            "app.services.composio.hooks.reddit_hooks.current_stream_writer",
             return_value=MagicMock(),
         ):
             result = reddit_search_after_hook(

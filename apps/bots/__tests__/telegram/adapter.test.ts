@@ -13,7 +13,7 @@
  * 1. platform property returns "telegram"
  * 2. group @mention path strips @botUsername and posts the cleaned content
  * 3. createCtxTarget.send — sends HTML text to the correct chat_id
- * 4. createCtxTarget.sendRich — formats rich message via richMessageToMarkdown
+ * 4. createCtxTarget.sendCard — a widget where it can draw the card, else a rich message
  * 5. postTelegramMessage — posts the request and hands postAndFollow the chat's surface
  * 6. conversation surface — native replies, HTML fallback, reactions, typing
  * 7. registerCommands — a slash command dispatches with the parsed subcommand args
@@ -44,6 +44,8 @@ const mockGetFile = vi
   .mockResolvedValue({ file_path: "photos/file_1.jpg" });
 
 const mockSetMessageReaction = vi.fn().mockResolvedValue(true);
+const mockSendRichMessage = vi.fn().mockResolvedValue({ message_id: 301 });
+const mockSendWidget = vi.fn().mockResolvedValue({ message_id: 300 });
 
 const mockBotInstance = {
   on: mockBotOn,
@@ -63,10 +65,16 @@ const mockBotInstance = {
     setMessageReaction: mockSetMessageReaction,
     sendPhoto: vi.fn().mockResolvedValue({}),
     sendDocument: vi.fn().mockResolvedValue({}),
+    sendRichMessage: mockSendRichMessage,
+    // Bot API 10.4 widget methods go through `api.raw` (no grammY typings yet).
+    raw: { sendWidget: mockSendWidget },
   },
 };
 
-vi.mock("grammy", () => ({
+vi.mock("grammy", async () => ({
+  // The real keyboard builder: a card's buttons are asserted on its output.
+  InlineKeyboard: (await vi.importActual<Record<string, unknown>>("grammy"))
+    .InlineKeyboard,
   // A function, not an arrow: initialize() constructs it with `new`.
   Bot: vi.fn(function Bot() {
     return mockBotInstance;
@@ -127,7 +135,7 @@ vi.mock("@gaia/shared/bots", async () => {
         platform: "telegram",
       },
     },
-    defaultRichMarkdown: "**GAIA Settings**\nYour settings",
+    defaultCardText: "**GAIA Settings**\nYour settings",
     converters: {
       // renderForPlatform is the shared non-streaming chokepoint; identity here
       // so the adapter's wiring (chat_id, parse_mode) is what we assert. The
@@ -154,7 +162,6 @@ vi.mock("@gaia/shared/bots", async () => {
       // materialises more than the cap it was handed.
       fetchBytesCapped: vi.fn(real.fetchBytesCapped),
       // Real: the photo-or-document decision reads the image's real dimensions.
-      isLegibleAsPhoto: vi.fn(real.isLegibleAsPhoto),
       friendlyMediaError: vi.fn(
         (kind: string) => `Could not process your ${kind}.`,
       ),
@@ -174,21 +181,20 @@ vi.mock("@gaia/shared/bots", async () => {
 // ---------------------------------------------------------------------------
 
 import {
+  type Card,
   fetchBytesCapped,
   MEDIA_READ_TIMEOUT_MS,
   type OutboundFile,
   type ReactionOutcome,
   renderForPlatform,
-  richMessageToMarkdown,
 } from "@gaia/shared/bots";
 import type { Message } from "@grammyjs/types";
+import { GrammyError } from "grammy";
 // From source, not the mocked barrel: GaiaApiError is the error class the real
 // link-code path branches on, and the mock does not re-export it.
 import { GaiaApiError } from "../../../../libs/shared/ts/src/bots/api";
-import {
-  extractTelegramMedia,
-  TelegramAdapter,
-} from "../../telegram/src/adapter";
+import { TelegramAdapter } from "../../telegram/src/adapter";
+import { extractTelegramMedia } from "../../telegram/src/inbound-media";
 import { captureBotEvents } from "../shared/helpers/capture-bot-event";
 import { pngHeader } from "../shared/helpers/png";
 import {
@@ -529,47 +535,85 @@ describe("TelegramAdapter - createCtxTarget.send", () => {
 });
 
 // ---------------------------------------------------------------------------
-// createCtxTarget.sendRich — formats message via richMessageToMarkdown
+// createCtxTarget.sendCard — a widget where it can draw the card, else a rich message
 // ---------------------------------------------------------------------------
 
-describe("TelegramAdapter - createCtxTarget.sendRich", () => {
-  it("renders rich message to markdown and sends it via api.sendMessage", async () => {
-    vi.clearAllMocks();
+describe("TelegramAdapter - createCtxTarget.sendCard", () => {
+  const makeTarget = () => {
     const adapter = makeAdapter();
-
-    const sendMessageFn = vi.fn().mockResolvedValue({ message_id: 200 });
-    const ctx = makeCtx({ chatId: 555, chatType: "private", sendMessageFn });
-
-    const target = (
+    const ctx = makeCtx({ chatId: 555, chatType: "private" });
+    return (
       adapter as unknown as {
         createCtxTarget: (
           ctxParam: typeof ctx,
           userId: string,
         ) => {
-          sendRich: (msg: object) => Promise<{ id: string }>;
+          sendCard: (card: Card) => Promise<{ id: string }>;
         };
       }
     ).createCtxTarget(ctx, "1234");
+  };
 
-    const richMsg = {
-      type: "embed" as const,
-      title: "GAIA Settings",
-      description: "Your preferences",
-      fields: [{ name: "Theme", value: "Dark", inline: false }],
-    };
+  const linkCard = (url: string): Card => ({
+    title: "PostHog",
+    blocks: [{ kind: "text", markdown: "Your PostHog connection expired." }],
+    actions: [{ kind: "link", label: "Reconnect PostHog", url }],
+  });
 
-    const sent = await target.sendRich(richMsg);
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
-    expect(richMessageToMarkdown).toHaveBeenCalledWith(richMsg);
-    // richMessageToMarkdown is mocked to return "**GAIA Settings**\nYour settings";
-    // renderForPlatform is identity in this mock, so the text is forwarded as-is
-    // but with parse_mode: "HTML".
-    expect(sendMessageFn).toHaveBeenCalledWith(
-      555,
-      "**GAIA Settings**\nYour settings",
-      { parse_mode: "HTML" },
+  it("sends a card the widget can draw as a tappable widget", async () => {
+    const sent = await makeTarget().sendCard(
+      linkCard("https://gaia.test/connect/abc"),
     );
-    expect(sent.id).toBe("200");
+
+    expect(mockSendWidget).toHaveBeenCalledWith({
+      chat_id: 555,
+      html: expect.stringContaining('data-u="https://gaia.test/connect/abc"'),
+      allow_queries: true,
+    });
+    expect(mockSendRichMessage).not.toHaveBeenCalled();
+    expect(sent.id).toBe("300");
+  });
+
+  it("sends a card with a link the widget cannot open as a rich message", async () => {
+    const sent = await makeTarget().sendCard(linkCard("http://localhost:3000"));
+
+    expect(mockSendWidget).not.toHaveBeenCalled();
+    expect(mockSendRichMessage).toHaveBeenCalledWith(555, {
+      html: expect.stringContaining("Reconnect PostHog"),
+    });
+    expect(sent.id).toBe("301");
+  });
+
+  it("sends the card as a rich message when Telegram refuses the widget", async () => {
+    mockSendWidget.mockRejectedValueOnce(
+      new GrammyError(
+        "Call to 'sendWidget' failed!",
+        400,
+        "Bad Request: WIDGET_HTML_INVALID",
+      ),
+    );
+
+    const sent = await makeTarget().sendCard(
+      linkCard("https://gaia.test/connect/abc"),
+    );
+
+    expect(mockSendRichMessage).toHaveBeenCalledWith(555, {
+      html: expect.stringContaining("Reconnect PostHog"),
+    });
+    expect(sent.id).toBe("301");
+  });
+
+  it("does not hide a widget failure that is not a refusal", async () => {
+    mockSendWidget.mockRejectedValueOnce(new Error("socket hang up"));
+
+    await expect(
+      makeTarget().sendCard(linkCard("https://gaia.test/connect/abc")),
+    ).rejects.toThrow("socket hang up");
+    expect(mockSendRichMessage).not.toHaveBeenCalled();
   });
 });
 
@@ -862,7 +906,7 @@ describe("TelegramAdapter - registerCommands command routing", () => {
     );
     const redeemLinkCode = vi
       .fn()
-      .mockResolvedValue({ linked: true, delivered: true, firstContact: [] });
+      .mockResolvedValue({ linked: true, delivered: true, first_contact: [] });
     (adapter as unknown as { gaia: unknown }).gaia = {
       redeemLinkCode,
       getFrontendUrl: () => "https://gaia.test",
@@ -973,7 +1017,7 @@ describe("TelegramAdapter - dispatchCommand error recovery", () => {
       channelId: "123456",
       send: vi.fn(),
       sendEphemeral: sendEphemeralFn,
-      sendRich: vi.fn(),
+      sendCard: vi.fn(),
       startTyping: vi.fn(),
     };
 
@@ -1015,7 +1059,7 @@ describe("TelegramAdapter - dispatchCommand error recovery", () => {
       channelId: "123456",
       send: vi.fn(),
       sendEphemeral: sendEphemeralFn,
-      sendRich: vi.fn(),
+      sendCard: vi.fn(),
       startTyping: vi.fn(),
     };
 
@@ -1747,26 +1791,131 @@ describe("TelegramAdapter - sendOutboundFile", () => {
       false,
     );
 
-  it("sends a tall render as a document so Telegram keeps it legible", async () => {
-    await send(pngHeader(1620, 5000));
+  it.each([
+    [1080, 1350],
+    [1080, 2768],
+    [1080, 6000],
+  ])(
+    "sends a %ix%i image as a photo, as a person would",
+    async (width, height) => {
+      await send(pngHeader(width, height));
 
-    expect(mockBotInstance.api.sendPhoto).not.toHaveBeenCalled();
-    expect(mockBotInstance.api.sendDocument).toHaveBeenCalledWith(
+      expect(mockBotInstance.api.sendDocument).not.toHaveBeenCalled();
+      expect(mockBotInstance.api.sendPhoto).toHaveBeenCalledWith(
+        "4242",
+        expect.objectContaining({ filename: "brief.png" }),
+        { caption: "Morning", parse_mode: "HTML" },
+      );
+    },
+  );
+
+  it.each([
+    [2000, 8001],
+    [300, 6001],
+  ])(
+    "sends a %ix%i image sendPhoto would reject as a document",
+    async (width, height) => {
+      await send(pngHeader(width, height));
+
+      expect(mockBotInstance.api.sendPhoto).not.toHaveBeenCalled();
+      expect(mockBotInstance.api.sendDocument).toHaveBeenCalledWith(
+        "4242",
+        expect.objectContaining({ filename: "brief.png" }),
+        { caption: "Morning", parse_mode: "HTML" },
+      );
+    },
+  );
+});
+
+describe("TelegramAdapter - sendPhotoFromUrl", () => {
+  type UrlPhotoSender = {
+    sendPhotoFromUrl: (
+      destinationId: string,
+      url: string,
+      caption: string,
+    ) => Promise<boolean>;
+  };
+  const SHOT = "https://cdn.gaia.test/browser_steps/s1/step_1.jpg";
+  const sendByUrl = (url: string) =>
+    (makeAdapter() as unknown as UrlPhotoSender).sendPhotoFromUrl(
       "4242",
-      expect.objectContaining({ filename: "brief.png" }),
+      url,
+      "Opening example.test",
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("hands Telegram a public photo's URL to fetch itself", async () => {
+    expect(await sendByUrl(SHOT)).toBe(true);
+
+    expect(mockBotInstance.api.sendPhoto).toHaveBeenCalledWith("4242", SHOT, {
+      caption: "Opening example.test",
+      parse_mode: "HTML",
+    });
+  });
+
+  it("sends a rendered caption as HTML, so its links are links", async () => {
+    // Regression: a brief's caption arrived as raw [review the invoices](https://…).
+    const caption =
+      'Two bills: <a href="https://heygaia.link/i">review the invoices</a>';
+    await (makeAdapter() as unknown as UrlPhotoSender).sendPhotoFromUrl(
+      "4242",
+      SHOT,
+      caption,
+    );
+
+    expect(mockBotInstance.api.sendPhoto).toHaveBeenCalledWith("4242", SHOT, {
+      caption,
+      parse_mode: "HTML",
+    });
+  });
+
+  it("resends a caption Telegram cannot parse as plain text", async () => {
+    const { GrammyError } = await import("grammy");
+    mockBotInstance.api.sendPhoto.mockRejectedValueOnce(
+      new GrammyError(
+        "Call to 'sendPhoto' failed!",
+        400,
+        "Bad Request: can't parse entities: unclosed tag",
+      ),
+    );
+
+    expect(
+      await (makeAdapter() as unknown as UrlPhotoSender).sendPhotoFromUrl(
+        "4242",
+        SHOT,
+        "<b>Morning",
+      ),
+    ).toBe(true);
+    expect(mockBotInstance.api.sendPhoto).toHaveBeenLastCalledWith(
+      "4242",
+      SHOT,
       { caption: "Morning" },
     );
   });
 
-  it("sends an ordinary image as a photo", async () => {
-    await send(pngHeader(1080, 1350));
-
-    expect(mockBotInstance.api.sendDocument).not.toHaveBeenCalled();
-    expect(mockBotInstance.api.sendPhoto).toHaveBeenCalledWith(
-      "4242",
-      expect.objectContaining({ filename: "brief.png" }),
-      { caption: "Morning" },
+  it("a URL Telegram refuses with 400 goes to upload", async () => {
+    const { GrammyError } = await import("grammy");
+    mockBotInstance.api.sendPhoto.mockRejectedValueOnce(
+      new GrammyError(
+        "Call to 'sendPhoto' failed!",
+        400,
+        "Bad Request: failed to get HTTP URL content",
+      ),
     );
+
+    expect(
+      await sendByUrl("http://localhost:8000/api/v1/browser/shots/x/1.jpg"),
+    ).toBe(false);
+  });
+
+  it("lets any other failure through to the caller's retry", async () => {
+    const outage = new Error("socket hang up");
+    mockBotInstance.api.sendPhoto.mockRejectedValueOnce(outage);
+
+    await expect(sendByUrl(SHOT)).rejects.toBe(outage);
   });
 });
 

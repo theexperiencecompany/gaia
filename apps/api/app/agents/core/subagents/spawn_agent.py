@@ -26,7 +26,6 @@ from langgraph.graph.state import CompiledStateGraph
 
 from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_manager
 from app.agents.core.nodes.pre_model_hooks import worker_pre_model_hooks
-from app.agents.tools.core.store import get_tools_store
 from app.agents.tools.core.tool_runtime_config import (
     ToolRuntimeConfig,
     build_create_agent_tool_kwargs,
@@ -34,6 +33,7 @@ from app.agents.tools.core.tool_runtime_config import (
 from app.agents.tools.finish_task_tool import finish_task
 from app.constants.general import FINISH_TASK_NAME, SPAWN_AGENT_NAME
 from app.constants.log_tags import LogTag
+from app.db.vector.catalog_store import get_catalog_store
 from app.models.agent_models import AnyAgentMiddleware
 from app.override.langgraph_bigtool.agent_config import AgentConfig, HookConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
@@ -99,7 +99,7 @@ async def _build_spawn_graph(
     runtime: ToolRuntimeConfig,
     middleware_factory: Callable[[], Sequence[AnyAgentMiddleware]],
 ) -> CompiledStateGraph:
-    store = await get_tools_store()
+    store = await get_catalog_store()
 
     # ``excluded_tool_names`` always contains spawn_subagent (SubagentMiddleware
     # adds it), so a spawned subagent cannot spawn again — the middleware stack

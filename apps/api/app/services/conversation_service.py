@@ -1,6 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
-from typing import cast
+from typing import NamedTuple, cast
 from uuid import uuid4
 
 from fastapi import HTTPException, status
@@ -12,12 +12,13 @@ from app.constants.error_codes import CONVERSATION_NOT_FOUND
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
-from app.db.repositories.openui_artifacts import openui_artifact_repository
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.chat_models import (
     BatchSyncRequest,
     ConversationModel,
     SystemPurpose,
 )
+from app.models.conversation_log_models import Entry
 from app.models.conversation_models import (
     BatchSyncResponse,
     ConversationActionResponse,
@@ -32,13 +33,14 @@ from app.models.conversation_models import (
     PinMessageResponse,
     PinnedMessagesResponse,
     StarConversationResponse,
-    SystemConversationCreated,
     UpdateDescriptionResponse,
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
+from app.services.conversation.log import Accepted, accept, deliver_appended
+from app.services.conversation.ports import Appended, RuntimePorts
 from app.services.conversation.screen_patches import ScreenTracker
-from app.services.conversation.shown_links import shown_item, shown_items
+from app.services.conversation.shown_links import shown_items
 from app.services.links.service import revoke_conversation_links
 from app.services.storage import JuiceFSUnavailable, delete_session_dir
 from app.utils.errors import AppError
@@ -108,8 +110,13 @@ async def _cleanup_checkpoint_threads(conversation_id: str) -> None:
         )
 
 
+@unit_of_work
 async def create_conversation_service(
-    conversation: ConversationModel, user: AuthenticatedUser
+    conversation: ConversationModel,
+    user: AuthenticatedUser,
+    *,
+    artifacts_unseeded: bool = False,
+    connected_app_grant_id: str | None = None,
 ) -> CreateConversationResponse:
     user_id = user.user_id
     if not user_id:
@@ -120,25 +127,28 @@ async def create_conversation_service(
         user_id=user_id,
         conversation_id=conversation.conversation_id,
         description=conversation.description,
-        is_system_generated=conversation.is_system_generated or False,
         system_purpose=conversation.system_purpose,
-        is_unread=conversation.is_unread or False,
+        is_unread=conversation.is_unread,
         is_onboarding_demo=conversation.is_onboarding_demo,
         source=conversation.source,
         createdAt=created_at,
+        artifacts_unseeded=artifacts_unseeded,
+        connected_app_grant_id=connected_app_grant_id,
     )
 
+    async def captured() -> None:
+        capture(
+            UserId(user_id),
+            ChatConversationCreated(
+                is_system_generated=document.is_system_generated,
+                is_onboarding_demo=document.is_onboarding_demo,
+            ),
+        )
+
+    # Counted once the create commits: a bot's racing first message discards its own.
+    uow = current_unit()
     await conversation_repository.create(document)
-
-    # Runs from the conversations endpoint, the chat stream's background init,
-    # bot message handling, and seeding — always with an explicit user_id.
-    capture(
-        UserId(user_id),
-        ChatConversationCreated(
-            is_system_generated=document.is_system_generated,
-            is_onboarding_demo=document.is_onboarding_demo,
-        ),
-    )
+    uow.after_commit(captured)
 
     return CreateConversationResponse(
         conversation_id=conversation.conversation_id,
@@ -241,10 +251,14 @@ async def delete_all_conversations(user: AuthenticatedUser) -> DeleteAllConversa
     user_id = user.user_id
     # The repository returns the deleted ids so their (non-user-scoped) checkpoint
     # threads can be cleaned up afterwards.
-    conversation_ids = await conversation_repository.delete_all_chats_for_user(user_id)
-
-    if not conversation_ids:
+    chat_ids = await conversation_repository.chat_ids_for_user(user_id)
+    if not chat_ids:
         raise HTTPException(status_code=404, detail="No conversations found for the user")
+
+    # Deleting the rows cascades the artifacts the links name, so the links go first.
+    for conversation_id in chat_ids:
+        await revoke_conversation_links(user_id, conversation_id)
+    conversation_ids = await conversation_repository.delete_all_chats_for_user(user_id)
 
     for conversation_id in conversation_ids:
         await _cleanup_conversation_storage(user_id, conversation_id)
@@ -258,6 +272,8 @@ async def delete_conversation(
 ) -> ConversationActionResponse:
     """Delete a specific conversation by ID."""
     user_id = user.user_id
+    # Deleting the row cascades the artifacts the links name, so the links go first.
+    await revoke_conversation_links(user_id, conversation_id)
     deleted = await conversation_repository.delete(conversation_id, user_id=user_id)
 
     if not deleted:
@@ -276,12 +292,10 @@ async def delete_conversation(
 
 
 async def _cleanup_conversation_storage(user_id: str, conversation_id: str) -> None:
-    """Delete what outlives a deleted conversation's document, its shared links first.
+    """Delete what outlives a deleted conversation's rows (its artifacts, bot sessions and question waits went with them).
 
-    The links and artifacts go in Mongo and fail loud; the files and checkpoints are
-    best-effort, with the ARQ prune task and the nightly checkpoint sweep as backstops."""
-    await revoke_conversation_links(user_id, conversation_id)
-    await openui_artifact_repository.delete_for_conversation(user_id, conversation_id)
+    The files and checkpoints are best-effort, with the ARQ prune task and the nightly
+    checkpoint sweep as backstops."""
     if user_id:
         try:
             await delete_session_dir(user_id, conversation_id)
@@ -322,6 +336,9 @@ async def get_or_create_todo_conversation(user_id: str, todo_id: str, title: str
 
 async def delete_todo_conversations(user_id: str, todo_ids: list[str]) -> None:
     """Delete the chats of deleted tracked todos, with the storage each one left behind."""
+    for todo_id in todo_ids:
+        if chat_id := await conversation_repository.find_todo_conversation_id(user_id, todo_id):
+            await revoke_conversation_links(user_id, chat_id)
     for conversation_id in await conversation_repository.delete_for_todos(user_id, todo_ids):
         await _cleanup_conversation_storage(user_id, conversation_id)
 
@@ -351,54 +368,72 @@ async def pin_message(
 async def get_starred_messages(user: AuthenticatedUser) -> PinnedMessagesResponse:
     """Fetch all pinned messages across all conversations for the authenticated user."""
     user_id = user.user_id
+    pinned = await conversation_repository.list_pinned_messages(user_id)
+    shown = await shown_items(user_id, [hit.item for hit in pinned])
     return PinnedMessagesResponse(
         results=[
-            hit.model_copy(update={"item": await shown_item(user_id, hit.item)})
-            for hit in await conversation_repository.list_pinned_messages(user_id)
+            hit.model_copy(update={"item": item}) for hit, item in zip(pinned, shown, strict=True)
         ]
     )
 
 
-async def create_system_conversation(
-    user_id: str, description: str, system_purpose: SystemPurpose
-) -> SystemConversationCreated:
-    """Create a system-generated conversation, which GAIA's own workflow runs write to."""
-    conversation_id = str(uuid4())
-    created_at = datetime.now(UTC).isoformat()
+class SystemChat(NamedTuple):
+    """The system conversation an entry belongs in: its owner, title and purpose, and its id once it exists."""
 
+    user_id: str
+    description: str
+    purpose: SystemPurpose
+    existing: str | None
+    workflow_id: str | None = None
+
+
+class OpenedConversation(NamedTuple):
+    """A system conversation and the entry just logged in it."""
+
+    conversation_id: str
+    accepted: Accepted
+
+
+async def log_in_system_conversation(
+    ports: RuntimePorts, chat: SystemChat, entry: Entry
+) -> OpenedConversation:
+    """Log entry in the chat's conversation, or create it with entry as its first.
+
+    The head and its first entry commit together, so no system conversation is ever empty;
+    a new one is bound to the chat's workflow when it names one.
+    """
+    if chat.existing is not None:
+        accepted = await accept(ports, chat.existing, chat.user_id, entry)
+        return OpenedConversation(chat.existing, accepted)
+    conversation_id = str(uuid4())
     document = ConversationDocument(
-        user_id=user_id,
+        user_id=chat.user_id,
         conversation_id=conversation_id,
-        description=description,
-        is_system_generated=True,
-        system_purpose=system_purpose,
+        description=chat.description,
+        system_purpose=chat.purpose,
         is_unread=True,
         source=ConversationSource.WORKFLOW_SYSTEM,
-        createdAt=created_at,
+        createdAt=datetime.now(UTC).isoformat(),
     )
-
-    try:
-        await conversation_repository.create(document)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create system conversation: {e!s}",
-        ) from e
-
+    appended = await _open_with_first_entry(ports, document, entry, chat.workflow_id)
     capture(
-        UserId(user_id),
-        ChatConversationCreated(is_system_generated=True, system_purpose=system_purpose.value),
+        UserId(chat.user_id),
+        ChatConversationCreated(is_system_generated=True, system_purpose=chat.purpose.value),
     )
+    accepted = await deliver_appended(ports, conversation_id, chat.user_id, appended)
+    return OpenedConversation(conversation_id=conversation_id, accepted=accepted)
 
-    return SystemConversationCreated(
-        conversation_id=conversation_id,
-        user_id=user_id,
-        description=description,
-        is_system_generated=True,
-        system_purpose=system_purpose,
-        createdAt=created_at,
-        detail="System conversation created successfully",
-    )
+
+@unit_of_work
+async def _open_with_first_entry(
+    ports: RuntimePorts, document: ConversationDocument, first: Entry, workflow_id: str | None
+) -> Appended:
+    await conversation_repository.create(document)
+    if workflow_id is not None:
+        await conversation_repository.set_workflow_binding(
+            document.conversation_id, user_id=document.user_id, workflow_id=workflow_id
+        )
+    return await ports.log.append(document.conversation_id, document.user_id, first)
 
 
 async def update_conversation_description(
@@ -488,7 +523,6 @@ async def batch_sync_conversations(
                 conversation_id=document.conversation_id,
                 description=document.description,
                 starred=document.starred,
-                is_system_generated=document.is_system_generated,
                 system_purpose=document.system_purpose,
                 is_unread=document.is_unread,
                 createdAt=document.createdAt,

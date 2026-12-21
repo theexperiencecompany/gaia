@@ -2,13 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
+import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { usePathname } from "@/i18n/navigation";
-
 import {
   useIntegrationModalActions,
   useIntegrationModalOpen,
 } from "@/stores/uiStore";
-
 import { MCPIntegrationModal } from "./MCPIntegrationModal";
 
 /**
@@ -31,12 +30,12 @@ export function GlobalIntegrationModal() {
       // Otherwise navigate to integrations page
       if (pathname === "/integrations") {
         // Replace current URL with refresh param to trigger the page's useEffect
-        router.replace(`/integrations?id=${integrationId}&refresh=true`, {
+        router.replace(integrationPagePath(integrationId, { refresh: true }), {
           scroll: false,
         });
       } else {
         // Navigate to integrations page
-        router.push(`/integrations?id=${integrationId}&refresh=true`);
+        router.push(integrationPagePath(integrationId, { refresh: true }));
       }
     },
     [router, pathname],

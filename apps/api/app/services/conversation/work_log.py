@@ -6,26 +6,26 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from redis.exceptions import RedisError
-from tenacity import retry_if_exception
 
 from app.agents.core.background.executor_queue import get_lock_holder, parse_lock_value
-from app.constants.chat import ARTIFACT_CARD
 from app.constants.conversation import (
     WORK_ENDED_KEY_PREFIX,
+    WORK_ENDED_MARK_SECONDS,
     WORK_ENDED_TTL_SECONDS,
     WORK_FINISH_SAVE_SECONDS,
     WORK_LOST_REPORT,
     WORK_UNRECORDED_REPORT,
 )
-from app.db.mongodb.retry import TRANSIENT_MONGO_RETRY
 from app.db.redis import redis_cache
 from app.db.repositories.conversation_log import conversation_log_repository
+from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.models.agent_config import StepTurnRef
 from app.models.conversation_log_models import (
     ApprovalDecided,
     ApprovalRequested,
     CancelWork,
     LoggedEntry,
+    MadeInApp,
     StepClaim,
     StopBy,
     StopRequested,
@@ -34,21 +34,16 @@ from app.models.conversation_log_models import (
     WorkStarted,
 )
 from app.models.work_cancel_models import WorkCancelled
-from app.services.conversation.log import accept, publish_appended
-from app.services.conversation.ports import ClaimLost, EntryRejected, RuntimePorts
+from app.services.conversation.log import accept, publish_appended, run_effect
+from app.services.conversation.ports import ClaimLost, EntryRejected
+from app.services.conversation.reducer import stop_covers
 from app.services.conversation.reply_analytics import capture_unanswered_stop, stopped_waking
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.screen import approval_status
 from app.services.conversation.work_artifacts import reconcile_artifacts
-from app.utils.errors import ConversationStoreError
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log
-
-#: A write over the size cap fails the same way every time; any other store failure may pass.
-_UNLESS_TOO_LARGE = retry_if_exception(
-    lambda error: isinstance(error, ConversationStoreError) and not error.too_large
-)
 
 
 class WorkNotCancelled(Exception):
@@ -96,10 +91,11 @@ async def record_work_started(
 
 @dataclass(frozen=True)
 class WorkReport:
-    """What finished work hands its reply: the report, the cards and image it showed, the review's note, its own word."""
+    """What finished work hands its reply: the report, the cards and image it showed, what it made, the review's note, its own word."""
 
     text: str
     tool_data: Sequence[ToolDataEntry] = ()
+    made: Sequence[MadeInApp] = ()
     note: str = ""
     nothing_for_user: bool = False
     image: ImageData | None = None
@@ -128,6 +124,7 @@ async def record_work_finished(
                 task_id=task_id,
                 outcome=outcome,
                 report=report.text,
+                made=tuple(report.made),
                 tool_data=(
                     *report.tool_data,
                     *await reconcile_artifacts(user_id, conversation_id, report.tool_data),
@@ -138,37 +135,13 @@ async def record_work_finished(
                 continued_by_decision=continued_by_decision,
                 awaits_decision=report.awaits_decision,
             )
-            await _save_finish(ports, conversation_id, user_id, entry)
-    except (
-        Exception
-    ) as unsaved:  # whatever stopped it, this process ended the work: say so, then fail
+            async for attempt in TRANSIENT_STORE_RETRY.copy():
+                with attempt:
+                    await accept(ports, conversation_id, user_id, entry)
+    # Whatever stopped it, this process ended the work: say so, then fail.
+    except Exception as unsaved:
         await _mark_ended_unsaved(conversation_id, task_id, unsaved)
         raise
-
-
-async def _save_finish(
-    ports: RuntimePorts, conversation_id: str, user_id: str, entry: WorkFinished
-) -> None:
-    """Append the finish, waiting out a store that is briefly unreachable; one the store calls too large is appended with only its file cards."""
-    async for attempt in TRANSIENT_MONGO_RETRY.copy(retry=_UNLESS_TOO_LARGE):
-        with attempt:
-            try:
-                await accept(ports, conversation_id, user_id, entry)
-            except ConversationStoreError as refused:
-                files = tuple(
-                    card for card in entry.tool_data if card["tool_name"] == ARTIFACT_CARD
-                )
-                if not refused.too_large or len(files) == len(entry.tool_data):
-                    raise
-                lean = entry.model_copy(update={"tool_data": files})
-                await accept(ports, conversation_id, user_id, lean)
-                log.warning(
-                    "work finish too large; saved with only its file cards",
-                    conversation_id=conversation_id,
-                    task_id=entry.task_id,
-                    cards_dropped=len(entry.tool_data) - len(files),
-                    error_type=type(refused).__name__,
-                )
 
 
 async def _mark_ended_unsaved(conversation_id: str, task_id: str, unsaved: Exception) -> None:
@@ -178,13 +151,13 @@ async def _mark_ended_unsaved(conversation_id: str, task_id: str, unsaved: Excep
         conversation_id=conversation_id,
         task_id=task_id,
         error_type=type(unsaved).__name__,
-        too_large=isinstance(unsaved, ConversationStoreError) and unsaved.too_large,
     )
     try:
-        await redis_cache.client.set(
-            _ended_key(conversation_id, task_id), "1", ex=WORK_ENDED_TTL_SECONDS
-        )
-    except RedisError as unmarked:
+        async with asyncio.timeout(WORK_ENDED_MARK_SECONDS):
+            await redis_cache.client.set(
+                _ended_key(conversation_id, task_id), "1", ex=WORK_ENDED_TTL_SECONDS
+            )
+    except (RedisError, TimeoutError) as unmarked:
         log.error(
             "work finish not marked ended; the sweep will call it lost",
             conversation_id=conversation_id,
@@ -306,6 +279,17 @@ async def logged_decision(
     return (acted or decisions or [None])[0]
 
 
+async def stopped_since_decided(conversation_id: str, user_id: str, approval_id: str) -> bool:
+    """Return whether a Stop logged after the approval's decision covers it, so the work it would carry on is stopped."""
+    decided = await conversation_log_repository.read_log(
+        conversation_id, user_id=user_id, ids=[decision_entry_id(approval_id)]
+    )
+    if not decided:
+        return False
+    state = await runtime_ports().log.state(conversation_id, user_id)
+    return stop_covers(state.stopped_through, decided[0].seq)
+
+
 async def logged_request(
     conversation_id: str, user_id: str, approval_id: str
 ) -> ApprovalRequested | None:
@@ -373,7 +357,7 @@ async def record_work_carried(
     """Append WorkStarted for work started outside a step, answering a logged cause, else caused by everything logged so far.
 
     False when a Stop since refuses it, or other work refuses exclusive work, so nothing dispatches; the
-    step narrates its WorkFinished unless the work is detached (a subagent, a browser job, a replay).
+    step narrates its WorkFinished unless the work is detached (a subagent, a replay).
     """
     ports = runtime_ports()
     if isinstance(cause, LoggedEntry):
@@ -422,8 +406,8 @@ async def record_gaia_stop(
     appended = await ports.log.append_fenced(claim, entry)
     await publish_appended(ports.frames, conversation_id, appended)
     cancelled = WorkCancelled()
-    for cancel in (e for e in appended.effects if isinstance(e, CancelWork)):
-        cancelled = await ports.effects.cancel_work(conversation_id, user_id, cancel)
+    for effect in appended.effects:
+        cancelled = await run_effect(ports.effects, conversation_id, user_id, effect) or cancelled
     return cancelled
 
 

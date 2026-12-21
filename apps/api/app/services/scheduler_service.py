@@ -8,9 +8,9 @@ from arq import ArqRedis, create_pool
 
 from app.config.arq_redis import arq_redis_settings
 from app.models.scheduler_models import (
-    UNSET,
     BaseScheduledTask,
     DeactivationReason,
+    EnqueueOutcome,
     ScheduleConfig,
     ScheduledTaskStatus,
     TaskExecutionResult,
@@ -121,7 +121,7 @@ class BaseSchedulerService(ABC):
             )
 
         log.info("Processing task", task_id=task_id)
-        observe_claim_lateness(self.kind, task.scheduled_at)
+        observe_claim_lateness(self.kind, task.due_at)
 
         occurrence_count = task.occurrence_count + 1
 
@@ -143,11 +143,11 @@ class BaseSchedulerService(ABC):
                 else ScheduledTaskOutcome.FAILED,
             )
 
-        if task.repeat and execution_result.outcome is TaskOutcome.ENTITLEMENT_BLOCKED:
+        if task.recurrence and execution_result.outcome is TaskOutcome.ENTITLEMENT_BLOCKED:
             # Re-arming a blocked series fires the paywall again every tick, forever.
             await self.pause_for_reason(task, DeactivationReason.SUBSCRIPTION_LAPSED)
             log.info("Paused recurring task: owner is not entitled", task_id=task_id)
-        elif task.repeat:
+        elif task.recurrence:
             # Recurring tasks advance to the next occurrence on success AND failure:
             # a transient error must not silently kill the series (mirrors the workflow
             # executor). max_occurrences / stop_after still terminate the series.
@@ -195,8 +195,8 @@ class BaseSchedulerService(ABC):
 
         scheduled_count = 0
         for task in tasks:
-            if task.id and task.scheduled_at:
-                await self._enqueue_task(task.id, task.scheduled_at)
+            if task.id and task.due_at:
+                await self._enqueue_task(task.id, task.due_at)
                 scheduled_count += 1
 
         log.info("Scheduled pending tasks", scheduled_count=scheduled_count)
@@ -211,10 +211,10 @@ class BaseSchedulerService(ABC):
         log.set(
             scheduler_task_id=task.id,
             scheduler_occurrence_count=occurrence_count,
-            scheduler_repeat=task.repeat,
+            scheduler_repeat=task.recurrence,
             scheduler_max_occurrences=task.max_occurrences,
         )
-        if not task.repeat:
+        if not task.recurrence:
             log.warning("Task has no repeat schedule", id=task.id)
             return
 
@@ -222,16 +222,17 @@ class BaseSchedulerService(ABC):
             log.error("Task ID is None, cannot handle recurring task")
             return
 
-        trigger_config: TriggerConfigLike | None = getattr(task, "trigger_config", None)
         user_timezone = self._recurrence_timezone(task)
         log.set(scheduler_recurrence_timezone=user_timezone)
 
-        # Advance from now, not from a (possibly stale) scheduled_at, so a dormant
+        # Advance from now, not from a (possibly stale) due time, so a dormant
         # task resumes at its next future occurrence instead of replaying missed runs.
-        next_run = get_next_run_time(task.repeat, datetime.now(UTC), Timezone.parse(user_timezone))
+        next_run = get_next_run_time(
+            task.recurrence, datetime.now(UTC), Timezone.parse_strict(user_timezone)
+        )
 
         if self._should_continue_recurring(task, occurrence_count, next_run):
-            await self._reschedule_recurring_task(task, occurrence_count, next_run, trigger_config)
+            await self._reschedule_recurring_task(task, occurrence_count, next_run)
         else:
             await self.update_task_status(
                 task.id,
@@ -286,19 +287,15 @@ class BaseSchedulerService(ABC):
 
     async def _reap(self, task_id: str, task: BaseScheduledTask, now: datetime) -> None:
         """Return one wedged task to SCHEDULED and re-enqueue it."""
-        schedule_tz = Timezone.parse(self._recurrence_timezone(task))
+        schedule_tz = Timezone.parse_strict(self._recurrence_timezone(task))
         # A one-shot has no repeat: return it to SCHEDULED at its original
         # time so the due-scan picks it up on the next pass, rather than
         # dropping it for want of a next occurrence.
-        next_run = get_next_run_time(task.repeat, now, schedule_tz) if task.repeat else None
-
-        trigger_config: TriggerConfigLike | None = getattr(task, "trigger_config", None)
-        rearm = TaskRearm(
-            scheduled_at=next_run or task.scheduled_at,
-            next_run=next_run if next_run is not None and trigger_config is not None else UNSET,
+        next_run = get_next_run_time(task.recurrence, now, schedule_tz) if task.recurrence else None
+        rearm_at = next_run or task.due_at
+        await self.update_task_status(
+            task_id, ScheduledTaskStatus.SCHEDULED, TaskRearm(scheduled_at=rearm_at)
         )
-        await self.update_task_status(task_id, ScheduledTaskStatus.SCHEDULED, rearm)
-        rearm_at = next_run or task.scheduled_at
         if rearm_at is not None:
             await self.reschedule_task(task_id, rearm_at)
 
@@ -341,17 +338,9 @@ class BaseSchedulerService(ABC):
         task: BaseScheduledTask,
         occurrence_count: int,
         next_run: datetime,
-        trigger_config: TriggerConfigLike | None,
     ) -> None:
         """Persist the next occurrence and re-enqueue the recurring task."""
-        # hasattr despite the Protocol: trigger_config arrives via an unchecked getattr,
-        # and a config with no next_run must not get a phantom key written into Mongo.
-        has_next_run = trigger_config is not None and hasattr(trigger_config, "next_run")
-        rearm = TaskRearm(
-            scheduled_at=next_run,
-            occurrence_count=occurrence_count,
-            next_run=next_run if has_next_run else UNSET,
-        )
+        rearm = TaskRearm(scheduled_at=next_run, occurrence_count=occurrence_count)
         await self.update_task_status(task.id, ScheduledTaskStatus.SCHEDULED, rearm)
         await self.reschedule_task(task.id, next_run)
         log.info("Rescheduled recurring task for", id=task.id, next_run=next_run)
@@ -367,17 +356,18 @@ class BaseSchedulerService(ABC):
         return (task_id,)
 
     async def _enqueue_task(self, task_id: str, scheduled_at: datetime) -> bool:
-        """Enqueue a task in ARQ, on the shared queue."""
-        return await self._enqueue_on(task_id, scheduled_at, None)
+        """Arm a task's occurrence in ARQ, on the shared queue; True when it is armed."""
+        return (await self._enqueue_on(task_id, scheduled_at, None)).armed
 
     async def _enqueue_on(
         self, task_id: str, scheduled_at: datetime, queue_name: str | None
-    ) -> bool:
-        """Enqueue a task's fire on queue_name (None is the shared queue); False when already enqueued."""
+    ) -> EnqueueOutcome:
+        """Arm a task's occurrence on queue_name (None is the shared queue)."""
         log.set(scheduler_task_id=task_id, scheduler_scheduled_at=str(scheduled_at))
         if not self.arq_pool:
             log.error("ARQ pool not initialized")
-            return False
+            log.set(scheduler_enqueue=EnqueueOutcome.NO_POOL.value)
+            return EnqueueOutcome.NO_POOL
 
         # The armed time is what the DB holds for this occurrence; the job stamp
         # must carry it even when a past-due shift below moves the actual defer.
@@ -425,20 +415,20 @@ class BaseSchedulerService(ABC):
         )
 
         if not job:
-            log.warning(
-                "Task already enqueued; skipping",
-                task_id=task_id,
-                scheduled_at=scheduled_at.isoformat(),
-            )
-            return False
+            # ARQ dedups on the per-occurrence job id: this occurrence is already armed.
+            log.set(scheduler_enqueue=EnqueueOutcome.ALREADY_ENQUEUED.value, arq_job_id=job_id)
+            return EnqueueOutcome.ALREADY_ENQUEUED
 
-        log.set(arq_job_id=job.job_id, arq_job_name=job_name)
-        log.debug("Enqueued task with job ID", task_id=task_id, job_id=job.job_id)
-        return True
+        log.set(
+            scheduler_enqueue=EnqueueOutcome.ENQUEUED.value,
+            arq_job_id=job.job_id,
+            arq_job_name=job_name,
+        )
+        return EnqueueOutcome.ENQUEUED
 
-    # find_pending_before enforces one $lte filter across domains — reminders
-    # once used $gte here and silently dropped every overdue task. get_pending_task
-    # is the seam each subclass fills; this base holds no collection handle.
+    # find_pending_before enforces one <= filter across domains — reminders
+    # once used >= here and silently dropped every overdue task. get_pending_task
+    # is the seam each subclass fills; this base holds no repository handle.
 
     # Abstract methods that subclasses must implement
 

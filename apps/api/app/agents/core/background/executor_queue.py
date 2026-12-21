@@ -7,7 +7,7 @@ absorbs it (see executor_channel). There is no queue of pending runs.
 
 What remains here is the lock itself and prepare_run_from_item, which
 materializes a DETACHED run that owns its own stream rather than sharing a comms
-turn's. HIL approval resume and deliver_to_executor are its consumers.
+turn's. deliver_to_executor and the inbox wake are its consumers.
 Preparing is this module's job, spawning the runner's — the one-way dependency (runner -> queue) that keeps the import graph acyclic.
 """
 
@@ -66,23 +66,6 @@ class PreparedQueuedTask:
 
 
 # ── Busy lock ────────────────────────────────────────────────────────
-
-
-class LockClaim(StrEnum):
-    """How a new run takes the per-conversation busy lock.
-
-    SEIZE   — take it from whoever holds it. Only a HIL approval resume, whose
-              paused run deliberately holds the lock while it waits and whose
-              process is long gone.
-    ACQUIRE — start only on a conversation nobody holds, atomically (SET NX).
-              Everything else: an unconditional SET let two detached runs start
-              on one LangGraph thread, and the second one's write made the
-              first's ownership-checked release a no-op, leaking the lock for
-              its full TTL.
-    """
-
-    SEIZE = "seize"
-    ACQUIRE = "acquire"
 
 
 class LockState(StrEnum):
@@ -226,7 +209,7 @@ async def finish_while_alive(alive: asyncio.Task[None], finish: Awaitable[None])
     Saving a finish can outlast the liveness left once the beat stops, and work that is
     still live with no liveness is what the sweep calls lost. A beat that gives up proving
     liveness during the finish cancels its holder: the finish takes that one cancel and still ends
-    on its own. Every other cancel, a deadline or a shutdown, stops it.
+    on its own. Every other cancel, a deadline or a shutdown, stops it once its cleanup has run.
     """
     beating = not alive.done()
     saving = asyncio.ensure_future(finish)
@@ -236,7 +219,9 @@ async def finish_while_alive(alive: asyncio.Task[None], finish: Awaitable[None])
         except asyncio.CancelledError:
             # A beat that gave up has returned. One that had already stopped cancelled nothing here.
             if not (beating and alive.done() and not alive.cancelled()):
+                # Its own cleanup (handing on late work) still runs before the cancel goes on.
                 saving.cancel()
+                await asyncio.wait({saving})
                 raise
             running = cast("asyncio.Task[object]", asyncio.current_task())  # pragma: no mutate
             running.uncancel()
@@ -283,6 +268,37 @@ async def reclaim_dead_lock(conversation_id: str) -> bool:
     return await break_holder_lock(conversation_id, holder)
 
 
+async def claim_conversation(
+    conversation_id: str, lock_value: str, *, taking_over: str | None = None
+) -> bool:
+    """Take the busy lock for lock_value unless a live run holds it; a dead holder's lock is reclaimed first.
+
+    taking_over names a paused run's kept lock: it passes to lock_value in one step, so no other
+    run can take the conversation between the two.
+    """
+    lock_key = f"{EXECUTOR_BUSY_PREFIX}{conversation_id}"
+    if taking_over is not None and await _hand_over_lock(lock_key, taking_over, lock_value):
+        return True
+    if await try_acquire_lock(lock_key, lock_value):
+        return True
+    return await reclaim_dead_lock(conversation_id) and await try_acquire_lock(lock_key, lock_value)
+
+
+async def _hand_over_lock(lock_key: str, held: str, lock_value: str) -> bool:
+    """Replace the lock's value held with lock_value atomically; False when held no longer holds it."""
+    async with redis_cache.client.pipeline() as pipe:
+        await pipe.watch(lock_key)
+        if await pipe.get(lock_key) != held:
+            return False
+        pipe.multi()
+        pipe.set(lock_key, lock_value, ex=EXECUTOR_BUSY_TTL)
+        try:
+            await pipe.execute()
+        except WatchError:
+            return False
+    return True
+
+
 async def release_lock_if_owned(conversation_id: str, stream_id: str, task_id: str | None) -> None:
     """Delete the busy lock only while this run still owns it.
 
@@ -322,6 +338,7 @@ def build_run_item(
     configurable: AgentConfigurable,
     identity: RunIdentity,
     workflow_execution_id: str | None = None,
+    paused_stream_id: str | None = None,
 ) -> ExecutorRunItem:
     """Build the one serialized run-context shape the queue and HIL resume store write.
 
@@ -338,6 +355,8 @@ def build_run_item(
         "bot_message_id": identity.bot_message_id,
         "workflow_execution_id": workflow_execution_id or current_workflow_execution_id(),
         "dispatched_at": identity.dispatched_at.isoformat(),
+        "resumes": identity.resumes,
+        "paused_stream_id": paused_stream_id,
     }
 
 
@@ -364,13 +383,12 @@ def safe_configurable(configurable: AgentConfigurable) -> AgentConfigurable:
 
 
 async def prepare_run_from_item(
-    conversation_id: str, item: ExecutorRunItem, *, claim: LockClaim
+    conversation_id: str, item: ExecutorRunItem
 ) -> PreparedQueuedTask | None:
     """Claim the busy lock and prepare a fresh run+stream from a stored item.
 
     Every detached run starts here, so this is the single place the conversation
-    is claimed and the run's stream is minted. claim picks which claim
-    applies (see LockClaim); None means the conversation is already taken.
+    is claimed and the run's stream is minted. None means a live run holds the conversation.
     """
     if not redis_cache.client:
         return None
@@ -383,20 +401,17 @@ async def prepare_run_from_item(
 
     queued_stream_id = f"{QUEUED_STREAM_ID_PREFIX}{uuid4()}"
 
-    lock_key = f"{EXECUTOR_BUSY_PREFIX}{conversation_id}"
     lock_value = build_lock_value(queued_stream_id, task_id or "")
-    if claim is LockClaim.ACQUIRE:
-        if not await try_acquire_lock(lock_key, lock_value):
-            log.info(
-                f"{LogTag.AGENT} Conversation already has a running executor; no run started",
-                conversation_id=conversation_id,
-            )
-            return None
-    else:
-        # Seize with the RAW client: redis_cache.set() JSON-encodes (quotes) the
-        # value, which get_lock_state's raw read never matches, so the resumed run
-        # would see its own lock as FOREIGN and wedge it until TTL.
-        await redis_cache.client.set(lock_key, lock_value, ex=EXECUTOR_BUSY_TTL)
+    paused_stream_id = item.get("paused_stream_id")
+    paused_lock = (
+        None if paused_stream_id is None else build_lock_value(paused_stream_id, task_id or "")
+    )
+    if not await claim_conversation(conversation_id, lock_value, taking_over=paused_lock):
+        log.info(
+            f"{LogTag.AGENT} Conversation already has a running executor; no run started",
+            conversation_id=conversation_id,
+        )
+        return None
 
     # Equivalent under mutation: session.kind is only read as `is RunKind.LIVE` (hil/bridge).
     session = create_session(queued_stream_id, RunKind.QUEUED)  # pragma: no mutate
@@ -418,6 +433,7 @@ async def prepare_run_from_item(
                 if (stored_dispatch := item.get("dispatched_at"))
                 else datetime.now(UTC)
             ),
+            resumes=item.get("resumes", False),
         ),
         workflow_execution_id=item.get("workflow_execution_id"),
     )

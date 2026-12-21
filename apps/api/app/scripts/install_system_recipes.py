@@ -22,6 +22,7 @@ import argparse
 import asyncio
 from collections import Counter
 
+from app.db.postgresql import run_with_postgres
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.workflows import workflow_repository
 from app.services.system_workflows.definitions import SYSTEM_RECIPES
@@ -61,7 +62,7 @@ async def _run(args: argparse.Namespace) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="write the playbooks")
-    asyncio.run(_run(parser.parse_args()))
+    asyncio.run(run_with_postgres(_run(parser.parse_args())))
     return 0
 
 

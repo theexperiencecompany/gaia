@@ -9,7 +9,7 @@
  * against.
  */
 
-import type { QuietHours } from "@gaia/shared/api/generated";
+import type { QuietHours, TodoListResponse } from "@gaia/shared/api/generated";
 import { allCommands, type PlatformName, withTimeout } from "@gaia/shared/bots";
 import { HarnessAdapter } from "./adapter";
 import { isEmulatablePlatform, resolveEmulation } from "./emulation";
@@ -133,6 +133,41 @@ async function asDevUser<T>(
   return (await res.json()) as T;
 }
 
+/** Why the todos created since `since` break the assertion's todo expectations; [] when they hold. */
+async function todoFailures(
+  apiUrl: string,
+  email: string,
+  since: Date,
+  assertion: ScenarioAssertion,
+): Promise<string[]> {
+  if (!assertion.noTodosTitled && !assertion.createdTodos) return [];
+  const todos = await asDevUser<TodoListResponse>(
+    apiUrl,
+    email,
+    "GET",
+    "/api/v1/todos?per_page=100",
+  );
+  const created = todos.data.filter(
+    (todo) => new Date(todo.created_at) >= since,
+  );
+  const failures = created
+    .filter((todo) => assertion.noTodosTitled?.includes(todo.title))
+    .map(
+      (todo) =>
+        `a todo titled ${JSON.stringify(todo.title)} was created at ${todo.created_at}`,
+    );
+  if (assertion.createdTodos) {
+    const got = created.map((todo) => todo.title).sort();
+    const want = [...assertion.createdTodos].sort();
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      failures.push(
+        `expected todos created ${JSON.stringify(want)}, got ${JSON.stringify(got)}`,
+      );
+    }
+  }
+  return failures;
+}
+
 /**
  * Asks before every call of `askFor` and before no other: the per-tool asks sit
  * on top of "allow always", which is how a user sets them in settings.
@@ -192,7 +227,7 @@ function terminationRequested(): Promise<void> {
 }
 
 /** Boots a HarnessAdapter emulating `platform`, targeting `apiUrl`. */
-async function bootAdapter(
+export async function bootAdapter(
   platform: PlatformName,
   apiUrl: string,
   transcript: TranscriptRecorder,
@@ -309,6 +344,8 @@ export async function runScenario(
   let adapter = await bootAdapter(platform, apiUrl, transcript);
   const cutShort = terminationRequested();
   const failures: string[] = [];
+  // A scenario user keeps the todos of earlier runs; only this run's are its evidence.
+  const runStartedAt = new Date();
 
   try {
     // A fresh session, as /new gives the user: no earlier run's turns in the scenario's context.
@@ -316,33 +353,25 @@ export async function runScenario(
     for (const [index, turn] of scenario.turns.entries()) {
       const before = transcript.getEvents().length;
       if (turn.outage) adapter.startOutage(turn.outage);
+      const held = turn.restartOnReact ? adapter.holdNextReaction() : null;
       await deliverTurnMessages(adapter, user.platformUserId, turn);
-      let restartedAt: number | undefined;
-      const { restartAfterSends } = turn;
-      if (restartAfterSends !== undefined) {
-        await withTimeout(
-          transcript.until(
-            (events) =>
-              events.slice(before).filter((e) => e.type === "send").length >=
-              restartAfterSends,
-          ),
-          RESTART_TRIGGER_TIMEOUT_MS,
-          `the reply never sent ${restartAfterSends} messages to restart after`,
-        );
+      const restart = scriptedRestart(turn, transcript, before, held);
+      let restartedAt = 0;
+      if (restart) {
+        await restart.trigger;
+        adapter.dieInHeldReaction();
         // As the bot process does on Ctrl-C: its follows stop where they are.
         await adapter.shutdown("restart");
         restartedAt = transcript.getEvents().length;
         adapter = await bootAdapter(platform, apiUrl, transcript);
       }
       await adapter.settleTurn();
-      if (restartedAt !== undefined) {
-        const resumed = restartResumedABubble(
-          transcript.getEvents().slice(before),
-          restartedAt - before,
-        );
-        if (resumed !== null) {
-          failures.push(`turn ${index + 1} (${turnLabel(turn)}): ${resumed}`);
-        }
+      const notResumed = restart?.resumed(
+        transcript.getEvents().slice(before),
+        restartedAt - before,
+      );
+      if (notResumed) {
+        failures.push(`turn ${index + 1} (${turnLabel(turn)}): ${notResumed}`);
       }
       // Settle BEFORE slicing: a late outbound delivery belongs to the turn
       // that caused it, and its assertions must be able to see it.
@@ -352,7 +381,10 @@ export async function runScenario(
       );
       const turnEvents = transcript.getEvents().slice(before);
       for (const assertion of turn.expect ?? []) {
-        for (const failure of evaluateAssertion(turnEvents, assertion)) {
+        for (const failure of [
+          ...evaluateAssertion(turnEvents, assertion),
+          ...(await todoFailures(apiUrl, user.email, runStartedAt, assertion)),
+        ]) {
           failures.push(`turn ${index + 1} (${turnLabel(turn)}): ${failure}`);
         }
       }
@@ -370,6 +402,73 @@ export async function runScenario(
     failures,
     transcript,
   };
+}
+
+/** A turn's scripted bot restart: what it waits for, and what the fresh bot must have done after it. */
+interface TurnRestart {
+  trigger: Promise<void>;
+  /** Why the turn's events show no resume past restartedAt, or null when they do. */
+  resumed: (
+    events: readonly TranscriptEvent[],
+    restartedAt: number,
+  ) => string | null;
+}
+
+/** Whether the turn's events after restartedAt hold one of type. */
+const happenedSince =
+  (type: TranscriptEvent["type"], missing: string) =>
+  (events: readonly TranscriptEvent[], restartedAt: number): string | null =>
+    events.slice(restartedAt).some((e) => e.type === type) ? null : missing;
+
+/** The restart a turn scripts, if any; held is its react call held open, for restartOnReact. */
+function scriptedRestart(
+  turn: ScenarioTurn,
+  transcript: TranscriptRecorder,
+  before: number,
+  held: Promise<void> | null,
+): TurnRestart | null {
+  const { restartAfterSends, restartAfterMs } = turn;
+  const scripted = [restartAfterSends, restartAfterMs, held ?? undefined];
+  if (scripted.filter((trigger) => trigger !== undefined).length > 1) {
+    throw new Error("a scenario turn scripts at most one bot restart");
+  }
+  if (restartAfterSends !== undefined) {
+    return {
+      trigger: withTimeout(
+        transcript.until(
+          (events) =>
+            events.slice(before).filter((e) => e.type === "send").length >=
+            restartAfterSends,
+        ),
+        RESTART_TRIGGER_TIMEOUT_MS,
+        `the reply never sent ${restartAfterSends} messages to restart after`,
+      ),
+      resumed: restartResumedABubble,
+    };
+  }
+  if (restartAfterMs !== undefined) {
+    return {
+      trigger: new Promise((resolve) => setTimeout(resolve, restartAfterMs)),
+      resumed: happenedSince(
+        "send",
+        "the restart came after everything was sent: the fresh bot sent nothing, so the resume was not exercised",
+      ),
+    };
+  }
+  if (held) {
+    return {
+      trigger: withTimeout(
+        held,
+        RESTART_TRIGGER_TIMEOUT_MS,
+        "the turn never reacted to restart inside",
+      ),
+      resumed: happenedSince(
+        "reaction",
+        "the fresh bot placed no reaction, so the reaction the dead one held was lost",
+      ),
+    };
+  }
+  return null;
 }
 
 /** A turn's messages: its single `send`, or its burst. */
@@ -428,8 +527,8 @@ async function deliverTurnMessages(
 
 /**
  * The final text of everything still delivered, in the order each first appeared:
- * a bubble holds its last edit, and with `proactive` a
- * backend delivery and an attachment caption are entries of their own.
+ * a bubble holds its last edit, a card is an entry of its own, and with `proactive`
+ * a backend delivery and an attachment caption are too.
  */
 function deliveredTexts(
   events: readonly TranscriptEvent[],
@@ -449,6 +548,8 @@ function deliveredTexts(
     } else if (event.type === "delete") {
       const index = indexById.get(event.messageId);
       if (index !== undefined) texts[index] = null;
+    } else if (event.type === "card") {
+      texts.push(event.text);
     } else if (
       proactive &&
       (event.type === "outbound-delivery" ||
@@ -461,6 +562,14 @@ function deliveredTexts(
 }
 
 /** 1-based positions of the inbound messages that received a reaction. */
+/** Each emoji placed on one message more than once, as "<message> <emoji>". */
+function repeatedReactions(events: readonly TranscriptEvent[]): string[] {
+  const placed = events.flatMap((e) =>
+    e.type === "reaction" ? [`${e.targetMessageId} ${e.emoji}`] : [],
+  );
+  return [...new Set(placed.filter((key, at) => placed.indexOf(key) !== at))];
+}
+
 function reactedPositions(events: readonly TranscriptEvent[]): number[] {
   const reacted = new Set(
     events.flatMap((e) => (e.type === "reaction" ? [e.targetMessageId] : [])),
@@ -549,6 +658,21 @@ function shownTextFailures(
       }
     }
   }
+  if (assertion.typingOnAMessage) {
+    const inbound = events.flatMap((e) =>
+      e.type === "inbound" ? [e.messageId] : [],
+    );
+    const shownOn = events.flatMap((e) =>
+      e.type === "typing" && e.state === "start"
+        ? [e.answering === undefined ? 0 : inbound.indexOf(e.answering) + 1]
+        : [],
+    );
+    if (shownOn.length === 0 || shownOn.includes(0)) {
+      failures.push(
+        `typing was shown on inbound ${JSON.stringify(shownOn)} (0 is no message), expected each on one of the turn's`,
+      );
+    }
+  }
   if (assertion.noTakeBacks) {
     for (const takeBack of takeBacks(events)) {
       failures.push(`shown text was taken back: ${takeBack}`);
@@ -597,7 +721,8 @@ export function evaluateAssertion(
   assertion: ScenarioAssertion,
 ): string[] {
   const failures: string[] = [];
-  const sends = events.filter((e) => e.type === "send");
+  // A card is a message in the chat, like a bubble.
+  const sends = events.filter((e) => e.type === "send" || e.type === "card");
   // Text assertions must only see DELIVERED output — the inbound event carries
   // the user's own message, which would make `contains` pass trivially and
   // `maxBubbleLength` fail on long inputs.
@@ -605,6 +730,7 @@ export function evaluateAssertion(
     (e) =>
       e.type === "send" ||
       e.type === "edit" ||
+      e.type === "card" ||
       e.type === "outbound-delivery" ||
       e.type === "outbound-attachment",
   );
@@ -615,6 +741,15 @@ export function evaluateAssertion(
   ) {
     failures.push(
       `expected ${assertion.bubbleCount} bubble(s), got ${sends.length}`,
+    );
+  }
+  const replies = events.filter((e) => e.type === "send");
+  if (
+    assertion.replyCount !== undefined &&
+    replies.length !== assertion.replyCount
+  ) {
+    failures.push(
+      `expected ${assertion.replyCount} text reply bubble(s), got ${replies.length}`,
     );
   }
   if (
@@ -670,6 +805,24 @@ export function evaluateAssertion(
     }
   }
   failures.push(...shownTextFailures(events, assertion));
+  failures.push(...reactionFailures(events, assertion));
+  return failures;
+}
+
+/** The reaction assertions: which inbound messages were reacted to, and that none twice. */
+function reactionFailures(
+  events: readonly TranscriptEvent[],
+  assertion: ScenarioAssertion,
+): string[] {
+  const failures: string[] = [];
+  if (assertion.noRepeatedReactions) {
+    const repeated = repeatedReactions(events);
+    if (repeated.length > 0) {
+      failures.push(
+        `expected no reaction placed twice, got ${JSON.stringify(repeated)}`,
+      );
+    }
+  }
   if (assertion.reactedTo !== undefined) {
     const actual = reactedPositions(events);
     const wanted = [...assertion.reactedTo].sort((a, b) => a - b);

@@ -17,8 +17,9 @@ current plan where it last changed; the instructions live in the executor's
 static prompt (TODO_SYSTEM_PROMPT).
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal, NotRequired
 from uuid import uuid4
 
 from langchain.tools import InjectedToolCallId
@@ -33,17 +34,32 @@ from app.agents.prompts.todo_prompts import (
     UPDATE_TASKS_DESCRIPTION,
 )
 from app.models.agent_models import current_stream_writer
+from app.models.todo_progress_card_models import (
+    TodoProgressItem,
+    TodoProgressSnapshot,
+    TodoProgressStatus,
+)
 
 TODO_TOOL_NAMES: set[str] = {"plan_tasks", "update_tasks"}
 
 
 class Todo(TypedDict):
-    """A single todo item."""
+    """A single todo item; produced names what finishing it made (a draft id, a message id)."""
 
     id: str
     content: str
-    status: Literal["pending", "in_progress", "completed", "cancelled"]
+    status: TodoProgressStatus
     created_at: str
+    produced: NotRequired[str]
+
+
+#: A run's work-list item is open until it is completed or cancelled.
+OPEN_TODO_STATUSES: frozenset[str] = frozenset({"pending", "in_progress"})
+
+
+def open_todos(todos: Sequence[Todo]) -> list[Todo]:
+    """Return the work-list items still open: what a run may not call done while they remain."""
+    return [todo for todo in todos if todo.get("status") in OPEN_TODO_STATUSES]
 
 
 class TaskInput(TypedDict):
@@ -62,6 +78,7 @@ class TaskUpdate(TypedDict, total=False):
     task_id: str | None  # omit to add a new task
     content: str | None  # required when adding a new task
     status: Literal["in_progress", "completed", "cancelled"] | None  # required when updating
+    produced: str | None  # the id of what completing the task made
 
 
 def _emit_todo_progress(todos: list[Todo], source: str, source_label: str | None = None) -> None:
@@ -71,17 +88,19 @@ def _emit_todo_progress(todos: list[Todo], source: str, source_label: str | None
     `source_label` is its human-readable name, included so the frontend can
     show the integration's name instead of reverse-mapping the id.
     """
-    snapshot: dict[str, Any] = {
-        "todos": [{"id": t["id"], "content": t["content"], "status": t["status"]} for t in todos],
-        "source": source,
-    }
-    if source_label:
-        snapshot["integration_name"] = source_label
-    current_stream_writer()({"todo_progress": snapshot})
+    snapshot = TodoProgressSnapshot(
+        todos=[
+            TodoProgressItem(id=todo["id"], content=todo["content"], status=todo["status"])
+            for todo in todos
+        ],
+        source=source,
+        integration_name=source_label or None,
+    )
+    current_stream_writer()({"todo_progress": snapshot.model_dump(mode="json")})
 
 
-def _format_todos(todos: list[Todo]) -> str:
-    """Render the plan as a tool result states it."""
+def format_work_list(todos: Sequence[Todo]) -> str:
+    """Render the plan as a tool result states it, and as a fold's summary carries it."""
     if not todos:
         return ""
 
@@ -94,14 +113,15 @@ def _format_todos(todos: list[Todo]) -> str:
             "cancelled": "\u2717",
             "pending": " ",
         }.get(todo["status"], " ")
-        lines.append(f"[{icon}] {i}. ({todo['id']}) {todo['content']}")
+        produced = f" (produced: {todo['produced']})" if todo.get("produced") else ""
+        lines.append(f"[{icon}] {i}. ({todo['id']}) {todo['content']}{produced}")
 
     return "\n".join(lines)
 
 
 def _with_plan(summary: str, todos: list[Todo]) -> str:
     """Return a tool result's summary followed by the plan as it now stands, when there is one."""
-    plan = _format_todos(todos)
+    plan = format_work_list(todos)
     return f"{summary}\n\n{plan}" if plan else summary
 
 
@@ -150,6 +170,8 @@ def _apply_updates(updates: list[TaskUpdate], todos: list[Todo]) -> tuple[list[T
         status = update.get("status")
         if task_id and status:
             todo_map[task_id]["status"] = status
+            if produced := update.get("produced"):
+                todo_map[task_id]["produced"] = produced
             summary_parts.append(f"{task_id}→{status}")
         elif content:
             new_todo: Todo = Todo(

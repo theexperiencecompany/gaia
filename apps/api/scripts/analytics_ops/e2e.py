@@ -1,7 +1,7 @@
 """Drive every analytics journey on a local sim stack, then assert what reached the gaia-test project.
 
 For each journey the expected events must arrive exactly once, on the run
-user's Mongo id, with valid catalog properties, the right actor/trigger/surface
+user's GAIA id, with valid catalog properties, the right actor/trigger/surface
 and, for browser requests, the browser's $session_id; any other event is a
 failure. PostHog is polled until the expected set is complete and stable.
 `mise analytics:e2e` boots the stack with POSTHOG_PROJECT_TOKEN set to the
@@ -24,8 +24,8 @@ from pydantic import ValidationError
 import redis
 
 from app.config.settings import settings
-from app.constants.briefing import BriefingFrequency
 from app.constants.chat import ConversationSource
+from app.db.repositories.analytics_ground_truth import analytics_ground_truth
 from app.models.chat_models import SystemPurpose
 from app.workers.config.worker_settings import WorkerSettings
 from shared.py.analytics import is_user_id
@@ -50,10 +50,17 @@ from shared.py.analytics.catalog.chat import (
     ChatMessageSubmitted,
     ChatWorkStopped,
 )
+from shared.py.analytics.catalog.connected_apps import (
+    ConnectedAppAccessNarrowed,
+    ConnectedAppAuthorized,
+    ConnectedAppConsentDeclined,
+    ConnectedAppRevoked,
+)
 from shared.py.analytics.catalog.onboarding import (
     OnboardingCompleted,
     OnboardingPhaseCompleted,
     OnboardingStarted,
+    OnboardingStep,
 )
 from shared.py.analytics.catalog.settings import (
     SettingsBriefingScheduleUpdated,
@@ -77,7 +84,7 @@ from shared.py.analytics.context import POSTHOG_SESSION_PROPERTY
 
 from . import e2e_journeys as journeys
 from .e2e_coverage import UNCOVERED, Gap
-from .mongo import ground_truth_db
+from .ground_truth import read_truth
 from .posthog_api import (
     ENVELOPE_PROPERTIES,
     TARGETS,
@@ -221,6 +228,16 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 *(
                     Expect(OnboardingPhaseCompleted.event, BROWSER, True, (("phase", step.value),))
                     for step in journeys.ONBOARDING_PHASES
+                    if step is not OnboardingStep.QUESTIONS_ANSWERED
+                ),
+                Expect(
+                    OnboardingPhaseCompleted.event,
+                    BROWSER,
+                    True,
+                    (
+                        ("phase", OnboardingStep.QUESTIONS_ANSWERED.value),
+                        ("heard_from", journeys.ONBOARDING_HEARD_FROM.value),
+                    ),
                 ),
                 Expect(OnboardingCompleted.event, BROWSER, True),
                 Expect(UserActive.event, BROWSER, True),
@@ -272,8 +289,8 @@ def build_journeys(transcript: Path) -> list[Journey]:
                     BROWSER,
                     True,
                     (
-                        ("frequency", journeys.BRIEFING_SCHEDULE.frequency.value),
-                        ("hour", journeys.BRIEFING_SCHEDULE.hour),
+                        ("daily_days", journeys.BRIEFING_SCHEDULE.daily.days.value),
+                        ("hour", journeys.BRIEFING_SCHEDULE.daily.hour),
                         ("via", "settings"),
                     ),
                 ),
@@ -300,7 +317,7 @@ def build_journeys(transcript: Path) -> list[Journey]:
                     SettingsBriefingScheduleUpdated.event,
                     BROWSER,
                     True,
-                    (("frequency", BriefingFrequency.OFF.value), ("via", "settings")),
+                    (("daily_enabled", False), ("weekly_enabled", False), ("via", "settings")),
                 ),
             ),
         ),
@@ -338,6 +355,24 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 Expect(ShortLinkDenied.event, None, False, (("reason", "forbidden"),)),
                 Expect(ShortLinkRotated.event, None, True, (("access", "owner"),)),
                 Expect(ShortLinkRevoked.event, None, True, (("reason", "owner"),)),
+            ),
+        ),
+        Journey(
+            "connected app",
+            journeys.connected_app,
+            (
+                Expect(
+                    ConnectedAppConsentDeclined.event, BROWSER, True, (("registration", "dcr"),)
+                ),
+                # The app takes its tokens itself: no browser session rides that request.
+                Expect(
+                    ConnectedAppAuthorized.event,
+                    BROWSER,
+                    False,
+                    (("registration", "dcr"), ("access", "read_write"), ("reauthorized", False)),
+                ),
+                Expect(ConnectedAppAccessNarrowed.event, BROWSER, True, (("registration", "dcr"),)),
+                Expect(ConnectedAppRevoked.event, BROWSER, True, (("reason", "user"),)),
             ),
         ),
         Journey(
@@ -442,7 +477,7 @@ def property_failures(event: Received, expect: Expect, stack: journeys.Stack) ->
     """Return what is wrong with one received event: identity, catalog shape, attribution, session."""
     failures: list[str] = []
     if event.distinct_id != stack.owner().distinct_id:
-        failures.append(f"distinct_id {event.distinct_id!r}, expected the user's Mongo id")
+        failures.append(f"distinct_id {event.distinct_id!r}, expected the user's GAIA id")
     model = CATALOG[event.event]
     base = model.base_properties.model_fields.keys() if model.base_properties else set()
     custom = {
@@ -516,8 +551,8 @@ def judge(
 
 def ledger_failures(stack: journeys.Stack, since: datetime) -> list[str]:
     """Return a failure unless the chat turn wrote at least one llm_calls ledger row."""
-    rows = ground_truth_db().llm_calls.count_documents(
-        {"user_id": stack.owner().distinct_id, "created_at": {"$gte": since}}
+    rows = read_truth(
+        analytics_ground_truth.llm_calls_for_user_since(stack.owner().distinct_id, since)
     )
     print(f"\nLLM ledger\n  {'ok' if rows else 'XX'} llm_calls rows for the run user: {rows}")
     return [] if rows else ["LLM ledger: the chat turn wrote no llm_calls row"]
@@ -529,14 +564,14 @@ def wait_for_worker(
     timeout_s: float = WORKER_READY_TIMEOUT_S,
     poll_s: float = WORKER_POLL_INTERVAL_S,
 ) -> None:
-    """Wait for this host's ARQ worker health key; exit naming it, since without a worker the workflow never runs."""
+    """Wait for this host's ARQ worker health key; exit naming it, since without the API's queue workers the workflow never runs."""
     key = WorkerSettings.health_check_key
     deadline = time.monotonic() + timeout_s
     while not client.exists(key):
         if time.monotonic() >= deadline:
             raise SystemExit(
-                f"no ARQ worker: {key} is absent from Redis after {timeout_s:.0f}s. "
-                "Start one (`nx worker api`) with this run's env, or use `mise analytics:e2e`."
+                f"no ARQ queue worker: {key} is absent from Redis after {timeout_s:.0f}s. "
+                "Start the API (`nx dev api`), which runs the jobs, with this run's env, or use `mise analytics:e2e`."
             )
         time.sleep(poll_s)
 

@@ -66,10 +66,21 @@ prek = "0.2.23"
 # apps/mobile tasks shell out to `eas`; a floating global CLI changes build output.
 "npm:eas-cli" = "25.3.0"
 # worktrunk (`wt`) — parallel-worktree workflow. Pinned so every clone gets the same CLI.
-"ubi:max-sixty/worktrunk" = { version = "0.68.0", exe = "wt" }
+"github:max-sixty/worktrunk" = "0.68.0"
+# ratchet — typechecks CLAUDE.md / AGENTS.md / SKILL.md (CI: lint-node `guidance-lint`).
+# Pinned so `mise install` and the workflow's RATCHET_VERSION are the same binary;
+# bump .github/workflows/ci.yml in the same commit.
+"github:itsthecsguy/ratchet" = "0.1.4"
 # The proxy the browser stack runs in front of the API: the Caddy self-host ships
 # (docker-compose.selfhost.yml) and CI installs (scripts/ci/browser.sh locate).
 caddy = "2.10.2"
+# Postgres schema gates (mise db:lint, db:schema-lint, db:erd): squawk lints the migration
+# SQL, tbls lints the migrated schema and draws its ERD. CI installs these same versions
+# (scripts/ci/audit.sh db-tools reads them from here).
+"github:sbdchd/squawk" = "2.74.0"
+tbls = "1.97.0"
+# TLC, the protocol-models checker, is a JVM program (CI: lint-db's setup-java, Temurin 21).
+java = "temurin-21.0.13.1+2.0.LTS"
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -146,6 +157,7 @@ echo "Installing all dependencies..."
 pnpm install
 echo "Installing API dependencies..."
 (cd apps/api && uv sync --group backend --group dev)
+(cd apps/api && uv run --group backend --group dev bash ../../scripts/ci/browser.sh install-playwright-chromium python)
 echo "Installing voice-agent dependencies..."
 (cd apps/voice-agent && uv sync)
 echo "All dependencies installed"
@@ -210,7 +222,7 @@ echo "Setup complete! Run 'mise dev' to start development servers."
 # ─────────────────────────────────────────────────────────────────────────────
 
 [tasks."wt:env"]
-description = "Give this worktree its own ports, Mongo database, Redis and RabbitMQ vhost → .env.worktree (main checkout = the shared defaults, 8000/3000). Slots are collision-free across every worktree of the repo. mise loads the file for every task."
+description = "Give this worktree its own ports, Postgres database, Redis and RabbitMQ vhost → .env.worktree (main checkout = the shared defaults, 8000/3000). Slots are collision-free across every worktree of the repo. mise loads the file for every task."
 run = "uv run --no-project python scripts/dev/wt_env.py"
 
 [tasks.seed]
@@ -229,22 +241,6 @@ curl -sfS -X POST "$base/seed" -H 'content-type: application/json' \
 echo ""
 echo "seeded $DEV_USER (boot with \`mise dev --agent\` or \`mise dev --sim\` — pass DEV_USER=$DEV_USER to bypass-auth as this user)"
 '''
-
-[tasks."web:visual"]
-description = "Screenshot-diff the key marketing pages on the built Cloudflare worker against a baseline, pixel for pixel. Build first (`pnpm --filter ./apps/web cf:build`); on the base branch's build run `mise web:visual --update` to capture the baseline into apps/web/e2e/visual/.baseline/, then rebuild on your branch and run `mise web:visual`."
-usage = 'flag "--update" help="Capture the baseline instead of comparing against it"'
-run = """
-if [ "${usage_update:-}" = "true" ]; then
-  bash scripts/ci/smoke-worker.sh visual update
-else
-  bash scripts/ci/smoke-worker.sh visual
-fi
-"""
-
-[tasks."web:primitive-parity"]
-description = "Compare every HeroUI primitive GAIA renders (the dev-only /dev/primitive-parity fixture) against v2's computed styles in apps/web/e2e/primitive-parity/v2-snapshot.json: borders, outline, shadow, corners, insets, size, type, colour, opacity, fades and tooltip delay, at rest, hover, keyboard focus, pressed and open. Starts `next dev` unless PARITY_BASE_URL points at a server already running the fixture; intended differences go in approved.json with a reason. Run it after any HeroUI bump or gaia.css change."
-dir = "apps/web"
-run = "pnpm exec playwright test -c playwright.parity.config.ts"
 
 [tasks."web:visual:review"]
 description = "Whole-app before/after visual review: seed one local API, production-build and screenshot every app route and UI state at <base> and at [head] (default HEAD), then write review.html with each diff. Run it before merging a UI-heavy change. Wraps the review harness in tools/heroui-migration/review/ (run.sh before/after over stack.sh); refs must exist in GIT_SOURCE (default: this checkout)"
@@ -268,23 +264,35 @@ bash "$harness/run.sh" before "$base"
 bash "$harness/run.sh" after "$head"
 '''
 
-[tasks."e2e:web"]
-description = "Run web Playwright e2e against a running dev stack. Start `mise dev --sim` (or `mise dev --agent` for a real LLM) in another terminal first — both boot with the dev auth bypass on. Set E2E_SIM=1 to include the scripted-chat spec. Honors WEB_PORT/API_PORT from .env.worktree."
-run = "pnpm nx run web:e2e"
-
 [tasks."e2e:web:screen"]
-description = "Run the screen-over-time Playwright flows: scripted chats whose rendered items are recorded at every DOM change and must never reorder, vanish or double, and must match after a reload. Needs a running sim stack (`mise dev --sim`) plus the ARQ worker (`nx worker api`, same env) for the approval-expiry sweep. One worker: the flows share the dev user and flip its approval preferences."
+description = "Run the screen family (`e2e run --tag screen`): scripted chats whose rendered items are recorded at every DOM change and must never reorder, vanish or double, and must match after a reload. Needs a running sim stack (`mise dev --sim`, E2E_SIM=1) (its API runs the approval-expiry sweep). One worker: the flows share the dev user and flip its approval preferences."
 run = "pnpm nx run web:e2e-screen"
+
+[tasks."e2e:agentic"]
+description = "Run the fast e2e suite against a running `mise dev --sim` stack. Agent steps replay from .e2e/cache and run live on OpenCode Go when a recording no longer matches (OPENCODE_API_KEY, e.g. in .env.e2e.local); a passing live step re-records, so commit the cache it changed: CI replays only (E2E_REPLAY_ONLY) and fails a step it cannot replay. Screen runs on the merge queue; payments need the Dodo test secrets."
+run = "E2E_SIM=1 pnpm exec e2e run --exclude-tag \"screen,payments\""
+
+[tasks."e2e:explore"]
+description = "Let the agent explore the running `mise dev --sim` stack toward a goal and report bugs, signed in as a Pro explorer account that can seed todos. Costs model calls (OPENCODE_API_KEY); findings are claims, so check each screenshot. Usage: mise e2e:explore 'Hunt for stale counts in todos'"
+run = "E2E_SIM=1 pnpm exec e2e explore --config e2e.explore.config.ts --session explorer --agent explorer"
+
+[tasks."e2e:worker"]
+description = "Run the built-worker checks (hydration, static assets, CSP, unstyled utilities). Needs a built worker and SMOKE_BASE_URL, normally from scripts/ci/smoke-worker.sh."
+run = "pnpm exec e2e run --config e2e.worker.config.ts"
+
+[tasks."e2e:selfhost"]
+description = "Run the self-host journey against a `gaia up` stack. Needs the stack from scripts/ci/selfhost.sh (18 min build) and its published URLs."
+run = "pnpm exec e2e run --config e2e.selfhost.config.ts"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DEVELOPMENT COMMANDS
 # ─────────────────────────────────────────────────────────────────────────────
 
 [tasks.dev]
-description = "Run API + web natively + infra in Docker. API runs on host (hot reload, port 8000). Default is the REAL WorkOS login flow. Add --agent for zero-login agent driving (dev auth bypass, real LLM) or --sim for the sim stack (bypass + scripted LLM stub + ARQ worker, detached; `mise run sim:status` / `sim:down`). Both fail loudly under ENV=production. JuiceFS-dependent paths (workspace v2, sandbox file ops, artifact streaming) raise JuiceFSUnavailable on this native path — use `mise dev:vm` for those."
+description = "Run API + web natively + infra in Docker. API runs on host (hot reload, port 8000). Default is the REAL WorkOS login flow. Add --agent for zero-login agent driving (dev auth bypass, real LLM) or --sim for the sim stack (bypass + scripted LLM stub, detached; `mise run sim:status` / `sim:down`). Both fail loudly under ENV=production. JuiceFS-dependent paths (workspace v2, sandbox file ops, artifact streaming) raise JuiceFSUnavailable on this native path — use `mise dev:vm` for those."
 usage = '''
 flag "--agent" help="Dev auth bypass ON — every request authenticates as DEV_USER (mise.toml [env]), no WorkOS login. Real LLM."
-flag "--sim" help="The sim stack: stub, API, ARQ worker and web with the dev auth bypass and the scripted LLM (tools/llm-stub), detached, each with its own log under .sim-stack/. Returns once /health/ready answers and DEV_USER is minted with Pro. Replies come from [[tool:...]]/[[say:...]] directives."
+flag "--sim" help="The sim stack: stub, API and web with the dev auth bypass and the scripted LLM (tools/llm-stub), detached, each with its own log under .sim-stack/. Returns once /health/ready answers and DEV_USER is minted with Pro. Replies come from [[tool:...]]/[[say:...]] directives."
 '''
 run = '''
 set -eu
@@ -314,8 +322,8 @@ description = "Show the sim stack `mise dev --sim` started in this worktree: eac
 run = "bash scripts/dev/sim-stack.sh status"
 
 [tasks."sim:down"]
-description = "Stop the sim stack this worktree started (only its own recorded process trees) and its private Redis. --purge also drops this worktree's Mongo database"
-usage = 'flag "--purge" help="Also drop the Mongo database of this worktree"'
+description = "Stop the sim stack this worktree started (only its own recorded process trees) and its private Redis. --purge also drops this worktree's Postgres database"
+usage = 'flag "--purge" help="Also drop the Postgres database of this worktree"'
 run = '''
 if [ "${usage_purge:-}" = "true" ]; then
   bash scripts/dev/sim-stack.sh down --purge
@@ -325,7 +333,7 @@ fi
 '''
 
 [tasks."sim:logs"]
-description = "List the sim stack's per-process logs, or print the last 100 lines of one: `mise run sim:logs api` (stub, api, worker, web)"
+description = "List the sim stack's per-process logs, or print the last 100 lines of one: `mise run sim:logs api` (stub, api, web)"
 run = "bash scripts/dev/sim-stack.sh logs"
 
 [tasks.infisical]
@@ -359,6 +367,25 @@ if [ -n "$bypass" ]; then
   export DEV_AUTH_BYPASS_EMAIL="$DEV_USER"
 fi
 
+# Before any container is touched: a linked worktree without its .env.worktree would replace
+# the main checkout's containers and use the shared databases.
+bash scripts/dev/require-worktree-env.sh
+
+# The image tag and the containers are shared by every worktree, and `up` never rebuilds an
+# image that exists: another branch's lockfile and libs/shared would run here. Build from
+# this checkout (BuildKit cache: seconds when nothing changed), then drop every container
+# running that image so they start from it and this worktree's mounts.
+( cd infra/docker && docker compose $(test -f .env && echo '--env-file .env') build gaia-backend \
+  && docker compose $(test -f .env && echo '--env-file .env') rm -sf gaia-backend migrate browser-host browser-host-chrome )
+
+# A linked worktree's containers use its own Postgres database in the shared server, so
+# another branch's rows never fail this branch's migrations. It must exist before the backend connects.
+if [ "${GAIA_WT_SLOT:-0}" != 0 ]; then
+  export POSTGRES_DB_NAME="$(bash scripts/dev/ensure-postgres-db.sh --name)"
+  ( cd infra/docker && docker compose $(test -f .env && echo '--env-file .env') up -d --no-recreate --wait postgres )
+  bash scripts/dev/ensure-postgres-db.sh
+fi
+
 if [ "${usage_sim:-}" = "true" ]; then
   # The stub runs on the host; the container reaches it via host.docker.internal,
   # so the stub must bind 0.0.0.0 (loopback is unreachable from the container).
@@ -388,14 +415,9 @@ run = "nx run docker:docker:up && nx run-many -t dev --projects=api,mobile --par
 description = "Run ALL bots (Discord, Telegram, Slack, WhatsApp) in parallel"
 run = "nx run-many -t dev --projects=bot-discord,bot-telegram,bot-slack,bot-whatsapp,bot-imessage --parallel=5"
 
-[tasks."dev:arq"]
-description = "Run API + web + arq worker"
-run = "nx run docker:docker:up && nx run-many -t dev,worker --projects=api,web --parallel=3"
-
-
 [tasks."dev:full"]
-description = "Run API + web + arq worker + voice agent + all bots in parallel"
-run = "nx run docker:docker:up && nx run-many -t dev,worker --projects=api,web,voice-agent,bot-discord,bot-telegram,bot-slack,bot-whatsapp,bot-imessage --parallel=9"
+description = "Run API + web + voice agent + all bots in parallel"
+run = "nx run docker:docker:up && nx run-many -t dev --projects=api,web,voice-agent,bot-discord,bot-telegram,bot-slack,bot-whatsapp,bot-imessage --parallel=9"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BUILD COMMANDS
@@ -426,7 +448,7 @@ description = "Export apps/api/openapi.json and regenerate the TypeScript API ty
 run = "node scripts/ci/checks.mjs api-schema --write"
 
 [tasks."analytics:e2e"]
-description = "Boot the API and ARQ worker in sim mode sending to the gaia-test PostHog project, drive every analytics journey (onboarding, paywall, signed payment webhook, web chat, workflow, briefing schedule, artifact, link share, bot via gaia-sim) on the scripted LLM stub with no real model, then assert each event arrived exactly once, on the user's Mongo id, with catalog-valid properties, attribution and session. Needs POSTHOG_E2E_PROJECT_TOKEN and POSTHOG_E2E_PERSONAL_API_KEY; team members run it as `mise infisical analytics:e2e`"
+description = "Boot the API in sim mode sending to the gaia-test PostHog project, drive every analytics journey (onboarding, paywall, signed payment webhook, web chat, workflow, briefing schedule, artifact, link share, bot via gaia-sim) on the scripted LLM stub with no real model, then assert each event arrived exactly once, on the user's GAIA id, with catalog-valid properties, attribution and session. Needs POSTHOG_E2E_PROJECT_TOKEN and POSTHOG_E2E_PERSONAL_API_KEY; team members run it as `mise infisical analytics:e2e`"
 usage = '''
 flag "--no-assert" help="Drive the journeys without a personal API key and assert nothing (exits 2)"
 '''
@@ -439,7 +461,8 @@ bash scripts/dev/assert-not-prod.sh "the analytics e2e (dev auth bypass + sim mo
 export POSTHOG_PROJECT_TOKEN="$POSTHOG_E2E_PROJECT_TOKEN"
 export POSTHOG_HOST="https://us.i.posthog.com"
 export DEV_USER="delivered+analytics-e2e@resend.dev"
-export ANALYTICS_MONGO_URI="${ANALYTICS_MONGO_URI:-mongodb://localhost:27017}"
+# The database the journeys are checked against: this worktree's, else the dev compose's.
+export ANALYTICS_POSTGRES_URL="${ANALYTICS_POSTGRES_URL:-${POSTGRES_URL:-postgresql://postgres:postgres@localhost:5432/postgres}}"  # pragma: allowlist secret
 api="http://localhost:${API_PORT:-8000}"
 
 # No web, and no seed: the paywall journey needs the user free, and onboarding mints it.
@@ -453,7 +476,7 @@ cd apps/api && uv run --group backend python -m scripts.analytics_ops e2e --api-
 '''
 
 [tasks."analytics:reconcile"]
-description = "Print PostHog next to Mongo ground truth (signups, messages per source, payments and subscription events, support requests, LLM cost, active subscribers) for the last 30 days; exit 1 on drift. Needs POSTHOG_PERSONAL_API_KEY and a read-only ANALYTICS_MONGO_URI"
+description = "Print PostHog next to Postgres ground truth (signups, messages per source, payments and subscription events, support requests, LLM cost, active subscribers) for the last 30 days; exit 1 on drift. Needs POSTHOG_PERSONAL_API_KEY and a read-only ANALYTICS_POSTGRES_URL"
 run = "cd apps/api && uv run --group backend python -m scripts.analytics_ops reconcile"
 
 [tasks."analytics:backfill"]
@@ -464,29 +487,137 @@ run = "cd apps/api && uv run --group backend python -m scripts.analytics_ops"
 description = "Make about ten small real calls to every configured LLM provider (or the ones named: `mise llm:conformance cloudflare gemini`) and fail when one behaves differently from what the code assumes: streamed usage and finish_reason counted once, tool calls, structured output, no reply cut at maxLength, an empty tool list, a 429 answered by another provider. Run before changing a model or provider; needs real keys, so team members run it as `mise infisical llm:conformance`. Not a CI lane"
 run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.llm_conformance"
 
+[tasks."db:inventory"]
+description = "Profile the source MongoDB read-only into .agents/db-migration/inventory.json: every collection's documents, field paths with their observed BSON types (mixed types flagged), string and array size extremes, last write and live indexes. Records shapes only, never values. Refuses a login that can write. Needs MIGRATION_SOURCE_MONGO_URI (a read-role user)"
+env = { PYTHONPATH = "apps/api" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-inventory --out .agents/db-migration/inventory.json"
+
+[tasks."db:snapshot"]
+description = "Copy prod MongoDB (read-only) into the local database gaia_snapshot with every non-structural string overwritten by fake text of the same length: ids, enums, numbers, timestamps and document structure keep their values, string rules come from each collection's document model. Fails if a model-valid document turns invalid, or if Presidio finds PII in the kept strings. Only collections decisions.yaml migrates or creates; `-- --collections a b` for a subset. Needs MIGRATION_SOURCE_MONGO_URI"
+env = { MONGO_DB = "mongodb://localhost:27017/gaia_snapshot", LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
+run = "uv run --project apps/api --frozen --group backend --with-editable 'tools/db-migration[anonymise]' db-snapshot --target-uri mongodb://localhost:27017 --target-db gaia_snapshot --report .agents/db-migration/snapshot-report.json"
+
+[tasks."db:shape"]
+description = "Propose each migrated collection's Postgres shape (SQL type, nullability, column / child table / array / JSONB, with prod array sizes and index use) from its stored models and .agents/db-migration/inventory.json, into .agents/db-migration/shape.json. Input to the schema review"
+env = { MONGO_DB = "mongodb://localhost:27017/gaia_snapshot", LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-shape --out .agents/db-migration/shape.json"
+
+[tasks."db:transfer"]
+description = "Copy the source MongoDB (read-only login, MIGRATION_SOURCE_MONGO_URI / MIGRATION_SOURCE_DB) into the Postgres at POSTGRES_URL, which must be at the Alembic head: every document normalised, parsed faithfully through its model, loaded with COPY in reference order; deferred keys linked, NOT VALID keys validated, sequences reset. Fails unless every quarantined id is in `-- --accept <file>`. Re-running truncates and reloads. Report in .agents/db-migration/transfer-report.json"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-transfer"
+
+[tasks."db:catchup-native"]
+description = "Cutover window, after the Mongo catch-up: bring the native tables at POSTGRES_MIGRATION_URL to prod's. Compares each row's key and md5 on prod (read-only, MIGRATION_SOURCE_POSTGRES_URL) and the pre-copy mirror (MIGRATION_MIRROR_POSTGRES_URL); LangGraph's rows are copied as they are, every other changed row is converted by our migrations in a scratch database recreated from MIGRATION_SCRATCH_TEMPLATE_URL (the dump's schema, no rows) and written over its key. Deleted keys are deleted, 0001's memory unfork runs again, NOT VALID keys are validated. Safe to re-run"
+env = { LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-catchup-native"
+
+[tasks."db:verify"]
+description = "Prove the Postgres at POSTGRES_URL holds exactly the source MongoDB: every document normalised again and compared with what the app's repository reads back (differences by collection, id and field path, never values), counts reconciled with the transfer report's quarantine, every foreign key checked row by row, no constraint left NOT VALID"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-verify"
+
+[tasks."db:differential"]
+description = "Drive one scripted request sequence (todos, reminders, notes, workflows, notifications, files, payments and signed Dodo webhooks, integrations, users, instructions, skills, memory, briefings and a generated brief, conversations, chat tool calls, the bot routes, short links, support and feedback) against origin/master on Mongo and this checkout on Postgres, both as sim stacks on local containers, and diff every response: exits 1 on a difference ACCEPTED_CHANGES does not explain. `-- --keep-up` leaves the stacks running, `-- --baseline-url/--candidate-url` reuses running ones"
+run = "uv run --directory apps/api --frozen --group backend python -m scripts.db_differential"
+
+[tasks."db:export-back"]
+description = "Rollback: write every Postgres row created, changed or deleted since the cutover back into a MongoDB in the old document shape: mise db:export-back -- --since <ISO time> --target-uri <mongo uri> --target-db <db>"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-export-back"
+
+[tasks."db:archive"]
+description = "Export the collections decisions.yaml archives to gzip JSONL with a sha256 manifest, from the read-only source: mise db:archive -- --out <dir> [--upload-to r2://bucket/prefix] (the upload is printed, never performed)"
+env = { LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-archive"
+
+[tasks."db:upgrade"]
+description = "Migrate the Postgres database POSTGRES_URL names to the newest Alembic revision (development also does it on startup; elsewhere the release step, scripts/post_deploy.py, owns it)"
+dir = "apps/api"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --frozen --group backend alembic upgrade head"
+
+[tasks."db:revision"]
+description = "Autogenerate an Alembic revision from the table models against POSTGRES_URL's database, which must be at head: mise db:revision -- -m \"<what changed>\""
+dir = "apps/api"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --frozen --group backend alembic revision --autogenerate"
+
+[tasks."db:check"]
+description = "Fail when the table models and the migrations disagree: migrates this machine's test-services Postgres to head, then alembic check, then compares the constraints, indexes, columns and comments a migrated database and a create_all database report (works in a worktree with no apps/api/.env)"
+env = { LOG_LEVEL = "ERROR" }
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh check"
+
+[tasks."db:lint"]
+description = "Lint the SQL of every migration after the baseline (alembic upgrade --sql, offline) with squawk for locking and safety hazards; fails when the SQL cannot be generated. The baseline only re-creates the tables that predate Alembic, as they are"
+env = { LOG_LEVEL = "ERROR" }
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh lint"
+
+[tasks."db:schema-lint"]
+description = "Migrate a scratch database beside this machine's test-services lane database from empty to head, lint it with tbls, then check every table has a primary key, every JSONB column a comment, every Mongo-born table its rollback triggers, pg-index-health and each role's timeouts"
+env = { LOG_LEVEL = "ERROR" }
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh schema-lint"
+
+[tasks."db:splinter"]
+description = "Run the vendored Supabase splinter lints (apps/api/scripts/splinter) over a freshly migrated scratch database on this machine's test-services Postgres"
+env = { LOG_LEVEL = "ERROR" }
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh splinter"
+
+[tasks."db:plpgsql-check"]
+description = "Statically check every PL/pgSQL function of a freshly migrated scratch database with plpgsql_check, each trigger function against every table it fires on (this machine's test-services Postgres, whose image carries the extension)"
+env = { LOG_LEVEL = "ERROR" }
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh plpgsql-check"
+
+[tasks."db:map"]
+description = "Write the whole schema of a non-production Postgres as one readable map into .agents/db-migration/schema-map.txt: every table's columns, keys, CHECKs and indexes, each column tagged with what its rows show (ALWAYS-NULL, ONE-VALUE, DEFAULT-UNSEEN, null share, distinct count; values only where they cannot be personal). Read it whole after a transfer rehearsal: mise db:map -- --dsn <rehearsal dsn>"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_map.py --out .agents/db-migration/schema-map.txt"
+
+[tasks."db:profile"]
+description = "Profile what a local Postgres's rows show against its declared schema (missing NOT NULLs, CHECKs and FKs, duplicated state via Desbordante) into .agents/db-migration/schema-profile.md. Runs in a Linux container; defaults to the local gaia_transfer snapshot, refuses any non-local host, and first proves itself on a planted control: mise db:profile -- --dsn <local dsn>"
+env = { LOG_LEVEL = "ERROR" }
+run = "docker run --rm --platform linux/amd64 -v \"$PWD:/repo\" -w /repo -v gaia-db-profile-uv:/root/.cache/uv ghcr.io/astral-sh/uv:0.12.23-python3.12-trixie-slim uv run --no-project --with desbordante==2.5.0 --with pandas==2.3.3 --with 'psycopg[binary]==3.3.4' python apps/api/scripts/schema_profile.py --out .agents/db-migration/schema-profile.md"
+
+[tasks."db:erd"]
+description = "Draw the migrated schema's ERD with tbls, as Mermaid and as SVG, into .agents/db-migration/erd/"
+env = { LOG_LEVEL = "ERROR" }
+run = """
+dsn=$(uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_db.py fresh)
+tbls doc --config config/tbls.yml --er-format mermaid --force "$dsn?sslmode=disable" .agents/db-migration/erd/mermaid
+tbls doc --config config/tbls.yml --er-format svg --force "$dsn?sslmode=disable" .agents/db-migration/erd/svg
+"""
+
 [tasks."analytics:types"]
 description = "Export the Pydantic event catalog to analytics-catalog.json and regenerate the TypeScript event types in libs/shared/ts/src/analytics/generated (CI fails when either drifts)"
 run = "node scripts/ci/checks.mjs analytics-catalog --write"
 
 [tasks."analytics:check"]
 description = "Check the live PostHog project against the event catalog and config/posthog/ (needs POSTHOG_PERSONAL_API_KEY; CI's analytics-check lane)"
-run = "python3 scripts/ci/analytics.py check"
+run = "uv run --no-project python scripts/ci/analytics.py check"
 
 [tasks."test:python:hermetic"]
 description = "Run the hermetic API suite (no Docker, no network) — must finish within the fast-suite budget"
 run = "cd apps/api && uv run --group backend --group dev pytest -q --tb=short"
 
 [tasks."test:python:real"]
-description = "Run the real-infra tier (Postgres/Redis/Mongo/Chroma via docker compose) — opt-in"
+description = "Run the real-infra tier (Postgres and Redis via docker compose) — opt-in"
 run = "cd apps/api && USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real tests/contracts tests/e2e/test_hil_barrier_e2e.py tests/e2e/test_hil_spawn_e2e.py --ignore=tests/integration/real/browser --tb=short -q"
 
 [tasks."test:python:browser"]
-description = "Run the hermetic browser stack (API, worker, Chrome and Obscura hosts, fake models, fixture site) — needs the real services, CHROMIUM_BIN or google-chrome, and OBSCURA_BIN"
-run = "cd apps/api && USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real/browser -n 2 --tb=short -q"
+description = "Run the hermetic browser stack (API, Chrome and Obscura hosts, the real bot through gaia-sim serve, fake models, fixture site) on CI's 2 workers, each its own stack on this machine's test-services lane — needs pnpm, CHROMIUM_BIN or google-chrome, and OBSCURA_BIN"
+run = "bash scripts/ci/test-services.sh exec -- uv run --directory apps/api --group backend --group dev pytest tests/integration/real/browser -n 2 --tb=short -q"
 
 [tasks."test:one"]
 description = "Run one or more test files exactly as CI does, minus xdist: `mise test:one apps/api/tests/unit/x.py scripts/ci/tests/test_runner.py` (paths relative to where you run it; keeps --strict-markers and the -m filter; `-o addopts=\"\"` silently drops both)"
 run = "bash scripts/dev/test-one.sh {{arg(name=\"paths\", var=true)}}"
+
+[tasks."test:one:services"]
+description = "`mise test:one` against this machine's own test-services lane (scripts/ci/test-services.sh exec): integration, contract and e2e files the merge queue runs with real services"
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/test-one.sh {{arg(name=\"paths\", var=true)}}"
+
+[tasks."test:remote"]
+description = "Run API test files on GitHub Actions with the integration slice's real services (Postgres, Redis, RabbitMQ, Chromium), for a machine that cannot: `mise test:remote apps/api/tests/contracts/postgres/test_todos_repository.py` tests the branch's pushed head (refuses unpushed commits), waits for that run and prints the failing tests. ~5 min"
+run = "uv run python scripts/dev/test_remote.py"
 
 [tasks."test:python:unit"]
 description = "Run Python unit tests only (no services, fast)"
@@ -708,8 +839,8 @@ description = "Run the eval-harness smoke suite (3 toy cases; verifies rotation,
 run = "cd apps/api && uv run --group backend python -m scripts.evals run --suite smoke"
 
 [tasks."eval:browser"]
-description = "Run the browser quality eval: real models drive the hosts BROWSER_HOST_URL / BROWSER_FALLBACK_HOST_URL through 22 real-site tasks (bills model calls; not a CI gate; OPENROUTER_MODEL names the browser agent's model for the record)"
-run = "bash scripts/ci/browser.sh eval"
+description = "Run the browser scenarios (tests/integration/real/browser, marked browser_scenario) on the real model, through the real bot: mise eval:browser -- --out DIR [--only NAME ...]. Model and key from env (DEV_DEFAULT_MODEL=custom + DEV_LLM_* for the OpenCode lane, or provider keys); writes <scenario>.jsonl chats and index.jsonl/index.md (scenario, expected, actual, pass/fail, seconds, cost) to DIR. Bills model calls; not a CI gate. -- --list names the scenarios, -- --help the flags"
+run = "cd apps/api && uv run --group backend --group dev python -m scripts.evals.browser"
 
 [tasks."eval:gate"]
 description = "Stub-driven regression gate (free) — run before pushing agent/LLM/tool changes"
@@ -733,22 +864,25 @@ run = "cd apps/api && uv run --group backend python -m scripts.evals report $@"
 
 [tasks."observability:map"]
 description = "Observability score for the API + voice-agent (evlog map port)"
-run = "python3 tools/evlog_map"
+run = "uv run --no-project python tools/evlog_map"
 
 [tasks."observability:map:all"]
 description = "Observability score with the per-entry check matrix"
-run = "python3 tools/evlog_map --all"
+run = "uv run --no-project python tools/evlog_map --all"
 
 # ── Agent-legible gates ──────────────────────────────────────────────────────
 [tasks."ci:local"]
 description = "Run CI quality gates locally (same lanes/versions as GitHub Actions); --list shows all lanes"
 # --no-project: the runner is stdlib-only.
 run = "uv run --no-project python scripts/dev/gaia_verify.py"
+# The public values ci.yml's ts-build-test job builds the web app with (its env: block and the
+# repo variables), so the seo check audits the same HTML; change them there and here together.
+env = { NEXT_PUBLIC_API_BASE_URL = "https://api.heygaia.io/api/v1/", NEXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAFmle2JW7do2XZZB" }
 
 
 [tasks."ratchets"]
 description = "Run the touch-to-fix ratchets CI gates on (plr-complexity, mypy-tests) at CI's exact commands, without the rest of ci:local. plr also runs at commit; mypy-tests is ~7s warm, ~3.5min on the first run in a fresh worktree"
-run = "python3 tools/lints/check_plr_complexity.py && python3 tools/lints/check_mypy_tests.py"
+run = "uv run --no-project python tools/lints/check_plr_complexity.py && uv run --no-project python tools/lints/check_mypy_tests.py"
 
 [tasks."pr:comments"]
 description = "Fetch PR review threads read-only: resolution state, IDs for resolve/reply, next-step syntax"
@@ -770,9 +904,17 @@ run = "uv run python scripts/dev/ci_remote.py --watch --fail-fast --max-wait 360
 description = "One normalized read of a PR's CI: red lanes, verdict findings, failing mutation modules and the last log lines. Use this instead of raw `gh pr checks` / `gh run view`"
 run = "uv run python scripts/dev/ci_remote.py --json --compact --no-stack"
 
+[tasks."pr:ship"]
+description = "Hand PRs to the gitea-mq merge queue and exit: `mise pr:ship <PR> [<PR>…]` refuses a closed or draft PR, one with unresolved threads, a non-conventional title or a merge conflict with master (more than 50 files only warns), then adds the merge-queue label without touching the branch (a gh stack is rebased and pushed first, and only its top PR labelled) and prints the queue dashboard URL. Never waits"
+run = "uv run python scripts/dev/pr_ship.py"
+
 [tasks."mutation:one"]
 description = "Run changed app module(s) locally through the lane's own runner and print each one's surviving mutants with file:line, full diff and mapped tests: `mise mutation:one app/services/x.py`"
-run = "uv run python scripts/ci/mutation.py local"
+run = "bash scripts/ci/test-services.sh exec -- uv run --group backend --group dev python scripts/ci/mutation.py local"
+
+[tasks."mutation:replay"]
+description = "Re-run one surviving mutant against its mapped tests, with this machine's test services up so contract tests count: `mise mutation:replay <shard.verdict.json> <file.py:LINE>`"
+run = "bash scripts/ci/test-services.sh exec -- uv run --group backend --group dev python scripts/ci/mutation.py replay"
 
 [tasks."mutation:survivors"]
 description = "Print every surviving mutant from a shard artifact (shard.verdict.json, record dir, or shard.log) with file:line, change, full diff and tests: `mise mutation:survivors <source>`"

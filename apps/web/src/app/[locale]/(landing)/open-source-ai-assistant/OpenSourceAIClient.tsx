@@ -8,7 +8,10 @@ import SectionHeader from "@/features/landing/components/demo/founders-demo/Sect
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import PersonaSEOSection from "@/features/landing/components/sections/PersonaSEOSection";
 import NumberedSteps from "@/features/landing/components/shared/NumberedSteps";
-import { OPEN_SOURCE_FAQS, SELF_HOST_STEPS } from "./openSourceContent";
+import {
+  OPEN_SOURCE_FAQS,
+  SELF_HOST_STEPS,
+} from "@/features/landing/data/openSourceContent";
 
 const HOSTED_ASSISTANTS = [
   { key: "chatgpt", label: "ChatGPT" },
@@ -123,7 +126,7 @@ const sourceAvailableFacts = [
   {
     title: "What stays on your server",
     description:
-      "PostgreSQL, MongoDB, Redis, ChromaDB, RabbitMQ and per-user file storage all run in Docker on your machine, and memory embeddings are computed locally with no external API.",
+      "PostgreSQL, Redis, RabbitMQ and per-user file storage all run in Docker on your machine, and memory embeddings are computed locally with no external API.",
   },
   {
     title: "What leaves your server",

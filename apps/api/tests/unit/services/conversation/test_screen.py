@@ -8,9 +8,11 @@ from unittest.mock import AsyncMock
 from hypothesis import given, settings, strategies as st
 import pytest
 
+from app.constants.chat import TOOL_CALLS_CARD
 from app.constants.conversation import REPLY_FAILURE_LINE
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
+from app.constants.summarization import MAX_OUTPUT_CHARS
 from app.models.conversation_frame_models import (
     EntryFrame,
     EntryUpdatedFrame,
@@ -25,6 +27,7 @@ from app.models.conversation_log_models import (
     Notice,
     Reply,
     ReplySettled,
+    UserMessage,
     WorkFinished,
     WorkOutcome,
     WorkStarted,
@@ -43,12 +46,17 @@ from app.models.conversation_send_models import ConversationEvent
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.services.conversation import screen_patches as screen_patches_module
 from app.services.conversation.screen import (
-    TOOL_CALL_CARD,
+    needed_beside,
     project_screen,
     work_root,
     work_timeline,
 )
-from app.services.conversation.screen_patches import ScreenItemMoved, ScreenTracker, screen_patches
+from app.services.conversation.screen_patches import (
+    EntryNotHeld,
+    ScreenItemMoved,
+    ScreenTracker,
+    screen_patches,
+)
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.message_breaks import split_message_bubbles
 from shared.py.approvals import ApprovalStatus
@@ -71,6 +79,7 @@ from tests.unit.services.conversation.log_helpers import (
     finished,
     logged,
     notice,
+    stop,
     todo_woke,
     user,
 )
@@ -78,7 +87,7 @@ from tests.unit.services.conversation.log_helpers import (
 
 def _handoff(call_id: str) -> ToolDataEntry:
     return {
-        "tool_name": TOOL_CALL_CARD,
+        "tool_name": TOOL_CALLS_CARD,
         "data": {
             "tool_name": CALL_EXECUTOR_NAME,
             "tool_call_id": call_id,
@@ -88,7 +97,7 @@ def _handoff(call_id: str) -> ToolDataEntry:
 
 
 def _card(name: str) -> ToolDataEntry:
-    return {"tool_name": TOOL_CALL_CARD, "data": {"tool_name": name, "tool_call_id": name}}
+    return {"tool_name": TOOL_CALLS_CARD, "data": {"tool_name": name, "tool_call_id": name}}
 
 
 def _ids(screen: list[ScreenItem]) -> list[str]:
@@ -525,6 +534,43 @@ async def test_a_handed_over_tasks_cards_show_on_the_work_item_it_joined() -> No
     assert [item.id for item in tracker.items] == ["u1", "work:t1"]
 
 
+def _long_call(call_id: str) -> ToolDataEntry:
+    data = {"tool_name": "read", "tool_call_id": call_id, "output": "o" * (MAX_OUTPUT_CHARS + 3)}
+    return {"tool_name": TOOL_CALLS_CARD, "data": data}
+
+
+@pytest.mark.regression
+def test_work_and_a_reply_stored_with_an_output_past_the_limit_show_it_cut_on_both_wires() -> None:
+    work = WorkFinished(
+        id="work:t1:finished",
+        task_id="t1",
+        outcome=WorkOutcome.DONE,
+        report="done",
+        tool_data=(_long_call("c1"),),
+    )
+    reply = Reply(id="r:reply", reply_id="r", attempt_id="1", tool_data=(_long_call("c2"),))
+    entries = [
+        logged(1, user("u1")),
+        logged(2, WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u1",))),
+        logged(3, work),
+        logged(4, reply),
+    ]
+
+    _, work_item, reply_item = project_screen("c1", entries, FILE_LINKS)
+
+    assert isinstance(work_item, WorkItem)
+    assert isinstance(reply_item, ReplyItem)
+    for item, call_id in ((work_item, "c1"), (reply_item, "c2")):
+        cut = {
+            "tool_name": "read",
+            "tool_call_id": call_id,
+            "output": "o" * MAX_OUTPUT_CHARS,
+            "output_original_length": MAX_OUTPUT_CHARS + 3,
+        }
+        assert [card["data"] for card in item.tool_data] == [cut]
+        assert [step.data for step in item.timeline.steps] == [cut]
+
+
 # The clients' tests replay these frames: the server's own serialization of the founder's conversation.
 _FOUNDER_FRAMES = REPO_ROOT / "libs/shared/ts/src/conversation/fixtures/c41f18c5.frames.json"
 
@@ -601,6 +647,20 @@ def test_a_todo_or_workflow_run_done_while_its_approval_waits_still_asks_for_it(
     assert [card.data.status for card in work.approvals] == [ApprovalStatus.WAITING]
 
 
+@pytest.mark.regression
+def test_work_started_in_an_empty_conversation_is_stopped_only_by_a_stop() -> None:
+    started = WorkStarted(id="work:t1", task_id="t1", cause_through=0, cause_from=0)
+    log = [logged(1, started), logged(2, asked("ask:a1", "t1", "a1"))]
+
+    [work] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
+    assert isinstance(work, WorkItem)
+    assert [card.data.status for card in work.approvals] == [ApprovalStatus.WAITING]
+
+    [stopped] = project_screen(CONVERSATION_ID, [*log, logged(3, stop("s1"))], TEST_FILE_LINKS)
+    assert isinstance(stopped, WorkItem)
+    assert [card.data.status for card in stopped.approvals] == [ApprovalStatus.CANCELLED]
+
+
 def test_an_approval_reads_expired_once_the_log_moves_past_its_time() -> None:
     started = WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u1",))
     request = asked("ask:a1", "t1", "a1").model_copy(update={"expires_at": at(3)})
@@ -665,7 +725,6 @@ def test_an_approval_card_carries_the_calls_plain_description_for_every_surface(
     described = ApprovalDescription(
         action="Pay an invoice",
         headline="Pay invoice INV-7 to Acme",
-        confirm="pay it",
         details=[
             ApprovalDetail(label="Amount", value="$120"),
             ApprovalDetail(label="Payee", value="Acme"),
@@ -691,7 +750,7 @@ def _artifact(path: str) -> ToolDataEntry:
     return {"tool_name": "artifact_data", "data": data}
 
 
-def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each() -> None:
+def test_a_reply_delivers_exactly_the_files_the_model_attached_once_each() -> None:
     started = WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u1",))
     finished = WorkFinished(
         id="work:t1:finished",
@@ -704,11 +763,27 @@ def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each(
         id="r:reply",
         reply_id="r",
         attempt_id="1",
-        text="here",
+        text="here you go",
         narrates=("t1",),
-        tool_data=(_artifact("out/a.pdf"), _artifact("out/b.pdf")),
+        tool_data=(_artifact("out/a.pdf"), _artifact("out/b.pdf"), _artifact("out/stray.txt")),
     )
-    log = [logged(1, user("u1")), logged(2, started), logged(3, finished), logged(4, reply)]
+    settle = ReplySettled(
+        id="r:settled",
+        reply_id="r",
+        outcome=ReplyOutcome.ANSWERED,
+        answers=("u1",),
+        through=1,
+        quote_target=None,
+        narrates=("t1",),
+        attached=("out/a.pdf", "out/b.pdf"),
+    )
+    log = [
+        logged(1, user("u1")),
+        logged(2, started),
+        logged(3, finished),
+        logged(4, reply),
+        logged(5, settle),
+    ]
     [*_, item] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
     assert item.kind is ScreenItemKind.REPLY
     page = TEST_FILE_LINKS.conversation_page(CONVERSATION_ID)
@@ -717,6 +792,20 @@ def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each(
         ("out/b.pdf", page),
     ]
     assert page.endswith(f"/c/{CONVERSATION_ID}")
+
+
+def test_a_reply_the_model_attached_nothing_to_delivers_no_file() -> None:
+    reply = Reply(
+        id="r:reply",
+        reply_id="r",
+        attempt_id="1",
+        text="I changed out/a.pdf",
+        tool_data=(_artifact("out/a.pdf"),),
+    )
+    log = [logged(1, user("u1")), logged(2, reply)]
+    [*_, item] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
+    assert item.kind is ScreenItemKind.REPLY
+    assert item.files == ()
 
 
 def test_a_reply_and_its_work_name_the_newest_user_message_they_answer_as_the_retry_target() -> (
@@ -748,6 +837,29 @@ def test_a_reply_and_its_work_name_the_newest_user_message_they_answer_as_the_re
     assert targets == {"work:t1": "u2", "r": "u2"}
 
 
+def _quoting(quoted: UserMessage) -> ReplyItem:
+    """Return the reply that quotes a user message, as the screen shows it."""
+    reply = Reply(id="r:reply", reply_id="r", attempt_id="1", text="done")
+    settle = ReplySettled(
+        id="r:settled",
+        reply_id="r",
+        outcome=ReplyOutcome.ANSWERED,
+        answers=(quoted.id,),
+        through=1,
+        quote_target=quoted.id,
+    )
+    log = [logged(1, quoted), logged(2, reply), logged(3, settle)]
+    (_, item) = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
+    assert isinstance(item, ReplyItem)
+    return item
+
+
+def test_a_reply_names_the_platform_message_it_quotes_so_a_chat_platform_can_answer_it() -> None:
+    from_telegram = user("u1").model_copy(update={"platform_message_id": "tg-41"})
+    assert _quoting(from_telegram).quote_platform_message_id == "tg-41"
+    assert _quoting(user("u1")).quote_platform_message_id is None
+
+
 def test_a_reply_quoting_a_newer_message_than_it_answers_retries_the_quoted_one() -> None:
     reply = Reply(id="r:reply", reply_id="r", attempt_id="1", text="done")
     settle = ReplySettled(
@@ -777,7 +889,7 @@ def test_the_progress_line_skips_other_cards_and_silent_calls_down_to_the_newest
     None
 ):
     speaks: ToolDataEntry = {
-        "tool_name": TOOL_CALL_CARD,
+        "tool_name": TOOL_CALLS_CARD,
         "data": {
             "tool_name": "gmail_send",
             "message": "Sending the email",
@@ -785,7 +897,7 @@ def test_the_progress_line_skips_other_cards_and_silent_calls_down_to_the_newest
             "show_category": False,
         },
     }
-    silent: ToolDataEntry = {"tool_name": TOOL_CALL_CARD, "data": {"tool_name": "think"}}
+    silent: ToolDataEntry = {"tool_name": TOOL_CALLS_CARD, "data": {"tool_name": "think"}}
     other: ToolDataEntry = {"tool_name": "search", "data": {"message": "not a tool call"}}
     reply = Reply(
         id="r:reply", reply_id="r", attempt_id="1", text="hi", tool_data=(speaks, silent, other)
@@ -815,11 +927,11 @@ def test_work_answering_no_user_message_has_no_retry_target() -> None:
 
 def test_an_items_timeline_states_the_newest_tool_calls_progress_line() -> None:
     first: ToolDataEntry = {
-        "tool_name": TOOL_CALL_CARD,
+        "tool_name": TOOL_CALLS_CARD,
         "data": {"tool_name": "search", "message": "Searching the web", "show_category": False},
     }
     newest: ToolDataEntry = {
-        "tool_name": TOOL_CALL_CARD,
+        "tool_name": TOOL_CALLS_CARD,
         "data": {
             "tool_name": "gmail_send",
             "tool_category": "gmail",
@@ -1246,3 +1358,20 @@ def test_only_the_last_patch_of_one_entry_names_its_head() -> None:
         (ScreenUpdateFrame, "work:t1", 3),
         (ScreenInsertFrame, "u4", 4),
     ]
+
+
+def test_an_amendment_to_an_entry_outside_the_window_fails_naming_the_head_reached() -> None:
+    tracker = ScreenTracker("c1", [logged(5, user("u5"))], {})
+
+    with pytest.raises(EntryNotHeld) as unheld:
+        tracker.take(EntryUpdatedFrame(seq=2, entry=user("u2")))
+    assert (unheld.value.head, str(unheld.value)) == (
+        5,
+        "entry 2 amended outside the window projected through 5",
+    )
+
+
+def test_a_work_item_reads_the_messages_it_answers_beside_it_for_its_retry_target() -> None:
+    work = WorkStarted(id="work:t2", task_id="t2", cause_through=1, answers=("u1",), joins="t1")
+
+    assert needed_beside([logged(2, work)]) == (["u1", "work:t1"], [])

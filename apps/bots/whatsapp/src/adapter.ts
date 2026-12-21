@@ -23,6 +23,8 @@ import {
   type BotCommand,
   type BotFileData,
   buildAuthLinkMessage,
+  type Card,
+  type CardTarget,
   type ConversationSurface,
   consumeInboundLinkCode,
   createBotLogger,
@@ -31,7 +33,6 @@ import {
   friendlyMediaError,
   hashLogIdentifier,
   type IncomingMedia,
-  isLegibleAsPhoto,
   MEDIA_READ_TIMEOUT_MS,
   neverReopened,
   type OutboundFile,
@@ -39,12 +40,10 @@ import {
   type PlatformName,
   REACTION_OUTCOME,
   type ReactionOutcome,
-  type RichMessage,
-  type RichMessageTarget,
   readBodyBounded,
   readResponseBytesCapped,
+  renderCardText,
   renderForPlatform,
-  richMessageToMarkdown,
   type SentMessage,
   sanitizeErrorForLog,
   unsupportedMediaMessage,
@@ -843,14 +842,14 @@ export class WhatsAppAdapter extends BaseBotAdapter {
   // ---------------------------------------------------------------------------
 
   /**
-   * Creates a {@link RichMessageTarget} for sending messages to a WhatsApp user.
+   * Creates a {@link CardTarget} for sending messages to a WhatsApp user.
    *
    * - `send` / `sendEphemeral` send a text message (no ephemeral concept in WhatsApp)
-   * - `sendRich` renders {@link RichMessage} as WhatsApp markdown
+   * - `sendCard` renders a {@link Card} as WhatsApp markdown
    * - `edit` sends a NEW message (WhatsApp does not support editing)
    * - `startTyping` is a no-op — typing is already managed by `handleIncomingMessage`
    */
-  private createWaTarget(waId: string, _messageId: string): RichMessageTarget {
+  private createWaTarget(waId: string, _messageId: string): CardTarget {
     return {
       platform: "whatsapp",
       userId: waId,
@@ -866,15 +865,13 @@ export class WhatsAppAdapter extends BaseBotAdapter {
         return this.sendWhatsAppText(waId, renderForPlatform(text, "whatsapp"));
       },
 
-      sendRich: async (richMsg: RichMessage): Promise<SentMessage> => {
-        // richMessageToMarkdown emits platform-agnostic CommonMark; convert it
-        // to WhatsApp formatting through the single shared chokepoint so field
-        // values that contain markdown render correctly.
-        const markdown = renderForPlatform(
-          richMessageToMarkdown(richMsg),
-          "whatsapp",
+      sendCard: async (card: Card): Promise<SentMessage> => {
+        // A card renders as CommonMark; convert it to WhatsApp formatting
+        // through the single shared chokepoint like every other send.
+        return this.sendWhatsAppText(
+          waId,
+          renderForPlatform(renderCardText(card), "whatsapp"),
         );
-        return this.sendWhatsAppText(waId, markdown);
       },
 
       startTyping: async () => {
@@ -1031,12 +1028,8 @@ export class WhatsAppAdapter extends BaseBotAdapter {
     if (!uploaded.id) throw new Error("Kapso media upload returned no id");
 
     const to = `+${destinationId}`;
-    // WhatsApp image messages cap around 5 MB and are downscaled; deliver larger
-    // or tall images as a document so they arrive full size and legible.
     const asImage =
-      mime.startsWith("image/") &&
-      data.length <= WHATSAPP_IMAGE_MAX_BYTES &&
-      isLegibleAsPhoto(data);
+      mime.startsWith("image/") && data.length <= WHATSAPP_IMAGE_MAX_BYTES;
     if (asImage) {
       await this.whatsAppClient.messages.sendImage({
         phoneNumberId,

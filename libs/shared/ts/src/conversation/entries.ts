@@ -10,12 +10,14 @@ import type {
   FileData,
   ImageData,
   NoticeItem,
+  NoticeLink,
   Reaction,
   ReplyItem,
   ReplyToMessageData,
   SelectedCalendarEventData,
   SelectedWorkflowDataOutput,
   TodoRunWake,
+  TodoWakeKind,
   TodoWokeItem,
   ToolTimeline,
   UserItem,
@@ -23,7 +25,8 @@ import type {
   WorkflowFiredItem,
   WorkItem,
 } from "../api/generated";
-import { ToolDataEntrySchema } from "../chat/schema";
+import { TimelineToolCardSchema, ToolDataEntrySchema } from "../chat/schema";
+import { SCREEN_ITEM_KIND, WORK_STATUS } from "./kinds";
 
 /** Zod mirror of the screen's items and the log entries they carry, each tied to its generated API type. */
 
@@ -58,12 +61,21 @@ const ConversationSourceSchema = z.enum([
   "whatsapp",
   "imessage",
   "voice",
+  "mcp",
   "workflow_system",
   "background",
 ]) satisfies z.ZodType<ConversationSource>;
 
+/** Keyed by every TodoWakeKind, so a kind the API adds fails to compile until this parser takes it. */
+const TODO_WAKE_KINDS = {
+  schedule: "schedule",
+  trigger: "trigger",
+  approval: "approval",
+  watch_expired: "watch_expired",
+} as const satisfies { [Kind in TodoWakeKind]: Kind };
+
 const TodoRunWakeSchema = z.object({
-  kind: z.enum(["schedule", "trigger", "approval"]),
+  kind: z.enum(TODO_WAKE_KINDS),
   trigger_names: z.array(z.string()),
   approval_summary: z.string().nullable(),
 }) satisfies z.ZodType<TodoRunWake>;
@@ -168,11 +180,8 @@ const ApprovalDetailSchema = z.object({
 const ApprovalDescriptionSchema = z.object({
   action: z.string(),
   headline: z.string(),
-  question: z.string().nullable().default(null),
-  confirm: z.string(),
   details: z.array(ApprovalDetailSchema),
   changes: z.array(ApprovalDetailSchema).default([]),
-  change_note: z.string().nullable().default(null),
 }) satisfies z.ZodType<ApprovalDescription>;
 
 const ApprovalRequestedSchema = z.object({
@@ -234,30 +243,6 @@ const ApprovalCardSchema = z.object({
   }),
 }) satisfies z.ZodType<ApprovalRequestEntry>;
 
-export const SCREEN_ITEM_KIND = {
-  USER: "user",
-  REPLY: "reply",
-  WORK: "work",
-  NOTICE: "notice",
-  WORKFLOW_FIRED: "workflow_fired",
-  TODO_WOKE: "todo_woke",
-} as const;
-
-export const WORK_STATUS = {
-  RUNNING: "running",
-  AWAITING_APPROVAL: "awaiting_approval",
-  DONE: "done",
-  FAILED: "failed",
-  CANCELLED: "cancelled",
-  LOST: "lost",
-} as const satisfies Record<string, WorkItem["status"]>;
-
-/** Work whose cards are still streaming onto its item. */
-export const LIVE_WORK_STATUS: ReadonlySet<string> = new Set([
-  WORK_STATUS.RUNNING,
-  WORK_STATUS.AWAITING_APPROVAL,
-]);
-
 const itemPlace = { id, seq: z.number().int().min(1), at: z.string() };
 
 /** An item's cards before folding. Wire 1 only: wire 2 sends none, and nothing on it reads them. */
@@ -272,7 +257,7 @@ export const ToolTimelineSchema = z.object({
       data: z.unknown(),
     }),
   ),
-  cards: z.array(z.object({ key: z.string(), card: ToolDataEntrySchema })),
+  cards: z.array(z.object({ key: z.string(), card: TimelineToolCardSchema })),
   progress: z
     .object({
       message: z.string().min(1),
@@ -301,6 +286,8 @@ const ReplyItemSchema = z.object({
   image: ImageDataSchema.nullable(),
   pinned: z.boolean(),
   quote: ReplyToMessageSchema.nullable(),
+  // An API from before the field omits it.
+  quote_platform_message_id: z.string().nullable().optional(),
   outcome: z
     .enum([
       REPLY_OUTCOME.ANSWERED,
@@ -353,6 +340,11 @@ const WorkItemSchema = z.object({
   retry_target: z.string().nullable(),
 }) satisfies z.ZodType<WorkItem>;
 
+const NoticeLinkSchema = z.object({
+  label: z.string(),
+  url: z.string(),
+}) satisfies z.ZodType<NoticeLink>;
+
 const NoticeItemSchema = z.object({
   kind: z.literal(SCREEN_ITEM_KIND.NOTICE),
   ...itemPlace,
@@ -361,6 +353,7 @@ const NoticeItemSchema = z.object({
   timeline: ToolTimelineSchema,
   follow_up_actions: z.array(z.string()),
   image_url: z.string().nullable(),
+  links: z.array(NoticeLinkSchema).default([]),
 }) satisfies z.ZodType<NoticeItem>;
 
 const WorkflowFiredItemSchema = z.object({

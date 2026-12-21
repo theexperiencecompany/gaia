@@ -113,7 +113,6 @@ steps:
       subject:
         $ask: Write the agenda as a short note
       retries: 2
-result_brief: Say what was sent.
 """
 
 
@@ -128,16 +127,13 @@ class TestPlaybookGrammar:
                     "description": "Extra key",
                     "version": 3,
                     "steps": [{"id": "one", "tool": "send_email"}],
-                    "result_brief": "x",
                 }
             )
         assert "version" in str(exc.value)
 
     def test_a_playbook_with_no_steps_is_rejected(self) -> None:
         with pytest.raises(ValidationError):
-            PlaybookBody.model_validate(
-                {"description": "Nothing to do", "steps": [], "result_brief": "x"}
-            )
+            PlaybookBody.model_validate({"description": "Nothing to do", "steps": []})
 
 
 @pytest.mark.unit
@@ -169,7 +165,6 @@ steps:
   - id: one
     tool: send_owl
     args: {}
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -188,7 +183,6 @@ steps:
       to: a@b.com
       subject: hi
       bcc: c@d.com
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -208,7 +202,6 @@ steps:
       to: a@b.com
       subject: hi
       retries: soon
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -231,7 +224,6 @@ steps:
     tool: list_events
     args:
       calendar_id: primary
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -253,7 +245,6 @@ steps:
       tool_name: exec
       data:
         code: "1"
-result_brief: x
 """
         )
         registry = _FakeRegistry({**_registry().get_tool_dict(), EXECUTE_TOOL_NAME: execute})
@@ -274,7 +265,6 @@ steps:
       to: a@b.com
       subject: $ask.headline
       retries: $ask.count
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -295,7 +285,6 @@ steps:
     args:
       to: $sender.email
       subject: echo $HOME $1
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -313,7 +302,6 @@ steps:
     args:
       to: a@b.com
       subject: Sent $steps.headline.text about today
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -333,7 +321,6 @@ steps:
     args:
       to: a@b.com
       subject: Sent $ask.headline about today
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -350,7 +337,6 @@ steps:
     args:
       to: a@b.com
       subject: Found $steps.agenda.count events
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -372,7 +358,6 @@ steps:
     args:
       to: a@b.com
       subject: Found $steps.agenda.count events on $today
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -388,7 +373,6 @@ steps:
     tool: list_events
     args:
       calendar_id: $last_run.LIST_EVENTS.calendar_id
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -412,7 +396,6 @@ steps:
       subject:
         $ask: Summarise the agenda
         max_tokens: 200
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -433,7 +416,6 @@ steps:
       filter:
         note:
           $ask: Say why this run matters
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -454,7 +436,6 @@ steps:
       subject:
         $ask: Write a subject
         goal: sound friendly
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -481,7 +462,6 @@ steps:
     args:
       calendar_id:
         $ask: which calendar to read
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -504,7 +484,6 @@ steps:
       to: a@b.com
       subject:
         $ask: ""
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -527,7 +506,6 @@ steps:
       subject:
         $ask: Write a subject
         max_tokens: 999999
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -550,7 +528,6 @@ steps:
       subject: hi
       retries:
         $ask: How many retries this deserves
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -572,7 +549,6 @@ steps:
     tool: list_events
     args:
       calendar_id: work
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -598,7 +574,6 @@ steps:
     args:
       to: a@b.com
       subject: 2026-03-14
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -623,7 +598,6 @@ steps:
     args:
       to: a@b.com
       subject: Synced $steps.XERO_SYNC.organizer
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -644,7 +618,6 @@ steps:
     tool: query_rows
     args:
       cursor: tok_1
-result_brief: x
 """
         )
         refused = _body(
@@ -655,7 +628,6 @@ steps:
     tool: query_rows
     args:
       cursor: 7
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -680,7 +652,6 @@ steps:
     tool: query_rows
     args:
       cursor: {value}
-result_brief: x
 """
             )
             with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -700,7 +671,6 @@ steps:
     tool: query_rows
     args:
       cursor: 7
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -722,7 +692,6 @@ steps:
     tool: query_rows
     args:
       limit: [1, 2]
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -745,7 +714,6 @@ steps:
     tool: query_rows
     args:
       limit: nope
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -765,7 +733,6 @@ steps:
       to: a@b.com
       subject: hi
       retries: true
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -789,7 +756,6 @@ steps:
       to: a@b.com
       subject: hi
       retries: $steps.agenda.count
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -807,7 +773,6 @@ steps:
     tool: query_rows
     args:
       ids: [$steps.nowhere.id]
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -827,7 +792,6 @@ steps:
     args:
       filter:
         owner: $steps.nowhere.id
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -848,7 +812,6 @@ steps:
       subject: hi
       bcc: c@d.com
       cc: e@f.com
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -868,7 +831,6 @@ steps:
     tool: send_email
     args:
       bcc: c@d.com
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -888,7 +850,6 @@ steps:
     tool: ping
     args:
       loud: true
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -906,7 +867,6 @@ steps:
     tool: send_email
     args:
       to: a@b.com
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -928,7 +888,6 @@ description: Mail with no arguments at all
 steps:
   - id: mail
     tool: send_email
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -956,7 +915,6 @@ result_brief: x
                 "steps": [
                     {"id": "mail", "tool": "send_email", "args": {"to": authored, "subject": "hi"}}
                 ],
-                "result_brief": "x",
             }
         )
 
@@ -974,7 +932,6 @@ description: Ping
 steps:
   - id: one
     tool: ping
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=registry):
@@ -1027,7 +984,6 @@ steps:
     tool: run_query
     args:
       lang: sql
-result_brief: x
 """
         )
         with patch(
@@ -1057,7 +1013,6 @@ steps:
     args:
       to: $steps.agenda.organizer.email
       subject: hi
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -1093,7 +1048,6 @@ steps:
       task_description: Fetching last 24h inbox emails
       tool_name: GMAIL_FETCH_MESSAGES
       data: {timeframe: 1d, query: "in:inbox"}
-result_brief: x
 """
         )
         sent = {"timeframe": "1d", "query": "in:inbox"}
@@ -1126,7 +1080,6 @@ steps:
       task_description: Fetching mail
       tool_name: GMAIL_FETCH_MESSAGES
       data: {timeframe: 1d}
-result_brief: x
 """
         )
         results = [
@@ -1155,7 +1108,6 @@ steps:
     tool: post_raw
     args:
       data: '{"a": 1}'
-result_brief: x
 """
         )
         results = [_source({"data": '{"a": 1}'}, {"posted": [{"id": "p1"}]})]
@@ -1176,7 +1128,6 @@ steps:
     tool: list_events
     args:
       calendar_id: primary
-result_brief: x
 """
         )
         results = [_source({"calendar_id": "primary"}, {"data": {"events": []}})]
@@ -1201,7 +1152,6 @@ steps:
     args:
       to: a@b.com
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -1241,7 +1191,6 @@ steps:
     args:
       to: a@b.com
       subject: hi
-result_brief: x
 """
         )
         results = [_source({"to": "a@b.com", "subject": "hi"}, envelope)]
@@ -1265,7 +1214,6 @@ steps:
     tool: list_events
     args:
       calendar_id: primary
-result_brief: x
 """
         )
         results = [
@@ -1304,7 +1252,6 @@ steps:
     tool: list_events
     args:
       calendar_id: primary
-result_brief: x
 """
         )
         results = [_source({"calendar_id": "primary", "q": "x" * filler}, {"events": []})]
@@ -1332,7 +1279,6 @@ steps:
     args:
       to: $steps.agenda.threadId
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -1377,7 +1323,6 @@ steps:
     args:
       to: $steps.agenda.threadId
       subject: hi
-result_brief: x
 """
         )
         wide = {f"k{i:02d}": i for i in range(key_count)}
@@ -1405,7 +1350,6 @@ steps:
       to: a@b.com
       subject: hi
       recipient: c@d.com
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -1435,7 +1379,6 @@ steps:
     args:
       to: $item.email
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -1471,7 +1414,6 @@ steps:
     args:
       to: $steps.agenda.organizer.email
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -1503,7 +1445,6 @@ steps:
     args:
       to: $steps.agenda.threadId
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -1534,7 +1475,6 @@ steps:
     args:
       to: $steps.agenda.messages.0.id
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -1562,7 +1502,6 @@ steps:
     args:
       to: a@b.com
       subject: $steps.agenda.file
-result_brief: x
 """
         )
         results = [
@@ -1609,24 +1548,22 @@ steps:
     tool: list_events
     args:
       calendar_id: primary
-result_brief: x
 """
         )
         rendered = dump_playbook(body)
         assert "Résumé für das Team" in rendered
 
-    def test_keys_stay_in_authored_order_with_the_result_brief_last(self) -> None:
-        """Alphabetising would put description after result_brief and scatter each step's id/tool/args."""
+    def test_keys_stay_in_authored_order_in_authored_order(self) -> None:
+        """Alphabetising would put description after steps and scatter each step's id/tool/args."""
         body = _body(VALID_YAML)
         rendered = dump_playbook(body)
         assert rendered.index("description:") < rendered.index("steps:")
-        assert rendered.index("steps:") < rendered.index("result_brief:")
         assert rendered.index("id: agenda") < rendered.index("args:")
 
     def test_the_document_carries_no_ask_section_of_its_own(self) -> None:
         """Asks stopped being a top-level section when they moved inline; rendering one anyway would teach the agent to author the dead shape."""
         rendered = dump_playbook(_body(VALID_YAML))
-        assert set(yaml.safe_load(rendered)) == {"description", "steps", "result_brief"}
+        assert set(yaml.safe_load(rendered)) == {"description", "steps"}
 
     def test_an_ask_slot_renders_inside_the_argument_it_stands_in(self) -> None:
         """The agent revises the playbook from this YAML, so a slot rendered anywhere else, or flattened to a marker, would hide which argument it fills."""
@@ -1708,7 +1645,6 @@ steps:
     args:
       to: $item
       subject: Note
-result_brief: Say what was sent.
 """
             )
 
@@ -1728,7 +1664,6 @@ steps:
     args:
       to: $item
       subject: Note
-result_brief: Say what was sent.
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -1753,7 +1688,6 @@ steps:
     args:
       to: $item
       subject: Note
-result_brief: Say what was sent.
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -1785,7 +1719,6 @@ class TestDumpKeepsTheLoop:
                         "args": {"to": "$item", "subject": "Note"},
                     },
                 ],
-                "result_brief": "Say what was sent.",
             }
         )
 
@@ -1821,7 +1754,6 @@ steps:
     args:
       to: $item.email
       subject: hi
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -1853,7 +1785,6 @@ steps:
     args:
       to: $item
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -1892,7 +1823,6 @@ steps:
     args:
       to: $item.email
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -1930,7 +1860,6 @@ steps:
     args:
       to: $item.email
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -1966,7 +1895,6 @@ steps:
     args:
       to: $item.title
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -2005,7 +1933,6 @@ steps:
     args:
       to: $item
       subject: hi
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -2035,7 +1962,6 @@ steps:
     args:
       to: $item
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -2073,7 +1999,6 @@ steps:
     args:
       to: $item
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -2105,7 +2030,6 @@ steps:
     args:
       to: $item
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -2138,7 +2062,6 @@ steps:
     args:
       to: {to}
       subject: hi
-result_brief: x
 """
         )
         results = [
@@ -2174,7 +2097,6 @@ steps:
     args:
       to: $item
       subject: hi
-result_brief: x
 """
         )
         with patch(f"{MODULE}.get_tool_registry", return_value=_registry()):
@@ -2204,7 +2126,6 @@ steps:
     args:
       to: a@b.com
       subject: {scheduled_at}
-result_brief: x
 """
         )
 
@@ -2264,7 +2185,6 @@ steps:
     args:
       to: a@b.com
       subject: {"$time": "$today + 1d 09:00", "format": "%Y-%m-%d %H:%M:%S"}
-result_brief: x
 """
         )
         bad = _body(
@@ -2276,7 +2196,6 @@ steps:
     args:
       to: a@b.com
       subject: {"$time": "$today + 1d 09:00", "format": "%d/%m/%Y"}
-result_brief: x
 """
         )
         accepted = await self._validate(good, "2026-09-06 09:00:00")
@@ -2316,7 +2235,6 @@ steps:
     args:
       to: a@b.com
       subject: {"$time": "$today", "format": "Plan for %B %d, %Y"}
-result_brief: x
 """
             ),
             "Plan for September 5, 2026",
@@ -2333,7 +2251,6 @@ steps:
     args:
       to: a@b.com
       subject: {"$time": "$steps.x.when", "format": "%Y"}
-result_brief: x
 """
         )
         result = await self._validate(body, "2026-09-06 09:00:00")
@@ -2355,7 +2272,6 @@ steps:
       subject:
         window:
           - {"$time": "$today + 1d 9am", "format": "%Y-%m-%d %H:%M:%S"}
-result_brief: x
 """
         )
         result = await self._validate(body, "2026-09-06 09:00:00")
@@ -2376,7 +2292,6 @@ steps:
         window:
           - first
           - {slot}
-result_brief: x
 """
         )
         results = [_source({"to": "a@b.com", "subject": recorded}, "sent")]
@@ -2427,7 +2342,6 @@ steps:
       cc: nobody
       subject: {"$time": "$today", "format": "%Y-%m-%d"}
       retries: $item
-result_brief: x
 """
         )
         results = [
@@ -2479,7 +2393,6 @@ steps:
     tool: create_todo
     args:
       priority: none
-result_brief: x
 """
     )
 

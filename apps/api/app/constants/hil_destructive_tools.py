@@ -5,8 +5,9 @@ by any later tool call or UI action. Three buckets qualify:
   1. Outbound communication that reaches people (send email/DM/message, public post).
   2. Permanent deletion that bypasses trash/recycle.
   3. Financial actions (pay / purchase / checkout).
-Reversible actions — trash/archive, create/update/edit, follow/like/star/react,
-labels, internal comments, reads — are NOT listed. Each integration references its
+Reversible single-message actions — read/unread and labels — stay ungated;
+trash, batch modifications and bulk archive gate because cleanup previously
+needed confirmation. Each integration references its
 constant via destructive_tools= in app/config/oauth_config.py; the registry
 stamps Tool.destructive from it. A present (possibly empty) list = reviewed:
 exactly those gate, every other tool in the toolkit is safe. These are the DEFAULT
@@ -17,10 +18,13 @@ GOOGLECALENDAR_DESTRUCTIVE_TOOLS: list[str] = [
     "GOOGLECALENDAR_CALENDARS_DELETE",
     "GOOGLECALENDAR_CALENDAR_LIST_DELETE",
     "GOOGLECALENDAR_CLEAR_CALENDAR",
+    "GOOGLECALENDAR_CUSTOM_CREATE_EVENT",
+    "GOOGLECALENDAR_CUSTOM_DELETE_EVENT",
     "GOOGLECALENDAR_DELETE_EVENT",
 ]
 
 GOOGLEDOCS_DESTRUCTIVE_TOOLS: list[str] = [
+    "GOOGLEDOCS_CUSTOM_SHARE_DOC",
     "GOOGLEDOCS_DELETE_TAB",
 ]
 
@@ -40,23 +44,29 @@ GOOGLEDRIVE_DESTRUCTIVE_TOOLS: list[str] = [
 # GMAIL_DELETE_DRAFT is intentionally NOT gated: revising a draft deletes the
 # old one and creates a new one, so gating it would prompt on routine cleanup.
 GMAIL_DESTRUCTIVE_TOOLS: list[str] = [
+    "GMAIL_ARCHIVE_EMAIL",
     "GMAIL_BATCH_DELETE_MESSAGES",
+    "GMAIL_BATCH_MODIFY_MESSAGES",
     "GMAIL_DELETE_FILTER",
     "GMAIL_DELETE_LABEL",
     "GMAIL_DELETE_MESSAGE",
     "GMAIL_DELETE_THREAD",
     "GMAIL_FORWARD_MESSAGE",
-    "GMAIL_REMOVE_LABEL",
+    "GMAIL_MOVE_TO_TRASH",
     "GMAIL_REPLY_TO_THREAD",
     "GMAIL_SEND_DRAFT",
     "GMAIL_SEND_EMAIL",
 ]
 
-NOTION_DESTRUCTIVE_TOOLS: list[str] = []
+NOTION_DESTRUCTIVE_TOOLS: list[str] = [
+    "NOTION_REPLACE_PAGE_CONTENT",
+]
 
 TWITTER_DESTRUCTIVE_TOOLS: list[str] = [
     "TWITTER_CREATE_DM_CONVERSATION",
     "TWITTER_CREATION_OF_A_POST",
+    "TWITTER_CUSTOM_BATCH_UNFOLLOW",
+    "TWITTER_CUSTOM_CREATE_THREAD",
     "TWITTER_DELETE_DM",
     "TWITTER_DELETE_LIST",
     "TWITTER_POST_DELETE_BY_POST_ID",
@@ -65,6 +75,7 @@ TWITTER_DESTRUCTIVE_TOOLS: list[str] = [
 ]
 
 GOOGLESHEETS_DESTRUCTIVE_TOOLS: list[str] = [
+    "GOOGLESHEETS_CUSTOM_SHARE_SPREADSHEET",
     "GOOGLESHEETS_DELETE_CHART",
 ]
 
@@ -72,12 +83,15 @@ LINKEDIN_DESTRUCTIVE_TOOLS: list[str] = [
     "LINKEDIN_CREATE_ARTICLE_OR_URL_SHARE",
     "LINKEDIN_CREATE_COMMENT_ON_POST",
     "LINKEDIN_CREATE_LINKED_IN_POST",
+    "LINKEDIN_CUSTOM_CREATE_POST",
+    "LINKEDIN_CUSTOM_DELETE_REACTION",
     "LINKEDIN_DELETE_LINKED_IN_POST",
     "LINKEDIN_DELETE_POST",
     "LINKEDIN_DELETE_UGC_POST",
 ]
 
 GITHUB_DESTRUCTIVE_TOOLS: list[str] = [
+    "GITHUB_CREATE_AN_ISSUE",
     "GITHUB_CREATE_A_PULL_REQUEST",
     "GITHUB_DISMISS_A_REVIEW_FOR_A_PULL_REQUEST",
     "GITHUB_CREATE_A_REPOSITORY_FOR_THE_AUTHENTICATED_USER",
@@ -112,7 +126,6 @@ GITHUB_DESTRUCTIVE_TOOLS: list[str] = [
     "GITHUB_DELETE_A_PACKAGE_VERSION_FOR_AN_ORGANIZATION",
     "GITHUB_DELETE_A_REFERENCE",
     "GITHUB_DISABLE_A_WORKFLOW",
-    "GITHUB_CREATE_A_REPOSITORY_FOR_THE_AUTHENTICATED_USER",
 ]
 
 REDDIT_DESTRUCTIVE_TOOLS: list[str] = [
@@ -129,6 +142,7 @@ AIRTABLE_DESTRUCTIVE_TOOLS: list[str] = [
 ]
 
 LINEAR_DESTRUCTIVE_TOOLS: list[str] = [
+    "LINEAR_CUSTOM_BULK_UPDATE_ISSUES",
     "LINEAR_DELETE_LINEAR_ISSUE",
     "LINEAR_RUN_QUERY_OR_MUTATION",
 ]

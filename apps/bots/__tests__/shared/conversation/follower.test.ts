@@ -12,13 +12,9 @@ import {
   type ConversationEventSource,
   ConversationFollower,
   ConversationFollowers,
-  type DeliveryCursor,
-  type DeliveryRecorder,
-  type FollowStart,
+  type DeliveryReport,
   type FollowSurface,
-  REACTION_OUTCOME,
   StaleScreen,
-  type StreamingOptions,
 } from "@gaia/shared/bots";
 import { describe, expect, it } from "vitest";
 import {
@@ -34,196 +30,29 @@ import {
   screenFrame,
   stateFrame,
   updateFrame,
-  userItemWith,
   workItem,
 } from "../../../../../libs/shared/ts/src/conversation/testing";
-import type {
-  ConversationFrame,
-  Reaction,
-} from "../../../../../libs/shared/ts/src/conversation/types";
-
-/** One platform call the follower made. */
-type Call =
-  | { op: "send"; id: string; text: string; replyTo: string | null }
-  | { op: "edit"; id: string; text: string }
-  | { op: "delete"; id: string }
-  | { op: "react"; target: string; emoji: string; replaces: string | null }
-  | { op: "typing"; state: "start"; on: string | null }
-  | { op: "typing"; state: "stop" }
-  | { op: "notice"; bubbles: string[] }
-  | { op: "dm"; bubbles: string[] }
-  | { op: "photo"; url: string; caption: string }
-  | { op: "file"; path: string };
-
-const CONVERSATION_LINK = "https://gaia.test/c/c1";
-const PRICING_LINK = "https://gaia.test/pricing";
-
-/** How the recorded platform behaves: a group chat, a closed message window, refused uploads. */
-interface PlatformBehaviour {
-  group?: boolean;
-  windowClosed?: boolean;
-  refusePhoto?: () => Error;
-  refuseFile?: () => Error;
-}
-
-/** A platform that records every call, editable and deletable like Telegram. */
-function recorder(behaviour: PlatformBehaviour = {}): {
-  surface: FollowSurface;
-  calls: Call[];
-} {
-  const calls: Call[] = [];
-  let next = 1;
-  const sendNotice = async (bubbles: string[]) => {
-    calls.push({ op: "notice", bubbles });
-  };
-  const surface: FollowSurface = {
-    sendNotice,
-    sendPhoto: async (url, caption) => {
-      if (behaviour.refusePhoto) throw behaviour.refusePhoto();
-      calls.push({ op: "photo", url, caption });
-    },
-    windowClosed: async () => behaviour.windowClosed ?? false,
-    links: { pricing: PRICING_LINK },
-    requester: {
-      sendNotice: behaviour.group
-        ? async (bubbles) => {
-            calls.push({ op: "dm", bubbles });
-          }
-        : sendNotice,
-      sendPhoto: async (url, caption) => {
-        if (behaviour.refusePhoto) throw behaviour.refusePhoto();
-        calls.push({ op: "photo", url, caption });
-      },
-    },
-    sendFile: async (_conversationId, file) => {
-      if (behaviour.refuseFile) throw behaviour.refuseFile();
-      calls.push({ op: "file", path: file.path });
-    },
-    send: async (text, replyTo) => {
-      const id = `m${next++}`;
-      calls.push({ op: "send", id, text, replyTo });
-      return {
-        id,
-        edit: async (updated) => {
-          calls.push({ op: "edit", id, text: updated });
-        },
-      };
-    },
-    reopen: (id) => ({
-      id,
-      edit: async (updated) => {
-        calls.push({ op: "edit", id, text: updated });
-      },
-      delete: async () => {
-        calls.push({ op: "delete", id });
-      },
-    }),
-    react: async (target, emoji, replaces) => {
-      calls.push({ op: "react", target, emoji, replaces });
-      return REACTION_OUTCOME.ATTACHED;
-    },
-    startTyping: (on) => {
-      calls.push({ op: "typing", state: "start", on });
-      return () => calls.push({ op: "typing", state: "stop" });
-    },
-  };
-  return { surface, calls };
-}
-
-// A zero edit interval previews every chunk at once, so a run is deterministic.
-const EDITING: StreamingOptions = {
-  editIntervalMs: 0,
-  streaming: true,
-  platform: "telegram",
-};
-const NON_EDITING: StreamingOptions = {
-  editIntervalMs: 0,
-  streaming: false,
-  platform: "whatsapp",
-};
-const SLACK: StreamingOptions = {
-  editIntervalMs: 0,
-  streaming: true,
-  platform: "slack",
-};
-
-/** A follow after floor that keeps no cursor. */
-const startAfter = (floor: number): FollowStart => ({
-  floor,
-  partialReply: null,
-  record: async () => undefined,
-});
-const NOT_KEPT: DeliveryRecorder = async () => undefined;
-const cursorAt = (seq: number): DeliveryCursor => ({
-  delivered_seq: seq,
-  partial_reply: null,
-});
-
-const sent = (calls: Call[]) =>
-  calls.flatMap((call) =>
-    call.op === "send" ? [{ text: call.text, replyTo: call.replyTo }] : [],
-  );
-
-/** What is on screen at the end: each message's last text. */
-function screen(calls: Call[]): string[] {
-  const shown = new Map<string, string>();
-  for (const call of calls) {
-    if (call.op === "send" || call.op === "edit") shown.set(call.id, call.text);
-    if (call.op === "delete") shown.delete(call.id);
-  }
-  return [...shown.values()];
-}
-
-/** Every edit that took back text a message already showed. */
-function takenBack(calls: Call[]): Call[] {
-  const shown = new Map<string, string>();
-  return calls.filter((call) => {
-    if (call.op === "send") shown.set(call.id, call.text);
-    if (call.op !== "edit") return false;
-    const before = shown.get(call.id) ?? "";
-    shown.set(call.id, call.text);
-    return !call.text.startsWith(before);
-  });
-}
-
-async function feed(
-  follower: ConversationFollower,
-  frames: ConversationFrame[],
-): Promise<void> {
-  for (const frame of frames) await follower.apply(frame);
-}
-
-/** A user's platform message as the server's screen shows it. */
-const inbound = (
-  id: string,
-  seq: number,
-  platformId: string,
-  reaction: Reaction | null = null,
-) =>
-  userItemWith(id, seq, {
-    surface: "telegram",
-    platform_message_id: platformId,
-    reaction,
-  });
-
-/** A whole reply: its item inserted with its first words, the rest streamed, then settled. */
-function answer(
-  seq: number,
-  replyId: string,
-  text: string,
-  quoteOf: string | null = null,
-): ConversationFrame[] {
-  const attempt = `a-${replyId}`;
-  const quote = quoteOf
-    ? { id: quoteOf, content: "", role: "user" as const }
-    : null;
-  return [
-    insertFrame({ ...replyItem(replyId, seq, text.slice(0, 4)), quote }),
-    replyDelta(attempt, replyId, 0, text.slice(0, 4)),
-    replyDelta(attempt, replyId, 1, text.slice(4)),
-    updateFrame({ ...replyItem(replyId, seq, text, "answered"), quote }),
-  ];
-}
+import type { ConversationFrame } from "../../../../../libs/shared/ts/src/conversation/types";
+import { captureBotEvents } from "../helpers/capture-bot-event";
+import {
+  answer,
+  CONVERSATION_LINK,
+  cursorAt,
+  EDITING,
+  feed,
+  inbound,
+  NON_EDITING,
+  NOT_KEPT,
+  noticed,
+  PRICING_LINK,
+  recorder,
+  reportAt,
+  SLACK,
+  screen,
+  sent,
+  startAfter,
+  takenBack,
+} from "./follower-platform";
 
 describe.each([
   ["editing", EDITING],
@@ -429,14 +258,12 @@ describe("a usage limit the run hit", () => {
       }),
     ]);
 
-    expect(calls.filter((call) => call.op === "notice")).toEqual([
-      {
-        op: "notice",
-        bubbles: [
-          `⏳ You've used today's budget. <${PRICING_LINK}|Upgrade to Pro> for higher limits.`,
-        ],
-      },
-    ]);
+    // The limit card: the server's message and the upgrade link, never a sentence the bot wrote.
+    const [notice, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(notice).toContain("You've used today's budget.");
+    expect(notice).toContain(PRICING_LINK);
+    expect(notice).not.toContain("for higher limits");
   });
 
   it("tells a limit a piece of work hit once, without an upgrade link on Pro", async () => {
@@ -457,9 +284,10 @@ describe("a usage limit the run hit", () => {
       updateFrame(limited),
     ]);
 
-    expect(calls.filter((call) => call.op === "notice")).toEqual([
-      { op: "notice", bubbles: ["⏳ You've used today's budget."] },
-    ]);
+    const [notice, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(notice).toContain("You've used today's budget.");
+    expect(notice).not.toContain(PRICING_LINK);
   });
 });
 
@@ -487,8 +315,6 @@ describe("a reply after the platform's message window closed (WhatsApp's 24 h)",
 
 const SAM_EMAIL = {
   action: "Send an email",
-  question: "OK to email sam@x.com about \u201cQ3 numbers\u201d?",
-  confirm: "send it",
   details: [
     {
       label: "Message",
@@ -498,8 +324,8 @@ const SAM_EMAIL = {
   ],
 };
 const SAM_HEADLINE = "Email sam@x.com about \u201cQ3 numbers\u201d";
-const SAM_PROMPT =
-  "*OK to email sam@x.com about \u201cQ3 numbers\u201d?*\nMessage: \u201cHi Sam, the Q3 numbers are attached.\u201d\n\nReply *yes* or *no*.";
+/** Wording code once wrote around approvals; a follower now shows only each approval's card. */
+const CODE_WORDED = /need your OK|Reply by number|yes to all|OK to /;
 
 describe("an approval the work waits on", () => {
   const asking = (...approvals: ReturnType<typeof approvalAsked>[]) =>
@@ -508,7 +334,7 @@ describe("an approval the work waits on", () => {
   const flight = approvalAsked("t1", "ap2", "Book the 9am flight");
   const invoice = approvalAsked("t1", "ap3", "Pay the invoice");
 
-  it("asks once, as one yes/no question without its expiry, and not again on a reconnect", async () => {
+  it("shows its card once, without its expiry, and not again on a reconnect", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -535,12 +361,16 @@ describe("an approval the work waits on", () => {
       ]),
     ]);
 
-    expect(sent(calls)).toEqual([{ text: SAM_PROMPT, replyTo: null }]);
+    const [card, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(card).toContain(SAM_HEADLINE);
+    expect(card).toContain("Hi Sam, the Q3 numbers are attached.");
+    expect(card).not.toMatch(CODE_WORDED);
     expect(follower.finished).toBe(false);
   });
 
-  it("names only the new approval, under the number the server gave it", async () => {
-    // Regression: after #1 was decided the invoice was shown as "2", the number the flight still had.
+  it("shows each new approval as its own card, never a code-worded list", async () => {
+    // Regression: the bot wrote "One more needs your OK: 2. ..." around the approvals itself.
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -561,14 +391,15 @@ describe("an approval the work waits on", () => {
       asking(second, third),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      SAM_PROMPT,
-      '*One more needs your OK:*\n2. Book the 9am flight\n\nReply by number: "yes 2" or "no 2".',
-      '*One more needs your OK:*\n3. Pay the invoice\n\nReply by number: "yes 3" or "no 3".',
-    ]);
+    const texts = noticed(calls);
+    expect(texts).toHaveLength(3);
+    expect(texts[0]).toContain(SAM_HEADLINE);
+    expect(texts[1]).toContain("Book the 9am flight");
+    expect(texts[2]).toContain("Pay the invoice");
+    for (const text of texts) expect(text).not.toMatch(CODE_WORDED);
   });
 
-  it("asks each approval once when a second arrives just after the first (run 3 bug 12)", async () => {
+  it("shows each approval once when a second arrives just after the first (run 3 bug 12)", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -582,13 +413,13 @@ describe("an approval the work waits on", () => {
       asking(flight, invoice),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      "*Book the 9am flight*\n\nReply *yes* or *no*.",
-      '*One more needs your OK:*\n2. Pay the invoice\n\nReply by number: "yes 2" or "no 2".',
-    ]);
+    const texts = noticed(calls);
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain("Book the 9am flight");
+    expect(texts[1]).toContain("Pay the invoice");
   });
 
-  it("asks again after a yes with a change by saying the change (run 4 bug 20)", async () => {
+  it("shows a re-ask after a yes with a change with its changed fact (run 4 bug 20)", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -602,26 +433,19 @@ describe("an approval the work waits on", () => {
       "ap4",
       "Add \u201cPay rent\u201d to your todos",
       null,
-      {
-        action: "Add a todo",
-        question: "Updated priority to high \u2014 still OK to add it?",
-        confirm: "add it",
-        details: [priority],
-        changes: [priority],
-        change_note: "Updated priority to high",
-      },
+      { action: "Add a todo", details: [priority], changes: [priority] },
     );
     await feed(follower, [
       screenFrame([inbound("u1", 1, "11"), workItem("t1", 2, "running")]),
       asking(reAsk),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      "*Updated priority to high \u2014 still OK to add it?*\n\nReply *yes* or *no*.",
-    ]);
+    const [text] = noticed(calls);
+    expect(text).toContain("Priority");
+    expect(text).toContain("high");
   });
 
-  it("lists several at once by headline, a changed one with its change", async () => {
+  it("shows several asked at once as one card each", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -633,17 +457,17 @@ describe("an approval the work waits on", () => {
       "t1",
       "ap5",
       "Add \u201cPay rent\u201d to your todos for tomorrow",
-      null,
-      { change_note: "Updated priority to high" },
     );
     await feed(follower, [
       screenFrame([inbound("u1", 1, "11"), workItem("t1", 2, "running")]),
       asking(sam, rent),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      '*2 things need your OK:*\n1. Email sam@x.com about \u201cQ3 numbers\u201d\n2. Add \u201cPay rent\u201d to your todos for tomorrow (updated priority to high)\n\nReply *yes* to all, *no* to all, or pick some: "yes 1 and 3".',
-    ]);
+    const texts = noticed(calls);
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain(SAM_HEADLINE);
+    expect(texts[1]).toContain("Pay rent");
+    for (const text of texts) expect(text).not.toMatch(CODE_WORDED);
   });
 
   it("does not ask for an approval from before the follow", async () => {
@@ -663,7 +487,7 @@ describe("an approval the work waits on", () => {
       insertFrame(inbound("u2", 6, "12")),
     ]);
 
-    expect(sent(calls)).toEqual([]);
+    expect(noticed(calls)).toEqual([]);
   });
 });
 
@@ -686,6 +510,194 @@ describe("history the follow started after", () => {
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([]);
   });
+
+  it("opens after its floor, then after the head its screen reached", async () => {
+    const { surface } = recorder();
+    const fresh = new ConversationFollower(startAfter(0), NON_EDITING, surface);
+    const resumed = new ConversationFollower(
+      startAfter(6),
+      NON_EDITING,
+      surface,
+    );
+    expect([fresh.resumeAfter, resumed.resumeAfter]).toEqual([null, 6]);
+
+    await feed(resumed, [screenFrame([inbound("u4", 8, "14")], 9)]);
+
+    expect(resumed.resumeAfter).toBe(9);
+  });
+
+  it("sends nothing for a reply at or below the floor that first arrives after the opening screen", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(6),
+      NON_EDITING,
+      surface,
+    );
+    const old = replyItem("r1", 2, "Old answer", "answered");
+    await feed(follower, [
+      // Opened after the floor: the server sent only what changed since.
+      screenFrame([], 6),
+      // Pinned from the web: the item changes, and is sent whole for the first time.
+      updateFrame({ ...old, pinned: true }, 7),
+      // A change with no place reopens on the whole screen.
+      screenFrame([inbound("u1", 1, "11"), { ...old, pinned: true }], 7),
+    ]);
+
+    expect(sent(calls)).toEqual([]);
+  });
+
+  describe("work at or below the floor", () => {
+    const step = (at: number) => ({
+      key: `browser_task_data-${at}`,
+      card: {
+        tool_name: "browser_task_data",
+        data: { kind: "step", url: "about:blank", goal: `Step goal ${at}` },
+      },
+    });
+    const limit = {
+      key: "grouped-rate_limit_data",
+      card: {
+        tool_name: "rate_limit_data",
+        data: { feature: "web_search", current_plan: "pro" },
+      },
+    };
+    // A limit with no message from the server is its card's title alone, no code-written sentence.
+    const LIMIT_LINE = "*Limit reached*";
+    const work = (
+      status: "done" | "running",
+      cards: (ReturnType<typeof step> | typeof limit)[],
+    ) => ({
+      ...workItem("t1", 2, status, [], 0),
+      timeline: { steps: [], progress: null, cards },
+    });
+    const rerun = work("running", [step(0), step(1), limit]);
+    const ONE_STEP_HELD = { "work:t1": { browser_task_data: 1 } };
+    const history = [
+      inbound("u1", 1, "11"),
+      replyItem("r1", 3, "Old answer", "answered"),
+    ];
+    /** Follow after seq 6 through frames; return what reached the chat. */
+    const followed = async (frames: ConversationFrame[]) => {
+      const { surface, calls } = recorder();
+      await feed(
+        new ConversationFollower(startAfter(6), NON_EDITING, surface, "c1"),
+        frames,
+      );
+      return {
+        calls,
+        notices: calls.flatMap((call) =>
+          call.op === "notice" ? call.bubbles : [],
+        ),
+      };
+    };
+
+    it("renders only the browser steps it gains after it is first seen", async () => {
+      const { notices } = await followed([
+        screenFrame([], 6),
+        updateFrame(work("running", [step(0), step(1)]), 7),
+        updateFrame(work("running", [step(0), step(1), step(2)]), 7),
+      ]);
+
+      expect(notices).toEqual(["Step goal 2"]);
+    });
+
+    it("delivers once the browser step and the usage limit of finished work that runs again", async () => {
+      const { notices } = await followed([
+        // The finished work is unchanged since the floor, so the opening screen leaves it out.
+        screenFrame([], 6),
+        // It runs again: its first frame is its restart, showing what its earlier run showed.
+        updateFrame(work("running", [step(0)]), 7),
+        updateFrame(rerun, 7),
+        // A reconnect's screen shows the same item again.
+        screenFrame([rerun], 7),
+      ]);
+
+      expect(notices).toEqual(["Step goal 1", LIMIT_LINE]);
+    });
+
+    it.each([
+      ["only what changed", [rerun]],
+      [
+        "the whole page, the stream no longer holding its head",
+        [...history, rerun],
+      ],
+    ])(
+      "delivers what finished work published when it ran again while the bot was away, on a screen of %s",
+      async (_name, screen) => {
+        const { calls, notices } = await followed([
+          screenFrame([], 6),
+          // The first screen to show the work names what it showed before.
+          screenFrame(screen, 7, ONE_STEP_HELD),
+          screenFrame(screen, 7, ONE_STEP_HELD),
+        ]);
+
+        expect(sent(calls)).toEqual([]);
+        expect(notices).toEqual(["Step goal 1", LIMIT_LINE]);
+      },
+    );
+
+    it.each([
+      [
+        "named by the server",
+        { "work:t1": { browser_task_data: 1, rate_limit_data: 1 } },
+      ],
+      ["not named, by an API from before held cards", {}],
+    ])(
+      "sends nothing on a whole screen when nothing changed since the floor, its old cards %s",
+      async (_name, held) => {
+        const screen = [...history, work("done", [step(0), limit])];
+        const { calls } = await followed([
+          screenFrame(screen, 6, held),
+          screenFrame(screen, 6, held),
+        ]);
+
+        expect(calls.filter((call) => call.op !== "typing")).toEqual([]);
+      },
+    );
+  });
+
+  it("answers the message a reply names natively when that message is not on the screen held", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(6),
+      NON_EDITING,
+      surface,
+    );
+    const quoting = {
+      ...replyItem("r2", 7, "About the first one.", "answered"),
+      quote: { id: "u1", content: "", role: "user" as const },
+      quote_platform_message_id: "11",
+    };
+    await feed(follower, [screenFrame([], 6), insertFrame(quoting)]);
+
+    expect(sent(calls)).toEqual([
+      { text: "About the first one.", replyTo: "11" },
+    ]);
+  });
+
+  it("records the log head its screen reached once nothing is owed, so the next follow opens after it", async () => {
+    const { surface } = recorder();
+    const recorded: number[] = [];
+    const follower = new ConversationFollower(
+      {
+        floor: 0,
+        partialReply: null,
+        owedReactions: [],
+        placedReactions: [],
+        record: async (cursor) => {
+          recorded.push(cursor.delivered_seq);
+        },
+      },
+      NON_EDITING,
+      surface,
+    );
+    await feed(follower, [
+      screenFrame([inbound("u1", 1, "11")]),
+      insertFrame(replyItem("r1", 2, "Done.", "answered"), 3),
+    ]);
+
+    expect(recorded.at(-1)).toBe(3);
+  });
 });
 
 describe("an approval logged after the follow's floor on work started before it", () => {
@@ -707,9 +719,9 @@ describe("an approval logged after the follow's floor on work started before it"
       stateFrame(7, "awaiting_approval"),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      "*Send email to Sam*\n\nReply *yes* or *no*.",
-    ]);
+    const [card, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(card).toContain("Send email to Sam");
   });
   it("is asked, once", async () => {
     const { surface, calls } = recorder();
@@ -727,41 +739,9 @@ describe("an approval logged after the follow's floor on work started before it"
       screenFrame([inbound("u1", 1, "11"), asking]),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      "*Send email to Sam*\n\nReply *yes* or *no*.",
-    ]);
-  });
-});
-
-describe("numbered approvals across two pieces of work", () => {
-  // Mirrors apps/api/tests/unit/services/hil/test_pending.py: the server resolves "2" against the same order.
-  it("number by the work's start, not by when each approval was asked", async () => {
-    const { surface, calls } = recorder();
-    const pay = approvalAsked("task_b", "pay", "Pay the invoice");
-    const email = approvalAsked("task_a", "email", "Send email to Sam");
-    const follower = new ConversationFollower(
-      startAfter(0),
-      NON_EDITING,
-      surface,
-      "c1",
-    );
-    await feed(follower, [
-      screenFrame([
-        inbound("u1", 1, "11"),
-        workItem("task_a", 2, "running"),
-        workItem("task_b", 3, "running"),
-      ]),
-      updateFrame(workItem("task_b", 3, "awaiting_approval", [pay], 4)),
-      updateFrame(workItem("task_a", 2, "awaiting_approval", [email], 5)),
-    ]);
-
-    expect(
-      sent(calls)
-        .map(({ text }) => text)
-        .at(-1),
-    ).toBe(
-      '*One more needs your OK:*\n1. Send email to Sam\n\nReply by number: "yes 1" or "no 1".',
-    );
+    const [card, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(card).toContain("Send email to Sam");
   });
 });
 
@@ -1034,8 +1014,8 @@ describe.each([
 ])("a %s bot that crashes between a reply's bubbles", (_family, options) => {
   it("sends the remaining bubbles once after the restart, and repeats nothing", async () => {
     // The server's copy of the cursor: what the last record left.
-    let kept: DeliveryCursor = cursorAt(1);
-    const keep = async (cursor: DeliveryCursor) => {
+    let kept: DeliveryReport = reportAt(1);
+    const keep = async (cursor: DeliveryReport) => {
       kept = cursor;
     };
     const reply = replyItem("r1", 2, ["One.", "Two.", "Three."], "answered");
@@ -1050,7 +1030,13 @@ describe.each([
       },
     };
     const first = new ConversationFollower(
-      { floor: 1, partialReply: null, record: keep },
+      {
+        floor: 1,
+        partialReply: null,
+        owedReactions: [],
+        placedReactions: [],
+        record: keep,
+      },
       options,
       crashing,
       "c1",
@@ -1068,6 +1054,8 @@ describe.each([
       {
         floor: kept.delivered_seq,
         partialReply: kept.partial_reply,
+        owedReactions: [],
+        placedReactions: [],
         record: keep,
       },
       options,
@@ -1084,7 +1072,7 @@ describe.each([
       "Two.",
     ]);
     expect(sent(resumed.calls)).toEqual([{ text: "Three.", replyTo: null }]);
-    expect(kept).toEqual(cursorAt(2));
+    expect(kept).toEqual(reportAt(2));
   });
 });
 
@@ -1094,13 +1082,19 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
 
   /** The first follow previews the bubble's first words, then the process dies. */
   async function crashMidBubble() {
-    let kept: DeliveryCursor = cursorAt(1);
-    const keep = async (cursor: DeliveryCursor) => {
+    let kept: DeliveryReport = reportAt(1);
+    const keep = async (cursor: DeliveryReport) => {
       kept = cursor;
     };
     const chat = recorder();
     const first = new ConversationFollower(
-      { floor: 1, partialReply: null, record: keep },
+      {
+        floor: 1,
+        partialReply: null,
+        owedReactions: [],
+        placedReactions: [],
+        record: keep,
+      },
       EDITING,
       chat.surface,
       "c1",
@@ -1119,6 +1113,8 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
         {
           floor: kept.delivered_seq,
           partialReply: kept.partial_reply,
+          owedReactions: [],
+          placedReactions: [],
           record: keep,
         },
         EDITING,
@@ -1141,7 +1137,7 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
 
     expect(screen(chat.calls)).toEqual([GUIDE]);
     expect(sent(chat.calls)).toHaveLength(sendsBefore);
-    expect(kept()).toEqual(cursorAt(2));
+    expect(kept()).toEqual(reportAt(2));
   });
 
   it("deletes the half-written bubble and sends the reply when the platform refuses the edit", async () => {
@@ -1159,17 +1155,23 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
     await feed(restartWith(refusing), settledWhileDown);
 
     expect(screen(chat.calls)).toEqual([GUIDE]);
-    expect(kept()).toEqual(cursorAt(2));
+    expect(kept()).toEqual(reportAt(2));
   });
 
   it("never edits the half-written bubble back to less than it showed while the reply still streams", async () => {
-    let kept: DeliveryCursor = cursorAt(1);
-    const keep = async (cursor: DeliveryCursor) => {
+    let kept: DeliveryReport = reportAt(1);
+    const keep = async (cursor: DeliveryReport) => {
       kept = cursor;
     };
     const chat = recorder();
     const first = new ConversationFollower(
-      { floor: 1, partialReply: null, record: keep },
+      {
+        floor: 1,
+        partialReply: null,
+        owedReactions: [],
+        placedReactions: [],
+        record: keep,
+      },
       EDITING,
       chat.surface,
       "c1",
@@ -1188,6 +1190,8 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
       {
         floor: kept.delivered_seq,
         partialReply: kept.partial_reply,
+        owedReactions: [],
+        placedReactions: [],
         record: keep,
       },
       EDITING,
@@ -1206,7 +1210,7 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
 
     expect(takenBack(chat.calls)).toEqual([]);
     expect(screen(chat.calls)).toEqual([GUIDE]);
-    expect(kept).toEqual(cursorAt(2));
+    expect(kept).toEqual(reportAt(2));
   });
 });
 
@@ -1226,7 +1230,7 @@ describe("a browser run on a work item", () => {
   const step = browserCard({
     kind: "step",
     index: 1,
-    goal: "open the booking page.",
+    goal: "Opening example.test",
     url: "https://example.test/book",
     screenshot: SHOT,
     frame_digest: "f1",
@@ -1236,9 +1240,11 @@ describe("a browser run on a work item", () => {
   const handoff = browserCard({
     kind: "handoff",
     handoff_id: "h1",
+    category: "credentials",
     reason: "Sign in to finish the booking.",
     status: "pending",
     live_view_url: LINK,
+    mode: "take_over",
   });
   const result = browserCard({
     kind: "result",
@@ -1258,7 +1264,7 @@ describe("a browser run on a work item", () => {
     updateFrame(running([session, step, sameFrame, handoff, result])),
   ];
 
-  it("shows each new step's photo, the hand-off with its link, and the recap, once each", async () => {
+  it("shows each new step's photo and the recap once each, and leaves the hand-off's ask to the message GAIA writes", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -1277,16 +1283,8 @@ describe("a browser run on a work item", () => {
     ]);
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
-      { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
-      {
-        op: "notice",
-        bubbles: [
-          "Sign in to finish the booking.",
-          `Open the live browser: ${LINK}`,
-          "Reply here when you're done, or tell me to stop.",
-        ],
-      },
-      { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+      { op: "photo", url: SHOT, caption: "Opening example.test" },
+      { op: "notice", bubbles: [REPLAY] },
     ]);
   });
 
@@ -1317,7 +1315,7 @@ describe("a browser run on a work item", () => {
     ]);
 
     expect(calls.filter((call) => call.op === "photo")).toEqual([
-      { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
+      { op: "photo", url: SHOT, caption: "Opening example.test" },
     ]);
     expect(follower.resumeAfter).toBe(2);
   });
@@ -1358,16 +1356,8 @@ describe("a browser run on a work item", () => {
     await feed(follower, frames);
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
-      { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
-      {
-        op: "dm",
-        bubbles: [
-          "Sign in to finish the booking.",
-          `Open the live browser: ${LINK}`,
-          "Reply here when you're done, or tell me to stop.",
-        ],
-      },
-      { op: "dm", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+      { op: "photo", url: SHOT, caption: "Opening example.test" },
+      { op: "dm", bubbles: [REPLAY] },
     ]);
   });
 
@@ -1386,16 +1376,8 @@ describe("a browser run on a work item", () => {
 
     expect(follower.deliveryFailed).toBe(false);
     expect(calls.filter((call) => call.op === "notice")).toEqual([
-      { op: "notice", bubbles: [`Step 1 · open the booking page\n${SHOT}`] },
-      {
-        op: "notice",
-        bubbles: [
-          "Sign in to finish the booking.",
-          `Open the live browser: ${LINK}`,
-          "Reply here when you're done, or tell me to stop.",
-        ],
-      },
-      { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+      { op: "notice", bubbles: [`Opening example.test\n${SHOT}`] },
+      { op: "notice", bubbles: [REPLAY] },
     ]);
   });
 
@@ -1412,6 +1394,61 @@ describe("a browser run on a work item", () => {
 
     await expect(feed(follower, frames)).rejects.toThrow("chat not found");
     expect(follower.deliveryFailed).toBe(true);
+  });
+
+  it("follows a stopped run's open browser to its recap, past the idle the stop logs first", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+    follower.expect(1);
+    const cancelled = (cards: ReturnType<typeof browserCard>[]) => ({
+      ...workItem("t1", 2, "cancelled"),
+      timeline: groupedTimeline(cards),
+    });
+
+    // The Stop is logged before its effects release the browser: idle while the run still shows it open.
+    await feed(follower, [
+      screenFrame([inbound("u1", 1, "11"), running([session, step])]),
+      stateFrame(3, "idle"),
+    ]);
+    expect(follower.finished).toBe(false);
+
+    await feed(follower, [
+      updateFrame(running([session, step, result])),
+      updateFrame(cancelled([session, step, result])),
+    ]);
+    expect(follower.finished).toBe(true);
+    expect(calls.filter((call) => call.op === "notice")).toEqual([
+      { op: "notice", bubbles: [REPLAY] },
+    ]);
+  });
+
+  it("ends at idle when a finished run keeps its browser open for the next one", async () => {
+    const { surface } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+    follower.expect(1);
+
+    await feed(follower, [
+      screenFrame([
+        inbound("u1", 1, "11"),
+        {
+          ...workItem("t1", 2, "done"),
+          timeline: groupedTimeline([session, step]),
+        },
+      ]),
+      stateFrame(3, "idle"),
+    ]);
+
+    expect(follower.finished).toBe(true);
   });
 });
 
@@ -1431,5 +1468,34 @@ describe("the follower's typing indicator", () => {
       { op: "typing", state: "start", on: "12" },
       { op: "typing", state: "stop" },
     ]);
+  });
+});
+
+describe("a follow's timings", () => {
+  it("records when the events stream's first frame came and when the first message went out", async () => {
+    const { surface } = recorder();
+    const source: ConversationEventSource = async function* () {
+      yield screenFrame([inbound("u1", 1, "11")]);
+      yield* answer(2, "r1", "Hi there.");
+      yield stateFrame(2, "idle");
+    };
+    const followers = new ConversationFollowers(source, EDITING, NOT_KEPT);
+
+    const [event] = await captureBotEvents("conversation_follow", async () => {
+      followers.follow(
+        { platform: EDITING.platform, platformUserId: "7" },
+        "c1",
+        1,
+        cursorAt(0),
+        surface,
+      );
+      await followers.idle();
+    });
+
+    expect(event.events_first_frame_ms).toEqual(expect.any(Number));
+    expect(event.first_message_ms).toEqual(expect.any(Number));
+    expect(event.first_message_ms as number).toBeGreaterThanOrEqual(
+      event.events_first_frame_ms as number,
+    );
   });
 });

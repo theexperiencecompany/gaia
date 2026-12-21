@@ -129,7 +129,7 @@ export function extractUrls(text: string): string[] {
  * of a plan value that arrives as raw backend data — never hand-roll the
  * capitalization inline.
  */
-export function formatPlanName(plan?: string): string {
+export function formatPlanName(plan?: string | null): string {
   if (!plan) return "Pro";
   return plan.charAt(0).toUpperCase() + plan.slice(1).toLowerCase();
 }
@@ -146,17 +146,4 @@ export function formatFeatureName(feature?: string): string {
     .split("_")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
-}
-
-/**
- * Format a monetary amount as a locale currency string.
- * Defaults to USD.
- */
-export function formatCurrency(amount: number, currency = "USD"): string {
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
 }

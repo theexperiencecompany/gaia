@@ -8,18 +8,23 @@ exactly what these tests are asserting.
 """
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
+import time_machine
 
-from app.constants.todos import BLOCKING_LABEL, TodoActivityEvent
+from app.constants.todos import BLOCKING_LABEL, FUTURE_TIME_FORMAT_HINT, TodoActivityEvent
 from app.constants.trigger_gates import GateAuthor, SystemGatePreset
-from app.models.todo_models import TodoDocument
+from app.constants.triggers import INTEGRATION_CONNECTED_TRIGGER
+from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.trigger_configs import CalendarEventStartingSoonConfig
 from app.models.trigger_gate_models import AuthoredGate, SystemGate
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
@@ -32,11 +37,17 @@ from app.services.triggers.subscription_service import (
     build_trigger_config,
     pause_subscriptions_for_trigger_names,
     register_subscription,
+    remove_subscriptions_for_account,
+    reregister_active_subscriptions,
     resync_subscriptions_for_trigger_names,
     teardown_subscriptions,
     unregister_subscription,
 )
-from app.services.triggers.subscription_validation import validate_conditions
+from app.services.triggers.subscription_validation import (
+    validate_conditions,
+    validate_repeat_cooldown,
+)
+from app.services.workflow.trigger_service import ResyncOutcome
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import (
@@ -49,7 +60,7 @@ from tests.helpers import captured_wide_event
 pytestmark = pytest.mark.unit
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 ACCOUNT_TRIGGER = "gmail_new_message"
 INSTANCE_TRIGGER = "slack_new_message"
 
@@ -95,6 +106,7 @@ class _Harness:
             return_value=todo if todo is not None and todo.trigger_subscriptions else None
         )
         self.capture = Mock()
+        self.arm_expiry = AsyncMock()
 
     def _appended(
         self, _todo_id: str, *, user_id: str, subscription: TriggerSubscription
@@ -119,12 +131,17 @@ class _Harness:
             unregister_triggers=self.unregister,
         )
         self._analytics = patch("app.services.triggers.subscription_service.capture", self.capture)
+        self._expiry = patch(
+            "app.services.triggers.subscription_service.schedule_expiry", self.arm_expiry
+        )
         self._repo.start()
         self._svc.start()
         self._analytics.start()
+        self._expiry.start()
         return self
 
     def __exit__(self, *_: object) -> None:
+        self._expiry.stop()
         self._analytics.stop()
         self._svc.stop()
         self._repo.stop()
@@ -233,7 +250,7 @@ class TestRegisterSubscription:
             TODO_ID,
             USER_ID,
             TodoActivityEvent.WATCH_ADDED,
-            f"watching {ACCOUNT_TRIGGER} (1 condition(s)) to execute",
+            {"trigger": ACCOUNT_TRIGGER, "conditions": 1, "action": "execute"},
         )
 
     async def test_a_thread_can_be_watched_for_the_users_own_reply(self) -> None:
@@ -256,6 +273,68 @@ class TestRegisterSubscription:
         assert subscription.resolution is SubscriptionResolution.ACCOUNT
         assert subscription.composio_trigger_ids == []
         assert h.added == subscription
+
+    @pytest.mark.regression
+    async def test_a_second_watch_on_a_thread_todos_own_thread_is_refused(self) -> None:
+        """Regression: a desk run added a gated, account-less watch beside the thread's own one."""
+        thread = ExternalRef(
+            source=ExternalRefSource.GMAIL_THREAD, id="1a22fe57d29a9be1", account="acct_d5"
+        )
+        on_thread = SubscriptionCondition(
+            field_name="thread_id", operator=ConditionOperator.EQUALS, value="1a22fe57d29a9be1"
+        )
+        with _Harness(_todo(external_ref=thread), []) as h:
+            with pytest.raises(SubscriptionError) as refused:
+                await register_subscription(
+                    todo_id=TODO_ID,
+                    user_id=USER_ID,
+                    trigger_name=ACCOUNT_TRIGGER,
+                    conditions=[on_thread],
+                    action=SubscriptionAction.EXECUTE,
+                    gate=AuthoredGate(condition="The reports arrive.", author=GateAuthor.GAIA),
+                )
+
+        assert str(refused.value) == (
+            f"Todo {TODO_ID} owns gmail_thread 1a22fe57d29a9be1 and GAIA already watches it "
+            "for this todo, waking it on every message there; nothing new was stored."
+        )
+        h.register.assert_not_awaited()
+        h.add.assert_not_awaited()
+
+    async def test_the_thread_todos_own_watch_still_registers(self) -> None:
+        thread = ExternalRef(
+            source=ExternalRefSource.GMAIL_THREAD, id="1a22fe57d29a9be1", account="acct_d5"
+        )
+        on_thread = SubscriptionCondition(
+            field_name="thread_id", operator=ConditionOperator.EQUALS, value="1a22fe57d29a9be1"
+        )
+        with _Harness(_todo(external_ref=thread), []) as h:
+            await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=ACCOUNT_TRIGGER,
+                conditions=[on_thread],
+                action=SubscriptionAction.EXECUTE,
+                account_id="acct_d5",
+            )
+
+        assert h.added.account_id == "acct_d5"
+
+    async def test_a_thread_todo_may_still_watch_something_other_than_its_thread(self) -> None:
+        thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="1a22fe57d29a9be1")
+        from_sender = SubscriptionCondition(
+            field_name="sender", operator=ConditionOperator.EQUALS, value="ops@tansi.in"
+        )
+        with _Harness(_todo(external_ref=thread), []) as h:
+            await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=ACCOUNT_TRIGGER,
+                conditions=[from_sender],
+                action=SubscriptionAction.EXECUTE,
+            )
+
+        assert h.added.conditions == [from_sender]
 
     async def test_per_resource_trigger_stores_its_instance_ids(self) -> None:
         with _Harness(_todo(), ["ti_9"]) as h:
@@ -445,6 +524,8 @@ class TestRegisterSubscription:
                 condition_count=1,
                 repaired=True,
                 cooldown_seconds=1234,
+                max_fires=None,
+                lifetime_seconds=None,
             ),
         )
 
@@ -461,11 +542,10 @@ class TestRegisterSubscription:
         # The todo is read for THIS user, and Composio is told whose todo and which
         # trigger to register — a swapped arg registers the wrong watch.
         h.get.assert_awaited_once_with(TODO_ID, user_id=USER_ID)
-        args, kwargs = h.register.await_args
+        args = h.register.await_args.args
         assert args[0] == USER_ID
         assert args[1] == TODO_ID
         assert args[2] == INSTANCE_TRIGGER
-        assert kwargs["raise_on_failure"] is True
         # The subscription is persisted against THIS todo and user — a swapped id
         # writes the watch onto the wrong document.
         assert h.add.await_args.args == (TODO_ID,)
@@ -583,6 +663,151 @@ class TestRegisterSubscription:
         )
 
 
+class TestRegisterAGaiaEvent:
+    """An event GAIA emits itself has no Composio side: nothing registers, and it resolves by user."""
+
+    _REPEAT = RepeatCooldown(key_fields=["integration_id", "account_label"], seconds=432_000)
+
+    async def test_it_registers_nothing_upstream_and_stores_the_watch_by_account(self) -> None:
+        with _Harness(_todo(), []) as h:
+            subscription, outcome, created = await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=INTEGRATION_CONNECTED_TRIGGER,
+                conditions=[
+                    SubscriptionCondition(
+                        field_name="integration_id",
+                        operator=ConditionOperator.NOT_EQUALS,
+                        value="gmail",
+                    )
+                ],
+                action=SubscriptionAction.EXECUTE,
+                repeat_cooldown=self._REPEAT,
+            )
+            h.register.assert_not_awaited()
+
+        assert outcome.ok and created
+        assert subscription.resolution is SubscriptionResolution.ACCOUNT
+        assert subscription.composio_trigger_ids == []
+        assert h.added.repeat_cooldown == self._REPEAT
+
+    async def test_every_bad_repeat_field_is_named_one_after_another(self) -> None:
+        """Two unknown fields are two sentences: the join between them is a single space."""
+        repeat = RepeatCooldown(key_fields=["bogus_a", "bogus_b"], seconds=60)
+        expected = validate_repeat_cooldown(INTEGRATION_CONNECTED_TRIGGER, repeat)
+        assert len(expected) == 2
+
+        with _Harness(_todo(), []) as h:
+            with pytest.raises(SubscriptionError) as failed:
+                await register_subscription(
+                    todo_id=TODO_ID,
+                    user_id=USER_ID,
+                    trigger_name=INTEGRATION_CONNECTED_TRIGGER,
+                    conditions=[],
+                    action=SubscriptionAction.EXECUTE,
+                    repeat_cooldown=repeat,
+                )
+            h.add.assert_not_awaited()
+
+        assert " ".join(expected) in str(failed.value)
+
+    async def test_a_repeat_cooldown_on_a_field_the_event_lacks_is_refused(self) -> None:
+        with _Harness(_todo(), []) as h:
+            with pytest.raises(SubscriptionError, match="'thread_id' is not a field"):
+                await register_subscription(
+                    todo_id=TODO_ID,
+                    user_id=USER_ID,
+                    trigger_name=INTEGRATION_CONNECTED_TRIGGER,
+                    conditions=[],
+                    action=SubscriptionAction.EXECUTE,
+                    repeat_cooldown=RepeatCooldown(key_fields=["thread_id"], seconds=60),
+                )
+            h.add.assert_not_awaited()
+
+
+class TestRegisterALifetime:
+    """A watch that ends after max_fires or at expires_at: refused when spent before it starts."""
+
+    async def _register(
+        self, *, max_fires: int | None = None, expires_at: datetime | None = None
+    ) -> TriggerSubscription:
+        subscription, _, _ = await register_subscription(
+            todo_id=TODO_ID,
+            user_id=USER_ID,
+            trigger_name=ACCOUNT_TRIGGER,
+            conditions=[],
+            action=SubscriptionAction.EXECUTE,
+            max_fires=max_fires,
+            expires_at=expires_at,
+        )
+        return subscription
+
+    @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)
+    async def test_the_lifetime_is_stored_and_its_deadline_armed(self) -> None:
+        deadline = datetime(2026, 12, 2, 23, 0, 0, 500_000, tzinfo=ZoneInfo("Asia/Kolkata"))
+        with _Harness(_todo(), []) as h:
+            subscription = await self._register(max_fires=1, expires_at=deadline)
+
+        assert h.added.max_fires == 1
+        assert h.added.fire_count == 0
+        assert h.added.expires_at == datetime(2026, 12, 2, 17, 30, tzinfo=UTC)
+        h.arm_expiry.assert_awaited_once_with(TODO_ID, subscription)
+        registered = h.capture.call_args.args[1]
+        assert (registered.max_fires, registered.lifetime_seconds) == (1, 5 * 3600 + 30 * 60)
+
+    @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)
+    async def test_a_deadline_already_past_is_refused_before_composio(self) -> None:
+        with _Harness(_todo(), []) as h, pytest.raises(SubscriptionError) as refused:
+            await self._register(expires_at=datetime(2026, 12, 2, 12, tzinfo=UTC))
+
+        assert str(refused.value) == (
+            f"expires_at 2026-12-02T12:00:00Z has already passed. {FUTURE_TIME_FORMAT_HINT}"
+        )
+
+        h.register.assert_not_awaited()
+        h.add.assert_not_awaited()
+        h.capture.assert_called_once_with(
+            UserId(USER_ID),
+            TodosSubscriptionFailed(trigger_name=ACCOUNT_TRIGGER, reason="expired_lifetime"),
+        )
+
+    async def test_a_cap_below_one_is_refused_before_composio(self) -> None:
+        with _Harness(_todo(), []) as h, pytest.raises(SubscriptionError):
+            await self._register(max_fires=0)
+
+        h.register.assert_not_awaited()
+
+    async def test_a_deadline_without_a_timezone_is_refused(self) -> None:
+        with _Harness(_todo(), []) as h, pytest.raises(SubscriptionError):
+            await self._register(expires_at=datetime(2030, 1, 1, 23))
+
+        h.register.assert_not_awaited()
+
+    async def test_a_retry_whose_deadline_moved_returns_and_re_arms_the_stored_watch(self) -> None:
+        deadline = datetime(2030, 1, 1, 23, tzinfo=UTC)
+        existing = _subscription(
+            trigger_name=ACCOUNT_TRIGGER,
+            resolution=SubscriptionResolution.ACCOUNT,
+            composio_trigger_ids=[],
+            expires_at=deadline,
+        )
+        with _Harness(_todo(trigger_subscriptions=[existing]), []) as h:
+            h.add.side_effect = None
+            h.add.return_value = _todo(trigger_subscriptions=[existing])
+            subscription, _, created = await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=ACCOUNT_TRIGGER,
+                conditions=[],
+                action=SubscriptionAction.EXECUTE,
+                expires_at=deadline + timedelta(seconds=4),
+            )
+
+        assert created is False
+        assert subscription.id == existing.id
+        h.arm_expiry.assert_awaited_once_with(TODO_ID, existing)
+
+
 class TestUnregisterSubscription:
     async def test_removes_the_watch_for_its_owner_and_releases_its_instance(
         self, activity: AsyncMock
@@ -602,16 +827,20 @@ class TestUnregisterSubscription:
             ),
         ):
             removed = await unregister_subscription(TODO_ID, USER_ID, gone.id)
+            await unregister_subscription(TODO_ID, USER_ID, gone.id, reason="expired")
 
         assert removed == gone
-        remove.assert_awaited_once_with(TODO_ID, user_id=USER_ID, subscription_ids=[gone.id])
-        unregister.assert_awaited_once_with(USER_ID, INSTANCE_TRIGGER, ["ti_1"], todo_id=TODO_ID)
-        activity.assert_awaited_once_with(
-            TODO_ID,
-            USER_ID,
-            TodoActivityEvent.WATCH_REMOVED,
-            f"stopped watching {INSTANCE_TRIGGER}",
-        )
+        remove.assert_awaited_with(TODO_ID, user_id=USER_ID, subscription_ids=[gone.id])
+        unregister.assert_awaited_with(USER_ID, INSTANCE_TRIGGER, ["ti_1"], todo_id=TODO_ID)
+        assert [c.args for c in activity.await_args_list] == [
+            (TODO_ID, USER_ID, TodoActivityEvent.WATCH_REMOVED, {"trigger": INSTANCE_TRIGGER}),
+            (
+                TODO_ID,
+                USER_ID,
+                TodoActivityEvent.WATCH_REMOVED,
+                {"trigger": INSTANCE_TRIGGER, "reason": "expired"},
+            ),
+        ]
 
     async def test_a_watch_the_todo_does_not_hold_is_a_no_op(self, activity: AsyncMock) -> None:
         unregister = AsyncMock(return_value=True)
@@ -705,7 +934,7 @@ class TestTeardown:
             TODO_ID,
             USER_ID,
             TodoActivityEvent.WATCH_REMOVED,
-            f"stopped watching {INSTANCE_TRIGGER} (failed)",
+            {"triggers": INSTANCE_TRIGGER, "reason": "failed"},
         )
 
     async def test_every_watched_trigger_is_named_once_in_order(self, activity: AsyncMock) -> None:
@@ -719,9 +948,10 @@ class TestTeardown:
         with _Harness(todo, []):
             await teardown_subscriptions(TODO_ID, USER_ID, reason="completed")
 
-        assert activity.await_args.args[3] == (
-            f"stopped watching {ACCOUNT_TRIGGER}, {INSTANCE_TRIGGER} (completed)"
-        )
+        assert activity.await_args.args[3] == {
+            "triggers": f"{ACCOUNT_TRIGGER},{INSTANCE_TRIGGER}",
+            "reason": "completed",
+        }
 
     async def test_clears_the_subscriptions_from_the_document(self) -> None:
         todo = _todo(trigger_subscriptions=[_subscription()])
@@ -912,6 +1142,7 @@ class _ResyncHarness:
         self.todos = todos
         self.register_result = register
         self.find_paused = AsyncMock(return_value=todos)
+        self.find_active = AsyncMock(return_value=todos)
         self.register = AsyncMock()
         self.unregister = AsyncMock(return_value=True)
         self.resume = AsyncMock(return_value=None)
@@ -924,6 +1155,7 @@ class _ResyncHarness:
         self._repo = patch(
             "app.services.triggers.subscription_service.todo_repository",
             find_paused_by_user_and_trigger=self.find_paused,
+            find_active_by_user_and_trigger=self.find_active,
             resume_trigger_subscriptions=self.resume,
         )
         self._svc = patch(
@@ -953,7 +1185,9 @@ class TestOneAccountsWatches:
 
     @staticmethod
     def _todo_watching(*subscriptions: TriggerSubscription) -> TodoDocument:
-        return _todo(id="todo-a", labels=[], trigger_subscriptions=list(subscriptions))
+        return _todo(
+            id="58afedd7697690e5ee20c00c", labels=[], trigger_subscriptions=list(subscriptions)
+        )
 
     async def test_an_account_dying_pauses_only_its_own_watches_while_others_live(self) -> None:
         on_work = _subscription(id="s-work", account_id="acct_work")
@@ -969,7 +1203,9 @@ class TestOneAccountsWatches:
                 "app.services.triggers.subscription_service.todo_repository.pause_trigger_subscriptions",
                 pause,
             ),
-            patch("app.services.triggers.subscription_service.record_todo_activity", AsyncMock()),
+            patch(
+                "app.services.triggers.subscription_service.record_todo_activity", AsyncMock()
+            ) as activity,
         ):
             paused = await pause_subscriptions_for_trigger_names(
                 USER_ID,
@@ -978,7 +1214,81 @@ class TestOneAccountsWatches:
             )
 
         assert paused == 1
-        pause.assert_awaited_once_with("todo-a", user_id=USER_ID, subscription_ids={"s-work"})
+        pause.assert_awaited_once_with(
+            "58afedd7697690e5ee20c00c", user_id=USER_ID, subscription_ids={"s-work"}
+        )
+        activity.assert_awaited_once_with(
+            "58afedd7697690e5ee20c00c",
+            USER_ID,
+            TodoActivityEvent.WATCH_PAUSED,
+            {"trigger": INSTANCE_TRIGGER, "reason": "account_disconnected"},
+        )
+
+    async def test_an_account_removed_for_good_ends_its_watches_on_active_and_paused_todos(
+        self,
+    ) -> None:
+        active = self._todo_watching(
+            _subscription(id="s-work", account_id="acct_work"),
+            _subscription(id="s-home", account_id="acct_home"),
+            _subscription(
+                id="s-other-trigger", account_id="acct_work", trigger_name=ACCOUNT_TRIGGER
+            ),
+        )
+        paused = _todo(
+            id="3dc5a52edb221d081629862d",
+            trigger_subscriptions=[_subscription(id="s-paused", account_id="acct_work")],
+        )
+        untouched = _todo(
+            id="9f1c7a2b4d6e8a0c1b3d5f70",
+            trigger_subscriptions=[_subscription(id="s-any")],
+        )
+        unregister = AsyncMock()
+        with (
+            patch(
+                "app.services.triggers.subscription_service.todo_repository.find_active_by_user_and_trigger",
+                AsyncMock(return_value=[active, untouched]),
+            ) as find_active,
+            patch(
+                "app.services.triggers.subscription_service.todo_repository.find_paused_by_user_and_trigger",
+                AsyncMock(return_value=[paused]),
+            ) as find_paused,
+            patch("app.services.triggers.subscription_service.unregister_subscription", unregister),
+        ):
+            ended = await remove_subscriptions_for_account(USER_ID, {INSTANCE_TRIGGER}, "acct_work")
+
+        assert ended == 2
+        find_active.assert_awaited_once_with(USER_ID, INSTANCE_TRIGGER)
+        find_paused.assert_awaited_once_with(USER_ID, INSTANCE_TRIGGER)
+        assert sorted((call.args, call.kwargs) for call in unregister.await_args_list) == sorted(
+            [
+                (
+                    ("58afedd7697690e5ee20c00c", USER_ID, "s-work"),
+                    {"reason": "the account it watched was removed"},
+                ),
+                (
+                    ("3dc5a52edb221d081629862d", USER_ID, "s-paused"),
+                    {"reason": "the account it watched was removed"},
+                ),
+            ]
+        )
+
+    async def test_an_account_nothing_watches_ends_no_todos(self) -> None:
+        unregister = AsyncMock()
+        with (
+            patch(
+                "app.services.triggers.subscription_service.todo_repository.find_active_by_user_and_trigger",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "app.services.triggers.subscription_service.todo_repository.find_paused_by_user_and_trigger",
+                AsyncMock(return_value=[]),
+            ),
+            patch("app.services.triggers.subscription_service.unregister_subscription", unregister),
+        ):
+            ended = await remove_subscriptions_for_account(USER_ID, {INSTANCE_TRIGGER}, "acct_x")
+
+        assert ended == 0
+        unregister.assert_not_awaited()
 
     async def test_the_whole_integration_dying_pauses_the_watches_on_every_account(self) -> None:
         pause = AsyncMock(return_value=None)
@@ -987,9 +1297,12 @@ class TestOneAccountsWatches:
                 "app.services.triggers.subscription_service.todo_repository.find_active_by_user_and_trigger",
                 AsyncMock(
                     return_value=[
-                        _todo(id="todo-a", trigger_subscriptions=[_subscription(id="s-a")]),
                         _todo(
-                            id="todo-b",
+                            id="58afedd7697690e5ee20c00c",
+                            trigger_subscriptions=[_subscription(id="s-a")],
+                        ),
+                        _todo(
+                            id="3dc5a52edb221d081629862d",
                             trigger_subscriptions=[_subscription(id="s-b", account_id="acct_work")],
                         ),
                     ]
@@ -1009,13 +1322,13 @@ class TestOneAccountsWatches:
 
         assert paused == 2
         assert [(c.args[0], c.kwargs["subscription_ids"]) for c in pause.await_args_list] == [
-            ("todo-a", {"s-a"}),
-            ("todo-b", {"s-b"}),
+            ("58afedd7697690e5ee20c00c", {"s-a"}),
+            ("3dc5a52edb221d081629862d", {"s-b"}),
         ]
 
     async def test_a_watch_on_another_account_stays_paused_and_keeps_the_block(self) -> None:
         todo = _todo(
-            id="todo-a",
+            id="58afedd7697690e5ee20c00c",
             labels=[BLOCKING_LABEL],
             trigger_subscriptions=[
                 _paused_sub(id="s-work", account_id="acct_work"),
@@ -1032,17 +1345,17 @@ class TestOneAccountsWatches:
         assert resynced == 1
         # Only the returning account's watch resumes; whether the block lifts is the repository's call.
         h.resume.assert_awaited_once_with(
-            "todo-a", user_id=USER_ID, trigger_ids={"s-work": ["ti_new"]}
+            "58afedd7697690e5ee20c00c", user_id=USER_ID, trigger_ids={"s-work": ["ti_new"]}
         )
 
     async def test_a_todo_without_the_dying_accounts_watch_does_not_end_the_pause(self) -> None:
         home_only = _todo(
-            id="todo-home",
+            id="af26307a77ecab915a700065",
             labels=[],
             trigger_subscriptions=[_subscription(id="s-home", account_id="acct_home")],
         )
         work = _todo(
-            id="todo-work",
+            id="d8f3e6e43aa16dc7af7dd3cc",
             labels=[],
             trigger_subscriptions=[_subscription(id="s-work", account_id="acct_work")],
         )
@@ -1065,18 +1378,18 @@ class TestOneAccountsWatches:
             )
 
         assert paused == 1
-        assert [c.args[0] for c in pause.await_args_list] == ["todo-work"]
+        assert [c.args[0] for c in pause.await_args_list] == ["d8f3e6e43aa16dc7af7dd3cc"]
 
     async def test_a_todo_without_the_returning_accounts_watch_does_not_end_the_resume(
         self,
     ) -> None:
         home_only = _todo(
-            id="todo-home",
+            id="af26307a77ecab915a700065",
             labels=[BLOCKING_LABEL],
             trigger_subscriptions=[_paused_sub(id="s-home", account_id="acct_home")],
         )
         work = _todo(
-            id="todo-work",
+            id="d8f3e6e43aa16dc7af7dd3cc",
             labels=[BLOCKING_LABEL],
             trigger_subscriptions=[_paused_sub(id="s-work", account_id="acct_work")],
         )
@@ -1088,34 +1401,40 @@ class TestOneAccountsWatches:
             )
 
         assert resynced == 1
-        assert [c.args[0] for c in h.resume.await_args_list] == ["todo-work"]
+        assert [c.args[0] for c in h.resume.await_args_list] == ["d8f3e6e43aa16dc7af7dd3cc"]
 
 
 class TestResyncSubscriptions:
     async def test_each_resumed_watch_is_on_its_todos_timeline(self, activity: AsyncMock) -> None:
         todos = [
-            _todo(id="todo-a", trigger_subscriptions=[_paused_sub(composio_trigger_ids=["a"])]),
-            _todo(id="todo-b", trigger_subscriptions=[_paused_sub(composio_trigger_ids=["b"])]),
+            _todo(
+                id="58afedd7697690e5ee20c00c",
+                trigger_subscriptions=[_paused_sub(composio_trigger_ids=["a"])],
+            ),
+            _todo(
+                id="3dc5a52edb221d081629862d",
+                trigger_subscriptions=[_paused_sub(composio_trigger_ids=["b"])],
+            ),
         ]
         with _ResyncHarness(todos, ["ti_new"]):
             await resync_subscriptions_for_trigger_names(USER_ID, {INSTANCE_TRIGGER}, EVERY_ACCOUNT)
 
-        resumed = f"{INSTANCE_TRIGGER} resumed: the account it watches was reconnected"
+        resumed = {"trigger": INSTANCE_TRIGGER, "reason": "account_reconnected"}
         assert [c.args for c in activity.await_args_list] == [
-            ("todo-a", USER_ID, TodoActivityEvent.WATCH_RESUMED, resumed),
-            ("todo-b", USER_ID, TodoActivityEvent.WATCH_RESUMED, resumed),
+            ("58afedd7697690e5ee20c00c", USER_ID, TodoActivityEvent.WATCH_RESUMED, resumed),
+            ("3dc5a52edb221d081629862d", USER_ID, TodoActivityEvent.WATCH_RESUMED, resumed),
         ]
 
     async def test_resyncs_each_paused_todo_and_repoints_its_ids(self) -> None:
         # A reconnect makes the old Composio instance ids stale. Every paused todo
         # on the trigger is re-registered, unblocked, and its stored ids repointed.
         todo_a = _todo(
-            id="todo-a",
+            id="58afedd7697690e5ee20c00c",
             labels=[BLOCKING_LABEL, "keepme"],
             trigger_subscriptions=[_paused_sub(composio_trigger_ids=["ti_a_old"])],
         )
         todo_b = _todo(
-            id="todo-b",
+            id="3dc5a52edb221d081629862d",
             labels=[BLOCKING_LABEL],
             trigger_subscriptions=[_paused_sub(composio_trigger_ids=["ti_b_old"])],
         )
@@ -1130,31 +1449,32 @@ class TestResyncSubscriptions:
         assert h.find_paused.await_args.args == (USER_ID, INSTANCE_TRIGGER)
 
         # Both todos were resumed, each under its own id and user, on the new instance.
-        assert [c.args for c in h.resume.await_args_list] == [("todo-a",), ("todo-b",)]
+        assert [c.args for c in h.resume.await_args_list] == [
+            ("58afedd7697690e5ee20c00c",),
+            ("3dc5a52edb221d081629862d",),
+        ]
         for call, todo in zip(h.resume.await_args_list, (todo_a, todo_b), strict=True):
             assert call.kwargs["user_id"] == USER_ID
             assert call.kwargs["trigger_ids"] == {todo.trigger_subscriptions[0].id: ["ti_new"]}
 
-        # Re-registration is for THIS todo's identity, and must raise on failure so a
-        # broken re-register is caught, not silently stored.
+        # Re-registration is for THIS todo's identity.
         assert h.register.await_count == 2
         reg = h.register.await_args_list[0]
         assert reg.args[0] == USER_ID
-        assert reg.args[1] == "todo-a"
+        assert reg.args[1] == "58afedd7697690e5ee20c00c"
         assert reg.args[2] == INSTANCE_TRIGGER
-        assert reg.kwargs["raise_on_failure"] is True
 
         # The now-stale old id is released, excluded from its own refcount via todo_id.
         un = h.unregister.await_args_list[0]
         assert un.args[0] == USER_ID
         assert un.args[1] == INSTANCE_TRIGGER
         assert un.args[2] == ["ti_a_old"]
-        assert un.kwargs["todo_id"] == "todo-a"
+        assert un.kwargs["todo_id"] == "58afedd7697690e5ee20c00c"
 
     async def test_a_trigger_with_no_handler_is_skipped(self) -> None:
         # An unknown trigger name has no handler; the sweep must skip it rather than
         # query for paused todos and try to re-register a watch nothing can service.
-        with _ResyncHarness([_todo(id="todo-x")], ["ti_new"]) as h:
+        with _ResyncHarness([_todo(id="1469f7a6a58af892925517a6")], ["ti_new"]) as h:
             resynced = await resync_subscriptions_for_trigger_names(
                 USER_ID, {"not_a_trigger"}, EVERY_ACCOUNT
             )
@@ -1169,7 +1489,13 @@ class TestResyncSubscriptions:
         # the second must still have its paused todo resynced (continue, not break).
         def paused_on(_user_id: str, trigger_name: str) -> list[TodoDocument]:
             sub = _paused_sub(trigger_name=trigger_name)
-            return [_todo(id="todo-ok", labels=[BLOCKING_LABEL], trigger_subscriptions=[sub])]
+            return [
+                _todo(
+                    id="d2a7f86159077c84cd5a0bc4",
+                    labels=[BLOCKING_LABEL],
+                    trigger_subscriptions=[sub],
+                )
+            ]
 
         with (
             _ResyncHarness([], ["ti_new"]) as h,
@@ -1185,14 +1511,14 @@ class TestResyncSubscriptions:
 
         assert resynced == 1
         h.resume.assert_awaited_once()
-        assert h.resume.await_args.args[0] == "todo-ok"
+        assert h.resume.await_args.args[0] == "d2a7f86159077c84cd5a0bc4"
 
     async def test_one_todos_failure_is_logged_and_the_rest_still_resync(self) -> None:
         # One broken re-register must not strand the others or the OAuth flow behind
         # them. The failure lands on the wide event with everything needed to find it.
-        failing = _todo(id="todo-fail", trigger_subscriptions=[_paused_sub()])
+        failing = _todo(id="ecc212cdfed2d9e95dd351b2", trigger_subscriptions=[_paused_sub()])
         surviving = _todo(
-            id="todo-ok",
+            id="d2a7f86159077c84cd5a0bc4",
             labels=[BLOCKING_LABEL],
             trigger_subscriptions=[_paused_sub()],
         )
@@ -1206,11 +1532,11 @@ class TestResyncSubscriptions:
         assert resynced == 1
         # The failed todo was NOT resumed; only the surviving one was.
         h.resume.assert_awaited_once()
-        assert h.resume.await_args.args[0] == "todo-ok"
+        assert h.resume.await_args.args[0] == "d2a7f86159077c84cd5a0bc4"
 
         (error,) = event["errors"]
         assert error["msg"] == "todo_subscription.resync_failed"
-        assert error["todo_id"] == "todo-fail"
+        assert error["todo_id"] == "ecc212cdfed2d9e95dd351b2"
         assert error["trigger_name"] == INSTANCE_TRIGGER
         assert error["error"] == "composio exploded"
         assert error["error_type"] == "RuntimeError"
@@ -1225,7 +1551,9 @@ class TestResyncSubscriptions:
         )
         target = _paused_sub(trigger_name=INSTANCE_TRIGGER, composio_trigger_ids=["ti_old"])
         todo = _todo(
-            id="todo-multi", labels=[BLOCKING_LABEL], trigger_subscriptions=[other, target]
+            id="33df1e3074c3e57588fc7d94",
+            labels=[BLOCKING_LABEL],
+            trigger_subscriptions=[other, target],
         )
         with _ResyncHarness([todo], ["ti_new"]) as h:
             resynced = await resync_subscriptions_for_trigger_names(
@@ -1248,3 +1576,62 @@ class TestResyncSubscriptions:
         assert resynced == 0
         h.register.assert_not_awaited()
         h.resume.assert_not_awaited()
+
+
+class TestReregisterActiveSubscriptions:
+    async def test_only_the_active_watches_on_the_trigger_are_rebuilt_and_repointed(self) -> None:
+        active = _subscription(id="s-active", composio_trigger_ids=["ti_old"])
+        paused = _paused_sub(id="s-paused", composio_trigger_ids=["ti_paused"])
+        other = _subscription(id="s-other", trigger_name="github_pr_event")
+        todo = _todo(id="58afedd7697690e5ee20c00c", trigger_subscriptions=[active, paused, other])
+        second = _todo(
+            id="3dc5a52edb221d081629862d", trigger_subscriptions=[_subscription(id="s-b")]
+        )
+        with _ResyncHarness([todo, second], ["ti_new"]) as h:
+            outcome = await reregister_active_subscriptions(USER_ID, INSTANCE_TRIGGER)
+
+        assert outcome == ResyncOutcome(
+            moved=["58afedd7697690e5ee20c00c", "3dc5a52edb221d081629862d"]
+        )
+        assert h.find_active.await_args.args == (USER_ID, INSTANCE_TRIGGER)
+        assert h.register.await_count == 2
+        assert h.register.await_args_list[0].args[:3] == (
+            USER_ID,
+            "58afedd7697690e5ee20c00c",
+            INSTANCE_TRIGGER,
+        )
+        assert h.resume.await_args_list[0].args == ("58afedd7697690e5ee20c00c",)
+        assert h.resume.await_args_list[0].kwargs == {
+            "user_id": USER_ID,
+            "trigger_ids": {"s-active": ["ti_new"]},
+        }
+        assert h.unregister.await_args_list[0].args[:3] == (USER_ID, INSTANCE_TRIGGER, ["ti_old"])
+
+    async def test_a_failed_store_is_reported_and_keeps_the_old_instance(self) -> None:
+        failing = _todo(
+            id="58afedd7697690e5ee20c00c",
+            trigger_subscriptions=[_subscription(composio_trigger_ids=["ti_old"])],
+        )
+        fine = _todo(
+            id="3dc5a52edb221d081629862d",
+            trigger_subscriptions=[_subscription(composio_trigger_ids=["ti_b"])],
+        )
+        with _ResyncHarness([failing, fine], ["ti_new"]) as h:
+            h.resume.side_effect = [RuntimeError("db down"), None]
+            outcome = await reregister_active_subscriptions(USER_ID, INSTANCE_TRIGGER)
+
+        assert outcome == ResyncOutcome(
+            moved=["3dc5a52edb221d081629862d"], failed=["58afedd7697690e5ee20c00c"]
+        )
+        assert [c.args[2] for c in h.unregister.await_args_list] == [["ti_b"]]
+
+    async def test_an_unchanged_instance_is_kept(self) -> None:
+        todo = _todo(
+            id="58afedd7697690e5ee20c00c",
+            trigger_subscriptions=[_subscription(composio_trigger_ids=["ti_same"])],
+        )
+        with _ResyncHarness([todo], ["ti_same"]) as h:
+            outcome = await reregister_active_subscriptions(USER_ID, INSTANCE_TRIGGER)
+
+        assert outcome == ResyncOutcome(unchanged=["58afedd7697690e5ee20c00c"])
+        h.unregister.assert_not_awaited()

@@ -3,8 +3,8 @@
 Exercises the production build_comms_graph; test_comms_agent_flow.py is the sibling covering
 streaming, edge cases and multi-turn accumulation over the same builder. External I/O (DB
 clients, LLM API calls, the memory service) is
-mocked so the LangGraph routing, the pre_model_hooks (filter_messages_node,
-manage_system_prompts_node), the end_graph_hooks (follow_up_actions_node) and tool registration
+mocked so the LangGraph routing, the pre_model_hooks (manage_system_prompts_node),
+the provider transcript, the end_graph_hooks (follow_up_actions_node) and tool registration
 all run for real.
 """
 
@@ -45,7 +45,6 @@ from app.constants.conversation import (
     TURN_CONTEXT_ID_SUFFIX,
 )
 from app.constants.llm import (
-    DEFAULT_MAX_TOKENS,
     LANE_FIELD_ID,
     LLM_RETRY_MAX_ATTEMPTS,
     LLMProviderName,
@@ -97,12 +96,12 @@ def _thread_config(extra: dict[str, Any] | None = None) -> dict:
     return {"configurable": configurable}
 
 
-def _make_chroma_store_mock() -> MagicMock:
+def _make_catalog_store_mock() -> MagicMock:
     """Return a mock that satisfies langgraph.store.base.BaseStore."""
     store = MagicMock()
     store.aget = AsyncMock(return_value=None)
     store.aput = AsyncMock(return_value=None)
-    store.asearch = AsyncMock(return_value=[])
+    store.abatch = AsyncMock(return_value=[])
     store.alist_namespaces = AsyncMock(return_value=[])
     return store
 
@@ -130,7 +129,7 @@ def _follow_up_node_io_patches(
     """Return patches mocking only follow_up_actions_node's I/O boundaries.
 
     The structured LLM call, the integrations lookup, the previous-suggestions
-    Mongo read, and the stream writer are mocked; the node's internal
+    Postgres read, and the stream writer are mocked; the node's internal
     slicing/prompt/guard logic runs for real.
     """
     if writer_fn is None:
@@ -152,7 +151,7 @@ def _follow_up_node_io_patches(
             new_callable=AsyncMock,
             return_value=capabilities,
         ),
-        # I/O boundary 3: MongoDB read of suggestions already shown in this thread
+        # I/O boundary 3: Postgres read of suggestions already shown in this thread
         patch(
             "app.agents.core.nodes.follow_up_actions_node.conversation_repository.get_recent_follow_up_actions",
             new_callable=AsyncMock,
@@ -180,7 +179,7 @@ def _apply_all_patches(
     with contextlib.ExitStack() as stack:
         stack.enter_context(
             patch(
-                "app.agents.tools.core.store.providers.aget",
+                "app.db.vector.catalog_store.providers.aget",
                 new_callable=AsyncMock,
                 return_value=store_mock,
             )
@@ -216,7 +215,7 @@ def _apply_all_patches(
 async def comms_graph_simple():
     """Build the REAL comms agent graph with a single plain-text fake response."""
     fake_llm = create_fake_llm(["Hello! How can I help you today?"])
-    store_mock = _make_chroma_store_mock()
+    store_mock = _make_catalog_store_mock()
 
     io_patches = _follow_up_node_io_patches()
 
@@ -235,7 +234,7 @@ async def comms_graph_with_tool_call():
         "type": "tool_call",
     }
     fake_llm = create_fake_llm_with_tool_calls([tool_call_spec, "Done! The weather is sunny."])
-    store_mock = _make_chroma_store_mock()
+    store_mock = _make_catalog_store_mock()
 
     io_patches = _follow_up_node_io_patches()
 
@@ -259,12 +258,12 @@ class TestRealCommsAgent:
 
     async def test_graph_can_be_compiled(self, full_production_middleware):
         """build_comms_graph() must compile without raising, with the FULL production middleware stack."""
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
         fake_llm = create_fake_llm(["ok"])
 
         with (
             patch(
-                "app.agents.tools.core.store.providers.aget",
+                "app.db.vector.catalog_store.providers.aget",
                 new_callable=AsyncMock,
                 return_value=store_mock,
             ),
@@ -316,8 +315,10 @@ class TestRealCommsAgent:
             f"found {len(non_memory_system)}"
         )
 
-    async def test_filter_messages_node_removes_unanswered_tool_calls(self, comms_graph_simple):
-        """filter_messages_node must strip a dangling tool call before the LLM sees it."""
+    async def test_an_unanswered_tool_call_is_answered_before_the_llm_sees_it(
+        self, comms_graph_simple
+    ):
+        """A dangling tool call must reach the LLM answered as unfinished."""
         config = _thread_config()
 
         dangling_tool_call_id = "dangling_call_001"
@@ -335,7 +336,7 @@ class TestRealCommsAgent:
             ],
         )
 
-        # The graph should complete: filter_messages_node will strip the dangling
+        # The graph should complete: the provider transcript answers the dangling
         # tool call before passing messages to the model.
         result = await comms_graph_simple.ainvoke(
             {
@@ -347,11 +348,11 @@ class TestRealCommsAgent:
             config=config,
         )
 
-        # filter_messages_node strips dangling tool calls ephemerally, not from the
-        # checkpoint; reaching here without a LangChain unmatched-tool-call error proves it ran.
+        # The transcript answers dangling tool calls ephemerally, not in the checkpoint;
+        # reaching here without a LangChain unmatched-tool-call error proves it ran.
         ai_messages = [m for m in result["messages"] if isinstance(m, AIMessage)]
         assert len(ai_messages) >= 1, (
-            "Graph should have produced at least one AIMessage after stripping the dangling tool call"
+            "Graph should have produced at least one AIMessage after answering the dangling tool call"
         )
 
         # Verify the graph produced a NEW AIMessage (not just the dangling one).
@@ -526,7 +527,7 @@ class TestRealCommsAgent:
 
     async def test_memory_node_called_via_end_graph_hooks(self):
         """follow_up_actions_node (end_graph_hook) must fire and write to the stream when a turn ends."""
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
         fake_llm = create_fake_llm(["All done!"])
 
         writer_calls: list[Any] = []
@@ -566,7 +567,7 @@ class TestRealCommsAgent:
 
     async def test_follow_up_node_internal_logic_runs_for_real(self):
         """follow_up_actions_node's internal message slicing and guards must execute for real."""
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
         # Give the main agent enough responses for two human messages
         fake_llm = create_fake_llm(["Response A", "Response B", "Response C"])
 
@@ -609,7 +610,7 @@ class TestRealCommsAgent:
 
     async def test_node_exception_propagates_correctly(self):
         """A pre_model_hook exception must propagate out of ainvoke as its original type, unswallowed."""
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
         fake_llm = create_fake_llm(["Should not be reached"])
 
         sentinel = RuntimeError("injected-filter-messages-failure")
@@ -645,7 +646,7 @@ class TestRealCommsAgent:
 
     async def test_comms_agent_handles_empty_messages(self):
         """Sending an empty messages list must not crash the graph."""
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
         fake_llm = create_fake_llm(["Graceful empty response"])
 
         io_patches = _follow_up_node_io_patches()
@@ -682,7 +683,7 @@ class TestRealCommsAgent:
             "type": "tool_call",
         }
         fake_llm = create_fake_llm_with_tool_calls([malformed_tool_call, "I encountered an issue."])
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
 
         io_patches = _follow_up_node_io_patches()
 
@@ -711,7 +712,7 @@ class TestRealCommsAgent:
 
     async def test_comms_agent_timeout_handling(self, no_model_fallback, single_llm_attempt):
         """A TimeoutError from the LLM call must propagate to the caller with its original type intact."""
-        store_mock = _make_chroma_store_mock()
+        store_mock = _make_catalog_store_mock()
 
         # The LLM raises TimeoutError immediately when invoked
         timeout_error = TimeoutError("LLM request timed out")
@@ -753,7 +754,7 @@ def _search_call(call_id: str, query: str) -> ToolCall:
 
 def _search_patches(search: AsyncMock) -> list:
     return [
-        # The approval gate resolves a per-user policy from Mongo; every call clears it here.
+        # The approval gate resolves a per-user policy from Postgres; every call clears it here.
         patch(
             "app.agents.middleware.hil_approval.decide_tool_call",
             new_callable=AsyncMock,
@@ -787,7 +788,7 @@ async def _run_comms(
     ]
     fake_llm = BindableToolsFakeModel(responses=responses)
     with _apply_all_patches(
-        _make_chroma_store_mock(), _follow_up_node_io_patches(), _search_patches(search)
+        _make_catalog_store_mock(), _follow_up_node_io_patches(), _search_patches(search)
     ):
         async with build_comms_graph(chat_llm=fake_llm, in_memory_checkpointer=True) as graph:
             result = await graph.ainvoke(
@@ -913,7 +914,6 @@ class TestWorkersAiFailuresThroughTheCommsGraph:
             model="@cf/vendor/model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
         config = RunnableConfig(
             configurable=_thread_config(
@@ -921,7 +921,7 @@ class TestWorkersAiFailuresThroughTheCommsGraph:
             )["configurable"]
         )
         with (
-            _apply_all_patches(_make_chroma_store_mock(), _follow_up_node_io_patches()),
+            _apply_all_patches(_make_catalog_store_mock(), _follow_up_node_io_patches()),
             patch.object(
                 lane_module, "chat_route", lambda _current: (LLMProviderName.GEMINI, "gemini-x")
             ),

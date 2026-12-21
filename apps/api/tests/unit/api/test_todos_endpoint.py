@@ -13,7 +13,6 @@ from zoneinfo import ZoneInfo
 from httpx import AsyncClient
 import pytest
 
-from app.constants.briefing import BriefingFrequency
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.general import MAX_PAGE_NUMBER
 from app.constants.todos import GAIA_TRACKED_LABEL
@@ -21,6 +20,7 @@ from app.constants.trigger_gates import GateAuthor
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.todos import todo_repository
+from app.models.brief_settings_models import BriefingSchedule
 from app.models.todo_models import (
     BulkOperationResponse,
     BulkUpdateRequest,
@@ -49,6 +49,7 @@ from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosChatOpened, TodosToggled
 from shared.py.analytics.catalog.triggers import TriggerGateEdited
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, make_schedule
 from tests.briefing_helpers import briefs_on
 from tests.conftest import FAKE_USER
 
@@ -86,7 +87,7 @@ def _noop_analytics():
 
 def _todo_response() -> TodoResponse:
     return TodoResponse(
-        id="todo-1",
+        id="d7071d09ca908f903e13d1b4",
         user_id="507f1f77bcf86cd799439011",
         title="Test todo",
         created_at=datetime(2025, 1, 1, tzinfo=UTC),
@@ -172,12 +173,12 @@ class TestListTodos:
     async def test_counts_bucket_on_the_callers_home_timezone(self, client: AsyncClient) -> None:
         with (
             patch(
-                f"{TODOS_ENDPOINT}.project_repository.get_default_inbox",
+                "app.services.todos.todo_service.project_repository.get_default_inbox",
                 new_callable=AsyncMock,
                 return_value=None,
-            ),
+            ) as get_inbox,
             patch(
-                f"{TODOS_ENDPOINT}.todo_repository.compute_counts",
+                "app.services.todos.todo_service.todo_repository.compute_counts",
                 new_callable=AsyncMock,
                 return_value=TodoCounts(today=2),
             ) as compute_counts,
@@ -187,6 +188,8 @@ class TestListTodos:
 
         assert resp.status_code == 200
         assert resp.json()["today"] == 2
+        get_inbox.assert_awaited_once_with(FAKE_USER.user_id)
+        assert compute_counts.await_args.kwargs["user_id"] == FAKE_USER.user_id
         assert _is_ist_midnight(compute_counts.await_args.kwargs["window"].today_start)
 
     async def test_list_logs_the_search_context(self, client: AsyncClient) -> None:
@@ -241,7 +244,7 @@ class TestTodoAnalytics:
         ):
             resp = await client.post(
                 "/api/v1/todos/bulk/complete",
-                json=["todo-1", "todo-2"],
+                json=["d7071d09ca908f903e13d1b4", "todo-2"],
             )
 
         assert resp.status_code == 200
@@ -253,7 +256,7 @@ class TestTodoAnalytics:
         mock_capture.assert_not_called()
         mock_bulk.assert_awaited_once_with(
             BulkUpdateRequest(
-                todo_ids=["todo-1", "todo-2"],
+                todo_ids=["d7071d09ca908f903e13d1b4", "todo-2"],
                 updates=TodoUpdateRequest(completed=True),
             ),
             "507f1f77bcf86cd799439011",
@@ -270,14 +273,17 @@ class TestTodoAnalytics:
         ):
             resp = await client.put(
                 "/api/v1/todos/bulk",
-                json={"todo_ids": ["todo-1", "todo-2"], "updates": {"priority": "high"}},
+                json={
+                    "todo_ids": ["d7071d09ca908f903e13d1b4", "todo-2"],
+                    "updates": {"priority": "high"},
+                },
             )
 
         assert resp.status_code == 200
         assert resp.json() == BulkOperationResponse(total=2, message="ok").model_dump(mode="json")
         mock_bulk.assert_awaited_once_with(
             BulkUpdateRequest(
-                todo_ids=["todo-1", "todo-2"],
+                todo_ids=["d7071d09ca908f903e13d1b4", "todo-2"],
                 updates=TodoUpdateRequest(priority=Priority.HIGH),
             ),
             "507f1f77bcf86cd799439011",
@@ -286,7 +292,7 @@ class TestTodoAnalytics:
 
     async def test_toggle_subtask_captures_todo_completed(self, client: AsyncClient) -> None:
         doc = TodoDocument(
-            id="todo-1",
+            id="d7071d09ca908f903e13d1b4",
             user_id="507f1f77bcf86cd799439011",
             title="Test todo",
             created_at=datetime(2025, 1, 1, tzinfo=UTC),
@@ -309,13 +315,13 @@ class TestTodoAnalytics:
             patch(ANALYTICS_PATCH) as mock_capture,
             patch(f"{TODOS_ENDPOINT}.log.set") as set_log,
         ):
-            resp = await client.post("/api/v1/todos/todo-1/subtasks/sub-1/toggle")
+            resp = await client.post("/api/v1/todos/d7071d09ca908f903e13d1b4/subtasks/sub-1/toggle")
 
         assert resp.status_code == 200
-        get.assert_awaited_once_with("todo-1", user_id="507f1f77bcf86cd799439011")
+        get.assert_awaited_once_with("d7071d09ca908f903e13d1b4", user_id="507f1f77bcf86cd799439011")
         set_log.assert_any_call(
             user={"id": "507f1f77bcf86cd799439011"},
-            todo={"operation": "toggle_subtask", "id": "todo-1"},
+            todo={"operation": "toggle_subtask", "id": "d7071d09ca908f903e13d1b4"},
         )
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER.user_id),
@@ -402,35 +408,39 @@ class TestTodoWideEventContext:
         self, client: AsyncClient, todo_response_reads: AsyncMock
     ) -> None:
         doc = TodoDocument(
-            id="todo-1",
+            id="d7071d09ca908f903e13d1b4",
             user_id="507f1f77bcf86cd799439011",
             title="Inbox desk",
             created_at=datetime(2025, 1, 1, tzinfo=UTC),
             updated_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
-        todo_response_reads.return_value = {"todo-1": 2}
+        todo_response_reads.return_value = {"d7071d09ca908f903e13d1b4": 2}
         with patch(
             f"{TODOS_ENDPOINT}.todo_repository.add_subtask",
             new_callable=AsyncMock,
             return_value=doc,
         ):
-            resp = await client.post("/api/v1/todos/todo-1/subtasks", json={"title": "Buy milk"})
+            resp = await client.post(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4/subtasks", json={"title": "Buy milk"}
+            )
 
         assert resp.json()["sub_todo_count"] == 2
-        todo_response_reads.assert_awaited_once_with("507f1f77bcf86cd799439011", ["todo-1"])
+        todo_response_reads.assert_awaited_once_with(
+            "507f1f77bcf86cd799439011", ["d7071d09ca908f903e13d1b4"]
+        )
 
     async def test_a_ticked_checklist_item_answers_with_the_todos_open_sub_todos(
         self, client: AsyncClient, todo_response_reads: AsyncMock
     ) -> None:
         doc = TodoDocument(
-            id="todo-1",
+            id="d7071d09ca908f903e13d1b4",
             user_id="507f1f77bcf86cd799439011",
             title="Inbox desk",
             created_at=datetime(2025, 1, 1, tzinfo=UTC),
             updated_at=datetime(2025, 1, 1, tzinfo=UTC),
             subtasks=[SubTask(id="sub-1", title="Buy milk", completed=False)],
         )
-        todo_response_reads.return_value = {"todo-1": 2}
+        todo_response_reads.return_value = {"d7071d09ca908f903e13d1b4": 2}
         with (
             patch(
                 f"{TODOS_ENDPOINT}.todo_repository.get", new_callable=AsyncMock, return_value=doc
@@ -441,14 +451,16 @@ class TestTodoWideEventContext:
                 return_value=doc,
             ),
         ):
-            resp = await client.post("/api/v1/todos/todo-1/subtasks/sub-1/toggle")
+            resp = await client.post("/api/v1/todos/d7071d09ca908f903e13d1b4/subtasks/sub-1/toggle")
 
         assert resp.json()["sub_todo_count"] == 2
-        todo_response_reads.assert_awaited_once_with("507f1f77bcf86cd799439011", ["todo-1"])
+        todo_response_reads.assert_awaited_once_with(
+            "507f1f77bcf86cd799439011", ["d7071d09ca908f903e13d1b4"]
+        )
 
     async def test_create_subtask_stamps_the_parent_todo(self, client: AsyncClient) -> None:
         doc = TodoDocument(
-            id="todo-1",
+            id="d7071d09ca908f903e13d1b4",
             user_id="507f1f77bcf86cd799439011",
             title="Test todo",
             created_at=datetime(2025, 1, 1, tzinfo=UTC),
@@ -463,12 +475,14 @@ class TestTodoWideEventContext:
             ) as add_subtask,
             patch(f"{TODOS_ENDPOINT}.log.set") as set_log,
         ):
-            resp = await client.post("/api/v1/todos/todo-1/subtasks", json={"title": "Buy milk"})
+            resp = await client.post(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4/subtasks", json={"title": "Buy milk"}
+            )
 
         assert resp.status_code == 201
         set_log.assert_any_call(
             user={"id": "507f1f77bcf86cd799439011"},
-            todo={"operation": "create_subtask", "id": "todo-1"},
+            todo={"operation": "create_subtask", "id": "d7071d09ca908f903e13d1b4"},
         )
         assert add_subtask.await_args.kwargs["user_id"] == "507f1f77bcf86cd799439011"
 
@@ -605,7 +619,7 @@ class TestGenerateTodoWorkflow:
                 new=queue,
             ),
         ):
-            resp = await client.post("/api/v1/todos/todo-1/workflow")
+            resp = await client.post("/api/v1/todos/d7071d09ca908f903e13d1b4/workflow")
 
         assert resp.status_code == 409
         queue.assert_not_awaited()
@@ -623,11 +637,11 @@ class TestGenerateTodoWorkflow:
                 new=queue,
             ),
         ):
-            resp = await client.post("/api/v1/todos/todo-1/workflow")
+            resp = await client.post("/api/v1/todos/d7071d09ca908f903e13d1b4/workflow")
 
         assert resp.status_code == 200
         queue.assert_awaited_once_with(
-            todo_id="todo-1",
+            todo_id="d7071d09ca908f903e13d1b4",
             user_id=_todo_response().user_id,
             title="Test todo",
             description="",
@@ -638,18 +652,18 @@ class TestBriefDeliveryWithoutADailyBrief:
     """A todo may deliver to the brief only while the user gets a daily brief, as a workflow may."""
 
     @pytest.mark.parametrize(
-        ("frequency", "status"),
+        ("briefs", "status"),
         [
-            (BriefingFrequency.OFF, 409),
-            (BriefingFrequency.WEEKLY_ONLY, 409),
-            (BriefingFrequency.DAILY, 201),
+            (NO_BRIEFS, 409),
+            (WEEKLY_ONLY, 409),
+            (make_schedule(), 201),
         ],
     )
     async def test_creating_a_brief_todo(
-        self, client: AsyncClient, frequency: BriefingFrequency, status: int
+        self, client: AsyncClient, briefs: BriefingSchedule, status: int
     ) -> None:
         with (
-            patch.object(briefing_state_repository, "state_for", new=briefs_on(frequency)),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(briefs)),
             patch(
                 "app.services.todos.todo_service.TodoService.create_todo",
                 new=AsyncMock(return_value=_todo_response()),
@@ -666,12 +680,12 @@ class TestBriefDeliveryWithoutADailyBrief:
 
     async def test_moving_a_todo_onto_the_brief_writes_nothing(self, client: AsyncClient) -> None:
         with (
-            patch.object(
-                briefing_state_repository, "state_for", new=briefs_on(BriefingFrequency.OFF)
-            ),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(NO_BRIEFS)),
             patch.object(todo_repository, "update", new=AsyncMock()) as update,
         ):
-            resp = await client.put("/api/v1/todos/todo-1", json={"delivery": "brief"})
+            resp = await client.put(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4", json={"delivery": "brief"}
+            )
 
         assert resp.status_code == 409
         assert resp.json()["code"] == BRIEFS_OFF
@@ -681,14 +695,15 @@ class TestBriefDeliveryWithoutADailyBrief:
         self, client: AsyncClient
     ) -> None:
         with (
-            patch.object(
-                briefing_state_repository, "state_for", new=briefs_on(BriefingFrequency.OFF)
-            ),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(NO_BRIEFS)),
             patch.object(todo_repository, "bulk_update", new=AsyncMock()) as bulk_update,
         ):
             resp = await client.put(
                 "/api/v1/todos/bulk",
-                json={"todo_ids": ["todo-1", "todo-2"], "updates": {"delivery": "brief"}},
+                json={
+                    "todo_ids": ["d7071d09ca908f903e13d1b4", "todo-2"],
+                    "updates": {"delivery": "brief"},
+                },
             )
 
         assert resp.status_code == 409
@@ -702,7 +717,9 @@ class TestUpdateTodoWorkflowLink:
             f"{TODOS_ENDPOINT}.TodoService.update_todo",
             new=AsyncMock(side_effect=TrackedTodoWorkflowError()),
         ):
-            resp = await client.put("/api/v1/todos/todo-1", json={"workflow_id": "wf1"})
+            resp = await client.put(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4", json={"workflow_id": "wf1"}
+            )
 
         assert resp.status_code == 409
         assert resp.json()["message"] == (
@@ -714,16 +731,20 @@ class TestUpdateTodoReschedule:
     async def test_a_tracked_todos_new_time_gets_its_own_job(self, client: AsyncClient) -> None:
         """The run drops a fire its todo's scheduled_at does not name, so the new time needs a job."""
         when = datetime(2026, 10, 1, 4, 30, tzinfo=UTC)
-        updated = _todo_response().model_copy(update={"vfs_path": "/workspace/gaia-tasks/todo-1"})
+        updated = _todo_response().model_copy(
+            update={"vfs_path": "/workspace/gaia-tasks/d7071d09ca908f903e13d1b4"}
+        )
         schedule = AsyncMock(return_value=True)
         with (
             patch(f"{TODOS_ENDPOINT}.TodoService.update_todo", new=AsyncMock(return_value=updated)),
-            patch(f"{TODOS_ENDPOINT}.tracked_todo_service.schedule_execution", new=schedule),
+            patch(f"{TODOS_ENDPOINT}.schedule_execution", new=schedule),
         ):
-            resp = await client.put("/api/v1/todos/todo-1", json={"scheduled_at": when.isoformat()})
+            resp = await client.put(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4", json={"scheduled_at": when.isoformat()}
+            )
 
         assert resp.status_code == 200
-        schedule.assert_awaited_once_with("todo-1", when)
+        schedule.assert_awaited_once_with("d7071d09ca908f903e13d1b4", when)
 
 
 class TestUpdateTodoRecurrence:
@@ -733,7 +754,9 @@ class TestUpdateTodoRecurrence:
         stored = _todo_response().model_copy(update={"recurrence": rrule})
         update = AsyncMock(return_value=stored)
         with patch(f"{TODOS_ENDPOINT}.TodoService.update_todo", new=update):
-            resp = await client.put("/api/v1/todos/todo-1", json={"recurrence": rrule})
+            resp = await client.put(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4", json={"recurrence": rrule}
+            )
 
         assert resp.status_code == 200
         assert update.await_args.args[1].recurrence == rrule
@@ -744,7 +767,7 @@ class TestUpdateTodoRecurrence:
     ) -> None:
         tracked = TodoDocument.model_validate(
             {
-                "id": "todo-1",
+                "id": "d7071d09ca908f903e13d1b4",
                 "user_id": "u1",
                 "title": "Check inbox",
                 "labels": [GAIA_TRACKED_LABEL],
@@ -757,7 +780,9 @@ class TestUpdateTodoRecurrence:
             ),
             patch("app.services.todos.todo_service.todo_repository.update", new=AsyncMock()),
         ):
-            resp = await client.put("/api/v1/todos/todo-1", json={"recurrence": "* * * * *"})
+            resp = await client.put(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4", json={"recurrence": "* * * * *"}
+            )
 
         assert resp.status_code == 422
         assert "Schedules can repeat at most once an hour." in resp.text
@@ -773,7 +798,7 @@ class TestUpdateTodoTimeline:
             patch(f"{TODOS_ENDPOINT}.TodoService.update_todo", new=AsyncMock(return_value=updated)),
             patch(f"{TODOS_ENDPOINT}.record_field_changes", new=recorded),
         ):
-            resp = await client.put("/api/v1/todos/todo-1", json=body)
+            resp = await client.put("/api/v1/todos/d7071d09ca908f903e13d1b4", json=body)
         assert resp.status_code == 200
         return recorded
 
@@ -783,9 +808,9 @@ class TestUpdateTodoTimeline:
         recorded = await self._put(client, {"delivery": "silent"}, [GAIA_TRACKED_LABEL])
 
         todo_id, user_id, update = recorded.await_args.args
-        assert (todo_id, user_id) == ("todo-1", "507f1f77bcf86cd799439011")
+        assert (todo_id, user_id) == ("d7071d09ca908f903e13d1b4", "507f1f77bcf86cd799439011")
         assert update.delivery is WorkflowDelivery.SILENT
-        assert recorded.await_args.kwargs == {"by": "the user in the app"}
+        assert recorded.await_args.kwargs == {"by": {"by": "user"}}
 
     async def test_a_classic_todo_has_no_timeline(self, client: AsyncClient) -> None:
         recorded = await self._put(client, {"priority": "high"}, [])
@@ -796,11 +821,14 @@ class TestUpdateTodoTimeline:
 class TestTodoCanvas:
     async def test_returns_canvas_and_activity(self, client: AsyncClient) -> None:
         doc = TodoDocument(
-            id="todo-1",
+            id="d7071d09ca908f903e13d1b4",
             user_id="507f1f77bcf86cd799439011",
             title="Fix the thing",
             canvas_content="# Fix the thing",
-            activity_content="- 2026-09-01T09:00:00+00:00 started",
+            activity_content=(
+                "- 2026-09-01T09:00:00+00:00 [run_skipped] reason=chat_busy woken_by=schedule\n"
+                "- Checked the inbox; nothing new."
+            ),
         )
         with (
             patch(
@@ -810,30 +838,40 @@ class TestTodoCanvas:
             ) as get,
             patch(f"{TODOS_ENDPOINT}.log.set") as set_log,
         ):
-            resp = await client.get("/api/v1/todos/todo-1/canvas")
+            resp = await client.get("/api/v1/todos/d7071d09ca908f903e13d1b4/canvas")
 
         assert resp.status_code == 200
         set_log.assert_any_call(
             user={"id": "507f1f77bcf86cd799439011"},
-            todo={"operation": "get_canvas", "id": "todo-1"},
+            todo={"operation": "get_canvas", "id": "d7071d09ca908f903e13d1b4"},
         )
         assert resp.json() == {
             "content": "# Fix the thing",
-            "activity": "- 2026-09-01T09:00:00+00:00 started",
+            "activity": [
+                {
+                    "at": "2026-09-01T09:00:00Z",
+                    "event": "run_skipped",
+                    "facts": {"reason": "chat_busy", "woken_by": "schedule"},
+                    "text": None,
+                },
+                {"at": None, "event": None, "facts": {}, "text": "Checked the inbox; nothing new."},
+            ],
         }
-        get.assert_awaited_once_with("todo-1", user_id="507f1f77bcf86cd799439011")
+        get.assert_awaited_once_with("d7071d09ca908f903e13d1b4", user_id="507f1f77bcf86cd799439011")
 
     async def test_unset_bodies_read_as_empty(self, client: AsyncClient) -> None:
-        doc = TodoDocument(id="todo-1", user_id="507f1f77bcf86cd799439011", title="t")
+        doc = TodoDocument(
+            id="d7071d09ca908f903e13d1b4", user_id="507f1f77bcf86cd799439011", title="t"
+        )
         with patch(
             f"{TODOS_ENDPOINT}.todo_repository.get",
             new_callable=AsyncMock,
             return_value=doc,
         ) as get:
-            resp = await client.get("/api/v1/todos/todo-1/canvas")
+            resp = await client.get("/api/v1/todos/d7071d09ca908f903e13d1b4/canvas")
 
-        assert resp.json() == {"content": "", "activity": ""}
-        get.assert_awaited_once_with("todo-1", user_id="507f1f77bcf86cd799439011")
+        assert resp.json() == {"content": "", "activity": []}
+        get.assert_awaited_once_with("d7071d09ca908f903e13d1b4", user_id="507f1f77bcf86cd799439011")
 
     async def test_missing_todo_is_404(self, client: AsyncClient) -> None:
         with patch(
@@ -841,11 +879,11 @@ class TestTodoCanvas:
             new_callable=AsyncMock,
             return_value=None,
         ) as get:
-            resp = await client.get("/api/v1/todos/todo-1/canvas")
+            resp = await client.get("/api/v1/todos/d7071d09ca908f903e13d1b4/canvas")
 
         assert resp.status_code == 404
         assert resp.json()["message"] == "Todo not found"
-        get.assert_awaited_once_with("todo-1", user_id="507f1f77bcf86cd799439011")
+        get.assert_awaited_once_with("d7071d09ca908f903e13d1b4", user_id="507f1f77bcf86cd799439011")
 
 
 class TestOpenTodoConversation:
@@ -918,7 +956,7 @@ class TestReopenOfATakenThread:
 
     @staticmethod
     def _taken() -> ExternalRefTakenError:
-        holder = TodoDocument(id="held-1", user_id="u1", title="Reply to Sam")
+        holder = TodoDocument(id="f2a013e9f079f7f5ae8e8712", user_id="u1", title="Reply to Sam")
         return ExternalRefTakenError(holder)
 
     async def test_single_update_is_409_naming_the_open_todo(self, client: AsyncClient) -> None:
@@ -926,12 +964,14 @@ class TestReopenOfATakenThread:
             f"{TODOS_ENDPOINT}.TodoService.update_todo",
             new=AsyncMock(side_effect=self._taken()),
         ):
-            resp = await client.put("/api/v1/todos/todo-1", json={"completed": False})
+            resp = await client.put(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4", json={"completed": False}
+            )
 
         assert resp.status_code == 409
         body = resp.json()
         assert body["code"] == "external_ref_taken"
-        assert body["todo_id"] == "held-1"
+        assert body["todo_id"] == "f2a013e9f079f7f5ae8e8712"
         assert "Reply to Sam" in body["message"]
 
     async def test_bulk_update_is_409_naming_the_open_todo(self, client: AsyncClient) -> None:
@@ -945,7 +985,7 @@ class TestReopenOfATakenThread:
             )
 
         assert resp.status_code == 409
-        assert resp.json()["todo_id"] == "held-1"
+        assert resp.json()["todo_id"] == "f2a013e9f079f7f5ae8e8712"
 
 
 class TestEditSubscriptionGate:
@@ -953,12 +993,12 @@ class TestEditSubscriptionGate:
 
     OWNER = FAKE_USER.user_id
     GAIA_GATE = AuthoredGate(condition="the email is from a customer", author=GateAuthor.GAIA)
-    PATH = "/api/v1/todos/todo-1/subscriptions/{subscription_id}/gate"
+    PATH = "/api/v1/todos/d7071d09ca908f903e13d1b4/subscriptions/{subscription_id}/gate"
 
     @classmethod
     def _todo(cls, *watches: TriggerSubscription, owner: str = OWNER) -> TodoDocument:
         return TodoDocument(
-            id="todo-1",
+            id="d7071d09ca908f903e13d1b4",
             user_id=owner,
             title="Billing replies",
             created_at=datetime(2025, 1, 1, tzinfo=UTC),
@@ -980,7 +1020,7 @@ class TestEditSubscriptionGate:
 
     @contextmanager
     def _stored(self, todo: TodoDocument) -> Iterator[tuple[AsyncMock, MagicMock]]:
-        """Serve todo to its owner only, and store a gate write on it as Mongo would."""
+        """Serve todo to its owner only, and store a gate write on it."""
 
         async def get(todo_id: str, *, user_id: str) -> TodoDocument | None:
             return todo if (todo_id, user_id) == (todo.id, todo.user_id) else None
@@ -1013,7 +1053,7 @@ class TestEditSubscriptionGate:
 
         assert resp.status_code == 200
         stored = AuthoredGate(condition="the email is about an invoice", author=GateAuthor.USER)
-        assert write.await_args.args == ("todo-1",)
+        assert write.await_args.args == ("d7071d09ca908f903e13d1b4",)
         assert write.await_args.kwargs == {
             "user_id": self.OWNER,
             "subscription_id": "watch-1",
@@ -1047,7 +1087,7 @@ class TestEditSubscriptionGate:
             user={"id": self.OWNER},
             todo={
                 "operation": "edit_subscription_gate",
-                "id": "todo-1",
+                "id": "d7071d09ca908f903e13d1b4",
                 "subscription_id": "watch-1",
                 "gate_condition_sent": True,
                 "gate_enabled": False,
@@ -1057,7 +1097,7 @@ class TestEditSubscriptionGate:
             "todo watch gate edited",
             actor=self.OWNER,
             resource="watch-1",
-            todo_id="todo-1",
+            todo_id="d7071d09ca908f903e13d1b4",
             enabled=False,
         )
         log.set_ns.assert_called_once_with("todo", outcome="success")

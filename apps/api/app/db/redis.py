@@ -160,10 +160,6 @@ class AsyncRedisCommands(Protocol):
         """LMOVE LEFT RIGHT — atomically move first_list's oldest element to second_list's end; None when empty."""
         ...
 
-    async def blpop(self, keys: list[str], timeout: float = 0) -> tuple[str, str] | None:
-        """BLPOP — (key, value) from the first non-empty list, None when timeout seconds pass; 0 blocks forever."""
-        ...
-
     async def hset(self, name: str, *, mapping: Mapping[str, str]) -> int:
         """HSET from a mapping — returns how many fields were newly added."""
         ...
@@ -174,10 +170,6 @@ class AsyncRedisCommands(Protocol):
 
     async def hdel(self, name: str, *keys: str) -> int:
         """HDEL — returns how many named fields were removed."""
-        ...
-
-    async def hsetnx(self, name: str, key: str, value: str) -> int:
-        """HSETNX — 1 when the field was set, 0 when it already held a value."""
         ...
 
     async def hget(self, name: str, key: str) -> str | None:
@@ -202,17 +194,6 @@ class AsyncRedisCommands(Protocol):
 
     async def publish(self, channel: str, message: str) -> int:
         """PUBLISH — returns the number of subscribers that received it."""
-        ...
-
-    async def xadd(
-        self,
-        name: str,
-        fields: Mapping[str, str],
-        *,
-        maxlen: int | None = None,
-        approximate: bool = True,
-    ) -> str:
-        """XADD — returns the new entry's stream id."""
         ...
 
     async def xrange(self, name: str, start: str, end: str, /) -> list[tuple[str, dict[str, str]]]:
@@ -269,6 +250,11 @@ def _new_client(redis_url: str) -> AsyncRedisCommands:
     protocol for why they differ. from_url is lazy — this does not connect.
     """
     return cast(AsyncRedisCommands, TimedRedis.from_url(redis_url, decode_responses=True))
+
+
+def key_namespace(key: str) -> str:
+    """Return the part of a key before its first ':', safe to log; what follows can be a credential."""
+    return key.partition(":")[0]
 
 
 class RedisCache:
@@ -352,7 +338,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="get",
-                key=key,
+                key_namespace=key_namespace(key),
                 error_type=type(e).__name__,
                 error=str(e),
             )
@@ -380,7 +366,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="set",
-                key=key,
+                key_namespace=key_namespace(key),
                 ttl=ttl,
                 error_type=type(e).__name__,
                 error=str(e),
@@ -408,7 +394,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="get_and_delete",
-                key=key,
+                key_namespace=key_namespace(key),
                 error_type=type(e).__name__,
                 error=str(e),
             )
@@ -434,7 +420,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="set_if_absent",
-                key=key,
+                key_namespace=key_namespace(key),
                 ttl=ttl,
                 error_type=type(e).__name__,
                 error=str(e),
@@ -453,7 +439,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="ttl",
-                key=key,
+                key_namespace=key_namespace(key),
                 error_type=type(e).__name__,
                 error=str(e),
             )
@@ -468,12 +454,12 @@ class RedisCache:
 
         try:
             await self.redis.delete(key)
-            log.info(f"{LogTag.STORAGE} Cache deleted for key", key=key)
+            log.info(f"{LogTag.STORAGE} Cache deleted for key", key_namespace=key_namespace(key))
         except Exception as e:
             log.error(
                 "redis_op_failed",
                 op="delete",
-                key=key,
+                key_namespace=key_namespace(key),
                 error_type=type(e).__name__,
                 error=str(e),
             )
@@ -552,7 +538,7 @@ async def delete_cache_by_pattern(pattern: str) -> None:
             return
         for key in keys:
             await redis_cache.delete(key)
-            log.info(f"{LogTag.STORAGE} Cache deleted for key", key=key)
+            log.info(f"{LogTag.STORAGE} Cache deleted for key", key_namespace=key_namespace(key))
     except Exception as e:
         log.error(
             f"{LogTag.STORAGE} Error deleting Redis keys by pattern",

@@ -27,12 +27,14 @@ from app.api.v1.middleware.rate_limiter import limiter
 from app.config.settings import settings
 from app.constants.general import MAX_PAGE_NUMBER
 from app.constants.turnstile import TURNSTILE_SITEVERIFY_URL
+from app.models.outbox_models import Owed, SupportEmails
 from app.models.support_models import (
     SupportRequestDocument,
     SupportRequestSubmissionResponse,
     SupportRequestType,
 )
 from app.models.user_models import AuthenticatedUser
+from app.services.support_service import SUPPORT_EMAILS
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.support import SupportFormSubmitted
 from tests.conftest import FAKE_USER
@@ -313,7 +315,7 @@ def turnstile_secret(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def pipeline() -> Iterator[SimpleNamespace]:
-    """Run the real support pipeline with only its repository and email sends faked."""
+    """Run the real support pipeline with only its repositories faked: the request's and the outbox's."""
     repo = AsyncMock()
 
     async def _create(doc: SupportRequestDocument) -> SupportRequestDocument:
@@ -323,11 +325,11 @@ def pipeline() -> Iterator[SimpleNamespace]:
     repo.create.side_effect = _create
     with (
         patch(f"{SERVICE}.support_request_repository", repo),
-        patch(f"{SERVICE}.send_support_team_notification", new_callable=AsyncMock) as team,
-        patch(f"{SERVICE}.send_support_to_user_email", new_callable=AsyncMock) as user,
+        patch(f"{SERVICE}.outbox_repository") as outbox,
         patch(f"{SERVICE}.capture") as capture,
     ):
-        yield SimpleNamespace(repo=repo, team=team, user=user, capture=capture)
+        outbox.add = AsyncMock(return_value=1)
+        yield SimpleNamespace(repo=repo, emails=outbox.add, capture=capture)
 
 
 def _siteverify(success: bool, *codes: str) -> respx.Route:
@@ -360,11 +362,13 @@ class TestSubmitPublicSupportRequest:
         assert stored.user_id is None
         assert stored.user_email == "visitor@example.com"
         assert stored.user_name == "Vis Itor"
-        assert stored.metadata["source"] == "public_contact_form"
         assert stored.id is not None and len(stored.id) == 36
-        notification = pipeline.user.await_args.args[0]
-        assert notification.user_email == "visitor@example.com"
-        pipeline.team.assert_awaited_once()
+        emails = SupportEmails(
+            request_id=stored.id, ticket_id=stored.ticket_id, support_emails=SUPPORT_EMAILS
+        )
+        pipeline.emails.assert_awaited_once_with(
+            [Owed(payload=emails, key=stored.ticket_id)], user_id=None
+        )
         pipeline.capture.assert_not_called()
         event_log.set.assert_any_call(
             operation="submit_public_support_request",
@@ -386,7 +390,7 @@ class TestSubmitPublicSupportRequest:
         assert resp.json()["code"] == "turnstile_verification_failed"
         assert resp.json()["message"] == "We could not verify that you are human"
         pipeline.repo.create.assert_not_awaited()
-        pipeline.user.assert_not_awaited()
+        pipeline.emails.assert_not_awaited()
 
     @respx.mock
     async def test_a_missing_token_is_refused_before_cloudflare_is_asked(

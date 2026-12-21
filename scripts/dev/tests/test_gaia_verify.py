@@ -76,9 +76,7 @@ def run_ci_local(
     monkeypatch.setenv("GH_BASE", "origin/master")
     handed: dict[str, str] = {}
 
-    def fake_run(
-        tasks: list[str], _parallel: int, _wrap: nx_affected.Wrap, on_done: nx_affected.OnDone
-    ) -> bool:
+    def fake_run(tasks: list[str], _parallel: int, on_done: nx_affected.OnDone) -> bool:
         for task in tasks:
             handed[task] = handed_files(task)
             on_done(task, {"status": "success", "code": 0, "output": ""})
@@ -130,6 +128,18 @@ def test_the_checks_are_handed_the_base_ci_local_resolved(
     assert os.environ["GAIA_PR_BASE"] == "HEAD"
 
 
+def test_each_run_writes_its_verdicts_under_its_own_log_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Regression: regression-proof wrote verify-logs/verdicts beside harness-tests, which watches it."""
+    monkeypatch.setenv("GAIA_VERDICT_DIR", "/somewhere/shared")
+    run_ci_local(monkeypatch, tmp_path, "--only", "file-size")
+    verdicts = Path(os.environ["GAIA_VERDICT_DIR"])
+    assert verdicts.name == "verdicts"
+    assert verdicts.parent.parent == tmp_path.resolve() / gaia_verify.LOG_ROOT
+    assert verdicts.parent.name != "verdicts"
+
+
 def _checkout_without_node_modules(tmp_path: Path) -> Path:
     """Build a git checkout carrying ci:local and the nx lib it reads, and no node_modules."""
     root = tmp_path / "checkout"
@@ -157,3 +167,86 @@ def test_ci_local_without_node_modules_names_the_install_command(tmp_path: Path)
         f"ci:local: node_modules is not installed in {root.resolve()}, so nx cannot run. "
         "Run: pnpm install --frozen-lockfile"
     ]
+
+
+def _check(name: str, runner: str, *, command: bool) -> nx_affected.Check:
+    return nx_affected.Check(
+        task=f"ci:{name}",
+        job="scan",
+        check=name,
+        area="security",
+        events=("merge_group",),
+        branch=None,
+        reuse=True,
+        runner=runner,
+        command=command,
+    )
+
+
+def test_a_step_check_with_a_command_runs_locally(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: trivy, which CI runs as an action step, had no local run at all."""
+    checks = {
+        "ci:trivy": _check("trivy", "action", command=True),
+        "ci:analytics-sync": _check("analytics-sync", "step", command=False),
+        "ci:semgrep": _check("semgrep", "nx", command=True),
+    }
+    monkeypatch.setattr(nx_affected, "checks", lambda: checks)
+
+    assert sorted(gaia_verify.local_checks()) == ["semgrep", "trivy"]
+    assert gaia_verify.ci_only_checks() == ["analytics-sync"]
+
+
+def _gate(
+    task: str,
+    job: str,
+    *,
+    command: bool = True,
+    local: str | None = None,
+    why_not_local: str | None = None,
+) -> nx_affected.Check:
+    return nx_affected.Check(
+        task=task,
+        job=job,
+        check=None,
+        area=None,
+        events=None,
+        branch=None,
+        reuse=True,
+        runner="nx",
+        command=command,
+        local=local,
+        why_not_local=why_not_local,
+    )
+
+
+def test_list_names_each_whole_job_lane_and_how_to_run_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: --list said nothing about docker-image, web-build, desktop-build, e2e-agentic or coverage."""
+    checks = {
+        "ci:web-bundle": _gate("ci:web-bundle", "web-build", command=False, local="cf:build"),
+        "ci:desktop-package": _gate("ci:desktop-package", "desktop-build", command=False),
+        "ci:desktop-package-deps": _gate(
+            "ci:desktop-package-deps", "desktop-build", command=False, local="electron-builder"
+        ),
+        "api:test:browser": _gate("api:test:browser", "engines", why_not_local="Linux only"),
+        "cli:selfhost-e2e": _gate("cli:selfhost-e2e", "selfhost-e2e"),
+        "ci:mystery": _gate("ci:mystery", "mystery", command=False),
+    }
+    monkeypatch.setattr(nx_affected, "checks", lambda: checks)
+    monkeypatch.setattr(sys, "argv", ["gaia_verify.py", "--list"])
+
+    assert gaia_verify.main() == 0
+
+    lines = {
+        line.split()[0]: line.split(None, 1)[1]
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("  ")
+    }
+    assert lines == {
+        "desktop-build": "run: electron-builder",
+        "engines": "not here: Linux only",
+        "mystery": "no local route recorded on ci:mystery's metadata.ci",
+        "selfhost-e2e": "run: pnpm nx run cli:selfhost-e2e",
+        "web-build": "run: cf:build",
+    }

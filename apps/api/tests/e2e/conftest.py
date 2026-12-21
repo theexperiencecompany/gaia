@@ -1,13 +1,13 @@
 """E2E test fixtures for GAIA agent graph scenarios.
 
-Uses real GAIA nodes (filter_messages_node, manage_system_prompts_node) and the
+Uses the real GAIA manage_system_prompts_node and the
 real create_agent/State from app.override.langgraph_bigtool — only the LLM
 (BindableToolsFakeModel) is mocked. USE_REAL_SERVICES=1 (CI) backs the
 checkpointer/store with AsyncPostgresSaver/AsyncPostgresStore against real
 Postgres; USE_REAL_SERVICES=0 falls back to MemorySaver/InMemoryStore.
 
-If filter_messages_node or manage_system_prompts_node are deleted or
-mis-imported, every fixture here — and every test using them — fails.
+If manage_system_prompts_node is deleted or mis-imported, every fixture
+here — and every test using them — fails.
 """
 
 from __future__ import annotations
@@ -21,28 +21,37 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
+from arq.connections import ArqRedis
+from fastapi import FastAPI
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.graph_builder import build_graph as build_graph_module
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.agents.core.graph_manager import GraphManager
-from app.agents.core.nodes.filter_messages import filter_messages_node
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
-from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
+from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.memory import ReconcileOutcome
-from app.core.lazy_loader import providers
+from app.constants.workflows import WorkflowDelivery
 from app.core.websocket_manager import websocket_manager
-from app.db.mongodb import indexes
+from app.db.repositories.users import user_repository
+from app.db.repositories.workflows import workflow_repository
 from app.memory.ingestion import RetainedMemory
 from app.models.integration_models import UserIntegrationCapabilities
 from app.models.memory_models import MemoryEntry
-from app.models.user_models import AuthenticatedUser
+from app.models.scheduler_models import ScheduledTaskStatus
+from app.models.user_models import (
+    AuthenticatedUser,
+    BioStatus,
+    OnboardingPhase,
+    OnboardingPreferences,
+    UserDocument,
+)
+from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument, WorkflowStep
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -52,22 +61,21 @@ from app.override.langgraph_bigtool.create_agent import create_agent
 from app.override.langgraph_bigtool.hooks import HookType
 from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
+from app.utils.redis_utils import RedisPoolManager
+from shared.py.ids import new_object_id
 from tests.conftest import FAKE_USER
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, streaming_model
 from tests.e2e._harness.step_stack import (
     CONVERSATIONS_MODULE,
     FOLLOW_UP_NODE,
-    OWNED_COLLECTIONS,
     RESET_MODULE,
     OpenStack,
     Stack,
 )
-from tests.helpers import BindableToolsFakeModel, pg_advisory_lock
+from tests.helpers import BindableToolsFakeModel, pg_advisory_lock, worker_redis_url
 from tests.integration.real.db_fixtures import (
-    hil_approvals_collection,
-    mongo_db,
-    mongodb_url,
+    pg_engine,
     postgres_url,
     real_redis,
     redis_url,
@@ -77,9 +85,7 @@ from tests.real_services import mark_real_services
 # Imported to register the fixtures for this directory; `__all__` marks them as
 # a deliberate re-export (same pattern as tests/integration/real/conftest.py).
 __all__ = [
-    "hil_approvals_collection",
-    "mongo_db",
-    "mongodb_url",
+    "pg_engine",
     "postgres_url",
     "real_redis",
     "redis_url",
@@ -90,7 +96,7 @@ _POSTGRES_URL = os.environ.get("DATABASE_URL", "")
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Put the e2e files that need real Mongo/Redis behind the real-services gate.
+    """Put the e2e files that need real Postgres/Redis behind the real-services gate.
 
     These are the only e2e files that request the real-infra fixtures from
     tests/integration/real/db_fixtures (verified by grep): the HIL journeys and
@@ -103,6 +109,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         "test_hil_spawn_e2e.py",
         "test_todo_trigger_dispatch_e2e.py",
         "test_tracked_todo_chat_e2e.py",
+        "test_work_made_handoff_e2e.py",
         "test_workflow_fire_handoff_e2e.py",
     }
     dir_root = Path(__file__).resolve().parent
@@ -122,11 +129,10 @@ def build_gaia_test_graph(
 ):
     """Build a real GAIA agent graph: real create_agent and pre-model hooks, fake LLM/checkpointer/store.
 
-    Deleting filter_messages_node or manage_system_prompts_node raises ImportError
+    Deleting manage_system_prompts_node raises ImportError
     here — the intended sentinel for every e2e test.
     """
     pre_model_hooks: list[HookType] = [
-        cast(HookType, filter_messages_node),
         cast(HookType, manage_system_prompts_node),
     ]
 
@@ -194,28 +200,12 @@ async def in_memory_store():
 
 
 @pytest.fixture
-def real_tool_registry():
-    """Register the real global ToolRegistry provider (in-process only, no ChromaDB/network).
-
-    format_tool_call_entry needs get_tool_registry() registered to resolve a
-    streamed tool call's category. The provider registry is a process-wide
-    singleton with no reset between tests, so registration happens once and is
-    reused exactly as in a running app.
-    """
-    from app.agents.tools.core.registry import init_tool_registry
-
-    if not providers.is_initialized("tool_registry"):
-        init_tool_registry()
-    return providers
-
-
-@pytest.fixture
 def thread_config() -> dict[str, Any]:
     """Build a unique thread config per test, including the user_id GAIA nodes require."""
     return {
         "configurable": {
             "thread_id": str(uuid4()),
-            "user_id": str(ObjectId()),
+            "user_id": new_object_id(),
         }
     }
 
@@ -261,59 +251,46 @@ async def checkpointer(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
 
 
 @pytest.fixture
-async def owner(mongo_db: AsyncIOMotorDatabase) -> AsyncIterator[AuthenticatedUser]:
-    """Yield the HTTP client's user as a just-signed-up Mongo user with nothing left from a previous run."""
-    user_id = FAKE_USER.user_id
-    for collection in OWNED_COLLECTIONS:
-        await mongo_db[collection].delete_many({"user_id": user_id})
-    await mongo_db["users"].update_one(
-        {"_id": ObjectId(user_id)},
-        {
-            "$set": {
-                "email": FAKE_USER.email,
-                "name": FAKE_USER.name,
-                "timezone": "UTC",
-                # Signup writes it; without it the owner reads as dormant and every fire pauses.
-                "created_at": datetime.now(UTC),
-            },
-            "$unset": {"hil_preferences": ""},
-        },
-        upsert=True,
-    )
-    yield FAKE_USER
-    for collection in OWNED_COLLECTIONS:
-        await mongo_db[collection].delete_many({"user_id": user_id})
+async def owner(pg_engine: AsyncEngine, test_app: FastAPI) -> AsyncIterator[AuthenticatedUser]:
+    """Sign the HTTP client in as a just-signed-up user of this test's own.
 
-
-@pytest.fixture
-async def conversation_indexes(mongo_db: AsyncIOMotorDatabase) -> None:
-    """Create the one-chat-per-todo index startup ships, from its shipped spec, on this test database.
-
-    Dropped first: the test database outlives a run, and an index left by an older
-    spec would otherwise stand in for the one under test.
+    Every xdist worker shares one database, so a fixed id would let another test's teardown delete
+    this user, and with it every row it owns, mid-test.
     """
-    collection = mongo_db["conversations"]
-    for spec in await collection.list_indexes().to_list(None):
-        if list(spec["key"].items()) == indexes.CONVERSATION_TODO_BINDING_KEYS:
-            await collection.drop_index(spec["name"])
-    await collection.create_index(
-        indexes.CONVERSATION_TODO_BINDING_KEYS, **indexes.CONVERSATION_TODO_BINDING_OPTIONS
+    user = FAKE_USER.model_copy(update={"user_id": new_object_id()})
+    await user_repository.create(
+        UserDocument(
+            id=user.user_id,
+            email=f"{user.user_id}@gaia.local",
+            name=user.name,
+            timezone="UTC",
+            # Signup writes it; without it the owner reads as dormant and every fire pauses.
+            created_at=datetime.now(UTC),
+        )
     )
-    for keys, options in indexes.CONVERSATION_ENTRY_INDEXES:
-        await mongo_db[CONVERSATION_ENTRIES_COLLECTION].create_index(keys, **options)
+
+    overrides = test_app.dependency_overrides
+    previous = overrides.get(get_current_user)
+    overrides[get_current_user] = lambda: user
+    try:
+        yield user
+    finally:
+        if previous is None:
+            overrides.pop(get_current_user, None)
+        else:
+            overrides[get_current_user] = previous
+        await user_repository.delete(user.user_id)
 
 
 @pytest.fixture
 def offline_todo_seams() -> Iterator[None]:
-    """Double the todo's ChromaDB embeddings and VFS projection: off this path, never asserted on."""
+    """Double the todo's pgvector embeddings and VFS projection: off this path, never asserted on."""
     with (
         patch("app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock),
-        patch("app.services.todos.todo_service.update_todo_embedding", new_callable=AsyncMock),
-        patch("app.services.todos.todo_service.delete_todo_embedding", new_callable=AsyncMock),
-        patch("app.services.todos.todo_service.delete_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
-        patch("app.services.tracked_todo_service.store_canvas_embedding", new_callable=AsyncMock),
+        patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
+        patch("app.services.todos.tracked_lifecycle.schedule_gaia_tasks_sync"),
     ):
         yield
 
@@ -324,7 +301,6 @@ def open_stack(
     real_redis: Any,
     real_tool_registry: Any,
     owner: AuthenticatedUser,
-    conversation_indexes: None,
     offline_todo_seams: None,
 ) -> OpenStack:
     """Open both real graphs on the real checkpointer, each tier's model scripted by the test."""
@@ -360,7 +336,7 @@ def open_stack(
         async with AsyncExitStack() as stack:
             for patcher in (
                 patch.object(
-                    build_graph_module, "get_tools_store", AsyncMock(return_value=InMemoryStore())
+                    build_graph_module, "get_catalog_store", AsyncMock(return_value=InMemoryStore())
                 ),
                 patch.object(build_graph_module, "get_checkpointer_manager", the_checkpointer),
                 patch(f"{RESET_MODULE}.get_checkpointer_manager", the_checkpointer),
@@ -408,3 +384,39 @@ def open_stack(
                 await drain_background_runs()
 
     return opened
+
+
+@pytest.fixture
+async def worker_pool(redis_url: str) -> AsyncIterator[ArqRedis]:
+    """Install a real ArqRedis on the test's Redis as the worker pool, as enqueue and the run lock reach it."""
+    pool = ArqRedis.from_url(worker_redis_url(redis_url))
+    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
+        yield pool
+    await pool.aclose()
+
+
+@pytest.fixture
+async def workflow(owner: AuthenticatedUser) -> WorkflowDocument:
+    """Return a scheduled workflow of an onboarded owner, idle and due; the owner's teardown deletes it."""
+    await user_repository.complete_onboarding(
+        owner.user_id,
+        phase=OnboardingPhase.COMPLETED,
+        bio_status=BioStatus.COMPLETED,
+        preferences=OnboardingPreferences(),
+    )
+    created = await workflow_repository.create(
+        WorkflowDocument(
+            user_id=owner.user_id,
+            title="Morning digest",
+            description="Summarize overnight mail.",
+            prompt="Summarize overnight mail.",
+            trigger_config=TriggerConfig(
+                type=TriggerType.SCHEDULE, cron_expression="0 9 * * *", timezone="UTC"
+            ),
+            steps=[WorkflowStep(id="s1", title="Summarize", category="general", description="a")],
+            activated=True,
+            delivery=WorkflowDelivery.NOW,
+            status=ScheduledTaskStatus.SCHEDULED,
+        )
+    )
+    return created

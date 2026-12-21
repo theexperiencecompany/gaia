@@ -29,6 +29,7 @@ from app.agents.tools import executor_tool as et
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.models.agent_models import AgentConfigurable
 from app.models.user_models import AuthenticatedUser
+from app.services import latency_metrics
 from shared.py.analytics.catalog.agents import AgentRunCompleted, AgentRunStarted
 
 # A run says it lives in Redis while it runs: give it a per-test Redis, never the ambient one.
@@ -76,6 +77,18 @@ def _run(stream_id: str, **overrides: Any) -> ExecutorRun:
     return ExecutorRun(**kwargs)
 
 
+@contextmanager
+def _pinned_perf_counter(values: list[float]):
+    """Feed the run's own perf_counter calls from values, leaving every other caller on the real clock.
+
+    Patching time.perf_counter itself would also feed the values to any other thread in
+    the process (Sentry's profiler thread reads it), starving the run of its readings.
+    """
+    clock = SimpleNamespace(perf_counter=MagicMock(side_effect=values), monotonic=time.monotonic)
+    with patch.object(er, "time", clock), patch.object(latency_metrics, "time", clock):
+        yield
+
+
 def _mock_redis(held_value: str | None) -> MagicMock:
     """Stand in for the executor_tool redis_cache binding.
 
@@ -109,7 +122,7 @@ class TestDispatchLatency:
             return run
 
         with (
-            patch.object(et, "try_acquire_lock", AsyncMock(return_value=True)),
+            patch.object(et, "claim_conversation", AsyncMock(return_value=True)),
             patch.object(et, "record_work_started", AsyncMock(return_value=True)),
             patch.object(ExecutorRun, "from_configurable", new=classmethod(_capture_from_config)),
             patch.object(et, "spawn_background_task"),
@@ -132,6 +145,7 @@ class TestDispatchLatency:
     async def test_same_turn_duplicate_dispatch_emits_nothing(self) -> None:
         stream_id = "dispatch-dup"
         with (
+            patch.object(et, "claim_conversation", AsyncMock(return_value=False)),
             patch.object(et, "try_acquire_lock", AsyncMock(return_value=False)),
             patch.object(et, "redis_cache", _mock_redis(f"{stream_id}:task-first")),
             patch.object(et, "spawn_background_task") as mock_spawn,
@@ -154,7 +168,7 @@ class TestDispatchLatency:
         stream_id = "dispatch-redirect"
         attempts = {"n": 0}
 
-        async def _flaky_acquire(lock_key: str, lock_value: str) -> bool:
+        async def _flaky_acquire(_key: str, _value: str) -> bool:
             attempts["n"] += 1
             return attempts["n"] >= 3
 
@@ -164,6 +178,7 @@ class TestDispatchLatency:
         fake_time.perf_counter.side_effect = [10.0, 20.0, 20.1234567]
 
         with (
+            patch.object(et, "claim_conversation", side_effect=_flaky_acquire),
             patch.object(et, "try_acquire_lock", side_effect=_flaky_acquire),
             patch.object(et, "redis_cache", _mock_redis("dying-stream:old-task")),
             patch.object(et, "stop_requested", AsyncMock(return_value=True)),
@@ -306,6 +321,49 @@ class TestExecutorRunLatency:
         assert event.executor_ttft_ms >= 400.0
         assert event.executor_active_ms is not None
         assert event.executor_active_ms >= 0.0
+
+    async def test_watch_counters_reach_the_terminal_event_and_log(self) -> None:
+        result = _ExecutorResult(
+            "done",
+            "final",
+            turns=87,
+            segments=3,
+            spawns=2,
+            checkins=1,
+            watch_cut="turn_budget_exceeded",
+        )
+        mock_log = MagicMock()
+
+        with patch.object(er, "log", mock_log):
+            mock_capture = await self._background(_run("exec-watch"), result=result)
+
+        completed = [
+            call
+            for call in mock_capture.call_args_list
+            if isinstance(call.args[1], AgentRunCompleted)
+        ]
+        assert len(completed) == 1
+        event = completed[0].args[1]
+        assert (event.turns, event.segments, event.spawns, event.checkins, event.watch_cut) == (
+            87,
+            3,
+            2,
+            1,
+            "turn_budget_exceeded",
+        )
+        logged = [
+            call.kwargs["executor"]
+            for call in mock_log.set.call_args_list
+            if "executor" in call.kwargs
+        ]
+        assert any(
+            entry.get("turns") == 87
+            and entry.get("segments") == 3
+            and entry.get("spawns") == 2
+            and entry.get("checkins") == 1
+            and entry.get("watch_cut") == "turn_budget_exceeded"
+            for entry in logged
+        )
 
     async def test_run_without_dispatch_stamp_omits_queue_wait(self) -> None:
         """Runs predating the stamp degrade to missing timings, never zero-filled."""
@@ -482,7 +540,7 @@ class TestBackgroundRunExactWiring:
             patch.object(er, "teardown_session"),
             patch("app.services.analytics_service.capture", MagicMock()),
             patch.object(er, "stop_requested", is_cancelled_mock),
-            patch.object(time, "perf_counter", side_effect=list(perf_values)),
+            _pinned_perf_counter(list(perf_values)),
         ):
             yield SimpleNamespace(execute=execute, is_cancelled=is_cancelled_mock)
 
@@ -494,7 +552,7 @@ class TestBackgroundRunExactWiring:
             await run_executor_background(run=run, task="the task", configurable={})
             finalize = cast(AsyncMock, er._finalize_executor_run)
 
-        assert finalize.await_args.kwargs == {"stopped": stopped}
+        assert finalize.await_args.kwargs == {"cut": er.RunCut.STOPPED if stopped else None}
 
     async def test_execute_executor_receives_the_run_arguments(self) -> None:
         run = _run("exec-args")

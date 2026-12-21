@@ -1,4 +1,8 @@
 import { Chip } from "@heroui/react";
+import type {
+  MyIntegrationItem,
+  SuggestedIntegrationCard,
+} from "@shared/api/generated";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,15 +12,12 @@ import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
-import type {
-  Integration,
-  SuggestedIntegration,
-} from "@/features/integrations/types";
 import { toast } from "@/lib/toast";
 
 interface IntegrationRowProps {
-  integration: Integration;
+  integration: MyIntegrationItem;
   onConnect: (integrationId: string) => Promise<unknown>;
 }
 
@@ -43,9 +44,7 @@ export function IntegrationRow({
       <button
         type="button"
         className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left"
-        onClick={() =>
-          router.push(`/integrations?id=${encodeURIComponent(integration.id)}`)
-        }
+        onClick={() => router.push(integrationPagePath(integration.id))}
       >
         <div className="shrink-0 pt-0.5">
           <IntegrationIcon
@@ -92,7 +91,7 @@ export function IntegrationRow({
 }
 
 /** Add a community integration to the user's account, following its OAuth redirect when it needs one. */
-function useAddSuggested(suggestion: SuggestedIntegration) {
+function useAddSuggested(suggestion: SuggestedIntegrationCard) {
   const queryClient = useQueryClient();
   const [isAdding, setIsAdding] = useState(false);
 
@@ -126,7 +125,7 @@ function useAddSuggested(suggestion: SuggestedIntegration) {
 }
 
 interface SuggestedIntegrationRowProps {
-  suggestion: SuggestedIntegration;
+  suggestion: SuggestedIntegrationCard;
 }
 
 /** A community integration the user can add: opens its marketplace page, with Add. */

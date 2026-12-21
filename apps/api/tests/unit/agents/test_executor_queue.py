@@ -26,12 +26,10 @@ import pytest
 from app.agents.core.background import executor_queue as eq, session as sess
 from app.agents.core.background.executor_queue import (
     QUEUED_STREAM_ID_PREFIX,
-    LockClaim,
     LockState,
     break_holder_lock,
     build_lock_value,
     build_run_item,
-    finish_while_alive,
     get_lock_holder,
     get_lock_state,
     hold_run_alive,
@@ -177,6 +175,70 @@ class TestAcquireLock:
         assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
 
 
+class TestAContinuationTakesOverItsPausedRunsLock:
+    """The paused run's kept lock passes to its continuation in one step, never through a free gap."""
+
+    async def test_the_kept_lock_is_handed_to_the_continuation(self, redis, stream_side) -> None:
+        kept = build_lock_value("queued_paused", "task-7")
+        await redis.set(BUSY_KEY, kept)
+        # Its holder still reads alive: only the handover, never a dead-lock reclaim, frees it.
+        await hold_run_alive(CONVERSATION, kept)
+
+        prepared = await prepare_run_from_item(
+            CONVERSATION, _item(paused_stream_id="queued_paused")
+        )
+
+        assert prepared is not None
+        assert await redis.get(BUSY_KEY) == build_lock_value(prepared.run.stream_id, "task-7")
+        assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
+
+    async def test_a_lock_another_run_took_is_never_handed_over(self, redis) -> None:
+        held = build_lock_value("live-stream", "task-0")
+        await redis.set(BUSY_KEY, held)
+
+        handed = await eq._hand_over_lock(
+            BUSY_KEY, build_lock_value("queued_paused", "task-7"), "continuation"
+        )
+
+        assert not handed
+        assert await redis.get(BUSY_KEY) == held
+
+    async def test_a_lock_taken_mid_handover_is_never_overwritten(self, redis) -> None:
+        kept = build_lock_value("queued_paused", "task-7")
+        await redis.set(BUSY_KEY, kept)
+        real_pipeline = redis.pipeline
+
+        def racing_pipeline(*args: Any, **kwargs: Any) -> Any:
+            pipe = real_pipeline(*args, **kwargs)
+            execute = pipe.execute
+
+            async def execute_after_a_rival() -> Any:
+                await redis.set(BUSY_KEY, "rival")
+                return await execute()
+
+            pipe.execute = execute_after_a_rival
+            return pipe
+
+        with patch.object(redis, "pipeline", racing_pipeline):
+            handed = await eq._hand_over_lock(BUSY_KEY, kept, "continuation")
+
+        assert not handed
+        assert await redis.get(BUSY_KEY) == "rival"
+
+    async def test_a_run_with_no_task_id_takes_over_its_kept_lock(self, redis, stream_side) -> None:
+        kept = build_lock_value("queued_paused", "")
+        await redis.set(BUSY_KEY, kept)
+        await hold_run_alive(CONVERSATION, kept)
+
+        prepared = await prepare_run_from_item(
+            CONVERSATION,
+            _item(identity=_identity(task_id=None), paused_stream_id="queued_paused"),
+        )
+
+        assert prepared is not None
+        assert await redis.get(BUSY_KEY) == build_lock_value(prepared.run.stream_id, "")
+
+
 class TestLockOwnership:
     """The ownership contract behind safe finalize handoffs.
 
@@ -247,7 +309,7 @@ class TestWithoutRedis:
 
     async def test_preparing_a_run_yields_nothing(self, stream_side) -> None:
         with _no_redis():
-            assert await prepare_run_from_item(CONVERSATION, _item(), claim=LockClaim.SEIZE) is None
+            assert await prepare_run_from_item(CONVERSATION, _item()) is None
         stream_side.assert_not_called()
 
 
@@ -257,6 +319,21 @@ class TestBuildRunItem:
     def test_omits_bot_message_id_by_default(self) -> None:
         item = build_run_item(task="do it", configurable={"user_id": "u1"}, identity=_identity())
         assert item["bot_message_id"] is None
+
+    def test_a_continuation_names_the_stream_whose_lock_it_takes_over(self) -> None:
+        item = build_run_item(
+            task="do it",
+            configurable={"user_id": "u1"},
+            identity=_identity(resumes=True),
+            paused_stream_id="queued_s1",
+        )
+        assert item["paused_stream_id"] == "queued_s1"
+        assert (
+            build_run_item(task="do it", configurable={"user_id": "u1"}, identity=_identity())[
+                "paused_stream_id"
+            ]
+            is None
+        )
 
     def test_carries_bot_message_id_when_a_pause_supplies_it(self) -> None:
         item = build_run_item(
@@ -356,21 +433,43 @@ class TestSafeConfigurable:
 class TestPrepareRunFromItem:
     """Materializing a DETACHED run — one that owns its own stream instead of sharing a comms turn's.
 
-    The HIL approval resume SEIZES the lock its paused owner still holds; deliver_to_executor
-    ACQUIRES it, starting only on a conversation nobody holds.
+    deliver_to_executor's run starts only on a conversation no live run holds.
     """
 
-    async def test_seizes_the_lock_in_the_form_its_owner_reads_back(
+    async def test_takes_the_lock_in_the_form_its_owner_reads_back(
         self, redis, stream_side
     ) -> None:
         """Written with the RAW client, not redis_cache.set: the wrapper JSON-encodes the string, and the quoted value never matches the raw read in get_lock_state — so the new run reads its OWN lock as foreign and leaves it wedged until the TTL."""
-        prepared = await prepare_run_from_item(CONVERSATION, _item(), claim=LockClaim.SEIZE)
+        prepared = await prepare_run_from_item(CONVERSATION, _item())
 
         assert prepared is not None
         run = prepared.run
         assert await redis.get(BUSY_KEY) == build_lock_value(run.stream_id, "task-7")
         assert await get_lock_state(CONVERSATION, run.stream_id, run.task_id) is LockState.OURS
         assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
+
+    @pytest.mark.parametrize("resumes", [True, False])
+    async def test_a_continuation_is_rebuilt_as_one_and_a_queued_run_never_is(
+        self, redis, stream_side, resumes: bool
+    ) -> None:
+        item = _item(identity=_identity(resumes=resumes))
+        assert item["resumes"] is resumes
+
+        prepared = await prepare_run_from_item(CONVERSATION, item)
+
+        assert prepared is not None
+        assert prepared.run.resumes is resumes
+
+    async def test_an_item_stored_before_continuations_is_never_one(
+        self, redis, stream_side
+    ) -> None:
+        item = _item()
+        del item["resumes"]
+
+        prepared = await prepare_run_from_item(CONVERSATION, item)
+
+        assert prepared is not None
+        assert prepared.run.resumes is False
 
     async def test_a_rebuilt_run_is_the_same_analytics_fact_as_the_one_stored(
         self, redis, stream_side
@@ -379,9 +478,7 @@ class TestPrepareRunFromItem:
         dispatched_at = datetime(2026, 10, 8, 6, 30, tzinfo=UTC)
 
         prepared = await prepare_run_from_item(
-            CONVERSATION,
-            _item(identity=_identity(dispatched_at=dispatched_at)),
-            claim=LockClaim.SEIZE,
+            CONVERSATION, _item(identity=_identity(dispatched_at=dispatched_at))
         )
 
         assert prepared is not None
@@ -395,7 +492,7 @@ class TestPrepareRunFromItem:
         del item["dispatched_at"]
         before = datetime.now(UTC)
 
-        prepared = await prepare_run_from_item(CONVERSATION, item, claim=LockClaim.SEIZE)
+        prepared = await prepare_run_from_item(CONVERSATION, item)
 
         assert prepared is not None
         assert prepared.run.dispatched_at.tzinfo is UTC
@@ -408,7 +505,7 @@ class TestPrepareRunFromItem:
         held = build_lock_value("live-stream", "task-0")
         await redis.set(BUSY_KEY, held)
 
-        prepared = await prepare_run_from_item(CONVERSATION, _item(), claim=LockClaim.ACQUIRE)
+        prepared = await prepare_run_from_item(CONVERSATION, _item())
 
         assert prepared is None
         assert await redis.get(BUSY_KEY) == held
@@ -416,7 +513,7 @@ class TestPrepareRunFromItem:
         stream_side.assert_not_called()
 
     async def test_acquire_takes_a_free_conversation(self, redis, stream_side) -> None:
-        prepared = await prepare_run_from_item(CONVERSATION, _item(), claim=LockClaim.ACQUIRE)
+        prepared = await prepare_run_from_item(CONVERSATION, _item())
 
         assert prepared is not None
         assert await redis.get(BUSY_KEY) == build_lock_value(prepared.run.stream_id, "task-7")
@@ -425,24 +522,16 @@ class TestPrepareRunFromItem:
     async def test_a_run_without_a_task_id_owns_the_lock_it_took(self, redis, stream_side) -> None:
         item = _item(identity=_identity(task_id=None))
 
-        prepared = await prepare_run_from_item(CONVERSATION, item, claim=LockClaim.ACQUIRE)
+        prepared = await prepare_run_from_item(CONVERSATION, item)
 
         assert prepared is not None
         state = await get_lock_state(CONVERSATION, prepared.run.stream_id, prepared.run.task_id)
         assert state is LockState.OURS
 
-    async def test_takes_the_lock_over_from_the_run_that_is_gone(self, redis, stream_side) -> None:
-        await redis.set(BUSY_KEY, build_lock_value("dead-stream", "task-0"))
-
-        prepared = await prepare_run_from_item(CONVERSATION, _item(), claim=LockClaim.SEIZE)
-
-        assert prepared is not None
-        assert await redis.get(BUSY_KEY) == build_lock_value(prepared.run.stream_id, "task-7")
-
     async def test_mints_a_fresh_stream_and_overrides_the_items_stale_one(
         self, redis, stream_side
     ) -> None:
-        prepared = await prepare_run_from_item(CONVERSATION, _item(), claim=LockClaim.SEIZE)
+        prepared = await prepare_run_from_item(CONVERSATION, _item())
 
         assert prepared is not None
         assert prepared.run.stream_id.startswith(QUEUED_STREAM_ID_PREFIX)
@@ -452,7 +541,7 @@ class TestPrepareRunFromItem:
 
     async def test_registers_a_session_pre_marked_spawned(self, redis, stream_side) -> None:
         """Nothing else registers one for a detached run — no chat_service turn owns it — and an unspawned session reads as "the executor never ran"."""
-        prepared = await prepare_run_from_item(CONVERSATION, _item(), claim=LockClaim.SEIZE)
+        prepared = await prepare_run_from_item(CONVERSATION, _item())
 
         assert prepared is not None
         session = get_session(prepared.run.stream_id)
@@ -462,7 +551,7 @@ class TestPrepareRunFromItem:
         assert prepared.run.is_queued is True
 
     async def test_opens_the_session_the_run_writes_to(self, redis, stream_side) -> None:
-        prepared = await prepare_run_from_item(CONVERSATION, _item(), claim=LockClaim.SEIZE)
+        prepared = await prepare_run_from_item(CONVERSATION, _item())
 
         assert prepared is not None
         stream_side.assert_called_once_with(prepared.run.stream_id, RunKind.QUEUED)
@@ -482,7 +571,6 @@ class TestPrepareRunFromItem:
                     "workflow_delivery": WorkflowDelivery.SILENT,
                 }
             ),
-            claim=LockClaim.SEIZE,
         )
 
         assert prepared is not None
@@ -499,13 +587,13 @@ class TestPrepareRunFromItem:
         """A HIL resume continues the ORIGINAL turn's message: the resumed run and the browser both need that id, or the client opens a second placeholder and renders its own tool accordion beside the first."""
         item = _item(identity=_identity(bot_message_id="orig-msg-1"))
 
-        prepared = await prepare_run_from_item(CONVERSATION, item, claim=LockClaim.SEIZE)
+        prepared = await prepare_run_from_item(CONVERSATION, item)
 
         assert prepared is not None
         assert prepared.run.bot_message_id == "orig-msg-1"
 
     async def test_an_item_without_a_pause_has_no_bot_message_id(self, redis, stream_side) -> None:
-        prepared = await prepare_run_from_item(CONVERSATION, _item(), claim=LockClaim.SEIZE)
+        prepared = await prepare_run_from_item(CONVERSATION, _item())
 
         assert prepared is not None
         assert prepared.run.bot_message_id is None
@@ -555,7 +643,7 @@ class TestRunItemCarriesWorkflowExecution:
 
         # No wide-event boundary here on purpose: this is the approval
         # request's context, where the workflow task's stamp never existed.
-        prepared = await prepare_run_from_item(CONVERSATION, item, claim=LockClaim.SEIZE)
+        prepared = await prepare_run_from_item(CONVERSATION, item)
 
         assert prepared is not None
         assert prepared.run.workflow_id == "wf-9"
@@ -771,6 +859,7 @@ class TestLivenessRenewal:
             (e["conversation_id"], e["holder"], e["error_type"], e["error"]) for e in failures
         } == {(CONVERSATION, "s1:t1", "ConnectionError", "redis down")}
 
+    @pytest.mark.regression
     @pytest.mark.parametrize("save_fails", [False, True])
     async def test_a_finish_under_way_ends_on_its_own_when_liveness_can_no_longer_be_proven(
         self, redis, save_fails: bool
@@ -800,7 +889,7 @@ class TestLivenessRenewal:
         async def _run() -> None:
             alive = await keep_alive(CONVERSATION, "s1:t1")
             try:
-                await finish_while_alive(alive, _finish())
+                await eq.finish_while_alive(alive, _finish())
             finally:
                 cancels_owed.append(run.cancelling())
 
@@ -821,6 +910,7 @@ class TestLivenessRenewal:
         # The beat's cancel was taken, not left owed to whatever scope the run sits in.
         assert cancels_owed == [0]
 
+    @pytest.mark.regression
     @pytest.mark.parametrize("by", ["deadline", "cancel"])
     async def test_a_beat_that_gave_up_before_the_finish_takes_no_later_cancel_for_it(
         self, redis, by: str
@@ -843,9 +933,9 @@ class TestLivenessRenewal:
         if by == "deadline":
             with pytest.raises(TimeoutError):
                 async with asyncio.timeout(0):
-                    await finish_while_alive(gave_up_earlier, _finish())
+                    await eq.finish_while_alive(gave_up_earlier, _finish())
         else:
-            run = asyncio.create_task(finish_while_alive(gave_up_earlier, _finish()))
+            run = asyncio.create_task(eq.finish_while_alive(gave_up_earlier, _finish()))
             await asyncio.sleep(0)
             run.cancel()
             with pytest.raises(asyncio.CancelledError):
@@ -868,7 +958,7 @@ class TestLivenessRenewal:
                 ended.append("cancelled")
 
         alive = await keep_alive(CONVERSATION, "s1:t1")
-        run = asyncio.create_task(finish_while_alive(alive, _finish()))
+        run = asyncio.create_task(eq.finish_while_alive(alive, _finish()))
         await started.wait()
         run.cancel()
 

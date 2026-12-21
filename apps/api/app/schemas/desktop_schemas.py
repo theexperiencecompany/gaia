@@ -21,7 +21,7 @@ class DesktopToolResultRequest(BaseModel):
 
     @field_validator("data")
     @classmethod
-    def _bound_image_payload(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+    def _bound_image_payload(cls, value: dict[str, object] | None) -> dict[str, object] | None:
         """Reject oversized screenshot blobs before they hit Redis / the LLM."""
         if value:
             for key in _IMAGE_RESULT_FIELDS:

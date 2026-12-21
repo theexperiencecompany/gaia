@@ -18,6 +18,7 @@ from app.constants.integrations import (
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.errors import RepositoryError
+from app.db.unit_of_work import unit_of_work
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.models.integrations.composio import ComposioConnectLink
@@ -38,6 +39,7 @@ from app.services.integrations.integration_accounts import at_account_limit, get
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
     ResolvedIntegration,
+    can_user_access_integration,
 )
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
@@ -50,7 +52,12 @@ from app.services.integrations_fs import schedule_user_integrations_sync
 from app.services.mcp.mcp_client import MCPClient, get_mcp_client
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
 from app.services.mcp.mcp_token_store import MCPTokenStore
-from app.services.oauth.oauth_state_service import attach_connected_account, create_oauth_state
+from app.services.oauth.oauth_state_service import (
+    attach_connected_account,
+    create_oauth_state,
+    is_safe_redirect_path,
+)
+from app.utils.url_safety import CredentialsNeedHttpsError, assert_may_carry_credentials
 from shared.py.wide_events import log
 
 
@@ -204,6 +211,33 @@ async def _handle_connect_failure(
     )
 
 
+async def _refuse_plain_http_credentials(
+    target: _McpConnectTarget, server_url: str | None
+) -> ConnectIntegrationResponse | None:
+    """Return the error a sign-in over plain http to a public host gets, or None when it may go ahead."""
+    if server_url is None:
+        return None
+    try:
+        await assert_may_carry_credentials(server_url)
+    except CredentialsNeedHttpsError as e:
+        log.set(
+            integration={
+                "provider": target.integration_name,
+                "action": "connect_mcp",
+                "status": "error",
+                "error_type": type(e).__name__,
+            }
+        )
+        return ConnectIntegrationResponse(
+            status="error",
+            integration_id=target.integration_id,
+            name=target.integration_name,
+            error=str(e),
+            message="This server needs an https:// URL to sign in.",
+        )
+    return None
+
+
 class McpConnectOptions(TypedDict, total=False):
     """Optional connect_mcp_integration() inputs; is_platform defaults to False."""
 
@@ -237,6 +271,8 @@ async def connect_mcp_integration(
 
     # Bearer token flow - store and connect directly
     if bearer_token:
+        if refused := await _refuse_plain_http_credentials(target, server_url):
+            return refused
         return await _connect_with_bearer_token(target, bearer_token, mcp_client)
 
     # Use provided probe_result or perform probe if needed
@@ -253,6 +289,8 @@ async def connect_mcp_integration(
         requires_auth = True
 
     if requires_auth:
+        if refused := await _refuse_plain_http_credentials(target, server_url):
+            return refused
         return await _handle_auth_required(
             target, mcp_client, detected_auth_type=detected_auth_type, probe_result=probe_result
         )
@@ -288,6 +326,15 @@ async def connect_mcp_integration(
     )
 
 
+@unit_of_work
+async def _roll_back_connect(
+    token_store: MCPTokenStore, target: _McpConnectTarget, error: Exception
+) -> ConnectIntegrationResponse:
+    """Clean up the stored credentials of a failed connect and record the failure, together."""
+    await token_store.delete_credentials(target.integration_id)
+    return await _handle_connect_failure(target, error)
+
+
 async def _connect_with_bearer_token(
     target: _McpConnectTarget,
     bearer_token: str,
@@ -300,15 +347,15 @@ async def _connect_with_bearer_token(
 
     try:
         tools = await mcp_client.connect(target.integration_id)
-        # Busts the full per-user integration cache set (status + tools:user:*).
-        await update_user_integration_status(
-            target.user_id, target.integration_id, IntegrationStatus.CONNECTED
-        )
     except Exception as e:
         # Rollback: clean up stored credentials on connection failure
-        await token_store.delete_credentials(target.integration_id)
+        failed = await _roll_back_connect(token_store, target, e)
         await invalidate_user_integration_caches(target.user_id)
-        return await _handle_connect_failure(target, e)
+        return failed
+    # Busts the full per-user integration cache set (status + tools:user:*).
+    await update_user_integration_status(
+        target.user_id, target.integration_id, IntegrationStatus.CONNECTED
+    )
 
     tools_count = len(tools) if tools else 0
     log.set(
@@ -432,6 +479,15 @@ async def initiate_integration_connection(
     A raised failure is logged with the provider's text and answered with connect_failure_copy.
     """
     integration_id = resolved.integration_id
+    if not await can_user_access_integration(resolved, user_id):
+        return ConnectIntegrationResponse(
+            status="error",
+            integration_id=integration_id,
+            name=resolved.name,
+            error=f"Integration {integration_id} is not accessible",
+        )
+    if not is_safe_redirect_path(redirect_path):
+        redirect_path = "/integrations"
 
     def _error(message: str) -> ConnectIntegrationResponse:
         return ConnectIntegrationResponse(

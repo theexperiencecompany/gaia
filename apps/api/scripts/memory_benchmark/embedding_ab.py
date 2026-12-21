@@ -16,8 +16,8 @@ Datasets:
         turn across all scenarios (so other scenarios act as distractors); gold
         is the probe's own-scenario user turns containing a ``must_contain`` term.
 
-The baseline runs the app's own fastembed helpers (``_embed_sync``,
-``_embed_query_sync``, ``_rerank_sync``), so it is the production math, not a
+The baseline runs the app's own fastembed helpers (``embed_local_sync``,
+``embed_local_query_sync``, ``rerank_local_sync``), so it is the production math, not a
 reimplementation. Embeddings are cached on disk per model, so reruns only pay
 for new texts.
 
@@ -52,7 +52,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from app.config.settings import settings
 from app.constants.memory import RERANK_CANDIDATES
-from app.memory.embeddings import _embed_query_sync, _embed_sync, _rerank_sync
+from app.embeddings.local import embed_local_query_sync, embed_local_sync, rerank_local_sync
 
 from .dataset import SCENARIOS
 
@@ -156,7 +156,7 @@ class LocalFastembed:
     async def embed_queries(self, texts: list[str]) -> list[Vector]:
         async def run(batch: list[str]) -> list[Vector]:
             return [
-                np.asarray(await asyncio.to_thread(_embed_query_sync, t), dtype=np.float32)
+                np.asarray(await asyncio.to_thread(embed_local_query_sync, t), dtype=np.float32)
                 for t in batch
             ]
 
@@ -164,7 +164,7 @@ class LocalFastembed:
 
     async def embed_docs(self, texts: list[str]) -> list[Vector]:
         async def run(batch: list[str]) -> list[Vector]:
-            vectors = await asyncio.to_thread(_embed_sync, batch)
+            vectors = await asyncio.to_thread(embed_local_sync, batch)
             return [np.asarray(v, dtype=np.float32) for v in vectors]
 
         return await _cached(self._cache, "d", texts, run)
@@ -175,7 +175,7 @@ class LocalJinaReranker:
     name: str = "jina-reranker-v1-turbo"
 
     async def score(self, query: str, docs: list[str]) -> list[float]:
-        return await asyncio.to_thread(_rerank_sync, query, docs)
+        return await asyncio.to_thread(rerank_local_sync, query, docs)
 
 
 class _CloudflareClient:

@@ -10,11 +10,18 @@ from pydantic import BaseModel, ConfigDict
 from app.agents.llm.lane import AgentRole, ModelLane, inherits_lane, resolve_lane
 from app.agents.llm.ttft import LLMTtftCallback
 from app.config.langfuse import build_langfuse_callback
-from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
+from app.constants.hil import (
+    HIL_JUDGE_MAX_ASSISTANT_CHARS,
+    HIL_JUDGE_MAX_CONVERSATION_LINES,
+    HIL_JUDGE_MAX_EARLIER_USER_CHARS,
+    HIL_JUDGE_MAX_TURN_CHARS,
+    HIL_JUDGE_MAX_USER_TURNS,
+)
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     DevModelOption,
 )
+from app.models.agent_config import ConversationLine
 from app.models.agent_models import (
     AgentConfigurable,
     AgentConfigurableView,
@@ -25,6 +32,7 @@ from app.models.agent_models import (
     run_analytics_context,
 )
 from app.models.chat_models import ConversationSource, SourceCategory
+from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
 from app.models.presence_models import PresenceSnapshot
 from app.services.delivery.presence import read_presence
@@ -48,6 +56,7 @@ class _AgentUser(BaseModel):
 
 def _build_agent_callbacks(
     usage_metadata_callback: UsageMetadataCallbackHandler | None,
+    trace_seed: str | None = None,
 ) -> list[BaseCallbackHandler]:
     """Assemble the LangChain callback list for an agent run (tracing, usage, TTFT).
 
@@ -56,7 +65,7 @@ def _build_agent_callbacks(
     """
     callbacks: list[BaseCallbackHandler] = []
 
-    langfuse_callback = build_langfuse_callback()
+    langfuse_callback = build_langfuse_callback(trace_seed)
     if langfuse_callback is not None:
         callbacks.append(langfuse_callback)
 
@@ -82,6 +91,7 @@ class _TurnScope:
     active_todo_id: str | None
     conversation_source: str | None
     user_messages: list[str] | None
+    recent_conversation: list[ConversationLine] | None
     user_request: str | None
     user_preferences: dict[str, object] | None
     writing_style: dict[str, object] | None
@@ -118,6 +128,14 @@ def _inherit_from_parent_configurable(
         # by comms. A child's own "task" is an agent-authored paraphrase, and the HIL
         # intent judge must check the tool call against what the user actually asked.
         user_messages=parent.user_messages or current.user_messages,
+        # Same rule: the chat the user lived before their turn. A child's own run never
+        # said it, and a bare "send it" refers to it. An explicit empty list means there
+        # was none; it still overrides.
+        recent_conversation=(
+            parent.recent_conversation
+            if parent.recent_conversation is not None
+            else current.recent_conversation
+        ),
         user_request=parent.user_request or current.user_request,
         # Same rule, same reason: established once wherever the root call site had the
         # full user document in hand, and a child never has its own copy to prefer.
@@ -135,6 +153,48 @@ def _inherit_from_parent_configurable(
         presence=current.presence or parent.presence,
         stream_id=parent.stream_id,
     )
+
+
+def recent_user_messages(history: list[MessageDict], current: list[str]) -> list[str]:
+    """Return the user's own recent turns, verbatim and oldest first, ending with current.
+
+    Intent routinely spans turns ("draft an email to Bob" … "looks good, send it"), so
+    the live messages alone can't be grounded against. Only the user's turns: the HIL
+    judge must never read assistant text as authorization. Never clipped: the forbid and
+    hold checks scan these, and a restriction ends a long message as easily as it starts one.
+    """
+    earlier = [turn["content"] for turn in history if turn["role"] == "user"]
+    turns = [text.strip() for text in [*earlier, *current] if text.strip()]
+    return turns[-HIL_JUDGE_MAX_USER_TURNS:]
+
+
+def recent_conversation(history: list[MessageDict], current: list[str]) -> list[ConversationLine]:
+    """Return the chat before and including the live turn, in order, each line with its speaker.
+
+    The judge reads it to see what a bare "send" answers; only the user's lines authorize.
+    The last lines of both speakers form the window; ahead of it stay the user's earlier lines
+    (a hold said long ago), newest within a character budget. User lines are never clipped.
+    """
+    lines: list[ConversationLine] = [
+        {"speaker": "user", "text": text}
+        if turn["role"] == "user"
+        else {"speaker": "assistant", "text": clip_text(text, HIL_JUDGE_MAX_ASSISTANT_CHARS)}
+        for turn in history
+        if turn["role"] in ("user", "assistant") and (text := turn["content"].strip())
+    ]
+    lines += [{"speaker": "user", "text": text} for t in current if (text := t.strip())]
+    window = lines[-HIL_JUDGE_MAX_CONVERSATION_LINES:]
+    kept: list[ConversationLine] = []
+    budget = HIL_JUDGE_MAX_EARLIER_USER_CHARS
+    line: ConversationLine
+    for line in reversed(lines[: len(lines) - len(window)]):
+        if line["speaker"] != "user":
+            continue
+        budget -= len(line["text"])
+        if budget < 0:
+            break
+        kept.append(line)
+    return [*reversed(kept), *window]
 
 
 def background_authorization(
@@ -226,7 +286,7 @@ class AgentThread:
 
     recursion_limit: int = AGENT_RECURSION_LIMIT
     """Max LangGraph steps before GraphRecursionError. Defaults to the comms/subagent
-    cap; the executor passes EXECUTOR_RECURSION_LIMIT for its longer tool loops."""
+    cap; the executor passes EXECUTOR_SEGMENT_STEPS for its longer tool loops."""
 
 
 @dataclass(frozen=True)
@@ -252,6 +312,9 @@ class AgentTurn:
     """The workflow this fire belongs to, on a top-level run only. Child runs
     inherit it from the parent's configurable."""
 
+    apps_read_only: bool = False
+    """The run may only read from the user's apps; child runs inherit it, and none clears it."""
+
     user_messages: list[str] | None = None
     """The user's own recent turns, verbatim, oldest first (see
     :func:`recent_user_messages`). Set once by comms and inherited (parent-overrides)
@@ -259,10 +322,16 @@ class AgentTurn:
     paraphrases. The HIL intent judge checks gated tool calls against these, so they
     must be the user's words — not a restatement."""
 
+    recent_conversation: list[ConversationLine] | None = None
+    """The chat before and including this turn, in order, each line with its speaker (see
+    :func:`recent_conversation`). Same inheritance rule as ``user_messages``; the HIL
+    judge reads it to see what a shorthand answers, and only the user's lines authorize."""
+
     user_request: str | None = None
-    """The live turn's request exactly as typed, unclipped. Same inheritance rule as
-    ``user_messages``; ``call_executor`` folds it into the executor brief so the
-    worker tier is never left with only the comms agent's paraphrase."""
+    """The live turn's request exactly as typed, unclipped; a tracked todo run's is the
+    todo's title. Same inheritance rule as ``user_messages``; ``call_executor`` folds it
+    into the executor brief so the worker tier is never left with only the comms agent's
+    paraphrase, and the executor's memory recall queries it before its brief."""
 
     user_preferences: dict[str, Any] | None = None
     """Onboarding data, same inheritance rule as ``user_messages`` — pass it at
@@ -314,13 +383,16 @@ def _stamp_langfuse(
         configurable["langfuse_trace_id"] = effective_trace_id
     if effective_tags:
         configurable["langfuse_tags"] = effective_tags
+    # Session, user, and tags are stamped unconditionally: gating them on a
+    # trace id left production traces anonymous (no production caller passes
+    # one), and the pinned SDK groups by session regardless of trace ids.
+    metadata["langfuse_session_id"] = conversation_id
+    if user_id:
+        metadata["langfuse_user_id"] = user_id
     if effective_trace_id:
         metadata["langfuse_trace_id"] = effective_trace_id
-        metadata["langfuse_session_id"] = conversation_id
-        if user_id:
-            metadata["langfuse_user_id"] = user_id
-        if effective_tags:
-            metadata["langfuse_tags"] = effective_tags
+    if effective_tags:
+        metadata["langfuse_tags"] = effective_tags
 
 
 async def build_agent_config(
@@ -360,6 +432,7 @@ async def build_agent_config(
         execution_mode,
         source,
         user_messages,
+        recent_conversation,
         user_request,
         user_preferences,
         writing_style,
@@ -371,6 +444,7 @@ async def build_agent_config(
         turn.execution_mode,
         turn.source,
         turn.user_messages,
+        turn.recent_conversation,
         turn.user_request,
         turn.user_preferences,
         turn.writing_style,
@@ -384,7 +458,9 @@ async def build_agent_config(
         else None
     )
 
-    callbacks = _build_agent_callbacks(tracing.usage_metadata_callback)
+    # One id per user turn, resolved here so Langfuse can seed its one trace.
+    root_request_id = (parent.root_request_id if parent else None) or str(uuid4())
+    callbacks = _build_agent_callbacks(tracing.usage_metadata_callback, root_request_id)
 
     # The one seam every execution path crosses: a child inherits its parent's lane
     # whole (except comms' own lane), a top-level run resolves one here. An explicit
@@ -415,6 +491,7 @@ async def build_agent_config(
         active_todo_id=active_todo_id,
         conversation_source=source,
         user_messages=user_messages,
+        recent_conversation=recent_conversation,
         user_request=user_request,
         user_preferences=user_preferences,
         writing_style=writing_style,
@@ -459,10 +536,7 @@ async def build_agent_config(
     if not home_timezone:
         home_timezone = "UTC"
 
-    # One id for the WHOLE user turn: generated at the top-level call and
-    # inherited by every child agent, so the accounting middleware's aggregate
-    # token counter binds across the tree instead of resetting per graph.
-    root_request_id = inherited.root_request_id or str(uuid4())
+    # root_request_id was resolved above, before the callbacks were built.
 
     configurable: AgentConfigurable = {
         "thread_id": thread_id or conversation_id,
@@ -473,6 +547,7 @@ async def build_agent_config(
         # The user's own verbatim turns (see build_agent_config). The HIL intent judge
         # reads these; child agents inherit them unchanged.
         "user_messages": resolved.user_messages,
+        "recent_conversation": resolved.recent_conversation,
         "user_request": resolved.user_request,
         "user_preferences": resolved.user_preferences,
         "writing_style": resolved.writing_style,
@@ -511,6 +586,9 @@ async def build_agent_config(
     if plan := (inherited.plan_type or (resolved_plan.value if resolved_plan else None)):
         configurable["plan_type"] = plan
 
+    if turn.apps_read_only or inherited.apps_read_only:
+        configurable["apps_read_only"] = True
+
     # A workflow fire stamps its workflow on the comms configurable; the executor
     # and its spawned subagents inherit it whole, the way root_request_id is.
     if workflow_id := inherited.workflow_id:
@@ -518,6 +596,10 @@ async def build_agent_config(
         configurable["workflow_title"] = inherited.workflow_title
         configurable["workflow_delivery"] = inherited.workflow_delivery
         configurable["workflow_message_class"] = inherited.workflow_message_class
+
+    # Inherited the same way: no run a connected app's ask starts may widen its tools.
+    if grant_id := inherited.connected_app_grant_id:
+        configurable["connected_app_grant_id"] = grant_id
 
     metadata: dict[str, object] = {
         "user_id": acting_user.user_id,
@@ -542,7 +624,7 @@ async def build_agent_config(
         effective_trace_id,
         effective_tags,
         acting_user.user_id,
-        conversation_id,
+        resolved.conversation_id,
     )
 
     config: AgentRunnableConfig = {

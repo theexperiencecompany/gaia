@@ -13,6 +13,7 @@ from app.agents.tools.coding._context import safe_emit
 from app.agents.workspace.paths import MountRole, detect_content_type, session_artifacts
 from app.constants.chat import ARTIFACT_CARD
 from app.models.short_link_models import ShortLinkTargetType, WorkspaceFileTarget
+from app.models.tool_card_registry import tool_card
 from app.services.artifact_events import upsert_event
 from app.services.links.placeholders import LINK_NOTE, link_placeholder
 from app.services.links.service import attach_link
@@ -29,21 +30,13 @@ async def publish_artifact(
     never shares it; None as well when the owner stopped sharing it or the mint failed. The
     card gets the URL, the agent only the placeholder. artifact.path is relative to artifacts/.
     """
-    link = (
-        await attach_link(
-            user_id,
-            WorkspaceFileTarget(
-                type=ShortLinkTargetType.WORKSPACE_FILE,
-                conversation_id=conv_id,
-                path=artifact.path,
-            ),
-        )
-        if written_this_turn
-        else None
+    file = WorkspaceFileTarget(
+        type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id=conv_id, path=artifact.path
     )
+    link = await attach_link(user_id, file) if written_this_turn else None
     short_url = build_url(link.slug) if link else None
-    safe_emit({ARTIFACT_CARD: dict(upsert_event(conv_id, artifact, short_url=short_url))})
-    return link_placeholder(link.target) if link else None
+    safe_emit(tool_card(ARTIFACT_CARD, upsert_event(conv_id, artifact, short_url=short_url)))
+    return link_placeholder(file) if link else None
 
 
 def artifact_links_note(links: Mapping[str, str]) -> str:

@@ -16,6 +16,7 @@ import {
   ToolTimelineSchema,
   UnfoldedCardsSchema,
 } from "./entries";
+import { DISPLAY_STATE, FRAME_KIND } from "./kinds";
 
 /**
  * Zod mirror of the conversation event stream's frames, each tied to its generated
@@ -26,24 +27,6 @@ import {
 
 /** The frame shapes this build reads, sent as the events route's wire parameter. */
 export const EVENTS_WIRE = 2;
-
-export const FRAME_KIND = {
-  SCREEN: "screen",
-  SCREEN_INSERT: "screen_insert",
-  SCREEN_UPDATE: "screen_update",
-  SCREEN_PATCH: "screen_patch",
-  REPLY_DELTA: "reply_delta",
-  RETRACT: "retract",
-  STATE: "state",
-  CONVERSATION_UPDATED: "conversation_updated",
-} as const;
-
-export const DISPLAY_STATE = {
-  IDLE: "idle",
-  THINKING: "thinking",
-  WORKING: "working",
-  AWAITING_APPROVAL: "awaiting_approval",
-} as const;
 
 const index = z.number().int().min(0);
 
@@ -77,6 +60,10 @@ const head = z.number().int().min(0);
 const ScreenFrameSchema = z.object({
   kind: z.literal(FRAME_KIND.SCREEN),
   items: z.array(ScreenItemSchema),
+  // Sent only when it names some: per work item, how many entries of each card it showed at the client's head.
+  held_cards: z
+    .record(z.string(), z.record(z.string(), z.number().int().min(0)))
+    .default({}),
   head,
 }) satisfies z.ZodType<ScreenFrame>;
 

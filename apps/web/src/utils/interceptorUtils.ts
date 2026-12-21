@@ -1,4 +1,5 @@
 import { toErrorEnvelope } from "@shared/api";
+import type { RateLimitCardData } from "@shared/api/generated";
 import type { SubscriptionRequiredDetail } from "@shared/types/subscription";
 import { getSubscriptionRequiredDetail } from "@shared/types/subscription";
 import type { AxiosError } from "axios";
@@ -9,9 +10,10 @@ import {
   showRateLimitToast,
   showTokenLimitToast,
 } from "@/components/shared/RateLimitToast";
-import { API_ERROR_CODES } from "@/lib/api/errorCodes";
+import { API_ERROR_CODES, isMaintenanceResponse } from "@/lib/api/errorCodes";
 import { toast } from "@/lib/toast";
 import { useLoginModalStore } from "@/stores/loginModalStore";
+import { useMaintenanceStore } from "@/stores/maintenanceStore";
 import type { UpgradeOffer } from "@/stores/upgradeModal.types";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
@@ -35,7 +37,24 @@ export const processAxiosError = (
 
   if (!error.response) return;
 
-  const { status, data } = error.response;
+  const { status } = error.response;
+  // Binary (arraybuffer) responses arrive as bytes; error bodies are JSON —
+  // decode them back into the envelope shape the handlers below branch on.
+  let { data } = error.response;
+  if (data instanceof ArrayBuffer) {
+    try {
+      data = JSON.parse(new TextDecoder().decode(data));
+    } catch (decodeError) {
+      console.error("Failed to decode binary error body", decodeError);
+      data = undefined;
+    }
+  }
+
+  if (isMaintenanceResponse(status, toErrorEnvelope(data)?.code)) {
+    useMaintenanceStore.getState().activate();
+    error.handled = true;
+    return;
+  }
 
   switch (status) {
     case 401:
@@ -152,13 +171,7 @@ export const handleRateLimitError = (errorData: unknown): boolean => {
     return false;
   }
 
-  const rateLimit = errorData as {
-    feature?: string;
-    plan_required?: string;
-    reset_time?: string;
-    message?: string;
-    current_plan?: string;
-  };
+  const rateLimit = errorData as Partial<RateLimitCardData>;
 
   const { feature, plan_required, reset_time, message, current_plan } =
     rateLimit;
@@ -172,8 +185,8 @@ export const handleRateLimitError = (errorData: unknown): boolean => {
     if (message) {
       showRateLimitToast({
         message,
-        planRequired: plan_required,
-        resetTime: reset_time,
+        plan_required,
+        reset_time,
         feature,
         showUpgradeButton: true,
       });
@@ -184,12 +197,12 @@ export const handleRateLimitError = (errorData: unknown): boolean => {
       );
     }
   } else if (feature?.includes("token")) {
-    showTokenLimitToast(feature, plan_required);
+    showTokenLimitToast(feature, plan_required ?? undefined);
   } else {
     showRateLimitToast({
       title: "Usage limit reached",
       message: message || undefined,
-      resetTime: reset_time,
+      reset_time,
       feature,
       showUpgradeButton: !isPro,
     });

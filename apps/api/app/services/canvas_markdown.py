@@ -37,6 +37,18 @@ HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _TEMPLATE_HEADINGS = {section.casefold(): section for section in CANVAS_SECTIONS}
 
 
+def standing_rules_changed(before: str | None, after: str | None) -> bool:
+    """Whether after's Standing rules say anything other than before's, its comment aside."""
+    return _rule_lines(before) != _rule_lines(after)
+
+
+def _rule_lines(canvas: str | None) -> list[str]:
+    body = section_body(canvas, CANVAS_STANDING_RULES_SECTION)
+    if body is None:
+        return []
+    return [line.strip() for line in body.splitlines() if line.strip()]
+
+
 def bounded_canvas(canvas: str) -> str:
     """Trim an oversized canvas to its head and tail, within CANVAS_PROMPT_MAX_CHARS.
 

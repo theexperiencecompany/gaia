@@ -122,6 +122,8 @@ class LoggingMiddleware(BaseHTTPMiddleware):
         # no handler has set one, so an explicit id keeps winning.
         if "id" not in _WideEventFields.model_validate(wide_log.get()).user.model_fields_set:
             wide_log.set(user={"id": user.user_id})
+        if user.impersonator:
+            wide_log.set(user={"impersonated_by": user.impersonator.email})
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if request.url.path in self._SKIP_PATHS:

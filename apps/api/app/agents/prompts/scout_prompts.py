@@ -1,88 +1,63 @@
-"""The prompt for a brief scout's learn run over one app."""
+"""The prompt for a brief scout's learn: which of one app's read-only calls answer the five questions."""
 
-SCOUT_LEARN_PROMPT = """You are GAIA's scout for the user's {app} account. Today is {today} ({timezone}).
+SCOUT_LEARN_PROMPT = """You set up how GAIA reads the user's {app} account for their daily brief. Every morning code,
+with no model, will make the calls you pick, as this user, and show the records most urgent first.
 
-Your one question: what in {app} needs the user's attention now or soon? Read the CURRENT STATE,
-not what changed: things open, overdue, assigned to them, waiting on their reply, review or
-approval, due soon. A first look must already work, with no history to compare against.
+The brief asks five questions of every app:
+- needs_me: what needs the user? Assigned to them, mentions of them, messages to them, reviews or
+  approvals requested of them, replies they owe, things to sign or pay.
+- broken: what is broken or at risk? Failed, overdue, errors, incidents, alerts, disputes, bounces.
+- changed: what changed in their things or in things they follow? Others' activity on what is
+  theirs, monitors that fired, new items from what they watch. Never the user's own output: their
+  own posts, sent mail or their own edits are not news to them.
+- numbers: what numbers matter? Usage, quota, credits, balance, revenue, error rate.
+- coming_up: what is coming up? Scheduled posts, due dates, renewals, payouts, meetings.
 
-You only have read-only tools. Use them to look, then stop. Do not guess: every item you report
-must come from a result you actually got. Report everything that needs attention, not a sample;
-leave out what is done, closed, archived, or only informational. Leave out every item in an
-archived repository or project too; when a call can filter at the source (a search's
-archived:false, a status filter), filter in the call, so tomorrow's repeat of it does too.
+THE APP'S READ-ONLY TOOLS (name(arg*: type [enum] description, ...): description; * = required)
+{tools}
+{listing}
+THE USER'S ACCOUNT ON {app}
+{account}
+{preferences}
+Rules:
+- Pick calls that read THIS user's account and filter to what matters at the source (a status,
+  "assigned to me", "unread", a since date) instead of reading everything. At most {max_calls}
+  calls in all, at most three per question. Leave a question with no call when no tool answers it.
+- Use only tool names from the list, and only arguments a tool declares, with values its enum or
+  type allows. Never invent an id, a name or a query about a specific thing.
+- Write the user's own identity as a placeholder, never its value: {account_keys}.
+- Times move with each brief: $since (24 hours ago), $now and $in_7_days, each also as
+  $since_date (YYYY-MM-DD), $since_unix (seconds) and $since_ms (milliseconds). Use the layout the
+  argument's type asks for.
+- When a call needs an id the user owns (which inbox, repository, server, workspace, brand),
+  add a lookup that lists them (at most {max_lookups} lookups) and give the call "each": the
+  lookup's name; write the id as $each.<field of one listed record>. Code runs the call once for
+  each of the first {fan_out} records.
+- A required free-text argument that only says why the call is made (context, user_intent,
+  objective, reason) is filled with what the call is for, in a few words. Any model name an
+  argument asks for is "{model}".
+- An app that holds nothing of the user's own (web search, docs lookup, public data, a feed of
+  news) answers none of the questions: say utility and pick nothing. An app with tools that list
+  or read the user's own servers, inboxes, posts, leads, tasks or usage is never a utility, even
+  when its tools ask for a note on why they are called.
 
-When you are done, your ENTIRE final message is one JSON object in a ```json fence:
+Answer with the JSON object your schema describes."""
 
-```json
-{{
-  "watching": "one line: what in {app} can need this user",
-  "criteria": {{
-    "needs_you": "<one line: how to tell, in {app}, which items need this user>",
-    "important": "<one line: which of those are important>",
-    "leave_out": "<one line: what to leave out>"
-  }},
-  "nothing_to_watch": false,
-  "steps": [
-    {{"id": "<short step id>", "tool": "<exact tool name you called>", "args": {{"<arg>": "<value you sent>"}}}}
-  ],
-  "sources": [
-    {{
-      "step_id": "<that step id>",
-      "kind": "<what each item is to the user, in a few words of {app}'s own terms>",
-      "items_path": "<dotted path from that call's result to the list of items, '' if the result is the list>",
-      "fields": {{
-        "external_id": "<path inside one item to its id>",
-        "title": "<path to its title>",
-        "url": "<path to its link, or null>",
-        "due_at": "<path to its due date, or null>",
-        "state": "<path to its status, or null>",
-        "people": "<path to the person or people involved, or null>",
-        "people_role": "<what those people are to the item: author, assignee, requester, reviewer or recipient; null when the app does not say>",
-        "amount": "<path to the item's own figure (a total, an amount due, a payout), or null>",
-        "text": "<path to the item's own words (a message body, a comment), or null>",
-        "author": "<path to who wrote those words, inside the same item, or null>",
-        "created_at": "<path to when the item was created, or null>",
-        "updated_at": "<path to when the item last changed, or null>"
-      }},
-      "amount_unit": "<what that figure counts, exactly as the values read: USD, USD cents, points; or null>"
-    }}
-  ],
-  "signals": [
-    {{
-      "external_id": "<the item's id, exactly as at the external_id path>",
-      "kind": "<what it is to the user, as in its source>",
-      "title": "<the item's title>",
-      "why": "<why it needs attention now, one short line>",
-      "importance": "high or normal",
-      "due_at": "<ISO 8601 or null>",
-      "people": ["<name>"],
-      "people_role": "<author, assignee, requester, reviewer, recipient, or null>",
-      "url": "<link or null>",
-      "state": "<status or null>",
-      "amount": <the figure at the amount path, as a number, or null>,
-      "amount_unit": "<its unit, or null>",
-      "text": "<the words at the text path, verbatim, or null>",
-      "author": "<who wrote them, as at the author path, or null>",
-      "created_at": "<ISO 8601 or null>",
-      "updated_at": "<ISO 8601 or null>"
-    }}
-  ]
-}}
-```
-
-"steps" are the calls that answered the question, so tomorrow's look repeats them exactly, with no
-model: copy each call's tool name and the args you sent, leaving out calls that found nothing
-useful or only discovered ids. Write a date that should move with the calendar as
-{{"$time": "$today", "format": "<the strftime layout you sent, e.g. %Y-%m-%d>"}} (or "$today + 7d").
-"sources" say where each step's result holds the items and how to read one item; every path is
-dotted keys and list indexes into the JSON that tool returned. Tomorrow's look reads EVERY item
-at those paths, so "criteria" is what then decides, without you, which of them matter: write it
-from what you saw today, concretely enough to drop the items you left out, each part one short
-line of at most {criterion_chars} characters. "importance" is high
-only when the item is overdue, due within a day, or someone is blocked on the user.
-
-If {app} holds nothing that could ever need the user's attention (it is a reference, a utility, or
-only does things on request), set "nothing_to_watch" to true and leave the lists empty. A quiet day
-with nothing open right now is NOT that: freeze the calls anyway, with empty signals.
+#: How the user's account reads when the app gives GAIA no identity for it.
+SCOUT_NO_ACCOUNT = (
+    "(the app gives no identity for the account: read whoever is signed in, e.g. 'me' or 'viewer')"
+)
+#: The placeholders line when the account carries no identity.
+SCOUT_NO_ACCOUNT_KEYS = (
+    "this app has none, so filter by the signed-in user ('me', 'viewer') where a tool allows"
+)
+#: A command-style server's own listing of the commands its one read tool runs.
+SCOUT_LISTING = """
+THE COMMANDS {tool} RUNS (its own listing; a call is {tool} with {{"command": "<one command>"}})
+{listing}
+"""
+#: The user's own rules for this app, as they told GAIA in chat.
+SCOUT_PREFERENCES = """
+WHAT THE USER ASKED FOR THIS APP (follow it over your own judgement)
+{preferences}
 """

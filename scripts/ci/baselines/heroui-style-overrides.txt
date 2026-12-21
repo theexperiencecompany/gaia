@@ -94,7 +94,6 @@ apps/web/src/features/mail/components/EmailComposeCard.tsx:GaiaButton:px-6
 apps/web/src/features/memory/components/MemoryRow.tsx:Chip.Label:px-1.5
 apps/web/src/features/pins/components/PinsPage.tsx:SearchField.Group:pr-1
 apps/web/src/features/pricing/components/UpgradeModal.tsx:Modal.Dialog:p-4
-apps/web/src/features/settings/components/NestedMenuTooltip.tsx:Tooltip.Content:p-0
 apps/web/src/features/settings/components/composio/ComposioCatalogModal.tsx:Modal.Body:pb-6
 apps/web/src/features/settings/components/desktop/AppIconPicker.tsx:GaiaButton:p-1
 apps/web/src/features/settings/components/desktop/ShortcutRecorder.tsx:GaiaButton:px-3
@@ -149,9 +148,7 @@ apps/web/src/features/chat/components/code-block/CustomAnchor.tsx:Tooltip.Conten
 apps/web/src/features/integrations/components/IntegrationInstructionsModal.tsx:Modal.Dialog:border-zinc-800
 apps/web/src/features/landing/components/demo/MemoryGraphDemo.tsx:Card:border-zinc-600
 apps/web/src/features/landing/components/demo/integrations-demo/DemoIntegrationsView.tsx:InputGroup:border-zinc-700
-apps/web/src/features/notification/components/NotificationCenter.tsx:Popover.Content:border-zinc-700
 apps/web/src/features/pins/components/PinsPage.tsx:SearchField.Group:border-zinc-700
-apps/web/src/features/todo/components/TodoSidebarEditors.tsx:Checkbox:border-zinc-500
 
 # unique v2 fill or text: no other site shares it
 apps/web/src/app/[locale]/(landing)/marketplace/[slug]/IntegrationToolsCard.tsx:Card:bg-zinc-900/50
@@ -200,7 +197,6 @@ apps/web/src/features/setup-wizard/components/steps/IntegrationsStep.tsx:GaiaBut
 apps/web/src/features/setup-wizard/components/steps/IntegrationsStep.tsx:GaiaButton:text-warning
 apps/web/src/features/setup-wizard/components/steps/done/StarterPromptsCard.tsx:GaiaButton:bg-zinc-900
 apps/web/src/features/setup-wizard/components/steps/done/StarterPromptsCard.tsx:GaiaButton:hover:bg-zinc-700
-apps/web/src/features/todo/components/TodoSidebarEditors.tsx:Checkbox:bg-zinc-900
 apps/web/src/features/todo/components/fields/LabelsFieldChip.tsx:Input:focus:bg-zinc-700
 apps/web/src/features/todo/components/fields/LabelsFieldChip.tsx:Input:hover:bg-zinc-700
 apps/web/src/features/use-cases/components/UseCaseSection.tsx:Chip:bg-white/5!

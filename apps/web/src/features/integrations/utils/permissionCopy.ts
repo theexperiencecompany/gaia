@@ -42,7 +42,8 @@ export const MODE_OPTIONS: {
   {
     mode: "always_allow",
     label: "Never",
-    description: "GAIA runs everything without stopping.",
+    description:
+      "Runs everything without asking, including sends, posts and deletes.",
   },
 ];
 

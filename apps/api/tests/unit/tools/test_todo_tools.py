@@ -55,6 +55,18 @@ async def test_a_plan_is_streamed_and_starts_on_its_first_task() -> None:
     )
 
 
+async def test_a_plan_from_a_source_with_no_display_name_streams_no_integration_name() -> None:
+    plan_tasks = create_todo_tools()[0]
+    assert isinstance(plan_tasks, StructuredTool) and plan_tasks.coroutine is not None
+    writer = MagicMock()
+    with patch(WRITER, return_value=writer):
+        await plan_tasks.coroutine(tasks=[{"content": "Draft"}], tool_call_id="call-1")
+
+    (frame,) = writer.call_args.args
+    assert "integration_name" not in frame["todo_progress"]
+    assert frame["todo_progress"]["source"] == "executor"
+
+
 async def test_an_empty_plan_says_it_starts_on_nothing() -> None:
     update, _ = await _plan([])
 
@@ -137,3 +149,22 @@ async def test_added_tasks_start_pending_with_a_short_id_and_a_utc_timestamp() -
     assert added[0]["id"] != added[1]["id"]
     assert all(datetime.fromisoformat(t["created_at"]).utcoffset() == timedelta(0) for t in added)
     assert update["messages"][0].content.startswith("Updated tasks: added: A, B\n\n")
+
+
+async def test_a_completed_task_keeps_the_id_of_what_it_made_through_the_plan() -> None:
+    """The plan is the run's record of its work; a fold restates it, so the ids must be in it."""
+    todos = [{"id": "t1", "content": "Draft", "status": "in_progress", "created_at": "2026-01-01"}]
+
+    update = await _update([{"task_id": "t1", "status": "completed", "produced": "r-81f2"}], todos)
+
+    assert update["todos"][0]["produced"] == "r-81f2"
+    assert update["messages"][0].content.endswith("[✓] 1. (t1) Draft (produced: r-81f2)")
+
+
+async def test_a_task_completed_with_nothing_made_records_nothing() -> None:
+    todos = [{"id": "t1", "content": "Draft", "status": "in_progress", "created_at": "2026-01-01"}]
+
+    update = await _update([{"task_id": "t1", "status": "completed"}], todos)
+
+    assert "produced" not in update["todos"][0]
+    assert update["messages"][0].content.endswith("[✓] 1. (t1) Draft")

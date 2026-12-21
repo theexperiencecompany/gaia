@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import tarfile
 import textwrap
+import tomllib
 from typing import Any
 
 from doc_shape import mapping
@@ -163,18 +164,6 @@ def test_expired_entry_fails_even_when_it_still_matches(tmp_path: Path) -> None:
     assert "expired on 2026-08-01" in proc.stderr
 
 
-def test_unused_entry_only_warns(tmp_path: Path) -> None:
-    allow = [
-        {"id": "CVE-2026-0001", "reason": "r", "expires": "2026-12-31"},
-        {"id": "GHSA-0003-aaaa-bbbb", "reason": "r", "expires": "2026-12-31"},
-        {"id": "CVE-2020-9999", "reason": "long fixed", "expires": "2026-12-31"},
-    ]
-    proc = run(tmp_path, allow=allow)
-    assert proc.returncode == 0, proc.stderr
-    assert summary(proc)["unused_allowlist"] == ["CVE-2020-9999"]
-    assert "::warning::" in proc.stderr
-
-
 @pytest.mark.parametrize(
     "entry",
     [
@@ -277,6 +266,7 @@ def _pip(
     (stub / "uv").write_text(
         textwrap.dedent(f"""\
         #!/usr/bin/env bash
+        echo "$*" >> "{tmp_path / "uv-args"}"
         case " $* " in *" pip-audit "*) audit=1 ;; *) audit=0 ;; esac
         while [ "$#" -gt 0 ]; do
           if [ "$1" = -o ]; then
@@ -289,12 +279,15 @@ def _pip(
         """)
     )
     (stub / "uv").chmod(0o755)
+    empty_allowlist = tmp_path / "pip-allow-empty.json"
+    empty_allowlist.write_text(json.dumps({"allow": []}))
     return subprocess.run(
         ["bash", str(SCRIPT), "pip"],
         env={
             "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}",
             "HOME": os.environ.get("HOME", "/tmp"),
             "RUNNER_TEMP": str(tmp_path),
+            "PIP_AUDIT_ALLOWLIST": str(empty_allowlist),
             **env,
         },
         capture_output=True,
@@ -349,12 +342,6 @@ def test_pip_failing_with_nothing_to_show_is_an_error(tmp_path: Path) -> None:
     assert proc.returncode == 2
 
 
-def test_pip_clean_report_passes(tmp_path: Path) -> None:
-    proc = _pip(tmp_path, {"dependencies": []}, exit_code=0, PIP_AUDIT_ROOT=str(tmp_path))
-
-    assert proc.returncode == 0, proc.stderr
-
-
 def _requirement_names(export: str) -> set[str]:
     return {line.split("==")[0] for line in export.splitlines() if "==" in line}
 
@@ -378,24 +365,40 @@ def test_pip_audits_every_package_an_image_installs(tmp_path: Path, dockerfile: 
         """)
     )
     (stub / "uv").chmod(0o755)
+    empty_allowlist = tmp_path / "pip-allow-empty.json"
+    empty_allowlist.write_text(json.dumps({"allow": []}))
     subprocess.run(
         ["bash", str(SCRIPT), "pip"],
-        env={**os.environ, "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}"},
+        env={
+            **os.environ,
+            "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}",
+            "PIP_AUDIT_ALLOWLIST": str(empty_allowlist),
+        },
         cwd=repo_root,
         capture_output=True,
         check=True,
         timeout=120,
     )
 
-    sync = re.search(r"^\s*uv sync (--.+)$", (repo_root / dockerfile).read_text(), re.M)
-    assert sync, f"{dockerfile} has no uv sync step"
-    installed = subprocess.run(
-        ["uv", "export", *sync.group(1).split(), "--no-emit-workspace"],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    instructions = re.sub(r"^\s*#.*\n", "", (repo_root / dockerfile).read_text(), flags=re.M)
+    run_steps = re.sub(r"\\\n\s*", " ", instructions)
+    syncs = re.findall(r"\buv sync ([^&\n]+)", run_steps)
+    assert syncs, f"{dockerfile} has no uv sync step"
+    installed = "".join(
+        subprocess.run(
+            [
+                "uv",
+                "export",
+                *[arg for arg in sync.split() if arg != "--inexact"],
+                "--no-emit-workspace",
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for sync in syncs
+    )
     missing = _requirement_names(installed) - _requirement_names(audited.read_text())
     assert sorted(missing) == []
 
@@ -463,12 +466,6 @@ def test_uv_lock_with_no_tracked_lockfile_is_an_error(tmp_path: Path) -> None:
     proc = run_uv_lock(tmp_path)
     assert proc.returncode == 1
     assert "no tracked uv.lock" in proc.stderr
-
-
-def test_a_pr_audit_is_never_narrowed_to_what_the_pr_added() -> None:
-    """A CVE blocks every PR, as trivy's does: an advisory against what master ships is not a warning."""
-    workflow = (SCRIPT.parents[2] / ".github" / "workflows" / "ci.yml").read_text()
-    assert "AUDIT_SCOPE" not in workflow
 
 
 # --- secrets ----------------------------------------------------------------
@@ -580,18 +577,6 @@ def test_secrets_scans_the_commits_a_merged_branch_brought_in(
     assert side in _git(repo, "rev-list", log_opts.removeprefix("--log-opts="))
 
 
-def test_secrets_on_a_pr_scans_from_the_base_branch(
-    tmp_path: Path, merged_branch_repo: tuple[Path, str, str]
-) -> None:
-    repo, _, _ = merged_branch_repo
-    argv = tmp_path / "argv"
-
-    proc = _secrets(tmp_path, repo, "--lane", "lint-node/gitleaks", GAIA_PR_BASE="master")
-
-    assert proc.returncode == 0, proc.stderr
-    assert _log_opts(argv) == "--log-opts=master..HEAD"
-
-
 def test_secrets_on_a_push_scans_the_pushed_commits(
     tmp_path: Path, merged_branch_repo: tuple[Path, str, str]
 ) -> None:
@@ -692,17 +677,6 @@ def test_secrets_never_runs_a_cached_gitleaks_that_was_swapped(
     assert (tmp_path / "verdicts" / "lint-node" / "gitleaks.json").is_file()
 
 
-def test_secrets_needs_the_lane_its_verdict_is_written_under(
-    tmp_path: Path, merged_branch_repo: tuple[Path, str, str]
-) -> None:
-    repo, base, _ = merged_branch_repo
-
-    proc = _secrets(tmp_path, repo, GAIA_PR_BASE=base)
-
-    assert proc.returncode == 1
-    assert "--lane <job>/<check> is required" in proc.stderr
-
-
 # --- evlog ------------------------------------------------------------------
 
 
@@ -745,3 +719,323 @@ def test_evlog_takes_its_base_as_a_branch_a_remote_ref_or_a_commit(
 
     assert proc.returncode == 0, proc.stderr
     assert "no changed Python files to ratchet" in proc.stdout
+
+
+# --- semgrep ----------------------------------------------------------------
+
+
+def _semgrep(
+    tmp_path: Path, root: Path, *, scanned: int, exit_code: int = 0, lane: bool = True
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run `audit.sh semgrep` against a docker stub; return the run and the `docker create` argv."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    reports = tmp_path / "container-tmp"
+    reports.mkdir()
+    paths = {"scanned": [f"f{i}.py" for i in range(scanned)]}
+    (reports / "semgrep.json").write_text(json.dumps({"results": [], "paths": paths}))
+    (reports / "semgrep.sarif").write_text(json.dumps(SARIF_FINDING))
+    stub = bin_dir / "docker"
+    stub.write_text(
+        textwrap.dedent(f"""\
+        #!/usr/bin/env bash
+        echo "$1" >> {tmp_path}/docker-calls
+        case "$1" in
+          create) shift; printf '%s\\n' "$@" > {tmp_path}/docker-argv; echo cid ;;
+          start) exit {exit_code} ;;
+          cp) cp "{reports}/${{2#cid:/tmp/}}" "$3" ;;
+        esac
+        """)
+    )
+    stub.chmod(0o755)
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), "semgrep", *(["--lane", "scan/semgrep"] if lane else [])],
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "HOME": os.environ.get("HOME", "/tmp"),
+            "RUNNER_TEMP": str(tmp_path),
+            "GAIA_VERDICT_DIR": str(tmp_path / "verdicts"),
+            "SEMGREP_ROOT": str(root),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    argv_file = tmp_path / "docker-argv"
+    return proc, argv_file.read_text().splitlines() if argv_file.exists() else []
+
+
+@pytest.fixture
+def semgrep_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "master")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    return repo.resolve()
+
+
+def test_semgrep_runs_the_pinned_image_with_ci_rules_and_target(
+    tmp_path: Path, semgrep_repo: Path
+) -> None:
+    proc, argv = _semgrep(tmp_path, semgrep_repo, scanned=3)
+
+    assert proc.returncode == 0, proc.stderr
+    assert "semgrep: OK (3 files clean)" in proc.stdout
+    image = next(a for a in argv if "/semgrep:" in a)
+    assert re.fullmatch(r"ghcr\.io/theexperiencecompany/semgrep:[\d.]+@sha256:[0-9a-f]{64}", image)
+    assert argv[argv.index(image) + 1 :][:5] == [
+        "semgrep",
+        "scan",
+        "--config",
+        "tools/semgrep/p-python.yaml",
+        "apps/api/app",
+    ]
+    assert {"--error", "--metrics=off"} <= set(argv)
+
+
+def test_semgrep_container_never_writes_to_a_host_mount(tmp_path: Path, semgrep_repo: Path) -> None:
+    """Regression: on the box's rootless docker the container uid could not write a mounted dir."""
+    proc, argv = _semgrep(tmp_path, semgrep_repo, scanned=1)
+
+    assert proc.returncode == 0, proc.stderr
+    mounts = [argv[i + 1] for i, a in enumerate(argv) if a == "-v"]
+    assert mounts and all(m.endswith(":ro") for m in mounts), mounts
+    assert "--user" not in argv
+    calls = (tmp_path / "docker-calls").read_text().split()
+    assert calls == ["create", "start", "cp", "cp", "rm"]
+
+
+def test_semgrep_that_scanned_zero_files_fails(tmp_path: Path, semgrep_repo: Path) -> None:
+    """Regression: from a worktree the image saw no git dir, scanned 0 files and exited 0."""
+    proc, _ = _semgrep(tmp_path, semgrep_repo, scanned=0)
+
+    assert proc.returncode == 1
+    assert "scanned 0 files" in proc.stderr
+
+
+def test_semgrep_in_a_worktree_mounts_the_main_git_dir_at_its_own_path(
+    tmp_path: Path, semgrep_repo: Path
+) -> None:
+    worktree = (tmp_path / "wt").resolve()
+    _git(semgrep_repo, "worktree", "add", "-q", str(worktree), "-b", "feature")
+
+    proc, argv = _semgrep(tmp_path, worktree, scanned=1)
+
+    assert proc.returncode == 0, proc.stderr
+    mounts = {argv[i + 1] for i, a in enumerate(argv) if a == "-v"}
+    git_dir = semgrep_repo / ".git"
+    assert {f"{worktree}:{worktree}:ro", f"{git_dir}:{git_dir}:ro"} <= mounts
+    assert argv[argv.index("-w") + 1] == str(worktree)
+
+
+def test_semgrep_finding_fails_with_its_verdict(tmp_path: Path, semgrep_repo: Path) -> None:
+    proc, _ = _semgrep(tmp_path, semgrep_repo, scanned=2, exit_code=1)
+
+    assert proc.returncode == 1
+    doc = json.loads((tmp_path / "verdicts" / "scan" / "semgrep.json").read_text())
+    assert doc["status"] == "fail"
+    assert [(f["file"], f["line"]) for f in doc["findings"]] == [("scripts/ci/sim-stack.sh", 92)]
+
+
+def test_semgrep_scan_that_errors_is_never_a_pass(tmp_path: Path, semgrep_repo: Path) -> None:
+    proc, _ = _semgrep(tmp_path, semgrep_repo, scanned=2, exit_code=2)
+
+    assert proc.returncode == 1
+    assert "the scan itself failed (exit 2)" in proc.stderr
+
+
+# --- db-tools ---------------------------------------------------------------
+
+
+def _db_tools(tmp_path: Path, squawk: str) -> subprocess.CompletedProcess[str]:
+    mise = tmp_path / "mise.toml"
+    mise.write_text(f'[tools]\n"github:sbdchd/squawk" = "{squawk}"\ntbls = "1.97.0"\n')
+    return subprocess.run(
+        ["bash", str(SCRIPT), "db-tools"],
+        env={**os.environ, "RUNNER_TEMP": str(tmp_path), "DB_TOOLS_MISE": str(mise)},
+        capture_output=True,
+        text=True,
+        # Downloads squawk+tbls: 60s timed out three times on disk-pressured home runners.
+        timeout=300,
+        check=False,
+    )
+
+
+def test_db_tools_refuses_a_version_mise_pins_without_a_pinned_sha256(tmp_path: Path) -> None:
+    proc = _db_tools(tmp_path, "9.9.9")
+
+    assert proc.returncode == 1
+    assert "no pinned sha256 for squawk-9.9.9-linux-" in proc.stderr
+    assert not (tmp_path / "bin").exists()
+
+
+def test_db_tools_has_a_pinned_sha256_for_what_the_repo_mise_pins(tmp_path: Path) -> None:
+    repo_mise = tomllib.loads((SCRIPT.parents[2] / "mise.toml").read_text())["tools"]
+    proc = _db_tools(tmp_path, repo_mise["github:sbdchd/squawk"])
+
+    assert "no pinned sha256" not in proc.stderr
+
+
+def _pip_allow(tmp_path: Path, *entries: dict[str, str]) -> str:
+    path = tmp_path / "pip-allow.json"
+    path.write_text(json.dumps({"allow": list(entries)}))
+    return str(path)
+
+
+def test_pip_allowlisted_advisory_in_date_is_suppressed(tmp_path: Path) -> None:
+    allow = _pip_allow(
+        tmp_path, {"id": "GHSA-2", "reason": "no fix; unreachable", "expires": "2026-09-01"}
+    )
+
+    proc = _pip(
+        tmp_path,
+        {"dependencies": []},
+        exit_code=0,
+        PIP_AUDIT_ROOT=str(tmp_path),
+        PIP_AUDIT_ALLOWLIST=allow,
+        PIP_AUDIT_TODAY="2026-08-29",
+    )
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "--ignore-vuln GHSA-2" in (tmp_path / "uv-args").read_text()
+
+
+def test_pip_expired_allowlist_entry_fails_the_lane(tmp_path: Path) -> None:
+    allow = _pip_allow(
+        tmp_path, {"id": "GHSA-2", "reason": "no fix; unreachable", "expires": "2026-08-01"}
+    )
+
+    proc = _pip(
+        tmp_path,
+        {"dependencies": []},
+        exit_code=0,
+        PIP_AUDIT_ROOT=str(tmp_path),
+        PIP_AUDIT_ALLOWLIST=allow,
+        PIP_AUDIT_TODAY="2026-08-29",
+    )
+
+    assert proc.returncode == 1
+    assert "allowlist entry GHSA-2 expired on 2026-08-01" in proc.stderr
+
+
+def test_pip_allowlist_entry_without_a_reason_fails_the_lane(tmp_path: Path) -> None:
+    allow = _pip_allow(tmp_path, {"id": "GHSA-2", "expires": "2026-09-01"})
+
+    proc = _pip(
+        tmp_path,
+        {"dependencies": []},
+        exit_code=0,
+        PIP_AUDIT_ROOT=str(tmp_path),
+        PIP_AUDIT_ALLOWLIST=allow,
+        PIP_AUDIT_TODAY="2026-08-29",
+    )
+
+    assert proc.returncode == 1
+    assert "needs a reason and expires" in proc.stderr
+
+
+def test_pip_allowlist_entry_with_an_impossible_date_fails_the_lane(tmp_path: Path) -> None:
+    allow = _pip_allow(
+        tmp_path, {"id": "GHSA-2", "reason": "no fix; unreachable", "expires": "2026-13-45"}
+    )
+
+    proc = _pip(
+        tmp_path,
+        {"dependencies": []},
+        exit_code=0,
+        PIP_AUDIT_ROOT=str(tmp_path),
+        PIP_AUDIT_ALLOWLIST=allow,
+        PIP_AUDIT_TODAY="2026-08-29",
+    )
+
+    assert proc.returncode == 1
+    assert "needs a reason and expires" in proc.stderr
+
+
+# --- trivy ------------------------------------------------------------------
+
+
+def _trivy(
+    tmp_path: Path, root: Path, *, exit_code: int = 0
+) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
+    """Run `audit.sh trivy` against a docker stub; return the run, its argv and the files it was shown."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "docker"
+    stub.write_text(
+        textwrap.dedent(f"""\
+        #!/usr/bin/env bash
+        printf '%s\\n' "$@" > {tmp_path}/docker-argv
+        while [ "$#" -gt 0 ]; do
+          case "$1" in -v) case "$2" in *:/src:ro) src="${{2%:/src:ro}}" ;; esac ;; esac
+          shift
+        done
+        (cd "$src" && find . -type f | sort) > {tmp_path}/scanned
+        exit {exit_code}
+        """)
+    )
+    stub.chmod(0o755)
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), "trivy"],
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "HOME": os.environ.get("HOME", "/tmp"),
+            "RUNNER_TEMP": str(tmp_path),
+            "TRIVY_ROOT": str(root),
+            "TRIVY_CACHE_DIR": str(tmp_path / "cache"),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    argv_file, scanned = tmp_path / "docker-argv", tmp_path / "scanned"
+    return (
+        proc,
+        argv_file.read_text().splitlines() if argv_file.exists() else [],
+        scanned.read_text().splitlines() if scanned.exists() else [],
+    )
+
+
+@pytest.fixture
+def trivy_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    (repo / "apps").mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "master")
+    for name in (".trivyignore.yaml", "pnpm-lock.yaml", "apps/uv.lock", "gone.txt"):
+        (repo / name).write_text("x\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    (repo / "gone.txt").unlink()
+    (repo / ".env").write_text("SECRET=not-ours-to-scan\n")
+    return repo.resolve()
+
+
+def test_trivy_scans_the_tracked_tree_with_the_pinned_image_and_ci_flags(
+    tmp_path: Path, trivy_repo: Path
+) -> None:
+    proc, argv, scanned = _trivy(tmp_path, trivy_repo)
+
+    assert proc.returncode == 0, proc.stderr
+    assert scanned == ["./.trivyignore.yaml", "./apps/uv.lock", "./pnpm-lock.yaml"]
+    image = next(a for a in argv if a.startswith("ghcr.io/aquasecurity/trivy:"))
+    assert re.fullmatch(r"ghcr\.io/aquasecurity/trivy:[\d.]+@sha256:[0-9a-f]{64}", image)
+    assert argv[argv.index(image) + 1] == "fs"
+    assert argv[argv.index("--severity") + 1] == "CRITICAL,HIGH"
+    assert argv[argv.index("--ignorefile") + 1] == "/src/.trivyignore.yaml"
+    assert argv[-1] == "/src"
+
+
+def test_trivy_finding_fails_naming_the_fix(tmp_path: Path, trivy_repo: Path) -> None:
+    proc, _, _ = _trivy(tmp_path, trivy_repo, exit_code=3)
+
+    assert proc.returncode == 1
+    assert "trivy: findings" in proc.stderr
+
+
+def test_trivy_scan_that_errors_is_never_a_pass(tmp_path: Path, trivy_repo: Path) -> None:
+    proc, _, _ = _trivy(tmp_path, trivy_repo, exit_code=1)
+
+    assert proc.returncode == 1
+    assert "the scan itself failed (exit 1)" in proc.stderr

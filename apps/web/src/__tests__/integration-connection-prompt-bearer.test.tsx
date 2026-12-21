@@ -51,8 +51,11 @@ function renderCard(id: string) {
     <IntegrationConnectionPrompt
       integration_connection_required={{
         integration_id: id,
-        message: "Connect it",
+        integration_name: "Custom",
         expired: false,
+        add_account: false,
+        connected_accounts: [],
+        reconnect_account: null,
       }}
     />,
   );
@@ -120,9 +123,8 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
   it("shows a loading header (from the streamed name) until the catalog resolves", () => {
     integrations = [];
     renderCard("custom-bearer");
-    // no catalog entry yet; the streamed integration_name is not set here, so it
-    // falls back — the point is it renders instead of returning nothing.
-    expect(screen.getByText("Integration")).toBeDefined();
+    // No catalog entry yet: the header shows the streamed integration_name.
+    expect(screen.getByText("Custom")).toBeDefined();
   });
 });
 
@@ -147,10 +149,11 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
       <IntegrationConnectionPrompt
         integration_connection_required={{
           integration_id: "gmail",
-          message: "Add another Gmail account.",
+          integration_name: "Gmail",
           expired: false,
           add_account: true,
           connected_accounts: ["Work", "me@gmail.com"],
+          reconnect_account: null,
         }}
       />,
     );
@@ -159,7 +162,6 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
     expect(screen.getByText("Work")).toBeDefined();
     expect(screen.getByText("me@gmail.com")).toBeDefined();
     expect(screen.getByText("Connected")).toBeDefined();
-    expect(screen.getByText("Add another Gmail account.")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Add account" }));
 
     await waitFor(() =>
@@ -185,9 +187,10 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
       <IntegrationConnectionPrompt
         integration_connection_required={{
           integration_id: "gmail",
-          message: "Your Gmail account work@acme.com lost its connection.",
+          integration_name: "Gmail",
           expired: true,
           add_account: false,
+          connected_accounts: [],
           reconnect_account: { id: "ca_work", name: "work@acme.com" },
         }}
       />,

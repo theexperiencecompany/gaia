@@ -6,7 +6,7 @@ oauth_config.set_instance_integrations. Loaded at startup by the API and the
 worker, and again on every runtime-config update, so all pods see a save.
 """
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import TypeAdapter
 
 from app.agents.prompts.subagent_prompts import composio_toolkit_system_prompt
 from app.config.oauth_config import (
@@ -17,32 +17,22 @@ from app.config.oauth_config import (
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.db.repositories.instance_settings import instance_settings_repository
+from app.db.repositories.integrations import integration_repository
+from app.db.unit_of_work import current_unit, unit_of_work
+from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.mcp_config import ComposioConfig, SubAgentConfig
-from app.models.oauth_models import OAuthIntegration
+from app.models.oauth_models import IntegrationOrigin, OAuthIntegration
 from app.services.runtime.config_updates import INSTANCE_TOOLKITS_SCOPE, publish_config_update
 from shared.py.wide_events import log
 
 TOOLKITS_SETTING_KEY = "composio_toolkits"
 
-# Composio's own category for toolkits it files under none.
-UNCATEGORISED_TOOLKIT_CATEGORY = "other"
+_STORED_TOOLKITS = TypeAdapter(dict[str, ToolkitRecord])
 
 
-class InstanceToolkitRecord(BaseModel):
-    """What the instance keeps about one enabled toolkit; the auth config id lives in the auth config store."""
-
-    slug: str
-    name: str
-    description: str
-    logo: str | None = None
-    category: str = UNCATEGORISED_TOOLKIT_CATEGORY
-    auth_scheme: str
-
-
-_STORED_TOOLKITS = TypeAdapter(dict[str, InstanceToolkitRecord])
-
-
-def build_instance_integration(record: InstanceToolkitRecord) -> OAuthIntegration:
+def build_toolkit_integration(
+    record: ToolkitRecord, *, origin: IntegrationOrigin, auth_config_id: str | None = None
+) -> OAuthIntegration:
     """Turn a stored toolkit into a Composio integration with generic, in-context config."""
     return OAuthIntegration(
         id=record.slug,
@@ -50,11 +40,10 @@ def build_instance_integration(record: InstanceToolkitRecord) -> OAuthIntegratio
         description=record.description,
         category=record.category,
         provider=record.slug,
-        scopes=[],
         managed_by="composio",
-        origin="instance",
+        origin=origin,
         icon_url=record.logo,
-        composio_config=ComposioConfig(auth_config_id=None, toolkit=record.slug.upper()),
+        composio_config=ComposioConfig(auth_config_id=auth_config_id, toolkit=record.slug.upper()),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name=f"{record.slug}_agent",
@@ -77,7 +66,7 @@ def shadows_code_integration(slug: str) -> bool:
     )
 
 
-async def stored_toolkits() -> dict[str, InstanceToolkitRecord]:
+async def stored_toolkits() -> dict[str, ToolkitRecord]:
     """Return every stored toolkit record keyed by slug; empty where the deployment has none."""
     if not settings.deployment.instance_toolkits:
         return {}
@@ -98,7 +87,7 @@ async def load_instance_toolkits() -> None:
         )
     set_instance_integrations(
         [
-            build_instance_integration(record)
+            build_toolkit_integration(record, origin="instance")
             for slug, record in sorted(records.items())
             if slug not in shadowed
         ]
@@ -106,7 +95,8 @@ async def load_instance_toolkits() -> None:
     log.set_ns("instance_toolkits", loaded=len(records) - len(shadowed))
 
 
-async def save_toolkit(record: InstanceToolkitRecord) -> OAuthIntegration:
+@unit_of_work
+async def save_toolkit(record: ToolkitRecord) -> OAuthIntegration:
     """Persist one toolkit, apply it on this pod and tell the others; return its integration."""
     if shadows_code_integration(record.slug):
         raise ValueError(f"{record.slug!r} is already a built-in integration")
@@ -115,6 +105,7 @@ async def save_toolkit(record: InstanceToolkitRecord) -> OAuthIntegration:
     integration = get_integration_by_toolkit(record.slug)
     if integration is None:
         raise RuntimeError(f"Toolkit {record.slug!r} was saved but did not load")
+    await integration_repository.register_platform([integration])
     return integration
 
 
@@ -127,11 +118,13 @@ async def remove_toolkit(slug: str) -> bool:
     return True
 
 
-async def _write(records: dict[str, InstanceToolkitRecord]) -> None:
+@unit_of_work
+async def _write(records: dict[str, ToolkitRecord]) -> None:
     if not settings.deployment.instance_toolkits:
         raise RuntimeError("This deployment does not enable Composio toolkits at runtime")
+    uow = current_unit()
     await instance_settings_repository.set_value(
         TOOLKITS_SETTING_KEY, {slug: r.model_dump() for slug, r in records.items()}
     )
     await load_instance_toolkits()
-    await publish_config_update(INSTANCE_TOOLKITS_SCOPE)
+    uow.after_commit(lambda: publish_config_update(INSTANCE_TOOLKITS_SCOPE))

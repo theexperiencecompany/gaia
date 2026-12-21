@@ -13,6 +13,7 @@ from langchain_core.messages import ToolMessage
 import pytest
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
+from app.agents.llm.multimodal import has_media_blocks
 from app.agents.llm.vision.tool_media import describe_tool_media
 from app.agents.middleware.media import MediaDescriptionMiddleware
 from app.constants.log_tags import LogTag
@@ -21,7 +22,6 @@ from app.constants.media import (
     MEDIA_DESCRIPTIONS_KEY,
     MEDIA_VISION_NOT_CONFIGURED,
 )
-from app.utils.multimodal import has_media_blocks
 from tests.helpers import captured_wide_event
 
 CONFIG = {"configurable": {"provider": "openrouter", "model": "some-model", "user_id": "user-1"}}

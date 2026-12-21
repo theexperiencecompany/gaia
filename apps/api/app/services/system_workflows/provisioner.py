@@ -4,7 +4,7 @@ SystemWorkflowProvisioner.
 Auto-creates GAIA-managed workflows when users connect integrations.
 Called from handle_oauth_connection() as a background task.
 
-These workflows are standard Workflow documents in MongoDB — identical to
+These workflows are standard Workflow rows in Postgres — identical to
 user-created workflows except for is_system_workflow=True. The entire existing
 execution pipeline (trigger → webhook → queue → agent) handles them with no changes.
 """
@@ -12,34 +12,30 @@ execution pipeline (trigger → webhook → queue → agent) handles them with n
 from collections.abc import Callable
 
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import WORKFLOWS_PATH, LinkPurpose, NotificationKind
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
 from app.decorators.entitlements import is_paid
 from app.models.notification.details_models import SystemWorkflowsProvisionedNotification
 from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
-    NotificationAction,
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
-    RedirectConfig,
     notification_id,
 )
 from app.models.scheduler_models import DeactivationReason
+from app.models.tell_models import Tell, TellLink, WorkflowsSetUp
 from app.models.workflow_models import (
     CreateWorkflowRequest,
     SystemWorkflowDefinition,
     TriggerConfig,
     TriggerType,
+    Workflow,
     WorkflowDocument,
+    WorkflowOrigin,
 )
 from app.services.briefing.schedule import resync_briefing_schedules
-from app.services.notification_service import NotificationService
+from app.services.conversation.tell_queue import tell_user
 from app.services.system_workflows.definitions import SYSTEM_WORKFLOWS_BY_INTEGRATION
 from app.services.system_workflows.definitions.briefing import BRIEFING_SYSTEM_WORKFLOWS
 from app.services.system_workflows.recipes import install_recipe
@@ -48,7 +44,7 @@ from app.services.user_service import get_profile_timezone
 from app.services.workflow.scheduler import workflow_scheduler
 from app.services.workflow.service import WorkflowService
 from app.services.workflow.trigger_service import TriggerService
-from app.utils.workflow_utils import ensure_trigger_config_object
+from app.services.workflow.workflow_utils import ensure_trigger_config_object
 from shared.py.wide_events import log
 
 WorkflowEntries = list[tuple[str, Callable[[], CreateWorkflowRequest]]]
@@ -120,13 +116,15 @@ async def _provision_entries(user_id: str, entries: WorkflowEntries) -> list[Cre
         await _stamp_user_schedule(key, trigger_config, user_id)
         request.trigger_config = trigger_config
         try:
-            workflow = await WorkflowService.create_workflow(request, user_id)
+            workflow = await WorkflowService.create_workflow(
+                request, user_id, created_via=WorkflowOrigin.SYSTEM
+            )
         except AlreadyExistsError:
             # A concurrent provisioning created it first; that one carries on.
             continue
         created.append(request)
         log.info(f"{LogTag.WORKFLOW} Provisioned system workflow for user", key=key)
-        await _switch_on_or_wait_for_pro(workflow.id, user_id)
+        await _switch_on_or_wait_for_pro(workflow, user_id)
         # Last: the workflow runs without its recipe (the agent authors one), so a
         # failed install costs only the shortcut.
         await install_recipe(key, workflow.id, user_id, workflow.prompt, workflow.steps)
@@ -134,20 +132,22 @@ async def _provision_entries(user_id: str, entries: WorkflowEntries) -> list[Cre
     return created
 
 
-async def _switch_on_or_wait_for_pro(workflow_id: str, user_id: str) -> None:
-    """Switch a freshly provisioned system workflow on for a Pro user.
+async def _switch_on_or_wait_for_pro(workflow: Workflow, user_id: str) -> None:
+    """Leave a freshly provisioned system workflow on for a Pro user, switching it on if create could not.
 
     A free user's waits for Pro, paused as SUBSCRIPTION_LAPSED: the restore on upgrade
     switches on exactly those.
     """
     if await is_paid(user_id):
-        switched = await WorkflowService.activate_workflow(workflow_id, user_id)
+        if workflow.activated:
+            return
+        switched = await WorkflowService.activate_workflow(workflow.id, user_id)
     else:
         switched = await WorkflowService.deactivate_workflow(
-            workflow_id, user_id, reason=DeactivationReason.SUBSCRIPTION_LAPSED
+            workflow.id, user_id, reason=DeactivationReason.SUBSCRIPTION_LAPSED
         )
     if switched is None:
-        raise LookupError(f"System workflow {workflow_id} vanished right after it was created")
+        raise LookupError(f"System workflow {workflow.id} vanished right after it was created")
 
 
 async def provision_briefing_workflows(user_id: str) -> list[CreateWorkflowRequest]:
@@ -176,21 +176,10 @@ async def _notify_workflows_provisioned(
     integration_display_name: str,
     created: list[CreateWorkflowRequest],
 ) -> None:
-    """Send a friendly notification summarising the newly provisioned workflows."""
-    integration_name = integration_display_name
-
-    if len(created) == 1:
-        title = f"I set up a workflow for your {integration_name}"
-    else:
-        title = f"I set up {len(created)} workflows for your {integration_name}"
-
-    workflow_lines = "\n".join(f"• {r.title}: {r.description}" for r in created)
-    body = f"Here's what I've got running for you:\n\n{workflow_lines}\n\nYou can adjust or turn them off anytime."
-
+    """Tell the user which workflows were just set up for the integration."""
     try:
-        notification_service = NotificationService()
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(
                     user_id,
                     "system_workflows_provisioned",
@@ -198,27 +187,16 @@ async def _notify_workflows_provisioned(
                     ",".join(sorted(r.title for r in created)),
                 ),
                 user_id=user_id,
+                facts=(
+                    WorkflowsSetUp(
+                        integration=integration_display_name,
+                        workflows=tuple(r.title for r in created),
+                    ),
+                ),
+                links=(TellLink(purpose=LinkPurpose.OPEN_WORKFLOWS, url=WORKFLOWS_PATH),),
                 source=NotificationSourceEnum.SYSTEM_WORKFLOWS_PROVISIONED,
                 type=NotificationType.SUCCESS,
                 priority=2,
-                content=NotificationContent(
-                    title=title,
-                    body=body,
-                    actions=[
-                        NotificationAction(
-                            type=ActionType.REDIRECT,
-                            label="View Workflows",
-                            style=ActionStyle.PRIMARY,
-                            config=ActionConfig(
-                                redirect=RedirectConfig(
-                                    url="/workflows",
-                                    open_in_new_tab=False,
-                                    close_notification=True,
-                                )
-                            ),
-                        )
-                    ],
-                ),
                 details=SystemWorkflowsProvisionedNotification(
                     kind=NotificationKind.SYSTEM_WORKFLOWS_PROVISIONED,
                     integration_display_name=integration_display_name,
@@ -276,7 +254,6 @@ async def _reregister_triggers_for_reset(
             owner_id=workflow_id,
             trigger_name=trigger_config.trigger_name,
             trigger_config=trigger_config,
-            raise_on_failure=False,
         )
     except Exception as e:
         log.error(

@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { domAnimation, LazyMotion } from "motion/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { selfhostDeployment } from "./helpers/deployment";
 
 const fetchSetupStatus = vi.fn<() => Promise<SetupStatusResponse>>();
 const skip = vi.fn();
@@ -57,15 +58,7 @@ const NO_BOTS: InstanceBots = {
 
 const status = (bots: InstanceBots): SetupStatusResponse => ({
   auth_mode: "local",
-  deployment: {
-    kind: "selfhost",
-    bills: false,
-    local_code_sandbox: false,
-    blob_store: "local",
-    gaia_support: false,
-    instance_toolkits: true,
-    private_network_endpoints: true,
-  },
+  deployment: selfhostDeployment(),
   has_admin_account: true,
   registration_policy: "invite_only",
   needs_setup: false,

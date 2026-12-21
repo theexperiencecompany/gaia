@@ -1,5 +1,5 @@
 # Tracked todos family — the canvas flow (create/list/update via the
-# pre-bound tracked-todo tools; end_state verified in Mongo, tracked todos
+# pre-bound tracked-todo tools; end_state verified in Postgres, tracked todos
 # carry the gaia-tracked label).
 
 - id: tracked-create-simple
