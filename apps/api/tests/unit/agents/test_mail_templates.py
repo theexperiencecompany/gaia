@@ -3,6 +3,7 @@
 import base64
 from collections.abc import Mapping
 import email.message
+from typing import get_args
 from unittest.mock import patch
 
 import pytest
@@ -555,8 +556,19 @@ class TestFetchedMessageView:
             "attachments",
             "labels",
             "cc",
+            "bcc",
             "body",
         ]
+
+    @pytest.mark.regression
+    def test_every_field_a_fetch_accepts_is_one_the_view_carries(self) -> None:
+        bucketed = _fetched_view("raw").model_copy(update={"bucket": DeskBucket.REPLY})
+
+        accepted: tuple[MessageFieldLiteral, ...] = get_args(MessageFieldLiteral)
+
+        assert set(project_message_view(bucketed, None)) == set(accepted)
+        for field in accepted:
+            assert field in project_message_view(bucketed, [field])
 
     def test_the_fetched_view_carries_each_field_under_its_own_value(self) -> None:
         """Every field of the fetched view holds its own value."""

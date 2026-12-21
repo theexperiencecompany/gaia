@@ -1,0 +1,338 @@
+# GAIA correctness rules: integration triggers (Composio webhooks, workflow dispatch, todo watches,
+# batching, trigger gates, quiet hours).
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'triggers.webhook_signature_first'
+  rule: 'Every Composio delivery is signature-checked against its own request before any dedupe key is claimed or any state read.'
+  source: 'apps/api/tests/unit/api/test_webhook_composio_endpoint.py:502'
+  code: 'apps/api/app/api/v1/endpoints/webhook_composio.py:224'
+  kind: permission
+  tool: crosshair
+  harm: 'high - an unsigned body could fire any user''s workflows'
+  status: 'covered-by:apps/api/tests/unit/api/test_webhook_composio_endpoint.py'
+
+- id: 'triggers.failed_delivery_retry_processed'
+  rule: 'A Composio delivery whose processing failed is processed when Composio retries it, not dropped as a duplicate.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 3)'
+  code: 'apps/api/app/api/v1/endpoints/webhook_composio.py:229'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - a dead connection is never announced and its workflows never paused for an hour'
+  status: 'known-broken:3'
+
+- id: 'triggers.unparseable_body_not_retried_forever'
+  rule: 'A delivery whose envelope cannot validate is answered so Composio stops redelivering, and never leaves work half-done.'
+  source: 'apps/api/app/api/v1/endpoints/webhook_composio.py:246'
+  code: 'apps/api/app/api/v1/endpoints/webhook_composio.py:255'
+  kind: failure-path
+  tool: crosshair
+  harm: 'low - a redelivery storm of one bad body'
+  status: 'covered-by:apps/api/tests/unit/api/test_webhook_composio_endpoint.py'
+
+- id: 'triggers.acked_event_survives_restart'
+  rule: 'A trigger event Composio got a 200 for is dispatched even if the API process restarts before its background task finishes.'
+  source: 'apps/api/app/api/v1/endpoints/webhook_composio.py:218'
+  code: 'apps/api/app/api/v1/endpoints/webhook_composio.py:271'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - processing is fire-and-forget in-process; a deploy mid-burst silently loses the user''s triggers'
+  status: 'known-broken:3'
+
+- id: 'triggers.nano_id_matching'
+  rule: 'A trigger event is matched to workflows by the Composio trigger nano id the workflow stored, falling back to the UUID only when no nano id arrived.'
+  source: 'apps/api/app/api/v1/endpoints/webhook_composio.py:68'
+  code: 'apps/api/app/api/v1/endpoints/webhook_composio.py:71'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - matching on the UUID never hits and every trigger silently stops'
+  status: 'covered-by:apps/api/tests/unit/api/test_webhook_composio_endpoint.py'
+
+- id: 'triggers.event_reaches_todos_without_workflow'
+  rule: 'An event that matches no workflow is still offered to the todos watching for it.'
+  source: 'apps/api/app/services/triggers/base.py:432'
+  code: 'apps/api/app/services/triggers/base.py:434'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - the reply a todo waits on is the main case and has no workflow'
+  status: 'covered-by:apps/api/tests/unit/services/test_trigger_handler_base.py'
+
+- id: 'triggers.todo_handoff_failure_retried'
+  rule: 'When the todo fan-out cannot be enqueued, the event is still delivered to its watching todos later, not lost behind a 200 to Composio.'
+  source: 'apps/api/app/services/triggers/base.py:481'
+  code: 'apps/api/app/services/triggers/base.py:496'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'medium - the enqueue failure is logged and swallowed; a "notify me when they reply" never fires'
+  status: 'known-broken:scan-money-scheduling (verification/python-protocols/awaiting_founder/triggers_todo_handoff_lost)'
+
+- id: 'triggers.gate_before_claims'
+  rule: 'A trigger gate decides before any occurrence claim, cooldown, window slot or batch entry is taken, so a skipped event marks nothing handled.'
+  source: 'apps/api/app/services/triggers/trigger_gate.py:3'
+  code: 'apps/api/app/services/triggers/base.py:507'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - a skip that burned the slot drops the next real event'
+  status: 'covered-by:apps/api/tests/unit/services/triggers/test_subscription_dispatch.py'
+
+- id: 'triggers.gate_skip_threshold'
+  rule: 'An authored gate skips an event only when JEV''s P(skip) is at least 0.95; any lower answer or JEV failure runs the job.'
+  source: 'apps/api/app/constants/trigger_gates.py:3'
+  code: 'apps/api/app/constants/trigger_gates.py:111'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - a skipped real event is a missed automation the user never sees'
+  status: 'covered-by:apps/api/tests/unit/services/triggers/test_trigger_gate.py'
+
+- id: 'triggers.quiet_hours_hold_or_urgent'
+  rule: 'Inside the user''s quiet hours an event runs now only at P(urgent) >= 0.80; everything else, every JEV failure included, waits for the end of quiet hours on the user''s clock.'
+  source: 'apps/api/app/services/triggers/trigger_gate.py:6'
+  code: 'apps/api/app/constants/trigger_gates.py:129'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a 3am ping, or an urgent email held till 8am'
+  status: 'unchecked'
+
+- id: 'triggers.quiet_hours_end_is_next_morning'
+  rule: 'For quiet hours that cross midnight, an event at 23:00 is held until the end hour the next day and one at 03:00 until the end hour the same day.'
+  source: 'apps/api/app/models/quiet_hours_models.py:38'
+  code: 'apps/api/app/models/quiet_hours_models.py:43'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a held event released at the wrong hour or a day late'
+  status: 'covered-by:apps/api/tests/unit/models/test_quiet_hours_models.py'
+
+- id: 'triggers.held_events_one_drain'
+  rule: 'All events held during one quiet-hours window drain into one run at its end, never one run per event.'
+  source: 'apps/api/app/services/triggers/base.py:582'
+  code: 'apps/api/app/services/triggers/batching.py:226'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - runs per event collide on the conversation lock at 08:00 and all but one are lost'
+  status: 'covered-by:apps/api/tests/unit/services/test_trigger_batching.py'
+
+- id: 'triggers.occurrence_claim_released_on_failed_enqueue'
+  rule: 'A workflow''s occurrence claim for a real-world event is held only if a run was actually queued; an enqueue that fails gives the claim back.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 5)'
+  code: 'apps/api/app/services/triggers/base.py:550'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - a pre-meeting workflow silently never runs while logs say it was queued'
+  status: 'known-broken:5'
+
+- id: 'triggers.queued_count_honest'
+  rule: '"Queued N workflows" counts only runs that were actually queued.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 5)'
+  code: 'apps/api/app/services/triggers/base.py:601'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - metrics and logs hide lost runs'
+  status: 'known-broken:5'
+
+- id: 'triggers.one_run_per_occurrence'
+  rule: 'One real-world occurrence reported by several triggers (e.g. the same meeting on two calendars) runs a workflow once.'
+  source: 'apps/api/app/services/triggers/base.py:215'
+  code: 'apps/api/app/services/triggers/base.py:135'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - two pre-meeting briefs for one meeting'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_triggers_one_run.py'
+
+- id: 'triggers.redis_down_fires_anyway'
+  rule: 'When Redis is unavailable, occurrence dedupe and batching are skipped and the event fires immediately rather than being dropped.'
+  source: 'apps/api/app/services/triggers/base.py:138'
+  code: 'apps/api/app/services/triggers/batching.py:113'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - a Redis blip must not lose the user''s triggers'
+  status: 'covered-by:apps/api/tests/unit/services/test_trigger_batching.py'
+
+- id: 'triggers.batch_one_run_per_window'
+  rule: 'A burst of poll-trigger events inside one window schedules exactly one drain run.'
+  source: 'apps/api/app/services/triggers/batching.py:7'
+  code: 'apps/api/app/services/triggers/batching.py:146'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - 56 runs in three minutes, each paying a 53k-token prompt'
+  status: 'covered-by:apps/api/tests/unit/services/test_trigger_batching.py'
+
+- id: 'triggers.time_sensitive_not_batched'
+  rule: 'A trigger with no declared poll interval (calendar starting soon) fires immediately and is never held for a batch window.'
+  source: 'apps/api/app/services/triggers/batching.py:13'
+  code: 'apps/api/app/services/triggers/base.py:576'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - a meeting reminder delayed by its window is a missed meeting'
+  status: 'covered-by:apps/api/tests/unit/services/test_trigger_batching.py'
+
+- id: 'triggers.mid_drain_events_open_next_window'
+  rule: 'An event arriving while a batch is being drained lands in the next window, never lost to the run that already read the batch.'
+  source: 'apps/api/app/services/triggers/batching.py:277'
+  code: 'apps/api/app/services/triggers/batching.py:287'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - an email silently skipped by the batched run'
+  status: 'covered-by:apps/api/tests/unit/services/test_trigger_batching.py'
+
+- id: 'triggers.drained_events_survive_failed_run'
+  rule: 'Events drained from a batch whose run then fails are not lost; they ride a retry or the next run.'
+  source: 'apps/api/app/services/triggers/batching.py:275'
+  code: 'apps/api/app/services/triggers/batching.py:286'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'medium - the drain deletes before the run; a failed run drops every event of its window'
+  status: 'known-broken:17'
+
+- id: 'triggers.batch_overflow_keeps_newest'
+  rule: 'A batch over its cap keeps the newest MAX_TRIGGER_BATCH_EVENTS events and reports how many were dropped.'
+  source: 'apps/api/tests/unit/services/test_trigger_batching.py:196'
+  code: 'apps/api/app/services/triggers/batching.py:121'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - only a very busy inbox loses its oldest events'
+  status: 'covered-by:apps/api/tests/unit/services/test_trigger_batching.py'
+
+- id: 'triggers.empty_drain_not_charged'
+  rule: 'A batch drain run that finds the batch empty does not charge a workflow run to the user''s quota.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (Unproven: "Workflow trigger batch ... drain run that finds the batch empty")'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:2122'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'low - one phantom run on the daily quota'
+  status: 'known-broken:scan-money-scheduling (verification/python-protocols/awaiting_founder/workflows_empty_drain_charged)'
+
+- id: 'triggers.todo_cooldown_released_on_failure'
+  rule: 'A todo watch''s cooldown suppresses an event only if an action actually ran; a failed action gives the cooldown back.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 2)'
+  code: 'apps/api/app/services/triggers/subscription_dispatch.py:282'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - "notify me when" never fires after one failure'
+  status: 'known-broken:2'
+
+- id: 'triggers.todo_window_released_on_failure'
+  rule: 'An EXECUTE watch''s trigger-window slot is held only by a run that was accepted; an action that raises gives the slot back.'
+  source: 'apps/api/app/services/triggers/subscription_dispatch.py:272'
+  code: 'apps/api/app/services/triggers/subscription_dispatch.py:279'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - same class as ledger 2 on the window key: later events ride a run that never comes'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_todo_window.py'
+
+- id: 'triggers.repeat_slot_released'
+  rule: 'A watch''s repeat slot for an event''s subject is given back on every path where no action was accepted (cooldown, spent watch, raise, cancel before buffering) and kept once the event is buffered or fired.'
+  source: 'apps/api/app/services/triggers/subscription_dispatch.py:305'
+  code: 'apps/api/app/services/triggers/subscription_dispatch.py:296'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - a kept slot drops the next event on that thread'
+  status: 'covered-by:apps/api/tests/unit/services/triggers/test_subscription_dispatch.py'
+
+- id: 'triggers.max_fires_exact'
+  rule: 'A watch with max_fires N runs its action exactly N times; a failed action gives its fire back, and the Nth fire tears the watch down after its action ran.'
+  source: 'apps/api/app/services/triggers/subscription_dispatch.py:332'
+  code: 'apps/api/app/services/triggers/subscription_lifetime.py:41'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - a one-shot watch firing twice or never'
+  status: 'covered-by:apps/api/tests/unit/services/triggers/test_subscription_dispatch.py'
+
+- id: 'triggers.watch_expires'
+  rule: 'A watch with expires_at that never fired ends at expires_at and the todo is woken to say so; a stale expiry job ends nothing.'
+  source: 'apps/api/app/services/triggers/subscription_lifetime.py:1'
+  code: 'apps/api/app/services/triggers/subscription_lifetime.py:88'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - a watch that never ends burns runs; a stale job ending a renewed watch drops it'
+  status: 'unchecked'
+
+- id: 'triggers.watch_account_scoped'
+  rule: 'A watch on one connected account fires only for events from that account, and a resource-scoped watch only for its own trigger instance.'
+  source: 'apps/api/tests/unit/services/triggers/test_subscription_dispatch.py:444'
+  code: 'apps/api/app/services/triggers/subscription_dispatch.py:181'
+  kind: permission
+  tool: crosshair
+  harm: 'high - acting on a different account''s mail'
+  status: 'covered-by:apps/api/tests/unit/services/triggers/test_subscription_dispatch.py'
+
+- id: 'triggers.paused_watch_silent'
+  rule: 'A paused watch never fires.'
+  source: 'apps/api/tests/e2e/test_todo_trigger_dispatch_e2e.py:292'
+  code: 'apps/api/app/services/triggers/subscription_dispatch.py:187'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a paused automation acting'
+  status: 'covered-by:apps/api/tests/e2e/test_todo_trigger_dispatch_e2e.py'
+
+- id: 'triggers.todo_found_twice_fires_once'
+  rule: 'A todo found by both the instance-id and the user-and-trigger lookup fires once for one event.'
+  source: 'apps/api/tests/unit/services/triggers/test_subscription_dispatch.py:371'
+  code: 'apps/api/app/services/triggers/subscription_dispatch.py:86'
+  kind: sequence/concurrency
+  tool: crosshair
+  harm: 'medium - double run per Gmail reply'
+  status: 'covered-by:apps/api/tests/unit/services/triggers/test_subscription_dispatch.py'
+
+- id: 'triggers.one_failing_watch_isolated'
+  rule: 'One watch that raises does not stop other watches on the same event from firing.'
+  source: 'apps/api/tests/unit/services/triggers/test_subscription_dispatch.py:332'
+  code: 'apps/api/app/services/triggers/subscription_dispatch.py:131'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - one broken todo silences the others'
+  status: 'covered-by:apps/api/tests/unit/services/triggers/test_subscription_dispatch.py'
+
+- id: 'triggers.notify_once_per_event'
+  rule: 'A NOTIFY watch tells the user once per event however often Composio redelivers it.'
+  source: 'apps/api/app/services/triggers/subscription_dispatch.py:575'
+  code: 'apps/api/app/services/triggers/subscription_dispatch.py:572'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - repeated identical notifications'
+  status: 'unchecked'
+
+- id: 'triggers.register_rollback'
+  rule: 'When registering several Composio triggers for one workflow and one fails, the ones already registered are deleted.'
+  source: 'apps/api/app/services/triggers/base.py:309'
+  code: 'apps/api/app/services/triggers/base.py:301'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - orphan triggers fire events for a workflow that never saved'
+  status: 'unchecked'
+
+- id: 'triggers.unregister_410_is_gone'
+  rule: 'Unregistering a trigger Composio already deleted (410) counts as success and does not stop the remaining deletions.'
+  source: 'apps/api/tests/unit/services/test_trigger_handler_base.py:81'
+  code: 'apps/api/app/services/triggers/base.py:253'
+  kind: failure-path
+  tool: crosshair
+  harm: 'low - a workflow that cannot be deleted'
+  status: 'covered-by:apps/api/tests/unit/services/test_trigger_handler_base.py'
+
+- id: 'triggers.dead_connection_pauses_dependents'
+  rule: 'A terminal connection event expires the account, pauses the workflows that ran as it (if it was the primary) and only that account''s watches, then tells the user once.'
+  source: 'apps/api/app/api/v1/endpoints/webhook_composio.py:99'
+  code: 'apps/api/app/api/v1/endpoints/webhook_composio.py:96'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - workflows failing silently against a dead connection'
+  status: 'covered-by:apps/api/tests/unit/api/test_webhook_composio_endpoint.py'
+
+- id: 'triggers.unchanged_account_not_announced'
+  rule: 'A connection event that changed nothing about the account is not announced to the user.'
+  source: 'apps/api/tests/unit/api/test_webhook_composio_endpoint.py:388'
+  code: 'apps/api/app/api/v1/endpoints/webhook_composio.py:111'
+  kind: sequence/concurrency
+  tool: crosshair
+  harm: 'low - repeated "your Gmail disconnected" messages'
+  status: 'covered-by:apps/api/tests/unit/api/test_webhook_composio_endpoint.py'

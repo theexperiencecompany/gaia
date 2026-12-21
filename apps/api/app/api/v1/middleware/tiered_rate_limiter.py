@@ -25,6 +25,7 @@ from app.config.rate_limits import (
     get_time_window_key,
 )
 from app.config.settings import settings
+from app.constants import fixed_messages
 from app.constants.cache import RATE_LIMIT_KEY_PREFIX
 from app.constants.http import RATE_LIMIT_EXCEEDED_CODE
 from app.constants.log_tags import LogTag
@@ -36,15 +37,14 @@ from app.models.usage_models import (
     UsagePeriod,
     UserUsageSnapshot,
 )
+from app.services.cost_budget import format_reset_date
 from app.services.limit_upsell import (
     LimitHitOrigin,
     capture_limit_hit,
     current_limit_origin,
     schedule_limit_upsell,
 )
-from app.services.usage_activity import count_daily_actions, counts_as_activity
 from app.services.usage_service import UsageService
-from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.wide_events import log, spawn_logged_task
 
@@ -54,6 +54,27 @@ __all__ = ["UsageInfo"]
 
 P = ParamSpec("P")
 R = TypeVar("R")
+
+
+def _quota_line(
+    feature: str,
+    plan_required: str | None,
+    reset_time: datetime | None,
+    period: RateLimitPeriod | None,
+) -> str:
+    """Say which limit bound, in the feature's own name: a plan gate, or a spent day or month."""
+    name = get_feature_info(feature).title.lower()
+    if plan_required:
+        return fixed_messages.PLAN_REQUIRED.format(
+            feature=name.capitalize(), plan=plan_required.capitalize()
+        )
+    if period is RateLimitPeriod.DAY:
+        return fixed_messages.QUOTA_USED_TODAY.format(feature=name)
+    if period is RateLimitPeriod.MONTH and reset_time is not None:
+        return fixed_messages.QUOTA_USED_THIS_MONTH.format(
+            feature=name, resets=format_reset_date(reset_time)
+        )
+    return fixed_messages.QUOTA_USED.format(feature=name)
 
 
 class RateLimitExceededException(HTTPException):
@@ -66,31 +87,28 @@ class RateLimitExceededException(HTTPException):
         reset_time: datetime | None = None,
         message: str | None = None,
         current_plan: str | None = None,
+        period: RateLimitPeriod | None = None,
     ) -> None:
-        detail = {
-            "code": RATE_LIMIT_EXCEEDED_CODE,
-            "feature": feature,
-            "message": f"Rate limit exceeded for {feature}",
-        }
+        text = message or _quota_line(feature, plan_required, reset_time, period)
+        detail = {"code": RATE_LIMIT_EXCEEDED_CODE, "feature": feature, "message": text}
         if plan_required:
             detail["plan_required"] = plan_required
-            detail["message"] = (
-                f"{feature} is not available in your current plan. Upgrade to {plan_required.capitalize()} to access this feature."
-            )
         if reset_time:
             detail["reset_time"] = reset_time.isoformat()
-        if message:
-            detail["message"] = message
         # The user's actual plan travels with the 429 so every surface (chat
         # toast, workflow-pause notification, bot notice) can suppress the
         # upgrade pitch for a user who is already on the top tier.
         if current_plan:
             detail["current_plan"] = current_plan
+        # Which window bound, so a client can tell a used-up month from a day that resets soon.
+        if period:
+            detail["period"] = period.value
 
         # Kept as attributes so consumers that rewrite ``detail`` (e.g. the
         # agent-facing exception conversion) can still read the gate and reset.
         self.plan_required = plan_required
         self.reset_time = reset_time
+        self.message = text
 
         super().__init__(status_code=429, detail=detail)
 
@@ -98,9 +116,9 @@ class RateLimitExceededException(HTTPException):
 class CostBudgetExceededException(RateLimitExceededException):
     """429 raised when a rolling USD cost budget (not a count limit) binds.
 
-    Same wire shape as the count-limit 429 — the frontend toast / upgrade
-    modal path renders identically — but a distinct type so callers (e.g.
-    the workflow worker) can branch their user-facing copy on the cause.
+    Same wire shape as the count-limit 429, plus the period that bound, so callers (the
+    workflow worker, the clients) can branch on the cause. Its message is the fixed line for
+    that limit (app.constants.fixed_messages).
     """
 
     def __init__(
@@ -110,16 +128,21 @@ class CostBudgetExceededException(RateLimitExceededException):
         reset_time: datetime | None = None,
         current_plan: str | None = None,
         *,
-        message: str = "You've used today's AI usage allowance.",
         period: RateLimitPeriod = RateLimitPeriod.DAY,
+        message: str | None = None,
     ):
-        budget_message = message
-        if plan_required:
-            budget_message += f" Upgrade to {plan_required.capitalize()} for higher limits."
+        if period is RateLimitPeriod.DAY and message is None:
+            message = fixed_messages.DAILY_REFUSAL + (
+                fixed_messages.PRO_LIFTS_IT if plan_required else ""
+            )
         self.period = period
-        self.message = budget_message
         super().__init__(
-            feature, plan_required, reset_time, message=budget_message, current_plan=current_plan
+            feature,
+            plan_required,
+            reset_time,
+            message=message,
+            current_plan=current_plan,
+            period=period,
         )
 
 
@@ -204,7 +227,7 @@ class TieredRateLimiter:
                 # paywall — both are only reachable when the caller's own limit for
                 # this period is non-zero, so the two never coincide.
                 raise RateLimitExceededException(
-                    feature_key, reset_time=reset_time, current_plan=user_plan.value
+                    feature_key, reset_time=reset_time, current_plan=user_plan.value, period=period
                 )
         return usage_info
 
@@ -274,6 +297,7 @@ class TieredRateLimiter:
                                 feature_key,
                                 reset_time=get_reset_time(period),
                                 current_plan=user_plan.value,
+                                period=period,
                             )
 
                         # Execute atomic increment
@@ -299,10 +323,6 @@ class TieredRateLimiter:
             feature_key=feature_key,
         )
 
-        # Durable daily rollup for the activity heatmap (meaningful actions only).
-        if counts_as_activity(feature_key):
-            spawn_background_task(count_daily_actions(user_id))
-
         return usage_info
 
     async def _sync_usage_real_time(
@@ -320,7 +340,7 @@ class TieredRateLimiter:
             if all_feature_usage:
                 snapshot = UserUsageSnapshot(
                     user_id=user_id,
-                    plan_type=(user_plan.value if hasattr(user_plan, "value") else str(user_plan)),
+                    plan_type=user_plan,
                     features=all_feature_usage,
                 )
                 await UsageService.save_usage_snapshot(snapshot)
@@ -376,10 +396,8 @@ class TieredRateLimiter:
 
                 if current_usage > 0:
                     reset_time = get_reset_time(period)
-                    feature_info = get_feature_info(check_feature_key)
                     feature_usage = FeatureUsage(
                         feature_key=check_feature_key,
-                        feature_title=feature_info.title,
                         period=UsagePeriod(period.value),
                         used=current_usage,
                         limit=limit,

@@ -105,7 +105,10 @@ class TestWaitForUser:
 
 class TestReportWaitMet:
     async def test_each_waiter_gets_its_own_resume_job_naming_its_wait(self) -> None:
-        waits = [_wait(WaiterKind.CHAT, "conv-1", "w1"), _wait(WaiterKind.TODO, "todo-1", "w2")]
+        waits = [
+            _wait(WaiterKind.CHAT, "conv-1", "60c5590f72eef292f9545afc"),
+            _wait(WaiterKind.TODO, "todo-1", "06f8faea3b5f697691b6d063"),
+        ]
         pool = MagicMock()
         with (
             patch(f"{MODULE}.wait_repository.find_met", AsyncMock(return_value=waits)) as find,
@@ -116,8 +119,8 @@ class TestReportWaitMet:
 
         find.assert_awaited_once_with(USER, CONNECTED, "gmail")
         assert [call.args for call in enqueue.await_args_list] == [
-            (pool, RESUME_WAITER_TASK, USER, "w1"),
-            (pool, RESUME_WAITER_TASK, USER, "w2"),
+            (pool, RESUME_WAITER_TASK, USER, "60c5590f72eef292f9545afc"),
+            (pool, RESUME_WAITER_TASK, USER, "06f8faea3b5f697691b6d063"),
         ]
 
     async def test_a_condition_nobody_waited_on_queues_nothing(self) -> None:
@@ -133,7 +136,7 @@ class TestReportWaitMet:
         with (
             patch(
                 f"{MODULE}.wait_repository.find_met",
-                AsyncMock(side_effect=ConnectionError("mongo down")),
+                AsyncMock(side_effect=ConnectionError("db down")),
             ),
             patch(f"{MODULE}.log") as log,
         ):
@@ -143,6 +146,6 @@ class TestReportWaitMet:
             f"{LogTag.AGENT} Failed to queue the waiters on a met condition",
             condition="integration_connected",
             subject_id="gmail",
-            error="mongo down",
+            error="db down",
             error_type="ConnectionError",
         )

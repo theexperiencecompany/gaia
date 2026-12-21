@@ -17,6 +17,7 @@ from httpx import ASGITransport, AsyncClient
 import pytest
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.api.v1.middleware.auth import WorkOSAuthMiddleware
 from app.api.v1.middleware.entitlement import (
     ENTITLEMENT_UNAVAILABLE_MESSAGE,
     UNMATCHED_ROUTE,
@@ -27,6 +28,7 @@ from app.api.v1.middleware.entitlement_allowlist import (
     FREE_PATH_PREFIXES,
     is_free_path,
 )
+from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.decorators.entitlements import SubscriptionRequiredException
 from app.models.payment_models import PlanType
 from app.models.user_models import AuthenticatedUser
@@ -40,7 +42,7 @@ GATED_METHODS = ("get", "post", "put", "patch", "delete")
 
 # Gated routes with a required request body: FastAPI would 422 them before any
 # handler logic runs, so a PRO caller can be checked against a real paid route
-# without the test needing Mongo, Redis or an LLM.
+# without the test needing Postgres, Redis or an LLM.
 PRO_SAMPLE: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/conversations/c1/messages"),
     ("POST", "/api/v1/image/generate"),
@@ -153,10 +155,9 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
     free = sorted({path for _, path in _routes(gated_app) if is_free_path(path)})
 
     assert free == [
-        "/api/v1/blogs",
-        "/api/v1/blogs/count",
-        "/api/v1/blogs/slug",
         "/api/v1/bot/auth-status/platform/platform_user_id",
+        "/api/v1/bot/card-action",
+        "/api/v1/bot/cards/prepare",
         "/api/v1/bot/conversations/active",
         "/api/v1/bot/conversations/conversation_id/delivered",
         "/api/v1/bot/create-link-token",
@@ -173,6 +174,10 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/browser/live/code/decision",
         "/api/v1/browser/replays/code",
         "/api/v1/browser/shots/code/index.jpg",
+        "/api/v1/connected-apps/consent/request_id",
+        "/api/v1/connected-apps/consent/request_id/decline",
+        "/api/v1/connected-apps/grants",
+        "/api/v1/connected-apps/grants/grant_id",
         "/api/v1/desktop/releases/latest",
         "/api/v1/device/pair/poll",
         "/api/v1/device/pair/start",
@@ -191,6 +196,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/l/slug/rotate",
         "/api/v1/l/state",
         "/api/v1/l/unshare",
+        "/api/v1/link-preview",
         "/api/v1/mcp/oauth/callback",
         "/api/v1/notifications/unregister-device",
         "/api/v1/notifications/unsubscribe",
@@ -214,7 +220,10 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/onboarding/writing-style",
         "/api/v1/onboarding/writing-style/regenerate-example",
         "/api/v1/payments/checkout-session",
+        "/api/v1/payments/customer-portal",
         "/api/v1/payments/discount-codes",
+        "/api/v1/payments/invoices/payment_id",
+        "/api/v1/payments/payment-history",
         "/api/v1/payments/plans",
         "/api/v1/payments/subscription-status",
         "/api/v1/payments/subscriptions",
@@ -584,6 +593,20 @@ def test_allowlist_entries_are_absolute_paths() -> None:
     assert len(set(FREE_PATH_PREFIXES)) == len(FREE_PATH_PREFIXES)
     assert all(path.startswith("/") for path in FREE_EXACT_PATHS)
     assert not any(path.startswith(FREE_PATH_PREFIXES) for path in FREE_EXACT_PATHS)
+
+
+@pytest.mark.parametrize("path", sorted(AUTHORIZATION_SERVER_PATHS))
+def test_every_authorization_server_path_is_free_and_needs_no_gaia_session(path: str) -> None:
+    """An OAuth client authenticates itself; a GAIA session or plan read there would refuse it."""
+    middleware = WorkOSAuthMiddleware(app=MagicMock(), workos_client=MagicMock())
+
+    assert is_free_path(path)
+    assert middleware._is_excluded(path)
+    assert not middleware._is_excluded(path + "s")
+
+
+def test_approving_a_connected_app_stays_paid() -> None:
+    assert not is_free_path("/api/v1/connected-apps/approve")
 
 
 @pytest.mark.parametrize("path", sorted(FREE_EXACT_PATHS))

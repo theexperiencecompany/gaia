@@ -17,7 +17,9 @@ disagree.
 from enum import StrEnum
 import re
 
+from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
+from app.constants.general import ASK_USER_TOOL_NAME
 
 
 class AgentTag(StrEnum):
@@ -39,20 +41,16 @@ class AgentTag(StrEnum):
     SUBAGENT_INTERJECTION = "subagent_interjection"
     #: A subagent the executor force-stopped, told in its returned result.
     SUBAGENT_CANCELLED = "subagent_cancelled"
-    #: What the chat's browser task is doing, told to comms each turn it can act on it.
-    BROWSER_TASK = "browser_task"
-    #: A background browser job's ending, told to the run that owns the conversation.
-    BROWSER_RESULT = "browser_result"
-    #: A browser job a stop ended: the thread learns it ended, and no run wakes for it.
-    BROWSER_STOPPED = "browser_stopped"
-    #: Something the user was asked to do is done, told to the chat that asked.
-    WAIT_MET = "wait_met"
+    #: A worker run that stopped making progress, told in its returned result.
+    RUN_STALLED = "run_stalled"
+    #: Why the executor may not end yet, told to it when it tries to.
+    FINISH_GATE = "finish_gate"
+    #: A turn-budget check-in: the run is asked about progress, not given new work.
+    RUN_CHECKIN = "run_checkin"
 
 
 #: Entries that only inform: they wait for the next run's drain and never start one.
-NON_WAKING_TAGS: frozenset[AgentTag] = frozenset(
-    {AgentTag.EXECUTOR_INTERRUPTED, AgentTag.BROWSER_STOPPED}
-)
+NON_WAKING_TAGS: frozenset[AgentTag] = frozenset({AgentTag.EXECUTOR_INTERRUPTED})
 
 
 def wrap_agent_payload(tag: AgentTag, body: str, agent: str | None = None) -> str:
@@ -102,15 +100,18 @@ PLAYBOOK_UNPICKABLE_TOOLS = frozenset(
     }
 )
 
-#: Executor tools a spawned subagent never gets: steering other subagents, and global
-#: instructions (a spawn mines untrusted output). activate_integration stays: a spawn
-#: loads the integration its own slice needs.
+#: Executor tools a spawn never gets: subagent steering, global instructions (a spawn
+#: mines untrusted output) and the executor's own browser, which a spawn would inherit.
+#: activate_integration stays: a spawn loads the integration its own slice needs.
 EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
     {
         "list_running_subagents",
         "message_subagent",
         "cancel_subagent",
         "update_user_instructions",
+        *BROWSER_SESSION_TOOLS,
+        # Only the executor's run can wait on the user; a spawn reports back to it.
+        ASK_USER_TOOL_NAME,
     }
 )
 
@@ -163,8 +164,6 @@ class OutcomeState(StrEnum):
     DONE = "done"
     SCHEDULE = "schedule"
     SUBSCRIBE = "subscribe"
-    ASK = "ask"
-    BLOCKED = "blocked"
 
 
 #: The calls whose success backs a declared outcome (outcome_review.review_outcome).
@@ -198,20 +197,18 @@ TIME_HORIZON_BRIEF: dict[TimeHorizon, str] = {
     ),
 }
 
-IRREVERSIBLE_APPROVED_BRIEF = (
-    "Irreversible actions: the user approved them for this request. Do exactly what was "
-    "approved, nothing broader."
-)
-IRREVERSIBLE_UNAPPROVED_BRIEF = (
-    "Irreversible actions: NOT approved. Deleting, bulk-changing, sending or posting needs the "
-    "user's yes first: prepare it (the draft, the exact items) and finish with outcome ask."
-)
-
 #: What a delegator reads when a worker ended with no answer. Silence is not success:
 #: the literal "Task completed" once stood in here and comms told the user it was done.
 NO_ANSWER_NOTICE = (
     "{name} ended without reporting a result, so nothing confirms any of it happened. "
     "Treat the work as not done, and never report it as done without other evidence."
+)
+
+#: What a delegator reads when a worker run stopped making progress: blocked, with its report.
+RUN_STALLED_NOTICE = (
+    "outcome: blocked\nreason: no_progress\n"
+    "{name} stopped after {segments} segments without progress, repeating work it had "
+    "already done. Its report on what it finished and what is left:\n{report}"
 )
 
 #: The tag both playbook briefs open with. The executor's graph loop reads it

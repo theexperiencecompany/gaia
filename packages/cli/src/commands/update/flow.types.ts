@@ -1,6 +1,7 @@
 import type { ComposePhase } from "../../lib/compose-progress.types.js";
 import type { DownloadProgress } from "../../lib/download.js";
 import type { ReleaseImageGap } from "../../lib/image-availability.js";
+import type { UpgradeReporter } from "../../upgrades/upgrades.types.js";
 
 /** What changed between two git refs, limited to {@link WATCH_PATHS}. */
 export interface ChangeSummary {
@@ -33,7 +34,13 @@ export interface ReleasePlan {
 }
 
 /** The stages an update moves through, each one step on screen. */
-export type UpdateStage = "files" | "download" | "swap" | "pull" | "start";
+export type UpdateStage =
+  | "files"
+  | "download"
+  | "swap"
+  | "pull"
+  | "upgrade"
+  | "start";
 
 /** What an update tells its caller as it goes. */
 export interface UpdateReporter {
@@ -42,4 +49,6 @@ export interface UpdateReporter {
   onBundleDownload: (progress: DownloadProgress) => void;
   /** Every compose phase: the image pull or build, then the start. */
   onCompose: (phase: ComposePhase) => void;
+  /** The data upgrade steps run right before the start. */
+  onUpgrade: UpgradeReporter;
 }

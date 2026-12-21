@@ -29,10 +29,7 @@ from app.services.composio.toolkit_enablement import (
     toolkit_detail,
 )
 from shared.py.analytics import UserId
-from shared.py.analytics.catalog.integrations import (
-    IntegrationToolkitDisabled,
-    IntegrationToolkitEnabled,
-)
+from shared.py.analytics.catalog.integrations import IntegrationToolkitDisabled
 from shared.py.wide_events import log
 
 router = APIRouter(tags=["Setup"])
@@ -81,20 +78,12 @@ async def enable_composio_toolkit(
 ) -> EnableComposioToolkitResponse:
     """Create the toolkit's auth config in the instance's Composio project and make it connectable."""
     log.set(user={"id": user.user_id}, operation="enable_composio_toolkit", toolkit=slug)
-    result = await enable_toolkit(slug.lower(), body.credentials)
+    result = await enable_toolkit(slug.lower(), body.credentials, admin_id=user.user_id)
     log.audit(
         "composio toolkit enabled",
         actor=user.user_id,
         toolkit=slug,
         integration_id=result.integration_id,
-    )
-    capture(
-        UserId(user.user_id),
-        IntegrationToolkitEnabled(
-            toolkit=slug.lower(),
-            origin=result.origin,
-            composio_managed=result.composio_managed,
-        ),
     )
     log.set(outcome="success", integration={"id": result.integration_id})
     return result

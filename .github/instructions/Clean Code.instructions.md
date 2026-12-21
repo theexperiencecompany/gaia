@@ -1,5 +1,5 @@
 ---
-applyTo: “**”
+applyTo: "**"
 ---
 
 Write clean and minimalistic code. Do not create unnecessary test files, markdown files, or unnecessary files. Prioritize writing clean, modular, and production-level code. Reuse existing logic, paradigms, and abstractions if present. Do not do anything unnecessary or extra. Only add comments that are meaningful and cannot be inferred from the code; explain complex or non-obvious logic clearly.

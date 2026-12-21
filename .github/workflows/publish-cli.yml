@@ -62,6 +62,17 @@ jobs:
           ref: ${{ github.event.inputs.tag }}
           persist-credentials: false
 
+      # The release pipeline's own scripts come from the ref this workflow was
+      # dispatched on, so a release cut before a pipeline fix is published by
+      # the fixed script instead of the one frozen in its tag.
+      - name: Checkout release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tooling
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
       # Install Node toolchain for build/publish.
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -124,7 +135,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           SHA: ${{ github.event.inputs.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/release.sh pin-selfhost-release
+        run: bash .release-tooling/scripts/ci/release.sh pin-selfhost-release
 
       # Authenticated by OIDC via npm trusted publishing (configured on the
       # package as theexperiencecompany/gaia + publish-cli.yml). Provenance is

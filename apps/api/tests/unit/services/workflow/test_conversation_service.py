@@ -1,64 +1,22 @@
 """Unit tests for app.services.workflow.conversation_service."""
 
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from app.agents.tools.core.registry import init_tool_registry
 from app.core.lazy_loader import providers
-from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import Notice
 from app.models.workflow_execution_models import RecordedCall
 from app.services.workflow.conversation_service import (
     build_playbook_tool_data,
-    get_or_create_workflow_conversation,
     log_playbook_run,
 )
 from shared.py.conversation_wire import ToolDataEntry
 from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER, Runtime
 
 MODULE = "app.services.workflow.conversation_service"
-
-
-@pytest.mark.unit
-class TestGetOrCreateWorkflowConversation:
-    async def test_an_existing_workflow_conversation_is_reused(self) -> None:
-        repo = MagicMock()
-        repo.find_workflow_conversation_id = AsyncMock(return_value="conv-existing")
-        create = AsyncMock()
-
-        with (
-            patch(f"{MODULE}.conversation_repository", repo),
-            patch(f"{MODULE}.create_system_conversation", create),
-        ):
-            found = await get_or_create_workflow_conversation("wf-1", "user-1", "Digest")
-
-        assert found == "conv-existing"
-        repo.find_workflow_conversation_id.assert_awaited_once_with("user-1", "wf-1")
-        create.assert_not_awaited()
-
-    async def test_a_first_run_creates_and_binds_its_conversation(self) -> None:
-        repo = MagicMock()
-        repo.find_workflow_conversation_id = AsyncMock(return_value=None)
-        repo.set_workflow_binding = AsyncMock()
-        create = AsyncMock(return_value=MagicMock(conversation_id="conv-new"))
-
-        with (
-            patch(f"{MODULE}.conversation_repository", repo),
-            patch(f"{MODULE}.create_system_conversation", create),
-        ):
-            created = await get_or_create_workflow_conversation("wf-1", "user-1", "Digest")
-
-        assert created == "conv-new"
-        create.assert_awaited_once_with(
-            user_id="user-1",
-            description="Digest",
-            system_purpose=SystemPurpose.WORKFLOW_EXECUTION,
-        )
-        repo.set_workflow_binding.assert_awaited_once_with(
-            "conv-new", user_id="user-1", workflow_id="wf-1", workflow_title="Digest"
-        )
 
 
 @pytest.fixture

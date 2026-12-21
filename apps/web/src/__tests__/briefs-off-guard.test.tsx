@@ -40,22 +40,33 @@ interface StoredWorkflow {
   delivery: "now" | "brief" | "silent";
 }
 
+interface Kinds {
+  daily: { enabled: boolean; days: string; hour: number; channels: string[] };
+  weekly: { enabled: boolean; channels: string[] };
+}
+
+const DAILY_ONLY: Kinds = {
+  daily: { enabled: true, days: "every_day", hour: 8, channels: ["email"] },
+  weekly: { enabled: false, channels: ["email"] },
+};
+
 /** The stored schedule as the endpoint reports it; the stand-in keeps no quiet hours. */
-function scheduleState(frequency: string, hour: number) {
-  const daily = frequency === "daily" || frequency === "weekdays";
+function scheduleState({ daily, weekly }: Kinds) {
   return {
-    frequency,
-    hour,
+    daily,
+    weekly,
     paused_for_plan: false,
     next_daily_brief_at: null,
-    has_daily_brief: daily,
-    daily_brief_lands_at: daily
-      ? `${String(hour).padStart(2, "0")}:17:00`
+    has_daily_brief: daily.enabled,
+    daily_brief_lands_at: daily.enabled
+      ? `${String(daily.hour).padStart(2, "0")}:17:00`
       : null,
   };
 }
 
-let schedule = scheduleState("daily", 8);
+const bothOff = (kinds: Kinds) => !kinds.daily.enabled && !kinds.weekly.enabled;
+
+let schedule = scheduleState(DAILY_ONLY);
 let workflows: StoredWorkflow[] = [];
 const putBodies: Record<string, unknown>[] = [];
 
@@ -71,7 +82,7 @@ const httpFailure = (status: number, data: unknown) =>
     },
   });
 
-/** Mirrors set_briefing_schedule: "off" is a 409 while a workflow is left on the brief. */
+/** Mirrors set_briefing_schedule: both briefs off is a 409 while a workflow is left on the brief. */
 const fakeApi = async (config: {
   method: string;
   url: string;
@@ -79,6 +90,10 @@ const fakeApi = async (config: {
 }) => {
   if (config.url.endsWith("/user/quiet-hours")) {
     return ok({ enabled: false, start_hour: 22, end_hour: 8 });
+  }
+  if (config.url.endsWith("/platform-links")) return ok({ platform_links: {} });
+  if (config.url.endsWith("/user/chat-channel-priority")) {
+    return ok({ priority: [] });
   }
   if (!config.url.endsWith(SCHEDULE_PATH)) {
     throw new Error(`unexpected request ${config.method} ${config.url}`);
@@ -88,7 +103,7 @@ const fakeApi = async (config: {
   putBodies.push(body);
   const deliveries: Record<string, "now" | "silent"> =
     body.workflow_deliveries ?? {};
-  if (body.frequency === "off") {
+  if (bothOff(body)) {
     const left = workflows.filter(
       (w) => w.delivery === "brief" && !deliveries[w.id],
     );
@@ -103,7 +118,7 @@ const fakeApi = async (config: {
       deliveries[w.id] ? { ...w, delivery: deliveries[w.id] } : w,
     );
   }
-  schedule = scheduleState(body.frequency, body.hour);
+  schedule = scheduleState(body);
   return ok(schedule);
 };
 
@@ -118,20 +133,14 @@ const renderSettings = () =>
     </QueryClientProvider>,
   );
 
-const frequencyTrigger = () =>
-  screen.findByRole("button", { name: /Briefing frequency/ });
+const dailySwitch = () => screen.findByRole("switch", { name: "Daily brief" });
 
-/** Open the frequency select the way a pointer does, then pick an option. */
-const chooseFrequency = async (label: string) => {
-  const trigger = await frequencyTrigger();
-  await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
-  fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 });
-  fireEvent.pointerUp(trigger, { pointerType: "mouse", button: 0 });
-  fireEvent.click(trigger);
-  fireEvent.click(await screen.findByRole("option", { name: label }));
+/** Switch off the daily brief while the weekly digest is already off: the last brief going. */
+const chooseOff = async () => {
+  const toggle = await dailySwitch();
+  await waitFor(() => expect(toggle.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(toggle);
 };
-
-const chooseOff = () => chooseFrequency("Off");
 
 const BLOCKED_DIALOG = { name: /send their results to your brief/ };
 
@@ -140,7 +149,7 @@ const dialog = () => screen.findByRole("dialog", BLOCKED_DIALOG);
 describe("turning briefs off while workflows deliver to the brief", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    schedule = scheduleState("daily", 8);
+    schedule = scheduleState(DAILY_ONLY);
     workflows = [
       { id: "wf_news", title: "Morning news", delivery: "brief" },
       { id: "wf_prs", title: "Open PRs", delivery: "brief" },
@@ -167,7 +176,7 @@ describe("turning briefs off while workflows deliver to the brief", () => {
         .getByRole("button", { name: "Turn off briefs" })
         .hasAttribute("disabled"),
     ).toBe(true);
-    expect(schedule.frequency).toBe("daily");
+    expect(schedule.daily.enabled).toBe(true);
     expect(toastError).not.toHaveBeenCalled();
   });
 
@@ -194,7 +203,12 @@ describe("turning briefs off while workflows deliver to the brief", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", BLOCKED_DIALOG)).toBeNull(),
     );
-    expect(schedule).toEqual(scheduleState("off", 8));
+    expect(schedule).toEqual(
+      scheduleState({
+        daily: { ...DAILY_ONLY.daily, enabled: false },
+        weekly: DAILY_ONLY.weekly,
+      }),
+    );
     expect(putBodies.at(-1)?.workflow_deliveries).toEqual({
       wf_news: "now",
       wf_prs: "silent",
@@ -216,9 +230,9 @@ describe("turning briefs off while workflows deliver to the brief", () => {
       expect(screen.queryByRole("dialog", BLOCKED_DIALOG)).toBeNull(),
     );
     expect(putBodies).toHaveLength(1);
-    expect(schedule.frequency).toBe("daily");
+    expect(schedule.daily.enabled).toBe(true);
     expect(workflows.map((w) => w.delivery)).toEqual(["brief", "brief", "now"]);
-    expect((await frequencyTrigger()).textContent).toContain("Every day");
+    expect(((await dailySwitch()) as HTMLInputElement).checked).toBe(true);
   });
 
   it("turns briefs off at once when no workflow delivers to the brief", async () => {
@@ -227,7 +241,7 @@ describe("turning briefs off while workflows deliver to the brief", () => {
 
     await chooseOff();
 
-    await waitFor(() => expect(schedule.frequency).toBe("off"));
+    await waitFor(() => expect(bothOff(schedule)).toBe(true));
     expect(screen.queryByRole("dialog", BLOCKED_DIALOG)).toBeNull();
   });
 });

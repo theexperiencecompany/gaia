@@ -10,7 +10,7 @@
  *
  * Covered behaviors:
  * - platform property value
- * - createCommandTarget — send, sendEphemeral, sendRich, startTyping
+ * - createCommandTarget — send, sendEphemeral, sendCard, startTyping
  * - postSlackMessage — the posted request, the conversation surface (quoted
  *   replies thread and broadcast), and the account-link prompt
  * - registerCommands — ack() called immediately (Slack's 3-second rule)
@@ -26,6 +26,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const RECEIVED_AT = 1_700_000_000_000;
 const mockApp = {
+  action: vi.fn(),
   command: vi.fn(),
   event: vi.fn(),
   message: vi.fn(),
@@ -56,7 +57,7 @@ vi.mock("@gaia/shared/bots", async () => {
     streamingDefaults: {
       slack: { editIntervalMs: 1500, streaming: true, platform: "slack" },
     },
-    defaultRichMarkdown: "## Rich Title\nBody text",
+    defaultCardText: "## Rich Title\nBody text",
   });
   // The Slack adapter lifts the first token of subcommand-style commands
   // into args.subcommand; every other command gets `{}`.
@@ -161,7 +162,7 @@ describe("SlackAdapter - createCommandTarget.send", () => {
             t: string,
           ) => Promise<{ id: string; edit: (t: string) => Promise<void> }>;
           sendEphemeral: (t: string) => Promise<{ id: string }>;
-          sendRich: (m: unknown) => Promise<{ id: string }>;
+          sendCard: (m: unknown) => Promise<{ id: string }>;
           startTyping: () => Promise<() => void>;
           platform: string;
           userId: string;
@@ -270,11 +271,11 @@ describe("SlackAdapter - createCommandTarget.sendEphemeral", () => {
 });
 
 // ---------------------------------------------------------------------------
-// createCommandTarget — sendRich
+// createCommandTarget — sendCard
 // ---------------------------------------------------------------------------
 
-describe("SlackAdapter - createCommandTarget.sendRich", () => {
-  it("calls respond with ephemeral markdown-rendered content", async () => {
+describe("SlackAdapter - createCommandTarget.sendCard", () => {
+  it("responds ephemerally with Block Kit and a link button per action", async () => {
     const adapter = new SlackAdapter();
     const client = makeSlackClient();
     const respond = makeRespondFn();
@@ -286,21 +287,38 @@ describe("SlackAdapter - createCommandTarget.sendRich", () => {
           c: string,
           cl: typeof client,
           r: typeof respond,
-        ) => { sendRich: (m: unknown) => Promise<{ id: string }> };
+        ) => { sendCard: (m: unknown) => Promise<{ id: string }> };
       }
     ).createCommandTarget("U123", "C456", client, respond);
 
-    const richMsg = {
-      type: "embed" as const,
+    const sent = await target.sendCard({
       title: "Settings",
-      description: "Your settings",
-      fields: [],
-    };
-
-    const sent = await target.sendRich(richMsg);
+      blocks: [{ kind: "text", markdown: "Your settings" }],
+      actions: [
+        { kind: "link", label: "Manage", url: "https://gaia.test/settings" },
+      ],
+    });
 
     expect(respond).toHaveBeenCalledWith({
-      text: "## Rich Title\nBody text", // richMessageToMarkdown mock return value
+      text: "## Rich Title\nBody text", // renderCardText mock return value
+      blocks: [
+        { type: "header", text: { type: "plain_text", text: "Settings" } },
+        {
+          type: "section",
+          text: { type: "mrkdwn", text: "Your settings" },
+        },
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              text: { type: "plain_text", text: "Manage" },
+              url: "https://gaia.test/settings",
+              action_id: "gaia_card:0",
+            },
+          ],
+        },
+      ],
       response_type: "ephemeral",
     });
     expect(sent.id).toBe("ephemeral");
@@ -1166,7 +1184,7 @@ describe("SlackAdapter - dispatchCommand unknown command", () => {
       sendEphemeral: vi
         .fn()
         .mockResolvedValue({ id: "ephemeral", edit: vi.fn() }),
-      sendRich: vi.fn(),
+      sendCard: vi.fn(),
       startTyping: vi.fn(),
     };
 

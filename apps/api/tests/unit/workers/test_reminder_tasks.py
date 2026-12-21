@@ -59,7 +59,8 @@ class TestProcessReminder:
         """A non-numeric stamp degrades to an unstamped claim instead of raising."""
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as mock_scheduler:
             mock_scheduler.process_task_execution = AsyncMock()
-            await process_reminder(ctx, "reminder_abc", "not-a-number")  # type: ignore[arg-type]  # deliberately bad-typed stamp: proves a non-numeric stamp degrades to an unstamped claim
+            # A non-numeric stamp degrades to an unstamped claim.
+            await process_reminder(ctx, "reminder_abc", "not-a-number")
 
         mock_scheduler.process_task_execution.assert_awaited_once_with("reminder_abc", None)
 
@@ -159,9 +160,9 @@ class TestCleanupExpiredReminders:
         with patch(
             "app.workers.tasks.reminder_tasks.reminder_repository.delete_finished_before",
             new_callable=AsyncMock,
-            side_effect=Exception("MongoDB unavailable"),
+            side_effect=Exception("database unavailable"),
         ):
-            with pytest.raises(Exception, match="MongoDB unavailable"):
+            with pytest.raises(Exception, match="database unavailable"):
                 await cleanup_expired_reminders(ctx)
 
 
@@ -186,7 +187,7 @@ class TestScheduledFireAttribution:
         }
 
         async def _remind(task_id: str, occurrence: object) -> None:
-            capture(REMINDER_OWNER, ReminderCompleted(reminder_id=task_id, agent="static"))
+            capture(REMINDER_OWNER, ReminderCompleted(reminder_id=task_id))
 
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as scheduler:
             scheduler.process_task_execution = AsyncMock(side_effect=_remind)

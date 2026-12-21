@@ -8,7 +8,12 @@ from fastapi import Request
 import pytest
 
 from app.core.exception_handlers import app_error_handler
-from app.services.hil.preferences import MalformedToolKeyError, set_tool_override
+from app.services.hil.preferences import (
+    MalformedToolKeyError,
+    NoRuleUnderKeyError,
+    set_tool_override,
+    update_hil_preferences,
+)
 
 from .conftest import USER_ID
 
@@ -65,3 +70,18 @@ class TestMalformedToolKeyEnvelope:
         assert refused.value.meta == {"key": MALFORMED_KEY}
         assert isinstance(refused.value.__cause__, ValueError)
         assert str(refused.value.__cause__) == f"Malformed HIL tool key: {MALFORMED_KEY}"
+
+
+@pytest.mark.parametrize("key", ["browser_submit", "browser_submit:pay", "browser_submit:delete"])
+async def test_a_rule_the_gate_would_never_read_is_refused_before_it_is_stored(key: str) -> None:
+    """S3: a bare browser_submit switch did nothing, and a payment or a delete always asks."""
+    with pytest.raises(NoRuleUnderKeyError) as refused:
+        await set_tool_override(USER_ID, key, False)
+    assert refused.value.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert refused.value.message == "No approval rule can be set under this key"
+    assert refused.value.why == (
+        "browser_submit keeps its rules per kind (agree, send, submit); any other asks every time"
+    )
+    assert refused.value.meta == {"key": key}
+    with pytest.raises(NoRuleUnderKeyError):
+        await update_hil_preferences(USER_ID, tool_overrides={key: False})

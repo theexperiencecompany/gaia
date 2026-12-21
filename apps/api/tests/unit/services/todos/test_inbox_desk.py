@@ -1,6 +1,6 @@
 """Provisioning the Inbox desk: one scheduled tracked todo per paying user, never one they stopped."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 import re
 from types import SimpleNamespace
@@ -16,16 +16,17 @@ from app.constants.todos import (
     CANVAS_SECTIONS,
     INBOX_DESK_TITLE,
     PROVISION_INBOX_DESK_TASK,
+    InboxDeskAsk,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
-from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import BriefingStateDocument
 from app.models.todo_models import (
     ExternalRef,
     ExternalRefSource,
+    InboxDeskState,
     TodoDocument,
     TodoResponse,
     TodoUpdate,
@@ -42,6 +43,8 @@ from app.services.todos.inbox_desk import (
 from app.services.tracked_todo_service import TrackedTodoService, starting_canvas
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosInboxDeskProvisioned
+from tests.brief_schedule_helpers import make_schedule
+from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event, local_timezone
 
 MODULE = "app.services.todos.inbox_desk"
@@ -50,8 +53,8 @@ DESK_ID = "66f838cc8829054e5f10e401"
 KOLKATA = ZoneInfo("Asia/Kolkata")
 DESK_REF = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail")
 TOMORROW_8 = datetime.now(UTC) + timedelta(hours=12)
-PROVISIONED_BY = "GAIA, setting up the Inbox desk"
-FOLLOWED_BY = "GAIA, keeping the Inbox desk ahead of the daily brief"
+PROVISIONED_BY = {"by": "inbox_desk"}
+FOLLOWED_BY = {"by": "inbox_desk"}
 #: The default daily brief lands at 08:00, so the desk sweeps an hour ahead of it.
 DESK_RECURRENCE = "0 7 * * *"
 
@@ -64,7 +67,7 @@ def _desk(**overrides: object) -> TodoDocument:
         "external_ref": DESK_REF,
     }
     fields.update(overrides)
-    return TodoDocument.model_validate(fields)
+    return TodoDocument.model_validate(closed_when_completed(fields))
 
 
 def _at_7_in_kolkata(moment: datetime) -> bool:
@@ -92,7 +95,7 @@ def _response() -> TrackedTodoCreation:
 def seams() -> Iterator[SimpleNamespace]:
     """Every call the provisioner makes; the repository holds whatever desk a test puts in it."""
     stored: dict[str, TodoDocument] = {}
-    users = {USER_ID: UserDocument(id=USER_ID, timezone="Asia/Kolkata")}
+    users = {USER_ID: UserDocument(email="user@example.com", id=USER_ID, timezone="Asia/Kolkata")}
     states = {USER_ID: BriefingStateDocument(user_id=USER_ID)}
 
     async def _create(*_args: object, **kwargs: object) -> TrackedTodoCreation:
@@ -140,9 +143,7 @@ def seams() -> Iterator[SimpleNamespace]:
         patch.object(
             TrackedTodoService, "create_tracked_todo", AsyncMock(side_effect=_create)
         ) as create,
-        patch.object(
-            TrackedTodoService, "schedule_execution", AsyncMock(return_value=True)
-        ) as schedule,
+        patch(f"{MODULE}.schedule_execution", AsyncMock(return_value=True)) as schedule,
         patch(f"{MODULE}.record_field_changes", AsyncMock()) as timeline,
         patch(f"{MODULE}.capture", MagicMock()) as capture,
     ):
@@ -262,7 +263,7 @@ async def test_a_concurrent_create_uses_the_desk_that_won(seams: SimpleNamespace
 async def test_the_desk_sweeps_an_hour_ahead_of_the_users_own_brief(
     seams: SimpleNamespace,
 ) -> None:
-    seams.states[USER_ID].schedule = BriefingSchedule(hour=10)
+    seams.states[USER_ID].schedule = make_schedule(hour=10)
 
     await provision_inbox_desk(USER_ID)
 
@@ -274,7 +275,7 @@ async def test_the_desk_sweeps_an_hour_ahead_of_the_users_own_brief(
 async def test_a_desk_on_the_old_brief_hour_follows_the_brief(seams: SimpleNamespace) -> None:
     seams.stored[DESK_ID] = _desk(scheduled_at=TOMORROW_8, recurrence=DESK_RECURRENCE)
     seams.repo.find_latest_by_external_ref.return_value = seams.stored[DESK_ID]
-    seams.states[USER_ID].schedule = BriefingSchedule(hour=10)
+    seams.states[USER_ID].schedule = make_schedule(hour=10)
 
     await inbox_desk.follow_the_brief(USER_ID, DESK_RECURRENCE, "0 9 * * *")
 
@@ -442,12 +443,19 @@ def _note_writes() -> AsyncMock:
     return writes
 
 
+def _progress_writes() -> AsyncMock:
+    """Return the desk-state write the stored fixture patched in."""
+    writes = todo_repository.record_inbox_desk_progress
+    assert isinstance(writes, AsyncMock)
+    return writes
+
+
 OLD_DESK_CANVAS = starting_canvas(INBOX_DESK_TITLE, [INBOX_DESK_DELIVERY_RULE])
 
 
 @pytest.fixture
 def stored() -> Iterator[dict[str, TodoDocument]]:
-    """Stand in for the todos collection: a compare-and-set note write, updated_at kept on request."""
+    """Stand in for the todos table: a compare-and-set note write, updated_at kept on request."""
     docs: dict[str, TodoDocument] = {}
 
     async def _replace(
@@ -465,8 +473,28 @@ def stored() -> Iterator[dict[str, TodoDocument]]:
         docs[todo_id] = current.model_copy(update=update.model_dump(exclude_unset=True) | stamp)
         return docs[todo_id]
 
+    async def _record(
+        todo_id: str,
+        *,
+        user_id: str,
+        processed_at: Mapping[str, int],
+        asked: Mapping[InboxDeskAsk, str],
+    ) -> TodoDocument | None:
+        current = docs[todo_id]
+        state = current.inbox_desk or InboxDeskState()
+        docs[todo_id] = current.model_copy(
+            update={
+                "inbox_desk": InboxDeskState(
+                    processed_at=state.processed_at | dict(processed_at),
+                    asked=dict(asked) | state.asked,
+                )
+            }
+        )
+        return docs[todo_id]
+
     with (
         patch.object(todo_repository, "replace_note_fields", AsyncMock(side_effect=_replace)),
+        patch.object(todo_repository, "record_inbox_desk_progress", AsyncMock(side_effect=_record)),
         patch.object(
             todo_repository,
             "get",
@@ -582,6 +610,43 @@ async def test_a_repair_writes_this_desks_own_notes_under_its_own_user(
     await inbox_desk.with_desk_notes(stored[DESK_ID])
 
     assert _note_writes().await_args.args[:2] == (DESK_ID, USER_ID)
+
+
+async def test_an_older_desks_asked_once_line_moves_into_its_desk_state_once(
+    stored: dict[str, TodoDocument],
+) -> None:
+    """A question the canvas line says was asked stays asked once the line is no longer read."""
+    canvas = OLD_DESK_CANVAS.replace(
+        "## Current State\n",
+        "## Current State\n- Asked once: summaries 2026-11-10, todos 2026-11-28.\n",
+    )
+    stored[DESK_ID] = _desk(canvas_content=canvas, updated_at=STAMP)
+
+    ready = await inbox_desk.with_desk_notes(stored[DESK_ID])
+    await inbox_desk.with_desk_notes(ready)
+
+    assert ready.inbox_desk == InboxDeskState(asked={InboxDeskAsk.TODOS: "2026-11-28"})
+    _progress_writes().assert_awaited_once_with(
+        DESK_ID, user_id=USER_ID, processed_at={}, asked={InboxDeskAsk.TODOS: "2026-11-28"}
+    )
+
+
+async def test_a_desk_gone_while_its_asked_questions_are_carried_fails_loud(
+    stored: dict[str, TodoDocument],
+) -> None:
+    canvas = OLD_DESK_CANVAS.replace(
+        "## Current State\n", "## Current State\n- Asked once: todos 2026-11-28.\n"
+    )
+    stored[DESK_ID] = _desk(canvas_content=canvas, updated_at=STAMP)
+    _progress_writes().side_effect = None
+    _progress_writes().return_value = None
+
+    with pytest.raises(LookupError) as gone:
+        await inbox_desk.with_desk_notes(stored[DESK_ID])
+
+    assert str(gone.value) == (
+        f"Inbox desk {DESK_ID} vanished while its asked questions were carried"
+    )
 
 
 @pytest.mark.parametrize(

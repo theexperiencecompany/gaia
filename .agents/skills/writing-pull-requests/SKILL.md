@@ -59,7 +59,7 @@ every user on mobile", not "a regression manifested in the mobile render path".
    change; a verify section only when there's something to run.
 4. Title: Conventional Commit, `type: description` or `type(scope): description`
    — the scope is optional, so add one only when it says something. CI validates the type
-   against `.github/workflows/pr-naming-conventions.yml`. Write it as the
+   against `.github/workflows/pr-title.yml`. Write it as the
    changelog line it becomes.
 5. Base is always `master`. Never merge the PR yourself.
 
@@ -125,6 +125,48 @@ permissions — it turns a large branch into something scannable in seconds.
 And **the seam that makes the change safe**: "enforcement lives in the one
 middleware every execution path passes through, so no entry point can route
 around it". It answers "how do I know this is complete?" before the reviewer asks.
+
+## Labels
+
+Every PR carries labels you set yourself while you work. Path automation guesses
+wrong, so there is none. The declared set, with colours and descriptions, is
+`.github/labels.yml`.
+
+```bash
+gh pr edit 123 --add-label "size: M" --add-label api --add-label web
+gh pr edit 123 --add-label deploy-steps --add-label user-facing
+```
+
+### Size: review effort, as you judge it
+
+Exactly one `size:` label. Generated files and lockfiles do not count.
+
+| Label | Example |
+| --- | --- |
+| `size: XS` | A typo, a one-line config or copy change. Minutes to review. |
+| `size: S` | One small fix or tweak in one place, with its test. Under 15 minutes. |
+| `size: M` | One feature or fix across a few files. Under an hour. |
+| `size: L` | Several surfaces, or a new subsystem. A few hours. |
+| `size: XL` | A cross-cutting rewrite or a migration. A day or more; consider splitting it. |
+
+### Area: what the PR changes (one or more)
+
+| Label | Paths |
+| --- | --- |
+| `api` | `apps/api` |
+| `web` | `apps/web` |
+| `bots` | `apps/bots`, `libs/shared/ts/src/bots` |
+| `voice` | `apps/voice-agent` |
+| `desktop` | `apps/desktop` |
+| `cli` | `packages/cli`, including the self-host bundle and installer |
+| `infra` | `infra/docker` and deploy configuration |
+| `ci` | repo tooling: `.github`, `scripts/`, `tools/`, `.agents/skills` |
+| `docs` | `docs/` |
+
+### Flags
+
+- `deploy-steps`: merging is not enough. A migration, an env var or settings change, a data backfill or cleanup script, or any post-deploy step. The body's "Post-merge steps" section lists them.
+- `user-facing`: users see the change (a new screen, changed copy, a different bot reply, a changed limit). The PR needs before/after screenshots.
 
 ## Before you submit
 

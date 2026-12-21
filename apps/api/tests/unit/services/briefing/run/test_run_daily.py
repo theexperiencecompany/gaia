@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import date
+from unittest.mock import AsyncMock
+
 import pytest
+from tests.brief_schedule_helpers import make_schedule
 from tests.briefing_run_world import (
     BRIEF_ID,
     BRIEF_LINK,
@@ -27,9 +31,11 @@ from tests.briefing_run_world import (
     weekly_reply,
     with_block,
 )
+from tests.factories import stable_object_id
 
 from app.agents.prompts.brief_fact_prompts import UNNAMED_READER
 from app.constants.briefing import (
+    BriefChannel,
     BriefForm,
     BriefingBag,
     BriefingKind,
@@ -37,7 +43,9 @@ from app.constants.briefing import (
     EditionChoice,
     EditionFamily,
 )
+from app.constants.integrations import ReadReason
 from app.constants.notifications import (
+    NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
 )
@@ -52,19 +60,23 @@ from app.models.brief_payload_models import (
 from app.models.briefing_state_models import (
     ShuffleBag,
 )
-from app.models.scout_models import (
-    ScoutSkipReason,
-)
+from app.models.conversation_log_models import NoticeLink
 from app.models.short_link_models import ShortLinkTargetType
 from app.models.user_models import UserDocument
+from app.services.briefing import pipeline
 from app.services.briefing.calendar_read import CalendarGap
+from app.services.briefing.clock import resolve_clock
 from app.services.briefing.editions import DAILY_FAMILY_WEIGHTS
 from app.services.briefing.editions.artworks import artwork_weights
 from app.services.briefing.editions.stamps import stamp_weights
-from app.services.briefing.message import email_subject
+from app.services.briefing.message import (
+    brief_message,
+    brief_title,
+    email_subject,
+    notification_body,
+)
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.prose import reader_block
-from app.utils.message_breaks import split_message_bubbles
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
 
@@ -78,7 +90,7 @@ class TestADailyBrief:
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
 
         payload = world.stored()
-        assert payload.headline == "Your morning, sorted"
+        assert payload.headline == VOICE["headline"]
         assert (payload.template_family, payload.stamp_city, payload.artwork_id) == (
             "memo",
             None,
@@ -93,7 +105,10 @@ class TestADailyBrief:
             ("Needs you", ["Approve the Priya reply"]),
             ("GAIA's work", ["Investor update"]),
         ]
-        assert [i.todo_id for s in payload.sections for i in s.items] == ["b1", "c1"]
+        assert [i.todo_id for s in payload.sections for i in s.items] == [
+            stable_object_id("b1"),
+            stable_object_id("c1"),
+        ]
         message = "Approve the Priya reply\nInvestor update\nSequoia"
         assert payload.message == message
         assert world.today().edition == EditionRender(
@@ -110,24 +125,44 @@ class TestADailyBrief:
         assert [c.channel_type for c in request.channels] == ORCHESTRATED
         assert request.details.kind == NotificationKind.BRIEFING_DAILY
         # GAIA's Briefings-conversation message carries the same folded card the notification does.
-        user_id, briefing_id, text, card = world.brief_message.await_args.args
-        assert (user_id, briefing_id, text) == (USER, BRIEF_ID, message)
+        user_id, briefing_id, text, card, _links = world.brief_message.await_args.args
+        assert (user_id, briefing_id, text) == (USER, BRIEF_ID, brief_message(payload))
         assert (card.briefing_id, card.kind) == (BRIEF_ID, "daily")
         assert card.needs_you_count == 1
         assert card.edition is not None and card.edition.image_url.startswith(EDITION_URL)
         assert request.details.card == card
-        assert request.content.body == message
+        assert request.content.title == brief_title(BriefingKind.DAILY, payload)
+        assert request.content.body == notification_body(payload)
         assert request.content.email_subject == email_subject(BriefingKind.DAILY, payload)
         assert request.content.rich_content is None
         world.render.assert_awaited_once()
         post = world.post.await_args.kwargs
         assert post["channel"] == CHAT
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
-        assert split_message_bubbles(post["message"].text) == [
-            "Your morning, sorted",
-            f"{message}\n\nFull brief: {BRIEF_LINK}",
-        ]
-        assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
+        # A chat gets GAIA's message alone, like a text: no "Your daily brief" header or headline.
+        assert post["message"].text == brief_message(payload)
+        # The full brief is a button under GAIA's words, never a line of text.
+        assert post["message"].links == (NoticeLink(label="Open briefing", url=BRIEF_LINK),)
+        assert world.delivered_to() == [*ORCHESTRATED, NotificationChannel.TELEGRAM]
+
+    async def test_a_brief_set_to_chat_only_sends_no_email(self, world: World) -> None:
+        world.state.schedule = make_schedule(daily_channels=[BriefChannel.CHAT])
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ["inapp"]
+        world.post.assert_awaited_once()
+
+    async def test_a_brief_set_to_email_only_never_posts_to_the_chat_app(
+        self, world: World
+    ) -> None:
+        world.state.schedule = make_schedule(daily_channels=[BriefChannel.EMAIL])
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ORCHESTRATED
+        world.post.assert_not_awaited()
+        assert world.delivered_to() == ORCHESTRATED
 
     async def test_without_a_chat_platform_nothing_is_posted(self, world: World) -> None:
         world.chat = None
@@ -152,7 +187,9 @@ class TestADailyBrief:
         await run_brief(USER, BriefingKind.DAILY)
 
         assert world.stored().recipient_name == "Ada"
-        assert world.voice_prompt.call_args.kwargs["blocks"].reader == reader_block(world.user)
+        assert world.voice_prompt.call_args.kwargs["blocks"].reader == reader_block(
+            world.user, resolve_clock(world.user.timezone)
+        )
 
     async def test_a_user_who_gave_no_name_is_addressed_by_none(self, world: World) -> None:
         """Regression: the brief greeted "Dear Delivered", a name guessed from delivered+dev@resend.dev."""
@@ -164,18 +201,34 @@ class TestADailyBrief:
         assert world.pool is not None and world.pool.context.reader == UNNAMED_READER
         assert "Delivered" not in world.voice.await_args.args[1]
 
+    async def test_the_pool_carries_memorys_note_on_the_reader_it_read_for_that_user(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        profile = AsyncMock(return_value="Lives in Pune, runs a small design studio.")
+        monkeypatch.setattr(pipeline, "user_profile", profile)
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        profile.assert_awaited_once_with(USER)
+        assert world.pool is not None
+        assert world.pool.context.profile == "Lives in Pune, runs a small design studio."
+
     async def test_the_pool_is_composed_for_the_reader_on_their_day_beside_recent_openings(
         self, world: World
     ) -> None:
         world.briefs_read(
-            [stored_brief("2026-10-13", BriefForm.EDITION, message="Priya replied overnight.")]
+            [
+                stored_brief(
+                    date(2026, 10, 13), BriefForm.EDITION, message="Priya replied overnight."
+                )
+            ]
         )
 
         await run_brief(USER, BriefingKind.DAILY)
 
         assert world.pool is not None
         context = world.pool.context
-        assert (context.reader, context.clock.date_str, str(context.clock.tz)) == (
+        assert (context.reader, context.clock.today, str(context.clock.tz)) == (
             "Ada",
             DATE,
             TZ,
@@ -194,7 +247,7 @@ class TestADailyBrief:
 
         assert world.pool is not None
         context = world.pool.context
-        assert (context.reader, context.clock.date_str, str(context.clock.tz)) == (
+        assert (context.reader, context.clock.today, str(context.clock.tz)) == (
             UNNAMED_READER,
             DATE,
             "UTC",
@@ -225,7 +278,7 @@ class TestADailyBrief:
             DATE,
             "7:05 AM",
         )
-        assert (payload.hue, payload.mood, payload.caption) == (79, "packed", "Onward.")
+        assert (payload.hue, payload.mood, payload.caption) == (79, "packed", VOICE["caption"])
         assert [(s.value, s.label) for s in payload.stats] == [
             ("1", "done since last brief"),
             ("1", "waiting on you"),
@@ -254,21 +307,10 @@ class TestADailyBrief:
         assert post["message"].notice_id == f"brief:{BRIEF_ID}:telegram"
         assert post["message"].message_class is ProactiveMessageClass.ROUTINE
 
-    @pytest.mark.parametrize(
-        "user",
-        [
-            UserDocument(
-                id=USER, timezone="UTC", email="a@b.c", notification_channel_prefs={"email": False}
-            ),
-            UserDocument(id=USER, timezone=TZ, email=None),
-            UserDocument(id=USER, timezone=TZ, email="   "),
-        ],
-        ids=["turned-off", "no-address", "blank-address"],
-    )
-    async def test_email_is_left_out_when_it_is_off_or_has_no_address(
-        self, world: World, user: UserDocument
-    ) -> None:
-        world.user = user
+    async def test_email_is_left_out_when_it_is_off(self, world: World) -> None:
+        world.user = UserDocument(
+            id=USER, timezone="UTC", email="a@b.c", notification_channel_prefs={"email": False}
+        )
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -288,7 +330,7 @@ class TestADailyBrief:
         assert world.fact_sources is not None
         assert world.fact_sources.calendar.gap is CalendarGap.UNAVAILABLE
         assert [(u.app, u.reason) for u in world.stored().sources_unavailable] == [
-            ("Google Calendar", ScoutSkipReason.FAILED)
+            ("Google Calendar", ReadReason.READ_FAILED)
         ]
 
     async def test_an_app_the_brief_could_not_read_is_named_to_the_composer_and_the_voice(
@@ -296,7 +338,7 @@ class TestADailyBrief:
     ) -> None:
         world.track(brief_work())
         world.scouts = [skipped("Notion")]
-        notion = [UnreadSource(app="Notion", reason=ScoutSkipReason.FAILED)]
+        notion = [UnreadSource(app="Notion", reason=ReadReason.READ_FAILED)]
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -351,16 +393,18 @@ class TestTheEdition:
         assert world.stored().new_stamp == NewStamp(
             city="Tokyo", country="Japan", collected=1, total=85
         )
-        line = "New stamp: Tokyo, Japan. 1 of 85 collected. [See your stamps]("
-        assert line in world.post.await_args.kwargs["message"].text
-        assert line in world.notify.await_args.args[0].content.body
+        # The stamp is a button; no code-written line announces it.
+        message = world.post.await_args.kwargs["message"]
+        assert "See your stamps" in [link.label for link in message.links]
+        assert "New stamp" not in message.text
+        assert "New stamp" not in world.notify.await_args.args[0].content.body
         assert world.capture.call_args.args[1].stamp_collected is True
 
     async def test_a_city_already_collected_is_not_announced_again(self, world: World) -> None:
         world.family_first(EditionFamily.POSTAL)
         world.stamp_first("tokyo")
         collected = stored_brief(
-            "2026-09-01",
+            date(2026, 9, 1),
             BriefForm.EDITION,
             template_family=EditionFamily.POSTAL,
             stamp_city="tokyo",
@@ -371,7 +415,9 @@ class TestTheEdition:
         await run_brief(USER, BriefingKind.DAILY)
 
         assert (world.stored().stamp_city, world.stored().new_stamp) == ("tokyo", None)
-        assert "New stamp" not in world.post.await_args.kwargs["message"].text
+        assert "See your stamps" not in [
+            link.label for link in world.post.await_args.kwargs["message"].links
+        ]
 
     async def test_the_next_framed_brief_hangs_the_next_painting_of_the_pass(
         self, world: World
@@ -417,6 +463,7 @@ class TestTheEdition:
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
+        # The work it left unsaid is logged, never written in by code: Menu draws nothing.
         assert (payload.template_family, payload.blocks) == ("menu", [])
         assert [b.kind for b in payload.undrawn] == ["progress"]
         world.post.assert_awaited_once()

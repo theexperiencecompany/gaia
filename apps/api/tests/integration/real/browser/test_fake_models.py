@@ -7,7 +7,6 @@ stayed in the module's error list, and every later scenario's errors == [] faile
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-import time
 from typing import Any
 
 import httpx
@@ -15,17 +14,17 @@ import pytest
 import pytest_asyncio
 
 from app.config.settings import settings
+from app.constants.browser import BrowserTool
 from app.constants.chat import ConversationSource
 from app.constants.hil import HIL_JEV_ACCEPT_LINE
 from app.constants.providers import CredentialProviderName
 from app.constants.reactions import ReactionReason
-from app.services.browser.browser_use_tools import GaiaTools
 from app.services.conversation.ack import decide_reaction
 from app.services.hil import jev_client
 from app.services.hil.intent import AutoContext, JudgedCall
 from app.services.hil.jev_judge import ask_jev, map_jev_choice
 from app.services.providers.provider_credentials_service import ProviderConfig, env_config
-from tests.integration.real.browser._stack.fake_models import WAIT_A_SECOND, FakeModels
+from tests.integration.real.browser._stack.fake_models import FakeModels
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
@@ -40,16 +39,20 @@ async def models() -> AsyncIterator[FakeModels]:
         await fake.stop()
 
 
-async def _ask_jev(models: FakeModels, goal: str) -> None:
-    """Ask Jev for its next operation on a run whose goal names goal."""
-    question: dict[str, Any] = {
-        "instructions": goal,
-        "criteria": {"CLICK": "click", "BLOCKED": "blocked"},
+async def _ask_executor(models: FakeModels, marker: str) -> None:
+    """Ask for the next turn of the browser executor whose task names marker."""
+    tool: dict[str, Any] = {
+        "type": "function",
+        "function": {"name": BrowserTool.OPEN, "parameters": {"type": "object"}},
     }
     async with httpx.AsyncClient() as client:
         await client.post(
-            f"http://127.0.0.1:{models.port}/api/alpha/decisions",
-            json={"questions": {"operation": question}},
+            f"{models.base_url}/chat/completions",
+            json={
+                "model": "fake",
+                "messages": [{"role": "user", "content": f"Open it {marker}"}],
+                "tools": [tool, {**tool, "function": {**tool["function"], "name": "other"}}],
+            },
         )
 
 
@@ -58,18 +61,10 @@ async def _unscripted_request(models: FakeModels) -> None:
         await client.post(f"{models.base_url}/chat/completions", json={"messages": []})
 
 
-async def test_a_scripted_wait_lasts_the_second_a_step_s_patience_counts() -> None:
-    """A wait that took no time spent a step's patience before a 1.5 s page timer fired."""
-    [(action, params)] = WAIT_A_SECOND.items()
-    started = time.monotonic()
-    await GaiaTools().registry.execute_action(action, params)
-    assert time.monotonic() - started >= 1.0
-
-
 async def test_an_earlier_scenarios_error_is_not_the_next_scenarios(models: FakeModels) -> None:
     models.begin_scenario()
-    models.script("run-earlier", agent=[])
-    await _ask_jev(models, "run-earlier")
+    models.script_executor("run-earlier", [])
+    await _ask_executor(models, "run-earlier")
     await _unscripted_request(models)
     assert len(models.errors) == 2
 
@@ -82,14 +77,14 @@ async def test_an_earlier_scenarios_run_failing_late_is_not_the_next_scenarios(
     models: FakeModels,
 ) -> None:
     models.begin_scenario()
-    models.script("run-lingering", agent=[])
+    models.script_executor("run-lingering", [])
     models.begin_scenario()
-    models.script("run-current", agent=[])
+    models.script_executor("run-current", [])
 
-    await _ask_jev(models, "run-lingering")
+    await _ask_executor(models, "run-lingering")
     assert models.errors == []
-    await _ask_jev(models, "run-current")
-    assert models.errors == ["run-current: Jev was asked past its script"]
+    await _ask_executor(models, "run-current")
+    assert models.errors == ["run-current: the executor ran past its script"]
 
 
 async def test_auto_mode_and_the_instant_reaction_are_answered_by_the_stack(
@@ -108,7 +103,7 @@ async def test_auto_mode_and_the_instant_reaction_are_answered_by_the_stack(
 
     verdict, *_ = await ask_jev(
         user_messages=["Use the browser for this."],
-        call=JudgedCall(tool_name="browser_task", description="", args={}, summary=""),
+        call=JudgedCall(tool_name=BrowserTool.SUBMIT, description="", args={}, summary=""),
         prior_calls=[],
         auto=AutoContext(user_id="u"),
     )

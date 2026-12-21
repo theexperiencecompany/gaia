@@ -3,6 +3,7 @@
 import { Spinner } from "@heroui/react";
 import {
   Alert01Icon,
+  BubbleChatQuestionIcon,
   CheckmarkCircle02Icon,
   ComputerRemoveIcon,
   CreditCardIcon,
@@ -10,6 +11,7 @@ import {
   ShieldUserIcon,
   StopCircleIcon,
 } from "@icons";
+import { HANDOFF_TAKE_OVER } from "@shared/conversation/browser-cards.types";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { browserApi } from "@/features/browser/api/browserApi";
@@ -62,6 +64,12 @@ const HANDOFF_META: Record<
   },
 };
 
+// A question the user answers by replying in chat: nothing to do in the browser.
+const REPLY_META = {
+  icon: BubbleChatQuestionIcon,
+  title: "Reply in chat to continue",
+};
+
 // The server's answer to the user's own decision, shown until the run's
 // resolved handoff snapshot replaces the prompt.
 const RESOLVED_META: Record<
@@ -91,11 +99,13 @@ export function HandoffPrompt({
   handoff: BrowserHandoffSnapshot;
   surface: LiveSurface;
 }) {
-  const meta = HANDOFF_META[handoff.category ?? "none"];
-  const Icon = meta.icon;
+  const takesOver = handoff.mode === HANDOFF_TAKE_OVER;
+  const takeOver = HANDOFF_META[handoff.category];
+  const { icon: Icon, title } = takesOver ? takeOver : REPLY_META;
   const inline = surface.kind !== "panel";
   const isMobile = useIsMobile();
-  const view = useLiveView(handoff.session_id);
+  // A question opens no live view: the answer is typed in chat.
+  const view = useLiveView(takesOver ? handoff.session_id : null);
   // The side panel already streams this session: no second socket here.
   const live = useLiveBrowser(inline ? view.socketUrl : null, true, view.renew);
   const post = (decision: BrowserHandoffDecision) =>
@@ -105,7 +115,7 @@ export function HandoffPrompt({
     <div className="rounded-2xl bg-zinc-900 p-3.5">
       <div className="flex items-center gap-2">
         <Icon className="size-4 shrink-0 text-[#00bbff]" />
-        <p className="text-sm font-semibold text-zinc-100">{meta.title}</p>
+        <p className="text-sm font-semibold text-zinc-100">{title}</p>
       </div>
       <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-zinc-400">
         {handoff.reason}
@@ -136,11 +146,12 @@ export function HandoffPrompt({
       <div className="mt-3">
         <HandoffDecision
           post={post}
+          resumable={takesOver}
           primary={
-            surface.kind === "card" ? (
-              <TakeOverButton cta={meta.cta} onPress={surface.openPanel} />
+            !takesOver ? null : surface.kind === "card" ? (
+              <TakeOverButton cta={takeOver.cta} onPress={surface.openPanel} />
             ) : surface.kind === "mobile" && view.pageUrl ? (
-              <TakeOverButton cta={meta.cta} href={view.pageUrl} />
+              <TakeOverButton cta={takeOver.cta} href={view.pageUrl} />
             ) : null
           }
         />
@@ -152,20 +163,21 @@ export function HandoffPrompt({
 /**
  * Three choices, in order of intent: an optional primary (take over), I'm done
  * (resume), stop the task. Once the user has chosen, the server's answer
- * replaces them. Shared with the full-page live view a bot link opens, whose
- * code authorizes `post` and whose `trailing` slot carries the phone keyboard;
- * there the choice is withdrawn (`canDecide`) once the link's session is gone.
+ * replaces them. Shared with the live screen's control pill (the side panel,
+ * and the full-page live view a bot link opens, whose code authorizes `post`).
+ * A question is answered only by a chat reply, so it is not `resumable`.
  */
 export function HandoffDecision({
   post,
   primary,
-  trailing,
-  canDecide = true,
+  resumable = true,
+  closed = false,
 }: {
   post: PostHandoffDecision;
   primary?: React.ReactNode;
-  trailing?: React.ReactNode;
-  canDecide?: boolean;
+  resumable?: boolean;
+  /** The live view ended: an undecided ask is withdrawn, a decision's result stays. */
+  closed?: boolean;
 }) {
   const { decide, decided, settled } = useHandoffDecision(post);
   if (settled) {
@@ -186,18 +198,20 @@ export function HandoffDecision({
       </div>
     );
   }
-  if (!canDecide) return trailing ?? null;
+  if (closed) return null;
   return (
     <div className="flex items-center gap-2">
       {primary}
-      <GaiaButton
-        variant={primary ? "tertiary" : "primary"}
-        tone={primary ? "strong" : "default"}
-        className="flex-1 font-semibold"
-        onPress={() => decide("continue")}
-      >
-        I&rsquo;m done
-      </GaiaButton>
+      {resumable && (
+        <GaiaButton
+          variant={primary ? "tertiary" : "primary"}
+          tone={primary ? "strong" : "default"}
+          className="flex-1 font-semibold"
+          onPress={() => decide("continue")}
+        >
+          I&rsquo;m done
+        </GaiaButton>
+      )}
       <GaiaButton
         variant="ghost"
         tone="faint"
@@ -206,7 +220,6 @@ export function HandoffDecision({
       >
         Stop task
       </GaiaButton>
-      {trailing}
     </div>
   );
 }

@@ -20,11 +20,12 @@ from scripts.evals.core.live_chat import (
     TurnOptions,
     TurnReader,
     called_tools,
+    open_conversation,
     send_turn,
 )
 
 from app.constants.chat import ConversationSource
-from app.models.chat_models import ReactionBy
+from app.models.chat_models import ConversationModel, ReactionBy
 from app.models.conversation_frame_models import RetractFrame, StateFrame
 from app.models.conversation_log_models import (
     ApprovalRequested,
@@ -273,6 +274,56 @@ class TestDelegation:
         assert reader.turn(include_nested_tool_names=False).tools == ["tool_calls_data"]
         assert called_tools(turn.tool_data) == [{"name": "create_todo", "args": {"title": "milk"}}]
 
+    def test_called_tools_merges_completion_output_into_the_announcement(self) -> None:
+        announced = card(
+            "tool_calls_data",
+            {
+                "tool_name": "send_notification",
+                "tool_call_id": "t3",
+                "inputs": {"message": "hi"},
+            },
+        )
+        completed = card(
+            "tool_calls_data",
+            {
+                "tool_name": "send_notification",
+                "tool_call_id": "t3",
+                "inputs": {"message": "hi"},
+                "output": '{"success": true}',
+            },
+        )
+        reader = read(
+            shown(user()), insert(work(2, WorkStatus.DONE, tool_data=(announced, completed)))
+        )
+
+        assert called_tools(reader.turn().tool_data) == [
+            {
+                "name": "send_notification",
+                "args": {"message": "hi"},
+                "output": '{"success": true}',
+            }
+        ]
+
+    def test_called_tools_keeps_a_recorded_output(self) -> None:
+        call = card(
+            "tool_calls_data",
+            {
+                "tool_name": "send_notification",
+                "tool_call_id": "t2",
+                "inputs": {"message": "hi"},
+                "output": '{"success": true}',
+            },
+        )
+        reader = read(shown(user()), insert(work(2, WorkStatus.DONE, tool_data=(call,))))
+
+        assert called_tools(reader.turn().tool_data) == [
+            {
+                "name": "send_notification",
+                "args": {"message": "hi"},
+                "output": '{"success": true}',
+            }
+        ]
+
     def test_cards_of_work_from_before_the_message_do_not_count(self) -> None:
         reader = read(
             shown(work(1, task_id="old", tool_data=(card("weather", {}),)), user(2)),
@@ -421,3 +472,19 @@ def scripted_api(frames: list[ScreenStreamFrame]) -> httpx.AsyncClient:
         return httpx.Response(200, content=_sse(frames))
 
     return httpx.AsyncClient(transport=httpx.MockTransport(handle))
+
+
+@pytest.mark.regression
+async def test_a_conversation_the_harness_opens_is_one_the_api_accepts() -> None:
+    """Regression: #2232 made source required, and every live-chat eval 422'd on its first call."""
+    sent: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await open_conversation(client, "http://api", "eval chat")
+
+    [body] = sent
+    assert ConversationModel.model_validate(body).source is ConversationSource.WEB

@@ -7,7 +7,7 @@ already took them. A gated workflow's batch never drains inside the user's
 quiet hours: it waits for their end, and one run there takes every event.
 """
 
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -17,7 +17,6 @@ from zoneinfo import ZoneInfo
 from arq.connections import ArqRedis
 from arq.constants import default_queue_name, job_key_prefix
 from arq.jobs import JobDef
-import fakeredis.aioredis
 import httpx
 import pytest
 
@@ -29,7 +28,6 @@ from app.models.trigger_gate_models import AuthoredGate, TriggerGate
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services.triggers.handlers.gmail import GmailTriggerHandler
-from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone
 from app.workers.task_envelope import arq_task
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
@@ -42,14 +40,17 @@ def _workflow() -> MagicMock:
     wf = MagicMock()
     wf.user_id = "6812f0b3c9a14e2b7d5a91cc"
     wf.steps = []
-    wf.repeat = None
+    wf.recurrence = None
+    wf.due_at = None
     wf.activated = True
     wf.gate = None
     return wf
 
 
 def _onboarded_user() -> UserDocument:
-    return UserDocument.model_validate({"onboarding": {"completed": True}})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
 
 
 async def _run_task(
@@ -71,7 +72,7 @@ async def _run_task(
         patch(f"{MODULE}.enforce_cost_budget", new_callable=AsyncMock, side_effect=budget_error),
         patch(f"{MODULE}.reschedule_if_refilled", new_callable=AsyncMock) as refill,
         patch(f"{MODULE}.coalesce_window_seconds", return_value=900) as coalesce,
-        patch(f"{MODULE}.notification_service", MagicMock(send_notification=AsyncMock())),
+        patch(f"{MODULE}.tell_user", AsyncMock()),
         patch(f"{MODULE}.create_execution", new_callable=AsyncMock) as create,
         patch(
             f"{MODULE}.execute_workflow_as_chat",
@@ -79,7 +80,6 @@ async def _run_task(
             return_value=("conv-1", []),
         ) as run_chat,
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
     ):
         workflow = _workflow()
@@ -191,9 +191,6 @@ class TestRefillOnEveryExit:
                     return_value=("conv-1", []),
                 ),
                 patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-                patch(
-                    f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock
-                ),
                 patch(f"{MODULE}.capture"),
                 patch(f"{MODULE}.log") as log_mock,
             ):
@@ -294,16 +291,6 @@ class _Inbox(GmailTriggerHandler):
         return [self._workflow]
 
 
-@pytest.fixture
-async def arq_queue() -> AsyncIterator[ArqRedis]:
-    """Serve a real ArqRedis on fakeredis, so job-id dedupe and each job's time are as in production."""
-    server = fakeredis.aioredis.FakeRedis()
-    pool = ArqRedis(pool_or_conn=server.connection_pool)
-    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
-        yield pool
-    await server.aclose()
-
-
 @contextmanager
 def _live_stack(workflow: Workflow, runs: list[tuple[datetime, int]]) -> Iterator[None]:
     """Run the dispatcher and the worker for real around the JEV call and the agent run."""
@@ -331,7 +318,6 @@ def _live_stack(workflow: Workflow, runs: list[tuple[datetime, int]]) -> Iterato
         patch(f"{MODULE}.execute_workflow_as_chat", AsyncMock(side_effect=run_chat)),
         patch(f"{MODULE}.complete_execution", AsyncMock()),
         patch(f"{MODULE}.distrust_fresh_playbook", AsyncMock()),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", AsyncMock()),
         patch(f"{MODULE}.capture"),
     ):
         gate.jev.mock(return_value=httpx.Response(200, json=_CAN_WAIT))

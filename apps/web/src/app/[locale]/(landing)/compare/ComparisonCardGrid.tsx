@@ -33,7 +33,7 @@ export function ComparisonCardGrid({
         >
           <VersusLogos
             name={comparison.name}
-            domain={comparison.domain}
+            slug={comparison.slug}
             loading={hubCardLoading(section, index)}
           />
           <Heading className="text-lg font-medium text-white transition-colors group-hover:text-accent">

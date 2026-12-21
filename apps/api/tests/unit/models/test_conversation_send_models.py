@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pydantic import ValidationError
 import pytest
 
+from app.constants.platform_links import Platform
 from app.models.bot_models import (
     BotDelivery,
     BotSessionDocument,
@@ -43,7 +44,7 @@ def test_a_follow_starts_after_the_sessions_delivered_cursor_in_its_dm_or_channe
     session = BotSessionDocument(
         session_key="telegram:42",
         conversation_id="c-1",
-        platform="telegram",
+        platform=Platform.TELEGRAM,
         platform_user_id="42",
         channel_id=channel_id,
     )

@@ -13,7 +13,6 @@ from datetime import UTC, date as date_type, datetime, timedelta
 from difflib import SequenceMatcher
 import time
 from typing import TypedDict, Unpack, cast
-import uuid
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
@@ -25,7 +24,6 @@ from app.constants.memory import (
     FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN,
     FREE_MEMORY_FACT_LIMIT,
     RECENT_FACTS_LIMIT,
-    RECONCILE_SIMILARITY_THRESHOLD,
     STATE_FACT_TTL_DAYS,
     TRANSCRIPT_CHUNK_MAX_CHARS,
     TRANSCRIPT_CHUNK_OVERLAP_CHARS,
@@ -37,12 +35,19 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
-from app.memory import cap_counter, chroma_store, pg_store, vector_index
-from app.memory.chroma_store import ConversationChunkItem, EpisodeVectorItem, MemoryVectorItem
+from app.db.tables.memory import MemoryRecord
+from app.db.vector import memory_vectors
+from app.db.vector.memory_vectors import ConversationChunk
+from app.embeddings.engine import active_model, embed_batch, embed_query
+from app.memory import cap_counter, pg_store, vector_index
 from app.memory.consolidation import infer_doc_types, render_agenda_document, schedule_consolidation
 from app.memory.context import invalidate_user_memory_caches
-from app.memory.embeddings import embed_batch, embed_query
-from app.memory.extraction import categorize_fact, extract_memories, summarize_episode_entries
+from app.memory.extraction import (
+    ExtractionContext,
+    categorize_fact,
+    extract_memories,
+    summarize_episode_entries,
+)
 from app.memory.management import forget_memory
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store import EpisodeEntry
@@ -50,7 +55,6 @@ from app.memory.pg_store.episodes import entry_text, journal_entries
 from app.memory.reconciliation import ReconciledFact, reconcile
 from app.memory.schemas import ExtractedFact, ExtractedMemoryBatch
 from app.memory.user_time import resolve_user_timezone
-from app.models.memory_db_models import MemoryRecord
 from app.models.memory_models import MemoryEntry
 from app.models.payment_models import PlanType
 from app.services.memory_fs import schedule_memory_vfs_sync
@@ -256,8 +260,8 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
     embeddings = await embed_batch(items)
     closed = 0
     for item, embedding in zip(items, embeddings):
-        similar = await chroma_store.query_similar(user_id, embedding, n=1, only_latest=True)
-        if not similar or similar[0][1] < RECONCILE_SIMILARITY_THRESHOLD:
+        similar = await memory_vectors.nearest_memories(user_id, active_model().name, embedding, 1)
+        if not similar or similar[0][1] < active_model().reconcile_similarity:
             continue
         memory_id = similar[0][0]
         rows = await pg_store.get_memories_by_ids(user_id, [memory_id])
@@ -269,9 +273,14 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
 
 
 class RetainOptions(TypedDict, total=False):
-    """Optional retain() inputs; now defaults to the current UTC time."""
+    """Optional retain() inputs; now defaults to the current UTC time.
 
-    source_id: str | None
+    conversation_id names the conversation the transcript is from: its facts point at it, and
+    its verbatim chunks are stored under it. A transcript from no conversation (an email) keeps
+    no verbatim chunks.
+    """
+
+    conversation_id: str | None
     extraction_hints: str | None
     user_name: str | None
     now: datetime | None
@@ -348,7 +357,7 @@ async def retain(
     timings: dict[str, int] = {}
     started = time.perf_counter()
     now = options.get("now") or datetime.now(UTC)
-    source_id = options.get("source_id")
+    conversation_id = options.get("conversation_id")
 
     # Set operation context up front so a mid-ingest failure still attributes
     # the wide event to a retain (the completion set below replaces this).
@@ -365,12 +374,14 @@ async def retain(
     batch = await extract_memories(
         messages,
         user_id=user_id,
-        user_name=options.get("user_name") or _DEFAULT_USER_NAME,
-        folder_tree=_format_folder_tree(context.folder_tree),
-        recent_facts=context.recent_facts,
-        journaled_today=context.journaled_today,
-        extraction_hints=options.get("extraction_hints"),
-        current_date=local_now,
+        context=ExtractionContext(
+            user_name=options.get("user_name") or _DEFAULT_USER_NAME,
+            folder_tree=_format_folder_tree(context.folder_tree),
+            recent_facts=context.recent_facts,
+            journaled_today=context.journaled_today,
+            extraction_hints=options.get("extraction_hints"),
+            current_date=local_now,
+        ),
     )
     timings["extract_ms"] = _elapsed_ms(stage)
 
@@ -409,7 +420,11 @@ async def retain(
 
     stage = time.perf_counter()
     applied = await _apply_reconciled(
-        user_id, reconciled, source_type=source_type, source_id=source_id, mentioned_at=now
+        user_id,
+        reconciled,
+        source_type=source_type,
+        conversation_id=conversation_id,
+        mentioned_at=now,
     )
     result = RetainResult(
         facts_extracted=result.facts_extracted,
@@ -429,16 +444,17 @@ async def retain(
     await _summarize_rolled_over_days(user_id, today=local_now.date())
     timings["episodes_ms"] = _elapsed_ms(stage)
 
-    stage = time.perf_counter()
-    await _store_conversation_chunks(
-        # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
-        # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
-        user_id,
-        cast(list[TranscriptTurn], messages),
-        source_id=source_id,
-        local_now=local_now,
-    )
-    timings["chunks_ms"] = _elapsed_ms(stage)
+    if conversation_id is not None:
+        stage = time.perf_counter()
+        await _store_conversation_chunks(
+            # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
+            # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
+            user_id,
+            cast(list[TranscriptTurn], messages),
+            conversation_id=conversation_id,
+            local_now=local_now,
+        )
+        timings["chunks_ms"] = _elapsed_ms(stage)
 
     stage = time.perf_counter()
     await _refresh_agenda(user_id, resolved_agenda, applied)
@@ -497,7 +513,9 @@ async def retain_single(
         if remaining is not None and remaining <= 0:
             raise MemoryLimitReachedError(FREE_MEMORY_FACT_LIMIT)
 
-    applied = await _apply_reconciled(user_id, reconciled, source_type=source_type, source_id=None)
+    applied = await _apply_reconciled(
+        user_id, reconciled, source_type=source_type, conversation_id=None
+    )
     await invalidate_user_memory_caches(user_id)
     await _schedule_post_ingest(
         user_id, inserted_facts=[inserted_fact for _, inserted_fact in applied.inserted]
@@ -533,20 +551,14 @@ async def summarize_episode(user_id: str, date: date_type) -> None:
 
     # Typed local: the comprehension reads the declared entry shape, not raw keys.
     entries: list[EpisodeEntry] = journal_entries(episode)
-    lines = [f"{entry.get('time', '')} {entry_text(entry)}" for entry in entries]
+    lines = [f"{entry['time']} {entry_text(entry)}" for entry in entries]
     summary = await summarize_episode_entries(lines, user_id=user_id)
     if summary is None:
         return
 
     await pg_store.set_episode_summary(user_id, date, summary)
     embedding = await embed_query(summary)
-    item: EpisodeVectorItem = {
-        "id": f"{user_id}:{date.isoformat()}",
-        "embedding": embedding,
-        "document": summary,
-        "metadata": {"user_id": user_id, "date": date.isoformat()},
-    }
-    await chroma_store.upsert_episode(item)
+    await memory_vectors.upsert_episode(user_id, date, active_model().name, embedding)
 
 
 async def _build_single_fact(
@@ -565,7 +577,7 @@ async def _build_single_fact(
             content=content,
             kind=MemoryKind.FACT,
             shelf_life=MemoryShelfLife.DURABLE,
-            category_path=category_path,
+            category_path=_clamp_category_path(category_path),
             importance=DEFAULT_MEMORY_IMPORTANCE,
         )
 
@@ -600,10 +612,10 @@ async def _apply_reconciled(
     reconciled: list[ReconciledFact],
     *,
     source_type: MemorySourceType,
-    source_id: str | None,
+    conversation_id: str | None,
     mentioned_at: datetime | None = None,
 ) -> _ApplyResult:
-    """Write reconciled facts to Postgres + Chroma and wire up the graph.
+    """Write reconciled facts to Postgres and wire up the graph.
 
     EXTENDS supersedes its parent exactly like UPDATES: a more complete
     restatement of the same subject-attribute is a revision, not a distinct
@@ -621,14 +633,13 @@ async def _apply_reconciled(
             item.fact,
             user_id=user_id,
             source_type=source_type,
-            source_id=source_id,
+            conversation_id=conversation_id,
             mentioned_at=mentioned_at,
         )
         relation = _SUPERSESSION_RELATION.get(item.outcome)
         if relation is not None and item.target_memory_id:
             row = await pg_store.supersede_memory(item.target_memory_id, user_id, record, relation)
             if row is not None:
-                await chroma_store.set_memory_flags(item.target_memory_id, is_latest=False)
                 if relation is MemoryRelationType.EXTENDS:
                     extended += 1
                 else:
@@ -645,22 +656,11 @@ async def _apply_reconciled(
         inserted.extend(fresh)
 
     embeddings_by_content = {item.fact.content: item.embedding for item in reconciled}
-    vector_items: list[MemoryVectorItem] = [
-        {
-            "id": str(record.id),
-            "embedding": embeddings_by_content[fact.content],
-            "document": record.content,
-            "metadata": {
-                "user_id": user_id,
-                "kind": record.kind,
-                "category_path": record.category_path,
-                "is_latest": True,
-                "is_forgotten": False,
-            },
-        }
-        for record, fact in inserted
-    ]
-    await chroma_store.upsert_memories(vector_items)
+    await memory_vectors.upsert_memories(
+        user_id,
+        active_model().name,
+        [(record.id, embeddings_by_content[fact.content]) for record, fact in inserted],
+    )
     await vector_index.index_memories(
         user_id, [(record.id, record.content) for record, _ in inserted]
     )
@@ -721,7 +721,7 @@ async def _store_conversation_chunks(
     user_id: str,
     messages: list[TranscriptTurn],
     *,
-    source_id: str | None,
+    conversation_id: str,
     local_now: datetime,
 ) -> None:
     """Embed the raw transcript in chunks (verbatim retention tier).
@@ -764,17 +764,20 @@ async def _store_conversation_chunks(
         return
 
     embeddings = await embed_batch(chunks)
-    session_key = source_id or uuid.uuid4().hex[:12]
-    items: list[ConversationChunkItem] = [
-        {
-            "id": f"{user_id}:{session_key}:{index}",
-            "embedding": embedding,
-            "document": chunk,
-            "metadata": {"user_id": user_id, "date": local_now.date().isoformat()},
-        }
-        for index, (chunk, embedding) in enumerate(zip(chunks, embeddings))
-    ]
-    await chroma_store.upsert_conversation_chunks(items)
+    await memory_vectors.upsert_conversation_chunks(
+        user_id,
+        active_model().name,
+        [
+            ConversationChunk(
+                id=f"{user_id}:{conversation_id}:{index}",
+                conversation_id=conversation_id,
+                date=local_now.date(),
+                content=chunk,
+                embedding=embedding,
+            )
+            for index, (chunk, embedding) in enumerate(zip(chunks, embeddings, strict=True))
+        ],
+    )
 
 
 def _normalize_entry(text: str) -> str:
@@ -881,7 +884,14 @@ def _clamp_category_path(path: str | None) -> str:
     """Normalize an LLM-chosen folder path to the maximum tree depth."""
     if not path:
         return _FALLBACK_CATEGORY_PATH
-    segments = [stripped for segment in path.split("/") if (stripped := segment.strip())]
+    segments = [
+        stripped
+        for segment in path.split("/")
+        if (stripped := segment.strip())
+        and stripped not in {".", ".."}
+        and "\\" not in stripped
+        and "\x00" not in stripped
+    ]
     return "/".join(segments[:CATEGORY_PATH_MAX_DEPTH]) or _FALLBACK_CATEGORY_PATH
 
 
@@ -890,7 +900,7 @@ def _build_record(
     *,
     user_id: str,
     source_type: MemorySourceType,
-    source_id: str | None,
+    conversation_id: str | None,
     mentioned_at: datetime | None = None,
 ) -> MemoryRecord:
     """Map an extracted fact onto an unsaved ORM row (no lineage fields).
@@ -909,7 +919,7 @@ def _build_record(
         "forget_after": _forget_after(fact.shelf_life, mentioned_at),
         "importance": fact.importance,
         "source_type": source_type.value,
-        "source_id": source_id,
+        "source_conversation_id": conversation_id,
     }
     if mentioned_at is not None:
         values["mentioned_at"] = mentioned_at

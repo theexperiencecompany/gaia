@@ -632,6 +632,24 @@ describe("gaia-sim conformance: harness output matches the real adapter", () => 
       expect(real.allTexts).toContain(expectedUpgrade);
     });
 
+    it("used-up allowance — both deliver GAIA's own words, as written", async () => {
+      const words = "This month's allowance is used up until January 15.";
+      const script = {
+        refuse: new GaiaApiError("API error: 429", 429, {
+          code: "rate_limit_exceeded",
+          feature: "chat_messages",
+          period: "month",
+          message: words,
+        }),
+      };
+      const harness = await driveHarness(platform, script);
+      const real = await REAL_DRIVERS[platform](script);
+
+      const expected = renderForPlatform(words, platform);
+      expect(harness.allTexts).toContain(expected);
+      expect(real.allTexts).toContain(expected);
+    });
+
     it("reaction turn — both attach the emoji and leave no bubble", async () => {
       const script = { reaction: "👍" };
       const harness = await driveHarness(platform, script);

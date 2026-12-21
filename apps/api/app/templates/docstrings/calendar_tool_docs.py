@@ -113,9 +113,12 @@ Args:
 Returns:
     {
         "events": [{"event_id": "...", "calendar_id": "...", "event": {...}}],
+        "not_found": [{"event_id": "...", "calendar_id": "..."}],
         "errors": [{"event_id": "...", "calendar_id": "...", "error": "..."}]
     }
-    A non-empty "errors" means only some events were retrieved: tell the user which failed.
+    "not_found" lists events Google could not find for this account (deleted, a stale ID, or a
+    calendar the account cannot see): say so; retry only with a corrected ID or calendar.
+    A non-empty "errors" lists the events that could not be retrieved: tell the user which failed.
 """
 
 CUSTOM_DELETE_EVENT = """
@@ -132,9 +135,12 @@ Args:
 Returns:
     {
         "deleted": [{"event_id": "...", "calendar_id": "..."}],
+        "not_found": [{"event_id": "...", "calendar_id": "..."}],
         "errors": [{"event_id": "...", "calendar_id": "...", "error": "..."}]
     }
-    A non-empty "errors" means only some events were deleted: tell the user which failed.
+    "not_found" lists events Google could not find for this account (already deleted, a stale ID,
+    or a calendar the account cannot see): retry only with a corrected ID or calendar.
+    A non-empty "errors" lists the events that could not be deleted: tell the user which failed.
 """
 
 CUSTOM_PATCH_EVENT = """

@@ -75,3 +75,23 @@ def test_a_content_origin_request_logs_the_content_id_masked() -> None:
     client.get("/api/v1/usercontent/c0ffee1234/thumb.jpg")
 
     assert logged == ["/api/v1/usercontent/{content_id}/thumb.jpg"]
+
+
+def test_a_bot_link_token_is_masked() -> None:
+    client, logged = _logged_paths()
+
+    client.get("/api/v1/bot/link-token-info/secret-link-token")
+
+    assert logged == ["/api/v1/bot/link-token-info/{token}"]
+
+
+def test_a_browser_capability_code_is_masked() -> None:
+    client, logged = _logged_paths()
+
+    client.get("/api/v1/browser/replays/secret-replay-code")
+    client.get("/api/v1/browser/shots/secret-shot-code/0.jpg")
+
+    assert logged == [
+        "/api/v1/browser/replays/{code}",
+        "/api/v1/browser/shots/{code}/0.jpg",
+    ]

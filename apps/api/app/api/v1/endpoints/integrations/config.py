@@ -34,7 +34,10 @@ from app.services.integrations.integration_connection_service import (
     disconnect_integration,
     initiate_integration_connection,
 )
-from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.integrations.integration_resolver import (
+    IntegrationResolver,
+    can_user_access_integration,
+)
 from app.services.integrations.my_integrations import (
     get_integration_tools,
     get_my_integrations,
@@ -143,6 +146,8 @@ async def connect_integration_endpoint(
     )
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved:
+        raise HTTPException(status_code=404, detail=f"Integration {integration_id} not found")
+    if not await can_user_access_integration(resolved, user_id):
         raise HTTPException(status_code=404, detail=f"Integration {integration_id} not found")
 
     auth_type: str | None = None
@@ -297,7 +302,7 @@ async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) 
         return _connect_link_error("invalid_or_expired_link")
 
     resolved = await IntegrationResolver.resolve(integration_id)
-    if not resolved:
+    if not resolved or not await can_user_access_integration(resolved, user_id):
         log.set(outcome="error")
         return _connect_link_error("could_not_start")
     result = await initiate_integration_connection(

@@ -7,9 +7,9 @@ derives the scope fields from the trigger config models and marks which are
 required, so the subscription surface can show them and validate them up front.
 """
 
-from typing import NamedTuple, get_args, get_origin
+from typing import NamedTuple, get_origin
 
-from app.models.trigger_configs import BaseTriggerConfigData, TriggerConfigData
+from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
 
 # Required scope per trigger, verified against Composio's live config schemas:
 # Composio requires team_id (Linear) and spreadsheet_id (Sheets) even though our
@@ -39,20 +39,6 @@ class ScopeField(NamedTuple):
     type: str
     description: str
     required: bool
-
-
-def _config_classes() -> dict[str, type[BaseTriggerConfigData]]:
-    """Map each trigger name to the config class that owns it, from the union."""
-    classes: dict[str, type[BaseTriggerConfigData]] = {}
-    for member in get_args(get_args(TriggerConfigData)[0]):
-        for field_name, field in member.model_fields.items():
-            if field_name == "trigger_name":
-                classes[field.default] = member
-                break
-    return classes
-
-
-TRIGGER_CONFIG_CLASSES = _config_classes()
 
 
 def _scope_type_label(annotation: object) -> str:

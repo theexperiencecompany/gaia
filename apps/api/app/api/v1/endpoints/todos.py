@@ -11,7 +11,7 @@ from app.api.v1.dependencies.oauth_dependencies import (
     get_user_timezone_from_preferences,
 )
 from app.constants.log_tags import LogTag
-from app.constants.todos import GAIA_TRACKED_LABEL
+from app.constants.todos import GAIA_TRACKED_LABEL, ActivityActor
 from app.db.redis import delete_cache, get_cache, set_cache
 from app.db.repositories.todos import todo_repository
 from app.decorators import tiered_rate_limit
@@ -44,7 +44,7 @@ from app.models.trigger_gate_models import GateEdit
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.briefing.errors import refuse_a_missing_brief
-from app.services.todo_activity import record_field_changes
+from app.services.todo_activity import activity_entries, actor, record_field_changes
 from app.services.todos.errors import TrackedTodoWorkflowError
 from app.services.todos.subscription_gate import edit_subscription_gate
 from app.services.todos.todo_conversation import open_todo_conversation
@@ -54,7 +54,7 @@ from app.services.todos.todo_service import (
     todo_responses,
     user_todo_counts,
 )
-from app.services.tracked_todo_service import tracked_todo_service
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.workflow.service import WorkflowService
 from app.utils.errors import AppError
 from app.utils.log_identifiers import user_text_shape
@@ -76,13 +76,12 @@ def get_todo_day_window(
     timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> TodoDayWindow:
     """The caller's todo day on their home timezone."""
-    return TodoDayWindow.for_timezone(Timezone.parse(timezone), datetime.now(UTC))
+    return TodoDayWindow.for_timezone(Timezone.parse_strict(timezone), datetime.now(UTC))
 
 
 # Counts endpoint for efficient dashboard data
 @router.get("/todos/counts")
 async def get_todo_counts(
-    response: Response,
     user_id: Annotated[str, Depends(get_user_id)],
     window: Annotated[TodoDayWindow, Depends(get_todo_day_window)],
 ) -> TodoCounts:
@@ -90,7 +89,6 @@ async def get_todo_counts(
     Get all todo counts for dashboard/sidebar in a single efficient call.
     Returns inbox count, today count, upcoming count, and completed count.
     """
-    response.headers["Cache-Control"] = "private, max-age=10"
     log.set(user={"id": user_id}, todo={"operation": "counts"})
     try:
         return await user_todo_counts(user_id, window)
@@ -320,12 +318,14 @@ async def get_todo(
 async def get_todo_canvas(
     todo_id: str, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> TodoCanvasResponse:
-    """Return a tracked todo's notes: canvas.md and activity.md."""
+    """Return a tracked todo's notes: canvas.md, and activity.md as its entries."""
     log.set(user={"id": user.user_id}, todo={"operation": "get_canvas", "id": todo_id})
     doc = await todo_repository.get(todo_id, user_id=user.user_id)
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Todo not found")
-    return TodoCanvasResponse(content=doc.canvas_content or "", activity=doc.activity_content or "")
+    return TodoCanvasResponse(
+        content=doc.canvas_content or "", activity=activity_entries(doc.activity_content)
+    )
 
 
 @router.post("/todos/{todo_id}/conversation")
@@ -358,12 +358,12 @@ async def update_todo(
         updated_todo = await TodoService.update_todo(todo_id, updates, user.user_id)
 
         if GAIA_TRACKED_LABEL in updated_todo.labels:
-            await record_field_changes(todo_id, user.user_id, updates, by="the user in the app")
+            await record_field_changes(todo_id, user.user_id, updates, by=actor(ActivityActor.USER))
 
         # If this is a tracked todo and scheduled_at changed, reschedule ARQ job
         if updates.scheduled_at is not None and updated_todo.vfs_path:
             try:
-                await tracked_todo_service.schedule_execution(todo_id, updates.scheduled_at)
+                await schedule_execution(todo_id, updates.scheduled_at)
             except Exception as e:
                 log.warning(
                     f"{LogTag.TODO} Failed to reschedule todo after update",

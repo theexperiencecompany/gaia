@@ -3,13 +3,15 @@
 Pydantic models for bot chat, sessions, and related operations.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.constants.chat import CHAT_MESSAGE_MAX_CHARS
 from app.constants.integrations import IntegrationStatus
 from app.constants.platform_links import Platform
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr
 from app.models.message_models import FileData
 from app.schemas.common import ResponseModel
 
@@ -24,7 +26,9 @@ _DISPLAY_NAME_DESC = "Display name on the platform"
 class BotChatRequest(BaseModel):
     """Request model for bot chat messages."""
 
-    message: str = Field(..., description="User's message text", min_length=1, max_length=32768)
+    message: str = Field(
+        ..., description="User's message text", min_length=1, max_length=CHAT_MESSAGE_MAX_CHARS
+    )
     platform: str = Field(..., description="Platform name (discord, slack, etc.)")
     platform_user_id: str = Field(..., description=_PLATFORM_USER_ID_DESC, min_length=1)
     channel_id: str | None = Field(default=None, description="Channel/group ID (None for DM)")
@@ -327,26 +331,27 @@ class BotDelivery(BaseModel):
         )
 
 
-class BotSessionDocument(MongoDocument):
-    """A bot chat session — the mapping from a platform conversation to a GAIA
-    ``conversation_id``, keyed by a unique ``session_key``.
+class BotSessionDocument(StoredDocument):
+    """A bot chat session: the mapping from a platform conversation to a GAIA conversation_id.
 
-    ``created_at``/``updated_at`` are ISO-format STRINGS (the collection's TTL
-    anchor), written raw by the repository rather than as BSON dates. Modelling
-    them as ``str`` is what lets the DM-session merge compare recency across the
-    typed boundary; the repository sets ``auto_stamp_timestamps = False`` so the
-    base never replaces them with a ``datetime`` and breaks the TTL.
+    Keyed by a unique session_key. updated_at is the session's last use, the clock its
+    retention runs on.
     """
 
-    session_key: str
+    session_key: NonBlankStr
     conversation_id: str
-    platform: str
+    platform: Platform
     platform_user_id: str
     channel_id: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime | None = None
     # None until the conversation logs something its bot renders; reset when the session is repointed.
     delivery: BotDelivery | None = None
+
+    @property
+    def in_group(self) -> bool:
+        """Whether this is a group or channel chat: a DM is keyed with no channel, or its user's own id."""
+        return self.channel_id not in (None, self.platform_user_id)
 
 
 class BotSessionUpdate(BaseModel):

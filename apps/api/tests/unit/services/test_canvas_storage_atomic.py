@@ -29,7 +29,7 @@ from app.services.todo_canvas_storage import (
 
 _MOD = "app.services.todo_canvas_storage"
 USER_ID = "507f1f77bcf86cd799439011"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 
 
 def _todo_doc(**overrides: object) -> TodoDocument:
@@ -43,7 +43,7 @@ def _todo_doc(**overrides: object) -> TodoDocument:
         "updated_at": datetime.now(UTC),
     }
     data.update(overrides)
-    return TodoDocument(**data)
+    return TodoDocument.model_validate(data)
 
 
 @pytest.fixture
@@ -291,8 +291,8 @@ class TestReindexRevision:
         assert [name for name, _ in scheduled] == ["canvas_reindex"]
         await scheduled.pop()[1]
         embed.assert_awaited_once()
-        assert embed.await_args.kwargs["canvas_content"] == "canvas body\n\nactivity body"
-        assert embed.await_args.kwargs["revision"] == updated.updated_at.isoformat()
+        assert embed.await_args.args[0].text == "canvas body\n\nactivity body"
+        assert embed.await_args.args[0].revision == updated.updated_at
 
     async def test_write_activity_reindexes(self, mock_repo, mock_sync, captured_reindex):
         from app.services.todo_canvas_storage import write_activity
@@ -306,7 +306,7 @@ class TestReindexRevision:
 
         assert [name for name, _ in scheduled] == ["canvas_reindex"]
         await scheduled.pop()[1]
-        assert embed.await_args.kwargs["canvas_content"] == "canvas body\n\n- entry"
+        assert embed.await_args.args[0].text == "canvas body\n\n- entry"
 
     async def test_no_reindex_when_update_matches_nothing(
         self, mock_repo, mock_sync, captured_reindex

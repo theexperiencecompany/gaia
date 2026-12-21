@@ -4,7 +4,7 @@ record_llm_call is the single place a model call is priced and recorded, so
 it is the single place the ledger row is built. These tests hold the three
 things that make the ledger trustworthy: exactly one row per call, carrying the
 call's real identity, and never carrying message text — plus the one thing that
-makes it safe, which is that a Mongo failure costs a row and never the user's
+makes it safe, which is that a Postgres failure costs a row and never the user's
 turn.
 """
 
@@ -27,9 +27,15 @@ from openrouter.errors import (
 from pydantic import ValidationError
 import pytest
 
-from app.constants.llm import PROVIDER_NAME_METADATA_KEY
+from app.constants.chat import ConversationSource
+from app.constants.llm import (
+    AUDIO_TRANSCRIPTION_LABEL,
+    PROVIDER_NAME_METADATA_KEY,
+    WHISPER_MODEL_NAME,
+)
 from app.constants.log_tags import LogTag
-from app.db.repositories.llm_calls import LLMCallDocument, llm_calls_repository
+from app.db.repositories.llm_calls import llm_calls_repository
+from app.models.llm_call_models import LLMCallDocument
 from app.services import llm_metering
 from app.services.llm_metering import (
     LLMCallContext,
@@ -37,6 +43,7 @@ from app.services.llm_metering import (
     classify_error_family,
     extract_finish_reason,
     extract_message_provider,
+    record_audio_call,
     record_llm_call,
     resolve_channel,
 )
@@ -57,9 +64,9 @@ CONTEXT = LLMCallContext(
     conversation_id=CONVERSATION,
     thread_id=f"executor_{CONVERSATION}",
     workflow_id="wf-1",
-    duration_ms=1843.5,
+    duration_ms=1843,
     finish_reason="stop",
-    channel="web",
+    channel=ConversationSource.WEB,
 )
 
 
@@ -132,6 +139,7 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "cached_tokens": 800,
         "output_tokens": 90,
         "reasoning_tokens": 40,
+        "audio_seconds": 0.0,
         "cost_usd": 0.0037,
         "cost_source": "provider",
         "generation_id": "gen-abc123",
@@ -142,15 +150,21 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "workflow_execution_id": None,
         "job_id": None,
         "task_name": None,
+        "cause_seq": None,
         "channel": "web",
-        "duration_ms": 1843.5,
+        "duration_ms": 1843,
         "finish_reason": "stop",
         "status": "ok",
         "error_family": None,
         # A live row is written once, so it carries no backfill identity.
-        "backfilled": False,
         "backfill_key": None,
     }
+
+
+async def test_a_call_inside_a_chat_step_records_the_log_seq_that_caused_it() -> None:
+    doc = await _record(context=replace(CONTEXT, cause_seq=41))
+
+    assert doc.cause_seq == 41
 
 
 async def test_the_row_holds_no_prompt_or_completion_text() -> None:
@@ -189,14 +203,14 @@ async def test_a_call_with_no_user_or_conversation_records_nulls_not_placeholder
 
 
 async def test_a_ledger_failure_never_fails_the_metered_call() -> None:
-    """The one sanctioned silent degrade in this path. The money is already booked in Redis + usage_daily and the call is already on the wide event, so a Mongo blip must cost a row of analytics, not the user's reply."""
+    """The one sanctioned silent degrade in this path. The money is already booked in Redis and the call is already on the wide event, so a Postgres blip must cost a row of analytics, not the user's reply."""
     with (
         patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock),
         patch.object(
             llm_calls_repository,
             "create",
             new_callable=AsyncMock,
-            side_effect=RuntimeError("mongo is down"),
+            side_effect=RuntimeError("db is down"),
         ),
         patch.object(log, "warning") as warned,
     ):
@@ -219,13 +233,13 @@ async def test_a_ledger_failure_never_fails_the_metered_call() -> None:
     # the money was still booked, which is the difference between "we lost a row"
     # and "we lost a charge".
     assert message == (
-        f"{LogTag.MONGO} llm_calls ledger insert failed — the call is still "
+        f"{LogTag.POSTGRES} llm_calls ledger insert failed — the call is still "
         "priced, budgeted and on the wide event; only its ledger row is missing"
     )
     assert kwargs == {
         "agent_name": "executor_agent",
         "model": "deepseek/deepseek-v4-flash",
-        "error": "mongo is down",
+        "error": "db is down",
         "error_type": "RuntimeError",
     }
 
@@ -325,7 +339,7 @@ async def test_a_non_mapping_workflow_field_does_not_crash_the_metered_call() ->
 
 
 async def test_the_ledger_write_is_detached_from_the_users_turn() -> None:
-    """The insert is spawned, not awaited: nothing downstream depends on it, and holding a turn open for a Mongo round-trip to write an analytics row would be paying user-visible latency for observability. The task is named so a stuck one is identifiable in a task dump rather than anonymous."""
+    """The insert is spawned, not awaited: nothing downstream depends on it, and holding a turn open for a Postgres round-trip to write an analytics row would be paying user-visible latency for observability. The task is named so a stuck one is identifiable in a task dump rather than anonymous."""
     with (
         patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock),
         patch("app.services.llm_metering.spawn_background_task") as spawn,
@@ -343,7 +357,7 @@ async def test_the_ledger_write_is_detached_from_the_users_turn() -> None:
 
 
 async def test_the_rows_timestamp_is_timezone_aware_utc() -> None:
-    """created_at is the TTL key. A naive datetime is interpreted as UTC by Mongo but compares wrong against every tz-aware value in the codebase, so a ledger query by time would silently skew by the server's offset."""
+    """created_at must be tz-aware: a naive datetime compares wrong against every tz-aware value in the codebase, so a ledger query by time would silently skew by the server's offset."""
     doc = await _record()
 
     assert doc.created_at.tzinfo is not None
@@ -379,6 +393,21 @@ def test_the_surface_the_turn_came_from_is_recorded_verbatim(source: str) -> Non
 def test_a_workflow_run_is_its_own_channel() -> None:
     """Background runs have nobody to attribute a surface to, so they are told apart by what they do carry. A workflow is the one background lane whose cost anyone asks about by name."""
     assert resolve_channel({"source_category": "bg", "workflow_id": "wf-1"}) == "workflow"
+
+
+@pytest.mark.regression
+def test_a_tracked_todo_run_is_its_own_channel() -> None:
+    """Regression: tracked-todo runs carry no surface, so 78% of executor spend booked as "system"."""
+    assert resolve_channel({"source_category": "bg", "active_todo_id": "todo-1"}) == "todo"
+
+
+def test_a_turn_in_a_todo_chat_keeps_its_surface() -> None:
+    """The user typing in a todo's chat came from a surface; only the run with none is todo spend."""
+    assert resolve_channel({"conversation_source": "web", "active_todo_id": "todo-1"}) == "web"
+
+
+def test_a_workflow_run_on_a_todo_stays_workflow_spend() -> None:
+    assert resolve_channel({"workflow_id": "wf-1", "active_todo_id": "todo-1"}) == "workflow"
 
 
 def test_other_background_work_is_system() -> None:
@@ -439,6 +468,21 @@ def test_the_native_finish_reason_is_the_fallback() -> None:
     assert extract_finish_reason(message) == "STOP"
 
 
+def test_a_responses_api_reply_records_its_status_or_why_it_ended_incomplete() -> None:
+    """Regression: comms moved to the Responses API, which has no finish_reason, and recorded none."""
+    completed = AIMessage(content="hi", response_metadata={"status": "completed"})
+    cut = AIMessage(
+        content="hi",
+        response_metadata={
+            "status": "incomplete",
+            "incomplete_details": {"reason": "max_output_tokens"},
+        },
+    )
+
+    assert extract_finish_reason(completed) == "completed"
+    assert extract_finish_reason(cut) == "max_output_tokens"
+
+
 def test_a_reply_that_says_nothing_about_stopping_records_none() -> None:
     assert extract_finish_reason(AIMessage(content="hi")) is None
     assert extract_finish_reason(AIMessage(content="hi", response_metadata={})) is None
@@ -477,7 +521,7 @@ async def test_a_failed_call_books_no_money_and_no_tokens() -> None:
             user_id="u1",
             model_name="deepseek/deepseek-v4-flash",
             error=TimeoutError("no answer"),
-            context=replace(CONTEXT, duration_ms=1200.0),
+            context=replace(CONTEXT, duration_ms=1200),
         )
         await _drain()
 
@@ -490,7 +534,7 @@ async def test_a_failed_call_books_no_money_and_no_tokens() -> None:
     assert (doc.cached_tokens, doc.reasoning_tokens) == (0, 0)
     # Latency to the failure is the whole point — a slow failure and a fast one
     # are different incidents.
-    assert doc.duration_ms == 1200.0
+    assert doc.duration_ms == 1200
     # The budget and the durable rollup are untouched: nothing was spent.
     paid.assert_not_awaited()
 
@@ -599,7 +643,7 @@ async def test_a_ledger_failure_on_an_error_row_still_does_not_raise() -> None:
             llm_calls_repository,
             "create",
             new_callable=AsyncMock,
-            side_effect=RuntimeError("mongo is down"),
+            side_effect=RuntimeError("db is down"),
         ),
         patch.object(log, "warning") as warned,
     ):
@@ -649,7 +693,7 @@ async def test_a_failed_call_emits_a_wide_event_like_any_other_call() -> None:
             user_id="u1",
             model_name="deepseek/deepseek-v4-flash",
             error=TimeoutError("no answer"),
-            context=replace(CONTEXT, duration_ms=1200.0),
+            context=replace(CONTEXT, duration_ms=1200),
         )
         await _drain()
 
@@ -662,7 +706,7 @@ async def test_a_failed_call_emits_a_wide_event_like_any_other_call() -> None:
     assert fields["agent_name"] == "executor_agent"
     assert fields["model"] == "deepseek/deepseek-v4-flash"
     assert fields["user_id"] == "u1"
-    assert fields["duration_ms"] == 1200.0
+    assert fields["duration_ms"] == 1200
 
 
 async def test_the_failure_event_books_no_spend() -> None:
@@ -698,7 +742,6 @@ def test_the_ledger_refuses_a_success_row_that_carries_no_usage_and_no_cost() ->
             charge_to_budget=True,
             model_requested="gpt-5.6-luna",
             cost_source="table",
-            status="ok",
         )
 
 
@@ -806,8 +849,8 @@ async def test_every_ledger_row_is_mirrored_by_one_event_keyed_by_the_row() -> N
 
 
 async def test_a_row_the_ledger_never_stored_is_not_reported() -> None:
-    """PostHog mirrors the ledger, so an event for a row Mongo refused would be spend with no record behind it."""
-    posthog = await _mirror(create=AsyncMock(side_effect=RuntimeError("mongo is down")))
+    """PostHog mirrors the ledger, so an event for a row Postgres refused would be spend with no record behind it."""
+    posthog = await _mirror(create=AsyncMock(side_effect=RuntimeError("db is down")))
 
     posthog.capture.assert_not_called()
 
@@ -821,3 +864,58 @@ async def test_a_row_with_no_real_user_is_logged_not_sent_to_posthog(user_id: st
     posthog.capture.assert_not_called()
     mock_log.warning.assert_called_once()
     assert mock_log.warning.call_args.kwargs["user_id"] == user_id
+
+
+async def test_an_audio_call_that_billed_no_seconds_books_no_cost() -> None:
+    with (
+        patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock) as paid,
+        patch.object(llm_calls_repository, "create", new_callable=AsyncMock),
+    ):
+        cost = await record_audio_call(
+            user_id="u1",
+            model_name=WHISPER_MODEL_NAME,
+            seconds=0.0,
+            context=LLMCallContext(
+                agent_name=AUDIO_TRANSCRIPTION_LABEL, background=True, charge_to_budget=False
+            ),
+        )
+        await _drain()
+
+    assert cost == 0.0
+    paid.assert_not_awaited()
+
+
+async def test_one_metered_call_emits_exactly_one_llm_call_line_from_the_seam() -> None:
+    """Jev's calls reached the ledger with no llm_call line: only two of the seam's callers emitted one."""
+    emitted: list[tuple[str, dict[str, Any]]] = []
+    with patch.object(log, "info", lambda message, **kw: emitted.append((message, kw))):
+        await _record(context=replace(CONTEXT, step_index=3))
+
+    assert emitted == [
+        (
+            "llm_call",
+            {
+                "llm_event": "llm_call",
+                "status": "ok",
+                "error_family": None,
+                "error_type": None,
+                "agent_name": "executor_agent",
+                "background": False,
+                "model": "deepseek/deepseek-v4-flash",
+                "user_id": "u1",
+                "conversation_id": CONVERSATION,
+                "thread_id": f"executor_{CONVERSATION}",
+                "channel": "web",
+                "generation_id": "gen-abc123",
+                "finish_reason": "stop",
+                "duration_ms": 1843,
+                "step_index": 3,
+                "input_tokens": 1200,
+                "cached_tokens": 800,
+                "output_tokens": 90,
+                "reasoning_tokens": 40,
+                "cost_usd": 0.0037,
+                "cost_source": "provider",
+            },
+        )
+    ]

@@ -278,9 +278,9 @@ def _collect_handler_facts(
     func: ast.FunctionDef | ast.AsyncFunctionDef,
     kind: str,
     methods: tuple[str, ...],
-    path: str,
     paths: tuple[str, ...],
     log_aliases: frozenset[str],
+    entered_helpers: frozenset[str],
 ) -> HandlerFacts:
     deco_line = func.decorator_list[0].lineno if func.decorator_list else func.lineno
     facts = HandlerFacts(
@@ -289,40 +289,14 @@ def _collect_handler_facts(
         deco_line=deco_line,
         kind=kind,
         methods=methods,
-        route_path=path,
+        route_path=next((p for p in paths if p), paths[0]),
         route_paths=paths,
+        has_boundary=_opens_boundary(func, entered_helpers),
     )
     except_clauses: list[ast.ExceptHandler] = []
     for node in _iter_own_scope(func):
         if isinstance(node, ast.Call):
-            method = _log_attr(node, log_aliases)
-            if method in WIDE_EVENT_SETTERS:
-                facts.sets_wide_event = True
-                if method == "set_ns":
-                    if node.args and isinstance(node.args[0], ast.Constant):
-                        facts.set_field_names.add(str(node.args[0].value))
-                else:
-                    for kw in node.keywords:
-                        if kw.arg:
-                            facts.set_field_names.add(kw.arg)
-            elif method == "audit":
-                facts.calls_audit = True
-            elif method in {"info", "warning", "error", "exception", "critical", "debug"}:
-                msg_is_fstring = bool(node.args) and isinstance(node.args[0], ast.JoinedStr)
-                facts.log_calls.append(
-                    LogCallFact(
-                        line=node.lineno,
-                        method=method,
-                        has_kwargs=bool(node.keywords),
-                        msg_is_fstring=msg_is_fstring,
-                    )
-                )
-            elif _call_name(node) in BOUNDARY_CALLS:
-                facts.has_boundary = True
-        elif isinstance(node, ast.withitem):
-            if isinstance(node.context_expr, ast.Call):
-                if _call_name(node.context_expr) in BOUNDARY_CALLS:
-                    facts.has_boundary = True
+            _record_log_call(facts, node, _log_attr(node, log_aliases))
         elif isinstance(node, ast.ExceptHandler):
             except_clauses.append(node)
         elif isinstance(node, ast.Raise):
@@ -341,21 +315,53 @@ def _collect_handler_facts(
     for clause in except_clauses:
         is_empty, handled = _scope_contains_error_handling(clause.body, log_aliases, clause.name)
         facts.excepts.append(ExceptFact(line=clause.lineno, is_empty=is_empty, handled=handled))
-
-    # Boundary detection recurses into nested functions (unlike the route-contract
-    # facts above, which score the handler's own body). A `log_context()` inside a
-    # nested helper is a real boundary; without this scan a websocket handler whose
-    # boundary lives in an inline coroutine would read as having no boundary.
-    if not facts.has_boundary:
-        for node in _iter_nested(func):
-            if isinstance(node, ast.withitem) and isinstance(node.context_expr, ast.Call):
-                if _call_name(node.context_expr) in BOUNDARY_CALLS:
-                    facts.has_boundary = True
-                    break
-            if isinstance(node, ast.Call) and _call_name(node) in BOUNDARY_CALLS:
-                facts.has_boundary = True
-                break
     return facts
+
+
+def _record_log_call(facts: HandlerFacts, node: ast.Call, method: str | None) -> None:
+    """Record what one ``log.<method>(...)`` call adds to the handler's facts."""
+    if method in WIDE_EVENT_SETTERS:
+        facts.sets_wide_event = True
+        if method == "set_ns":
+            if node.args and isinstance(node.args[0], ast.Constant):
+                facts.set_field_names.add(str(node.args[0].value))
+        else:
+            facts.set_field_names.update(kw.arg for kw in node.keywords if kw.arg)
+    elif method == "audit":
+        facts.calls_audit = True
+    elif method in {"info", "warning", "error", "exception", "critical", "debug"}:
+        facts.log_calls.append(
+            LogCallFact(
+                line=node.lineno,
+                method=method,
+                has_kwargs=bool(node.keywords),
+                msg_is_fstring=bool(node.args) and isinstance(node.args[0], ast.JoinedStr),
+            )
+        )
+
+
+def _opens_boundary(
+    func: ast.FunctionDef | ast.AsyncFunctionDef, entered_helpers: frozenset[str]
+) -> bool:
+    """Whether the function, nested scopes included, calls a boundary or enters a helper opening one."""
+    for node in _iter_nested(func):
+        if isinstance(node, ast.Call) and _call_name(node) in BOUNDARY_CALLS:
+            return True
+        if isinstance(node, ast.withitem) and isinstance(node.context_expr, ast.Call):
+            callee = node.context_expr.func
+            if isinstance(callee, ast.Name) and callee.id in entered_helpers:
+                return True
+    return False
+
+
+def _boundary_helpers(tree: ast.Module) -> frozenset[str]:
+    """Module-level functions that open a boundary: entering one with ``with`` enters it."""
+    return frozenset(
+        node.name
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and _opens_boundary(node, frozenset())
+    )
 
 
 def _own_router_prefix(tree: ast.Module) -> str:
@@ -388,6 +394,21 @@ def _qualified_functions(
     return out
 
 
+def _record_names(facts: FileFacts, tree: ast.Module) -> None:
+    """Record the file's imported modules, every name it mentions, and whether it writes."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            facts.imports.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            facts.imports.add(node.module.split(".")[0])
+        elif isinstance(node, ast.Name):
+            facts.names.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            facts.names.add(node.attr)
+            if node.attr in WRITE_CALLS:
+                facts.has_write_calls = True
+
+
 def collect_file_facts(
     path: Path,
     source: str,
@@ -412,18 +433,9 @@ def collect_file_facts(
     facts.router_prefix = mount_prefix + _own_router_prefix(tree)
     log_aliases = _wide_event_log_aliases(tree)
     imperative_routes = _registered_routes(tree)
+    entered_helpers = _boundary_helpers(tree)
 
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            facts.imports.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            facts.imports.add(node.module.split(".")[0])
-        elif isinstance(node, ast.Name):
-            facts.names.add(node.id)
-        elif isinstance(node, ast.Attribute):
-            facts.names.add(node.attr)
-            if node.attr in WRITE_CALLS:
-                facts.has_write_calls = True
+    _record_names(facts, tree)
 
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -433,16 +445,19 @@ def collect_file_facts(
             kind = "websocket" if any(m == "websocket" for m, _ in routes) else "api"
             methods = tuple(dict.fromkeys(m for m, _ in routes if m != "websocket"))
             route_paths = tuple(facts.router_prefix + p for _, p in routes)
-            route_path = next((p for p in route_paths if p), route_paths[0])
             facts.handlers.append(
-                _collect_handler_facts(node, kind, methods, route_path, route_paths, log_aliases)
+                _collect_handler_facts(
+                    node, kind, methods, route_paths, log_aliases, entered_helpers
+                )
             )
         elif is_worker_module and isinstance(node, ast.AsyncFunctionDef):
             if node.name.startswith("_") or node.col_offset != 0:
                 continue
             task_path = f"{path.stem}:{node.name}"
             facts.handlers.append(
-                _collect_handler_facts(node, "worker", (), task_path, (task_path,), log_aliases)
+                _collect_handler_facts(
+                    node, "worker", (), (task_path,), log_aliases, entered_helpers
+                )
             )
 
     if voice_entries:
@@ -451,7 +466,9 @@ def collect_file_facts(
                 continue
             entry_path = f"{path.stem}:{qualname}"
             facts.handlers.append(
-                _collect_handler_facts(func, "voice", (), entry_path, (entry_path,), log_aliases)
+                _collect_handler_facts(
+                    func, "voice", (), (entry_path,), log_aliases, entered_helpers
+                )
             )
 
     return facts

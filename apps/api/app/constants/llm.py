@@ -4,7 +4,9 @@ from typing import Final, Literal
 
 from typing_extensions import TypedDict
 
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.browser import BrowserTool
+from app.constants.chat import ConversationSource
+from app.constants.general import RUN_ENDING_TOOLS
 
 
 class LLMProviderName(StrEnum):
@@ -21,7 +23,7 @@ class LLMProviderName(StrEnum):
     # OLLAMA_BASE_URL picks the endpoint at load time; nothing keys off the name
     # beyond registration.
     OLLAMA = "ollama"
-    # Workers AI's OpenAI-compatible API. Configured, it serves every role ahead of the rest.
+    # Workers AI's OpenAI-compatible API. Takes every role only when listed in OVERRIDE_PROVIDERS.
     CLOUDFLARE = "cloudflare"
 
 
@@ -38,6 +40,27 @@ class LLMProviderKey(StrEnum):
     OPENAI = "openai_llm"
     OLLAMA = "ollama_llm"
     CLOUDFLARE = "cloudflare_llm"
+
+
+class BackgroundCostChannel(StrEnum):
+    """The channel a metered call books under when no user surface started it (resolve_channel)."""
+
+    WORKFLOW = "workflow"
+    #: A tracked todo GAIA works on by itself, in the todo's own chat.
+    TODO = "todo"
+    SYSTEM = "system"
+
+
+#: The surface a metered call books under: a user surface, or a background channel.
+CostChannel = ConversationSource | BackgroundCostChannel
+
+#: Channels no person typed into. Their charged calls are work done on a user's behalf, so they
+#: never count as the user being active (usage heatmap, percentile badge).
+UNATTENDED_CHANNELS: Final[tuple[str, ...]] = (
+    *(channel.value for channel in BackgroundCostChannel),
+    ConversationSource.WORKFLOW_SYSTEM.value,
+    ConversationSource.BACKGROUND.value,
+)
 
 
 class ModelUse(StrEnum):
@@ -122,6 +145,7 @@ class LaneConfig(TypedDict):
     model: str | None
     reasoning: OpenRouterReasoning | None
     provider_pin: OpenRouterModelKwargs | None
+    # Derived from model on every read; still written so an older worker can read the lane.
     max_input_tokens: int
 
 
@@ -138,6 +162,7 @@ LANE_FIELD_ID = "lane"
 
 GEMINI_PROVIDER = "gemini"
 OPENROUTER_PROVIDER = "openrouter"
+OPENAI_PROVIDER = "openai"
 
 DEFAULT_LLM_PROVIDER = OPENROUTER_PROVIDER
 
@@ -145,14 +170,13 @@ DEFAULT_LLM_PROVIDER = OPENROUTER_PROVIDER
 # call ("Baidu", "StreamLake", ...), unlike model_provider (LangChain-owned,
 # stamped with the aggregator's own name). Set by openrouter_provider_name_patch.
 PROVIDER_NAME_METADATA_KEY = "provider_name"
-# The response_metadata flag on the reply the budget wall writes in place of a
-# model call; the accounting middleware meters nothing for a reply carrying it.
-BUDGET_STOP_METADATA_KEY = "budget_stop"
-# What a ledger run's last call is told: its tools are gone, so it answers from what it read.
-LEDGER_WRAPUP_NOTICE = (
-    "[System notice: this run has spent its budget and its tools are gone. Give your "
-    "final answer now, from what you have already read.]"
-)
+# Whether an OpenRouter call ran on our own provider key (BYOK): then its cost is only
+# OpenRouter's fee and the upstream bills cost_details.upstream_inference_cost. The usage
+# key, and the response_metadata key openrouter_provider_name_patch copies it to.
+OPENROUTER_BYOK_KEY = "is_byok"
+# The response_metadata flag on a reply code writes in place of a model call (the
+# budget wall, a browser run's stop); the accounting middleware meters nothing for it.
+STOP_ANSWER_METADATA_KEY = "stop_answer"
 # The response_metadata keys marking a reply a fallback provider served, and the
 # model it served: read by the SSE downgrade notice and priced by accounting.
 FELL_BACK_METADATA_KEY = "gaia_fell_back"
@@ -163,18 +187,14 @@ FALLBACK_MODEL_METADATA_KEY = "gaia_fallback_model"
 # more storage but faster reconstruction; higher = less storage, deeper replay.
 MESSAGES_SNAPSHOT_FREQUENCY = 50
 
-# Runaway loops are the main driver of long, expensive traces; capping tail
-# risk keeps p95 cost predictable. Legitimate tasks that need more steps
-# should split work across spawns rather than chew through recursion budget.
-AGENT_RECURSION_LIMIT = 40  # Comms + workers (routing / focused work)
-# The executor runs long multi-step tool loops across several integrations, so 40
-# truncates real work with GraphRecursionError. Both the graph runtime limit and
-# the accounting middleware's denominator read this, so they stay in sync.
-EXECUTOR_RECURSION_LIMIT = 100
-# Spawned subagents run sweep slices (fetch, mine, read, report). The Inbox desk mail
-# pass measures 18 supersteps with the wrap-up window; at 15 a slice was stopped after
-# four tool calls, so 30 leaves room for a second fetch and retries.
-SUBAGENT_RECURSION_LIMIT = 30
+# Capped tiers (comms, workflow authoring, scout learns) end at their limit; a run the
+# subagent runner drives continues past it, one segment at a time, while it makes progress.
+AGENT_RECURSION_LIMIT = 40  # Comms; a provider subagent's segment
+# The executor runs long multi-step tool loops across several integrations. Both the
+# graph runtime limit and the accounting middleware's denominator read this.
+EXECUTOR_SEGMENT_STEPS = 100
+# Spawned subagents run sweep slices (fetch, mine, read, report).
+SPAWN_SEGMENT_STEPS = 30
 # The workflow authoring subagent only discovers integrations/triggers then emits
 # JSON, never executes, so a handful of discovery calls is plenty. On hitting the
 # limit the runner forces a final answer instead of crashing ("stop wandering").
@@ -182,31 +202,35 @@ WORKFLOW_SUBAGENT_RECURSION_LIMIT = 20
 # Emit a ``recursion_high_water_mark`` wide event when a run uses ≥80% of
 # its limit so we can tune the cap from real traffic.
 RECURSION_HWM_FRACTION = 0.80
-# Remaining supersteps (this fraction of the run's limit, floored) at which acall_model
+# Remaining supersteps (this fraction of a capped run's limit, floored) at which acall_model
 # starts showing the wrap-up notice, so the model answers before GraphRecursionError.
-# Executor: 20 of 100, ~10 model turns — a fixed 6 left a looping model only 3.
+# Never shown to a segmented run, whose limit is not its end.
 RECURSION_WRAPUP_REMAINING_FRACTION = 0.2
 RECURSION_WRAPUP_MIN_STEPS = 6
+# Consecutive segments with no progress (loop_guard's progress stamp) before a
+# segmented run winds down with one tool-less report call and ends stalled.
+NO_PROGRESS_SEGMENTS = 2
+# What a stalled run's report call is told: its tools are gone, so it reports.
+NO_PROGRESS_WRAPUP_NOTICE = (
+    "[System notice: this run has stopped making progress and its tools are gone. "
+    "Report what you finished, what is left, and what you kept repeating.]"
+)
 
-# Nudges the executor on unconfirmed work (a pending tracked todo, or no real
-# tool ran). Scoped to the CURRENT delegation — counting the executor thread
-# instead let each delegation inherit the previous one's nudges.
-MAX_COMPLETION_NUDGES = 1
 # Tool results that prove no work happened: discovery-only or failed calls.
-# finish_task is how a run ends, not work it did: counting it would let a run
-# that only declared itself finished pass for one that did something.
-COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", FINISH_TASK_NAME})
-COMPLETION_NUDGE_MESSAGE = (
-    "[System: before you finish, every part of the task must actually be done "
-    "and confirmed with tools, not assumed. If anything is still pending, not yet "
-    "verified, or an action you described but did not take, do it now. Nothing "
-    "runs after your reply ends, so never tell the user you are still working or "
-    "that more results are coming ('hang tight', 'still digging'): either do the "
-    "work now with tools, or state plainly what you got and what failed. Then "
-    "finish with finish_task: your complete final result and its outcome, backed "
-    "by this run's tool calls (done: the work ran; schedule: a tracked todo "
-    "with a schedule or recurrence was set; subscribe: the trigger watch was set). "
-    "Anything else is ask or blocked.]"
+# finish_task and ask_user are how a run ends, not work it did: counting them would
+# let a run that only declared itself finished pass for one that did something.
+COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", *RUN_ENDING_TOOLS})
+# What the executor is told when the finish gate refuses its stop; {problem} names why.
+# Never bounded by a count: a run that keeps trying is stopped by the loop guard's signals.
+FINISH_GATE_REFUSAL = (
+    "Not finished: {problem}. Every part of the task must actually be done and "
+    "confirmed with tools, not assumed. Nothing runs after your reply ends, so never "
+    "tell the user you are still working or that more results are coming: do the "
+    "remaining work now with tools, or mark what cannot be done cancelled, then finish "
+    "with finish_task: your complete final result and its outcome, backed by this "
+    "run's tool calls (done: the work ran; schedule: a tracked todo with a schedule or "
+    "recurrence was set; subscribe: the trigger watch was set). Anything else is ask "
+    "or blocked."
 )
 # A plain-text stop that PROMISES future work is never valid: the run is over the
 # moment the reply ends, so "hang tight" is a lie. Lowercase substrings matched
@@ -237,6 +261,10 @@ COMPLETION_PROMISE_MARKERS: tuple[str, ...] = (
     "in the background",
 )
 
+#: The most failing fields an invalid-arguments error names, and the longest line it writes for one.
+INVALID_ARGUMENTS_MAX_FIELDS = 10
+INVALID_ARGUMENTS_MAX_LINE_CHARS = 200
+
 # Per-tool-call timeout: a hung integration call previously hung the entire run
 # forever (no timeout existed at any dispatch layer). Orchestration tools that
 # legitimately run for minutes are exempt — they own their lifecycle management.
@@ -247,7 +275,7 @@ TOOL_TIMEOUT_EXEMPT_TOOLS = frozenset(
         "cancel_executor",
         "spawn_subagent",
         "deep_research",
-        "browser_task",
+        *BrowserTool,
         # bash carries its own deadline down (the e2b server-side command timeout,
         # capped at BASH_MAX_TIMEOUT_SECONDS); bounding it here capped every command
         # at 120s while the tool advertised 300 and killed code-mode execute() calls.
@@ -292,8 +320,8 @@ LLM_CHUNK_IDLE_DEADLINE_SECONDS = 60
 DEFAULT_LLM_TEMPERATURE = 0.1
 
 # Context window of the default model, in input tokens; update whenever
-# DEFAULT_MODEL_NAME changes. Middleware built at graph-build time keeps
-# fractional triggers denominated in THIS window even under a different model.
+# DEFAULT_MODEL_NAME changes. Summarization and compaction measure a run against
+# it capped at the run's model price tier (model_pricing.input_token_budget).
 DEFAULT_MAX_TOKENS = 1_000_000
 # Changing the default model is high blast radius: update DEFAULT_MAX_TOKENS
 # (else fractional-token middleware fails to build) and add a MODEL_PRICING entry.
@@ -350,8 +378,15 @@ OLLAMA_DEFAULT_MODEL_NAME = "llama3.2"
 OLLAMA_PLACEHOLDER_API_KEY = "ollama"  # pragma: allowlist secret
 
 # Image generation outside production, on the operator's OpenAI key. Production
-# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL).
-OPENAI_IMAGE_MODEL_NAME = "gpt-image-1"
+# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL). OpenAI
+# shuts gpt-image-2 down 2027-02-10 (successor: gpt-image-2.6-sunburst / -flare).
+OPENAI_IMAGE_MODEL_NAME = "gpt-image-2"
+# The ledger label an image generation books under (AIFeature.IMAGE_GENERATION).
+IMAGE_GENERATION_LABEL = "image_generation"
+# Voice-note transcription on the operator's OpenAI key; billed by the second of audio.
+WHISPER_MODEL_NAME: Final = "whisper-1"
+# The ledger label a transcription books under (AIFeature.VOICE_TRANSCRIPTION).
+AUDIO_TRANSCRIPTION_LABEL = "audio_transcription"
 OPENAI_IMAGE_SIZE: Final = "1024x1024"
 HOSTED_IMAGE_GENERATION_URL = "https://generateimage.aryanranderiya1478.workers.dev/"
 IMAGE_GENERATION_TIMEOUT_SECONDS = 1000
@@ -366,21 +401,31 @@ SIM_STUB_MODEL_NAME = "gaia-sim-stub"
 # Comms' own lane, direct to OpenAI on every plan; beat gpt-5.4-mini/nano on voice and
 # OpenUI at $0.0006 a turn, and gpt-6-luna re-dispatched the executor on every ack.
 COMMS_MODEL_NAME = "gpt-5.6-luna"
-# Chat completions reject function tools with any other effort, and comms always binds tools.
+# Comms texts without thinking; a lane's reasoning key raises it per run.
 COMMS_REASONING_EFFORT = "none"
 OPENAI_MAX_OUTPUT_TOKENS = 16_000
+# The executor's and subagents' model, direct on OpenAI; OpenRouter's DEFAULT_MODEL_NAME is
+# the same model, so their fallback behaves alike.
+OPENAI_AGENT_MODEL_NAME: Final = "gpt-6-luna"
+# Reasoning tokens count against this cap; matches the OpenRouter agent cap.
+OPENAI_AGENT_MAX_OUTPUT_TOKENS = 64_000
+# The Responses include that returns reasoning encrypted, replayable with store off.
+OPENAI_ENCRYPTED_REASONING = "reasoning.encrypted_content"
 # create_artifact's own lane, direct to OpenAI: no reasoning keeps the first component on
 # screen in about 2.6 s (prototype bench, .agents/plans/artifacts-openui.md).
 ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"
 ARTIFACT_REASONING_EFFORT: Final = "none"
 # OpenAI rejects a longer prompt_cache_key with a 400 (string_above_max_length).
 OPENAI_PROMPT_CACHE_KEY_MAX_CHARS = 64
+# OpenCode's gateway 400s (MissingSessionID) a request without this header: it routes by session.
+OPENCODE_HOST = "opencode.ai"
+OPENCODE_SESSION_HEADER = "x-opencode-session"
 
 # Per-plan model policy (hardcoded; not user-selectable). Both tiers run the SAME
 # model today, so the pro monthly-budget degrade in resolve_lane has nothing to
 # degrade to — kept so re-pointing PAID_MODEL_NAME makes that guard bite again.
-PAID_MODEL_PROVIDER = OPENROUTER_PROVIDER
-PAID_MODEL_NAME = DEFAULT_MODEL_NAME
+PAID_MODEL_PROVIDER = OPENAI_PROVIDER
+PAID_MODEL_NAME = OPENAI_AGENT_MODEL_NAME
 
 #: Cloudflare Workers AI. The 1M-token window equals DEFAULT_MAX_TOKENS; the model takes
 #: images, tools and reasoning_effort none|low|high|max (developers.cloudflare.com/workers-ai).
@@ -414,9 +459,9 @@ OPENROUTER_MAX_OUTPUT_TOKENS = 64_000
 # reservation; 8k is ~10x the largest observed helper output.
 HELPER_MAX_OUTPUT_TOKENS = 8_000
 
-# Default reasoning effort for OpenRouter thinking models (executor + subagents),
-# passed to ChatOpenRouter's native `reasoning` field.
-OPENROUTER_REASONING: OpenRouterReasoning = {"effort": "medium"}
+# Default reasoning effort for the executor and subagents, passed to the native
+# `reasoning` field of ChatOpenAIDirect and ChatOpenRouter.
+AGENT_REASONING: OpenRouterReasoning = {"effort": "medium"}
 # Its own constant so raising it doesn't move the executor's default. It sat at
 # "low" while free comms inherited "medium" — a paying user's agent thought LESS
 # than a free user's; paid comms must never be thinner than free.
@@ -551,7 +596,7 @@ REQUEST_TOKEN_COUNTER_TTL_SECONDS = 30 * 60
 
 # --- Tool-loop guardrails (LoopGuardMiddleware) ---------------------------------
 # "Identical" = same tool+args; "same_tool" = any failure of that tool. WARN appends an
-# in-band nudge; STOP (background runs only) skips the call with a synthetic error.
+# in-band nudge; STOP skips the call (failure stops in background runs only).
 LOOP_GUARD_WARN_IDENTICAL = 2
 LOOP_GUARD_WARN_SAME_TOOL = 3
 LOOP_GUARD_STOP_IDENTICAL = 5
@@ -565,3 +610,42 @@ LOOP_GUARD_STOP_REPEAT = 6
 # (thread_id + root_request_id) and bounded to the most recent N runs (LRU) to keep
 # memory flat.
 LOOP_GUARD_MAX_TRACKED_RUNS = 512
+# The additional_kwargs flag the loop guard stamps on a tool result that moved its run
+# forward: its call and its result are both new to the run.
+LOOP_GUARD_PROGRESS_KWARG = "loop_guard_progress"
+# The additional_kwargs key the loop guard stamps on a result it warned or blocked as
+# stuck; its value is the StallSignal a stalled run reports.
+LOOP_GUARD_SIGNAL_KWARG = "loop_guard_signal"
+# The additional_kwargs flag on a pointer stub that carries no result content of its
+# own; outcome review must not count it as successful work or reuse it as a saved result.
+LOOP_GUARD_POINTER_KWARG = "loop_guard_pointer"
+# Times one (tool, result) may come back for different arguments before the guard stamps
+# the result SAME_RESULT: paging that returns nothing new.
+LOOP_GUARD_SAME_RESULT_SIGNAL = 3
+# The workspace tools. Their outputs are already capped (the bash output limiter, read
+# pagination, query_json/grep), so compaction leaves them alone; the files they read
+# change under the run, so the loop guard never answers one from an earlier result.
+CODING_TOOL_NAMES = frozenset({"bash", "read", "write", "edit", "query_json", "grep"})
+# Reads of what the run itself changes, never answered from an earlier result: its
+# workspace files, and its own call record.
+LOOP_GUARD_FRESH_READS = CODING_TOOL_NAMES | frozenset({"read_run_record"})
+# What a repeated read-only call is answered with, after the result its first call saved.
+LOOP_GUARD_REUSED_NOTE = (
+    "[Loop guard: this exact read already ran earlier in this run; this is its saved "
+    "result, not run again. Work from it instead of fetching it again.]"
+)
+# A non-folded repeat at/after this count is answered with an unchanged stub
+# instead of re-running: its saved result is still in context above.
+LOOP_GUARD_REUSE_REPEAT = 2
+LOOP_GUARD_UNCHANGED_NOTE = (
+    "[Loop guard: this exact call already ran earlier in this run and nothing has "
+    "written to it since; its result is above — work from that instead of fetching it again.]"
+)
+LOOP_GUARD_ACTIVATION_REUSED_NOTE = (
+    "[Loop guard: this integration is already active in this run and its tools are still "
+    "loaded — use them instead of activating it again.]"
+)
+# A segment whose last turns form one short cycle (period up to MAX_PERIOD turns, seen
+# REPEATS times running) is stuck: A,B,A,B,A,B, or a refused finish tried three times.
+LOOP_GUARD_CYCLE_MAX_PERIOD = 3
+LOOP_GUARD_CYCLE_REPEATS = 3

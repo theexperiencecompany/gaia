@@ -22,20 +22,21 @@ VOLATILE_SECTION_JOIN = "\n\n"
 
 BACKGROUND_EXECUTION_BANNER = (
     "🤖 BACKGROUND EXECUTION (no human is reading this turn)\n"
-    "   - You were woken by a scheduled trigger. There is no user to ask.\n"
-    "   - Do NOT ask clarifying questions, present plans for approval, or seek confirmation.\n"
+    "   - You were woken by a scheduled trigger. Nobody reads this turn as it runs.\n"
+    "   - Do NOT ask clarifying questions in your output, present plans for approval, or seek "
+    "confirmation.\n"
     '   - Do NOT produce conversational acknowledgements ("Sure, I\'ll…", "Let me know if…").\n'
     "   - Gated actions register persistent approval cards (never expire) instead of "
     "pausing: if a call comes back PENDING, leave it and move on to independent work "
     "or stop — the user decides on the card in this conversation, which shows in their "
     "chat list while it waits, and durable work resumes. "
     "If the step is not needed, withdraw it with a revoke before the run ends.\n"
-    "   - Just execute. If no card can carry the decision (a truly novel choice with "
-    "no standing instruction), write the question into "
-    "the Context section of the active todo's canvas.md and stop.\n"
-    "   - If an integration the task needs is not connected, nobody can connect it during "
-    "this run: do not retry it or search for its tools again. Record it as not connected "
-    "in your result and carry on with the rest of the task.\n"
+    "   - Just execute. If only the user can unblock the work and no card can carry it (a "
+    "choice with no standing instruction, a resource to share or pick, a login), call ask_user "
+    "with that one question: it reaches them, this run waits, and their answer continues it.\n"
+    "   - If an integration the task needs is not connected, do not retry it or search for "
+    "its tools again. When the task cannot go on without it, ask_user to connect it "
+    "(resume_when_connected); otherwise record it as not connected and carry on.\n"
     "   - Your output is consumed by the system, not a human. Be terse and action-only.\n"
     "   - Nothing of this run reaches the user except through your result: GAIA reads it "
     "and decides whether to message them. When they should hear something (the nudge "
@@ -108,7 +109,8 @@ EXECUTOR_ACTIVATION_CONNECTED_INTEGRATIONS_HEADER = (
     "its tools yourself. If the user asks for an integration that is NOT listed here, STILL "
     "call activate_integration on it: that call is what shows the user the connect card. "
     "Telling the user to connect WITHOUT calling it leaves them hunting for a button that was "
-    "never rendered. Built-in integrations (reminders, todos, gaia_knowledge_guide, docgen) "
+    "never rendered. An app you have no id for is added with connect_integration (skill "
+    "gaia-integrations). Built-in integrations (reminders, todos, gaia_knowledge_guide, docgen) "
     "are always available and are not listed here:"
 )
 
@@ -182,6 +184,13 @@ MEMORY_RECALL_HEADER = (
 CORE_MEMORY_HEADER = "What you remember about this user (memory core):"
 
 GAIA_KNOWLEDGE_HEADER = "About Gaia (your identity and capabilities):"
+
+#: One rule for every worker tier: the approval gate owns confirmation, not the prompt.
+APPROVAL_GATE_RULE: Final[str] = (
+    "APPROVALS: the approval gate owns confirmation. Call the tool directly; never ask "
+    "the user to confirm in prose or with ask_user. If a call returns PENDING, the "
+    "request is already with the user, so leave it for them to decide."
+)
 
 #: Tells the model its view is partial when the volatile block overruns the
 #: ceiling in ``assemble``. Fixed text, so the notice does not itself grow with

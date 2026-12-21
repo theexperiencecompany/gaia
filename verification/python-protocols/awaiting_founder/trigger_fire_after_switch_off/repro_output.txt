@@ -1,0 +1,5 @@
+13:12  up 23:28, 7 users, load averages: 31.94 29.57 20.33
+result: Workflow 054038c2-4cd7-4124-8d4b-203cd81bb437 executed successfully; agent runs: 1; workflow.activated: False
+>       assert seams.chat.await_count == 0, "REPRODUCED: the agent ran for a workflow that is switched off"
+E       AssertionError: REPRODUCED: the agent ran for a workflow that is switched off
+1 failed, 1 warning in 20.51s

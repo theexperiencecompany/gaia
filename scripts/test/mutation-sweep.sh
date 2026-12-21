@@ -83,8 +83,8 @@ def _direct_hits(rel_py: str) -> list[str]:
 def _tests_for(rel_py: str, seen: set[str] | None = None) -> list[str]:
     # Mirror lib/mutation_matrix.py's _test_files_for: direct hits, then follow
     # consumers RECURSIVELY (each consumer's own derivation). The one-level
-    # version missed modules like app.memory.chroma_store (reachable only
-    # through app.memory.engine's own consumer chain).
+    # version missed modules reachable only through their consumers' own
+    # consumer chain.
     hits = _direct_hits(rel_py)
     if hits:
         return hits

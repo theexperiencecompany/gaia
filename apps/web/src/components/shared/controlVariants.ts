@@ -32,10 +32,13 @@ export const chipVariants = tv({
   },
 });
 
-/** v2's Avatar isBordered: a 2px zinc-700 ring outside a 2px background gap; gaia-avatar-bordered in base.css. */
+/** v2's Avatar isBordered: a 2px zinc-700 ring outside a 2px background gap; gaia-avatar-bordered in base.css. tile is a rounded-square zinc-900 app logo (connected apps). */
 export const avatarVariants = tv({
-  variants: { isBordered: { true: "gaia-avatar-bordered", false: "" } },
-  defaultVariants: { isBordered: false },
+  variants: {
+    isBordered: { true: "gaia-avatar-bordered", false: "" },
+    look: { round: "", tile: "gaia-avatar-tile" },
+  },
+  defaultVariants: { isBordered: false, look: "round" },
 });
 
 /** v2's wide modal sizes, which v3 lacks (it stops at lg, 32rem), on Modal.Dialog, whose Container then takes no size; inset none drops v3's 24px dialog padding for a dialog that lays out its own. */
@@ -130,4 +133,23 @@ export const overlayVariants = tv({
     backdrop: { none: "", opaque: "gaia-overlay-opaque" },
   },
   defaultVariants: { surface: "default", backdrop: "none" },
+});
+
+/** v2's checkbox sizes (v3 has one, 16px), and an unchecked control drawn as a dashed ring in a status colour (v2's todo circle); gaia.css. */
+export const checkboxVariants = tv({
+  variants: {
+    size: {
+      sm: "",
+      md: "gaia-checkbox-md",
+      lg: "gaia-checkbox-lg",
+    },
+    ring: {
+      none: "",
+      danger: "gaia-checkbox-ring gaia-checkbox-ring-danger",
+      warning: "gaia-checkbox-ring gaia-checkbox-ring-warning",
+      accent: "gaia-checkbox-ring gaia-checkbox-ring-accent",
+      muted: "gaia-checkbox-ring gaia-checkbox-ring-muted",
+    },
+  },
+  defaultVariants: { size: "sm", ring: "none" },
 });

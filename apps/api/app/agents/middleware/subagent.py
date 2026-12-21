@@ -45,9 +45,10 @@ from app.agents.prompts.spawn_subagent_prompts import (
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.agents.workspace.offload import read_offload
+from app.agents.workspace.skill_loader import integration_subagent_ids
 from app.constants.agents import LARGE_TOOL_RESULT_CHARS
 from app.constants.general import SPAWN_AGENT_NAME, SPAWN_THREAD_PREFIX
-from app.constants.llm import SUBAGENT_RECURSION_LIMIT
+from app.constants.llm import SPAWN_SEGMENT_STEPS
 from app.constants.log_tags import LogTag
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, build_agent_config
 from app.models.agent_models import (
@@ -99,7 +100,7 @@ class SubagentMiddlewareConfig:
     llm: LanguageModelLike | None = None
     available_tools: list[BaseTool] | None = None
     tool_registry: Mapping[str, BaseTool] | None = None
-    max_turns: int = SUBAGENT_RECURSION_LIMIT
+    max_turns: int = SPAWN_SEGMENT_STEPS
     system_prompt: str = SPAWN_SUBAGENT_SYSTEM_PROMPT
     excluded_tool_names: set[str] | None = None
     tool_space: str = "general"
@@ -110,6 +111,32 @@ class SubagentMiddlewareConfig:
     #: activation, where the parent binds an integration in its own turn and
     #: delegates the work here; off otherwise, keeping the lean spawn start.
     inherit_parent_tools: bool = False
+
+
+def _spawn_skill_ids(task: str, inherited_tool_names: Sequence[str]) -> list[str]:
+    """Integrations this spawn plausibly touches (cap three), for the skills index."""
+    task_lower = task.lower()
+    inherited_upper = [name.upper() for name in inherited_tool_names]
+    return [
+        subagent_id
+        for subagent_id in integration_subagent_ids()
+        if subagent_id in task_lower
+        or any(name.startswith(f"{subagent_id.upper()}_") for name in inherited_upper)
+    ][:3]
+
+
+def _preloaded_skill_ids(
+    preloaded_messages: Sequence[AnyMessage], integration_ids: Sequence[str]
+) -> set[str]:
+    """Return the requested integrations whose skills index the preload reply actually rendered."""
+    return {
+        skill_id
+        for skill_id in integration_ids
+        if any(
+            f"Available skills for {skill_id}" in str(message.content)
+            for message in preloaded_messages
+        )
+    }
 
 
 def _with_spawn_hint(message: ToolMessage) -> ToolMessage | None:
@@ -223,7 +250,13 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         inherited = list(inherited_tool_names or [])
         inherited += [name for name in preloaded.bind if name not in inherited]
         ctx = await self._build_context(
-            task, context, parent_configurable, tool_call_id, inherited, preloaded.messages
+            task,
+            context,
+            parent_configurable,
+            tool_call_id,
+            inherited,
+            preloaded.messages,
+            integration_ids,
         )
         # The task names the row, so the UI shows what is running rather than
         # three identical "Subagent" rows.
@@ -253,6 +286,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         tool_call_id: str,
         inherited_tool_names: list[str] | None,
         preloaded_messages: Sequence[AnyMessage] = (),
+        integration_ids: Sequence[str] = (),
     ) -> SubagentExecutionContext:
         inherited = (
             [name for name in (inherited_tool_names or []) if name not in self._excluded_tools]
@@ -324,6 +358,11 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                 configurable=new_configurable,
                 user_id=user_id,
                 retrieval_query=task,
+                skill_integration_ids=tuple(
+                    skill_id
+                    for skill_id in _spawn_skill_ids(task, inherited)
+                    if skill_id not in _preloaded_skill_ids(preloaded_messages, integration_ids)
+                ),
             ),
         )
 
@@ -376,9 +415,6 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         which imports this package, so importing it from here would close a cycle.
         """
         self._spawn_graph_provider = provider
-
-    def set_llm(self, llm: LanguageModelLike) -> None:
-        self._llm = llm
 
     def set_store(self, store: BaseStore) -> None:
         self._store = store

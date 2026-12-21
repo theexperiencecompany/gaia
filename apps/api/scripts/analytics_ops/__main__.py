@@ -3,8 +3,8 @@
 Every backfill is a dry run that prints its plan unless --apply is given, and
 reads before it writes, so a re-run after an apply plans nothing. Reads need a
 personal API key (POSTHOG_PERSONAL_API_KEY for prod, POSTHOG_E2E_PERSONAL_API_KEY
-for gaia-test); writes need that project's token. Mongo is read through
-ANALYTICS_MONGO_URI. Order the backfills merge-email-persons, then
+for gaia-test); writes need that project's token. Postgres is read through
+ANALYTICS_POSTGRES_URL. Order the backfills merge-email-persons, then
 backfill-paid-status, then backfill-history.
 """
 
@@ -16,8 +16,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 import sys
 
+from app.db.repositories.analytics_ground_truth import analytics_ground_truth
+from app.db.repositories.subscriptions import subscription_repository
+
 from . import backfill_history, backfill_paid_status, e2e, merge_email_persons, reconcile
-from .mongo import ground_truth_db, mongo_uri, require_mongo_for
+from .ground_truth import analytics_postgres_url, read_truth, require_postgres_for
 from .posthog_api import TARGETS, Sender, TargetName, reader
 
 SAMPLE_SIZE = 5
@@ -35,21 +38,23 @@ def _target(args: argparse.Namespace) -> TargetName:
 
 def cmd_reconcile(args: argparse.Namespace) -> int:
     """Print the reconciliation table; exit 1 when any row disagrees."""
-    db = ground_truth_db()
     read = reader(TARGETS[_target(args)])
     window = reconcile.Window.last_days(args.days, datetime.now(UTC))
     print(f"window {window.start:%Y-%m-%d} to {window.end:%Y-%m-%d} (UTC, end exclusive)")
-    rows = reconcile.reconcile(read, db, window)
+    rows = reconcile.reconcile(read, read_truth(reconcile.truth_signals(window)), window)
     print(reconcile.render(rows))
     return 0 if all(row.matches for row in rows) else 1
+
+
+def _paid_states() -> list[backfill_paid_status.PaidState]:
+    return backfill_paid_status.latest_states(read_truth(subscription_repository.list_all()))
 
 
 def cmd_paid_status(args: argparse.Namespace) -> int:
     """Plan, and with --apply send, the paid-state person properties."""
     target = TARGETS[_target(args)]
-    db = ground_truth_db()
-    states = backfill_paid_status.latest_states(db.subscriptions.find({}))
-    print(f"Mongo: {backfill_paid_status.summarize(states)}")
+    states = _paid_states()
+    print(f"Postgres: {backfill_paid_status.summarize(states)}")
     read = reader(target)
     stale = backfill_paid_status.stale_states(read, states)
     print(f"PostHog differs for {backfill_paid_status.summarize(stale)}")
@@ -57,11 +62,9 @@ def cmd_paid_status(args: argparse.Namespace) -> int:
     if not args.apply:
         print("dry run; --apply sends one $set per differing user")
         return 0
-    require_mongo_for(_target(args), mongo_uri())
+    require_postgres_for(_target(args), analytics_postgres_url())
     with Sender.open(target, read) as sender:
-        backfill_paid_status.apply_until_settled(
-            sender, stale, lambda: backfill_paid_status.latest_states(db.subscriptions.find({}))
-        )
+        backfill_paid_status.apply_until_settled(sender, stale, _paid_states)
     print(f"sent {len(stale)} $set")
     return 0
 
@@ -69,15 +72,14 @@ def cmd_paid_status(args: argparse.Namespace) -> int:
 def cmd_merge(args: argparse.Namespace) -> int:
     """Plan, and with --pilot or --apply perform, the email-person merges."""
     target = TARGETS[_target(args)]
-    db = ground_truth_db()
     read = reader(target)
-    merge_plan = merge_email_persons.plan(read, db)
+    merge_plan = merge_email_persons.plan(read, read_truth(analytics_ground_truth.user_emails()))
     print(merge_plan.summary())
     print(f"sample person ids: {[m.person_id for m in merge_plan.merges[:SAMPLE_SIZE]]}")
     if args.pilot is None and not args.apply:
         print("dry run; --pilot N merges the N oldest, --apply merges all (IRREVERSIBLE)")
         return 0
-    require_mongo_for(_target(args), mongo_uri())
+    require_postgres_for(_target(args), analytics_postgres_url())
     merges = merge_plan.merges if args.apply else merge_plan.merges[: args.pilot]
     snapshot = merge_email_persons.write_snapshot(merges, args.snapshot_dir)
     print(f"snapshot of {len(merges)} persons: {snapshot}")
@@ -90,11 +92,11 @@ def cmd_merge(args: argparse.Namespace) -> int:
 def cmd_history(args: argparse.Namespace) -> int:
     """Plan, and with --apply send, the historical signups and activations."""
     target = TARGETS[_target(args)]
-    db = ground_truth_db()
     read = reader(target)
-    merge_plan = merge_email_persons.plan(read, db)
+    merge_plan = merge_email_persons.plan(read, read_truth(analytics_ground_truth.user_emails()))
     pending_merges = merge_plan.merges
-    history = backfill_history.plan(read, db).holding_out(merge_plan.held_users)
+    facts = read_truth(backfill_history.load_facts())
+    history = backfill_history.plan(read, facts).holding_out(merge_plan.held_users)
     print(history.summary())
     if merge_plan.held_users:
         print(
@@ -113,7 +115,7 @@ def cmd_history(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    require_mongo_for(_target(args), mongo_uri())
+    require_postgres_for(_target(args), analytics_postgres_url())
     with Sender.open(target, read) as sender:
         backfill_history.apply(sender, history.signups + history.activations)
     print(f"sent {len(history.signups) + len(history.activations)} historical events")
@@ -146,7 +148,7 @@ def _parser() -> argparse.ArgumentParser:
         command.set_defaults(run=run)
         return command
 
-    rec = add("reconcile", cmd_reconcile, "PostHog against Mongo for every dashboard signal.")
+    rec = add("reconcile", cmd_reconcile, "PostHog against Postgres for every dashboard signal.")
     rec.add_argument(
         "--days",
         type=int,

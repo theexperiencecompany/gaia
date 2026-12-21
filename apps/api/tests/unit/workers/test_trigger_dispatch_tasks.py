@@ -26,7 +26,7 @@ class TestDispatchTodoSubscriptions:
         # user_id, payload) verbatim, so a nulled, dropped, or reordered
         # argument either changes the recorded tuple or raises before recording.
         calls: list[_ArgTuple] = []
-        payload = {"event": "gmail.new", "id": "evt_9"}
+        payload: dict[str, object] = {"event": "gmail.new", "id": "evt_9"}
 
         async def fake_dispatch(
             trigger_name: str,

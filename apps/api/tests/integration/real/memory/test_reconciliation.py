@@ -1,7 +1,7 @@
 """Reconciliation torture tests — dedupe/supersession against real stores.
 
 Each test drives the full retain() pipeline with canned extraction output
-and real embeddings, then asserts on the persisted Postgres + Chroma state.
+and real embeddings, then asserts on the persisted Postgres state and vector search.
 The cosine thresholds (DUPLICATE >= 0.92, reconcile band >= 0.75) are the
 real production constants — sentence pairs were chosen so their bge-small
 similarity lands deterministically in the intended band.
@@ -24,7 +24,7 @@ from tests.integration.real.memory.llm import (
     make_fact,
     reconcile_against_first_candidate,
 )
-from tests.integration.real.memory.store import chroma_vector_metadata, fetch_memory_rows
+from tests.integration.real.memory.store import fetch_memory_rows, vector_matches
 
 pytestmark = pytest.mark.memory
 
@@ -108,11 +108,9 @@ async def test_contradiction_creates_updates_chain(
     assert new_row.root_id == old.id, "root_id must anchor the chain at the original"
     assert new_row.relation_type == MemoryRelationType.UPDATES.value
 
-    # Chroma metadata must agree with Postgres, or recall filters will lag.
-    old_metadata = await chroma_vector_metadata(str(old.id))
-    assert old_metadata is not None and old_metadata["is_latest"] is False
-    new_metadata = await chroma_vector_metadata(str(new_row.id))
-    assert new_metadata is not None and new_metadata["is_latest"] is True
+    # Vector search agrees with Postgres: only the new head is matchable.
+    assert not await vector_matches(memory_user, old.id)
+    assert await vector_matches(memory_user, new_row.id)
 
 
 async def test_refinement_extends_and_retires_the_less_complete_row(
@@ -144,8 +142,7 @@ async def test_refinement_extends_and_retires_the_less_complete_row(
     assert extension.root_id == old.id
     assert extension.relation_type == MemoryRelationType.EXTENDS.value
 
-    retired_metadata = await chroma_vector_metadata(str(old.id))
-    assert retired_metadata is not None and retired_metadata["is_latest"] is False
+    assert not await vector_matches(memory_user, old.id)
 
 
 async def test_same_topic_different_assertion_stays_new(

@@ -14,6 +14,7 @@ __all__ = [
     "TodosChatOpened",
     "TodosCreated",
     "TodosDeleted",
+    "TodosAppLearnerProvisioned",
     "TodosInboxDeskProvisioned",
     "TodosOpenStateRepaired",
     "TodosRefReopened",
@@ -21,6 +22,7 @@ __all__ = [
     "TodosSubscriptionFailed",
     "TodosSubscriptionRegistered",
     "TodosToggled",
+    "TodosTriggerExpired",
     "TodosTriggerFired",
     "TodosUpdated",
     "TodosViewChanged",
@@ -32,6 +34,7 @@ SubscriptionFailureReason = Literal[
     "invalid_conditions",
     "invalid_config",
     "invalid_subscription",
+    "expired_lifetime",
     "registration_failed",
     "no_trigger_instance",
 ]
@@ -104,6 +107,9 @@ class TodosSubscriptionRegistered(ServerEvent):
     condition_count: int
     repaired: bool
     cooldown_seconds: int
+    max_fires: int | None
+    # From registration to expires_at; None when the subscription has no deadline.
+    lifetime_seconds: int | None
 
 
 class TodosSubscriptionFailed(ServerEvent):
@@ -128,6 +134,19 @@ class TodosTriggerFired(ServerEvent):
     condition_count: int
     # The event landed inside a run window already claimed, so it rides that next run.
     coalesced: bool
+    # The fire spent the subscription's max_fires, so the subscription was deleted.
+    final_fire: bool
+
+
+class TodosTriggerExpired(ServerEvent):
+    """A trigger subscription reached its expires_at and was deleted; never-fired ones wake their todo."""
+
+    event: ClassVar[str] = "todos:trigger_expired"
+    budget_per_user_day: ClassVar[int] = 20
+
+    fired: bool
+    fire_count: int
+    max_fires: int | None
 
 
 class TodosRunResultDelivered(ServerEvent):
@@ -160,6 +179,14 @@ class TodosInboxDeskProvisioned(ServerEvent):
 
     event: ClassVar[str] = "todos:inbox_desk_provisioned"
     # One desk per user: provisioning repeats only on a reconnect race the insert dedupes.
+    budget_per_user_day: ClassVar[int] = 2
+
+
+class TodosAppLearnerProvisioned(ServerEvent):
+    """The user's app learner tracked todo exists and watches for app accounts connecting."""
+
+    event: ClassVar[str] = "todos:app_learner_provisioned"
+    # One learner per user: provisioning repeats only on a connect race the insert dedupes.
     budget_per_user_day: ClassVar[int] = 2
 
 

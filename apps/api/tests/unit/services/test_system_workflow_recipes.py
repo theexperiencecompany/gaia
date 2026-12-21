@@ -58,12 +58,6 @@ SHIPPED_YAML = {
         "    $ask: 'the external attendees of this event worth researching: not the user and\n"
         "      not people at the user''s own company; none for a solo or internal event'\n"
         "  max_items: 3\n"
-        "result_brief: 'If the event is a solo personal one (gym, lunch, focus time, no other\n"
-        "  attendees), say in one line that no briefing is needed. Otherwise write a structured\n"
-        "  brief from the event, memory and research steps: (1) who the user is meeting and\n"
-        "  the key context about them, (2) suggested agenda or talking points, (3) open action\n"
-        "  items to raise, (4) relevant background from past interactions, (5) the join link\n"
-        "  or location. Never mention workflows, shortcuts or steps.'\n"
     ),
     "calendar:meeting_reminder": (
         "description: Look up the event that is about to start, then write a short heads-up.\n"
@@ -77,10 +71,6 @@ SHIPPED_YAML = {
         "      events:\n"
         "      - event_id: $trigger.trigger_data.event_id\n"
         "        calendar_id: $trigger.trigger_data.calendar_id\n"
-        "result_brief: 'Write a 2-3 line heads-up for the event the event step returned: its\n"
-        "  title, when it starts in the user''s local time, and its video join link or location\n"
-        "  if it has one (say plainly if it has neither). It is a heads-up, not a briefing.\n"
-        "  Never mention workflows, shortcuts or steps.'\n"
     ),
 }
 
@@ -163,7 +153,7 @@ async def test_installing_a_recipe_stores_it_against_the_workflow_as_provisioned
         playbook_id=stored.playbook_id,
     )
     assert stored.workflow_hash == workflow_hash("Send a reminder.", steps)
-    assert stored.authored_run == "recipe:calendar:meeting_reminder"
+    assert stored.authored_run_id is None
     expected = SYSTEM_RECIPES["calendar:meeting_reminder"]()
     assert (
         PlaybookBody.model_validate(stored.model_dump(include=set(PlaybookBody.model_fields)))

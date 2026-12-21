@@ -188,6 +188,14 @@ class TestRunExecutorDirect:
         seams.dev_user.assert_awaited_once_with("dev@gaia.local")
         assert seams.build.call_args.kwargs["identity"].agent_name == "executor_agent"
 
+    async def test_a_stalled_run_is_reported_as_not_converged(self) -> None:
+        ctx = SimpleNamespace(agent_name="executor_agent", configurable={"thread_id": "exec-t"})
+        stalled = SubagentOutcome("<run_stalled>report</run_stalled>", stalled=True)
+        with _direct_run("prepare_executor_execution", (ctx, None), stalled):
+            response = await run_executor_direct("dev@gaia.local", "do it", "conv-1")
+
+        assert response.converged is False
+
     async def test_a_context_without_a_thread_reports_an_empty_thread_id(self) -> None:
         ctx = SimpleNamespace(agent_name="executor_agent", configurable={})
         with _direct_run("prepare_executor_execution", (ctx, None), SubagentOutcome("ok")):

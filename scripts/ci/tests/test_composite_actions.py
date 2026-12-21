@@ -13,10 +13,9 @@ the YAML is well-formed and nothing parses it until a runner does.
 
 2. A local composite is a path in the checked-out tree. A job that never checks
    out, or checks out a DIFFERENT revision, cannot see one this branch adds:
-   `Can't find 'action.yml' ... Did you forget to run actions/checkout`. The
-   gate workflows' `select-runner` deliberately pins its checkout to the
-   default branch (it handles a PAT, so it must not run PR-authored code), so
-   it can only ever use composites that already exist there.
+   `Can't find 'action.yml' ... Did you forget to run actions/checkout`. A job
+   pinned to the default branch can only ever use composites that already
+   exist there.
 """
 
 from __future__ import annotations

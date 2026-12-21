@@ -17,6 +17,76 @@
       "repositoryName": "theexperiencecompany/gaia"
     }
   },
+  "namedInputs": {
+    "dbSchema": [
+      "{projectRoot}/app/config/**/*",
+      "{projectRoot}/app/constants/**/*",
+      "{projectRoot}/app/db/**/*",
+      "{projectRoot}/app/models/**/*",
+      "{projectRoot}/app/schemas/**/*",
+      "{projectRoot}/app/__init__.py",
+      "{projectRoot}/app/agents/__init__.py",
+      "{projectRoot}/app/agents/prompts/__init__.py",
+      "{projectRoot}/app/agents/prompts/memory_prompts.py",
+      "{projectRoot}/app/agents/prompts/subagent_prompts.py",
+      "{projectRoot}/app/agents/prompts/todo_prompts.py",
+      "{projectRoot}/app/agents/prompts/workflow_prompts.py",
+      "{projectRoot}/app/agents/skills/__init__.py",
+      "{projectRoot}/app/agents/skills/models.py",
+      "{projectRoot}/app/agents/skills/target_integration.py",
+      "{projectRoot}/app/core/__init__.py",
+      "{projectRoot}/app/core/lazy_loader.py",
+      "{projectRoot}/app/helpers/__init__.py",
+      "{projectRoot}/app/helpers/integration_helpers.py",
+      "{projectRoot}/app/helpers/mcp_helpers.py",
+      "{projectRoot}/app/helpers/slug_helpers.py",
+      "{projectRoot}/app/services/__init__.py",
+      "{projectRoot}/app/services/turn_timings.py",
+      "{projectRoot}/app/services/workflow/__init__.py",
+      "{projectRoot}/app/services/workflow/playbook/__init__.py",
+      "{projectRoot}/app/services/workflow/playbook/placeholders.py",
+      "{projectRoot}/app/utils/__init__.py",
+      "{projectRoot}/app/utils/cron_utils.py",
+      "{projectRoot}/app/utils/email_utils.py",
+      "{projectRoot}/app/utils/errors.py",
+      "{projectRoot}/app/utils/exceptions.py",
+      "{projectRoot}/app/utils/prometheus_registry.py",
+      "{projectRoot}/app/utils/schedule.py",
+      "{projectRoot}/app/utils/timezone.py",
+      "{projectRoot}/app/utils/url_safety.py",
+      "{projectRoot}/tests/__init__.py",
+      "{projectRoot}/tests/offline_env.py",
+      "{projectRoot}/alembic.ini",
+      "{projectRoot}/scripts/alembic_offline.py",
+      "{projectRoot}/scripts/schema_db.py",
+      "{projectRoot}/scripts/schema_parity.py",
+      "{projectRoot}/scripts/splinter/**/*",
+      "{projectRoot}/scripts/pg_index_health/**/*",
+      "{projectRoot}/pyproject.toml",
+      "{workspaceRoot}/scripts/dev/db-gates.sh",
+      "{workspaceRoot}/scripts/dev/real-uv.sh",
+      "{workspaceRoot}/scripts/ci/test-services.sh",
+      "{workspaceRoot}/scripts/ci/lib/log.sh",
+      "{workspaceRoot}/scripts/ci/lib/service-images.sh",
+      "{workspaceRoot}/infra/docker/postgres/**/*",
+      "{workspaceRoot}/config/squawk.toml",
+      "{workspaceRoot}/config/tbls.yml",
+      "{workspaceRoot}/mise.toml",
+      "{workspaceRoot}/libs/shared/py/analytics/**/*",
+      "{workspaceRoot}/libs/shared/py/utils/**/*",
+      "{workspaceRoot}/libs/shared/__init__.py",
+      "{workspaceRoot}/libs/shared/py/__init__.py",
+      "{workspaceRoot}/libs/shared/py/approvals.py",
+      "{workspaceRoot}/libs/shared/py/bot_identity.py",
+      "{workspaceRoot}/libs/shared/py/conversation_wire.py",
+      "{workspaceRoot}/libs/shared/py/ids.py",
+      "{workspaceRoot}/libs/shared/py/logging.py",
+      "{workspaceRoot}/libs/shared/py/secrets.py",
+      "{workspaceRoot}/libs/shared/py/wide_events.py",
+      "{workspaceRoot}/libs/shared/bot-identity.json",
+      "python"
+    ]
+  },
   "targets": {
     "build": {
       "executor": "nx:noop",
@@ -52,6 +122,7 @@
         "^production",
         "python",
         "{workspaceRoot}/.dockerignore",
+        "{workspaceRoot}/docs/GAIA.md",
         {
           "externalDependencies": []
         }
@@ -84,7 +155,7 @@
       "executor": "nx:run-commands",
       "dependsOn": [{ "projects": ["artifact-validate"], "target": "build" }, "migrate"],
       "options": {
-        "command": "bash ../../scripts/dev/require-worktree-env.sh && uv run --group backend uvicorn app.main:app --host 0.0.0.0 --port ${API_PORT:-8000} --reload --reload-dir app --log-level info --no-access-log",
+        "command": "bash ../../scripts/dev/require-worktree-env.sh && uv run --group backend uvicorn app.main:app --host ${API_BIND_HOST:-127.0.0.1} --port ${API_PORT:-8000} --reload --reload-dir app --log-level info --no-access-log",
         "cwd": "{projectRoot}"
       }
     },
@@ -162,12 +233,124 @@
         }
       }
     },
-    "worker": {
+    "db-check": {
       "executor": "nx:run-commands",
-      "dependsOn": [{ "projects": ["artifact-validate"], "target": "build" }, "migrate"],
       "options": {
-        "command": "bash ../../scripts/dev/require-worktree-env.sh && uv run --group backend arq app.worker.WorkerSettings --custom-log-dict app.workers.config.log_config.ARQ_LOG_CONFIG",
-        "cwd": "{projectRoot}"
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh check",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "db-check",
+          "area": "contracts"
+        }
+      }
+    },
+    "db-lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh lint",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "db-lint",
+          "area": "contracts"
+        }
+      }
+    },
+    "db-schema-lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh schema-lint",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "db-schema-lint",
+          "area": "contracts"
+        }
+      }
+    },
+    "db-splinter": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh splinter",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "db-splinter",
+          "area": "security"
+        }
+      }
+    },
+    "db-plpgsql-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh plpgsql-check",
+        "env": {
+          "LOG_LEVEL": "ERROR"
+        }
+      },
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "dbSchema",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-python",
+          "check": "db-plpgsql-check",
+          "area": "contracts"
+        }
       }
     },
     "test": {
@@ -194,8 +377,10 @@
       "metadata": {
         "ci": {
           "job": "test-python",
+          "local": "mise test:one <files>, or mise test:one:services for a services slice; the queue's 80% coverage gate combines every slice's trace of the whole suite and has no local run",
           "check": null,
-          "area": null
+          "area": null,
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -213,7 +398,31 @@
         "command": "USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real/browser -v --tb=short -n 2",
         "cwd": "{projectRoot}"
       },
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/app/browser_host/**/*",
+        "{projectRoot}/app/services/browser/**/*",
+        "{projectRoot}/app/constants/browser*.py",
+        "{projectRoot}/app/config/browser_host_settings.py",
+        "{projectRoot}/app/utils/sites.py",
+        "{projectRoot}/tests/integration/real/browser/**/*",
+        "{projectRoot}/obscura-patches/**/*",
+        "{projectRoot}/Dockerfile",
+        "{workspaceRoot}/.github/actions/build-obscura/**/*",
+        "{workspaceRoot}/scripts/ci/browser.sh",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "test-python-engines",
+          "why_not_local": "the Obscura engine is built for Linux only (non-blocking in the queue)",
+          "check": null,
+          "area": null,
+          "events": ["merge_group", "push", "workflow_dispatch"]
+        }
+      }
     },
     "test:contracts": {
       "executor": "nx:run-commands",
@@ -338,7 +547,7 @@
     "test:schemathesis": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --group backend --group dev pytest tests/integration/real/test_schemathesis.py -v --tb=short -m schemathesis -p schemathesis --override-ini=addopts=--strict-markers --timeout=600",
+        "command": "USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real/test_schemathesis.py -v --tb=short -m schemathesis -p schemathesis --override-ini=addopts=--strict-markers --timeout=600",
         "cwd": "{projectRoot}"
       },
       "cache": false

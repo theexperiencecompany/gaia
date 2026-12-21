@@ -1,0 +1,13 @@
+// Config for the per-edit Claude Code hook only (.claude/settings.json).
+// noImportCycles makes Biome scan the whole repo's module graph on every run,
+// ~1.4 GB and 2.5 s for a single file; CI (`biome ci` / nx lint) still enforces it.
+{
+  "extends": ["./biome.json"],
+  "linter": {
+    "rules": {
+      "suspicious": {
+        "noImportCycles": "off"
+      }
+    }
+  }
+}

@@ -8,15 +8,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from app.agents.core.comms_ledger import Closing, close, still_open
+from app.agents.core.comms_ledger import Closing, attach_files, close, still_open
 from app.constants.hil import (
     DECISION_OUTCOME,
-    HIL_ACK_APPROVED,
-    HIL_ACK_DENIED,
     ApprovalDecision,
 )
 from app.db.repositories import conversations as conversations_repository
-from app.db.repositories.conversation_entries import OPENER_KINDS, StoredRow, openers_outside
+from app.db.repositories.conversation_entries import OPENER_KINDS, openers_outside
+from app.db.repositories.conversations import StoredRow
 from app.models import conversation_log_models
 from app.models.conversation_frame_models import OutputFrame
 from app.models.conversation_log_models import (
@@ -35,14 +34,14 @@ from app.models.conversation_log_models import (
     UserMessage,
     WithdrawApprovals,
 )
-from app.models.message_models import MessageDict
 from app.models.work_cancel_models import WorkCancelled
+from app.services.conversation import ports as conversation_ports
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
     NOTHING_KEPT,
+    Alongside,
     Answered,
     Appended,
-    ApprovalAnswer,
     CancelReason,
     ClaimLost,
     ConversationAnalyticsEvent,
@@ -108,9 +107,18 @@ class InMemoryConversationLog:
         self._conversations: dict[str, _Conversation] = {}
         self.pause = pause
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         await self.pause("append")
         result = self._append(self._own(conversation_id, user_id), entry)
+        if alongside is not None and not result.duplicate:
+            await alongside()
         await self.pause("append:done")
         return result
 
@@ -278,7 +286,7 @@ class InMemoryConversationLog:
 async def screen_window(
     entries: Sequence[LoggedEntry], state: ConversationState, after: int | None, limit: int
 ) -> conversation_log_models.ScreenWindow:
-    """Return the screen window over a whole log in memory, read as the Mongo log reads it."""
+    """Return the screen window over a whole log in memory, read as the Postgres log reads it."""
     if not entries:
         return conversation_log_models.ScreenWindow(entries=[], start=1)
     newest = entries[-1].seq
@@ -326,9 +334,16 @@ class PausingLog:
         self._inner = inner
         self.pause: Callable[[str], Awaitable[None]] = _io_yield
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         await self.pause("append")
-        return await self._inner.append(conversation_id, user_id, entry)
+        return await self._inner.append(conversation_id, user_id, entry, alongside=alongside)
 
     async def append_fenced(self, claim: StepClaim, entry: Entry) -> Appended:
         await self.pause("append_fenced")
@@ -454,6 +469,7 @@ class Close:
     how: Closing = Closing.ANSWERED
     seqs: tuple[int, ...] | None = None
     emoji: str | None = None
+    attach: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -470,6 +486,8 @@ class Started:
     context: tuple[int, ...]
     # Said after the batch when the attempt goes on in this run.
     note: str | None = None
+    # What the batch's plain yes or no already decided.
+    decided: str | None = None
 
 
 @dataclass(frozen=True)
@@ -582,7 +600,9 @@ class ScriptedRun:
                 case Fail(error=error):
                     self._emit(error)
                     return True
-                case Close(how=how, seqs=seqs, emoji=emoji):
+                case Close(how=how, seqs=seqs, emoji=emoji, attach=attach):
+                    if attach:
+                        attach_files({"configurable": {"comms_run": self._ledger}}, attach)
                     self._close(how, seqs, emoji)
                 case Forgetful():
                     pass
@@ -650,6 +670,7 @@ class ScriptedRunner:
                 tuple(item.seq for item in batch.waking),
                 tuple(item.seq for item in context),
                 note,
+                batch.decided,
             )
         )
         script = self._scripts.pop(0) if self._scripts else self.unscripted
@@ -722,6 +743,11 @@ class RecordingEffects:
         self._record(EffectCall("cancel_work", cancel.task_ids))
         return WorkCancelled(pending_task_ids=list(cancel.task_ids))
 
+    async def stop_browser(self, conversation_id: str, user_id: str) -> WorkCancelled:
+        self.addressed.append((conversation_id, user_id))
+        self._record(EffectCall("stop_browser"))
+        return WorkCancelled()
+
     async def withdraw_approvals(
         self, conversation_id: str, user_id: str, withdraw: WithdrawApprovals
     ) -> None:
@@ -765,46 +791,39 @@ class RecordingAnalytics:
 
 @dataclass
 class ScriptedApprovals:
-    """Resolves typed replies as the HIL resolver does: each approval its own decision, accepted once."""
+    """Answers a plain reply as answer_plain_reply does: decides the one approval waiting, logged once."""
 
+    # The decision the scripted reply gives; None reads it as no plain answer.
     decision: ApprovalDecision | None = None
-    # Per-approval decisions; an approval not named here takes decision.
-    each: dict[str, ApprovalDecision] = field(default_factory=dict)
     asked: list[str] = field(default_factory=list)
-    histories: list[list[MessageDict]] = field(default_factory=list)
     ports: RuntimePorts | None = None
-    # A yes with a change: the work asks again, so the answer carries no ack.
-    amend: bool = False
 
-    async def resolve(
-        self, conversation_id: str, user_id: str, message_text: str, history: list[MessageDict]
-    ) -> ApprovalAnswer | None:
+    async def __call__(
+        self, conversation_id: str, user_id: str, message_text: str
+    ) -> conversation_ports.PlainReplyAnswer | None:
         self.asked.append(message_text)
-        self.histories.append(history)
-        if self.decision is None:
+        if self.decision is None or self.ports is None:
             return None
-        if self.ports is None:
-            return ApprovalAnswer(ack=None if self.amend else _ACK[self.decision])
         state = await self.ports.log.state(conversation_id, user_id)
-        pending = sorted(approval for item in state.work for approval in item.pending_approvals)
-        decisions = [self.each.get(approval, self.decision) for approval in pending]
-        for approval_id, decision in zip(pending, decisions, strict=True):
-            entry = ApprovalDecided(
-                id=f"approval:{approval_id}:decided",
-                approval_id=approval_id,
-                outcome=DECISION_OUTCOME[decision],
-                decider=ApprovalDecider.USER,
-            )
-            await accept(self.ports, conversation_id, user_id, entry)
-        ack = _ACK["approve" if "approve" in decisions else "deny"]
-        return ApprovalAnswer(ack=None if self.amend else ack)
-
-
-_ACK: dict[ApprovalDecision, str] = {"approve": HIL_ACK_APPROVED, "deny": HIL_ACK_DENIED}
+        if len(state.asking) != 1:
+            return None
+        [approval_id] = state.asking
+        entry = ApprovalDecided(
+            id=f"approval:{approval_id}:decided",
+            approval_id=approval_id,
+            outcome=DECISION_OUTCOME[self.decision],
+            decider=ApprovalDecider.USER,
+        )
+        await accept(self.ports, conversation_id, user_id, entry)
+        if self.decision == "approve":
+            return conversation_ports.PlainReplyAnswer(turn_fact=None)
+        return conversation_ports.PlainReplyAnswer(
+            turn_fact=f"decided {approval_id}: {self.decision}"
+        )
 
 
 CONVERSATION = "c1"
-# A Mongo ObjectId: the step counts each reply on the user's analytics profile.
+# An ObjectId-format id: the step counts each reply on the user's analytics profile.
 USER = "65f1a2b3c4d5e6f708192a3b"
 
 

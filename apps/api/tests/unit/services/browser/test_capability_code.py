@@ -31,8 +31,13 @@ async def test_a_code_opens_its_record_until_its_time_runs_out(
     code = await codes.mint(_Grant(user_id="u1"), ttl=60)
 
     assert await codes.resolve(code) == _Grant(user_id="u1")
-    assert 50 < await fake_redis.ttl(f"test:grant:{code}") <= 60
-    assert await codes.seconds_left(code) == await fake_redis.ttl(f"test:grant:{code}")
+    before = await fake_redis.ttl(f"test:grant:{code}")
+    left = await codes.seconds_left(code)
+    after = await fake_redis.ttl(f"test:grant:{code}")
+    assert 50 < before <= 60
+    assert left is not None
+    # Read on both sides: a second can pass between two reads of the key's TTL.
+    assert after <= left <= before
     assert await codes.resolve("never-minted") is None
 
 
@@ -59,11 +64,11 @@ async def test_a_consumed_code_is_redeemed_once(
 async def test_every_code_is_a_fresh_url_safe_slug_of_its_entropy(
     fake_redis: fakeredis.aioredis.FakeRedis, codes: CapabilityCodes[_Grant]
 ) -> None:
-    codes = {await codes.mint(_Grant(user_id="u1"), ttl=60) for _ in range(5)}
+    minted = {await codes.mint(_Grant(user_id="u1"), ttl=60) for _ in range(5)}
 
-    assert len(codes) == 5
+    assert len(minted) == 5
     # token_urlsafe base64-encodes the entropy: 4 characters per 3 bytes.
-    assert all(len(code) == 12 and _URL_SAFE.match(code) for code in codes)
+    assert all(len(code) == 12 and _URL_SAFE.match(code) for code in minted)
 
 
 async def test_a_code_redis_did_not_keep_is_never_handed_out(

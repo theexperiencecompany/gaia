@@ -1,8 +1,7 @@
 """The exception handlers that turn every raised failure into the envelope.
 
-Registered by register_exception_handlers on every FastAPI app this repo serves
-— the main API and the embedding sidecar — so a second app cannot ship a
-different error shape by omission.
+Registered by register_exception_handlers on every FastAPI app this repo serves,
+so a second app cannot ship a different error shape by omission.
 """
 
 from typing import Any

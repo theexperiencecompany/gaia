@@ -26,6 +26,7 @@ import EmailListCard from "@/features/mail/components/EmailListCard";
 import { WeatherCard } from "@/features/weather/components/WeatherCard";
 import WorkflowCreatedCard from "@/features/workflows/components/WorkflowCreatedCard";
 import WorkflowDraftCard from "@/features/workflows/components/WorkflowDraftCard";
+import { draftFromLegacyCard } from "@/features/workflows/utils/draftedWorkflow";
 import ApprovalRequestGroup from "../ApprovalRequestGroup";
 import { BriefMessageCard } from "../BriefMessageCard";
 import BrowserTaskSection from "../BrowserTaskSection";
@@ -81,8 +82,17 @@ export function getTypedData<K extends ToolName>(
 // Map of tool_name -> renderer for unified tool_data rendering. Renderers
 // return ONE card per entry; sibling identity is owned by the keyed
 // <React.Fragment> at renderTool()'s call site (TextBubble) — no keys here.
+/** What a renderer may know of its card beyond the data it renders. */
+export interface ToolCardMeta {
+  /** When the server emitted the card. */
+  timestamp?: string | null;
+}
+
 type RendererMap = {
-  [K in ToolName]: (data: ToolDataMap[K]) => React.ReactNode;
+  [K in ToolName]: (
+    data: ToolDataMap[K],
+    card: ToolCardMeta,
+  ) => React.ReactNode;
 };
 
 // Push items into `target` only if their key hasn't been seen yet (shared dedupe set).
@@ -136,7 +146,9 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
   screenshot_data: (data) => <ScreenshotSection screenshot_data={data} />,
 
   // Browser automation (Browser-Use)
-  browser_task_data: (data) => <BrowserTaskSection data={data} />,
+  browser_task_data: (data, { timestamp }) => (
+    <BrowserTaskSection data={data} emittedAt={timestamp} />
+  ),
 
   // Email
   email_thread_data: (data) => <EmailThreadCard emailThreadData={data} />,
@@ -305,7 +317,9 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
     );
   },
 
-  workflow_draft: (data) => <WorkflowDraftCard draft={data} />,
+  workflow_draft: (data) => (
+    <WorkflowDraftCard draft={draftFromLegacyCard(data)} />
+  ),
 
   workflow_created: (data) => <WorkflowCreatedCard workflow={data} />,
 
@@ -348,11 +362,9 @@ export function hasToolRenderer(name: string): boolean {
 export function renderTool<K extends ToolName>(
   name: K,
   data: ToolDataMap[K],
-  // Unused by renderers — sibling identity is owned by the keyed
-  // <React.Fragment> wrapper at the call site. Kept in the signature only so
-  // existing callers that still pass the tool_data index keep type-checking.
-  _index?: number,
+  // Sibling identity is owned by the keyed <React.Fragment> wrapper at the call site.
+  card: ToolCardMeta = {},
 ): React.ReactNode {
   const renderer = TOOL_RENDERERS[name];
-  return renderer ? renderer(data) : null;
+  return renderer ? renderer(data, card) : null;
 }

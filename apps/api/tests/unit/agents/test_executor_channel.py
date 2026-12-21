@@ -26,6 +26,7 @@ from app.agents.core.background import executor_channel as channel
 from app.agents.core.background.executor_channel import (
     ExecutorInbox,
     as_interjection,
+    continues_unread,
     decide_drain,
     drain_inbox_hook,
 )
@@ -34,14 +35,13 @@ from app.constants.executor import INBOX_ENTRY_ID
 from app.constants.llm import PRO_PER_REQUEST_TOKEN_CEILING
 from app.constants.log_tags import LogTag
 from app.db.redis import AsyncRedisCommands, redis_cache
-from app.db.repositories.usage_daily import UsageDailyIncrement
 from app.models.agent_models import InboxEntry
+from app.models.llm_call_models import ModelCallSpend
 from app.override.langgraph_bigtool.utils import (
     INJECTED_MESSAGES_KEY,
     State,
     pop_injected_messages,
 )
-from app.services import cost_budget
 from app.services.cost_budget import get_request_tokens, record_model_call_usage
 from tests.helpers import captured_wide_event
 
@@ -92,6 +92,15 @@ class TestInbox:
         assert await inbox.read() == [
             InboxEntry(id="t1", text="also check spam", tag=AgentTag.USER_INTERJECTION)
         ]
+
+    async def test_a_decision_entry_keeps_the_work_it_continues_and_retires_exactly(
+        self, inbox: ExecutorInbox
+    ) -> None:
+        entry = await inbox.append("t1", "APPROVAL_READY ap1", continues="w1")
+
+        assert [stored.continues for stored in await inbox.read()] == ["w1"]
+        await inbox.retire(entry)
+        assert await inbox.read() == []
 
     async def test_read_is_not_destructive(self, inbox: ExecutorInbox) -> None:
         """A run may die between reading and committing; a read that consumed would lose the user's message with nothing left to recover it from."""
@@ -162,15 +171,11 @@ class TestInbox:
         """A second Stop must not report the first one's notices as pending work, or wipe them."""
         await inbox.append("pending", "the task being cancelled")
         await inbox.announce_interruption()
-        await inbox.append("browser", "stopped", AgentTag.BROWSER_STOPPED)
 
         removed = await inbox.clear()
 
         assert removed == 1
-        assert [entry.tag for entry in await inbox.read()] == [
-            AgentTag.EXECUTOR_INTERRUPTED,
-            AgentTag.BROWSER_STOPPED,
-        ]
+        assert [entry.tag for entry in await inbox.read()] == [AgentTag.EXECUTOR_INTERRUPTED]
         assert await inbox.clear() == 0
 
     async def test_an_unreadable_entry_does_not_wedge_the_channel(
@@ -330,6 +335,28 @@ class TestDecideDrain:
         assert drain.retire == [seen]
 
 
+class TestContinuesUnread:
+    def test_a_decision_for_the_work_the_thread_never_received_is_unread(self) -> None:
+        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="w1")
+
+        assert continues_unread([decision], [AIMessage(content="working")], "w1") is True
+
+    def test_a_decision_already_in_the_thread_is_read(self) -> None:
+        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="w1")
+        committed = HumanMessage(content="x", additional_kwargs={INBOX_ENTRY_ID: "d1"})
+
+        assert continues_unread([decision], [committed], "w1") is False
+
+    def test_a_decision_for_other_work_does_not_count(self) -> None:
+        """Approving an older card while another task runs must not silence that task."""
+        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="w-old")
+
+        assert continues_unread([decision], [], "w1") is False
+
+    def test_other_unread_work_does_not_count(self) -> None:
+        assert continues_unread([InboxEntry(id="t1", text="also check spam")], [], "w1") is False
+
+
 class TestFraming:
     def test_an_interjection_reads_as_the_user_speaking(self) -> None:
         message = as_interjection(InboxEntry(id="t1", text="also check spam"))
@@ -375,6 +402,19 @@ class TestDrainHook:
         result = await drain_inbox_hook(_state(committed), CONFIG, STORE)
 
         assert result.get(INJECTED_MESSAGES_KEY, []) == []
+
+    @pytest.mark.regression
+    async def test_a_winding_down_call_leaves_pending_work_for_the_next_run(
+        self, inbox: ExecutorInbox
+    ) -> None:
+        """Regression: an approval's change landed in the tool-less report call and was never acted on."""
+        await inbox.append("t1", "APPROVAL_READY a1: make the call again with the change")
+        winding: RunnableConfig = {"configurable": {**CONFIG["configurable"], "winding_down": True}}
+
+        result = await drain_inbox_hook(_state(), winding, STORE)
+
+        assert result.get(INJECTED_MESSAGES_KEY, []) == []
+        assert [entry.id for entry in await inbox.read()] == ["t1"]
 
     async def test_injecting_does_not_remove_the_entry(self, inbox: ExecutorInbox) -> None:
         """Staging is not committing: a run that dies at the model call must leave the entry pending, so the thread stays the only record of what was actually delivered."""
@@ -472,16 +512,13 @@ class TestAnAbsorbedUserTurnGetsItsOwnRequestCeiling:
 
     @pytest.fixture(autouse=True)
     def budget_redis(self, redis: AsyncRedisCommands) -> Iterator[None]:
-        with (
-            patch.object(redis_cache, "redis", redis),
-            patch.object(cost_budget, "record_cost", AsyncMock()),
-        ):
+        with patch.object(redis_cache, "redis", redis):
             yield
 
     async def _first_turn_spent(self, tokens: int) -> None:
         await record_model_call_usage(
             None,
-            UsageDailyIncrement(input_tokens=tokens),
+            ModelCallSpend(input_tokens=tokens),
             FIRST_TURN_REQUEST,
             charge_to_budget=False,
         )

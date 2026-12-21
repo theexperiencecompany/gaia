@@ -15,6 +15,7 @@ from app.constants.email import (
     MESSAGE_FIELD_SYNONYMS,
     MessageFieldLiteral,
 )
+from app.models.wire_models import WireModel
 
 # =============================================================================
 # Trigger Payloads
@@ -131,17 +132,20 @@ Timeframe = Annotated[NamedTimeframeLiteral | RelativeTimeframe, BeforeValidator
 
 
 def _canonical_fields(value: object) -> object:
-    """Read omitted fields as the default set and Gmail API spellings as the field they name.
+    """Read omitted fields as defaults and synonyms as canonical; drop unknown names.
 
-    Tool wrappers pass an omitted arg as explicit None; an empty list is kept, it
-    means "all fields". A non-list and unknown names pass through for the list
-    and Literal checks to refuse.
+    An explicit empty list means "all fields"; a non-list passes through to be refused.
     """
     if value is None:
         return list(DEFAULT_SUMMARY_FIELDS)
     if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
         return value
-    return list(dict.fromkeys(MESSAGE_FIELD_SYNONYMS.get(name, name) for name in value))
+    if not value:
+        return []
+    known = set(get_args(MessageFieldLiteral))
+    mapped = (MESSAGE_FIELD_SYNONYMS.get(name, name) for name in value)
+    fields = list(dict.fromkeys(name for name in mapped if name in known))
+    return fields or list(DEFAULT_SUMMARY_FIELDS)
 
 
 ProjectedFields = Annotated[list[MessageFieldLiteral], BeforeValidator(_canonical_fields)]
@@ -202,7 +206,8 @@ class FetchThreadInput(BaseModel):
         ...,
         min_length=1,
         description=(
-            "Gmail thread IDs to reconstruct, as a batch. Get them from the "
+            "Gmail thread IDs to reconstruct, as a batch: pass EVERY id you need in "
+            "this one call, never one call per thread. Get them from the "
             "`threadId` on GMAIL_FETCH_MESSAGES results. Each thread is returned "
             "with its full message list in conversation order."
         ),
@@ -267,7 +272,7 @@ class GmailResourceId(BaseModel):
     id: str | None = None
 
 
-class GmailMessagePart(BaseModel):
+class GmailMessagePart(WireModel):
     """One node of a Gmail message's MIME tree.
 
     Recursive by construction: a ``multipart/*`` part nests further parts to
@@ -321,6 +326,7 @@ class GmailMessageView(BaseModel):
     attachments: list[GmailAttachmentMetadata]
     labels: list[str]
     cc: str
+    bcc: str
     body: str | None = Field(default=None, exclude_if=lambda body: body is None)
     content: GmailMessageContent | None = Field(
         default=None, exclude_if=lambda content: content is None

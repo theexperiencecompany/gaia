@@ -28,7 +28,7 @@ describe("getContainerStatuses", () => {
       stdout: [
         "gaia-backend|running|Up 3 minutes (healthy)",
         "rabbitmq|exited|Exited (0) 2 minutes ago",
-        "arq_worker|running|Up 3 minutes (health: starting)",
+        "gaia-web|running|Up 3 minutes (health: starting)",
         "proxy|running|Up 1 minute",
       ].join("\n"),
     } as Awaited<ResultPromise>);
@@ -46,7 +46,7 @@ describe("getContainerStatuses", () => {
     expect(result).toEqual([
       { name: "gaia-backend", status: "running", health: "healthy" },
       { name: "rabbitmq", status: "stopped", health: undefined },
-      { name: "arq_worker", status: "running", health: "health: starting" },
+      { name: "gaia-web", status: "running", health: "health: starting" },
       { name: "proxy", status: "running", health: undefined },
     ]);
   });

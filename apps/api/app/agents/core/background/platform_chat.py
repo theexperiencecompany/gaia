@@ -25,13 +25,14 @@ from app.constants.notifications import (
     QUIET_HOURS_EXEMPT,
     ProactiveMessageClass,
 )
+from app.models.arq_payload import ArqPayload
 from app.models.chat_models import ConversationSource
-from app.models.conversation_log_models import Notice
+from app.models.conversation_log_models import Notice, NoticeLink
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_service import BotService
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
-from app.services.delivery.chat_channel import ChatChannel, ChatChannelBasis
+from app.services.delivery.chat_channel import ChatChannel
 from app.services.outbound_delivery import OutboundResult
 from app.services.quiet_hours import quiet_hours_end
 from app.utils.message_breaks import split_for_caption, split_message_bubbles
@@ -41,7 +42,7 @@ from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log
 
 
-class ProactiveMessage(BaseModel):
+class ProactiveMessage(ArqPayload):
     """One message GAIA sends on its own: the Notice it logs, and the quiet-hours class it obeys.
 
     notice_id keys the Notice, so a retried send logs it once; with image_url the
@@ -55,6 +56,8 @@ class ProactiveMessage(BaseModel):
     origin: str
     message_class: ProactiveMessageClass
     image_url: str | None = None
+    #: Buttons under the text; the follower attaches them, never the text.
+    links: tuple[NoticeLink, ...] = ()
 
 
 class DeferredChatMessage(BaseModel):
@@ -65,15 +68,12 @@ class DeferredChatMessage(BaseModel):
     user_id: str
     source: ConversationSource
     platform_user_id: str
-    basis: ChatChannelBasis
     message: ProactiveMessage
 
     @property
     def channel(self) -> ChatChannel:
         """The platform and account the message was addressed to."""
-        return ChatChannel(
-            source=self.source, platform_user_id=self.platform_user_id, basis=self.basis
-        )
+        return ChatChannel(source=self.source, platform_user_id=self.platform_user_id)
 
 
 def _captioned(bubbles: list[str]) -> list[str]:
@@ -100,7 +100,6 @@ async def post_to_platform_chat(
                 user_id=user.user_id,
                 source=channel.source,
                 platform_user_id=channel.platform_user_id,
-                basis=channel.basis,
                 message=message,
             ),
             deliver_at,
@@ -121,6 +120,7 @@ async def post_to_platform_chat(
         text=NEW_MESSAGE_BREAKER.join(_captioned(bubbles) if message.image_url else bubbles),
         origin=message.origin,
         image_url=message.image_url,
+        links=message.links,
     )
     await accept(runtime_ports(), conversation_id, user.user_id, notice)
     log.info(

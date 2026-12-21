@@ -20,10 +20,10 @@ EXPLORER.blocks = (() => {
     return `<i class="xb-logo xb-${m} ${cls}" data-logo="${esc(key)}" role="img" aria-hidden="true"></i>`;
   }
 
+  // Plain news has neither an outcome nor a verb: its title leads, with no empty word before it.
   function opener(it) {
-    return it.outcome
-      ? `<span class="rs-verb rs-outcome">${esc(it.outcome)}</span>`
-      : `<span class="rs-verb">${esc(it.verb)}</span>`;
+    if (it.outcome) return `<span class="rs-verb rs-outcome">${esc(it.outcome)}</span>`;
+    return it.verb ? `<span class="rs-verb">${esc(it.verb)}</span>` : "";
   }
 
   // "GitHub, Gmail and Slack": the apps the brief read, as a sentence names them.

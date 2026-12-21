@@ -41,20 +41,20 @@ from app.agents.middleware.executor import BeforeModelResult
 from app.agents.tools import run_record
 from app.agents.tools.comms_turn_tools import turn_ending
 from app.agents.tools.run_record import read_run_record
+from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.chat import ConversationSource
 from app.constants.comms import REACT_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import (
-    COMPLETION_NUDGE_MESSAGE,
-    DEFAULT_MAX_TOKENS,
-    EXECUTOR_RECURSION_LIMIT,
+    AGENT_RECURSION_LIMIT,
+    FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
     LLM_LABEL_METADATA_KEY,
     LLM_RETRY_MAX_ATTEMPTS,
     OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
-    SUBAGENT_RECURSION_LIMIT,
+    WORKFLOW_SUBAGENT_RECURSION_LIMIT,
     LLMProviderName,
 )
 from app.models.agent_models import AgentConfigurable
@@ -66,6 +66,7 @@ from app.override.langgraph_bigtool.agent_config import (
 )
 from app.override.langgraph_bigtool.create_agent import (
     REJECT_UNBOUND_TOOLS_NODE,
+    FinishTaskInput,
     _after_model_result,
     _after_tools,
     _agent_sticky_key,
@@ -137,7 +138,7 @@ def _make_llm() -> MagicMock:
 
 
 def _openrouter_wire_runnable() -> MagicMock:
-    """Build a MagicMock that _is_openrouter_wire recognizes as OpenRouter-wire.
+    """Build a MagicMock that is_openrouter_wire recognizes as OpenRouter-wire.
 
     _bind_session_id binds the sticky key only onto such a client (spec
     ChatOpenRouter with openrouter_api_base unset); a plain MagicMock is not
@@ -825,7 +826,7 @@ class TestShouldContinue:
 
         branch = builder.branches["agent"]["should_continue"]
         edge_fn = branch.path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=store)
+        result = edge_fn(state, {}, store=store)
         assert result == END
 
     def test_no_tool_calls_with_end_hooks(self) -> None:
@@ -847,7 +848,7 @@ class TestShouldContinue:
 
         branch = builder.branches["agent"]["should_continue"]
         edge_fn = branch.path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=store)
+        result = edge_fn(state, {}, store=store)
         assert result == "end_graph_hooks"
 
     def test_bound_tool_calls_routed_to_tools(self) -> None:
@@ -874,7 +875,7 @@ class TestShouldContinue:
         # siblings alone (LangGraph persists their writes — see
         # tests/unit/agents/test_pause_checkpointing.py).
         edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=store)
+        result = edge_fn(state, {}, store=store)
         assert len(result) == 1
         assert result[0].node == "tools"
         assert result[0].arg["tool_call"]["name"] == "dummy_tool_a"
@@ -895,7 +896,7 @@ class TestShouldContinue:
         store = MagicMock()
 
         edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=store)
+        result = edge_fn(state, {}, store=store)
         rejects = [s for s in result if getattr(s, "node", None) == REJECT_UNBOUND_TOOLS_NODE]
         assert len(rejects) == 1
         # The Send payload IS the node's argument: without the unbound calls the
@@ -925,10 +926,25 @@ class TestShouldContinue:
         state = _make_state(messages=[msg])
 
         edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
-        result = edge_fn(state, store=MagicMock())
+        result = edge_fn(state, {}, store=MagicMock())
 
         assert len(result) == 1
         assert result[0].arg["state"] is state
+
+    def test_a_winding_down_report_ends_the_run_instead_of_being_nudged(self) -> None:
+        builder = create_agent(
+            _make_llm(),
+            _make_tool_registry(),
+            tools_config=ToolRetrievalConfig(disable_retrieve_tools=True),
+            hooks_config=HookConfig(require_finish_to_end=True),
+        )
+        state = _make_state(messages=[HumanMessage("do it"), AIMessage(content="I looped.")])
+        edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
+
+        working = edge_fn(state, {"configurable": {}}, store=MagicMock())
+        winding = edge_fn(state, {"configurable": {"winding_down": True}}, store=MagicMock())
+
+        assert (working, winding) == ("nudge_continue", END)
 
 
 # ---------------------------------------------------------------------------
@@ -1213,6 +1229,23 @@ class TestBindSessionId:
         assert isinstance(bound, RunnableBinding)
         assert "session_id" not in bound.kwargs
 
+    @pytest.mark.regression
+    def test_an_opencode_client_gets_the_sticky_key_as_its_session_header(self) -> None:
+        """OpenCode's gateway 400s MissingSessionID on a request without x-opencode-session."""
+        opencode = ChatOpenAI(
+            model="deepseek-v4.1-flash",
+            api_key=SecretStr("sk-test"),
+            base_url="https://opencode.ai/zen/go/v1",
+        ).bind_tools([])
+
+        bound = _bind_session_id(
+            opencode, {"provider": LLMProviderName.CUSTOM, "session_id": "conv-1"}, "executor_agent"
+        )
+
+        assert isinstance(bound, RunnableBinding)
+        assert bound.kwargs["extra_headers"] == {"x-opencode-session": "conv-1-executor_agent"}
+        assert "prompt_cache_key" not in bound.kwargs
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize("agent", ["comms_agent", "executor_agent"])
     async def test_a_real_model_call_carries_the_agent_s_own_key(self, agent: str) -> None:
@@ -1420,7 +1453,6 @@ def _openrouter_lane() -> ModelLane:
         model="vendor/dead-model",
         reasoning={"effort": "low"},
         provider_pin={"provider": {"only": ["dead-vendor"]}},
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 
@@ -1430,7 +1462,6 @@ def _gemini_lane() -> ModelLane:
         model="gemini-x",
         reasoning=None,
         provider_pin=None,
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 
@@ -1607,7 +1638,6 @@ class TestAWorkersAiRateLimitInTheAgentGraph:
             model="@cf/vendor/model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
         return _make_config(**lane.binding_keys(), **{LANE_FIELD_ID: lane.to_configurable()})
 
@@ -1881,39 +1911,34 @@ class TestMaybeInjectWrapupDirect:
         # Original messages are preserved, not replaced.
         assert result["messages"][:-1] == list(state["messages"])
 
-    def test_the_window_is_a_fraction_of_a_long_run_s_limit(self) -> None:
-        """Regression: a fixed 6 steps gave the executor ~3 of its 50 turns, and a looping model ignored all 3."""
-        window = math.ceil(EXECUTOR_RECURSION_LIMIT * RECURSION_WRAPUP_REMAINING_FRACTION)
+    def test_the_window_is_a_fraction_of_a_capped_run_s_limit(self) -> None:
+        window = math.ceil(AGENT_RECURSION_LIMIT * RECURSION_WRAPUP_REMAINING_FRACTION)
         assert window > RECURSION_WRAPUP_MIN_STEPS, "the floor, not the fraction, would decide"
 
         at_edge = _maybe_inject_wrapup(
-            _make_state(remaining_steps=window), _limited(EXECUTOR_RECURSION_LIMIT)
+            _make_state(remaining_steps=window), _limited(AGENT_RECURSION_LIMIT)
         )
         outside = _make_state(remaining_steps=window + 1)
 
         assert "almost out of steps" in at_edge["messages"][-1].content
-        assert _maybe_inject_wrapup(outside, _limited(EXECUTOR_RECURSION_LIMIT)) is outside
+        assert _maybe_inject_wrapup(outside, _limited(AGENT_RECURSION_LIMIT)) is outside
 
-    def test_a_spawn_is_not_stopped_before_it_finishes_a_sweep_slice(self) -> None:
-        """Regression: at 15 steps a spawn got the stop notice on its 5th model call."""
-        # A measured mail slice: skill, fetch, second fetch, three mining calls. Two
-        # supersteps per tool round, so model call k has limit - (2k - 1) steps left.
-        tool_calling_model_calls = 7
-        remaining = SUBAGENT_RECURSION_LIMIT - (2 * tool_calling_model_calls - 1)
-        state = _make_state(remaining_steps=remaining)
+    def test_a_segmented_run_is_never_told_it_is_out_of_steps(self) -> None:
+        state = _make_state(remaining_steps=1)
+        config: RunnableConfig = {"configurable": {"segmented": True}, "recursion_limit": 30}
 
-        assert _maybe_inject_wrapup(state, _limited(SUBAGENT_RECURSION_LIMIT)) is state
+        assert _maybe_inject_wrapup(state, config) is state
 
     def test_a_short_run_keeps_the_floor(self) -> None:
-        """A fraction of a short subagent run is one model turn, too few to answer in."""
+        """A fraction of a short capped run is one model turn, too few to answer in."""
         at_floor = _maybe_inject_wrapup(
             _make_state(remaining_steps=RECURSION_WRAPUP_MIN_STEPS),
-            _limited(SUBAGENT_RECURSION_LIMIT),
+            _limited(WORKFLOW_SUBAGENT_RECURSION_LIMIT),
         )
         outside = _make_state(remaining_steps=RECURSION_WRAPUP_MIN_STEPS + 1)
 
         assert "almost out of steps" in at_floor["messages"][-1].content
-        assert _maybe_inject_wrapup(outside, _limited(SUBAGENT_RECURSION_LIMIT)) is outside
+        assert _maybe_inject_wrapup(outside, _limited(WORKFLOW_SUBAGENT_RECURSION_LIMIT)) is outside
 
     def test_the_notice_text_is_pinned_verbatim(self) -> None:
         state = _make_state(remaining_steps=2)
@@ -2051,7 +2076,10 @@ class TestSelectToolsNodeGuard:
 class TestFinishTaskNodeDirect:
     def test_result_value_becomes_the_tool_message_content(self) -> None:
         result = finish_task_node(
-            [ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id="call-1")],
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id="call-1")],
+                refusal=None,
+            ),
             store=MagicMock(),
         )
 
@@ -2060,29 +2088,52 @@ class TestFinishTaskNodeDirect:
         assert msg.content == "done"
         assert msg.tool_call_id == "call-1"
         assert msg.name == FINISH_TASK_NAME
+        assert msg.status == "success"
+
+    def test_a_refused_finish_answers_with_the_gates_reason_as_an_error(self) -> None:
+        result = finish_task_node(
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id="call-1")],
+                refusal="no work call succeeded",
+            ),
+            store=MagicMock(),
+        )
+
+        (msg,) = result["messages"]
+        assert msg.status == "error"
+        assert msg.content == FINISH_GATE_REFUSAL.format(problem="no work call succeeded")
 
     def test_missing_result_is_no_answer_never_task_completed(self) -> None:
         result = finish_task_node(
-            [ToolCall(name=FINISH_TASK_NAME, args={}, id="call-2")], store=MagicMock()
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={}, id="call-2")], refusal=None
+            ),
+            store=MagicMock(),
         )
 
         assert result["messages"][0].content == ""
 
     async def test_async_twin_delegates_to_the_sync_impl(self) -> None:
         result = await afinish_task_node(
-            [ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="call-3")], store=MagicMock()
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="call-3")],
+                refusal=None,
+            ),
+            store=MagicMock(),
         )
 
         assert result["messages"][0].content == "7"
 
 
 class TestNudgeContinueNode:
-    def test_returns_a_single_human_nudge_message(self) -> None:
+    def test_a_plain_stop_is_sent_back_with_the_gates_reason(self) -> None:
         result = nudge_continue_node(_make_state())
 
         (msg,) = result["messages"]
         assert isinstance(msg, HumanMessage)
-        assert msg.content == COMPLETION_NUDGE_MESSAGE
+        assert msg.content == wrap_agent_payload(
+            AgentTag.FINISH_GATE, FINISH_GATE_REFUSAL.format(problem="no work call succeeded")
+        )
 
 
 class TestLastToolCallingMessageEdge:
@@ -2511,7 +2562,11 @@ class TestEndGraphHooksNodeDirect:
 class TestFinishTaskNodeMissingId:
     def test_a_call_without_an_id_gets_an_empty_tool_call_id(self) -> None:
         result = finish_task_node(
-            [ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id=None)], store=MagicMock()
+            FinishTaskInput(
+                calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": "done"}, id=None)],
+                refusal=None,
+            ),
+            store=MagicMock(),
         )
 
         (msg,) = result["messages"]
@@ -2520,12 +2575,14 @@ class TestFinishTaskNodeMissingId:
 
     async def test_async_finish_delegates_with_the_store_it_was_given(self) -> None:
         store = MagicMock()
-        calls = [ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="c1")]
+        finish = FinishTaskInput(
+            calls=[ToolCall(name=FINISH_TASK_NAME, args={"result": 7}, id="c1")], refusal=None
+        )
 
         with patch(f"{_CREATE_AGENT_MODULE}.finish_task_node") as sync_finish:
-            await afinish_task_node(calls, store=store)
+            await afinish_task_node(finish, store=store)
 
-        sync_finish.assert_called_once_with(calls, store=store)
+        sync_finish.assert_called_once_with(finish, store=store)
 
 
 class TestExtractMiddlewareDirect:
@@ -2584,7 +2641,7 @@ class TestWireEdgesPinning:
         assert "end_graph_hooks" in path_map
 
     def test_the_finish_branch_declares_both_destinations_it_can_return(self) -> None:
-        """Blanked or dropped, LangGraph falls back to "any node in the graph", so the nudge loop this branch guards is no longer pinned."""
+        """Blanked or dropped, LangGraph falls back to "any node in the graph", so the gate loop this branch guards is no longer pinned."""
         deps = replace(_make_deps(), require_finish_to_end=True)
         builder = MagicMock()
 
@@ -2596,7 +2653,7 @@ class TestWireEdgesPinning:
             if call.args[0] == FINISH_TASK_NAME
         ]
         assert len(finish_branches) == 1
-        assert finish_branches[0].kwargs["path_map"] == ["nudge_continue", END]
+        assert finish_branches[0].kwargs["path_map"] == ["agent", "nudge_continue", END]
 
     def test_the_finish_branch_exits_through_the_hooks_node_when_there_is_one(self) -> None:
         """The exit half of that path_map is the hooks node, not END, when end-graph hooks are configured — the run's last writes happen there."""
@@ -2613,7 +2670,11 @@ class TestWireEdgesPinning:
             if call.args[0] == FINISH_TASK_NAME
         ]
         assert len(finish_branches) == 1
-        assert finish_branches[0].kwargs["path_map"] == ["nudge_continue", "end_graph_hooks"]
+        assert finish_branches[0].kwargs["path_map"] == [
+            "agent",
+            "nudge_continue",
+            "end_graph_hooks",
+        ]
 
     def test_without_hooks_the_finish_edge_goes_straight_to_end(self) -> None:
         builder = MagicMock()
@@ -2751,7 +2812,7 @@ class TestCreateAgentWiring:
         assert finish.afunc is afinish_task_node
 
         # Retrieval retries are deliberate (pure reads); dropping the policy
-        # turns one transient Chroma hiccup into a failed run.
+        # turns one transient pgvector hiccup into a failed run.
         assert builder.nodes["select_tools"].retry_policy is retry_sentinel
 
 
@@ -2766,7 +2827,6 @@ def _dead_openrouter_lane() -> ModelLane:
         model="vendor/dead-model",
         reasoning={"effort": "low"},
         provider_pin={"provider": {"only": ["dead-vendor"]}},
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 

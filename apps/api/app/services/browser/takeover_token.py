@@ -16,13 +16,12 @@ import time
 import jwt
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from app.config.settings import settings
+from app.config.settings import MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH, settings
 from app.constants.auth import JWT_ALGORITHM
 
 _TAKEOVER_ROLE = "browser_takeover"
 #: How long a token lives: the web card re-mints one before it lapses.
 TAKEOVER_TOKEN_TTL_SECONDS = 15 * 60
-_MIN_SECRET_LENGTH = 32
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,9 +112,9 @@ def _get_takeover_secret() -> str:
             "Generate with: openssl rand -hex 32"
         )
 
-    if len(secret) < _MIN_SECRET_LENGTH:
+    if len(secret) < MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH:
         raise ValueError(
-            f"BROWSER_TAKEOVER_TOKEN_SECRET must be at least {_MIN_SECRET_LENGTH} characters "
+            f"BROWSER_TAKEOVER_TOKEN_SECRET must be at least {MIN_BROWSER_TAKEOVER_TOKEN_SECRET_LENGTH} characters "
             f"(current: {len(secret)})"
         )
 

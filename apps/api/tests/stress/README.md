@@ -25,8 +25,8 @@ Until that target lands, run directly:
 cd apps/api && uv run pytest tests/stress -q -o addopts=""    # bypasses --strict-markers until `stress` is registered in pytest.ini
 ```
 
-All tests are **offline-capable**: no Docker, no real Redis/Mongo, no network.
-Infrastructure seams (Redis clients, Mongo repositories, PostHog/email senders)
+All tests are **offline-capable**: no Docker, no real Redis/Postgres, no network.
+Infrastructure seams (Redis clients, Postgres repositories, PostHog/email senders)
 are replaced in-process with fakes that preserve the exact semantics the code
 depends on — atomic `SET NX`, cursor-ordered Redis Streams, idempotency markers.
 If a test ever needs real infra it will `skip` with a clear message.

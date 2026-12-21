@@ -32,7 +32,7 @@ async def rollout(apply: bool) -> Counter[str]:
         return paths
 
     # No app lifespan here: capture this loop and register the providers capture() and provisioning read.
-    boot_process("main_app")
+    boot_process()
     # Nor a job queue: without one every workflow is stored but its schedule is never armed.
     await workflow_scheduler.initialize()
     try:

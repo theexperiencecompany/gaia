@@ -20,9 +20,14 @@ from app.constants.analytics import (
 from app.constants.briefing import (
     BRIEF_COMPOSITION_LABEL,
     BRIEF_HEADING_CHECK_LABEL,
+    BRIEF_QUIET_NOTE_LABEL,
     BRIEF_VOICE_LABEL,
 )
-from app.constants.scouts import SCOUT_AGENT_NAME
+from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
+from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, IMAGE_GENERATION_LABEL
+from app.constants.notifications import TELL_TASK
+from app.constants.platform_links import DAY_ZERO_HELLO_TASK
+from app.constants.scouts import SCOUT_LEARN_LABEL
 from app.core.lazy_loader import providers
 from app.db.redis import redis_cache
 from app.utils.background_tasks import spawn_background_task
@@ -90,6 +95,7 @@ class AIFeature(StrEnum):
             "onboarding_social_profile",
             "onboarding_writing_style",
             "onboarding_writing_style_example",
+            DAY_ZERO_HELLO_TASK,
         ),
     )
     PROFILE = "profile", ("holo_card",)
@@ -107,11 +113,21 @@ class AIFeature(StrEnum):
     TODO_MAINTENANCE = "todo_maintenance", ("todo_health_check",)
     BRIEFING = (
         "briefing",
-        (BRIEF_COMPOSITION_LABEL, BRIEF_HEADING_CHECK_LABEL, BRIEF_VOICE_LABEL, SCOUT_AGENT_NAME),
+        (
+            BRIEF_COMPOSITION_LABEL,
+            BRIEF_HEADING_CHECK_LABEL,
+            BRIEF_QUIET_NOTE_LABEL,
+            BRIEF_VOICE_LABEL,
+            SCOUT_LEARN_LABEL,
+        ),
     )
     MODERATION = "moderation", ("profanity",)
-    BROWSER = "browser", ("browser_task",)
+    BROWSER = "browser", (BROWSER_PAGE_CHECK_LABEL,)
+    IMAGE_GENERATION = "image_generation", (IMAGE_GENERATION_LABEL,)
+    VOICE_TRANSCRIPTION = "voice_transcription", (AUDIO_TRANSCRIPTION_LABEL,)
     TITLE_GENERATION = "title_generation", ("chatbot",)
+    #: A message GAIA writes to a user from facts (services/conversation/tell.py).
+    TELL = "tell", (TELL_TASK,)
     # A caller whose label no member claims.
     UNATTRIBUTED = "unattributed"
 
@@ -223,6 +239,11 @@ class AgentRunOutcome:
     queue_wait_ms: float | None = None
     executor_ttft_ms: float | None = None
     executor_active_ms: float | None = None
+    turns: int | None = None
+    segments: int | None = None
+    spawns: int | None = None
+    checkins: int | None = None
+    watch_cut: str | None = None
 
 
 @contextmanager
@@ -269,6 +290,11 @@ def _capture_run_terminal(
         "queue_wait_ms": outcome.queue_wait_ms,
         "executor_ttft_ms": outcome.executor_ttft_ms,
         "executor_active_ms": outcome.executor_active_ms,
+        "turns": outcome.turns,
+        "segments": outcome.segments,
+        "spawns": outcome.spawns,
+        "checkins": outcome.checkins,
+        "watch_cut": outcome.watch_cut,
     }
     event: AgentRunCompleted | AgentRunFailed = (
         AgentRunCompleted.model_validate(terminal)

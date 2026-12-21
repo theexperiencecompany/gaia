@@ -10,6 +10,7 @@ from app.helpers.integration_helpers import ParsedIntegrationSlug
 from app.models.integration_models import (
     Integration,
     IntegrationWithCreator,
+    PublicIntegrationSearchHit,
     StoredIntegrationTool,
     UserIntegrationDocument,
 )
@@ -29,20 +30,6 @@ _PUBLIC = "app.api.v1.endpoints.integrations.public"
 _MCP_URL = "https://mcp.example.com/mcp"
 _NO_SLUG = ParsedIntegrationSlug(name_part="bad-slug", category=None, shortid=None)
 _LEGACY_SLUG = ParsedIntegrationSlug(name_part="legacy", category=None, shortid="abc123")
-
-
-def _integration(integration_id: str, name: str, **overrides: object) -> Integration:
-    data: dict[str, object] = {
-        "integration_id": integration_id,
-        "name": name,
-        "description": "",
-        "category": "custom",
-        "managed_by": "mcp",
-        "source": "custom",
-        "is_public": True,
-    }
-    data.update(overrides)
-    return Integration.model_validate(data)
 
 
 def _with_creator(integration_id: str, name: str, **overrides: object) -> IntegrationWithCreator:
@@ -311,7 +298,6 @@ class TestAddPublicIntegration:
                     }
                 )
             )
-            mock_repo.increment_clone_count = AsyncMock()
             mock_user_coll.get_for_user = AsyncMock(return_value=None)
 
             resp = await client.post(
@@ -367,7 +353,6 @@ class TestAddPublicIntegration:
                     }
                 )
             )
-            mock_repo.increment_clone_count = AsyncMock()
             mock_user_coll.get_for_user = AsyncMock(return_value=None)
 
             resp = await client.post(
@@ -491,7 +476,6 @@ class TestAddPublicIntegration:
                     }
                 )
             )
-            mock_repo.increment_clone_count = AsyncMock()
             mock_user_coll.get_for_user = AsyncMock(return_value=None)
 
             resp = await client.post(
@@ -547,10 +531,10 @@ class TestSearchIntegrations:
     @pytest.mark.asyncio
     async def test_search_with_results(self, client: AsyncClient) -> None:
         search_results = [
-            {"integration_id": "id1", "relevance_score": 0.95},
-            {"integration_id": "id2", "relevance_score": 0.80},
+            PublicIntegrationSearchHit(integration_id="id1", relevance_score=0.95),
+            PublicIntegrationSearchHit(integration_id="id2", relevance_score=0.80),
         ]
-        doc1 = _integration(
+        doc1 = _with_creator(
             "id1",
             "Tool A",
             description="Desc A",
@@ -559,7 +543,7 @@ class TestSearchIntegrations:
             tools=[{"name": "t1"}, {"name": "t2"}],
             icon_url="https://icon.png",
         )
-        doc2 = _integration("id2", "Tool B", description="Desc B", clone_count=0)
+        doc2 = _with_creator("id2", "Tool B", description="Desc B", clone_count=0)
 
         with (
             patch(
@@ -573,7 +557,7 @@ class TestSearchIntegrations:
                 side_effect=lambda name, category: f"slug-{name}-{category}",
             ),
         ):
-            mock_repo.find_public_by_ids = AsyncMock(return_value=[doc1, doc2])
+            mock_repo.community_by_ids = AsyncMock(return_value=[doc1, doc2])
             resp = await client.get(f"{BASE}/search", params={"q": "tool"})
 
         assert resp.status_code == 200
@@ -588,7 +572,7 @@ class TestSearchIntegrations:
     async def test_search_skips_missing_docs(self, client: AsyncClient) -> None:
         """When a search result has no matching doc, it's skipped."""
         search_results = [
-            {"integration_id": "id_missing", "relevance_score": 0.9},
+            PublicIntegrationSearchHit(integration_id="id_missing", relevance_score=0.9),
         ]
 
         with (
@@ -599,7 +583,7 @@ class TestSearchIntegrations:
             ),
             patch(f"{_PUBLIC}.integration_repository") as mock_repo,
         ):
-            mock_repo.find_public_by_ids = AsyncMock(return_value=[])
+            mock_repo.community_by_ids = AsyncMock(return_value=[])
             resp = await client.get(f"{BASE}/search", params={"q": "missing"})
 
         assert resp.status_code == 200
@@ -638,7 +622,7 @@ def _workflow_row(**overrides: object) -> PublicWorkflowRow:
         "delivery": "now",
         "total_executions": 7,
         "created_at": "2026-01-02T03:04:05+00:00",
-        "creator_info": [{"name": "Ada"}],
+        "creator_info": {"name": "Ada"},
     }
     data.update(overrides)
     return PublicWorkflowRow.model_validate(data)

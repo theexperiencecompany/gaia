@@ -17,7 +17,11 @@ from unittest.mock import ANY, AsyncMock, MagicMock, patch
 import pytest
 from tests._harness.context_sources import knowledge, memory
 from tests.helpers import captured_wide_event
-from tests.integration_account_factories import make_integration_account, make_integration_record
+from tests.integration_account_factories import (
+    EXPIRED_AT,
+    make_integration_account,
+    make_integration_record,
+)
 
 from app.agents.context.fetchers import (
     NEW_USER_CONVERSATION_LIMIT,
@@ -33,7 +37,7 @@ from app.agents.context.fetchers import (
     build_gaia_knowledge_block,
     build_memory_recall_block,
     build_new_user_guidance_block,
-    build_open_pendings_block,
+    build_open_items_block,
     build_provider_metadata_block,
     build_tracked_todos_block,
     build_workspace_session_banner,
@@ -57,9 +61,11 @@ from app.agents.prompts.new_user_prompts import (
     build_new_user_guidance,
 )
 from app.agents.workspace.paths import session_dir
+from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.todos import GAIA_TRACKED_LABEL
+from app.db.repositories import cache
 from app.db.repositories.todos import todo_repository
 from app.memory.context import AGENDA_HEADING, RECENT_ACTIVITY_HEADING
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
@@ -72,7 +78,12 @@ from app.models.user_models import (
     OnboardingPreferences,
     OnboardingSubdocument,
 )
-from app.services.hil.pending import PendingApproval
+from app.services.hil.open_items import OpenItem, OpenItemKind
+from app.services.hil.prompts import (
+    OPEN_ITEMS_ANSWER_LINE,
+    OPEN_ITEMS_HEADER,
+    OPEN_ITEMS_REVOKE_LINE,
+)
 from app.services.integrations.user_integrations import ConnectedIntegration
 from app.utils.artifact_utils import FILE_LINKS
 
@@ -257,7 +268,7 @@ class TestMemoryRecallBlock:
     async def test_a_failed_recall_costs_the_block_not_the_turn(self) -> None:
         with patch(
             "app.memory.engine.memory_engine.recall",
-            AsyncMock(side_effect=RuntimeError("chroma down")),
+            AsyncMock(side_effect=RuntimeError("vector store down")),
         ):
             assert await build_memory_recall_block(ctx()) == ""
 
@@ -265,14 +276,14 @@ class TestMemoryRecallBlock:
         async with captured_wide_event() as event:
             with patch(
                 "app.memory.engine.memory_engine.recall",
-                AsyncMock(side_effect=RuntimeError("chroma down")),
+                AsyncMock(side_effect=RuntimeError("vector store down")),
             ):
                 await build_memory_recall_block(ctx(user_id="user-7"))
 
         assert event["warnings"] == [
             {
                 "msg": "Error retrieving memories",
-                "error": "chroma down",
+                "error": "vector store down",
                 "error_type": "RuntimeError",
                 "user_id": "user-7",
             }
@@ -331,7 +342,7 @@ class TestGaiaKnowledgeBlock:
     async def test_renders_each_result(self) -> None:
         """Two results, not one: with a single item the \\n joining them would be unobservable."""
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+            "app.agents.context.fetchers.search_knowledge",
             AsyncMock(
                 return_value=[
                     knowledge("Gaia can manage calendar"),
@@ -349,39 +360,37 @@ class TestGaiaKnowledgeBlock:
 
     async def test_it_searches_on_this_turns_query(self) -> None:
         search = AsyncMock(return_value=[])
-        with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge", search
-        ):
+        with patch("app.agents.context.fetchers.search_knowledge", search):
             await build_gaia_knowledge_block(ctx(query="what can you do?"))
 
-        search.assert_awaited_once_with(query="what can you do?", limit=5)
+        search.assert_awaited_once_with("what can you do?", limit=5)
 
     async def test_no_results_yields_no_block(self) -> None:
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+            "app.agents.context.fetchers.search_knowledge",
             AsyncMock(return_value=[]),
         ):
             assert await build_gaia_knowledge_block(ctx()) == ""
 
     async def test_failure_yields_no_block(self) -> None:
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
-            AsyncMock(side_effect=RuntimeError("chroma fail")),
+            "app.agents.context.fetchers.search_knowledge",
+            AsyncMock(side_effect=RuntimeError("knowledge fail")),
         ):
             assert await build_gaia_knowledge_block(ctx()) == ""
 
     async def test_failure_is_visible_in_the_wide_event(self) -> None:
         async with captured_wide_event() as event:
             with patch(
-                "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
-                AsyncMock(side_effect=RuntimeError("chroma fail")),
+                "app.agents.context.fetchers.search_knowledge",
+                AsyncMock(side_effect=RuntimeError("knowledge fail")),
             ):
                 await build_gaia_knowledge_block(ctx())
 
         assert event["warnings"] == [
             {
                 "msg": "Error retrieving GAIA knowledge",
-                "error": "chroma fail",
+                "error": "knowledge fail",
                 "error_type": "RuntimeError",
             }
         ]
@@ -425,7 +434,7 @@ class TestConnectedIntegrationsManifest:
                         id="ca_2",
                         connected_account_id="ca_2",
                         label="me@gmail.com",
-                        status=IntegrationStatus.EXPIRED,
+                        expired_at=EXPIRED_AT,
                     ),
                 ],
                 primary_account_id="ca_1",
@@ -453,7 +462,7 @@ class TestConnectedIntegrationsManifest:
     async def test_an_account_listing_failure_keeps_the_rows_and_is_logged(
         self, single_accounts_by_default: AsyncMock
     ) -> None:
-        single_accounts_by_default.side_effect = RuntimeError("mongo down")
+        single_accounts_by_default.side_effect = RuntimeError("database down")
         with (
             patch(
                 "app.agents.context.fetchers.get_connected_integrations_named",
@@ -469,7 +478,7 @@ class TestConnectedIntegrationsManifest:
         mock_log.warning.assert_called_once_with(
             "Could not list integration accounts; manifest rows omit them",
             user_id="u1",
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )
 
@@ -575,7 +584,7 @@ class TestConnectedIntegrationsManifest:
     async def test_failure_yields_no_manifest(self) -> None:
         with patch(
             "app.agents.context.fetchers.get_connected_integrations_named",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ):
             assert (
                 await build_connected_integrations_manifest(
@@ -757,7 +766,7 @@ class TestProviderMetadataBlock:
         async with captured_wide_event() as event:
             with patch(
                 "app.agents.context.fetchers.get_account_record",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ):
                 rendered = await build_provider_metadata_block(self.INTEGRATION_ID, "user1")
 
@@ -766,7 +775,7 @@ class TestProviderMetadataBlock:
         assert warning["msg"] == f"{LogTag.AGENT} Failed to read the integration's accounts"
         assert warning["integration_id"] == self.INTEGRATION_ID
         assert warning["user_id"] == "user1"
-        assert warning["error"] == "mongo down"
+        assert warning["error"] == "database down"
         assert warning["error_type"] == "RuntimeError"
 
 
@@ -779,24 +788,29 @@ class TestTrackedTodosBlock:
             "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
             summary,
         ):
-            block = await build_tracked_todos_block(ctx(user_id="user-7", active_todo_id="todo-7"))
+            block = await build_tracked_todos_block(
+                ctx(user_id="user-7", active_todo_id="24156073041e8d168ed83fd2")
+            )
 
         assert block == "Tracked: ship the refactor"
-        summary.assert_awaited_once_with("user-7", active_todo_id="todo-7")
+        summary.assert_awaited_once_with("user-7", active_todo_id="24156073041e8d168ed83fd2")
 
     async def test_failure_yields_no_block(self) -> None:
         with patch(
             "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ):
             assert await build_tracked_todos_block(ctx()) == ""
 
     async def test_a_pinned_view_failing_yields_no_block(self) -> None:
         with patch(
             "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ):
-            assert await build_tracked_todos_block(ctx(active_todo_id="todo-7")) == ""
+            assert (
+                await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
+                == ""
+            )
 
 
 def _tracked_doc(todo_id: str, title: str) -> TodoDocument:
@@ -813,11 +827,11 @@ def _tracked_doc(todo_id: str, title: str) -> TodoDocument:
 
 @pytest.fixture
 def repo_reads() -> Iterator[AsyncMock]:
-    """Fake the repository's Mongo read with the cached_query cache seams faked.
+    """Fake the repository's Postgres read with the cached_query cache seams faked.
 
     The active-tracked finder is generation-cached; these fakes stand in for the
     two Redis round trips (generation + query store) so the real decorator runs
-    without Redis. Returns the _find spy, whose await count is the Mongo reads.
+    without Redis. Returns the _find spy, whose await count is the Postgres reads.
     """
     find = AsyncMock(return_value=[])
     generation = {"value": 1}
@@ -838,11 +852,11 @@ def repo_reads() -> Iterator[AsyncMock]:
     with (
         patch.object(todo_repository, "_find", find),
         # The open sub-todo counts are an aggregation: no sub-todos here.
-        patch.object(todo_repository, "_aggregate", AsyncMock(return_value=[])),
-        patch("app.db.repositories.cached_base.read_generation", _read_generation),
-        patch("app.db.repositories.cached_base.get_cache", _get),
-        patch("app.db.repositories.cached_base.set_cache", _set),
-        patch("app.db.repositories.cached_base.bump_generation", _bump),
+        patch.object(todo_repository, "_rows", AsyncMock(return_value=[])),
+        patch("app.db.repositories.cache.read_generation", _read_generation),
+        patch("app.db.repositories.cache.get_cache", _get),
+        patch("app.db.repositories.cache.set_cache", _set),
+        patch("app.db.repositories.cache.bump_generation", _bump),
     ):
         yield find
 
@@ -851,20 +865,20 @@ def repo_reads() -> Iterator[AsyncMock]:
 class TestTrackedTodosListIsTheCachedRead:
     """Pin that the active-tracked list is the cached read.
 
-    A bound turn reads Mongo once per generation instead of once per assembly, and
+    A bound turn reads the database once per generation instead of once per assembly, and
     the bound todo is still pinned in memory after the (possibly cached) fetch.
     """
 
-    async def test_two_bound_turns_read_mongo_once_and_still_pin(
+    async def test_two_bound_turns_read_the_database_once_and_still_pin(
         self, repo_reads: AsyncMock
     ) -> None:
         repo_reads.return_value = [
-            _tracked_doc("todo-2", "Second"),
-            _tracked_doc("todo-7", "Bound"),
+            _tracked_doc("b75e015f04bde75854281e55", "Second"),
+            _tracked_doc("24156073041e8d168ed83fd2", "Bound"),
         ]
 
-        first = await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
-        second = await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
+        first = await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
+        second = await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
 
         assert repo_reads.await_count == 1
         assert first == second
@@ -875,14 +889,16 @@ class TestTrackedTodosListIsTheCachedRead:
     async def test_a_write_bumps_the_generation_and_the_next_turn_requeries(
         self, repo_reads: AsyncMock
     ) -> None:
-        repo_reads.return_value = [_tracked_doc("todo-7", "Bound")]
+        repo_reads.return_value = [_tracked_doc("24156073041e8d168ed83fd2", "Bound")]
 
-        await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
-        await build_tracked_todos_block(ctx(active_todo_id="todo-7"))  # cached — no Mongo
+        await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
+        await build_tracked_todos_block(
+            ctx(active_todo_id="24156073041e8d168ed83fd2")
+        )  # cached — no database read
         assert repo_reads.await_count == 1
 
-        await todo_repository._invalidate("user1")  # what every todo write does
-        await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
+        await cache.bump_generation(todo_repository.cache_policy, "user1")  # every write does
+        await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
 
         assert repo_reads.await_count == 2
 
@@ -1115,7 +1131,7 @@ class TestNewUserGuidanceBlock:
         assert block == build_new_user_guidance(NewUserFacts("", [OnboardingNeed.INBOX]))
 
     async def test_a_failed_count_yields_no_block(self) -> None:
-        with self._patch_count(AsyncMock(side_effect=RuntimeError("mongo down"))):
+        with self._patch_count(AsyncMock(side_effect=RuntimeError("database down"))):
             assert (
                 await build_new_user_guidance_block(
                     ctx(user_preferences={"profession": "Founder", "needs": ["inbox"]})
@@ -1125,7 +1141,7 @@ class TestNewUserGuidanceBlock:
 
     async def test_a_failed_count_is_visible_in_the_wide_event(self) -> None:
         async with captured_wide_event() as event:
-            with self._patch_count(AsyncMock(side_effect=RuntimeError("mongo down"))):
+            with self._patch_count(AsyncMock(side_effect=RuntimeError("database down"))):
                 await build_new_user_guidance_block(
                     ctx(
                         user_id="user-9",
@@ -1136,7 +1152,7 @@ class TestNewUserGuidanceBlock:
         assert event["warnings"] == [
             {
                 "msg": "Error counting conversations for new-user guidance",
-                "error": "mongo down",
+                "error": "database down",
                 "error_type": "RuntimeError",
                 "user_id": "user-9",
             }
@@ -1226,7 +1242,7 @@ class TestNewUserGuidanceBlock:
                 self._patch_count(self._count(1)),
                 patch(
                     "app.agents.context.fetchers.seeded_chips",
-                    AsyncMock(side_effect=RuntimeError("mongo down")),
+                    AsyncMock(side_effect=RuntimeError("database down")),
                 ),
             ):
                 block = await build_new_user_guidance_block(self._in_thread())
@@ -1235,7 +1251,7 @@ class TestNewUserGuidanceBlock:
         assert event["warnings"] == [
             {
                 "msg": "Error reading the welcome chips for new-user guidance",
-                "error": "mongo down",
+                "error": "database down",
                 "error_type": "RuntimeError",
                 "user_id": "user-9",
             }
@@ -1399,18 +1415,22 @@ class TestActiveTodoBanner:
 
     def test_an_untitled_todo_still_renders_a_usable_banner(self) -> None:
         """A blank title would leave the line dangling; the agent still needs the id, the part it acts on."""
-        banner = format_active_todo_banner(TodoDocument(id="todo-9", user_id="user1", title=""))
+        banner = format_active_todo_banner(
+            TodoDocument(id="cadd8afa5e959dcca4cf5e96", user_id="user1", title="")
+        )
 
-        assert "   id: todo-9\n" in banner
+        assert "   id: cadd8afa5e959dcca4cf5e96\n" in banner
         assert "   title: Untitled\n" in banner
 
     async def test_it_reads_the_bound_todo_scoped_to_its_owner(self) -> None:
         """Unscoped, a guessed id would surface another user's todo."""
         get = AsyncMock(return_value=None)
         with patch("app.db.repositories.todos.todo_repository.get", get):
-            await build_active_todo_banner(ctx(user_id="user-7", active_todo_id="todo-7"))
+            await build_active_todo_banner(
+                ctx(user_id="user-7", active_todo_id="24156073041e8d168ed83fd2")
+            )
 
-        get.assert_awaited_once_with("todo-7", user_id="user-7")
+        get.assert_awaited_once_with("24156073041e8d168ed83fd2", user_id="user-7")
 
     async def test_a_missing_todo_yields_no_banner(self) -> None:
         with patch("app.db.repositories.todos.todo_repository.get", AsyncMock(return_value=None)):
@@ -1419,20 +1439,22 @@ class TestActiveTodoBanner:
     async def test_failure_yields_no_banner(self) -> None:
         with patch(
             "app.db.repositories.todos.todo_repository.get",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ):
-            assert await build_active_todo_banner(ctx(active_todo_id="todo-7")) == ""
+            assert (
+                await build_active_todo_banner(ctx(active_todo_id="24156073041e8d168ed83fd2")) == ""
+            )
 
     async def test_failure_is_visible_in_the_wide_event(self) -> None:
         async with captured_wide_event() as event:
             with patch(
                 "app.db.repositories.todos.todo_repository.get",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ):
-                await build_active_todo_banner(ctx(active_todo_id="todo-7"))
+                await build_active_todo_banner(ctx(active_todo_id="24156073041e8d168ed83fd2"))
 
         assert event["warnings"] == [
-            {"msg": "active_todo_banner_fetch_failed", "error": "mongo down"}
+            {"msg": "active_todo_banner_fetch_failed", "error": "database down"}
         ]
 
 
@@ -1466,7 +1488,7 @@ class TestASectionDeclinesWhenItsContextIsAbsent:
 
     async def test_no_query_means_no_knowledge_lookup(self) -> None:
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+            "app.agents.context.fetchers.search_knowledge",
             AsyncMock(return_value=[knowledge("Gaia can manage calendar")]),
         ):
             assert await build_gaia_knowledge_block(ctx(query=None)) == ""
@@ -1480,8 +1502,14 @@ class TestASectionDeclinesWhenItsContextIsAbsent:
 
     @pytest.mark.parametrize("missing", ["user_id", "active_todo_id"])
     async def test_the_active_todo_banner_needs_both_ids(self, missing: str) -> None:
-        todo = TodoDocument(id="todo-7", user_id="user1", title="Ship the refactor")
-        ids: dict[str, str | None] = {"user_id": "user1", "active_todo_id": "todo-7", missing: None}
+        todo = TodoDocument(
+            id="24156073041e8d168ed83fd2", user_id="user1", title="Ship the refactor"
+        )
+        ids: dict[str, str | None] = {
+            "user_id": "user1",
+            "active_todo_id": "24156073041e8d168ed83fd2",
+            missing: None,
+        }
         with patch("app.db.repositories.todos.todo_repository.get", AsyncMock(return_value=todo)):
             banner = await build_active_todo_banner(
                 ctx(user_id=ids["user_id"], active_todo_id=ids["active_todo_id"])
@@ -1632,7 +1660,7 @@ class TestNoVolatileSectionIsClipped:
 
     async def test_a_long_knowledge_result_is_rendered_whole(self) -> None:
         with patch(
-            "app.services.gaia_knowledge_service.gaia_knowledge_service.search_knowledge",
+            "app.agents.context.fetchers.search_knowledge",
             AsyncMock(return_value=[knowledge("k" * 400)]),
         ):
             block = await build_gaia_knowledge_block(ctx())
@@ -1650,49 +1678,75 @@ class TestNoVolatileSectionIsClipped:
 
 
 @pytest.mark.unit
-class TestOpenPendingsBlock:
-    REVOKE_RULE = (
-        'If a step is no longer needed, withdraw it with execute(tool_name="revoke", '
-        'data={"id": "<id>"}).'
-    )
-
-    def _doc(
+class TestOpenItemsBlock:
+    def _item(
         self,
-        approval_id: str = "ap_1",
+        item_id: str = "ap_1",
         summary: str = "Send it",
-        user_id: str = "u1",
-        created_at: object = None,
-    ) -> MagicMock:
-        doc = MagicMock()
-        doc.approval_id = approval_id
-        doc.tool_name = "GMAIL_SEND_EMAIL"
-        doc.summary = summary
-        doc.user_id = user_id
-        doc.created_at = datetime.now(UTC) - timedelta(days=3) if created_at is None else created_at
-        return doc
-
-    def _ctx(self, conversation_id: str | None = "c1") -> SectionContext:
-        return SectionContext(
-            tier=AgentTier.EXECUTOR, user_id="u1", conversation_id=conversation_id
+        created_at: datetime | None = None,
+        number: int | None = 1,
+        kind: OpenItemKind = OpenItemKind.APPROVAL,
+    ) -> OpenItem:
+        return OpenItem(
+            id=item_id,
+            kind=kind,
+            owner="this chat",
+            summary=summary,
+            created_at=datetime.now(UTC) - timedelta(days=3) if created_at is None else created_at,
+            expires_at=None,
+            number=number,
         )
 
-    async def _render(self, docs: list[MagicMock]) -> str:
-        numbered = [PendingApproval(number=number, row=doc) for number, doc in enumerate(docs, 1)]
+    def _ctx(
+        self, conversation_id: str | None = "c1", tier: AgentTier = AgentTier.EXECUTOR
+    ) -> SectionContext:
+        return SectionContext(tier=tier, user_id="u1", conversation_id=conversation_id)
+
+    async def _render(self, items: list[OpenItem], tier: AgentTier = AgentTier.EXECUTOR) -> str:
         with patch(
-            "app.agents.context.fetchers.pending_approvals", new=AsyncMock(return_value=numbered)
-        ) as pending:
-            text = await build_open_pendings_block(self._ctx())
-        pending.assert_awaited_once_with("c1", "u1")
+            "app.agents.context.fetchers.open_items", new=AsyncMock(return_value=items)
+        ) as read:
+            text = await build_open_items_block(self._ctx(tier=tier))
+        read.assert_awaited_once_with("u1", "c1")
         return text
 
-    async def test_renders_each_pending_with_age_and_revoke_rule(self) -> None:
-        text = await self._render([self._doc(), self._doc("ap_2", "File it")])
+    async def test_a_worker_reads_each_item_with_its_number_age_and_the_revoke_rule(self) -> None:
+        question = self._item("q1", "Which calendar?", number=None, kind=OpenItemKind.QUESTION)
+        text = await self._render([self._item(), self._item("ap_2", "File it", number=2), question])
 
         assert text == (
-            "OPEN PENDINGS (awaiting the user's decision):\n"
-            "- ap_1 | GMAIL_SEND_EMAIL | 3d | Send it\n"
-            "- ap_2 | GMAIL_SEND_EMAIL | 3d | File it\n" + self.REVOKE_RULE
+            f"{OPEN_ITEMS_HEADER}\n"
+            "- [1] id=ap_1 | approval | asked 3d | Send it\n"
+            "- [2] id=ap_2 | approval | asked 3d | File it\n"
+            "- id=q1 | question | asked 3d | Which calendar?\n" + OPEN_ITEMS_REVOKE_LINE
         )
+
+    async def test_an_item_shows_what_it_is_about_and_what_it_offered(self) -> None:
+        about = replace(
+            self._item("q1", "Was that login you?", number=None, kind=OpenItemKind.QUESTION),
+            about="Snapchat",
+            choices=("Yes", "No"),
+        )
+        text = await self._render([about])
+
+        assert text.splitlines()[1] == (
+            "- id=q1 | question | asked 3d | about Snapchat | offers Yes / No | Was that login you?"
+        )
+
+    async def test_an_approval_shows_its_app_and_its_calls_title_as_its_names(self) -> None:
+        named = replace(self._item(), about="Gmail", titles=("Q3",))
+        text = await self._render([named])
+
+        assert (
+            text.splitlines()[1]
+            == "- [1] id=ap_1 | approval | asked 3d | about Gmail / Q3 | Send it"
+        )
+
+    async def test_comms_is_told_to_answer_with_the_tool(self) -> None:
+        text = await self._render([self._item()], tier=AgentTier.COMMS)
+
+        assert text.splitlines()[-1] == OPEN_ITEMS_ANSWER_LINE
+        assert "answer_open_item" in OPEN_ITEMS_ANSWER_LINE
 
     @pytest.mark.parametrize(
         ("age", "bucket"),
@@ -1703,49 +1757,43 @@ class TestOpenPendingsBlock:
         ],
     )
     async def test_age_is_bucketed_to_the_day(self, age: timedelta, bucket: str) -> None:
-        text = await self._render([self._doc(created_at=datetime.now(UTC) - age)])
+        text = await self._render([self._item(created_at=datetime.now(UTC) - age)])
 
-        assert f"- ap_1 | GMAIL_SEND_EMAIL | {bucket} | Send it" in text.splitlines()
+        assert f"- [1] id=ap_1 | approval | asked {bucket} | Send it" in text.splitlines()
 
-    async def test_a_row_without_a_timestamp_shows_an_unknown_age(self) -> None:
-        text = await self._render([self._doc(created_at="not-a-datetime")])
+    async def test_caps_at_the_limit_with_overflow_count(self) -> None:
+        items = [self._item(f"ap_{i}", f"s{i}", number=i + 1) for i in range(OPEN_ITEMS_SHOWN + 2)]
 
-        assert "- ap_1 | GMAIL_SEND_EMAIL | ? | Send it" in text.splitlines()
+        lines = (await self._render(items)).splitlines()
 
-    async def test_caps_at_ten_with_overflow_count(self) -> None:
-        docs = [self._doc(approval_id=f"ap_{i}", summary=f"s{i}") for i in range(12)]
+        assert lines[-2:] == ["(+2 more open)", OPEN_ITEMS_REVOKE_LINE]
+        assert [line.split(" | ")[0] for line in lines[1 : OPEN_ITEMS_SHOWN + 1]] == [
+            f"- [{i + 1}] id=ap_{i}" for i in range(OPEN_ITEMS_SHOWN)
+        ]
 
-        lines = (await self._render(docs)).splitlines()
+    async def test_exactly_the_limit_carries_no_overflow_line(self) -> None:
+        items = [self._item(f"ap_{i}") for i in range(OPEN_ITEMS_SHOWN)]
 
-        assert lines[-2:] == ["(+2 more open)", self.REVOKE_RULE]
-        assert [line.split(" | ")[0] for line in lines[1:11]] == [f"- ap_{i}" for i in range(10)]
+        lines = (await self._render(items)).splitlines()
 
-    async def test_exactly_ten_pendings_carry_no_overflow_line(self) -> None:
-        docs = [self._doc(approval_id=f"ap_{i}") for i in range(10)]
-
-        lines = (await self._render(docs)).splitlines()
-
-        assert len(lines) == 12
-        assert lines[-1] == self.REVOKE_RULE
+        assert len(lines) == OPEN_ITEMS_SHOWN + 2
         assert not any("more open" in line for line in lines)
 
     async def test_empty_and_missing_conversation_render_empty(self) -> None:
         with patch(
-            "app.agents.context.fetchers.pending_approvals", new=AsyncMock(return_value=[])
-        ) as pending:
-            assert await build_open_pendings_block(self._ctx()) == ""
-            assert await build_open_pendings_block(self._ctx(None)) == ""
-            pending.assert_awaited_once()
+            "app.agents.context.fetchers.open_items", new=AsyncMock(return_value=[])
+        ) as read:
+            assert await build_open_items_block(self._ctx()) == ""
+            assert await build_open_items_block(self._ctx(None)) == ""
+            read.assert_awaited_once()
 
-    async def test_ledger_failure_degrades_to_empty_and_is_logged(self) -> None:
+    async def test_a_failed_read_renders_empty_and_is_logged_as_an_error(self) -> None:
         async with captured_wide_event() as event:
             with patch(
-                "app.agents.context.fetchers.pending_approvals",
-                new=AsyncMock(side_effect=ConnectionError("mongo down")),
+                "app.agents.context.fetchers.open_items",
+                new=AsyncMock(side_effect=ConnectionError("database down")),
             ):
-                text = await build_open_pendings_block(self._ctx())
+                text = await build_open_items_block(self._ctx())
 
         assert text == ""
-        assert event["warnings"] == [
-            {"msg": "open_pendings_fetch_failed", "error_type": "ConnectionError"}
-        ]
+        assert [error["msg"] for error in event["errors"]] == ["open_items_fetch_failed"]

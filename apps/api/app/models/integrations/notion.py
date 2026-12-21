@@ -9,7 +9,7 @@ References:
 - https://docs.composio.dev/toolkits/notion
 """
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -19,6 +19,7 @@ from app.models.integrations.notion_blocks import (
     NotionContentBlock,
     NotionTableRow,
 )
+from app.models.wire_models import WireModel
 
 # =============================================================================
 # Notion REST API
@@ -42,19 +43,33 @@ class NotionPropertyValue(BaseModel):
     title: list[NotionRichTextSegment] = Field(default_factory=list)
 
 
-class NotionSearchResult(BaseModel):
-    """A page or database as ``POST /v1/search`` lists it.
+class NotionSearchPage(BaseModel):
+    """A page as ``POST /v1/search`` lists it; its title is the property whose type is title."""
 
-    Databases carry their ``title`` at the top level; pages carry it inside
-    the ``properties`` map under whichever property has ``type: "title"``.
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    object: Literal["page"]
+    properties: dict[str, NotionPropertyValue] = Field(default_factory=dict)
+
+
+class NotionSearchDatabase(BaseModel):
+    """A database as ``POST /v1/search`` lists it.
+
+    Its title is top-level; its properties are column schemas (a title column
+    is ``"title": {}``), not values, so they are not read.
     """
 
     model_config = ConfigDict(extra="ignore")
 
     id: str
-    object: Literal["page", "database"]
+    object: Literal["database"]
     title: list[NotionRichTextSegment] = Field(default_factory=list)
-    properties: dict[str, NotionPropertyValue] = Field(default_factory=dict)
+
+
+NotionSearchResult = Annotated[
+    NotionSearchPage | NotionSearchDatabase, Field(discriminator="object")
+]
 
 
 class NotionSearchResponse(BaseModel):
@@ -169,7 +184,7 @@ class NotionTable(BaseModel):
     rows: list[NotionTableRow]
 
 
-class NotionAppendTableBlocksArgs(BaseModel):
+class NotionAppendTableBlocksArgs(WireModel):
     block_id: str
     tables: list[NotionTable]
 
@@ -182,12 +197,12 @@ class NotionAddPageContentArgs(BaseModel):
     after: str | None = None
 
 
-class NotionGetPagePropertyArgs(BaseModel):
+class NotionGetPagePropertyArgs(WireModel):
     page_id: str
     property_id: str
 
 
-class NotionFetchBlockContentsArgs(BaseModel):
+class NotionFetchBlockContentsArgs(WireModel):
     block_id: str
     recursive: bool
     page_size: int

@@ -1,22 +1,19 @@
 """A per-tool approval setting saved through the settings API wins over the approval mode, in every mode."""
 
 from collections.abc import AsyncIterator
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
 from httpx import AsyncClient
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 from redis.asyncio import Redis
 
-from app.constants.cache import REPO_GLOBAL_SCOPE
-from app.db.redis import delete_cache
 from app.db.repositories.users import user_repository
 from app.models.hil_models import HILMode
+from app.models.user_models import UserDocument
 from app.services.hil.policy import resolve_policy
 from tests.conftest import FAKE_USER
-from tests.unit.services.hil.conftest import make_request, make_tool
+from tests.factories import make_tool
+from tests.unit.services.hil.conftest import make_request
 
 pytestmark = [pytest.mark.integration, pytest.mark.service]
 
@@ -24,16 +21,12 @@ TOOL = "create_todo"
 
 
 @pytest.fixture
-async def owner(mongo_db: AsyncIOMotorDatabase, real_redis: Redis) -> AsyncIterator[str]:
+async def owner(real_redis: Redis) -> AsyncIterator[str]:
     """Seed the signed-in user as a real users row, and remove it after."""
-    owner_id = ObjectId(FAKE_USER.user_id)
-    await mongo_db["users"].delete_many({"_id": owner_id})
-    await mongo_db["users"].insert_one({"_id": owner_id, "email": FAKE_USER.email})
+    await user_repository.delete(FAKE_USER.user_id)
+    await user_repository.create(UserDocument(id=FAKE_USER.user_id, email=FAKE_USER.email))
     yield FAKE_USER.user_id
-    await mongo_db["users"].delete_many({"_id": owner_id})
-    await delete_cache(
-        user_repository.cache_policy.entity_key(REPO_GLOBAL_SCOPE, FAKE_USER.user_id)
-    )
+    await user_repository.delete(FAKE_USER.user_id)
 
 
 async def _save(client: AsyncClient, mode: HILMode, ask: bool) -> None:
@@ -44,17 +37,10 @@ async def _save(client: AsyncClient, mode: HILMode, ask: bool) -> None:
 
 
 async def _policy(user_id: str, *, destructive: bool) -> str:
-    # The catalog and classifier are the boundary: no forced-ask stamp, and the
-    # classifier's opinion is the opposite of the user's setting.
-    with (
-        patch(
-            "app.services.hil.policy.get_tool_registry",
-            new=AsyncMock(return_value=SimpleNamespace(get_tool_meta=lambda name: None)),
-        ),
-        patch(
-            "app.services.hil.policy.is_tool_destructive",
-            new=AsyncMock(return_value=destructive),
-        ),
+    # The classifier is the boundary: its opinion is the opposite of the user's setting.
+    with patch(
+        "app.services.hil.policy.is_tool_destructive",
+        new=AsyncMock(return_value=destructive),
     ):
         request = make_request(name=TOOL, tool=make_tool(name=TOOL))
         return await resolve_policy(request, user_id, TOOL)

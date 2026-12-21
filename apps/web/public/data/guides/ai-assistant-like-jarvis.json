@@ -92,6 +92,11 @@
   ],
   "related": [
     {
+      "href": "/ai-desktop-assistant",
+      "label": "An AI desktop assistant",
+      "description": "GAIA's desktop app: one shortcut to ask, see your screen and act on your computer."
+    },
+    {
       "href": "/ai-assistant-that-uses-your-computer",
       "label": "An AI assistant that uses your computer",
       "description": "Exactly which desktop and browser actions GAIA can take, and which it can't."
@@ -110,6 +115,17 @@
       "href": "/best-ai-assistant",
       "label": "Best AI assistant",
       "description": "How GAIA ranks against ChatGPT, Claude, Gemini and the rest."
+    },
+    {
+      "href": "/ai-assistant-whatsapp-telegram-imessage",
+      "label": "Chat with GAIA on WhatsApp, Telegram or iMessage",
+      "description": "How GAIA works in your chat apps and how to link each one."
+    },
+    {
+      "href": "/ai-assistant-with-memory",
+      "label": "An AI assistant with memory",
+      "description": "What GAIA remembers about you, and how to view, edit or delete it."
     }
-  ]
+  ],
+  "updated": "2026-12-18"
 }

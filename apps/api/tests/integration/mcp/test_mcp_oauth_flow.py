@@ -121,7 +121,6 @@ def _make_prm(
 
 def _make_oauth_discovery(
     resource: str = "https://mcp.example.com",
-    discovery_method: str = "rfc9728_prm",
     initial_scope: str | None = None,
     prm: ProtectedResourceMetadata | None = None,
     **as_metadata_overrides,
@@ -131,7 +130,6 @@ def _make_oauth_discovery(
         as_metadata=_make_as_metadata(**as_metadata_overrides),
         resource=resource,
         initial_scope=initial_scope,
-        discovery_method=discovery_method,
         prm=prm,
     )
 
@@ -235,7 +233,6 @@ class TestOAuthDiscovery:
             str(result.as_metadata.authorization_endpoint) == "https://auth.example.com/authorize"
         )
         assert str(result.as_metadata.token_endpoint) == "https://auth.example.com/token"
-        assert result.discovery_method == "rfc9728_prm"
         # Production binds the resource from the PRM model: resource=str(prm.resource).
         # AnyHttpUrl normalizes a bare authority to a trailing slash.
         assert result.resource == str(prm.resource) == "https://mcp.example.com/"
@@ -295,7 +292,7 @@ class TestOAuthDiscovery:
             result = await discover_oauth_config(token_store, "direct-int", mcp_config)
 
         assert isinstance(result, OAuthDiscovery)
-        assert result.discovery_method == "direct_oauth"
+        assert result.prm is None
         assert str(result.as_metadata.authorization_endpoint) == "https://mcp.example.com/authorize"
 
     async def test_discover_raises_when_all_methods_fail(self):
@@ -479,7 +476,7 @@ class TestAuthorizationURLGeneration:
 class TestTokenExchange:
     """Test handle_oauth_callback: code-for-token exchange with PKCE."""
 
-    async def test_successful_token_exchange_stores_tokens(self):
+    async def test_successful_token_exchange_stores_tokens(self, fake_redis):
         """Backgrounds the MCP connect to keep the OAuth redirect under ~1.5s; returns without awaiting it."""
         client = MCPClient(user_id="test-user")
         client.token_store = _make_token_store()
@@ -1091,6 +1088,9 @@ class TestErrorHandling:
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value=None)
         client.token_store.get_refresh_token = AsyncMock(return_value=None)
+        client.token_store.oauth_token_unavailable_reason = AsyncMock(
+            return_value="never_connected"
+        )
 
         resolved = MagicMock()
         resolved.mcp_config = _make_mcp_config(requires_auth=True)

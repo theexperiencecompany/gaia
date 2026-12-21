@@ -8,11 +8,15 @@ dispatch path needs them without importing the todo domain.
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final, NamedTuple
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.constants.todos import GAIA_WAKE_TRIGGERS
+from app.models.arq_payload import ArqPayload
+from app.models.field_types import FiniteFloat, Int32, NonBlankStr
+from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import QuietHoursBypass, TriggerGate, TriggerGateView
 from app.schemas.common import ResponseModel
 
@@ -168,7 +172,31 @@ class SubscriptionCondition(BaseModel):
     field_name: str = Field(description="A field name from the trigger's matchable catalog")
     operator: ConditionOperator
     # bool first: in a smart union an int field would otherwise read True as 1.
-    value: bool | str | int | float
+    value: bool | str | int | FiniteFloat
+
+
+# Dispatch subtracts the hold from now to claim; a hold longer than a year has no meaning
+# for a watch and the subtraction would eventually walk off the calendar entirely.
+REPEAT_COOLDOWN_MAX_SECONDS: Final[int] = 366 * 24 * 60 * 60
+
+
+class RepeatCooldown(BaseModel):
+    """Hold off a repeat of one subject: an event whose key fields match one that fired within seconds."""
+
+    key_fields: list[str] = Field(
+        min_length=1,
+        description="Payload fields from the trigger's matchable catalog that name what an event is about",
+    )
+    seconds: int = Field(
+        ge=1,
+        le=REPEAT_COOLDOWN_MAX_SECONDS,
+        description="How long one subject's fire holds off its repeats",
+    )
+
+
+def stored_deadline(value: datetime) -> datetime:
+    """Return a subscription deadline as it is stored: UTC, to the second, whatever the host zone."""
+    return value.astimezone(UTC).replace(microsecond=0)
 
 
 class TriggerSubscription(BaseModel):
@@ -176,8 +204,8 @@ class TriggerSubscription(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: str = Field(default_factory=lambda: str(uuid4()))
-    trigger_name: str
+    id: NonBlankStr = Field(default_factory=lambda: str(uuid4()))
+    trigger_name: SubscriptionTriggerName
     account_id: str | None = Field(
         default=None,
         description="GAIA id of the one connected account whose events fire it; None for every account",
@@ -188,10 +216,14 @@ class TriggerSubscription(BaseModel):
         description="Whether all conditions must hold (AND) or any one (OR)",
     )
     action: SubscriptionAction
-    cooldown_seconds: int = Field(
+    cooldown_seconds: Int32 = Field(
         default=900,
         ge=0,
         description="Minimum gap between two fires of this subscription",
+    )
+    repeat_cooldown: RepeatCooldown | None = Field(
+        default=None,
+        description="Drops an event about a subject that already fired this watch recently",
     )
     resolution: SubscriptionResolution
     composio_trigger_ids: list[str] = Field(
@@ -211,21 +243,50 @@ class TriggerSubscription(BaseModel):
         description="The check a fired event must pass before an EXECUTE subscription runs",
     )
     status: TriggerSubscriptionStatus = TriggerSubscriptionStatus.ACTIVE
+    max_fires: Int32 | None = Field(
+        default=None,
+        ge=1,
+        description="The subscription ends after this many fires; None for no limit",
+    )
+    expires_at: AwareDatetime | None = Field(
+        default=None,
+        description="When the subscription ends, in UTC; None for never",
+    )
+    fire_count: Int32 = Field(
+        default=0,
+        ge=0,
+        description="Fires so far; written only by the atomic fire claim",
+    )
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
-    @model_validator(mode="after")
-    def _persist_defaults(self) -> "TriggerSubscription":
-        """Mark every field as explicitly set, so a stored subscription is whole.
+    @field_validator("expires_at")
+    @classmethod
+    def _whole_utc_seconds(cls, value: datetime | None) -> datetime | None:
+        return None if value is None else stored_deadline(value)
 
-        Todo updates serialize with ``model_dump(exclude_unset=True)``, which
-        recurses: a nested field left at its default is dropped before it reaches
-        Mongo. That silently stored subscriptions with no ``id``, no ``status``
-        and no ``created_at`` — and dispatch matches on ``status``, so every one
-        of them was unfindable and the watch never fired. Nothing failed; the
-        subscription simply did not exist as far as the query was concerned.
+    def expired(self, now: datetime) -> bool:
+        """Whether the deadline has passed at now."""
+        return self.expires_at is not None and self.expires_at <= now
+
+    @property
+    def assures_a_wake(self) -> bool:
+        """Whether the watch is sure to wake its todo again.
+
+        An unfired deadline does, paused or not, since its expiry wakes the todo; otherwise only
+        an active watch with no deadline, as a paused one cannot fire.
         """
-        self.__pydantic_fields_set__.update(type(self).model_fields.keys())
-        return self
+        if self.expires_at is not None:
+            return self.fire_count == 0
+        return self.status is TriggerSubscriptionStatus.ACTIVE
+
+    @property
+    def conditions_text(self) -> str:
+        """The conditions as one line the agent reads."""
+        joiner = " OR " if self.match is ConditionMatch.ANY else " AND "
+        return (
+            joiner.join(f"{c.field_name} {c.operator} {c.value}" for c in self.conditions)
+            or "any event"
+        )
 
     @model_validator(mode="after")
     def _gate_only_on_a_run(self) -> "TriggerSubscription":
@@ -244,7 +305,7 @@ class TriggerSubscriptionView(TriggerSubscription, ResponseModel):
     )
 
 
-class TriggerOrigin(BaseModel):
+class TriggerOrigin(ArqPayload):
     """Why a tracked-todo execution ran, when a subscription woke it.
 
     Threaded as an explicit task parameter rather than inferred: the execution
@@ -266,6 +327,32 @@ class TriggerOrigin(BaseModel):
         default=None,
         description="Why this run interrupts the user's quiet hours, when its gate let it through",
     )
+    final_fire: bool = Field(
+        default=False,
+        description="This fire spent the subscription's max_fires, so the subscription is gone",
+    )
+
+    @property
+    def written_by_gaia(self) -> bool:
+        """Whether GAIA wrote this wake (a met wait, an expired watch) rather than an outside event."""
+        return self.trigger_name in GAIA_WAKE_TRIGGERS
+
+
+class TodoWatch(NamedTuple):
+    """One live watch and the id of the todo holding it, read without the todo itself."""
+
+    todo_id: str
+    subscription: TriggerSubscription
+
+
+class SubscriptionExpiredPayload(BaseModel):
+    """What the expiry wake of a never-fired subscription tells the run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    trigger_name: str
+    conditions: str = Field(description="The conditions, as the run reads a watch")
+    expired_at: AwareDatetime
 
 
 class ConditionArgs(BaseModel):

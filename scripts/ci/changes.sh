@@ -30,6 +30,12 @@
 #                            $GITHUB_OUTPUT, and each task's files to
 #                            $TASK_FILES_PATH when set. Every task on a
 #                            dispatch, unless --since-last-success.
+#   shipped-base             On a master push, widen NX_BASE (via $GITHUB_ENV)
+#                            back to the ci/shipped tag when that is older, so
+#                            a run that went green without deploying cannot
+#                            hide its change. See SHIPPED_TAG below.
+#   mark-shipped             Move ci/shipped to $GITHUB_SHA if it is still
+#                            master's tip. ci.yml's mark-shipped job only.
 #
 # `base` — WHY THIS EXISTS. For a PR in a native GitHub stack, the
 # `pull_request` event payload carries the STACK'S TRUNK as base.ref, not the
@@ -71,17 +77,19 @@
 # commits and trees). The script fetches the base ref defensively as well.
 #
 # `base` on a merge_group run — the event carries no PR number and no
-# base_ref. Its base is `merge_group.base_sha`: for the second PR in the queue
-# that is the FIRST PR's group commit, not master's tip, so naming the branch
-# would charge it with the change ahead of it in the queue.
+# GITHUB_BASE_REF. Its base is the queue's target branch (`merge_group.base_ref`),
+# not the group commit it was built on: the queue merges every group below a green
+# head (HEADGREEN) and cancels their runs, so the head's run must cover the PRs
+# ahead of it as well as its own.
 #
 # Env contract:
-#   base           MERGE_GROUP_BASE_SHA (github.event.merge_group.base_sha; wins
-#                  when set), PR_NUMBER (github.event.pull_request.number),
+#   base           QUEUE_BASE_REF (github.event.merge_group.base_ref, e.g.
+#                  refs/heads/master; wins when set), PR_NUMBER (github.event.pull_request.number),
 #                  GITHUB_REPOSITORY, GITHUB_TOKEN (read-only
 #                  `contents`/`pull-requests` is enough), GITHUB_BASE_REF (the
 #                  fallback), GITHUB_OUTPUT (optional).
-#   base-rev       GAIA_PR_BASE or GITHUB_BASE_REF.
+#   base-rev       GAIA_PR_BASE or GITHUB_BASE_REF; with --change, QUEUE_BASE_SHA
+#                  (github.event.merge_group.base_sha) first.
 #   files          GAIA_PR_BASE, GITHUB_BASE_REF, GITHUB_ACTIONS, NX_BASE (local).
 #   py-source      as `files`; also reads pyproject.toml from the repo root.
 #   affected       GITHUB_EVENT_NAME, GAIA_PR_BASE (pull_request, merge_group),
@@ -99,7 +107,8 @@ source "$(dirname "$0")/lib/log.sh"
 # `files` turns that into the full-scan sentinel exactly as before.
 cmd_base() {
 
-  local resolved="${MERGE_GROUP_BASE_SHA:-}"
+  local merge_group_ref="${QUEUE_BASE_REF:-}"
+  local resolved="${merge_group_ref#refs/heads/}"
 
   if [[ -z "$resolved" && -n "${PR_NUMBER:-}" ]]; then
     # A failure here is announced, never swallowed. The fallback is today's
@@ -157,7 +166,16 @@ _resolved_base() {
 
 cmd_base_rev() {
   local base
-  base="$(_resolved_base)"
+  # `--change`: the base of THIS change alone. On a merge group that is the
+  # commit the group was built on (merge_group.base_sha), which already holds
+  # the PRs ahead in the queue; the default base is the target branch, which
+  # makes those PRs part of the diff (right for scoping, wrong for a check
+  # that must charge each PR only with its own tests).
+  if [[ "${1:-}" == "--change" && -n "${QUEUE_BASE_SHA:-}" ]]; then
+    base="$QUEUE_BASE_SHA"
+  else
+    base="$(_resolved_base)"
+  fi
   if [[ -z "$base" ]]; then
     echo "changes.sh base-rev: no base (GAIA_PR_BASE and GITHUB_BASE_REF are both empty)" >&2
     exit 1
@@ -239,7 +257,13 @@ cmd_files() {
   # cap. Stacked PRs feel it worst, their base being another feature branch.
   # Off CI the local base ref is used as is: a commit hook calls this on every
   # commit, and a network fetch there stalls the commit on a slow link.
+  # Only the fetch is best-effort: without timeout the refresh never runs, and
+  # `|| true` would hide that behind a stale base.
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    command -v timeout >/dev/null || {
+      echo "changes.sh files: no timeout command, so the base ref cannot be refreshed; install coreutils" >&2
+      exit 1
+    }
     timeout 60 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 \
       fetch --no-tags origin \
       "+refs/heads/${BASE}:refs/remotes/origin/${BASE}" 2>/dev/null || true
@@ -384,7 +408,7 @@ cmd_scoped() {
 # nx-set-shas reads the event payload, which names a stack's trunk, and on a
 # merge group would charge the PR with the group queued ahead of it.
 cmd_affected() {
-  local event="${GITHUB_EVENT_NAME:?GITHUB_EVENT_NAME is required}" base
+  local event="${CI_EVENT:-${GITHUB_EVENT_NAME:?GITHUB_EVENT_NAME is required}}" base
   # build.yml measures every event from nx-set-shas: a dispatched redeploy
   # ships what changed since the last good run, not every image.
   [[ "${1:-}" == "--since-last-success" ]] && event=push
@@ -403,8 +427,66 @@ cmd_affected() {
   esac
 }
 
+# The last master commit whose run shipped everything it owed. nx-set-shas
+# bases a push on the last green run, but a deploy that skipped because a newer
+# push superseded it is green without shipping. If the newer run's detect only
+# starts after that, it bases off the skipped run and a change nobody deployed
+# drops out of every later diff. The mark moves only when a run finished green
+# while still master's tip, so basing no later than it keeps that change in.
+SHIPPED_TAG=ci/shipped
+
+# Widen NX_BASE back to the shipped mark when the mark is older. Never narrows:
+# no mark, or a mark off this history (force-push), keeps nx-set-shas' base.
+cmd_shipped_base() {
+  local base shipped widened
+  base="$(git rev-parse --verify "${NX_BASE:?NX_BASE is required (nrwl/nx-set-shas)}^{commit}")"
+  # Only a confirmed missing tag (ls-remote exit 2: the first run) keeps the
+  # base. A failed read fails detect: guessing would let a run that skipped a
+  # change move the mark past it for good.
+  local rc=0
+  git ls-remote --exit-code origin "refs/tags/${SHIPPED_TAG}" >/dev/null || rc=$?
+  if ((rc == 2)); then
+    echo "::warning title=No shipped mark::${SHIPPED_TAG} does not exist yet; keeping NX_BASE=${base}"
+    return 0
+  fi
+  if ((rc != 0)) || ! git fetch -q --no-tags origin "+refs/tags/${SHIPPED_TAG}:refs/tags/${SHIPPED_TAG}"; then
+    echo "::error title=Shipped mark unreadable::could not read ${SHIPPED_TAG} from origin; refusing to guess the base"
+    return 1
+  fi
+  shipped="$(git rev-parse --verify "refs/tags/${SHIPPED_TAG}^{commit}")"
+  if ! git merge-base --is-ancestor "$shipped" HEAD; then
+    echo "changes.sh: ${SHIPPED_TAG} (${shipped}) is not in this history; keeping NX_BASE=${base}"
+    return 0
+  fi
+  widened="$(git merge-base "$base" "$shipped")"
+  if [[ "$widened" == "$base" ]]; then
+    echo "changes.sh: NX_BASE=${base} already covers ${SHIPPED_TAG} (${shipped})"
+    return 0
+  fi
+  echo "NX_BASE=${widened}" >> "${GITHUB_ENV:?GITHUB_ENV is required}"
+  echo "::notice title=Base widened to the last shipped commit::NX_BASE ${base} -> ${widened}: a run since ${SHIPPED_TAG} went green without shipping."
+}
+
+# Move the mark to this commit, only while it is still master's tip: a run that
+# master moved past may have skipped its deploys as superseded. Skipping the
+# mark is always safe, it only widens the next base.
+cmd_mark_shipped() {
+  local repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}" sha="${GITHUB_SHA:?GITHUB_SHA is required}" tip
+  tip="$(gh api "repos/${repo}/git/ref/heads/master" --jq .object.sha)"
+  if [[ "$tip" != "$sha" ]]; then
+    echo "changes.sh: master moved to ${tip}; leaving ${SHIPPED_TAG} for that run"
+    return 0
+  fi
+  if gh api "repos/${repo}/git/ref/tags/${SHIPPED_TAG}" --silent 2>/dev/null; then
+    gh api -X PATCH "repos/${repo}/git/refs/tags/${SHIPPED_TAG}" -f sha="$sha" -F force=true --silent
+  else
+    gh api -X POST "repos/${repo}/git/refs" -f ref="refs/tags/${SHIPPED_TAG}" -f sha="$sha" --silent
+  fi
+  echo "changes.sh: ${SHIPPED_TAG} -> ${sha}"
+}
+
 usage() {
-  sed -n '2,31p' "$0" >&2
+  sed -n '2,39p' "$0" >&2
 }
 
 main() {
@@ -417,6 +499,8 @@ main() {
     py-source)     cmd_py_source "$@" ;;
     affected)      cmd_affected "$@" ;;
     scoped)        cmd_scoped "$@" ;;
+    shipped-base)  cmd_shipped_base "$@" ;;
+    mark-shipped)  cmd_mark_shipped "$@" ;;
     *)
       echo "changes.sh: unknown subcommand '${sub}'" >&2
       usage

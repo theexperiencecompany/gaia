@@ -6,12 +6,13 @@ Follows same patterns as Composio for parity.
 """
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 import hashlib
 import hmac
 import json
 import secrets
-from typing import cast
+from typing import NamedTuple, cast
 
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
@@ -33,17 +34,19 @@ from app.constants.mcp import (
     MCP_OAUTH_GRANT_LOCK_MAX_HOLD_SECONDS,
     MCP_OAUTH_GRANT_LOCK_PREFIX,
     MCP_OAUTH_GRANT_LOCK_RENEW_SECONDS,
+    MCP_REFRESH_AHEAD_DAYS,
     OAUTH_BROWSER_NONCE_BYTES,
 )
 from app.db.postgresql import get_db_session
 from app.db.redis import delete_cache, get_and_delete_cache, get_cache, set_cache
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.db.tables.oauth import MCPCredential
 from app.models.mcp_config import (
     DCRClientRegistration,
     OAuthDiscovery,
     OAuthPendingState,
     OAuthStateOwner,
 )
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.utils.mcp_oauth_utils import TokenIntrospectionResponse, introspect_token as do_introspect
 from app.utils.redis_lock import DistributedLock
 from shared.py.wide_events import log
@@ -133,6 +136,37 @@ def _is_credential_usable(cred: MCPCredential | None) -> bool:
     return bool(cred.access_token) and (expires_at is None or expires_at > datetime.now(UTC))
 
 
+class GrantFate(StrEnum):
+    """What became of a rejected grant: dropped, replaced by a reconnect first, or already gone."""
+
+    FORGOTTEN = "forgotten"
+    REPLACED = "replaced"
+    ABSENT = "absent"
+
+
+class DueGrant(NamedTuple):
+    """A connected OAuth grant the renewal cron should refresh."""
+
+    user_id: str
+    integration_id: str
+
+
+async def grants_due_for_renewal(now: datetime) -> list[DueGrant]:
+    """List every connected OAuth grant with a refresh token whose access token expires within a day or already has."""
+    async with get_db_session() as session:
+        result = await session.execute(
+            select(MCPCredential.user_id, MCPCredential.integration_id)
+            .where(
+                MCPCredential.auth_type == MCPAuthType.OAUTH,
+                MCPCredential.status == MCPCredentialStatus.CONNECTED,
+                MCPCredential.refresh_token.is_not(None),
+                MCPCredential.token_expires_at < now + timedelta(days=MCP_REFRESH_AHEAD_DAYS),
+            )
+            .order_by(MCPCredential.token_expires_at)
+        )
+        return [DueGrant(*row) for row in result.all()]
+
+
 class MCPTokenStore:
     """PostgreSQL-based token storage for MCP credentials."""
 
@@ -217,6 +251,20 @@ class MCPTokenStore:
 
         log.debug(f"{LogTag.MCP} Returning decrypted OAuth token", integration_id=integration_id)
         return self._decrypt(cred.access_token)
+
+    async def oauth_token_unavailable_reason(self, integration_id: str) -> str:
+        """Why no usable OAuth access token exists, read from the stored credential."""
+        cred = await self.get_credential(integration_id)
+        if not cred:
+            return "never_connected"
+        if cred.status != MCPCredentialStatus.CONNECTED:
+            return f"status_{cred.status.value}"
+        if not cred.access_token:
+            # Cleared by forget_rejected_grant after the server rejected the refresh.
+            return "grant_rejected"
+        if not cred.refresh_token:
+            return "expired_without_refresh_token"
+        return "refresh_failed"
 
     async def get_refresh_token(self, integration_id: str) -> str | None:
         """Get decrypted refresh token."""
@@ -308,7 +356,7 @@ class MCPTokenStore:
         """Store connection for unauthenticated MCP.
 
         Creates a credential record to track that this integration exists.
-        Connection status is managed in MongoDB user_integrations, not here.
+        Connection status is managed in the user_integrations table, not here.
         """
         async with get_db_session() as session:
             # Query within this session
@@ -338,8 +386,8 @@ class MCPTokenStore:
     async def create_oauth_state(self, integration_id: str, code_verifier: str) -> str:
         """Create OAuth state and PKCE code_verifier for CSRF protection, stored in Redis with TTL.
 
-        PostgreSQL only stores the PKCE state for the flow; connection status
-        lives in MongoDB user_integrations.
+        Only the PKCE state for the flow is kept here; connection status
+        lives in the user_integrations table.
         """
         state = secrets.token_urlsafe(32)
 
@@ -412,12 +460,10 @@ class MCPTokenStore:
 
     async def forget_rejected_grant(
         self, integration_id: str, refresh_token: str, client_id: str | None = None
-    ) -> None:
-        """Drop a grant its refresh had rejected, and the registered client when client_id names it.
+    ) -> GrantFate:
+        """Drop a grant its refresh had rejected, and the client client_id names; REPLACED when a reconnect stored a new grant first, ABSENT when none is stored.
 
-        A refresh runs only once the access token expired or was rejected, so the access
-        token goes with the refresh token. Each is cleared only if it is still what the
-        refresh sent, so a reconnect that stored new credentials meanwhile keeps them.
+        The access token goes with the refresh token: the server revoked the grant.
         """
         async with get_db_session() as session:
             result = await session.execute(
@@ -430,9 +476,9 @@ class MCPTokenStore:
             )
             cred = result.scalar_one_or_none()
             if not cred or not cred.refresh_token:
-                return
+                return GrantFate.ABSENT
             if self._decrypt(cred.refresh_token) != refresh_token:
-                return
+                return GrantFate.REPLACED
             cred.access_token = None
             cred.refresh_token = None
             cred.token_expires_at = None
@@ -440,13 +486,17 @@ class MCPTokenStore:
                 stored = DCRClientRegistration.model_validate_json(cred.client_registration)
                 if stored.client_id == client_id:
                     cred.client_registration = None
+            # Read before commit: commit expires the row, and reading it after
+            # is a lazy load that raises MissingGreenlet in async code.
+            client_forgotten = cred.client_registration is None
             session.add(cred)
             await session.commit()
             log.info(
                 f"{LogTag.MCP} Forgot rejected OAuth grant",
                 integration_id=integration_id,
-                client_forgotten=cred.client_registration is None,
+                client_forgotten=client_forgotten,
             )
+            return GrantFate.FORGOTTEN
 
     async def is_connected(self, integration_id: str) -> bool:
         """Check whether a connected credential can be used or refreshed."""

@@ -1,7 +1,7 @@
 {
   "slug": "open-source-ai",
   "term": "Open Source AI",
-  "metaTitle": "Open Source AI: Open vs Source-Available, and Why It Matters",
+  "metaTitle": "Open Source AI: What It Means vs Source-Available Code",
   "metaDescription": "Open source and source-available AI both let you read the code. See how they differ, why GAIA uses the PolyForm Noncommercial license, and how to self-host it.",
   "definition": "Source-available AI refers to artificial intelligence software whose source code is publicly available, allowing anyone to inspect, modify, distribute, and contribute to the project.",
   "extendedDescription": "Source-available AI is important for several reasons. Transparency allows users to verify what the software does with their data. Community contribution accelerates development and bug fixing. Self-hosting capability gives users complete data control. Vendor independence prevents lock-in. And open inspection of AI behavior builds trust. In the AI assistant space, source-available is particularly valuable because these systems handle sensitive personal and business data. Users should be able to verify that their emails, calendar events, and communications are handled securely.",
@@ -14,6 +14,7 @@
   ],
   "category": "development",
   "howGaiaUsesIt": "GAIA is source-available (PolyForm Noncommercial), with the entire codebase available on GitHub. This includes the AI agents, backend API, web frontend, desktop app, mobile app, and all integrations.",
+  "relatedGuide": "self-hosted-ai-assistant",
   "relatedTerms": [
     "self-hosting",
     "model-context-protocol",

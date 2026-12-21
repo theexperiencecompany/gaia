@@ -46,6 +46,7 @@ vi.mock("../../src/lib/service-starter.js", async (importOriginal) => ({
     typeof import("../../src/lib/service-starter.js")
   >()),
   startServices: fakes.startServices,
+  installedReleaseImages: async () => ["gaia", "gaia-web"],
 }));
 vi.mock("../../src/lib/prerequisite-install.js", async (importOriginal) => ({
   ...(await importOriginal<
@@ -91,6 +92,12 @@ vi.mock("../../src/lib/setup-endpoints.js", () => ({
 vi.mock("../../src/lib/local-name.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/local-name.js")>()),
   setUpLocalName: async () => undefined,
+}));
+
+// The data upgrade's own tests are in __tests__/upgrades; here it finds nothing pending.
+vi.mock("../../src/upgrades/runner.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/upgrades/runner.js")>()),
+  runUpgradeSteps: async () => ({ applied: [] }),
 }));
 
 import { runUpFlow } from "../../src/commands/up/flow.js";

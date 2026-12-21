@@ -1,6 +1,6 @@
 """Unit tests for the account-center workspace sync glue.
 
-Every source (payment provider, Redis-backed usage, Mongo user, user
+Every source (payment provider, Redis-backed usage, Postgres user, user
 instructions, ElevenLabs catalog, platform links, JuiceFS) is mocked at its seam; the logic under test
 is the projection assembly, the per-group failure isolation, and the
 changed-body-only materialization contract.
@@ -150,9 +150,7 @@ def sources():
         get=AsyncMock(return_value=_user(preferences={"response_style": "brief"}))
     )
     instructions = AsyncMock(
-        return_value=UserInstructionsDocument(
-            user_id="user-42", scope=GLOBAL_INSTRUCTIONS_SCOPE, content="Be terse.", revision=1
-        )
+        return_value=UserInstructionsDocument(user_id="user-42", content="Be terse.", revision=1)
     )
     voices = AsyncMock(return_value=catalog)
     linked_platforms = AsyncMock(return_value=linked)
@@ -391,7 +389,7 @@ class TestProjectionBodies:
         )
 
     async def test_preferences_carry_the_onboarding_persona(self, sources) -> None:
-        """Profession and needs are what the agent reads; onboarding answers used to stop at Mongo."""
+        """Profession and needs are what the agent reads; onboarding answers."""
         with patch(
             f"{MODULE}.user_repository",
             get=AsyncMock(
@@ -412,37 +410,11 @@ class TestProjectionBodies:
                 "needs": ["inbox", "calendar"],
             }
 
-    async def test_preferences_drop_a_need_outside_the_allowed_keys(self, sources) -> None:
-        """The typed onboarding subdocument drops an unknown need at the user read, not at the group."""
-        with patch(
-            f"{MODULE}.user_repository",
-            get=AsyncMock(return_value=_user(preferences={"needs": ["telepathy"]})),
-        ):
-            files, failed = await _build()
-            body = await _body("preferences")
-
-        assert f"{ACCOUNT_DIR}/preferences.json" not in failed
-        assert "preferences" in _ids(files)
-        assert body["needs"] == []
-
     async def test_preferences_without_a_user_has_no_timezone(self, sources) -> None:
         with patch(f"{MODULE}.user_repository", get=AsyncMock(return_value=None)):
             assert await _body("preferences") == {
                 "response_style": None,
                 "timezone": None,
-                "profession": None,
-                "needs": None,
-            }
-
-    async def test_preferences_ignore_a_non_dict_preferences_blob(self, sources) -> None:
-        """Mongo's onboarding.preferences is an untyped blob; a string or list must read as "no preferences"."""
-        with patch(
-            f"{MODULE}.user_repository",
-            get=AsyncMock(return_value=_user(preferences="brief")),
-        ):
-            assert await _body("preferences") == {
-                "response_style": None,
-                "timezone": "UTC",
                 "profession": None,
                 "needs": None,
             }
@@ -617,7 +589,7 @@ class TestSourceFailureIsolation:
         async with captured_wide_event() as event:
             with patch(
                 f"{MODULE}.PlatformLinkService.get_linked_platforms",
-                new=AsyncMock(side_effect=RuntimeError("mongo down")),
+                new=AsyncMock(side_effect=RuntimeError("db down")),
             ):
                 await _build()
 
@@ -625,7 +597,7 @@ class TestSourceFailureIsolation:
         assert "linked accounts skipped" in error["msg"]
         assert error["user"] == {"id": USER_ID}
         assert error["error_type"] == "RuntimeError"
-        assert error["error"] == "mongo down"
+        assert error["error"] == "db down"
         assert error["preserved"] == sorted(
             f"{ACCOUNT_DIR}/{ACCOUNT_LINKED_ACCOUNTS_DIRNAME}/{p.value}.json" for p in Platform
         )

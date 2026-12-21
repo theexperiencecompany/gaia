@@ -33,7 +33,7 @@ def get_next_run_time(
     """Get the next scheduled run time for a cron expression, returned in UTC.
 
     The cron fields are wall-clock time in tz, the schedule's own timezone, so "0 9 * * *"
-    with tz=Timezone.parse("Asia/Kolkata") fires at 09:00 IST. With tz omitted the cron is
+    with tz=Timezone.parse_strict("Asia/Kolkata") fires at 09:00 IST. With tz omitted the cron is
     read in base_time's OWN zone rather than silently reinterpreted in UTC; only a naive or
     absent base falls back to UTC. base_time defaults to now. Raises CronError on a bad expr.
     """
@@ -46,7 +46,7 @@ def get_next_run_time(
 
     # An explicit schedule tz wins; otherwise interpret the cron in the base
     # time's own (now tz-aware) zone rather than forcing UTC.
-    zone = tz or Timezone.parse(base_time.tzinfo)
+    zone = tz or Timezone.parse_strict(base_time.tzinfo)
     log.set(cron_expr=cron_expr, user_timezone=zone.value)
 
     # A tz-aware base makes croniter carry its current UTC offset forward, so a

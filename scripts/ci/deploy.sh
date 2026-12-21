@@ -7,19 +7,16 @@
 #                               published to GHCR without it (drift). Writes
 #                               backend_deploy / backend_orphaned to
 #                               $GITHUB_OUTPUT.
+#   freshness                   Is $GITHUB_SHA still master's tip? Writes
+#                               stale / tip to $GITHUB_OUTPUT; only the tip
+#                               writes prod. FRESHNESS_BYPASS=true never skips.
 #   stack                       `docker stack deploy` the production Swarm stack
 #                               from the private gaia-infra checkout at .infra/.
 #   migrate                     Before the rollout, run the release's data
 #                               migrations (apps/api/scripts/post_deploy.py) as
 #                               a one-shot Swarm job on the NEW apps image; a
-#                               failure stops the deploy with nothing touched.
-#                               Then run one asking whether any
-#                               conversation still needs the migration catch-up.
-#                               None: return, and the rollout runs with no
-#                               downtime. Some: scale the old writers to 0, run
-#                               the catch-up job, and on its failure scale them
-#                               back up and fail. Writes catch_up= and
-#                               writers_down= to $GITHUB_OUTPUT.
+#                               failure stops the deploy with nothing touched,
+#                               and the rollout runs with no downtime.
 #   verify                      Everything a deploy needs, without touching a
 #                               single service — the rehearsal to run after
 #                               changing the infra repo, the deploy key or
@@ -45,8 +42,8 @@
 #   verify-commit               Fail unless prod's /health (and each bot's,
 #                               when bots were deployed) serves the commit
 #                               baked into the deployed image. Writes commit=.
-#   verify-alert-rules          Fail unless the rules file in the running
-#                               grafana task carries exactly the uids in the
+#   verify-alert-rules          Fail unless the rules the running Grafana
+#                               has loaded are exactly the uids in the
 #                               repo's alert-rules.yaml.
 #   changelog                   Commit subjects PREVIOUS..COMMIT (changes=).
 #   unwedge                     Force-cancel master runs parked on a deployment
@@ -61,13 +58,13 @@
 #           BOTS_AFFECTED, GITHUB_OUTPUT.
 #   stack   GAIA_IMAGE_TAG / GAIA_BOTS_IMAGE_TAG / GAIA_GRAFANA_IMAGE_TAG pin
 #           the images; empty falls through to the compose file's
-#           ${VAR:-latest} defaults. Needs the `prod` docker context.
+#           ${VAR:-latest} defaults. Needs the `prod` docker context. Dies
+#           before `docker stack deploy` when a rendered image is not in the
+#           registry.
 #   verify  as `stack`, minus the write.
 #   smoke   PROD_ORIGIN, PROD_WEB_ORIGIN; GITHUB_OUTPUT, GITHUB_STEP_SUMMARY.
 #           No secrets: every read is anonymous.
-#   migrate GITHUB_OUTPUT (required); GAIA_IMAGE_TAG as `stack`;
-#           MIGRATE_RELEASE_TIMEOUT_SECS, MIGRATE_CHECK_TIMEOUT_SECS,
-#           MIGRATE_CATCH_UP_TIMEOUT_SECS, MIGRATE_WRITERS_TIMEOUT_SECS,
+#   migrate GAIA_IMAGE_TAG as `stack`; MIGRATE_RELEASE_TIMEOUT_SECS,
 #           MIGRATE_POLL_SECS. Needs the `prod` docker context and a GHCR
 #           login (the job pulls the image).
 #   retag   from-env: APPS_IMAGE_TAG / BOTS_IMAGE_TAG / GRAFANA_IMAGE_TAG.
@@ -203,6 +200,20 @@ cmd_plan() {
   echo "  docker-release result: $DOCKER_RELEASE_RESULT (images_published=$BACKEND_IMAGES_PUBLISHED)"
 }
 
+# _stack_images_exist <rendered stack> — every image of ours the stack names is
+# in the registry, or die naming each missing ref before any service is touched.
+# Third-party images are pinned and immutable, and probing them would spend
+# Docker Hub's anonymous pull budget on every deploy.
+_stack_images_exist() {
+  local images image missing=""
+  images=$(yq '.services[].image' <<< "$1" | sort -u) || ci_die "deploy stack: cannot read the images from the rendered stack"
+  while IFS= read -r image; do
+    [[ "$image" == "$GHCR_NAMESPACE/"* ]] || continue
+    docker manifest inspect "$image" > /dev/null 2>&1 || missing+="  $image"$'\n'
+  done <<< "$images"
+  [[ -z "$missing" ]] || ci_die "deploy stack: images missing from the registry, nothing was rolled out:"$'\n'"${missing%$'\n'}"
+}
+
 _cmd_swarm_stack() {
 
   local MODE="$1"
@@ -220,8 +231,11 @@ _cmd_swarm_stack() {
 
   case "$MODE" in
     deploy)
+      _stack_images_exist "$(docker --context prod stack config -c "$STACK_FILE")"
+      # --prune: a service dropped from the stack file is removed, not left running its last image.
       docker --context prod stack deploy \
         --with-registry-auth \
+        --prune \
         -c "$STACK_FILE" \
         gaia-prod
       ;;
@@ -239,52 +253,17 @@ _cmd_swarm_stack() {
   esac
 }
 
-# The pre-rollout migrations (cmd_migrate). First the release step
+# The pre-rollout migrations (cmd_migrate): the release step
 # (apps/api/scripts/post_deploy.py) runs every pending data migration while the
-# old build still serves. Then the new API refuses to
-# boot while any conversation holds data the conversation log does not match,
-# and the old build writes that data until it stops, so a catch-up runs only
-# with the old writers down. Bots and the voice agent write conversations
-# through the API, so stopping these two stops every conversation write.
+# old build still serves.
 _MIGRATE_TEMPLATE="gaia-prod_gaia-backend"
-_MIGRATE_WRITERS=(gaia-prod_gaia-backend gaia-prod_arq_worker)
-_MIGRATE_SCRIPT=(python -m scripts.migrate_conversations)
 _MIGRATE_RELEASE_STEP=(python -m scripts.post_deploy --apply)
-# CATCH_UP_NEEDED_EXIT in apps/api/scripts/migrate_conversations.py.
-_MIGRATE_CATCH_UP_NEEDED=3
-# Job services not yet removed, and the `svc=replicas` pairs that put stopped
-# writers back: the EXIT trap reads both, so no exit path leaves either behind.
+# Job services not yet removed: the EXIT trap reads it, so no exit path leaves one behind.
 _MIGRATE_JOBS=""
-_MIGRATE_RESTORE=""
-_MIGRATE_CAUGHT_UP=false
 _MIGRATE_ENV_FILE=""
 _MIGRATE_JOB_EXIT=""
 
 _migrate_docker() { docker --context prod "$@"; }
-
-# _migrate_running <service> — its tasks Running right now, whatever their
-# desired state: a task told to shut down still writes until it exits.
-_migrate_running() {
-  local states
-  states=$(_migrate_docker service ps "$1" --format '{{.CurrentState}}') \
-    || ci_die "deploy migrate: cannot list the tasks of $1"
-  grep -c '^Running' <<< "$states" || true
-}
-
-# _migrate_await <service> <le|ge> <count> — wait, bounded by
-# MIGRATE_WRITERS_TIMEOUT_SECS, until its Running tasks are at most / at least
-# count; 1 on timeout.
-_migrate_await() {
-  local svc="$1" op="$2" want="$3" running
-  local deadline=$(( $(date +%s) + ${MIGRATE_WRITERS_TIMEOUT_SECS:-300} ))
-  while :; do
-    running=$(_migrate_running "$svc") || return 1
-    if [[ "$op" = le ]] && (( running <= want )); then return 0; fi
-    if [[ "$op" = ge ]] && (( running >= want )); then return 0; fi
-    (( $(date +%s) < deadline )) || return 1
-    sleep "${MIGRATE_POLL_SECS:-5}"
-  done
-}
 
 _migrate_job_logs() {
   ci_group "Logs of $1"
@@ -366,70 +345,24 @@ _migrate_job() {
   echo "deploy migrate: the $kind job exited $code"
 }
 
-# On every exit: no job service outlives the step, and writers stopped for a
-# catch-up that did not succeed come back on the image they were running.
+# On every exit: no job service outlives the step.
 _migrate_on_exit() {
-  local rc=$? job pair
+  local rc=$? job
   [[ -z "$_MIGRATE_ENV_FILE" ]] || rm -f "$_MIGRATE_ENV_FILE"
   for job in $_MIGRATE_JOBS; do
     _migrate_remove_job "$job"
   done
-  if [[ -n "$_MIGRATE_RESTORE" ]] && [[ "$_MIGRATE_CAUGHT_UP" != true ]]; then
-    echo "deploy migrate: scaling the old writers back up ($_MIGRATE_RESTORE)"
-    # shellcheck disable=SC2086 # one svc=replicas word per writer
-    if _migrate_docker service scale --detach $_MIGRATE_RESTORE > /dev/null; then
-      for pair in $_MIGRATE_RESTORE; do
-        _migrate_await "${pair%%=*}" ge "${pair#*=}" \
-          || printf '::error::%s\n' "deploy migrate: ${pair%%=*} is not back to ${pair#*=} Running tasks — check the VM" >&2
-      done
-    else
-      printf '::error::%s\n' "deploy migrate: could not scale the old writers back up — prod is DOWN; run docker service scale $_MIGRATE_RESTORE" >&2
-    fi
-    (( rc != 0 )) || rc=1
-  fi
   exit "$rc"
 }
 
 cmd_migrate() {
-  : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
   _MIGRATE_IMAGE="$GHCR_NAMESPACE/${APPS_IMAGE_REPOS[0]}:${GAIA_IMAGE_TAG:-latest}"
   trap _migrate_on_exit EXIT
 
   _migrate_job release "${MIGRATE_RELEASE_TIMEOUT_SECS:-1800}" "${_MIGRATE_RELEASE_STEP[@]}"
   [[ "$_MIGRATE_JOB_EXIT" = 0 ]] \
-    || ci_die "deploy migrate: the release's migrations failed (exit $_MIGRATE_JOB_EXIT) — nothing was stopped or rolled out"
-
-  _migrate_job check "${MIGRATE_CHECK_TIMEOUT_SECS:-600}" "${_MIGRATE_SCRIPT[@]}" --check
-  case "$_MIGRATE_JOB_EXIT" in
-    0)
-      printf 'catch_up=none\nwriters_down=false\n' >> "$GITHUB_OUTPUT"
-      ci_ok "deploy migrate: no conversation needs a catch-up — the rollout runs with no downtime"
-      return 0
-      ;;
-    "$_MIGRATE_CATCH_UP_NEEDED") echo "catch_up=needed" >> "$GITHUB_OUTPUT" ;;
-    *) ci_die "deploy migrate: the check job failed (exit $_MIGRATE_JOB_EXIT) — nothing was stopped or rolled out" ;;
-  esac
-
-  local svc replicas
-  for svc in "${_MIGRATE_WRITERS[@]}"; do
-    replicas=$(_migrate_docker service inspect "$svc" --format '{{.Spec.Mode.Replicated.Replicas}}') \
-      || ci_die "deploy migrate: cannot read the replica count of $svc"
-    _MIGRATE_RESTORE="${_MIGRATE_RESTORE:+$_MIGRATE_RESTORE }$svc=$replicas"
-  done
-  echo "deploy migrate: a catch-up is needed — stopping the old writers (${_MIGRATE_WRITERS[*]})"
-  _migrate_docker service scale --detach "${_MIGRATE_WRITERS[@]/%/=0}" > /dev/null \
-    || ci_die "deploy migrate: could not scale the old writers to 0"
-  for svc in "${_MIGRATE_WRITERS[@]}"; do
-    _migrate_await "$svc" le 0 \
-      || ci_die "deploy migrate: $svc still has Running tasks after ${MIGRATE_WRITERS_TIMEOUT_SECS:-300}s — not migrating under a live writer"
-  done
-
-  _migrate_job catch-up "${MIGRATE_CATCH_UP_TIMEOUT_SECS:-1800}" "${_MIGRATE_SCRIPT[@]}"
-  [[ "$_MIGRATE_JOB_EXIT" = 0 ]] \
-    || ci_die "deploy migrate: the catch-up job failed (exit $_MIGRATE_JOB_EXIT) — the new image was not rolled out"
-  _MIGRATE_CAUGHT_UP=true
-  echo "writers_down=true" >> "$GITHUB_OUTPUT"
-  ci_ok "deploy migrate: caught up; the writers stay stopped until the rollout starts them on the new image"
+    || ci_die "deploy migrate: the release's migrations failed (exit $_MIGRATE_JOB_EXIT) — nothing was rolled out"
+  ci_ok "deploy migrate: the release's migrations ran — the rollout runs with no downtime"
 }
 
 cmd_retag() {
@@ -450,7 +383,7 @@ cmd_retag() {
 
   is_deployed_repo() {
     local name
-    for name in "${APPS_IMAGE_REPOS[@]}" "${BOTS_IMAGE_REPOS[@]}" "$GRAFANA_IMAGE_REPO"; do
+    for name in "${APPS_IMAGE_REPOS[@]}" "$FORTRESS_IMAGE_REPO" "${BOTS_IMAGE_REPOS[@]}" "$GRAFANA_IMAGE_REPO"; do
       [[ "$1" == "$GHCR_NAMESPACE/$name" ]] && return 0
     done
     return 1
@@ -467,7 +400,7 @@ cmd_retag() {
     from-env)
       retagged=false
       if [[ -n "${APPS_IMAGE_TAG:-}" ]]; then
-        for repo in "${APPS_IMAGE_REPOS[@]}"; do
+        for repo in "${APPS_IMAGE_REPOS[@]}" "$FORTRESS_IMAGE_REPO"; do
           retag "$GHCR_NAMESPACE/$repo:$APPS_IMAGE_TAG"
         done
         retagged=true
@@ -495,7 +428,7 @@ cmd_retag() {
       : "${DOCKER_CONTEXT:?DOCKER_CONTEXT is required}"
       : "${STACK:?STACK is required}"
       if [[ "$ROLLBACK_MODE" = "digest" ]]; then
-        # Digest rollback only touches gaia-backend/arq_worker, both on the gaia
+        # Digest rollback only touches gaia-backend, on the gaia
         # repo — re-point exactly that repo's :latest at the pinned ref.
         : "${IMAGE_DIGEST:?IMAGE_DIGEST is required for digest mode}"
         retag "$IMAGE_DIGEST"
@@ -818,7 +751,7 @@ cmd_verify_commit() {
   echo "commit=$apps_sha" >> "$GITHUB_OUTPUT"
 }
 
-# alert_rule_uid_diff <expected uids> <shipped uids> — newline lists in, one
+# alert_rule_uid_diff <expected uids> <loaded uids> — newline lists in, one
 # `missing <uid>` / `extra <uid>` line per difference out; empty when equal.
 alert_rule_uid_diff() {
   comm -23 <(sort -u <<< "$1") <(sort -u <<< "$2") | sed 's/^/missing /'
@@ -826,7 +759,7 @@ alert_rule_uid_diff() {
 }
 
 _GRAFANA_SERVICE="gaia-prod_grafana"
-_GRAFANA_RULES_FILE="/etc/grafana/provisioning/alerting/alert-rules.yaml"
+_GRAFANA_RULES_API="http://localhost:3000/api/v1/provisioning/alert-rules"
 
 # alert_rule_uids — the rule uids in the rules file on stdin. Every rule opens its
 # list item with its uid; yq is not on every runner that runs this.
@@ -834,32 +767,66 @@ alert_rule_uids() {
   sed -nE 's/^[[:space:]]*-[[:space:]]+uid:[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]*$/\1/p'
 }
 
-# shipped_alert_rule_uids — the uids in the rules file the running grafana task was
-# built with. Read off the image, so no Grafana login is involved.
-shipped_alert_rule_uids() {
+# loaded_alert_rule_uids — the uids of the rules the running Grafana has loaded,
+# read from its own API inside the container. File provisioning never deletes a
+# rule that left the file, so the image's copy of the file is not what fires.
+loaded_alert_rule_uids() {
   local cid
   cid=$(docker --context prod ps -q --filter "label=com.docker.swarm.service.name=$_GRAFANA_SERVICE")
   # none is a task not up yet, two is Swarm mid-roll: neither is the release to judge
   [[ "$(grep -c . <<< "$cid")" == 1 ]] || return 1
-  docker --context prod exec "$cid" cat "$_GRAFANA_RULES_FILE" | alert_rule_uids
+  # shellcheck disable=SC2016 # expanded inside the grafana container
+  docker --context prod exec "$cid" sh -c \
+    'curl -sf --max-time 10 -u "${GF_SECURITY_ADMIN_USER:-admin}:$(cat "$GF_SECURITY_ADMIN_PASSWORD__FILE")" "$0"' \
+    "$_GRAFANA_RULES_API" \
+    | python3 -c 'import json, sys; print("\n".join(rule["uid"] for rule in json.load(sys.stdin)))'
 }
 
 cmd_verify_alert_rules() {
   local file="${ALERT_RULES_FILE:-infra/docker/observability/grafana/provisioning/alerting/alert-rules.yaml}"
   [[ -s "$file" ]] || ci_die "deploy verify-alert-rules: $file is missing or empty"
-  local expected shipped="" diff
+  local expected loaded="" diff
   expected=$(alert_rule_uids < "$file")
   [[ -n "$expected" ]] || ci_die "deploy verify-alert-rules: $file declares no rule uids"
   local deadline=$(( $(date +%s) + ${GRAFANA_VERIFY_TIMEOUT_SECS:-120} ))
   # the old task still answers while Swarm rolls the new one, so a difference is retried too
-  until shipped=$(shipped_alert_rule_uids) && diff=$(alert_rule_uid_diff "$expected" "$shipped") && [[ -z "$diff" ]]; do
+  until loaded=$(loaded_alert_rule_uids) && diff=$(alert_rule_uid_diff "$expected" "$loaded") && [[ -z "$diff" ]]; do
     if (( $(date +%s) >= deadline )); then
-      [[ -n "$shipped" ]] || ci_die "deploy verify-alert-rules: the $_GRAFANA_SERVICE task has no rules at $_GRAFANA_RULES_FILE"
-      ci_die "deploy verify-alert-rules: the running Grafana image carries different rules than $file: ${diff//$'\n'/, }"
+      [[ -n "$loaded" ]] || ci_die "deploy verify-alert-rules: the $_GRAFANA_SERVICE task has no rules loaded"
+      ci_die "deploy verify-alert-rules: the running Grafana has loaded different rules than $file: ${diff//$'\n'/, } (a rule removed from the file stays loaded until its uid is under deleteRules)"
     fi
     sleep "${GRAFANA_VERIFY_POLL_SECS:-5}"
   done
-  ci_ok "deploy verify-alert-rules: the running Grafana image carries exactly the $(wc -l <<< "$expected" | tr -d ' ') rules in $file"
+  ci_ok "deploy verify-alert-rules: the running Grafana has loaded exactly the $(wc -l <<< "$expected" | tr -d ' ') rules in $file"
+}
+
+# cmd_freshness — is this run still master's tip? Only the tip writes prod: a
+# run behind it skips, and the tip ships everything it carried. Writes stale
+# (true|false) and tip to $GITHUB_OUTPUT. FRESHNESS_BYPASS=true (an operator's
+# explicit deploy dispatch) is never stale. A failed tip read fails the step,
+# so a deploy never runs on a guess.
+cmd_freshness() {
+  : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+  : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
+  : "${GITHUB_SHA:?GITHUB_SHA is required}"
+  local what="${FRESHNESS_WHAT:-Deploy}" tip
+  if [[ "${FRESHNESS_BYPASS:-}" == "true" ]]; then
+    echo "stale=false" >> "$GITHUB_OUTPUT"
+    ci_ok "deploy freshness: explicit deploy dispatch, never skipped"
+    return 0
+  fi
+  if ! tip="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq .object.sha)"; then
+    echo "::error title=Freshness check failed::could not read master tip; nothing was deployed"
+    return 1
+  fi
+  echo "tip=$tip" >> "$GITHUB_OUTPUT"
+  if [[ "$tip" == "$GITHUB_SHA" ]]; then
+    echo "stale=false" >> "$GITHUB_OUTPUT"
+    ci_ok "deploy freshness: ${GITHUB_SHA:0:8} is master's tip"
+    return 0
+  fi
+  echo "stale=true" >> "$GITHUB_OUTPUT"
+  echo "::notice title=${what} skipped, superseded::${GITHUB_SHA:0:8} is behind master tip ${tip:0:8}; the tip ships everything it carried."
 }
 
 cmd_served_commit() {
@@ -981,6 +948,7 @@ main() {
     notify) cmd_notify "$@" ;;
     failing-checks) cmd_failing_checks "$@" ;;
     served-commit) cmd_served_commit "$@" ;;
+    freshness) cmd_freshness "$@" ;;
     verify-commit) cmd_verify_commit "$@" ;;
     verify-alert-rules) cmd_verify_alert_rules "$@" ;;
     changelog) cmd_changelog "$@" ;;

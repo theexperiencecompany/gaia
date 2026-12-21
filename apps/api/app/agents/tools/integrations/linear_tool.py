@@ -9,14 +9,14 @@ Note: Errors are raised as exceptions - Composio wraps responses automatically.
 """
 
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TypeVar
 
 from composio import Composio
 from composio.types import ExecuteRequestFn
-from langgraph.config import get_config
 
 from app.decorators import with_doc
+from app.models.agent_models import run_local_today
 from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.linear import (
@@ -105,7 +105,6 @@ from app.utils.linear_utils import (
     priority_to_int,
     priority_to_str,
 )
-from app.utils.timezone import home_timezone_from_config
 
 _CLOSED_STATE_TYPES = ("completed", "canceled")
 _URGENT_PRIORITIES = (1, 2)
@@ -123,18 +122,6 @@ _RELATION_TYPES: dict[str, str] = {
 
 def _user_id(auth_credentials: dict[str, object]) -> str:
     return CustomToolAuthCredentials.parse(auth_credentials).user_id
-
-
-def _user_local_today() -> date:
-    """Today's date in the user's home zone (from the agent config).
-
-    Due-date filters ("today"/"overdue"/"this week") must use the user's local
-    date, not the server's. Falls back to the UTC date outside an agent run.
-    """
-    try:
-        return home_timezone_from_config(get_config()).now().date()
-    except Exception:
-        return datetime.now(UTC).date()
 
 
 def _parse_due_date(due_date: str | None) -> date | None:
@@ -309,7 +296,7 @@ def _run_get_my_tasks(request: GetMyTasksInput, user_id: str) -> dict[str, objec
         user_id,
         LinearIssuesData,
     ).issues.nodes
-    today = _user_local_today()
+    today = run_local_today()
     week_end = today + timedelta(days=7)
 
     filtered: list[LinearIssueSummary] = []
@@ -742,7 +729,7 @@ def _run_get_workspace_context(user_id: str) -> dict[str, object]:
         LinearIssuesData,
     ).issues.nodes
 
-    today = _user_local_today()
+    today = run_local_today()
     overdue: list[dict[str, object]] = []
     high_priority: list[dict[str, object]] = []
     sla_at_risk: list[dict[str, object]] = []
@@ -800,7 +787,7 @@ def _run_gather_context(user_id: str) -> dict[str, object]:
         LinearIssuesData,
     ).issues.nodes
 
-    today = _user_local_today()
+    today = run_local_today()
     overdue: list[dict[str, object]] = []
     high_priority: list[dict[str, object]] = []
 
