@@ -22,6 +22,7 @@ import pytest
 from app.browser_host.irreversible import Gesture
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import REFUSAL_KEY
+from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_APPROVAL_STOP,
     BROWSER_END_SUMMARY,
@@ -53,8 +54,8 @@ pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(SCEN
 _PASSWORD_VALUE = "document.querySelector('input[name=password]').value"
 #: A page script that changes the page: V8 stops it as a side effect.
 _CHANGE_TITLE = "document.title = 'changed'"
-#: The handoff message's live-view line; the link is the page whose Done a person presses.
-_LIVE_LINK = re.compile(r"Open the live browser: (\S+)")
+#: The live view the hand-off sends as a button, shown in the chat as its bare URL: the page whose Done a person presses.
+_LIVE_LINK = re.compile(rf"{re.escape(settings.FRONTEND_URL)}/\S+")
 
 
 def _marker() -> str:

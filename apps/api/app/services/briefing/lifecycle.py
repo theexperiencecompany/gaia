@@ -47,7 +47,7 @@ async def already_delivered(user_id: str, clock: UserClock, kind: BriefingKind) 
     return False
 
 
-async def left_undelivered(user_id: str, clock: UserClock, kind: BriefingKind) -> bool:
-    """Whether today's brief of kind is stored but its delivery never completed."""
+async def reached_user(user_id: str, clock: UserClock, kind: BriefingKind) -> bool:
+    """Whether any step of today's brief of kind went out, so the user has some of it."""
     stored = await briefing_repository.find_for_date(user_id, clock.today, kind)
-    return stored is not None and (stored.delivery is None or stored.delivery.completed_at is None)
+    return stored is not None and stored.delivery is not None and bool(stored.delivery.done)

@@ -239,7 +239,6 @@ class TestWhatARunRecords:
                 series_count=1,
                 source_count=1,
                 composition_salvaged=False,
-                voice_salvaged=False,
             ),
         )
 

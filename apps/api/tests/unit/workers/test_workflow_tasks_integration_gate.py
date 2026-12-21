@@ -20,15 +20,14 @@ import time_machine
 
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.settings import settings
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.models.notification.details_models import WorkflowPausedNotification
 from app.models.notification.notification_models import (
-    ActionStyle,
-    ActionType,
     NotificationSourceEnum,
     NotificationType,
 )
 from app.models.scheduler_models import DeactivationReason
+from app.models.tell_models import TellLink, WorkflowPaused
 from app.models.user_models import UserDocument
 from app.models.workflow_models import IntegrationRef
 from app.workers.tasks.workflow_tasks import (
@@ -79,7 +78,7 @@ async def _run_task(
         patch(
             f"{PAUSE_MODULE}.WorkflowService.deactivate_workflow", new_callable=AsyncMock
         ) as deactivate,
-        patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify,
+        patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify,
         patch(f"{MODULE}.enforce_cost_budget", new_callable=AsyncMock) as budget,
         patch(f"{MODULE}.create_execution", new_callable=AsyncMock) as create,
         patch(
@@ -120,10 +119,8 @@ class TestADisconnectedIntegrationPausesTheWorkflow:
         _, _, notify, _ = await _run_task(_workflow(), GMAIL, {"trigger_type": "schedule"})
 
         assert notify.await_count == 1
-        assert notify.await_args.args[0].message == (
-            "Morning roadmap digest is paused because Gmail isn't connected. "
-            f"Reconnect [Gmail]({FRONTEND}/integrations?connect=gmail) "
-            "and it'll resume automatically."
+        assert notify.await_args.args[0].facts == (
+            WorkflowPaused(workflow="Morning roadmap digest", missing_apps=("Gmail",)),
         )
 
     async def test_the_skip_reason_names_every_integration_the_fire_lacked(self) -> None:
@@ -172,7 +169,7 @@ class TestTheLimitNoticeSpeaksOncePerWindow:
                 new_callable=AsyncMock,
                 return_value=not already_sent,
             ),
-            patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify,
+            patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify,
         ):
             error = RateLimitExceededException(feature="trigger_workflow_executions")
             await _notify_workflow_failed(error, _workflow(), "exec_1")
@@ -192,13 +189,13 @@ class TestTheLimitNoticeSpeaksOncePerWindow:
 class TestTheNoticeTellsTheUserWhatToReconnect:
     """The pause notice must be actionable: which workflow, which integration, and one click to fix it.
 
-    These pin the facts and the link, because a notice naming the wrong integration is the loop it
-    was written to end.
+    These pin the facts GAIA words and the buttons, because a notice naming the wrong integration
+    is the loop it was written to end.
     """
 
     @staticmethod
     async def _sent(missing: list[IntegrationRef]) -> Any:
-        with patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify:
+        with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_paused_for_integrations(_workflow(), missing, FIRED_AT)
         return notify.await_args.args[0]
 
@@ -207,26 +204,18 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
         """Regression: the f-string said "needs Gmail, Notion, which isn't connected", with no link."""
         request = await self._sent(GMAIL_AND_NOTION)
 
-        sentence = (
-            "Morning roadmap digest is paused because Gmail and Notion aren't connected. "
-            f"Reconnect [Gmail]({FRONTEND}/integrations?connect=gmail) and "
-            f"[Notion]({FRONTEND}/integrations?connect=notion) and it'll resume automatically."
+        assert request.facts == (
+            WorkflowPaused(workflow="Morning roadmap digest", missing_apps=("Gmail", "Notion")),
         )
-        assert (request.content.title, request.message) == ("Morning roadmap digest", sentence)
-        assert request.content.body == sentence
-
-    @pytest.mark.regression
-    async def test_the_button_connects_the_first_missing_integration_in_place(self) -> None:
-        request = await self._sent(GMAIL_AND_NOTION)
-
-        (action,) = request.content.actions
-        assert action.label == "Connect Gmail"
-        assert action.type == ActionType.REDIRECT
-        assert action.style == ActionStyle.PRIMARY
-        # ?connect= starts the connect flow; ?id= only opens the sidebar (useIntegrationDeepLink).
-        assert action.config.redirect.url == "/integrations?connect=gmail"
-        assert action.config.redirect.open_in_new_tab is False
-        assert action.config.redirect.close_notification is True
+        # One button per app: each reconnects one, and the workflow resumes once all are.
+        assert request.links == (
+            TellLink(
+                purpose=LinkPurpose.RECONNECT, url="/integrations?connect=gmail", name="Gmail"
+            ),
+            TellLink(
+                purpose=LinkPurpose.RECONNECT, url="/integrations?connect=notion", name="Notion"
+            ),
+        )
 
     async def test_it_reaches_this_user_as_an_integration_warning(self) -> None:
         request = await self._sent(GMAIL_AND_NOTION)
@@ -244,7 +233,7 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
         """A notice that can't be delivered must not become a worker error, or the whole fire retries for nothing."""
         with (
             patch(
-                f"{MODULE}.notification_service.notify",
+                f"{MODULE}.tell_user",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("database down"),
             ),
@@ -272,7 +261,7 @@ class TestTheLimitNoticeIsClaimedPerWorkflow:
                 new_callable=AsyncMock,
                 return_value=True,
             ) as claim,
-            patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock),
+            patch(f"{MODULE}.tell_user", new_callable=AsyncMock),
         ):
             await _notify_workflow_failed(
                 RateLimitExceededException(feature="trigger_workflow_executions"),
@@ -287,13 +276,13 @@ class TestEachNoticeHasTheOneIdItsFactHas:
     """The id is the dedupe key: a retried fire must reproduce it exactly, or the user is told twice."""
 
     async def test_a_pause_notice_is_keyed_by_the_workflow_and_the_fire(self) -> None:
-        with patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify:
+        with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_paused_for_integrations(_workflow(), GMAIL, FIRED_AT)
 
         assert notify.await_args.args[0].id == "0c283fdd-c262-5a7c-a6b2-ba1839d4f004"
 
     async def test_a_failure_notice_is_keyed_by_its_execution(self) -> None:
-        with patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify:
+        with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_failed(RuntimeError("boom"), _workflow(), "exec_1")
 
         assert notify.await_args.args[0].id == "bbca019f-e409-551c-b121-e67c1ebd72f0"
@@ -301,7 +290,7 @@ class TestEachNoticeHasTheOneIdItsFactHas:
     # 02:00 in Kolkata is still 14 Nov in UTC: the day is UTC's, never the host's.
     @time_machine.travel(datetime(2026, 11, 15, 2, 0, tzinfo=ZoneInfo("Asia/Kolkata")), tick=False)
     async def test_a_failure_before_any_execution_record_is_one_notice_per_utc_day(self) -> None:
-        with patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify:
+        with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_failed(RuntimeError("boom"), _workflow(), None)
 
         assert notify.await_args.args[0].id == "d8b0529b-1aee-5758-9a1e-6d540d28c8c0"
@@ -309,7 +298,7 @@ class TestEachNoticeHasTheOneIdItsFactHas:
     async def test_closing_out_a_failed_run_notifies_under_that_run(self) -> None:
         with (
             patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-            patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify,
+            patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify,
         ):
             await _record_execution_failure(RuntimeError("boom"), _workflow(), "wf-1", "exec_9")
 

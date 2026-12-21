@@ -51,9 +51,9 @@ describe("maintenance 503", () => {
     expect(calls).toBe(2);
   });
 
-  it("tells the user to send the message again, because it was dropped", () => {
+  it("tells the user to try again, because the message was dropped", () => {
     expect(formatBotError(maintenance())).toBe(
-      "GAIA is being upgraded. Please send that again in a few minutes.",
+      "GAIA is having trouble right now. Try again in a minute.",
     );
   });
 });

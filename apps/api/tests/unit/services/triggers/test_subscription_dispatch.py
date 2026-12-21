@@ -20,7 +20,7 @@ from redis.exceptions import RedisError
 import respx
 import time_machine
 
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.constants.todos import TodoActivityEvent, TodoCompleter
 from app.constants.trigger_gates import GateAuthor
 from app.db.repositories.errors import RepositoryError
@@ -30,6 +30,7 @@ from app.models.notification.notification_models import (
     NotificationType,
     notification_id,
 )
+from app.models.tell_models import TellLink, WatchFired
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.trigger_gate_models import AuthoredGate
 from app.models.trigger_subscription_models import (
@@ -148,7 +149,7 @@ def deps():
         patch(f"{_MOD}.redis_cache") as redis,
         patch(f"{_MOD}.enqueue_worker_job", new_callable=AsyncMock) as enqueue,
         patch(f"{_MOD}.RedisPoolManager.get_pool", new_callable=AsyncMock) as get_pool,
-        patch(f"{_MOD}.notification_service.notify", new_callable=AsyncMock) as notify,
+        patch(f"{_MOD}.tell_user", new_callable=AsyncMock) as notify,
         patch(f"{_MOD}.complete_tracked_todo", new_callable=AsyncMock) as done,
         patch(f"{_MOD}.capture") as capture,
         patch(f"{_MOD}.record_todo_activity", new_callable=AsyncMock) as activity,
@@ -938,24 +939,24 @@ class TestActions:
         assert origin.trigger_name == GMAIL
         assert origin.payload == payload
 
-    async def test_notify_sends_a_deep_link_and_changes_nothing(self, deps) -> None:
+    async def test_notify_tells_the_facts_with_a_deep_link_and_changes_nothing(self, deps) -> None:
         sub = _subscription(action=SubscriptionAction.NOTIFY)
         deps.subscribers[:] = [_todo(trigger_subscriptions=[sub])]
 
         await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
 
-        request = deps.notify.await_args.args[0]
-        assert request.id == notification_id(
+        told = deps.notify.await_args.args[0]
+        assert told.id == notification_id(
             USER_ID, "todo_trigger", sub.id, hashlib.sha256(b"{}").hexdigest()
         )
-        assert request.user_id == USER_ID
-        assert request.source == NotificationSourceEnum.TODO_TRIGGER
-        assert request.type == NotificationType.INFO
-        assert request.content.title == "Update on: Chase Acme"
-        assert request.content.body == f"An event you were watching ({GMAIL}) just fired."
-        assert request.content.actions[0].label == "View todo"
-        assert request.content.actions[0].config.redirect.url == f"/todos?todoId={TODO_ID}"
-        assert request.details == TodoTriggerFiredNotification(
+        assert told.user_id == USER_ID
+        assert told.source == NotificationSourceEnum.TODO_TRIGGER
+        assert told.type == NotificationType.INFO
+        assert told.facts == (WatchFired(todo="Chase Acme"),)
+        assert told.links == (
+            TellLink(purpose=LinkPurpose.OPEN_TODO, url=f"/todos?todoId={TODO_ID}"),
+        )
+        assert told.details == TodoTriggerFiredNotification(
             kind=NotificationKind.TODO_TRIGGER_FIRED, todo_id=TODO_ID, subscription_id=sub.id
         )
         deps.enqueue.assert_not_awaited()

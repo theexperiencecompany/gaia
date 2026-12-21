@@ -52,7 +52,6 @@ function renderCard(id: string) {
       integration_connection_required={{
         integration_id: id,
         integration_name: "Custom",
-        message: "Connect it",
         expired: false,
         add_account: false,
         connected_accounts: [],
@@ -151,7 +150,6 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
         integration_connection_required={{
           integration_id: "gmail",
           integration_name: "Gmail",
-          message: "Add another Gmail account.",
           expired: false,
           add_account: true,
           connected_accounts: ["Work", "me@gmail.com"],
@@ -164,7 +162,6 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
     expect(screen.getByText("Work")).toBeDefined();
     expect(screen.getByText("me@gmail.com")).toBeDefined();
     expect(screen.getByText("Connected")).toBeDefined();
-    expect(screen.getByText("Add another Gmail account.")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Add account" }));
 
     await waitFor(() =>
@@ -191,7 +188,6 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
         integration_connection_required={{
           integration_id: "gmail",
           integration_name: "Gmail",
-          message: "Your Gmail account work@acme.com lost its connection.",
           expired: true,
           add_account: false,
           connected_accounts: [],

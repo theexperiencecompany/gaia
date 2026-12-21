@@ -2,6 +2,8 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+import importlib
+import importlib.util
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.language_models.fake_chat_models import (
@@ -316,4 +318,26 @@ def _no_open_question() -> Iterator[None]:
             create=True,
         ),
     ):
+        yield
+
+
+TELL_QUEUE_MODULE = "app.services.conversation.tell_queue"
+
+
+@pytest.fixture(autouse=True)
+def _no_real_tell() -> Iterator[None]:
+    """Refuse to queue a real tell: a unit test that reaches one leaked a job into the developer's Redis.
+
+    Its own patch, not monkeypatch: an autouse monkeypatch here would outlive a module's own
+    autouse fixtures and reorder their teardown.
+    """
+
+    async def refuse(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("a unit test queued a real tell; patch tell_user where it is called")
+
+    # Absent on the regression lane's base revision, which runs this tree against older app code.
+    if importlib.util.find_spec(TELL_QUEUE_MODULE) is None:
+        yield
+        return
+    with patch.object(importlib.import_module(TELL_QUEUE_MODULE), "enqueue_worker_job", refuse):
         yield

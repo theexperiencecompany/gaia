@@ -30,6 +30,7 @@ from app.agents.middleware.accounting import (
 from app.config.model_pricing import calculate_token_cost
 from app.config.rate_limits import get_daily_cost_budget_usd
 from app.config.settings import settings
+from app.constants import fixed_messages
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     BUDGET_WRAPUP_REMAINING_FRACTION,
@@ -50,8 +51,6 @@ from app.models.payment_models import PlanType
 from app.services import cost_budget, llm_metering
 from app.services.cost_budget import (
     BUDGET_WRAPUP_NOTICE,
-    DAILY_BUDGET_STOP_FREE,
-    REQUEST_CEILING_STOP_PRO,
     BudgetCheck,
     is_budget_wrapup_threshold,
 )
@@ -734,6 +733,10 @@ def _stop_reply(text: str) -> AIMessage:
     return AIMessage(content=text, response_metadata={STOP_ANSWER_METADATA_KEY: True})
 
 
+#: The fixed line a free user's reply ends on when today's allowance bound.
+FREE_DAILY_STOP = fixed_messages.REPLY_STOPPED_DAY + fixed_messages.PRO_LIFTS_IT
+
+
 def _model_request(messages: list[Any] | None = None) -> ModelRequest:
     return ModelRequest(model=cast(Any, None), messages=messages or [HumanMessage(content="hi")])
 
@@ -820,7 +823,7 @@ async def test_hard_wall_stop_short_circuits_and_skips_the_wrapup_notice() -> No
         response = await mw.awrap_model_call(_model_request(), handler)
 
     handler.assert_not_called()
-    assert response.result == [_stop_reply(DAILY_BUDGET_STOP_FREE)]
+    assert response.result == [_stop_reply(FREE_DAILY_STOP)]
     assert not any(w.get("msg") == "budget_wrapup_notice" for w in log.get().get("warnings", []))
 
 
@@ -1044,12 +1047,18 @@ async def test_a_ledger_run_is_not_stopped_by_the_users_budget_wall() -> None:
     wall.assert_not_awaited()
 
 
-async def _run_stopped_call(check: BudgetCheck) -> list[Any]:
+#: A chat run's config: its conversation is its thread.
+CHAT_CONFIG: dict[str, Any] = {
+    "configurable": {**CONFIG["configurable"], "conversation_id": "conv-1"}
+}
+
+
+async def _run_stopped_call(check: BudgetCheck, config: dict[str, Any] = CHAT_CONFIG) -> list[Any]:
     """Drive one stopped call; return the streamed frames."""
     frames: list[Any] = []
     mw = LLMAccountingMiddleware(agent_name="a")
     with (
-        patch.object(accounting, "current_run_config", lambda: CONFIG),
+        patch.object(accounting, "current_run_config", lambda: config),
         patch.object(accounting, "get_budget_stop_reason", AsyncMock(return_value=check)),
         patch.object(accounting, "current_stream_writer", lambda: frames.append),
     ):
@@ -1073,7 +1082,7 @@ async def test_the_budget_stop_streams_a_rate_limit_card_a_free_user_can_act_on(
         "plan_required": "pro",
         "reset_time": reset_at.isoformat(),
         "current_plan": "free",
-        "message": DAILY_BUDGET_STOP_FREE,
+        "message": FREE_DAILY_STOP,
     }
 
 
@@ -1089,7 +1098,7 @@ async def test_a_task_size_stop_card_names_the_task_size_wall_with_no_reset() ->
         "plan_required": None,
         "reset_time": None,
         "current_plan": "pro",
-        "message": REQUEST_CEILING_STOP_PRO,
+        "message": fixed_messages.REPLY_STOPPED_REQUEST,
     }
 
 
@@ -1105,7 +1114,8 @@ async def test_a_monthly_stop_card_names_the_monthly_wall_and_the_day_it_resets(
         "plan_required": None,
         "reset_time": reset_at.isoformat(),
         "current_plan": "pro",
-        "message": cost_budget.monthly_budget_stop_text(reset_at),
+        "message": "I stopped partway because you've used this month's allowance. "
+        "It resets on January 15.",
     }
 
 
@@ -1135,7 +1145,41 @@ async def test_a_missing_stream_writer_never_breaks_the_stop() -> None:
     ):
         response = await mw.awrap_model_call(_model_request(), AsyncMock())
 
-    assert response.result == [_stop_reply(DAILY_BUDGET_STOP_FREE)]
+    assert response.result == [_stop_reply(FREE_DAILY_STOP)]
+
+
+@pytest.mark.parametrize(
+    ("check", "line"),
+    [
+        (
+            BudgetCheck(cost_budget.BudgetWall.DAILY_USAGE, 999.0, PlanType.PRO),
+            "I stopped partway because you've used today's allowance.",
+        ),
+        (
+            BudgetCheck(cost_budget.BudgetWall.DAILY_USAGE, 999.0, PlanType.FREE),
+            "I stopped partway because you've used today's allowance. "
+            "Pro gives you a lot more room.",
+        ),
+        (
+            BudgetCheck(cost_budget.BudgetWall.TASK_SIZE, 0.01, PlanType.FREE),
+            "That was too big to finish in one go, so I stopped partway. "
+            "Try a smaller piece of it.",
+        ),
+    ],
+    ids=["pro-daily", "free-daily", "task-size"],
+)
+async def test_a_stopped_reply_ends_on_the_fixed_line_for_its_limit(
+    check: BudgetCheck, line: str
+) -> None:
+    """Founder: a limit is a fixed event, so its line is fixed text, never a model call."""
+    mw = LLMAccountingMiddleware(agent_name="a")
+    with (
+        patch.object(accounting, "current_run_config", lambda: CONFIG),
+        patch.object(accounting, "get_budget_stop_reason", AsyncMock(return_value=check)),
+    ):
+        response = await mw.awrap_model_call(_model_request(), AsyncMock())
+
+    assert response.result == [_stop_reply(line)]
 
 
 def test_a_plan_with_no_configured_budget_never_reaches_the_wrapup_threshold() -> None:

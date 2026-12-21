@@ -34,11 +34,10 @@ from app.db.redis import redis_cache
 from app.db.repositories.todos import todo_repository
 from app.models.notification.details_models import TodoTriggerFiredNotification
 from app.models.notification.notification_models import (
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     notification_id,
 )
+from app.models.tell_models import Tell, WatchFired
 from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.trigger_subscription_models import (
     ConditionOperator,
@@ -49,9 +48,9 @@ from app.models.trigger_subscription_models import (
     TriggerSubscriptionStatus,
 )
 from app.services.analytics_service import capture
-from app.services.notification_service import notification_service
+from app.services.conversation.tell_queue import tell_user
 from app.services.todo_activity import record_todo_activity
-from app.services.todos.todo_notifications import todo_redirect_action
+from app.services.todos.todo_notifications import todo_link
 from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.triggers.condition_matching import conditions_match, resolve_payload_value
 from app.services.triggers.subscription_lifetime import claim_fire, release_fire
@@ -574,16 +573,13 @@ async def _notify(
 ) -> None:
     """Tell the user the event landed, once per event however often it is redelivered."""
     event = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
-    await notification_service.notify(
-        NotificationRequest(
+    await tell_user(
+        Tell(
             id=notification_id(todo.user_id, "todo_trigger", subscription.id, event),
             user_id=todo.user_id,
+            facts=(WatchFired(todo=todo.title),),
+            links=(todo_link(todo.id),),
             source=NotificationSourceEnum.TODO_TRIGGER,
-            content=NotificationContent(
-                title=f"Update on: {todo.title}",
-                body=f"An event you were watching ({subscription.trigger_name}) just fired.",
-                actions=[todo_redirect_action("View todo", todo.id)],
-            ),
             details=TodoTriggerFiredNotification(
                 kind=NotificationKind.TODO_TRIGGER_FIRED,
                 todo_id=todo.id,
