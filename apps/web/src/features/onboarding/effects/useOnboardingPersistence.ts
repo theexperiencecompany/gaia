@@ -2,6 +2,7 @@
 
 import { type Dispatch, useEffect, useRef } from "react";
 
+import { clearDemoAnswers, demoDraft } from "../state/demoHandoff";
 import { initialState } from "../state/initial";
 import {
   clearPersisted,
@@ -17,7 +18,7 @@ import type { Action, OnboardingState } from "../state/types";
  * Returns whether that cache has been applied — callers of the restored state
  * (`onboarding:started`) must wait, since hydrate lands a render after mount.
  * The server outranks the cache both ways: a draft claiming completion with no
- * server prefs (a reset) is dropped; a missing draft falls back to the account's answers instead of re-asking.
+ * server prefs (a reset) is dropped; a missing draft falls back to the account's answers, then to its /demo answers.
  */
 export function useOnboardingPersistence(
   userId: string,
@@ -39,7 +40,7 @@ export function useOnboardingPersistence(
     }
     // This device's own progress outranks the server's copy of the answers:
     // it is the more recent of the two, and it holds the later stages.
-    partial = partial ?? serverDraft;
+    partial = partial ?? serverDraft ?? demoDraft();
     if (hydratedFor !== null) dispatch({ type: "reset" });
     // The intro flag resolves on the same beat, cache or no cache: until it
     // does it is `null`, and the page renders neither the intro nor the flow.
@@ -59,6 +60,8 @@ export function useOnboardingPersistence(
     }
     if (state === initialState) return;
     savePersisted(userId, state);
+    // The wizard's own copy now holds whatever the demo carried in.
+    clearDemoAnswers();
   }, [userId, hydratedFor, state]);
 
   return hydratedFor === userId && userId !== "";

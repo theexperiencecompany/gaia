@@ -3334,6 +3334,113 @@
       }
     },
     {
+      "event": "demo:signup_clicked",
+      "class": "DemoSignupClicked",
+      "owner": "web",
+      "domain": "demo",
+      "description": "A visitor who watched their demo day clicked through to sign up.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "A visitor who watched their demo day clicked through to sign up.",
+        "properties": {
+          "role": {
+            "enum": [
+              "founder",
+              "executive",
+              "sales",
+              "product",
+              "creative",
+              "engineering",
+              "marketing",
+              "finance",
+              "student",
+              "other"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "needs_count": {
+            "title": "Needs Count",
+            "type": "integer"
+          },
+          "weekly_minutes_saved": {
+            "title": "Weekly Minutes Saved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "needs_count",
+          "weekly_minutes_saved"
+        ],
+        "title": "DemoSignupClicked",
+        "type": "object"
+      }
+    },
+    {
+      "event": "demo:step_completed",
+      "class": "DemoStepCompleted",
+      "owner": "web",
+      "domain": "demo",
+      "description": "A visitor answered one step of the public /demo; the server sees nothing before sign-up.",
+      "previous_names": [],
+      "budget_per_user_day": 30,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "A visitor answered one step of the public /demo; the server sees nothing before sign-up.",
+        "properties": {
+          "step": {
+            "enum": [
+              "role",
+              "needs"
+            ],
+            "title": "Step",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "founder",
+              "executive",
+              "sales",
+              "product",
+              "creative",
+              "engineering",
+              "marketing",
+              "finance",
+              "student",
+              "other"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "needs_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Needs Count"
+          }
+        },
+        "required": [
+          "step",
+          "role"
+        ],
+        "title": "DemoStepCompleted",
+        "type": "object"
+      }
+    },
+    {
       "event": "desktop_popup:dismissed",
       "class": "DesktopPopupDismissed",
       "owner": "web",

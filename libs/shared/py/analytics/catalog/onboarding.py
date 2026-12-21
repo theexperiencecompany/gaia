@@ -7,6 +7,8 @@ from shared.py.analytics.catalog.base import ServerEvent, WebEvent
 from shared.py.analytics.catalog.properties import Identifier
 
 __all__ = [
+    "DemoSignupClicked",
+    "DemoStepCompleted",
     "FirstStepsCollapsed",
     "FirstStepsStepClicked",
     "HeardFrom",
@@ -71,6 +73,42 @@ class OnboardingStarted(ServerEvent):
 
     event: ClassVar[str] = "onboarding:started"
     budget_per_user_day: ClassVar[int] = 10
+
+
+DemoRole = Literal[
+    "founder",
+    "executive",
+    "sales",
+    "product",
+    "creative",
+    "engineering",
+    "marketing",
+    "finance",
+    "student",
+    "other",
+]
+
+
+class DemoStepCompleted(WebEvent):
+    """A visitor answered one step of the public /demo; the server sees nothing before sign-up."""
+
+    event: ClassVar[str] = "demo:step_completed"
+    budget_per_user_day: ClassVar[int] = 30
+
+    step: Literal["role", "needs"]
+    role: DemoRole
+    needs_count: int | None = None
+
+
+class DemoSignupClicked(WebEvent):
+    """A visitor who watched their demo day clicked through to sign up."""
+
+    event: ClassVar[str] = "demo:signup_clicked"
+    budget_per_user_day: ClassVar[int] = 10
+
+    role: DemoRole
+    needs_count: int
+    weekly_minutes_saved: int
 
 
 class OnboardingSkipped(WebEvent):

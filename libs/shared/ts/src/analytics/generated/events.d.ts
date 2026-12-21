@@ -194,6 +194,8 @@ export type WebEventName =
   | "chat:tools_button_clicked"
   | "chat:voice_mode_toggled"
   | "cta:get_started_clicked"
+  | "demo:signup_clicked"
+  | "demo:step_completed"
   | "desktop_popup:dismissed"
   | "desktop_popup:opened"
   | "desktop_update:restarted"
@@ -743,6 +745,16 @@ export interface EventProperties {
   "cta:get_started_clicked": {
     "location"?: "chat_demo";
     "has_small_text"?: boolean;
+  };
+  "demo:signup_clicked": {
+    "role": "founder" | "executive" | "sales" | "product" | "creative" | "engineering" | "marketing" | "finance" | "student" | "other";
+    "needs_count": number;
+    "weekly_minutes_saved": number;
+  };
+  "demo:step_completed": {
+    "step": "role" | "needs";
+    "role": "founder" | "executive" | "sales" | "product" | "creative" | "engineering" | "marketing" | "finance" | "student" | "other";
+    "needs_count"?: number;
   };
   "desktop_popup:dismissed": Record<string, never>;
   "desktop_popup:opened": {

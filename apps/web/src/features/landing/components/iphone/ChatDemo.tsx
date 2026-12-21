@@ -51,6 +51,8 @@ export interface ChatDemoProps {
    * the full thread statically).
    */
   play?: boolean;
+  /** Called with how many messages the sequenced reveal has shown so far. */
+  onRevealed?: (count: number) => void;
   className?: string;
 }
 
@@ -180,10 +182,15 @@ function useAutoScroll(messages: ChatMessageItem[]) {
 function useSequencedThread(
   base: ChatMessageItem[],
   play?: boolean,
+  onRevealed?: (count: number) => void,
 ): ChatMessageItem[] {
   const enabled = play !== undefined;
   const [count, setCount] = useState(0);
   const [showTyping, setShowTyping] = useState(false);
+
+  useEffect(() => {
+    if (enabled) onRevealed?.(count);
+  }, [enabled, count, onRevealed]);
 
   useEffect(() => {
     if (!enabled || !play || count >= base.length) return;
@@ -323,9 +330,10 @@ export function ChatDemo({
   theme,
   composerPlaceholder,
   play,
+  onRevealed,
   className,
 }: ChatDemoProps) {
-  const revealed = useSequencedThread(baseMessages, play);
+  const revealed = useSequencedThread(baseMessages, play, onRevealed);
   const { messages, draft, setDraft, send } = useDemoChat(revealed);
   const composer: DemoComposerProps = {
     composerValue: draft,

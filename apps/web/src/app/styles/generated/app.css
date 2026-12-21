@@ -710,6 +710,7 @@
 @source "../../../features/onboarding/components/OnboardingPlatformPreview.tsx";
 @source "../../../features/onboarding/components/OnboardingProgress.tsx";
 @source "../../../features/onboarding/components/OnboardingShell.tsx";
+@source "../../../features/onboarding/components/OptionChips.tsx";
 @source "../../../features/onboarding/constants/bubbleDefaults.ts";
 @source "../../../features/onboarding/constants/index.ts";
 @source "../../../features/onboarding/constants/messages.ts";
@@ -728,6 +729,7 @@
 @source "../../../features/onboarding/hooks/useOnboardingSubmission.ts";
 @source "../../../features/onboarding/hooks/useReportFirstChatOpened.ts";
 @source "../../../features/onboarding/hooks/useTypedLines.ts";
+@source "../../../features/onboarding/state/demoHandoff.ts";
 @source "../../../features/onboarding/state/derive.ts";
 @source "../../../features/onboarding/state/initial.ts";
 @source "../../../features/onboarding/state/messages.ts";
