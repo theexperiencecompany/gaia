@@ -1,8 +1,7 @@
 """The public base URL for the browser links a user is handed.
 
-Recaps and step screenshots are served by the browser link router and sent to
-a user as links, so they share one base: this service's host and the router's
-prefix. Kept in one place because a link built from the wrong base is only
+Step screenshots are served by the browser link router, so their URLs are built
+on this service's host and the router's prefix. Kept in one place because a link built from the wrong base is only
 discovered by a user clicking it.
 """
 

@@ -15,6 +15,7 @@ from app.api.v1.middleware.client_type import (
     REQUEST_ORIGIN_HEADER,
     request_client_source,
 )
+from app.config.connected_apps import AuthorizationServerAddresses, authorization_server_addresses
 from app.config.settings import settings
 from app.config.workos import get_async_workos_client
 from app.constants.analytics import POSTHOG_PROVIDER_KEY, POSTHOG_SESSION_HEADER
@@ -27,14 +28,19 @@ from app.constants.auth import (
     WOS_SESSION_COOKIE,
     WOS_SESSION_MAX_AGE_SECONDS,
 )
+from app.constants.connected_apps import (
+    AUTHORIZATION_SERVER_PATHS,
+    CONNECTED_APP_AUTH_PROVIDER,
+    is_mcp_path,
+)
 from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import providers
 from app.core.request_context import set_authenticated_user
 from app.db.repositories.users import user_repository
-from app.models.chat_models import ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import ErrorEnvelope, error_response
+from app.services.connected_apps.access import ConnectedAppPrincipal, resolve_access
 from app.services.turn_timings import TurnStep, turn_step
 from app.utils.auth_utils import (
     authenticate_workos_session,
@@ -62,34 +68,69 @@ def get_current_user(request: Request) -> AuthenticatedUser | None:
     return user if isinstance(user, AuthenticatedUser) else None
 
 
+def get_connected_app(request: Request) -> ConnectedAppPrincipal | None:
+    """Return the connected app calling /mcp on the user's behalf, or None."""
+    principal = getattr(request.state, "connected_app", None)
+    return principal if isinstance(principal, ConnectedAppPrincipal) else None
+
+
+def _bearer_challenge(
+    addresses: AuthorizationServerAddresses, *, token_presented: bool
+) -> Response:
+    """Answer an /mcp request without a usable bearer the way RFC 6750 and RFC 9728 want.
+
+    No error code when no token was sent. Unknown, expired, revoked and idle are one answer,
+    invalid_token: the app's move is the same, refresh and then re-authorize.
+    """
+    challenge = f'Bearer resource_metadata="{addresses.resource_metadata}"'
+    if token_presented:
+        challenge += ', error="invalid_token"'
+    return error_response(
+        401,
+        ErrorEnvelope(message="A connected app's access token is required", code=NOT_AUTHENTICATED),
+        headers={"WWW-Authenticate": challenge},
+    )
+
+
 #: Routes a third party calls on its own schedule, not a user's request.
 WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 
+SANDBOX_CALLBACK_PATHS = ("/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema")
+
+
+#: A connected app's model acting for a user: its /mcp calls and its run_code script's callbacks.
+CONNECTED_APP_CONTEXT = AnalyticsContext(
+    attribution=Attribution(
+        actor=Actor.AGENT, trigger=Trigger.INTERACTIVE, surface=EntrySurface.MCP
+    )
+)
+
 
 def request_analytics_context(request: Request) -> AnalyticsContext:
-    """Attribute a request: a webhook is the worker's, a client's automatic request is system work.
+    """Attribute a request: a webhook is the worker's, a sandbox script's callback the agent's, a client's automatic request system work.
 
-    Anything else is its caller's own action. The surface is the client that
-    sent it: a bot (its API key), the voice worker (the agent token only voice
-    sessions mint) or the web or desktop app.
+    A connected app's /mcp call is its model's, for a user talking to it. A request in a session
+    staff started by impersonating the user is staff's; anything else is its caller's own action.
+    The surface is the client that sent it: a bot (its API key), the voice worker or the app.
     """
     if request.url.path.startswith(WEBHOOK_PATH_PREFIXES):
         return worker_context(Trigger.WEBHOOK)
+    if request.url.path in SANDBOX_CALLBACK_PATHS:
+        return worker_context(Trigger.SYSTEM)
+    if get_connected_app(request) is not None:
+        return CONNECTED_APP_CONTEXT
     user = get_current_user(request)
     if getattr(request.state, "bot_api_key_valid", False):
         surface = EntrySurface.BOT
     elif user is not None and user.impersonated:
         surface = EntrySurface.VOICE
-    elif request_client_source(request) is ConversationSource.DESKTOP:
-        surface = EntrySurface.DESKTOP
     else:
-        surface = EntrySurface.WEB
-    automatic = request.headers.get(REQUEST_ORIGIN_HEADER) == BACKGROUND_REQUEST_ORIGIN
-    attribution = (
-        Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=surface)
-        if automatic
-        else Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=surface)
-    )
+        surface = request_client_source(request).entry_surface
+    if request.headers.get(REQUEST_ORIGIN_HEADER) == BACKGROUND_REQUEST_ORIGIN:
+        attribution = Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=surface)
+    else:
+        actor = Actor.STAFF if user is not None and user.impersonator else Actor.USER
+        attribution = Attribution(actor=actor, trigger=Trigger.INTERACTIVE, surface=surface)
     return AnalyticsContext(
         attribution=attribution, posthog_session_id=_posthog_session_id(request)
     )
@@ -113,8 +154,8 @@ _SESSION_ID: TypeAdapter[str] = TypeAdapter(Identifier)
 class PostHogRequestContextMiddleware(BaseHTTPMiddleware):
     """Bind the request's analytics context and PostHog identity.
 
-    Runs inside WorkOS and bot authentication, so the user is the stable Mongo
-    id whichever way the request authenticated, and the context knows which
+    Runs inside WorkOS and bot authentication, so the user is the stable GAIA
+    user id whichever way the request authenticated, and the context knows which
     client the request came from. Only a request the user made counts as
     activity; a client's automatic request is the agent's.
     """
@@ -188,6 +229,8 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             else (None if settings.deployment.local_auth else get_async_workos_client())
         )
         self.exclude_paths = exclude_paths or [
+            # The connected-apps OAuth endpoints authenticate the app themselves (client auth, PKCE).
+            *sorted(AUTHORIZATION_SERVER_PATHS),
             "/docs",
             "/redoc",
             "/openapi.json",
@@ -203,6 +246,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             # Scoped to /releases so the authed /desktop/tool-result bridge stays
             # protected.
             "/api/v1/desktop/releases",
+            # Hover previews of allowlisted links for signed-out blog readers; the
+            # host allowlist and per-address limit live in link_preview_service.
+            "/api/v1/link-preview",
             # Login-free connect link — self-authenticates via a single-use,
             # server-bound connect code (see connect_link_service).
             "/api/v1/integrations/connect-link",
@@ -218,8 +264,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/notifications/unsubscribe",
             # Code mode's sandbox callbacks — the E2B script has no session; both
             # routes authenticate via the run's HMAC token (execute_token.py).
-            "/api/v1/sandbox/execute",
-            "/api/v1/sandbox/tool-schema",
+            *SANDBOX_CALLBACK_PATHS,
             # Lab lifecycle pushes — the sandbox hooks have no session either;
             # same HMAC token scheme, verified in-handler (see lab_events.py).
             "/api/v1/lab/events",
@@ -250,6 +295,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/login",
             "/api/v1/setup/status",
             "/api/v1/setup/catalog",
+            *AUTHORIZATION_SERVER_PATHS,
         }
         self._exclude_exact: set[str] = _exact_candidates.intersection(self.exclude_paths)
         # Everything else in exclude_paths is an intentional prefix (docs covers
@@ -279,6 +325,11 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         """Authenticate, then invoke the next handler. Refresh cookies on the way out."""
+        # Before the exclusions, the dev bypass and local mode: /mcp is only ever a connected
+        # app's bearer, in every deployment mode.
+        if is_mcp_path(request.url.path):
+            return await self._dispatch_connected_app(request, call_next)
+
         if self._is_excluded(request.url.path):
             self._publish_user(request)
             return await call_next(request)
@@ -394,6 +445,45 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         )
         request.state.authenticated = True
 
+    async def _dispatch_connected_app(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Run an /mcp request as the user a connected app's access token names.
+
+        A preflight carries no credentials and passes; so does every request where no
+        authorization server runs, for the 404 the unmounted resource answers. A store
+        failure inside resolve_access raises, so an outage is a 5xx and never a 401 that
+        would make the app discard its tokens.
+        """
+        request.state.user = None
+        request.state.authenticated = False
+        request.state.connected_app = None
+        addresses = authorization_server_addresses()
+        if request.method == "OPTIONS" or addresses is None:
+            self._publish_user(request)
+            return await call_next(request)
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        # RFC 9110 section 11.1: an auth scheme name is case-insensitive.
+        if scheme.lower() != "bearer" or not token.strip():
+            return _bearer_challenge(addresses, token_presented=False)
+        caller = await resolve_access(token.strip())
+        if caller is None:
+            return _bearer_challenge(addresses, token_presented=True)
+        request.state.user = build_user_context(
+            caller.user, auth_provider=CONNECTED_APP_AUTH_PROVIDER
+        )
+        request.state.authenticated = True
+        request.state.connected_app = caller.principal
+        log.set(
+            connected_app={
+                "grant_id": caller.principal.grant_id,
+                "client_id": caller.principal.client_id,
+                "scopes": sorted(scope.value for scope in caller.principal.scopes),
+            }
+        )
+        self._publish_user(request)
+        return await call_next(request)
+
     async def _dispatch_dev_bypass(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
@@ -401,7 +491,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
 
         Only reachable when DEV_AUTH_BYPASS_EMAIL is set (dev only). Target
         user resolved in order: X-Dev-User header, dev_bypass_user cookie,
-        then DEV_AUTH_BYPASS_EMAIL. An email with no Mongo user 401s loud,
+        then DEV_AUTH_BYPASS_EMAIL. An email with no user 401s loud,
         naming the fix (mint via the dev router) rather than a generic error.
         """
         request.state.user = None
@@ -411,7 +501,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         target_email, user_data = await resolve_dev_bypass_user(request)
         if user_data is None:
             log.error(
-                f"{LogTag.API} Dev bypass target has no Mongo user",
+                f"{LogTag.API} Dev bypass target has no user",
                 target_email=target_email,
                 dev_impersonated=bool(request.headers.get(DEV_USER_HEADER)),
             )

@@ -22,7 +22,7 @@ from app.models.brief_payload_models import BriefingPayload
 from app.services.briefing.editions import EXPLORER_RENDERER, edition_frame
 from app.services.briefing.message import (
     MESSAGE_LINK_RE,
-    delivered_message,
+    brief_message,
     preheader,
 )
 from app.services.render.image import ImageRenderOptions, RenderedImage, render_html_to_image
@@ -54,9 +54,9 @@ _WEEKLY_WORDING = _EmailWording(
 )
 
 
-def _edition_no(iso_date: str) -> int:
-    """Return the edition number: days since the epoch; an unparseable date raises."""
-    return (date_cls.fromisoformat(iso_date) - _EDITION_EPOCH).days + 1
+def _edition_no(day: date_cls) -> int:
+    """Return the edition number: days since the epoch."""
+    return (day - _EDITION_EPOCH).days + 1
 
 
 def _line_html(line: str) -> str:
@@ -164,7 +164,7 @@ def render_edition_email(
         'style="display:block;width:100%;max-width:600px;height:auto;border:0;" /></a>'
         "</td></tr></table>"
         + _text_strip(
-            delivered_message(payload),
+            brief_message(payload),
             brief_url,
             unsubscribe_url,
             _WEEKLY_WORDING if payload.template_family == EditionFamily.WEEKLY else _DAILY_WORDING,

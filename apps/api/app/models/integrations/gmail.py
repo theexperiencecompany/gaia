@@ -21,11 +21,12 @@ from app.models.integrations.gmail_messages import RelayedGmailMessage
 
 
 class GmailDraftCreatedData(BaseModel):
-    """``GMAIL_CREATE_EMAIL_DRAFT`` — the new draft's id, which the compose card's Send needs."""
+    """A saved draft's id, which the compose card's Send needs, and Gmail's link that opens it."""
 
     model_config = ConfigDict(extra="ignore")
 
     id: str | None = None
+    display_url: str | None = None
 
 
 class GmailSentDraftMessage(BaseModel):
@@ -212,6 +213,14 @@ class GmailListDraftsArguments(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     max_results: int | None = 20
+
+
+class GmailSendDraftArguments(BaseModel):
+    """``GMAIL_SEND_DRAFT``: the draft it sends, by id."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    draft_id: str
 
 
 class GmailGetContactsArguments(BaseModel):

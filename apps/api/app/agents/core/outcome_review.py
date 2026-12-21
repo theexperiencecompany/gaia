@@ -1,19 +1,25 @@
 """The executor's declared outcome, checked against the tool calls that actually ran.
 
 Deterministic on purpose: the model grading its own run is the failure this
-exists to catch, so the evidence is what ran, never what the run says.
+exists to catch, so the evidence is what ran, never what the run says. The
+evidence is the delegation's thread plus the work records a fold took out of
+it, and the run's work list; finish_gate refuses an ending they do not back.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import NamedTuple, NotRequired, TypedDict
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from pydantic import BaseModel
 
-from app.agents.core.delegation_window import current_delegation
-from app.agents.tools.execute.unwrap import unwrap_execute_call
+from app.agents.core.delegation_window import current_delegation, running_turn_start
+from app.agents.core.run_progress import call_key
+from app.agents.llm.multimodal import extract_text_content, has_media_blocks
+from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
+from app.agents.tools.todo_tools import Todo, open_todos
 from app.constants.agents import (
     OUTCOME_COMPLETE_TOOL,
     OUTCOME_SCHEDULE_ARGS,
@@ -23,10 +29,43 @@ from app.constants.agents import (
     TODO_WAKES_AGAIN_TAG,
     OutcomeState,
 )
-from app.constants.general import FINISH_TASK_NAME
-from app.constants.llm import COMPLETION_NON_WORK_TOOLS
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from app.constants.hil import HIL_STATUS_KWARG
+from app.constants.llm import (
+    COMPLETION_NON_WORK_TOOLS,
+    COMPLETION_PROMISE_MARKERS,
+    LOOP_GUARD_POINTER_KWARG,
+)
 from app.override.langgraph_bigtool.utils import State
-from app.utils.multimodal import extract_text_content
+
+
+class WorkRecord(TypedDict):
+    """A successful work call a fold took out of the thread: the review counts it, a repeat reads it."""
+
+    #: The id of the request message the call worked toward.
+    request_id: str | None
+    call: ToolCall
+    #: Its result as the thread held it (a spilled result is its stub and file path).
+    result: str
+    #: The tool's structured artifact, when it returned one a repeat can reuse.
+    artifact: NotRequired[object | None]
+    #: Whether the original result carried inline media a text-only replay cannot restore.
+    has_media: NotRequired[bool]
+
+
+_HELD_BACK_STATUSES = frozenset({"pending", "denied"})
+
+
+@dataclass(frozen=True)
+class _Work:
+    """One successful work call and its result's text."""
+
+    call: ToolCall
+    result: str
+    artifact: object | None = None
+    has_media: bool = False
+    #: The gate answered instead of the tool: the call is waiting on the user or was refused, so nothing ran.
+    held_back: bool = False
 
 
 def is_successful_work(message: AnyMessage) -> bool:
@@ -38,32 +77,81 @@ def is_successful_work(message: AnyMessage) -> bool:
     )
 
 
-def _successful_calls(delegation: Sequence[AnyMessage]) -> list[ToolCall]:
-    """Return this delegation's work calls whose results came back without error, in order."""
-    answered = {
-        m.tool_call_id for m in delegation if isinstance(m, ToolMessage) and is_successful_work(m)
+def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
+    """Return the work calls among messages whose results came back without error, in order."""
+    results = {
+        m.tool_call_id: (
+            extract_text_content(m.content),
+            m.artifact,
+            has_media_blocks(m.content),
+            m.additional_kwargs.get(HIL_STATUS_KWARG) in _HELD_BACK_STATUSES,
+        )
+        for m in messages
+        if isinstance(m, ToolMessage)
+        and is_successful_work(m)
+        and m.additional_kwargs.get(LOOP_GUARD_POINTER_KWARG) is not True
     }
+    work: list[_Work] = []
+    for message in messages:
+        if not isinstance(message, AIMessage):
+            continue
+        call: ToolCall
+        for call in message.tool_calls:
+            if call["id"] is not None and (result := results.get(call["id"])) is not None:
+                work.append(_Work(call, result[0], result[1], result[2], result[3]))
+    return work
+
+
+def _work_done(delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord]) -> list[_Work]:
+    """Return every successful work call of the delegation: the folded ones first, then the live ones."""
     return [
-        call
-        for m in delegation
-        if isinstance(m, AIMessage)
-        for call in m.tool_calls
-        if _is_answered(call, answered)
+        *(
+            _Work(r["call"], r["result"], r.get("artifact"), r.get("has_media", False))
+            for r in folded
+        ),
+        *_live_work(delegation),
     ]
 
 
-def _is_answered(call: ToolCall, answered: set[str]) -> bool:
-    return call["id"] in answered
+def record_folded_work(
+    conversation: Sequence[AnyMessage], folded: Sequence[AnyMessage], kept: Sequence[WorkRecord]
+) -> list[WorkRecord]:
+    """Return the running request's work records once a fold removes folded from the thread.
+
+    Records of an earlier request are dropped: they can never back this one.
+    """
+    start = running_turn_start(conversation)
+    if start is None:
+        return []
+    request_id = conversation[start].id
+    steps = {m.id for m in conversation[start + 1 :]}
+    return [
+        *(r for r in kept if r["request_id"] == request_id),
+        *(
+            _work_record(request_id, work)
+            for work in _live_work([m for m in folded if m.id in steps])
+        ),
+    ]
 
 
-def _effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
+def _work_record(request_id: str | None, work: _Work) -> WorkRecord:
+    """Build the durable record of one folded work call, keeping a reusable artifact."""
+    record: WorkRecord = {"request_id": request_id, "call": work.call, "result": work.result}
+    if work.artifact is not None:
+        record["artifact"] = work.artifact
+    if work.has_media:
+        record["has_media"] = True
+    return record
+
+
+def effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
     """Return the tool a call really ran, seen through the execute proxy."""
     return unwrap_execute_call(call["name"], call["args"])
 
 
 def _wakes_later(call: ToolCall) -> bool:
     """Return whether this successful call leaves something that wakes GAIA again."""
-    name, args = _effective_call(call)
+    name, args = effective_call(call)
     if name in OUTCOME_TRACKED_TODO_TOOLS:
         return any(args.get(key) for key in OUTCOME_SCHEDULE_ARGS)
     return False
@@ -71,7 +159,7 @@ def _wakes_later(call: ToolCall) -> bool:
 
 def _keeps_a_todo_awake(call: ToolCall) -> bool:
     """Return whether this call closes a todo or gives it its next check."""
-    return _effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
+    return effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
 
 
 def _briefed_with(delegation: Sequence[AnyMessage], tag: str) -> bool:
@@ -81,14 +169,16 @@ def _briefed_with(delegation: Sequence[AnyMessage], tag: str) -> bool:
     return any(line.strip() == tag for line in extract_text_content(task.content).splitlines())
 
 
-def todo_left_asleep(delegation: Sequence[AnyMessage]) -> str | None:
+def todo_left_asleep(
+    delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord] = ()
+) -> str | None:
     """Name how this run left its tracked todo with no next step, if it did.
 
     A run briefed with the re-arm tag spent the check that woke it, so it must
     close the todo or set a new one. Creating a todo without one is refused in code.
     """
     if _briefed_with(delegation, TODO_REARM_TAG) and not any(
-        _keeps_a_todo_awake(c) for c in _successful_calls(delegation)
+        _keeps_a_todo_awake(w.call) for w in _work_done(delegation, folded)
     ):
         return "the todo was left open with no next check, so nothing will look at it again"
     return None
@@ -99,7 +189,7 @@ class OutcomeReview:
     """The executor's declared outcome for a delegation, checked against what actually ran.
 
     declared is None when the run never called finish_task with an outcome; a
-    plain-text stop is vetted by the completion nudge instead, so it carries no
+    plain-text stop is vetted by the finish gate instead, so it carries no
     problem. problem names why a declaration is not backed by this run's calls.
     """
 
@@ -107,6 +197,8 @@ class OutcomeReview:
     problem: str | None
     #: The run's own word that it found nothing to tell the user; no call can back it.
     nothing_for_user: bool = False
+    #: The question the run ended waiting on (ask_user); it declares no outcome.
+    asked: str | None = None
 
     @property
     def verified(self) -> bool:
@@ -144,26 +236,54 @@ def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs:
     return _FinishArgs()
 
 
+def _asked(delegation: Sequence[AnyMessage]) -> str | None:
+    """Return the question the delegation ended on, None when its last result is not a successful ask_user."""
+    last = delegation[-1] if delegation else None
+    if isinstance(last, ToolMessage) and last.name == ASK_USER_TOOL_NAME and last.status != "error":
+        return extract_text_content(last.content)
+    return None
+
+
 def _is_finish_task(call: ToolCall) -> bool:
     return call["name"] == FINISH_TASK_NAME
 
 
-def review_outcome(delegation: Sequence[AnyMessage]) -> OutcomeReview:
-    """Check the declared outcome against this delegation's successful tool calls."""
+def review_outcome(
+    delegation: Sequence[AnyMessage],
+    folded: Sequence[WorkRecord] = (),
+    todos: Sequence[Todo] = (),
+) -> OutcomeReview:
+    """Check the declared outcome against this delegation's successful calls and its work list.
+
+    A run that ended asking the user declares nothing: it waits, and its answer continues it.
+    """
+    if (asked := _asked(delegation)) is not None:
+        return OutcomeReview(None, None, asked=asked)
     finish = _finish_args(delegation)
+    problem = _unbacked(finish.declared, delegation, folded, todos)
     return OutcomeReview(
-        finish.declared, _unbacked(finish.declared, delegation), finish.nothing_for_user is True
+        finish.declared,
+        problem,
+        finish.nothing_for_user is True,
     )
 
 
-def _unbacked(declared: OutcomeState | None, delegation: Sequence[AnyMessage]) -> str | None:
-    """Name why this delegation's successful calls do not back the declared outcome, if they do not."""
-    asleep = todo_left_asleep(delegation)
+def _unbacked(
+    declared: OutcomeState | None,
+    delegation: Sequence[AnyMessage],
+    folded: Sequence[WorkRecord],
+    todos: Sequence[Todo],
+) -> str | None:
+    """Name why this delegation's evidence does not back the declared outcome, if it does not."""
+    asleep = todo_left_asleep(delegation, folded)
     if declared is None or asleep:
         return asleep
-    calls = _successful_calls(delegation)
+    work = _work_done(delegation, folded)
+    calls = [w.call for w in work]
     if declared is OutcomeState.DONE and not calls:
         return "done was declared but no work call succeeded"
+    if declared is OutcomeState.DONE and (still_open := open_todos(todos)):
+        return "done was declared with work-list items still open: " + _named(still_open)
     if (
         declared is OutcomeState.SCHEDULE
         and not _briefed_with(delegation, TODO_WAKES_AGAIN_TAG)
@@ -171,22 +291,138 @@ def _unbacked(declared: OutcomeState | None, delegation: Sequence[AnyMessage]) -
     ):
         return "schedule was declared but no tracked todo was scheduled to wake GAIA"
     if declared is OutcomeState.SUBSCRIBE and not any(
-        _effective_call(c)[0] == OUTCOME_SUBSCRIBE_TOOL for c in calls
+        effective_call(c)[0] == OUTCOME_SUBSCRIBE_TOOL for c in calls
     ):
         return "subscribe was declared but no trigger watch was set"
     return None
 
 
-def outcome_unbacked(state: State) -> bool:
-    """Return whether the run is ending on an outcome its own tool calls do not back."""
-    return not review_outcome(current_delegation(state)).verified
+def _named(todos: Sequence[Todo]) -> str:
+    return "; ".join(todo["content"] for todo in todos)
 
 
-def leaves_a_todo_asleep(state: State) -> bool:
-    """Return whether the running delegation would leave a tracked todo with nothing to wake it."""
-    return todo_left_asleep(current_delegation(state)) is not None
+def _state_evidence(state: State) -> tuple[list[AnyMessage], list[WorkRecord], list[Todo]]:
+    """Return the running delegation, its folded work records and the run's work list."""
+    delegation = current_delegation(state)
+    request_id = delegation[0].id if delegation else None
+    records: list[WorkRecord] = list(state.get("work_log") or [])
+    return (
+        delegation,
+        [r for r in records if r["request_id"] == request_id],
+        list(state.get("todos") or []),
+    )
 
 
-def review_run(messages: Sequence[AnyMessage]) -> OutcomeReview:
-    """Review the delegation that ended a finished executor thread."""
-    return review_outcome(current_delegation(State(messages=list(messages))))
+def review_state(state: State) -> OutcomeReview:
+    """Review the delegation a thread's state is running, or ended on."""
+    return review_outcome(*_state_evidence(state))
+
+
+def work_calls(state: State) -> list[tuple[ToolCall, str]]:
+    """Return the delegation's work calls that ran, folded ones included, each with its result's text."""
+    delegation, folded, _ = _state_evidence(state)
+    return [
+        (work.call, work.result) for work in _work_done(delegation, folded) if not work.held_back
+    ]
+
+
+class SavedResult(NamedTuple):
+    """What an earlier identical call returned, whether a fold took it away, and what ran since.
+
+    later_tools are the tools the run's successful calls ran after it: a write among them
+    can have changed what the saved result shows.
+    """
+
+    result: str
+    folded: bool
+    later_tools: frozenset[str]
+    artifact: object | None = None
+    has_media: bool = False
+
+
+def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedResult | None:
+    """Return the latest result this run's identical call came back with; None when none did.
+
+    Calls are compared as the tool they really ran, seen through the execute proxy, and
+    as the connected account they ran as.
+    """
+    delegation, folded, _ = _state_evidence(state)
+    wanted = _identity(name, args)
+    if _failed_since_its_last_success(delegation, wanted):
+        return None
+    done = _work_done(delegation, folded)
+    for index, work in reversed(list(enumerate(done))):
+        call: ToolCall = work.call
+        if _identity(call["name"], call["args"]) == wanted:
+            later = frozenset(effective_call(w.call)[0] for w in done[index + 1 :])
+            return SavedResult(
+                work.result,
+                folded=index < len(folded),
+                later_tools=later,
+                artifact=work.artifact,
+                has_media=work.has_media,
+            )
+    return None
+
+
+def _failed_since_its_last_success(
+    delegation: Sequence[AnyMessage], wanted: tuple[str, str, str | None]
+) -> bool:
+    """Return whether the identical call's latest outcome in the thread is a failure."""
+    call_ids: set[str | None] = set()
+    for message in delegation:
+        if not isinstance(message, AIMessage):
+            continue
+        call: ToolCall
+        for call in message.tool_calls:
+            if _identity(call["name"], call["args"]) == wanted:
+                call_ids.add(call["id"])
+    succeeded = [
+        is_successful_work(message)
+        for message in delegation
+        if isinstance(message, ToolMessage) and message.tool_call_id in call_ids
+    ]
+    return bool(succeeded) and not succeeded[-1]
+
+
+def _identity(name: str, args: dict[str, object]) -> tuple[str, str, str | None]:
+    """Name a call by the tool it really ran, its arguments and the account it ran as."""
+    ran, ran_args = unwrap_execute_call(name, args)
+    return ran, call_key(ran_args), execute_call_note(name, args, "account")
+
+
+def reply_promises_future_work(message: AnyMessage | None) -> bool:
+    """Return whether a final reply commits to work that will never happen."""
+    if not isinstance(message, AIMessage):
+        return False
+    text = extract_text_content(message.content).lower()
+    return any(marker in text for marker in COMPLETION_PROMISE_MARKERS)
+
+
+def finish_gate(state: State) -> str | None:
+    """Name why the executor may not end its run here, or None when it may.
+
+    A finish_task is held to its declared outcome; a plain-text stop to its work
+    list, its words and the work it did.
+    """
+    delegation, folded, todos = _state_evidence(state)
+    last = delegation[-1] if delegation else None
+    finishes = (
+        [c for c in last.tool_calls if _is_finish_task(c)] if isinstance(last, AIMessage) else []
+    )
+    if len(finishes) > 1:
+        return "finish_task was called more than once in one turn; call it once, with one outcome"
+    if finishes:
+        review = review_outcome(delegation, folded, todos)
+        if review.declared is None:
+            return "finish_task declared no valid outcome"
+        return review.problem
+    if still_open := open_todos(todos):
+        return "work-list items are still open: " + _named(still_open)
+    if reply_promises_future_work(last):
+        return "the reply promises work that will never run"
+    if asleep := todo_left_asleep(delegation, folded):
+        return asleep
+    if not _work_done(delegation, folded):
+        return "no work call succeeded"
+    return None

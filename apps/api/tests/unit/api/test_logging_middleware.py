@@ -20,7 +20,7 @@ from app.api.v1.middleware.internal_caller_metrics import (
 from app.api.v1.middleware.logging import LoggingMiddleware
 from app.config.settings import settings
 from app.constants.http import INTERNAL_CALLER_HEADER
-from app.models.user_models import AuthenticatedUser
+from app.models.user_models import AuthenticatedUser, Impersonator
 from app.services.turn_timings import close_ingress
 from shared.py.wide_events import log as wide_log
 from tests.helpers import series_labels
@@ -29,6 +29,8 @@ from tests.helpers import series_labels
 # Helpers
 # ---------------------------------------------------------------------------
 
+
+_IMPERSONATOR = Impersonator(email="staff@heygaia.io", reason="Support ticket 42")
 
 #: What the streamed route writes: three SSE lines of different sizes.
 _STREAMED = (b"data: one\n\n", b"data: three\n\n", b": keepalive\n\n")
@@ -78,6 +80,11 @@ def _build_test_app(skip_paths: frozenset | None = None):
     async def authed_explicit_id_route(request: Request):
         request.state.user = AuthenticatedUser(user_id="user_42")
         wide_log.set(user={"id": "handler_chosen_id"})
+        return {"result": "ok"}
+
+    @app.get("/api/v1/impersonated")
+    async def impersonated_route(request: Request):
+        request.state.user = AuthenticatedUser(user_id="user_42", impersonator=_IMPERSONATOR)
         return {"result": "ok"}
 
     @app.post("/api/v1/accept")
@@ -205,6 +212,15 @@ class TestLoggingMiddlewareUserContext:
             resp = client.get("/api/v1/authed-explicit-id")
         assert resp.status_code == 200
         assert mock_logger.bind.call_args[1]["user"] == {"id": "handler_chosen_id"}
+
+    def test_an_impersonated_request_names_its_impersonator_on_the_event(self) -> None:
+        app = _build_test_app()
+        with patch("app.api.v1.middleware.logging.request_logger") as mock_logger:
+            TestClient(app).get("/api/v1/impersonated")
+        assert mock_logger.bind.call_args[1]["user"] == {
+            "id": "user_42",
+            "impersonated_by": "staff@heygaia.io",
+        }
 
     def test_unauthenticated_request_carries_no_user(self) -> None:
         app = _build_test_app()

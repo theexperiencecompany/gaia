@@ -3,7 +3,7 @@
 The real explorer templates and stamp catalogue (cities.json) are read.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -38,10 +38,10 @@ def _brief(
     return BriefingModel(
         id="brief_1",
         user_id=USER_ID,
-        date="2026-10-21",
+        date=date(2026, 10, 21),
         payload=BriefingPayload(
             kicker="THE MORNING BRIEF",
-            date="2026-10-21",
+            date=date(2026, 10, 21),
             headline="Three things wait on you",
             lede="A short day.",
             mood=BriefingMood.CLEAR,

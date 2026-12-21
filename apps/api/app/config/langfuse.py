@@ -12,6 +12,7 @@ re-derive it without persisting anything.
 
 import os
 import threading
+from weakref import WeakValueDictionary
 
 from langfuse import Langfuse
 from langfuse.langchain import CallbackHandler
@@ -29,13 +30,18 @@ LANGFUSE_AUTH_CHECK_WAIT_SECONDS = 5
 # collector spent it before the request left and reported a 0.3s read timeout.
 LANGFUSE_EXPORT_TIMEOUT_SECONDS = 10
 
-# 512 spans of LLM payloads overflows the collector's ingress (413), which never
-# succeeds on retry. 128 fits.
-LANGFUSE_FLUSH_AT = 128
+# 128 spans of LLM payloads reached 16MB: the collector 413s that for good, and the
+# home tunnel's ~3.6MB/s upload let smaller ones outlive the timeout. 32 keeps ~4MB.
+LANGFUSE_FLUSH_AT = 32
 
 # Langfuse 4.6.1 discards the flush_at argument when LANGFUSE_FLUSH_AT is unset
 # and falls back to 512 spans, so the variable is the only knob that works.
 LANGFUSE_FLUSH_AT_ENV = "LANGFUSE_FLUSH_AT"
+
+# One handler per trace, alive while any run config still references it. LangGraph
+# merges callbacks inherited from the parent run with the child config's own list,
+# so distinct handlers on the same trace each emit a full duplicate span tree.
+_SEEDED_HANDLERS: WeakValueDictionary[str, CallbackHandler] = WeakValueDictionary()
 
 # The lazy-provider key this module registers; the key is part of the contract.
 LANGFUSE_PROVIDER_NAME = "langfuse"
@@ -140,15 +146,63 @@ def _log_reachability(client: Langfuse) -> None:
         )
 
 
-def build_langfuse_callback() -> CallbackHandler | None:
-    """LangChain callback bound to the global client, or None if disabled."""
+def build_langfuse_callback(trace_seed: str | None = None) -> CallbackHandler | None:
+    """LangChain callback bound to the global client, or None if disabled.
+
+    A seed pins the run tree to one trace and shares one handler across nested
+    graphs (LangGraph merges inherited callbacks with child config callbacks, so
+    duplicate handlers would record every span twice).
+    """
     if not _langfuse_configured():
         return None
     # The handler resolves the process-wide client by public key. Initialize it
     # first, or the SDK creates one with its own defaults and our export budget
     # (timeout, batch size) never applies.
     providers.get(LANGFUSE_PROVIDER_NAME)
+    if trace_seed:
+        trace_id = Langfuse.create_trace_id(seed=trace_seed)
+        handler = _SEEDED_HANDLERS.get(trace_id)
+        if handler is None:
+            handler = CallbackHandler(trace_context={"trace_id": trace_id})
+            _SEEDED_HANDLERS[trace_id] = handler
+        return handler
     return CallbackHandler()
+
+
+def emit_finish_observation(
+    *,
+    outcome: str,
+    refused: bool,
+    agent_name: str,
+    trace_seed: str | None = None,
+) -> None:
+    """Record one finish_task declaration as a span on the run's trace.
+
+    finish_task is a graph node, never a tool call, so no TOOL span exists for
+    it; without this the run's declared outcome is invisible in Langfuse.
+    Telemetry must never break a finish, so a failed emit only logs.
+    """
+    if not _langfuse_configured():
+        return
+    try:
+        client = providers.get(LANGFUSE_PROVIDER_NAME)
+        span = client.start_observation(
+            name="finish_task",
+            as_type="span",
+            level="WARNING" if refused else "DEFAULT",
+            metadata={"outcome": outcome, "refused": refused, "agent": agent_name},
+            output={"outcome": outcome, "refused": refused},
+            trace_context=(
+                {"trace_id": Langfuse.create_trace_id(seed=trace_seed)} if trace_seed else None
+            ),
+        )
+        span.end()
+    except Exception as exc:
+        log.warning(
+            "langfuse_finish_observation_failed",
+            error_type=type(exc).__name__,
+            hint="finish_task span dropped; the run itself is unaffected",
+        )
 
 
 def trace_id_for_message(message_id: str) -> str | None:

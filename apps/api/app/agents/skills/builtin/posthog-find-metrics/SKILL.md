@@ -9,20 +9,22 @@ target: posthog_agent
 ## When to Activate
 User wants analytics data, event trends, user behavior, conversion funnels, A/B test results, feature flag status, error rates, or any quantitative product metric from PostHog.
 
-## The Only Tool: `exec`
+## The Two Tools: `exec-read` and `exec-write`
 
-PostHog's MCP runs in CLI mode: one `exec` tool wraps every PostHog tool, and you
-reach them by passing a CLI-style string in `command`. There are hundreds of tools
+PostHog's MCP runs in CLI mode, split in two: `exec-read` runs discovery and every
+call that only reads, and `exec-write` runs the calls that create, update or delete.
+You reach PostHog's tools by passing a CLI-style string in `command`. There are hundreds of tools
 across dozens of categories, so nothing is loaded upfront. You discover what you
 need per task.
 
 ```text
-exec({"command": "search <regex>"})              # find tools by name/description
-exec({"command": "tools"})                       # fallback: list all
-exec({"command": "info <tool_name>"})            # full or summarized schema
-exec({"command": "schema <tool_name> <path>"})   # drill into one field
-exec({"command": "call <tool_name> <json>"})     # run it
-exec({"command": "call --json <tool_name> <json>"})
+exec-read({"command": "search <regex>"})              # find tools by name/description
+exec-read({"command": "tools"})                       # fallback: list all
+exec-read({"command": "info <tool_name>"})            # full or summarized schema
+exec-read({"command": "schema <tool_name> <path>"})   # drill into one field
+exec-read({"command": "call <tool_name> <json>"})     # run a tool that reads
+exec-read({"command": "call --json <tool_name> <json>"})
+exec-write({"command": "call <tool_name> <json>"})    # run a tool that changes data
 ```
 
 Rules the server itself states:
@@ -57,9 +59,9 @@ Decide what you need, then search for the tool that does it:
 
 Example:
 ```text
-exec({"command": "search query"})
-exec({"command": "info query-run"})
-exec({"command": "call query-run {\"query\": {\"kind\": \"TrendsQuery\", ...}}"})
+exec-read({"command": "search query"})
+exec-read({"command": "info query-run"})
+exec-read({"command": "call query-run {\"query\": {\"kind\": \"TrendsQuery\", ...}}"})
 ```
 
 ## Step 2: Resolve Event Names First
@@ -127,7 +129,7 @@ WHERE cohort_day <= 30 GROUP BY cohort_day ORDER BY cohort_day
 
 ## Step 4: Parallel Execution
 
-### Two simple metrics → two `exec` calls in one turn
+### Two simple metrics → two `exec-read` calls in one turn
 Once both tools' schemas are known, issue the calls together. No subagents needed.
 
 ### Several multi-step investigations → one spawn each, in one turn
@@ -137,12 +139,12 @@ subagents, give each a self-contained objective, all in the same turn. When and 
 to brief one is in spawn_subagent's description.
 ```
 spawn_subagent(
-  task="In PostHog, search for the errors tool with exec search error, inspect it with info, then call it for this week's top errors. Fetch full details for the top 2.",
+  task="In PostHog, search for the errors tool with exec-read search error, inspect it with info, then call it for this week's top errors. Fetch full details for the top 2.",
   context="Return: error name, occurrence count, affected user count, one-line summary, and anything you could not fetch",
   integration_ids=["posthog"],
 )
 spawn_subagent(
-  task="In PostHog, search for the experiments tools with exec search experiment, list experiments, find the one matching 'checkout', then call the results tool for it.",
+  task="In PostHog, search for the experiments tools with exec-read search experiment, list experiments, find the one matching 'checkout', then call the results tool for it.",
   context="Return: variant names, conversion rates, statistical significance, winner if declared, and anything you could not fetch",
   integration_ids=["posthog"],
 )

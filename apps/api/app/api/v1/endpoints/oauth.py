@@ -1,6 +1,6 @@
 import secrets
 from typing import cast
-from urllib.parse import quote
+from urllib.parse import quote, quote_plus, urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -18,7 +18,7 @@ from app.constants.auth import (
     WOS_SESSION_COOKIE,
     WOS_SESSION_MAX_AGE_SECONDS,
 )
-from app.constants.cache import MOBILE_REDIRECT_TTL
+from app.constants.cache import LOGIN_STATE_TTL, MOBILE_REDIRECT_TTL
 from app.constants.integrations import ACCOUNT_OUTCOME_PARAM
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
@@ -39,10 +39,45 @@ from app.services.oauth.oauth_state_service import (
     validate_and_consume_oauth_state,
 )
 from app.utils.auth_utils import set_session_cookie
+from app.utils.mcp_oauth_utils import get_client_metadata_document_url
 from shared.py.wide_events import OAuthContext, log
 
 router = APIRouter()
 http_async_client = httpx.AsyncClient()
+
+_LOGIN_STATE_PREFIX = "oauth_login_state"
+
+
+def _login_state_key(flow: str, state: str) -> str:
+    return f"{_LOGIN_STATE_PREFIX}:{flow}:{state}"
+
+
+async def _store_login_state(flow: str, state: str, return_url: str = "") -> None:
+    await redis_cache.client.setex(_login_state_key(flow, state), LOGIN_STATE_TTL, return_url)
+
+
+async def _consume_login_state(flow: str, state: str | None) -> str | None:
+    """Return the stored value (possibly empty) once, or None for an invalid/replayed state."""
+    if not state:
+        return None
+    value = await redis_cache.client.getdel(_login_state_key(flow, state))
+    return cast(str | None, value)
+
+
+def _validate_mobile_redirect(redirect_uri: str | None) -> str:
+    """Only the mobile app's own deep link is an acceptable token handoff target."""
+    if not redirect_uri:
+        return MOBILE_DEEP_LINK
+    parsed = urlsplit(redirect_uri)
+    if (
+        parsed.scheme != "gaiamobile"
+        or parsed.netloc != "auth"
+        or parsed.path != "/callback"
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise HTTPException(status_code=400, detail="Invalid redirect_uri")
+    return MOBILE_DEEP_LINK
 
 
 @router.get("/client-metadata.json")
@@ -58,14 +93,14 @@ async def get_client_metadata() -> OAuthClientMetadataResponse:
     See: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00
     """
     log.set(oauth=OAuthContext(operation="client_metadata"))
-    base_url = get_api_base_url()  # e.g., https://api.heygaia.com
-    metadata_url = f"{base_url}/api/v1/oauth/client-metadata.json"
+    base_url = get_api_base_url()
 
     return OAuthClientMetadataResponse(
         # MUST match this document's URL exactly per spec Section 4.1
-        client_id=metadata_url,
+        client_id=get_client_metadata_document_url(base_url),
         client_name="GAIA",
-        client_uri="https://heygaia.com",
+        # some servers (Manicule) reject a client_uri off the client_id's origin
+        client_uri=base_url,
         logo_uri=f"{base_url}/static/logo.png",
         redirect_uris=[get_mcp_oauth_redirect_uri()],
         grant_types=["authorization_code", "refresh_token"],
@@ -94,9 +129,10 @@ async def login_workos(
     )
     state = secrets.token_urlsafe(32)
 
-    # Store return_url in Redis so we can redirect after callback
-    if return_url:
-        await redis_cache.client.setex(f"oauth_return_url:{state}", 600, return_url)
+    if return_url and not is_safe_redirect_path(return_url):
+        raise HTTPException(status_code=400, detail="Invalid return_url")
+    # Always record the state so the callback can prove this login started here.
+    await _store_login_state(OAUTH_FLOW_WEB, state, return_url or "")
 
     authorization_url = get_workos_client().user_management.get_authorization_url(
         provider="authkit",
@@ -114,14 +150,9 @@ async def _store_mobile_redirect(state: str, redirect_uri: str) -> None:
 
 
 async def _get_and_delete_mobile_redirect(state: str) -> str | None:
-    """Get and delete mobile redirect URI from Redis (consume once)."""
-    key = f"mobile_redirect:{state}"
-    uri = await redis_cache.client.get(key)
-    if uri:
-        await redis_cache.client.delete(key)
-    # RedisCache.client is an untyped property (app/db/redis.py), so .get() resolves
-    # to Any; the client is constructed with decode_responses=True, so this is a
-    # str (or None) by construction.
+    """Atomically consume the mobile redirect URI stored for a login state."""
+    uri = await redis_cache.client.getdel(f"mobile_redirect:{state}")
+    # RedisCache.client is constructed with decode_responses=True, so this is a str (or None).
     return cast(str | None, uri)
 
 
@@ -137,9 +168,7 @@ async def login_workos_mobile(redirect_uri: str | None = None) -> MobileLoginUrl
     # Generate a unique state to track this auth flow
     state = secrets.token_urlsafe(32)
 
-    # Store the mobile app's redirect URI
-    # Default to gaiamobile:// scheme if not provided
-    mobile_callback = redirect_uri or MOBILE_DEEP_LINK
+    mobile_callback = _validate_mobile_redirect(redirect_uri)
     await _store_mobile_redirect(state, mobile_callback)
 
     log.set(
@@ -171,7 +200,7 @@ async def login_google_mobile(redirect_uri: str | None = None) -> MobileLoginUrl
         redirect_uri: The deep link URI to redirect back to (from Linking.createURL)
     """
     state = secrets.token_urlsafe(32)
-    mobile_callback = redirect_uri or MOBILE_DEEP_LINK
+    mobile_callback = _validate_mobile_redirect(redirect_uri)
     await _store_mobile_redirect(state, mobile_callback)
 
     log.set(
@@ -201,23 +230,24 @@ async def workos_mobile_callback(
     Handle WorkOS SSO callback for mobile (Expo) apps.
     Returns a deep link redirect to the mobile app with the auth token.
     """
-    # Get the stored redirect URI for this auth flow
-    mobile_redirect: str | None = None
-    if state:
-        mobile_redirect = await _get_and_delete_mobile_redirect(state)
-
-    if not mobile_redirect:
-        mobile_redirect = MOBILE_DEEP_LINK
-        log.warning(
-            f"{LogTag.OAUTH} No stored redirect URI for state, using default",
-            redirect_uri=mobile_redirect,
-        )
+    stored_redirect = await _get_and_delete_mobile_redirect(state) if state else None
+    mobile_redirect = MOBILE_DEEP_LINK
+    if stored_redirect:
+        try:
+            mobile_redirect = _validate_mobile_redirect(stored_redirect)
+        except HTTPException as e:
+            log.warning(
+                f"{LogTag.OAUTH} Rejected stored mobile redirect URI",
+                error_type=type(e).__name__,
+                error=str(e),
+            )
+            stored_redirect = None
 
     log.set(
         oauth_flow_type=OAUTH_FLOW_MOBILE,
         oauth=OAuthContext(operation="callback", provider="authkit"),
     )
-    log.info(f"{LogTag.OAUTH} Mobile OAuth callback", redirect_uri=mobile_redirect)
+    log.info(f"{LogTag.OAUTH} Mobile OAuth callback")
 
     try:
         if not code:
@@ -227,6 +257,14 @@ async def workos_mobile_callback(
             )
             observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
             return RedirectResponse(url=f"{mobile_redirect}?error=missing_code")
+
+        if stored_redirect is None:
+            log.warning(
+                f"{LogTag.OAUTH} Invalid or expired mobile OAuth state",
+                failure_reason="invalid_state",
+            )
+            observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
+            return RedirectResponse(url=f"{MOBILE_DEEP_LINK}?error=invalid_state")
 
         auth_response = get_workos_client().user_management.authenticate_with_code(
             code=code,
@@ -242,17 +280,6 @@ async def workos_mobile_callback(
         last = auth_response.user.last_name or ""
         name = f"{first} {last}".strip()
         picture_url = auth_response.user.profile_picture_url
-
-        fields_extracted = [
-            field
-            for field, value in [
-                ("email", email),
-                ("name", name),
-                ("picture", picture_url),
-            ]
-            if value
-        ]
-        log.set(fields_extracted=fields_extracted)
 
         # Store user info in DB
         user_id, is_new_user = await store_user_info(
@@ -279,7 +306,7 @@ async def workos_mobile_callback(
             status_code=e.status_code,
         )
         observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
-        return RedirectResponse(url=f"{mobile_redirect}?error={e.detail}")
+        return RedirectResponse(url=f"{mobile_redirect}?error={quote_plus(str(e.detail))}")
 
     except Exception as e:
         log.error(
@@ -305,9 +332,12 @@ async def login_workos_desktop() -> RedirectResponse:
         oauth_flow_type=OAUTH_FLOW_DESKTOP,
         oauth=OAuthContext(operation="authorize", provider="authkit"),
     )
+    state = secrets.token_urlsafe(32)
+    await _store_login_state(OAUTH_FLOW_DESKTOP, state)
     authorization_url = get_workos_client().user_management.get_authorization_url(
         provider="authkit",
         redirect_uri=settings.WORKOS_DESKTOP_REDIRECT_URI,
+        state=state,
     )
 
     return RedirectResponse(url=authorization_url)
@@ -316,6 +346,7 @@ async def login_workos_desktop() -> RedirectResponse:
 @router.get("/workos/desktop/callback", response_class=RedirectResponse)
 async def workos_desktop_callback(
     code: str | None = None,
+    state: str | None = None,
 ) -> RedirectResponse:
     """
     Handle the WorkOS SSO callback for desktop app.
@@ -341,6 +372,14 @@ async def workos_desktop_callback(
             observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
             return RedirectResponse(url=f"{DESKTOP_DEEP_LINK}?error=missing_code")
 
+        if await _consume_login_state(OAUTH_FLOW_DESKTOP, state) is None:
+            log.warning(
+                f"{LogTag.OAUTH} Invalid or expired desktop OAuth state",
+                failure_reason="invalid_state",
+            )
+            observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
+            return RedirectResponse(url=f"{DESKTOP_DEEP_LINK}?error=invalid_state")
+
         auth_response = get_workos_client().user_management.authenticate_with_code(
             code=code,
             session={
@@ -355,17 +394,6 @@ async def workos_desktop_callback(
         last = auth_response.user.last_name or ""
         name = f"{first} {last}".strip()
         picture_url = auth_response.user.profile_picture_url
-
-        fields_extracted = [
-            field
-            for field, value in [
-                ("email", email),
-                ("name", name),
-                ("picture", picture_url),
-            ]
-            if value
-        ]
-        log.set(fields_extracted=fields_extracted)
 
         # Store user info in our database
         user_id, is_new_user = await store_user_info(
@@ -421,14 +449,6 @@ async def workos_callback(
     Returns:
         RedirectResponse to the frontend with auth tokens
     """
-    # Retrieve and consume return_url from Redis
-    return_url: str | None = None
-    if state:
-        key = f"oauth_return_url:{state}"
-        return_url = await redis_cache.client.get(key)
-        if return_url:
-            await redis_cache.client.delete(key)
-
     log.set(
         oauth_flow_type=OAUTH_FLOW_WEB,
         oauth=OAuthContext(operation="callback", provider="authkit"),
@@ -442,6 +462,15 @@ async def workos_callback(
             )
             observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
             return RedirectResponse(url=f"{settings.FRONTEND_URL}/login?error=missing_code")
+
+        return_url = await _consume_login_state(OAUTH_FLOW_WEB, state)
+        if return_url is None:
+            log.warning(
+                f"{LogTag.OAUTH} Invalid or expired OAuth state",
+                failure_reason="invalid_state",
+            )
+            observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
+            return RedirectResponse(url=f"{settings.FRONTEND_URL}/login?error=invalid_state")
 
         auth_response = get_workos_client().user_management.authenticate_with_code(
             code=code,
@@ -458,29 +487,31 @@ async def workos_callback(
         name = f"{first} {last}".strip()
         picture_url = auth_response.user.profile_picture_url
 
-        fields_extracted = [
-            field
-            for field, value in [
-                ("email", email),
-                ("name", name),
-                ("picture", picture_url),
-            ]
-            if value
-        ]
-        log.set(fields_extracted=fields_extracted)
-
-        # Store user info in our database
+        # Staff signing in as the user is not the user logging in: no login is counted for them.
+        impersonator = auth_response.impersonator
         user_id, is_new_user = await store_user_info(
-            name, email, picture_url, auth_method=auth_response.authentication_method
+            name,
+            email,
+            picture_url,
+            auth_method=auth_response.authentication_method,
+            external_side_effects=impersonator is None,
         )
         log.set(user_id=str(user_id), is_new_user=is_new_user)
-        log.audit(
-            "login succeeded",
-            actor=str(user_id),
-            flow="web",
-            provider="authkit",
-            is_new_user=is_new_user,
-        )
+        if impersonator:
+            log.audit(
+                "impersonation started",
+                actor=impersonator.email,
+                target_user_id=str(user_id),
+                reason=impersonator.reason,
+            )
+        else:
+            log.audit(
+                "login succeeded",
+                actor=str(user_id),
+                flow="web",
+                provider="authkit",
+                is_new_user=is_new_user,
+            )
 
         # Redirect to return_url if provided and safe, otherwise default /redirect
         if return_url and is_safe_redirect_path(return_url):

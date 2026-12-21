@@ -7,13 +7,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient
 import pytest
 
-from app.constants.briefing import BriefingFrequency
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.log_tags import LogTag
 from app.constants.public_pages import PublicPageDomain
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.errors import AlreadyExistsError
+from app.models.brief_settings_models import BriefingSchedule
 from app.models.payment_models import PlanType
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_execution_models import WorkflowExecutionsResponse
@@ -37,10 +37,10 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import (
     WorkflowActivated,
     WorkflowCreated,
-    WorkflowExecuted,
     WorkflowPublished,
 )
 from shared.py.wide_events import WorkflowContext, log
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKDAYS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
 from tests.conftest import FAKE_USER
 from tests.helpers import users_get
@@ -189,7 +189,7 @@ class TestWorkflowPaidOnlyGate:
         ) as mock_regen:
             response = await gated_client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Make it better"},
+                json={"reason": "Make it better"},
             )
 
         assert response.status_code == 402
@@ -388,11 +388,9 @@ class TestCreateWorkflow:
 
         assert response.status_code == 400
 
-    @pytest.mark.parametrize(
-        "frequency", [BriefingFrequency.OFF, BriefingFrequency.WEEKLY_ONLY], ids=["off", "weekly"]
-    )
+    @pytest.mark.parametrize("briefs", [NO_BRIEFS, WEEKLY_ONLY], ids=["off", "weekly"])
     async def test_a_brief_workflow_with_no_daily_brief_is_a_409_naming_the_fix(
-        self, client: AsyncClient, frequency: BriefingFrequency
+        self, client: AsyncClient, briefs: BriefingSchedule
     ):
         """Regression: with no daily brief, POST saved a brief workflow (201) whose results were lost."""
         with (
@@ -402,7 +400,7 @@ class TestCreateWorkflow:
                 return_value={},
             ),
             patch("app.utils.auth_utils.user_repository.get", new=users_get),
-            patch.object(briefing_state_repository, "state_for", new=briefs_on(frequency)),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(briefs)),
             patch("app.services.workflow.service.workflow_repository.create") as mock_create,
         ):
             response = await client.post(BASE_URL, json=_create_workflow_payload(delivery="brief"))
@@ -418,19 +416,19 @@ class TestCreateWorkflow:
         mock_create.assert_not_called()
 
     @pytest.mark.parametrize(
-        ("frequency", "delivery", "refused"),
+        ("briefs", "delivery", "refused"),
         [
-            (BriefingFrequency.WEEKLY_ONLY, WorkflowDelivery.BRIEF, True),
-            (BriefingFrequency.OFF, WorkflowDelivery.BRIEF, True),
-            (BriefingFrequency.WEEKDAYS, WorkflowDelivery.BRIEF, False),
-            (BriefingFrequency.WEEKLY_ONLY, WorkflowDelivery.NOW, False),
-            (BriefingFrequency.OFF, WorkflowDelivery.SILENT, False),
+            (WEEKLY_ONLY, WorkflowDelivery.BRIEF, True),
+            (NO_BRIEFS, WorkflowDelivery.BRIEF, True),
+            (WEEKDAYS, WorkflowDelivery.BRIEF, False),
+            (WEEKLY_ONLY, WorkflowDelivery.NOW, False),
+            (NO_BRIEFS, WorkflowDelivery.SILENT, False),
         ],
     )
     async def test_only_a_brief_delivery_without_a_daily_brief_is_refused(
-        self, frequency: BriefingFrequency, delivery: WorkflowDelivery, refused: bool
+        self, briefs: BriefingSchedule, delivery: WorkflowDelivery, refused: bool
     ):
-        with patch.object(briefing_state_repository, "state_for", new=briefs_on(frequency)):
+        with patch.object(briefing_state_repository, "state_for", new=briefs_on(briefs)):
             if refused:
                 with pytest.raises(BriefsOffError):
                     await refuse_a_missing_brief(FAKE_USER.user_id, delivery)
@@ -530,7 +528,7 @@ class TestExecuteWorkflow:
             workflow=WorkflowContext(execution_id="exec_123"),
             outcome="success",
         )
-        mock_capture.assert_called_once_with(UserId(FAKE_USER.user_id), WorkflowExecuted())
+        mock_capture.assert_not_called()
         assert any(
             "execution_id" in c.kwargs["workflow"]
             and type(c.kwargs["workflow"]["execution_id"]) is str
@@ -650,12 +648,10 @@ class TestGetWorkflowStatus:
         mock_status = WorkflowStatusResponse(
             workflow_id="wf_abc123",
             activated=True,
-            current_step_index=0,
             total_steps=3,
             progress_percentage=0.0,
             last_updated=datetime(2025, 1, 1, tzinfo=UTC),
             error_message=None,
-            logs=[],
         )
         with (
             patch(
@@ -822,7 +818,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Make it better"},
+                json={"reason": "Make it better"},
             )
 
         assert response.status_code == 200
@@ -838,7 +834,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Change tools"},
+                json={"reason": "Change tools"},
             )
 
         assert response.status_code == 404
@@ -857,7 +853,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Regen steps"},
+                json={"reason": "Regen steps"},
             )
 
         assert response.status_code == 502
@@ -887,7 +883,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Regen steps"},
+                json={"reason": "Regen steps"},
             )
 
         assert response.status_code == 502
@@ -902,13 +898,6 @@ class TestRegenerateSteps:
             },
         )
 
-    async def test_regenerate_steps_missing_instruction_returns_422(self, client: AsyncClient):
-        response = await client.post(
-            f"{BASE_URL}/wf_abc123/regenerate-steps",
-            json={},
-        )
-        assert response.status_code == 422
-
     async def test_regenerate_steps_service_error_returns_500(self, client: AsyncClient):
         with patch(
             f"{_WF_SERVICE}.regenerate_workflow_steps",
@@ -917,7 +906,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Regen steps"},
+                json={"reason": "Regen steps"},
             )
 
         assert response.status_code == 500
@@ -1215,10 +1204,13 @@ class TestGetPublicWorkflow:
     async def test_get_public_workflow_by_id_returns_200(self, client: AsyncClient):
         # slug present → ensure_public_workflow_slug short-circuits (no repo write).
         row = PublicWorkflowRow(
-            **_make_workflow(
-                title="Public Workflow", is_public=True, slug="public-workflow"
-            ).model_dump(),
-            creator_info=[WorkflowCreatorInfo(name="Test User")],
+            **{
+                **_make_workflow(
+                    title="Public Workflow", is_public=True, slug="public-workflow"
+                ).model_dump(),
+                "integration_ids": ["private-custom-id"],
+            },
+            creator_info=WorkflowCreatorInfo(name="Test User"),
         )
         with (
             patch(
@@ -1244,6 +1236,7 @@ class TestGetPublicWorkflow:
         data = response.json()["workflow"]
         assert data["id"] == "wf_abc123"
         assert data["creator"]["name"] == "Test User"
+        assert data["integration_ids"] == []
         # the join scaffolding must not leak into the response
         assert "creator_info" not in data
 
@@ -1336,7 +1329,7 @@ class TestGeneratePrompt:
                     "trigger_config": {
                         "type": "schedule",
                         "cron_expression": "0 9 * * *",
-                        "trigger_name": "daily_digest",
+                        "trigger_name": "gmail_poll_inbox",
                     },
                     "existing_prompt": "Send me a report.",
                     "integration_ids": ["gmail", "slack"],
@@ -1351,7 +1344,7 @@ class TestGeneratePrompt:
                 trigger_config=PromptTriggerHint(
                     type="schedule",
                     cron_expression="0 9 * * *",
-                    trigger_name="daily_digest",
+                    trigger_name="gmail_poll_inbox",
                 ),
                 existing_prompt="Send me a report.",
                 integration_ids=["gmail", "slack"],
@@ -1484,9 +1477,7 @@ class TestUpdateWorkflow:
                 new_callable=AsyncMock,
                 return_value=_make_workflow(),
             ),
-            patch.object(
-                briefing_state_repository, "state_for", new=briefs_on(BriefingFrequency.OFF)
-            ),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(NO_BRIEFS)),
             patch("app.services.workflow.service.workflow_repository.update_for_user") as update,
         ):
             response = await client.put(f"{BASE_URL}/wf_abc123", json={"delivery": "brief"})

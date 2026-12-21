@@ -1,17 +1,18 @@
 """What earlier briefs remember of each candidate, so a thing already told reads as still open, not news.
 
 App signals are remembered by their scout pass, which reads them; every other candidate
-the daily pool holds is remembered here, under GAIA's own key for it.
+the daily pool holds is remembered here, under no integration.
 """
 
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from app.constants.briefing import GAIA_SOURCE, OVERDUE_RESHOW_DAYS
+from app.constants.briefing import OVERDUE_RESHOW_DAYS
 from app.db.repositories.signal_memory import signal_memory_repository
 from app.models.brief_candidate_models import BriefCandidate, GaiaRef, GaiaRefKind
 from app.models.scout_models import Sighting
 from app.services.briefing.clock import UserClock
+from app.services.briefing.fact_pool.must_show import must_show_reason
 
 
 def sighting(candidate: BriefCandidate) -> Sighting | None:
@@ -21,9 +22,9 @@ def sighting(candidate: BriefCandidate) -> Sighting | None:
         return Sighting(signal.integration_id, signal.external_id, signal.state)
     if candidate.todo_id is not None:
         todo = GaiaRef(kind=GaiaRefKind.TODO, id=candidate.todo_id)
-        return Sighting(GAIA_SOURCE, str(todo), candidate.state)
+        return Sighting(None, str(todo), candidate.state)
     if candidate.seen_as is not None:
-        return Sighting(GAIA_SOURCE, str(candidate.seen_as), candidate.state)
+        return Sighting(None, str(candidate.seen_as), candidate.state)
     return None
 
 
@@ -56,9 +57,14 @@ async def remember_candidates(
 
 
 def rests_today(candidate: BriefCandidate, clock: UserClock) -> bool:
-    """Whether a daily brief holds back an overdue item: past its first day overdue and shown too recently."""
+    """Whether a daily brief holds back an overdue item: past its first day overdue and shown too recently; never one it must show."""
     memory = candidate.memory
-    if candidate.due_at is None or memory is None or memory.last_shown is None:
+    if (
+        candidate.due_at is None
+        or memory is None
+        or memory.last_shown is None
+        or must_show_reason(candidate, clock) is not None
+    ):
         return False
     first_overdue = clock.day_of(candidate.due_at) + timedelta(days=1)
     shown_ago = (clock.today - clock.day_of(memory.last_shown)).days

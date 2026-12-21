@@ -9,6 +9,7 @@ from langchain_core.tools import StructuredTool
 import pytest
 
 from app.agents.tools.notification_tool import send_notification
+from app.constants.notifications import NotificationChannel
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
     NotificationContent,
@@ -59,11 +60,17 @@ async def test_a_named_channel_is_notified_once_per_tool_call(seams: Seams) -> N
     user_id = make_user_id()
     seams.notify.return_value = _record(
         [
-            ChannelDeliveryStatus(channel_type="telegram", status=NotificationStatus.DELIVERED),
             ChannelDeliveryStatus(
-                channel_type="inapp", status=NotificationStatus.DELIVERED, skipped=True
+                channel_type=NotificationChannel.TELEGRAM, status=NotificationStatus.DELIVERED
             ),
-            ChannelDeliveryStatus(channel_type="slack", status=NotificationStatus.FAILED),
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel.INAPP,
+                status=NotificationStatus.DELIVERED,
+                skipped=True,
+            ),
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel.SLACK, status=NotificationStatus.FAILED
+            ),
         ]
     )
 

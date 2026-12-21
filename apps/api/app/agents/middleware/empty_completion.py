@@ -33,6 +33,12 @@ from langchain_core.messages import (
 from langchain_core.outputs import ChatGenerationChunk, GenerationChunk
 from langchain_core.tracers.context import register_configure_hook
 
+from app.agents.llm.multimodal import (
+    ContentBlockText,
+    ContentItem,
+    MessageContent,
+    extract_text_content,
+)
 from app.constants.chat import EMPTY_COMPLETION_RETRY_NOTICE, MAX_LEADING_MESSAGE_BREAKS
 from app.constants.general import COMMS_AGENT_NAME
 from app.constants.log_tags import LogTag
@@ -43,12 +49,6 @@ from app.utils.message_breaks import (
     strip_edge_message_breaks,
     strip_leading_message_breaks,
     strip_trailing_message_breaks,
-)
-from app.utils.multimodal import (
-    ContentBlockText,
-    ContentItem,
-    MessageContent,
-    extract_text_content,
 )
 from shared.py.wide_events import log
 

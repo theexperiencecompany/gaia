@@ -51,6 +51,8 @@ class GmailToolResult(BaseModel):
 
     successful: bool = True
     error: str | None = None
+    # True when the call broke mid-flight, so whether Gmail acted is not known.
+    outcome_unknown: bool = False
     data: dict[str, Any] | None = None
     id: str | None = None
     thread_id: str | None = Field(default=None, alias="threadId")
@@ -90,7 +92,6 @@ class GmailMessageSummary(ResponseModel):
     time: str = ""
     snippet: str = ""
     body: str = ""
-    is_thread: bool = Field(default=False, alias="isThread")
     is_unread: bool = False
     label_ids: list[str] = Field(default_factory=list, alias="labelIds")
 
@@ -176,3 +177,20 @@ def attachment_references_param_schema(description: str) -> dict[str, object]:
             },
         },
     }
+
+
+class DraftEmail(BaseModel):
+    """A Gmail draft as the email it would send: who it reaches and what it says.
+
+    Recipients are bare addresses, so each one is checked against where it came from.
+    thread_participants are everyone on the thread's other messages: who a reply may reach.
+    """
+
+    sender: str = ""
+    to: list[str] = Field(default_factory=list)
+    cc: list[str] = Field(default_factory=list)
+    bcc: list[str] = Field(default_factory=list)
+    subject: str = ""
+    attachments: list[str] = Field(default_factory=list)
+    body: str = ""
+    thread_participants: list[str] = Field(default_factory=list)

@@ -7,18 +7,27 @@ import {
   SquareArrowUpRight02Icon,
   SquareLock02Icon,
 } from "@icons";
+import { HANDOFF_TAKE_OVER } from "@shared/conversation/browser-cards.types";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
+import { browserApi } from "@/features/browser/api/browserApi";
 import { BrowserStatusChip } from "@/features/browser/components/BrowserStatusChip";
+import {
+  LiveControl,
+  type LiveControlState,
+} from "@/features/browser/components/LiveControl";
 import { useLiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 import { useLiveView } from "@/features/browser/hooks/useLiveView";
 import type { BrowserCardPhase } from "@/features/browser/types";
-import type { BrowserHandoffSnapshot } from "@/types/features/browserTaskTypes";
-import { HandoffPrompt } from "../bubbles/bot/HandoffPrompt";
+import { useStopStream } from "@/features/chat/hooks/useStopStream";
+import type {
+  BrowserHandoffDecision,
+  BrowserHandoffSnapshot,
+} from "@/types/features/browserTaskTypes";
+import { HandoffDecision } from "../bubbles/bot/HandoffPrompt";
 import { LiveScreen } from "../bubbles/bot/LiveScreen";
-import { ShimmerText } from "../bubbles/bot/ShimmerText";
 
 // The tab's surface color — the cove curves and the toolbar must all be
 // exactly this so tab → toolbar reads as one continuous piece of chrome.
@@ -71,10 +80,9 @@ interface BrowserLivePanelProps {
 
 /**
  * The live browser as a browser: a Chrome-style surface in the right side
- * panel — a tab carrying the page's favicon and title, an omnibox, the live
- * screen, and an action bar directly under the screen that carries the
- * takeover ask during a handoff. The chat's browser card that owns the panel
- * renders it from its own SSE-driven state.
+ * panel — a tab carrying the page's favicon and title, an omnibox, and the
+ * live screen with who is in control laid over it (LiveControl). The chat's
+ * browser card that owns the panel renders it from its own SSE-driven state.
  */
 export function BrowserLivePanel({
   sessionId,
@@ -93,9 +101,11 @@ export function BrowserLivePanel({
     return () => clearTimeout(timer);
   }, [ended, onClose]);
 
-  const interactive = !!pendingHandoff;
+  const interactive = pendingHandoff?.mode === HANDOFF_TAKE_OVER;
   const { socketUrl, pageUrl, renew } = useLiveView(ended ? null : sessionId);
   const live = useLiveBrowser(socketUrl, interactive, renew);
+  const stop = useStopStream();
+  const control = panelControl(phase, currentTask, pendingHandoff, stop);
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-zinc-900">
@@ -107,18 +117,15 @@ export function BrowserLivePanel({
         onClose={onClose}
       />
       <Omnibox url={live.page.url} pageUrl={pageUrl} />
-      {socketUrl ? (
-        <LiveScreen live={live} interactive={interactive} />
-      ) : (
-        <div className="flex aspect-[8/5] items-center justify-center bg-zinc-800 text-sm text-zinc-500">
-          {ended ? "This browser session has ended." : "Connecting…"}
-        </div>
-      )}
-      <ActionBar
-        pendingHandoff={pendingHandoff}
-        currentTask={currentTask}
-        ended={ended}
-      />
+      <LiveControl control={control}>
+        {socketUrl ? (
+          <LiveScreen live={live} interactive={interactive} />
+        ) : (
+          <div className="flex aspect-[8/5] items-center justify-center bg-zinc-800 text-sm text-zinc-500">
+            {ended ? "This browser session has ended." : "Connecting…"}
+          </div>
+        )}
+      </LiveControl>
     </div>
   );
 }
@@ -225,31 +232,30 @@ function Omnibox({
   );
 }
 
-/** Directly under the screen: the takeover ask during a handoff, else the agent's current step. */
-function ActionBar({
-  pendingHandoff,
-  currentTask,
-  ended,
-}: {
-  pendingHandoff: BrowserHandoffSnapshot | null;
-  currentTask: string | null;
-  ended: boolean;
-}) {
+/** Who holds the panel's browser: the user while a handoff waits on them, GAIA while the run works. */
+function panelControl(
+  phase: BrowserCardPhase,
+  currentTask: string | null,
+  pendingHandoff: BrowserHandoffSnapshot | null,
+  stop: () => void,
+): LiveControlState {
   if (pendingHandoff) {
-    return (
-      <div className="bg-zinc-800 px-4 pb-4 pt-3">
-        <HandoffPrompt
+    const post = (decision: BrowserHandoffDecision) =>
+      browserApi.postHandoffDecision(pendingHandoff.handoff_id, decision);
+    return {
+      kind: "waiting",
+      title: pendingHandoff.reason,
+      actions: (
+        <HandoffDecision
           key={pendingHandoff.handoff_id}
-          handoff={pendingHandoff}
-          surface={{ kind: "panel" }}
+          post={post}
+          resumable={pendingHandoff.mode === HANDOFF_TAKE_OVER}
         />
-      </div>
-    );
+      ),
+    };
   }
-  if (!currentTask || ended) return null;
-  return (
-    <div className="bg-zinc-800 px-4 py-3 text-sm">
-      <ShimmerText text={currentTask} />
-    </div>
-  );
+  if (phase.working && currentTask) {
+    return { kind: "driving", title: currentTask, onStop: stop };
+  }
+  return { kind: "none" };
 }

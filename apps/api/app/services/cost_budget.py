@@ -15,10 +15,9 @@ fails hard in production).
 """
 
 import asyncio
-from collections.abc import Awaitable
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from redis.exceptions import RedisError
 
@@ -41,11 +40,10 @@ from app.constants.llm import (
 )
 from app.constants.log_tags import LogTag
 from app.db.redis import AsyncRedisCommands, redis_cache
-from app.db.repositories.usage_daily import UsageDailyIncrement
+from app.models.llm_call_models import ModelCallSpend
 from app.models.payment_models import PlanType
 from app.schemas.usage import BudgetWindow, UsageBudget
 from app.services.payments.payment_service import payment_service
-from app.services.usage_activity import record_cost
 from shared.py.analytics.catalog.billing import LimitWindow
 from shared.py.wide_events import log
 
@@ -57,25 +55,6 @@ _PERIOD_TTL_SECONDS = {
     RateLimitPeriod.MONTH: MONTHLY_BUDGET_TTL_SECONDS,
 }
 
-# User-facing stop texts returned as the final assistant message when a run is
-# halted mid-flight. The free variants carry the upgrade CTA; pro budgets are
-# abuse guards, so their copy stays neutral.
-DAILY_BUDGET_STOP_FREE = (
-    "You've reached today's usage limit on the free plan. "
-    "Your limit resets tomorrow, or upgrade to Pro for much higher limits."
-)
-DAILY_BUDGET_STOP_PRO = (
-    "You've reached today's usage limit. It resets tomorrow, "
-    "contact support if you keep hitting this."
-)
-REQUEST_CEILING_STOP_FREE = (
-    "I've hit the usage limit for this request, so I'm stopping here with what "
-    "I have so far. Upgrade to Pro to run larger tasks like full-inbox triage."
-)
-REQUEST_CEILING_STOP_PRO = (
-    "This request hit its safety ceiling, so I'm stopping here with what I "
-    "have so far. Try splitting the task into smaller steps."
-)
 # Injected as a trailing HumanMessage (not returned as a stop text) when spend
 # crosses BUDGET_WRAPUP_REMAINING_FRACTION but before the wall above binds — the
 # run is told to land the plane instead of dying mid-tool-call on the hard stop.
@@ -99,20 +78,6 @@ class BudgetWall(StrEnum):
         """The rate_limit:hit window this wall reports."""
         return _LIMIT_WINDOWS[self]
 
-    def stop_text(self, plan_type: PlanType | None, reset_at: datetime | None) -> str:
-        """Return this wall's user-facing stop text, worded for the plan; the monthly one names its reset day."""
-        if self is BudgetWall.MONTHLY_USAGE:
-            if reset_at is None:
-                raise ValueError("The monthly wall's stop text needs the day it resets.")
-            return monthly_budget_stop_text(reset_at)
-        free_text, paid_text = _STOP_TEXTS[self]
-        return free_text if plan_type == PlanType.FREE else paid_text
-
-
-_STOP_TEXTS: dict[BudgetWall, tuple[str, str]] = {
-    BudgetWall.DAILY_USAGE: (DAILY_BUDGET_STOP_FREE, DAILY_BUDGET_STOP_PRO),
-    BudgetWall.TASK_SIZE: (REQUEST_CEILING_STOP_FREE, REQUEST_CEILING_STOP_PRO),
-}
 
 _LIMIT_WINDOWS: dict[BudgetWall, LimitWindow] = {
     BudgetWall.DAILY_USAGE: "day",
@@ -133,11 +98,6 @@ class BudgetCheck(NamedTuple):
     month_spent_usd: float | None = None
     #: When the bound wall lifts; None while nothing binds and for the task-size ceiling.
     reset_at: datetime | None = None
-
-    @property
-    def stop_reason(self) -> str | None:
-        """The user-facing stop text for the bound wall, worded for the plan."""
-        return self.wall.stop_text(self.plan_type, self.reset_at) if self.wall is not None else None
 
 
 async def monthly_allowance_window(user_id: str) -> tuple[str, datetime]:
@@ -192,7 +152,7 @@ async def _write_usage_counters(
 
 async def record_model_call_usage(
     user_id: str | None,
-    spend: UsageDailyIncrement,
+    spend: ModelCallSpend,
     root_request_id: str | None,
     *,
     charge_to_budget: bool,
@@ -200,70 +160,39 @@ async def record_model_call_usage(
     """Record one model call's spend and tokens in a single Redis round trip.
 
     charge_to_budget decides whether spend counts against the user's allowance: the agent
-    middleware charges, aux one-shot calls do not (booked only under aux_cost for COGS). The
-    durable rollup still records token counts at cost_usd=0, since a pricing-lookup failure
-    must not lose the data needed to re-price the call later.
+    middleware charges, aux one-shot calls do not. The durable per-call record is the
+    llm_calls ledger row, written by the metering seam, not here.
     """
     # The request ceiling bounds runaway loops, not cache economics: a cached
     # prefix rides nearly every call in a turn, so counting it trips the wall
-    # on ordinary multi-call turns. The durable rollup below still books raw.
+    # on ordinary multi-call turns.
     billable_tokens = _billable_request_tokens(
         spend.input_tokens, spend.cached_tokens, spend.output_tokens
     )
-    record_spend = _is_charged_spend(user_id, spend.cost)
-    record_tokens = root_request_id is not None and billable_tokens > 0
-    has_token_data = bool(
-        spend.input_tokens or spend.output_tokens or spend.cached_tokens or spend.reasoning_tokens
+    charged_user_id = (
+        user_id if charge_to_budget and _is_charged_spend(user_id, spend.cost) else None
     )
-    # The id itself, not a flag: the durable write below takes a non-optional
-    # user_id, and carrying the narrowed value is what lets it type-check
-    # without re-testing a None the flag has already ruled out.
-    rollup_user_id = user_id if (record_spend or has_token_data) else None
-    if rollup_user_id is None and not record_tokens:
+    token_request_id = root_request_id if billable_tokens > 0 else None
+    if charged_user_id is None and token_request_id is None:
         return
 
-    # (operation label, awaitable) so a per-op failure can be logged by name.
-    labeled: list[tuple[str, Awaitable[Any]]] = []
-
-    # Durable per-day rollup — the Redis windows expire in ~26h, so this is the
-    # only cost history the usage charts can plot. Runs concurrently with the
-    # Redis pipeline below.
-    if rollup_user_id is not None:
-        labeled.append(
-            (
-                "mongo_cost_rollup",
-                record_cost(rollup_user_id, spend, charged=charge_to_budget),
-            )
-        )
-
     client = redis_cache.redis
-    charged_user_id = user_id if charge_to_budget and record_spend else None
-    # The flag already encodes "root_request_id present and something billable".
-    token_request_id = root_request_id if record_tokens else None
     if client is None:
         log.warning(f"{LogTag.STORAGE} Redis unavailable — model call usage not recorded.")
-    elif charged_user_id is not None or token_request_id is not None:
-        labeled.append(
-            (
-                "redis_usage_pipeline",
-                _write_usage_counters(
-                    client, charged_user_id, spend.cost, token_request_id, billable_tokens
-                ),
-            )
-        )
+        return
 
-    # Fail-open per op: a write failure here must never fail the already-completed
-    # model call. return_exceptions keeps both writes running to completion and
-    # lets us log each failure by name instead of one aborting the other.
-    results = await asyncio.gather(*(aw for _, aw in labeled), return_exceptions=True)
-    for (name, _), result in zip(labeled, results):
-        if isinstance(result, Exception):
-            log.warning(
-                f"{LogTag.STORAGE} Model call usage write failed (failing open)",
-                operation=name,
-                error=str(result),
-                error_type=type(result).__name__,
-            )
+    # Fail-open: a write failure here must never fail the already-completed model call.
+    try:
+        await _write_usage_counters(
+            client, charged_user_id, spend.cost, token_request_id, billable_tokens
+        )
+    except Exception as e:
+        log.warning(
+            f"{LogTag.STORAGE} Model call usage write failed (failing open)",
+            operation="redis_usage_pipeline",
+            error=str(e),
+            error_type=type(e).__name__,
+        )
 
 
 async def get_cost(user_id: str, period: RateLimitPeriod) -> float:
@@ -427,15 +356,6 @@ def is_monthly_heads_up_due(month_spent: float, plan_type: PlanType) -> bool:
 def format_reset_date(reset: datetime) -> str:
     """Render a budget reset as a day the user reads, e.g. "December 1"."""
     return f"{reset:%B} {reset.day}"
-
-
-def monthly_budget_stop_text(reset_at: datetime) -> str:
-    """Return the user-facing stop for a bound monthly allowance, naming the day it resets."""
-    reset = format_reset_date(reset_at)
-    return (
-        "You've used this month's AI usage allowance, so chat, workflows and tracked "
-        f"todos are paused until {reset}, when it resets."
-    )
 
 
 def is_budget_wrapup_threshold(spent: float, plan_type: PlanType) -> bool:

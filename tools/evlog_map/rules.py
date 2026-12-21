@@ -103,6 +103,9 @@ def _check_wide_event(ctx: RuleContext) -> Finding | None:
         )
     if handler.sets_wide_event:
         return None
+    # A websocket has no HTTP request event; its own boundary is its wide event.
+    if handler.kind == "websocket" and handler.has_boundary:
+        return None
     return Finding(
         message=(
             "handler adds nothing to its request event — only method, path and status are recorded"

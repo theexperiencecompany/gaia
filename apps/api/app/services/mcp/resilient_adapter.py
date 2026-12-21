@@ -13,18 +13,18 @@ subsequent cold connect (post worker restart, post LRU eviction) skips it.
 
 from functools import lru_cache
 import json
-from typing import Any, cast
+from typing import Annotated, cast
 
 from langchain_core.tools import BaseTool
+from mcp.types import Tool
 import mcp_use.agents.adapters.langchain_adapter as _mcp_use_lc_adapter
 from mcp_use.client.client import MCPClient
 from mcp_use.client.connectors.base import BaseConnector
-from pydantic import BaseModel
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from app.constants.log_tags import LogTag
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
 from app.utils.schema_fixes import patch_tool_schema
-from mcp.types import Tool
 from shared.py.wide_events import log
 
 _ORIGINAL_JSONSCHEMA_TO_PYDANTIC = _mcp_use_lc_adapter.jsonschema_to_pydantic
@@ -37,7 +37,7 @@ def _cached_jsonschema_to_pydantic_by_key(schema_key: str) -> type[BaseModel]:
     return cast(type[BaseModel], _ORIGINAL_JSONSCHEMA_TO_PYDANTIC(json.loads(schema_key)))
 
 
-def _memoized_jsonschema_to_pydantic(schema: dict[str, Any]) -> type[BaseModel]:
+def _memoized_jsonschema_to_pydantic(schema: dict[str, object]) -> type[BaseModel]:
     """Drop-in replacement for mcp_use's jsonschema_to_pydantic with an LRU cache.
 
     Falls through to the original when the schema isn't JSON-serializable. Do
@@ -54,148 +54,153 @@ def _memoized_jsonschema_to_pydantic(schema: dict[str, Any]) -> type[BaseModel]:
 _mcp_use_lc_adapter.jsonschema_to_pydantic = _memoized_jsonschema_to_pydantic
 
 
+def _a_string_or_none(value: object) -> object:
+    return value if isinstance(value, str) else None
+
+
+# A resource URI that is not a string names no resource.
+_ResourceUri = Annotated[str | None, BeforeValidator(_a_string_or_none)]
+
+
+class _McpUi(BaseModel):
+    """The ui block of an MCP tool's _meta; csp and permissions are forwarded to the client as sent."""
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    resource_uri: _ResourceUri = Field(default=None, alias="resourceUri")
+    csp: object = None
+    permissions: object = Field(default_factory=list)
+
+
+class _McpToolMeta(BaseModel):
+    """An MCP tool's _meta, as far as the UI resource goes; ui/resourceUri is the legacy flat key."""
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    ui: _McpUi = Field(default_factory=_McpUi)
+    flat_resource_uri: _ResourceUri = Field(default=None, alias="ui/resourceUri")
+
+    @field_validator("ui", mode="before")
+    @classmethod
+    def _a_non_object_ui_is_empty(cls, value: object) -> object:
+        return value if isinstance(value, dict) else {}
+
+    def mcp_ui(self) -> dict[str, object] | None:
+        """Return the mcp_ui metadata a tool card renders, or None when no resource is named."""
+        resource_uri = self.ui.resource_uri or self.flat_resource_uri
+        if not resource_uri:
+            return None
+        return {
+            "resource_uri": resource_uri,
+            "csp": self.ui.csp,
+            "permissions": self.ui.permissions,
+        }
+
+
+def _mcp_ui(tool: Tool) -> dict[str, object] | None:
+    if tool.meta is None:
+        return None
+    return _McpToolMeta.model_validate(tool.meta).mcp_ui()
+
+
+def _normalized(tool: Tool, integration_id: str) -> Tool:
+    try:
+        return patch_tool_schema(tool)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.MCP} Could not normalize schema for",
+            integration_id=integration_id,
+            name=tool.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return tool
+
+
+async def _list_tools(connector: BaseConnector, integration_id: str) -> list[Tool]:
+    try:
+        mcp_tools: list[Tool] = await connector.list_tools()
+    except Exception as e:
+        log.error(
+            f"{LogTag.MCP} Failed to list tools",
+            integration_id=integration_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        raise
+    log.info(
+        f"{LogTag.MCP} MCP server returned tools",
+        integration_id=integration_id,
+        mcp_tools_count=len(mcp_tools),
+    )
+    return mcp_tools
+
+
 class ResilientLangChainAdapter(SanitizingLangChainAdapter):
-    """LangChain adapter that gracefully handles tools with invalid schemas.
-
-    Unlike the standard adapter which fails completely if any tool has an
-    invalid schema, this adapter:
-    1. Attempts to normalize schemas (fix common issues)
-    2. Tries to convert each tool individually
-    3. Skips tools that fail conversion
-    4. Returns all successfully converted tools
-
-    This allows integrations to work even if some tools are broken.
-    """
+    """LangChain adapter that skips the tools whose schemas fail to convert, keeping the rest."""
 
     async def create_tools(self, client: MCPClient) -> list[BaseTool]:
         """Create LangChain tools, skipping any with invalid schemas."""
-        # Get connectors from active sessions
         sessions = client.get_all_active_sessions()
         if not sessions:
             log.warning(f"{LogTag.MCP} No active sessions found in client")
             return []
-
-        # Get first session (we typically only have one per integration)
-        session = list(sessions.values())[0]
-        connector = session.connector
-        integration_id = list(sessions.keys())[0]
-
-        # Get tools from MCP server
-        try:
-            mcp_tools = await connector.list_tools()
-            log.info(
-                f"{LogTag.MCP} MCP server returned tools",
-                integration_id=integration_id,
-                mcp_tools_count=len(mcp_tools),
-            )
-        except Exception as e:
-            log.error(
-                f"{LogTag.MCP} Failed to list tools",
-                integration_id=integration_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            raise
-
+        # One session per integration client.
+        integration_id, session = next(iter(sessions.items()))
+        log.set_ns("mcp", integration_id=integration_id)
+        mcp_tools = await _list_tools(session.connector, integration_id)
         if not mcp_tools:
             log.warning(
                 f"{LogTag.MCP} No tools returned from MCP server", integration_id=integration_id
             )
             return []
 
-        # Normalize schemas before conversion
-        normalized_tools: list[Tool] = []
+        converted: list[BaseTool] = []
+        failed: list[tuple[str, str]] = []
         for tool in mcp_tools:
             try:
-                normalized_tool = patch_tool_schema(tool)
-                normalized_tools.append(normalized_tool)
-            except Exception as e:
-                log.warning(
-                    f"{LogTag.MCP} Could not normalize schema for",
-                    integration_id=integration_id,
-                    name=tool.name,
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-                # Still try to use the original tool
-                normalized_tools.append(tool)
-
-        # Try to convert each tool individually
-        successfully_converted: list[BaseTool] = []
-        failed_tools: list[tuple[str, str]] = []
-
-        for tool in normalized_tools:
-            try:
-                # Create a temporary connector with just this one tool
-                # This way if conversion fails, it only affects this tool
-                langchain_tool = await self._convert_single_tool(tool, connector)
-
-                # Attach _meta.ui info if present on the raw MCP tool.
-                # Support both modern nested metadata and legacy flat key.
-                raw_meta = getattr(tool, "meta", None)
-                if not isinstance(raw_meta, dict):
-                    raw_meta = getattr(tool, "_meta", None)
-
-                if isinstance(raw_meta, dict):
-                    ui_meta = raw_meta.get("ui")
-                    if not isinstance(ui_meta, dict):
-                        ui_meta = {}
-
-                    resource_uri = ui_meta.get("resourceUri") or raw_meta.get("ui/resourceUri")
-                    if isinstance(resource_uri, str) and resource_uri:
-                        if langchain_tool.metadata is None:
-                            langchain_tool.metadata = {}
-                        langchain_tool.metadata["mcp_ui"] = {
-                            "resource_uri": resource_uri,
-                            "csp": ui_meta.get("csp"),
-                            "permissions": ui_meta.get("permissions", []),
-                        }
-                        log.debug(
-                            f"{LogTag.MCP} Attached mcp_ui metadata to tool",
-                            integration_id=integration_id,
-                            name=tool.name,
-                        )
-
-                successfully_converted.append(langchain_tool)
-                log.debug(
-                    f"{LogTag.MCP} Converted tool", integration_id=integration_id, name=tool.name
+                langchain_tool = self._converted(
+                    _normalized(tool, integration_id), session.connector
                 )
             except Exception as e:
-                failed_tools.append((tool.name, str(e)))
+                failed.append((tool.name, str(e)))
                 log.warning(
                     f"{LogTag.MCP} Failed to convert tool",
                     integration_id=integration_id,
                     tool_name=tool.name,
                     error_type=type(e).__name__,
                 )
-                # Continue with other tools
+                continue
+            if langchain_tool is not None:
+                converted.append(langchain_tool)
 
-        # Log summary
-        if successfully_converted:
-            log.info(
-                f"{LogTag.MCP} Successfully converted / tools",
-                integration_id=integration_id,
-                successfully_converted_count=len(successfully_converted),
-                mcp_tools_count=len(mcp_tools),
-            )
-
-        if failed_tools:
+        if failed:
             log.warning(
-                f"{LogTag.MCP} [{integration_id}] Skipped {len(failed_tools)} tools with invalid schemas:\n"
-                + "\n".join(f"  - {name}: {error}" for name, error in failed_tools)
+                f"{LogTag.MCP} [{integration_id}] Skipped {len(failed)} tools with invalid schemas:\n"
+                + "\n".join(f"  - {name}: {error}" for name, error in failed)
             )
-
-        if not successfully_converted:
-            # All tools failed - this is a problem
-            error_summary = "\n".join(f"  - {name}: {error}" for name, error in failed_tools[:5])
+        if not converted:
+            error_summary = "\n".join(f"  - {name}: {error}" for name, error in failed[:5])
             raise ValueError(
                 f"Failed to convert any tools from {integration_id}. "
                 f"All {len(mcp_tools)} tools have invalid schemas:\n{error_summary}"
             )
-
-        return successfully_converted
-
-    async def _convert_single_tool(self, mcp_tool: Tool, connector: BaseConnector) -> BaseTool:
-        """Convert a single MCP tool to LangChain format."""
-        converted = self._convert_tool(mcp_tool, connector)
+        log.info(
+            f"{LogTag.MCP} Successfully converted / tools",
+            integration_id=integration_id,
+            successfully_converted_count=len(converted),
+            mcp_tools_count=len(mcp_tools),
+        )
         return converted
+
+    def _converted(self, tool: Tool, connector: BaseConnector) -> BaseTool | None:
+        """Convert tool, stamping its mcp_ui metadata; None for a tool the adapter disallows."""
+        langchain_tool = self._convert_tool(tool, connector)
+        if langchain_tool is None:
+            return None
+        mcp_ui = _mcp_ui(tool)
+        if mcp_ui is not None:
+            if langchain_tool.metadata is None:
+                langchain_tool.metadata = {}
+            langchain_tool.metadata["mcp_ui"] = mcp_ui
+        return langchain_tool

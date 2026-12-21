@@ -20,9 +20,6 @@ afterEach(() => {
 describe("signup CTA", () => {
   it("is the WorkOS sign-up URL on hosted", () => {
     expect(signupCtaHref()).toBe(WORKOS_SIGNUP_URL);
-    expect(WORKOS_SIGNUP_URL).toBe(
-      "http://localhost:8000/oauth/login/workos?screen_hint=sign-up",
-    );
     expect(signupCtaDestination()).toBe("workos_oauth");
   });
 

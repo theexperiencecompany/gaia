@@ -124,7 +124,7 @@ async def repair_thread(
 
 async def _run(*, apply: bool) -> None:
     # A script has no lifespan, so nobody registers the lazy providers otherwise.
-    boot_process("arq_worker")
+    boot_process()
     manager = await get_checkpointer_manager()
     try:
         graph = await GraphManager.get_graph(GraphName.COMMS)

@@ -11,8 +11,8 @@
     "Works on top of your email client rather than replacing it",
     "AI filtering requires training over days or weeks to be accurate"
   ],
-  "metaTitle": "SaneBox Alternatives in {{CURRENT_YEAR}}: AI That Acts, Not Just Filters",
-  "metaDescription": "SaneBox only filters your inbox. GAIA sorts email, drafts replies, and creates tasks and calendar events. Compare pricing and switch steps.",
+  "metaTitle": "SaneBox Alternatives: Built-In Filters, Cleaners and AI",
+  "metaDescription": "SaneBox alternatives by job: Gmail categories or Outlook Focused Inbox for sorting, GAIA when you also want replies drafted, tasks made and meetings scheduled.",
   "keywords": [
     "sanebox alternative",
     "best sanebox alternative",
@@ -121,5 +121,6 @@
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier; trial available."
     }
-  ]
+  ],
+  "updated": "2026-12-18"
 }

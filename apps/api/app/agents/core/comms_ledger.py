@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import ToolException
 
 from app.models.agent_config import AgentConfigurable, agent_configurable
 
@@ -37,8 +38,8 @@ class Closure:
     reacted: tuple[int, ...] = ()
 
 
-class NotOpenError(ValueError):
-    """A tool named a message this run was not given, or one already closed."""
+class NotOpenError(ToolException):
+    """A tool named a message this run was not given, or one already closed; the model names again."""
 
 
 @dataclass
@@ -49,6 +50,8 @@ class _Ledger:
     open: set[int] = field(default_factory=set)
     # Closed since the step last drained: one model step may close a message twice (react + hand-off).
     closed: list[Closure] = field(default_factory=list)
+    # Paths the model attached to its reply since the step last settled one.
+    attached: list[str] = field(default_factory=list)
 
 
 # In-process like the attempt feed: the attempt and its graph run share one event loop.
@@ -68,6 +71,7 @@ def owe(run_id: str, messages: Mapping[int, str]) -> None:
 
 
 def close_ledger(run_id: str) -> None:
+    """Drop the attempt's ledger once its run ends; a no-op when it is already gone."""
     _LEDGERS.pop(run_id, None)
 
 
@@ -79,7 +83,21 @@ def drain(run_id: str) -> list[Closure]:
     return closed
 
 
+def peek_attached(run_id: str) -> tuple[str, ...]:
+    """Return the paths attached since the last clear, without clearing; none when the ledger is gone."""
+    ledger = _LEDGERS.get(run_id)
+    return () if ledger is None else tuple(dict.fromkeys(ledger.attached))
+
+
+def clear_attached(run_id: str) -> None:
+    """Drop the attached paths once the settle that carries them is persisted."""
+    ledger = _LEDGERS.get(run_id)
+    if ledger is not None:
+        ledger.attached.clear()
+
+
 def still_open(run_id: str) -> dict[int, str]:
+    """Return the messages the attempt still owes, log seq -> message id, in seq order."""
     ledger = _LEDGERS[run_id]
     return {seq: ledger.given[seq] for seq in sorted(ledger.open)}
 
@@ -119,11 +137,24 @@ def close(
     return ids
 
 
-def _ledger_of(config: RunnableConfig) -> _Ledger | None:
-    """Return the ledger whose messages the run names; None when it has none or was given none to name."""
+def attach_files(config: RunnableConfig, paths: Sequence[str]) -> None:
+    """Record files the model attached to its reply, with or without a message open; a run the runner did not start has no reply to carry them."""
+    ledger = _run_ledger(config)
+    if ledger is None:
+        raise NotOpenError("there is no reply to attach files to in this run")
+    ledger.attached.extend(paths)
+
+
+def _run_ledger(config: RunnableConfig) -> _Ledger | None:
+    """Return the attempt's ledger; None for a run the conversation runner did not start."""
     configurable: AgentConfigurable = agent_configurable(config)
     run_id = configurable.get("comms_run")
-    ledger = _LEDGERS.get(run_id) if run_id is not None else None
+    return _LEDGERS.get(run_id) if run_id is not None else None
+
+
+def _ledger_of(config: RunnableConfig) -> _Ledger | None:
+    """Return the ledger whose messages the run names; None when it has none or was given none to name."""
+    ledger = _run_ledger(config)
     return ledger if ledger is not None and ledger.given else None
 
 

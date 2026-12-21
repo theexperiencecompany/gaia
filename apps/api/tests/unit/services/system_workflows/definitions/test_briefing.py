@@ -15,11 +15,9 @@ import pytest
 from app.constants.briefing import (
     DAILY_BRIEFING_WORKFLOW_KEY,
     WEEKLY_DIGEST_WORKFLOW_KEY,
-    BriefingFrequency,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
-from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import BriefingStateDocument
 from app.models.user_models import UserDocument
 from app.models.workflow_models import CreateWorkflowRequest, TriggerType
@@ -28,6 +26,7 @@ from app.services.system_workflows.definitions.briefing import (
     BRIEFING_SYSTEM_WORKFLOWS,
 )
 from app.workers.brief_slots import slot_minute
+from tests.brief_schedule_helpers import WEEKDAYS
 from tests.factories import make_user_id
 
 
@@ -44,18 +43,14 @@ class TestBriefingSystemWorkflows:
         ]
 
     @pytest.mark.parametrize("key", [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY])
-    def test_each_is_a_silent_enabled_schedule_system_workflow_under_its_key(
-        self, key: str
-    ) -> None:
+    def test_each_is_a_silent_schedule_system_workflow_under_its_key(self, key: str) -> None:
         built = _built(key)
 
         assert built.system_workflow_key == key
-        assert built.is_system_workflow is True
         # The brief delivers itself; a notifying run would double every morning.
         assert built.delivery is WorkflowDelivery.SILENT
         assert built.trigger_config is not None
         assert built.trigger_config.type is TriggerType.SCHEDULE
-        assert built.trigger_config.enabled is True
 
     def test_the_daily_brief_card_reads_as_the_morning_brief(self) -> None:
         built = _built(DAILY_BRIEFING_WORKFLOW_KEY)
@@ -124,10 +119,8 @@ class TestBriefingSystemWorkflows:
 )
 async def test_a_brief_runs_on_the_cron_its_users_schedule_gives_it(key: str, cron: str) -> None:
     cron_for = BRIEFING_BEHAVIOURS[key].cron_for
-    user = UserDocument(id=make_user_id())
-    stored = BriefingStateDocument(
-        user_id=user.id, schedule=BriefingSchedule(frequency=BriefingFrequency.WEEKDAYS)
-    )
+    user = UserDocument(email="user@example.com", id=make_user_id())
+    stored = BriefingStateDocument(user_id=user.id, schedule=WEEKDAYS)
 
     assert cron_for is not None
     with patch.object(

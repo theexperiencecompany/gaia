@@ -1,0 +1,9 @@
+https://github.com/supabase/splinter cc529aa9d3eeffd2e64576c7591e60b22abd205c
+Taken from lints/: the lints that read only plain Postgres catalogs. Left out, each needing what only
+a Supabase project has: the anon and authenticated roles (0002, 0010, 0013, 0016, 0017, 0019, 0023-0029,
+0031, 0032), the auth schema and its functions in RLS policies (0003, 0015, 0021), and the usage
+statistics a freshly migrated database has none of (0005 unused_index, 0020 table_bloat). Also left
+out, as pg-index-health (scripts/pg_index_health) owns the same rule: 0001 unindexed_foreign_keys
+(foreign_keys_without_index, which also accepts an index on the key's columns in another order, as
+the equality lookup Postgres runs needs), 0004 no_primary_key (tables_without_primary_key) and 0009
+duplicate_index (duplicated_indexes).

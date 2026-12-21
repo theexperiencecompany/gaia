@@ -15,8 +15,9 @@ import type {
   DeviceServerView,
 } from "@gaia/shared/bridge-core";
 import { buildConfigFromFlags } from "@gaia/shared/bridge-core";
-import { ipcMain } from "electron";
+import { type IpcMainInvokeEvent, ipcMain } from "electron";
 import { IPC } from "../../ipc-channels";
+import { isTrustedIpcSender } from "../ipc-trust";
 import { getMainWindow } from "../windows/main";
 import {
   BridgeNotAuthenticatedError,
@@ -181,19 +182,37 @@ function pushServers(servers: DeviceServerView[]): void {
 export function registerBridgeIpcHandlers(): void {
   getBridgeHost().configureStateDir();
 
-  ipcMain.handle(IPC.bridgePair, () => bridgePair());
-  ipcMain.handle(IPC.bridgeStatus, () => bridgeStatus());
-  ipcMain.handle(IPC.bridgeStart, () => bridgeStart());
-  ipcMain.handle(IPC.bridgeStop, () => bridgeStop());
-  ipcMain.handle(IPC.bridgeListServers, () => bridgeListServers());
-  ipcMain.handle(IPC.bridgeAddServer, (_event, opts: unknown) =>
-    bridgeAddServer(opts),
+  const untrusted: BridgeInvokeResult<never> = {
+    ok: false,
+    error: { code: "unknown", message: "Untrusted IPC sender" },
+  };
+  const guarded = <T>(
+    event: IpcMainInvokeEvent,
+    op: () => Promise<BridgeInvokeResult<T>>,
+  ): Promise<BridgeInvokeResult<T>> =>
+    isTrustedIpcSender(event)
+      ? op()
+      : Promise.resolve(untrusted as BridgeInvokeResult<T>);
+
+  ipcMain.handle(IPC.bridgePair, (event) => guarded(event, () => bridgePair()));
+  ipcMain.handle(IPC.bridgeStatus, (event) =>
+    guarded(event, () => bridgeStatus()),
   );
-  ipcMain.handle(IPC.bridgeRemoveServer, (_event, key: unknown) =>
-    bridgeRemoveServer(key),
+  ipcMain.handle(IPC.bridgeStart, (event) =>
+    guarded(event, () => bridgeStart()),
   );
-  ipcMain.handle(IPC.bridgeRetryServer, (_event, key: unknown) =>
-    bridgeRetryServer(key),
+  ipcMain.handle(IPC.bridgeStop, (event) => guarded(event, () => bridgeStop()));
+  ipcMain.handle(IPC.bridgeListServers, (event) =>
+    guarded(event, () => bridgeListServers()),
+  );
+  ipcMain.handle(IPC.bridgeAddServer, (event, opts: unknown) =>
+    guarded(event, () => bridgeAddServer(opts)),
+  );
+  ipcMain.handle(IPC.bridgeRemoveServer, (event, key: unknown) =>
+    guarded(event, () => bridgeRemoveServer(key)),
+  );
+  ipcMain.handle(IPC.bridgeRetryServer, (event, key: unknown) =>
+    guarded(event, () => bridgeRetryServer(key)),
   );
 
   getBridgeHost().onStatusChange(pushStatus);

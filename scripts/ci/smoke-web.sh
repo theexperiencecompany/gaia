@@ -18,12 +18,6 @@
 #           category scoring below its line, fails. A fixed finding or a raised score
 #           is dropped from the baseline file in place, for `tighten` to propose. The
 #           config is config/squirrel.toml.
-#   audit-build
-#           Start this checkout's production web build (`next start` on a free port)
-#           and run audit and squirrel against it as https://heygaia.io, squirrel on
-#           one page per template per locale plus every page the diff renders, held
-#           to squirrel-build.txt on those pages strictly: a fix the baseline does not
-#           record fails too, so the PR that fixes a finding drops its line. The PR gate.
 #   tighten
 #           Open (or update) the PR that commits the baseline a full crawl tightened,
 #           when it did.
@@ -35,27 +29,15 @@
 #           arguments pass through (--dry-run prints the list, --previous <sha>
 #           overrides the lookup).
 #
-# Post-deploy alerting: deploy-web.yml runs both behind the production deploy, so
+# Post-deploy alerting: seo-crawl.yml runs both behind the production deploy, so
 # a red run never blocks or rolls back the deploy. audit env: SMOKE_BASE_URL
 # (default https://heygaia.io), SMOKE_REPORT (optional JSON report path). For a local build whose pages name
 # production: SMOKE_SITE_URL=https://heygaia.io SMOKE_BASE_URL=http://localhost:3000,
 # SMOKE_PER_SITEMAP=N to sample.
-# squirrel env: SMOKE_SITE_URL (default https://heygaia.io), SMOKE_BASE_URL (where
-# to fetch it from; when it differs, scripts/ci/lib/origin_proxy.py serves it as the
-# site), SMOKE_SQUIRREL_PAGES (a file of the URLs to audit instead of every sitemap
-# page, which the proxy then serves as the sitemap; only their findings are judged),
-# SMOKE_SQUIRREL_BASELINE (default the live site's), SMOKE_SQUIRREL_UPDATE=1
-# to rewrite the baseline instead of checking it, SMOKE_SQUIRREL_STRICT=1 to fail on
-# an improvement the baseline does not record, GITHUB_OUTPUT (gets `alert`, the
-# short message for deploy.sh notify, on a red full crawl),
-# SQUIRREL_CACHE (where the binary is kept; default RUNNER_TOOL_CACHE or ~/.cache).
-# audit-build serves the web build nx's ci:seo task depends on (web:build), so
-# run it as `nx run ci:seo`, with the NEXT_PUBLIC_* values the build bakes in set.
-# audit-build env: GAIA_PR_BASE (the base the diff starts from, as changes.sh
-# base-rev reads it), SMOKE_SQUIRREL_ALL_PAGES=1 to audit every page (how
-# squirrel-build.txt is regenerated, with SMOKE_SQUIRREL_UPDATE=1). Regenerate it
-# on Linux, as CI builds: a macOS build streams ~60 more inline RSC <script> tags
-# into a page, which moved perf/dom-size on 21 hub pages.
+# squirrel env: SMOKE_SITE_URL (default https://heygaia.io), SMOKE_SQUIRREL_BASELINE
+# (default the live site's), SMOKE_SQUIRREL_UPDATE=1 to rewrite the baseline instead of
+# checking it, GITHUB_OUTPUT (gets `alert`, the short message for deploy.sh notify, on a
+# red crawl), SQUIRREL_CACHE (where the binary is kept; default RUNNER_TOOL_CACHE or ~/.cache).
 # tighten env: GH_TOKEN (contents and pull-requests write), SMOKE_SQUIRREL_BASELINE.
 # indexnow env: SMOKE_BASE_URL; GITHUB_SHA (default HEAD); GITHUB_REPOSITORY,
 # GITHUB_RUN_ID, GH_TOKEN (actions:read), INDEXNOW_DEPLOY_WORKFLOW (the workflow file
@@ -145,38 +127,12 @@ install_squirrel() {
 }
 
 SQUIRREL_WORK=""
-PROXY_PID=""
-PROXY_URL=""
 stop_squirrel() {
-  if [ -n "$PROXY_PID" ]; then
-    kill "$PROXY_PID" 2>/dev/null || true
-    wait "$PROXY_PID" 2>/dev/null || true
-  fi
   if [ -n "$SQUIRREL_WORK" ]; then rm -rf "$SQUIRREL_WORK"; fi
-}
-
-# Start origin_proxy.py serving $2 as $1, extra arguments passed on; set PROXY_URL once it listens.
-start_origin_proxy() {
-  local site="$1" base="$2"
-  shift 2
-  python3 -I "$REPO_ROOT/scripts/ci/lib/origin_proxy.py" --site "$site" --origin "$base" \
-    --cert-dir "$SQUIRREL_WORK/certs" --port-file "$SQUIRREL_WORK/proxy.port" "$@" >"$SQUIRREL_WORK/proxy.log" 2>&1 &
-  PROXY_PID=$!
-  for _ in $(seq 1 60); do
-    if [ -s "$SQUIRREL_WORK/proxy.port" ]; then
-      PROXY_URL="http://127.0.0.1:$(cat "$SQUIRREL_WORK/proxy.port")"
-      return 0
-    fi
-    kill -0 "$PROXY_PID" 2>/dev/null || break
-    sleep 0.5
-  done
-  cat "$SQUIRREL_WORK/proxy.log" >&2
-  ci_die "smoke-web: the origin proxy for $base did not start"
 }
 
 cmd_squirrel() {
   local site="${SMOKE_SITE_URL:-https://heygaia.io}"
-  local base="${SMOKE_BASE_URL:-${SMOKE_SITE_URL:-https://heygaia.io}}"
   local baseline="${SMOKE_SQUIRREL_BASELINE:-$REPO_ROOT/scripts/ci/baselines/squirrel-live.txt}"
   local bin pages count status=0
   bin="$(install_squirrel)"
@@ -185,114 +141,33 @@ cmd_squirrel() {
   # Its own HOME: squirrel keeps the crawl there, which the ratchet reads, and a pinned user agent.
   mkdir -p "$SQUIRREL_WORK/home"
 
-  local -a ratchet_args=() proxy_args=() audit_args=()
-  if [ -n "${SMOKE_SQUIRREL_PAGES:-}" ]; then
-    [ "$base" != "$site" ] || ci_die "smoke-web: SMOKE_SQUIRREL_PAGES needs SMOKE_BASE_URL: only the proxy can serve the list as the sitemap"
-    pages="$SMOKE_SQUIRREL_PAGES"
-    proxy_args=(--sitemap "$pages")
-    ratchet_args+=(--sample)
-    count="$(grep -c . "$pages")"
-    # --level quick crawls the seed and the sitemap's URLs and follows no links, so
-    # with --max-pages at the list's length it audits exactly the listed pages.
-    audit_args=(--level quick --max-pages "$count")
-  else
-    pages="$SQUIRREL_WORK/pages.txt"
-    python3 -I "$REPO_ROOT/scripts/ci/lib/squirrel.py" pages --all --site "$site" --base "$base" --out "$pages"
-    [ -n "${SMOKE_SQUIRREL_UPDATE:-}" ] || ratchet_args+=(--tighten)
-    count="every linked page from $(grep -c . "$pages") sitemap"
-    # --level full follows every internal link, as a plain audit does; squirrel's page
-    # cap sits far above the sitemap, and the ratchet fails if a sitemap page was missed.
-    audit_args=(--level full --max-pages "$SQUIRREL_MAX_PAGES")
-  fi
+  local -a ratchet_args=()
+  pages="$SQUIRREL_WORK/pages.txt"
+  python3 -I "$REPO_ROOT/scripts/ci/lib/squirrel.py" pages --site "$site" --out "$pages"
+  [ -n "${SMOKE_SQUIRREL_UPDATE:-}" ] || ratchet_args+=(--tighten)
+  count="every linked page from $(grep -c . "$pages") sitemap"
 
   local -a run_env=(HOME="$SQUIRREL_WORK/home" SQUIRREL_NO_UPDATE=1 NO_TELEMETRY=1)
+  # --level full follows every internal link, as a plain audit does; squirrel's page cap sits
+  # far above the sitemap, and the ratchet fails if a sitemap page was missed.
   # A response time is the machine's, not the page's: three crawls of one 40-page sample
   # scored Performance 75, 77, 77 on 8, 3 and 2 slow-TTFB pages, and the full crawl flagged
   # 1,008 and then 1,336 pages an hour apart. Every other perf rule reads the page's bytes.
-  audit_args+=(--rule-exclude perf/ttfb --no-publish --format json -o "$SQUIRREL_WORK/report.json")
-  if [ "$base" != "$site" ]; then
-    start_origin_proxy "$site" "$base" ${proxy_args[@]+"${proxy_args[@]}"}
-    run_env+=(HTTPS_PROXY="$PROXY_URL" HTTP_PROXY="$PROXY_URL" NODE_EXTRA_CA_CERTS="$SQUIRREL_WORK/certs/ca.pem")
-    # The proxy refuses every other host, so links to other sites cannot be checked
-    # through it.
-    audit_args+=(--offline)
-  else
-    audit_args+=(--external-links)
-  fi
+  local -a audit_args=(--level full --max-pages "$SQUIRREL_MAX_PAGES" --external-links
+    --rule-exclude perf/ttfb --no-publish --format json -o "$SQUIRREL_WORK/report.json")
 
-  ci_group "squirrel $SQUIRREL_VERSION audit of $count pages of $site (served from $base)"
+  ci_group "squirrel $SQUIRREL_VERSION audit of $count pages of $site"
   env -C "$SQUIRREL_WORK" "${run_env[@]}" "$bin" -c "$REPO_ROOT/config/squirrel.toml" audit "$site" \
     "${audit_args[@]}" || status=$?
-  if [ -n "$PROXY_PID" ]; then cat "$SQUIRREL_WORK/proxy.log"; fi
   ci_endgroup
   [ "$status" -eq 0 ] || ci_die "smoke-web: squirrel could not audit $site (exit $status, output above)"
 
   if [ -n "${GITHUB_OUTPUT:-}" ]; then ratchet_args+=(--github-output "$GITHUB_OUTPUT"); fi
   python3 -I "$REPO_ROOT/scripts/ci/lib/squirrel.py" ratchet --site "$site" --home "$SQUIRREL_WORK/home" \
     --report "$SQUIRREL_WORK/report.json" --pages "$pages" --baseline "$baseline" \
-    ${ratchet_args[@]+"${ratchet_args[@]}"} ${SMOKE_SQUIRREL_UPDATE:+--update} ${SMOKE_SQUIRREL_STRICT:+--strict} \
+    ${ratchet_args[@]+"${ratchet_args[@]}"} ${SMOKE_SQUIRREL_UPDATE:+--update} \
     || ci_die "smoke-web: squirrel on $site does not match its baseline (above)"
   ci_ok "smoke-web: squirrel OK ($count pages of $site within their baseline)"
-}
-
-WEB_PID=""
-WEB_URL=""
-stop_web() {
-  if [ -n "$WEB_PID" ]; then kill -TERM -- "-$WEB_PID" 2>/dev/null || true; fi
-}
-
-# Start the production build on a free port; set WEB_URL once it is ready.
-start_web() {
-  local web="$REPO_ROOT/apps/web" log="$1" port
-  port="$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})")"
-  # Its own process group, so next and its workers stop together.
-  set -m
-  (builtin cd "$web" && exec node_modules/.bin/next start --port "$port" >"$log" 2>&1) &
-  WEB_PID=$!
-  set +m
-  for _ in $(seq 1 120); do
-    if grep -q "Ready in" "$log"; then
-      WEB_URL="http://127.0.0.1:$port"
-      return 0
-    fi
-    kill -0 "$WEB_PID" 2>/dev/null || break
-    sleep 0.5
-  done
-  cat "$log" >&2
-  ci_die "smoke-web: next start did not become ready"
-}
-
-# Print the commit this checkout's diff starts from: where HEAD left the PR's base.
-diff_base() {
-  if [ "$(git -C "$REPO_ROOT" rev-parse --is-shallow-repository)" = true ]; then
-    ci_group "smoke-web: fetch the history the diff needs (shallow checkout)" >&2
-    git -C "$REPO_ROOT" fetch --no-tags --unshallow origin >&2
-    ci_endgroup >&2
-  fi
-  local rev
-  rev="$(bash "$REPO_ROOT/scripts/ci/changes.sh" base-rev)"
-  git -C "$REPO_ROOT" merge-base "$rev" HEAD
-}
-
-cmd_audit_build() {
-  local log pages previous status=0
-  log="$(mktemp)"
-  trap stop_web EXIT
-  start_web "$log"
-  export SMOKE_BASE_URL="$WEB_URL" SMOKE_SITE_URL="https://heygaia.io" \
-    SMOKE_SQUIRREL_BASELINE="$REPO_ROOT/scripts/ci/baselines/squirrel-build.txt"
-  if [ -z "${SMOKE_SQUIRREL_ALL_PAGES:-}" ]; then
-    pages="$(mktemp)"
-    previous="$(diff_base)"
-    python3 -I "$REPO_ROOT/scripts/ci/lib/squirrel.py" pages --site "$SMOKE_SITE_URL" --base "$WEB_URL" \
-      --previous "$previous" --out "$pages"
-    export SMOKE_SQUIRREL_PAGES="$pages" SMOKE_SQUIRREL_STRICT=1
-  fi
-  # Separate processes: a function run on the left of || ignores set -e.
-  bash "$0" audit || status=1
-  bash "$0" squirrel || status=1
-  [ "$status" -eq 0 ] || ci_die "smoke-web: the production build fails the SEO audit (findings above)"
-  ci_ok "smoke-web: audit-build OK (seo audit and squirrel within bounds on the production build)"
 }
 
 cmd_tighten() {
@@ -334,10 +209,9 @@ main() {
   case "${1:-}" in
     audit) cmd_audit ;;
     squirrel) cmd_squirrel ;;
-    audit-build) cmd_audit_build ;;
     tighten) cmd_tighten ;;
     indexnow) shift; cmd_indexnow "$@" ;;
-    *) echo "usage: $0 audit | squirrel | audit-build | tighten | indexnow [--dry-run] [--previous <sha>]" >&2; exit 2 ;;
+    *) echo "usage: $0 audit | squirrel | tighten | indexnow [--dry-run] [--previous <sha>]" >&2; exit 2 ;;
   esac
 }
 

@@ -42,6 +42,20 @@ const platformConnected = new Gauge({
   registers: [botRegistry],
 });
 
+const lastInbound = new Gauge({
+  name: "gaia_bot_last_inbound_timestamp_seconds",
+  help: "Unix time of the last inbound message handled, per platform (0 = none yet).",
+  labelNames: ["platform"] as const,
+  registers: [botRegistry],
+});
+
+const lastOutbound = new Gauge({
+  name: "gaia_bot_last_outbound_timestamp_seconds",
+  help: "Unix time of the last outbound delivery that ended, per platform (0 = none yet).",
+  labelNames: ["platform"] as const,
+  registers: [botRegistry],
+});
+
 // Zero at load so the first failure is an increase and absence means the metric is gone.
 // The connection gauge is not pre-created: a webhook platform has no connection to report.
 for (const platform of PLATFORMS) {
@@ -56,6 +70,7 @@ export function recordInbound(
   outcome: BotOutcome,
 ): void {
   inboundTotal.inc({ platform, outcome });
+  lastInbound.set({ platform }, Date.now() / 1000);
 }
 
 export function recordOutbound(
@@ -63,6 +78,7 @@ export function recordOutbound(
   outcome: BotOutcome,
 ): void {
   outboundTotal.inc({ platform, outcome });
+  lastOutbound.set({ platform }, Date.now() / 1000);
 }
 
 export function setPlatformConnected(

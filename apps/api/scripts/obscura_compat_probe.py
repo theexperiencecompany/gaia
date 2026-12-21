@@ -9,7 +9,8 @@ answered the two engines with the same main document, the gap is the engine's:
 it renders differently, and the error names the spot to patch in
 crates/obscura-js/js/bootstrap.js. When the server sent Obscura a different
 document (a bot wall, a challenge), the gap is the server's decision, reported
-on its own and never a failure.
+on its own and never a failure. When it refused both engines (an error status
+to each, like Google's 429 rate-limit page), the site was not compared at all.
 
     uv run --group backend python scripts/obscura_compat_probe.py [--baseline FILE] [url ...]
 
@@ -308,6 +309,13 @@ def _gaps(obscura: PageReport, chrome: PageReport) -> list[str]:
     return gaps
 
 
+def _refused_both(obscura: Document | None, chrome: Document | None) -> str | None:
+    """Name the error statuses a site answered both engines with; None when either got the site."""
+    if obscura is None or chrome is None or obscura.status < 400 or chrome.status < 400:
+        return None
+    return f"status {obscura.status} to Obscura and {chrome.status} to Chrome"
+
+
 def _different_document(obscura: Document | None, chrome: Document | None) -> str | None:
     """How the server's answer to Obscura differs from its answer to Chrome; None if it doesn't.
 
@@ -381,6 +389,8 @@ class ProbeResult:
     rendered_differently: set[str] = field(default_factory=set)
     #: URL -> how the two main documents differ.
     served_different_document: dict[str, str] = field(default_factory=dict)
+    #: URL -> the error statuses it answered both engines with: the site itself was never compared.
+    refused_both: dict[str, str] = field(default_factory=dict)
     #: Sites a browser loaded that the probe could not read the main document of: its own fault.
     probe_errors: list[str] = field(default_factory=list)
 
@@ -419,9 +429,14 @@ def _report_site(result: ProbeResult, url: str, o: PageReport, c: PageReport) ->
     ]
     result.probe_errors.extend(unread)
     gaps = _gaps(o, c)
+    # Whether or not the engines differed on it, an error page is not the site.
+    refused = _refused_both(o.document, c.document)
     different = _different_document(o.document, c.document) if gaps else None
     if unread:
         status = "ERR "
+    elif refused:
+        result.refused_both[url] = refused
+        status = "REF "
     elif different:
         result.served_different_document[url] = different
         status = "DOC "
@@ -438,7 +453,9 @@ def _report_site(result: ProbeResult, url: str, o: PageReport, c: PageReport) ->
         flush=True,
     )
     print(f"      document: obscura {o.document} | chrome {c.document}", flush=True)
-    if different:
+    if refused:
+        print(f"      refused both engines: {refused}", flush=True)
+    elif different:
         print(f"      served a different document: {different}", flush=True)
     for gap in gaps:
         print(f"      {gap}", flush=True)
@@ -501,7 +518,8 @@ def _verdict(urls: list[str], result: ProbeResult, baseline: set[str] | None) ->
     """Print the summary and return the exit code; rendering gaps, or the probe's own errors, fail the run.
 
     A baseline excuses only its own sites. A baseline site served a different
-    document was not compared this run, so it is neither a gap nor removable.
+    document, or refused both engines, was not compared this run, so it is
+    neither a gap nor removable.
     """
     if result.probe_errors:
         _list(f"\nPROBE ERROR: {len(result.probe_errors)} sites unread", result.probe_errors)
@@ -513,11 +531,17 @@ def _verdict(urls: list[str], result: ProbeResult, baseline: set[str] | None) ->
         "(the server's decision, not an engine gap; never fails the run)",
         [f"{url}  {served[url]}" for url in urls if url in served],
     )
+    refused = result.refused_both
+    _list(
+        f"{len(refused)} sites refused both engines (not compared this run; never fails the run)",
+        [f"{url}  {refused[url]}" for url in urls if url in refused],
+    )
     if baseline is None:
         return 1 if gapped else 0
     new = [url for url in urls if url in gapped and url not in baseline]
     known = [url for url in urls if url in gapped and url in baseline]
-    removable = [url for url in urls if url in baseline and url not in gapped | served.keys()]
+    uncompared = served.keys() | refused.keys()
+    removable = [url for url in urls if url in baseline and url not in gapped | uncompared]
     print(f"{len(known)} known rendering gaps, listed in the baseline")
     _list(
         f"{len(removable)} baseline sites now match Chrome; remove them from the baseline",

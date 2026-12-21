@@ -19,8 +19,6 @@ from app.agents.prompts.playbook_prompts import PLAYBOOK_CHECK_BRIEF
 from app.agents.tools.executor_tool import call_executor
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
-    IRREVERSIBLE_APPROVED_BRIEF,
-    IRREVERSIBLE_UNAPPROVED_BRIEF,
     TIME_HORIZON_BRIEF,
     AgentTag,
     TimeHorizon,
@@ -108,26 +106,11 @@ class TestIntentInTheBrief:
             "\n\n"
             "Outcome the user actually wants: never misses the visa filing\n"
             f"Time horizon: {TIME_HORIZON_BRIEF[TimeHorizon.DEADLINE]}\n"
-            "Defaults assumed (name them in your report):\n- 9am for friday\n"
-            f"{IRREVERSIBLE_UNAPPROVED_BRIEF}"
+            "Defaults assumed (name them in your report):\n- 9am for friday"
             "\n\n"
             "Definition of done (every item must be true before you finish):\n"
             f"- a reminder fires friday\n{DONE_EVIDENCE_RULE}"
         )
-
-    def test_an_approved_irreversible_action_says_so(self):
-        out = compose_executor_brief(
-            "delete all 4 todos",
-            ["no todos remain"],
-            intent=ExecutorIntent(
-                desired_outcome="a clean todo list",
-                time_horizon=TimeHorizon.ONE_SHOT,
-                irreversible_approved=True,
-            ),
-        )
-
-        assert IRREVERSIBLE_APPROVED_BRIEF in out
-        assert IRREVERSIBLE_UNAPPROVED_BRIEF not in out
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_call_executor_carries_the_intent_into_the_dispatched_brief(self):
@@ -219,7 +202,7 @@ class TestVerbatimRequestComesFromTheServer:
         assert "verbatim_request" not in call_executor.args
 
     async def test_a_long_request_is_carried_unclipped(self):
-        """user_messages is clipped to HIL_JUDGE_MAX_TURN_CHARS (800); the verbatim backstop must not be."""
+        """The verbatim backstop is the whole request, however long."""
         long_request = "archive the promo from " + ", ".join(
             f"sender{n}@example.com" for n in range(200)
         )

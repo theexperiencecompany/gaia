@@ -3,19 +3,21 @@
 An ask site calls wait_for_user with the run that asked; the site where the thing gets done
 calls report_wait_met. Each wait becomes one resume_waiter job (wait_tasks), which claims it and
 picks the waiter back up however its kind resumes: a chat, a tracked todo or a workflow.
+
+A question (ask_user) is a wait too; question_service owns it.
 """
 
 from app.constants.log_tags import LogTag
 from app.constants.waits import RESUME_WAITER_TASK, WaitCondition, WaiterKind
 from app.db.repositories.waits import wait_repository
 from app.models.agent_config import AgentConfigurableView
-from app.models.wait_models import WaitKey, WaitUpdate
+from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log
 
 
-def _waiter(run: AgentConfigurableView) -> tuple[WaiterKind, str] | None:
+def waiter_of(run: AgentConfigurableView) -> tuple[WaiterKind, str] | None:
     """Who the run speaks for: the user's chat, or the todo or workflow a background run executes."""
     if run.execution_mode == "background":
         if run.active_todo_id:
@@ -34,13 +36,13 @@ async def wait_for_user(
     condition: WaitCondition,
     subject_id: str,
     subject_name: str,
-) -> None:
+) -> WaitDocument | None:
     """Keep the run's waiter until the user meets condition on subject_id; a run speaking for nobody keeps nothing."""
-    waiter = _waiter(run)
+    waiter = waiter_of(run)
     if waiter is None:
-        return
+        return None
     kind, waiter_id = waiter
-    await wait_repository.keep(
+    return await wait_repository.keep(
         WaitKey(
             user_id=user_id,
             condition=condition,

@@ -74,7 +74,7 @@ async def test_without_a_credential_row_only_a_legacy_token_resolves(
 async def test_with_the_store_down_only_a_legacy_token_resolves_and_it_is_warned(
     credentials: _Credentials,
 ) -> None:
-    credentials.get_by_user_id.side_effect = ConnectionError("mongo down")
+    credentials.get_by_user_id.side_effect = ConnectionError("database down")
 
     async with captured_wide_event() as event:
         legacy = await resolve_session_token(await issue_session_token(USER_ID, 0))
@@ -86,7 +86,7 @@ async def test_with_the_store_down_only_a_legacy_token_resolves_and_it_is_warned
         == [
             {
                 "msg": "local session version check failed — DB unavailable",
-                "error": "mongo down",
+                "error": "database down",
                 "error_type": "ConnectionError",
             }
         ]
@@ -112,7 +112,7 @@ async def test_a_cold_process_reads_the_instance_secret_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     load = AsyncMock(return_value=TEST_SECRET)
-    monkeypatch.setattr(local_auth_utils, "get_instance_secret", load)
+    monkeypatch.setattr(local_auth_utils, "existing_instance_secret", load)
     monkeypatch.setattr(local_auth_utils, "_resolved_secret", None)
 
     token = await issue_session_token("u1", 0)
@@ -174,3 +174,15 @@ def test_a_session_token_with_a_non_integer_version_is_refused() -> None:
     forged = forge_jwt({"sub": "u1", "ver": "abc", "exp": int(time.time()) + 600}, TEST_SECRET)
 
     assert local_auth_utils._decode_session(forged, TEST_SECRET) is None
+
+
+async def test_a_session_cannot_be_issued_before_an_instance_secret_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(local_auth_utils, "existing_instance_secret", AsyncMock(return_value=None))
+    monkeypatch.setattr(local_auth_utils, "_resolved_secret", None)
+
+    with pytest.raises(
+        RuntimeError, match=r"^no instance secret to sign a session with; signup creates it$"
+    ):
+        await issue_session_token("u1", 0)

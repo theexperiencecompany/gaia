@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import MarkdownViewerModal from "@/components/common/MarkdownViewerModal";
 import { PanelRow } from "@/components/shared/PanelRow";
 import { getTodoCanvas, type TodoNotes } from "@/features/todo/api/todoApi";
+import { activityMarkdown } from "@/features/todo/utils/activityEntries";
 
 interface CanvasViewerProps {
   todoId: string;
@@ -31,7 +32,7 @@ const FILES: {
     name: "activity.md",
     hint: "What happened, in order",
     Icon: ActivityIcon,
-    pick: (n) => n.activity,
+    pick: (n) => activityMarkdown(n.activity),
   },
 ];
 

@@ -1,8 +1,8 @@
 {
   "slug": "smart-scheduling",
   "term": "Smart Scheduling",
-  "metaTitle": "What Is Smart Scheduling? How It Beats a Booking Link",
-  "metaDescription": "Smart scheduling finds the best meeting time across calendars, time zones, and priorities. Learn how it works and how GAIA plans your week.",
+  "metaTitle": "Smart Scheduling: How It Differs from a Booking Link",
+  "metaDescription": "Smart scheduling picks meeting times from availability, time zones, priorities and focus time, not email back-and-forth. See how it differs from a booking link.",
   "definition": "Smart scheduling is the automatic selection of meeting times based on attendee availability, time zones, priorities, and work patterns, instead of manual back-and-forth over email.",
   "extendedDescription": "Traditional scheduling is a negotiation tax. Every meeting costs a round of emails or poll links to find a slot, and the result often ignores time zones, focus time, and preparation needs. Smart scheduling replaces that negotiation with rules and rankings: each participant shares availability, and the system proposes times ordered by fit.\n\nA smart scheduler weighs more than free and busy blocks. It checks travel buffers between locations, keeps mornings open for deep work when that is your pattern, spreads meetings to avoid five-hour blocks, and respects working hours across time zones. Some tools also track preferences over time, learning that you prefer customer calls in the afternoon and internal reviews on Fridays.\n\nThe difference from a plain booking link is judgment. A booking link shows your availability and lets guests pick. A smart scheduler picks for everyone, resolves conflicts when calendars change, and reschedules with context when something urgent appears. For teams, that means fewer emails per meeting and calendars that reflect priorities instead of whoever asked first.",
   "keywords": [

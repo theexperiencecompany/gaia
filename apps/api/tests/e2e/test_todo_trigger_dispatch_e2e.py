@@ -1,4 +1,4 @@
-"""E2E: a fired trigger fans out to subscribed todos, against real Mongo + Redis.
+"""E2E: a fired trigger fans out to subscribed todos, against real Postgres + Redis.
 
 Unlike the dispatch unit test (which mocks the repository, Redis, enqueue,
 notifications and completion), every one of those is real here:
@@ -6,20 +6,24 @@ dispatch_to_subscribed_todos resolves subscribers via the real todo finders,
 evaluates conditions, claims the cooldown slot in real Redis, and runs each
 action for real.
 
-Seeding goes through the real todo_repository.update, because finders match
-trigger_subscriptions.$elemMatch: {status: "active"} — the exclude_unset
-regression that once shipped would store a subscription without status and
-silently break that match. Needs USE_REAL_SERVICES=1; skipped at collection
+Seeding goes through the real todo_repository.add_trigger_subscription, because finders
+match an active watch by its status — the exclude_unset regression that once shipped
+would store a subscription without status and silently break that match. Needs USE_REAL_SERVICES=1; skipped at collection
 otherwise. Does NOT run the woken execute_tracked_todo agent (covered
 elsewhere) — only the hand-off, so enqueue_worker_job is spied not executed.
 """
 
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, patch
 
-from bson import ObjectId
+from arq.connections import ArqRedis
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.constants import notifications
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
+from app.models.tell_models import WatchFired
 from app.models.todo_models import TodoDocument
 from app.models.trigger_subscription_models import (
     ConditionMatch,
@@ -30,7 +34,10 @@ from app.models.trigger_subscription_models import (
     TriggerOrigin,
     TriggerSubscription,
 )
+from app.models.user_models import UserDocument
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
+from shared.py.ids import new_object_id
+from tests.helpers import ensure_postgres_user
 
 pytestmark = pytest.mark.e2e
 
@@ -84,11 +91,14 @@ async def _seed_watch(
 
 
 @pytest.fixture
-def _new_user() -> str:
-    return str(ObjectId())
+async def _new_user(pg_engine: AsyncEngine) -> AsyncIterator[str]:
+    """Yield a fresh users row's id; deleting it takes its todos and watches with it."""
+    user = await user_repository.create(UserDocument(email=f"{new_object_id()}@example.com"))
+    yield user.id
+    await user_repository.delete(user.id)
 
 
-@pytest.mark.usefixtures("mongo_db", "real_redis")
+@pytest.mark.usefixtures("real_redis")
 class TestTriggerDispatchAgainstRealInfra:
     async def test_a_matching_event_enqueues_execute_with_its_origin(self, _new_user) -> None:
         todo_id, sub = await _seed_watch(
@@ -135,7 +145,10 @@ class TestTriggerDispatchAgainstRealInfra:
             trigger_name=GMAIL_SENT,
             conditions=[_condition("thread_id", ConditionOperator.EQUALS, "t-1")],
         )
-        reply = {"thread_id": "t-1", "recipients": "alice@acme.com, bob@acme.com"}
+        reply: dict[str, object] = {
+            "thread_id": "t-1",
+            "recipients": "alice@acme.com, bob@acme.com",
+        }
 
         with patch(f"{_MOD}.enqueue_worker_job", new_callable=AsyncMock) as enqueue:
             with patch(f"{_MOD}.capture"):
@@ -170,7 +183,7 @@ class TestTriggerDispatchAgainstRealInfra:
     ) -> None:
         # Unique per run: the lookup spans users, and the test database is not
         # wiped, so a fixed id also matched every earlier run's todo.
-        trigger_id = f"ti-{ObjectId()}"
+        trigger_id = f"ti-{new_object_id()}"
         todo_id, _ = await _seed_watch(
             _new_user,
             trigger_name=SLACK,
@@ -238,9 +251,10 @@ class TestTriggerDispatchAgainstRealInfra:
         assert (origin.subscription_id, origin.payload["message_id"]) == (sub.id, "m-2")
         assert drain.await_args.args[1:3] == ("execute_tracked_todo", todo_id)
 
-    async def test_notify_writes_a_notification_and_leaves_the_todo_open(
-        self, _new_user, mongo_db
+    async def test_notify_tells_the_user_and_leaves_the_todo_open(
+        self, _new_user, pg_engine: AsyncEngine, worker_pool: ArqRedis
     ) -> None:
+        await ensure_postgres_user(pg_engine, _new_user)
         todo_id, sub = await _seed_watch(
             _new_user,
             action=SubscriptionAction.NOTIFY,
@@ -251,8 +265,12 @@ class TestTriggerDispatchAgainstRealInfra:
             fired = await dispatch_to_subscribed_todos(GMAIL, None, _new_user, {"thread_id": "t-1"})
 
         assert fired == 1
-        note = await mongo_db["notifications"].find_one({"user_id": _new_user})
-        assert note is not None, "notify action did not persist a notification"
+        (told,) = [
+            job.args[0]
+            for job in await worker_pool.queued_jobs()
+            if job.function == notifications.TELL_TASK
+        ]
+        assert [type(fact) for fact in told.facts] == [WatchFired]
         # notify changes no todo state — that is the whole point of the action.
         after = await todo_repository.get(todo_id, user_id=_new_user)
         assert after is not None and after.completed is False

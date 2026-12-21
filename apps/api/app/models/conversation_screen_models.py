@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from app.models.conversation_frame_models import RetractFrame, StateFrame
-from app.models.conversation_log_models import ApprovalRequested, UserMessage
+from app.models.conversation_log_models import ApprovalRequested, NoticeLink, UserMessage
 from app.models.message_models import SelectedWorkflowData
 from app.models.stream_events import ApprovalRequestEntry
 from app.models.todo_wake_models import TodoRunWake
@@ -74,6 +74,8 @@ class NoticeItem(ScreenItemBase):
     follow_up_actions: tuple[str, ...]
     # Shown as a photo on a chat platform, captioned with the first bubble.
     image_url: str | None
+    # Buttons under the text: inline buttons on a chat app, the bare URL where it has none.
+    links: tuple[NoticeLink, ...] = ()
 
 
 class WorkflowFiredItem(ScreenItemBase):

@@ -1,12 +1,13 @@
 """A stored brief as the API shows it: its card, the owner's view, the public view, the archive and the postmarks."""
 
+import datetime as dt
 from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.briefing import BriefingKind
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import DeliveryChannelType, NotificationKind
 from app.models.brief_document_models import EditionImage
 from app.models.brief_payload_models import (
     BriefingEvent,
@@ -23,7 +24,7 @@ class BriefCard(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     briefing_id: str
-    date: str = Field(description="User-local YYYY-MM-DD.")
+    date: dt.date = Field(description="The user-local day.")
     kind: BriefingKind
     headline: str
     edition: EditionImage | None = Field(description="The edition image; None for a quiet note.")
@@ -87,7 +88,7 @@ class BriefingView(BaseModel):
 
     card: BriefCard
     payload: BriefingPayload
-    delivered_channels: list[str]
+    delivered_channels: list[DeliveryChannelType]
     opened_at: datetime | None
     created_at: datetime
     left_out: EditionLeftOut

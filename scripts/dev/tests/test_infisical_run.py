@@ -12,7 +12,7 @@ FAKE_INFISICAL = """#!/bin/sh
 while [ "$1" != "--" ]; do shift; done
 shift
 export REDIS_URL=redis://shared-development:6379
-export MONGO_DB_NAME=GAIA
+export POSTGRES_URL=postgresql://shared-development:5432/postgres
 export ONLY_IN_INFISICAL=from-the-vault
 exec "$@"
 """
@@ -32,9 +32,15 @@ def _run(tmp_path: Path, caller_env: dict[str, str]) -> dict[str, str]:
 
 
 def test_a_value_the_caller_set_beats_the_vaults(tmp_path: Path) -> None:
-    child = _run(tmp_path, {"REDIS_URL": "redis://localhost:6393/0", "MONGO_DB_NAME": "gaia_wt10"})
+    child = _run(
+        tmp_path,
+        {
+            "REDIS_URL": "redis://localhost:6393/0",
+            "POSTGRES_URL": "postgresql://localhost:5432/gaia_wt10",
+        },
+    )
     assert child["REDIS_URL"] == "redis://localhost:6393/0"
-    assert child["MONGO_DB_NAME"] == "gaia_wt10"
+    assert child["POSTGRES_URL"] == "postgresql://localhost:5432/gaia_wt10"
 
 
 def test_a_value_only_the_vault_holds_still_arrives(tmp_path: Path) -> None:

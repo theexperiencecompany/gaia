@@ -20,10 +20,11 @@
     "siri voice assistant",
     "siri limitations"
   ],
-  "metaDescription": "Siri is Apple's built-in voice assistant for iPhone and Mac. Learn what it handles well and where a proactive assistant goes further.",
-  "metaTitle": "What Is Siri? What It Does Well and Where It Stops",
+  "metaDescription": "Siri is the voice assistant built into every iPhone, iPad and Mac. See where multi-step requests break, why it has no memory and what fills the gap.",
+  "metaTitle": "What Is Siri: Timers and Calls Yes, Your Inbox No",
   "relatedComparisons": [
-    "google-assistant"
+    "google-assistant",
+    "siri"
   ],
   "relatedTerms": [
     "ai-assistant",

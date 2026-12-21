@@ -12,7 +12,7 @@ from app.config.browser_host_settings import browser_host_settings
 from shared.py.logging import configure_file_logging
 
 #: The in-line service field every log line carries; must equal the host's
-#: Promtail label (its container name), as arq_worker's does for the worker.
+#: Promtail label (its container name), as gaia-backend's does for the API.
 BROWSER_HOST_SERVICE_NAME = "browser-host"
 #: Where a natively run host writes its rotating and structured log files, beside
 #: the API's ./logs and the worker's ./logs/worker. A no-op under LOG_FORMAT=json.

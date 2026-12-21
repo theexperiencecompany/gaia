@@ -1,10 +1,10 @@
-"""Ask the model for a structured answer, check it in code, and salvage the brief when the model never passes.
+"""Ask the model for a structured answer, check it in code, and ask again until it passes.
 
 The one policy for every checked call a brief makes (its composition and its voice): an answer
 that is unreadable or fails its check goes back to the model with every problem named, up to
-the call's attempts; when the last answer still fails, code builds the result from what holds
-and the salvage is logged as an error. A salvage never asks a model, so it cannot fail: the
-brief reaches the user correct, if plainer, and never fails for the model's sake.
+the call's attempts. When the last answer still fails the call raises CheckedCallExhausted: the
+run fails and is tried again (pipeline.py), and the team is alerted once the last try fails.
+Code never writes the answer. A salvage only ever keeps an answer the model already wrote.
 """
 
 from collections.abc import Awaitable, Callable
@@ -16,6 +16,7 @@ from pydantic_core import ErrorDetails
 
 from app.agents.llm.client import StructuredCallOptions, ainvoke_structured, metered_config
 from app.agents.llm.exceptions import MalformedStructuredOutputError
+from app.services.briefing.errors import BriefingGenerationError
 from shared.py.wide_events import log
 
 S = TypeVar("S", bound=BaseModel)
@@ -25,6 +26,14 @@ R = TypeVar("R")
 _SCHEMA_HELD = StructuredCallOptions(schema_held=True)
 #: What a retry is shown of a reply that came back with nothing readable.
 _NO_READABLE_REPLY = "(no readable reply)"
+
+
+class CheckedCallExhausted(BriefingGenerationError):
+    """A checked call failed its last attempt: the run fails, to be tried again."""
+
+    def __init__(self, message: str, *, call: str) -> None:
+        super().__init__(message)
+        self.call = call
 
 
 @dataclass(frozen=True)
@@ -52,7 +61,8 @@ class CheckedCall(Generic[S, R]):
     attempts: int
     check: Callable[[S], Awaitable[R | Rejected[S]]]
     unreadable: Callable[[list[str], str], str]
-    salvage: Callable[[S | None], R]
+    #: Builds the result in code from what holds; None when only the model may answer.
+    salvage: Callable[[S | None], R] | None
 
 
 def unreadable_problems(exc: MalformedStructuredOutputError) -> list[str]:
@@ -86,7 +96,7 @@ async def _asked(user_id: str, prompt: str, call: CheckedCall[S, R]) -> S | _Unr
 
 
 async def checked_structured_call(user_id: str, prompt: str, call: CheckedCall[S, R]) -> R:
-    """Ask, check and ask again with the problems named; past the last attempt, salvage in code.
+    """Ask, check and ask again with the problems named; past the last attempt, salvage or raise.
 
     Briefing work, metered and never charged to the user's allowance.
     """
@@ -111,6 +121,11 @@ async def checked_structured_call(user_id: str, prompt: str, call: CheckedCall[S
         log.warning("briefing.checked_call_rejected", call=call.name, problems=checked.problems)
         rejections.append("; ".join(checked.problems))
         note, kept = checked.note, checked.kept
+    if call.salvage is None:
+        log.set_ns(f"brief_{call.name}", attempts=call.attempts, rejections=rejections)
+        raise CheckedCallExhausted(
+            f"the brief's {call.name} failed its check {call.attempts} times", call=call.name
+        )
     log.set_ns(f"brief_{call.name}", attempts=call.attempts, salvaged=True, rejections=rejections)
-    log.error("briefing.checked_call_salvaged", call=call.name, problems=rejections[-1])
+    log.warning("briefing.checked_call_salvaged", call=call.name, problems=rejections[-1])
     return call.salvage(kept)

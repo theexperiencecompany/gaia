@@ -24,7 +24,14 @@ from app.agents.core.background import executor_channel as channel
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.constants.executor import INBOX_ENTRY_ID
 from app.constants.general import EXECUTOR_THREAD_PREFIX
-from tests.e2e._harness.graph_run import AGENT_NODE, call, executor_graph, scripted_model_of
+from tests.e2e._harness.graph_run import (
+    AGENT_NODE,
+    ToolCall,
+    asked,
+    call,
+    executor_graph,
+    scripted_model_of,
+)
 
 pytestmark = pytest.mark.e2e
 
@@ -32,7 +39,7 @@ CONVERSATION = "conv-interjection"
 INTERJECTION = "also check the spam folder"
 
 
-def plan(*contents: str) -> dict[str, Any]:
+def plan(*contents: str) -> ToolCall:
     return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, "p1")
 
 
@@ -85,7 +92,7 @@ async def _run_and_interject(graph: Any, inbox: ExecutorInbox, prompt: str) -> d
 
 class TestMidRunInterjection:
     async def test_the_executor_sees_it_on_its_next_reasoning_step(self, inbox) -> None:
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             await _run_and_interject(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -97,7 +104,7 @@ class TestMidRunInterjection:
 
     async def test_it_survives_into_the_thread(self, inbox) -> None:
         """Not just shown to one model call — committed, so the run still knows it when it comes to answer."""
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             config = await _run_and_interject(graph, inbox, "find my flight email")
             state = await graph.aget_state(config)
 
@@ -112,7 +119,7 @@ class TestMidRunInterjection:
 
     async def test_it_is_not_injected_twice(self, inbox) -> None:
         """Three model calls, one hand-over: the entry must appear once, or the executor reads the same request again on every later step."""
-        async with executor_graph([plan("search email"), plan("search spam"), "done"]) as graph:
+        async with executor_graph([plan("search email"), plan("search spam"), asked()]) as graph:
             await _run_and_interject(graph, inbox, "find my flight email")
             calls = scripted_model_of(graph).chat_messages_log
 
@@ -121,14 +128,14 @@ class TestMidRunInterjection:
         assert occurrences == 1
 
     async def test_the_entry_is_retired_once_the_thread_holds_it(self, inbox) -> None:
-        async with executor_graph([plan("search email"), plan("search spam"), "done"]) as graph:
+        async with executor_graph([plan("search email"), plan("search spam"), asked()]) as graph:
             await _run_and_interject(graph, inbox, "find my flight email")
 
         assert await inbox.read() == []
 
     async def test_an_idle_inbox_changes_nothing(self, inbox) -> None:
         """The hook runs before every executor model call, so it must be inert when there is nothing to deliver."""
-        async with executor_graph([plan("search email"), "done"]) as graph:
+        async with executor_graph([plan("search email"), asked()]) as graph:
             config = _executor_config()
             async for _ in graph.astream(
                 {"messages": [HumanMessage(content="find my flight email")], "todos": []},

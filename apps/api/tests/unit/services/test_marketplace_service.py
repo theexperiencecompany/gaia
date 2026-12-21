@@ -5,16 +5,23 @@ Covers:
 - get_integration_details: platform, custom, not found, creator info, stored tools
 """
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.models.integration_models import (
     Integration,
+    IntegrationWithCreator,
     McpToolsRollupEntry,
     StoredIntegrationTool,
 )
 from app.models.user_models import UserDocument
+from app.services.integrations.marketplace import (
+    assemble_integration_response,
+    get_all_integrations,
+    get_integration_details,
+)
 
 MODULE = "app.services.integrations.marketplace"
 
@@ -59,8 +66,6 @@ class TestGetAllIntegrations:
         # Empty cursor
         mock_repo.list_public_custom = AsyncMock(return_value=[])
 
-        from app.services.integrations.marketplace import get_all_integrations
-
         result = await get_all_integrations()
         assert result.total == 0
         assert result.integrations == []
@@ -83,8 +88,6 @@ class TestGetAllIntegrations:
         oauth = _make_oauth_integration()
         mock_oauth_list.__iter__ = MagicMock(return_value=iter([oauth]))
 
-        from app.services.integrations.marketplace import get_all_integrations
-
         result = await get_all_integrations()
         assert result.total == 1
         assert result.integrations[0].name == "Gmail"
@@ -106,8 +109,6 @@ class TestGetAllIntegrations:
         oauth = _make_oauth_integration(available=False)
         mock_oauth_list.__iter__ = MagicMock(return_value=iter([oauth]))
 
-        from app.services.integrations.marketplace import get_all_integrations
-
         result = await get_all_integrations()
         assert result.total == 0
 
@@ -128,8 +129,6 @@ class TestGetAllIntegrations:
         gmail = _make_oauth_integration("gmail", "Gmail", "communication")
         github = _make_oauth_integration("github", "GitHub", "developer")
         mock_oauth_list.__iter__ = MagicMock(return_value=iter([gmail, github]))
-
-        from app.services.integrations.marketplace import get_all_integrations
 
         result = await get_all_integrations(category="developer")
         assert result.total == 1
@@ -157,8 +156,6 @@ class TestGetAllIntegrations:
         oauth = _make_oauth_integration("gmail", "Gmail")
         mock_oauth_list.__iter__ = MagicMock(return_value=iter([oauth]))
 
-        from app.services.integrations.marketplace import get_all_integrations
-
         result = await get_all_integrations()
         assert len(result.integrations[0].tools) == 1
         assert result.integrations[0].tools[0].name == "send_email"
@@ -184,8 +181,6 @@ class TestGetAllIntegrations:
         asana = _make_oauth_integration("asana", "Asana", display_priority=7)
         mock_oauth_list.__iter__ = MagicMock(return_value=iter([gmail, slack, github, asana]))
 
-        from app.services.integrations.marketplace import get_all_integrations
-
         result = await get_all_integrations()
         # Higher priority first, then by name
         assert [i.name for i in result.featured] == ["GitHub", "Gmail"]
@@ -200,13 +195,44 @@ class TestGetAllIntegrations:
     ) -> None:
         mock_get_all.return_value = {}
 
-        from app.services.integrations.marketplace import get_all_integrations
-
         result = await get_all_integrations(include_custom_public=False)
         # list_public_custom should NOT be called when include_custom_public=False
         # (fetch_custom_integrations returns early)
         mock_repo.list_public_custom.assert_not_called()
         assert result.total == 0
+
+
+class TestPublicCustomIntegrations:
+    @pytest.mark.asyncio
+    @patch(f"{MODULE}.get_all_mcp_tools", new_callable=AsyncMock)
+    @patch(f"{MODULE}.integration_repository")
+    @patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [])
+    async def test_each_listed_custom_integration_carries_its_own_clone_count(
+        self, mock_repo: MagicMock, mock_get_all: AsyncMock
+    ) -> None:
+        mock_get_all.return_value = {}
+        mock_repo.list_public_custom = AsyncMock(
+            return_value=[
+                IntegrationWithCreator(
+                    integration_id=f"custom-{n}",
+                    name=f"Custom {n}",
+                    description="Shared",
+                    category="developer",
+                    managed_by="mcp",
+                    is_public=True,
+                    clone_count=n,
+                )
+                for n in (3, 8)
+            ]
+        )
+
+        result = await get_all_integrations(category="developer")
+
+        mock_repo.list_public_custom.assert_awaited_once_with("developer")
+        assert {i.integration_id: i.clone_count for i in result.integrations} == {
+            "custom-3": 3,
+            "custom-8": 8,
+        }
 
 
 class TestGetIntegrationDetails:
@@ -222,8 +248,6 @@ class TestGetIntegrationDetails:
     ) -> None:
         mock_get_tools.return_value = []
         mock_resolver.resolve = AsyncMock(return_value=None)
-
-        from app.services.integrations.marketplace import get_integration_details
 
         result = await get_integration_details("nonexistent")
         assert result is None
@@ -244,8 +268,6 @@ class TestGetIntegrationDetails:
         resolved.platform_integration = _make_oauth_integration("gmail", "Gmail")
         resolved.custom_doc = None
         mock_resolver.resolve = AsyncMock(return_value=resolved)
-
-        from app.services.integrations.marketplace import get_integration_details
 
         result = await get_integration_details("gmail")
         assert result is not None
@@ -268,8 +290,6 @@ class TestGetIntegrationDetails:
         resolved.platform_integration = _make_oauth_integration("gmail", "Gmail")
         resolved.custom_doc = None
         mock_resolver.resolve = AsyncMock(return_value=resolved)
-
-        from app.services.integrations.marketplace import get_integration_details
 
         result = await get_integration_details("gmail")
         assert result is not None
@@ -295,14 +315,14 @@ class TestGetIntegrationDetails:
         resolved.custom_doc = {"created_by": "507f1f77bcf86cd799439011"}  # pragma: allowlist secret
         mock_resolver.resolve = AsyncMock(return_value=resolved)
 
-        from app.services.integrations.marketplace import get_integration_details
-
         with patch(f"{MODULE}.IntegrationResponse.from_oauth_integration") as mock_from_oauth:
             resp = MagicMock()
             resp.tools = []
             mock_from_oauth.return_value = resp
             mock_users.get = AsyncMock(
-                return_value=UserDocument(name="Creator", picture="https://pic.com")
+                return_value=UserDocument(
+                    email="user@example.com", name="Creator", picture="https://pic.com"
+                )
             )
 
             result = await get_integration_details("gmail")
@@ -326,16 +346,12 @@ class TestGetIntegrationDetails:
         resolved.custom_doc = None
         mock_resolver.resolve = AsyncMock(return_value=resolved)
 
-        from app.services.integrations.marketplace import get_integration_details
-
         result = await get_integration_details("unknown")
         assert result is None
 
 
 class TestAssembleIntegrationResponse:
     def test_a_custom_document_becomes_its_response(self) -> None:
-        from app.services.integrations.marketplace import assemble_integration_response
-
         document = Integration(
             integration_id="custom-1",
             name="Custom One",
@@ -354,9 +370,7 @@ class TestAssembleIntegrationResponse:
         )
 
     def test_an_invalid_custom_document_is_logged_and_dropped(self) -> None:
-        from app.services.integrations.marketplace import assemble_integration_response
-
-        stub = {"integration_id": "browserbase", "tools": [{"name": "navigate"}]}
+        stub: dict[str, object] = {"integration_id": "browserbase", "tools": [{"name": "navigate"}]}
 
         with patch(f"{MODULE}.log") as log:
             result = assemble_integration_response(None, stub, None, None)
@@ -372,8 +386,6 @@ class TestAssembleIntegrationResponse:
     async def test_a_custom_integration_without_created_by_has_no_creator(
         self, mock_get_tools: AsyncMock, mock_resolver: MagicMock, mock_users: MagicMock
     ) -> None:
-        from app.services.integrations.marketplace import get_integration_details
-
         mock_get_tools.return_value = []
         resolved = MagicMock()
         resolved.platform_integration = None
@@ -392,3 +404,65 @@ class TestAssembleIntegrationResponse:
         assert result is not None
         assert result.creator is None
         mock_users.get.assert_not_awaited()
+
+
+class TestGetIntegrationDetailsVisibility:
+    """Visibility checks apply only when the caller asks for them."""
+
+    @pytest.fixture
+    def seams(self):
+        with (
+            patch(f"{MODULE}.user_repository"),
+            patch(f"{MODULE}.IntegrationResolver") as resolver,
+            patch(f"{MODULE}.get_integration_tools", new_callable=AsyncMock) as tools,
+            patch(f"{MODULE}.is_integration_public") as is_public,
+            patch(f"{MODULE}.can_user_access_integration", new_callable=AsyncMock) as access,
+        ):
+            resolved = MagicMock()
+            resolved.platform_integration = _make_oauth_integration("x", "X")
+            resolved.custom_doc = None
+            resolved.source = "platform"
+            resolver.resolve = AsyncMock(return_value=resolved)
+            tools.return_value = []
+            is_public.return_value = True
+            access.return_value = True
+            yield SimpleNamespace(
+                resolved=resolved,
+                tools=tools,
+                is_public=is_public,
+                access=access,
+            )
+
+    async def test_public_only_rejects_a_private_integration(self, seams) -> None:
+        seams.is_public.return_value = False
+        result = await get_integration_details("x", public_only=True)
+        assert result is None
+        seams.is_public.assert_called_once_with(seams.resolved)
+        seams.tools.assert_not_awaited()
+
+    async def test_public_only_allows_a_public_integration(self, seams) -> None:
+        result = await get_integration_details("x", public_only=True)
+        assert result is not None
+        seams.tools.assert_awaited_once_with("x")
+
+    async def test_user_id_rejects_inaccessible_integration(self, seams) -> None:
+        seams.is_public.return_value = False
+        seams.access.return_value = False
+        result = await get_integration_details("x", user_id="u1")
+        assert result is None
+        seams.access.assert_awaited_once_with(seams.resolved, "u1")
+        seams.tools.assert_not_awaited()
+
+    async def test_user_id_allows_accessible_integration(self, seams) -> None:
+        result = await get_integration_details("x", user_id="u1")
+        assert result is not None
+        seams.access.assert_awaited_once_with(seams.resolved, "u1")
+        seams.tools.assert_awaited_once_with("x")
+
+    async def test_no_user_or_public_flag_skips_visibility_checks(self, seams) -> None:
+        seams.is_public.return_value = False
+        result = await get_integration_details("x")
+        assert result is not None
+        seams.is_public.assert_not_called()
+        seams.access.assert_not_awaited()
+        seams.tools.assert_awaited_once_with("x")

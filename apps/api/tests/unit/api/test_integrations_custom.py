@@ -15,8 +15,6 @@ from app.models.integration_models import (
 from app.schemas.integrations.responses import CustomIntegrationConnectionResult
 from app.services.integrations.publish_service import PublishError
 from app.utils.url_safety import CredentialsNeedHttpsError
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.integrations import IntegrationConnected
 
 # __init__.py: prefix="/integrations", custom.py router mounted at /custom
 BASE = "/api/v1/integrations/custom"
@@ -64,7 +62,6 @@ class TestCreateCustomIntegration:
             patch(
                 f"{_CUSTOM}.create_and_connect_custom_integration", new_callable=AsyncMock
             ) as mock_create,
-            patch(f"{_CUSTOM}.capture") as mock_capture,
         ):
             mock_mcp.return_value = MagicMock()
             mock_create.return_value = (
@@ -87,18 +84,15 @@ class TestCreateCustomIntegration:
             "oauthUrl": None,
             "error": None,
         }
-        mock_capture.assert_called_once_with(
-            UserId(FAKE_USER_ID), IntegrationConnected(integration_id="i1", auth_type="none")
-        )
 
-    async def test_create_bearer_integration_captures_auth_type(self, client: AsyncClient) -> None:
-        """A bearer-token connect reports auth_type=bearer."""
+    async def test_create_bearer_integration_hands_the_token_to_the_shared_creator(
+        self, client: AsyncClient
+    ) -> None:
         with (
             patch(f"{_CUSTOM}.get_mcp_client", new_callable=AsyncMock) as mock_mcp,
             patch(
                 f"{_CUSTOM}.create_and_connect_custom_integration", new_callable=AsyncMock
             ) as mock_create,
-            patch(f"{_CUSTOM}.capture") as mock_capture,
         ):
             mock_mcp.return_value = MagicMock()
             mock_create.return_value = (
@@ -110,9 +104,6 @@ class TestCreateCustomIntegration:
             resp = await client.post(BASE, json=_create_payload(bearer_token="tok-123"))
 
         assert resp.status_code == 200
-        mock_capture.assert_called_once_with(
-            UserId(FAKE_USER_ID), IntegrationConnected(integration_id="i1", auth_type="bearer")
-        )
 
         mock_mcp.assert_awaited_once_with(user_id=FAKE_USER_ID)
         assert mock_create.await_count == 1
@@ -123,6 +114,7 @@ class TestCreateCustomIntegration:
         assert request_model.server_url == "https://mcp.example.com"
         assert request_model.requires_auth is False
         assert request_model.is_public is False
+        assert request_model.bearer_token == "tok-123"
         assert mcp_client is mock_mcp.return_value
 
     @pytest.mark.asyncio

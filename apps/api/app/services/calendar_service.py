@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import HTTPException
 
@@ -451,9 +451,7 @@ def _all_day_bounds(
         start_date = _date_part(event.start)
         # Date-only string, so +1 day is plain calendar arithmetic on the wall
         # date; no tz attachment needed.
-        end_date = (datetime.strptime(start_date, _DATE_FORMAT) + timedelta(days=1)).strftime(
-            _DATE_FORMAT
-        )
+        end_date = (date.fromisoformat(start_date) + timedelta(days=1)).isoformat()
     else:
         today = datetime.now(UTC)
         start_date = today.strftime(_DATE_FORMAT)

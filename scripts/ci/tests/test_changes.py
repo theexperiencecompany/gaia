@@ -13,6 +13,7 @@ green PR on a broken tree:
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 import subprocess
 
@@ -20,15 +21,42 @@ import pytest
 
 CI = Path(__file__).resolve().parent.parent
 SCRIPT = CI / "changes.sh"
+HOST_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
     "GIT_AUTHOR_EMAIL": "t@example.com",
     "GIT_COMMITTER_NAME": "t",
     "GIT_COMMITTER_EMAIL": "t@example.com",
-    "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+    "PATH": HOST_PATH,
     "HOME": "/tmp",
 }
+
+
+def _host_tools(bin_dir: Path, *, timeout: bool) -> str:
+    """Return a PATH of the host's tools, with timeout a pass-through stub or absent."""
+    bin_dir.mkdir()
+    for source in map(Path, HOST_PATH.split(":")):
+        if not source.is_dir():
+            continue
+        for tool in source.iterdir():
+            target = bin_dir / tool.name
+            if tool.name not in {"timeout", "gtimeout"} and not target.exists():
+                target.symlink_to(tool)
+    if timeout:
+        stub = bin_dir / "timeout"
+        stub.write_text('#!/bin/sh\nshift\nexec "$@"\n')
+        stub.chmod(0o755)
+    return str(bin_dir)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _timeout_on_path(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Give every run a timeout, which CI's base refresh requires and not every host has."""
+    bin_dir = tmp_path_factory.mktemp("tools") / "bin"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(GIT_ENV, "PATH", _host_tools(bin_dir, timeout=True))
+        yield
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -77,30 +105,6 @@ def test_files_prints_only_the_full_sentinel_on_a_push(repo: Path) -> None:
     assert proc.stdout == "__FULL__\n"
 
 
-def test_files_requires_an_extension(repo: Path) -> None:
-    proc = subprocess.run(
-        ["bash", str(SCRIPT), "files"],
-        cwd=repo,
-        env=GIT_ENV,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 2
-
-
-def test_an_unknown_subcommand_exits_two(repo: Path) -> None:
-    proc = subprocess.run(
-        ["bash", str(SCRIPT), "nope"],
-        cwd=repo,
-        env=GIT_ENV,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 2
-
-
 def test_a_stale_base_ref_is_refreshed_before_the_diff(repo: Path, tmp_path: Path) -> None:
     """The base diff must follow the base branch, not a leftover copy of it.
 
@@ -132,7 +136,11 @@ def test_a_stale_base_ref_is_refreshed_before_the_diff(repo: Path, tmp_path: Pat
     proc = subprocess.run(
         ["bash", str(SCRIPT), "files", "py"],
         cwd=repo,
-        env={**GIT_ENV, "GITHUB_ACTIONS": "true", "GITHUB_BASE_REF": "base"},
+        env={
+            **GIT_ENV,
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_BASE_REF": "base",
+        },
         capture_output=True,
         text=True,
         check=True,
@@ -208,20 +216,6 @@ def test_base_prefers_the_api_over_the_event_payload(repo: Path, tmp_path: Path)
     assert resolved == PARENT
 
 
-def test_base_publishes_the_resolved_ref_as_a_job_output(repo: Path, tmp_path: Path) -> None:
-    # Every downstream job reads it from here; without the output the resolver
-    # has resolved nothing anyone can use.
-    _, output = _base(
-        repo,
-        tmp_path,
-        _fake_gh(tmp_path, PARENT),
-        PR_NUMBER="1175",
-        GITHUB_BASE_REF=TRUNK,
-    )
-
-    assert output.strip() == f"base_ref={PARENT}"
-
-
 def test_base_falls_back_to_the_payload_when_there_is_no_pr(repo: Path, tmp_path: Path) -> None:
     # A push has no PR to ask about. The payload's base ref (empty on a push) is
     # then the answer, and `files` turns an empty one into the full-scan
@@ -291,9 +285,9 @@ def test_files_scopes_to_the_resolved_base_not_the_payload(repo: Path) -> None:
 
 # ---------------------------------------------------------------------------
 # The merge queue: a merge_group run has no PR number and no GITHUB_BASE_REF.
-# Its base is `merge_group.base_sha`, the commit the queued group was built on
-# — for the second PR in the queue that is the FIRST PR's group commit, not
-# master, so a branch name would charge it with the PR ahead of it.
+# Its base is the queue's target branch (`merge_group.base_ref`), not the group
+# it was built on: the queue merges every group below a green head, so the head's
+# run must cover the PRs ahead of it too.
 # ---------------------------------------------------------------------------
 
 
@@ -341,22 +335,25 @@ def _run(repo: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]
     )
 
 
-def test_base_on_a_merge_group_is_the_group_base_sha(repo: Path, tmp_path: Path) -> None:
-    ahead = _queue(repo)
+def test_base_on_a_merge_group_is_the_queues_target_branch(repo: Path, tmp_path: Path) -> None:
+    """Regression: a green head vouched for a queued PR its run had scoped out (#2265)."""
+    _queue(repo)
 
-    resolved, output = _base(repo, tmp_path, _fake_gh(tmp_path, PARENT), MERGE_GROUP_BASE_SHA=ahead)
+    resolved, output = _base(
+        repo, tmp_path, _fake_gh(tmp_path, PARENT), QUEUE_BASE_REF="refs/heads/master"
+    )
 
-    assert resolved == ahead
-    assert output.strip() == f"base_ref={ahead}"
+    assert resolved == "master"
+    assert output.strip() == "base_ref=master"
 
 
-def test_files_on_a_merge_group_is_only_this_prs_diff(repo: Path) -> None:
-    ahead = _queue(repo)
+def test_files_on_a_merge_group_covers_the_prs_ahead_in_the_queue(repo: Path) -> None:
+    _queue(repo)
 
-    proc = _run(repo, "files", "py", GAIA_PR_BASE=ahead)
+    proc = _run(repo, "files", "py", GAIA_PR_BASE="master")
 
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.split() == ["ours.py"]
+    assert proc.stdout.split() == ["ahead.py", "ours.py"]
 
 
 def test_base_rev_names_a_branch_by_its_remote_and_a_commit_as_itself(repo: Path) -> None:
@@ -519,3 +516,112 @@ def test_files_in_ci_counts_only_the_commits(repo: Path) -> None:
     proc = _run(repo, "files", "py", GAIA_PR_BASE="master")
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.split() == []
+
+
+# shipped-base: a deploy that skipped as superseded is a green run that shipped
+# nothing. Basing on it would drop its change from every later diff, so the
+# base must never be later than the ci/shipped mark, and must never narrow.
+
+
+def _commit(repo: Path, name: str) -> str:
+    (repo / name).write_text(name)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", name)
+    return subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        check=True,
+        env=GIT_ENV,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _mark(repo: Path, sha: str) -> None:
+    _git(repo, "push", "-qf", "origin", f"{sha}:refs/tags/ci/shipped")
+
+
+def _shipped_base(
+    repo: Path, tmp_path: Path, nx_base: str
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    env_file = tmp_path / "github_env"
+    env_file.write_text("")
+    result = _run(repo, "shipped-base", NX_BASE=nx_base, GITHUB_ENV=str(env_file))
+    return result, env_file.read_text()
+
+
+def test_shipped_base_widens_past_a_green_run_that_shipped_nothing(
+    repo: Path, tmp_path: Path
+) -> None:
+    shipped = _commit(repo, "shipped")
+    _mark(repo, shipped)
+    skipped = _commit(repo, "skipped-web-change")
+    _commit(repo, "docs-only")
+    result, env = _shipped_base(repo, tmp_path, skipped)
+    assert result.returncode == 0, result.stderr
+    assert env == f"NX_BASE={shipped}\n"
+
+
+def test_shipped_base_never_narrows_the_base(repo: Path, tmp_path: Path) -> None:
+    base = _commit(repo, "base")
+    _mark(repo, _commit(repo, "shipped-later"))
+    result, env = _shipped_base(repo, tmp_path, base)
+    assert result.returncode == 0, result.stderr
+    assert env == ""
+
+
+def test_shipped_base_keeps_the_base_without_a_mark(repo: Path, tmp_path: Path) -> None:
+    base = _commit(repo, "base")
+    result, env = _shipped_base(repo, tmp_path, base)
+    assert result.returncode == 0, result.stderr
+    assert env == ""
+    assert "No shipped mark" in result.stdout
+
+
+def test_shipped_base_ignores_a_mark_off_this_history(repo: Path, tmp_path: Path) -> None:
+    base = _commit(repo, "base")
+    _git(repo, "checkout", "-qb", "rewritten", "master")
+    _mark(repo, _commit(repo, "force-pushed-away"))
+    _git(repo, "checkout", "-q", "feature")
+    result, env = _shipped_base(repo, tmp_path, base)
+    assert result.returncode == 0, result.stderr
+    assert env == ""
+
+
+def test_shipped_base_fails_when_the_mark_cannot_be_read(repo: Path, tmp_path: Path) -> None:
+    base = _commit(repo, "base")
+    _git(repo, "remote", "set-url", "origin", str(tmp_path / "unreachable.git"))
+    result, env = _shipped_base(repo, tmp_path, base)
+    assert result.returncode != 0
+    assert "Shipped mark unreadable" in result.stdout
+    assert env == ""
+
+
+def test_base_rev_for_a_change_on_a_merge_group_is_the_commit_the_group_was_built_on(
+    repo: Path,
+) -> None:
+    """Regression: regression-proof diffed a queued PR against master and charged it with #2288's tests."""
+    ahead = _queue(repo)
+    env = {"GAIA_PR_BASE": "master", "QUEUE_BASE_SHA": ahead}
+
+    assert _run(repo, "base-rev", "--change", **env).stdout.strip() == ahead
+    assert _run(repo, "base-rev", **env).stdout.strip() == "origin/master"
+
+
+def test_a_base_refresh_with_no_timeout_command_fails_loudly(repo: Path, tmp_path: Path) -> None:
+    """A runner without timeout cannot refresh the base, so the diff must stop, not widen silently."""
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), "files", "py"],
+        cwd=repo,
+        env={
+            **GIT_ENV,
+            "PATH": _host_tools(tmp_path / "bin", timeout=False),
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_BASE_REF": "master",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert proc.returncode != 0
+    assert "timeout" in proc.stderr

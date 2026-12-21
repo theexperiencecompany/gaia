@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import Any
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
@@ -11,6 +10,7 @@ from app.services.onboarding.intelligence_job import (
     enqueue_gmail_personalization,
     is_intelligence_job_live,
 )
+from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 
 
@@ -53,7 +53,7 @@ async def _requeue_stuck_user(user: UserDocument) -> _RequeueOutcome:
     return _RequeueOutcome.QUEUED
 
 
-async def cleanup_stuck_personalization(ctx: dict[str, Any], max_age_minutes: int = 30) -> str:  # noqa: ARG001 -- ARQ injects ctx positionally into every registered task
+async def cleanup_stuck_personalization(ctx: ArqJobContext, max_age_minutes: int = 30) -> str:  # noqa: ARG001 -- ARQ injects ctx positionally into every registered task
     """Re-queue users stuck at personalization_pending past max_age_minutes.
 
     Skips users whose ARQ job is still live so a slow-but-healthy pipeline is

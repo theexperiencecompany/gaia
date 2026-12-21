@@ -42,9 +42,13 @@ infra/docker/data
 *.log
 coverage
 .nyc_output
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
 
 **/test-results
 **/.turbo
@@ -63,3 +67,4 @@ coverage
 # Not inputs of the api image; keeps the cold build context small.
 apps/web
 docs
+!docs/GAIA.md

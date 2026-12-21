@@ -7,13 +7,14 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import wt_env  # the path insert above must precede this import
 from wt_env import ENV_FILE, RESERVED_PORTS, SLOT_COUNT, Allocation, allocate, preferred_slot
 
 SCRIPT = Path(__file__).resolve().parents[1] / "wt_env.py"
-TEST_SERVICES = Path(__file__).resolve().parents[3] / "scripts" / "ci" / "test-services.sh"
+DEV_COMPOSE = Path(__file__).resolve().parents[3] / "infra" / "docker" / "docker-compose.yml"
 
 
 GIT_LOCATION_VARIABLES = (
@@ -88,11 +89,29 @@ def test_no_two_usable_slots_share_a_port_and_none_takes_a_reserved_one() -> Non
             )
 
 
+def _dev_stack_host_ports() -> set[int]:
+    services = yaml.safe_load(DEV_COMPOSE.read_text())["services"]
+    published = (port for service in services.values() for port in service.get("ports", []))
+    # "[ip:]${VAR:-host}:container" or "host:container"; the host side is the default before the last colon.
+    return {int(entry.rsplit(":", 1)[0].rsplit(":-", 1)[-1].rstrip("}")) for entry in published}
+
+
+def test_no_usable_slot_binds_a_port_the_shared_dev_stack_publishes() -> None:
+    dev_stack = _dev_stack_host_ports()
+    # jfs-meta Redis: a hand-kept port list missed it, as it once missed mongo_express's 8083
+    assert 6380 in dev_stack
+    for slot in range(1, SLOT_COUNT + 1):
+        allocation = Allocation(slot)
+        if allocation.is_clear_of(RESERVED_PORTS):
+            clashes = dev_stack.intersection(allocation.ports().values())
+            assert not clashes, f"slot {slot} binds {sorted(clashes)}"
+
+
 def test_a_linked_slot_names_its_own_database_redis_and_vhost() -> None:
     lines = dict(
         line.split("=", 1) for line in Allocation(5).env_lines() if not line.startswith("#")
     )
-    assert lines["MONGO_DB_NAME"] == "gaia_wt50"
+    assert lines["POSTGRES_URL"].endswith("@localhost:5432/gaia_wt50")
     assert lines["REDIS_URL"] == f"redis://localhost:{lines['WT_REDIS_PORT']}/0"
     assert lines["RABBITMQ_URL"].endswith("/gaia_wt50")
     assert lines["ENV"] == "development"
@@ -104,7 +123,7 @@ def test_the_main_checkout_keeps_the_shared_defaults() -> None:
     )
     assert lines["API_PORT"] == "8000"
     assert lines["WEB_PORT"] == "3000"
-    assert "MONGO_DB_NAME" not in lines
+    assert "POSTGRES_URL" not in lines
     assert "REDIS_URL" not in lines
 
 
@@ -143,7 +162,7 @@ def test_two_linked_worktrees_that_hash_alike_get_different_slots(
     env_a, env_b, env_main = _env(a), _env(b), _env(main)
     assert env_a["GAIA_WT_SLOT"] != env_b["GAIA_WT_SLOT"]
     assert env_a["API_PORT"] != env_b["API_PORT"]
-    assert env_a["MONGO_DB_NAME"] != env_b["MONGO_DB_NAME"]
+    assert env_a["POSTGRES_URL"] != env_b["POSTGRES_URL"]
     assert env_a["REDIS_URL"] != env_b["REDIS_URL"]
     assert env_main["GAIA_WT_SLOT"] == "0"
 
@@ -182,35 +201,26 @@ def test_default_ports_gives_a_linked_worktree_the_main_slot(
     assert _env(linked)["GAIA_WT_SLOT"] == "0"
 
 
-def test_a_worktree_never_takes_a_port_a_test_services_lane_binds(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Slot 120's API port 9200 is lane 12's Chroma, the lane test-services runs on a laptop."""
-    main = tmp_path / "main"
-    main.mkdir()
-    _git("init", "-q", cwd=main)
-    _git(
-        "-c",
-        "user.email=t@t",
-        "-c",
-        "user.name=t",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "x",
-        cwd=main,
+def _env_of(allocation: Allocation) -> dict[str, str]:
+    return dict(line.split("=", 1) for line in allocation.env_lines() if not line.startswith("#"))
+
+
+def test_each_linked_slot_gets_its_own_postgres_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    assert _env_of(Allocation(5))["POSTGRES_URL"] == (
+        "postgresql://postgres:postgres@localhost:5432/gaia_wt50"  # pragma: allowlist secret
     )
-    linked = tmp_path / "linked"
-    _git("worktree", "add", "-q", "--detach", str(linked), cwd=main)
-    monkeypatch.setattr(wt_env, "preferred_slot", lambda _root: 120)
-    monkeypatch.chdir(linked)
+    assert _env_of(Allocation(6))["POSTGRES_URL"].endswith("/gaia_wt60")
 
-    wt_env.main([])
 
-    lane_ports = subprocess.run(
-        ["bash", str(TEST_SERVICES), "ports"], check=True, capture_output=True, text=True
-    ).stdout.split()
-    env = _env(linked)
-    taken = {env[name] for name in env if name.endswith("_PORT")}
-    assert taken.isdisjoint(lane_ports), sorted(taken & set(lane_ports))
+def test_the_postgres_url_keeps_the_callers_credentials_host_and_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("POSTGRES_URL", "postgresql://u:p@db.internal:6543/shared?sslmode=require")
+    assert _env_of(Allocation(5))["POSTGRES_URL"] == (
+        "postgresql://u:p@db.internal:6543/gaia_wt50?sslmode=require"  # pragma: allowlist secret
+    )
+
+
+def test_the_main_checkout_sets_no_postgres_url() -> None:
+    assert "POSTGRES_URL" not in _env_of(Allocation(0))

@@ -2,7 +2,7 @@
 
 ### Requirement: Full file summary written to a VFS file
 
-The system SHALL write each uploaded file's full summary (`description` + `page_wise_summary`) to a markdown file in the session VFS, as a sibling next to the upload (`user-uploaded/<safe_filename>.summary.md`). The write MUST be a pure projection of the summary already stored in MongoDB (no recompute) and MUST reuse the same VFS write primitive used to mirror the upload. The write MUST be best-effort and mount-gated: when the sandbox mount is unavailable, it no-ops without failing the upload.
+The system SHALL write each uploaded file's full summary (`description` + `page_wise_summary`) to a markdown file in the session VFS, as a sibling next to the upload (`user-uploaded/<safe_filename>.summary.md`). The write MUST be a pure projection of the summary already stored in the database (no recompute) and MUST reuse the same VFS write primitive used to mirror the upload. The write MUST be best-effort and mount-gated: when the sandbox mount is unavailable, it no-ops without failing the upload.
 
 #### Scenario: Summary file created next to upload
 
@@ -46,7 +46,7 @@ The system SHALL surface, for each uploaded file referenced in a turn, the file'
 
 ### Requirement: Inline summary works without the sandbox mount
 
-The system SHALL produce the truncated inline summary from MongoDB-backed metadata alone, so a user gets file understanding in context even when JuiceFS is not mounted. Only the summary-file path and read-more pointer depend on the mount.
+The system SHALL produce the truncated inline summary from the stored file metadata alone, so a user gets file understanding in context even when JuiceFS is not mounted. Only the summary-file path and read-more pointer depend on the mount.
 
 #### Scenario: Inline summary available in native dev
 

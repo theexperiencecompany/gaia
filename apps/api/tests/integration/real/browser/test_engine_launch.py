@@ -42,7 +42,7 @@ def silent_session_bus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Itera
 
 @pytest.mark.usefixtures("silent_session_bus")
 async def test_a_chrome_launch_is_not_held_by_a_session_bus_that_never_answers() -> None:
-    engine = await Engine.launch(BrowserEngine.CHROMIUM, _chrome(), None)
+    engine = await Engine.launch(BrowserEngine.CHROMIUM, _chrome(), None, None)
     try:
         assert engine.alive
         assert "Chrome/" in await engine.user_agent()
@@ -52,7 +52,7 @@ async def test_a_chrome_launch_is_not_held_by_a_session_bus_that_never_answers()
 
 async def test_a_default_chrome_launch_announces_plain_chrome_not_headless() -> None:
     """Regression for #1610: with Fortress off the host announced HeadlessChrome, which sites answer with a CAPTCHA."""
-    engine, learned = await launch_engine(BrowserEngine.CHROMIUM, _chrome(), None)
+    engine, learned = await launch_engine(BrowserEngine.CHROMIUM, _chrome(), None, None)
     try:
         announced = await engine.user_agent()
         assert "HeadlessChrome" not in announced

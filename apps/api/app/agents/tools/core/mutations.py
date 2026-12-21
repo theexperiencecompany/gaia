@@ -9,7 +9,7 @@ its args schema and an ``apply`` coroutine of real business logic, so twenty
 tool modules don't each re-derive it (and drift).
 
 HIL note: tools built here are ordinary registry tools. Gating posture is
-stamped at registration time (``Tool.always_gate``), never inside the wrapper.
+set by ``ALWAYS_ASK_TOOLS`` (app.constants.hil), never inside the wrapper.
 """
 
 from collections.abc import Awaitable, Callable
@@ -62,10 +62,7 @@ def define_mutation_tool(
         try:
             result = await apply(user_id, **kwargs)
         except AppError as e:
-            detail = f"Error: {e.message}"
-            if e.fix:
-                detail += f" Fix: {e.fix}"
-            return detail
+            return mutation_failure_text(e)
         except Exception as e:
             log.error(
                 f"{LogTag.TOOL} mutation failed",
@@ -84,4 +81,9 @@ def define_mutation_tool(
     return _mutation
 
 
-__all__ = ["define_mutation_tool", "user_id_from_config"]
+def mutation_failure_text(error: AppError) -> str:
+    """Render a refused mutation for the agent: what went wrong, then how to fix it."""
+    return f"Error: {error.message}" + (f" Fix: {error.fix}" if error.fix else "")
+
+
+__all__ = ["define_mutation_tool", "mutation_failure_text", "user_id_from_config"]

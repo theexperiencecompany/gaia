@@ -43,16 +43,6 @@ class _ExpectedGroup(NamedTuple):
 # a flipped boolean, or an altered key list on any group fails a test.
 EXPECTED_GROUPS: list[_ExpectedGroup] = [
     _ExpectedGroup(
-        "MongoDB Connection",
-        ["MONGO_DB"],
-        "MongoDB database connection",
-        "All database operations, user data, and application state",
-        True,
-        True,
-        "https://www.mongodb.com/docs/manual/reference/connection-string/",
-        None,
-    ),
-    _ExpectedGroup(
         "Redis Connection",
         ["REDIS_URL"],
         "Redis cache and queue service",
@@ -66,20 +56,10 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
         "PostgreSQL Connection",
         ["POSTGRES_URL"],
         "PostgreSQL database connection",
-        "Relational data storage and queries",
+        "All database operations, user data, and application state",
         True,
         True,
         "https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING",
-        None,
-    ),
-    _ExpectedGroup(
-        "ChromaDB Connection",
-        ["CHROMADB_HOST", "CHROMADB_PORT"],
-        "ChromaDB vector database connection",
-        "Vector storage and semantic search capabilities",
-        True,
-        True,
-        "https://docs.trychroma.com/",
         None,
     ),
     _ExpectedGroup(
@@ -253,10 +233,21 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
     ),
     _ExpectedGroup(
         "Browser Host",
-        ["BROWSER_HOST_URL", "BROWSER_HOST_KEY", "BROWSER_FALLBACK_HOST_URL"],
+        ["BROWSER_HOST_URL", "BROWSER_HOST_KEY", "BROWSER_CHROME_HOST_URL"],
         "gaia-browser-host: the BROWSER_ENGINE host + the Chromium host",
-        "Autonomous browser automation (the browser_task tool)",
+        "Browser automation (the executor's browser tools)",
         False,
+        True,
+        None,
+        None,
+        False,
+    ),
+    _ExpectedGroup(
+        "Browser Takeover Links",
+        ["BROWSER_TAKEOVER_TOKEN_SECRET"],
+        "Signing secret for the browser live-view takeover links",
+        "Taking over a running browser from chat",
+        True,
         True,
         None,
         None,
@@ -270,17 +261,6 @@ EXPECTED_GROUPS: list[_ExpectedGroup] = [
         True,
         True,
         "https://docs.dodopayments.com/",
-        None,
-        False,
-    ),
-    _ExpectedGroup(
-        "Blog Management",
-        ["BLOG_BEARER_TOKEN"],
-        "Blog content management",
-        "Blog creation and management",
-        True,
-        True,
-        None,
         None,
         False,
     ),
@@ -371,7 +351,26 @@ async def test_missing_posthog_is_not_warned_about_in_production() -> None:
 
     warned = {warning["group_name"]: warning["severity"] for warning in event["warnings"]}
     assert POSTHOG_GROUP not in warned
-    assert warned["MongoDB Connection"] == "CRITICAL"
+    assert warned["PostgreSQL Connection"] == "CRITICAL"
+
+
+async def test_a_missing_chromium_host_override_is_not_critical_in_production() -> None:
+    """BROWSER_CHROME_HOST_URL falls back to BROWSER_HOST_URL, so leaving it unset must not page anyone."""
+    validator = SettingsValidator()
+    validator.configure(show_warnings=True, profile=baseline_profile(DeploymentKind.PRODUCTION))
+    validator.validate_settings(
+        SimpleNamespace(
+            BROWSER_HOST_URL="http://browser-host:8930",
+            BROWSER_HOST_KEY="key",
+            BROWSER_TAKEOVER_TOKEN_SECRET="x" * 64,
+        )
+    )
+
+    async with captured_wide_event() as event:
+        validator.log_validation_results()
+
+    critical = {w["group_name"] for w in event["warnings"] if w["severity"] == "CRITICAL"}
+    assert critical.isdisjoint({"Browser Host", "Browser Takeover Links"})
 
 
 async def test_missing_posthog_is_warned_about_outside_production() -> None:
@@ -385,7 +384,7 @@ async def test_missing_posthog_is_warned_about_outside_production() -> None:
     posthog_warnings = [w for w in event["warnings"] if w["group_name"] == POSTHOG_GROUP]
     assert [set(w["missing_keys"]) for w in posthog_warnings] == [POSTHOG_FIELDS]
     # Off GAIA Cloud nothing is CRITICAL, required groups included.
-    assert "MongoDB Connection" in {w["group_name"] for w in event["warnings"]}
+    assert "PostgreSQL Connection" in {w["group_name"] for w in event["warnings"]}
     assert {w["severity"] for w in event["warnings"]} == {"WARNING"}
 
 

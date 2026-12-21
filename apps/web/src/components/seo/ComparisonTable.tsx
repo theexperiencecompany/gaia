@@ -1,11 +1,12 @@
 "use client";
 
 import { Table } from "@heroui/react";
+import type { ReactNode } from "react";
 import { tableVariants } from "@/components/shared/controlVariants";
 
 export interface ComparisonColumn {
   key: string;
-  label: string;
+  label: ReactNode;
   /** Applied to the <Table.Column> header cell */
   headerClassName?: string;
   /** Applied to each <Table.Cell> in this column */
@@ -14,7 +15,7 @@ export interface ComparisonColumn {
 
 interface Props {
   readonly columns: ComparisonColumn[];
-  readonly rows: readonly { readonly [key: string]: string }[];
+  readonly rows: readonly { readonly [key: string]: ReactNode }[];
   readonly ariaLabel?: string;
 }
 
@@ -43,22 +44,29 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
           ))}
         </Table.Header>
         <Table.Body>
-          {rows.map((row) => (
-            <Table.Row
-              key={row[columns[0]?.key ?? ""] ?? ""}
-              id={row[columns[0]?.key ?? ""] ?? ""}
-              className="border-b border-zinc-700/50 transition-colors hover:bg-white/[0.02]"
-            >
-              {columns.map((col) => (
-                <Table.Cell
-                  key={col.key}
-                  className={`px-4 py-4 text-sm ${col.cellClassName ?? ""}`}
-                >
-                  {row[col.key] ?? ""}
-                </Table.Cell>
-              ))}
-            </Table.Row>
-          ))}
+          {rows.map((row, rowIndex) => {
+            const firstCell = row[columns[0]?.key ?? ""];
+            const rowId =
+              typeof firstCell === "string" || typeof firstCell === "number"
+                ? String(firstCell)
+                : String(rowIndex);
+            return (
+              <Table.Row
+                key={rowId}
+                id={rowId}
+                className="border-b border-zinc-700/50 transition-colors hover:bg-white/[0.02]"
+              >
+                {columns.map((col) => (
+                  <Table.Cell
+                    key={col.key}
+                    className={`px-4 py-4 text-sm ${col.cellClassName ?? ""}`}
+                  >
+                    {row[col.key] ?? ""}
+                  </Table.Cell>
+                ))}
+              </Table.Row>
+            );
+          })}
         </Table.Body>
       </Table.Content>
     </Table>

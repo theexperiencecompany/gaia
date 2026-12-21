@@ -13,7 +13,7 @@ target module is followed down its own ``include_router(...)`` chain (two levels
 deep under ``endpoints/integrations``). Anything that cannot be resolved raises
 — a silently dropped branch would hand ~90 handlers a wrong path and nothing
 would say so. A module nobody includes simply has no mount prefix:
-``embedding_sidecar/server.py`` is its own ASGI app, not a branch of this one.
+``browser_host/server.py`` is its own ASGI app, not a branch of this one.
 """
 
 from __future__ import annotations
