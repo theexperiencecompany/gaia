@@ -12,6 +12,7 @@ Preparing is this module's job, spawning the runner's — the one-way dependency
 """
 
 import asyncio
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -200,6 +201,35 @@ async def keep_alive(conversation_id: str, lock_value: str) -> asyncio.Task[None
         what="executor",
         context={"conversation_id": conversation_id, "holder": lock_value},
     )
+
+
+async def finish_while_alive(alive: asyncio.Task[None], finish: Awaitable[None]) -> None:
+    """Await a run's finish with its liveness still held, and end the liveness only once it returns or raises.
+
+    Saving a finish can outlast the liveness left once the beat stops, and work that is
+    still live with no liveness is what the sweep calls lost. A beat that gives up proving
+    liveness during the finish cancels its holder: the finish takes that one cancel and still ends
+    on its own. Every other cancel, a deadline or a shutdown, stops it once its cleanup has run.
+    """
+    beating = not alive.done()
+    running = cast("asyncio.Task[object]", asyncio.current_task())  # pragma: no mutate
+    cancels_before = running.cancelling()
+    saving = asyncio.ensure_future(finish)
+    try:
+        try:
+            await asyncio.shield(saving)
+        except asyncio.CancelledError:
+            # Only a beat that gave up, alone, is taken: any other cancel beside it still stops the finish.
+            beat_only = running.cancelling() == cancels_before + 1
+            if not (beating and beat_only and alive.done() and not alive.cancelled()):
+                # Its own cleanup (handing on late work) still runs before the cancel goes on.
+                saving.cancel()
+                await asyncio.wait({saving})
+                raise
+            running.uncancel()
+            await saving
+    finally:
+        alive.cancel()
 
 
 async def _holder_is_dead(conversation_id: str, holder: str) -> bool:

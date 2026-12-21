@@ -29,7 +29,7 @@ async def test_a_reply_whose_tool_output_holds_a_nul_is_stored(
             "user_id": await make_user(new_object_id()),
             "conversation_id": f"c-{uuid.uuid4().hex}",
             "source": "web",
-            "createdAt": datetime.now(UTC).isoformat(),
+            "createdAt": datetime.now(UTC),
         }
     )
     await ConversationRepository().create(doc)

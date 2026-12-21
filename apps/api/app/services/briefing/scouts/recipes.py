@@ -2,17 +2,12 @@
 
 A learn stores its watch as a recipe, shared when its steps are shape-only (scouts.shared), else
 that user's alone; the learner's scout only names it. A user with no scout whose integration has
-a shared recipe adopts it with no model call. A replay one user's app fails counts against that
-user's scout and relearns it for that user at once: privately while fewer than
-SCOUT_REPLAY_FAILURES_BEFORE_RELEARN of the recipe's users (or all of them, when fewer) have
-failed it, and, once that many have, as a learn that may replace the shared recipe in place, so
-every adopter replays the new calls.
+a shared recipe adopts it with no model call. A relearn after a recipe stopped reading a user's
+app is stored as that user's own, so one account's trouble never rewrites what others replay.
 """
 
 from datetime import datetime
-from enum import StrEnum
 
-from app.constants.scouts import SCOUT_REPLAY_FAILURES_BEFORE_RELEARN
 from app.db.repositories.scout_recipes import scout_recipes_repository
 from app.db.repositories.scouts import scouts_repository
 from app.db.unit_of_work import unit_of_work
@@ -22,15 +17,6 @@ from app.models.scout_models import (
     ScoutStatus,
     ScoutWatch,
 )
-
-
-class Relearn(StrEnum):
-    """Whose recipe a relearn after a failed replay may write."""
-
-    #: The recipe is the user's alone, or enough of its users failed it: the learn may replace it.
-    RECIPE = "recipe"
-    #: Too few of a shared recipe's users failed it to replace it for all: the learn stays this user's.
-    PRIVATE = "private"
 
 
 @unit_of_work
@@ -47,7 +33,7 @@ async def adopt(user_id: str, recipe: ScoutRecipeDocument, now: datetime) -> Sco
     scout = ScoutDocument(
         user_id=user_id,
         integration_id=recipe.integration_id,
-        status=ScoutStatus.WATCHING if recipe.watch is not None else ScoutStatus.NOTHING_TO_WATCH,
+        status=ScoutStatus.WATCHING if recipe.watch is not None else ScoutStatus.UTILITY,
         tool_fingerprint=recipe.tool_fingerprint,
         recipe_id=recipe.id,
         learned_at=now,
@@ -64,15 +50,3 @@ async def watch_of(scout: ScoutDocument) -> ScoutWatch:
     if recipe is None or recipe.watch is None:
         raise LookupError(f"scout recipe {scout.recipe_id} holds no watch to replay")
     return recipe.watch
-
-
-async def recipe_failed(scout: ScoutDocument) -> Relearn:
-    """Count the user against their scout's recipe; return what their relearn may write."""
-    if scout.recipe_id is None:
-        raise ValueError(f"a watching {scout.integration_id} scout names no recipe to fail")
-    recipe = await scout_recipes_repository.add_failed_user(scout.recipe_id, scout.user_id)
-    if recipe is None:
-        raise LookupError(f"scout recipe {scout.recipe_id} vanished while a replay failed it")
-    users = await scouts_repository.count_on_recipe(scout.recipe_id)
-    voted = len(recipe.failed_user_ids) >= min(SCOUT_REPLAY_FAILURES_BEFORE_RELEARN, users)
-    return Relearn.RECIPE if voted else Relearn.PRIVATE

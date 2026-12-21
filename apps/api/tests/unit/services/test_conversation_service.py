@@ -42,7 +42,6 @@ from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation_service import (
     batch_sync_conversations,
     create_conversation_service,
-    create_system_conversation,
     delete_all_conversations,
     delete_conversation,
     delete_todo_conversations,
@@ -597,36 +596,6 @@ class TestGetStarredMessages:
         assert result.results == []
 
 
-class TestCreateSystemConversation:
-    async def test_creates(self, mock_repo):
-        mock_repo.create.return_value = _document()
-        result = await create_system_conversation(
-            USER_ID, "Email Actions", SystemPurpose.EMAIL_PROCESSING
-        )
-        assert result.user_id == USER_ID
-        assert result.is_system_generated is True
-        assert result.system_purpose == SystemPurpose.EMAIL_PROCESSING
-        document = mock_repo.create.call_args[0][0]
-        assert document.is_system_generated is True and document.is_unread is True
-
-    async def test_raises_500_on_error(self, mock_repo):
-        mock_repo.create.side_effect = Exception("DB error")
-        with pytest.raises(HTTPException) as exc_info:
-            await create_system_conversation(USER_ID, "Test", SystemPurpose.OTHER)
-        assert exc_info.value.status_code == 500
-
-    async def test_captures_system_conversation_created(self, mock_repo):
-        mock_repo.create.return_value = _document()
-        with patch("app.services.conversation_service.capture") as mock_capture:
-            await create_system_conversation(
-                USER_ID, "Email Actions", SystemPurpose.WORKFLOW_EXECUTION
-            )
-        mock_capture.assert_called_once_with(
-            UserId(USER_ID),
-            ChatConversationCreated(is_system_generated=True, system_purpose="workflow_execution"),
-        )
-
-
 class TestBatchSyncConversations:
     async def test_rejects_unauthenticated(self, mock_repo):
         with pytest.raises(HTTPException) as exc_info:
@@ -747,7 +716,7 @@ class TestTrackedTodoChat:
         assert created.is_system_generated is False
         # A fresh id, and a timezone-aware creation time the list sorts by.
         assert str(UUID(created.conversation_id)) == created.conversation_id
-        assert datetime.fromisoformat(created.createdAt).utcoffset() == timedelta(0)
+        assert created.createdAt.utcoffset() == timedelta(0)
 
     async def test_the_loser_of_a_creation_race_gets_the_winners_chat(self, mock_repo):
         mock_repo.find_todo_conversation_id.side_effect = [None, "conv-winner"]

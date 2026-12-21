@@ -5,48 +5,12 @@ from unittest.mock import AsyncMock
 import pytest
 from tests.factories import make_user_id
 
-from app.constants.integrations import IntegrationStatus, ReadIssue, ReadReason
+from app.constants.integrations import ReadIssue
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.integration_models import UserIntegrationDocument
 from app.services.integrations import read_status
-from app.services.integrations.read_status import (
-    UnreadIntegration,
-    read_reason,
-    record_first_read,
-    record_read,
-    unread_integrations,
-)
+from app.services.integrations.read_status import record_first_read, record_read
 
 USER_ID = make_user_id()
-
-
-def _record(
-    integration_id: str, status: IntegrationStatus, issue: ReadIssue | None = None
-) -> UserIntegrationDocument:
-    return UserIntegrationDocument(
-        user_id=USER_ID, integration_id=integration_id, status=status, read_issue=issue
-    )
-
-
-class TestReadReason:
-    @pytest.mark.parametrize(
-        ("status", "issue", "reason"),
-        [
-            (IntegrationStatus.CONNECTED, None, None),
-            (IntegrationStatus.CONNECTED, ReadIssue.READ_FAILED, ReadReason.READ_FAILED),
-            (IntegrationStatus.CONNECTED, ReadIssue.CONNECT_FAILED, ReadReason.CONNECT_FAILED),
-            (IntegrationStatus.CONNECTED, ReadIssue.NO_READ_TOOLS, ReadReason.NO_READ_TOOLS),
-            # A dead sign-in is the reason whatever the last read recorded.
-            (IntegrationStatus.EXPIRED, ReadIssue.READ_FAILED, ReadReason.SIGNED_OUT),
-            (IntegrationStatus.EXPIRED, None, ReadReason.SIGNED_OUT),
-            # Never signed in: not an app GAIA reads.
-            (IntegrationStatus.CREATED, ReadIssue.READ_FAILED, None),
-        ],
-    )
-    def test_the_reason_follows_the_sign_in_then_the_last_read(
-        self, status: IntegrationStatus, issue: ReadIssue | None, reason: ReadReason | None
-    ) -> None:
-        assert read_reason(_record("notion", status, issue)) is reason
 
 
 class TestRecordRead:
@@ -114,21 +78,3 @@ class TestRecordRead:
         await record_read(USER_ID, "notion", None)
 
         announced.assert_not_awaited()
-
-
-async def test_the_unread_integrations_are_named_with_their_reason(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    records = [
-        _record("notion", IntegrationStatus.CONNECTED, ReadIssue.READ_FAILED),
-        _record("github", IntegrationStatus.EXPIRED),
-        _record("linear", IntegrationStatus.CONNECTED),
-    ]
-    listed = AsyncMock(return_value=records)
-    monkeypatch.setattr(user_integration_repository, "list_for_user", listed)
-
-    assert await unread_integrations(USER_ID) == [
-        UnreadIntegration("github", "GitHub", ReadReason.SIGNED_OUT),
-        UnreadIntegration("notion", "Notion", ReadReason.READ_FAILED),
-    ]
-    listed.assert_awaited_once_with(USER_ID)

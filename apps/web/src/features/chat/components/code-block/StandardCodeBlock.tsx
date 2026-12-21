@@ -1,11 +1,12 @@
 import { Copy01Icon, Tick02Icon } from "@icons";
 import type React from "react";
+import { useEffect } from "react";
 import { PrismAsyncLight } from "react-syntax-highlighter";
 import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 import DownloadButton from "./DownloadButton";
-import { getLanguageIcon } from "./languageIcons";
+import { ensureDeviconStylesheet, getLanguageIcon } from "./languageIcons";
 
 interface StandardCodeBlockProps {
   className?: string;
@@ -25,6 +26,7 @@ const StandardCodeBlock: React.FC<StandardCodeBlockProps> = ({
   const match = /language-(\w+)/.exec(className || "");
   const language = match ? match[1] : undefined;
   const iconClass = getLanguageIcon(language);
+  useEffect(ensureDeviconStylesheet, []);
 
   return (
     <div className="relative my-2 flex flex-col gap-0 rounded-xl">

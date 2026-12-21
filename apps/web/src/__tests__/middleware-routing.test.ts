@@ -79,6 +79,17 @@ describe("locale-invariant paths on the app host", () => {
     },
   );
 
+  it.each(["/connected-apps/consent", "/feedback", "/apis"])(
+    "hands %s to next-intl although it starts with a bypassed word",
+    async (path) => {
+      intlHandler.mockReturnValueOnce(NextResponse.next());
+
+      await middleware(request(`https://heygaia.io${path}`));
+
+      expect(intlHandler).toHaveBeenCalledOnce();
+    },
+  );
+
   it("skips build assets and files entirely", () => {
     expect(matches("/_next/static/chunk.js")).toBe(false);
     expect(matches("/favicon.ico")).toBe(false);

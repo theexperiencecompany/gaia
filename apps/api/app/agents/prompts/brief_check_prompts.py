@@ -11,10 +11,8 @@ BLOCK_FIELD = "{where} {name}"
 ITEM_FIELD = "{where} item {id} {name}"
 
 NO_TEXT = "{where}: no {name}"
-TEXT_TOO_LONG = "{where}: a {name} of {length} characters, over {limit}"
 
 NO_POOL_ITEM = "{at}: no item {id} in the pool"
-DETAIL_TOO_LONG = "{at}: a detail over {limit} characters"
 ACTION_OR_OUTCOME = (
     "{at}: give exactly one of action (it needs the user) or outcome (it got somewhere)"
 )
@@ -51,6 +49,9 @@ LEAD_IS_BACKLOG = (
     "lead with something that needs them today, or with nothing"
 )
 
+TITLE_REPEATS_SIDE = (
+    "{at}: the edition prints {side} before the title, so the title must not open with it again"
+)
 ITEM_IN_WRONG_GROUP = "{at} has {said}, which {group} group does not hold; {home}"
 ITEM_SIDE = "{side} {value}"
 #: A group state with its article, as "which a done group does not hold" says it.
@@ -61,6 +62,7 @@ FAILED_NEEDS_RETRY = "a failed item needs the user: give it action retry in a ne
 
 NO_POOL_QUOTE = "{where}: no quote {id} in the pool"
 NO_POOL_GOAL = "{where}: no goal {id} in the pool"
+NO_POOL_GROUP = "{where}: covers names no group in the pool: {ids}"
 
 #: How a placed id is named when a composition places it twice.
 PLACED_ITEM = "item {id}"
@@ -75,13 +77,6 @@ SHARED_HEADING = (
 
 MUST_SHOW_LEFT_OUT = (
     "items {ids} must show and the brief places none of them; write each in, in your own words"
-)
-APP_LEFT_OUT = (
-    "{app} has items waiting on the user and the brief places none of them; place at least one"
-)
-APP_OVER_SHARE = (
-    "{app} holds {count} of the placed items, more than its share of {share}, while other apps' "
-    "asks go unsaid; place theirs instead of more of {app}'s"
 )
 TOO_MANY_CHARTS = "{count} charts; a brief holds at most {limit}"
 TOO_MANY_LEADS = "{count} leads; a brief has at most one"
@@ -115,5 +110,9 @@ DAY_AT_TIME = (
     "drop it"
 )
 ECHOED_TITLE = "the {field} names {title!r} in words and again with {slot}; keep one"
+TITLE_AFTER_ITS_OPENING = (
+    "the {field} says {words!r} right before {slot}, which renders {title!r} and so says them "
+    "twice; drop those words or the slot"
+)
 MALFORMED_SLOT = "the {field} has a malformed slot {written!r}; write {forms} exactly"
 TYPED_ADDRESS = "the {field} writes the address {address!r}; link a phrase with ({fact}:N)"

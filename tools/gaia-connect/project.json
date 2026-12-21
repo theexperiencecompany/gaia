@@ -25,7 +25,8 @@
         "ci": {
           "job": "lint-mixed",
           "check": "go-connect",
-          "area": "tests"
+          "area": "tests",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     }

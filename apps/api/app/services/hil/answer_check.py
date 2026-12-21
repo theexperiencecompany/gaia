@@ -22,6 +22,7 @@ from app.models.conversation_log_models import (
     Notice,
     Reply,
     UserMessage,
+    WorkFinished,
 )
 
 if TYPE_CHECKING:
@@ -78,9 +79,17 @@ async def load_said_turn(conversation_id: str, user_id: str, seq: int) -> SaidTu
             conversation_id, user_id=user_id, ids=[message.reply_to]
         )
         replied = found[0].entry if found else None
+    earlier = [entry.entry for entry in logged[:-1]]
+    if isinstance(replied, Reply) and replied.narrates:
+        # The work a reply narrates is read by its task, however long ago it ended.
+        narrated = await conversation_log_repository.read_task_entries(
+            conversation_id, user_id=user_id, through_seq=seq, task_ids=replied.narrates
+        )
+        known = {entry.id for entry in earlier}
+        earlier = [e.entry for e in narrated or [] if e.entry.id not in known] + earlier
     return SaidTurn(
         message=message,
-        before=tuple(entry.entry for entry in logged[:-1]),
+        before=tuple(earlier),
         replied=replied,
         at=logged[-1].at,
     )
@@ -145,6 +154,12 @@ def reason_refusal(
             f"That isn't recorded: that reason fits more than one item ({named}), so ask "
             "them which they meant."
         )
+    if refused is not None and len(shared) == 1:
+        (meant,) = shared
+        return (
+            f"{refused} Their words fit “{meant.summary}” instead: call answer_open_item again "
+            f"with item_id={meant.id!r} if that is the one they answered."
+        )
     if refused is not None:
         holding = [
             a
@@ -158,7 +173,7 @@ def reason_refusal(
             else f" {_NOTHING_TIES}"
         )
         return refused + hint
-    return _choice_refusal(item, why.choice)
+    return choice_refusal(item, why.choice)
 
 
 def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
@@ -169,29 +184,34 @@ def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
 def _anchor_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
     match why.anchor:
         case "named":
-            if item.about and _spans(_plain(why.user_words), _plain(item.about)):
+            quote = _plain(why.user_words)
+            if any(_spans(quote, _plain(name)) for name in item.names):
                 return None
+            named = " or ".join(item.names)
             return (
                 f"That isn't recorded: the quote doesn't name what “{item.summary}” is about"
-                f"{f' ({item.about})' if item.about else ''}."
+                f"{f' ({named})' if named else ''}."
             )
         case "follows":
-            if _is_items(item, _last_sent(said.before)):
+            if _is_items(item, _last_sent(said.before), said.before):
                 return None
             return (
                 f"That isn't recorded: “{item.summary}” wasn't the last thing GAIA sent before "
                 "their message."
             )
         case "reply_to":
-            if said.replied is not None and _is_items(item, said.replied):
+            if said.replied is not None and _is_items(item, said.replied, said.before):
                 return None
             return f"That isn't recorded: their message isn't a reply to “{item.summary}”."
 
 
-def _choice_refusal(item: OpenItem, choice: str | None) -> str | None:
-    if not item.choices or (
-        choice is not None and _plain(choice) in {_plain(c) for c in item.choices}
-    ):
+def offers_choice(item: OpenItem, choice: str) -> bool:
+    """Whether the item offers that option; a question with no options offers none."""
+    return _plain(choice) in {_plain(c) for c in item.choices}
+
+
+def choice_refusal(item: OpenItem, choice: str | None) -> str | None:
+    if not item.choices or (choice is not None and offers_choice(item, choice)):
         return None
     offered = " or ".join(f"“{c}”" for c in item.choices)
     return f"That isn't recorded: “{item.summary}” offered {offered}; pass the one they chose in choice."
@@ -210,13 +230,22 @@ def _last_sent(before: Sequence[Entry]) -> Entry | None:
     return None
 
 
-def _is_items(item: OpenItem, entry: Entry | None) -> bool:
-    """Return whether entry is the item's own ask: its approval request, or the notice carrying its words."""
+def _is_items(item: OpenItem, entry: Entry | None, before: Sequence[Entry]) -> bool:
+    """Return whether entry is the item's own ask: its approval request, the notice or reply carrying its words, or the reply narrating the work that asked it."""
     match entry:
         case ApprovalRequested(approval_id=approval_id):
             return approval_id == item.id
         case Notice(text=text):
             return _plain(item.summary) in _plain(text)
+        case Reply(text=text, narrates=narrates):
+            asked = _plain(item.summary)
+            return asked in _plain(text) or any(
+                isinstance(earlier, WorkFinished)
+                and earlier.awaits_decision
+                and earlier.task_id in narrates
+                and asked in _plain(earlier.report)
+                for earlier in before
+            )
     return False
 
 

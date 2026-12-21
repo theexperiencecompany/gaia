@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.browser_host.cdp_mux import CdpFrame
 from app.browser_host.cdp_policy import BATCHABLE, NAVIGATE_METHOD, CdpRule, rule_for
-from app.browser_host.cdp_shapes import OpenDialog
+from app.browser_host.cdp_shapes import CommandParams, OpenDialog
 from app.browser_host.context_filter import (
     CREATE_TARGET_METHOD,
     filter_downstream,
@@ -34,7 +34,7 @@ from app.browser_host.context_filter import (
 from app.browser_host.gate_records import Refusal
 from app.browser_host.proxy_gate import CdpGate, refusal_reply
 from app.browser_host.pumps import pump_until_first_close
-from app.browser_host.sandbox_wire import BATCH_METHOD
+from app.browser_host.sandbox_wire import BATCH_METHOD, MOUSE_METHOD, MOUSE_PRESSED
 from app.constants.log_tags import LogTag
 from app.utils.background_tasks import spawn_background_task
 from shared.py.wide_events import log
@@ -125,9 +125,16 @@ class _Bridge:
         """Run one gated command (or a batch's command) under the gate and return the reply it earns."""
         outcome = await self.gate.run(message)
         if not isinstance(outcome, Refusal):
+            if message.get("method") == MOUSE_METHOD and "error" not in outcome:
+                self._note_pointer(message)
             return outcome
         self._log_refusal(message, outcome.summary)
         return refusal_reply(None, f"{outcome.summary}: {outcome.kind.value}", outcome)
+
+    def _note_pointer(self, message: CdpFrame) -> None:
+        """Record where a mouse command the engine accepted pointed, for the live view's cursor."""
+        params = CommandParams.model_validate(message.get("params") or {})
+        self.session.move_pointer(params.x, params.y, pressed=params.type == MOUSE_PRESSED)
 
     async def _send(self, frame: CdpFrame) -> CdpFrame:
         """Send a command the gate let through, noting what it tells the host (a reload's load)."""

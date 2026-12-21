@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import Enum, StrEnum
 
 from pydantic import BaseModel, Field, computed_field
@@ -87,6 +88,8 @@ class SystemPurpose(str, Enum):
     GETTING_STARTED = "getting_started"
     #: The thread GAIA delivers each in-app brief into, one folded card per message.
     BRIEFING = "briefing"
+    #: The thread an outside app's calls that need the user's approval are asked in.
+    CONNECTED_APPS = "connected_apps"
     #: The thread announcing the user's holo card, seeded with one static message.
     HOLO_CARD = "holo_card"
     OTHER = "other"
@@ -137,7 +140,7 @@ class ConversationSyncItem(BaseModel):
     """A conversation id and its last-updated timestamp for client sync."""
 
     conversation_id: str
-    last_updated: str | None = None
+    last_updated: datetime | None = None
 
 
 class BatchSyncRequest(BaseModel):

@@ -17,7 +17,7 @@ from app.constants.execute import (
 )
 from app.schemas.common import ResponseModel
 from app.services.agent_lab.lab_events import LabEventReceipt, record_lab_event
-from app.services.sandbox.execute_token import SandboxExecuteClaims, claims_from_authorization
+from app.services.sandbox.execute_token import SandboxRunClaims, claims_from_authorization
 from app.services.sandbox.token_budget import TokenBudget, enforce_token_budget
 from app.utils.errors import AppError
 from shared.py.wide_events import log
@@ -44,7 +44,7 @@ LAB_EVENTS_BUDGET = TokenBudget(
 )
 
 
-def _audit(claims: SandboxExecuteClaims, receipt: LabEventReceipt) -> None:
+def _audit(claims: SandboxRunClaims, receipt: LabEventReceipt) -> None:
     # Every push from sandbox code runs one of the user's todos with no
     # per-action approval — the audit trail is the record.
     log.audit(
@@ -57,9 +57,9 @@ def _audit(claims: SandboxExecuteClaims, receipt: LabEventReceipt) -> None:
     )
 
 
-def _claims_or_401(authorization: str) -> SandboxExecuteClaims:
+def _claims_or_401(authorization: str) -> SandboxRunClaims:
     try:
-        return claims_from_authorization(authorization)
+        return claims_from_authorization(authorization, SandboxRunClaims)
     except AppError:
         log.warning("lab_event auth failed: bad or missing token")
         raise

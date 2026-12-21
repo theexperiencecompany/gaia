@@ -509,22 +509,11 @@
         "type": "object"
       },
       "ApprovalDescription": {
-        "description": "A gated call in plain words, rendered the same by web cards and bot prompts.",
+        "description": "A gated call in plain words, rendered the same by web and bot cards.",
         "properties": {
           "action": {
             "title": "Action",
             "type": "string"
-          },
-          "change_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Change Note"
           },
           "changes": {
             "items": {
@@ -532,10 +521,6 @@
             },
             "title": "Changes",
             "type": "array"
-          },
-          "confirm": {
-            "title": "Confirm",
-            "type": "string"
           },
           "details": {
             "items": {
@@ -547,23 +532,11 @@
           "headline": {
             "title": "Headline",
             "type": "string"
-          },
-          "question": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Question"
           }
         },
         "required": [
           "action",
           "headline",
-          "confirm",
           "details"
         ],
         "title": "ApprovalDescription",
@@ -1047,6 +1020,26 @@
         ],
         "title": "ApprovalStatus",
         "type": "string"
+      },
+      "ApproveConsentRequest": {
+        "description": "Approve a pending app connection; access may not exceed what the app was offered.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/ConnectedAppAccess"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "access"
+        ],
+        "title": "ApproveConsentRequest",
+        "type": "object"
       },
       "ApprovePairingRequest": {
         "description": "The signed-in browser approves a pairing by its short user_code.",
@@ -2994,13 +2987,14 @@
           "account_created_at": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Account creation date ISO string (null if not available)",
+            "description": "Account creation time (null if not available)",
             "title": "Account Created At"
           },
           "authenticated": {
@@ -3329,7 +3323,12 @@
           "finished",
           "started",
           "changed",
-          "failed"
+          "failed",
+          "new",
+          "paid",
+          "merged",
+          "closed",
+          "recovered"
         ],
         "title": "BriefOutcome",
         "type": "string"
@@ -3626,7 +3625,6 @@
           "detail": {
             "anyOf": [
               {
-                "maxLength": 80,
                 "minLength": 1,
                 "type": "string"
               },
@@ -3691,7 +3689,6 @@
             "title": "Source"
           },
           "text": {
-            "maxLength": 50,
             "minLength": 1,
             "title": "Text",
             "type": "string"
@@ -4382,13 +4379,6 @@
           "category": {
             "$ref": "#/components/schemas/SensitiveCategory"
           },
-          "chat_ask": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Chat Ask",
-            "type": "array"
-          },
           "handoff_id": {
             "title": "Handoff Id",
             "type": "string"
@@ -4410,18 +4400,6 @@
             ],
             "default": null,
             "title": "Live View Url"
-          },
-          "login_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Login Note"
           },
           "mode": {
             "$ref": "#/components/schemas/HandoffMode"
@@ -4609,6 +4587,23 @@
         ],
         "title": "BrowserLoginSource",
         "type": "string"
+      },
+      "BrowserReplayResponse": {
+        "description": "Body of ``GET /browser/replays/{code}``: the recap page's frames, in step order.",
+        "properties": {
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/BrowserTaskFrame"
+            },
+            "title": "Frames",
+            "type": "array"
+          }
+        },
+        "required": [
+          "frames"
+        ],
+        "title": "BrowserReplayResponse",
+        "type": "object"
       },
       "BrowserResultSnapshot": {
         "description": "Immutable snapshot of the final result for the task record.",
@@ -7117,6 +7112,201 @@
         "title": "ConnectOptionsData",
         "type": "object"
       },
+      "ConnectedAppAccess": {
+        "description": "What a request on a grant may do: the product's word for a scope set, also the catalog's.",
+        "enum": [
+          "read",
+          "read_write"
+        ],
+        "title": "ConnectedAppAccess",
+        "type": "string"
+      },
+      "ConnectedAppAccessLevel": {
+        "description": "What one access level adds to the levels below it.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/ConnectedAppAccess"
+          },
+          "allows": {
+            "description": "For read, the parts of GAIA the app can see; for read_write, the parts it can change. Each is a category of GAIA's tools, named for the person deciding, and the last, when the user has any, names their connected apps, whose tools the app reaches too",
+            "items": {
+              "type": "string"
+            },
+            "title": "Allows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "access",
+          "allows"
+        ],
+        "title": "ConnectedAppAccessLevel",
+        "type": "object"
+      },
+      "ConnectedAppIdentity": {
+        "description": "How an app is shown: a metadata-document app is verified by the host that serves it.",
+        "properties": {
+          "identity_host": {
+            "description": "The host vouching for the app: its document's for a verified app, else the first redirect URI's",
+            "title": "Identity Host",
+            "type": "string"
+          },
+          "logo_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The app's logo, when served over https",
+            "title": "Logo Uri"
+          },
+          "name": {
+            "description": "The app's name, else its identity host",
+            "title": "Name",
+            "type": "string"
+          },
+          "redirect_host": {
+            "description": "Where approving sends the browser",
+            "title": "Redirect Host",
+            "type": "string"
+          },
+          "verified": {
+            "description": "Whether the identity host proved the app is theirs",
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "identity_host",
+          "verified",
+          "logo_uri",
+          "redirect_host"
+        ],
+        "title": "ConnectedAppIdentity",
+        "type": "object"
+      },
+      "ConnectedAppListResponse": {
+        "description": "The apps connected to the user's GAIA, newest first.",
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectedAppResponse"
+            },
+            "title": "Apps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "apps"
+        ],
+        "title": "ConnectedAppListResponse",
+        "type": "object"
+      },
+      "ConnectedAppResponse": {
+        "description": "One app connected to the user's GAIA.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/ConnectedAppAccess"
+          },
+          "app": {
+            "$ref": "#/components/schemas/ConnectedAppIdentity"
+          },
+          "connected_at": {
+            "format": "date-time",
+            "title": "Connected At",
+            "type": "string"
+          },
+          "grant_id": {
+            "title": "Grant Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last token refresh; at most one token lifetime behind the app's use",
+            "title": "Last Used At"
+          }
+        },
+        "required": [
+          "grant_id",
+          "app",
+          "access",
+          "connected_at",
+          "last_used_at"
+        ],
+        "title": "ConnectedAppResponse",
+        "type": "object"
+      },
+      "ConsentPromptResponse": {
+        "description": "What the consent page shows for a pending request.",
+        "properties": {
+          "access_levels": {
+            "description": "What each access level adds, read first; read_write also holds read's",
+            "items": {
+              "$ref": "#/components/schemas/ConnectedAppAccessLevel"
+            },
+            "title": "Access Levels",
+            "type": "array"
+          },
+          "app": {
+            "$ref": "#/components/schemas/ConnectedAppIdentity"
+          },
+          "current_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectedAppAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live access this app already holds, which approving replaces"
+          },
+          "offered": {
+            "$ref": "#/components/schemas/ConnectedAppAccess",
+            "description": "The most the app asked for"
+          },
+          "requires_upgrade": {
+            "description": "Whether approving needs GAIA Pro first",
+            "title": "Requires Upgrade",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "app",
+          "offered",
+          "current_access",
+          "requires_upgrade",
+          "access_levels"
+        ],
+        "title": "ConsentPromptResponse",
+        "type": "object"
+      },
+      "ConsentRedirectResponse": {
+        "description": "Where to send the browser after a decision: the app's redirect URI with the outcome.",
+        "properties": {
+          "redirect_url": {
+            "title": "Redirect Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect_url"
+        ],
+        "title": "ConsentRedirectResponse",
+        "type": "object"
+      },
       "ContactCard": {
         "description": "A person flattened to their primary name, email and phone; People may send any as null.",
         "properties": {
@@ -7552,6 +7742,7 @@
           "whatsapp",
           "imessage",
           "voice",
+          "mcp",
           "workflow_system",
           "background"
         ],
@@ -7600,6 +7791,7 @@
           "createdAt": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -7705,6 +7897,7 @@
           "last_updated": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -7742,6 +7935,7 @@
           "createdAt": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -7945,6 +8139,7 @@
             "type": "string"
           },
           "createdAt": {
+            "format": "date-time",
             "title": "Createdat",
             "type": "string"
           },
@@ -8417,6 +8612,17 @@
           "delivery": {
             "$ref": "#/components/schemas/WorkflowDelivery",
             "description": "How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly."
+          },
+          "delivery_channel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel."
           },
           "description": {
             "anyOf": [
@@ -9160,6 +9366,18 @@
             "title": "Local Code Sandbox",
             "type": "boolean"
           },
+          "mcp_server_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The URL outside AI apps connect to (HOST/mcp); null when connected apps cannot run here because the instance has no https address",
+            "title": "Mcp Server Url"
+          },
           "private_network_endpoints": {
             "description": "Whether a configured endpoint such as an MCP server may be a private address",
             "title": "Private Network Endpoints",
@@ -9173,7 +9391,8 @@
           "blob_store",
           "gaia_support",
           "instance_toolkits",
-          "private_network_endpoints"
+          "private_network_endpoints",
+          "mcp_server_url"
         ],
         "title": "DeploymentStatus",
         "type": "object"
@@ -9276,6 +9495,12 @@
             "description": "ISO 8601 publish timestamp",
             "title": "Published At"
           },
+          "status": {
+            "const": "available",
+            "default": "available",
+            "title": "Status",
+            "type": "string"
+          },
           "tag": {
             "description": "Release tag, e.g. desktop-v0.3.0",
             "title": "Tag",
@@ -9289,6 +9514,35 @@
         ],
         "title": "DesktopReleaseResponse",
         "type": "object"
+      },
+      "DesktopReleaseUnavailable": {
+        "description": "No desktop release to offer; the download page links to the GitHub releases list.",
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/DesktopReleaseUnavailableReason",
+            "description": "GitHub could not be read and nothing is cached, or no desktop release exists"
+          },
+          "status": {
+            "const": "unavailable",
+            "default": "unavailable",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DesktopReleaseUnavailable",
+        "type": "object"
+      },
+      "DesktopReleaseUnavailableReason": {
+        "description": "Why no desktop release can be offered.",
+        "enum": [
+          "github_unreachable",
+          "not_published"
+        ],
+        "title": "DesktopReleaseUnavailableReason",
+        "type": "string"
       },
       "DesktopToolResultRequest": {
         "description": "Result of a desktop-executed action, POSTed back by the Electron app.",
@@ -9962,10 +10216,19 @@
           "invalid_args",
           "internal_tool",
           "out_of_scope",
+          "read_only",
+          "not_exposed",
+          "not_connected",
           "unknown_account",
           "account_expired",
           "timeout",
-          "interrupted"
+          "interrupted",
+          "idempotency_key_reused",
+          "approval_pending",
+          "approval_denied",
+          "approval_expired",
+          "approval_not_run",
+          "app_disconnected"
         ],
         "title": "DispatchErrorKind",
         "type": "string"
@@ -10039,6 +10302,17 @@
           "delivery": {
             "$ref": "#/components/schemas/WorkflowDelivery",
             "description": "How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly."
+          },
+          "delivery_channel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel."
           },
           "description": {
             "anyOf": [
@@ -10314,6 +10588,18 @@
             ],
             "title": "Is Html"
           },
+          "open_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Open Url"
+          },
           "subject": {
             "anyOf": [
               {
@@ -10353,7 +10639,8 @@
           "cc",
           "is_html",
           "attachments",
-          "draft_id"
+          "draft_id",
+          "open_url"
         ],
         "title": "EmailComposeCard",
         "type": "object"
@@ -12145,6 +12432,16 @@
       "GenerateWorkflowPromptResponse": {
         "description": "Response model for AI-generated workflow instructions.",
         "properties": {
+          "delivery_channel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "prompt": {
             "title": "Prompt",
             "type": "string"
@@ -13166,6 +13463,37 @@
         "title": "HistoryUsagePeriod",
         "type": "object"
       },
+      "HttpRequestDescription": {
+        "description": "An HTTP request a command makes: its method and the host and path it targets, query string dropped.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "host",
+          "target"
+        ],
+        "title": "HttpRequestDescription",
+        "type": "object"
+      },
       "ImageData": {
         "description": "Generated-image metadata attached to a chat message.",
         "properties": {
@@ -13790,10 +14118,6 @@
             "title": "Integration Name",
             "type": "string"
           },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
           "reconnect_account": {
             "anyOf": [
               {
@@ -13810,7 +14134,6 @@
           "integration_name",
           "expired",
           "add_account",
-          "message",
           "connected_accounts",
           "reconnect_account"
         ],
@@ -15291,6 +15614,17 @@
             "title": "Artifacts",
             "type": "array"
           },
+          "connected_app_grant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connected App Grant Id"
+          },
           "conversation_id": {
             "minLength": 1,
             "title": "Conversation Id",
@@ -15299,6 +15633,7 @@
           "createdAt": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -15444,6 +15779,7 @@
           "user_id",
           "starred",
           "todo_id",
+          "connected_app_grant_id",
           "artifacts",
           "createdAt",
           "updatedAt",
@@ -18000,6 +18336,21 @@
         "title": "MyIntegrationsResponse",
         "type": "object"
       },
+      "NarrowConnectedAppRequest": {
+        "description": "Make a connected app read-only; read is the only value, so widening is unrepresentable.",
+        "properties": {
+          "access": {
+            "const": "read",
+            "title": "Access",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access"
+        ],
+        "title": "NarrowConnectedAppRequest",
+        "type": "object"
+      },
       "NewStamp": {
         "description": "A city stamp the user collected for the first time with this brief.",
         "properties": {
@@ -18176,6 +18527,14 @@
             "title": "Kind",
             "type": "string"
           },
+          "links": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NoticeLink"
+            },
+            "title": "Links",
+            "type": "array"
+          },
           "seq": {
             "minimum": 1.0,
             "title": "Seq",
@@ -18204,6 +18563,28 @@
           "image_url"
         ],
         "title": "NoticeItem",
+        "type": "object"
+      },
+      "NoticeLink": {
+        "additionalProperties": false,
+        "description": "A link a notice carries as a button: a chat app's inline button, or the bare URL where it has none.",
+        "properties": {
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ],
+        "title": "NoticeLink",
         "type": "object"
       },
       "NotificationAction": {
@@ -22808,7 +23189,9 @@
         "enum": [
           "connect_failed",
           "read_failed",
-          "no_read_tools"
+          "no_read_tools",
+          "not_shared",
+          "down"
         ],
         "title": "ReadIssue",
         "type": "string"
@@ -22819,7 +23202,9 @@
           "signed_out",
           "connect_failed",
           "read_failed",
-          "no_read_tools"
+          "no_read_tools",
+          "not_shared",
+          "down"
         ],
         "title": "ReadReason",
         "type": "string"
@@ -24558,6 +24943,18 @@
             "additionalProperties": true,
             "title": "Data",
             "type": "object"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
           },
           "tool_name": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
@@ -28373,6 +28770,7 @@
           "workflow_execution",
           "getting_started",
           "briefing",
+          "connected_apps",
           "holo_card",
           "other"
         ],
@@ -28630,6 +29028,90 @@
           }
         ]
       },
+      "TodoActivityEntry": {
+        "description": "One line of a tracked todo's activity.md: an event code recorded, or text GAIA wrote.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodoActivityEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "facts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Facts",
+            "type": "object"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "TodoActivityEntry",
+        "type": "object"
+      },
+      "TodoActivityEvent": {
+        "description": "A lifecycle event code records in a tracked todo's activity.md, as \"[event] key=value\".",
+        "enum": [
+          "created",
+          "scheduled",
+          "schedule_cleared",
+          "recurrence_changed",
+          "delivery_changed",
+          "expiry_changed",
+          "due_date_changed",
+          "watch_added",
+          "watch_removed",
+          "watch_paused",
+          "watch_resumed",
+          "trigger_fired",
+          "trigger_action_failed",
+          "sub_todo_completed",
+          "run_started",
+          "run_finished",
+          "run_failed",
+          "run_skipped",
+          "run_cancelled",
+          "retry_scheduled",
+          "marked_failed",
+          "occurrence_given_up",
+          "approval_granted",
+          "approval_denied",
+          "maintenance",
+          "waiting_changed",
+          "open_state_repaired",
+          "sandbox_event",
+          "completed",
+          "reopened"
+        ],
+        "title": "TodoActivityEvent",
+        "type": "string"
+      },
       "TodoBucket": {
         "description": "One bucket of the summary: its count over every todo, and a capped preview.",
         "properties": {
@@ -28658,11 +29140,14 @@
         "type": "object"
       },
       "TodoCanvasResponse": {
-        "description": "A tracked todo's notes: canvas.md and activity.md. Empty strings when unset.",
+        "description": "A tracked todo's notes: canvas.md, and activity.md as its entries.",
         "properties": {
           "activity": {
+            "items": {
+              "$ref": "#/components/schemas/TodoActivityEntry"
+            },
             "title": "Activity",
-            "type": "string"
+            "type": "array"
           },
           "content": {
             "title": "Content",
@@ -30268,6 +30753,70 @@
       "ToolCallsDataEntryData": {
         "description": "One tool call as its tool_calls_data card shows it; the fold adds its output once the tool returns.",
         "properties": {
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Exit Code"
+          },
+          "failed": {
+            "default": false,
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "failure_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Failure Summary"
+          },
+          "finished_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Finished Message"
+          },
+          "http": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HttpRequestDescription"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "icon_program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Icon Program"
+          },
           "icon_url": {
             "anyOf": [
               {
@@ -30329,6 +30878,18 @@
             ],
             "default": null,
             "title": "Output Original Length"
+          },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Program"
           },
           "show_category": {
             "title": "Show Category",
@@ -32036,13 +32597,20 @@
             "title": "App",
             "type": "string"
           },
+          "down_days": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Down Days",
+            "type": "integer"
+          },
           "reason": {
             "$ref": "#/components/schemas/ReadReason"
           }
         },
         "required": [
           "app",
-          "reason"
+          "reason",
+          "down_days"
         ],
         "title": "UnreadSource",
         "type": "object"
@@ -32571,6 +33139,17 @@
               }
             ]
           },
+          "delivery_channel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a 'now' result is sent; explicit null sends it where the user is reached"
+          },
           "description": {
             "anyOf": [
               {
@@ -32775,6 +33354,7 @@
         "description": "One item in the ``GET /usage/history`` response list.",
         "properties": {
           "date": {
+            "format": "date-time",
             "title": "Date",
             "type": "string"
           },
@@ -35170,6 +35750,17 @@
             "$ref": "#/components/schemas/WorkflowDelivery",
             "description": "How a finished run's result reaches the user: pushed now, held for the next brief, or kept silent in the workflow's conversation. Failures always notify."
           },
+          "delivery_channel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationChannel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel."
+          },
           "description": {
             "default": "",
             "description": "Short display description for cards/UI (1-2 sentences)",
@@ -35487,6 +36078,7 @@
           "activated",
           "deactivated_reason",
           "delivery",
+          "delivery_channel",
           "last_executed_at",
           "is_public",
           "is_explore",
@@ -38420,8 +39012,8 @@
     },
     "/api/v1/browser/replays/{code}": {
       "get": {
-        "description": "Standalone recap slideshow for a finished session: its code is the capability.",
-        "operationId": "browser_replay_page",
+        "description": "The frames the web app's recap page plays for a finished session: its code is the capability.",
+        "operationId": "browser_replay_frames",
         "parameters": [
           {
             "in": "path",
@@ -38436,9 +39028,9 @@
         "responses": {
           "200": {
             "content": {
-              "text/html": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/BrowserReplayResponse"
                 }
               }
             },
@@ -38475,7 +39067,7 @@
             "description": "Server Error"
           }
         },
-        "summary": "Replay Page",
+        "summary": "Replay Frames",
         "tags": [
           "Browser"
         ]
@@ -39562,6 +40154,373 @@
         "summary": "Get Events by Calendar ID",
         "tags": [
           "Calendar"
+        ]
+      }
+    },
+    "/api/v1/connected-apps/approve": {
+      "post": {
+        "description": "Approve a pending connection and hand back the app's redirect; the paywall gates this path.",
+        "operationId": "connected_apps_approve_consent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveConsentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRedirectResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Approve Consent",
+        "tags": [
+          "Connected Apps"
+        ]
+      }
+    },
+    "/api/v1/connected-apps/consent/{request_id}": {
+      "get": {
+        "description": "Describe a pending app connection to the signed-in user; 410 once it expired or was decided.",
+        "operationId": "connected_apps_get_consent_prompt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentPromptResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Consent Prompt",
+        "tags": [
+          "Connected Apps"
+        ]
+      }
+    },
+    "/api/v1/connected-apps/consent/{request_id}/decline": {
+      "post": {
+        "description": "Refuse a pending connection and hand back where to send the browser.",
+        "operationId": "connected_apps_decline_consent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRedirectResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Decline Consent",
+        "tags": [
+          "Connected Apps"
+        ]
+      }
+    },
+    "/api/v1/connected-apps/grants": {
+      "get": {
+        "description": "List the apps connected to the user's GAIA.",
+        "operationId": "connected_apps_list_connected_apps",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedAppListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "List Connected Apps",
+        "tags": [
+          "Connected Apps"
+        ]
+      }
+    },
+    "/api/v1/connected-apps/grants/{grant_id}": {
+      "delete": {
+        "description": "Disconnect an app now; its live access token stops on its next request. 404 when not live.",
+        "operationId": "connected_apps_disconnect_connected_app",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "title": "Grant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Disconnect Connected App",
+        "tags": [
+          "Connected Apps"
+        ]
+      },
+      "patch": {
+        "description": "Make a connected app read-only; 404 when it is not the user's live connection.",
+        "operationId": "connected_apps_narrow_connected_app",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "title": "Grant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NarrowConnectedAppRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedAppResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Narrow Connected App",
+        "tags": [
+          "Connected Apps"
         ]
       }
     },
@@ -40758,14 +41717,29 @@
     },
     "/api/v1/desktop/releases/latest": {
       "get": {
-        "description": "Return the newest published desktop release and its per-platform binaries.\n\nPublic (no auth) \u2014 the download page links straight to the correct\nplatform/arch asset instead of falling back to the GitHub releases list.",
+        "description": "Return the newest published desktop release and its per-platform binaries, or why there is none.\n\nPublic (no auth). The download page links straight to the correct\nplatform/arch asset, and to the GitHub releases list when none is available.",
         "operationId": "desktop_latest_desktop_release",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DesktopReleaseResponse"
+                  "discriminator": {
+                    "mapping": {
+                      "available": "#/components/schemas/DesktopReleaseResponse",
+                      "unavailable": "#/components/schemas/DesktopReleaseUnavailable"
+                    },
+                    "propertyName": "status"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DesktopReleaseResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DesktopReleaseUnavailable"
+                    }
+                  ],
+                  "title": "Response Desktop Latest Desktop Release"
                 }
               }
             },
@@ -52744,7 +53718,7 @@
     },
     "/api/v1/setup/providers/{provider}/test": {
       "post": {
-        "description": "Live-connectivity probe with strict credential binding.\n\nContract (H1): once a credential is stored for ``provider`` \u2014 including an\nenvironment-fallback config \u2014 the probe uses the STORED ``base_url`` and\napi_key exclusively; body values are ignored, so a caller-supplied URL can\nnever be paired with a server-held key. Body values (preset / base_url /\napi_key / model) are honored only for first-time validation before\nanything has been saved. Non-public endpoints are refused outright with a\n422 by the SSRF guard inside ``probe_provider``.",
+        "description": "Live-connectivity probe with strict credential binding.\n\nContract (H1): once a credential is stored for ``provider`` \u2014 including an\nenvironment-fallback config \u2014 the probe uses the STORED ``base_url`` and\napi_key exclusively; body values are ignored, so a caller-supplied URL can\nnever be paired with a server-held key. Body values (preset / base_url /\napi_key / model / account_id) are honored only for first-time validation before\nanything has been saved. Non-public endpoints are refused outright with a\n422 by the SSRF guard inside ``probe_provider``.",
         "operationId": "setup_test_provider",
         "parameters": [
           {
@@ -54956,7 +55930,7 @@
     },
     "/api/v1/todos/{todo_id}/canvas": {
       "get": {
-        "description": "Return a tracked todo's notes: canvas.md and activity.md.",
+        "description": "Return a tracked todo's notes: canvas.md, and activity.md as its entries.",
         "operationId": "todos_get_todo_canvas",
         "parameters": [
           {

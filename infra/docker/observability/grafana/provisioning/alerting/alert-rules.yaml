@@ -1249,6 +1249,123 @@ groups:
           service: web
           incident: availability
 
+      # 35b. The merge queue server (gitea-mq on its own VM) is down. Nothing in
+      # production depends on it, so Slack only: PRs cannot merge until it is back.
+      - uid: gaia-merge-queue-down
+        title: Merge queue is unreachable
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: probe_success{job="blackbox_merge_queue"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: https://mq.heygaia.io/healthz has not returned 200 for 5 minutes
+          description: >-
+            The merge queue server is down, so no PR can be queued or merged.
+            Production is unaffected. SSH to rex-oracle, check docker compose ps
+            in /opt/gitea-mq and systemctl status caddy; the rebuild and the
+            rollback to GitHub's merge queue are in gaia-infra merge-queue/README.md.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-merge-queue-down
+        labels:
+          severity: critical
+          service: merge-queue
+
+      # 35c. A PR has waited in the merge queue over 90 minutes. The oldest-entry
+      # gauge has no series while the queue is empty, so no data means nothing is
+      # waiting and noDataState is OK. Slack only, a warning.
+      - uid: gaia-merge-queue-stuck
+        title: A PR has waited in the merge queue for over 90 minutes
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: time() - max(gitea_mq_queue_oldest_entry_timestamp_seconds{job="merge_queue"})
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [5400] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The oldest PR in the merge queue has waited {{ humanizeDuration $values.B.Value }}{{ else }}Could not evaluate the merge queue wait time{{ end }}
+          description: >-
+            A queued PR has not landed in over 90 minutes, so merges are stalled.
+            Check the queue dashboard and the gitea-mq logs for a stuck batch.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-merge-queue-stuck
+        labels:
+          severity: warning
+          service: merge-queue
+
+      # 35d. The queue landed a commit whose tree differs from the tree it tested.
+      # gitea-mq exports the counter at 0 from startup, so increase() sees the
+      # first mismatch. A failed scrape is the down rule's job: noDataState OK.
+      - uid: gaia-merge-queue-landing-mismatch
+        title: The merge queue landed code it did not test
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: increase(gitea_mq_land_tree_mismatches_total{job="merge_queue"}[15m])
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}The merge queue landed {{ printf "%.0f" $values.B.Value }} commit(s) whose tree differs from the tested batch{{ else }}Could not evaluate merge queue landing mismatches{{ end }}
+          description: >-
+            Master holds a commit the queue did not test. Stop the queue and
+            compare master with the tested batch commit before anything else lands.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-merge-queue-landing-mismatch
+        labels:
+          severity: critical
+          service: merge-queue
+
       # 36. A bot process is running but its platform connection is down. Only
       # telegram, discord and slack hold a connection and export this gauge;
       # whatsapp and imessage are webhook-only and never create the series, so
@@ -3180,6 +3297,101 @@ groups:
             the row id, effect and error. Fix the cause, then set the row back to
             pending with attempts 0 to run it again.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-outbox-effect-failed
+        labels:
+          severity: warning
+          service: api
+
+      # 21. A message GAIA had to write never reached the user. gaia_tell_total{outcome}
+      # counts every message written from facts (services/conversation/tell.py): an
+      # approval, a question or a browser step waiting on the user. failed means the
+      # model could not write it through about four minutes of retries, so nothing was
+      # sent at all: code never words a fallback. One is already a user left waiting.
+      - uid: gaia-tell-failed
+        title: GAIA could not write a message the user is waiting on
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_tell_total{outcome="failed"}[15m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} messages GAIA had
+            to write were never sent in the last 15 minutes{{ else }}Unable to read
+            the tell count — this rule could not be evaluated, which almost always
+            means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            An approval, a question or a browser step is waiting on a user who was
+            never told: the message could not be written (the model failed every
+            retry) or every notification channel refused it. The "tell: the message
+            could not be written and sent" log line carries the tell id, the user,
+            the conversation and the error_type: read it before choosing between
+            fixing the model or provider and fixing the channel. The ask itself
+            still waits in its chat in GAIA.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-tell-failed
+        labels:
+          severity: warning
+          service: api
+
+      # 22. A brief GAIA could not write, after every try. gaia_brief_unwritten_total{call}
+      # counts each brief whose composition or voice failed its check on every attempt of every
+      # try (services/briefing/pipeline.py): code never writes a brief of its own, so the run
+      # tried again minutes apart, and the user was told it went wrong. One is already a missed brief.
+      - uid: gaia-brief-voice-failed
+        title: A brief failed for good because GAIA could not write it
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_brief_unwritten_total[15m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} briefs failed for good in
+            the last 15 minutes because a model call never held to its check{{ else }}Unable
+            to read the unwritten-brief count — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            A brief failed for good: every answer the model gave for one of its calls (composition
+            or voice) broke its check on every try, and the user was told "Something went wrong
+            with today's brief." The brief run's wide event carries
+            brief_composition.rejections or brief_voice.rejections, one line per attempt
+            naming what broke. Fix the prompt, the check or the provider they share.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-voice-failed
         labels:
           severity: warning
           service: api

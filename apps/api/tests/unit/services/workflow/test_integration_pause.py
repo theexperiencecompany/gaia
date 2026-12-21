@@ -20,6 +20,7 @@ from app.services.workflow.integration_pause import (
     pause_workflow_before_fire,
     pause_workflow_for_missing_integrations,
     pause_workflows_for_expired_integration,
+    resume_paused_work,
     resume_watches_for_connected_account,
     resume_workflows_for_reconnected_integration,
 )
@@ -411,6 +412,53 @@ class TestSubscriptions:
 
         subscription_side.pause.assert_not_awaited()
         subscription_side.resync.assert_not_awaited()
+
+
+class TestResumePausedWork:
+    """The one resume every connect kind queues, through the paused-work hook."""
+
+    async def test_an_mcp_connect_resumes_the_workflow_its_death_paused(
+        self, subscription_side
+    ) -> None:
+        """Regression: an MCP reconnect (PostHog) never resumed its paused report."""
+        with (
+            patch(f"{MODULE}.workflow_repository") as repo,
+            patch(f"{MODULE}.compute_required_integrations", return_value={"posthog"}),
+            patch(f"{MODULE}.WorkflowService") as service,
+        ):
+            repo.find_paused_for_reason = _paused_only_when_expired(
+                [_workflow("wf-report", "Daily PostHog report")]
+            )
+            service.activate_workflow = AsyncMock()
+
+            resumed = await resume_paused_work(USER_ID, "posthog", None, primary_live=True)
+
+        service.activate_workflow.assert_awaited_once_with("wf-report", USER_ID)
+        assert (resumed.workflows, resumed.todos) == (1, 0)
+        subscription_side.resync.assert_not_awaited()
+
+    async def test_a_further_account_resumes_its_watches_but_leaves_workflows_paused(
+        self, subscription_side
+    ) -> None:
+        subscription_side.resync.return_value = 2
+        with (
+            patch(f"{MODULE}.workflow_repository") as repo,
+            patch(
+                f"{MODULE}.get_integration_by_id",
+                side_effect=TestSubscriptions._lookup_only("gmail", "gmail_new_message"),
+            ),
+        ):
+            repo.find_paused_for_reason = AsyncMock()
+
+            resumed = await resume_paused_work(USER_ID, "gmail", "acct_work", primary_live=False)
+
+        repo.find_paused_for_reason.assert_not_awaited()
+        subscription_side.resync.assert_awaited_once_with(
+            USER_ID,
+            {"gmail_new_message"},
+            AccountScope(account_id="acct_work", every_account=True),
+        )
+        assert (resumed.workflows, resumed.todos) == (0, 2)
 
 
 class TestPauseAtFireTime:

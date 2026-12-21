@@ -18,12 +18,14 @@ from tests.helpers import local_timezone, shown_items
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.core.websocket_manager import websocket_manager
 from app.db.repositories import conversations as conversations_module
+from app.db.repositories.connected_app_grants import ConnectedAppGrantsRepository
 from app.db.repositories.conversation_entries import ENTRIES
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.conversations import ConversationRepository
-from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.chat_models import ConversationSource, ConversationSyncItem, SystemPurpose
+from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
 from app.models.conversation_log_models import (
     Entry,
     Notice,
@@ -62,7 +64,7 @@ def _doc(user_id: str, **overrides: object) -> ConversationDocument:
         "conversation_id": _cid(),
         "description": "New Chat",
         "source": "web",
-        "createdAt": datetime.now(UTC).isoformat(),
+        "createdAt": datetime.now(UTC),
     }
     data.update(overrides)
     return ConversationDocument.model_validate(data)
@@ -150,6 +152,19 @@ async def _todo(engine: AsyncEngine, user_id: str) -> str:
         u=user_id,
     )
     return todo_id
+
+
+async def _grant(user_id: str) -> str:
+    """Insert the grant of the connected app whose ask opens a chat."""
+    grant = await ConnectedAppGrantsRepository().create(
+        ConnectedAppGrantDocument(
+            user_id=user_id,
+            client_id="https://claude.ai/oauth/client-metadata.json",
+            scopes=[ConnectedAppScope.READ],
+            last_seen_at=datetime.now(UTC),
+        )
+    )
+    return grant.id
 
 
 async def _workflow(engine: AsyncEngine, user_id: str) -> str:
@@ -401,7 +416,7 @@ async def test_the_active_list_pages_by_skip_and_limit(
 ) -> None:
     base = datetime(2026, 1, 1, tzinfo=UTC)
     docs = {
-        label: _doc(owner, createdAt=(base + timedelta(hours=hours)).isoformat())
+        label: _doc(owner, createdAt=base + timedelta(hours=hours))
         for label, hours in (("mid", 1), ("new", 2), ("old", 0))
     }
     for doc in docs.values():
@@ -426,7 +441,7 @@ async def test_a_summary_carries_the_list_row_the_sidebar_shows(
         owner,
         description="Trip plan",
         source=ConversationSource.DESKTOP,
-        createdAt=created.isoformat(),
+        createdAt=created,
     )
     pinned = _doc(owner, description="Pinned", starred=True, source=ConversationSource.MOBILE)
     for doc in (shown, pinned):
@@ -442,7 +457,7 @@ async def test_a_summary_carries_the_list_row_the_sidebar_shows(
         True,
         ConversationSource.DESKTOP,
     )
-    assert datetime.fromisoformat(active.createdAt or "") == created
+    assert active.createdAt == created
     assert active.updatedAt is not None and active.updatedAt > created
     assert (starred.description, starred.starred, starred.is_unread, starred.source) == (
         "Pinned",
@@ -459,9 +474,7 @@ async def test_both_summary_lists_are_newest_first(
     ids: dict[str, str] = {}
     for label, hours in (("old", 0), ("mid", 1), ("new", 2)):
         for kind, starred in (("active", False), ("starred", True)):
-            doc = _doc(
-                owner, starred=starred, createdAt=(base + timedelta(hours=hours)).isoformat()
-            )
+            doc = _doc(owner, starred=starred, createdAt=base + timedelta(hours=hours))
             await repo.create(doc)
             ids[f"{label}-{kind}"] = doc.conversation_id
 
@@ -483,9 +496,9 @@ async def test_both_summary_lists_are_newest_first(
 async def test_recent_conversations_are_the_newest_limit_with_their_entries(
     repo: ConversationRepository, owner: str
 ) -> None:
-    await repo.create(_doc(owner, createdAt="2026-01-01T00:00:00+00:00"))
-    middle = _doc(owner, createdAt="2026-01-02T00:00:00+00:00")
-    newest = _doc(owner, createdAt="2026-01-03T00:00:00+00:00")
+    await repo.create(_doc(owner, createdAt=datetime(2026, 1, 1, tzinfo=UTC)))
+    middle = _doc(owner, createdAt=datetime(2026, 1, 2, tzinfo=UTC))
+    newest = _doc(owner, createdAt=datetime(2026, 1, 3, tzinfo=UTC))
     for doc in (middle, newest):
         await repo.create(doc)
     await _say(newest, _asked("hi", "m1"))
@@ -502,8 +515,8 @@ async def test_recent_conversations_are_the_newest_limit_with_their_entries(
 async def test_find_updated_since_takes_what_changed_after_each_cutoff_and_what_has_no_time(
     repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
 ) -> None:
-    past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
-    future = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    past = datetime.now(UTC) - timedelta(hours=1)
+    future = datetime.now(UTC) + timedelta(hours=1)
     recent, seen, never = _doc(owner), _doc(owner), _doc(owner)
     for doc in (recent, seen, never):
         await repo.create(doc)
@@ -540,7 +553,7 @@ async def test_find_updated_since_leaves_out_a_conversation_last_changed_at_the_
         at=at,
         c=doc.conversation_id,
     )
-    item = ConversationSyncItem(conversation_id=doc.conversation_id, last_updated=at.isoformat())
+    item = ConversationSyncItem(conversation_id=doc.conversation_id, last_updated=at)
 
     assert await repo.find_updated_since(owner, [item]) == []
 
@@ -1345,11 +1358,11 @@ async def test_recent_conversations_are_the_owners_newest_first_whatever_the_pla
 ) -> None:
     monkeypatch.setattr(conversations_module, "SYNC_PAGE_READ_CONCURRENCY", 1)
     newest, middle, old = (
-        _doc(owner, createdAt=f"2026-01-0{day}T00:00:00+00:00") for day in (3, 2, 1)
+        _doc(owner, createdAt=datetime(2026, 1, day, tzinfo=UTC)) for day in (3, 2, 1)
     )
     for doc in (old, middle, newest):
         await repo.create(doc)
-    await repo.create(_doc(other, createdAt="2026-02-01T00:00:00+00:00"))
+    await repo.create(_doc(other, createdAt=datetime(2026, 2, 1, tzinfo=UTC)))
 
     recent = await _recent_by_a_scan_in_heap_order(repo, owner, 2)
 
@@ -1443,7 +1456,7 @@ async def test_descriptions_with_one_activity_time_list_by_conversation_id(
                 conversation_id=f"c-{rank}",
                 description="plan",
                 updatedAt=at,
-                createdAt=(at + timedelta(days=rank)).isoformat(),
+                createdAt=at + timedelta(days=rank),
             )
         )
 
@@ -1558,3 +1571,27 @@ async def test_pinned_messages_list_oldest_first(repo: ConversationRepository, o
     pinned = await repo.list_pinned_messages(owner)
 
     assert [hit.item.id for hit in pinned] == ["u1", "u2"]
+
+
+async def test_a_chat_names_the_app_that_opened_it_for_its_owner_only(
+    repo: ConversationRepository, owner: str, other: str
+) -> None:
+    grant_id = await _grant(owner)
+    opened = _doc(owner, source=ConversationSource.MCP, connected_app_grant_id=grant_id)
+    own = _doc(owner)
+    for doc in (opened, own):
+        await repo.create(doc)
+
+    assert await repo.connected_app_grant_id(opened.conversation_id, user_id=owner) == grant_id
+    assert await repo.connected_app_grant_id(own.conversation_id, user_id=owner) is None
+    assert await repo.connected_app_grant_id(opened.conversation_id, user_id=other) is None
+    assert await repo.connected_app_grant_id(_cid(), user_id=owner) is None
+
+
+async def test_a_chat_cannot_name_another_users_grant(
+    repo: ConversationRepository, owner: str, other: str
+) -> None:
+    theirs = await _grant(other)
+
+    with pytest.raises(RepositoryError, match="connected_app_grant_id_user_id_fkey"):
+        await repo.create(_doc(owner, source=ConversationSource.MCP, connected_app_grant_id=theirs))

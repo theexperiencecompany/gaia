@@ -25,7 +25,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.chat import ConversationSource
-from app.constants.hil import BackgroundOwner
+from app.constants.hil import CONNECTED_APP_OWNER, BackgroundOwner
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, Process, external_id, own_handle, process_id
@@ -80,6 +80,9 @@ class ConversationRow(Base):
     starred: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     todo_id: Mapped[str | None] = mapped_column(Text)
     workflow_id: Mapped[str | None] = mapped_column(Text)
+    connected_app_grant_id: Mapped[str | None] = mapped_column(
+        Text, comment="The connected app's grant whose ask opened the conversation; set once"
+    )
     artifacts: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB,
         nullable=False,
@@ -130,6 +133,9 @@ class ConversationRow(Base):
     __table_args__ = (
         owned_reference("workflow_id", "workflows", OnDelete.SET_NULL, use_alter=True),
         owned_reference("todo_id", "todos", OnDelete.CASCADE, use_alter=True),
+        owned_reference(
+            "connected_app_grant_id", "connected_app_grants", OnDelete.CASCADE, use_alter=True
+        ),
         one_of("source", members(ConversationSource)),
         one_of("system_purpose", members(SystemPurpose)),
         PrimaryKeyConstraint("conversation_id"),
@@ -150,6 +156,9 @@ class ConversationRow(Base):
             postgresql_where=sql_text("todo_id IS NOT NULL"),
         ),
         Index("ix_conversations_todo_id", "todo_id"),
+        Index(
+            "ix_conversations_connected_app_grant_id_user_id", "connected_app_grant_id", "user_id"
+        ),
         Index("ix_conversations_sweep_due", "conversation_id", postgresql_where=SWEEP_DUE),
     )
 
@@ -320,6 +329,8 @@ class ApprovalLedgerRow(Base):
     v: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = created_at_column()
     executing_started_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    #: The bot chat a background work's approval was sent to, where a reply decides it.
+    reply_to: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -330,7 +341,7 @@ class ApprovalLedgerRow(Base):
         owner_key("approval_id"),
         one_of("outcome", members(ApprovalOutcome)),
         one_of("action", members(ActionResult)),
-        one_of("owner_run_type", get_args(BackgroundOwner)),
+        one_of("owner_run_type", (*get_args(BackgroundOwner), CONNECTED_APP_OWNER)),
         CheckConstraint("(owner_run_type IS NULL) = (owner_id IS NULL)", name="owner_whole"),
         # Dedup atomicity: the loser of a concurrent propose reads the winner's live row.
         Index(
@@ -341,6 +352,13 @@ class ApprovalLedgerRow(Base):
             postgresql_where=APPROVAL_LIVE,
         ),
         Index("ix_approval_ledger_conversation_id_outcome", "conversation_id", "outcome"),
+        # find_latest_ended: a call's newest ended ask in a chat, the refusal an identical call hears.
+        Index(
+            "ix_approval_ledger_conversation_id_fingerprint_created_at",
+            "conversation_id",
+            "fingerprint",
+            "created_at",
+        ),
         # find_waiting_from_run: a run's approvals still waiting on the user.
         Index(
             "ix_approval_ledger_conversation_id_proposing_run_id_undecided",
@@ -362,6 +380,12 @@ class ApprovalLedgerRow(Base):
             postgresql_where=sql_text("delivering_since IS NOT NULL"),
         ),
         Index("ix_approval_ledger_user_id_outcome_created_at", "user_id", "outcome", "created_at"),
+        Index(
+            "ix_approval_ledger_user_id_reply_to",
+            "user_id",
+            "reply_to",
+            postgresql_where=sql_text("reply_to IS NOT NULL AND outcome IS NULL"),
+        ),
         Index(
             "ix_approval_ledger_pending_tool_name_created_at",
             "tool_name",

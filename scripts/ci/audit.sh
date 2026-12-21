@@ -12,7 +12,7 @@
 #                      must equal the model names in app/constants/memory.py.
 #   alert-rule-tools   Install pinned pint + promtool for the alert-rules lane
 #                      into $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
-#   db-tools           Install squawk + tbls for the lint-db lane, at the versions
+#   db-tools           Install squawk + tbls for lint-python's schema gates, at the versions
 #                      mise.toml [tools] pins and each build's pinned sha256, into
 #                      $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
 #   evlog              Per-file observability ratchet over the changed Python
@@ -26,6 +26,10 @@
 #   semgrep --lane L   The pinned semgrep image over apps/api/app with the vendored
 #                      rule pack, CI's and local's one command; fails on a
 #                      finding and on a scan that saw zero files.
+#   trivy              The pinned trivy image over the tracked tree: CRITICAL and
+#                      HIGH vulnerabilities and secrets, less .trivyignore.yaml's
+#                      exceptions. The scan job's and `mise ci:local --only trivy`'s
+#                      one command, so its version and settings live only here.
 #
 # Both audits fail on every advisory at or above their level, on a PR as on
 # master, as trivy does: a CVE in what master already ships blocks the next
@@ -62,6 +66,9 @@
 #   semgrep           SEMGREP_ROOT (tests; defaults to the repo root), RUNNER_TEMP;
 #                     needs docker. Exit: 0 clean; 1 a finding (its verdict written
 #                     from the SARIF), zero files scanned, or a failed scan.
+#   trivy             TRIVY_ROOT (tests; defaults to the repo root), TRIVY_CACHE_DIR
+#                     (the vuln DB; defaults to ~/.cache/gaia-trivy), RUNNER_TEMP;
+#                     needs docker. Exit: 0 clean; 1 a finding or a failed scan.
 set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
@@ -507,7 +514,7 @@ install_gitleaks() {
 # which hid a fixture key a merged branch brought into #1723 until the master push.
 secrets_range() {
   local root="$1" base
-  if [[ "${GITHUB_EVENT_NAME:-}" == "push" ]]; then
+  if [[ "${CI_EVENT:-${GITHUB_EVENT_NAME:-}}" == "push" ]]; then
     base="${PUSH_BEFORE_SHA:-}"
     [[ "$base" =~ ^[0-9a-f]{40}$ && "$base" != "0000000000000000000000000000000000000000" ]] \
       || ci_die "secrets: a push needs PUSH_BEFORE_SHA, the commit the push moved from (got '${base}')"
@@ -606,6 +613,37 @@ cmd_semgrep() {
   esac
 }
 
+# trivy exits this on a finding, so a scan that could not run (exit 1) reads differently.
+TRIVY_FINDINGS_EXIT=3
+
+# The scan the queue's scan job gates on. Only tracked files are scanned, as they are on
+# disk: CI's checkouts hold no untracked .env, node_modules or .venv, so neither does this.
+cmd_trivy() {
+  command -v docker >/dev/null || ci_die "trivy: docker is not installed; it runs the pinned image $TRIVY_IMAGE"
+  local root="${TRIVY_ROOT:-$REPO_ROOT}" cache="${TRIVY_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/gaia-trivy}"
+  local work status=0
+  work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/trivy.XXXXXX")"
+  # shellcheck disable=SC2064 # expand now: work is local to this function
+  trap "rm -rf '$work'" EXIT
+  mkdir -p "$work/src" "$cache"
+  # A tracked file deleted on disk has nothing to copy.
+  (cd "$root" && git ls-files -z | while IFS= read -r -d '' file; do
+    [ -e "$file" ] && printf '%s\0' "$file"
+  done | tar --null -T - -cf -) | tar -xf - -C "$work/src"
+
+  ci_group "trivy fs, CRITICAL and HIGH, over the tracked tree"
+  docker run --rm -v "$work/src:/src:ro" -v "$cache:/cache" "$TRIVY_IMAGE" \
+    fs --cache-dir /cache --skip-version-check --severity CRITICAL,HIGH --ignore-unfixed=false \
+    --ignorefile /src/.trivyignore.yaml --exit-code "$TRIVY_FINDINGS_EXIT" --format table /src \
+    || status=$?
+  ci_endgroup
+  case "$status" in
+    0) ci_ok "trivy: OK (no CRITICAL or HIGH finding outside .trivyignore.yaml)" ;;
+    "$TRIVY_FINDINGS_EXIT") ci_die "trivy: findings (above); bump the package, or add a reasoned, expiring entry to .trivyignore.yaml" ;;
+    *) ci_die "trivy: the scan itself failed (exit $status)" ;;
+  esac
+}
+
 usage() {
   sed -n '2,25p' "$0" >&2
 }
@@ -624,6 +662,7 @@ main() {
     uv-lock)          cmd_uv_lock "$@" ;;
     secrets)          cmd_secrets "$@" ;;
     semgrep)          cmd_semgrep "$@" ;;
+    trivy)            cmd_trivy "$@" ;;
     *)
       echo "audit.sh: unknown subcommand '${sub}'" >&2
       usage

@@ -7,6 +7,7 @@ restart upserts in place and the model sees each input once.
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+import json
 from types import MappingProxyType
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
@@ -14,10 +15,12 @@ from pydantic import BaseModel, ConfigDict
 
 from app.agents.core.interruption import INTERRUPTION_MARKER, INTERRUPTION_SOURCE
 from app.agents.prompts.wait_prompts import wait_met_entry
-from app.constants.chat import ARTIFACT_CARD, SUBAGENT_GROUP_TOOL_NAME
+from app.constants.chat import ARTIFACT_CARD, SUBAGENT_GROUP_TOOL_NAME, ConversationSource
 from app.constants.conversation import (
     ABSORBED_NOTE,
     ABSORBED_NOTE_SUFFIX,
+    APP_MESSAGE_CLOSE,
+    APP_MESSAGE_FENCE,
     BARGE_IN_NOTE,
     LOG_MESSAGE_ID_PREFIX,
     LOG_SEQ,
@@ -32,6 +35,8 @@ from app.constants.conversation import (
     WORK_CARDS_NOTE,
     WORK_DONE_NOTE,
     WORK_FILES_NOTE,
+    WORK_MADE_LINE,
+    WORK_MADE_NOTE,
     WORK_UNFINISHED_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
@@ -40,6 +45,7 @@ from app.models.chat_models import ReactionBy, tool_fields
 from app.models.conversation_log_models import (
     Batch,
     LoggedEntry,
+    MadeInApp,
     Notice,
     Reply,
     ReplySettled,
@@ -143,7 +149,10 @@ def entry_messages(logged: LoggedEntry, said: Mapping[str, str] = AS_TYPED) -> l
     entry = logged.entry
     if isinstance(entry, UserMessage):
         handle = MESSAGE_HANDLE.format(seq=logged.seq)
-        message = _message(logged, f"{handle}{said.get(entry.id, entry.text)}")
+        text = said.get(entry.id, entry.text)
+        if entry.surface is ConversationSource.MCP:
+            text = APP_MESSAGE_FENCE.format(text=text.replace(APP_MESSAGE_CLOSE, ""))
+        message = _message(logged, f"{handle}{text}")
         reaction = entry.reaction
         if reaction is None or reaction.by is not ReactionBy.JEV:
             return [message]
@@ -256,8 +265,24 @@ class _CreditedSubagent(BaseModel):
 
 
 def _reported(finished: WorkFinished) -> str:
-    """Return the work's report with what the review of its declared outcome adds."""
-    return "\n\n".join(part for part in (finished.report, finished.note) if part)
+    """Return the work's report with what it made and what the review of its declared outcome adds."""
+    parts = (finished.report, _made_note(finished.made), finished.note)
+    return "\n\n".join(part for part in parts if part)
+
+
+def _made_note(made: Sequence[MadeInApp]) -> str:
+    """Return the record of what work made in the user's apps; empty when it made nothing."""
+    if not made:
+        return ""
+    lines = (
+        WORK_MADE_LINE.format(
+            tool=thing.tool,
+            arguments=json.dumps(thing.arguments, ensure_ascii=False),
+            returned=json.dumps(thing.returned, ensure_ascii=False),
+        )
+        for thing in made
+    )
+    return WORK_MADE_NOTE.format(made="\n".join(lines))
 
 
 def _message(logged: LoggedEntry, text: str, suffix: str = "") -> HumanMessage:

@@ -58,9 +58,7 @@ async def finish(
         success=status is BrowserSessionStatus.COMPLETED,
         summary=ending.summary,
         steps=record.steps,
-        replay_url=await create_replay_link(
-            record.host.session_id, [frame.url for frame in record.frames]
-        ),
+        replay_url=await create_replay_link(record.host.session_id, record.frames),
     )
     await show(card_entry(result), ending.summary)
     await record_browser_task(conversation_id, record, result, ending.end)

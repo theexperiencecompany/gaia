@@ -20,12 +20,13 @@ from app.constants.memory import (
     MEMORY_BACKFILL_MAX_USERS_PER_RUN,
     MemorySourceType,
 )
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import Entry, Notice, Reply, UserMessage
 from app.models.conversation_models import StoredConversation
 from app.models.notification.details_models import MemoryReadyNotification
 from app.models.notification.notification_models import notification_id
+from app.models.tell_models import MemoriesAdded, MemorySource, TellLink
 from app.models.user_models import UserDocument
 from app.workers.tasks.memory_backfill_tasks import (
     _conversation_date,
@@ -56,7 +57,7 @@ def _user(**overrides) -> UserDocument:
 def _conversation(
     conversation_id: str = "conv-1",
     *,
-    created_at: str = "2026-01-01T10:00:00+00:00",
+    created_at: datetime = datetime(2026, 1, 1, 10, 0, tzinfo=UTC),
     entries: list[Entry] | None = None,
 ) -> StoredConversation:
     return make_loaded_conversation(
@@ -112,19 +113,14 @@ class TestConversationToMessages:
 
 
 class TestConversationDate:
-    def test_iso_string_is_parsed(self):
-        assert _conversation_date(
-            _conversation(created_at="2026-01-01T10:00:00+00:00")
-        ) == datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    def test_created_at_is_the_date(self):
+        created = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+        assert _conversation_date(_conversation(created_at=created)) == created
 
     def test_a_missing_created_at_reads_the_updated_at_as_utc(self):
         conversation = _conversation().model_copy(
             update={"createdAt": None, "updatedAt": datetime(2026, 1, 1, 10, 0)}
         )
-        assert _conversation_date(conversation) == datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
-
-    def test_naive_created_at_is_assumed_utc(self):
-        conversation = _conversation(created_at="2026-01-01T10:00:00")
         assert _conversation_date(conversation) == datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
 
     def test_no_timestamp_falls_back_to_now(self):
@@ -340,25 +336,22 @@ class TestBackfillUserMemories:
 
 
 class TestNotifyMemoryReady:
-    async def test_notification_redirects_to_the_memory_settings_page(self) -> None:
-        create = AsyncMock()
-        with patch(f"{MODULE}.notification_service.notify", create):
+    async def test_gaia_is_told_the_fact_with_the_memory_page_as_its_button(self) -> None:
+        told = AsyncMock()
+        with patch(f"{MODULE}.tell_user", told):
             await _notify_memory_ready(USER_ID)
 
-        (request,) = create.await_args.args
+        (tell,) = told.await_args.args
         # One id per user: a re-run backfill never tells them twice.
-        assert request.id == notification_id(USER_ID, "memory_ready", USER_ID)
-        assert request.user_id == USER_ID
-        assert request.details == MemoryReadyNotification(kind=NotificationKind.MEMORY_READY)
-        (action,) = request.content.actions
-        redirect = action.config.redirect
-        assert redirect.url == "/settings/memory"
-        assert redirect.open_in_new_tab is False
-        assert redirect.close_notification is True
+        assert tell.id == notification_id(USER_ID, "memory_ready", USER_ID)
+        assert tell.user_id == USER_ID
+        assert tell.details == MemoryReadyNotification(kind=NotificationKind.MEMORY_READY)
+        assert tell.facts == (MemoriesAdded(learned_from=MemorySource.PAST_CONVERSATIONS),)
+        assert tell.links == (TellLink(purpose=LinkPurpose.OPEN_MEMORIES, url="/settings/memory"),)
 
     async def test_a_failed_notification_is_warned_not_raised(self) -> None:
         create = AsyncMock(side_effect=RuntimeError("notification service down"))
-        with patch(f"{MODULE}.notification_service.notify", create):
+        with patch(f"{MODULE}.tell_user", create):
             async with captured_wide_event() as event:
                 await _notify_memory_ready(USER_ID)
 

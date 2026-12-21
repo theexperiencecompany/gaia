@@ -75,7 +75,12 @@ function argumentBlocks(data: BotApproval): CardBlock[] {
   const fields: CardField[] = [];
   const quotes: CardBlock[] = [];
   if (data.description.details.length > 0) {
-    for (const detail of data.description.details) {
+    // A changed fact can fall outside the detail cap; it still shows, once.
+    const shown = new Set(data.description.details.map((d) => d.label));
+    const changed = (data.description.changes ?? []).filter(
+      (change) => !shown.has(change.label),
+    );
+    for (const detail of [...data.description.details, ...changed]) {
       if (detail.expandable || isLongValue(detail.value)) {
         quotes.push({
           kind: "quote",
@@ -125,16 +130,8 @@ function pendingFooter(data: BotApproval): string | undefined {
 
 function pendingCard(data: BotApproval): Card {
   const decisions = decisionActions(data);
-  const { headline, question, change_note } = data.description;
-  const blocks: CardBlock[] = [];
-  if (question && question !== headline) {
-    blocks.push({ kind: "text", markdown: question });
-  }
-  // A re-ask's question already leads with the change.
-  if (change_note && !question) {
-    blocks.push({ kind: "text", markdown: `_${change_note}_` });
-  }
-  blocks.push(...argumentBlocks(data));
+  const { headline } = data.description;
+  const blocks: CardBlock[] = [...argumentBlocks(data)];
   if (decisions.length === 0) {
     blocks.push({ kind: "text", markdown: DECISION_HINT });
   }

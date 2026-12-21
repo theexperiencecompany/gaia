@@ -17,7 +17,7 @@ from app.agents.tools.coding.query_json_tool import query_json
 from app.agents.tools.finish_task_tool import finish_task
 from app.constants import agents as agent_constants, todos as todo_constants
 from app.constants.desk_buckets import DeskBucket
-from app.constants.email import DEFAULT_SUMMARY_FIELDS
+from app.constants.email import DEFAULT_SUMMARY_FIELDS, SENT_EMAIL_QUERY
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.todos import (
     ACTION_NEEDED_LABEL,
@@ -157,6 +157,15 @@ def test_the_thread_state_is_this_todos_label_never_a_gmail_label() -> None:
     assert "Never create, apply or remove Gmail labels" in guidance
     assert "update_tracked_todo labels" in guidance
     assert "set the label to match" not in guidance
+
+
+def test_an_email_todo_checks_access_and_never_opens_a_browser_to_chase_a_sign_in() -> None:
+    guidance = GMAIL_THREAD_RUN_GUIDANCE.format(ref_id="18c2f0a9b7d4e611")
+
+    assert todo_constants.CHECK_ACCESS_TOOL in guidance
+    assert "low-stakes and reversible" in guidance
+    assert "ask_user ONE question" in guidance
+    assert "Never open a live browser" in guidance
 
 
 def _thread_guidance() -> str:
@@ -333,8 +342,9 @@ def test_the_desk_never_does_a_subagents_step_itself() -> None:
 def test_a_mail_pass_takes_the_same_steps_however_many_threads_it_keeps() -> None:
     """Regression: one thread read per thread ran a 7-day inbox out of steps before any draft."""
     assert "in one GMAIL_FETCH_THREAD call carrying all their thread_ids" in _mail_step("d")
-    assert "when it says truncated, read the threads it did not return in one more call" in (
-        _mail_step("d")
+    assert (
+        "when it says truncated, read the last thread it returned, which may be cut short, and the threads it did not return in one more call"
+        in (_mail_step("d"))
     )
     assert "as parallel calls in that one turn" in _mail_step("e")
 
@@ -972,10 +982,11 @@ def test_an_action_todo_is_due_on_its_deadline_or_today_and_gets_no_draft() -> N
     step = "\n".join(_step(THREAD_TODO_STEP))
 
     assert f'labels=["{ACTION_NEEDED_LABEL}"], due_date=the deadline the line names' in step
-    # an open todo needs a next step: the thread watch, with the due date as its backup check
+    # an open todo needs a next step: the thread watch, and a first check GAIA sets from the email
     assert (
         "otherwise today, waiting_on='event' (the thread watch wakes it) with "
-        "scheduled_at=that due date as its backup check (tomorrow when it is today)"
+        "scheduled_at='1d' (GAIA sets its first check itself: the email's own deadline while it "
+        "is ahead, otherwise the next brief)"
     ) in step
     assert "For each TO_REPLY thread:" in _mail_step("e")
 
@@ -991,7 +1002,9 @@ def test_the_thread_contract_keeps_an_action_todo_undrafted_until_the_thread_sho
     guidance = _thread_guidance()
 
     assert f"{ACTION_NEEDED_LABEL} (the user must act themselves" in guidance
-    assert f"An {ACTION_NEEDED_LABEL} todo gets no draft and no follow-up" in guidance
+    assert f"An {ACTION_NEEDED_LABEL} todo gets no reply draft and no follow-up nudge" in guidance
+    # The preparation rule drafts a reply only when one is owed, so the two never disagree.
+    assert "a reply draft only when a reply is owed" in guidance
 
 
 @pytest.mark.regression
@@ -1006,3 +1019,17 @@ def test_the_users_standing_rules_reach_the_subagent_that_reads_the_mail() -> No
         "\n".join(_step(FETCH_STEP))
     )
     assert "one line per rule line a subagent returned" in _briefing_line("Standing work")
+
+
+@pytest.mark.regression
+def test_a_thread_the_user_started_is_followed_up_when_it_asks_for_an_answer() -> None:
+    """Regression: a thread the user started never entered the inbox, so nobody followed it up."""
+    fetch = _mail_step("a")
+    awaiting = _class_rule("AWAITING_REPLY")
+
+    assert f'"<window> {SENT_EMAIL_QUERY}"' in fetch
+    assert "read each sent message's thread whole in d)" in fetch
+    assert "that thread's first message is the user's" in fetch
+    assert "on a thread the user started it counts for nothing" in fetch
+    assert "asks something or needs an answer" in awaiting
+    assert "FYI, a receipt or a reply to automated mail" in awaiting

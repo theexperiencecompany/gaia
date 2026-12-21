@@ -11,8 +11,11 @@ import re
 from pydantic import ValidationError
 import pytest
 
+from app.constants.notifications import NotificationChannel
 from app.constants.workflows import WorkflowDelivery
 from app.models.workflow_models import (
+    DraftedWorkflow,
+    GeneratedPromptOutput,
     PlaybookDiscard,
     PublicWorkflowRow,
     PublicWorkflowStep,
@@ -295,3 +298,58 @@ class TestStoredWorkflowStateAgreesWithTheTable:
             ValidationError, match=r"Value error, a workflow lists each step once, by id \["
         ):
             WorkflowDocument.model_validate(self._stored(steps=[step, step]))
+
+
+class TestOnlyASentResultHasAChannel:
+    def test_a_workflow_that_sends_nothing_cannot_name_a_channel(self) -> None:
+        with pytest.raises(
+            ValidationError, match="a delivery channel needs delivery 'now', not 'brief'"
+        ):
+            _workflow(
+                _schedule(),
+                delivery=WorkflowDelivery.BRIEF,
+                delivery_channel=NotificationChannel.WHATSAPP,
+            )
+
+    def test_a_draft_that_sends_nothing_cannot_name_a_channel(self) -> None:
+        with pytest.raises(
+            ValidationError, match="a delivery channel needs delivery 'now', not 'silent'"
+        ):
+            DraftedWorkflow(
+                title="Digest",
+                prompt="Summarize",
+                trigger_config=_schedule(),
+                delivery=WorkflowDelivery.SILENT,
+                delivery_channel=NotificationChannel.TELEGRAM,
+            )
+
+    def test_a_result_cannot_be_sent_by_email(self) -> None:
+        with pytest.raises(
+            ValidationError,
+            match=r"Value error, a workflow's result cannot be sent by email; pick a chat app \[type=value_error",
+        ):
+            _workflow(_schedule(), delivery_channel=NotificationChannel.EMAIL)
+
+    def test_a_result_sent_now_may_name_its_channel(self) -> None:
+        workflow = _workflow(_schedule(), delivery_channel=NotificationChannel.WHATSAPP)
+
+        assert workflow.delivery_channel is NotificationChannel.WHATSAPP
+
+
+class TestAGeneratedChannelIsAChatApp:
+    def test_the_generator_cannot_pick_email(self) -> None:
+        with pytest.raises(ValidationError, match="cannot be sent by email"):
+            GeneratedPromptOutput(
+                instructions="Summarize my mail.",
+                trigger_type="manual",
+                delivery_channel=NotificationChannel.EMAIL,
+            )
+
+    def test_the_generator_may_pick_a_chat_app(self) -> None:
+        output = GeneratedPromptOutput(
+            instructions="Summarize my mail.",
+            trigger_type="manual",
+            delivery_channel=NotificationChannel.WHATSAPP,
+        )
+
+        assert output.delivery_channel is NotificationChannel.WHATSAPP

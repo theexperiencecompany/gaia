@@ -20,7 +20,12 @@ from app.config.rate_limits import RateLimitPeriod
 from app.constants.briefing import BriefItemSource
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationChannel, NotificationKind, ProactiveMessageClass
+from app.constants.notifications import (
+    LinkPurpose,
+    NotificationChannel,
+    NotificationKind,
+    ProactiveMessageClass,
+)
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
@@ -40,20 +45,16 @@ from app.models.notification.details_models import (
     WorkflowFailedNotification,
 )
 from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
     ChannelDeliveryStatus,
-    NotificationAction,
     NotificationSourceEnum,
     NotificationStatus,
     NotificationType,
-    RedirectConfig,
     notification_id,
 )
 from app.models.playbook_models import PlaybookRunOutcome, PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
+from app.models.tell_models import RunAfter, RunBlock, RunNotDone, RunSubject, TellLink
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
@@ -67,6 +68,7 @@ from app.models.workflow_models import (
 )
 from app.services.briefing.held import HeldSource
 from app.services.conversation.outcome import EntryOutcome
+from app.services.conversation_service import OpenedConversation
 from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.services.links.placeholders import link_placeholder
 from app.services.links.urls import build_url
@@ -90,8 +92,9 @@ from app.workers.tasks import workflow_tasks
 from app.workers.tasks.workflow_tasks import (
     AGENT_RUN_SUMMARY,
     FireWait,
+    _blocked_run,
     _notify_run_finished,
-    _rate_limit_failure_content,
+    _notify_workflow_failed,
     continue_workflow_fire,
     execute_workflow_as_chat,
     execute_workflow_by_id,
@@ -185,13 +188,7 @@ def _patch_scheduler(workflow=None):
 
 @pytest.fixture(autouse=True)
 def _no_analytics():
-    """Neutralize the analytics capture on workflow-conversation creation.
-
-    The generation task creates the workflow's conversation via
-    create_system_conversation, which captures chat:conversation_created
-    through capture — the PostHog provider is not registered in this
-    test module's import chain, so the call must be mocked.
-    """
+    """Neutralize the chat:conversation_created capture a workflow's first fire makes; PostHog is not registered here."""
     with patch("app.services.conversation_service.capture"):
         yield
 
@@ -284,7 +281,7 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(side_effect=RuntimeError("LLM timeout")),
             ),
-            patch("app.workers.tasks.workflow_tasks.notification_service"),
+            patch("app.workers.tasks.workflow_tasks.tell_user"),
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 AsyncMock(return_value=mock_execution),
@@ -354,7 +351,7 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(side_effect=ValueError("boom")),
             ),
-            patch("app.workers.tasks.workflow_tasks.notification_service"),
+            patch("app.workers.tasks.workflow_tasks.tell_user"),
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 AsyncMock(return_value=mock_execution),
@@ -592,7 +589,7 @@ class TestExecuteWorkflowById:
     async def test_manual_execution_does_not_capture_workflow_executed(
         self, ctx, _no_real_analytics
     ):
-        # Manual runs are captured by the run-now endpoint at queue time, so
+        # WorkflowService.execute_workflow captures manual runs at queue time, so
         # the worker must not emit a duplicate event for them.
         workflow = _make_workflow()
         mock_execution = MagicMock()
@@ -1018,8 +1015,7 @@ class TestExecuteWorkflowAsChat:
                     patch(f"app.workers.tasks.workflow_tasks.{name}", new_callable=AsyncMock)
                 )
                 for name in (
-                    "get_or_create_workflow_conversation",
-                    "accept",
+                    "log_in_workflow_conversation",
                     "await_outcome",
                     "seed_run_record",
                     "read_run_record",
@@ -1029,8 +1025,11 @@ class TestExecuteWorkflowAsChat:
             mocks["runtime_ports"] = stack.enter_context(
                 patch("app.workers.tasks.workflow_tasks.runtime_ports")
             )
-            mocks["accept"].return_value.appended.logged.seq = 7
-            mocks["get_or_create_workflow_conversation"].return_value = "conv_wf"
+            accepted = MagicMock()
+            accepted.appended.logged.seq = 7
+            mocks["log_in_workflow_conversation"].return_value = OpenedConversation(
+                "conv_wf", accepted
+            )
             mocks["read_run_record"].return_value = [RecordedCall(tool_name="GMAIL_FETCH")]
             mocks["await_outcome"].return_value = EntryOutcome(
                 settled=_answered("workflow:exec_1"), reply=_shown("Your brief"), work=()
@@ -1060,11 +1059,9 @@ class TestExecuteWorkflowAsChat:
 
     async def test_the_fire_is_logged_with_everything_its_turn_needs(self, boundaries) -> None:
         await self._run({"type": "gmail", "workflow_delivery": WorkflowDelivery.SILENT})
-        boundaries["get_or_create_workflow_conversation"].assert_awaited_once_with(
-            workflow_id="wf_morning", user_id=USER_ID, workflow_title="Morning Briefing"
-        )
-        assert boundaries["accept"].await_args.args[1:3] == ("conv_wf", USER_ID)
-        fired: WorkflowFired = boundaries["accept"].await_args.args[3]
+        workflow, user_id, fired = boundaries["log_in_workflow_conversation"].await_args.args
+        assert (workflow.id, user_id) == ("wf_morning", USER_ID)
+        assert isinstance(fired, WorkflowFired)
         assert fired.id == "workflow:exec_1"
         assert fired.run.workflow == build_selected_workflow_data(self._make_workflow())
         assert (fired.run.execution_id, fired.run.timezone) == ("exec_1", "Europe/Paris")
@@ -1078,18 +1075,17 @@ class TestExecuteWorkflowAsChat:
         await execute_workflow_as_chat(
             workflow, AuthenticatedUser(user_id=USER_ID), {}, execution_id="exec_1"
         )
-        fired: WorkflowFired = boundaries["accept"].await_args.args[3]
+        fired: WorkflowFired = boundaries["log_in_workflow_conversation"].await_args.args[2]
         assert fired.run.trigger.workflow_delivery is WorkflowDelivery.BRIEF
 
     async def test_the_wait_reads_the_same_log_the_fire_was_appended_to(self, boundaries) -> None:
         await self._run()
         ports = boundaries["runtime_ports"].return_value
-        assert boundaries["accept"].await_args.args[0] is ports
         assert boundaries["await_outcome"].await_args.args == (
             ports.log,
             "conv_wf",
             USER_ID,
-            boundaries["accept"].return_value.appended.logged,
+            boundaries["log_in_workflow_conversation"].return_value.accepted.appended.logged,
             BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
         )
 
@@ -1118,16 +1114,20 @@ class TestExecuteWorkflowAsChat:
                 close=close,
             )
 
-        logged = [call.args[3] for call in boundaries["accept"].await_args_list]
+        logged = [
+            call.args[2] for call in boundaries["log_in_workflow_conversation"].await_args_list
+        ]
         assert not any(isinstance(entry, StopRequested) for entry in logged)
         handed.assert_awaited_once_with(wait.return_value)
-        fired: WorkflowFired = boundaries["accept"].await_args_list[0].args[3]
+        fired: WorkflowFired = boundaries["log_in_workflow_conversation"].await_args_list[0].args[2]
         assert wait.call_args.kwargs == {
             "workflow_id": "wf_morning",
             "user_id": USER_ID,
             "execution_id": "exec_1",
             "conversation_id": "conv_wf",
-            "fired": boundaries["accept"].return_value.appended.logged,
+            "fired": boundaries[
+                "log_in_workflow_conversation"
+            ].return_value.accepted.appended.logged,
             "run": fired.run,
             "trigger_type": "manual",
             "close": close,
@@ -1136,7 +1136,7 @@ class TestExecuteWorkflowAsChat:
 
     async def test_the_record_is_seeded_before_the_fire(self, boundaries) -> None:
         order = MagicMock()
-        for name in ("seed_run_record", "accept"):
+        for name in ("seed_run_record", "log_in_workflow_conversation"):
             order.attach_mock(boundaries[name], name)
         await execute_workflow_as_chat(
             self._make_workflow(),
@@ -1145,7 +1145,10 @@ class TestExecuteWorkflowAsChat:
             execution_id="exec_1",
             replayed=[RecordedCall(tool_name="REPLAYED")],
         )
-        assert [c[0] for c in order.mock_calls] == ["seed_run_record", "accept"]
+        assert [c[0] for c in order.mock_calls] == [
+            "seed_run_record",
+            "log_in_workflow_conversation",
+        ]
         boundaries["seed_run_record"].assert_awaited_once_with(
             "exec_1", [RecordedCall(tool_name="REPLAYED")]
         )
@@ -1217,8 +1220,34 @@ def _shown(text: str) -> Reply:
 class TestWorkflowNotificationSenders:
     """Tests for the workflow completion/failure notification senders."""
 
+    async def test_a_run_result_goes_to_the_workflows_own_channel_and_the_inbox(self) -> None:
+        with (
+            patch(
+                "app.services.workflow.notifications.notification_service",
+            ) as mock_notif,
+            patch("app.services.workflow.notifications.capture"),
+        ):
+            mock_notif.notify = AsyncMock(
+                return_value=Notified(record=MagicMock(channels=[]), target=None)
+            )
+            await notify_workflow_result(
+                workflow_id="wf_1",
+                workflow_title="Daily PostHog Metrics Report",
+                user_id=USER_ID,
+                run=WorkflowRunResult(
+                    execution_id="exec_9",
+                    conversation_id="conv_xyz",
+                    text="DAU 120",
+                    message_class=ProactiveMessageClass.ROUTINE,
+                    channel=NotificationChannel.WHATSAPP,
+                ),
+            )
+
+        (notif_req,) = mock_notif.notify.call_args.args
+        assert [c.channel_type for c in notif_req.channels] == ["inapp", "whatsapp"]
+
     async def test_a_run_result_is_one_notification_keyed_by_its_execution(self) -> None:
-        """The inbox gets a short heads-up with a link; a chat app gets the result itself."""
+        """The run's own reply is the whole message; its chat and its page are buttons, never words."""
         with (
             patch(
                 "app.services.workflow.notifications.notification_service",
@@ -1237,31 +1266,27 @@ class TestWorkflowNotificationSenders:
                     conversation_id="conv_xyz",
                     text="Three meetings today.",
                     message_class=ProactiveMessageClass.URGENT,
+                    run_url="https://gaia.test/l/run123",
                 ),
             )
 
         (notif_req,) = mock_notif.notify.call_args.args
         assert notif_req.id == notification_id(USER_ID, "workflow_result", "exec_9")
-        # Human copy: phrasing rotates, but the workflow name is woven into the title.
-        assert "Morning Briefing" in notif_req.content.title
-        assert notif_req.content.body
+        # No canned copy: the inbox titles it by the workflow and reads GAIA's own reply.
+        assert (notif_req.content.title, notif_req.content.body) == (
+            "Morning Briefing",
+            "Three meetings today.",
+        )
         assert notif_req.message == "Three meetings today."
         assert notif_req.message_class is ProactiveMessageClass.URGENT
         # Routed by the pipeline, not pinned to the inbox.
         assert notif_req.channels == []
         assert notif_req.type is NotificationType.SUCCESS
-        (action,) = notif_req.content.actions
-        expected_action = NotificationAction(
-            type=ActionType.REDIRECT,
-            label="View Results",
-            style=ActionStyle.PRIMARY,
-            config=ActionConfig(
-                redirect=RedirectConfig(
-                    url="/c/conv_xyz", open_in_new_tab=False, close_notification=True
-                )
-            ),
-        )
-        assert action.model_dump(exclude={"id"}) == expected_action.model_dump(exclude={"id"})
+        assert [
+            (action.label, action.config.redirect.url)
+            for action in notif_req.content.actions or []
+            if action.config.redirect
+        ] == [("Open in GAIA", "/c/conv_xyz"), ("Open this run", "https://gaia.test/l/run123")]
         assert notif_req.details == WorkflowCompletedNotification(
             kind=NotificationKind.WORKFLOW_COMPLETED, workflow_id="wf_1", conversation_id="conv_xyz"
         )
@@ -1341,6 +1366,7 @@ class TestRunResultRoutesByDelivery:
         wf.id = "wf_1"
         wf.user_id = USER_ID
         wf.title = "Morning Briefing"
+        wf.delivery_channel = None
         return wf
 
     async def _route(
@@ -1412,7 +1438,7 @@ class TestRunResultRoutesByDelivery:
         await self._route(WorkflowDelivery.BRIEF, log=log)
         log.set.assert_called_once_with(workflow_delivery="brief")
 
-    async def test_the_result_closes_on_the_runs_link_with_every_placeholder_resolved(
+    async def test_the_result_carries_the_runs_link_as_a_button_with_every_placeholder_resolved(
         self,
     ) -> None:
         """Regression: the runtime merge dropped the run's link from the delivered result."""
@@ -1437,7 +1463,8 @@ class TestRunResultRoutesByDelivery:
                 broke_through=False,
             )
         url = build_url("run123")
-        assert notify.await_args.kwargs["run"].text == f"Done: {url}\n\n[Open this run]({url})"
+        run = notify.await_args.kwargs["run"]
+        assert (run.text, run.run_url) == (f"Done: {url}", url)
         attach.assert_awaited_once_with(USER_ID, target)
         assert {call.args[0] for call in live.await_args_list} == {USER_ID}
 
@@ -1544,22 +1571,22 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete,
-            patch(
-                "app.workers.tasks.workflow_tasks.notification_service",
-            ) as mock_notif,
+            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock) as told,
         ):
-            mock_notif.notify = AsyncMock()
             result = await execute_workflow_by_id(ctx, workflow.id)
 
         assert f"Workflow {workflow.id} skipped: " in result
-        mock_notif.notify.assert_awaited_once()
-        notif_req = mock_notif.notify.call_args[0][0]
-        assert "Resets" in notif_req.content.body
-        assert "Upgrade to Pro" in notif_req.content.body
-        # Should include an upgrade action
-        assert notif_req.content.actions is not None
-        assert len(notif_req.content.actions) == 1
-        assert "Upgrade" in notif_req.content.actions[0].label
+        told.assert_awaited_once()
+        [fact] = told.call_args[0][0].facts
+        assert (fact.block, fact.after, fact.pro_lifts_it) == (
+            RunBlock.OUT_OF_RUNS_TODAY,
+            RunAfter.AFTER_RESET,
+            True,
+        )
+        assert fact.resets is not None
+        assert told.call_args[0][0].links == (
+            TellLink(purpose=LinkPurpose.UPGRADE, url="/settings?section=subscription"),
+        )
 
     async def test_rate_limit_without_reset_time_sends_plan_gated_notification(self, ctx):
         """RateLimitExceededException without reset_time sends a plan-gated message."""
@@ -1576,47 +1603,13 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete,
-            patch(
-                "app.workers.tasks.workflow_tasks.notification_service",
-            ) as mock_notif,
+            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock) as told,
         ):
-            mock_notif.notify = AsyncMock()
             result = await execute_workflow_by_id(ctx, workflow.id)
 
         assert f"Workflow {workflow.id} skipped: " in result
-        notif_req = mock_notif.notify.call_args[0][0]
-        assert "not available on your current plan" in notif_req.content.body
-        assert "Upgrade to Pro" in notif_req.content.body
-
-    async def test_rate_limit_with_invalid_reset_time_format_falls_back(self, ctx):
-        """When reset_time string in the detail dict is unparseable, the fallback body is used (no Resets line)."""
-        workflow = _make_workflow()
-        # Create a RateLimitExceededException and manually set an invalid reset_time
-        error = RateLimitExceededException(
-            feature="trigger_workflow_executions",
-            plan_required="pro",
-        )
-        # Manually inject an invalid reset_time string into the detail dict
-        error.detail["reset_time"] = "not-a-valid-date"
-
-        p_sched, p_chat, p_create, p_complete = self._make_error_patches(workflow, error)
-
-        with (
-            p_sched,
-            p_chat,
-            p_create,
-            p_complete,
-            patch(
-                "app.workers.tasks.workflow_tasks.notification_service",
-            ) as mock_notif,
-        ):
-            mock_notif.notify = AsyncMock()
-            result = await execute_workflow_by_id(ctx, workflow.id)
-
-        assert f"Workflow {workflow.id} skipped: " in result
-        notif_req = mock_notif.notify.call_args[0][0]
-        # Falls back to the version without the reset time formatting
-        assert "You've used all your workflow executions" in notif_req.content.body
+        [fact] = told.call_args[0][0].facts
+        assert (fact.block, fact.pro_lifts_it) == (RunBlock.NOT_ON_PLAN, True)
 
     async def test_generic_error_sends_plain_failure_notification(self, ctx):
         """Non-rate-limit errors produce a plain failure notification."""
@@ -1630,18 +1623,20 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete,
-            patch(
-                "app.workers.tasks.workflow_tasks.notification_service",
-            ) as mock_notif,
+            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock) as told,
         ):
-            mock_notif.notify = AsyncMock()
             with pytest.raises(ValueError, match="^Something broke$"):
                 await execute_workflow_by_id(ctx, workflow.id)
 
-        notif_req = mock_notif.notify.call_args[0][0]
-        assert "encountered an error" in notif_req.content.body
-        # No upgrade action for generic errors
-        assert notif_req.content.actions is None
+        notif_req = told.call_args[0][0]
+        assert notif_req.facts == (
+            RunNotDone(
+                subject=RunSubject.WORKFLOW,
+                title=workflow.title,
+                block=RunBlock.FAILED,
+            ),
+        )
+        assert notif_req.links == ()
         assert notif_req.details == WorkflowFailedNotification(
             kind=NotificationKind.WORKFLOW_FAILED, workflow_id=workflow.id, error_type="ValueError"
         )
@@ -1655,13 +1650,12 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete as complete,
-            patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
+            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock) as told,
         ):
-            mock_notif.notify = AsyncMock()
             with pytest.raises(WorkflowTurnFailed, match="^work failed$"):
                 await execute_workflow_by_id(ctx, workflow.id)
-        mock_notif.notify.assert_awaited_once()
-        assert mock_notif.notify.call_args[0][0].source == (NotificationSourceEnum.WORKFLOW_FAILED)
+        told.assert_awaited_once()
+        assert told.call_args[0][0].source == (NotificationSourceEnum.WORKFLOW_FAILED)
         assert complete.await_args.kwargs["status"] == "failed"
         assert complete.await_args.kwargs["conversation_id"] == "conv_wf"
 
@@ -1678,10 +1672,10 @@ class TestExecuteWorkflowByIdNotifications:
             p_create,
             p_complete,
             patch(
-                "app.workers.tasks.workflow_tasks.notification_service",
-            ) as mock_notif,
+                "app.workers.tasks.workflow_tasks.tell_user",
+                AsyncMock(side_effect=RuntimeError("Notification service down")),
+            ),
         ):
-            mock_notif.notify = AsyncMock(side_effect=RuntimeError("Notification service down"))
             with pytest.raises(ValueError, match="^Original error$"):
                 await execute_workflow_by_id(ctx, workflow.id)
 
@@ -1708,9 +1702,8 @@ class TestExecuteWorkflowByIdNotifications:
                 "app.workers.tasks.workflow_tasks.complete_execution",
                 AsyncMock(side_effect=RuntimeError("DB write failure")),
             ),
-            patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
+            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock),
         ):
-            mock_notif.notify = AsyncMock()
             with pytest.raises(RuntimeError, match="^LLM crash$"):
                 await execute_workflow_by_id(ctx, workflow.id)
 
@@ -1732,9 +1725,8 @@ class TestExecuteWorkflowByIdNotifications:
                 "app.workers.tasks.workflow_tasks.complete_execution",
                 mock_complete_exec,
             ),
-            patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
+            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock),
         ):
-            mock_notif.notify = AsyncMock()
             with pytest.raises(RuntimeError, match="^DB unavailable$"):
                 await execute_workflow_by_id(ctx, workflow.id)
 
@@ -2161,7 +2153,7 @@ class _FirePatches:
             patch(f"{MODULE}.coalesce_window_seconds", self.coalesce),
             patch(f"{MODULE}.distrust_fresh_playbook", self.distrust),
             patch(f"{MODULE}.playbook_repository.record_run_outcome", self.record_run_outcome),
-            patch(f"{MODULE}.notification_service.notify", self.notify),
+            patch(f"{MODULE}.tell_user", self.notify),
             patch(f"{MODULE}.log", self.log),
         ):
             stack.enter_context(patcher)
@@ -2230,7 +2222,7 @@ class TestTheByIdTaskThreadsItsIdsThrough:
     async def test_an_unstamped_context_reads_as_a_manual_fire_and_is_not_captured(
         self, _no_real_analytics
     ):
-        """A manual fire is captured by the run-now endpoint at queue time, so capturing it again here would double-count every hand-run workflow."""
+        """WorkflowService.execute_workflow captures a manual run at queue time, so capturing it again here would double-count every hand-run workflow."""
         workflow = _make_workflow()
         seams = _FirePatches(workflow)
 
@@ -2638,35 +2630,86 @@ class TestFireAttribution:
         assert (attribution.actor, attribution.trigger, attribution.surface) == expected
 
 
-class TestCostWallCopy:
+class TestABlockedRunsFacts:
     """A run the monthly allowance stopped names the day it resumes, not 'today'."""
 
-    async def test_a_monthly_wall_names_the_reset_day(self) -> None:
-        reset = datetime(2026, 12, 1, tzinfo=UTC)
+    async def test_a_monthly_wall_names_the_reset_day_and_offers_no_upgrade_to_pro(self) -> None:
         error = CostBudgetExceededException(
             feature="workflow_executions",
-            reset_time=reset,
+            reset_time=datetime(2026, 12, 1, tzinfo=UTC),
             current_plan="pro",
-            message="You've used this month's AI usage allowance.",
             period=RateLimitPeriod.MONTH,
         )
 
-        body, action = await _rate_limit_failure_content(error, _make_workflow())
+        assert await _blocked_run(error, _make_workflow()) == RunNotDone(
+            subject=RunSubject.WORKFLOW,
+            title=_make_workflow().title,
+            block=RunBlock.OUT_OF_MONTHLY_ALLOWANCE,
+            after=RunAfter.AFTER_RESET,
+            resets="December 1",
+        )
 
-        assert "December 1" in body
-        assert "today" not in body
-        assert action is None
-
-    async def test_a_daily_wall_keeps_the_daily_copy(self) -> None:
+    async def test_a_daily_wall_on_free_says_pro_lifts_it(self) -> None:
         error = CostBudgetExceededException(
             feature="workflow_executions",
             reset_time=datetime(2026, 11, 4, tzinfo=UTC),
-            current_plan="pro",
+            current_plan="free",
         )
 
-        body, _ = await _rate_limit_failure_content(error, _make_workflow())
+        assert await _blocked_run(error, _make_workflow()) == RunNotDone(
+            subject=RunSubject.WORKFLOW,
+            title=_make_workflow().title,
+            block=RunBlock.OUT_OF_DAILY_USAGE,
+            after=RunAfter.AFTER_RESET,
+            pro_lifts_it=True,
+        )
 
-        assert "for today" in body
+    async def test_a_used_up_run_quota_names_its_reset_in_the_users_zone(self) -> None:
+        error = RateLimitExceededException(
+            feature="workflow_executions",
+            reset_time=datetime(2026, 11, 4, 18, 30, tzinfo=UTC),
+            current_plan="free",
+        )
+        user = MagicMock(timezone="Asia/Kolkata")
+
+        with patch(f"{MODULE}.get_user_by_id", AsyncMock(return_value=user)) as looked_up:
+            blocked = await _blocked_run(error, _make_workflow())
+
+        looked_up.assert_awaited_once_with(_make_workflow().user_id)
+        assert (blocked.block, blocked.resets, blocked.pro_lifts_it) == (
+            RunBlock.OUT_OF_RUNS_TODAY,
+            "Nov 05 at 12:00 AM IST",
+            True,
+        )
+
+    @pytest.mark.parametrize(
+        ("error", "kind"),
+        [
+            (
+                CostBudgetExceededException(feature="workflow_executions", current_plan="pro"),
+                NotificationType.WARNING,
+            ),
+            (RuntimeError("boom"), NotificationType.ERROR),
+        ],
+        ids=["a-budget-pause-warns", "a-failure-is-an-error"],
+    )
+    async def test_a_budget_pause_is_a_warning_and_a_failure_an_error(
+        self, error: Exception, kind: NotificationType
+    ) -> None:
+        with (
+            patch(f"{MODULE}.workflow_repository.claim_limit_notice", AsyncMock(return_value=True)),
+            patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as told,
+        ):
+            await _notify_workflow_failed(error, _make_workflow(), "exec_1")
+
+        assert told.await_args.args[0].type is kind
+
+    async def test_a_feature_off_the_plan_is_not_on_plan(self) -> None:
+        error = RateLimitExceededException(feature="workflow_executions", current_plan="free")
+
+        blocked = await _blocked_run(error, _make_workflow())
+
+        assert (blocked.block, blocked.after) == (RunBlock.NOT_ON_PLAN, None)
 
 
 class TestAFireWhoseRunOutlivedItsJob:

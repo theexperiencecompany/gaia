@@ -16,7 +16,7 @@ real-infra tests (tests/e2e/test_hil_*_e2e.py) import the same fixtures.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,14 +42,18 @@ from app.constants.cache import (
     SUBSCRIPTION_PLAN_CACHE_PREFIX,
     SUBSCRIPTION_PLAN_CACHE_TTL,
 )
-from app.db.postgresql import get_postgresql_engine
 from app.db.redis import redis_cache
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.models.conversation_models import ConversationDocument
 from app.models.payment_models import PlanType, SubscriptionDocument, SubscriptionStatus
 from app.models.user_models import UserDocument
+from app.services.conversation.log_store import ConversationLogStore
+from app.services.conversation.ports import RuntimePorts
+from app.services.conversation.runtime import install_runtime_ports
+from app.utils.artifact_utils import FILE_LINKS
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
@@ -70,6 +74,14 @@ from tests.integration.real.db_fixtures import (
 )
 from tests.integration.real.ledger_fixtures import edges
 from tests.real_services import mark_real_services
+from tests.unit.services.conversation.runtime_doubles import (
+    RecordingAnalytics,
+    RecordingEffects,
+    RecordingFrames,
+    ScriptedApprovals,
+    ScriptedRunner,
+    TickGate,
+)
 
 __all__ = [
     "edges",
@@ -92,6 +104,33 @@ async def _autouse_pg_engine(pg_engine: AsyncEngine) -> None:
 # ---------------------------------------------------------------------------
 # Per-test isolation: clean collections + patch app singletons
 # ---------------------------------------------------------------------------
+
+
+async def _no_tick() -> None:
+    return None
+
+
+@pytest.fixture
+def conversation_runtime(
+    conversation_owners: ConversationOwners, real_redis: Redis
+) -> Iterator[ConversationLogStore]:
+    """Install the conversation runtime on the real Postgres log, its runner and effects recorded."""
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
+    install_runtime_ports(
+        RuntimePorts(
+            log=log,
+            runner=ScriptedRunner(TickGate()),
+            frames=RecordingFrames(),
+            effects=RecordingEffects(),
+            approvals=ScriptedApprovals(),
+            analytics=RecordingAnalytics(),
+            clock=lambda: datetime.now(UTC),
+            tick=_no_tick,
+            links=FILE_LINKS,
+        )
+    )
+    with patch("app.services.conversation_service.capture"):
+        yield log
 
 
 @pytest.fixture
@@ -275,18 +314,13 @@ async def clean_bridge_tables(live_api_server: LiveApiServer) -> AsyncIterator[N
 def make_conversation(
     conversation_owners: ConversationOwners,
 ) -> Callable[..., Awaitable[str]]:
-    """Seed a Postgres conversation through the repository: its owner's users row, its head, then any messages as entries.
-
-    A datetime passed for createdAt is normalized to the ISO string production stores.
-    """
+    """Seed a Postgres conversation through the repository: its owner's users row, its head, then any messages as entries."""
 
     async def _make(user_id: str, conv_id: str | None = None, **overrides: object) -> str:
         await conversation_owners.own(user_id)
         conv_id = conv_id or f"conv_{new_object_id()}"
         messages = overrides.pop("messages", [])
         created_at = overrides.pop("createdAt", datetime.now(UTC))
-        if isinstance(created_at, datetime):
-            created_at = created_at.isoformat()
         doc = {
             "user_id": user_id,
             "conversation_id": conv_id,
@@ -304,13 +338,13 @@ def make_conversation(
 
 
 @pytest.fixture
-async def make_pro_subscription(real_redis: Redis):
+async def make_pro_subscription(real_redis: Redis, pg_engine: AsyncEngine):
     """Make a user PRO for the paid-only gate, in real storage.
 
     Writes both halves of PRO state: the subscriptions row in Postgres (what production reads, with the bare users row its foreign key needs) and the Redis plan-cache entry get_cached_plan_type checks first — required because the root conftest.py patches payment_service.get_user_subscription_status to a FREE stub session-wide, which is what a cache miss falls through to. Both are removed afterward so a later test can't inherit a stale PRO.
     """
     seeded: list[str] = []
-    engine = await get_postgresql_engine()
+    engine = pg_engine
 
     async def _make(user_id: str) -> None:
         await ensure_postgres_user(engine, user_id)

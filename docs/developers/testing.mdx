@@ -39,6 +39,8 @@ API tests live in `apps/api/tests/`, one folder per **tier**. A tier is a level 
 
 By default pytest deselects the tests marked `composio`, `model_onboarding` and `schemathesis`. Real-infra and contract tests skip themselves unless `USE_REAL_SERVICES=1` is set.
 
+The Schemathesis API contract fuzz is a manual run, not part of the merge queue. Locally, run `nx run api:test:schemathesis` against the Docker services. In CI, dispatch `ci.yml` with the `contract_fuzz` input (`gh workflow run ci.yml --ref <branch> -f contract_fuzz=true`), which runs it after the integration slice.
+
 Broader runs, when you need them:
 
 | Command | Runs |

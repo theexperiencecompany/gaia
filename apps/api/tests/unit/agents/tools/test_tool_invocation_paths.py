@@ -13,6 +13,7 @@ record back.
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -39,7 +40,11 @@ from app.config.settings import settings
 from app.models.agent_config import ComposioAccountSelection
 from app.models.execute_models import AccountChoice
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
-from app.services.sandbox.execute_client import mint_execute_env
+from app.services.sandbox.execute_client import (
+    WORKSPACE_LAYOUT,
+    agent_run_grant,
+    mint_execute_env,
+)
 from tests.factories import make_tool_call
 
 APP = Path(__file__).resolve().parents[4] / "app"
@@ -74,12 +79,7 @@ NOT_A_TOOL: dict[tuple[str, str], str] = {
     ("agents/tools/core/retrieval.py", "store"): "a LangGraph store batch of searches",
     ("services/files/file_utils.py", "with_llm_retry(self.llm)"): "an LLM summarising file chunks",
     ("services/workflow/playbook/tool_graph.py", "graph"): (
-        "a playbook replay or scout learn graph; its tools run in its DynamicToolNode, which "
-        "records them"
-    ),
-    ("services/briefing/scouts/sample.py", "self.inner"): (
-        "the real tool behind a scout learn's row-sampled tool; the learn graph's DynamicToolNode "
-        "already runs and records the sampled call through invoke_tool, so this would record it twice"
+        "a playbook replay graph; its tools run in its DynamicToolNode, which records them"
     ),
 }
 
@@ -88,6 +88,7 @@ WORKFLOW_ID = "wf-paths"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
 
+@functools.cache
 def _invoking_sites() -> list[tuple[str, str]]:
     sites: list[tuple[str, str]] = []
     for path in sorted(APP.rglob("*.py")):
@@ -332,6 +333,7 @@ async def test_a_directly_bound_call_is_not_recorded_as_proxied(fake_redis: Any)
     assert (call.proxied, call.account) == (False, None)
 
 
+@pytest.mark.usefixtures("no_stored_home_timezone")
 @pytest.mark.parametrize("subagent_id", [None, "playbook-agent"], ids=["executor", "subagent"])
 async def test_a_sandbox_script_calling_back_records_into_its_run(
     fake_redis: Any, monkeypatch: pytest.MonkeyPatch, subagent_id: str | None
@@ -347,14 +349,12 @@ async def test_a_sandbox_script_calling_back_records_into_its_run(
         "user_id": USER_ID,
         "subagent_id": subagent_id,
     }
-    token = mint_execute_env(
-        user_id=USER_ID,
-        run_id="bash-run-1",
-        config={"configurable": configurable},
-        sandbox_id=None,
-        command_timeout_seconds=60,
-        scoped_tool_names=None,
-    )["GAIA_EXECUTE_TOKEN"]
+    grant = agent_run_grant(
+        {"configurable": configurable}, user_id=USER_ID, run_id="bash-run-1", scoped_tool_names=None
+    )
+    token = mint_execute_env(grant, command_timeout_seconds=60, layout=WORKSPACE_LAYOUT)[
+        "GAIA_EXECUTE_TOKEN"
+    ]
     resolved = ResolvedTool(name="probe", tool=probe, is_integration=True)
     with (
         patch("app.agents.tools.execute.dispatch.resolve_tool", AsyncMock(return_value=resolved)),

@@ -25,8 +25,9 @@ from app.constants.briefing import (
 )
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, IMAGE_GENERATION_LABEL
+from app.constants.notifications import TELL_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
-from app.constants.scouts import SCOUT_AGENT_NAME
+from app.constants.scouts import SCOUT_LEARN_LABEL
 from app.core.lazy_loader import providers
 from app.db.redis import redis_cache
 from app.utils.background_tasks import spawn_background_task
@@ -117,7 +118,7 @@ class AIFeature(StrEnum):
             BRIEF_HEADING_CHECK_LABEL,
             BRIEF_QUIET_NOTE_LABEL,
             BRIEF_VOICE_LABEL,
-            SCOUT_AGENT_NAME,
+            SCOUT_LEARN_LABEL,
         ),
     )
     MODERATION = "moderation", ("profanity",)
@@ -125,6 +126,8 @@ class AIFeature(StrEnum):
     IMAGE_GENERATION = "image_generation", (IMAGE_GENERATION_LABEL,)
     VOICE_TRANSCRIPTION = "voice_transcription", (AUDIO_TRANSCRIPTION_LABEL,)
     TITLE_GENERATION = "title_generation", ("chatbot",)
+    #: A message GAIA writes to a user from facts (services/conversation/tell.py).
+    TELL = "tell", (TELL_TASK,)
     # A caller whose label no member claims.
     UNATTRIBUTED = "unattributed"
 

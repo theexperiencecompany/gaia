@@ -11,59 +11,58 @@ import {
   TwitterIcon,
   WhatsappIcon,
 } from "@/components/shared/icons";
-import { siteConfig } from "@/lib/seo";
+import {
+  CONTACT_CHANNELS,
+  CONTACT_SOCIALS,
+  type ContactChannelIcon,
+  type ContactSocialIcon,
+} from "@/features/contact/data/contactChannels";
 
-const emailLinks = [
-  {
-    href: "mailto:contact@heygaia.io",
-    label: "contact@heygaia.io",
-    Icon: Mail01Icon,
-  },
-  {
-    href: "mailto:ceo@heygaia.io",
-    label: "ceo@heygaia.io",
-    Icon: WavingHand01Icon,
-  },
-  {
-    href: "mailto:security@heygaia.io",
-    label: "security@heygaia.io",
-    Icon: SquareLock01Icon,
-  },
-  {
-    href: "https://cal.com/aryanranderiya",
-    label: "Book a call",
-    Icon: Calendar01Icon,
-    external: true,
-  },
-];
+function ChannelIcon({
+  icon,
+  className,
+  "aria-hidden": ariaHidden,
+}: {
+  readonly icon: ContactChannelIcon;
+  readonly className?: string;
+  readonly "aria-hidden"?: boolean;
+}) {
+  switch (icon) {
+    case "mail":
+      return <Mail01Icon className={className} aria-hidden={ariaHidden} />;
+    case "ceo":
+      return (
+        <WavingHand01Icon className={className} aria-hidden={ariaHidden} />
+      );
+    case "security":
+      return (
+        <SquareLock01Icon className={className} aria-hidden={ariaHidden} />
+      );
+    case "calendar":
+      return <Calendar01Icon className={className} aria-hidden={ariaHidden} />;
+  }
+}
 
-const socialLinks = [
-  {
-    ariaLabel: "Discord",
-    href: siteConfig.links.discord,
-    Icon: DiscordIcon,
-  },
-  {
-    ariaLabel: "Twitter",
-    href: siteConfig.links.twitter,
-    Icon: TwitterIcon,
-  },
-  {
-    ariaLabel: "GitHub",
-    href: siteConfig.links.repo,
-    Icon: Github,
-  },
-  {
-    ariaLabel: "WhatsApp",
-    href: siteConfig.links.whatsapp,
-    Icon: WhatsappIcon,
-  },
-  {
-    ariaLabel: "LinkedIn",
-    href: siteConfig.links.linkedin,
-    Icon: LinkedinIcon,
-  },
-];
+function SocialIcon({
+  icon,
+  className,
+}: {
+  readonly icon: ContactSocialIcon;
+  readonly className?: string;
+}) {
+  switch (icon) {
+    case "discord":
+      return <DiscordIcon className={className} />;
+    case "twitter":
+      return <TwitterIcon className={className} />;
+    case "github":
+      return <Github className={className} />;
+    case "whatsapp":
+      return <WhatsappIcon className={className} />;
+    case "linkedin":
+      return <LinkedinIcon className={className} />;
+  }
+}
 
 export default function ContactSidebar() {
   return (
@@ -75,7 +74,7 @@ export default function ContactSidebar() {
         >
           Get in Touch
         </h2>
-        {emailLinks.map(({ href, label, Icon, external }) => (
+        {CONTACT_CHANNELS.map(({ href, label, icon, external }) => (
           <a
             key={label}
             href={href}
@@ -84,7 +83,7 @@ export default function ContactSidebar() {
               ? { target: "_blank", rel: "noopener noreferrer" }
               : {})}
           >
-            <Icon className="size-5" aria-hidden="true" />
+            <ChannelIcon icon={icon} className="size-5" aria-hidden />
             {label}
           </a>
         ))}
@@ -98,16 +97,16 @@ export default function ContactSidebar() {
           Socials
         </h2>
         <div className="mt-3 flex items-center gap-2 text-zinc-400">
-          {socialLinks.map(({ ariaLabel, href, Icon }) => (
+          {CONTACT_SOCIALS.map(({ label, href, icon }) => (
             <a
-              key={ariaLabel}
-              aria-label={ariaLabel}
+              key={label}
+              aria-label={label}
               href={href}
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-foreground"
             >
-              <Icon className="size-5" />
+              <SocialIcon icon={icon} className="size-5" />
             </a>
           ))}
         </div>

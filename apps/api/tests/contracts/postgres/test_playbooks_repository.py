@@ -76,7 +76,6 @@ def make_doc(**overrides: object) -> PlaybookDocument:
         "workflow_hash": "hash-1",
         "description": "first",
         "steps": [{"id": "one", "tool": "list_events", "args": {"calendar_id": "primary"}}],
-        "result_brief": "s",
         "created_at": now,
         "updated_at": now,
     }

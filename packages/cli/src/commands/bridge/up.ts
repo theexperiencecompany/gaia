@@ -14,15 +14,15 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { registerConfiguredServers } from "@gaia/shared/bridge-core/register";
+import { GAIA_CONFIG_DIR } from "../../lib/config.js";
 import { ApiError } from "./api.js";
 import { clearCredentials, loadConfig, loadCredentials } from "./config.js";
 import { runLogin } from "./login.js";
 import { Tunnel } from "./tunnel.js";
 
-const DAEMON_DIR = join(homedir(), ".gaia", "bridge");
+const DAEMON_DIR = join(GAIA_CONFIG_DIR, "bridge");
 const PID_FILE = join(DAEMON_DIR, "daemon.pid");
 const LOG_FILE = join(DAEMON_DIR, "daemon.log");
 

@@ -34,7 +34,7 @@ from app.db.repositories.waits import wait_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.chat_models import ConversationSource
 from app.models.conversation_models import ConversationDocument
-from app.models.hil_models import ApprovalProposal
+from app.models.hil_models import ApprovalDescription, ApprovalProposal
 from app.models.notification.notification_models import (
     NotificationRecord,
     NotificationSourceEnum,
@@ -42,24 +42,30 @@ from app.models.notification.notification_models import (
 )
 from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
+from app.models.tell_models import Tell, WrittenTell
 from app.models.todo_models import TodoDocument, TodoUpdate
 from app.models.user_models import UserDocument
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.schemas.outbound import OutboundMessageEnvelope
+from app.services.conversation import tell, tell_writer
 from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation_service import get_or_create_todo_conversation
+from app.services.hil import notify
 from app.services.hil.notify import notify_approval_pending, notify_question_pending
 from app.services.hil.utils import GatedApproval, GatedCall
+from app.services.integrations import integration_expiry
 from app.services.integrations.integration_expiry import AccountExpired, announce_account_expiry
 from app.services.platform_link_service import PlatformLinkService
 from app.services.question_service import questions_sent_to
 from app.services.workflow.notifications import WorkflowRunResult, notify_workflow_result
 from app.tasks.reminder_tasks import _deliver_reminder
 from app.utils.artifact_utils import FILE_LINKS
+from app.workers.tasks import ask_batch_tasks
+from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 from tests.helpers import delete_bot_sessions, quiet_hours_excluding_now
@@ -105,6 +111,7 @@ class _StoredNotice(TypedDict):
     conversation_id: str
     seq: int
     text: str
+    links: list[dict[str, str]]
 
 
 @pytest.fixture
@@ -199,13 +206,16 @@ async def _notices(engine: AsyncEngine) -> list[_StoredNotice]:
     async with engine.connect() as connection:
         found = await connection.execute(
             text(
-                "SELECT conversation_id, seq, text FROM conversation_entries"
+                "SELECT conversation_id, seq, text,"
+                " coalesce(body -> 'links', '[]'::jsonb) AS links FROM conversation_entries"
                 " WHERE kind = 'notice' AND user_id = ANY(:users) ORDER BY at, seq"
             ),
             {"users": [str(LINKED_OID), str(UNLINKED_OID)]},
         )
         return [
-            _StoredNotice(conversation_id=row.conversation_id, seq=row.seq, text=row.text)
+            _StoredNotice(
+                conversation_id=row.conversation_id, seq=row.seq, text=row.text, links=row.links
+            )
             for row in found
         ]
 
@@ -372,6 +382,22 @@ async def _telegram_chat_its_bot_follows(conversation_id: str) -> None:
     )
 
 
+WRITTEN = WrittenTell(title="Written by the model", message="Written by the model")
+
+
+@pytest.fixture
+def told_now(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run each tell's job inline, the model scripted at its boundary, so the real pipeline delivers it."""
+
+    async def tell_now(told: Tell) -> None:
+        with patch.object(tell_writer, "ainvoke_structured", AsyncMock(return_value=WRITTEN)):
+            await tell.write_and_send(told)
+
+    monkeypatch.setattr(notify, "tell_user", tell_now)
+    monkeypatch.setattr(ask_batch_tasks, "tell_user", tell_now)
+    monkeypatch.setattr(integration_expiry, "tell_user", tell_now)
+
+
 async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
     """Register the approval in the ledger, as the gate does before it notifies."""
     approval_id = await approval_ledger_repository.register(
@@ -390,11 +416,14 @@ async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
         conversation_id=conversation_id,
         tool_call=GatedCall(name="create_todo", id="call-1", args={"title": "Renew passport"}),
         summary="Add “Renew passport” to your todos",
-        question="Want me to add “Renew passport” to your todos?",
+        description=ApprovalDescription(
+            action="Add a todo", headline="Add “Renew passport” to your todos", details=[]
+        ),
         integration_name=None,
     )
 
 
+@pytest.mark.usefixtures("told_now")
 async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the_prompt_to_its_bot(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
@@ -419,7 +448,8 @@ async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the
 @pytest.mark.parametrize(
     ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
 )
-async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_a_link_to_it(
+@pytest.mark.usefixtures("told_now")
+async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_no_link(
     pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
 ) -> None:
     """Regression for bug 30: no bot follows a todo's own chat, so its approvals never reached Telegram."""
@@ -431,9 +461,9 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
     for _ in range(2):
         await notify_approval_pending(approval)
 
-    assert [n["text"] for n in await _notices(pg_engine)] == [
-        "**Want me to add “Renew passport” to your todos?**\n\n"
-        f"[Approve or decline it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
+    # The chat app gets the model's message alone: a reply there decides it, so no button.
+    assert [(n["text"], n["links"]) for n in await _notices(pg_engine)] == [
+        ("Written by the model", [])
     ] * bot_messages
     assert [w["destination_id"] for w in delivered.bot_messages] == [
         TELEGRAM_USER_ID
@@ -460,6 +490,7 @@ async def _asked(oid: str, conversation_id: str, todo_id: str) -> WaitDocument:
     return kept
 
 
+@pytest.mark.usefixtures("told_now")
 async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answerable_there(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
@@ -468,12 +499,14 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
     todo_chat = await get_or_create_todo_conversation(str(LINKED_OID), todo.id or "", "Sync Notion")
     asked = await _asked(LINKED_OID, todo_chat, todo.id or "")
 
-    # A run resumed after a crash replays the same ask call.
+    # A run resumed after a crash replays the same ask call; the user's asks go out as one batch.
     for _ in range(2):
-        await notify_question_pending(asked, "call-ask-1")
+        await notify_question_pending(asked)
+    await deliver_ask_batch({"job_id": "test-batch"}, str(LINKED_OID))
+    await deliver_ask_batch({"job_id": "test-batch"}, str(LINKED_OID))
 
-    link = f"[Answer it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
-    assert [n["text"] for n in await _notices(pg_engine)] == [f"**{QUESTION}**\n\n{link}"]
+    # The model's words alone: a reply in that chat answers it, so there is no link.
+    assert [n["text"] for n in await _notices(pg_engine)] == ["Written by the model"]
     assert [w["destination_id"] for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
     # A reply in that Telegram chat answers it.
     assert [q.id for q in await questions_sent_to(str(LINKED_OID), f"telegram:{LINKED_OID}")] == [
@@ -482,7 +515,8 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
     assert delivered.pushes == []
 
 
-async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_link_to_it(
+@pytest.mark.usefixtures("told_now")
+async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
     todo = await todo_repository.create(
@@ -493,7 +527,8 @@ async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_lin
     )
     asked = await _asked(UNLINKED_OID, todo_chat, todo.id or "")
 
-    await notify_question_pending(asked, "call-ask-1")
+    await notify_question_pending(asked)
+    await deliver_ask_batch({"job_id": "test-batch"}, str(UNLINKED_OID))
 
     assert delivered.bot_messages == []
     (open_question,) = await wait_repository.find_open(
@@ -503,7 +538,7 @@ async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_lin
     # The phone's push is an approval's alone: its buttons approve or decline.
     assert delivered.pushes == []
     (stored,) = await _notifications(str(UNLINKED_OID))
-    assert QUESTION in str(stored)
+    assert stored.original_request.content.body == "Written by the model"
 
 
 async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
@@ -513,13 +548,15 @@ async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
     todo = await todo_repository.create(TodoDocument(user_id=str(LINKED_OID), title="Sync Notion"))
     await _telegram_chat_its_bot_follows("conv-9")
 
-    await notify_question_pending(await _asked(LINKED_OID, "conv-9", todo.id or ""), "call-ask-1")
+    await notify_question_pending(await _asked(LINKED_OID, "conv-9", todo.id or ""))
+    await deliver_ask_batch({"job_id": "test-batch"}, str(LINKED_OID))
 
     assert delivered.bot_messages == []
     assert delivered.pushes == []
     assert await _notifications(str(LINKED_OID)) == []
 
 
+@pytest.mark.usefixtures("told_now")
 async def test_an_integration_expiry_raises_one_notification(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
@@ -536,5 +573,9 @@ async def test_an_integration_expiry_raises_one_notification(
 
     (stored,) = await _notifications(str(LINKED_OID))
     assert stored.original_request.source == NotificationSourceEnum.INTEGRATION_EXPIRED
-    assert delivered.bot_messages == []
+    # Founder: a lost sign-in reached only the in-app inbox; it reaches the chat app too, once.
+    (wake,) = delivered.bot_messages
+    assert OutboundMessageEnvelope.model_validate(wake).destination_id == TELEGRAM_USER_ID
+    (notice,) = await _notices(pg_engine)
+    assert notice["text"] == "I've lost access to your Gmail account until you reconnect."
     assert len(delivered.socket_events) == 1

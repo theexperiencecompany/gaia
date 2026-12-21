@@ -19,9 +19,6 @@ export type {
   PlatformInfo,
 } from "./usePlatformDetection.types";
 
-const GITHUB_RELEASES_BASE =
-  "https://github.com/theexperiencecompany/gaia/releases";
-
 // Expected asset filename per (OS, arch), mirroring apps/desktop/electron-builder.yml's
 // `artifactName`. Download URLs match these against real published assets, so
 // a missing binary (e.g. Windows arm64, not yet built) resolves to null, never a 404.
@@ -181,8 +178,8 @@ function useLatestDesktopRelease(): {
     let active = true;
     desktopApi
       .getLatestRelease()
-      .then((data) => {
-        if (active) setRelease(data);
+      .then((outcome) => {
+        if (active && outcome.status === "available") setRelease(outcome);
       })
       .catch((error) => {
         // Degrade gracefully: buttons fall back to the GitHub releases page.
@@ -310,4 +307,3 @@ export function usePlatformDetection() {
 }
 
 // Exposed for the download page's SEO schema and the "All releases" link.
-export { GITHUB_RELEASES_BASE };

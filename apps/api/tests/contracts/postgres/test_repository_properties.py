@@ -19,9 +19,18 @@ import pkgutil
 import re
 from types import UnionType
 from typing import Annotated, Any, Union, cast, get_args, get_origin
+import zoneinfo
 
 from hypothesis import HealthCheck, assume, given, settings, strategies as st
-from pydantic import AfterValidator, BaseModel, JsonValue, ValidationError
+from pydantic import (
+    AfterValidator,
+    AnyHttpUrl,
+    AnyUrl,
+    AwareDatetime,
+    BaseModel,
+    JsonValue,
+    ValidationError,
+)
 from pydantic.fields import FieldInfo
 import pytest
 from redis.asyncio import Redis
@@ -35,14 +44,16 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.pool import NullPool
 from tests.helpers import (
+    create_test_engine,
     ensure_migrated_database,
     ensure_postgres_user,
     worker_database_url,
     worker_redis_url,
 )
 
+from app.agents.skills.models import Skill
+from app.config.oauth_config import OAUTH_INTEGRATIONS
 import app.db.postgresql as postgresql_module
 from app.db.postgresql import NUL_STAND_IN, Base
 from app.db.redis import redis_cache
@@ -53,7 +64,9 @@ from app.db.repositories.postgres_base import (
     UserScopedPostgresRepository,
     _PostgresBase,
 )
-from app.models.field_types import EMAIL_SHAPE, is_iso_datetime, is_iso_day
+from app.models.field_types import EMAIL_SHAPE, is_iso_day
+from app.models.workflow_models import WorkflowOrigin
+from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.ids import new_object_id
 
 #: The users row every owned document belongs to.
@@ -64,15 +77,13 @@ _DATABASE_STAMPED = frozenset({"updated_at", "activity_at", "paused_at", "create
 _TEXT_CANDIDATES = ("", " ", "\x00", "no such member", " ")
 _NUMBER_CANDIDATES = (-1, 0, 2**31, 2**63 - 1, float("nan"), float("inf"), -1.5)
 _CHECK_VIOLATION = "violates check constraint"
+#: Entries a generated list, set or mapping holds at most: nested collections multiply, and a
+#: todo once drew a few hundred subscription conditions an example.
+_MAX_ITEMS = 3
 _SETTINGS = settings(
     max_examples=20,
     deadline=None,
-    suppress_health_check=[
-        HealthCheck.function_scoped_fixture,
-        HealthCheck.filter_too_much,
-        HealthCheck.too_slow,
-        HealthCheck.data_too_large,
-    ],
+    suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
 
 
@@ -158,6 +169,23 @@ st.register_type_strategy(
     ),
 )
 
+# Hypothesis cannot build pydantic's URL types, whose constructor wraps pydantic_core's Url.
+_URLS = st.builds(
+    "https://{}.example/{}".format,
+    st.from_regex(r"[a-z]{1,8}", fullmatch=True),
+    st.from_regex(r"[a-z0-9]{0,8}", fullmatch=True),
+)
+for _url_type in (AnyUrl, AnyHttpUrl):
+    st.register_type_strategy(_url_type, _URLS.map(_url_type))
+
+
+st.register_type_strategy(
+    AwareDatetime,
+    st.datetimes(
+        min_value=datetime(1900, 1, 1), max_value=datetime(2200, 1, 1), timezones=st.just(UTC)
+    ),
+)
+
 
 # A field typed Any holds JSON: no NaN or infinity, keys are text, and JSONB keeps a number as a
 # decimal, so a float beyond 1e15 would not read back as itself.
@@ -172,9 +200,13 @@ _JSON = st.recursive(
 
 
 #: What a value that validation alone shapes is built from, which Hypothesis cannot read off a validator.
+_ZONE_NAMES = sorted(
+    name for name in zoneinfo.available_timezones() if Timezone.try_parse(name) is not None
+)
+_ZONE_VALIDATOR = cast(Callable[[str], str], cast(AfterValidator, get_args(ValidTimezone)[1]).func)
 _VALIDATED_SHAPES: dict[Callable[[str], str], st.SearchStrategy[str]] = {
     is_iso_day: st.dates().map(date.isoformat),
-    is_iso_datetime: st.datetimes(timezones=st.just(UTC)).map(datetime.isoformat),
+    _ZONE_VALIDATOR: st.sampled_from([*_ZONE_NAMES, "+05:30", "-08:00"]),
 }
 
 
@@ -183,32 +215,55 @@ def _forbids_inf_nan(metadata: Any) -> bool:
     return any(getattr(item, "allow_inf_nan", True) is False for item in inner)
 
 
+_COLLECTIONS = (list, set, frozenset, dict)
+
+
+def _collection(annotation: Any, constraints: tuple[Any, ...] = ()) -> st.SearchStrategy[Any]:
+    """Build a list, set or mapping of a few entries, within the length a field's constraints allow."""
+    smallest = max((getattr(c, "min_length", None) or 0 for c in constraints), default=0)
+    caps = [c.max_length for c in constraints if getattr(c, "max_length", None) is not None]
+    size = {"min_size": smallest, "max_size": min([*caps, max(_MAX_ITEMS, smallest)])}
+    origin, arguments = get_origin(annotation), get_args(annotation)
+    if origin is dict:
+        return st.dictionaries(_strategy_for(arguments[0]), _strategy_for(arguments[1]), **size)
+    elements = _strategy_for(arguments[0])
+    if origin is list:
+        return st.lists(elements, **size)
+    return st.sets(elements, **size) if origin is set else st.frozensets(elements, **size)
+
+
+def _annotated_strategy(arguments: tuple[Any, ...]) -> st.SearchStrategy[Any] | None:
+    """Build a strategy for an Annotated type's constraints, None when Hypothesis reads them itself."""
+    base, metadata = arguments[0], arguments[1:]
+    bounds = [item for m in metadata for item in (m.metadata if isinstance(m, FieldInfo) else (m,))]
+    if tuple(bounds) != metadata:
+        return _strategy_for(Annotated[(base, *bounds)] if bounds else base)
+    if get_origin(base) in _COLLECTIONS:
+        return _collection(base, metadata)
+    if base is float and any(_forbids_inf_nan(m) for m in metadata):
+        return _JSON_FLOATS
+    for item in metadata:
+        if isinstance(item, AfterValidator):
+            validated = _VALIDATED_SHAPES.get(cast(Callable[[str], str], item.func))
+            if validated is not None:
+                return validated
+    pattern = next((m.pattern for m in metadata if hasattr(m, "pattern")), None)
+    if pattern is not None:
+        return _UNREADABLE_SHAPES.get(pattern) or st.from_regex(pattern, fullmatch=True)
+    return None
+
+
 def _strategy_for(annotation: Any) -> st.SearchStrategy[Any]:
     """Build a strategy for an annotation, reading Any as JSON, which Hypothesis cannot resolve."""
     if annotation is Any or annotation is JsonValue:
         return _JSON
     origin, arguments = get_origin(annotation), get_args(annotation)
-    holds_json = any(a is Any or a is JsonValue for a in _types_in(annotation))
-    if origin is dict and holds_json:
-        return st.dictionaries(_strategy_for(arguments[0]), _strategy_for(arguments[1]), max_size=3)
-    if origin is list and holds_json:
-        return st.lists(_strategy_for(arguments[0]), max_size=3)
+    if origin in _COLLECTIONS:
+        return _collection(annotation)
     if origin in (Union, UnionType):
         return st.one_of(*(_strategy_for(a) for a in arguments))
-    if origin is Annotated:
-        if arguments[0] is float and any(_forbids_inf_nan(m) for m in arguments[1:]):
-            return _JSON_FLOATS
-        for metadata in arguments[1:]:
-            validated = (
-                _VALIDATED_SHAPES.get(cast(Callable[[str], str], metadata.func))
-                if isinstance(metadata, AfterValidator)
-                else None
-            )
-            if validated is not None:
-                return validated
-        pattern = next((m.pattern for m in arguments[1:] if hasattr(m, "pattern")), None)
-        if pattern is not None:
-            return _UNREADABLE_SHAPES.get(pattern) or st.from_regex(pattern, fullmatch=True)
+    if origin is Annotated and (annotated := _annotated_strategy(arguments)) is not None:
+        return annotated
     return st.from_type(annotation)
 
 
@@ -238,13 +293,35 @@ def _field_strategy(info: FieldInfo) -> st.SearchStrategy[Any]:
     return _strategy_for(Annotated[(info.annotation, *info.metadata)])
 
 
+#: What a field's own validator accepts, where Hypothesis would reject nearly every draw of its type.
+_FIELD_STRATEGIES: dict[tuple[type[BaseModel], str], st.SearchStrategy[Any]] = {
+    (Skill, "name"): st.from_regex(r"[a-z0-9]{1,8}(-[a-z0-9]{1,8}){0,3}", fullmatch=True),
+    (Skill, "description"): st.from_regex(r"\S.{0,40}", fullmatch=True),
+    (Skill, "integration_id"): st.sampled_from(
+        [
+            None,
+            *(
+                integration.id
+                for integration in OAUTH_INTEGRATIONS
+                if integration.subagent_config and integration.subagent_config.has_subagent
+            ),
+        ]
+    ),
+}
+
+
 def _model_strategy(
     model: type[BaseModel],
     prepare: Callable[[dict[str, Any]], dict[str, Any]] = lambda values: values,
 ) -> st.SearchStrategy[BaseModel]:
     return (
         st.fixed_dictionaries(
-            {name: _field_strategy(info) for name, info in model.model_fields.items()}
+            {
+                name: _FIELD_STRATEGIES[(model, name)]
+                if (model, name) in _FIELD_STRATEGIES
+                else _field_strategy(info)
+                for name, info in model.model_fields.items()
+            }
         )
         .map(prepare)
         .map(lambda values: _validated(model, values))
@@ -293,6 +370,27 @@ def _as_one_request(values: dict[str, Any]) -> dict[str, Any]:
     return {**values, "user_id": OWNER, "original_request": request}
 
 
+def _with_no_next_step_once_done(values: dict[str, Any]) -> dict[str, Any]:
+    """Return a todo that waits on nothing and is never scheduled once it is completed."""
+    if values["completed"]:
+        return {**values, "scheduled_at": None, "waiting_on": None}
+    return values
+
+
+def _without_a_todo_origin(values: dict[str, Any]) -> dict[str, Any]:
+    """Return a workflow no todo asked for: one that did needs its todo's row, which the test does not seed."""
+    origin = values["created_via"]
+    if origin is WorkflowOrigin.TODO_REQUESTED:
+        origin = WorkflowOrigin.USER_CREATED
+    return {
+        **values,
+        "created_via": origin,
+        "total_executions": 0,
+        "successful_executions": 0,
+        "last_executed_at": None,
+    }
+
+
 #: What a document holds that create alone does not write: fields the repository writes through
 #: its own methods, derives from other rows, or fills from rows the test does not seed.
 _PREPARE: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
@@ -300,9 +398,9 @@ _PREPARE: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "briefing_state": _pinned(wind_down=None, shuffle_bags={}),
     "llm_calls": _pinned(conversation_id=None, workflow_id=None, workflow_execution_id=None),
     "notifications": _as_one_request,
-    "scout_recipes": _pinned(failed_user_ids=set()),
+    "todos": _with_no_next_step_once_done,
     "users": _as_a_new_user,
-    "workflows": _pinned(total_executions=0, successful_executions=0, last_executed_at=None),
+    "workflows": _without_a_todo_origin,
 }
 
 
@@ -342,7 +440,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
     runner = asyncio.Runner()
     url = worker_database_url("pgprops")
     runner.run(ensure_migrated_database(url))
-    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
+    engine = create_test_engine(url)
 
     @event.listens_for(engine.sync_engine, "connect")
     def _no_foreign_keys(connection: Any, _record: Any) -> None:

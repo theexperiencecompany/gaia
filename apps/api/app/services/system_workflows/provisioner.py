@@ -12,25 +12,19 @@ execution pipeline (trigger → webhook → queue → agent) handles them with n
 from collections.abc import Callable
 
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import WORKFLOWS_PATH, LinkPurpose, NotificationKind
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
 from app.decorators.entitlements import is_paid
 from app.models.notification.details_models import SystemWorkflowsProvisionedNotification
 from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
-    NotificationAction,
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
-    RedirectConfig,
     notification_id,
 )
 from app.models.scheduler_models import DeactivationReason
+from app.models.tell_models import Tell, TellLink, WorkflowsSetUp
 from app.models.workflow_models import (
     CreateWorkflowRequest,
     SystemWorkflowDefinition,
@@ -41,7 +35,7 @@ from app.models.workflow_models import (
     WorkflowOrigin,
 )
 from app.services.briefing.schedule import resync_briefing_schedules
-from app.services.notification_service import NotificationService
+from app.services.conversation.tell_queue import tell_user
 from app.services.system_workflows.definitions import SYSTEM_WORKFLOWS_BY_INTEGRATION
 from app.services.system_workflows.definitions.briefing import BRIEFING_SYSTEM_WORKFLOWS
 from app.services.system_workflows.recipes import install_recipe
@@ -182,21 +176,10 @@ async def _notify_workflows_provisioned(
     integration_display_name: str,
     created: list[CreateWorkflowRequest],
 ) -> None:
-    """Send a friendly notification summarising the newly provisioned workflows."""
-    integration_name = integration_display_name
-
-    if len(created) == 1:
-        title = f"I set up a workflow for your {integration_name}"
-    else:
-        title = f"I set up {len(created)} workflows for your {integration_name}"
-
-    workflow_lines = "\n".join(f"• {r.title}: {r.description}" for r in created)
-    body = f"Here's what I've got running for you:\n\n{workflow_lines}\n\nYou can adjust or turn them off anytime."
-
+    """Tell the user which workflows were just set up for the integration."""
     try:
-        notification_service = NotificationService()
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(
                     user_id,
                     "system_workflows_provisioned",
@@ -204,27 +187,16 @@ async def _notify_workflows_provisioned(
                     ",".join(sorted(r.title for r in created)),
                 ),
                 user_id=user_id,
+                facts=(
+                    WorkflowsSetUp(
+                        integration=integration_display_name,
+                        workflows=tuple(r.title for r in created),
+                    ),
+                ),
+                links=(TellLink(purpose=LinkPurpose.OPEN_WORKFLOWS, url=WORKFLOWS_PATH),),
                 source=NotificationSourceEnum.SYSTEM_WORKFLOWS_PROVISIONED,
                 type=NotificationType.SUCCESS,
                 priority=2,
-                content=NotificationContent(
-                    title=title,
-                    body=body,
-                    actions=[
-                        NotificationAction(
-                            type=ActionType.REDIRECT,
-                            label="View Workflows",
-                            style=ActionStyle.PRIMARY,
-                            config=ActionConfig(
-                                redirect=RedirectConfig(
-                                    url="/workflows",
-                                    open_in_new_tab=False,
-                                    close_notification=True,
-                                )
-                            ),
-                        )
-                    ],
-                ),
                 details=SystemWorkflowsProvisionedNotification(
                     kind=NotificationKind.SYSTEM_WORKFLOWS_PROVISIONED,
                     integration_display_name=integration_display_name,

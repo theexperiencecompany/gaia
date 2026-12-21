@@ -201,6 +201,15 @@ class TodoWoke(_Entry):
     run: TodoRun
 
 
+class NoticeLink(BaseModel):
+    """A link a notice carries as a button: a chat app's inline button, or the bare URL where it has none."""
+
+    model_config = WIRE_CONFIG
+
+    label: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+
+
 class Notice(_Entry):
     """Text delivered to the user outside a step, with the cards of the work it reports."""
 
@@ -211,6 +220,8 @@ class Notice(_Entry):
     follow_up_actions: tuple[str, ...] = ()
     # A hosted image a chat platform shows as a photo, captioned with the first bubble.
     image_url: str | None = None
+    # Shown as buttons under the text, never written into it.
+    links: tuple[NoticeLink, ...] = ()
 
 
 class WorkStarted(_Entry):
@@ -276,6 +287,16 @@ class ApprovalDecided(_Entry):
     feedback: str | None = None
 
 
+class MadeInApp(BaseModel):
+    """One write a work's run made in a connected app: what its call sent and what the app gave back."""
+
+    tool: str
+    # The call's own arguments, as the model wrote them.
+    arguments: dict[str, JsonValue]
+    # The ids and links the app's result held, keyed by where they sat in it.
+    returned: dict[str, str] = Field(default_factory=dict)
+
+
 class WorkFinished(_Entry):
     """Background work ended."""
 
@@ -283,6 +304,8 @@ class WorkFinished(_Entry):
     task_id: str
     outcome: WorkOutcome
     report: str
+    # What the run made in the user's apps, read from its own calls rather than its report.
+    made: tuple[MadeInApp, ...] = ()
     # The cards the work showed; they stay in the work's bubble, which the narrating reply names.
     tool_data: tuple[ToolDataEntry, ...] = ()
     # What the review of the run's declared outcome adds for the reply; not part of the report.

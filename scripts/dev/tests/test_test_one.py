@@ -151,3 +151,39 @@ def test_a_db_migration_test_runs_with_its_conftest_and_extras() -> None:
     )
     assert done.returncode == 0, (done.stdout + done.stderr)[-1500:]
     assert " passed" in done.stdout
+
+
+def _uv_calls(args: list[str], tmp_path_factory: pytest.TempPathFactory) -> list[str]:
+    """Run the script with a uv that logs each call's argv on one line; return the lines."""
+    bin_dir = tmp_path_factory.mktemp("bin")
+    log = bin_dir / "uv.log"
+    uv = bin_dir / "uv"
+    uv.write_text(f'#!/bin/sh\necho "$*" >> {log}\n')
+    uv.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "MISE_ORIGINAL_CWD": str(REPO_ROOT),
+    }
+    subprocess.run(["bash", str(SCRIPT), *args], cwd=REPO_ROOT, env=env, check=True)
+    return log.read_text().splitlines()
+
+
+def test_a_render_test_gets_the_chromium_shell_ci_installs_first(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Regression: on a fresh Mac every render test failed with "Executable doesn't exist"."""
+    calls = _uv_calls(["apps/api/tests/integration/render"], tmp_path_factory)
+    browser = REPO_ROOT / "scripts/ci/browser.sh"
+    assert (
+        calls[0]
+        == f"run --group backend --group dev bash {browser} install-playwright-chromium python"
+    )
+    assert calls[1].startswith("run --group backend --group dev pytest")
+    assert len(calls) == 2
+
+
+def test_other_tests_install_no_browser(tmp_path_factory: pytest.TempPathFactory) -> None:
+    calls = _uv_calls(["apps/api/tests/conftest.py"], tmp_path_factory)
+    assert len(calls) == 1
+    assert calls[0].startswith("run --group backend --group dev pytest")

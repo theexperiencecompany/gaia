@@ -19,24 +19,31 @@ import os
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.pool import NullPool
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.config.settings import settings
 import app.db.postgresql as postgresql_module
+from app.db.redis import redis_cache
 from app.db.repositories.integrations import integration_repository
-from tests.helpers import ensure_migrated_database, worker_database_url, worker_redis_url
-
-_prepared: set[str] = set()
+from tests.helpers import (
+    create_test_engine,
+    ensure_migrated_database,
+    worker_database_url,
+    worker_redis_url,
+)
 
 # ---------------------------------------------------------------------------
 # Session-scoped connections (one per test run)
 # ---------------------------------------------------------------------------
 
 
+def _redis_url() -> str:
+    return os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+
+
 @pytest.fixture(scope="session")
 def redis_url() -> str:
-    return os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+    return _redis_url()
 
 
 @pytest.fixture(scope="session")
@@ -44,7 +51,30 @@ def postgres_url() -> str:
     """Return this worker's migrated database: a users row cascades, so a worker deleting the shared test user's wiped another's data."""
     url = worker_database_url("real")
     asyncio.run(ensure_migrated_database(url))
+    asyncio.run(_register_platform(url, _redis_url()))
     return url
+
+
+async def _register_platform(postgres_url: str, redis_url: str) -> None:
+    """Register the rows each code-catalogue id references, as every pod does at startup, on a loop and Redis client of its own.
+
+    Run from a test's fixture instead, its cache writes pooled a connection on that test's loop into
+    whatever client a module had patched into redis_cache, and the module's tests then read it (#2442).
+    """
+    engine = create_test_engine(postgres_url)
+    client = Redis.from_url(worker_redis_url(redis_url), decode_responses=True)
+
+    async def engine_accessor() -> AsyncEngine:
+        return engine
+
+    try:
+        with pytest.MonkeyPatch.context() as patches:
+            patches.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+            patches.setattr(redis_cache, "redis", client)
+            await integration_repository.register_platform(OAUTH_INTEGRATIONS)
+    finally:
+        await client.aclose()
+        await engine.dispose()
 
 
 # ---------------------------------------------------------------------------
@@ -61,17 +91,13 @@ async def pg_engine(
     settings.POSTGRES_URL follows, so an engine the app builds itself (a live app's provider) dials
     the same database. Rows are not emptied: tests on one worker delete what they seeded.
     """
-    engine = postgresql_module.create_postgres_engine(postgres_url, poolclass=NullPool)
+    engine = create_test_engine(postgres_url)
 
     async def engine_accessor() -> AsyncEngine:
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
     monkeypatch.setattr(settings, "POSTGRES_URL", postgres_url)
-    if postgres_url not in _prepared:
-        # What every pod registers at startup: the row each code-catalogue id's records reference.
-        await integration_repository.register_platform(OAUTH_INTEGRATIONS)
-        _prepared.add(postgres_url)
     yield engine
     await engine.dispose()
 
@@ -82,8 +108,6 @@ async def real_redis(redis_url: str, monkeypatch):
 
     Each xdist worker uses its own Redis DB so parallel tests don't wipe each other's keys during flushdb() teardown.
     """
-    from app.db.redis import redis_cache
-
     client = Redis.from_url(worker_redis_url(redis_url), decode_responses=True)
     await client.ping()
 

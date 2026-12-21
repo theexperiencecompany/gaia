@@ -119,7 +119,6 @@ POOL = FactPool(
         done_since=datetime(2026, 11, 10, tzinfo=UTC),
         recent_openings=[],
     ),
-    criteria={},
 )
 _COMPOSITION = BriefComposition.model_validate(
     {
@@ -165,7 +164,7 @@ _COMPOSITION = BriefComposition.model_validate(
                 "takeaway": "Most of it was junk.",
             },
             {"kind": "progress", "goal_id": "g1"},
-            {"kind": "note", "text": "A light afternoon after the board call."},
+            {"kind": "note", "text": "A light afternoon after the board call.", "covers": []},
         ]
     }
 )

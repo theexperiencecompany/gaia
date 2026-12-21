@@ -15,6 +15,7 @@ from app.constants.notifications import (
     ProactiveMessageClass,
 )
 from app.models.chat_models import ConversationSource
+from app.models.conversation_log_models import NoticeLink
 from app.models.notification.details_models import TodoNotification
 from app.models.notification.notification_models import (
     ActionConfig,
@@ -113,12 +114,13 @@ class TestChannelAdapterBaseHelpers:
 
 @pytest.mark.asyncio
 class TestExternalPlatformTransform:
-    async def test_standard_message_parts(self) -> None:
+    async def test_a_chat_reads_the_body_never_the_title_above_it(self) -> None:
+        """A chat once read a bold code-built title above the message it repeated."""
         request = _make_request(title="My Title", body="My body")
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**My Title**\nMy body"
+        assert content.text == "My body"
         assert content.origin == notice_origin(request)
         assert content.message_class is request.message_class
 
@@ -129,15 +131,18 @@ class TestExternalPlatformTransform:
             content = await DiscordChannelAdapter().transform(request)
         assert content.text == "just body"
 
-    async def test_redirect_actions_appended_as_commonmark_link(self) -> None:
+    async def test_a_redirect_action_rides_as_a_button_never_in_the_text(self) -> None:
         action = _make_redirect_action(label="View Task", url="/todos/1")
         request = _make_request(title="Task", body="details", actions=[action])
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert "[View Task](https://app.example.com/todos/1)" in content.text
+        assert content.text == "details"
+        assert content.links == (
+            NoticeLink(label="View Task", url="https://app.example.com/todos/1"),
+        )
 
-    async def test_the_whole_payload_carries_every_link_on_one_line_after_the_text(
+    async def test_the_whole_payload_carries_every_link_as_a_button(
         self,
     ) -> None:
         actions = [
@@ -151,13 +156,22 @@ class TestExternalPlatformTransform:
             content = await DiscordChannelAdapter().transform(request)
         assert content == ExternalPayload(
             notification_id="notif-1",
-            text=(
-                "**Task**\ndetails\n\n"
-                "[View Task](https://example.com/INBOX/todos/1) · [Open](https://example.com/INBOX/x)"
-            ),
+            text="details",
             origin=notice_origin(request),
             message_class=ProactiveMessageClass.ROUTINE,
+            links=(
+                NoticeLink(label="View Task", url="https://example.com/INBOX/todos/1"),
+                NoticeLink(label="Open", url="https://example.com/INBOX/x"),
+            ),
         )
+
+    async def test_an_absolute_link_is_kept_as_it_is(self) -> None:
+        action = _make_redirect_action(label="Open", url="https://live.test/s1")
+        request = _make_request(title="", body="step", actions=[action])
+        with patch("app.services.notification.channels.external.settings") as s:
+            s.FRONTEND_URL = "https://app.example.com"
+            content = await DiscordChannelAdapter().transform(request)
+        assert content.links == (NoticeLink(label="Open", url="https://live.test/s1"),)
 
     async def test_rich_content_is_ignored(self) -> None:
         # Workflow results now reach the user as real chat messages, not through
@@ -175,7 +189,7 @@ class TestExternalPlatformTransform:
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**Workflow Done**\nCompleted in 30s"
+        assert content.text == "Completed in 30s"
 
 
 LINKED_USER = UserDocument(
@@ -224,6 +238,28 @@ class TestExternalPlatformDeliver:
         assert kwargs["message"].notice_id == "notice:notif-1"
         assert status.status == NotificationStatus.DELIVERED
         assert status.skipped is False
+
+    async def test_deliver_hands_the_links_to_the_chat_as_buttons(self) -> None:
+        link = NoticeLink(label="Open in GAIA", url="https://app.example.com/c/1")
+        payload = ExternalPayload(
+            notification_id="notif-1",
+            text="hello",
+            origin="o",
+            message_class=ProactiveMessageClass.ROUTINE,
+            links=(link,),
+        )
+        with (
+            patch(f"{EXTERNAL}.user_repository.get", AsyncMock(return_value=LINKED_USER)),
+            patch(
+                f"{EXTERNAL}.post_to_platform_chat",
+                new_callable=AsyncMock,
+                return_value=OutboundResult.PUBLISHED,
+            ) as post,
+        ):
+            await DiscordChannelAdapter().deliver(payload, "c6c289e49e9c05b214586038")
+
+        message = post.await_args.kwargs["message"]
+        assert (message.text, message.links) == ("hello", (link,))
 
     async def test_an_unlinked_platform_is_skipped_without_posting(self) -> None:
         with (
@@ -333,22 +369,13 @@ class TestExternalAdapterIdentity:
 class TestExternalTransformBrutalEdges:
     """Pins the exact CommonMark output: no stray whitespace, no platform-specific markdown leaking through."""
 
-    async def test_title_only_has_no_trailing_newline(self) -> None:
-        # A reminder with a title and empty body must not emit a dangling "\n".
-        request = _make_request(title="Reminder", body="")
-        with patch("app.services.notification.channels.external.settings") as s:
-            s.FRONTEND_URL = "https://app.example.com"
-            content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**Reminder**"
-
-    async def test_actions_only_has_no_leading_newline(self) -> None:
-        # With empty title/body, an action link must not be prefixed by "\n\n".
+    async def test_actions_only_leave_no_text(self) -> None:
         action = _make_redirect_action(label="Open", url="/x")
         request = _make_request(title="", body="", actions=[action])
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "[Open](https://app.example.com/x)"
+        assert content.text == ""
 
     @pytest.mark.parametrize(
         "adapter_cls",
@@ -363,12 +390,12 @@ class TestExternalTransformBrutalEdges:
     async def test_transform_emits_commonmark_for_every_platform(self, adapter_cls) -> None:
         # The refactor's core promise: Python emits platform-AGNOSTIC CommonMark.
         # If convert_to_whatsapp_markdown (etc.) is re-added here, WhatsApp's
-        # title becomes *Reminder* — this catches that regression on all five.
-        request = _make_request(title="Reminder", body="Take a break")
+        # bold becomes *Take* — this catches that regression on all five.
+        request = _make_request(title="Reminder", body="**Take** a break")
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await adapter_cls().transform(request)
-        assert content.text == "**Reminder**\nTake a break"
+        assert content.text == "**Take** a break"
 
     async def test_redirect_action_with_no_url_is_skipped_not_crashed(self) -> None:
         # A REDIRECT action whose config.redirect is None must be skipped, not
@@ -383,4 +410,4 @@ class TestExternalTransformBrutalEdges:
         with patch("app.services.notification.channels.external.settings") as s:
             s.FRONTEND_URL = "https://app.example.com"
             content = await DiscordChannelAdapter().transform(request)
-        assert content.text == "**T**\nB"
+        assert content.text == "B"

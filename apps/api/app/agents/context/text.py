@@ -185,6 +185,13 @@ CORE_MEMORY_HEADER = "What you remember about this user (memory core):"
 
 GAIA_KNOWLEDGE_HEADER = "About Gaia (your identity and capabilities):"
 
+#: One rule for every worker tier: the approval gate owns confirmation, not the prompt.
+APPROVAL_GATE_RULE: Final[str] = (
+    "APPROVALS: the approval gate owns confirmation. Call the tool directly; never ask "
+    "the user to confirm in prose or with ask_user. If a call returns PENDING, the "
+    "request is already with the user, so leave it for them to decide."
+)
+
 #: Tells the model its view is partial when the volatile block overruns the
 #: ceiling in ``assemble``. Fixed text, so the notice does not itself grow with
 #: the content it stands in for.

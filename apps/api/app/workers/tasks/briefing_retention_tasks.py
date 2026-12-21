@@ -1,7 +1,7 @@
 """Nightly sweep that deletes briefs past their retention, each with its edition image.
 
-A TTL index would drop the document and strand its image in the blob store, so retention
-is this sweep's: the image goes first, then the brief that names it.
+The retention purge would drop the row and strand its image in the blob store, so briefs
+are this sweep's: the image goes first, then the brief that names it.
 """
 
 from datetime import UTC, datetime

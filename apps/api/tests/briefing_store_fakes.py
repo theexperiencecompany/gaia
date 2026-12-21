@@ -16,7 +16,7 @@ import datetime as dt
 from datetime import UTC, date, datetime
 import inspect
 from operator import attrgetter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import _Call, call
 
 import pytest
@@ -27,6 +27,7 @@ from app.constants.integrations import IntegrationStatus, ReadIssue
 from app.constants.notifications import DeliveryChannelType
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories.errors import AlreadyExistsError
+from app.models import scout_models
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_pool_models import RunsPerDay, ThreadActivity
@@ -40,13 +41,16 @@ from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integration_models import UserIntegrationDocument
 from app.models.reminder_models import ReminderDocument
-from app.models.scout_models import Sighted, SignalMemoryDocument
+from app.models.scout_models import Sighted, Signal, SignalMemoryDocument
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
 from app.models.workflow_execution_models import WorkflowExecutionDocument
 from app.models.workflow_models import WorkflowDocument
 from app.utils.timezone import as_utc
+
+if TYPE_CHECKING:
+    from app.models.brief_preference_models import BriefAppPreferenceDocument
 
 
 class Store:
@@ -345,6 +349,42 @@ class InMemorySignalMemory(Store):
                 self.rows.append(row)
             row.last_state, row.last_seen = signal.state, at
 
+    async def record_signals(self, user_id: str, signals: Sequence[Signal], at: datetime) -> None:
+        await self.record_seen(user_id, signals, at)
+        for signal in signals:
+            [row] = self._matching(user_id, [signal])
+            now = (signal.due_at, signal.title, scout_models.assignees_of(signal), signal.amount)
+            was = (row.last_due_at, row.last_title, row.last_assignees, row.last_amount)
+            if row.last_title is not None and was != now:
+                row.changed_at = at
+            row.last_due_at, row.last_title, row.last_assignees, row.last_amount = now
+            row.gone_at = row.gone_state = None
+
+    async def mark_gone(
+        self, user_id: str, integration_id: str, read_at: datetime, at: datetime, *, since: datetime
+    ) -> int:
+        gone = [
+            r
+            for r in self.rows
+            if r.user_id == user_id
+            and r.integration_id == integration_id
+            and since <= r.last_seen < read_at
+            and r.gone_at is None
+        ]
+        for row in gone:
+            row.gone_at, row.gone_state = at, row.last_state
+        return len(gone)
+
+    async def find_gone_since(self, user_id: str, since: datetime) -> list[SignalMemoryDocument]:
+        return sorted(
+            (
+                r.model_copy(deep=True)
+                for r in self.rows
+                if r.user_id == user_id and r.gone_at is not None and r.gone_at >= since
+            ),
+            key=attrgetter("gone_at"),
+        )
+
     async def mark_shown(self, user_id: str, signals: Sequence[Sighted], at: datetime) -> None:
         for row in self._matching(user_id, signals):
             row.times_shown += 1
@@ -540,6 +580,10 @@ class InMemoryConversations(Store):
         return _limited(newer, limit)
 
 
+#: When an earlier brief first read an app the world keeps a record of.
+_EARLIER_READ = datetime(2026, 1, 1, tzinfo=UTC)
+
+
 class InMemoryUserIntegrations(Store):
     def __init__(self) -> None:
         super().__init__()
@@ -555,11 +599,17 @@ class InMemoryUserIntegrations(Store):
         ]
 
     def keep(self, user_id: str, integration_id: str, status: IntegrationStatus) -> None:
-        """Hold a record for the integration unless the user has one: a scout only runs on those."""
+        """Hold a record for the integration unless the user has one: a scout only runs on those.
+
+        The app was read by an earlier brief, so today's read is not its first.
+        """
         if not any(r.user_id == user_id and r.integration_id == integration_id for r in self.rows):
             self.rows.append(
                 UserIntegrationDocument(
-                    user_id=user_id, integration_id=integration_id, status=status
+                    user_id=user_id,
+                    integration_id=integration_id,
+                    status=status,
+                    first_read_at=_EARLIER_READ,
                 )
             )
 
@@ -602,3 +652,21 @@ class InMemoryUserIntegrations(Store):
             self.rows[index] = row.model_copy(update={"first_read_at": datetime.now(UTC)})
             return True
         return False
+
+
+class InMemoryBriefRules(Store):
+    """The rules the user set for their apps in chat."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[BriefAppPreferenceDocument] = []
+
+    async def list_for_user(
+        self,
+        user_id: str,
+        *,
+        sort: Sequence[tuple[str, int]] | None = None,
+        limit: int = 0,
+        skip: int = 0,
+    ) -> list[BriefAppPreferenceDocument]:
+        return _limited([r for r in self.rows if r.user_id == user_id][skip:], limit)

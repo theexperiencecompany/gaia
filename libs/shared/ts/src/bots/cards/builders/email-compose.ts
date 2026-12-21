@@ -2,7 +2,7 @@ import type { EmailComposeData } from "../../../chat/types";
 import { truncateText } from "../../../utils/formatters";
 import { htmlToPlainText } from "../../utils/formatters";
 import { type BotActionable, heldActionIds } from "../invoke";
-import type { Card, CardBlock, CardField, CardInvokeAction } from "../types";
+import type { Card, CardAction, CardBlock, CardField } from "../types";
 
 /** A draft as a bot receives it: with its Send action id. */
 type BotEmailDraft = EmailComposeData &
@@ -13,6 +13,7 @@ const SENT_TITLE = "Email sent";
 /** Enough of the body to recognise the draft; the full text is in Gmail. */
 const EMAIL_BODY_PREVIEW_MAX = 600;
 const SEND_LABEL = "Send";
+const OPEN_LABEL = "Open in Gmail";
 /** The card is only shown once the draft exists in Gmail. */
 const DRAFT_FOOTER = "Saved to your Gmail drafts";
 /** Asking GAIA in chat is how a text-only platform's user sends it. */
@@ -38,18 +39,22 @@ function bodyPreview(draft: BotEmailDraft): string {
   return truncateText(body.trim(), EMAIL_BODY_PREVIEW_MAX);
 }
 
-function sendActions(draft: BotEmailDraft): CardInvokeAction[] {
+function draftActions(draft: BotEmailDraft): CardAction[] {
+  const actions: CardAction[] = [];
   const actionId = draft.bot_actions?.send;
-  if (!actionId || draft.sent) return [];
-  return [
-    {
+  if (actionId && !draft.sent) {
+    actions.push({
       kind: "invoke",
       label: SEND_LABEL,
       actionId,
       objectKey: DRAFT_OBJECT_KEY,
       style: "primary",
-    },
-  ];
+    });
+  }
+  if (draft.open_url) {
+    actions.push({ kind: "link", label: OPEN_LABEL, url: draft.open_url });
+  }
+  return actions;
 }
 
 function buildDraftCard(draft: BotEmailDraft): Card {
@@ -65,14 +70,14 @@ function buildDraftCard(draft: BotEmailDraft): Card {
       ? { label: "Sent", tone: "success" }
       : { label: "Draft", tone: "info" },
     blocks,
-    actions: sendActions(draft),
+    actions: draftActions(draft),
     textHint: draft.sent ? undefined : SEND_HINT,
     footer: draft.sent ? undefined : DRAFT_FOOTER,
     actionIds: heldActionIds(draft),
   };
 }
 
-/** One card per composed draft: who it goes to, what it says, and Send. */
+/** One card per composed draft: who it goes to, what it says, Send, and Open in Gmail. */
 export function buildEmailComposeCards(drafts: BotEmailDraft[]): Card[] {
   return drafts.map(buildDraftCard);
 }

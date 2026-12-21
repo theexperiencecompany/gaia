@@ -186,7 +186,7 @@ NOTION_DELETE_BLOCK(block_id="<block_uuid>")
 
 ### Override / Replace Page Content
 
-To completely replace a page's content (destructive, confirm with user first):
+To completely replace a page's content (destructive):
 
 ```
 NOTION_REPLACE_PAGE_CONTENT(
@@ -196,7 +196,7 @@ NOTION_REPLACE_PAGE_CONTENT(
 )
 ```
 
-> This deletes all existing children and inserts new ones. Always confirm with user before using. The `backup=true` flag creates a recoverable snapshot.
+> This deletes all existing children and inserts new ones; The `backup=true` flag creates a recoverable snapshot.
 
 ---
 
@@ -241,13 +241,13 @@ Created: "Q1 Report"
 Re-fetch the affected portion and summarize:
 - what changed
 - what stayed the same
-- anything that needs user confirmation
+- anything that needs the user's attention
 
 ---
 
 ## Anti-Patterns
 
-- Creating a new page when the user wanted an edit (unless confirmed or content warrants it)
+- Creating a new page when the user wanted an edit (unless the user asked for one or content warrants it)
 - Overwriting large content without explicit instruction
 - Editing without reading current content first
 - Dumping raw API output instead of summarizing

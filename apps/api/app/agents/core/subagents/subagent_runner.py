@@ -55,8 +55,6 @@ from app.agents.tools.todo_tools import open_todos
 from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
-    IRREVERSIBLE_APPROVED_BRIEF,
-    IRREVERSIBLE_UNAPPROVED_BRIEF,
     NO_ANSWER_NOTICE,
     RUN_STALLED_NOTICE,
     TIME_HORIZON_BRIEF,
@@ -395,10 +393,8 @@ def _process_messages_payload(
         if run.stream_writer and claim_tool_output(
             run.ctx.stream_id or "", chunk.tool_call_id, run.subagent_id
         ):
-            tool_output_payload = ToolOutputPayload(
-                tool_call_id=chunk.tool_call_id,
-                output=content_str,
-                subagent_id=run.subagent_id,
+            tool_output_payload = ToolOutputPayload.of_message(
+                chunk.tool_call_id, content_str, chunk.artifact, run.subagent_id
             )
             run.stream_writer({"tool_output": tool_output_payload.model_dump(exclude_none=True)})
 
@@ -1035,11 +1031,6 @@ def _render_intent(intent: ExecutorIntent) -> str:
     if defaults:
         lines.append("Defaults assumed (name them in your report):")
         lines.extend(f"- {d}" for d in defaults)
-    lines.append(
-        IRREVERSIBLE_APPROVED_BRIEF
-        if intent.irreversible_approved
-        else IRREVERSIBLE_UNAPPROVED_BRIEF
-    )
     return "\n".join(lines)
 
 

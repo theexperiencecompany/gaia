@@ -5,8 +5,9 @@
  * They are used by the shared command handlers in commands.ts
  * and can also be called directly when assembling custom responses.
  *
- * formatBotError is the single error formatter for all bots: one line per
- * reason classifyBotFailure gives.
+ * formatBotError is the single error formatter for all bots: the link prompt, GAIA's
+ * own words for a used-up allowance, a usage wall's reason, or one plain line saying
+ * GAIA cannot answer right now.
  */
 import { slackifyMarkdown } from "slackify-markdown";
 import type {
@@ -15,12 +16,8 @@ import type {
   WorkflowWithIntegrations,
 } from "../../api/generated";
 import type { PlatformName } from "../types";
-import {
-  BOT_FAILURE_REASON,
-  type BotFailureReason,
-  classifyBotFailure,
-} from "./failure-reasons";
-import { getErrorReason } from "./logger";
+import { BOT_FAILURE_REASON, classifyBotFailure } from "./failure-reasons";
+import { getApiErrorCode, getErrorReason } from "./logger";
 import { isTableRow, isTableSeparator, PLATFORM_DISPLAY_NAMES } from "./text";
 
 /**
@@ -569,8 +566,8 @@ Type /help <command> for details.`,
  *
  * Every non-2xx body is the flat error envelope, and its `message` is the
  * copy to show: `RateLimitExceededException` composes copy naming the wall
- * that was hit ("You've used today's AI usage allowance. Upgrade to Pro for
- * higher limits."), which is the only place that distinction exists.
+ * that was hit ("You've used today's allowance, so I can't reply until it
+ * resets."), which is the only place that distinction exists.
  */
 function serverMessage(error: unknown): string | null {
   const candidate = getErrorReason(error).message;
@@ -587,25 +584,16 @@ function buildAccountNotLinkedMessage(platform?: PlatformName): string {
   return `🔗 ${account} isn't linked to GAIA yet. Send /auth to link it.`;
 }
 
-const GENERIC_ERROR_LINE = "❌ Something went wrong. Please try again later.";
+/**
+ * The one line for every failure that leaves GAIA unable to answer (unreachable, timed
+ * out, upgrading, too many messages, any other refusal), so silence never reads as
+ * being ignored. Fixed on purpose: no model can write when GAIA cannot be reached.
+ */
+const GAIA_UNAVAILABLE_LINE =
+  "GAIA is having trouble right now. Try again in a minute.";
 
-/** The line each failure reason shows; a reason missing here shows the generic line. */
-const BOT_ERROR_LINE: Partial<Record<BotFailureReason, string>> = {
-  [BOT_FAILURE_REASON.BOT_API_KEY_INVALID]:
-    "❌ This bot can't reach GAIA right now. We've been alerted; please try again later.",
-  [BOT_FAILURE_REASON.MAINTENANCE]:
-    "GAIA is being upgraded. Please send that again in a few minutes.",
-  [BOT_FAILURE_REASON.UNAUTHORIZED]:
-    "❌ Authentication required. Use `/auth` to link your account.",
-  [BOT_FAILURE_REASON.NOT_FOUND]:
-    "❌ Not found. Please check the ID and try again.",
-  [BOT_FAILURE_REASON.RATE_LIMITED]:
-    "⏳ You're sending messages too fast. Please wait a moment and try again.",
-  [BOT_FAILURE_REASON.TIMEOUT]:
-    "⏳ The request timed out. The server may be busy. Please try again in a moment.",
-  [BOT_FAILURE_REASON.BACKEND_UNREACHABLE]:
-    "🔌 Connection interrupted. Please try again.",
-};
+/** The `code` a usage wall's 429 carries; the flat burst limit sends none. */
+const USAGE_WALL_CODE = "rate_limit_exceeded";
 
 /**
  * Words a failure by the reason classifyBotFailure gives it. Pure: the caller
@@ -619,10 +607,16 @@ export function formatBotError(
   if (reason === BOT_FAILURE_REASON.ACCOUNT_NOT_LINKED) {
     return buildAccountNotLinkedMessage(platform);
   }
-  // Three different walls return 429 (flat anti-spam, plan message quota, daily AI-usage
-  // budget) and only the body says which; waiting never fixes an exhausted allowance.
+  if (reason === BOT_FAILURE_REASON.ALLOWANCE_USED_UP) {
+    return serverMessage(error) ?? GAIA_UNAVAILABLE_LINE;
+  }
+  // A usage wall (plan message quota, daily AI usage) says which one bound, and waiting a
+  // minute never gets past it; the flat burst limit carries no code and reads as the line.
   const fromServer =
-    reason === BOT_FAILURE_REASON.RATE_LIMITED ? serverMessage(error) : null;
-  if (fromServer) return `⏳ ${fromServer}`;
-  return BOT_ERROR_LINE[reason] ?? GENERIC_ERROR_LINE;
+    reason === BOT_FAILURE_REASON.RATE_LIMITED &&
+    getApiErrorCode(error) === USAGE_WALL_CODE
+      ? serverMessage(error)
+      : null;
+  if (fromServer) return fromServer;
+  return GAIA_UNAVAILABLE_LINE;
 }

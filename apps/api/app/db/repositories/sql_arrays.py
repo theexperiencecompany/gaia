@@ -15,7 +15,7 @@ TEXT_EMPTY_ARRAY = cast(literal("{}"), ARRAY(Text))
 def appended_unique(
     array: QueryableAttribute[TextArray], values: Sequence[str]
 ) -> ColumnElement[TextArray]:
-    """Return array with each of values it lacks appended in order, as $addToSet $each did."""
+    """Return array with each of values it lacks appended in order."""
     # pragma: no mutate start — the alias name and the column's Text type never reach the result
     fresh = (
         func.unnest(cast(list(dict.fromkeys(values)), ARRAY(Text)))

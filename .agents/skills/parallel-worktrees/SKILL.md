@@ -11,7 +11,7 @@ RabbitMQ vhost, so `mise dev` (or `mise dev --sim`) in one worktree never collid
 with another. The shared Docker containers (Postgres, RabbitMQ) are used by
 all worktrees at once, each split per worktree by database or vhost.
 
-`wt` is pinned in `mise.toml [tools]` (`ubi:max-sixty/worktrunk`), so every clone
+`wt` is pinned in `mise.toml [tools]` (`github:max-sixty/worktrunk`), so every clone
 has it. Run it via the mise shim (`wt ...`) or `mise exec -- wt ...`.
 
 ## One-time setup (per machine)

@@ -96,7 +96,6 @@ class World:
     log: OpenedOnlyLog
     user: AuthenticatedUser
     create: AsyncMock
-    budget: AsyncMock
     files: MagicMock
     capture: MagicMock
     title: MagicMock
@@ -107,6 +106,9 @@ class World:
     token: MagicMock
     prep: MagicMock
     adopt: AsyncMock
+
+    def assert_charged_once(self) -> None:
+        self.charge.assert_awaited_once_with(USER, "chat_messages")
 
     async def entries(self) -> list[Entry]:
         return [logged.entry for logged in await self.log.read_after(CONVERSATION, USER, 0)]
@@ -141,7 +143,6 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         log=log,
         user=make_authenticated_user(user_id=USER),
         create=AsyncMock(side_effect=create),
-        budget=AsyncMock(),
         files=files,
         capture=MagicMock(),
         title=MagicMock(return_value="title-coroutine"),
@@ -157,14 +158,13 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         patch(f"{SEND}.runtime_ports", return_value=runtime.ports),
         patch(f"{SEND}.create_conversation_service", world.create),
         patch(f"{SEND}.adopt_existing_artifacts", world.adopt),
-        patch(f"{SEND}.enforce_cost_budget", world.budget),
         patch(f"{SEND}.FileService", files),
         patch(f"{SEND}.capture", world.capture),
         patch(f"{SEND}.title_conversation", world.title),
         patch(f"{SEND}.spawn_background_task", world.spawn),
         patch(f"{SEND}.log", world.wide),
         patch(f"{SEND}.BotService", bots),
-        patch(f"{SEND}.charge_bot_turn", world.charge),
+        patch(f"{SEND}.enforce_turn_limits", world.charge),
         patch(f"{SEND}.create_bot_session_token", world.token),
         patch(f"{SEND}.start_turn_prep", world.prep),
         patch(
@@ -232,11 +232,12 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
         posthog_session_id="ph-session",
     )
     assert await world.entries() == [message]
-    world.budget.assert_awaited_once_with(USER, feature_key="chat_messages")
+    world.assert_charged_once()
     world.create.assert_awaited_once_with(
         ConversationModel(conversation_id=CONVERSATION, source=ConversationSource.WEB),
         world.user,
         artifacts_unseeded=True,
+        connected_app_grant_id=None,
     )
     world.adopt.assert_awaited_once_with(USER, CONVERSATION)
     # Read on the send that found no conversation and on the retry after opening it; attached
@@ -289,6 +290,31 @@ async def test_a_send_into_an_open_conversation_is_neither_created_nor_titled(
     world.capture.assert_called_once_with(UserId(USER), _submitted(source="voice", is_reply=True))
 
 
+async def test_an_apps_first_send_opens_a_conversation_that_app_owns(world: World) -> None:
+    body = SendMessageRequest(message_id="m1", text="plan my week")
+
+    await submit_message(
+        CONVERSATION, world.user, body, ConversationSource.MCP, connected_app_grant_id="grant-1"
+    )
+
+    world.create.assert_awaited_once_with(
+        ConversationModel(conversation_id=CONVERSATION, source=ConversationSource.MCP),
+        world.user,
+        artifacts_unseeded=True,
+        connected_app_grant_id="grant-1",
+    )
+
+
+async def test_an_apps_send_is_charged_the_message_quota_and_budget_once(world: World) -> None:
+    body = SendMessageRequest(message_id="m1", text="plan my week")
+
+    await submit_message(
+        CONVERSATION, world.user, body, ConversationSource.MCP, connected_app_grant_id="grant-1"
+    )
+
+    world.assert_charged_once()
+
+
 async def test_a_spoken_first_send_opens_the_conversation_in_the_app_it_was_spoken_in(
     world: World,
 ) -> None:
@@ -303,6 +329,7 @@ async def test_a_spoken_first_send_opens_the_conversation_in_the_app_it_was_spok
         ConversationModel(conversation_id=CONVERSATION, source=ConversationSource.DESKTOP),
         world.user,
         artifacts_unseeded=True,
+        connected_app_grant_id=None,
     )
     world.adopt.assert_awaited_once_with(USER, CONVERSATION)
 
@@ -388,7 +415,7 @@ async def test_a_bot_message_lands_in_its_session_under_its_platform_message_id(
     world.bots.get_or_create_session.assert_awaited_once_with(
         "telegram", "pu1", "ch1", world.user, is_dm=False
     )
-    world.charge.assert_awaited_once_with(USER)
+    world.assert_charged_once()
     world.capture.assert_called_once_with(
         UserId(USER),
         ChatMessageSubmitted(
@@ -471,10 +498,10 @@ async def test_a_barge_in_is_logged_against_its_reply_and_a_resend_keeps_its_seq
     assert world.wide.set_ns.call_args.args == ("conversation",)
 
 
-async def test_an_admitted_send_starts_its_prep_once_the_budget_allows_it(world: World) -> None:
+async def test_an_admitted_send_starts_its_prep_once_charged(world: World) -> None:
     world.log.opened.add(CONVERSATION)
     order: list[str] = []
-    world.budget.side_effect = lambda *_args, **_kwargs: order.append("budget")
+    world.charge.side_effect = lambda *_args: order.append("charge")
     world.prep.side_effect = lambda text: order.append(f"prep:{text}")
 
     await submit_message(
@@ -484,11 +511,11 @@ async def test_an_admitted_send_starts_its_prep_once_the_budget_allows_it(world:
         ConversationSource.WEB,
     )
 
-    assert order == ["budget", "prep:who am I dating"]
+    assert order == ["charge", "prep:who am I dating"]
 
 
 async def test_a_refused_send_starts_no_prep(world: World) -> None:
-    world.budget.side_effect = RuntimeError("over budget")
+    world.charge.side_effect = RuntimeError("over quota")
 
     with pytest.raises(RuntimeError):
         await submit_message(

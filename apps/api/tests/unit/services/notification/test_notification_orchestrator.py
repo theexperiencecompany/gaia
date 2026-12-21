@@ -604,8 +604,10 @@ class TestBulkActions:
             ws.broadcast_to_user = AsyncMock()
             results = await orch.bulk_actions(["n-1", "n-2"], "user-1", BulkActions.MARK_READ)
 
-        assert results["n-1"] is True
-        assert results["n-2"] is True
+        assert results == {"n-1": True, "n-2": True}
+        storage.get_notification.assert_any_await("n-1", "user-1")
+        storage.get_notification.assert_any_await("n-2", "user-1")
+        assert [c.args[0] for c in storage.update_notification.await_args_list] == ["n-1", "n-2"]
 
     async def test_bulk_archive(self) -> None:
         """ARCHIVE bulk action calls archive_notification for each ID."""
@@ -616,22 +618,20 @@ class TestBulkActions:
 
         results = await orch.bulk_actions(["n-1", "n-2"], "user-1", BulkActions.ARCHIVE)
 
-        assert results["n-1"] is True
-        assert results["n-2"] is True
+        assert results == {"n-1": True, "n-2": True}
+        storage.get_notification.assert_any_await("n-1", "user-1")
+        storage.get_notification.assert_any_await("n-2", "user-1")
+        assert [c.args[0] for c in storage.update_notification.await_args_list] == ["n-1", "n-2"]
 
-    async def test_bulk_unknown_action_returns_false(self) -> None:
-        """An unrecognised bulk action type returns False for each ID."""
+    async def test_bulk_unknown_action_raises_instead_of_reporting_false(self) -> None:
+        """Regression: an unknown action left success unbound and the per-ID except turned it into False."""
         storage = AsyncMock()
         orch = NotificationOrchestrator(email_renderers={}, storage=storage)
 
-        # Simulate an unknown action by patching BulkActions value
-        results = await orch.bulk_actions(
-            ["n-1"],
-            "user-1",
-            MagicMock(),
-        )
+        with pytest.raises(AssertionError, match="unreachable"):
+            await orch.bulk_actions(["n-1"], "user-1", MagicMock())
 
-        assert results["n-1"] is False
+        storage.get_notification.assert_not_called()
 
     async def test_bulk_action_exception_returns_false(self) -> None:
         """If mark_as_read raises, that ID gets False and others continue."""
@@ -817,3 +817,38 @@ class TestRouting:
             )._route(request)
 
         assert (channels, routed) == (["inapp"], InApp())
+
+
+class TestNotifyHeld:
+    """Whether a send held the message for quiet hours is what this call's own sends did, never a stored claim."""
+
+    @pytest.mark.parametrize(
+        ("claimed", "status", "held"),
+        [
+            (["telegram"], NotificationStatus.PENDING, True),
+            (["telegram"], NotificationStatus.DELIVERED, False),
+            # A retry that claimed nothing found an unfinished claim, not a scheduled delivery.
+            ([], NotificationStatus.PENDING, False),
+        ],
+        ids=["held-by-this-send", "delivered", "unfinished-claim-left-by-an-earlier-attempt"],
+    )
+    async def test_a_send_is_held_only_when_one_of_its_own_channels_held_it(
+        self, claimed: list[str], status: NotificationStatus, held: bool
+    ) -> None:
+        request = _make_request(channels=[ChannelConfig(channel_type=NotificationChannel.TELEGRAM)])
+        orchestrator = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
+        orchestrator.channel_adapters[NotificationChannel.TELEGRAM] = MagicMock()
+        record = _make_record(request)
+        outcomes = [
+            ChannelDeliveryStatus(channel_type=NotificationChannel.TELEGRAM, status=status)
+            for _ in claimed
+        ]
+        with (
+            patch.object(orchestrator, "_route", AsyncMock(return_value=(["telegram"], TELEGRAM))),
+            patch.object(orchestrator, "_claim", AsyncMock(return_value=claimed)),
+            patch.object(orchestrator, "_deliver_via_channel", AsyncMock(side_effect=outcomes)),
+            patch.object(orchestrator, "_record_outcomes", AsyncMock(return_value=record)),
+        ):
+            notified = await orchestrator.notify(request)
+
+        assert (notified.record, notified.target, notified.held) == (record, TELEGRAM, held)

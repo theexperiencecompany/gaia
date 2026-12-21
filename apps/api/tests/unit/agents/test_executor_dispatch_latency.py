@@ -29,6 +29,7 @@ from app.agents.tools import executor_tool as et
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.models.agent_models import AgentConfigurable
 from app.models.user_models import AuthenticatedUser
+from app.services import latency_metrics
 from shared.py.analytics.catalog.agents import AgentRunCompleted, AgentRunStarted
 
 # A run says it lives in Redis while it runs: give it a per-test Redis, never the ambient one.
@@ -74,6 +75,18 @@ def _run(stream_id: str, **overrides: Any) -> ExecutorRun:
     }
     kwargs.update(overrides)
     return ExecutorRun(**kwargs)
+
+
+@contextmanager
+def _pinned_perf_counter(values: list[float]):
+    """Feed the run's own perf_counter calls from values, leaving every other caller on the real clock.
+
+    Patching time.perf_counter itself would also feed the values to any other thread in
+    the process (Sentry's profiler thread reads it), starving the run of its readings.
+    """
+    clock = SimpleNamespace(perf_counter=MagicMock(side_effect=values), monotonic=time.monotonic)
+    with patch.object(er, "time", clock), patch.object(latency_metrics, "time", clock):
+        yield
 
 
 def _mock_redis(held_value: str | None) -> MagicMock:
@@ -527,7 +540,7 @@ class TestBackgroundRunExactWiring:
             patch.object(er, "teardown_session"),
             patch("app.services.analytics_service.capture", MagicMock()),
             patch.object(er, "stop_requested", is_cancelled_mock),
-            patch.object(time, "perf_counter", side_effect=list(perf_values)),
+            _pinned_perf_counter(list(perf_values)),
         ):
             yield SimpleNamespace(execute=execute, is_cancelled=is_cancelled_mock)
 

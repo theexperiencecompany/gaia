@@ -1,6 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
-from typing import cast
+from typing import NamedTuple, cast
 from uuid import uuid4
 
 from fastapi import HTTPException, status
@@ -18,6 +18,7 @@ from app.models.chat_models import (
     ConversationModel,
     SystemPurpose,
 )
+from app.models.conversation_log_models import Entry
 from app.models.conversation_models import (
     BatchSyncResponse,
     ConversationActionResponse,
@@ -32,11 +33,12 @@ from app.models.conversation_models import (
     PinMessageResponse,
     PinnedMessagesResponse,
     StarConversationResponse,
-    SystemConversationCreated,
     UpdateDescriptionResponse,
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
+from app.services.conversation.log import Accepted, accept, deliver_appended
+from app.services.conversation.ports import Appended, RuntimePorts
 from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation.shown_links import shown_items
 from app.services.links.service import revoke_conversation_links
@@ -114,12 +116,13 @@ async def create_conversation_service(
     user: AuthenticatedUser,
     *,
     artifacts_unseeded: bool = False,
+    connected_app_grant_id: str | None = None,
 ) -> CreateConversationResponse:
     user_id = user.user_id
     if not user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
 
-    created_at = datetime.now(UTC).isoformat()
+    created_at = datetime.now(UTC)
     document = ConversationDocument(
         user_id=user_id,
         conversation_id=conversation.conversation_id,
@@ -130,6 +133,7 @@ async def create_conversation_service(
         source=conversation.source,
         createdAt=created_at,
         artifacts_unseeded=artifacts_unseeded,
+        connected_app_grant_id=connected_app_grant_id,
     )
 
     async def captured() -> None:
@@ -318,7 +322,7 @@ async def get_or_create_todo_conversation(user_id: str, todo_id: str, title: str
         description=title,
         todo_id=todo_id,
         source=ConversationSource.BACKGROUND,
-        createdAt=datetime.now(UTC).isoformat(),
+        createdAt=datetime.now(UTC),
     )
     if await conversation_repository.try_create(document):
         return document.conversation_id
@@ -373,44 +377,63 @@ async def get_starred_messages(user: AuthenticatedUser) -> PinnedMessagesRespons
     )
 
 
-async def create_system_conversation(
-    user_id: str, description: str, system_purpose: SystemPurpose
-) -> SystemConversationCreated:
-    """Create a system-generated conversation, which GAIA's own workflow runs write to."""
-    conversation_id = str(uuid4())
-    created_at = datetime.now(UTC).isoformat()
+class SystemChat(NamedTuple):
+    """The system conversation an entry belongs in: its owner, title and purpose, and its id once it exists."""
 
+    user_id: str
+    description: str
+    purpose: SystemPurpose
+    existing: str | None
+    workflow_id: str | None = None
+
+
+class OpenedConversation(NamedTuple):
+    """A system conversation and the entry just logged in it."""
+
+    conversation_id: str
+    accepted: Accepted
+
+
+async def log_in_system_conversation(
+    ports: RuntimePorts, chat: SystemChat, entry: Entry
+) -> OpenedConversation:
+    """Log entry in the chat's conversation, or create it with entry as its first.
+
+    The head and its first entry commit together, so no system conversation is ever empty;
+    a new one is bound to the chat's workflow when it names one.
+    """
+    if chat.existing is not None:
+        accepted = await accept(ports, chat.existing, chat.user_id, entry)
+        return OpenedConversation(chat.existing, accepted)
+    conversation_id = str(uuid4())
     document = ConversationDocument(
-        user_id=user_id,
+        user_id=chat.user_id,
         conversation_id=conversation_id,
-        description=description,
-        system_purpose=system_purpose,
+        description=chat.description,
+        system_purpose=chat.purpose,
         is_unread=True,
         source=ConversationSource.WORKFLOW_SYSTEM,
-        createdAt=created_at,
+        createdAt=datetime.now(UTC),
     )
-
-    try:
-        await conversation_repository.create(document)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create system conversation: {e!s}",
-        ) from e
-
+    appended = await _open_with_first_entry(ports, document, entry, chat.workflow_id)
     capture(
-        UserId(user_id),
-        ChatConversationCreated(is_system_generated=True, system_purpose=system_purpose.value),
+        UserId(chat.user_id),
+        ChatConversationCreated(is_system_generated=True, system_purpose=chat.purpose.value),
     )
+    accepted = await deliver_appended(ports, conversation_id, chat.user_id, appended)
+    return OpenedConversation(conversation_id=conversation_id, accepted=accepted)
 
-    return SystemConversationCreated(
-        conversation_id=conversation_id,
-        user_id=user_id,
-        description=description,
-        system_purpose=system_purpose,
-        createdAt=created_at,
-        detail="System conversation created successfully",
-    )
+
+@unit_of_work
+async def _open_with_first_entry(
+    ports: RuntimePorts, document: ConversationDocument, first: Entry, workflow_id: str | None
+) -> Appended:
+    await conversation_repository.create(document)
+    if workflow_id is not None:
+        await conversation_repository.set_workflow_binding(
+            document.conversation_id, user_id=document.user_id, workflow_id=workflow_id
+        )
+    return await ports.log.append(document.conversation_id, document.user_id, first)
 
 
 async def update_conversation_description(

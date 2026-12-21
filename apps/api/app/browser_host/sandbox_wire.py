@@ -162,6 +162,8 @@ REFUSAL_KEY = "gaia_refusal"
 BATCH_METHOD = "Gaia.batch"
 #: The commands the sandbox's helpers send, which the gate inspects before they reach the page.
 MOUSE_METHOD = "Input.dispatchMouseEvent"
+#: The mouse event type that begins a click: the one the gate checks and the live view counts.
+MOUSE_PRESSED = "mousePressed"
 KEY_METHOD = "Input.dispatchKeyEvent"
 INSERT_TEXT_METHOD = "Input.insertText"
 FOCUS_METHOD = "DOM.focus"

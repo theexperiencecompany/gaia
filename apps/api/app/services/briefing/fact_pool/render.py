@@ -1,5 +1,7 @@
 """Lay the fact pool out as the plain text the composition reads, one line per item that the voice reads too."""
 
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -9,10 +11,18 @@ from app.agents.prompts.brief_fact_prompts import (
     CALENDAR_LISTED_IN,
     CALENDAR_UNAVAILABLE,
     DONE_BY,
+    DOWN_ASK_NOTE,
+    DOWN_NOTE,
     GOAL_WORK,
+    GROUP_CHANGES,
+    GROUP_LINE,
+    GROUP_MORE,
     ITEM_STATES_LEGEND,
     LINKABLE,
+    MOVED_SINCE,
+    MUST_SHOW_MARK,
     NO_CALENDAR_CONNECTED,
+    NOT_SHARED_NOTE,
     ON_ONE_SUBJECT,
     OPEN_STATE,
     POOL_PART_EMPTY,
@@ -22,10 +32,14 @@ from app.agents.prompts.brief_fact_prompts import (
     SCOUT_STATE,
     SHOWN_NOT_TOTAL_SERIES,
     SIGNED_OUT_NOTE,
+    TITLE_ONLY_LINE,
+    UNLISTED_LINE,
     UNREAD_NOTE,
     WAITING_ON_YOU,
 )
+from app.constants.briefing import BRIEF_GROUP_LINES_CHARS, BRIEF_GROUP_TITLES_CHARS
 from app.constants.integrations import ReadReason
+from app.constants.scouts import SCOUT_DOWN_DAYS_BEFORE_ASK
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import UnreadSource
@@ -35,7 +49,7 @@ from app.models.scout_models import SignalImportance
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, due_on
-from app.services.briefing.fact_pool.must_show import must_show_reason
+from app.services.briefing.fact_pool.groups import news_groups, pool_groups
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.formats import dated, day, moment
 from app.services.briefing.scouts.facts import people_note, seen_note
@@ -126,14 +140,14 @@ def item_line(
     The composition and the voice read the same line; the voice's names its slots beside
     the time and count they write, and what its deliverable holds, but not whether GAIA acts.
     """
-    head = f"{item_id}. [{item.app}] {item_state(item, voiced)}"
-    if item.importance is SignalImportance.HIGH:
-        head += ", important"
-    parts = [f"{head}: {item.title if voiced is None else voiced.fact.title}"]
+    parts = [
+        f"{_head(item_id, item, voiced)}: {item.title if voiced is None else voiced.fact.title}"
+    ]
     if (stands := stands_part(item_id, item, clock, voiced)) is not None:
         parts.append(stands)
     if item.detail:
         parts.append(item.detail)
+    parts += item.changes
     parts += _when(item_id, item, clock, voiced)
     if item.people:
         signal = item.signal
@@ -144,11 +158,18 @@ def item_line(
         parts.append(f"also found by {', '.join(item.also_in)}")
     if (repeat := repeat_note(item, clock)) is not None:
         parts.append(repeat)
-    if item.must_show and voiced is None:
-        parts.append(must_show_reason(item))
+    if (moved := moved_note(item)) is not None:
+        parts.append(moved)
+    if item.must_show is not None and voiced is None:
+        parts.append(MUST_SHOW_MARK.format(reason=item.must_show.value))
     if voiced is not None and (art := voiced.artifact) is not None:
         parts += _deliverable(art)
     return " | ".join(parts)
+
+
+def _head(item_id: int, item: BriefCandidate, voiced: Voiced | None = None) -> str:
+    head = f"{item_id}. [{item.app}] {item_state(item, voiced)}"
+    return f"{head}, important" if item.importance is SignalImportance.HIGH else head
 
 
 def _when(item_id: int, item: BriefCandidate, clock: UserClock, voiced: Voiced | None) -> list[str]:
@@ -240,19 +261,114 @@ def goal_line(goal: GoalState) -> str:
     return f"{line} | stuck a week or more: {'; '.join(goal.stalled)}" if goal.stalled else line
 
 
+@dataclass(frozen=True)
+class _Laid:
+    """The items laid out in their groups' shares: the lines, and the ids each group listed."""
+
+    lines: list[str]
+    listed: dict[str, list[int]]
+    #: The items laid out whole: only their quotes go with them, so a flooded group stays in its share.
+    whole: frozenset[int]
+
+
+def _title_line(item_id: int, item: BriefCandidate, clock: UserClock) -> str:
+    """Say an item by its head and title, with how it changed and still marked as a repeat when one."""
+    parts = [TITLE_ONLY_LINE.format(head=_head(item_id, item), title=item.title), *item.changes]
+    if (repeat := repeat_note(item, clock)) is not None:
+        parts.append(repeat)
+    return " | ".join(parts)
+
+
+def _laid_out(pool: FactPool, ids: Iterable[int]) -> _Laid:
+    """Lay out the items, each group in a bounded share of the prompt, never one it must show.
+
+    A group's items get their whole line while BRIEF_GROUP_LINES_CHARS lasts, then their title
+    while BRIEF_GROUP_TITLES_CHARS lasts; the rest are counted for its note to sum up.
+    """
+    clock = pool.context.clock
+    group_of = {i: group for group, members in pool_groups(pool).items() for i in members}
+    whole: Counter[str] = Counter()
+    titled: Counter[str] = Counter()
+    unlisted: Counter[str] = Counter()
+    listed: dict[str, list[int]] = {}
+    lines: list[str] = []
+    in_full: set[int] = set()
+    for item_id in ids:
+        item = pool.items[item_id]
+        line = item_line(item_id, item, clock)
+        group = group_of.get(item_id)
+        if group is not None and not item.must_show:
+            if whole[group] + len(line) <= BRIEF_GROUP_LINES_CHARS:
+                whole[group] += len(line)
+                in_full.add(item_id)
+            elif (
+                titled[group] + len(short := _title_line(item_id, item, clock))
+                <= BRIEF_GROUP_TITLES_CHARS
+            ):
+                titled[group] += len(short)
+                line = short
+            else:
+                unlisted[group] += 1
+                continue
+        else:
+            in_full.add(item_id)
+        lines.append(line)
+        if group is not None:
+            listed.setdefault(group, []).append(item_id)
+    lines += [UNLISTED_LINE.format(count=n, group=group) for group, n in unlisted.items()]
+    return _Laid(lines, listed, frozenset(in_full))
+
+
+def item_lines(pool: FactPool, ids: Iterable[int] | None = None) -> list[str]:
+    """Lay out the items (every item by default), each group within its share of the prompt."""
+    return _laid_out(pool, pool.items if ids is None else ids).lines
+
+
+def group_lines(pool: FactPool) -> list[str]:
+    """Say each group: its id, its app, the items listed and how many more, and how many are news."""
+    news = news_groups(pool)
+    listed = _laid_out(pool, pool.items).listed
+    lines: list[str] = []
+    for group, ids in pool_groups(pool).items():
+        fresh = news.get(group, [])
+        shown = listed.get(group, [])
+        members = ", ".join(map(str, shown))
+        if len(shown) < len(ids):
+            members = GROUP_MORE.format(ids=members, count=len(ids) - len(shown))
+        line = GROUP_LINE.format(
+            group=group, app=pool.items[ids[0]].app, ids=members, news=len(fresh)
+        )
+        moved = sum(pool.items[i].moved for i in fresh)
+        gone = sum(pool.items[i].gone for i in fresh)
+        counts = GROUP_CHANGES.format(new=len(fresh) - moved - gone, moved=moved, gone=gone)
+        lines.append(line + counts if fresh else line)
+    return lines
+
+
+def moved_note(item: BriefCandidate) -> str | None:
+    """Say where an item of GAIA's own stood at the last brief when it moved since; a scout row says it in its detail."""
+    memory = item.memory
+    if item.signal is not None or not item.moved or memory is None or memory.last_state is None:
+        return None
+    return MOVED_SINCE.format(was=ItemState(memory.last_state).label.lower())
+
+
 def pool_block(pool: FactPool) -> str:
     """Lay out every item, series, quote and goal by id; a part with nothing in it says so."""
     clock = pool.context.clock
     today = clock.now_local.date()
     legend = ITEM_STATES_LEGEND.format(done_since=since_note(pool.context.done_since, clock))
-    items, series, quotes, goals = POOL_PARTS
+    items, groups, series, quotes, goals = POOL_PARTS
+    laid = _laid_out(pool, pool.items)
     parts = [
         f"{items} ({legend})",
-        "\n".join(item_line(i, c, clock) for i, c in pool.items.items()) or POOL_PART_EMPTY,
+        "\n".join(laid.lines) or POOL_PART_EMPTY,
+        groups,
+        "\n".join(group_lines(pool)) or POOL_PART_EMPTY,
         series,
         "\n".join(series_line(s, today) for s in pool.series) or POOL_PART_EMPTY,
         quotes,
-        "\n".join(quote_line(q) for q in pool.quotes) or POOL_PART_EMPTY,
+        "\n".join(quote_line(q) for q in pool.quotes if q.item_id in laid.whole) or POOL_PART_EMPTY,
         goals,
         "\n".join(goal_line(g) for g in pool.goals) or POOL_PART_EMPTY,
     ]
@@ -269,14 +385,26 @@ def _calendar_line(context: PoolContext) -> str:
     return CALENDAR_LISTED_IN.format(span=context.calendar_span, count=context.calendar)
 
 
+#: What the brief is told of each reason an app went unread, beyond its name.
+_REASON_NOTES = {
+    ReadReason.SIGNED_OUT: SIGNED_OUT_NOTE,
+    ReadReason.NOT_SHARED: NOT_SHARED_NOTE,
+    ReadReason.DOWN: DOWN_NOTE,
+}
+
+
 def unread_note(unread: list[UnreadSource]) -> str | None:
     """Say which connected apps went unread, and which of them need a reconnect; None when all were read."""
     if not unread:
         return None
     note = UNREAD_NOTE.format(apps=", ".join(dict.fromkeys(source.app for source in unread)))
-    signed_out = [s.app for s in unread if s.reason is ReadReason.SIGNED_OUT]
-    if signed_out:
-        note += SIGNED_OUT_NOTE.format(apps=", ".join(dict.fromkeys(signed_out)))
+    for reason, said in _REASON_NOTES.items():
+        apps = [s.app for s in unread if s.reason is reason]
+        if apps:
+            note += said.format(apps=", ".join(dict.fromkeys(apps)))
+    for source in unread:
+        if source.reason is ReadReason.DOWN and source.down_days == SCOUT_DOWN_DAYS_BEFORE_ASK:
+            note += DOWN_ASK_NOTE.format(app=source.app, days=source.down_days)
     return note
 
 

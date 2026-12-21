@@ -34,6 +34,7 @@ from app.constants.general import ASK_USER_TOOL_NAME, EXECUTOR_INTEGRATION_ID
 from app.constants.llm import (
     EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_CYCLE_REPEATS,
+    LOOP_GUARD_REUSED_NOTE,
     LOOP_GUARD_STOP_REPEAT,
 )
 from app.db.redis import redis_cache
@@ -572,7 +573,8 @@ class TestARepeatedCallIsNotRerun:
         assert reads.call_count == LOOP_GUARD_STOP_REPEAT - 1
         refused = run.results_from(TOOLS_NODE)[LOOP_GUARD_STOP_REPEAT - 1 :]
         assert len(refused) == repeats - (LOOP_GUARD_STOP_REPEAT - 1)
-        assert all("Blocked without executing" in text for text in refused), refused
+        # read_manual is a declared read, so each repeat is answered from its saved result.
+        assert all(text.endswith(LOOP_GUARD_REUSED_NOTE) for text in refused), refused
         assert run.final_text() == "Read it."
 
     async def test_the_same_call_once_per_delegation_is_never_refused(self):

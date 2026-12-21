@@ -8,7 +8,7 @@ from typing import Final, Literal
 # Maximum devices a user can register for push notifications
 MAX_DEVICES_PER_USER = 10
 
-#: How long a notification is kept; the TTL index on created_at deletes it after that.
+#: How long a notification is kept; the retention purge deletes it after that.
 NOTIFICATION_RETENTION: Final = timedelta(days=90)
 
 # Expo push token format: ExponentPushToken[xxx] or ExpoPushToken[xxx]
@@ -44,14 +44,6 @@ DeliveryChannelType = NotificationChannel | Literal["push", "conversation"]
 DELIVERY_CHANNEL_TYPES: Final = (*NotificationChannel, CHANNEL_TYPE_PUSH, CHANNEL_TYPE_CONVERSATION)
 #: The push category the mobile app answers with approve/deny buttons.
 APPROVAL_PUSH_CATEGORY: Final = "hil_approval"
-#: The title a pending approval's push carries.
-APPROVAL_PUSH_TITLE: Final = "GAIA needs your approval"
-#: The link under an approval sent to a chat app, which opens the chat it was asked in.
-APPROVAL_CHAT_LINK_LABEL: Final = "Approve or decline it in GAIA"
-#: The title of a question GAIA's own work asks the user.
-QUESTION_TITLE: Final = "GAIA has a question"
-#: The link under a question sent to a chat app, which opens the chat it was asked in.
-QUESTION_CHAT_LINK_LABEL: Final = "Answer it in GAIA"
 
 # External channel types a notification can be delivered on
 EXTERNAL_NOTIFICATION_CHANNELS = (
@@ -123,33 +115,73 @@ QUIET_HOURS_EXEMPT: frozenset[ProactiveMessageClass] = frozenset(
 DEFERRED_CHAT_MESSAGE_TASK = "deliver_deferred_chat_message"
 DEFERRED_CHAT_MESSAGE_JOB_PREFIX = "deferred-chat-message:"
 
+# ARQ task that writes a message from facts and sends it (services/conversation/tell.py), the
+# prefix of its per-tell job id, and its retry budget: 15 s doubling over 5 tries, ~4 minutes.
+TELL_TASK = "tell_user"
+
+
+class LinkPurpose(StrEnum):
+    """What a link under a message GAIA writes opens; the delivery layer attaches it as a button."""
+
+    #: The chat in GAIA a run's results are in.
+    OPEN_CHAT = "open_chat"
+    #: The live browser the user takes a step in.
+    LIVE_BROWSER = "live_browser"
+    #: One todo's page, or the todo list.
+    OPEN_TODO = "open_todo"
+    OPEN_TODOS = "open_todos"
+    #: The memories GAIA keeps.
+    OPEN_MEMORIES = "open_memories"
+    #: The user's public holo card.
+    OPEN_HOLO_CARD = "open_holo_card"
+    #: The user's workflows, or one workflow run.
+    OPEN_WORKFLOWS = "open_workflows"
+    OPEN_RUN = "open_run"
+    #: Sign back in to, or connect, one integration; its label names the integration.
+    RECONNECT = "reconnect"
+    #: The plans page, to move to Pro.
+    UPGRADE = "upgrade"
+
+
+#: The label of each link's button: a control's name, never part of the message.
+LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
+    LinkPurpose.OPEN_CHAT: "Open in GAIA",
+    LinkPurpose.LIVE_BROWSER: "Open the browser",
+    LinkPurpose.OPEN_TODO: "View todo",
+    LinkPurpose.OPEN_TODOS: "Review todos",
+    LinkPurpose.OPEN_MEMORIES: "View memories",
+    LinkPurpose.OPEN_HOLO_CARD: "See your holo card",
+    LinkPurpose.OPEN_WORKFLOWS: "View workflows",
+    LinkPurpose.OPEN_RUN: "Open this run",
+    LinkPurpose.RECONNECT: "Reconnect {name}",
+    LinkPurpose.UPGRADE: "Upgrade to Pro",
+}
+
+#: The worker job that tells a user's gathered asks, and the prefix of the key marking one waiting.
+ASK_BATCH_TASK: Final = "deliver_ask_batch"
+ASK_BATCH_SCHEDULED_KEY_PREFIX: Final = "ask-batch-scheduled:"
+#: How long a scheduled mark outlives its job's queueing, so a lost job cannot silence the user's asks for good.
+ASK_BATCH_SCHEDULED_MARGIN: Final = timedelta(minutes=5)
+#: Tries of an ask batch that failed before it handed the message over, and the first wait between them (it doubles).
+ASK_BATCH_MAX_TRIES: Final = 4
+ASK_BATCH_RETRY_DELAY: Final = timedelta(minutes=2)
+#: Where a user's queued browser asks wait for the batch, and how long one waits before it lapses.
+ASK_HANDOFFS_KEY_PREFIX: Final = "ask_handoffs:"
+ASK_HANDOFFS_TTL_SECONDS: Final = 24 * 60 * 60
+
+TELL_JOB_PREFIX = "tell:"
+TELL_MAX_TRIES = 5
+# One more pickup than the job retries: a shutdown that cancels the last write must still reach the alert.
+TELL_WORKER_MAX_TRIES = TELL_MAX_TRIES + 1
+TELL_RETRY_DELAY = timedelta(seconds=15)
+
 # In-app route a notification action redirects to. Shared so the memory-backfill
 # and Gmail-personalization notifications can't drift onto different pages.
 MEMORY_SETTINGS_URL = "/settings/memory"
-
-# Workflow-completion copy: first-person and casual. Each entry is (title, body);
-# {title} is the workflow name, one pair picked per run. In-app (web) heads-up
-# with a "View Results" button, so bodies never claim a place like "in your chat".
-WORKFLOW_DONE_COPY: tuple[tuple[str, str], ...] = (
-    ("sorted {title} for you", "it's all ready whenever you are 🙌"),
-    ("{title} is done", "had a proper look, everything's ready for you"),
-    ("just wrapped up {title}", "pulled it all together, take a peek"),
-    ("handled {title} for you", "all done end to end, give it a look"),
-    ("finished {title}", "got everything ready for you to check out"),
-    ("{title}: all set", "took care of it, here's what I found"),
-)
-
-
-def pick_workflow_done_copy(workflow_id: str, title: str, salt: str) -> tuple[str, str]:
-    """Pick one human completion title/body, rotating per run, no RNG.
-
-    salt (a per-run value such as a timestamp) only seeds the rotation so the
-    same workflow doesn't always read identically; it is never shown to the user.
-    """
-    seed = sum(ord(c) for c in f"{workflow_id}{salt}")
-    title_tmpl, body = WORKFLOW_DONE_COPY[seed % len(WORKFLOW_DONE_COPY)]
-    return title_tmpl.format(title=title), body
-
+#: The user's workflows page.
+WORKFLOWS_PATH = "/workflows"
+#: The subscription section of settings, where a free user upgrades.
+SUBSCRIPTION_SETTINGS_PATH = "/settings?section=subscription"
 
 # A photo caption's limit on Telegram and WhatsApp; post_to_platform_chat carries
 # the rest of a longer caption as follow-up text.

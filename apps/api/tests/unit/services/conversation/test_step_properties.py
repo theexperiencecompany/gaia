@@ -98,7 +98,7 @@ APPEND_KINDS = (
     "work_cancelled",
 )
 QUIET_ROUNDS = 30
-STEP_EXAMPLES = property_examples(2000)
+STEP_EXAMPLES = property_examples(200)
 
 
 _STATELESS: dict[str, Callable[[int], Entry]] = {

@@ -55,9 +55,10 @@ from app.services.delivery.chat_channel import ProactiveTarget, proactive_destin
 from app.services.links.placeholders import resolve_link_placeholders
 from app.services.notification_service import notification_service
 from app.services.todo_activity import (
+    activity_facts,
     recent_run_outcomes,
     record_run_finished,
-    run_finished_marker,
+    run_finished_recorded,
 )
 from app.utils.message_breaks import split_message_bubbles
 from app.utils.redis_utils import RedisPoolManager
@@ -67,28 +68,17 @@ from shared.py.analytics.catalog.todos import TodosRunResultDelivered
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.wide_events import log
 
-_NOT_SENT_NOTES: dict[TodoRunDeliveryOutcome, str] = {
-    TodoRunDeliveryOutcome.UNDELIVERED: "result not sent: no linked chat app accepted it",
-    TodoRunDeliveryOutcome.NOTIFY_OFF: "result not sent: delivery is off for this todo",
-    TodoRunDeliveryOutcome.NOTHING_TO_REPORT: "result not sent: the run found nothing for the user",
-    TodoRunDeliveryOutcome.NARRATION_FAILED: "result not sent: it could not be written up",
-    TodoRunDeliveryOutcome.SILENCED: "kept quiet: the write-up found it not worth a message",
-    TodoRunDeliveryOutcome.HELD_FOR_BRIEF: "result held for the next brief",
-    TodoRunDeliveryOutcome.ASKED: "result not sent: the run asked the user and waits on the answer",
-}
-
 
 class _Resolution(NamedTuple):
-    """What became of one run's result: outcome, activity note, platform, and the target a sent result was routed by."""
+    """What became of one run's result: outcome, platform, and the target a sent result was routed by."""
 
     outcome: TodoRunDeliveryOutcome
-    note: str
     platform: ConversationSource | None = None
     target: ProactiveTarget | None = None
 
 
 def _not_sent(outcome: TodoRunDeliveryOutcome) -> _Resolution:
-    return _Resolution(outcome, _NOT_SENT_NOTES[outcome])
+    return _Resolution(outcome)
 
 
 class FinishedTodoRun(BaseModel):
@@ -220,7 +210,7 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
             f"{LogTag.AGENT} todo run finished for a deleted todo", todo_id=finished.todo_id
         )
         return None
-    if todo.activity_content and run_finished_marker(finished.run_id) in todo.activity_content:
+    if run_finished_recorded(todo.activity_content, finished.run_id):
         return None
 
     held_back = _held_back(finished, todo)
@@ -240,7 +230,10 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
         ),
     )
     summary = finished.result_text.strip().replace("\n", " ")[:RUN_SUMMARY_ACTIVITY_CHARS]
-    return f"{resolution.note} (summary={summary!r})", todo.user_id
+    facts = {"outcome": resolution.outcome.value, "summary": summary}
+    if resolution.platform is not None:
+        facts["platform"] = resolution.platform.value
+    return activity_facts(facts), todo.user_id
 
 
 def _held_back(finished: FinishedTodoRun, todo: TodoDocument) -> TodoRunDeliveryOutcome | None:
@@ -297,7 +290,4 @@ async def _send(finished: FinishedTodoRun, todo: TodoDocument) -> _Resolution:
     if notified.record.status is not NotificationStatus.DELIVERED:
         return _not_sent(TodoRunDeliveryOutcome.UNDELIVERED)._replace(target=notified.target)
     platform = notified.chat_app
-    note = (
-        f"result sent on {platform.value}" if platform else "result sent as an in-app notification"
-    )
-    return _Resolution(TodoRunDeliveryOutcome.DELIVERED, note, platform, notified.target)
+    return _Resolution(TodoRunDeliveryOutcome.DELIVERED, platform, notified.target)

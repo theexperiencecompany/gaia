@@ -27,7 +27,6 @@ const UNSUPPORTED_ON_WEB = [
   "calendar_list_fetch_data",
   "connection_status_data",
   "memory_data",
-  "tool_calls_data",
   "chart_data",
 ];
 
@@ -36,6 +35,7 @@ const SELF_CONTAINED_CARDS = [
   "weather_data",
   "email_fetch_data",
   "reddit_data",
+  "tool_calls_data",
 ];
 
 function renderRoute(toolName: string) {

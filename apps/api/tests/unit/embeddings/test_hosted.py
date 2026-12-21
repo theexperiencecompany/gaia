@@ -10,12 +10,14 @@ import pytest
 
 from app.config.settings import settings
 from app.constants import memory as memory_constants
+from app.constants.llm import SIM_STUB_API_KEY
 from app.constants.memory import (
     HOSTED_EMBEDDING_MODEL,
     HOSTED_EMBEDDING_RETRIES,
     MEMORY_VECTOR_MODEL,
 )
 from app.embeddings import hosted
+from app.services.providers.provider_credentials_service import ProviderConfig
 
 
 class _WordEncoding:
@@ -160,28 +162,61 @@ async def test_a_query_is_sent_alone_and_never_retried() -> None:
     sleep.assert_not_awaited()
 
 
-@pytest.mark.parametrize(
-    ("configured_base", "expected_url"),
-    [
-        (None, "https://api.openai.com/v1/embeddings"),
-        ("http://localhost:9797/api/v1/", "http://localhost:9797/api/v1/embeddings"),
-        ("http://stub.local/api/vX/", "http://stub.local/api/vX/embeddings"),
-    ],
-)
-async def test_the_embeddings_url_is_openais_unless_a_dev_base_is_set(
-    monkeypatch: pytest.MonkeyPatch, configured_base: str | None, expected_url: str
-) -> None:
-    monkeypatch.setattr(settings, "OPENAI_EMBEDDINGS_BASE_URL", configured_base)
-    urls: list[str] = []
+def _sent_to(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
+    """Record every request the real client builds, with its real headers, instead of sending it."""
+    sent: list[httpx.Request] = []
 
     def respond(request: httpx.Request) -> httpx.Response:
-        urls.append(str(request.url))
+        sent.append(request)
         return _reply([[1.0]])
 
-    with patch.object(hosted, "_client", return_value=_client(httpx.MockTransport(respond))):
-        await hosted.embed_query("hi")
+    transport = httpx.MockTransport(respond)
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kwargs: real_client(transport=transport, **kwargs)
+    )
+    monkeypatch.setattr(hosted, "_clients", {})
+    return sent
 
-    assert urls == [expected_url]
+
+async def test_outside_sim_the_embeddings_go_to_openai_on_its_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-real")  # pragma: allowlist secret
+    sent = _sent_to(monkeypatch)
+
+    await hosted.embed_query("hi")
+
+    assert [str(r.url) for r in sent] == ["https://api.openai.com/v1/embeddings"]
+    assert (b"Authorization", b"Bearer sk-real") in sent[0].headers.raw
+
+
+def test_a_stored_openai_credential_without_a_key_is_not_embedded_with(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+    monkeypatch.setattr(hosted, "resolved_config", lambda _provider: ProviderConfig(api_key=""))
+
+    assert not hosted.configured()
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("openai_key", [None, "sk-real"])
+async def test_sim_mode_embeds_on_the_stub_whatever_openai_key_the_launcher_left(
+    monkeypatch: pytest.MonkeyPatch, openai_key: str | None
+) -> None:
+    """Regression: a sim launcher without the stub's embeddings env embedded nothing, or on real OpenAI."""
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", True)
+    monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", "http://stub.local/api/vX/")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", openai_key)
+    sent = _sent_to(monkeypatch)
+
+    await hosted.embed_query("hi")
+
+    assert hosted.configured()
+    assert [str(r.url) for r in sent] == ["http://stub.local/api/vX/embeddings"]
+    assert (b"Authorization", f"Bearer {SIM_STUB_API_KEY}".encode()) in sent[0].headers.raw
 
 
 async def test_a_refusal_quotes_a_bounded_slice_of_the_providers_body() -> None:
