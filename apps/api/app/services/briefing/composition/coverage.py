@@ -14,7 +14,7 @@ from app.models.brief_composition_models import (
 )
 from app.services.briefing.fact_pool.groups import news_groups, pool_groups
 from app.services.briefing.fact_pool.pool import FactPool
-from app.services.briefing.fact_pool.render import item_line
+from app.services.briefing.fact_pool.render import item_lines
 
 
 def uncovered(composition: BriefComposition, pool: FactPool) -> list[str]:
@@ -41,12 +41,10 @@ def uncovered(composition: BriefComposition, pool: FactPool) -> list[str]:
 
 
 def unsaid_facts(groups: list[str], pool: FactPool) -> str:
-    """Lay out each unsaid group's news items, line by line, for the composer's last rewrite."""
-    clock = pool.context.clock
+    """Lay out each unsaid group's news items for the composer's last rewrite, in the group's share."""
     news = news_groups(pool)
     return "\n".join(
-        f"{group} ({_app(news[group], pool)}):\n"
-        + "\n".join(item_line(i, pool.items[i], clock) for i in news[group])
+        f"{group} ({_app(news[group], pool)}):\n" + "\n".join(item_lines(pool, news[group]))
         for group in groups
     )
 

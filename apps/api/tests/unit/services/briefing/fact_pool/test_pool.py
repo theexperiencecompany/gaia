@@ -15,6 +15,8 @@ from tests.factories import make_todo, make_user_id
 
 from app.agents.prompts.brief_fact_prompts import CALENDAR_UNAVAILABLE, NO_CALENDAR_CONNECTED
 from app.constants.briefing import (
+    BRIEF_GROUP_LINES_CHARS,
+    BRIEF_GROUP_TITLES_CHARS,
     BRIEFING_RHYTHM_WORKFLOW_KEYS,
     BriefAction,
     BriefOutcome,
@@ -32,6 +34,7 @@ from app.models.brief_payload_models import UnreadSource
 from app.models.brief_pool_models import (
     DataSeries,
     GoalState,
+    QuoteSpan,
     RunsPerDay,
     SeriesPoint,
     SeriesShape,
@@ -48,6 +51,8 @@ from app.models.todo_models import ExternalRefSource
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import DayWindow
+from app.services.briefing.composition.coverage import unsaid_facts
+from app.services.briefing.fact_pool import render
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext, PoolReads, build_fact_pool
 from app.services.briefing.fact_pool.render import (
     Voiced,
@@ -55,7 +60,10 @@ from app.services.briefing.fact_pool.render import (
     goal_line,
     group_lines,
     item_line,
+    item_lines,
+    item_state,
     pool_block,
+    repeat_note,
     series_line,
 )
 from app.services.briefing.goals import StatedGoal
@@ -902,6 +910,206 @@ class TestAnEmptyPool:
         assert "moved since" not in item_line(1, unknown, CONTEXT.clock)
         assert "moved since the last brief" not in item_line(1, row, CONTEXT.clock)
 
+    def test_an_event_or_must_show_item_is_listed_and_the_items_after_it_still_are(self) -> None:
+        def item(n: int, **fields: object) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {
+                    "origin": "app_signal",
+                    "source": "linear",
+                    "app": "Linear",
+                    "state": "you",
+                    "title": f"ENG-{n}",
+                }
+                | fields
+            )
+
+        items = {
+            1: item(1, origin="event", source="googlecalendar", app="Google Calendar"),
+            2: item(2, must_show=MustShowReason.REAL_PROBLEM),
+            3: item(3),
+        }
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        assert item_lines(pool) == [item_line(n, items[n], CONTEXT.clock) for n in (1, 2, 3)]
+
+    @pytest.mark.parametrize("over", [0, 1], ids=["fits-exactly", "one-char-over"])
+    def test_a_line_that_fits_its_groups_share_exactly_is_listed_whole_and_one_over_is_not(
+        self, monkeypatch: pytest.MonkeyPatch, over: int
+    ) -> None:
+        def row(n: int) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {
+                    "origin": "app_signal",
+                    "source": "linear",
+                    "app": "Linear",
+                    "state": "you",
+                    "title": f"ENG-{n}",
+                }
+            )
+
+        items = {n: row(n) for n in range(1, 4)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        whole = [item_line(n, items[n], CONTEXT.clock) for n in (1, 2, 3)]
+        short = [f"{n}. [Linear] waiting on you: ENG-{n}" for n in (1, 2, 3)]
+        monkeypatch.setattr(render, "BRIEF_GROUP_LINES_CHARS", len(whole[0]) + len(whole[1]) - over)
+        monkeypatch.setattr(
+            render, "BRIEF_GROUP_TITLES_CHARS", len(short[2]) + (len(short[1]) - 1) * over
+        )
+
+        lines = item_lines(pool)
+
+        if over:
+            assert lines == [
+                whole[0],
+                short[1],
+                "and 1 more items of G1, not listed: sum them up in the group's note",
+            ]
+        else:
+            assert lines == [whole[0], whole[1], short[2]]
+
+    def test_a_flooded_group_is_listed_in_a_bounded_share_and_its_must_show_items_whole(
+        self,
+    ) -> None:
+        """No count cap: 500 rows of one app reach the composer within its share, none dropped."""
+
+        def row(n: int, **fields: object) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {
+                    "origin": "app_signal",
+                    "source": "linear",
+                    "app": "Linear",
+                    "state": "you",
+                    "title": f"ENG-{n} retries",
+                    "detail": "x" * 150,
+                }
+                | fields
+            )
+
+        items = {n: row(n) for n in range(1, 501)}
+        items[500] = row(500, must_show=MustShowReason.REAL_PROBLEM)
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        lines = item_lines(pool)
+
+        whole = [line for line in lines if "x" * 150 in line]
+        titles = [line for line in lines if line.endswith(" retries")]
+        assert sum(map(len, lines)) < BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS + 1000
+        assert whole[-1].startswith("500. [Linear]")
+        assert titles[0] == f"{len(whole)}. [Linear] waiting on you: ENG-{len(whole)} retries"
+        unlisted = 499 - (len(whole) - 1) - len(titles)
+        assert lines[-1] == (
+            f"and {unlisted} more items of G1, not listed: sum them up in the group's note"
+        )
+
+    def test_a_row_past_its_groups_whole_share_keeps_its_state_and_repeat_note(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """#2284 review: title-only rows lost "found by its scout" and the repeat note."""
+        memory = SignalMemoryDocument(
+            user_id="u", integration_id="linear", external_id="ENG-2", times_shown=1
+        )
+        items = {1: _flood_row(1), 2: _flood_row(2, memory=memory, signal=_SIGNAL)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        monkeypatch.setattr(
+            render, "BRIEF_GROUP_LINES_CHARS", len(item_line(1, items[1], CONTEXT.clock))
+        )
+
+        short = item_lines(pool)[1]
+
+        assert short.startswith(f"2. [Linear] {item_state(items[2])}: ENG-2 retries")
+        assert repeat_note(items[2], CONTEXT.clock) in short
+        assert "x" * 150 not in short
+
+    def test_a_flooded_groups_line_names_only_the_items_listed_and_counts_the_rest(self) -> None:
+        """#2284 review: the GROUPS line listed all 500 ids after the items were cut to a share."""
+        items = {n: _flood_row(n) for n in range(1, 501)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        listed = [int(line.split(".")[0]) for line in item_lines(pool) if line[0].isdigit()]
+        [group] = group_lines(pool)
+
+        assert f"items {', '.join(map(str, listed))} and {500 - len(listed)} more |" in group
+        assert len(pool_block(pool)) < BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS + 1500
+
+    def test_a_flooded_groups_quotes_are_only_those_of_the_items_laid_out_whole(self) -> None:
+        """#2284 review: 500 authored rows still sent 500 quote lines after their items were cut."""
+        items = {n: _flood_row(n) for n in range(1, 501)}
+        quotes = [
+            QuoteSpan(
+                id=f"q{n}",
+                text=f"words {n}",
+                author="Dan",
+                source="linear",
+                app="Linear",
+                item_id=n,
+            )
+            for n in range(1, 501)
+        ]
+        pool = FactPool(
+            items=items, series=[], quotes=quotes, goals=[], context=CONTEXT, criteria={}
+        )
+
+        shown = [int(line.split(".")[0]) for line in item_lines(pool) if "x" * 150 in line]
+        block = pool_block(pool)
+
+        assert 0 < len(shown) < 500
+        assert all(f'on item {n}: "words {n}"' in block for n in shown)
+        assert block.count(", in Linear, on item ") == len(shown)
+        assert len(block) < BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS + 6000
+
+    def test_a_must_show_item_keeps_its_quote_whatever_floods_its_group(self) -> None:
+        items = {n: _flood_row(n) for n in range(1, 501)}
+        items[501] = _flood_row(501, must_show=MustShowReason.REAL_PROBLEM)
+        quote = QuoteSpan(
+            id="q501", text="it is down", author="Dan", source="linear", app="Linear", item_id=501
+        )
+        pool = FactPool(
+            items=items, series=[], quotes=[quote], goals=[], context=CONTEXT, criteria={}
+        )
+
+        assert 'on item 501: "it is down"' in pool_block(pool)
+
+    def test_a_group_whose_only_item_is_too_long_to_list_still_says_how_many_it_holds(self) -> None:
+        items = {1: _flood_row(1, title="t" * (BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS))}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        [group] = group_lines(pool)
+
+        assert group.startswith("G1 | Linear | items ")
+        assert "1 more" in group
+
+    def test_each_unsaid_group_is_resent_under_its_app_with_its_own_items_only(self) -> None:
+        items = {
+            1: _flood_row(1),
+            2: _flood_row(2),
+            3: _flood_row(3, source="slack", app="Slack", title="#ops page"),
+            4: _flood_row(4, source="slack", app="Slack", title="#ops other"),
+        }
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        resent = unsaid_facts(["G1", "G2"], pool).split("\n")
+
+        assert resent[0] == "G1 (Linear):"
+        assert resent[3] == "G2 (Slack):"
+        assert [line.split(". ")[0] for line in resent[1:3]] == ["1", "2"]
+        assert [line.split(". ")[0] for line in resent[4:]] == ["3", "4"]
+
+    def test_an_unsaid_group_of_one_item_is_named_by_that_item(self) -> None:
+        items = {1: _flood_row(1)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        assert unsaid_facts(["G1"], pool).split("\n")[0] == "G1 (Linear):"
+
+    def test_a_flooded_group_left_unsaid_is_resent_within_the_same_share(self) -> None:
+        """#2284 review: the coverage rewrite sent every one of an unsaid group's 500 rows whole."""
+        items = {n: _flood_row(n) for n in range(1, 501)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+
+        resent = unsaid_facts(["G1"], pool)
+
+        assert len(resent) < BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS + 500
+        assert "not listed: sum them up" in resent
+
     def test_each_part_with_nothing_in_it_says_none(self) -> None:
         pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
 
@@ -1034,3 +1242,22 @@ class TestSeriesAndGoalLines:
         assert goal_line(goal) == (
             'g1 | "Ship" | linked todos: 0 finished since Thu Nov 5, 1 open: Ship the beta'
         )
+
+
+_SIGNAL = Signal(
+    integration_id="linear", app="Linear", external_id="ENG-2", kind="issue", title="ENG-2 retries"
+)
+
+
+def _flood_row(n: int, **fields: object) -> BriefCandidate:
+    return BriefCandidate.model_validate(
+        {
+            "origin": "app_signal",
+            "source": "linear",
+            "app": "Linear",
+            "state": "you",
+            "title": f"ENG-{n} retries",
+            "detail": "x" * 150,
+        }
+        | fields
+    )
