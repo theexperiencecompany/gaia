@@ -346,7 +346,7 @@ class TestMalformedEvents:
         )
 
         assert transcript.of_kind("tool_output") == [
-            {"tool_call_id": "tc_1", "output": "", "subagent_id": SUB_ID}
+            {"tool_call_id": "tc_1", "output": "", "subagent_id": SUB_ID, "failed": False}
         ]
 
     async def test_the_same_tool_call_replayed_emits_one_card(self):

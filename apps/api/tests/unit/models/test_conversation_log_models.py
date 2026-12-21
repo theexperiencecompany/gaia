@@ -319,3 +319,9 @@ def test_the_state_frame_marks_the_live_work_waiting_on_an_approval() -> None:
         LiveTask(task_id="t1", awaiting_approval=True),
         LiveTask(task_id="t2", awaiting_approval=False),
     )
+
+
+def test_a_tool_output_payload_keeps_the_subagent_it_came_from() -> None:
+    payload = ToolOutputPayload.of_message("c1", "ok", None, "sub-1")
+
+    assert (payload.subagent_id, payload.exit_code, payload.failed) == ("sub-1", None, False)
