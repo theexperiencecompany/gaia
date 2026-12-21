@@ -20,6 +20,7 @@ import uuid
 import pytest
 
 from app.config.settings import settings
+from app.constants.browser import BROWSER_RECAP_PATH
 from app.db.repositories.browser_tasks import browser_task_repository
 from tests.integration.real.browser._stack.fake_models import ExecutorCall
 from tests.integration.real.browser._stack.stack import (
@@ -36,8 +37,13 @@ SCENARIO_MARK = "browser_scenario"
 
 #: A run's scripted executor: its tool calls, and the reply that ends it.
 Turns = list[ExecutorCall | str]
-#: A link the API mints for the user to open: on the web app's origin, as the API is configured.
-_APP_LINK = re.compile(rf"{re.escape(settings.FRONTEND_URL)}/\S+")
+#: The recap page's path up to its code: a finished browser links to it, and recaps_shown counts those.
+_RECAP_PREFIX = BROWSER_RECAP_PATH.removesuffix("{code}")
+#: A link the API mints for the user to open on the web app's origin, as the API is configured: a
+#: hand-off's live view, never a recap.
+_APP_LINK = re.compile(
+    rf"{re.escape(settings.FRONTEND_URL)}/(?!{re.escape(_RECAP_PREFIX.lstrip('/'))})\S+"
+)
 
 
 #: The centre of the element a selector finds, read without changing the page.

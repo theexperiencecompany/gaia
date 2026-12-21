@@ -152,10 +152,16 @@ class ShotCodeRecord(BaseModel):
 
 
 class ReplayRecord(BaseModel):
-    """What a replay code opens: the screenshots the run actually uploaded."""
+    """What a replay code opens: the frames the run actually uploaded, each with its caption."""
 
     session_id: str
-    shots: list[str]
+    frames: list[BrowserTaskFrame]
+
+
+class BrowserReplayResponse(BaseModel):
+    """Body of ``GET /browser/replays/{code}``: the recap page's frames, in step order."""
+
+    frames: list[BrowserTaskFrame]
 
 
 class HandoffDecisionRequest(BaseModel):
