@@ -1,33 +1,34 @@
-"""The apps a brief could not read: which it names, and whether the written brief names them."""
+"""The apps a brief could not read: which it names and why, and whether the written brief names them.
+
+Read from this brief's own scout results, one state per app: a utility or quiet app is never named,
+and an app the brief simply ran out of time for is not called unreadable.
+"""
 
 from collections.abc import Sequence
 
 from app.constants.integrations import ReadReason
 from app.models.brief_payload_models import UnreadSource
-from app.models.scout_models import ScoutResult, ScoutSkipReason
-from app.services.integrations.read_status import unread_integrations
+from app.models.scout_models import AppState, ScoutResult
+
+#: The reason each unread state is named with.
+_REASONS = {
+    AppState.SIGNED_OUT: ReadReason.SIGNED_OUT,
+    AppState.NOT_SHARED: ReadReason.NOT_SHARED,
+    AppState.BROKEN: ReadReason.READ_FAILED,
+    AppState.DOWN: ReadReason.DOWN,
+}
 
 
-async def unread_sources(user_id: str, results: list[ScoutResult]) -> list[UnreadSource]:
-    """Return the apps this brief's scouts covered that GAIA cannot read now, as their records say.
-
-    An app with no read-only tool is never named: reading it is not something that failed today.
-    A sign-in this run found dead (a scope step-up, a token the store could not refresh) is
-    named signed out, over any older issue the record holds; each app is named once.
-    """
-    covered = {r.integration_id for r in results}
-    unread = {
-        u.integration_id: UnreadSource(app=u.name, reason=u.reason)
-        for u in await unread_integrations(user_id)
-        if u.integration_id in covered and u.reason is not ReadReason.NO_READ_TOOLS
-    }
-    # This run's dead sign-in is the newer fact: it replaces whatever the record held.
-    unread |= {
-        r.integration_id: UnreadSource(app=r.app, reason=ReadReason.SIGNED_OUT)
-        for r in results
-        if r.skip_reason is ScoutSkipReason.SIGNED_OUT
-    }
-    return list(unread.values())
+def unread_sources(results: Sequence[ScoutResult]) -> list[UnreadSource]:
+    """Return each app this brief's scouts could not read, once, with why."""
+    named: dict[str, UnreadSource] = {}
+    for result in results:
+        reason = _REASONS.get(result.state)
+        if reason is not None:
+            named[result.integration_id] = UnreadSource(
+                app=result.app, reason=reason, down_days=result.down_days
+            )
+    return list(named.values())
 
 
 def unnamed_unread(message: str, unread: Sequence[str]) -> list[str]:

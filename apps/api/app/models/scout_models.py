@@ -138,12 +138,33 @@ class SignalSource(BaseModel):
 
 
 class ScoutStatus(StrEnum):
-    """Whether a scout replays its calls, reads an app that answers none of the questions, or waits to learn again."""
+    """Whether a scout replays its calls, reads an app that answers none of the questions, or is broken."""
 
     WATCHING = "watching"
     #: No call answers any of the five questions for this user (search, docs, public data).
     UTILITY = "utility"
-    LEARN_FAILED = "learn_failed"
+    #: A relearn found no call that answers: learned again only when the tools, the account or
+    #: the learn change.
+    BROKEN = "broken"
+
+
+class AppState(StrEnum):
+    """How one app stood in one brief: the one thing that decides its user-visible line."""
+
+    #: Its calls answered and records read.
+    OK = "ok"
+    #: Its calls answered with nothing: never mentioned.
+    QUIET = "quiet"
+    #: It answers none of the questions: never read, never named.
+    UTILITY = "utility"
+    #: The sign-in expired: an ask to reconnect.
+    SIGNED_OUT = "signed_out"
+    #: The app refuses GAIA an object (a Notion page): an ask to share it.
+    NOT_SHARED = "not_shared"
+    #: Our reading stopped working and a relearn did not fix it: one footer line.
+    BROKEN = "broken"
+    #: The app did not answer (timeout, 5xx, rate limit): named that day.
+    DOWN = "down"
 
 
 class RecipeCall(BaseModel):
@@ -182,8 +203,7 @@ class ScoutRecipeDocument(StoredDocument):
     Keyed by (integration_id, tool_fingerprint, user_id). user_id is None on a shared recipe,
     one whose calls carry no value read from the learner's own data, so any user of the
     integration replays it as is; a recipe that does carry one is that user's alone (and goes
-    with their account). watch is None when the app has nothing to watch. failed_user_ids
-    names the users whose replays failed it since it was learned.
+    with their account). watch is None for a utility verdict, which is never shared.
     """
 
     integration_id: str
@@ -191,7 +211,6 @@ class ScoutRecipeDocument(StoredDocument):
     user_id: str | None = None
     watch: ScoutWatch | None = None
     learned_at: datetime
-    failed_user_ids: set[str] = Field(default_factory=set)
 
 
 class ScoutRecipeUpdate(BaseModel):
@@ -206,9 +225,8 @@ class ScoutDocument(UserScopedDocument):
     tool_fingerprint is the integration's tool list when the scout learned or adopted; a
     different list means the frozen calls may no longer exist, so the scout adopts or learns
     again. A watching scout replays the recipe named by recipe_id; the recipe holds the watch.
-    A failed learn waits until next_learn_at, unless the tools change: a working scout keeps its
-    recipe meanwhile, any other is left LEARN_FAILED. failed_replays counts briefs in a row its
-    app did not answer.
+    A broken scout waits for its tools, its account or the learn to change. down_since is when its
+    app first did not answer in the run of briefs it has not answered; None while it answers.
     """
 
     integration_id: str
@@ -216,9 +234,7 @@ class ScoutDocument(UserScopedDocument):
     tool_fingerprint: str
     recipe_id: str | None = None
     learned_at: datetime
-    failed_learns: Int32 = 0
-    next_learn_at: datetime | None = None
-    failed_replays: Int32 = 0
+    down_since: datetime | None = None
 
 
 class ScoutUpdate(BaseModel):
@@ -236,8 +252,6 @@ class ScoutOutcome(StrEnum):
     ADOPTED = "adopted"
     #: The app answers none of the five questions for this user: never read, never named.
     UTILITY = "utility"
-    #: Read by its baseline call: no recipe yet, or the recipe could not read it this time.
-    BASELINE = "baseline"
     SKIPPED = "skipped"
 
 
@@ -245,20 +259,18 @@ class ScoutSkipReason(StrEnum):
     """Why a scout contributed nothing to this brief."""
 
     FAILED = "failed"
-    #: The brief already started its one learn; this scout learns on a later brief.
-    LEARN_DEFERRED = "learn_deferred"
-    #: Learning failed recently; the scout waits out its backoff before learning again.
-    BACKOFF = "backoff"
-    #: This brief's learn raised; it backs off like a learn that froze nothing.
-    LEARN_FAILED = "learn_failed"
-    #: The app did not answer the frozen calls; the scout keeps them for the next brief.
-    SOURCE_FAILED = "source_failed"
     #: No tool of the integration is classified read-only, so a scout may call none.
     NO_READ_ONLY_TOOLS = "no_read_only_tools"
     #: The connection record names an integration that no longer exists.
     UNKNOWN_INTEGRATION = "unknown_integration"
     #: The app's sign-in expired or was revoked: only the user reconnecting it brings it back.
     SIGNED_OUT = "signed_out"
+    #: The app refuses GAIA an object its calls read: the user shares it in the app.
+    NOT_SHARED = "not_shared"
+    #: Our reading of the app stopped working and a relearn did not fix it.
+    BROKEN = "broken"
+    #: The app did not answer: an outage, a timeout, a rate limit.
+    DOWN = "down"
     #: The brief's scouts reached their total time cap before this one finished, or began.
     OUT_OF_TIME = "out_of_time"
     #: Scouts are a Pro feature: a free user's brief runs none.
@@ -276,8 +288,10 @@ class ScoutResult(BaseModel):
     outcome: ScoutOutcome
     signals: list[Signal] = Field(default_factory=list)
     skip_reason: ScoutSkipReason | None = None
-    #: Why the recipe did not read the app on a BASELINE turn, which its baseline call read instead.
-    missed: ScoutSkipReason | None = None
+    #: How the app stood: OK or QUIET when read, else why not.
+    state: AppState = AppState.OK
+    #: Briefs in a row (this one included) the app has not answered; 0 while it answers.
+    down_days: Int32 = 0
     error: str | None = None
     #: Whether the integration has tools that change things, so GAIA can act in it, not only read.
     can_write: bool = False

@@ -32,6 +32,8 @@ QUIET_UNREAD_REASONS: dict[ReadReason, str] = {
     ReadReason.CONNECT_FAILED: "GAIA could not connect to it",
     ReadReason.READ_FAILED: "GAIA could not read it",
     ReadReason.NO_READ_TOOLS: "it has nothing GAIA can read",
+    ReadReason.NOT_SHARED: "it refused GAIA a page or database: they share it with GAIA in the app",
+    ReadReason.DOWN: "it did not answer today",
 }
 
 _QUIET_NOTE = f"""{GAIA_PERSONA}

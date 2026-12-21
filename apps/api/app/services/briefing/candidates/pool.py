@@ -185,5 +185,5 @@ async def gather_candidates(
     deduplicated, duplicates = _deduplicated(remembered)
     weighed = [c for c in deduplicated if _worth_weighing(c, sources.due_before)]
     pool = dict(enumerate(weighed, start=1))
-    unread = await unread_sources(user_id, sources.scouts.results)
+    unread = unread_sources(sources.scouts.results)
     return GatheredCandidates(pool, duplicates, unread)

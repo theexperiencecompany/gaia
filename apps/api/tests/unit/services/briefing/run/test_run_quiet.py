@@ -103,7 +103,7 @@ class TestAQuietDay:
         """Founder rule (Dec 14): "nothing new" only when nothing changed and every app was read."""
         quiet_day(world)
         world.calendar = CalendarGap.UNAVAILABLE
-        world.scouts = [read_by("Todoist"), read_by("Slack", ScoutOutcome.BASELINE)]
+        world.scouts = [read_by("Todoist"), read_by("Slack", ScoutOutcome.REPLAYED)]
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -118,7 +118,7 @@ class TestAQuietDay:
             *(skipped(app) for app in ("Airtable", "Asana", "ClickUp", "HubSpot", "Notion")),
             skipped("Linear", ScoutSkipReason.SIGNED_OUT),
             read_by("Todoist"),
-            read_by("GitHub", ScoutOutcome.BASELINE),
+            read_by("GitHub", ScoutOutcome.REPLAYED),
         ]
 
         await run_brief(USER, BriefingKind.DAILY)
@@ -132,8 +132,8 @@ class TestAQuietDay:
             "Asana",
             "ClickUp",
             "HubSpot",
-            "Linear",
             "Notion",
+            "Linear",
         )
         assert "Not read today" not in (payload.message or "")
 
@@ -143,7 +143,7 @@ class TestAQuietDay:
         """#2283 review: a signed-out app on an empty day stayed in-app, so nobody heard to reconnect."""
         quiet_day(world)
         world.scouts = [
-            read_by("Todoist", ScoutOutcome.BASELINE),
+            read_by("Todoist"),
             skipped("Linear", ScoutSkipReason.SIGNED_OUT),
         ]
 
@@ -158,7 +158,7 @@ class TestAQuietDay:
         quiet_day(world)
         world.scouts = [skipped("Notion")]
         await run_brief(USER, BriefingKind.DAILY)
-        world.scouts = [read_by("Notion", ScoutOutcome.BASELINE)]
+        world.scouts = [read_by("Notion", ScoutOutcome.REPLAYED)]
         world.replies = [weekly_reply()]
 
         await run_brief(USER, BriefingKind.WEEKLY)
