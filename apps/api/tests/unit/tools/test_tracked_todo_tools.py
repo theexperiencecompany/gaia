@@ -1845,7 +1845,9 @@ class TestUpdateTrackedTodoSuccess:
         todo_id, user_id, update = recorded_changes.await_args.args
         assert (todo_id, user_id) == ("628b49d96dcde97a430dd4f5", "user-1")
         assert update.model_fields_set == {"scheduled_at"}
-        assert recorded_changes.await_args.kwargs == {"by": "GAIA in conversation 00f7c88f"}
+        assert recorded_changes.await_args.kwargs == {
+            "by": {"by": "gaia", "conversation": "00f7c88f-4ac1-4169-86ed-eff3a9027e78"}
+        }
 
     @time_machine.travel(datetime(2026, 10, 1, 9, tzinfo=UTC), tick=False)
     async def test_a_new_wait_and_check_are_written_and_logged(self) -> None:
@@ -1891,7 +1893,10 @@ class TestUpdateTrackedTodoSuccess:
             "628b49d96dcde97a430dd4f5", user_id="user-1", update=written
         )
         waiting_logged.assert_awaited_once_with(
-            "628b49d96dcde97a430dd4f5", "user-1", written, by="GAIA in conversation 00f7c88f"
+            "628b49d96dcde97a430dd4f5",
+            "user-1",
+            written,
+            by={"by": "gaia", "conversation": "00f7c88f-4ac1-4169-86ed-eff3a9027e78"},
         )
 
     async def test_priority_update_persists_and_reports_updated_keys(self):

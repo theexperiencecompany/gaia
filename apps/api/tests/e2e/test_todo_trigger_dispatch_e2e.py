@@ -20,7 +20,7 @@ from arq.connections import ArqRedis
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.constants.notifications import TELL_TASK
+from app.constants import notifications
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.models.tell_models import WatchFired
@@ -266,7 +266,9 @@ class TestTriggerDispatchAgainstRealInfra:
 
         assert fired == 1
         (told,) = [
-            job.args[0] for job in await worker_pool.queued_jobs() if job.function == TELL_TASK
+            job.args[0]
+            for job in await worker_pool.queued_jobs()
+            if job.function == notifications.TELL_TASK
         ]
         assert [type(fact) for fact in told.facts] == [WatchFired]
         # notify changes no todo state — that is the whole point of the action.

@@ -76,7 +76,6 @@ def _aim(stack: Stack, call_id: str, approval_id: str) -> None:
 
 @pytest.mark.usefixtures("pg_engine")
 class TestALateAnswerToOneOfTwoOpenApprovals:
-    @pytest.mark.regression
     async def test_a_yes_and_a_no_naming_each_decide_only_their_own(
         self,
         open_stack: OpenStack,

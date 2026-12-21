@@ -25,7 +25,13 @@ from shared.py.wide_events import log
 
 
 async def complete_tracked_todo(
-    todo_id: str, user_id: str, summary: str, *, by: TodoCompleter
+    todo_id: str,
+    user_id: str,
+    summary: str | None,
+    *,
+    by: TodoCompleter,
+    reason: str | None = None,
+    parent_id: str | None = None,
 ) -> bool:
     """Complete a tracked todo and its open sub-todos, as by: log it, mark it done, stop its watches."""
     doc = await todo_repository.get(todo_id, user_id=user_id)
@@ -37,11 +43,19 @@ async def complete_tracked_todo(
         return True
 
     # Sub-todos first, so a retry after a partial failure finds the parent still open.
-    await _complete_open_sub_todos(doc, summary, by)
+    await _complete_open_sub_todos(doc, by)
 
     now = datetime.now(UTC)
 
-    await record_todo_activity(todo_id, user_id, TodoActivityEvent.COMPLETED, summary)
+    await record_todo_activity(
+        todo_id,
+        user_id,
+        TodoActivityEvent.COMPLETED,
+        {"by": by.value}
+        | ({"summary": summary} if summary else {})
+        | ({"reason": reason} if reason else {})
+        | ({"with_parent": parent_id} if parent_id else {}),
+    )
 
     # Derived, never the stored one: legacy docs carry a host-side /users/<uid>/todos/<id>
     # label this heals. The repository's cache refresh shows the completion at once.
@@ -61,14 +75,14 @@ async def complete_tracked_todo(
     await teardown_subscriptions(todo_id, user_id, reason="completed")
 
     # Again, for any sub-todo created after the first sweep and before the parent closed.
-    await _complete_open_sub_todos(doc, summary, by)
+    await _complete_open_sub_todos(doc, by)
     # A sub-todo reports to its parent: its outcome is in the parent's next run.
     if doc.parent_todo_id:
         await record_todo_activity(
             doc.parent_todo_id,
             user_id,
             TodoActivityEvent.SUB_TODO_COMPLETED,
-            f'"{doc.title}" ({todo_id}): {summary}',
+            {"todo": todo_id, "title": doc.title} | ({"summary": summary} if summary else {}),
         )
         await _wake_waiting_parent(doc.parent_todo_id, user_id)
 
@@ -91,14 +105,15 @@ async def _wake_waiting_parent(parent_id: str, user_id: str) -> None:
     await schedule_execution(parent_id, wake_at)
 
 
-async def _complete_open_sub_todos(parent: TodoDocument, summary: str, by: TodoCompleter) -> None:
+async def _complete_open_sub_todos(parent: TodoDocument, by: TodoCompleter) -> None:
     for child in await todo_repository.find_sub_todos(parent.user_id, [parent.id]):
         if not child.completed:
             await complete_tracked_todo(
                 child.id,
                 parent.user_id,
-                summary=f'Parent "{parent.title}" completed: {summary}',
+                summary=None,
                 by=by,
+                parent_id=parent.id,
             )
 
 

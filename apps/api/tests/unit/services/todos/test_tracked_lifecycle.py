@@ -97,7 +97,7 @@ class TestCompletingAParentCompletesItsSubTodos:
             _CHILD_ID,
             USER_ID,
             TodoActivityEvent.COMPLETED,
-            'Parent "Inbox desk" completed: Desk retired',
+            {"by": "gaia", "with_parent": _PARENT_ID},
         )
         assert mock_repo.find_sub_todos.await_args_list[0] == call(USER_ID, [_PARENT_ID])
 
@@ -127,7 +127,7 @@ class TestCompletingAParentCompletesItsSubTodos:
             _CHILD_ID,
             USER_ID,
             TodoActivityEvent.COMPLETED,
-            'Parent "Inbox desk" completed: Desk retired',
+            {"by": "gaia", "with_parent": _PARENT_ID},
         )
 
 
@@ -157,12 +157,17 @@ class TestACompletedSubTodoReportsToItsParent:
         )
 
         assert mock_deps.record.await_args_list == [
-            call(_CHILD_ID, USER_ID, TodoActivityEvent.COMPLETED, "Sam confirmed Friday"),
+            call(
+                _CHILD_ID,
+                USER_ID,
+                TodoActivityEvent.COMPLETED,
+                {"by": "gaia", "summary": "Sam confirmed Friday"},
+            ),
             call(
                 _PARENT_ID,
                 USER_ID,
                 TodoActivityEvent.SUB_TODO_COMPLETED,
-                f'"Reply to Sam" ({_CHILD_ID}): Sam confirmed Friday',
+                {"todo": _CHILD_ID, "title": "Reply to Sam", "summary": "Sam confirmed Friday"},
             ),
         ]
 
@@ -172,7 +177,12 @@ class TestACompletedSubTodoReportsToItsParent:
         await complete_tracked_todo(_PARENT_ID, USER_ID, "Desk retired", by=TodoCompleter.GAIA)
 
         assert mock_deps.record.await_args_list == [
-            call(_PARENT_ID, USER_ID, TodoActivityEvent.COMPLETED, "Desk retired")
+            call(
+                _PARENT_ID,
+                USER_ID,
+                TodoActivityEvent.COMPLETED,
+                {"by": "gaia", "summary": "Desk retired"},
+            )
         ]
 
 
@@ -267,6 +277,17 @@ class TestCompleteTrackedTodo:
         mock_deps.record.assert_not_awaited()
         mock_repo.update.assert_not_awaited()
 
+    async def test_a_reason_is_recorded_as_its_own_fact(self, mock_repo, mock_deps):
+        mock_repo.get.return_value = _todo_doc()
+
+        await complete_tracked_todo(
+            TODO_ID, USER_ID, None, by=TodoCompleter.SYSTEM, reason="expired"
+        )
+
+        mock_deps.record.assert_awaited_once_with(
+            TODO_ID, USER_ID, TodoActivityEvent.COMPLETED, {"by": "system", "reason": "expired"}
+        )
+
     async def test_appends_log_marks_completed_and_keeps_its_folder_label(
         self, mock_repo, mock_deps
     ):
@@ -277,7 +298,10 @@ class TestCompleteTrackedTodo:
         assert ok is True
         assert mock_repo.get.await_args_list[0] == call(TODO_ID, user_id=USER_ID)
         mock_deps.record.assert_awaited_once_with(
-            TODO_ID, USER_ID, TodoActivityEvent.COMPLETED, "Wrapped it up"
+            TODO_ID,
+            USER_ID,
+            TodoActivityEvent.COMPLETED,
+            {"by": "gaia", "summary": "Wrapped it up"},
         )
 
         update = mock_repo.update.await_args.kwargs["update"]
