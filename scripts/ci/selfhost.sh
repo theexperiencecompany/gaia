@@ -10,6 +10,7 @@
 #                  private address. Writes base_url to $GITHUB_OUTPUT.
 #   up             Build the CLI from this checkout, run `gaia up --yes
 #                  --code-sandbox`, and wait until /health/ready answers 200.
+#                  Refuses a machine that already has a self-host install.
 #   postgres <pause|unpause>
 #                  Freeze or thaw the stack's PostgreSQL container.
 #   journey        Install the e2e browser and drive the self-host journey
@@ -106,6 +107,7 @@ cmd_stub() {
 
 cmd_up() {
 
+  _refuse_an_existing_install
   local web_url="${WEB_URL:-http://localhost:3000}"
   local ready_timeout="${READY_TIMEOUT_SECONDS:-600}"
 
@@ -148,21 +150,36 @@ cmd_journey() {
     pnpm exec e2e run --config e2e.selfhost.config.ts
 }
 
-# Dies when this machine already holds a self-host install, naming what it found.
-_refuse_an_existing_install() {
+# Prints the self-host project's containers and volumes on this machine; nothing when it has none.
+_project_leftovers() {
   local filter="label=com.docker.compose.project=$COMPOSE_PROJECT" containers volumes
   containers=$(docker ps -a --filter "$filter" --format '{{.Names}}') \
-    || ci_die "selfhost e2e: docker could not list containers, so an existing install cannot be ruled out"
+    || ci_die "selfhost: docker could not list containers, so an existing install cannot be ruled out"
   volumes=$(docker volume ls --filter "$filter" --format '{{.Name}}') \
-    || ci_die "selfhost e2e: docker could not list volumes, so an existing install cannot be ruled out"
+    || ci_die "selfhost: docker could not list volumes, so an existing install cannot be ruled out"
   [[ -n "$containers$volumes" ]] || return 0
   containers="${containers//$'\n'/, }"
   volumes="${volumes//$'\n'/, }"
-  ci_die "selfhost e2e: this machine already has a self-host install, which the lane would delete (containers: ${containers:-none}; volumes: ${volumes:-none}). Run the lane on a machine without one."
+  echo "containers: ${containers:-none}; volumes: ${volumes:-none}"
+}
+
+# The lane shares its compose project with a real `gaia up`: on a machine that has one it
+# would run this checkout's migrations on that data, and e2e would delete it.
+_refuse_an_existing_install() {
+  local found
+  found=$(_project_leftovers) || exit 1
+  [[ -z "$found" ]] \
+    || ci_die "selfhost: this machine already has a self-host install, which the lane would migrate and e2e would delete ($found). Run the lane on a machine without one."
 }
 
 # Deletes the project's volumes: only for a run that _refuse_an_existing_install let start.
 _teardown() {
+  # The API starts each code sandbox itself, outside the compose project, on the workspace
+  # volume; compose skips those containers and then leaves the volume they hold.
+  local on_workspace left
+  on_workspace=$(docker ps -aq --filter "volume=${COMPOSE_PROJECT}_workspace")
+  # shellcheck disable=SC2086 # one argument per container id
+  [[ -z "$on_workspace" ]] || docker rm -f $on_workspace > /dev/null
   docker compose -p "$COMPOSE_PROJECT" down --volumes --remove-orphans
   if [[ -n "${OUT_DIR:-}" && -f "$OUT_DIR/llm-stub.pid" ]]; then
     # uv runs the stub as its child: stop the tree it heads.
@@ -170,6 +187,9 @@ _teardown() {
     kill -TERM "$(cat "$OUT_DIR/llm-stub.pid")" 2> /dev/null || true
     rm -f "$OUT_DIR/llm-stub.pid"
   fi
+  # `compose down` exits 0 with a volume still in use.
+  left=$(_project_leftovers) || exit 1
+  [[ -z "$left" ]] || ci_die "selfhost teardown: left behind $left"
   ci_ok "selfhost teardown: $COMPOSE_PROJECT removed"
 }
 
@@ -217,7 +237,7 @@ cmd_logs() {
 }
 
 usage() {
-  sed -n '2,38p' "$0" >&2
+  sed -n '2,39p' "$0" >&2
 }
 
 main() {

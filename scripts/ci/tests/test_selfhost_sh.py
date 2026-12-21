@@ -29,6 +29,12 @@ echo "$*" >> "$DOCKER_CALLS"
 if [[ "$*" == *"com.docker.compose.project=gaia-selfhost"*"--format"* ]]; then
   [[ "$1" == "ps" ]] && printf '%s' "${PROJECT_CONTAINERS:-}"
   [[ "$1" == "volume" ]] && printf '%s' "${PROJECT_VOLUMES:-}"
+  [[ "$1" == "volume" && -e "${LEFT_AFTER_DOWN:-/nonexistent}" ]] && echo gaia-selfhost_workspace
+  exit 0
+fi
+if [[ "$1" == "compose" && -n "${LEFT_AFTER_DOWN:-}" ]]; then touch "$LEFT_AFTER_DOWN"; fi
+if [[ "$*" == "ps -aq --filter volume=gaia-selfhost_workspace" ]]; then
+  printf '%s' "${WORKSPACE_CONTAINERS:-}"
   exit 0
 fi
 if [[ "$1" == "ps" ]]; then
@@ -149,19 +155,19 @@ COMPOSE_DOWN = "compose -p gaia-selfhost down --volumes --remove-orphans"
 
 
 def _run_lane(
-    env: dict[str, str], tmp_path: Path, **extra: str
+    env: dict[str, str], tmp_path: Path, *, command: str = "e2e", **extra: str
 ) -> subprocess.CompletedProcess[str]:
-    """Run `selfhost.sh e2e` with every program it starts stubbed: no CLI, stub server or browser."""
+    """Run the lane with every program it starts stubbed: no CLI, stub server or browser."""
     bin_dir = Path(env["PATH"].split(os.pathsep)[0])
     for name, body in {
-        "pnpm": "exit ${PNPM_EXIT:-0}",
-        "node": "exit 0",
+        "pnpm": 'echo "pnpm $*" >> "${STARTED:-/dev/null}"; exit ${PNPM_EXIT:-0}',
+        "node": 'echo "node $*" >> "${STARTED:-/dev/null}"',
         "nohup": "exec sleep 60",
         "curl": "printf 200",
     }.items():
         (bin_dir / name).write_text(f"#!/usr/bin/env bash\n{body}\n")
         (bin_dir / name).chmod(0o755)
-    return _run({**env, "OUT_DIR": str(tmp_path / "out"), **extra}, "e2e")
+    return _run({**env, "OUT_DIR": str(tmp_path / "out"), **extra}, command)
 
 
 @pytest.mark.parametrize(
@@ -206,8 +212,56 @@ def test_e2e_on_a_clean_machine_removes_the_stack_it_made(
     result = _run_lane(env, tmp_path, PNPM_EXIT=pnpm_exit)
 
     assert (result.returncode == 0) == (pnpm_exit == "0"), result.stderr
-    assert Path(env["DOCKER_CALLS"]).read_text().splitlines()[-1] == COMPOSE_DOWN
+    assert Path(env["DOCKER_CALLS"]).read_text().splitlines().count(COMPOSE_DOWN) == 1
     assert not (tmp_path / "out" / "llm-stub.pid").exists()
+
+
+def test_e2e_removes_the_code_sandboxes_compose_does_not_know(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    """Regression: a sandbox outlived the lane and kept the workspace volume (first full Mac run)."""
+    result = _run_lane(env, tmp_path, WORKSPACE_CONTAINERS="sandbox-cid\nbackend-cid\n")
+
+    assert result.returncode == 0, result.stderr
+    calls = Path(env["DOCKER_CALLS"]).read_text().splitlines()
+    assert calls.index("rm -f sandbox-cid backend-cid") < calls.index(COMPOSE_DOWN)
+
+
+def test_e2e_fails_when_its_teardown_leaves_something(env: dict[str, str], tmp_path: Path) -> None:
+    """`docker compose down` exits 0 even when a volume is still in use."""
+    left = tmp_path / "left"
+    result = _run_lane(env, tmp_path, LEFT_AFTER_DOWN=str(left))
+
+    assert result.returncode != 0
+    assert "gaia-selfhost_workspace" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "existing",
+    [
+        {"PROJECT_VOLUMES": "gaia-selfhost_pgdata\n"},
+        {"PROJECT_CONTAINERS": "gaia-selfhost-proxy-1\n"},
+    ],
+    ids=["volume", "container"],
+)
+def test_up_refuses_a_machine_with_a_self_host_install(
+    env: dict[str, str], tmp_path: Path, existing: dict[str, str]
+) -> None:
+    """Regression: `up` would have run this checkout's migrations on a real install's data."""
+    started = tmp_path / "started"
+    result = _run_lane(env, tmp_path, command="up", STARTED=str(started), **existing)
+
+    assert result.returncode != 0
+    assert next(iter(existing.values())).strip() in result.stderr
+    assert not started.exists()
+
+
+def test_up_boots_on_a_clean_machine(env: dict[str, str], tmp_path: Path) -> None:
+    started = tmp_path / "started"
+    result = _run_lane(env, tmp_path, command="up", STARTED=str(started))
+
+    assert result.returncode == 0, result.stderr
+    assert "up --yes --code-sandbox --build" in started.read_text()
 
 
 def test_teardown_is_not_a_command_of_its_own(env: dict[str, str]) -> None:
