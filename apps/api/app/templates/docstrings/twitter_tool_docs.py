@@ -31,10 +31,9 @@ Example usage:
 CUSTOM_BATCH_UNFOLLOW_DOC = """
 Unfollow multiple Twitter users at once.
 
-⚠️ DESTRUCTIVE ACTION: This tool requires explicit user consent before execution.
+⚠️ DESTRUCTIVE ACTION: Unfollowing removes users from the account's following list.
 
 This tool allows you to unfollow multiple Twitter users in a single operation.
-ALWAYS confirm with the user before unfollowing anyone.
 
 Use this tool when the user wants to:
 - Unfollow multiple users at once

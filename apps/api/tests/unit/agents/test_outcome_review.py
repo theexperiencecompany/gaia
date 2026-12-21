@@ -17,6 +17,7 @@ from app.agents.core.outcome_review import (
     review_outcome,
     review_state,
     todo_left_asleep,
+    work_calls,
 )
 from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
@@ -24,6 +25,7 @@ from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.todo_tools import Todo
 from app.constants.agents import OutcomeState
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import LOOP_GUARD_POINTER_KWARG
 from app.override.langgraph_bigtool.utils import State
 
@@ -64,6 +66,59 @@ def _answered(name: str, args: dict[str, Any], call_id: str, content: str) -> li
         AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}]),
         ToolMessage(content=content, tool_call_id=call_id, name=name, status="success"),
     ]
+
+
+class TestWorkCalls:
+    """The calls that ran: a call the gate answered (waiting on the user, or refused) did not."""
+
+    @staticmethod
+    def _gated(status: str) -> list[AnyMessage]:
+        return [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "create_event", "args": {"title": "Dinner"}, "id": "g1"}],
+            ),
+            ToolMessage(
+                content=f"{status.upper()} g1: the gate answered",
+                tool_call_id="g1",
+                name="create_event",
+                status="success",
+                additional_kwargs={HIL_STATUS_KWARG: status},
+            ),
+        ]
+
+    def test_a_call_that_ran_is_listed_with_its_result(self) -> None:
+        thread = [_task(), *_answered("create_event", {"title": "Dinner"}, "c1", '{"id": "e1"}')]
+
+        [(call, result)] = work_calls(State(messages=thread))
+
+        assert (call["name"], call["args"], result) == (
+            "create_event",
+            {"title": "Dinner"},
+            '{"id": "e1"}',
+        )
+
+    @pytest.mark.parametrize("status", ["pending", "denied"])
+    def test_a_call_the_gate_answered_is_not_listed(self, status: str) -> None:
+        thread = [_task(), *self._gated(status)]
+
+        assert work_calls(State(messages=thread)) == []
+
+    def test_only_the_call_that_ran_is_listed_beside_a_held_back_one(self) -> None:
+        thread = [
+            _task(),
+            *self._gated("pending"),
+            *_answered("create_event", {"title": "Lunch"}, "c2", "ok"),
+        ]
+
+        calls = work_calls(State(messages=thread))
+
+        assert [call["id"] for call, _ in calls] == ["c2"]
+
+    def test_a_call_with_some_other_status_note_is_listed(self) -> None:
+        thread = [_task(), *self._gated("error")]
+
+        assert [call["id"] for call, _ in work_calls(State(messages=thread))] == ["g1"]
 
 
 class TestReviewOutcome:

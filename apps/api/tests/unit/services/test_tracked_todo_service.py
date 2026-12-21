@@ -11,17 +11,21 @@ from http import HTTPStatus
 import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
+from zoneinfo import ZoneInfo
 
 import pytest
+import time_machine
 
 from app.constants import todos as todo_constants
 from app.constants.todos import (
+    ACTION_NEEDED_LABEL,
     ACTIVE_TRACKED_SUMMARY_LIMIT,
     CANVAS_CURRENT_STATE_SECTION,
     CANVAS_DONE_WHEN_SECTION,
     CANVAS_EVIDENCE_SECTION,
     CANVAS_SECTIONS,
     GAIA_TRACKED_LABEL,
+    MAX_NEXT_CHECK_AHEAD,
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
     TodoCompleter,
@@ -30,6 +34,7 @@ from app.constants.todos import (
 from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
+from app.models.briefing_state_models import BriefingStateDocument
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
     ExternalRef,
@@ -47,7 +52,9 @@ from app.models.trigger_subscription_models import (
     SubscriptionResolution,
     TriggerSubscription,
 )
+from app.models.user_models import UserDocument
 from app.services.canvas_markdown import normalize_canvas, section_body
+from app.services.todo_activity import agent_actor
 from app.services.todos import errors as todo_errors
 from app.services.todos.errors import (
     CanvasShapeError,
@@ -64,10 +71,13 @@ from app.services.tracked_todo_service import (
     tracked_todo_service,
 )
 from app.services.triggers.subscription_service import SubscriptionError
+from app.utils.timezone import Timezone
+from app.workers.brief_slots import slot_minute
 from shared.py.analytics import UserId
 from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event
 
+_GAIA = agent_actor(None)
 _MOD = "app.services.tracked_todo_service"
 USER_ID = "507f1f77bcf86cd799439011"
 TODO_ID = "d7071d09ca908f903e13d1b4"
@@ -172,6 +182,139 @@ def watch():
         patch(f"{_MOD}.TodoService.delete_todo", new_callable=AsyncMock) as m_delete,
     ):
         yield SimpleNamespace(register=m_register, unregister=m_unregister, delete=m_delete)
+
+
+_KOLKATA = "Asia/Kolkata"
+# Wednesday 14 Oct 2026, 07:00 in Kolkata: the daily brief's slot today is still ahead.
+_MORNING = datetime(2026, 10, 14, 1, 30, tzinfo=UTC)
+
+
+@pytest.fixture
+def user_clock():
+    """Give a Kolkata user on the default briefs, whose daily brief lands 08:00 plus their slot minute."""
+    user = UserDocument(id=USER_ID, email="dev@example.com", timezone=_KOLKATA)
+    with (
+        patch(f"{_MOD}.user_repository") as users,
+        patch(f"{_MOD}.briefing_state_repository") as states,
+    ):
+        users.get = AsyncMock(return_value=user)
+        states.state_for = AsyncMock(return_value=BriefingStateDocument(user_id=USER_ID))
+        yield user
+
+
+class TestAnEmailTodoActsWhenItCanFinish:
+    """An action-needed email todo is checked at its email's own deadline, else with the next brief."""
+
+    async def _first_check(
+        self,
+        mock_deps: SimpleNamespace,
+        scheduled_at: datetime | None = None,
+        due_date: datetime | None = None,
+    ) -> datetime | None:
+        mock_deps.create.return_value = _todo_response()
+        await TrackedTodoService.create_tracked_todo(
+            USER_ID,
+            "Google Cloud",
+            labels=[ACTION_NEEDED_LABEL],
+            external_ref=_THREAD,
+            schedule=TodoUpdate(scheduled_at=scheduled_at, due_date=due_date),
+        )
+        return mock_deps.create.await_args.args[0].scheduled_at
+
+    @time_machine.travel(_MORNING)
+    async def test_a_guessed_fixed_hour_gives_way_to_the_next_brief(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        guessed = datetime(2026, 10, 15, 3, 30, tzinfo=UTC)  # 09:00 tomorrow, the Dec 10 shape
+
+        first_check = await self._first_check(mock_deps, scheduled_at=guessed)
+
+        brief = slot_minute(user_clock.id)
+        assert first_check == datetime(2026, 10, 14, 8, brief, tzinfo=ZoneInfo(_KOLKATA))
+
+    @time_machine.travel(_MORNING)
+    async def test_the_emails_own_deadline_still_ahead_is_when_it_is_checked(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        deadline = datetime(2026, 10, 20, 12, tzinfo=UTC)
+
+        first_check = await self._first_check(
+            mock_deps, scheduled_at=datetime(2026, 10, 15, 3, 30, tzinfo=UTC), due_date=deadline
+        )
+
+        assert first_check == deadline
+
+    @time_machine.travel(_MORNING)
+    async def test_a_deadline_already_past_waits_for_the_next_brief(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        first_check = await self._first_check(
+            mock_deps, due_date=datetime(2026, 10, 13, 12, tzinfo=UTC)
+        )
+
+        assert first_check == datetime(
+            2026, 10, 14, 8, slot_minute(user_clock.id), tzinfo=ZoneInfo(_KOLKATA)
+        )
+
+    @time_machine.travel(_MORNING, tick=False)
+    async def test_a_deadline_beyond_the_next_check_limit_is_checked_at_the_limit(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        """Regression: a renewal due next month overwrote the check with a date require_open_state refuses."""
+        deadline = _MORNING + MAX_NEXT_CHECK_AHEAD + timedelta(days=20)
+
+        first_check = await self._first_check(mock_deps, due_date=deadline)
+
+        assert first_check == _MORNING + MAX_NEXT_CHECK_AHEAD
+
+    @time_machine.travel(_MORNING, tick=False)
+    async def test_a_deadline_that_is_this_instant_is_not_ahead(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        first_check = await self._first_check(mock_deps, due_date=_MORNING)
+
+        assert first_check == datetime(
+            2026, 10, 14, 8, slot_minute(user_clock.id), tzinfo=ZoneInfo(_KOLKATA)
+        )
+
+    @time_machine.travel(_MORNING)
+    async def test_the_brief_is_read_for_this_user_only(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        with (
+            patch(f"{_MOD}.user_repository.get", AsyncMock(return_value=user_clock)) as get_user,
+            patch(
+                f"{_MOD}.briefing_state_repository.state_for",
+                AsyncMock(return_value=BriefingStateDocument(user_id=USER_ID)),
+            ) as state_for,
+        ):
+            await self._first_check(mock_deps)
+
+        get_user.assert_awaited_once_with(USER_ID)
+        state_for.assert_awaited_once_with(USER_ID)
+
+    @time_machine.travel(_MORNING)
+    async def test_an_unknown_user_is_refused_by_name(self, mock_repo, mock_deps, watch):
+        with patch(f"{_MOD}.user_repository.get", AsyncMock(return_value=None)):
+            with pytest.raises(LookupError, match=USER_ID):
+                await self._first_check(mock_deps)
+
+    @time_machine.travel(_MORNING)
+    async def test_a_todo_that_is_not_action_needed_keeps_its_own_check(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        mock_deps.create.return_value = _todo_response()
+        own = datetime(2026, 10, 15, 3, 30, tzinfo=UTC)
+
+        await TrackedTodoService.create_tracked_todo(
+            USER_ID,
+            "Reply",
+            labels=["needs-reply"],
+            external_ref=_THREAD,
+            schedule=TodoUpdate(scheduled_at=own),
+        )
+
+        assert mock_deps.create.await_args.args[0].scheduled_at == own
 
 
 class TestCreateThreadTodo:
@@ -348,7 +491,7 @@ class TestACreateForACompletedRefReopensIt:
         assert kwargs == {
             "done_when": ["Sam has the lease"],
             "evidence": "his reply on the thread",
-            "actor": "GAIA in conversation abcdef12",
+            "actor": agent_actor("abcdef1234567890"),
         }
         assert schedule.scheduled_at == _NEXT_CHECK and schedule.waiting_on is WaitingOn.EVENT
         assert update.model_fields_set == {
@@ -450,7 +593,7 @@ class TestACreateForACompletedRefReopensIt:
         )
 
         assert reopen.await_args.args[1].parent_todo_id == _PARENT_ID
-        assert reopen.await_args.kwargs["actor"] == "GAIA"
+        assert reopen.await_args.kwargs["actor"] == _GAIA
 
     async def test_an_open_newest_todo_leaves_the_insert_to_refuse_the_create(
         self, mock_repo, mock_deps, reopen
@@ -525,7 +668,7 @@ class TestReopenForItsRef:
             TodoUpdate(scheduled_at=_NEXT_CHECK),
             done_when=done_when,
             evidence=evidence,
-            actor="GAIA",
+            actor=_GAIA,
         )
 
     async def test_it_writes_the_create_on_top_of_the_kept_canvas_and_opens_it(
@@ -550,18 +693,16 @@ class TestReopenForItsRef:
             "- Sam has the lease"
         )
         assert section_body(update.canvas_content, CANVAS_EVIDENCE_SECTION) == "his reply"
-        seams.reopening.assert_called_once_with(
-            USER_ID, [_REOPENED_ID], reopening=True, detail="by GAIA"
-        )
+        seams.reopening.assert_called_once_with(USER_ID, [_REOPENED_ID], reopening=True, by=_GAIA)
 
     async def test_it_logs_the_schedule_reindexes_and_reports_the_reopen(self, seams):
         await self._reopen()
 
         seams.fields.assert_awaited_once_with(
-            _REOPENED_ID, USER_ID, TodoUpdate(scheduled_at=_NEXT_CHECK), by="GAIA"
+            _REOPENED_ID, USER_ID, TodoUpdate(scheduled_at=_NEXT_CHECK), by=_GAIA
         )
         seams.waiting.assert_awaited_once_with(
-            _REOPENED_ID, USER_ID, TodoUpdate(scheduled_at=_NEXT_CHECK), by="GAIA"
+            _REOPENED_ID, USER_ID, TodoUpdate(scheduled_at=_NEXT_CHECK), by=_GAIA
         )
         row = seams.index.await_args.args[0]
         assert row.todo_id == _REOPENED_ID and row.user_id == USER_ID
@@ -580,7 +721,7 @@ class TestReopenForItsRef:
             TodoUpdate(scheduled_at=_NEXT_CHECK),
             done_when=(),
             evidence=None,
-            actor="GAIA",
+            actor=_GAIA,
         )
 
         update: TodoUpdate = mock_repo.update_if_completed.await_args.kwargs["update"]
@@ -634,7 +775,7 @@ class TestReopenForItsRef:
                 TodoUpdate(),
                 done_when=(),
                 evidence=None,
-                actor="GAIA",
+                actor=_GAIA,
             )
 
         mock_repo.update_if_completed.assert_not_awaited()
@@ -681,7 +822,7 @@ class TestReopenForItsRef:
             TodoUpdate(scheduled_at=_NEXT_CHECK),
             done_when=(),
             evidence=None,
-            actor="GAIA",
+            actor=_GAIA,
         )
 
         update: TodoUpdate = mock_repo.update_if_completed.await_args.kwargs["update"]
@@ -718,7 +859,7 @@ class TestCreateTrackedTodo:
         assert "## Activity Log" not in update.canvas_content
         assert "- Thread: NW-4471" in update.canvas_content
         assert update.activity_content.startswith("- 2026-09-12: Tracked todo created.")
-        assert update.activity_content.endswith("[created]")
+        assert update.activity_content.endswith("[created] by=gaia")
         assert "Tracked todo created" in mock_deps.store.await_args.args[0].text
 
     async def test_activity_and_embedding_are_joined_with_a_blank_line(self, mock_repo, mock_deps):
@@ -738,9 +879,9 @@ class TestCreateTrackedTodo:
             )
 
         update = mock_repo.update.await_args.kwargs["update"]
-        assert update.activity_content == "- did x\n\n- 2026-09-13T12:00:00+00:00 [created]"
+        assert update.activity_content == "- did x\n\n- 2026-09-13T12:00:00+00:00 [created] by=gaia"
         assert mock_deps.store.await_args.args[0].text == (
-            f"{update.canvas_content}\n\n- did x\n\n- 2026-09-13T12:00:00+00:00 [created]"
+            f"{update.canvas_content}\n\n- did x\n\n- 2026-09-13T12:00:00+00:00 [created] by=gaia"
         )
 
     async def test_the_creation_entry_names_its_conversation_at_the_creation_time(
@@ -756,7 +897,7 @@ class TestCreateTrackedTodo:
             )
 
         assert mock_repo.update.await_args.kwargs["update"].activity_content == (
-            "- 2026-09-13T12:00:00+00:00 [created] from conversation 0123abcd"
+            "- 2026-09-13T12:00:00+00:00 [created] by=gaia conversation=0123abcd-ffff-4444"
         )
 
     async def test_the_schedule_is_saved_with_the_insert(self, mock_repo, mock_deps):
@@ -795,7 +936,7 @@ class TestCreateTrackedTodo:
 
     @pytest.mark.parametrize(
         ("conversation_id", "actor"),
-        [("00f7c88f-4ac1-4169", "GAIA in conversation 00f7c88f"), (None, "GAIA")],
+        [("00f7c88f-4ac1-4169", "by=gaia conversation=00f7c88f-4ac1-4169"), (None, "by=gaia")],
         ids=["from-a-conversation", "outside-a-conversation"],
     )
     async def test_the_schedule_is_on_the_timeline_naming_who_set_it(
@@ -816,7 +957,7 @@ class TestCreateTrackedTodo:
 
         activity = mock_repo.update.await_args.kwargs["update"].activity_content
         assert activity.splitlines()[-1] == (
-            f"- 2026-09-13T12:00:00+00:00 [due_date_changed] due {due.isoformat()}, by {actor}"
+            f"- 2026-09-13T12:00:00+00:00 [due_date_changed] due_date={due.isoformat()} {actor}"
         )
         assert activity.count("\n") == 1  # the creation marker, then the due date
 
@@ -902,7 +1043,7 @@ class TestCreateTrackedTodo:
         # to anchor on, and a real model tried exactly that on a fresh todo.
         assert update.activity_content is not None
         assert update.activity_content.startswith("- 20")
-        assert update.activity_content.endswith("[created]")
+        assert update.activity_content.endswith("[created] by=gaia")
 
         mock_deps.store.assert_awaited_once()
         row = mock_deps.store.call_args.args[0]
@@ -1394,7 +1535,7 @@ class TestArchiveTrackedTodo:
 
         assert ok is True
         complete.assert_awaited_once_with(
-            TODO_ID, USER_ID, summary="Auto-archived: expired", by=TodoCompleter.SYSTEM
+            TODO_ID, USER_ID, summary=None, by=TodoCompleter.SYSTEM, reason="expired"
         )
 
     async def test_false_when_completion_fails(self):
@@ -1714,6 +1855,110 @@ class TestACreatedTodoNeedsANextStep:
         update = mock_repo.update.await_args.kwargs["update"]
         assert update.waiting_on is WaitingOn.EVENT
         assert update.activity_content.splitlines()[-1] == (
-            "- 2026-09-13T12:00:00+00:00 [waiting_changed] waiting on event, "
-            "by GAIA in conversation 00f7c88f"
+            "- 2026-09-13T12:00:00+00:00 [waiting_changed] waiting_on=event by=gaia "
+            "conversation=00f7c88f-4ac1-4169"
         )
+
+
+class TestReopeningGivesTheTodoItsScheduleBack:
+    """Completing ends a todo's schedule, so reopening it arms the next step it lost."""
+
+    @pytest.fixture
+    def rearm(self, mock_repo, mock_deps):
+        mock_repo.update_if_scheduled_at = AsyncMock(
+            side_effect=lambda todo_id, user_id, *, expected, update: _todo_doc(
+                **update.model_dump(exclude_unset=True)
+            )
+        )
+        with (
+            patch(f"{_MOD}.user_repository.get_hours", new_callable=AsyncMock) as hours,
+            patch(f"{_MOD}.schedule_execution", new_callable=AsyncMock) as queue,
+            patch(f"{_MOD}.record_field_changes", new_callable=AsyncMock) as fields,
+            patch(f"{_MOD}.record_waiting_change", new_callable=AsyncMock) as waiting,
+        ):
+            hours.return_value = SimpleNamespace(timezone="Asia/Kolkata")
+            yield SimpleNamespace(
+                repo=mock_repo, queue=queue, hours=hours, fields=fields, waiting=waiting
+            )
+
+    async def test_a_recurring_todo_runs_at_its_next_occurrence(self, rearm):
+        rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc(recurrence="0 7 * * *")])
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID])
+
+        rearm.hours.assert_awaited_once_with(USER_ID)
+        rearm.repo.find_by_ids.assert_awaited_once_with(USER_ID, [TODO_ID])
+        assert rearm.repo.update_if_scheduled_at.await_args.args == (TODO_ID, USER_ID)
+        step = rearm.repo.update_if_scheduled_at.await_args.kwargs["update"]
+        assert rearm.repo.update_if_scheduled_at.await_args.kwargs["expected"] is None
+        rearm.fields.assert_awaited_once_with(TODO_ID, USER_ID, step, by=_GAIA)
+        rearm.waiting.assert_awaited_once_with(TODO_ID, USER_ID, step, by=_GAIA)
+        local = step.scheduled_at.astimezone(Timezone.parse_strict("Asia/Kolkata").tzinfo)
+        assert (local.hour, local.minute) == (7, 0)
+        assert step.scheduled_at > datetime.now(UTC)
+        assert "waiting_on" not in step.model_fields_set
+        rearm.queue.assert_awaited_once_with(TODO_ID, step.scheduled_at)
+
+    async def test_a_one_shot_todo_is_parked_to_be_planned(self, rearm):
+        rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc()])
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID])
+
+        step = rearm.repo.update_if_scheduled_at.await_args.kwargs["update"]
+        assert step.waiting_on is WaitingOn.UNPLANNED
+        assert step.scheduled_at > datetime.now(UTC)
+        rearm.queue.assert_awaited_once_with(TODO_ID, step.scheduled_at)
+
+    async def test_a_todo_the_reopen_already_scheduled_is_queued_at_its_time(self, rearm):
+        kept = datetime.now(UTC) + timedelta(hours=3)
+        rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc(scheduled_at=kept)])
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID])
+
+        rearm.repo.update_if_scheduled_at.assert_not_awaited()
+        rearm.queue.assert_awaited_once_with(TODO_ID, kept)
+
+    async def test_a_todo_scheduled_meanwhile_is_not_queued_twice(self, rearm):
+        later = _todo_doc(id=_CHILD_ID)
+        rearm.repo.find_by_ids = AsyncMock(return_value=[_todo_doc(), later])
+
+        async def first_lost_its_race(
+            todo_id: str, user_id: str, *, expected: None, update: TodoUpdate
+        ) -> TodoDocument | None:
+            if todo_id == TODO_ID:
+                return None
+            return _todo_doc(id=todo_id, **update.model_dump(exclude_unset=True))
+
+        rearm.repo.update_if_scheduled_at = AsyncMock(side_effect=first_lost_its_race)
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID, _CHILD_ID])
+
+        # The first lost its race and is left alone; the next one still gets its step.
+        (queued,) = rearm.queue.await_args_list
+        assert queued.args[0] == _CHILD_ID
+        rearm.fields.assert_awaited_once()
+
+    async def test_a_scheduled_todo_is_queued_as_it_is_and_the_rest_rearmed(self, rearm):
+        kept = _todo_doc(scheduled_at=datetime.now(UTC) + timedelta(hours=3))
+        rearm.repo.find_by_ids = AsyncMock(return_value=[kept, _todo_doc(id=_CHILD_ID)])
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID, _CHILD_ID])
+
+        assert [c.args[0] for c in rearm.queue.await_args_list] == [TODO_ID, _CHILD_ID]
+
+    async def test_a_todo_completed_again_is_skipped_and_the_rest_rearmed(self, rearm):
+        rearm.repo.find_by_ids = AsyncMock(
+            return_value=[_todo_doc(completed=True), _todo_doc(id=_CHILD_ID)]
+        )
+
+        await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID, _CHILD_ID])
+
+        assert [c.args[0] for c in rearm.queue.await_args_list] == [_CHILD_ID]
+
+    async def test_todos_of_no_user_fail_loudly(self, rearm):
+        rearm.hours.return_value = None
+
+        with pytest.raises(
+            LookupError, match=rf"Reopened todos \['{TODO_ID}'\] belong to no user {USER_ID}"
+        ):
+            await TrackedTodoService.rearm_reopened(USER_ID, [TODO_ID])

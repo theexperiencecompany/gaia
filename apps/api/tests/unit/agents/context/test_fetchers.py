@@ -1733,6 +1733,15 @@ class TestOpenItemsBlock:
             "- id=q1 | question | asked 3d | about Snapchat | offers Yes / No | Was that login you?"
         )
 
+    async def test_an_approval_shows_its_app_and_its_calls_title_as_its_names(self) -> None:
+        named = replace(self._item(), about="Gmail", titles=("Q3",))
+        text = await self._render([named])
+
+        assert (
+            text.splitlines()[1]
+            == "- [1] id=ap_1 | approval | asked 3d | about Gmail / Q3 | Send it"
+        )
+
     async def test_comms_is_told_to_answer_with_the_tool(self) -> None:
         text = await self._render([self._item()], tier=AgentTier.COMMS)
 

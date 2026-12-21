@@ -40,7 +40,9 @@ below fail when they drift; run them, never hand-check.
 2. Migrate the test-services database to head, then autogenerate:
    `mise db:revision -- -m "<what changed>"`. Read and edit the result; autogenerate misses
    CHECK expressions, server defaults and comments.
-3. Name it `NNNN_<what>.py`, next number after the newest file, `down_revision` the previous.
+3. Keep the file and revision id autogenerate gives it (`<random hex>_<what>.py`); never pick a
+   number. Parallel branches that each took the next `NNNN` clashed. The `0001`-`0018` files predate
+   this and stay as they are: their ids are recorded in deployed databases, so never rename one.
 4. Never edit a migration that has shipped; add a new one. Until the migration branch ships,
    a table's indexes live in the revision that creates the table.
 5. The app migrates at startup inside one transaction (`bootstrap_schema` in

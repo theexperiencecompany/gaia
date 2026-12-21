@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.agents.prompts import comms_prompts
 from app.agents.prompts.comms_prompts import (
     COMMS_AGENT_PROMPT,
     outcome_delivery_note,
@@ -207,3 +208,40 @@ def test_the_hand_off_acknowledgment_never_names_the_final_act_an_approval_may_h
     )[0]
     assert "never its final act" in moment
     assert "may wait on their approval" in moment
+
+
+class TestTellPrompt:
+    def test_the_writer_sees_the_facts_the_button_labels_and_the_chat_so_far(self) -> None:
+        prompt = comms_prompts.tell_prompt(
+            '{"kind": "x"}', ["Open in GAIA", "View todo"], "user: hi"
+        )
+
+        assert 'Facts (JSON):\n{"kind": "x"}' in prompt
+        assert "Buttons under your message: Open in GAIA, View todo." in prompt
+        assert prompt.endswith("The conversation these come from, most recent last:\nuser: hi")
+
+    def test_with_no_buttons_and_no_chat_it_says_so_and_adds_nothing(self) -> None:
+        prompt = comms_prompts.tell_prompt("{}", [], "")
+
+        assert prompt.endswith("Facts (JSON):\n{}\n\nNo buttons.")
+
+
+@pytest.mark.regression
+def test_what_gaia_made_is_shown_by_the_reply_and_the_done_note_alike() -> None:
+    """Founder: GAIA drafted a reply and said only that it landed in drafts."""
+    done = outcome_delivery_note(OutcomeState.DONE, None)
+
+    assert comms_prompts.WHAT_WAS_MADE in COMMS_AGENT_PROMPT
+    assert comms_prompts.WHAT_WAS_MADE in done
+    assert "key part" not in comms_prompts.WHAT_WAS_MADE
+
+
+@pytest.mark.regression
+def test_the_tell_writer_states_only_what_its_facts_say() -> None:
+    """Founder: with thin facts the writer filled in; it says less instead."""
+    prompt = comms_prompts.tell_prompt(
+        facts='{"kind": "held_results", "results": ["Acme: a lead"]}', buttons=[], conversation=""
+    )
+
+    assert "State only what the facts say" in prompt
+    assert "with thin facts, say less" in prompt

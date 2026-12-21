@@ -199,7 +199,9 @@ def drafted_workflow(
         ),
         runs_only_when=draft.runs_only_when,
         integration_ids=draft.integration_ids,
-        delivery=delivery,
+        # A channel the user named for results means they want each one sent there.
+        delivery=WorkflowDelivery.NOW if draft.delivery_channel else delivery,
+        delivery_channel=draft.delivery_channel,
     )
 
 
@@ -384,6 +386,9 @@ async def _edited_fields(
     gate = _edited_gate(draft, workflow)
     if gate is not None:
         update_fields["gate"] = gate
+    if draft.delivery_channel and draft.delivery_channel != workflow.delivery_channel:
+        update_fields["delivery"] = WorkflowDelivery.NOW
+        update_fields["delivery_channel"] = draft.delivery_channel
     return update_fields
 
 

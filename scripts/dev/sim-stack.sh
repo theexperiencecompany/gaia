@@ -133,6 +133,9 @@ cmd_up() {
   bash "$root/scripts/dev/check-ports.sh" "${port_args[@]}"
 
   bash "$root/scripts/dev/docker-up.sh"
+  # The API draws postmarks and editions with its Chromium shell, which uv does not install.
+  uv run --directory "$root/apps/api" --group backend --group dev \
+    bash "$root/scripts/ci/browser.sh" install-playwright-chromium python
 
   mkdir -p "$state_dir"
   export DEV_AUTH_BYPASS_EMAIL="${DEV_USER:-dev@gaia.local}"
@@ -142,12 +145,12 @@ cmd_up() {
   export LLM_STUB_PORT="${LLM_STUB_PORT:-9797}"
   # Forced, never inherited: an OPENROUTER_BASE_URL from Infisical would reach the real model.
   export OPENROUTER_BASE_URL="http://localhost:$LLM_STUB_PORT/api/v1"
-  # Hosted memory embeddings are asked of the stub, on a stub OpenAI key.
-  export OPENAI_EMBEDDINGS_BASE_URL="http://localhost:$LLM_STUB_PORT/api/v1"
-  export OPENAI_API_KEY="sk-stub-dev" # pragma: allowlist secret
   # A scripted model's traces mean nothing, and exporting them logs an OTEL ERROR per
   # batch whenever the Langfuse host is unreachable; blank is "not configured".
   export LANGFUSE_HOST=""
+  # The keys settings validation needs, when Infisical or apps/api/.env did not give them.
+  # shellcheck source=scripts/ci/lib/fixture-env.sh
+  source "$root/scripts/ci/lib/fixture-env.sh"
   local api="http://localhost:$(ports_of api)"
 
   started=()
@@ -174,7 +177,9 @@ cmd_up() {
   fi
   [ -n "$web" ] && wait_for web "curl -sf --max-time $probe_timeout_s -o /dev/null http://localhost:$(ports_of web)/"
   if [ -n "$seed" ]; then
-    SEED_TODOS=0 SEED_CONVERSATIONS=0 DEV_USER="$DEV_AUTH_BYPASS_EMAIL" mise run seed >/dev/null
+    # What the CI sim lanes seed: no postmarks, whose images need a storage bucket a bare
+    # checkout has no keys for.
+    SEED_TODOS=0 SEED_CONVERSATIONS=0 SEED_POSTMARKS=0 DEV_USER="$DEV_AUTH_BYPASS_EMAIL" mise run seed >/dev/null
     echo "  $DEV_AUTH_BYPASS_EMAIL minted with Pro"
   fi
   trap - EXIT INT TERM

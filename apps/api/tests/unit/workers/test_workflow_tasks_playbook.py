@@ -43,6 +43,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.models.briefing_state_models import BriefingStateDocument
 from app.models.conversation_log_models import (
     ConversationState,
+    Entry,
     LiveWork,
     RejectReason,
     ReplySettled,
@@ -73,6 +74,7 @@ from app.models.workflow_models import (
 from app.services.conversation.outcome import EntryOutcome
 from app.services.conversation.ports import EntryRejected
 from app.services.conversation.work_log import WorkReport
+from app.services.conversation_service import OpenedConversation
 from app.services.workflow.conversation_service import build_selected_workflow_data
 from app.services.workflow.execution_service import (
     PlaybookFallbackFailed,
@@ -83,7 +85,11 @@ from app.services.workflow.notifications import WorkflowRunResult
 from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.services.workflow.playbook.lifecycle import HEAL_STATUSES
 from app.services.workflow.playbook.metrics import REPLAY_STATUSES
-from app.services.workflow.playbook.runner import FALLBACK_LINE_MAX_CHARS, PlaybookRunResult
+from app.services.workflow.playbook.runner import (
+    FALLBACK_LINE_MAX_CHARS,
+    PlaybookRunResult,
+    ReplayFire,
+)
 from app.services.workflow.playbook.workflow_hash import workflow_hash
 from app.utils.timezone import Timezone
 from app.workers.tasks.workflow_tasks import (
@@ -170,7 +176,6 @@ def _playbook(workflow: Workflow, *, stale: bool = False) -> PlaybookDocument:
         ),
         description="Mail the day's agenda",
         steps=[ToolStep(id="events", tool="list_events", args={})],
-        result_brief="Say what happened.",
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
@@ -312,7 +317,10 @@ class _Harness:
                 AsyncMock(return_value=[]),
             ),
             patch(f"{MODULE}.enforce_tiered_limit", self.tiered_limit),
-            patch(f"{MODULE}.get_or_create_workflow_conversation", self.conversation),
+            patch(
+                f"{MODULE}.conversation_repository.find_workflow_conversation_id",
+                self.conversation,
+            ),
             patch(
                 f"{MODULE}.redis_cache",
                 MagicMock(
@@ -670,7 +678,7 @@ async def test_a_fallback_that_outlives_its_job_continues_and_is_never_recorded_
     harness.playbook_run = AsyncMock(return_value=_stopped_replay())
     harness.chat = AsyncMock(side_effect=WorkflowRunContinues("execution continues"))
 
-    with patch(f"{MODULE}.notification_service.notify", AsyncMock()) as notify:
+    with patch(f"{MODULE}.tell_user", AsyncMock()) as notify:
         await _fire(harness)
 
     harness.complete_execution.assert_not_awaited()
@@ -686,7 +694,7 @@ async def test_a_fallback_that_raises_still_records_the_replays_calls() -> None:
     harness.chat = AsyncMock(side_effect=RuntimeError("agent exploded"))
 
     with (
-        patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+        patch(f"{MODULE}.tell_user", AsyncMock()),
         pytest.raises(PlaybookFallbackFailed, match="^agent exploded$"),
     ):
         await _fire(harness)
@@ -708,7 +716,7 @@ async def test_a_failed_outcome_write_after_a_replay_still_records_its_calls() -
     harness.record_run_outcome = AsyncMock(side_effect=ConnectionError("database away"))
 
     with (
-        patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+        patch(f"{MODULE}.tell_user", AsyncMock()),
         pytest.raises(PlaybookFallbackFailed, match="^database away$"),
     ):
         await _fire(harness)
@@ -1595,11 +1603,14 @@ class _LockedReplayHarness(_Harness):
             if patcher.attribute not in {"execute_workflow_as_playbook", "WorkflowService"}
         ] + [
             patch(f"{MODULE}.run_playbook", self.run_playbook),
-            patch(f"{MODULE}.accept", self.fire_logged),
+            patch(
+                f"{MODULE}.log_in_workflow_conversation",
+                _logged_in(self.conversation, self.fire_logged),
+            ),
             patch(f"{MODULE}.record_work_carried", self.work_started),
             patch(f"{MODULE}.record_work_finished", self.work_finished),
             patch(f"{MODULE}.build_playbook_tool_data", self.cards),
-            patch(f"{MODULE}.notification_service.notify", self.notify),
+            patch(f"{MODULE}.tell_user", self.notify),
             patch(f"{MODULE}.require_owner", self.get_user),
         ]
 
@@ -1623,8 +1634,10 @@ class TestTheFireIsAdmittedToItsConversation:
 
         await _fire(harness)
 
-        assert harness.acquire.await_args.args[0] == f"{WORKFLOW_FIRE_ADMISSION_PREFIX}conv_1"
-        harness.release.assert_awaited_once_with(f"{WORKFLOW_FIRE_ADMISSION_PREFIX}conv_1")
+        assert (
+            harness.acquire.await_args.args[0] == f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}"
+        )
+        harness.release.assert_awaited_once_with(f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}")
         assert harness.calls == ["acquire", "run", "release"]
         assert harness.complete_execution.await_args.kwargs["status"] == "success"
 
@@ -1638,7 +1651,7 @@ class TestTheFireIsAdmittedToItsConversation:
         with pytest.raises(RuntimeError, match="^tool exploded$"):
             await _fire(harness)
 
-        harness.release.assert_awaited_once_with(f"{WORKFLOW_FIRE_ADMISSION_PREFIX}conv_1")
+        harness.release.assert_awaited_once_with(f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}")
         assert harness.calls == ["acquire", "run", "release"]
         assert harness.complete_execution.await_args.kwargs["status"] == "failed"
         assert harness.complete_execution.await_args.kwargs["error_message"] == "tool exploded"
@@ -2474,13 +2487,9 @@ class TestTheReplayRunsAsTheWorkflowsOwnerInItsOwnConversation:
 
         await _fire(harness)
 
-        # Asked for twice — once by the fire, to know what to reserve, and once
-        # by the replay, to know where to run. Same idempotent lookup, so both
-        # land on the workflow's one conversation.
-        assert (
-            harness.conversation.await_args_list
-            == [call(workflow_id="wf_1", user_id=USER_ID, workflow_title="Daily agenda")] * 2
-        )
+        # Looked up twice — once by the admission, to know what is busy, and once
+        # when the fire is logged, to know where. Both land on the workflow's one conversation.
+        assert harness.conversation.await_args_list == [call(USER_ID, "wf_1")] * 2
         harness.get_user.assert_awaited_once_with(USER_ID)
         # The admission token is the fire's own, so giving it back can prove it still holds it.
         assert UUID(harness.admission_token()).version == 4
@@ -2515,7 +2524,8 @@ class TestTheReplayRunsAsTheWorkflowsOwnerInItsOwnConversation:
                 ),
                 conversation_id="conv_1",
                 stream_id=harness.work_started.await_args.args[2],
-                trigger=context,
+                # The workflow's own words decide how the replay's result reads.
+                fire=ReplayFire(trigger=context, instructions="Mail me today's agenda"),
             )
         ]
 
@@ -2597,7 +2607,7 @@ class TestAFailureAfterAReplayIsStillTheWorkflowsOwn:
         harness.chat = AsyncMock(side_effect=RuntimeError("agent exploded"))
 
         with (
-            patch(f"{MODULE}.notification_service.notify", AsyncMock()) as notify,
+            patch(f"{MODULE}.tell_user", AsyncMock()) as notify,
             pytest.raises(PlaybookFallbackFailed, match="^agent exploded$"),
         ):
             await _fire(harness)
@@ -2876,7 +2886,9 @@ class TestAnAgentFireOverlapsToo:
 
         await _fire(harness)
 
-        assert harness.acquire.await_args.args[0] == f"{WORKFLOW_FIRE_ADMISSION_PREFIX}conv_1"
+        assert (
+            harness.acquire.await_args.args[0] == f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}"
+        )
         assert harness.acquire.await_args.kwargs["nx"] is True
         harness.chat.assert_not_awaited()
         harness.tiered_limit.assert_not_awaited()
@@ -2889,7 +2901,7 @@ class TestAnAgentFireOverlapsToo:
 
         await _fire(harness)
 
-        harness.release.assert_awaited_once_with(f"{WORKFLOW_FIRE_ADMISSION_PREFIX}conv_1")
+        harness.release.assert_awaited_once_with(f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}")
 
     async def test_an_overlapped_fire_is_not_charged_a_plan_execution(self) -> None:
         """It ran nothing, so it must cost nothing: a workflow that overlaps itself repeatedly would otherwise eat the user's monthly quota on runs whose own record says they were skipped."""
@@ -3016,6 +3028,18 @@ class TestAHealRunReadsTheStoppedReplaysCalls:
         assert later == []
 
 
+def _logged_in(conversation: AsyncMock, append: AsyncMock) -> AsyncMock:
+    """Stand in for log_in_workflow_conversation: conversation finds its chat, append is the accept."""
+
+    async def log_in(workflow: Workflow, user_id: str, entry: Entry) -> OpenedConversation:
+        conversation_id = await conversation(user_id, workflow.id)
+        return OpenedConversation(
+            conversation_id, await append(None, conversation_id, user_id, entry)
+        )
+
+    return AsyncMock(side_effect=log_in)
+
+
 @contextmanager
 def _step_seams(on_fire: Callable[..., Awaitable[object]]) -> Iterator[None]:
     """Answer a fire without the step: on_fire stands in for the append, the outcome is a reply."""
@@ -3032,9 +3056,11 @@ def _step_seams(on_fire: Callable[..., Awaitable[object]]) -> Iterator[None]:
         work=(),
     )
     with (
-        patch(f"{MODULE}.get_or_create_workflow_conversation", AsyncMock(return_value="c1")),
         patch(f"{MODULE}.runtime_ports"),
-        patch(f"{MODULE}.accept", AsyncMock(side_effect=on_fire)),
+        patch(
+            f"{MODULE}.log_in_workflow_conversation",
+            _logged_in(AsyncMock(return_value="c1"), AsyncMock(side_effect=on_fire)),
+        ),
         patch(f"{MODULE}.await_outcome", AsyncMock(return_value=answered)),
     ):
         yield
@@ -3138,12 +3164,14 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
         harness.work_started = AsyncMock(return_value=False)
 
-        with pytest.raises(PlaybookReplayRefused, match="^conversation conv_1 refused the replay"):
+        with pytest.raises(
+            PlaybookReplayRefused, match="^workflow wf_1's conversation refused the replay"
+        ):
             await _fire(harness)
 
         harness.run_playbook.assert_not_awaited()
         assert harness.complete_execution.await_args.kwargs["error_message"] == (
-            "conversation conv_1 refused the replay: other work runs there"
+            "workflow wf_1's conversation refused the replay: other work runs there"
         )
 
     @pytest.mark.regression
@@ -3168,7 +3196,9 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
         harness.fire_logged.side_effect = EntryRejected(RejectReason.FIRE_OVERLAPS)
 
-        with pytest.raises(PlaybookReplayRefused, match="^conversation conv_1 refused the replay"):
+        with pytest.raises(
+            PlaybookReplayRefused, match="^workflow wf_1's conversation refused the replay"
+        ):
             await _fire(harness)
 
         harness.work_started.assert_not_awaited()

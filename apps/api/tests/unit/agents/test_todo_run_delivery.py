@@ -50,6 +50,7 @@ from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarg
 from app.services.links.placeholders import link_placeholder
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
+from app.services.todo_activity import activity_facts, run_finished_marker
 from app.services.tracked_todo_service import CANVAS_TEMPLATE
 from app.utils import auth_utils
 from app.workers.tasks import tracked_todo_tasks
@@ -251,7 +252,7 @@ class TestResultsThatReachNobody:
             await deliver(seams, SCHEDULED, "report", reply=ReplyOutcome.FAILED)
 
         seams.send.assert_not_awaited()
-        assert "result not sent: it could not be written up" in seams.entry()
+        assert seams.entry().startswith("outcome=narration_failed ")
         assert seams.event().outcome == "narration_failed"
 
     async def test_with_no_linked_chat_app_the_result_arrives_in_the_app(self) -> None:
@@ -267,7 +268,7 @@ class TestResultsThatReachNobody:
         assert request.details == TodoNotification(
             kind=NotificationKind.TODO, todo_id="d7071d09ca908f903e13d1b4"
         )
-        assert seams.entry() == "result sent as an in-app notification (summary='report')"
+        assert seams.entry() == "outcome=delivered summary=report"
         assert seams.event().outcome == "delivered"
         assert seams.event().platform is None
 
@@ -379,8 +380,8 @@ class TestARunThatFoundNothingForTheUser:
         seams.send.assert_not_awaited()
         seams.in_app.assert_not_awaited()
         seams.hold.assert_not_awaited()
-        assert seams.entry() == (
-            f"result not sent: the run found nothing for the user (summary={self.NOTE!r})"
+        assert seams.entry() == activity_facts(
+            {"outcome": "nothing_to_report", "summary": self.NOTE}
         )
         seams.capture.assert_called_once_with(
             UserId(USER_ID),
@@ -409,7 +410,7 @@ class TestARunThatFoundNothingForTheUser:
             await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
 
         assert seams.event().outcome == "notify_off"
-        assert "result not sent: delivery is off for this todo" in seams.entry()
+        assert seams.entry().startswith("outcome=notify_off ")
 
     async def test_the_wide_event_names_the_outcome(self) -> None:
         with _seams(todo=_thread_todo()) as seams:
@@ -440,7 +441,7 @@ class TestARunThatAskedTheUser:
 
         seams.in_app.assert_not_awaited()
         assert seams.event().outcome == "asked"
-        assert "result not sent: the run asked the user and waits on the answer" in seams.entry()
+        assert seams.entry().startswith("outcome=asked ")
 
 
 class TestAOneTimeTodoAlwaysAnswers:
@@ -492,7 +493,7 @@ class TestAttribution:
 
         todo_id, user_id, run_id, detail = seams.activity.await_args.args
         assert (todo_id, user_id, run_id) == ("d7071d09ca908f903e13d1b4", OWNER_ID, "s1")
-        assert "(summary='a long report')" in detail
+        assert detail == 'outcome=delivered summary="a long report"'
 
 
 class TestTheEventSaysWhereTheResultWasRouted:
@@ -747,7 +748,7 @@ class TestAFinishedRunIsNeverRunAgainForItsDelivery:
 
         seams.send.assert_awaited_once()
         assert seams.send.await_args.args[0].message == "Deploy failed."
-        assert "result sent on telegram (summary='report')" in seams.entry()
+        assert seams.entry() == "outcome=delivered summary=report platform=telegram"
 
     async def test_an_entry_that_keeps_failing_is_written_by_its_job_without_a_second_send(
         self,
@@ -766,7 +767,7 @@ class TestAFinishedRunIsNeverRunAgainForItsDelivery:
             await tracked_todo_tasks.finish_tracked_todo_run({"job_try": 1}, payload)
 
         seams.send.assert_awaited_once()
-        assert "result sent on telegram" in seams.entry()
+        assert "outcome=delivered " in seams.entry() and "platform=telegram" in seams.entry()
 
     async def test_the_job_keeps_what_the_runs_reply_settled_to(self) -> None:
         """A retried job must not send a write-up its run's reply settled silent."""
@@ -781,8 +782,7 @@ class TestAFinishedRunIsNeverRunAgainForItsDelivery:
         seams.in_app.assert_not_awaited()
 
     async def test_a_job_for_a_run_already_finished_sends_nothing(self) -> None:
-        marker = f"[{todo_constants.TodoActivityEvent.RUN_FINISHED.value}] run run-1:"
-        todo = _todo(activity_content=f"- t {marker} result sent")
+        todo = _todo(activity_content=f"- t {run_finished_marker('run-1')}outcome=delivered")
         with _seams(todo=todo) as seams, _job_seams():
             await tracked_todo_tasks.finish_tracked_todo_run({"job_try": 1}, _finished())
 
@@ -850,7 +850,7 @@ class TestABriefTodoFeedsTheMorningBrief:
             for item in held
         } == {(USER_ID, BriefItemSource.TODO, "d7071d09ca908f903e13d1b4", "Inbox desk", "run-conv")}
         assert seams.event().outcome == "held_for_brief"
-        assert seams.entry().startswith("result held for the next brief (summary=")
+        assert seams.entry().startswith("outcome=held_for_brief summary=")
         seams.daily_brief.assert_awaited_once_with(USER_ID, DAILY_BRIEFING_WORKFLOW_KEY)
 
     async def test_a_silent_write_up_holds_nothing(self) -> None:

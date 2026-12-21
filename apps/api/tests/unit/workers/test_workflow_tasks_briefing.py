@@ -6,7 +6,7 @@ asserted per key and the execution record is asserted whole.
 """
 
 from contextlib import ExitStack
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -18,6 +18,8 @@ from app.constants.briefing import (
     BriefingRunOutcome,
 )
 from app.constants.workflows import WorkflowDelivery
+from app.models.tell_models import RunBlock, RunNotDone, RunSubject
+from app.models.user_models import UserDocument
 from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
@@ -68,11 +70,18 @@ class _Pipelines:
     def __init__(self) -> None:
         self.run = AsyncMock(return_value=BriefingRunOutcome.SENT)
         self.release = AsyncMock()
+        self.told_failed = AsyncMock(return_value=True)
+        self.user = UserDocument(id=USER_ID, email="ada@example.com")
+        self.users = AsyncMock(
+            side_effect=lambda user_id: self.user if user_id == USER_ID else None
+        )
 
     def patches(self) -> list:
         return [
             patch(f"{RUNS}.run_brief", self.run),
             patch(f"{RUNS}.release_after_daily_run", self.release),
+            patch(f"{RUNS}.tell_brief_failed", self.told_failed),
+            patch(f"{RUNS}.user_repository.get", self.users),
         ]
 
 
@@ -113,6 +122,26 @@ class TestKeyChoosesThePipeline:
             )
 
         pipelines.release.assert_awaited_once_with(USER_ID, BriefingRunOutcome.WINBACK_BACKOFF)
+
+    @pytest.mark.parametrize(
+        ("key", "told"),
+        [(DAILY_BRIEFING_WORKFLOW_KEY, True), (WEEKLY_DIGEST_WORKFLOW_KEY, False)],
+    )
+    async def test_a_daily_brief_that_could_not_be_written_says_so_once_and_still_fails(
+        self, pipelines: _Pipelines, key: str, told: bool
+    ) -> None:
+        """Founder (Dec 19): after the retries, "Something went wrong with today's brief."."""
+        pipelines.run.side_effect = BriefingGenerationError("the voice failed its check 3 times")
+
+        with ExitStack() as stack:
+            for patcher in pipelines.patches():
+                stack.enter_context(patcher)
+            with pytest.raises(BriefingGenerationError):
+                await SYSTEM_RUNS[key](_briefing_workflow(key))
+
+        assert pipelines.told_failed.await_args_list == (
+            [call(pipelines.user, BriefingKind.DAILY)] if told else []
+        )
 
     async def test_weekly_key_runs_the_weekly_digest_for_that_user(
         self, pipelines: _Pipelines
@@ -221,13 +250,15 @@ class TestTheFireTakesTheBriefingPath:
     ) -> None:
         """Every user's first brief left an empty chat titled after the workflow beside Briefings."""
         harness = _FireHarness(_briefing_workflow(key))
-        open_conversation = AsyncMock(return_value="conv_1")
+        find_conversation = AsyncMock(return_value=None)
 
-        with patch(f"{MODULE}.get_or_create_workflow_conversation", open_conversation):
+        with patch(
+            f"{MODULE}.conversation_repository.find_workflow_conversation_id", find_conversation
+        ):
             await _fire(harness, pipelines)
 
         pipelines.run.assert_awaited_once()
-        open_conversation.assert_not_awaited()
+        find_conversation.assert_not_awaited()
 
     async def test_a_briefing_fire_is_not_charged_a_workflow_run(
         self, pipelines: _Pipelines
@@ -246,19 +277,19 @@ class TestTheFireTakesTheBriefingPath:
         self, pipelines: _Pipelines
     ) -> None:
         harness = _FireHarness(_briefing_workflow(system_workflow_key="todo_followup"))
-        open_conversation = AsyncMock(return_value="conv_1")
+        find_conversation = AsyncMock(return_value="conv_1")
 
-        with patch(f"{MODULE}.get_or_create_workflow_conversation", open_conversation):
+        with patch(
+            f"{MODULE}.conversation_repository.find_workflow_conversation_id", find_conversation
+        ):
             await _fire(harness, pipelines)
 
-        open_conversation.assert_awaited_once_with(
-            workflow_id="wf_brief", user_id=USER_ID, workflow_title="Daily brief"
-        )
+        find_conversation.assert_any_await(USER_ID, "wf_brief")
 
 
 @pytest.mark.unit
 class TestAFailedBrief:
-    """A failed brief told the user "Workflow Failed: Daily brief" for a workflow they never see."""
+    """A failed brief once told the user its workflow failed, for a workflow they never see."""
 
     async def _fail(
         self, workflow: Workflow, pipelines: _Pipelines, raised: type[Exception]
@@ -268,7 +299,7 @@ class TestAFailedBrief:
         harness.chat.side_effect = RuntimeError("the chat turn broke")
         notify = AsyncMock()
         with (
-            patch(f"{MODULE}.notification_service.notify", notify),
+            patch(f"{MODULE}.tell_user", notify),
             pytest.raises(raised),
         ):
             await _fire(harness, pipelines)
@@ -295,4 +326,10 @@ class TestAFailedBrief:
         )
 
         [call] = notify.await_args_list
-        assert call.args[0].content.title == "Workflow Failed: Daily brief"
+        assert call.args[0].facts == (
+            RunNotDone(
+                subject=RunSubject.WORKFLOW,
+                title="Daily brief",
+                block=RunBlock.FAILED,
+            ),
+        )

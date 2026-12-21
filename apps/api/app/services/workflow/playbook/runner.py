@@ -197,6 +197,8 @@ class _Run:
     registry: ToolRegistry
     base: RunContext
     configurable: AgentConfigurable
+    #: The workflow's own instructions: the authority on what the write-up says and how.
+    instructions: str = ""
     #: Recent executions' traces, newest first: the baseline an empty result is judged against.
     recent_traces: Sequence[Sequence[RecordedCall]] = ()
     trace: list[RecordedCall] = field(default_factory=list)
@@ -307,21 +309,29 @@ async def replay_calls(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class ReplayFire:
+    """What one fire hands its replay: its trigger context, and the workflow's own instructions."""
+
+    #: The webhook payload or batched events, addressable as $trigger.<path>.
+    trigger: Mapping[str, object]
+    #: The workflow's prompt: what the write-up says and how it reads.
+    instructions: str
+
+
 async def run_playbook(
     playbook: PlaybookDocument,
     *,
     user: PlaybookUser,
     conversation_id: str,
     stream_id: str,
-    trigger: Mapping[str, object],
+    fire: ReplayFire,
     dry_run: DryRun | None = None,
 ) -> PlaybookRunResult:
     """Replay playbook and report what happened.
 
-    trigger is the fire's own context (the webhook payload, the batched
-    events), addressable as $trigger.<path>. A dry run calls only its
-    allowlisted reads; every other step answers with what it would have called.
-    A cancel of stream_id stops the replay before its next call.
+    A dry run calls only its allowlisted reads; every other step answers with what it
+    would have called. A cancel of stream_id stops the replay before its next call.
     """
     recent = await workflow_executions_repository.find_recent_with_trace(
         playbook.workflow_id, playbook.user_id, limit=PLAYBOOK_SUSPECT_BASELINE_WINDOW
@@ -331,10 +341,11 @@ async def run_playbook(
         user=user,
         conversation_id=conversation_id,
         stream_id=stream_id,
-        trigger=trigger,
+        trigger=fire.trigger,
         recent_traces=[execution.trace for execution in recent],
     )
     run.dry_run = dry_run
+    run.instructions = fire.instructions
     space = ToolSpace(tools=run.registry.get_tool_dict())
 
     failure = await _run_steps(playbook, playbook.steps, run, space)
@@ -991,18 +1002,18 @@ async def _fill_asks(
 async def _narrate(playbook: PlaybookDocument, run: _Run) -> PlaybookNarration:
     """Return the end-of-run model call: the user's result and a verdict on what ran.
 
-    Always after the last step, so both are written from the whole run's
-    results. The filled asks ride along for context only.
+    Written from the workflow's own instructions and every step's result, never the
+    recorded playbook's wording, so a frozen recipe decides how data is fetched and
+    nothing about how the result reads. The filled asks ride along for context only.
     """
     narration = await _structured_call(
         playbook,
         run,
         PlaybookNarration,
         PLAYBOOK_NARRATION_PROMPT.format(
-            description=playbook.description,
+            instructions=run.instructions,
             completed="\n".join(run.completed) or "nothing",
             asks=run.asks.render(),
-            result_brief=playbook.result_brief,
         ),
         label="playbook_narration",
     )

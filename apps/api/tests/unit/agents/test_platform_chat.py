@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+import pickle
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,7 +16,7 @@ from app.constants.notifications import (
 )
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
-from app.models.conversation_log_models import Notice
+from app.models.conversation_log_models import Notice, NoticeLink
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.bot_service import BotService
@@ -51,7 +52,9 @@ class _Posted:
         return entry
 
 
-async def _post(text: str = TEXT, image_url: str | None = None) -> _Posted:
+async def _post(
+    text: str = TEXT, image_url: str | None = None, links: tuple[NoticeLink, ...] = ()
+) -> _Posted:
     session = AsyncMock(return_value="dm-conv")
     accept = AsyncMock()
     ports = MagicMock()
@@ -72,6 +75,7 @@ async def _post(text: str = TEXT, image_url: str | None = None) -> _Posted:
                 origin="notification from ai_agent",
                 message_class=ProactiveMessageClass.ROUTINE,
                 image_url=image_url,
+                links=links,
             ),
         )
     return _Posted(session, accept, ports, returned)
@@ -98,6 +102,26 @@ async def test_it_is_logged_as_one_notice_keyed_by_the_callers_id() -> None:
     assert posted.notice == Notice(
         id="notice:n-1", text=TEXT, origin="notification from ai_agent", image_url=None
     )
+
+
+async def test_its_links_ride_on_the_notice_as_buttons_outside_the_text() -> None:
+    link = NoticeLink(label="Open in GAIA", url="https://app.test/c/1")
+    posted = await _post(links=(link,))
+
+    assert (posted.notice.text, posted.notice.links) == (TEXT, (link,))
+
+
+def test_a_deferred_message_queued_before_links_existed_unpickles_with_no_links() -> None:
+    queued = platform_chat.ProactiveMessage(
+        notice_id="n-1", text=TEXT, origin="test", message_class=ProactiveMessageClass.ROUTINE
+    )
+    state = queued.__getstate__()
+    state["__dict__"] = {k: v for k, v in state["__dict__"].items() if k != "links"}
+    restored = platform_chat.ProactiveMessage.__new__(platform_chat.ProactiveMessage)
+    restored.__setstate__(state)
+
+    assert restored.links == ()
+    assert pickle.loads(pickle.dumps(queued)) == queued
 
 
 async def test_nothing_to_send_is_skipped_and_logs_nothing() -> None:

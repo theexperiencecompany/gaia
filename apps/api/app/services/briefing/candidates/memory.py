@@ -12,7 +12,7 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.models.brief_candidate_models import BriefCandidate, GaiaRef, GaiaRefKind
 from app.models.scout_models import Sighting
 from app.services.briefing.clock import UserClock
-from app.services.briefing.fact_pool.must_show import is_must_show
+from app.services.briefing.fact_pool.must_show import must_show_reason
 
 
 def sighting(candidate: BriefCandidate) -> Sighting | None:
@@ -63,7 +63,7 @@ def rests_today(candidate: BriefCandidate, clock: UserClock) -> bool:
         candidate.due_at is None
         or memory is None
         or memory.last_shown is None
-        or is_must_show(candidate, clock)
+        or must_show_reason(candidate, clock) is not None
     ):
         return False
     first_overdue = clock.day_of(candidate.due_at) + timedelta(days=1)

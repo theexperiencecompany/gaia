@@ -13,6 +13,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequen
 import contextlib
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+import importlib
+import importlib.util
 import re
 from types import SimpleNamespace
 from typing import Any
@@ -34,7 +36,6 @@ from app.constants.briefing import (
     GAIA_APP_NAME,
     MAX_BRIEF_BLOCKS,
     MAX_ITEMS_PER_BLOCK,
-    PLAIN_BRIEF_HEADLINE,
     WINBACK_THRESHOLD,
     BriefAction,
     BriefForm,
@@ -69,6 +70,7 @@ from app.db.repositories.users import user_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
 from app.memory.engine import memory_engine
+from app.models import scout_models
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_composition_models import BriefComposition
 from app.models.brief_document_models import BriefDelivery, BriefingModel, DeliveryStep
@@ -142,6 +144,7 @@ from tests.briefing_store_fakes import (
     InMemoryApprovalLedger,
     InMemoryBriefings,
     InMemoryBriefingState,
+    InMemoryBriefRules,
     InMemoryConversations,
     InMemoryEmailVerdicts,
     InMemoryPendingBriefItems,
@@ -199,10 +202,11 @@ EVERY_FACT = "<every fact>"
 #: In a scripted voice field, the id of the fact whose title holds TITLE.
 _FACT_OF = re.compile(r"<fact of ([^>]+)>")
 
+#: Lines of its own, never the factory brief's: a stored recent brief would make them repeats.
 VOICE: dict[str, str] = {
-    "headline": "Your morning, sorted",
-    "lede": "Everything else is moving.",
-    "caption": "Onward.",
+    "headline": "Today, in order",
+    "lede": "The rest is moving along.",
+    "caption": "On it.",
     "mood": "packed",
     "message": EVERY_FACT,
 }
@@ -228,6 +232,9 @@ def _filled(writing: Writing, text: str) -> str:
     """Fill a scripted field's tokens from the facts the voice is held to."""
     text = _FACT_OF.sub(lambda m: str(fact_id(writing, m.group(1))), text)
     every = "\n".join(f"[[fact:{n}]]" for n in writing.values.facts) or "A quiet day."
+    if writing.values.unread:
+        # A voice that says everything also says what the brief could not read.
+        every += f"\nI couldn't read {', '.join(writing.values.unread)} today."
     return text.replace(EVERY_FACT, every)
 
 
@@ -329,6 +336,16 @@ def composed(
     return answer
 
 
+def iter_answers(*answers: Callable[..., BriefComposition]) -> Callable[..., BriefComposition]:
+    """Answer the composer's calls in turn, the last answer again once they run out."""
+    left = list(answers)
+
+    def answer(*args: Any, **kwargs: Any) -> BriefComposition:
+        return (left.pop(0) if len(left) > 1 else left[0])(*args, **kwargs)
+
+    return answer
+
+
 def with_block(
     composer: Callable[..., BriefComposition], block: dict[str, object]
 ) -> Callable[..., BriefComposition]:
@@ -361,15 +378,6 @@ def _every_heading_fits(
             for n in range(1, MAX_BRIEF_BLOCKS + 1)
         ]
     )
-
-
-def salvaged(event: dict[str, Any], call_name: str) -> list[dict[str, Any]]:
-    """Return the run's salvages of one checked call: voice or composition."""
-    return [
-        e
-        for e in event.get("warnings", [])
-        if e["msg"] == "briefing.checked_call_salvaged" and e["call"] == call_name
-    ]
 
 
 # ---- What the stores hold -----------------------------------------------------------------
@@ -431,8 +439,18 @@ def notified(*channels: ChannelDeliveryStatus) -> SimpleNamespace:
 
 
 def skipped(app: str, reason: ScoutSkipReason = ScoutSkipReason.FAILED) -> ScoutResult:
+    """Return a scout that could not read the app: signed out, or a read that failed (broken)."""
+    state = (
+        scout_models.AppState.SIGNED_OUT
+        if reason is ScoutSkipReason.SIGNED_OUT
+        else scout_models.AppState.BROKEN
+    )
     return ScoutResult(
-        integration_id=app.lower(), app=app, outcome=ScoutOutcome.SKIPPED, skip_reason=reason
+        integration_id=app.lower(),
+        app=app,
+        outcome=ScoutOutcome.SKIPPED,
+        skip_reason=reason,
+        state=state,
     )
 
 
@@ -606,6 +624,8 @@ def _memory_fact(goal: StatedGoal, mentioned_at: datetime | None) -> MemoryEntry
 
 # ---- The world the run reads and writes ---------------------------------------------------
 
+BRIEF_PREFERENCES_REPOSITORY = "app.db.repositories.brief_preferences"
+
 
 @dataclass
 class World:
@@ -626,6 +646,8 @@ class World:
     #: The question each waiting tracked todo's run asked the user (ask_user), by todo id.
     questions: dict[str, str] = field(default_factory=dict)
     integrations: InMemoryUserIntegrations = field(default_factory=InMemoryUserIntegrations)
+    #: The rules the user set in chat for how the brief reads their apps.
+    rules: InMemoryBriefRules = field(default_factory=InMemoryBriefRules)
     #: Links: the URL each minted link becomes, by (user, target type, target id).
     mint: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=BRIEF_LINK))
     notify: AsyncMock = field(
@@ -639,6 +661,10 @@ class World:
     render: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=RENDERED))
     store_edition: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=EDITION_KEY))
     capture: MagicMock = field(default_factory=MagicMock)
+    #: The tells the run queued for the user.
+    told: AsyncMock = field(default_factory=AsyncMock)
+    #: The waits between a failed run and its next try, which pass at once here.
+    sleep: AsyncMock = field(default_factory=AsyncMock)
     brief_message: AsyncMock = field(default_factory=AsyncMock)
     voice_prompt: MagicMock = field(
         default_factory=lambda: MagicMock(wraps=build_briefing_voice_prompt)
@@ -757,13 +783,6 @@ class World:
         assert brief is not None and brief.delivery is not None
         assert brief.delivery.completed_at is not None
         return brief.delivered_channels
-
-    def sent_plainly(self) -> BriefingPayload:
-        """Assert the brief still went out, voiced plainly from its facts: never nothing."""
-        payload = self.stored()
-        assert payload.headline == PLAIN_BRIEF_HEADLINE
-        self.notify.assert_awaited()
-        return payload
 
     def nothing_sent(self) -> None:
         assert self.today() is None, "a brief was stored today"
@@ -964,6 +983,10 @@ def _install_stores(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         (user_integration_repository, w.integrations),
     ):
         install(monkeypatch, repository, fake)
+    # A base without the rules store has none to fake: the regression lane runs these tests there.
+    if importlib.util.find_spec(BRIEF_PREFERENCES_REPOSITORY) is not None:
+        rules_store = importlib.import_module(BRIEF_PREFERENCES_REPOSITORY)
+        install(monkeypatch, rules_store.brief_preferences_repository, w.rules)
 
 
 class _InProcessLock:
@@ -1018,7 +1041,7 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         return [ScoutIntegration(r.integration_id, r.app) for r in w.scouts]
 
     async def turn_of(
-        user: UserDocument, integration: ScoutIntegration, cap_at: float, slot: object
+        user: UserDocument, integration: ScoutIntegration, cap_at: float
     ) -> ScoutResult:
         return next(r for r in w.scouts if r.integration_id == integration.integration_id)
 
@@ -1063,6 +1086,9 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
 
     # raising=False: regression-proof runs this harness against base, whose pipeline has no lock.
     monkeypatch.setattr(pipeline, "DistributedLock", run_lock, raising=False)
+    # raising=False likewise: base's pipeline neither retries nor tells.
+    monkeypatch.setattr(pipeline, "sleep", w.sleep, raising=False)
+    monkeypatch.setattr(pipeline, "tell_user", w.told, raising=False)
 
 
 def run_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:

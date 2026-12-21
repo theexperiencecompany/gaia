@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from posthog import Posthog
 
 from app.agents.llm.metrics import create_llm_series
+from app.api.mcp_server import running_mcp_sessions
 from app.api.v1.middleware.internal_caller_metrics import create_internal_caller_series
 from app.config.settings import settings
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
@@ -28,6 +29,7 @@ from app.services.conversation.composition import (
     build_runtime_ports,
     drain_conversation_steps,
 )
+from app.services.conversation.metrics import create_tell_series
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.stream_metrics import create_events_stream_series
 from app.services.delivery_alerts.dead_letter_tap import (
@@ -83,6 +85,7 @@ async def _stop_background_jobs(
 def _create_alerted_series() -> None:
     """Create every series an alert reads at zero, so an alert on a rate has a baseline from boot."""
     create_link_mint_series()
+    create_tell_series()
     create_outbox_series()
     create_internal_caller_series()
     create_chat_turn_series()
@@ -106,7 +109,7 @@ def _stop_process_if_jobs_failed_to_start(task: asyncio.Task[None]) -> None:
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Manage application lifespan with lazy providers, handling startup and shutdown.
 
     Boot runs in its own boundary so a failed start is one queryable api_startup
@@ -164,7 +167,8 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
                     f"{LogTag.STARTUP} BACKGROUND_WORK is off: no queue workers, crons, "
                     "dead-letter tap or boot-time scheduling; serving requests only"
                 )
-        yield
+        async with running_mcp_sessions(app):
+            yield
 
     except Exception as e:
         raise RuntimeError("Startup failed") from e

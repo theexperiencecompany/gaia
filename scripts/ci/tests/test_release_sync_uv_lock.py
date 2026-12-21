@@ -110,3 +110,28 @@ def test_an_unreachable_remote_fails_instead_of_passing_as_no_release(tmp_path: 
 
     assert proc.returncode != 0
     assert "ls-remote origin failed" in proc.stdout + proc.stderr
+
+
+def test_the_callers_checkout_is_left_untouched(tmp_path: Path) -> None:
+    """Regression: the job's local actions read their action.yml from this tree in their post steps."""
+    remote = _remote_with_release_branch(tmp_path, locked="0.1.0", released="0.2.0")
+    work = tmp_path / "work"
+    work.mkdir()
+    _git(work, "init", "-q", "-b", "master")
+    _git(work, "config", "user.email", "t@t")
+    _git(work, "config", "user.name", "t")
+    _git(work, "remote", "add", "origin", str(remote))
+    action = work / ".github" / "actions" / "setup-uv" / "action.yml"
+    action.parent.mkdir(parents=True)
+    action.write_text("name: master's copy\n")
+    _git(work, "add", "-A")
+    _git(work, "commit", "-qm", "master")
+    head = _git(work, "rev-parse", "HEAD")
+
+    proc = _sync(tmp_path, remote)
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert _locked_version(remote) == "0.2.0"
+    assert _git(work, "rev-parse", "HEAD") == head
+    assert _git(work, "branch", "--show-current") == "master"
+    assert action.read_text() == "name: master's copy\n"

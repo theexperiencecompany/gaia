@@ -11,9 +11,11 @@ from datetime import UTC, datetime
 
 from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
 from app.constants.briefing import (
+    BRIEF_FAILED_NOTICE,
     BRIEF_NOTIFICATION_ACTION_LABEL,
     BRIEF_NOTIFICATION_PRIORITY,
     BriefChannel,
+    BriefingKind,
     EditionVariant,
 )
 from app.constants.notifications import (
@@ -47,15 +49,16 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.user_models import UserDocument
+from app.services.briefing.clock import resolve_clock
 from app.services.briefing.conversation import post_brief_message
 from app.services.briefing.edition_draws import persist_draws
 from app.services.briefing.edition_image import edition_url
-from app.services.briefing.lifecycle import settle_brief
+from app.services.briefing.lifecycle import already_delivered, settle_brief
 from app.services.briefing.message import (
+    brief_links,
+    brief_message,
     brief_path,
     brief_title,
-    chat_text,
-    delivered_message,
     email_subject,
     notification_body,
 )
@@ -132,7 +135,7 @@ async def _notify(
 
 
 async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: BriefingModel) -> bool:
-    """Post the edition captioned with the title and headline, then the message, into the user's DM.
+    """Post the edition captioned with GAIA's message into the user's DM, like a text.
 
     A note has no edition or link and posts as text. A reply there lands with the brief in context.
     """
@@ -142,8 +145,9 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
         channel=channel,
         message=ProactiveMessage(
             notice_id=f"brief:{brief.id}:{channel.source.value}",
-            text=chat_text(brief.kind, payload, brief.link),
+            text=brief_message(payload),
             origin=f"{brief.kind} brief",
+            links=brief_links(payload, brief.link),
             message_class=ProactiveMessageClass.ROUTINE,
             image_url=await edition_url(
                 edition.key,
@@ -202,7 +206,13 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[Delive
     if DeliveryStep.CONVERSATION not in plan.done:
         await _record_steps(user.id, brief.id, done)
         done = []
-        await post_brief_message(user.id, brief.id, delivered_message(brief.payload), card)
+        await post_brief_message(
+            user.id,
+            brief.id,
+            brief_message(brief.payload),
+            card,
+            brief_links(brief.payload, link=None),
+        )
         done.append((DeliveryStep.CONVERSATION, []))
     if plan.push and BriefChannel.CHAT in plan.channels and DeliveryStep.CHAT not in plan.done:
         await _record_steps(user.id, brief.id, done)
@@ -218,3 +228,27 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[Delive
         reached += platform
     await _complete(user.id, brief.id, plan, done)
     return reached
+
+
+async def tell_brief_failed(user: UserDocument, kind: BriefingKind) -> bool:
+    """Tell the user, once a day, that today's brief could not be written; False when not posted.
+
+    Only to their chat app, and never once that day's brief went out.
+    """
+    clock = resolve_clock(user.timezone)
+    if await already_delivered(user.id, clock, kind):
+        return False
+    target = await resolve_proactive_target(user.id)
+    if not isinstance(target, ChatChannel):
+        return False
+    result = await post_to_platform_chat(
+        user=build_user_context(user, auth_provider=None),
+        channel=target,
+        message=ProactiveMessage(
+            notice_id=f"brief-failed:{user.id}:{kind}:{clock.today.isoformat()}",
+            text=BRIEF_FAILED_NOTICE,
+            origin=f"{kind} brief",
+            message_class=ProactiveMessageClass.ROUTINE,
+        ),
+    )
+    return result is OutboundResult.PUBLISHED

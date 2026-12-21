@@ -28,6 +28,7 @@ import {
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronRight, Gmail } from "@/components/shared/icons";
+import { LinkButton } from "@/components/shared/LinkButton";
 import { toneVariants } from "@/components/shared/tone";
 import { Separator } from "@/components/ui/separator";
 import { mailApi } from "@/features/mail/api/mailApi";
@@ -686,7 +687,18 @@ export default function EmailComposeCard({
                 isLocked={isLocked}
                 onEdit={handleEditClick}
               />
-              <div className="flex justify-end px-6 pb-5">
+              <div className="flex justify-end gap-2 px-6 pb-5">
+                {emailData.open_url && (
+                  <LinkButton
+                    href={emailData.open_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="secondary"
+                    shape="pill"
+                  >
+                    Open in Gmail
+                  </LinkButton>
+                )}
                 <GaiaButton
                   shape="pill"
                   onPress={handleSend}

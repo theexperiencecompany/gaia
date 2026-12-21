@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.constants.chat import CHAT_MESSAGE_MAX_CHARS
 from app.constants.integrations import IntegrationStatus
 from app.constants.platform_links import Platform
 from app.models.document_models import StoredDocument
@@ -25,7 +26,9 @@ _DISPLAY_NAME_DESC = "Display name on the platform"
 class BotChatRequest(BaseModel):
     """Request model for bot chat messages."""
 
-    message: str = Field(..., description="User's message text", min_length=1, max_length=32768)
+    message: str = Field(
+        ..., description="User's message text", min_length=1, max_length=CHAT_MESSAGE_MAX_CHARS
+    )
     platform: str = Field(..., description="Platform name (discord, slack, etc.)")
     platform_user_id: str = Field(..., description=_PLATFORM_USER_ID_DESC, min_length=1)
     channel_id: str | None = Field(default=None, description="Channel/group ID (None for DM)")

@@ -1,8 +1,8 @@
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, assert_never
 
 from fastapi import Request
 
@@ -71,6 +71,8 @@ class Notified:
 
     record: NotificationRecord
     target: ProactiveTarget | None
+    # A channel this call sent on held the message for quiet hours.
+    held: bool = False
 
     @property
     def chat_app(self) -> ConversationSource | None:
@@ -195,7 +197,11 @@ class NotificationOrchestrator:
                     "notification": self._serialize_notification(record).model_dump(mode="json"),
                 },
             )
-        return Notified(record=record, target=target)
+        return Notified(
+            record=record,
+            target=target,
+            held=any(outcome.status is NotificationStatus.PENDING for outcome in outcomes),
+        )
 
     async def _settle(self, request: NotificationRequest) -> NotificationRecord:
         """Set the overall status from every channel's outcome so far and return the stored record."""
@@ -460,17 +466,27 @@ class NotificationOrchestrator:
         self, notification_ids: list[str], user_id: str, action: BulkActions
     ) -> dict[str, bool]:
         """Perform a bulk action across notifications, returning per-ID success."""
-        results = {}
+        apply: Callable[[str], Awaitable[bool]]
+        match action:
+            case BulkActions.MARK_READ:
 
+                async def apply(notification_id: str) -> bool:
+                    """Mark one notification read; False when it does not exist."""
+                    return await self.mark_as_read(notification_id, user_id) is not None
+
+            case BulkActions.ARCHIVE:
+
+                async def apply(notification_id: str) -> bool:
+                    """Archive one notification; False when it does not exist."""
+                    return await self.archive_notification(notification_id, user_id)
+
+            case _:
+                assert_never(action)
+
+        results: dict[str, bool] = {}
         for notification_id in notification_ids:
             try:
-                if action == BulkActions.MARK_READ:
-                    result = await self.mark_as_read(notification_id, user_id)
-                    success = result is not None
-                elif action == BulkActions.ARCHIVE:
-                    success = await self.archive_notification(notification_id, user_id)
-
-                results[notification_id] = success
+                results[notification_id] = await apply(notification_id)
             except Exception as e:
                 log.error(
                     f"{LogTag.NOTIFICATION} Bulk action failed for",

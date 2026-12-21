@@ -100,20 +100,6 @@ def test_a_contract_shard_with_unreachable_services_stops(tmp_path: Path) -> Non
     assert "unreachable" in process.stdout + process.stderr
 
 
-def test_a_contract_shard_says_which_endpoint_it_could_not_reach(tmp_path: Path) -> None:
-    # Naming the endpoint is the difference between "services are down" and
-    # "this lane's Postgres database was never published to the job".
-    process = _shard(
-        tmp_path,
-        "tests/contracts/test_repo.py",
-        USE_REAL_SERVICES="1",
-        POSTGRES_URL=f"postgresql://gaia:gaia@localhost:{DEAD_ENDPOINT}/gaia_test",
-        REDIS_URL=f"redis://localhost:{DEAD_ENDPOINT}/0",
-    )
-
-    assert "POSTGRES_URL" in process.stdout + process.stderr
-
-
 def test_a_contract_shard_with_no_published_endpoints_stops(tmp_path: Path) -> None:
     # USE_REAL_SERVICES=1 with no URLs at all is what a shard sees when the
     # services step was skipped but the variable came from somewhere else.

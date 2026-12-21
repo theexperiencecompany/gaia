@@ -19,7 +19,6 @@ class IntegrationConnectionData(ResponseModel):
     integration_name: str
     expired: bool
     add_account: bool
-    message: str
     connected_accounts: list[str]
     reconnect_account: ReconnectAccount | None
 

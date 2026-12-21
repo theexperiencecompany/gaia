@@ -51,6 +51,10 @@ class PoolContext:
     recent_openings: list[str] = field(default_factory=list)
     #: The connected apps the brief could not read, the calendar aside (it has its own line).
     unread: list[UnreadSource] = field(default_factory=list)
+    #: Memory's note on who the reader is (where they live and work, what they use); "" when none.
+    profile: str = ""
+    #: The rules the reader set in chat for their apps, one line each ("Slack: only DMs").
+    app_rules: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -62,8 +66,6 @@ class FactPool:
     quotes: list[QuoteSpan]
     goals: list[GoalState]
     context: PoolContext
-    #: How each app's scout tells what needs this user, by the app's display name.
-    criteria: Mapping[str, str]
 
     @property
     def composable(self) -> bool:
@@ -93,7 +95,6 @@ class PoolReads:
     #: The calendar over the series window, as Google sent it.
     calendar: Sequence[GoogleCalendarEventResource]
     goals: Sequence[StatedGoal]
-    criteria: Mapping[str, str]
     #: The run's one read of the user's work, which the work series and goals count from.
     work: BriefReads
 
@@ -138,5 +139,4 @@ async def build_fact_pool(
         quotes=quote_spans(reads.items),
         goals=goal_states(reads.goals, _distinct([*completed, *open_todos]), now, window.dates[0]),
         context=context,
-        criteria=reads.criteria,
     )

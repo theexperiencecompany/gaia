@@ -8,7 +8,7 @@
     "check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "pnpm exec tla '*/*.tla.ts' -noGenerateSpecTE",
+        "command": "node --import ./loader/register.mjs ./node_modules/tla/dist/cli.js '*/*.tla.ts' -noGenerateSpecTE",
         "cwd": "{projectRoot}"
       },
       "cache": true,
@@ -16,6 +16,7 @@
         "{projectRoot}/**/*",
         "{workspaceRoot}/libs/shared/ts/src/**/*.ts",
         "{workspaceRoot}/apps/web/src/features/onboarding/**/*.ts",
+        "{workspaceRoot}/apps/web/src/stores/**/*.ts",
         {
           "externalDependencies": ["tla"]
         }
@@ -24,7 +25,8 @@
         "ci": {
           "job": "ts-build-test",
           "check": "formal-ts",
-          "area": "tests"
+          "area": "tests",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },

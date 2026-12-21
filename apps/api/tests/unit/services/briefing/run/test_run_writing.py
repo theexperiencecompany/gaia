@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import call
 
+from prometheus_client import REGISTRY
 import pytest
 from tests.briefing_run_world import (
     BRIEF_ID,
     BRIEF_LINK,
     DATE,
+    EVERY_FACT,
     USER,
     VOICE,
     World,
@@ -21,7 +23,6 @@ from tests.briefing_run_world import (
     items_block,
     own,
     own_open,
-    salvaged,
     stored_brief,
     todo_link,
     tracked,
@@ -30,7 +31,6 @@ from tests.briefing_run_world import (
     wrote,
 )
 from tests.factories import stable_object_id
-from tests.helpers import captured_wide_event
 
 from app.agents.llm.client import metered_config
 from app.agents.llm.exceptions import MalformedStructuredOutputError
@@ -38,11 +38,11 @@ from app.agents.prompts.briefing_prompts import (
     RecentLines,
 )
 from app.constants.briefing import (
+    BRIEF_RUN_ATTEMPTS,
     BRIEF_VOICE_LABEL,
     MAX_VOICE_ATTEMPTS,
     BriefForm,
     BriefingKind,
-    BriefingRunOutcome,
 )
 from app.models.brief_composition_models import BriefComposition
 from app.models.brief_payload_models import (
@@ -51,6 +51,7 @@ from app.models.brief_payload_models import (
 from app.models.brief_slot_models import CountName
 from app.models.short_link_models import ShortLinkTargetType
 from app.services.analytics_service import AIFeature
+from app.services.briefing import checked_call
 from app.services.briefing.goals import StatedGoal
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.work import TrackedWork
@@ -59,10 +60,10 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 
 
 class TestTheComposition:
-    async def test_a_composition_broken_on_every_attempt_still_sends_what_holds_of_it(
+    async def test_a_composition_broken_on_every_attempt_sends_nothing_and_is_counted(
         self, world: World
     ) -> None:
-        """Dhruv's Nov 11: a heading typing a stray "9" failed the brief and he got nothing."""
+        """Founder rule (Dec 16/17): code never writes a brief; the run is tried again, then the user is told and the team alerted once."""
         world.track(brief_work())
         world.composer.side_effect = None
         world.composer.return_value = BriefComposition.model_validate(
@@ -84,19 +85,16 @@ class TestTheComposition:
             }
         )
 
-        async with captured_wide_event() as event:
-            assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
+        before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "composition"})
 
-        assert world.composer.await_count == 2
-        assert len(salvaged(event, "composition")) == 1
-        sent = world.capture.call_args.args[1]
-        assert (sent.composition_salvaged, sent.voice_salvaged) == (True, False)
-        (section,) = world.stored().sections
-        assert (section.title, [i.text for i in section.items]) == (
-            "Replies to send",
-            ["Priya reply"],
-        )
-        world.notify.assert_awaited()
+        with pytest.raises(checked_call.CheckedCallExhausted):
+            await run_brief(USER, BriefingKind.DAILY)
+
+        assert world.composer.await_count == 2 * BRIEF_RUN_ATTEMPTS
+        after = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "composition"})
+        assert after == (before or 0.0) + 1
+        world.nothing_sent()
+        world.told.assert_awaited_once()
 
     async def test_the_composition_is_one_call_metered_to_the_user(self, world: World) -> None:
         world.track(brief_work())
@@ -119,20 +117,44 @@ class TestTheVoice:
         assert world.stored().headline == VOICE["headline"]
         assert AIFeature.for_label(BRIEF_VOICE_LABEL) is AIFeature.BRIEFING
 
+    @pytest.mark.regression
+    async def test_a_headline_and_greeting_yesterdays_brief_printed_make_the_brief_first_time(
+        self, world: World
+    ) -> None:
+        """Regression (Dec 16): every day opens "Good morning, Aryan.", so the repeat check failed it."""
+        yesterday = stored_brief(
+            DATE - timedelta(days=1),
+            BriefForm.EDITION,
+            headline=VOICE["headline"],
+            message="Good morning, Aryan.\n- Something else",
+        )
+        world.briefs[yesterday.id] = yesterday
+        world.replies = [{**VOICE, "message": f"Good morning, Aryan.\n{EVERY_FACT}"}]
+        world.track(brief_work())
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        assert world.voice.await_count == 1
+        assert world.stored().headline == VOICE["headline"]
+
     @pytest.mark.parametrize("kind", [BriefingKind.DAILY, BriefingKind.WEEKLY])
-    async def test_a_voice_unreadable_on_every_attempt_still_sends_the_brief_plainly(
+    async def test_a_voice_unreadable_on_every_attempt_sends_no_brief_and_is_counted(
         self, world: World, kind: BriefingKind
     ) -> None:
+        """Code once sent a plain brief of its own ("Your brief") when the voice never held."""
         world.replies = [MalformedStructuredOutputError("invalid JSON: Expecting value")]
+        failed_before = REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"})
 
-        async with captured_wide_event() as event:
-            assert await run_brief(USER, kind) is BriefingRunOutcome.SENT
+        with pytest.raises(checked_call.CheckedCallExhausted):
+            await run_brief(USER, kind)
 
-        assert world.voice.await_count == MAX_VOICE_ATTEMPTS
-        assert len(salvaged(event, "voice")) == 1
-        sent = world.capture.call_args.args[1]
-        assert (sent.composition_salvaged, sent.voice_salvaged) == (False, True)
-        world.sent_plainly()
+        # Each of the run's tries asks the voice its every attempt; the brief is counted once.
+        assert world.voice.await_count == MAX_VOICE_ATTEMPTS * BRIEF_RUN_ATTEMPTS
+        assert REGISTRY.get_sample_value("gaia_brief_unwritten_total", {"call": "voice"}) == (
+            (failed_before or 0.0) + 1
+        )
+        world.nothing_sent()
+        world.told.assert_awaited_once()
 
     async def test_the_stored_brief_holds_each_slot_filled_from_its_fact(
         self, world: World
@@ -184,7 +206,7 @@ class TestTheVoice:
             " list them. GAIA's tracked work holds [[count:open_tracked]] open beside them."
         ) in world.writing.grounds.splitlines()
 
-    async def test_the_voice_is_held_to_what_recent_briefs_printed_of_every_kind(
+    async def test_the_voice_is_shown_what_recent_briefs_printed_of_every_kind(
         self, world: World
     ) -> None:
         world.briefs_read(
@@ -192,7 +214,7 @@ class TestTheVoice:
                 stored_brief(
                     date(2026, 10, 13),
                     BriefForm.EDITION,
-                    message="\n  Priya replied overnight.\nMore.",
+                    message="Good morning, Aryan.\n\n- Priya replied overnight.\n- More.",
                 ),
                 stored_brief(
                     date(2026, 10, 12), BriefForm.EDITION, BriefingKind.WEEKLY, message=None
@@ -203,14 +225,14 @@ class TestTheVoice:
         await run_brief(USER, BriefingKind.DAILY)
 
         assert world.briefings.calls_to("list_recent").count(call(USER, limit=5)) == 1
-        assert world.writing is not None and world.writing.recent == RecentLines(
+        assert world.voice_prompt.call_args.kwargs["recent"] == RecentLines(
             headlines=["Your morning, sorted"] * 2,
             ledes=["Everything else is moving."] * 2,
             captions=["Onward."] * 2,
             openings=["Priya replied overnight."],
         )
 
-    async def test_a_retry_of_a_brief_that_never_went_out_is_not_held_to_its_own_draft(
+    async def test_a_retry_of_a_brief_that_never_went_out_is_not_shown_its_own_draft(
         self, world: World
     ) -> None:
         """Regression: a same-day retry was told it repeated the undelivered brief it replaces."""
@@ -229,7 +251,7 @@ class TestTheVoice:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        assert world.voice.await_count == 1
+        assert world.voice_prompt.call_args.kwargs["recent"].headlines == []
         assert world.stored().headline == VOICE["headline"]
 
     async def test_a_message_that_leaves_out_the_lead_is_sent_back_until_it_names_it(
@@ -333,14 +355,16 @@ class TestLinks:
         world.track(
             TrackedWork(
                 completed=[tracked("c1", "Deck", canvas_content="Ten slides")],
-                blocked=[tracked("b1", "Reply", canvas_content="A draft reply")],
+                blocked=[tracked("b1", "Dan's draft reply", canvas_content="A draft reply")],
             )
         )
 
     async def test_a_linked_item_gets_its_link_on_its_phrase_and_an_unlinked_one_is_never_minted(
         self, world: World
     ) -> None:
-        world.replies = [wrote("the deck is done\n[the reply](fact:<fact of Reply>) waits on you")]
+        world.replies = [
+            wrote("the deck is done\n[the reply](fact:<fact of Dan's draft reply>) waits on you")
+        ]
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -359,7 +383,7 @@ class TestLinks:
         world.mint.side_effect = lambda user_id, target_type, target_id: (
             None if target_type is ShortLinkTargetType.TODO_DELIVERABLE else BRIEF_LINK
         )
-        world.replies = [wrote("the [reply](fact:<fact of Reply>) waits")]
+        world.replies = [wrote("the [reply](fact:<fact of Dan's draft reply>) waits")]
 
         await run_brief(USER, BriefingKind.DAILY)
 

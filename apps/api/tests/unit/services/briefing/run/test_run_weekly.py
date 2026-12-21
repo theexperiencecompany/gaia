@@ -39,6 +39,7 @@ from tests.helpers import captured_wide_event
 
 from app.agents.llm.client import metered_config
 from app.constants.briefing import (
+    BRIEF_RUN_ATTEMPTS,
     MAX_VOICE_ATTEMPTS,
     WEEKLY_KICKER,
     BriefChannel,
@@ -60,6 +61,8 @@ from app.models.brief_slot_models import CountName
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
 from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.short_link_models import ShortLinkTargetType
+from app.services.briefing.checked_call import CheckedCallExhausted
+from app.services.briefing.clock import resolve_clock
 from app.services.briefing.facts import WEEK_AHEAD
 from app.services.briefing.message import email_subject, notification_body
 from app.services.briefing.pipeline import run_brief
@@ -167,21 +170,23 @@ class TestAWeeklyDigest:
         assert payload.blocks == [SectionBlock(kind="items", section=1)]
         assert [s.items[0].text for s in payload.sections] == ["CRM sync failed", "Investor deck"]
 
-    async def test_a_digest_that_leaves_out_its_lead_is_sent_back_then_led_by_its_plain_line(
+    async def test_a_digest_that_never_says_its_lead_is_sent_back_each_time_then_not_sent(
         self, world: World
     ) -> None:
+        """Code once led such a digest with a plain line of its own ("- CRM sync failed")."""
         a_full_week(world)
         world.composer.side_effect = composed(
             {"GAIA's work": ["Investor deck"]}, lead=("CRM sync failed", "I can rerun it.")
         )
         world.replies = [weekly_reply(message="Good week.")]
 
-        await run_brief(USER, BriefingKind.WEEKLY)
+        with pytest.raises(CheckedCallExhausted):
+            await run_brief(USER, BriefingKind.WEEKLY)
 
         assert world.writing is not None
         assert world.writing.lead == fact_id(world.writing, "CRM sync failed")
-        assert world.voice.await_count == MAX_VOICE_ATTEMPTS
-        assert world.stored().message == "- CRM sync failed\n\nGood week."
+        assert world.voice.await_count == MAX_VOICE_ATTEMPTS * BRIEF_RUN_ATTEMPTS
+        world.nothing_sent()
 
     async def test_the_week_ahead_is_voiced_by_its_days_facts(self, world: World) -> None:
         a_full_week(world)
@@ -207,27 +212,22 @@ class TestAWeeklyDigest:
         assert world.voice.await_count == 1
         assert world.stored().lede == "The usual deck went out."
 
-    async def test_the_weekly_is_sent_back_for_a_line_a_recent_daily_printed(
-        self, world: World
-    ) -> None:
+    async def test_the_weekly_is_shown_the_lines_a_recent_daily_printed(self, world: World) -> None:
         """The weekly passed no recent lines and the daily read only dailies."""
         world.briefs_read(
             [stored_brief(date(2026, 10, 13), BriefForm.EDITION, headline="A good week")]
         )
-        world.replies = [weekly_reply(), weekly_reply(headline="A full week")]
 
         await run_brief(USER, BriefingKind.WEEKLY)
 
         assert world.briefings.calls_to("list_recent") == [call(USER, limit=5)]
-        assert world.writing is not None and world.writing.recent.headlines == ["A good week"]
-        assert world.voice.await_count == 2
-        assert world.stored().headline == "A full week"
+        assert world.weekly_prompt.call_args.kwargs["recent"].headlines == ["A good week"]
 
     async def test_gaias_week_is_recapped_from_its_own_work_and_mail_alone(
         self, world: World
     ) -> None:
         finished = [
-            tracked(f"g{n}", f"Research {n}", updated_at=NOW - timedelta(days=1)) for n in range(6)
+            tracked(f"g{n}", f"Research {n}", updated_at=NOW - timedelta(days=1)) for n in range(5)
         ]
         world.todos.rows.clear()
         world.todos.add(*completions(finished))
@@ -250,7 +250,7 @@ class TestAWeeklyDigest:
 
         assert world.fact_sources is not None and world.fact_sources.recap is not None
         assert [s.id for s in world.fact_sources.recap.series] == ["gaia_finished"]
-        assert world.stored().lede == "I finished 6 tasks."
+        assert world.stored().lede == "I finished 5 tasks."
 
     async def test_every_read_is_this_users_over_the_week_and_the_week_ahead(
         self, world: World
@@ -272,7 +272,7 @@ class TestAWeeklyDigest:
             weekly_reply(
                 message="[The deck](fact:<fact of Investor deck>) is done. "
                 "[[fact:<fact of Investor deck>]] shipped, "
-                "[Priya](fact:<fact of Fix the login redirect>) waits."
+                "[Priya](fact:<fact of Fix the login redirect>) waits. I couldn't read Notion."
             )
         ]
 
@@ -289,7 +289,9 @@ class TestAWeeklyDigest:
         assert world.pool.context.recent_openings == ["Priya replied overnight."]
         prompt_args = world.weekly_prompt.call_args.kwargs
         assert prompt_args["date_local"] == DATE
-        assert prompt_args["blocks"].reader == reader_block(world.user)
+        assert prompt_args["blocks"].reader == reader_block(
+            world.user, resolve_clock(world.user.timezone)
+        )
         assert prompt_args["blocks"].signals
         assert [(c.signal.title, c.memory) for _, c in world.signals if c.signal] == [
             (LOGIN.title, remembered("ENG-12", "In Progress"))

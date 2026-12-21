@@ -61,6 +61,7 @@ from app.agents.core.subagents.subagent_runner import (
     thread_messages,
     thread_state,
 )
+from app.agents.core.work_made import made_in_apps
 from app.agents.prompts.comms_prompts import outcome_delivery_note
 from app.constants.agents import NON_WAKING_TAGS, AgentTag
 from app.constants.cache import (
@@ -91,7 +92,7 @@ from app.models.agent_models import (
     run_analytics_context,
 )
 from app.models.conversation_frame_models import ToolDataEvent
-from app.models.conversation_log_models import WorkOutcome
+from app.models.conversation_log_models import MadeInApp, WorkOutcome
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
 from app.services.analytics_service import agent_run_lifecycle
@@ -550,6 +551,7 @@ class TerminalOutcome:
     review: OutcomeReview = NOT_REVIEWED
     # A decision on its approval waits unread in the inbox: the run that carries it reports.
     decision_waits: bool = False
+    made: tuple[MadeInApp, ...] = ()
 
 
 async def _finalize_executor_run(
@@ -651,18 +653,17 @@ async def _close_executor_run(
         reason=result_text if result_type == "error" else None,
     )
 
-    review, decision_waits = (
-        await _review_outcome(run.conversation_id, run.task_id, ctx)
-        if ctx is not None and result_type == "final"
-        else (NOT_REVIEWED, False)
+    reading = (
+        await _review_outcome(run, ctx) if ctx is not None and result_type == "final" else _NOT_READ
     )
     return was_cancelled, TerminalOutcome(
         result_text=result_text,
         result_type=result_type,
         was_cancelled=was_cancelled,
         approval_cards=approval_cards,
-        review=review,
-        decision_waits=decision_waits,
+        review=reading.review,
+        decision_waits=reading.decision_waits,
+        made=reading.made,
     )
 
 
@@ -701,21 +702,31 @@ async def _hand_on_pending_work(
     await _carry_pending_into_new_run(run, ctx)
 
 
-async def _review_outcome(
-    conversation_id: str, task_id: str | None, ctx: SubagentExecutionContext
-) -> tuple[OutcomeReview, bool]:
-    """Check the run's declared outcome against its own tool calls, and whether a decision it never read waits.
+class _RunReading(NamedTuple):
+    """What finalize reads from a run's thread: its reviewed outcome, a waiting decision, what it made."""
 
-    The review is an addition to the result, so one that cannot run is dropped, never the result.
+    review: OutcomeReview
+    decision_waits: bool
+    made: tuple[MadeInApp, ...]
+
+
+_NOT_READ = _RunReading(NOT_REVIEWED, False, ())
+
+
+async def _review_outcome(run: ExecutorRun, ctx: SubagentExecutionContext) -> _RunReading:
+    """Check the run's declared outcome against its calls, whether an unread decision waits, and what it made.
+
+    These are additions to the result, so a reading that cannot run is dropped, never the result.
     """
+    task_id = run.task_id
     try:
         state: State = await thread_state(ctx)
         review = review_state(state)
-        inbox = await ExecutorInbox(conversation_id).read()
+        inbox = await ExecutorInbox(run.conversation_id).read()
         waits = task_id is not None and continues_unread(inbox, state.get("messages", []), task_id)
     except Exception:  # checkpointer and Redis reads; the result still delivers without them
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
-        return NOT_REVIEWED, False
+        return _NOT_READ
     log.set(
         executor={
             "outcome": review.declared.value if review.declared else None,
@@ -725,7 +736,22 @@ async def _review_outcome(
     )
     if review.problem:
         log.warning(f"{LogTag.AGENT} Executor outcome not verified", problem=review.problem)
-    return review, waits
+    return _RunReading(review, waits, await _read_made(run, state))
+
+
+async def _read_made(run: ExecutorRun, state: State) -> tuple[MadeInApp, ...]:
+    """Read what the run made in the user's apps; a reading that fails leaves the report as the model wrote it."""
+    try:
+        made = await made_in_apps(run.user.user_id, state)
+    except Exception as e:  # tool resolution and the read-only classifier's model call
+        log.error(
+            f"{LogTag.AGENT} Could not read what the executor run made",
+            error_type=type(e).__name__,
+            error=str(e),
+        )
+        return ()
+    log.set(executor={"made_in_apps": len(made)})
+    return made
 
 
 async def _cut_report(run: ExecutorRun, cut: RunCut | None) -> str:
@@ -774,6 +800,7 @@ async def _log_work_finished(
                 if ended_as is WorkOutcome.CANCELLED
                 else outcome.result_text,
                 cards.tool_data,
+                outcome.made,
                 note=outcome_delivery_note(
                     review.declared, review.problem, asked=review.asked is not None
                 ),
@@ -841,7 +868,10 @@ async def deliver_to_executor(
         conversation_id=conversation_id,
     )
     await wake_executor_for_inbox(
-        conversation_id, user, workflow_execution_id=workflow_execution_id
+        conversation_id,
+        user,
+        workflow_execution_id=workflow_execution_id,
+        continues=continues,
     )
 
 
@@ -850,6 +880,7 @@ async def wake_executor_for_inbox(
     user: AuthenticatedUser,
     *,
     workflow_execution_id: str | None = None,
+    continues: str | None = None,
 ) -> None:
     """Start a run to read work already in the inbox when no live run will drain it.
 
@@ -862,6 +893,7 @@ async def wake_executor_for_inbox(
         user,
         EXECUTOR_CARRY_TASK,
         workflow_execution_id=workflow_execution_id,
+        continues=continues,
     ):
         log.info(
             f"{LogTag.AGENT} Work landed with no live run; started a carry run",
@@ -898,6 +930,11 @@ async def _prepare_executor_run(
         # What a live run inherits from comms; metering books a run without it as "system".
         source = await conversation_repository.get_source(conversation_id, user_id=user.user_id)
         configurable["conversation_source"] = source.value if source is not None else None
+        # A conversation an app opened carries its asks: work it starts here is held as theirs is.
+        if grant_id := await conversation_repository.connected_app_grant_id(
+            conversation_id, user_id=user.user_id
+        ):
+            configurable["connected_app_grant_id"] = grant_id
         conversation_log = runtime_ports().log
         head = (await conversation_log.state(conversation_id, user.user_id)).head
         before = await turns_before(conversation_log, conversation_id, user.user_id, head + 1)

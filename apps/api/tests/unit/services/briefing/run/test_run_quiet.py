@@ -13,7 +13,6 @@ from tests.briefing_run_world import (
     EVENT,
     NOW,
     PROGRESS,
-    QUIET_HEADLINE,
     USER,
     World,
     completions,
@@ -21,8 +20,8 @@ from tests.briefing_run_world import (
     expected_note,
     held,
     idle_day,
+    iter_answers,
     own,
-    own_open,
     quiet_day,
     read_by,
     shown_before,
@@ -32,6 +31,7 @@ from tests.briefing_run_world import (
     weekly_reply,
     with_block,
 )
+from tests.helpers import captured_wide_event
 
 from app.constants.briefing import (
     IDLE_DORMANT_DAYS,
@@ -41,14 +41,12 @@ from app.constants.briefing import (
     BriefingKind,
     BriefingRunOutcome,
 )
-from app.constants.integrations import ReadReason
 from app.constants.notifications import (
     NotificationKind,
 )
 from app.models.brief_composition_models import BriefComposition
 from app.models.brief_payload_models import (
     BriefingMood,
-    UnreadSource,
 )
 from app.models.brief_view_models import BriefNoteNotification
 from app.models.hil_models import ApprovalLedgerDocument
@@ -57,8 +55,9 @@ from app.models.scout_models import (
     ScoutSkipReason,
 )
 from app.services.briefing.calendar_read import CalendarGap
+from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.goals import StatedGoal
-from app.services.briefing.message import chat_text, delivered_message
+from app.services.briefing.message import brief_message
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.quiet_note import QuietFacts
 from app.services.briefing.wind_down import ladder_state
@@ -89,45 +88,26 @@ class TestAQuietDay:
         assert [c.channel_type for c in request.channels] == ["inapp", "email"]
         posted = world.post.await_args.kwargs
         assert (posted["message"].text, posted["message"].image_url) == (
-            chat_text(BriefingKind.DAILY, payload, None),
+            brief_message(payload),
             None,
         )
         world.brief_message.assert_awaited_once_with(
-            USER, BRIEF_ID, delivered_message(payload), None
+            USER, BRIEF_ID, brief_message(payload), None, ()
         )
         assert world.capture.call_args.args[1].form == "quiet_note"
         assert world.bags == bags_before
 
-    async def test_the_note_says_what_the_run_could_not_read_and_what_is_overdue(
+    async def test_a_day_the_calendar_or_one_app_went_unread_on_is_never_a_quiet_nothing_new(
         self, world: World
     ) -> None:
+        """Founder rule (Dec 14): "nothing new" only when nothing changed and every app was read."""
         quiet_day(world)
         world.calendar = CalendarGap.UNAVAILABLE
-        world.scouts = [
-            skipped("GitHub", ScoutSkipReason.SIGNED_OUT),
-            skipped("Notion"),
-            read_by("Linear"),
-            read_by("Todoist"),
-            read_by("Slack", ScoutOutcome.BASELINE),
-        ]
-        # Seventy past due, every one already shown as it stands: nothing new to place.
-        overdue = own_open(70, overdue=70)
-        world.todos.add(*overdue)
-        shown_before(world, *(d.id or "" for d in overdue), times=2)
-        unread = [
-            UnreadSource(app="GitHub", reason=ReadReason.SIGNED_OUT),
-            UnreadSource(app="Notion", reason=ReadReason.READ_FAILED),
-        ]
+        world.scouts = [read_by("Todoist"), read_by("Slack", ScoutOutcome.REPLAYED)]
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        payload = world.stored()
-        assert payload.message == expected_note(
-            BriefingKind.DAILY,
-            QuietFacts(calendar=CalendarGap.UNAVAILABLE, overdue=70, unread=unread),
-        )
-        assert payload.sources_unavailable == unread
-        assert payload.headline == QUIET_HEADLINE
+        assert world.stored().form is BriefForm.EDITION
 
     async def test_a_day_most_apps_went_unread_on_is_never_a_quiet_nothing_new(
         self, world: World
@@ -138,7 +118,7 @@ class TestAQuietDay:
             *(skipped(app) for app in ("Airtable", "Asana", "ClickUp", "HubSpot", "Notion")),
             skipped("Linear", ScoutSkipReason.SIGNED_OUT),
             read_by("Todoist"),
-            read_by("GitHub", ScoutOutcome.BASELINE),
+            read_by("GitHub", ScoutOutcome.REPLAYED),
         ]
 
         await run_brief(USER, BriefingKind.DAILY)
@@ -147,29 +127,46 @@ class TestAQuietDay:
         assert payload.form is BriefForm.EDITION
         # The voice is held to naming every one; no line is written for it in code.
         assert world.writing is not None
-        assert world.writing.unread == [
+        assert world.writing.values.unread == (
             "Airtable",
             "Asana",
             "ClickUp",
             "HubSpot",
-            "Linear",
             "Notion",
-        ]
+            "Linear",
+        )
         assert "Not read today" not in (payload.message or "")
+
+    async def test_a_day_whose_only_news_is_an_unread_app_still_reaches_the_users_chat(
+        self, world: World
+    ) -> None:
+        """#2283 review: a signed-out app on an empty day stayed in-app, so nobody heard to reconnect."""
+        quiet_day(world)
+        world.scouts = [
+            read_by("Todoist"),
+            skipped("Linear", ScoutSkipReason.SIGNED_OUT),
+        ]
+
+        async with captured_wide_event() as event:
+            await run_brief(USER, BriefingKind.DAILY)
+
+        assert world.stored().form is BriefForm.EDITION
+        assert event["briefing"]["pushed"] is True
 
     async def test_an_app_read_again_is_no_longer_named(self, world: World) -> None:
         """The record an earlier brief left says couldn't read; this brief read it, so it is cleared."""
         quiet_day(world)
         world.scouts = [skipped("Notion")]
         await run_brief(USER, BriefingKind.DAILY)
-        world.scouts = [read_by("Notion", ScoutOutcome.BASELINE)]
+        world.scouts = [read_by("Notion", ScoutOutcome.REPLAYED)]
+        world.replies = [weekly_reply()]
 
         await run_brief(USER, BriefingKind.WEEKLY)
 
         assert world.today(BriefingKind.WEEKLY) is not None
         assert world.stored().sources_unavailable == []
 
-    async def test_a_quiet_note_accounts_for_the_held_results_it_carries(
+    async def test_a_held_result_is_news_so_the_day_is_no_quiet_nothing_new(
         self, world: World
     ) -> None:
         quiet_day(world)
@@ -179,7 +176,8 @@ class TestAQuietDay:
 
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
 
-        assert world.stored().form is BriefForm.QUIET_NOTE
+        # A held result is news, so the day is no quiet nothing-new, whatever the composer placed.
+        assert world.stored().form is BriefForm.EDITION
         assert world.pending.consumed == [["33112ee14ee469c3eb52fe90"]]
 
     @pytest.mark.parametrize(
@@ -192,7 +190,7 @@ class TestAQuietDay:
     ) -> None:
         """Replay: the same three undated todos were drawn as a fresh edition day after day."""
         quiet_day(world)
-        titles = {"b1": "Approve the Acme MSA", "b2": "Reply to Daniel"}
+        titles = {"b1": "Approve the Acme MSA", "b2": "Daniel's question"}
         world.track(TrackedWork(blocked=[tracked(t, titles[t]) for t in blocked]))
         shown_before(world, "b1", times=2)
 
@@ -200,14 +198,15 @@ class TestAQuietDay:
 
         assert world.stored().form is form
 
-    async def test_a_failure_an_earlier_brief_showed_is_placed_however_the_composer_leaves_it(
+    async def test_a_failure_an_earlier_brief_showed_goes_back_until_the_composer_places_it(
         self, world: World
     ) -> None:
         """Replay of Dec 8: briefs said "Nothing new" while a failure still needed the founder."""
         quiet_day(world)
         world.track(TrackedWork(failed=[tracked("f1", "Vercel build failures")]))
         shown_before(world, "f1", times=2)
-        world.composer.side_effect = composed({})
+        left_out, placed = composed({}), composed({"To retry": ["Vercel build failures"]})
+        world.composer.side_effect = iter_answers(left_out, placed)
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -215,21 +214,21 @@ class TestAQuietDay:
         assert payload.form is BriefForm.EDITION
         assert [i.text for s in payload.sections for i in s.items] == ["Vercel build failures"]
 
-    async def test_a_deadline_today_an_earlier_brief_showed_is_placed_however_the_composer_leaves_it(
+    async def test_a_deadline_today_the_composer_never_places_sends_no_brief(
         self, world: World
     ) -> None:
+        """Founder rule (Dec 16): code once placed it in a brief of its own; now nothing goes out."""
         quiet_day(world)
         world.todos.add(own("d1", "File the quarterly return", due_date=NOW))
         shown_before(world, "d1", times=2)
         world.composer.side_effect = composed({})
 
-        await run_brief(USER, BriefingKind.DAILY)
+        with pytest.raises(CheckedCallExhausted):
+            await run_brief(USER, BriefingKind.DAILY)
 
-        payload = world.stored()
-        assert payload.form is BriefForm.EDITION
-        assert [i.text for s in payload.sections for i in s.items] == ["File the quarterly return"]
+        world.nothing_sent()
 
-    async def test_an_approval_no_brief_has_shown_is_placed_however_the_composer_leaves_it(
+    async def test_an_approval_no_brief_has_shown_must_be_placed_by_the_composer(
         self, world: World
     ) -> None:
         """Replay of Dhruv's Nov 9: "Nothing new needs you today" while an unseen approval waited."""
@@ -246,16 +245,19 @@ class TestAQuietDay:
                 summary="Send the invoice to Acme",
             )
         ]
-        world.composer.side_effect = composed({"Still waiting": ["Approve the Acme MSA"]})
+        world.composer.side_effect = iter_answers(
+            composed({"Still waiting": ["Approve the Acme MSA"]}),
+            composed({"To approve": ["Send the invoice to Acme"]}),
+        )
 
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
         assert payload.form is BriefForm.EDITION
-        assert [(i.text, i.action) for s in payload.sections for i in s.items][-1] == (
-            "Send the invoice to Acme",
-            BriefAction.APPROVE,
-        )
+        assert world.composer.await_count == 2
+        assert [(i.text, i.action) for s in payload.sections for i in s.items] == [
+            ("Send the invoice to Acme", BriefAction.APPROVE)
+        ]
 
     async def test_a_day_of_repeats_whose_chart_shows_what_moved_is_an_edition(
         self, world: World
@@ -386,7 +388,7 @@ class TestAQuietWeek:
     async def test_a_quiet_week_note_goes_on_from_the_last_edition_and_is_counted(
         self, world: World
     ) -> None:
-        world.calendar = CalendarGap.UNAVAILABLE
+        world.calendar = CalendarGap.NOT_CONNECTED
         world.todos.rows.clear()
         # A todo past due is due news, so a quiet week holds only their undated backlog.
         world.todos.add(own("u9", "Sort the garage"))
@@ -401,7 +403,10 @@ class TestAQuietWeek:
         assert payload.message == expected_note(
             BriefingKind.WEEKLY,
             QuietFacts(
-                calendar=CalendarGap.UNAVAILABLE, overdue=0, still_quiet=True, last_edition=edition
+                calendar=CalendarGap.NOT_CONNECTED,
+                overdue=0,
+                still_quiet=True,
+                last_edition=edition,
             ),
         )
         assert (payload.lede, payload.caption, payload.template_family) == ("", "", None)
@@ -423,7 +428,5 @@ class TestAQuietWeek:
                 pool_item_count=1,
                 series_count=0,
                 source_count=0,
-                composition_salvaged=False,
-                voice_salvaged=False,
             ),
         )

@@ -6,6 +6,9 @@ import { describe, expect, it } from "vitest";
 import { getGuide } from "@/features/guides/data/guidesData";
 
 const GUIDES_DIR = path.join(process.cwd(), "public", "data", "guides");
+const GLOSSARY_DIR = path.join(process.cwd(), "public", "data", "glossary");
+// squirrel's full crawl flagged /ai-desktop-assistant as an orphan with one inbound link.
+const MIN_INBOUND_LINKS = 2;
 const LANDING_DIR = path.join(
   process.cwd(),
   "src",
@@ -20,6 +23,35 @@ const slugs: string[] = JSON.parse(
   readFileSync(path.join(GUIDES_DIR, "_slugs.json"), "utf8"),
 );
 
+interface GuideLinks {
+  readonly related: readonly { readonly href: string }[];
+}
+
+/** How many other guides' related lists and glossary terms' relatedGuide point at each path. */
+function inboundLinkCounts(): Map<string, number> {
+  const fromGuides = slugs.flatMap((slug) => {
+    const guide: GuideLinks = JSON.parse(
+      readFileSync(path.join(GUIDES_DIR, `${slug}.json`), "utf8"),
+    );
+    return guide.related
+      .map((link) => link.href)
+      .filter((href) => href !== `/${slug}`);
+  });
+  const fromGlossary = readdirSync(GLOSSARY_DIR)
+    .filter((file) => file.endsWith(".json") && !file.startsWith("_"))
+    .flatMap((file) => {
+      const term: { relatedGuide?: string } = JSON.parse(
+        readFileSync(path.join(GLOSSARY_DIR, file), "utf8"),
+      );
+      return term.relatedGuide ? [`/${term.relatedGuide}`] : [];
+    });
+  const counts = new Map<string, number>();
+  for (const href of [...fromGuides, ...fromGlossary]) {
+    counts.set(href, (counts.get(href) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /** The static path segments the landing group serves, which win over the [guide] route. */
 function staticLandingSegments(): string[] {
   return readdirSync(LANDING_DIR, { withFileTypes: true })
@@ -33,6 +65,14 @@ describe("guide pages", () => {
       slugs.includes(dir),
     );
     expect(shadowed).toEqual([]);
+  });
+
+  it("links every guide from at least two other guides or glossary terms", () => {
+    const counts = inboundLinkCounts();
+    const underLinked = slugs.filter(
+      (slug) => (counts.get(`/${slug}`) ?? 0) < MIN_INBOUND_LINKS,
+    );
+    expect(underLinked).toEqual([]);
   });
 
   it.each(slugs)("loads %s with its own slug", async (slug) => {

@@ -55,8 +55,6 @@ from app.agents.tools.todo_tools import open_todos
 from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
-    IRREVERSIBLE_APPROVED_BRIEF,
-    IRREVERSIBLE_UNAPPROVED_BRIEF,
     NO_ANSWER_NOTICE,
     RUN_STALLED_NOTICE,
     TIME_HORIZON_BRIEF,
@@ -1035,11 +1033,6 @@ def _render_intent(intent: ExecutorIntent) -> str:
     if defaults:
         lines.append("Defaults assumed (name them in your report):")
         lines.extend(f"- {d}" for d in defaults)
-    lines.append(
-        IRREVERSIBLE_APPROVED_BRIEF
-        if intent.irreversible_approved
-        else IRREVERSIBLE_UNAPPROVED_BRIEF
-    )
     return "\n".join(lines)
 
 

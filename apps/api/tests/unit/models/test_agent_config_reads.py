@@ -10,7 +10,9 @@ missing dict. current_stream_writer is the same contract for the custom stream.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import TypedDict
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langgraph.graph import START, StateGraph
@@ -22,6 +24,16 @@ from app.models.agent_models import (
     current_run_config,
     current_stream_writer,
 )
+
+
+@pytest.fixture(autouse=True)
+def home_zone() -> Iterator[None]:
+    """Stand in for the user's profile, which a dispatch config reads the home timezone from."""
+    with patch(
+        "app.memory.user_time.user_repository.get",
+        new=AsyncMock(return_value=MagicMock(timezone="Asia/Kolkata")),
+    ):
+        yield
 
 
 @pytest.mark.unit
@@ -68,10 +80,10 @@ def test_inside_a_graph_run_the_writer_reaches_the_custom_stream() -> None:
 
 
 @pytest.mark.unit
-def test_a_sandbox_dispatch_config_with_no_graph_runtime_drops_the_write() -> None:
+async def test_a_sandbox_dispatch_config_with_no_graph_runtime_drops_the_write() -> None:
     """The sandbox route runs tools under a synthesized config that has no Pregel runtime."""
     result = RunnableLambda(lambda _: _write_card({"done": False})).invoke(
-        None, config=dispatch_config_for("u1")
+        None, config=await dispatch_config_for("u1")
     )
 
     assert result == {"done": True}
@@ -83,19 +95,22 @@ def test_outside_any_runnable_context_the_write_is_dropped() -> None:
 
 
 @pytest.mark.unit
-def test_a_dispatch_inside_a_run_keeps_that_runs_configurable_and_names_its_stream() -> None:
-    config = dispatch_config_for(
+async def test_a_dispatch_inside_a_run_keeps_that_runs_configurable_and_names_its_stream() -> None:
+    config = await dispatch_config_for(
         "u1", {"configurable": {"thread_id": "t1"}}, stream_id="s1", workflow_id="wf1"
     )
 
     assert config.get("configurable") == {
         "thread_id": "t1",
         "user_id": "u1",
+        "user_timezone": "Asia/Kolkata",
         "stream_id": "s1",
         "workflow_id": "wf1",
     }
 
 
 @pytest.mark.unit
-def test_a_dispatch_outside_any_run_names_no_stream() -> None:
-    assert dispatch_config_for("u1").get("configurable") == {"user_id": "u1"}
+async def test_a_dispatch_outside_any_run_names_no_stream() -> None:
+    config = await dispatch_config_for("u1")
+
+    assert config.get("configurable") == {"user_id": "u1", "user_timezone": "Asia/Kolkata"}

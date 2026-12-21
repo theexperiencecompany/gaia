@@ -12,6 +12,7 @@ from app.constants.todos import (
     TODO_RECURRENCE_SHORTCUTS,
     TODO_UPCOMING_DAYS,
     InboxDeskAsk,
+    TodoActivityEvent,
     TodoCompleter,
     WaitingOn,
 )
@@ -373,11 +374,23 @@ class TodoListResponse(ResponseModel):
     stats: TodoStats | None = None
 
 
+class TodoActivityEntry(BaseModel):
+    """One line of a tracked todo's activity.md: an event code recorded, or text GAIA wrote."""
+
+    #: When code recorded it; None for a line GAIA wrote in its own words.
+    at: datetime | None = None
+    event: TodoActivityEvent | None = None
+    #: The event's facts by name, each value as recorded.
+    facts: dict[str, str] = Field(default_factory=dict)
+    #: A line GAIA wrote, or the detail of an entry recorded before entries were facts.
+    text: str | None = None
+
+
 class TodoCanvasResponse(BaseModel):
-    """A tracked todo's notes: canvas.md and activity.md. Empty strings when unset."""
+    """A tracked todo's notes: canvas.md, and activity.md as its entries."""
 
     content: str
-    activity: str
+    activity: list[TodoActivityEntry]
 
 
 class TodoConversationResponse(BaseModel):

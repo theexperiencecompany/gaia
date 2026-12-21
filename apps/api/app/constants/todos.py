@@ -46,6 +46,12 @@ NEEDS_REPLY_LABEL: Final[str] = "needs-reply"
 # A thread todo the user must act on outside the thread (pay, secure, renew); nobody awaits a reply.
 ACTION_NEEDED_LABEL: Final[str] = "action-needed"
 WAITING_FOR_APPROVAL_LABEL: Final[str] = "waiting-for-approval"
+#: A mail-thread todo with no reply owed or awaited expires this long after the thread's last email.
+THREAD_QUIET_DAYS: Final[int] = 7
+#: The completion summary of a mail thread that expired: closed by housekeeping, never done.
+THREAD_EXPIRED_SUMMARY: Final[str] = (
+    "Expired: a week with no new email and no reply owed or awaited"
+)
 BLOCKING_LABEL: Final[str] = "blocked"
 
 BLOCKING_LABELS: Final[frozenset[str]] = frozenset(
@@ -212,7 +218,7 @@ class TodoWakeKind(StrEnum):
 
 
 class TodoActivityEvent(StrEnum):
-    """A lifecycle event code records in a tracked todo's activity.md, as "[event] detail"."""
+    """A lifecycle event code records in a tracked todo's activity.md, as "[event] key=value"."""
 
     CREATED = "created"
     SCHEDULED = "scheduled"
@@ -246,8 +252,33 @@ class TodoActivityEvent(StrEnum):
     REOPENED = "reopened"
 
 
-# The activity detail of a reopen made from the todos page, as completion's is "Completed via UI".
-REOPENED_IN_THE_APP_DETAIL: Final[str] = "via UI"
+class RunSkipReason(StrEnum):
+    """Why a tracked todo's run did not happen, as its activity entry records it."""
+
+    #: A watched event came while a run was going, and could not be held for later.
+    RUN_IN_PROGRESS = "run_in_progress"
+    APP_NOT_CONNECTED = "app_not_connected"
+    WAITING_ON_ANSWER = "waiting_on_answer"
+    USAGE_LIMIT = "usage_limit"
+    EXPIRED = "expired"
+    #: A fire left over from an earlier schedule.
+    STALE_OCCURRENCE = "stale_occurrence"
+    #: Another run holds the todo's chat.
+    CHAT_BUSY = "chat_busy"
+    SUBSCRIPTION_LAPSED = "subscription_lapsed"
+    USER_DORMANT = "user_dormant"
+    #: An approved run that could not be picked back up.
+    RESUME_DROPPED = "resume_dropped"
+
+
+class ActivityActor(StrEnum):
+    """Who made a change a tracked todo's activity.md records."""
+
+    USER = "user"
+    GAIA = "gaia"
+    #: GAIA keeping the Inbox desk set up and ahead of the daily brief.
+    INBOX_DESK = "inbox_desk"
+
 
 # What a reopen starts again from zero, as on a new todo: its retries.
 REOPEN_RESET_COUNTERS: Final[tuple[str, ...]] = ("gaia_retry_count",)
@@ -449,6 +480,7 @@ INBOX_DESK_SUGGEST_AFTER_DAYS: Final[int] = 3
 INBOX_DESK_ASKED_ONCE: Final[str] = "Asked once"
 # The one writer of a desk's Desk state: its account cursors and the questions it asked once.
 RECORD_INBOX_DESK_PROGRESS_TOOL: Final[str] = "record_inbox_desk_progress"
+CHECK_ACCESS_TOOL: Final[str] = "check_access"
 
 
 class InboxDeskAsk(StrEnum):

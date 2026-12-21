@@ -126,6 +126,7 @@ function buildDraftFormValues(
     trigger_config: triggerConfig,
     // The agent chose it from what the user asked for.
     delivery: draft.delivery,
+    delivery_channel: draft.delivery_channel ?? null,
     gate: { condition: draft.runs_only_when ?? "", enabled: true },
   };
 }

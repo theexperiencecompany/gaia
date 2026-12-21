@@ -114,6 +114,8 @@ _INBOX_DESK = "inbox_desk"
 _TOTAL = "total"
 _COMPLETED = "completed"
 _COMPLETED_AT = "completed_at"
+# A completed todo waits on nothing and is never scheduled (the completed_has_no_next_step CHECK).
+_NO_NEXT_STEP: dict[str, object] = {"scheduled_at": None, "waiting_on": None}
 _PAUSE_REASON = "pause_reason"
 _ACTIVITY_AT = "activity_at"
 _CREATED_AT = "created_at"
@@ -167,12 +169,17 @@ def _inbox_desk(row: RowMapping) -> dict[str, object] | None:
 
 
 def _facts_in_step(values: dict[str, object]) -> dict[str, object]:
-    """Keep completed_at with completed and paused_at with pause_reason: each pair is one fact."""
+    """Keep completed_at with completed and paused_at with pause_reason: each pair is one fact.
+
+    Completing also ends the todo's next step, so no schedule outlives a done todo.
+    """
     if _COMPLETED in values:
         if not values[_COMPLETED]:
             values["completed_at"] = None
-        elif values.get(_COMPLETED_AT) is None:
-            values["completed_at"] = func.coalesce(Todo.completed_at, func.now())
+        else:
+            values.update(_NO_NEXT_STEP)
+            if values.get(_COMPLETED_AT) is None:
+                values["completed_at"] = func.coalesce(Todo.completed_at, func.now())
     if _PAUSE_REASON in values:
         paused = values[_PAUSE_REASON] is not None
         values["paused_at"] = func.coalesce(Todo.paused_at, func.now()) if paused else None
@@ -238,8 +245,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         values = super()._insert_values(doc)
         if values.get(_ACTIVITY_AT) is None:
             values[_ACTIVITY_AT] = values[_CREATED_AT]
-        if doc.completed and doc.completed_at is None:
-            values["completed_at"] = func.now()
+        if doc.completed:
+            values.update(_NO_NEXT_STEP)
+            if doc.completed_at is None:
+                values["completed_at"] = func.now()
         if doc.pause_reason is not None and doc.paused_at is None:
             values["paused_at"] = func.now()
         return values
@@ -703,6 +712,22 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             sort=[("activity_at", 1), ("id", 1)],
             limit=limit,
         )
+
+    async def page_open_mail_threads(
+        self, *, limit: int, after_id: str | None = None
+    ) -> list[TodoDocument]:
+        """Every user's open tracked mail-thread todos, in id order: the thread-expiry scan."""
+        after = () if after_id is None else (Todo.id > after_id,)
+        # pragma: no mutate start — ascending is any direction but -1
+        return await self._find(
+            Todo.completed.is_(False),
+            labelled(GAIA_TRACKED_LABEL),
+            Todo.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
+            *after,
+            sort=[("id", 1)],
+            limit=limit,
+        )
+        # pragma: no mutate end
 
     async def page_tracked_changed_since(
         self, since: datetime, *, limit: int, after_id: str | None = None
@@ -1438,23 +1463,23 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         *,
         field: Literal["activity_content", "log_content"],
         suffix: str,
-        once: str | None = None,
+        once: Sequence[str] = (),
     ) -> TodoDocument | None:
         """Append suffix to a note body in one UPDATE so concurrent appends cannot lose each other.
 
-        Leading newlines are stripped so an append onto an empty body starts clean. With once,
-        a body that already contains it is left as is (and the todo untouched), so a write
+        Leading newlines are stripped so an append onto an empty body starts clean. A body that
+        already contains any of once is left as is (and the todo untouched), so a write
         retried after its acknowledgement was lost cannot append twice.
         """
         body = func.coalesce(getattr(Todo, field), "")
-        absent = () if once is None else (func.strpos(body, once) == 0,)
+        absent = tuple(func.strpos(body, name) == 0 for name in once)
         appended = await self._set(
             {field: func.ltrim(func.concat(body, suffix), "\n")},
             *owned(todo_id, user_id),
             *absent,
         )
         # no mutate: the todo it re-reads is the one the append returned
-        if appended is None and once is not None:  # pragma: no mutate
+        if appended is None and once:  # pragma: no mutate
             return await self._find_one(*owned(todo_id, user_id))
         return appended
 

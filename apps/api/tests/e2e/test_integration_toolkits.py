@@ -53,6 +53,7 @@ from app.agents.core.graph_builder.build_graph import (
 from app.agents.tools.coding.query_json_tool import query_json
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.execute.execute_tool import build_execute_tool
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.agents.workspace.offload import read_offload
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY
@@ -505,6 +506,10 @@ def _stub_tool(name: str) -> BaseTool:
     return lc_tool(_stub)
 
 
+def _composio_tool(name: str) -> ResolvedTool:
+    return ResolvedTool(name, _stub_tool(name), is_integration=True, exposed=True)
+
+
 class TestGmailFetchThroughTheExecutor:
     """The real executor graph and middleware stack, a scripted model, the real Gmail tool body.
 
@@ -564,6 +569,11 @@ class TestGmailFetchThroughTheExecutor:
             patch(f"{build}.get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch(f"{build}.get_retrieve_tools_function", return_value=no_retrieval),
             patch(f"{build}.get_checkpointer_manager", AsyncMock(return_value=None)),
+            # The gate reads the live tool behind the slug, which Composio's catalog would serve.
+            patch(
+                "app.services.hil.policy.resolve_tool",
+                AsyncMock(return_value=_composio_tool("GMAIL_FETCH_MESSAGES")),
+            ),
             # The classifier needs Postgres and an LLM; reading the inbox is not destructive.
             patch("app.services.hil.policy.is_tool_destructive", AsyncMock(return_value=False)),
         ):

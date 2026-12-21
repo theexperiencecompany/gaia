@@ -1,6 +1,6 @@
 ---
 name: calendar-create-event
-description: Create calendar events intelligently - check availability, handle attendees, manage recurrence, timezone-aware scheduling with confirmation workflow.
+description: Create calendar events intelligently - check availability, handle attendees, manage recurrence, timezone-aware scheduling.
 target: googlecalendar_agent
 ---
 
@@ -32,7 +32,7 @@ target: googlecalendar_agent
   - by_day: ["MO", "WE", "FR"] etc.
   - count / until: Limit occurrences
 - **GOOGLECALENDAR_CUSTOM_PATCH_EVENT**: Modify event
-- **GOOGLECALENDAR_CUSTOM_DELETE_EVENT**: Delete (REQUIRES CONSENT)
+- **GOOGLECALENDAR_CUSTOM_DELETE_EVENT**: Delete (gated)
 
 ## Workflow
 
@@ -154,4 +154,4 @@ If creation fails:
 2. **Local timezone always**: Don't convert to UTC, backend handles it
 3. **Approval card confirms**: Creation is immediate; gating asks the user
 4. **Recurrence is 2-step**: Create event first, then add recurrence
-5. **Delete requires consent**: Never delete events without asking
+5. **Delete carefully**: Only delete events the user named

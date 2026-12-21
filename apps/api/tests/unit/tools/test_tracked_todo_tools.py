@@ -856,6 +856,7 @@ class TestCreateTrackedTodoValidation:
                     title="t",
                     created_at=_FUTURE,
                     updated_at=_FUTURE,
+                    scheduled_at=datetime(2026, 10, 4, 9, tzinfo=UTC),
                 ),
                 reopened=False,
             )
@@ -929,6 +930,7 @@ class TestCreateTrackedTodoValidation:
                 title="t",
                 created_at=now,
                 updated_at=now,
+                scheduled_at=now + timedelta(days=1),
             ),
             reopened=False,
         )
@@ -1843,7 +1845,9 @@ class TestUpdateTrackedTodoSuccess:
         todo_id, user_id, update = recorded_changes.await_args.args
         assert (todo_id, user_id) == ("628b49d96dcde97a430dd4f5", "user-1")
         assert update.model_fields_set == {"scheduled_at"}
-        assert recorded_changes.await_args.kwargs == {"by": "GAIA in conversation 00f7c88f"}
+        assert recorded_changes.await_args.kwargs == {
+            "by": {"by": "gaia", "conversation": "00f7c88f-4ac1-4169-86ed-eff3a9027e78"}
+        }
 
     @time_machine.travel(datetime(2026, 10, 1, 9, tzinfo=UTC), tick=False)
     async def test_a_new_wait_and_check_are_written_and_logged(self) -> None:
@@ -1889,7 +1893,10 @@ class TestUpdateTrackedTodoSuccess:
             "628b49d96dcde97a430dd4f5", user_id="user-1", update=written
         )
         waiting_logged.assert_awaited_once_with(
-            "628b49d96dcde97a430dd4f5", "user-1", written, by="GAIA in conversation 00f7c88f"
+            "628b49d96dcde97a430dd4f5",
+            "user-1",
+            written,
+            by={"by": "gaia", "conversation": "00f7c88f-4ac1-4169-86ed-eff3a9027e78"},
         )
 
     async def test_priority_update_persists_and_reports_updated_keys(self):
@@ -2129,7 +2136,7 @@ class TestCreateTrackedTodoSuccess:
             patch(
                 "app.agents.tools.tracked_todo_tools.tracked_todo_service.create_tracked_todo",
                 new_callable=AsyncMock,
-                return_value=self._response(),
+                return_value=self._response(scheduled_at=_FUTURE),
             ),
             patch(
                 "app.agents.tools.tracked_todo_tools.schedule_execution",
@@ -2143,12 +2150,33 @@ class TestCreateTrackedTodoSuccess:
         mock_schedule.assert_awaited_once()
         assert "First fire" in result or "first fire" in result
 
+    async def test_the_saved_first_check_is_what_is_queued_and_reported(self):
+        """Regression: the service may move the first check (an email's deadline); queuing the asked-for time left the job dropped as a leftover fire."""
+        saved = _FUTURE + timedelta(days=2)
+        with (
+            patch(
+                "app.agents.tools.tracked_todo_tools.tracked_todo_service.create_tracked_todo",
+                new_callable=AsyncMock,
+                return_value=self._response(scheduled_at=saved),
+            ),
+            patch(
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
+                new_callable=AsyncMock,
+                return_value=True,
+            ) as mock_schedule,
+        ):
+            result = await create_tracked_todo.coroutine(
+                config=_config(), title="t", scheduled_at=_FUTURE_ISO
+            )
+        mock_schedule.assert_awaited_once_with("628b49d96dcde97a430dd4f5", saved)
+        assert saved.strftime("%Y-%m-%d") in result
+
     async def test_schedule_failure_surfaces_warning_but_todo_still_created(self):
         with (
             patch(
                 "app.agents.tools.tracked_todo_tools.tracked_todo_service.create_tracked_todo",
                 new_callable=AsyncMock,
-                return_value=self._response(),
+                return_value=self._response(scheduled_at=_FUTURE),
             ),
             patch(
                 "app.agents.tools.tracked_todo_tools.schedule_execution",

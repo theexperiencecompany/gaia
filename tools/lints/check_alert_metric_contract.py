@@ -101,6 +101,10 @@ EXPORTER_METRIC_ALLOWLIST: frozenset[str] = frozenset(
         "planetscale_postgres_wal_archiver_last_age_succeeded",  # PlanetScale metrics endpoint
         # growth approved by aryanranderiya on 2026-12-14: PlanetScale Postgres alert series
         "planetscale_pods_container_status_restarts_total",  # PlanetScale metrics endpoint
+        # growth approved by aryanranderiya on 2026-12-20: gitea-mq merge queue alerts (stuck queue, landing mismatch)
+        "gitea_mq_queue_oldest_entry_timestamp_seconds",  # gitea-mq fork, scraped as job merge_queue
+        # growth approved by aryanranderiya on 2026-12-20: gitea-mq merge queue alerts (stuck queue, landing mismatch)
+        "gitea_mq_land_tree_mismatches_total",  # gitea-mq fork, scraped as job merge_queue
     }
 )
 

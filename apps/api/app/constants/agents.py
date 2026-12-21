@@ -197,15 +197,6 @@ TIME_HORIZON_BRIEF: dict[TimeHorizon, str] = {
     ),
 }
 
-IRREVERSIBLE_APPROVED_BRIEF = (
-    "Irreversible actions: the user approved them for this request. Do exactly what was "
-    "approved, nothing broader."
-)
-IRREVERSIBLE_UNAPPROVED_BRIEF = (
-    "Irreversible actions: NOT approved. Deleting, bulk-changing, sending or posting needs the "
-    "user's yes first: prepare it (the draft, the exact items), then ask_user for that yes."
-)
-
 #: What a delegator reads when a worker ended with no answer. Silence is not success:
 #: the literal "Task completed" once stood in here and comms told the user it was done.
 NO_ANSWER_NOTICE = (

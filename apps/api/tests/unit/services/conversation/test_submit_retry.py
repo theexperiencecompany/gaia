@@ -39,8 +39,8 @@ def runtime() -> Iterator[Runtime]:
 
 
 @pytest.fixture(autouse=True)
-def budget() -> Iterator[AsyncMock]:
-    with patch(f"{SEND}.enforce_cost_budget", new=AsyncMock()) as gate:
+def charge() -> Iterator[AsyncMock]:
+    with patch(f"{SEND}.charge_turn", new=AsyncMock()) as gate:
         yield gate
 
 
@@ -54,7 +54,7 @@ async def _logged(runtime: Runtime) -> list[UserMessage]:
 
 
 async def test_a_retry_logs_its_target_again_as_a_retry_from_the_surface_it_came_from(
-    runtime: Runtime, budget: AsyncMock
+    runtime: Runtime, charge: AsyncMock
 ) -> None:
     with (
         patch(f"{SEND}.conversation_repository.find_user_message", new=_target(TARGET)) as find,
@@ -68,7 +68,7 @@ async def test_a_retry_logs_its_target_again_as_a_retry_from_the_surface_it_came
         )
 
     find.assert_awaited_once_with(USER.user_id, CONVERSATION, "m1")
-    budget.assert_awaited_once_with(USER.user_id, feature_key="chat_messages")
+    charge.assert_awaited_once_with(USER.user_id)
     (retry,) = await _logged(runtime)
     assert (
         retry.id,

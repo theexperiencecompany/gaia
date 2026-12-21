@@ -62,7 +62,7 @@ export function RecapSlideshow({
   return (
     <div className="overflow-hidden rounded-2xl bg-zinc-900">
       {title && (
-        <div className="border-b border-white/5 px-4 py-3">
+        <div className="px-4 py-3">
           <p className="text-xs font-medium text-zinc-500">Task</p>
           <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-zinc-200">
             {title}
@@ -132,7 +132,7 @@ export function RecapSlideshow({
       </div>
 
       {count > 1 && (
-        <div className="flex gap-2 overflow-x-auto border-t border-white/5 p-2.5">
+        <div className="flex gap-2 overflow-x-auto p-2.5">
           {shots.map((s, i) => (
             <button
               key={`recap-thumb-${s.index}`}
@@ -141,7 +141,7 @@ export function RecapSlideshow({
               aria-label={`Go to step ${s.index}`}
               className={`shrink-0 overflow-hidden rounded-lg transition ${
                 i === safeIdx
-                  ? "opacity-100 ring-2 ring-[#00bbff]"
+                  ? "opacity-100 ring-2 ring-accent"
                   : "opacity-60 ring-1 ring-white/10 hover:opacity-100 hover:ring-white/25"
               }`}
             >

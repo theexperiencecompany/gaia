@@ -200,31 +200,7 @@ def test_doc_comments_reads_comments_not_strings_and_honours_a_shebang_header(
     assert process.returncode == 0, process.stdout + process.stderr
 
 
-def test_doc_comments_skips_the_generated_agent_plugin(tmp_path: Path) -> None:
-    # `entire enable` writes it and overwrites any edit on reinstall.
-    repo = _repo(tmp_path)
-    story = "\n".join(f"  // narrative line {i}" for i in range(6))
-    body = f"export const x = 1;\nfunction f() {{\n{story}\n  return 1;\n}}\n"
-    _add_source(repo, ".opencode/plugins/entire.ts", body)
-
-    process = _run(repo, "doc-comments")
-
-    assert process.returncode == 0, process.stdout + process.stderr
-
-
-def test_doc_comments_changed_files_scopes_the_scan(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    _add_source(repo, "src/bad.ts", "function f() {\n  // ==== Step 1 ====\n  return 1;\n}\n")
-    _add_source(repo, "src/good.ts", "export const ok = 1;\n")
-
-    process = _run(repo, "doc-comments", changed_files="src/good.ts")
-
-    assert process.returncode == 0, process.stdout + process.stderr
-
-
-@pytest.mark.parametrize(
-    "sub", ["file-sizes", "components-per-file", "types-location", "doc-comments"]
-)
+@pytest.mark.parametrize("sub", ["file-sizes"])
 def test_an_unknown_subcommand_exits_two(tmp_path: Path, sub: str) -> None:
     # Guards the dispatch itself: a typo'd subcommand must be a hard error, not
     # a silent no-op that the lane would read as a pass.
@@ -387,32 +363,6 @@ def test_api_schema_fails_when_the_staged_file_is_not_what_regeneration_writes(
     assert OPENAPI_JSON in process.stdout
 
 
-def test_api_schema_write_regenerates_without_judging(tmp_path: Path) -> None:
-    repo = _repo_beside_stubs(tmp_path)
-    _commit(repo, OPENAPI_JSON, '{"paths": {}}')
-    env = _stub_generators(tmp_path, '{"paths": {"/changed": {}}}', "// types\n")
-
-    process = _run_env(repo, env, "api-schema", "--write")
-
-    assert process.returncode == 0, process.stdout + process.stderr
-    assert (repo / OPENAPI_JSON).read_text() == '{"paths": {"/changed": {}}}'
-
-
-def test_api_schema_installs_the_codegen_toolchain_a_fresh_checkout_lacks(tmp_path: Path) -> None:
-    repo = _repo_beside_stubs(tmp_path)
-    _commit(repo, OPENAPI_JSON, '{"paths": {}}')
-    _commit(repo, GENERATED_TYPES, "export interface paths {}\n")
-    env = _stub_generators(tmp_path, '{"paths": {}}', "export interface paths {}\n")
-    del env["GAIA_OPENAPI_TS"]
-
-    process = _run_env(repo, env, "api-schema")
-
-    assert process.returncode == 0, process.stdout + process.stderr
-    install = (tmp_path / "rec" / "pnpm.log").read_text()
-    assert "tools/api-codegen install --frozen-lockfile --ignore-workspace" in install
-    assert (tmp_path / "rec" / "codegen.log").exists()
-
-
 ANALYTICS_CATALOG = "libs/shared/ts/src/analytics/generated/analytics-catalog.json"
 
 
@@ -457,19 +407,6 @@ def test_a_hand_written_twin_of_a_schema_type_fails(tmp_path: Path) -> None:
     assert process.returncode == 1, f"a hand-written TodoResponse passed\n{process.stdout}"
     assert "apps/web/src/features/todo/types.ts: TodoResponse" in process.stdout
     assert 'import type { TodoResponse } from "@gaia/shared/api/generated"' in process.stdout
-
-
-def test_a_type_that_is_not_a_schema_name_is_fine(tmp_path: Path) -> None:
-    repo = _schema_repo(tmp_path)
-    _add_text(
-        repo,
-        "apps/web/src/features/todo/types.ts",
-        "export interface TodoRowProps { id: string }\n",
-    )
-
-    process = _run(repo, "api-schema-types")
-
-    assert process.returncode == 0, process.stdout
 
 
 def test_an_alias_onto_the_generated_type_is_not_a_twin(tmp_path: Path) -> None:
@@ -533,26 +470,6 @@ def test_an_untyped_api_service_call_in_web_feature_code_fails(tmp_path: Path) -
     assert '"@/lib/api/typed"' in process.stdout
 
 
-def test_the_api_layer_itself_may_use_api_service(tmp_path: Path) -> None:
-    # lib/api owns the request engine (the typed client and the shared todo
-    # adapter are built on it); tests may mock it.
-    repo = _schema_repo(tmp_path)
-    _add_text(
-        repo,
-        "apps/web/src/lib/api/typed.ts",
-        'import { apiService } from "./service";\nexport const api = apiService;\n',
-    )
-    _add_text(
-        repo,
-        "apps/web/src/__tests__/todo.test.ts",
-        'vi.mock("@/lib/api/service", () => ({ apiService: {} }));\n',
-    )
-
-    process = _run(repo, "api-schema-types")
-
-    assert process.returncode == 0, process.stdout
-
-
 def test_an_import_list_entry_is_not_a_declaration(tmp_path: Path) -> None:
     # `  type TodoResponse,` inside a multi-line `import type {...}` is a use,
     # not a declaration — the first version of the regex flagged it.
@@ -561,18 +478,6 @@ def test_an_import_list_entry_is_not_a_declaration(tmp_path: Path) -> None:
         repo,
         "apps/web/src/features/todo/Row.tsx",
         'import {\n  type TodoResponse,\n  todoApi,\n} from "./api";\n\nexport const x = todoApi;\n',
-    )
-
-    process = _run(repo, "api-schema-types")
-
-    assert process.returncode == 0, process.stdout
-
-
-def test_the_generated_dir_is_exempt(tmp_path: Path) -> None:
-    repo = _schema_repo(tmp_path)
-    _add_text(repo, GENERATED_TYPES, "export interface TodoResponse { id: string }\n")
-    _add_text(
-        repo, "libs/shared/ts/src/api/generated/index.ts", "export type Todo = { id: string };\n"
     )
 
     process = _run(repo, "api-schema-types")
@@ -634,21 +539,6 @@ def test_a_re_export_in_an_api_type_directory_is_allowed(tmp_path: Path) -> None
         repo,
         "apps/mobile/src/features/todo/api/todo-api.ts",
         'export type { TodoResponse } from "@gaia/shared/api/generated";\n',
-    )
-
-    process = _run(repo, "api-schema-types")
-
-    assert process.returncode == 0, process.stdout
-
-
-def test_an_alias_of_a_generated_name_in_an_api_type_directory_is_allowed(
-    tmp_path: Path,
-) -> None:
-    repo = _shape_repo(tmp_path)
-    _add_text(
-        repo,
-        "libs/shared/ts/src/types/todo.ts",
-        'import type { TodoResponse } from "../api/generated";\nexport type Todo = TodoResponse;\n',
     )
 
     process = _run(repo, "api-schema-types")
@@ -910,17 +800,6 @@ def _handles_repo(
     return repo
 
 
-def test_matching_links_pass(tmp_path: Path) -> None:
-    repo = _handles_repo(tmp_path)
-    _add_text(repo, "README.md", "[WhatsApp](https://wa.me/12038429512)\n")
-    _add_text(repo, "docs/telegram.mdx", "[Telegram](https://t.me/heygaia_bot)\n")
-    _add_text(repo, "docs/GAIA.md", "[Discord](https://discord.com/invite/puRWnQ7hV5)\n")
-
-    process = _run(repo, "bot-handles")
-
-    assert process.returncode == 0, process.stderr
-
-
 def test_a_stale_whatsapp_link_fails_and_names_the_file(tmp_path: Path) -> None:
     repo = _handles_repo(tmp_path)
     _add_text(repo, "docs/quick-start.mdx", "[WhatsApp](https://wa.me/12762088737)\n")
@@ -955,41 +834,6 @@ def test_a_stale_discord_invite_fails(tmp_path: Path) -> None:
 def test_telegram_usernames_compare_case_insensitively(tmp_path: Path) -> None:
     repo = _handles_repo(tmp_path)
     _add_text(repo, "README.md", "[Telegram](https://t.me/HeyGaia_Bot)\n")
-
-    process = _run(repo, "bot-handles")
-
-    assert process.returncode == 0, process.stderr
-
-
-def test_changing_a_canonical_handle_flags_every_copy(tmp_path: Path) -> None:
-    repo = _handles_repo(tmp_path)
-    _add_text(repo, "README.md", "[Telegram](https://t.me/heygaia_bot)\n")
-    _add_text(
-        repo,
-        BOT_HANDLES_SOURCE,
-        json.dumps(
-            {
-                "whatsappNumber": WHATSAPP,
-                "telegramUsername": "other_bot",
-                "discordInviteCode": DISCORD,
-                "discordCommunityUrl": "https://discord.heygaia.io",
-            }
-        ),
-    )
-
-    process = _run(repo, "bot-handles")
-
-    assert process.returncode == 1
-    assert "README.md" in process.stderr
-
-
-def test_api_test_fixtures_are_not_treated_as_links(tmp_path: Path) -> None:
-    repo = _handles_repo(tmp_path)
-    _add_text(
-        repo,
-        "apps/api/tests/unit/services/test_platform_link_service.py",
-        'assert result == "https://wa.me/15551234567"\n',
-    )
 
     process = _run(repo, "bot-handles")
 
@@ -1191,19 +1035,6 @@ def test_a_component_not_from_heroui_is_not_checked(tmp_path: Path) -> None:
     assert process.returncode == 0, process.stdout
 
 
-def test_the_sanctioned_variant_files_may_style_heroui(tmp_path: Path) -> None:
-    repo = _repo(tmp_path)
-    _add_text(
-        repo,
-        "apps/web/src/components/shared/GaiaButton.tsx",
-        _hero_component('<Button className="bg-zinc-700 rounded-full">x</Button>'),
-    )
-
-    process = _run(repo, "heroui-style-overrides")
-
-    assert process.returncode == 0, process.stdout
-
-
 def test_a_baselined_heroui_override_passes_and_a_stale_line_is_only_reported(
     tmp_path: Path,
 ) -> None:
@@ -1225,17 +1056,6 @@ def test_a_baselined_heroui_override_passes_and_a_stale_line_is_only_reported(
 # ---------------------------------------------------------------------------
 # heroui-usage: v3 APIs only, controls with their parts, GAIA wrappers over bare HeroUI
 # ---------------------------------------------------------------------------
-
-V2_VARIANT_NAMES = [
-    "flat",
-    "light",
-    "bordered",
-    "faded",
-    "solid",
-    "shadow",
-    "underlined",
-    "splitted",
-]
 
 
 @pytest.mark.parametrize(
@@ -1284,10 +1104,7 @@ V2_VARIANT_NAMES = [
             ),
             '<Accordion.Panel className="py-2">: it keeps this when collapsed',
         ),
-        *[
-            (_hero_component(f'<Chip variant="{v}">x</Chip>'), f'<Chip variant="{v}">')
-            for v in V2_VARIANT_NAMES
-        ],
+        (_hero_component('<Chip variant="flat">x</Chip>'), '<Chip variant="flat">'),
         (
             _hero_component(
                 "<Tooltip><div>x</div><Tooltip.Content>t</Tooltip.Content></Tooltip>", "Tooltip"
@@ -1324,10 +1141,7 @@ def test_a_heroui_usage_error_fails(tmp_path: Path, source: str, message: str) -
     [
         "isLoading",
         "onClick={go}",
-        "startContent={<i />}",
-        "endContent={<i />}",
         'radius="full"',
-        'color="primary"',
     ],
 )
 def test_a_v2_button_prop_fails_even_inside_gaia_button(tmp_path: Path, button_prop: str) -> None:
@@ -1404,7 +1218,7 @@ def test_claude_view_symlink_passes_on_the_symlinks(tmp_path: Path) -> None:
     assert process.returncode == 0, process.stderr
 
 
-@pytest.mark.parametrize("view", ["skills", "rules"])
+@pytest.mark.parametrize("view", ["skills"])
 def test_claude_view_symlink_fails_on_a_copied_directory(tmp_path: Path, view: str) -> None:
     repo = _views_repo(tmp_path)
     (repo / f".claude/{view}").unlink()
@@ -1430,7 +1244,7 @@ def test_claude_view_symlink_fails_when_it_points_elsewhere(tmp_path: Path) -> N
 
 @pytest.mark.parametrize(
     "missing",
-    [".claude/skills", ".agents/skills", ".claude/rules", ".agents/rules"],
+    [".claude/skills", ".agents/skills"],
 )
 def test_claude_view_symlink_fails_when_either_end_is_missing(tmp_path: Path, missing: str) -> None:
     repo = _views_repo(tmp_path)

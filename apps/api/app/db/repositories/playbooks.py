@@ -27,7 +27,6 @@ from app.services.workflow.playbook.lifecycle import HEAL_STATUSES, grows_from_u
 _BODY_COLUMNS = (
     "description",
     "steps",
-    "result_brief",
     "workflow_hash",
     "authored_run_id",
     "last_run_status",

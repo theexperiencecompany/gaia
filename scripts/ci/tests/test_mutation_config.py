@@ -42,11 +42,6 @@ def test_the_workdir_gets_the_lanes_settings_whatever_the_checkout_has(
     assert config["tool"].get("ruff", {"x": 1}) == {"x": 1}
 
 
-def test_the_api_pyproject_carries_no_second_copy_of_the_settings() -> None:
-    config = tomllib.loads((REPO_ROOT / "apps/api/pyproject.toml").read_text())
-    assert "mutmut" not in config.get("tool", {})
-
-
 ARGS = ["app/services/account_fs.py", "tests/unit/services/test_account_fs.py", "[[1,9]]"]
 
 

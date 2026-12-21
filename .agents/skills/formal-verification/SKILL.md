@@ -76,7 +76,7 @@ Copy `python-protocols/effect_claims/` as the template.
 ## Running
 
 ```bash
-# Python protocols: one area, or all (needs Java 17+ on PATH; TLC is fetched and cached)
+# Python protocols: one area, or all (Java comes from mise.toml via `mise install`; TLC is fetched and cached)
 uv run --frozen --package gaia --group verification python verification/python-protocols/check.py --area effect_claims
 pnpm nx run verification-python-protocols:check
 pnpm nx run verification-python-contracts:check
@@ -112,3 +112,20 @@ behaviour:
 - **mutant not caught:** the model got weaker. An invariant no longer guards what it claims. Fix the model, never the mutant.
 
 Never weaken an invariant, delete a mutant or move a model to `awaiting_founder/` to get green. Changing what "correct" means is the founder's decision.
+
+## Scanning GAIA for bugs (one agent per folder)
+
+Follow tla-py's method, https://theexperiencecompany.github.io/tla-py/finding-bugs/, exactly.
+GAIA adds four things:
+
+- **Boot the app offline.** Start every model with
+  `sys.path.insert(0, "apps/api")` then `import tests.offline_env`, before importing `app.*`.
+- **Command:** from the repo root,
+  `LOG_LEVEL=ERROR uv run -q --frozen --package gaia --group verification tla-py --engine python <model.py>`.
+- **Where it runs:** the M4 or the home server, in a worktree of your own:
+  `git worktree add --detach ~/disc-<name> origin/master`. Never on the laptop. Remove the
+  worktree when you're done.
+- **Known bugs** are in the founder's findings list. Check it before reporting, so nothing is
+  reported twice.
+
+Write the findings to a file and send them to the founder. Never fix or commit from a scan.

@@ -24,6 +24,7 @@ from app.config.rate_limits import (
     get_reset_time,
 )
 from app.config.settings import settings
+from app.constants import fixed_messages
 from app.constants.log_tags import LogTag
 from app.core.request_context import resolve_caller
 from app.models.agent_config import read_run_metadata
@@ -32,11 +33,11 @@ from app.models.payment_models import PlanType
 from app.models.rate_limit_card_models import RateLimitCardData
 from app.models.usage_models import UsageInfo
 from app.services.cost_budget import (
+    format_reset_date,
     get_cost,
     is_daily_budget_exhausted,
     is_monthly_budget_exhausted,
     monthly_allowance_window,
-    monthly_budget_stop_text,
 )
 from app.services.limit_upsell import (
     LimitHitOrigin,
@@ -428,8 +429,25 @@ async def enforce_cost_budget(
     """
     if not settings.deployment.enforces_usage_limits:
         return
-    origin = origin or current_limit_origin()
     plan_type = await payment_service.get_cached_plan_type(user_id)
+    await _check_cost_budget(user_id, feature_key, plan_type, origin or current_limit_origin())
+
+
+async def enforce_turn_limits(user_id: str, feature_key: str) -> None:
+    """Charge one chat turn to the plan's quota, then hold it to the cost budget, reading the plan once."""
+    origin = current_limit_origin()
+    plan_type = await payment_service.get_cached_plan_type(user_id)
+    await tiered_limiter.check_and_increment(
+        user_id=user_id, feature_key=feature_key, user_plan=plan_type, origin=origin
+    )
+    if settings.deployment.enforces_usage_limits:
+        await _check_cost_budget(user_id, feature_key, plan_type, origin)
+
+
+async def _check_cost_budget(
+    user_id: str, feature_key: str, plan_type: PlanType, origin: LimitHitOrigin
+) -> None:
+    """Raise CostBudgetExceededException when plan_type's daily or monthly budget is spent."""
     # The tier this request was priced against, on the wide event — this gate is
     # the one place on the chat path that resolves the plan before any work runs.
     log.set(user_plan=plan_type.value)
@@ -466,8 +484,8 @@ async def enforce_cost_budget(
             feature=feature_key,
             reset_time=reset,
             current_plan=plan_type.value,
-            message=monthly_budget_stop_text(reset),
             period=RateLimitPeriod.MONTH,
+            message=fixed_messages.MONTHLY_REFUSAL.format(resets=format_reset_date(reset)),
         )
 
 

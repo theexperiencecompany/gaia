@@ -250,7 +250,7 @@ class TestRegisterSubscription:
             TODO_ID,
             USER_ID,
             TodoActivityEvent.WATCH_ADDED,
-            f"watching {ACCOUNT_TRIGGER} (1 condition(s)) to execute",
+            {"trigger": ACCOUNT_TRIGGER, "conditions": 1, "action": "execute"},
         )
 
     async def test_a_thread_can_be_watched_for_the_users_own_reply(self) -> None:
@@ -827,16 +827,20 @@ class TestUnregisterSubscription:
             ),
         ):
             removed = await unregister_subscription(TODO_ID, USER_ID, gone.id)
+            await unregister_subscription(TODO_ID, USER_ID, gone.id, reason="expired")
 
         assert removed == gone
-        remove.assert_awaited_once_with(TODO_ID, user_id=USER_ID, subscription_ids=[gone.id])
-        unregister.assert_awaited_once_with(USER_ID, INSTANCE_TRIGGER, ["ti_1"], todo_id=TODO_ID)
-        activity.assert_awaited_once_with(
-            TODO_ID,
-            USER_ID,
-            TodoActivityEvent.WATCH_REMOVED,
-            f"stopped watching {INSTANCE_TRIGGER}",
-        )
+        remove.assert_awaited_with(TODO_ID, user_id=USER_ID, subscription_ids=[gone.id])
+        unregister.assert_awaited_with(USER_ID, INSTANCE_TRIGGER, ["ti_1"], todo_id=TODO_ID)
+        assert [c.args for c in activity.await_args_list] == [
+            (TODO_ID, USER_ID, TodoActivityEvent.WATCH_REMOVED, {"trigger": INSTANCE_TRIGGER}),
+            (
+                TODO_ID,
+                USER_ID,
+                TodoActivityEvent.WATCH_REMOVED,
+                {"trigger": INSTANCE_TRIGGER, "reason": "expired"},
+            ),
+        ]
 
     async def test_a_watch_the_todo_does_not_hold_is_a_no_op(self, activity: AsyncMock) -> None:
         unregister = AsyncMock(return_value=True)
@@ -930,7 +934,7 @@ class TestTeardown:
             TODO_ID,
             USER_ID,
             TodoActivityEvent.WATCH_REMOVED,
-            f"stopped watching {INSTANCE_TRIGGER} (failed)",
+            {"triggers": INSTANCE_TRIGGER, "reason": "failed"},
         )
 
     async def test_every_watched_trigger_is_named_once_in_order(self, activity: AsyncMock) -> None:
@@ -944,9 +948,10 @@ class TestTeardown:
         with _Harness(todo, []):
             await teardown_subscriptions(TODO_ID, USER_ID, reason="completed")
 
-        assert activity.await_args.args[3] == (
-            f"stopped watching {ACCOUNT_TRIGGER}, {INSTANCE_TRIGGER} (completed)"
-        )
+        assert activity.await_args.args[3] == {
+            "triggers": f"{ACCOUNT_TRIGGER},{INSTANCE_TRIGGER}",
+            "reason": "completed",
+        }
 
     async def test_clears_the_subscriptions_from_the_document(self) -> None:
         todo = _todo(trigger_subscriptions=[_subscription()])
@@ -1198,7 +1203,9 @@ class TestOneAccountsWatches:
                 "app.services.triggers.subscription_service.todo_repository.pause_trigger_subscriptions",
                 pause,
             ),
-            patch("app.services.triggers.subscription_service.record_todo_activity", AsyncMock()),
+            patch(
+                "app.services.triggers.subscription_service.record_todo_activity", AsyncMock()
+            ) as activity,
         ):
             paused = await pause_subscriptions_for_trigger_names(
                 USER_ID,
@@ -1209,6 +1216,12 @@ class TestOneAccountsWatches:
         assert paused == 1
         pause.assert_awaited_once_with(
             "58afedd7697690e5ee20c00c", user_id=USER_ID, subscription_ids={"s-work"}
+        )
+        activity.assert_awaited_once_with(
+            "58afedd7697690e5ee20c00c",
+            USER_ID,
+            TodoActivityEvent.WATCH_PAUSED,
+            {"trigger": INSTANCE_TRIGGER, "reason": "account_disconnected"},
         )
 
     async def test_an_account_removed_for_good_ends_its_watches_on_active_and_paused_todos(
@@ -1406,7 +1419,7 @@ class TestResyncSubscriptions:
         with _ResyncHarness(todos, ["ti_new"]):
             await resync_subscriptions_for_trigger_names(USER_ID, {INSTANCE_TRIGGER}, EVERY_ACCOUNT)
 
-        resumed = f"{INSTANCE_TRIGGER} resumed: the account it watches was reconnected"
+        resumed = {"trigger": INSTANCE_TRIGGER, "reason": "account_reconnected"}
         assert [c.args for c in activity.await_args_list] == [
             ("58afedd7697690e5ee20c00c", USER_ID, TodoActivityEvent.WATCH_RESUMED, resumed),
             ("3dc5a52edb221d081629862d", USER_ID, TodoActivityEvent.WATCH_RESUMED, resumed),

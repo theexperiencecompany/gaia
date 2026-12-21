@@ -4,7 +4,7 @@ import pytest
 
 from app.constants.todos import TodoCompleter
 from app.models.brief_item_models import ItemState
-from app.services.briefing.claims import claim_problems, points_back
+from app.services.briefing.claims import claim_problems
 from app.services.briefing.slots import BriefFact, SlotValues
 
 pytestmark = pytest.mark.unit
@@ -217,47 +217,3 @@ class TestCreditForFinishedWork:
     )
     def test_work_credited_to_whoever_finished_it_may_be_said(self, written: str) -> None:
         assert claim_problems("message", written, self._VALUES) == []
-
-
-class TestPointsBack:
-    """A sentence that names no fact and opens on "that" or "it" speaks of the last one's."""
-
-    @pytest.mark.parametrize(
-        "text",
-        ["That's the one to do first.", "It has sat there for weeks."],
-        ids=["that", "it"],
-    )
-    def test_a_sentence_opening_on_a_pointing_word_and_naming_no_fact_points_back(
-        self, text: str
-    ) -> None:
-        assert points_back(text, _VALUES) is True
-
-    @pytest.mark.parametrize(
-        "text",
-        [
-            "That [payout](fact:1) failed.",
-            "That Stripe payout failed.",
-            "That payout from Stripe failed.",
-            "The day is clear.",
-        ],
-        ids=["by-slot", "by-title", "by-its-words", "no-pointing-word"],
-    )
-    def test_a_sentence_naming_a_fact_or_opening_elsewhere_does_not(self, text: str) -> None:
-        assert points_back(text, _VALUES) is False
-
-    @pytest.mark.parametrize(
-        ("title", "named"),
-        [("QA on Stripe", False), ("Pay tax", True)],
-        ids=["two-letter-words-do-not-count", "three-letter-words-count"],
-    )
-    def test_a_title_is_named_by_its_words_of_three_letters_or_more(
-        self, title: str, named: bool
-    ) -> None:
-        values = SlotValues(facts={1: BriefFact(title=title)}, counts={})
-
-        assert points_back("That tax to pay and the QA.", values) is not named
-
-    def test_stopwords_never_name_a_fact(self) -> None:
-        values = SlotValues(facts={1: BriefFact(title="Reply to the investor")}, counts={})
-
-        assert points_back("That one is for the investor.", values) is True

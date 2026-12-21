@@ -16,7 +16,7 @@ turns:
   - send: 'add it [[tool:create_todo {"title":"bot-ap-yes"}]] [[say:Added bot-ap-yes.]]'
     expect:
       - eventTypes: [awaiting-approval]
-      - bubbles: ["Want me to add “bot-ap-yes” to your todos?"]
+      - bubbles: ["Add “bot-ap-yes” to your todos"]
   - send: "unrelated: what's 6*7? [[say:42.]]"
     expect:
       - bubbles: ["42."]
@@ -35,7 +35,7 @@ turns:
   - send: 'one more [[tool:create_todo {"title":"fast-yes"}]] [[wait:12000]] [[tool:finish_task {"result":"Approve fast-yes first.","outcome":"ask"}]] [[say:Added fast-yes.]]'
     settleMs: 0
     expect:
-      - bubbles: ["Want me to add “fast-yes”"]
+      - bubbles: ["Add “fast-yes” to your todos"]
   - send: "yes"
     settleMs: 20000
     expect:

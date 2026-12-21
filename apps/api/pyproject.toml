@@ -41,6 +41,7 @@ dependencies = [
   "genson>=1.4.0",
   "filetype>=1.2.0",
   "pgvector>=0.5.1",
+  "mcp>=1.30,<2",
 ]
 
 # The API runs from a flat layout that also holds runtime dirs (logs/); name the one package.
@@ -221,7 +222,7 @@ backend = [
   "sqlalchemy[asyncio]>=2.0.45",
 ]
 # The TLA+ protocol models under verification/python-protocols: tla-py translates them and runs TLC.
-verification = ["tla-python==0.2.0"]
+verification = ["tla-python==0.4.0"]
 
 # CrossHair proves the properties under verification/python-contracts; exact pin so a re-lock never changes what is proven.
 contracts = ["crosshair-tool==0.0.118"]

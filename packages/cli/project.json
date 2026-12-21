@@ -14,7 +14,12 @@
       }
     },
     "selfhost-e2e": {
-      "executor": "nx:noop",
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bash scripts/ci/selfhost.sh e2e",
+        "cwd": "{workspaceRoot}"
+      },
+      "cache": false,
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/apps/api/Dockerfile",

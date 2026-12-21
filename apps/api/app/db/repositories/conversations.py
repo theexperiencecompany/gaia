@@ -306,6 +306,13 @@ class ConversationRepository(
         found = await self._scalars(select(_Head.source).where(*head_is(conversation_id, user_id)))
         return ConversationSource(str(found[0])) if found else None
 
+    async def connected_app_grant_id(self, conversation_id: str, *, user_id: str) -> str | None:
+        """Return the grant of the connected app that opened the conversation; None when none did or it doesn't exist."""
+        found = await self._scalars(
+            select(_Head.connected_app_grant_id).where(*head_is(conversation_id, user_id))
+        )
+        return None if not found or found[0] is None else str(found[0])
+
     async def list_bot_replies_since(
         self, user_id: str, since: datetime, *, limit: int
     ) -> list[BotReplyRow]:

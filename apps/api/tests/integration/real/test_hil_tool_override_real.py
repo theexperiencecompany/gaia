@@ -12,7 +12,8 @@ from app.models.hil_models import HILMode
 from app.models.user_models import UserDocument
 from app.services.hil.policy import resolve_policy
 from tests.conftest import FAKE_USER
-from tests.unit.services.hil.conftest import make_request, make_tool
+from tests.factories import make_tool
+from tests.unit.services.hil.conftest import make_request
 
 pytestmark = [pytest.mark.integration, pytest.mark.service]
 

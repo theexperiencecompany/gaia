@@ -35,6 +35,7 @@ from app.agents.context.live_work import build_executor_status_block
 from app.agents.context.section_context import SectionContext
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
+    APPROVAL_GATE_RULE,
     COMMS_MULTI_ACCOUNT_NOTE,
     CONNECTED_DEVICES_HEADER,
     CONNECTED_INTEGRATIONS_HEADER,
@@ -47,6 +48,7 @@ from app.agents.prompts.user_instructions_prompts import render_user_instruction
 from app.agents.skills.discovery import get_available_skills_text
 from app.agents.workspace.skill_loader import target_to_subagent
 from app.agents.workspace.system_docs import integration_skills_block
+from app.constants.chat import USER_CHAT_SOURCES
 from app.constants.context import CONTEXT_SECTION_BUDGET_SECONDS
 from app.constants.log_tags import LogTag
 from app.constants.memory import FAST_RECALL_BUDGET_SECONDS, MEMORY_RECALL_BUDGET_SECONDS
@@ -68,6 +70,7 @@ class SectionId(StrEnum):
     USER_IDENTITY = "user_identity"
     USER_PREFS = "user_prefs"
     GLOBAL_INSTRUCTIONS = "global_instructions"
+    APPROVALS_GUIDANCE = "approvals_guidance"
     NEW_USER_GUIDANCE = "new_user_guidance"
     WORKSPACE_SESSION = "workspace_session"
     INTEGRATIONS_MANIFEST = "integrations_manifest"
@@ -124,20 +127,6 @@ async def _platform_banner(ctx: SectionContext) -> str:
     )
 
 
-#: The sources a user chats from, as the executor's platform line names them.
-_USER_PLATFORMS: frozenset[ConversationSource] = (
-    frozenset(
-        {
-            ConversationSource.WEB,
-            ConversationSource.MOBILE,
-            ConversationSource.DESKTOP,
-            ConversationSource.VOICE,
-        }
-    )
-    | BOT_CONVERSATION_SOURCES
-)
-
-
 async def _executor_platform(ctx: SectionContext) -> str:
     """State the platform the user is on, which decides the executor's output formats.
 
@@ -145,8 +134,15 @@ async def _executor_platform(ctx: SectionContext) -> str:
     source, so naming them for every channel cost tokens off-desktop.
     """
     source = ConversationSource.coerce(ctx.source)
-    if source is None or source not in _USER_PLATFORMS:
+    if source is None or source not in USER_CHAT_SOURCES:
         return ""
+    if source is ConversationSource.MCP:
+        return (
+            "The user is in an outside AI app connected over MCP, and your reply reaches them "
+            "through that app's model as plain text. You MAY generate document files (PDF, "
+            "DOCX, PPTX, XLSX, CSV) in `artifacts/` and hand each over by its heygaia.link; "
+            "do NOT create HTML pages, rich cards or components."
+        )
     line = f"The user is on {source.display_name}."
     if source is ConversationSource.DESKTOP:
         line += (
@@ -220,6 +216,11 @@ async def _global_instructions(ctx: SectionContext) -> str:
     return render_user_instructions(GLOBAL_INSTRUCTIONS_SCOPE, content) if content else ""
 
 
+async def _approval_gate_guidance(ctx: SectionContext) -> str:
+    """Return the approval-gate rule for worker tiers."""
+    return APPROVAL_GATE_RULE if ctx.user_id else ""
+
+
 async def _skills(ctx: SectionContext) -> str:
     """Installable skills, plus this subagent's integration-specific ones."""
     if not ctx.user_id:
@@ -288,6 +289,15 @@ SECTIONS: tuple[Section, ...] = (
         ALL_TIERS,
         22,
         _global_instructions,
+    ),
+    # Only the tiers that call write tools can act on this; comms delegates and
+    # the approval gate is the one confirmation.
+    Section(
+        SectionId.APPROVALS_GUIDANCE,
+        PromptSlot.DYNAMIC_STABLE,
+        frozenset({AgentTier.EXECUTOR, AgentTier.SPAWN}),
+        23,
+        _approval_gate_guidance,
     ),
     # Comms only: the executor never opens a conversation. Stable rather than
     # volatile since it's a pure function of signup answers plus a slow

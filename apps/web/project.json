@@ -117,6 +117,7 @@
       "metadata": {
         "ci": {
           "job": "web-e2e-screen",
+          "local": "mise dev --sim, then mise e2e:web:screen",
           "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }

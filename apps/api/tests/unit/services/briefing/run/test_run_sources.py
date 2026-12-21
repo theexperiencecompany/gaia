@@ -34,6 +34,7 @@ from app.constants.briefing import (
     BriefOutcome,
 )
 from app.constants.integrations import ReadReason
+from app.models.brief_preference_models import BriefAppPreferenceDocument, BriefPreferenceKind
 from app.models.brief_slot_models import CountName
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scout_models import (
@@ -123,7 +124,7 @@ class TestOneSubjectIsOneItem:
                     tracked("b1", "Approve the Acme MSA renewal"),
                     tracked("b2", "Approve the Acme MSA renewal"),
                     tracked("b3", "approve the  Acme MSA renewal"),
-                    tracked("b4", "Reply to Daniel"),
+                    tracked("b4", "Daniel's question"),
                 ]
             )
         )
@@ -134,7 +135,7 @@ class TestOneSubjectIsOneItem:
         items = [(it.text, it.todo_id, it.count) for s in payload.sections for it in s.items]
         assert items == [
             ("Approve the Acme MSA renewal", stable_object_id("b1"), 3),
-            ("Reply to Daniel", stable_object_id("b4"), 1),
+            ("Daniel's question", stable_object_id("b4"), 1),
         ]
         assert world.fact("Acme MSA renewal").count == 3
         assert world.writing is not None
@@ -264,7 +265,7 @@ class TestSourcesReachTheBrief:
                 NOW,
             )
         ]
-        assert world.memories.calls_to("record_seen") == [call(USER, [LOGIN, DOCS], NOW)]
+        assert world.memories.calls_to("record_signals") == [call(USER, [LOGIN, DOCS], NOW)]
         assert [(m.external_id, m.times_shown) for m in world.memory] == [
             (LOGIN.external_id, 1),
             (DOCS.external_id, 1),
@@ -338,3 +339,31 @@ class TestAnOverdueItemRests:
         assert world.pool is not None
         titles = [c.title for c in world.pool.items.values()]
         assert ("Grant application" in titles) is offered
+
+
+class TestTheUsersOwnRulesForTheirApps:
+    async def test_an_item_the_user_said_is_handled_never_reaches_the_brief(
+        self, world: World
+    ) -> None:
+        """The YC application led brief after brief; "I've done it" in chat now ends that."""
+        world.scouts = scouted(LOGIN, DOCS)
+        world.rules.rows = [
+            BriefAppPreferenceDocument(
+                user_id=USER,
+                integration_id="linear",
+                kind=BriefPreferenceKind.DISMISS,
+                rule="login redirect",
+            ),
+            BriefAppPreferenceDocument(
+                user_id=USER,
+                integration_id="linear",
+                kind=BriefPreferenceKind.HIDE,
+                rule="docs reviews",
+            ),
+        ]
+        world.composer.side_effect = composed({"From your apps": [DOCS.title]})
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        assert [c.signal.title for _, c in world.signals if c.signal] == [DOCS.title]
+        assert "- Linear: hide docs reviews" in world.composer.call_args.args[1]

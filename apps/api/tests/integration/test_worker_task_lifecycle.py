@@ -438,7 +438,7 @@ class TestWorkflowTaskExecution:
             # The fire claims its workflow's conversation before it spends
             # anything; its log holds no live work here.
             patch(
-                "app.workers.tasks.workflow_tasks.get_or_create_workflow_conversation",
+                "app.workers.tasks.workflow_tasks.conversation_repository.find_workflow_conversation_id",
                 new_callable=AsyncMock,
                 return_value="conv-789",
             ),
@@ -514,9 +514,9 @@ class TestWorkflowTaskExecution:
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("Agent crashed"),
             ),
-            patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
+            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock) as told,
             patch(
-                "app.workers.tasks.workflow_tasks.get_or_create_workflow_conversation",
+                "app.workers.tasks.workflow_tasks.conversation_repository.find_workflow_conversation_id",
                 new_callable=AsyncMock,
                 return_value="conv-fail",
             ),
@@ -537,8 +537,6 @@ class TestWorkflowTaskExecution:
                 ),
             ),
         ):
-            mock_notif.notify = AsyncMock()
-
             with pytest.raises(RuntimeError, match="^Agent crashed$"):
                 await execute_workflow_by_id(ARQ_CTX, "wf-fail")
 
@@ -549,7 +547,7 @@ class TestWorkflowTaskExecution:
             assert "Agent crashed" in complete_kwargs["error_message"]
 
             # Verify failure notification sent
-            mock_notif.notify.assert_awaited_once()
+            told.assert_awaited_once()
 
 
 # ---------------------------------------------------------------------------

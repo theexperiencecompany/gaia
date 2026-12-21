@@ -13,7 +13,7 @@ from app.agents.core.agent_utils import (
     _resolve_mcp_ui_metadata,
     format_tool_call_entry,
 )
-from app.agents.tools.core.registry import CategoryOptions, ToolRegistry
+from app.agents.tools.core.registry import CategoryOptions, CategoryRisk, ToolRegistry
 from app.config.oauth_config import set_instance_integrations
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.models.composio_toolkit_models import ToolkitRecord
@@ -491,6 +491,7 @@ def _registry_with(category: str, tool_name: str, *, require_integration: bool) 
             require_integration=require_integration,
             integration_name=category if require_integration else None,
         ),
+        risk=CategoryRisk(read_tools=None),
     )
     return registry
 

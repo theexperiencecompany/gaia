@@ -9,7 +9,7 @@ from typing import Annotated
 
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolCallId, ToolException, tool
+from langchain_core.tools import ToolException, tool
 from pydantic import BaseModel, StringConstraints, ValidationError
 
 from app.agents.core.agent_utils import ToolCallView
@@ -49,10 +49,10 @@ class AskUserArgs(BaseModel):
     ASK_USER_TOOL_NAME,
     description=(
         "Ask the user the one thing only they can give, and wait for it: a missing integration, "
-        "a choice between resources you found, a login, a payment or plan choice, a yes before "
-        "an irreversible action. This ends the run; their answer continues it, with everything "
-        "you did so far, so do every step you can before asking. Call it alone, never beside "
-        "other calls, and never to report a result: a finished run calls finish_task."
+        "a choice between resources you found, a login, a payment or plan choice. This ends "
+        "the run; their answer continues it, with everything you did so far, so do every step "
+        "you can before asking. Call it alone, never beside other calls, and never to report a "
+        "result: a finished run calls finish_task."
     ),
 )
 async def ask_user(
@@ -67,7 +67,6 @@ async def ask_user(
         "'the dentist booking'. A reply naming it answers this question.",
     ],
     config: RunnableConfig,
-    tool_call_id: Annotated[str, InjectedToolCallId],
     choices: Annotated[
         list[str] | None, "The options to pick from, when the answer is one of a few."
     ] = None,
@@ -104,29 +103,43 @@ async def ask_user(
             )
 
     @unit_of_work
-    async def ask() -> WaitDocument:
+    async def ask() -> tuple[WaitDocument, WaitDocument | None]:
         asked = await ask_question(
-            run, user_id, args.worded, about=args.about, choices=args.choices or ()
+            run,
+            user_id,
+            args.worded,
+            about=args.about,
+            choices=args.choices or (),
+            connects_integration=integration.id if integration is not None else None,
         )
         if asked is None:
             raise ToolException(
                 "This run has nobody to ask. Finish with finish_task and say in the result what "
                 "is missing."
             )
+        connection = None
         if integration is not None:
-            await wait_for_user(
+            connection = await wait_for_user(
                 run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration.id, integration.name
             )
-        return asked
+        return asked, connection
 
-    asked = await ask()
+    asked, connection = await ask()
     try:
-        await notify_question_pending(asked, tool_call_id)
+        await notify_question_pending(asked, connection)
     except Exception:
         # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
-        await wait_repository.take(asked)
+        await _withdraw(asked, connection)
         raise
     return args.worded
+
+
+@unit_of_work
+async def _withdraw(asked: WaitDocument, connection: WaitDocument | None) -> None:
+    """Take back the question and the connection wait this call kept for it."""
+    await wait_repository.take(asked)
+    if connection is not None:
+        await wait_repository.take(connection)
 
 
 # A refusal (nobody to ask, an unknown integration) is the model's to correct: a result, not a raise.
