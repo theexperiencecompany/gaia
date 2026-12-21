@@ -5,46 +5,76 @@ Canonical home for the connection fixtures used by tests/integration/real/ and t
 The approach: patch the app's singletons to point at real test containers,
 then call production functions directly. No rewriting production logic.
 
-Root conftest.py globally patches _get_mongodb_instance to MagicMock. We
-work around that through one seam: app.db.repositories.base.get_async_collection,
-which every repository resolves on each call — patching it (see mongo_db)
-points the whole repository layer at a real per-test Motor client. Redis gets a
-real connection patched into redis_cache the same way.
+The repository layer reaches Postgres through one seam, app.db.postgresql.get_postgresql_engine;
+pg_engine points it at a per-test engine on this xdist worker's own migrated database, the way
+each worker has its own Redis DB. Redis gets a real connection patched into redis_cache the same way.
 """
 
 from __future__ import annotations
 
-from datetime import UTC
+import asyncio
+from collections.abc import AsyncIterator
 import os
 
-from motor.motor_asyncio import AsyncIOMotorClient
 import pytest
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
 
-from tests.helpers import worker_mongo_db_name, worker_redis_url
+from app.config.oauth_config import OAUTH_INTEGRATIONS
+from app.config.settings import settings
+import app.db.postgresql as postgresql_module
+from app.db.redis import redis_cache
+from app.db.repositories.integrations import integration_repository
+from tests.helpers import (
+    create_test_engine,
+    ensure_migrated_database,
+    worker_database_url,
+    worker_redis_url,
+)
 
 # ---------------------------------------------------------------------------
 # Session-scoped connections (one per test run)
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture(scope="session")
-def mongodb_url() -> str:
-    # The URL the app itself connects with, so service tests hit the same Mongo
-    # (mirrors tests/contracts/conftest.py). Falls back to a no-auth localhost
-    # dev Mongo; CI exports MONGO_DB with its containerized credentials.
-    return os.environ.get("MONGO_DB", "mongodb://localhost:27017/gaia_test")
-
-
-@pytest.fixture(scope="session")
-def redis_url() -> str:
+def _redis_url() -> str:
     return os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
 
 @pytest.fixture(scope="session")
+def redis_url() -> str:
+    return _redis_url()
+
+
+@pytest.fixture(scope="session")
 def postgres_url() -> str:
-    # Always set: tests/offline_env.py defaults it before any test module loads.
-    return os.environ["DATABASE_URL"]
+    """Return this worker's migrated database: a users row cascades, so a worker deleting the shared test user's wiped another's data."""
+    url = worker_database_url("real")
+    asyncio.run(ensure_migrated_database(url))
+    asyncio.run(_register_platform(url, _redis_url()))
+    return url
+
+
+async def _register_platform(postgres_url: str, redis_url: str) -> None:
+    """Register the rows each code-catalogue id references, as every pod does at startup, on a loop and Redis client of its own.
+
+    Run from a test's fixture instead, its cache writes pooled a connection on that test's loop into
+    whatever client a module had patched into redis_cache, and the module's tests then read it (#2442).
+    """
+    engine = create_test_engine(postgres_url)
+    client = Redis.from_url(worker_redis_url(redis_url), decode_responses=True)
+
+    async def engine_accessor() -> AsyncEngine:
+        return engine
+
+    try:
+        with pytest.MonkeyPatch.context() as patches:
+            patches.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+            patches.setattr(redis_cache, "redis", client)
+            await integration_repository.register_platform(OAUTH_INTEGRATIONS)
+    finally:
+        await client.aclose()
+        await engine.dispose()
 
 
 # ---------------------------------------------------------------------------
@@ -53,40 +83,23 @@ def postgres_url() -> str:
 
 
 @pytest.fixture
-async def mongo_db(mongodb_url: str, monkeypatch):
-    """Return a real MongoDB handle, with the repository layer pointed at it via get_async_collection (same seam as tests/contracts/conftest.py).
+async def pg_engine(
+    postgres_url: str, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AsyncEngine]:
+    """Point the repository layer's Postgres seam (get_postgresql_engine) at a fresh per-test engine on this worker's migrated database.
 
-    Creates a fresh per-test Motor client, since a session-scoped client can't be reused across function-scoped async fixtures on a "function"-scoped event loop; the database is per-xdist-worker (worker_mongo_db_name) so parallel workers don't collide.
+    settings.POSTGRES_URL follows, so an engine the app builds itself (a live app's provider) dials
+    the same database. Rows are not emptied: tests on one worker delete what they seeded.
     """
-    # Server selection pinned to 5s (as tests/contracts/conftest.py) so the root conftest's
-    # 100ms MONGO_DB default cannot flake a real connection; tz-aware as the app's own client.
-    client: AsyncIOMotorClient = AsyncIOMotorClient(
-        mongodb_url, tz_aware=True, tzinfo=UTC, serverSelectionTimeoutMS=5000
-    )
-    db = client[worker_mongo_db_name()]
+    engine = create_test_engine(postgres_url)
 
-    monkeypatch.setattr("app.db.repositories.base.get_async_collection", lambda name: db[name])
+    async def engine_accessor() -> AsyncEngine:
+        return engine
 
-    yield db
-
-    client.close()
-
-
-@pytest.fixture
-async def hil_approvals_collection(mongo_db):
-    """Real hil_approvals collection, emptied around each test.
-
-    Not autouse here — suites that stream chat on every turn (see the
-    tests/integration/real conftest) re-register it autouse so approval
-    records can be asserted on exactly; suites that only read it once opt in
-    explicitly (see tests/e2e/conftest.py).
-    """
-    coll = mongo_db["hil_approvals"]
-    await coll.delete_many({})
-
-    yield coll
-
-    await coll.delete_many({})
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    monkeypatch.setattr(settings, "POSTGRES_URL", postgres_url)
+    yield engine
+    await engine.dispose()
 
 
 @pytest.fixture
@@ -95,8 +108,6 @@ async def real_redis(redis_url: str, monkeypatch):
 
     Each xdist worker uses its own Redis DB so parallel tests don't wipe each other's keys during flushdb() teardown.
     """
-    from app.db.redis import redis_cache
-
     client = Redis.from_url(worker_redis_url(redis_url), decode_responses=True)
     await client.ping()
 

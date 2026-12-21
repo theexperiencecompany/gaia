@@ -6,8 +6,7 @@ import {
 import { Button, Chip } from "heroui-native";
 import { useCallback, useRef } from "react";
 import { View } from "react-native";
-import { AlertCircleIcon, ConnectIcon } from "@/components/icons";
-import { AppIcon } from "@/components/icons/app-icon";
+import { ConnectIcon } from "@/components/icons";
 import { Text } from "@/components/ui/text";
 import { CollapsibleCard } from "@/features/chat/tool-data/primitives";
 import { getToolCategoryIcon } from "@/features/chat/utils/tool-icons";
@@ -32,8 +31,7 @@ export function IntegrationConnectionCard({
   data,
   onConnect,
 }: IntegrationConnectionCardProps) {
-  const { integration_id, message, expired, add_account, connected_accounts } =
-    data;
+  const { integration_id, expired, add_account, connected_accounts } = data;
   const { integrations, connect } = useIntegrations();
   const bearerSheetRef = useRef<BearerTokenSheetRef>(null);
 
@@ -154,18 +152,9 @@ export function IntegrationConnectionCard({
             </View>
           ) : null}
 
-          {/* Warning + Connect — only when not connected and available */}
+          {/* Connect — only when not connected and available; the chat reply says why */}
           {!isConnected && isAvailable ? (
             <View className="mt-3 gap-2">
-              <View className="flex-row items-start gap-2 rounded-xl bg-amber-400/10 p-3">
-                <View className="pt-0.5">
-                  <AppIcon icon={AlertCircleIcon} size={16} color="#facc15" />
-                </View>
-                <Text className="text-amber-300 text-xs flex-1 leading-[18px]">
-                  {message}
-                </Text>
-              </View>
-
               <Button
                 size="sm"
                 variant="primary"

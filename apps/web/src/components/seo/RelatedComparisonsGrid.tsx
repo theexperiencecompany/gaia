@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 
+import { BrandIcon } from "@/components/seo/BrandIcon";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { getTranslatedComparison } from "@/features/comparisons/data/getTranslatedComparison";
 import { canonicalHref } from "@/lib/canonicalLinks";
@@ -18,11 +19,21 @@ export async function RelatedComparisonsGrid({
     getTranslations("comparisons"),
     Promise.all(slugs.map((slug) => getTranslatedComparison(slug))),
   ]);
-  const cards = new Map<string, { name: string; tagline: string }>();
+  const cards = new Map<
+    string,
+    { name: string; tagline: string; domain: string; slug: string }
+  >();
   for (const comparison of comparisons) {
     if (comparison === undefined) continue;
     const href = canonicalHref(`/compare/${comparison.slug}`);
-    if (!cards.has(href)) cards.set(href, comparison);
+    if (!cards.has(href)) {
+      cards.set(href, {
+        name: comparison.name,
+        tagline: comparison.tagline,
+        domain: comparison.domain,
+        slug: comparison.slug,
+      });
+    }
   }
   if (cards.size === 0) return null;
 
@@ -36,8 +47,14 @@ export async function RelatedComparisonsGrid({
             href={href}
             className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
           >
-            <h3 className="mb-1 text-base font-medium text-white group-hover:text-accent">
-              {t("gaia_vs", { name: comparison.name })}
+            <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-white group-hover:text-accent">
+              <BrandIcon
+                name={comparison.name}
+                slug={comparison.slug}
+                size={18}
+                decorative
+              />
+              <span>{t("gaia_vs", { name: comparison.name })}</span>
             </h3>
             <p className="text-xs text-zinc-400">{comparison.tagline}</p>
           </SiteLink>

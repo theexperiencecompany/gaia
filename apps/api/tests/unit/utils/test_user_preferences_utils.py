@@ -144,7 +144,7 @@ class TestBuildUserContextParts:
 
     @patch("app.utils.user_preferences_utils.log")
     def test_a_legacy_custom_instructions_key_is_not_rendered(self, mock_log: Any) -> None:
-        """Old Mongo rows still carry it; instructions now reach the prompt as their own section."""
+        """Old stored rows still carry it; instructions now reach the prompt as their own section."""
         parts = build_user_context_parts(
             {"profession": "doctor", "custom_instructions": "Respond in Spanish"}
         )
@@ -291,7 +291,7 @@ class TestFormatUserPreferencesForAgent:
 
 
 class TestOnboardingPreferences:
-    """UserDocument.onboarding is typed; AuthenticatedUser.onboarding is still the raw Mongo dict."""
+    """UserDocument.onboarding is typed; AuthenticatedUser.onboarding is still the raw dict."""
 
     def test_typed_subdocument_yields_only_the_stored_preference_keys(self) -> None:
         onboarding = OnboardingSubdocument(

@@ -2,10 +2,8 @@
 way to read it.
 
 A leaf on purpose: it imports nothing from langchain, langgraph or the rest of
-``app.models``, so ``app.utils.timezone`` — which every user model, and so every
-test worker at collection time, pulls in — can read a run's home timezone
-without dragging langchain's agent middleware (and the ~1.5 s ``transformers``
-import behind it) along. ``app.models.agent_models`` re-exports everything here
+``app.models``, so reading a run's home timezone never drags langchain's agent
+middleware (and the ~1.5 s ``transformers`` import behind it) along. ``app.models.agent_models`` re-exports everything here
 under the same names, so consumers keep importing from there.
 
 The one ``app.models`` import, ``presence_models``, is itself an import-free leaf.
@@ -18,12 +16,15 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from typing_extensions import TypedDict
 
 from app.constants.llm import LaneConfig, OpenRouterModelKwargs, OpenRouterReasoning
+from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
 from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY, delivery_from_legacy_flag
 from app.models.presence_models import PresenceSnapshot
+from app.utils.timezone import Timezone, TimezoneSource, ValidTimezone
 from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.context import AnalyticsContext, current_analytics_context
+from shared.py.wide_events import log
 
 #: All home_timezone_from_config needs of a run config: a string-keyed mapping
 #: it reads configurable out of. Naming RunnableConfig here pulled langchain_core
@@ -55,6 +56,17 @@ class StepTurnRef(TypedDict):
     answers: list[str]
     #: Whether the attempt answers a request; one that only reports finished work starts none.
     asked: bool
+
+
+#: Who said a line of the conversation: only the user's lines ever authorize.
+Speaker = Literal["user", "assistant"]
+
+
+class ConversationLine(TypedDict):
+    """One line of the chat as the user lived it, in order: who said it, and what."""
+
+    speaker: Speaker
+    text: str
 
 
 class AgentConfigurable(TypedDict, total=False):
@@ -102,9 +114,10 @@ class AgentConfigurable(TypedDict, total=False):
     #: judge grounds gated calls against these, so they are never an agent's
     #: paraphrase of the request.
     user_messages: list[str] | None
-    #: The assistant's replies the user saw before the live turn, oldest first.
-    #: Context for the HIL judge, never authorization; inherited like user_messages.
-    assistant_turns: list[str] | None
+    #: The chat before and including the live turn, in order, each line tagged with who
+    #: said it: what the user saw and answered. Context for the HIL judge, where only the
+    #: user's lines authorize; inherited like user_messages.
+    recent_conversation: list[ConversationLine] | None
     #: The live turn's request, exactly as typed and NOT clipped (unlike
     #: ``user_messages``, which is capped per turn). Established once by comms
     #: and inherited parent-overrides. Absent for non-chat roots.
@@ -150,9 +163,12 @@ class AgentConfigurable(TypedDict, total=False):
     # --- run scope ----------------------------------------------------------
     selected_tool: str | None
     tool_category: str | None
-    #: True for a run that may only read (a brief scout): the HIL gate refuses every call
-    #: to a tool whose own metadata does not declare it read-only.
+    #: True for a run that may only read (a brief scout, a read-only replay): dispatch and the
+    #: HIL gate refuse every tool whose effect is not READ (agents/tools/execute/effect.py).
     read_only: bool
+    #: True for a run (and every agent under it) that may only read from the user's apps: the HIL
+    #: gate refuses every app tool not classified read-only; GAIA's own tools still run.
+    apps_read_only: bool
     subagent_id: str | None
     #: Shared VFS session, held constant across the executor and the
     #: subagents it spawns so all resolve paths against one workspace.
@@ -162,12 +178,23 @@ class AgentConfigurable(TypedDict, total=False):
     #: provider holding the warm prompt cache (see build_agent_config).
     session_id: str | None
     stream_id: str | None
+    #: The execute call a proxied tool runs under: a tool that takes its own call id runs as it.
+    execute_call_id: str | None
     active_todo_id: str | None
     execution_mode: ExecutionMode
+    #: Set by the subagent runner on a run it drives in segments: the step limit
+    #: ends a segment, not the run, so the model is never told it is out of steps.
+    segmented: bool
+    #: Set by the subagent runner on a stalled run's last call, which goes out with
+    #: no tools so the run reports and ends.
+    winding_down: bool
     #: The specific channel (``ConversationSource`` value) and its generalized
     #: category (``SourceCategory`` value).
     conversation_source: str | None
     source_category: str
+    #: The grant of the connected app that opened the run's conversation (ask_gaia): every turn
+    #: and run there serves the app's asks, held to its exposure. Inherited by every child run.
+    connected_app_grant_id: str | None
     #: The user's resolved plan tier, stamped by ``resolve_lane`` and inherited
     #: by children; the budget wall reads it to avoid a Redis lookup, and
     #: derives the tier from the cached plan itself when absent.
@@ -183,6 +210,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: replay's own record of what already ran, carried verbatim to the
     #: executor since comms can't be trusted to transcribe it into its task.
     playbook_fallback: str | None
+    #: The run resumes after the user approved its step: the ticket that redeems it,
+    #: carried verbatim to the executor for the same reason.
+    approval_ticket: str | None
 
     # --- tracing ------------------------------------------------------------
     #: Stashed here so child agents spawned via ``asyncio.create_task`` re-emit
@@ -235,9 +265,9 @@ class AgentConfigurableView(BaseModel):
     user_id: str | None = None
     email: str | None = None
     user_name: str | None = None
-    user_timezone: str | None = None
+    user_timezone: ValidTimezone | None = None
     user_messages: list[str] | None = None
-    assistant_turns: list[str] | None = None
+    recent_conversation: list[ConversationLine] | None = None
     user_request: str | None = None
     user_preferences: dict[str, object] | None = None
     writing_style: dict[str, object] | None = None
@@ -252,18 +282,20 @@ class AgentConfigurableView(BaseModel):
     subagent_id: str | None = None
     vfs_session_id: str | None = None
     stream_id: str | None = None
+    execute_call_id: str | None = None
     active_todo_id: str | None = None
     execution_mode: ExecutionMode | None = None
     conversation_source: str | None = None
     source_category: str | None = None
+    connected_app_grant_id: str | None = None
     plan_type: str | None = None
     workflow_id: str | None = None
+    apps_read_only: bool = False
     workflow_title: str = ""
     workflow_delivery: WorkflowDelivery = WorkflowDelivery.NOW
     workflow_message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
     langfuse_trace_id: str | None = None
     langfuse_tags: list[str] | None = None
-    conversation_step: StepTurnRef | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -366,3 +398,25 @@ class ExecutorRunItem(TypedDict, total=False):
     workflow_execution_id: str | None
     # ISO dispatch time (RunIdentity.dispatched_at), so a rebuilt run keeps it.
     dispatched_at: str
+    # True for a continuation: the run resumes its checkpoint instead of starting from task.
+    resumes: bool
+    # The paused run's stream, whose hold on the conversation the continuation takes over.
+    paused_stream_id: str | None
+
+
+def home_timezone_from_config(config: AgentRunConfig) -> Timezone:
+    """Home timezone from a LangGraph configurable (agent runs).
+
+    The agent config carries a ±HH:MM user_timezone set at run assembly.
+    Falls back to UTC with a loud warning — the silent-UTC drift that fires
+    scheduled work at the wrong hour.
+    """
+    raw = read_agent_configurable(config).user_timezone
+    if raw:
+        log.set(timezone_source=TimezoneSource.AGENT_CONFIG.value, user_timezone=raw)
+        return Timezone.parse_strict(raw)
+    log.set(timezone_source=TimezoneSource.FALLBACK_UTC.value, user_timezone="+00:00")
+    log.warning(
+        f"{LogTag.STARTUP} home_timezone_from_config: no user_timezone in config; using UTC"
+    )
+    return Timezone.utc()

@@ -91,6 +91,7 @@ const SCHEDULED_FORM: WorkflowFormData = {
     timezone: "UTC",
   },
   delivery: "now",
+  delivery_channel: null,
   gate: NO_GATE,
 };
 
@@ -329,6 +330,30 @@ describe("the editor's save button and the gate", () => {
         enabled: true,
       }),
     ).toBe(false);
+  });
+
+  it.each([
+    ["picking another app", null, "telegram"],
+    ["clearing the saved app", "telegram", null],
+  ] as const)("turns on for %s", (_, saved, edited) => {
+    const workflow = {
+      ...gatedWorkflow(GAIA_GATE),
+      delivery_channel: saved,
+    } as Workflow;
+    const { result } = renderHook(() =>
+      useWorkflowSaveGate({
+        mode: "edit",
+        existingWorkflow: workflow,
+        formData: {
+          ...workflowToFormData(workflow),
+          delivery_channel: edited,
+        },
+        selectedIntegrationSlugs: [],
+        missingTriggerIntegration: null,
+        isCreating: false,
+      }),
+    );
+    expect(result.current.isSaveDisabled()).toBe(false);
   });
 
   it("turns on when the gate is switched off", () => {

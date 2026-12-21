@@ -19,7 +19,7 @@ import type { RunSubstep } from "./run-steps.types.js";
 /** Services a stop line names before it counts the rest. */
 const NAMED_WAITING = 2;
 
-/** gaia-web:v0.7.0 → gaia-web, mongo:8 → mongo: an image's name on its own line. */
+/** gaia-web:v0.7.0 → gaia-web, redis:8 → redis: an image's name on its own line. */
 function imageLabel(ref: string): string {
   const name = shortImageName(ref.split("@")[0] ?? ref);
   const colon = name.indexOf(":");
@@ -138,7 +138,7 @@ function estimateDownload(state: ComposeProgressState): DownloadAmount {
   };
 }
 
-/** "RabbitMQ", "server and web app", "RabbitMQ, MongoDB and 1 more", by plain names. */
+/** "RabbitMQ", "server and web app", "RabbitMQ, PostgreSQL and 1 more", by plain names. */
 function nameServices(services: readonly string[]): string {
   const named = services.slice(0, NAMED_WAITING).map(serviceName);
   const rest = services.length - named.length;
@@ -147,7 +147,7 @@ function nameServices(services: readonly string[]): string {
     : named.join(" and ");
 }
 
-/** "Stopping GAIA: waiting on RabbitMQ, MongoDB and 1 more (3 of 6 stopped)". */
+/** "Stopping GAIA: waiting on RabbitMQ, PostgreSQL and 1 more (3 of 6 stopped)". */
 function describeStop(stopping: Map<string, boolean>): ComposePhase {
   const waiting = [...stopping]
     .filter(([, done]) => !done)

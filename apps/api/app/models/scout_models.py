@@ -1,28 +1,36 @@
-"""Brief scouts: what a scout learned to watch, the signals it found, and what the brief remembers.
+"""Brief scouts: the calls a scout learned for an app, the records it reads, and what the brief remembers.
 
-A scout answers one question per connected integration: what needs the user's attention
-now or soon, read from the integration's current state. Its first (learn) run is a
-read-only agent; the calls that run made are frozen as a playbook the daily brief replays
-with no model, and each frozen result is read into signals by the paths the learn run named.
+A scout reads one connected integration by five questions: what needs the user, what is broken
+or at risk, what changed in their things or things they follow, the numbers that matter, and
+what is coming up. One model call learns which of the app's read-only calls answer them for this
+user; the brief replays those calls with no model and reads each answer into records.
 """
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, NamedTuple, Protocol, Self
+from typing import NamedTuple, Protocol
 
 from pydantic import (
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
-    JsonValue,
-    StringConstraints,
     model_validator,
 )
 
-from app.constants.scouts import SCOUT_CRITERION_MAX_CHARS
-from app.models.document_models import UserScopedDocument
-from app.models.playbook_models import MAX_FOR_EACH_ITEMS, ForEachStep, PlaybookBody, ToolStep
+from app.models.brief_item_models import ItemState
+from app.models.document_models import StoredDocument, UserScopedDocument
+from app.models.field_types import FiniteFloat, Int32, NonBlankStr
+from app.models.playbook_models import ForEachStep, ToolStep
+
+
+class LearnQuestion(StrEnum):
+    """The five questions a scout's calls answer about an app, in the order they matter."""
+
+    NEEDS_ME = "needs_me"
+    BROKEN = "broken"
+    CHANGED = "changed"
+    NUMBERS = "numbers"
+    COMING_UP = "coming_up"
 
 
 class SignalImportance(StrEnum):
@@ -62,9 +70,11 @@ class Signal(BaseModel):
     url: str | None = None
     state: str | None = Field(default=None, description="The item's status as the app shows it")
     #: The item's own figure (an invoice's total, a payout), when it carries one.
-    amount: float | None = None
+    amount: FiniteFloat | None = None
     #: What the amount counts, as the app's values read ("USD", "USD cents", "points").
     amount_unit: str | None = None
+    #: Labelled figures the item or the account holds (credits_left, error_rate_percent).
+    figures: dict[str, float] = Field(default_factory=dict)
     #: What due_at is to the user when it is no plain deadline ("next follow-up scheduled").
     due_label: str | None = None
     #: The item's own words (a message, a comment), verbatim; None when it has none.
@@ -74,6 +84,10 @@ class Signal(BaseModel):
     #: When the item was created and last changed in the app; None when the app does not say.
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    #: The conversation, channel or thread the item belongs to, when the app has one.
+    thread: str | None = None
+    #: Which of the five questions the call that read it answers; None for a read by no question.
+    question: LearnQuestion | None = None
 
 
 class SignalFields(BaseModel):
@@ -95,6 +109,10 @@ class SignalFields(BaseModel):
     author: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
+    #: The path to the channel, conversation or thread the item belongs to.
+    thread: str | None = None
+    #: Each figure's label and its path: "credits_left": "data.remaining".
+    figures: dict[str, str] = Field(default_factory=dict)
 
 
 class SignalSource(BaseModel):
@@ -115,148 +133,108 @@ class SignalSource(BaseModel):
         default=None,
         description="What each item's due date is to the user when it is no plain deadline",
     )
+    #: The answer is one account-wide record (usage, balance): its figures, named by the step.
+    account: bool = False
 
 
-class LearnedSignal(BaseModel):
-    """A signal as the learn run reports it, before the app name is stamped on."""
+class ScoutStatus(StrEnum):
+    """Whether a scout replays its calls, reads an app that answers none of the questions, or is broken."""
 
-    external_id: str = Field(min_length=1)
-    kind: str
-    title: str = Field(min_length=1)
-    why: str
-    importance: SignalImportance
-    due_at: datetime | None = None
-    people: list[str] = Field(default_factory=list)
-    people_role: PeopleRole | None = None
-    url: str | None = None
-    state: str | None = None
-    amount: float | None = None
-    amount_unit: str | None = None
-    due_label: str | None = None
-    text: str | None = None
-    author: str | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    WATCHING = "watching"
+    #: No call answers any of the five questions for this user (search, docs, public data).
+    UTILITY = "utility"
+    #: A relearn found no call that answers: learned again only when the tools, the account or
+    #: the learn change.
+    BROKEN = "broken"
 
 
-class ScoutStep(BaseModel):
-    """One call the learn run made and wants repeated, as its report writes it."""
+class AppState(StrEnum):
+    """How one app stood in one brief: the one thing that decides its user-visible line."""
 
-    id: str = Field(default="", description="Name later steps and sources read this step by")
-    tool: str = Field(min_length=1, description="Exact name of the tool this step calls")
-    args: dict[str, JsonValue] = Field(
-        default_factory=dict, description="The arguments the call ran with"
-    )
-    for_each: str | None = Field(
-        default=None, description="A $steps path to a list; the call repeats once per element"
-    )
-    max_items: int | None = Field(
-        default=None, ge=1, le=MAX_FOR_EACH_ITEMS, description="Most elements a for_each runs"
-    )
-
-    def to_step(self) -> ToolStep | ForEachStep:
-        """Return the executed step this call replays as."""
-        if self.for_each is None:
-            return ToolStep(id=self.id, tool=self.tool, args=self.args)
-        if self.max_items is None:
-            raise ValueError(
-                f"step {self.id or self.tool}: for_each needs max_items, at most "
-                f"{MAX_FOR_EACH_ITEMS}, so the replay's cost is known before it runs"
-            )
-        return ForEachStep(
-            id=self.id,
-            tool=self.tool,
-            args=self.args,
-            for_each=self.for_each,
-            max_items=self.max_items,
-        )
+    #: Its calls answered and records read.
+    OK = "ok"
+    #: Its calls answered with nothing: never mentioned.
+    QUIET = "quiet"
+    #: It answers none of the questions: never read, never named.
+    UTILITY = "utility"
+    #: The sign-in expired: an ask to reconnect.
+    SIGNED_OUT = "signed_out"
+    #: The app refuses GAIA an object (a Notion page): an ask to share it.
+    NOT_SHARED = "not_shared"
+    #: Our reading stopped working and a relearn did not fix it: one footer line.
+    BROKEN = "broken"
+    #: The app did not answer (timeout, 5xx, rate limit): named that day.
+    DOWN = "down"
 
 
-def _one_line(value: object) -> object:
-    """Collapse a criterion to one line of plain text, cut at the cap."""
-    if not isinstance(value, str):
-        return value
-    return " ".join(value.split())[:SCOUT_CRITERION_MAX_CHARS]
+class RecipeCall(BaseModel):
+    """One call a scout replays for one question: its steps (a lookup first when it fans out) and how to read it.
 
-
-#: One criterion: written by a learn run from the app's own data, so never trusted as free text.
-Criterion = Annotated[
-    str,
-    BeforeValidator(_one_line),
-    StringConstraints(min_length=1, max_length=SCOUT_CRITERION_MAX_CHARS),
-]
-
-
-class ScoutCriteria(BaseModel):
-    """How a scout tells which of its app's items matter, as three capped one-line fields.
-
-    Every read re-validates them, so a stored criterion can never grow past its cap or
-    break onto a new line inside the brief's prompt.
+    source is None when the call answered empty at learn: its answer is mapped by its keys
+    each replay until it holds something.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    needs_you: Criterion = Field(description="Which items need this user")
-    important: Criterion = Field(description="Which of those are important")
-    leave_out: Criterion = Field(description="What to leave out")
+    question: LearnQuestion
+    kind: str = Field(min_length=1, description="What each record is, in a few words")
+    steps: list[ToolStep | ForEachStep] = Field(min_length=1)
+    source: SignalSource | None = None
 
-    def line(self) -> str:
-        """Return the criteria as the one line the brief's selection reads."""
-        return (
-            f"needs you: {self.needs_you}; important: {self.important}; leave out: {self.leave_out}"
-        )
+    @property
+    def step_id(self) -> str:
+        """The id of the step whose answer holds the records: always the last one."""
+        return self.steps[-1].label
 
-
-class ScoutReport(BaseModel):
-    """The learn run's final answer: what it watches, how to repeat it, what it found today."""
-
-    watching: str = Field(description="One line: what in this app can need the user")
-    criteria: ScoutCriteria | None = Field(
-        default=None,
-        description="How to tell which items need this user and which are important",
-    )
-    nothing_to_watch: bool = False
-    steps: list[ScoutStep] = Field(default_factory=list)
-    sources: list[SignalSource] = Field(default_factory=list)
-    signals: list[LearnedSignal] = Field(default_factory=list)
+    @property
+    def fans_out(self) -> bool:
+        return isinstance(self.steps[-1], ForEachStep)
 
 
-class ScoutStatus(StrEnum):
-    """Whether a scout replays a frozen watch, found nothing to watch, or waits to learn again."""
+class ScoutWatch(BaseModel):
+    """A learned watch: the calls a scout replays, each answering one of the five questions."""
 
-    WATCHING = "watching"
-    NOTHING_TO_WATCH = "nothing_to_watch"
-    LEARN_FAILED = "learn_failed"
+    calls: list[RecipeCall] = Field(min_length=1)
+
+
+class ScoutRecipeDocument(StoredDocument):
+    """A learned watch for one integration's tool list, replayed by every user who adopts it.
+
+    Keyed by (integration_id, tool_fingerprint, user_id). user_id is None on a shared recipe,
+    one whose calls carry no value read from the learner's own data, so any user of the
+    integration replays it as is; a recipe that does carry one is that user's alone (and goes
+    with their account). watch is None for a utility verdict, which is never shared.
+    """
+
+    integration_id: str
+    tool_fingerprint: NonBlankStr
+    user_id: str | None = None
+    watch: ScoutWatch | None = None
+    learned_at: datetime
+
+
+class ScoutRecipeUpdate(BaseModel):
+    """A recipe is replaced whole on every learn; failures are added by their own writer."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class ScoutDocument(UserScopedDocument):
     """One user's scout for one integration, keyed by (user_id, integration_id).
 
-    tool_fingerprint is the integration's tool list when the scout learned; a different
-    list means the frozen calls may no longer exist, so the scout learns again. A failed
-    learn waits until next_learn_at, unless the tools change: a working scout keeps its
-    frozen calls meanwhile, any other is left LEARN_FAILED. failed_replays counts briefs in
-    a row its app did not answer.
+    tool_fingerprint is the integration's tool list when the scout learned or adopted; a
+    different list means the frozen calls may no longer exist, so the scout adopts or learns
+    again. A watching scout replays the recipe named by recipe_id; the recipe holds the watch.
+    A broken scout waits for its tools, its account or the learn to change. down_since is when its
+    app first did not answer in the run of briefs it has not answered; None while it answers.
     """
 
     integration_id: str
     status: ScoutStatus
     tool_fingerprint: str
-    playbook: PlaybookBody | None = None
-    sources: list[SignalSource] = Field(default_factory=list)
-    #: The learn run's criteria for which items matter; replayed items are judged by them.
-    criteria: ScoutCriteria | None = None
+    recipe_id: str | None = None
     learned_at: datetime
-    failed_learns: int = 0
-    next_learn_at: datetime | None = None
-    failed_replays: int = 0
-
-    @model_validator(mode="after")
-    def _a_watch_is_complete(self) -> Self:
-        """A watching scout always holds the calls it replays and the criteria its rows are judged by."""
-        if self.status is ScoutStatus.WATCHING and (self.playbook is None or self.criteria is None):
-            raise ValueError("a watching scout needs its playbook and its criteria")
-        return self
+    down_since: datetime | None = None
 
 
 class ScoutUpdate(BaseModel):
@@ -270,7 +248,10 @@ class ScoutOutcome(StrEnum):
 
     REPLAYED = "replayed"
     LEARNED = "learned"
-    NOTHING_TO_WATCH = "nothing_to_watch"
+    #: Took a recipe another user's learn made, with no model call; replayed as its baseline.
+    ADOPTED = "adopted"
+    #: The app answers none of the five questions for this user: never read, never named.
+    UTILITY = "utility"
     SKIPPED = "skipped"
 
 
@@ -278,17 +259,18 @@ class ScoutSkipReason(StrEnum):
     """Why a scout contributed nothing to this brief."""
 
     FAILED = "failed"
-    BUDGET = "budget"
-    #: Learning failed recently; the scout waits out its backoff before learning again.
-    BACKOFF = "backoff"
-    #: The app did not answer the frozen calls; the scout keeps them for the next brief.
-    SOURCE_FAILED = "source_failed"
     #: No tool of the integration is classified read-only, so a scout may call none.
     NO_READ_ONLY_TOOLS = "no_read_only_tools"
     #: The connection record names an integration that no longer exists.
     UNKNOWN_INTEGRATION = "unknown_integration"
     #: The app's sign-in expired or was revoked: only the user reconnecting it brings it back.
     SIGNED_OUT = "signed_out"
+    #: The app refuses GAIA an object its calls read: the user shares it in the app.
+    NOT_SHARED = "not_shared"
+    #: Our reading of the app stopped working and a relearn did not fix it.
+    BROKEN = "broken"
+    #: The app did not answer: an outage, a timeout, a rate limit.
+    DOWN = "down"
     #: The brief's scouts reached their total time cap before this one finished, or began.
     OUT_OF_TIME = "out_of_time"
     #: Scouts are a Pro feature: a free user's brief runs none.
@@ -305,32 +287,58 @@ class ScoutResult(BaseModel):
     app: str
     outcome: ScoutOutcome
     signals: list[Signal] = Field(default_factory=list)
-    #: A frozen scout's criteria, which the brief's selection judge reads its replayed rows by.
-    criteria: ScoutCriteria | None = None
     skip_reason: ScoutSkipReason | None = None
+    #: How the app stood: OK or QUIET when read, else why not.
+    state: AppState = AppState.OK
+    #: Briefs in a row (this one included) the app has not answered; 0 while it answers.
+    down_days: Int32 = 0
     error: str | None = None
     #: Whether the integration has tools that change things, so GAIA can act in it, not only read.
     can_write: bool = False
+    #: A replay whose read holds every item its watch covers: a row it no longer returns is gone.
+    complete: bool = False
+    #: When the watch that read it was learned: only rows it has seen since can go.
+    watched_since: datetime | None = None
 
 
 class SignalMemoryDocument(UserScopedDocument):
     """What the brief remembers about one signal, keyed by (user_id, integration_id, external_id)."""
 
-    integration_id: str
-    external_id: str
+    #: None for GAIA's own items (todos, workflow runs), which no integration owns.
+    integration_id: str | None
+    external_id: NonBlankStr
     first_seen: datetime = Field(default_factory=lambda: datetime.now(UTC))
     #: The latest brief that saw it; a memory not seen for SIGNAL_MEMORY_RETENTION expires.
     last_seen: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    times_shown: int = 0
+    times_shown: Int32 = 0
     last_shown: datetime | None = None
     last_state: str | None = None
+    #: A scout row's due date, title, assignees and amount at its last sighting.
+    last_due_at: datetime | None = None
+    last_title: str | None = None
+    last_assignees: list[str] = Field(default_factory=list)
+    last_amount: FiniteFloat | None = None
+    #: When its state, due date, title, assignees or amount last changed, as GAIA saw it.
+    changed_at: datetime | None = None
+    #: The first complete read of its app that no longer returned it, and its state then.
+    gone_at: datetime | None = None
+    gone_state: str | None = None
+
+    @model_validator(mode="after")
+    def _gaias_own_item_holds_an_item_state(self) -> "SignalMemoryDocument":
+        if self.integration_id is None and any(
+            state is not None and state not in set(ItemState)
+            for state in (self.last_state, self.gone_state)
+        ):
+            raise ValueError("an item no integration owns holds an ItemState")
+        return self
 
 
 class Sighted(Protocol):
     """Anything signal memory remembers: its key, and the state it was seen in."""
 
     @property
-    def integration_id(self) -> str: ...
+    def integration_id(self) -> str | None: ...
     @property
     def external_id(self) -> str: ...
     @property
@@ -338,9 +346,9 @@ class Sighted(Protocol):
 
 
 class Sighting(NamedTuple):
-    """One brief item as signal memory keys it: GAIA's own work under GAIA's source."""
+    """One brief item as signal memory keys it: GAIA's own work under no integration."""
 
-    integration_id: str
+    integration_id: str | None
     external_id: str
     state: str | None
 
@@ -351,6 +359,21 @@ class SignalMemoryUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def assignees_of(signal: "Signal") -> list[str]:
+    """Return who an app names as an item's assignees; [] when it names none as such."""
+    return list(signal.people) if signal.people_role is PeopleRole.ASSIGNEE else []
+
+
+class SignalChanges(BaseModel):
+    """What a scout row's due date, title, assignees and amount were before they changed; None where unchanged."""
+
+    #: The due date before it moved or was cleared.
+    due_at: datetime | None = None
+    title: str | None = None
+    assignees: list[str] | None = None
+    amount: float | None = None
+
+
 class RememberedSignal(BaseModel):
     """A signal the writer sees, with what the brief remembers about it."""
 
@@ -358,6 +381,10 @@ class RememberedSignal(BaseModel):
     memory: SignalMemoryDocument | None = None
     #: The state memory held before today's, when it moved.
     previous_state: str | None = None
+    #: What memory held before today for each tracked field that changed; None when it did not.
+    previous: "SignalChanges | None" = None
+    #: Read by its scout's first replay after a learn: open before GAIA ever read the app.
+    baseline: bool = False
 
 
 class RefreshedScouts(BaseModel):

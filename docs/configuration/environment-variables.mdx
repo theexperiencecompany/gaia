@@ -38,7 +38,7 @@ Settings live in `apps/api/app/config/settings.py` and run in one of three modes
 
     ```bash
     ENV=development
-    MONGO_DB=mongodb://mongo:27017/gaia
+    POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
     REDIS_URL=redis://redis:6379
     AUTH_MODE=local
     ```
@@ -67,14 +67,13 @@ These are required in **every** mode:
 | Variable                 | Description                               |
 | ------------------------ | ----------------------------------------- |
 | `ENV`                    | `development`, `production`, or `selfhost` |
-| `MONGO_DB`               | MongoDB connection string                 |
+| `POSTGRES_URL`           | PostgreSQL connection string              |
 | `REDIS_URL`              | Redis connection string                   |
 
 In production and self-host, these are also required:
 
 | Variable                    | Description                                                          |
 | --------------------------- | -------------------------------------------------------------------- |
-| `POSTGRES_URL`              | PostgreSQL connection (optional in development)                      |
 | `RABBITMQ_URL`              | RabbitMQ connection (optional in development)                        |
 | `AGENT_SECRET`              | Voice agent authentication secret                                    |
 | `BOT_SESSION_TOKEN_SECRET`  | Secret for bot session tokens (min 32 chars)                          |
@@ -115,8 +114,6 @@ In production and self-host, these are also required:
 | Variable        | Docker Default                                           | Description                   |
 | --------------- | -------------------------------------------------------- | ----------------------------- |
 | `POSTGRES_URL`  | `postgresql://postgres:postgres@postgres:5432/langgraph` | PostgreSQL connection         |
-| `CHROMADB_HOST` | `chromadb`                                               | ChromaDB vector database host |
-| `CHROMADB_PORT` | `8000`                                                   | ChromaDB port                 |
 | `RABBITMQ_URL`  | `amqp://guest:guest@rabbitmq:5672/`                      | RabbitMQ for message queue    |
 
 ---
@@ -169,7 +166,7 @@ In production and self-host, these are also required:
 | `OPENAI_API_KEY`     | OpenAI API key                         |
 | `GOOGLE_API_KEY`     | Google AI API key for Gemini; also embeds tools for tool search (without it, a local model does that) |
 | `OLLAMA_BASE_URL`    | Ollama endpoint (see [Instance & Auth Mode](#instance-auth-mode)) |
-| `CLOUDFLARE_AI_ACCOUNT_ID` | Cloudflare account ID for Workers AI. With the token set too, every AI role runs on Workers AI |
+| `CLOUDFLARE_AI_ACCOUNT_ID` | Cloudflare account ID for Workers AI. With the token set too, Workers AI is added after every other provider |
 | `CLOUDFLARE_AI_API_TOKEN`  | Cloudflare API token with Workers AI access |
 
 OpenAI-compatible gateways (OpenCode, Nous Research, or any custom endpoint) are also configured through **Settings → Providers & Tools**.
@@ -214,30 +211,20 @@ OpenAI-compatible gateways (OpenCode, Nous Research, or any custom endpoint) are
 | `RESEND_API_KEY`          | Resend email API key             |
 | `RESEND_AUDIENCE_ID`      | Resend audience ID               |
 | `EMAIL_FROM`              | Sender of notification and brief email, on a domain your Resend account verifies. Defaults to `brief@` your `FRONTEND_URL` host on a self-host |
-| `BLOG_BEARER_TOKEN`       | Bearer token for blog management |
 
 ---
 
 ### Memory & Context
 
-Memory runs locally on PostgreSQL, ChromaDB and a local embedding model. No keys are needed, and the defaults work.
+Self-hosted memory runs on PostgreSQL (pgvector) and a local embedding model that loads inside the API process. No keys are needed, and the defaults work. A local reranker orders search results. GAIA Cloud embeds memory with OpenAI instead and uses the same reranker.
 
 <Accordion title="Tuning variables">
   | Variable | Description |
   | --- | --- |
   | `GAIA_EMBEDDING_MODEL` | Embedding model name (default `mixedbread-ai/mxbai-embed-large-v1`) |
   | `GAIA_EMBEDDING_DIM` | Embedding vector dimension (default `1024`) |
-  | `MEMORY_EMBEDDING_SIDECAR_URL` | URL of a shared embedding sidecar; loads the model in-process when unset |
-  | `MEMORY_EMBEDDING_SIDECAR_CONCURRENCY` | Max in-flight sidecar inferences (default `cores / MEMORY_ONNX_THREADS`) |
-  | `MEMORY_ONNX_THREADS` | ONNX intra-op threads per inference (default `4`) |
-  | `MEMORY_SIDECAR_MAX_BATCH_TEXTS` | Max texts per embedding forward pass / per HTTP call (default `16`) |
-  | `MEMORY_SIDECAR_MAX_BATCH_CHARS` | Max total characters per embed/rerank HTTP chunk (default `64000`) |
-  | `MEMORY_SIDECAR_MAX_TEXT_CHARS` | Hard cap on a single text; larger inputs are rejected with `413` (default `65000`) |
-  | `MEMORY_SIDECAR_SLOT_WAIT_SECONDS` | How long a request waits for an inference slot before `503` (default `20`) |
-  | `MEMORY_SIDECAR_RETRIES` | Retries for transient sidecar failures (`429`/`503`/connection errors) before failing (default `2`) |
-  | `MEMORY_SIDECAR_RETRY_MAX_WAIT_SECONDS` | Backoff between sidecar retries in seconds (default `5`) |
+  | `MEMORY_ONNX_THREADS` | ONNX intra-op threads for the local embedding model (default `4`) |
   | `MEMORY_MODEL_CACHE_DIR` | Persistent cache for fastembed model weights (~1.85GB, avoids re-download) |
-  | `GAIA_CHROMA_COLLECTION_SUFFIX` | Suffix appended to ChromaDB collection names (for isolating environments) |
 </Accordion>
 
 ---
@@ -289,7 +276,6 @@ Set these in `apps/web/.env`:
 | Variable                        | Description                                          |
 | ------------------------------- | ---------------------------------------------------- |
 | `NEXT_PUBLIC_API_BASE_URL`      | API endpoint (e.g., `http://localhost:8000/api/v1/`) |
-| `NEXT_PUBLIC_BLOG_BEARER_TOKEN` | Optional blog admin token                            |
 
 ---
 
@@ -304,11 +290,8 @@ FRONTEND_URL=http://localhost:3000
 
 # Databases (Docker defaults)
 
-MONGO_DB=mongodb://mongo:27017/gaia
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-CHROMADB_HOST=chromadb
-CHROMADB_PORT=8000
 RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
 
 # Auth — email + password, no external provider needed
@@ -351,11 +334,8 @@ POSTHOG_PROJECT_TOKEN=phc_xxxx
 ENV=selfhost
 AUTH_MODE=local
 
-MONGO_DB=mongodb://mongo:27017/gaia
 REDIS_URL=redis://redis:6379
 POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
-CHROMADB_HOST=chromadb
-CHROMADB_PORT=8000 # container port (8080 is host-mapped only)
 RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
 
 # Generated per machine by gaia up — never commit these anywhere

@@ -1,0 +1,99 @@
+{
+  "slug": "jevmail",
+  "name": "Jevmail",
+  "domain": "github.com",
+  "tagline": "Open-source, read-only AI triage for Gmail that sorts mail into five trays",
+  "description": "Jevmail is an independent open-source side project that sorts your Gmail into five trays with the Jev decision model. It runs locally and never changes your mail. GAIA is a proactive assistant that also drafts replies, manages your schedule and todos, and runs workflows.",
+  "metaTitle": "Jevmail Alternative: AI Email Triage Plus Calendar",
+  "metaDescription": "Jevmail is a read-only, open-source Gmail sorter. GAIA sorts Gmail too, then drafts replies, adds todos and runs your calendar and workflows. Compare the two.",
+  "keywords": [
+    "Jevmail alternative",
+    "Jevmail vs GAIA",
+    "AI email triage Gmail",
+    "open source Gmail triage",
+    "Jev email classifier",
+    "AI inbox assistant"
+  ],
+  "intro": "Jevmail is a small open-source project that does one thing well: it reads your newest Gmail messages and drops each into Needs reply, Updates, Promos, Sales or Spam with an urgency score. It uses Jev, a fast classification model from TypeSafe AI, runs on your own machine and asks Google for read-only access only. The author describes it as an independent side project. GAIA covers the same first step, sorting Gmail each day, but goes on to turn mail into todos and drafted replies, manage your calendar and run workflows across your other tools. Jevmail is a good fit if you only want a fast, read-only sorter.",
+  "rows": [
+    {
+      "feature": "Core approach",
+      "gaia": "Proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
+      "competitor": "Open-source Gmail triage app that sorts mail into five trays with a 1 to 5 urgency score, built by an independent developer as a side project"
+    },
+    {
+      "feature": "Email triage",
+      "gaia": "With Gmail connected, the inbox desk goes through every new email each day before the morning briefing and sorts it into reply (todo plus drafted reply), act, FYI or junk. It never sends mail; drafts wait in Gmail",
+      "competitor": "Sorts each message into Needs reply, Updates, Promos, Sales or Spam with the Jev model and shows its top two probabilities. 1,000 emails sort in about a minute for around 3 cents"
+    },
+    {
+      "feature": "Calendar and tasks",
+      "gaia": "Creates, moves and checks Google Calendar and Outlook events from plain requests, and tracks todos alongside Todoist, Linear, Asana, ClickUp, Trello and Google Tasks",
+      "competitor": "The README describes no calendar or task features"
+    },
+    {
+      "feature": "Automation",
+      "gaia": "Workflows that run on a schedule or on triggers such as a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket",
+      "competitor": "No workflows or triggers are described; you fetch emails and sort them from the app"
+    },
+    {
+      "feature": "Approval and control",
+      "gaia": "Goes ahead with actions that match what you asked and checks with you before anything else, with per-tool rules in settings",
+      "competitor": "Read-only by design: it asks Google for the gmail.readonly scope only, so it cannot label, archive or send mail"
+    },
+    {
+      "feature": "Integrations and surfaces",
+      "gaia": "37 integrations including Gmail, Outlook, Slack, Notion, GitHub and Linear, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
+      "competitor": "Gmail only, in a local Next.js web app with keyboard shortcuts. No chat apps are described"
+    },
+    {
+      "feature": "Where it runs",
+      "gaia": "Hosted by GAIA, or self-hosted with Docker (one install command, then gaia up). WhatsApp, iMessage, voice and browser automation are hosted-only",
+      "competitor": "Runs locally: clone the repo, with Node.js 22.18+, pnpm, a Google Cloud OAuth client and a Vercel AI Gateway key. Results live in a local SQLite file; message text goes to Jev through the Gateway"
+    },
+    {
+      "feature": "License",
+      "gaia": "Source-available under the PolyForm Noncommercial license. Self-hosting is free for personal and noncommercial use only; a business needs an enterprise license",
+      "competitor": "MIT license"
+    },
+    {
+      "feature": "Pricing",
+      "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
+      "competitor": "Free to run under MIT. Jev is free on the Gateway's free tier (5 calls per 5-minute window) and paid credits remove the limit"
+    }
+  ],
+  "gaiaAdvantages": [
+    "Covers email, calendar, tasks and chat apps in one assistant instead of a single inbox",
+    "Proactive: sorts new Gmail every day before the morning briefing and runs workflows on triggers",
+    "Long-term memory of your preferences, people and plans that you can view, edit and delete",
+    "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
+  ],
+  "competitorAdvantages": [
+    "Very fast and cheap sorting: about a minute and around 3 cents for 1,000 emails, per its README",
+    "Read-only Google scope enforced by Google, so it cannot change or send your mail",
+    "Runs on your own machine, MIT licensed, with results kept in a local SQLite file"
+  ],
+  "verdict": "Pick Jevmail if you are a developer who wants a small, read-only, local Gmail sorter and are happy to set up your own Google Cloud project. Pick GAIA if you want sorting to lead to drafted replies, todos, calendar changes and workflows, without wiring up cloud keys yourself.",
+  "faqs": [
+    {
+      "question": "Is Jevmail better than GAIA for inbox triage?",
+      "answer": "For pure sorting speed and cost, Jevmail is hard to beat: its README says 1,000 emails sort in about a minute for around 3 cents. GAIA sorts new Gmail each day too, but each email also becomes a todo with a drafted reply, a deadline task, a briefing line or a junk count."
+    },
+    {
+      "question": "Can I self-host Jevmail?",
+      "answer": "Yes. It is an MIT-licensed project you clone and run locally. You need Node.js 22.18+, pnpm, a Google Cloud OAuth client and a Vercel AI Gateway key, then run pnpm dev."
+    },
+    {
+      "question": "Can Jevmail send or archive my email?",
+      "answer": "No. It requests only the gmail.readonly scope, so Google blocks any change to your mailbox. That makes it safe to try, but it also means it cannot label mail or send replies."
+    },
+    {
+      "question": "Is Jevmail a company product?",
+      "answer": "The README calls it an independent side project, not affiliated with TypeSafe AI, Vercel or Google. There is no hosted service or pricing page; you run it yourself. GAIA is a hosted product with a Pro plan, and can also be self-hosted free for noncommercial use."
+    }
+  ],
+  "relatedPersonas": [
+    "software-developers",
+    "indie-hackers"
+  ]
+}

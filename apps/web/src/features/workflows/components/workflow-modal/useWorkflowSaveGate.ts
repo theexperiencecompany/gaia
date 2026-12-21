@@ -63,6 +63,7 @@ export function useWorkflowSaveGate({
       JSON.stringify(formData.trigger_config) !==
         JSON.stringify(currentFormData.trigger_config) ||
       formData.delivery !== currentFormData.delivery ||
+      formData.delivery_channel !== currentFormData.delivery_channel ||
       gateEditFor(existingWorkflow.gate, formData.gate) !== undefined ||
       persistedSlugs !== currentSlugs
     );

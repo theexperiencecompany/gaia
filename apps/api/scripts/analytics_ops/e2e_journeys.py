@@ -7,25 +7,32 @@ through gaia-sim, which runs the shared bot pipeline against the bot API route.
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+import hashlib
 from http import HTTPStatus
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import time
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import httpx
 from standardwebhooks.webhooks import Webhook
 
 from app.constants.analytics import POSTHOG_SESSION_HEADER
-from app.constants.briefing import BriefingFrequency
+from app.constants.briefing import BriefChannel, DailyBriefDays
 from app.constants.workflows import WorkflowDelivery
-from app.models.brief_settings_models import BriefingSchedule, BriefingScheduleUpdate
+from app.models.brief_settings_models import (
+    BriefingScheduleUpdate,
+    DailyBriefSettings,
+    WeeklyBriefSettings,
+)
 from app.models.conversation_send_models import (
     ConversationEvent,
     MessageAccepted,
@@ -35,15 +42,6 @@ from app.models.user_models import (
     OnboardingAnswers,
     OnboardingNeed,
     OnboardingRequest,
-)
-from app.models.webhook_models import (
-    DodoBillingData,
-    DodoCustomerData,
-    DodoPaymentData,
-    DodoSubscriptionData,
-    DodoSubscriptionMetadata,
-    DodoWebhookEvent,
-    DodoWebhookEventType,
 )
 from app.models.workflow_execution_models import WorkflowExecutionsResponse
 from app.models.workflow_models import (
@@ -57,6 +55,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
 from shared.py.conversation_wire import ReplyOutcome
 
+from .dodo_webhook import DODO_WEBHOOK_PATH, dodo_payment_events, signed_dodo_webhook
 from .posthog_api import REPO_ROOT
 
 DEV_USER_HEADER = "X-Dev-User"
@@ -67,10 +66,6 @@ HTTP_TIMEOUT_S = 120.0
 # The sim reply settles in seconds; past this the step is stuck.
 REPLY_TIMEOUT_S = 120.0
 BOT_SIM_TIMEOUT_S = 300
-# A Pro price in cents; the webhook reports it, nothing is charged.
-PRO_PRICE_CENTS = 2000
-CURRENCY = "USD"
-BILLING_COUNTRY = "US"
 SIM_REPLY = "[[say:analytics e2e]]"
 # The ARQ worker runs a manual workflow; a sim run finishes in seconds.
 WORKFLOW_RUN_TIMEOUT_S = 120.0
@@ -78,7 +73,15 @@ WORKFLOW_POLL_INTERVAL_S = 1.0
 EXECUTION_RUNNING = "running"
 EXECUTION_SUCCEEDED = "success"
 # A schedule other than the default, so the PUT is a real change.
-BRIEFING_SCHEDULE = BriefingSchedule(frequency=BriefingFrequency.WEEKDAYS, hour=7)
+BRIEFING_SCHEDULE = BriefingScheduleUpdate(
+    daily=DailyBriefSettings(
+        enabled=True,
+        days=DailyBriefDays.WEEKDAYS,
+        hour=7,
+        channels=[BriefChannel.EMAIL, BriefChannel.CHAT],
+    ),
+    weekly=WeeklyBriefSettings(enabled=True, channels=[BriefChannel.EMAIL]),
+)
 BRIEFING_SCHEDULE_PATH = "/briefings/schedule"
 
 
@@ -102,6 +105,10 @@ class Stack:
             headers={DEV_USER_HEADER: self.email},
             timeout=HTTP_TIMEOUT_S,
         )
+
+    def root(self) -> httpx.Client:
+        """Return a client for the API's root routes as an outside app calls them: no user, no browser session."""
+        return httpx.Client(base_url=self.api_url, timeout=HTTP_TIMEOUT_S)
 
     def browser(self) -> dict[str, str]:
         """Return the headers the web app adds to every request: its PostHog session."""
@@ -195,78 +202,16 @@ def paywall(stack: Stack) -> None:
         _expect(_send(api, stack, str(uuid4())), HTTPStatus.PAYMENT_REQUIRED)
 
 
-def _send_webhook(
-    api: httpx.Client,
-    signer: Webhook,
-    kind: DodoWebhookEventType,
-    data: DodoSubscriptionData | DodoPaymentData,
-) -> None:
-    now = datetime.now(UTC)
-    payload = DodoWebhookEvent(
-        business_id="analytics-e2e",
-        type=kind.value,
-        timestamp=now.isoformat(),
-        data=data.model_dump(mode="json"),
-    ).model_dump_json()
-    webhook_id = f"analytics-e2e-{uuid4()}"
-    headers = {
-        "webhook-id": webhook_id,
-        "webhook-timestamp": str(int(now.timestamp())),
-        "webhook-signature": signer.sign(webhook_id, now, payload),
-        "content-type": "application/json",
-    }
-    _expect(api.post("/payments/webhooks/dodo", content=payload, headers=headers), HTTPStatus.OK)
-
-
 def payment(stack: Stack) -> None:
     """Deliver a signed subscription.active and payment.succeeded for this user to the real route."""
     secret = os.environ.get(WEBHOOK_SECRET_ENV)
     if not secret:
         raise JourneyError(f"{WEBHOOK_SECRET_ENV} is not set; the API rejects unsigned webhooks")
     signer = Webhook(secret)
-    user_id = stack.owner().distinct_id
-    now = datetime.now(UTC).isoformat()
-    customer = DodoCustomerData(customer_id=f"cus_{user_id}", email=stack.email, name="E2E")
-    billing = DodoBillingData(country=BILLING_COUNTRY)
-    metadata = DodoSubscriptionMetadata(user_id=user_id)
-    subscription_id = f"sub_e2e_{uuid4().hex}"
-    subscription = DodoSubscriptionData(
-        subscription_id=subscription_id,
-        product_id="prod_e2e",
-        customer=customer,
-        billing=billing,
-        status="active",
-        currency=CURRENCY,
-        quantity=1,
-        recurring_pre_tax_amount=PRO_PRICE_CENTS,
-        payment_frequency_count=1,
-        payment_frequency_interval="Month",
-        subscription_period_count=1,
-        subscription_period_interval="Year",
-        created_at=now,
-        metadata=metadata,
-    )
-    paid = DodoPaymentData(
-        payment_id=f"pay_e2e_{uuid4().hex}",
-        subscription_id=subscription_id,
-        business_id="analytics-e2e",
-        brand_id="analytics-e2e",
-        customer=customer,
-        billing=billing,
-        currency=CURRENCY,
-        total_amount=PRO_PRICE_CENTS,
-        settlement_amount=PRO_PRICE_CENTS,
-        settlement_currency=CURRENCY,
-        tax=0,
-        settlement_tax=0,
-        status="succeeded",
-        payment_method="card",
-        created_at=now,
-        metadata=metadata,
-    )
     with stack.client() as api:
-        _send_webhook(api, signer, DodoWebhookEventType.SUBSCRIPTION_ACTIVE, subscription)
-        _send_webhook(api, signer, DodoWebhookEventType.PAYMENT_SUCCEEDED, paid)
+        for kind, data in dodo_payment_events(stack.owner().distinct_id, stack.email):
+            payload, headers = signed_dodo_webhook(signer, kind, data)
+            _expect(api.post(DODO_WEBHOOK_PATH, content=payload, headers=headers), HTTPStatus.OK)
 
 
 def chat(stack: Stack) -> None:
@@ -463,7 +408,10 @@ def briefs_off_guard(stack: Stack) -> None:
         generate_immediately=False,
         delivery=WorkflowDelivery.BRIEF,
     )
-    off = BriefingScheduleUpdate(frequency=BriefingFrequency.OFF)
+    off = BriefingScheduleUpdate(
+        daily=BRIEFING_SCHEDULE.daily.model_copy(update={"enabled": False}),
+        weekly=BRIEFING_SCHEDULE.weekly.model_copy(update={"enabled": False}),
+    )
     with stack.client() as api:
         created = _expect(
             api.post("/workflows", json=request.model_dump(mode="json"), headers=stack.browser()),
@@ -571,3 +519,100 @@ def bot(stack: Stack, transcript: Path) -> None:
     )
     if result.returncode != 0:
         raise JourneyError(f"gaia-sim exited {result.returncode}: {result.stderr[-1000:]}")
+
+
+#: A public app the journey registers; its redirect URI only receives the code, nothing listens there.
+CONNECTED_APP_REDIRECT_URI = "http://127.0.0.1:53682/callback"
+CONNECTED_APP_SCOPES = "gaia:read gaia:write"
+
+
+def _pkce() -> tuple[str, str]:
+    """Return a PKCE verifier and its S256 challenge."""
+    verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return verifier, base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
+def _query_value(url: str, key: str) -> str:
+    values = parse_qs(urlsplit(url).query).get(key)
+    if not values:
+        raise JourneyError(f"{key} missing from {url}")
+    return values[0]
+
+
+def _consent_request(root: httpx.Client, client_id: str, challenge: str) -> str:
+    """Start an app's authorize request and return the consent request it parks."""
+    response = _expect(
+        root.get(
+            "/authorize",
+            params={
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": CONNECTED_APP_REDIRECT_URI,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "scope": CONNECTED_APP_SCOPES,
+                "state": "analytics-e2e",
+            },
+        ),
+        HTTPStatus.FOUND,
+    )
+    return _query_value(response.headers["location"], "request")
+
+
+def connected_app(stack: Stack) -> None:
+    """Connect an outside app: decline it once, approve read and write, let it take tokens, narrow it, disconnect it."""
+    with stack.root() as root, stack.client() as api:
+        registration = {
+            "client_name": "Analytics e2e app",
+            "redirect_uris": [CONNECTED_APP_REDIRECT_URI],
+            "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "scope": CONNECTED_APP_SCOPES,
+        }
+        client_id = _expect(root.post("/register", json=registration), HTTPStatus.CREATED).json()[
+            "client_id"
+        ]
+        verifier, challenge = _pkce()
+        declined = _consent_request(root, client_id, challenge)
+        _expect(
+            api.post(f"/connected-apps/consent/{declined}/decline", headers=stack.browser()),
+            HTTPStatus.OK,
+        )
+        approved = _consent_request(root, client_id, challenge)
+        redirect = _expect(
+            api.post(
+                "/connected-apps/approve",
+                json={"request_id": approved, "access": "read_write"},
+                headers=stack.browser(),
+            ),
+            HTTPStatus.OK,
+        ).json()["redirect_url"]
+        _expect(
+            root.post(
+                "/token",
+                data={
+                    "grant_type": "authorization_code",
+                    "code": _query_value(redirect, "code"),
+                    "redirect_uri": CONNECTED_APP_REDIRECT_URI,
+                    "client_id": client_id,
+                    "code_verifier": verifier,
+                },
+            ),
+            HTTPStatus.OK,
+        )
+        grants = _expect(api.get("/connected-apps/grants", headers=stack.browser()), HTTPStatus.OK)
+        grant_id = grants.json()["apps"][0]["grant_id"]
+        _expect(
+            api.patch(
+                f"/connected-apps/grants/{grant_id}",
+                json={"access": "read"},
+                headers=stack.browser(),
+            ),
+            HTTPStatus.OK,
+        )
+        _expect(
+            api.delete(f"/connected-apps/grants/{grant_id}", headers=stack.browser()),
+            HTTPStatus.NO_CONTENT,
+        )

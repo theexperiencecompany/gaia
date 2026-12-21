@@ -14,6 +14,7 @@ import socket
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.browser_host.egress_proxy import EGRESS_PROXY_VARIABLE
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.process import spawn_engine, stop_process, until_published
 from app.config.browser_host_settings import OBSCURA_PRIVATE_NETWORK_ENV, browser_host_settings
@@ -24,6 +25,8 @@ OBSCURA_DEFAULT_HEAP_MB = 4096
 _V8_HEAP_SHARE_OF_MEMORY = 4
 # A floor so a tiny memory limit still loads real pages.
 _MIN_PAGE_HEAP_MB = 128
+# Obscura's own proxy variable, read by obscura serve: off its argv, unlike --proxy.
+_OBSCURA_PROXY_VARIABLE = "OBSCURA_PROXY"
 #: A command waits on the script phase it started, so its budget ends after that phase's.
 _COMMAND_OVER_SCRIPT_SECONDS = 10
 
@@ -87,14 +90,17 @@ def obscura_serve_argv(port: int) -> list[str]:
     return [obscura_bin, *v8_flags, "serve", "--port", str(port), "--stealth"]
 
 
-def obscura_serve_env() -> dict[str, str]:
-    """Return the environment an Obscura process runs with: ours plus its script and command deadlines.
+def obscura_serve_env(egress_proxy: str | None) -> dict[str, str]:
+    """Return the environment an Obscura process runs with: ours plus its deadlines and egress_proxy when set.
 
     Obscura refuses private addresses on its own unless told otherwise, and is told
     only while the host allows private origins (a test stack); the proxy keeps
     explicit navigations to exactly those origins. A test stack's CA becomes its trust store.
     """
-    env = {key: value for key, value in os.environ.items() if key != OBSCURA_PRIVATE_NETWORK_ENV}
+    dropped = {OBSCURA_PRIVATE_NETWORK_ENV, EGRESS_PROXY_VARIABLE, _OBSCURA_PROXY_VARIABLE}
+    env = {key: value for key, value in os.environ.items() if key not in dropped}
+    if egress_proxy is not None:
+        env[_OBSCURA_PROXY_VARIABLE] = egress_proxy
     script_deadline = browser_host_settings.OBSCURA_SCRIPT_DEADLINE_SECONDS
     env["OBSCURA_SCRIPT_DEADLINE_MS"] = str(script_deadline * 1000)
     env["OBSCURA_CDP_COMMAND_TIMEOUT_MS"] = str(
@@ -126,13 +132,13 @@ def _json_version_reader(
     return read
 
 
-async def launch_obscura() -> LaunchedEngine:
-    """Start an Obscura on a free port once its CDP endpoint answers.
+async def launch_obscura(*, egress_proxy: str | None) -> LaunchedEngine:
+    """Start an Obscura on a free port once its CDP endpoint answers, reaching sites through egress_proxy when set.
 
     The process is stopped before any failure propagates, so a failed launch leaves nothing behind.
     """
     port = free_local_port()
-    proc = await spawn_engine(obscura_serve_argv(port), obscura_serve_env())
+    proc = await spawn_engine(obscura_serve_argv(port), obscura_serve_env(egress_proxy))
     try:
         async with httpx.AsyncClient() as client:
             ws_url = await until_published(proc, _json_version_reader(client, port))

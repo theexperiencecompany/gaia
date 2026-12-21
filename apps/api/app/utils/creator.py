@@ -1,76 +1,27 @@
-"""Shared helpers for hydrating workflow creator information from MongoDB.
+"""The public creator card of a workflow, with the system -> "GAIA Team" convention.
 
-Centralizes the $lookup pipeline stage that joins workflows.created_by to
-users._id, plus the post-aggregation creator-dict shape (with the system →
-"GAIA Team" convention). Keep this in sync with the frontend helper at
-apps/web/src/features/workflows/utils/creator.ts.
+Keep this in sync with the frontend helper at apps/web/src/features/workflows/utils/creator.ts,
+which recognises GAIA's own templates by the creator id SYSTEM_CREATOR_ID.
 """
 
-from app.constants.vfs import SYSTEM_USER_ID
 from app.models.workflow_models import PublicWorkflowRow, WorkflowCreator
 
+#: The creator id a GAIA template's card carries, which the web reads as GAIA Team.
+SYSTEM_CREATOR_ID = "system"
 SYSTEM_CREATOR_NAME = "GAIA Team"
 UNKNOWN_CREATOR_NAME = "Unknown"
 
 
-def creator_lookup_stage(
-    creator_field: str = "created_by",
-    output_field: str = "creator_info",
-) -> dict[str, object]:
-    """Return a $lookup stage that joins creator_field (a user id string) against the users collection's ObjectId _id.
+def format_creator(row: PublicWorkflowRow) -> WorkflowCreator:
+    """Build the public creator card: GAIA Team for a system-owned workflow, else its joined creator.
 
-    Uses $convert with onError: None so non-OID values (like the literal "system") don't crash the aggregation — they simply yield no match. Stays dict[str, object]: this is Mongo's aggregation DSL, an arbitrarily nested expression grammar with no fixed key set to model (Type Safety item 14).
+    A creator with no users row (none recorded, or a deleted account) reads as UNKNOWN_CREATOR_NAME.
     """
+    if row.user_id is None:
+        return {"id": SYSTEM_CREATOR_ID, "name": SYSTEM_CREATOR_NAME, "avatar": None}
+    info = row.creator_info
     return {
-        "$lookup": {
-            "from": "users",
-            "let": {"creator_id": f"${creator_field}"},
-            "pipeline": [
-                {
-                    "$match": {
-                        "$expr": {
-                            "$eq": [
-                                "$_id",
-                                {
-                                    "$convert": {
-                                        "input": "$$creator_id",
-                                        "to": "objectId",
-                                        "onError": None,
-                                        "onNull": None,
-                                    }
-                                },
-                            ]
-                        }
-                    }
-                },
-                {"$project": {"name": 1, "email": 1, "picture": 1, "_id": 0}},
-            ],
-            "as": output_field,
-        }
-    }
-
-
-def format_creator(
-    row: PublicWorkflowRow,
-    *,
-    default_name: str | None = None,
-) -> WorkflowCreator:
-    """Build the public-facing creator dict from a hydrated public-workflow row, given its joined creator_info.
-
-    Falls back to SYSTEM_CREATOR_NAME when the creator id is "system" (or default_name is set), else UNKNOWN_CREATOR_NAME.
-    """
-    info = row.creator_info[0] if row.creator_info else None
-    creator_id = row.created_by
-
-    if default_name is not None:
-        fallback_name = default_name
-    elif creator_id == SYSTEM_USER_ID:
-        fallback_name = SYSTEM_CREATOR_NAME
-    else:
-        fallback_name = UNKNOWN_CREATOR_NAME
-
-    return {
-        "id": creator_id,
-        "name": info.name if info and info.name else fallback_name,
+        "id": row.created_by,
+        "name": info.name if info and info.name else UNKNOWN_CREATOR_NAME,
         "avatar": info.picture if info else None,
     }

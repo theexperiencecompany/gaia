@@ -6,11 +6,12 @@ once; the decision wakes the work later, so nothing here pauses the run.
 
 The gate orchestrates, not decides or renders: unpack (utils.py), resolve policy
 (policy.py), judge intent (intent.py), publish the card (bridge.py), speak to the model
-(prompts.py). Any failure denies the call: the gate fails closed.
+(prompts.py). Any failure denies the call: the gate fails closed. ask_once is the one way
+a gated call is deduped and asked, so an outside app's call (connected_app.py) asks the same way.
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 import json
@@ -20,30 +21,41 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.types import Command
+from pydantic import TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
+from app.agents.tools.execute.effect import effect_refusal, run_effect, writes_to_an_app
+from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
+from app.constants.browser import BROWSER_TOOLS
 from app.constants.hil import (
+    ASK_DRAFT_UNREADABLE,
+    ASK_INSTRUCTIONS_UNREADABLE,
+    ASK_TOOL_UNRESOLVED,
     AUTO_ASK_NOTE,
-    GMAIL_SEND_DRAFT_TOOL,
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
+    RULE_SETTING_TOOLS,
+    BackgroundOwner,
     HILToolMessageStatus,
+    LedgerOwner,
+    PermissionScope,
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
+from app.models.agent_config import ConversationLine
 from app.models.agent_models import AgentConfigurable
 from app.models.conversation_log_models import ApprovalRequested
-from app.models.execute_models import DispatchError
+from app.models.execute_models import AllowedEffect, DispatchError, Exposure
 from app.models.hil_models import (
+    ApprovalDescription,
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
-from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.services.analytics_service import capture
 from app.services.conversation.work_log import (
@@ -55,7 +67,13 @@ from app.services.hil.bridge import (
     announce_approval,
 )
 from app.services.hil.describe import describe_call
-from app.services.hil.draft_send import draft_send_call
+from app.services.hil.draft_send import (
+    SentDraft,
+    draft_digest,
+    draft_send_call,
+    read_sent_draft,
+    shown_args,
+)
 from app.services.hil.errors import ApprovalRequestNotFoundError
 from app.services.hil.fingerprint import approval_fingerprint
 from app.services.hil.intent import (
@@ -64,6 +82,7 @@ from app.services.hil.intent import (
     AutoHistory,
     IntentDecision,
     JudgedCall,
+    assistant_lines,
     judge_intent,
     summarize_history,
 )
@@ -71,22 +90,24 @@ from app.services.hil.jev_judge import JevIntentJudge
 from app.services.hil.policy import (
     GatingPolicy,
     asks_every_time,
-    gated_tool_key,
     gated_tool_object,
     resolve_policy,
 )
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.prompts import (
+    APPS_READ_ONLY_REFUSAL_TEMPLATE,
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
-    READ_ONLY_REFUSAL_TEMPLATE,
+    RULE_NOT_ASKED_REFUSAL,
 )
-from app.services.hil.read_only import is_read_only
-from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
+from app.services.hil.reply_grammar import read_plain_reply
+from app.services.hil.standing_permissions import permissions_reaching
+from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import (
     GatedApproval,
     GatedCall,
     configurable_of,
+    is_proxied,
     prior_tool_calls,
     recent_assistant_turns,
     tool_description,
@@ -95,13 +116,13 @@ from app.services.hil.utils import (
     unpack_tool_call,
 )
 from app.services.hil.when import UserClock
+from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.integration_resolver import IntegrationResolver
-from app.services.mail.draft_reader import read_gmail_draft
 from app.services.user_instructions_service import get_all_instructions
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
-from shared.py.analytics.catalog.hil import HilDecisionSubmitted
+from shared.py.analytics.catalog.hil import HilDecisionSubmitted, HilStandingScope
 from shared.py.approvals import ApprovalOutcome
 from shared.py.wide_events import log
 
@@ -110,6 +131,13 @@ Handler = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[Any]]]
 _INSTRUCTIONS_UNREADABLE_REASON = (
     "Your saved instructions could not be read, so this waits for you."
 )
+# The analytics name of where the permission that ran a call reaches.
+_STANDING_SCOPE_EVENT: dict[PermissionScope, HilStandingScope] = {
+    PermissionScope.TASK: "task",
+    PermissionScope.APP: "app",
+}
+_PREVIEW_CHARS = 500
+_CONVERSATION: TypeAdapter[list[ConversationLine]] = TypeAdapter(list[ConversationLine])
 _DRAFT_UNREADABLE_REASON = (
     "GAIA could not read this draft from Gmail to check who it goes to, so this waits for you."
 )
@@ -132,13 +160,42 @@ class GateContext:
     # A background run has no live client watching: its cards publish at once, not at the run's end.
     background: bool
     # Background owner parked on any approval this run registers, for the resume
-    # driver: ("workflow"|"todo", the workflow/todo id). Empty on live runs,
+    # driver: ("workflow"|"todo", the workflow/todo id). None on live runs,
     # which resume through the executor inbox instead of re-enqueueing.
-    owner_run_type: str = ""
-    owner_id: str = ""
-    # What the user was shown before their turn, inherited from comms: the context a
-    # bare "send it" refers to, which a run started by that turn never said itself.
-    assistant_turns: tuple[str, ...] = ()
+    owner_run_type: BackgroundOwner | None = None
+    owner_id: str | None = None
+    # The chat the user lived before and in their turn, in order, inherited from comms:
+    # what a bare "send it" answers, which a run started by that turn never said itself.
+    conversation: tuple[ConversationLine, ...] = ()
+
+
+async def _read_only_refusal(
+    request: ToolCallRequest, call: GatedCall, configurable: AgentConfigurable
+) -> ToolMessage | None:
+    """Refuse a directly bound WRITE tool in a read-only run; a proxied call is dispatch's to refuse.
+
+    The canonical tool is resolved by name, never read off the request: a scout binds
+    row-sampled copies, and a proxied request's tool is the proxy.
+    """
+    allowed = run_effect(configurable)
+    if allowed is AllowedEffect.READ_WRITE or is_proxied(request):
+        return None
+    try:
+        resolved = await resolve_tool(configurable.get("user_id"), call.name)
+    except Exception as e:  # an approval gate must fail closed
+        log.error(
+            f"{LogTag.HIL} Read-only check could not resolve the tool; denying",
+            name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return _gate_error_message(call)
+    # pragma: no mutate start — only READ_ONLY reaches here, and None refuses just as it does
+    refusal = await effect_refusal(allowed, call.name, resolved)
+    # pragma: no mutate end
+    if refusal is None:
+        return None
+    return _tool_message(call, f"{refusal.detail} {refusal.hint}", "denied")
 
 
 async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
@@ -150,12 +207,9 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
     call = unpack_tool_call(request)
     # Before every exemption: a read-only run reads, whatever the tool or the run's identity.
     configurable: AgentConfigurable = configurable_of(request)
-    if configurable.get("read_only") and not await is_read_only(tool_of(request)):
-        log.error(
-            f"{LogTag.HIL} Read-only run refused a tool not classified read-only",
-            tool_name=call.name,
-        )
-        return _tool_message(call, READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+    refused = await _read_only_refusal(request, call, configurable)
+    if refused is not None:
+        return refused
     if call.name in HIL_EXEMPT_TOOLS:
         return None
 
@@ -167,6 +221,34 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
             tool_name=call.name,
         )
         return _gate_error_message(call)
+    if (refusal := await _app_write_refusal(configurable, context, call)) is not None:
+        return refusal
+    return await _policy_verdict(request, configurable, context, call)
+
+
+async def _app_write_refusal(
+    configurable: AgentConfigurable, context: GateContext, call: GatedCall
+) -> ToolMessage | None:
+    """Refuse every call that could change an app when the run only reads from them; None clears it."""
+    if not configurable.get("apps_read_only") or not await _changes_an_app(context.user_id, call):
+        return None
+    log.info(f"{LogTag.HIL} Apps-read-only run refused an app write", tool_name=call.name)
+    return _tool_message(call, APPS_READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+
+
+async def _policy_verdict(
+    request: ToolCallRequest,
+    configurable: AgentConfigurable,
+    context: GateContext,
+    call: GatedCall,
+) -> ToolMessage | None:
+    """Decide the rule and policy verdict for a call no run-level restriction refused."""
+    if call.name in RULE_SETTING_TOOLS and not await _user_asked_for_a_rule(request, context, call):
+        log.info(
+            f"{LogTag.HIL} Run refused a standing rule the user never asked for",
+            tool_name=call.name,
+        )
+        return _tool_message(call, RULE_NOT_ASKED_REFUSAL, "denied")
 
     try:
         policy = await resolve_policy(request, context.user_id, call.name)
@@ -206,109 +288,41 @@ async def _decide_ledger(
     (deny), never open. Returns None only for the auto-aligned case.
     """
     try:
-        auto = await _auto_ledger_verdict(request, context, call, policy)
+        sent = await read_sent_draft(context.user_id, call)
+        auto = await _auto_ledger_verdict(request, context, call, policy, sent)
         if auto.runs:
             return None
-        auto_note = auto.note
         invalid = await _invalid_args_message(request, context.user_id, call)
         if invalid is not None:
             return invalid
-        fingerprint = approval_fingerprint(call.name, call.args, call.account)
-        live = await approval_ledger_repository.find_live(fingerprint, context.conversation_id)
-        if live is not None:
-            return _live_envelope_message(call, context, live)
-        denied = await approval_ledger_repository.find_latest_denied(
-            fingerprint, context.conversation_id
-        )
-        if denied is not None and denied.proposing_run_id == context.stream_id:
-            return _same_run_refusal_message(call, denied)
-        deny_note = _prior_denial_note(denied)
-
-        integration_name = await _integration_name_for(request, context.user_id, call.name)
-        amended = (
-            await approval_ledger_repository.find_amended(call.amends, context.conversation_id)
-            if call.amends
-            else None
-        )
-        description = describe_call(
-            call.name,
-            call.args,
-            integration_name,
-            call.account,
-            amended_args=amended.args if amended and amended.tool_name == call.name else None,
-            clock=_user_clock(request),
-        )
-        summary = description.headline
         # Owner is the worker thread, stable across runs: subagent threads read
         # "<integration>_<conversation>", the executor "executor_<...>", so a
         # later turn of the same worker can revoke what it proposed.
         configurable: AgentConfigurable = configurable_of(request)
-        owner = configurable.get("thread_id") or "unknown"
-        task_id = await work_of_run(context.conversation_id, context.user_id, context.stream_id)
-        proposal = ApprovalProposal(
-            conversation_id=context.conversation_id,
-            user_id=context.user_id,
-            fingerprint=fingerprint,
-            tool_name=call.name,
-            tool_key=await gated_tool_key(request, context.user_id, call.name),
-            args=call.args,
-            account=call.account,
-            summary=summary,
-            preview=clip_text(json.dumps(call.args, default=str), 500),
-            owner_agent=str(owner),
-            proposing_run_id=context.stream_id,
-            owner_run_type=context.owner_run_type,
-            owner_id=context.owner_id,
-            task_id=task_id,
-        )
-        # Asked in the log first: a ledger row exists only for a request the log holds, and a
-        # request whose row never landed is one the sweeper withdraws.
-        ap_id = new_approval_id()
-        await record_approval_requested(
-            context.conversation_id,
-            context.user_id,
-            ApprovalRequested(
-                id=f"approval:{ap_id}",
-                task_id=task_id,
-                approval_id=ap_id,
-                description=description,
-                expires_at=datetime.now(UTC) + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS),
-                tool_call_id=call.id,
-                gated_tool_name=call.name,
-                integration_name=integration_name,
-                args_preview=to_jsonable_python(call.args),
-                auto_reason=AUTO_ASK_NOTE if auto.asked else None,
-                always_asks=asks_every_time(call.name, call.args),
-            ),
-        )
-        registered = await approval_ledger_repository.register(proposal, ap_id)
-        if registered != ap_id:
-            # A concurrent identical call registered first: this request withdraws, that one stands.
-            await record_approval_decided(
-                context.conversation_id, context.user_id, ap_id, ApprovalOutcome.WITHDRAWN, None
-            )
-            winner = await approval_ledger_repository.get_by_approval_id(registered)
-            if winner is None:
-                raise ApprovalRequestNotFoundError()
-            return _live_envelope_message(call, context, winner)
-        log.info(
-            f"{LogTag.HIL} Ledger registered gated call",
-            approval_id=ap_id,
-            tool_name=call.name,
-        )
-        await announce_approval(
-            GatedApproval(
-                approval_id=ap_id,
-                stream_id=context.stream_id,
+        answer = await ask_once(
+            LedgerCall(
                 user_id=context.user_id,
                 conversation_id=context.conversation_id,
-                tool_call=call,
-                summary=summary,
-                question=description.question or summary,
-                integration_name=integration_name,
+                call=call,
+                sent=sent,
+                tool=lambda: gated_tool_object(request, context.user_id, call.name),
+                clock=run_clock(configurable_of(request)),
+                owner_agent=str(configurable.get("thread_id") or "unknown"),
+                stream_id=context.stream_id,
+                background=context.background,
+                owner_run_type=context.owner_run_type,
+                owner_id=context.owner_id,
+                auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
             ),
-            background=context.background,
+            refuses=lambda denied: denied.proposing_run_id == context.stream_id,
+            work=lambda _headline: work_of_run(
+                context.conversation_id, context.user_id, context.stream_id
+            ),
         )
+        if isinstance(answer, Collapsed | Twinned):
+            return _live_envelope_message(call, context, answer.row)
+        if isinstance(answer, Refused):
+            return _same_run_refusal_message(call, answer.row)
         # "allow" returned before this branch, so the only policies left are
         # the two that explain WHY this call is gated — the model deserves
         # that reason instead of a bare "do not retry".
@@ -317,11 +331,12 @@ async def _decide_ledger(
             if policy == "ask"
             else "auto-approve did not cover this call, so it needs the user's decision"
         )
+        ap_id = answer.approval_id
         return _tool_message(
             call,
-            f"PENDING {ap_id}: {summary} queued — {why}. "
+            f"PENDING {ap_id}: {answer.summary} queued — {why}. "
             f"{_pending_guidance(ap_id, background=context.background)}"
-            f"{deny_note}{auto_note}",
+            f"{prior_denial_note(answer.prior)}{auto.note}",
             "pending",
         )
     except Exception as e:  # an approval gate must fail closed
@@ -332,6 +347,45 @@ async def _decide_ledger(
             error_type=type(e).__name__,
         )
         return _gate_error_message(call)
+
+
+async def _user_asked_for_a_rule(
+    request: ToolCallRequest, context: GateContext, call: GatedCall
+) -> bool:
+    """Whether the user's message that started this run asks for this standing rule.
+
+    A bare approval word answers a card and asks for nothing, whatever a grant quotes. Only the
+    user's own turns count, with no standing permission or history: nothing grants a rule but them.
+    """
+    if not context.user_messages or read_plain_reply(context.user_messages[-1]) is not None:
+        return False
+    try:
+        # pragma: no mutate start — a rule tool's headline names no account and no time
+        summary = describe_call(
+            call.name, call.args, None, call.account, clock=run_clock(configurable_of(request))
+        ).headline
+        # pragma: no mutate end
+        decision = await judge_intent(
+            AutoContext(user_id=context.user_id),
+            user_messages=context.user_messages,
+            call=JudgedCall(
+                tool_name=call.name,
+                description=tool_description(tool_of(request)),
+                args=call.args,
+                summary=summary,
+            ),
+            prior_calls=[],
+            judge=JevIntentJudge(),
+        )
+    except Exception as e:  # an approval gate must fail closed: unjudged is unasked
+        log.error(
+            f"{LogTag.HIL} Rule request judge failed; refusing the rule",
+            name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return False
+    return decision.outcome == "accept"
 
 
 def read_gate_context(request: ToolCallRequest) -> GateContext | None:
@@ -355,16 +409,12 @@ def read_gate_context(request: ToolCallRequest) -> GateContext | None:
     # subagent the local task is an agent-authored paraphrase, never the user's words.
     raw = configurable.get("user_messages")
     turns = [text for text in raw if isinstance(text, str)] if isinstance(raw, list) else []
-    shown_raw = configurable.get("assistant_turns")
-    shown = (
-        tuple(text for text in shown_raw if isinstance(text, str))
-        if isinstance(shown_raw, list)
-        else ()
-    )
+    conversation = _conversation_of(configurable.get("recent_conversation"))
     # Background owner for the resume driver: stamped on any approval this run
     # registers so the verdict can wake the right unit of work. Live runs leave
-    # it empty — they resume through the executor inbox, never re-enqueueing.
-    owner_run_type, owner_id = "", ""
+    # it unset — they resume through the executor inbox, never re-enqueueing.
+    owner_run_type: BackgroundOwner | None = None
+    owner_id: str | None = None
     if background:
         workflow_id = configurable.get("workflow_id") or ""
         todo_id = configurable.get("active_todo_id") or ""
@@ -380,8 +430,41 @@ def read_gate_context(request: ToolCallRequest) -> GateContext | None:
         background,
         owner_run_type,
         owner_id,
-        assistant_turns=shown,
+        conversation=conversation,
     )
+
+
+async def _own_addresses(
+    user_id: str, integration: str | None, configurable: AgentConfigurable
+) -> tuple[str, ...]:
+    """Return the user's own addresses: their sign-in email and the integration's accounts.
+
+    A call that copies one of them reaches the user, never a stranger, so they are known.
+    """
+    try:
+        record = await get_account_record(user_id, integration) if integration else None
+    except Exception as e:  # fewer known addresses only makes a call ask, never run
+        log.warning(
+            f"{LogTag.HIL} own accounts unreadable; none known",
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        record = None
+    names = [
+        name
+        for account in (record.accounts if record else [])
+        for name in (account.label, *account.identity.values())
+    ]
+    return tuple(name for name in (configurable.get("email"), *names) if name and "@" in name)
+
+
+def _conversation_of(raw: object) -> tuple[ConversationLine, ...]:
+    """Parse the inherited conversation; a malformed one reads as none, so nothing is shown."""
+    try:
+        return tuple(_CONVERSATION.validate_python(raw or []))
+    except ValidationError:
+        log.warning(f"{LogTag.HIL} malformed recent_conversation; judging without it")
+        return ()
 
 
 async def _judge(
@@ -389,6 +472,7 @@ async def _judge(
     context: GateContext,
     call: GatedCall,
     summary: str,
+    sent: SentDraft | None,
 ) -> IntentDecision:
     """Ask the intent judge whether the user's request authorizes this call."""
     history = await _auto_history(context.user_id, call.name)
@@ -396,10 +480,13 @@ async def _judge(
     integration = _integration_of(tool, call.name)
     if integration is None and tool is None:
         log.warning(f"{LogTag.HIL} tool and integration unresolved; asking", tool_name=call.name)
-        return IntentDecision("ask", _TOOL_UNRESOLVED_REASON)
+        return IntentDecision("ask", _TOOL_UNRESOLVED_REASON, user_reason=ASK_TOOL_UNRESOLVED)
     # A deny rule is a security input: unreadable, the gate fails closed rather than judging without it.
+    configurable: AgentConfigurable = configurable_of(request)
     prefs = await get_hil_preferences(context.user_id)
-    never_auto = hil_tool_key(call.name, mcp_tool_identity(tool)) in prefs.never_auto_tools
+    never_auto = (
+        hil_call_key(call.name, mcp_tool_identity(tool), call.args) in prefs.never_auto_tools
+    )
     try:
         instructions = await get_all_instructions(context.user_id)
     except Exception as e:  # a rule the user saved may cover this call: ask rather than guess
@@ -409,24 +496,27 @@ async def _judge(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return IntentDecision("ask", _INSTRUCTIONS_UNREADABLE_REASON)
-    try:
-        judged = await _judged_call(context.user_id, call, tool, summary)
-    except (
-        Exception
-    ) as e:  # a draft decides who the mail reaches: unread, ask rather than judge an id
-        log.warning(
-            f"{LogTag.HIL} draft unreadable; asking",
-            tool_name=call.name,
-            error=str(e),
-            error_type=type(e).__name__,
+        return IntentDecision(
+            "ask", _INSTRUCTIONS_UNREADABLE_REASON, user_reason=ASK_INSTRUCTIONS_UNREADABLE
         )
-        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON)
+    if sent is not None and sent.draft is None:
+        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON, user_reason=ASK_DRAFT_UNREADABLE)
+    judged = _judged_call(call, tool, summary, sent)
+    own = await _own_addresses(context.user_id, integration, configurable)
+    judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
     decision = await judge_intent(
         AutoContext(
             user_id=context.user_id,
             history=history,
             never_auto=never_auto,
+            # Only a permission the user granted can let a call run; a task
+            # one reaches only the runs of its own task.
+            permissions=permissions_reaching(
+                prefs.standing_permissions,
+                tool_name=call.name,
+                integration=integration,
+                active_todo_id=configurable.get("active_todo_id"),
+            ),
             standing_rules=tuple(
                 text
                 for scope in (GLOBAL_INSTRUCTIONS_SCOPE, integration)
@@ -441,7 +531,9 @@ async def _judge(
         # may ground a pick from a list; this run's own messages are context alone.
         prior_calls=prior_tool_calls(request.state, call.id),
         assistant=AssistantTurns(
-            shown=context.assistant_turns, run=tuple(recent_assistant_turns(request.state))
+            shown=assistant_lines(context.conversation),
+            run=tuple(recent_assistant_turns(request.state)),
+            conversation=context.conversation,
         ),
     )
     if decision.outcome == "accept":
@@ -449,17 +541,22 @@ async def _judge(
         capture(
             UserId(context.user_id),
             HilDecisionSubmitted(
-                decision=ApprovalOutcome.APPROVED, tool_name=call.name, via="auto"
+                decision=ApprovalOutcome.APPROVED,
+                tool_name=call.name,
+                via="auto",
+                standing_scope=None
+                if decision.standing_scope is None
+                else _STANDING_SCOPE_EVENT[decision.standing_scope],
             ),
         )
     return decision
 
 
-async def _judged_call(
-    user_id: str, call: GatedCall, tool: BaseTool | None, summary: str
+def _judged_call(
+    call: GatedCall, tool: BaseTool | None, summary: str, sent: SentDraft | None
 ) -> JudgedCall:
     """Build the call as the judge sees it: a draft send is the email its draft holds."""
-    if call.name != GMAIL_SEND_DRAFT_TOOL:
+    if sent is None or sent.draft is None:
         return JudgedCall(
             tool_name=call.name,
             # The REAL tool's description — for an execute-proxied call the
@@ -469,9 +566,24 @@ async def _judged_call(
             summary=summary,
             tool_schema=tool_schema(tool),
         )
-    send = GmailSendDraftArguments.model_validate(call.args)
-    draft = await read_gmail_draft(user_id, send.draft_id, account=call.account)
-    return draft_send_call(draft, summary)
+    return draft_send_call(sent.draft, summary)
+
+
+async def _changes_an_app(user_id: str, call: GatedCall) -> bool:
+    """Whether the call could write to, send from or change an app the user connected.
+
+    A browser tool drives the user's signed-in web apps and its page actions never come
+    back through this gate, so a restricted run refuses every one of them. An app's own
+    tool (Composio or MCP) counts unless it is classified read-only; a name nothing
+    resolves cannot run either, so it changes nothing.
+    """
+    if call.name in BROWSER_TOOLS:
+        return True
+    resolved = await resolve_tool(user_id, call.name)
+    # Resolution canonicalizes aliases such as browser-open, so the name it reports is the check.
+    if resolved is not None and resolved.name in BROWSER_TOOLS:
+        return True
+    return await writes_to_an_app(resolved)
 
 
 def _integration_of(tool: BaseTool | None, tool_name: str) -> str | None:
@@ -515,19 +627,28 @@ class _AutoVerdict:
     runs: bool = False
     asked: bool = False
     note: str = ""
+    user_reason: str | None = None
 
 
 async def _auto_ledger_verdict(
-    request: ToolCallRequest, context: GateContext, call: GatedCall, policy: GatingPolicy
+    request: ToolCallRequest,
+    context: GateContext,
+    call: GatedCall,
+    policy: GatingPolicy,
+    sent: SentDraft | None,
 ) -> _AutoVerdict:
     """Let auto mode run a ledger-path call, or say why it still needs the user."""
     if policy != "auto":
         return _AutoVerdict()
     integration_name = await _integration_name_for(request, context.user_id, call.name)
     summary = describe_call(
-        call.name, call.args, integration_name, call.account, clock=_user_clock(request)
+        call.name,
+        shown_args(call, sent),
+        integration_name,
+        call.account,
+        clock=run_clock(configurable_of(request)),
     ).headline
-    decision = await _judge(request, context, call, summary)
+    decision = await _judge(request, context, call, summary, sent)
     if decision.outcome == "accept":
         log.info(
             f"{LogTag.HIL} auto-approved (ledger path)",
@@ -536,7 +657,7 @@ async def _auto_ledger_verdict(
         )
         return _AutoVerdict(runs=True)
     note = f" Auto mode wasn't sure: {decision.reason}" if decision.reason else ""
-    return _AutoVerdict(asked=True, note=note)
+    return _AutoVerdict(asked=True, note=note, user_reason=decision.user_reason)
 
 
 def _live_envelope_message(
@@ -572,10 +693,11 @@ def _same_run_refusal_message(call: GatedCall, denied: ApprovalLedgerDocument) -
     )
 
 
-def _prior_denial_note(denied: ApprovalLedgerDocument | None) -> str:
-    """Render the earlier-denial aside for a fresh pending message; empty when there is none."""
-    if denied is None:
+def prior_denial_note(prior: ApprovalLedgerDocument | None) -> str:
+    """Render the earlier-denial aside for a fresh ask; empty when the same call was never denied."""
+    if prior is None or prior.outcome is not ApprovalOutcome.DENIED:
         return ""
+    denied = prior
     when = f" at {denied.decided_at.isoformat()}" if denied.decided_at else ""
     why = f", saying {denied.feedback!r}" if denied.feedback else ""
     return (
@@ -610,7 +732,7 @@ async def _invalid_args_message(
         return None
     if tool is None:
         return None
-    validated = _validate_args(tool, call.args)
+    validated = _validate_args(tool, call.args, Exposure.INTERNAL)
     if isinstance(validated, DispatchError):
         return _tool_message(
             call,
@@ -674,21 +796,259 @@ def _tool_message(call: GatedCall, content: str, status: HILToolMessageStatus) -
     )
 
 
-def _user_clock(request: ToolCallRequest) -> UserClock:
+def run_clock(configurable: AgentConfigurable) -> UserClock:
     """Return the run's home clock, so a description says "tomorrow" on the user's calendar."""
-    configurable: AgentConfigurable = configurable_of(request)
-    return UserClock.current(Timezone.parse(configurable.get("user_timezone")))
+    return UserClock.current(Timezone.parse_strict(configurable.get("user_timezone")))
 
 
 async def _integration_name_for(
     request: ToolCallRequest, user_id: str, tool_name: str
+) -> str | None:
+    """Name the approval card's integration, reading the real tool behind a proxied call."""
+    return await integration_name_of(
+        tool_name, lambda: gated_tool_object(request, user_id, tool_name)
+    )
+
+
+# --- asking on the ledger: shared with an outside app's calls (connected_app.py) ---------
+
+
+@dataclass(frozen=True)
+class Ask:
+    """One gated call to ask the user about, as its card and its ledger row will hold it."""
+
+    proposal: ApprovalProposal
+    #: The logged live work the approval holds; the ledger row takes it from here.
+    task_id: str
+    call: GatedCall
+    description: ApprovalDescription
+    integration_name: str | None
+    #: The run that asks; a background one has no live client, so its card is pushed at once.
+    stream_id: str
+    background: bool
+    #: Why auto mode did not cover the call, in the user's words; None when it was not judged.
+    auto_reason: str | None = None
+
+
+async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
+    """Ask in the log first, then register the row: a row exists only for a request the log holds.
+
+    Return the new approval's id, or the live row a concurrent identical ask registered first.
+    A request whose row never landed is one the sweeper withdraws.
+    """
+    proposal = ask.proposal
+    ap_id = new_approval_id()
+    await record_approval_requested(
+        proposal.conversation_id,
+        proposal.user_id,
+        ApprovalRequested(
+            id=f"approval:{ap_id}",
+            task_id=ask.task_id,
+            approval_id=ap_id,
+            description=ask.description,
+            expires_at=datetime.now(UTC) + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS),
+            tool_call_id=ask.call.id,
+            gated_tool_name=ask.call.name,
+            integration_name=ask.integration_name,
+            args_preview=to_jsonable_python(ask.call.args),
+            auto_reason=ask.auto_reason,
+            always_asks=asks_every_time(ask.call.name, ask.call.args),
+        ),
+    )
+    registered = await approval_ledger_repository.register(
+        proposal.model_copy(update={"task_id": ask.task_id}), ap_id
+    )
+    if registered != ap_id:
+        await record_approval_decided(
+            proposal.conversation_id, proposal.user_id, ap_id, ApprovalOutcome.WITHDRAWN, None
+        )
+        winner = await approval_ledger_repository.get_by_approval_id(registered)
+        if winner is None:
+            raise ApprovalRequestNotFoundError()
+        return winner
+    log.info(
+        f"{LogTag.HIL} Ledger registered gated call", approval_id=ap_id, tool_name=ask.call.name
+    )
+    await announce_approval(
+        GatedApproval(
+            approval_id=ap_id,
+            stream_id=ask.stream_id,
+            user_id=proposal.user_id,
+            conversation_id=proposal.conversation_id,
+            tool_call=ask.call,
+            summary=ask.description.headline,
+            description=ask.description,
+            integration_name=ask.integration_name,
+        ),
+        background=ask.background,
+    )
+    return ap_id
+
+
+#: The ended asks of a call that may still refuse it: GAIA's own runs hear only a no.
+_DENIED_ONLY: frozenset[ApprovalOutcome] = frozenset({ApprovalOutcome.DENIED})
+
+
+@dataclass(frozen=True)
+class LedgerCall:
+    """One gated call as the ledger dedupes and asks it: whose, in which chat, proposed by whom."""
+
+    user_id: str
+    conversation_id: str
+    call: GatedCall
+    #: The draft a draft send would send, read once by the caller.
+    sent: SentDraft | None
+    #: The real tool behind the call, looked up only when the ask needs it.
+    tool: Callable[[], Awaitable[BaseTool | None]]
+    clock: UserClock
+    owner_agent: str
+    #: The run that asks: the stream its card goes to, and the run the ask names as its proposer.
+    stream_id: str
+    background: bool
+    owner_run_type: LedgerOwner | None = None
+    owner_id: str | None = None
+    #: The outside app's grant the call comes through: its asks are its own (see approval_fingerprint).
+    grant: str | None = None
+    #: Which ended asks of the same call the caller may still refuse it with.
+    refused_outcomes: frozenset[ApprovalOutcome] = _DENIED_ONLY
+    auto_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Collapsed:
+    """A live ask of the same call answers it: still waiting, or approved and not yet run."""
+
+    row: ApprovalLedgerDocument
+
+
+@dataclass(frozen=True)
+class Refused:
+    """The newest ended ask of the same call that the caller says still refuses it."""
+
+    row: ApprovalLedgerDocument
+
+
+@dataclass(frozen=True)
+class Twinned:
+    """The call was asked, but a concurrent identical ask registered first: that live row answers it."""
+
+    row: ApprovalLedgerDocument
+
+
+@dataclass(frozen=True)
+class Asked:
+    """The call was asked afresh under its new approval."""
+
+    approval_id: str
+    summary: str
+    #: The newest ended ask of the same call that no longer refuses it; None when there is none.
+    prior: ApprovalLedgerDocument | None
+
+
+LedgerAnswer = Collapsed | Refused | Twinned | Asked
+
+
+async def ask_once(
+    ledger_call: LedgerCall,
+    *,
+    refuses: Callable[[ApprovalLedgerDocument], bool],
+    work: Callable[[str], Awaitable[str]],
+) -> LedgerAnswer:
+    """Answer a gated call from the ledger, or ask the user about it: the one dedupe every asker uses.
+
+    A live ask of the same call answers it; the newest ended one answers when refuses says so.
+    Otherwise work(headline) names the logged work the ask holds, and the call is asked.
+    """
+    call, conversation_id = ledger_call.call, ledger_call.conversation_id
+    sent = ledger_call.sent
+    approved_draft_digest = (
+        draft_digest(sent.draft) if sent is not None and sent.draft is not None else None
+    )
+    fingerprint = approval_fingerprint(
+        call.name,
+        call.args,
+        call.account,
+        draft_hash=approved_draft_digest,
+        grant=ledger_call.grant,
+    )
+    live = await approval_ledger_repository.find_live(fingerprint, conversation_id)
+    if live is not None:
+        return Collapsed(live)
+    ended = await approval_ledger_repository.find_latest_ended(
+        fingerprint, conversation_id, ledger_call.refused_outcomes
+    )
+    if ended is not None and refuses(ended):
+        return Refused(ended)
+    integration_name = await integration_name_of(call.name, ledger_call.tool)
+    amended = (
+        await approval_ledger_repository.find_amended(call.amends, conversation_id)
+        if call.amends
+        else None
+    )
+    # A draft send's earlier ask held only the draft's id, so no change can be read off it.
+    amended_args = (
+        amended.args
+        if amended is not None and amended.tool_name == call.name and sent is None
+        else None
+    )
+    description = describe_call(
+        call.name,
+        shown_args(call, sent),
+        integration_name,
+        call.account,
+        amended_args=amended_args,
+        clock=ledger_call.clock,
+    )
+    task_id = await work(description.headline)
+    asked = await ask_on_ledger(
+        Ask(
+            proposal=ApprovalProposal(
+                conversation_id=conversation_id,
+                user_id=ledger_call.user_id,
+                fingerprint=fingerprint,
+                tool_name=call.name,
+                tool_key=hil_call_key(
+                    call.name, mcp_tool_identity(await ledger_call.tool()), call.args
+                ),
+                args=call.args,
+                account=call.account,
+                summary=description.headline,
+                preview=call_preview(call.args),
+                about=integration_name,
+                owner_agent=ledger_call.owner_agent,
+                proposing_run_id=ledger_call.stream_id,
+                owner_run_type=ledger_call.owner_run_type,
+                owner_id=ledger_call.owner_id,
+                approved_draft_digest=approved_draft_digest,
+            ),
+            task_id=task_id,
+            call=call,
+            description=description,
+            integration_name=integration_name,
+            stream_id=ledger_call.stream_id,
+            background=ledger_call.background,
+            auto_reason=ledger_call.auto_reason,
+        )
+    )
+    if isinstance(asked, ApprovalLedgerDocument):
+        return Twinned(asked)
+    return Asked(asked, description.headline, ended)
+
+
+def call_preview(args: dict[str, object]) -> str:
+    """Return a ledger row's short preview of the call's arguments."""
+    return clip_text(json.dumps(args, default=str), _PREVIEW_CHARS)
+
+
+async def integration_name_of(
+    tool_name: str, tool: Callable[[], Awaitable[BaseTool | None]]
 ) -> str | None:
     """Name the approval card's integration: the registry category, else the MCP server."""
     registry = await get_tool_registry()
     category = registry.get_category(registry.get_category_of_tool(tool_name))
     if category is not None:
         return category.integration_name
-    mcp_tool = mcp_tool_identity(await gated_tool_object(request, user_id, tool_name))
+    mcp_tool = mcp_tool_identity(await tool())
     if mcp_tool is None:
         return None
     resolved = await IntegrationResolver.resolve(mcp_tool.integration_id)

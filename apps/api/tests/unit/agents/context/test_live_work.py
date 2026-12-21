@@ -1,4 +1,4 @@
-"""The comms turn-start sections for work running beside the chat: background executor and browser task.
+"""The comms turn-start section for work running beside the chat: the background executor.
 
 The executor block is how comms knows whether its background work is really
 running. It reads the busy lock, the holder's liveness and the background
@@ -10,9 +10,6 @@ actually be in:
   for the lock's whole 30-minute TTL, so a retry was answered "already on it");
 * no holder reads "nothing is running", so a stale hand-off in history is never
   taken as live work.
-
-The browser block tells comms what the chat's browser task is doing, and only
-on turns answering the user's own message.
 """
 
 import asyncio
@@ -20,11 +17,10 @@ from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
 import pytest
-from tests.browser_factories import make_browser_job_state
 from tests.helpers import captured_wide_event
 
 from app.agents.context import live_work
-from app.agents.context.live_work import build_browser_task_block, build_executor_status_block
+from app.agents.context.live_work import build_executor_status_block
 from app.agents.context.section_context import ExecutionMode, SectionContext
 from app.agents.context.tiers import AgentTier
 from app.agents.core.background.executor_queue import (
@@ -38,14 +34,9 @@ from app.constants.cache import (
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
-from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
 from app.models.agent_models import RunningSubagent
 from app.models.executor_activity_models import ExecutorActivitySnapshot
-from app.schemas.browser import NewHandoff
-from app.schemas.browser_job import BrowserJobState, BrowserJobStatus, BrowserJobStopped
-from app.services.browser.handoff import bot_chat_address, create_pending_handoff
-from app.services.browser.jobs import put_job_state, record_ending, set_latest_job
 
 pytestmark = pytest.mark.unit
 
@@ -237,129 +228,3 @@ async def test_a_failing_status_read_yields_nothing_and_says_why(
     [logged] = [e for e in event["errors"] if "Executor status unavailable" in e["msg"]]
     assert logged["msg"] == f"{LogTag.AGENT} Executor status unavailable"
     assert logged["error_type"] == "ConnectionError"
-
-
-# ── Browser task ─────────────────────────────────────────────────────
-
-
-def _job(job_id: str, task: str) -> BrowserJobState:
-    return make_browser_job_state(
-        job_id,
-        status=BrowserJobStatus.RUNNING,
-        task=task,
-        conversation_id=CONV,
-        user_id=USER,
-        in_background=True,
-    )
-
-
-async def _running(job_id: str, task: str) -> None:
-    await set_latest_job(CONV, job_id)
-    await put_job_state(_job(job_id, task))
-
-
-async def test_a_running_task_is_wrapped_in_its_tag(
-    fake_redis: fakeredis.aioredis.FakeRedis,
-) -> None:
-    await _running("job-1", "book a table for two")
-
-    block = await build_browser_task_block(_ctx())
-
-    assert block == "<browser_task>\nRunning. Task: book a table for two\n</browser_task>\n"
-
-
-async def test_a_paused_task_says_what_it_waits_on(
-    fake_redis: fakeredis.aioredis.FakeRedis,
-) -> None:
-    await _running("job-1", "book a table for two")
-    await create_pending_handoff(
-        "h1",
-        NewHandoff(
-            job_id="job-1",
-            user_id=USER,
-            conversation_id=CONV,
-            reason="Sign in to opentable.com",
-            reply_to=CONV,
-        ),
-    )
-
-    block = await build_browser_task_block(_ctx())
-
-    assert "Paused" in block
-    assert "Sign in to opentable.com" in block
-    assert "Running" not in block
-
-
-async def test_an_ended_task_leaves_no_block(fake_redis: fakeredis.aioredis.FakeRedis) -> None:
-    await _running("job-1", "book a table for two")
-    await record_ending("job-1", BrowserJobStopped())
-
-    assert await build_browser_task_block(_ctx()) == ""
-
-
-async def test_a_background_turn_gets_no_block(fake_redis: fakeredis.aioredis.FakeRedis) -> None:
-    await _running("job-1", "book a table for two")
-
-    assert await build_browser_task_block(_ctx()) != ""
-    assert await build_browser_task_block(_ctx(execution_mode="background")) == ""
-
-
-@pytest.mark.parametrize(
-    "missing", [{"conversation_id": None}, {"user_id": None}], ids=["conversation", "user"]
-)
-async def test_a_turn_without_its_chat_or_user_gets_no_block(
-    fake_redis: fakeredis.aioredis.FakeRedis,
-    monkeypatch: pytest.MonkeyPatch,
-    missing: dict[str, None],
-) -> None:
-    read = AsyncMock()
-    monkeypatch.setattr(live_work, "chat_browser_tasks", read)
-
-    assert await build_browser_task_block(_ctx(**missing)) == ""
-    read.assert_not_awaited()
-
-
-async def test_a_failed_read_yields_nothing_and_says_why(
-    fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        live_work, "chat_browser_tasks", AsyncMock(side_effect=ConnectionError("redis down"))
-    )
-
-    async with captured_wide_event() as event:
-        block = await build_browser_task_block(_ctx())
-
-    assert block == ""
-    [logged] = [e for e in event["errors"] if "Browser task status unavailable" in e["msg"]]
-    assert logged["msg"] == f"{LogTag.BROWSER} Browser task status unavailable"
-    assert logged["error_type"] == "ConnectionError"
-
-
-async def test_a_paused_run_a_newer_run_displaced_from_the_bot_chat_is_still_described(
-    fake_redis: fakeredis.aioredis.FakeRedis,
-) -> None:
-    """The user's bot chat is shared by the runs they start from any chat; the newer one takes its latest key."""
-    dm = bot_chat_address(ConversationSource.TELEGRAM, USER)
-    for job_id, task in (("job-old", "book a table"), ("job-new", "buy a lamp")):
-        await set_latest_job(dm, job_id)
-        await put_job_state(_job(job_id, task))
-    await create_pending_handoff(
-        "h-old",
-        NewHandoff(
-            job_id="job-old",
-            user_id=USER,
-            conversation_id="conv-group",
-            reason="Sign in to opentable.com",
-            reply_to=dm,
-        ),
-    )
-
-    block = await build_browser_task_block(
-        _ctx(conversation_id="conv-dm", source=ConversationSource.TELEGRAM.value)
-    )
-
-    assert block.splitlines()[1:-1] == [
-        "Running. Task: buy a lamp",
-        "Paused, waiting for the user to finish a step in the live view: "
-        "Sign in to opentable.com. Task: book a table",
-    ]

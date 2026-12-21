@@ -3,8 +3,8 @@
 from app.agents.prompts.brief_composition_prompts import (
     COMPOSITION_EXAMPLES,
     COMPOSITION_PROMPT,
-    CRITERIA_LINE,
-    NO_CRITERIA,
+    NO_APP_RULES,
+    NO_PROFILE,
 )
 from app.agents.prompts.briefing_prompts import UNTRUSTED_DATA_NOTE
 from app.constants.briefing import (
@@ -17,7 +17,6 @@ from app.constants.briefing import (
     MAX_BAR_CATEGORIES,
     MAX_BRIEF_BLOCKS,
     MAX_BRIEF_CHARTS,
-    MAX_BRIEF_ITEMS,
     MAX_ITEMS_PER_BLOCK,
     MIN_TREND_POINTS,
     BriefAction,
@@ -39,19 +38,17 @@ from app.services.hil.utils import untrusted_fence
 def composition_prompt(pool: FactPool, frame: str, facts: str) -> str:
     """Return the prompt that composes a brief over the pool, laid out as facts, in its kind's frame.
 
-    The pool and the scouts' criteria are read from the user's apps, so both sit inside a fence.
+    The pool is read from the user's apps, so it sits inside a fence.
     """
     context = pool.context
     fence = untrusted_fence()
     return COMPOSITION_PROMPT.format(
         untrusted=UNTRUSTED_DATA_NOTE.format(fence=fence),
         fence=fence,
-        frame=frame.format(reader=context.reader, today=context.clock.date_str),
+        frame=frame.format(reader=context.reader, today=context.clock.today),
         reader=context.reader,
-        criteria="\n".join(
-            CRITERIA_LINE.format(app=app, text=text) for app, text in pool.criteria.items()
-        )
-        or NO_CRITERIA,
+        profile=context.profile or NO_PROFILE,
+        app_rules="\n".join(f"- {rule}" for rule in context.app_rules) or NO_APP_RULES,
         context=context_block(context),
         pool=facts,
         examples=COMPOSITION_EXAMPLES,
@@ -71,6 +68,5 @@ def composition_prompt(pool: FactPool, frame: str, facts: str) -> str:
         min_trend=MIN_TREND_POINTS,
         max_bars=MAX_BAR_CATEGORIES,
         max_blocks=MAX_BRIEF_BLOCKS,
-        max_items=MAX_BRIEF_ITEMS,
         max_charts=MAX_BRIEF_CHARTS,
     )

@@ -67,6 +67,7 @@ def _target(abs_path: str = ABS_PATH, session_id: str | None = SESSION_ID) -> Ed
         role=MountRole.SCRATCH,
         role_conv=SESSION_ID if session_id is not None else None,
         session_id=session_id,
+        writer=gaia_task_files.NoteWriter(user_id=USER_ID, background=False),
     )
 
 
@@ -585,13 +586,13 @@ async def test_maybe_edit_task_file_logs_unexpected_failure_exactly() -> None:
     with (
         patch(
             f"{MODULE}.gaia_task_files.resolve",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ),
         patch(f"{MODULE}.log") as mock_log,
     ):
         out = await _maybe_edit_task_file(TASK_REL, _target(TASK_ABS), _patch("a", "b"))
 
-    assert out == "Error editing todo notes: mongo down"
+    assert out == "Error editing todo notes: database down"
     mock_log.error.assert_called_once_with(
         "edit task file failed", error_type="RuntimeError", exc_info=True
     )
@@ -614,7 +615,7 @@ async def test_edit_task_file_forwards_exact_args_and_emits() -> None:
 
     assert out == "edited"
     mock_read.assert_awaited_once_with(task_ref, USER_ID)
-    mock_write.assert_awaited_once_with(task_ref, USER_ID, "hello new world")
+    mock_write.assert_awaited_once_with(task_ref, target.writer, "hello new world")
     mock_log.set.assert_called_once_with(write_via="todo_document")
     mock_emit.assert_called_once_with(
         target.abs_path, len(b"hello new world"), 1, target.session_id

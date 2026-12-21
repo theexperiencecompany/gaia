@@ -41,7 +41,7 @@ LINEAR_CUSTOM_SEARCH_ISSUES(query="<keywords from user request>")
 If similar issues exist:
 - Show them to the user: "I found these existing issues that look similar..."
 - Ask if they want to proceed or update an existing one
-- Only continue to creation after user confirms no duplicate
+- Create a new issue only when they choose to; otherwise update the existing one
 
 ### Step 2: Learn Team Patterns
 

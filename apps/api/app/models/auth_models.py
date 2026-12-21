@@ -5,13 +5,14 @@ auth_credentials (the first account administers the instance), invite links in
 auth_invites, and the session itself is an HS256 JWT in the gaia_session cookie.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.constants.auth import MIN_PASSWORD_LENGTH
-from app.models.document_models import MongoDocument
+from app.models.document_models import OwnedDocument, StoredDocument
+from app.models.field_types import Int32, NonBlankStr
 from app.utils.email_utils import canonical_email
 
 ADMIN_CREDENTIAL_SLOT = "admin"
@@ -45,7 +46,7 @@ BcryptLimitedPassword = Annotated[
 NormalizedEmail = Annotated[EmailStr, AfterValidator(canonical_email)]
 
 
-class LocalCredentialDocument(MongoDocument):
+class LocalCredentialDocument(OwnedDocument):
     """One row per local user in the auth_credentials collection.
 
     password_hash is a bcrypt hash, never the password. Only the first account's
@@ -55,15 +56,14 @@ class LocalCredentialDocument(MongoDocument):
 
     model_config = ConfigDict(extra="ignore")
 
-    user_id: str
     password_hash: str
     slot: str | None = None
     # Monotonic session revocation counter. Embedded as ``ver`` in the JWT;
     # bumping it (e.g. on password change) invalidates all previously issued
     # tokens whose ``ver`` no longer matches.
-    token_version: int = 0
+    token_version: Int32 = 0
     disabled_at: datetime | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class LocalCredentialUpdate(BaseModel):
@@ -72,30 +72,30 @@ class LocalCredentialUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     password_hash: str | None = None
-    token_version: int | None = None
+    token_version: Int32 | None = None
     disabled_at: datetime | None = None
 
 
-class LocalInviteDocument(MongoDocument):
+class LocalInviteDocument(StoredDocument):
     """A single-use self-host invite link in auth_invites; only the token's SHA-256 is stored."""
 
     model_config = ConfigDict(extra="ignore")
 
-    token_hash: str
+    token_hash: NonBlankStr
     created_by: str
     expires_at: datetime
     used_at: datetime | None = None
-    used_by: str | None = None
     revoked_at: datetime | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class LocalInviteUpdate(BaseModel):
-    """Typed update payload for an invite; only the redeemer is set after redemption."""
+    """Typed update payload for an invite: its redemption, or its revocation."""
 
     model_config = ConfigDict(extra="forbid")
 
-    used_by: str | None = None
+    used_at: datetime | None = None
+    revoked_at: datetime | None = None
 
 
 class SignupRequest(BaseModel):

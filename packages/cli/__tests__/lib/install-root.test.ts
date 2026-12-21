@@ -102,14 +102,14 @@ describe("detectSetupMode", () => {
     expect(await detectSetupMode(dir)).toBe("selfhost");
   });
 
-  it("falls back to where MONGO_DB points when SETUP_MODE is absent", async () => {
+  it("falls back to where POSTGRES_URL points when SETUP_MODE is absent", async () => {
     const selfhost = checkout(
       "old-selfhost",
-      "MONGO_DB=mongodb://mongo:27017/gaia\n",
+      "POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph\n", // pragma: allowlist secret
     );
     const dev = checkout(
       "old-dev",
-      "MONGO_DB=mongodb://localhost:27017/gaia\n",
+      "POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres\n", // pragma: allowlist secret
     );
     expect(await detectSetupMode(selfhost)).toBe("selfhost");
     expect(await detectSetupMode(dev)).toBe("developer");
@@ -118,7 +118,7 @@ describe("detectSetupMode", () => {
   it("ignores a commented-out line", async () => {
     const dir = checkout(
       "commented",
-      "# MONGO_DB=mongodb://mongo:27017/gaia\nMONGO_DB=mongodb+srv://cluster.example/gaia\n",
+      "# POSTGRES_URL=postgresql://postgres@postgres:5432/langgraph\nPOSTGRES_URL=postgresql://gaia@db.example.com:5432/gaia\n",
     );
     expect(await detectSetupMode(dir)).toBeNull();
   });

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, TypeAdapter
 from typing_extensions import TypedDict
 
 from app.constants.chat import MAX_MESSAGE_LENGTH
@@ -20,6 +20,17 @@ class MessageDict(TypedDict):
     content: str
 
 
+class ChatTurn(BaseModel):
+    """One chat turn read by attribute, for code that renders turns as text."""
+
+    role: str = "user"
+    content: str = ""
+
+
+#: Reads chat turns (MessageDict or any {role, content} mapping) as ChatTurns.
+CHAT_TURNS = TypeAdapter(list[ChatTurn])
+
+
 class FileData(BaseModel):
     """Uploaded-file reference attached to a chat message."""
 
@@ -28,11 +39,11 @@ class FileData(BaseModel):
     filename: str
     type: str | None = "file"
     message: str | None = "File uploaded successfully"
-    # Server-owned summary of the file's content. Populated from MongoDB on the
+    # Server-owned summary of the file's content. Populated from the stored file row on the
     # agent path and on the upload response; never trusted from inbound requests.
     description: str | None = None
     # Where the file landed in the session workspace, or None when it is not
-    # mirrored. Server-owned and filled from MongoDB on the agent path only;
+    # mirrored. Server-owned and filled from the stored file row on the agent path only;
     # the upload response never carries it.
     sandbox_path: str | None = None
 

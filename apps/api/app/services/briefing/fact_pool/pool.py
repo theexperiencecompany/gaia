@@ -26,6 +26,7 @@ from app.services.briefing.fact_pool.mail_series import (
     sorted_mail_series,
     thread_series,
 )
+from app.services.briefing.fact_pool.must_show import marked_must_show
 from app.services.briefing.fact_pool.quotes import quote_spans
 from app.services.briefing.fact_pool.run_series import run_series
 from app.services.briefing.fact_pool.signal_series import signal_series
@@ -50,6 +51,10 @@ class PoolContext:
     recent_openings: list[str] = field(default_factory=list)
     #: The connected apps the brief could not read, the calendar aside (it has its own line).
     unread: list[UnreadSource] = field(default_factory=list)
+    #: Memory's note on who the reader is (where they live and work, what they use); "" when none.
+    profile: str = ""
+    #: The rules the reader set in chat for their apps, one line each ("Slack: only DMs").
+    app_rules: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -61,8 +66,6 @@ class FactPool:
     quotes: list[QuoteSpan]
     goals: list[GoalState]
     context: PoolContext
-    #: How each app's scout tells what needs this user, by the app's display name.
-    criteria: Mapping[str, str]
 
     @property
     def composable(self) -> bool:
@@ -92,7 +95,6 @@ class PoolReads:
     #: The calendar over the series window, as Google sent it.
     calendar: Sequence[GoogleCalendarEventResource]
     goals: Sequence[StatedGoal]
-    criteria: Mapping[str, str]
     #: The run's one read of the user's work, which the work series and goals count from.
     work: BriefReads
 
@@ -105,18 +107,20 @@ async def _series(
     user_id: str, window: DayWindow, reads: PoolReads, now: datetime
 ) -> list[DataSeries]:
     """Run every series producer over the window."""
-    threads = await todo_repository.list_external_ref_activity_since(
-        user_id, ExternalRefSource.GMAIL_THREAD, since=window.start
+    threads = await todo_repository.count_external_ref_activity_by_day(
+        user_id, ExternalRefSource.GMAIL_THREAD, day_starts=window.day_starts
     )
-    verdicts = await email_verdict_repository.list_since(user_id, since=now - SORT_SPAN)
-    runs = await workflow_executions_repository.list_run_moments_since(
-        user_id, window.start, exclude_workflow_ids=reads.work.rhythm_workflow_ids
+    sorted_mail = await email_verdict_repository.count_by_bucket_since(
+        user_id, since=now - SORT_SPAN
+    )
+    runs = await workflow_executions_repository.count_runs_by_day(
+        user_id, window.day_starts, exclude_workflow_ids=reads.work.rhythm_workflow_ids
     )
     return [
         *work_series(reads.work.completed.since(window.start), window),
         *calendar_series(reads.calendar, window),
         *thread_series(threads, window),
-        *sorted_mail_series(verdicts),
+        *sorted_mail_series(sorted_mail),
         *run_series(runs, window),
         *signal_series(reads.signals),
     ]
@@ -130,10 +134,9 @@ async def build_fact_pool(
     # Every open todo, so a goal's open count is whole: the user's own and GAIA's tracked ones.
     open_todos = [*reads.work.open_own, *reads.work.open_tracked]
     return FactPool(
-        items=reads.items,
+        items=marked_must_show(reads.items, context.clock),
         series=await _series(user_id, window, reads, now),
         quotes=quote_spans(reads.items),
         goals=goal_states(reads.goals, _distinct([*completed, *open_todos]), now, window.dates[0]),
         context=context,
-        criteria=reads.criteria,
     )

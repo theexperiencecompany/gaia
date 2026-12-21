@@ -9,7 +9,7 @@ tests:
   - name: gaia-internal-service-down fires only for the instance that reports 0
     interval: 1m
     input_series:
-      - series: 'probe_success{job="blackbox_internal",instance="embedding-sidecar:8200"}'
+      - series: 'probe_success{job="blackbox_internal",instance="telegram-bot:3202"}'
         values: '0x30'
       - series: 'probe_success{job="blackbox_internal",instance="discord-bot:3200"}'
         values: '1x30'
@@ -24,7 +24,7 @@ tests:
               service: availability
               incident: availability
               job: blackbox_internal
-              instance: embedding-sidecar:8200
+              instance: telegram-bot:3202
             exp_annotations:
               runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-internal-service-down
               __dashboardUid__: gaia-containers
@@ -33,7 +33,7 @@ tests:
   - name: gaia-internal-service-down stays quiet when every instance is up
     interval: 1m
     input_series:
-      - series: 'probe_success{job="blackbox_internal",instance="embedding-sidecar:8200"}'
+      - series: 'probe_success{job="blackbox_internal",instance="telegram-bot:3202"}'
         values: '1x30'
       - series: 'probe_success{job="blackbox_internal",instance="discord-bot:3200"}'
         values: '1x30'

@@ -4,18 +4,10 @@ import Image from "next/image";
 import { memo, useState } from "react";
 
 import { useUrlMetadata } from "@/features/chat/hooks/useUrlMetadata";
+import { getFaviconUrl } from "@/lib/favicon";
 
 interface TodoLinkPreviewProps {
   href: string;
-}
-
-function getFallbackFaviconUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `https://www.google.com/s2/favicons?domain=${parsed.hostname}&sz=64`;
-  } catch {
-    return "";
-  }
 }
 
 export const TodoLinkPreview = memo(function TodoLinkPreview({
@@ -25,7 +17,7 @@ export const TodoLinkPreview = memo(function TodoLinkPreview({
   const [faviconFailed, setFaviconFailed] = useState(false);
 
   const label = data?.title?.trim() || href;
-  const faviconUrl = data?.favicon || getFallbackFaviconUrl(href);
+  const faviconUrl = data?.favicon || getFaviconUrl(href);
 
   // Plain <a> (not HeroUI Link) so the link is a normal inline element and
   // its text wraps as part of the surrounding paragraph. The parent h4's

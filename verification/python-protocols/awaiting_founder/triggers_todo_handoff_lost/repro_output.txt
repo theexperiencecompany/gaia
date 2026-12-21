@@ -1,0 +1,3 @@
+process_event -> status='success' message='No matching workflows'; nothing schedules a retry
+E       AssertionError: the event reached no watching todo and is reported handled
+E       assert 'success' != 'success'

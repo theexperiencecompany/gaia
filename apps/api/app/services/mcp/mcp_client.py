@@ -14,7 +14,7 @@ from mcp_use.client.session import MCPSession
 from app.config.settings import settings
 from app.constants.cache import OAUTH_DISCOVERY_PREFIX
 from app.constants.device_bridge import DEVICE_TRANSPORT
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
 from app.constants.log_tags import LogTag
 from app.constants.mcp import (
     COMPOSIO_MCP_HOST,
@@ -22,11 +22,12 @@ from app.constants.mcp import (
     MCP_UNLISTED_CONNECT_MAX,
 )
 from app.constants.providers import CredentialProviderName
-from app.core.lazy_loader import providers
-from app.db.chroma.chroma_tools_store import index_tools_to_store
 from app.db.redis import delete_cache
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.vector.catalog_store import get_catalog_store
+from app.db.vector.tool_catalog import index_tools_to_store
 from app.helpers.namespace_utils import derive_integration_namespace
 from app.models.integration_models import Integration
 from app.models.mcp_config import (
@@ -36,6 +37,7 @@ from app.models.mcp_config import (
     MCPUseServerConfig,
 )
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
+from app.services.integrations.read_status import record_read
 from app.services.integrations.user_integration_status import (
     announce_integration_changed,
     publish_tools_setup,
@@ -64,6 +66,7 @@ from app.services.mcp.mcp_tools_service import (
     RawToolMetadata,
     store_mcp_tools,
 )
+from app.services.mcp.mcp_utils import wrap_tools_with_null_filter
 from app.services.mcp.oauth_discovery import discover_oauth_config, probe_mcp_connection
 from app.services.mcp.oauth_session_auth import StoredOAuthTokenAuth
 from app.services.mcp.resilient_adapter import ResilientLangChainAdapter
@@ -73,9 +76,11 @@ from app.services.mcp.token_management import (
 )
 from app.services.mcp.tool_naming import (
     ServerToolNames,
-    apply_gaia_names,
+    StoredServerNames,
+    ToolNaming,
     gaia_names_by_integration,
     live_server_tool_names,
+    named_copies,
     reserved_tool_names,
     server_identity,
     shared_index_tools,
@@ -86,7 +91,6 @@ from app.services.providers.provider_credentials_service import (
     resolve as resolve_composio_config,
 )
 from app.utils.background_tasks import spawn_background_task
-from app.utils.mcp_utils import wrap_tools_with_null_filter
 from app.utils.url_safety import assert_endpoint_url_allowed, assert_may_carry_credentials
 from shared.py.wide_events import log, log_context, spawn_logged_task
 
@@ -152,6 +156,8 @@ class MCPClient:
         self.token_store = MCPTokenStore(user_id)
         self._clients: dict[str, BaseMCPClient] = {}
         self._tools: dict[str, list[BaseTool]] = {}
+        # The connected servers' stored tool names, kept until the connected set moves.
+        self._stored_names: StoredServerNames | None = None
         self._connecting: dict[str, asyncio.Event] = {}
         self._connect_results: dict[str, list[BaseTool] | None] = {}
         # Integrations whose token refresh is already in flight on this call
@@ -182,7 +188,7 @@ class MCPClient:
         requires_auth: bool,
         auth_type: str,
     ) -> None:
-        """Update integration auth status in MongoDB after probe discovery.
+        """Update integration auth status in Postgres after probe discovery.
 
         Keeps the stored mcp_config in sync with the auth requirements actually
         discovered from the server, fixing stale requires_auth flags.
@@ -270,9 +276,10 @@ class MCPClient:
             )
         else:
             log.warning(
-                f"{LogTag.MCP} _build_config: no stored token, but requires_auth=True for user — raising 'OAuth authorization required'",
+                f"{LogTag.MCP} _build_config: no usable OAuth token, raising 'OAuth authorization required'",
                 integration_id=integration_id,
                 user_id=self.user_id,
+                reason=await self.token_store.oauth_token_unavailable_reason(integration_id),
             )
             raise MCPAuthorizationRequiredError(integration_id)
 
@@ -297,7 +304,7 @@ class MCPClient:
         """
         # Return cached tools if already connected
         if integration_id in self._tools:
-            return self._tools[integration_id]
+            return await self._named(integration_id)
 
         # If another coroutine is already connecting this integration, wait for it
         if integration_id in self._connecting:
@@ -307,7 +314,7 @@ class MCPClient:
             )
             await self._connecting[integration_id].wait()
             if integration_id in self._tools:
-                return self._tools[integration_id]
+                return await self._named(integration_id)
             raise ValueError(f"Concurrent connect for {integration_id} failed")
 
         # Mark as connecting to prevent duplicate work
@@ -449,7 +456,7 @@ class MCPClient:
     async def _reset_to_disconnected(
         self, integration_id: str, *, status: IntegrationStatus = IntegrationStatus.CREATED
     ) -> None:
-        """Tear down a dead integration: Mongo status, PG creds, DCR client, Redis cache.
+        """Tear down a dead integration: status, PG creds, DCR client, Redis cache.
 
         Each step is swallowed so one failure doesn't block the rest.
         """
@@ -468,7 +475,7 @@ class MCPClient:
 
         await _swallow(
             update_user_integration_status(self.user_id, integration_id, status),
-            "mongo status reset",
+            "status reset",
         )
         await _swallow(
             self.token_store.delete_credentials(integration_id),
@@ -585,51 +592,60 @@ class MCPClient:
         )
         return raw_tools
 
-    async def _user_server_tool_names(self, leaving: str | None) -> dict[str, ServerToolNames]:
-        """Server-side tool names of the user's MCP integrations: warm ones from memory, other connected ones from Mongo.
+    async def _naming(self) -> ToolNaming:
+        """Name the user's MCP tools now: stored lists for every connected server, overlaid by each warm one's live list.
 
-        leaving is being disconnected: its stored record can still read connected here.
+        The warm tools are read after the last await, so the names and the tools they name are one
+        snapshot.
         """
-        server_tools = {
-            integration_id: live_server_tool_names(tools)
-            for integration_id, tools in self._tools.items()
-            if tools
+        reserved = await reserved_tool_names()
+        server_tools = dict(await self._stored_server_names())
+        warm = {
+            integration_id: list(tools) for integration_id, tools in self._tools.items() if tools
         }
-        records = [
-            record
-            for record in await connected_tool_records(self.user_id)
-            if record.integration_id not in server_tools and record.integration_id != leaving
-        ]
-        if not records:
-            return server_tools
+        server_tools |= {iid: live_server_tool_names(tools) for iid, tools in warm.items()}
+        return ToolNaming(warm=warm, names=gaia_names_by_integration(server_tools, reserved))
+
+    async def _stored_server_names(self) -> dict[str, ServerToolNames]:
+        """Return each connected MCP server's stored tool names, read again only when the connected set moved.
+
+        Keyed by the user's connected integrations (a cached read); a connect or a drop in this
+        process clears it, since the stored list it rewrites may name new tools.
+        """
+        connected = frozenset(
+            record.integration_id
+            for record in await user_integration_repository.list_for_user(self.user_id)
+            if record.status == IntegrationStatus.CONNECTED
+        )
+        stored = self._stored_names
+        if stored is not None and stored.connected == connected:
+            return stored.servers
+        records = await connected_tool_records(self.user_id)
         resolved = await asyncio.gather(
             *(IntegrationResolver.resolve(record.integration_id) for record in records)
         )
+        servers: dict[str, ServerToolNames] = {}
         # gather returns exactly one result per record, so zip's strict check can never trip
         for record, integration in zip(records, resolved, strict=True):  # pragma: no mutate
             # Composio integrations also store catalog tools; only MCP servers share a namespace here.
             if integration is not None and integration.mcp_config is not None:
-                server_tools[record.integration_id] = ServerToolNames(
+                servers[record.integration_id] = ServerToolNames(
                     source_name=integration.name,
                     server_names=[tool.name for tool in record.tools],
                 )
-        return server_tools
+        self._stored_names = StoredServerNames(connected=connected, servers=servers)
+        return servers
 
-    async def _gaia_tool_names(
-        self,
-        joining: dict[str, ServerToolNames],
-        reserved: set[str],
-        *,
-        leaving: str | None = None,
-    ) -> dict[str, dict[str, str]]:
-        """GAIA-facing names for every user MCP integration, with joining overriding what is stored."""
-        server_tools = {**await self._user_server_tool_names(leaving), **joining}
-        return gaia_names_by_integration(server_tools, reserved)
+    async def named_tools(self) -> dict[str, list[BaseTool]]:
+        """Return each warm integration's tools under the names GAIA gives them now, as copies; the held tools keep the server's names."""
+        naming = await self._naming()
+        return {
+            integration_id: named_copies(tools, naming.names[integration_id])
+            for integration_id, tools in naming.warm.items()
+        }
 
-    def _rename_warm_tools(self, names: dict[str, dict[str, str]]) -> None:
-        for integration_id, tools in self._tools.items():
-            if integration_id in names:
-                apply_gaia_names(tools, names[integration_id])
+    async def _named(self, integration_id: str) -> list[BaseTool]:
+        return (await self.named_tools()).get(integration_id, [])
 
     def _make_evict_callback(self, iid: str) -> Callable[[], None]:
         """Build a callback that evicts a stale session after a connection error.
@@ -639,7 +655,7 @@ class MCPClient:
 
         def _evict() -> None:
             # Evict the in-memory cache to force a fresh _do_connect. Do NOT flip
-            # MongoDB status here — a hiccup is usually transient; _do_connect's
+            # stored status here — a hiccup is usually transient; _do_connect's
             # exception path resets status only if the reconnect proves the credentials dead.
             stale_client = self._clients.pop(iid, None)
             self._tools.pop(iid, None)
@@ -659,6 +675,20 @@ class MCPClient:
             return await self.reconnect_and_call(iid, tool_name, kwargs)
 
         return _reconnect_and_retry
+
+    def _make_renew_callback(
+        self, iid: str, mcp_config: MCPConfig
+    ) -> Callable[[], Awaitable[bool]]:
+        async def _renew_rejected_grant() -> bool:
+            """Renew the grant; False when it was kept for a retry, MCPAuthorizationRequiredError when it is dead."""
+            rejected = await self.token_store.get_oauth_token(iid)
+            if await self.refresh_oauth_grant(iid, mcp_config, rejected):
+                return True
+            if await self.token_store.get_refresh_token(iid) is None:
+                raise MCPAuthorizationRequiredError(iid)
+            return False
+
+        return _renew_rejected_grant
 
     @staticmethod
     async def _await_logged(
@@ -700,6 +730,12 @@ class MCPClient:
                 ),
             )
         )
+        labelled.append(
+            (
+                "clear_connect_failed",
+                record_read(self.user_id, integration_id, None, only_from=ReadIssue.CONNECT_FAILED),
+            )
+        )
         await self._await_logged(integration_id, labelled)
 
     async def _persist_and_index_tools(
@@ -709,26 +745,26 @@ class MCPClient:
         integration_id: str,
         index_tools: list[BaseTool],
     ) -> None:
-        """Store the server's tool names in Mongo and index the tools in Chroma (off the connect path)."""
-        # Mongo and Chroma are shared by every user of the integration, so they
-        # hold user-independent identities: server names in Mongo (collision
-        # naming is recomputed from them per user), GAIA-reserved renames only in Chroma.
+        """Store the server's tool names in Postgres and index the tools in the catalog (off the connect path)."""
+        # Postgres and the catalog are shared by every user of the integration, so they
+        # hold user-independent identities: server names in Postgres (collision
+        # naming is recomputed from them per user), GAIA-reserved renames only in the catalog.
         tool_metadata = [
             RawToolMetadata(name=server_name, description=server_description)
             for server_name, server_description in map(server_identity, index_tools)
         ]
         labelled: list[tuple[str, Awaitable[object]]] = [
-            ("store_tools_mongo", store_mcp_tools(integration_id, tool_metadata))
+            ("store_tools_postgres", store_mcp_tools(integration_id, tool_metadata))
         ]
         # Custom MCPs use a URL-derived namespace and register a subagent doc;
-        # platform MCPs use tool_space. index_tools_to_store's Redis cache dedupes across users.
+        # platform MCPs use tool_space. index_tools_to_store's content-hash diff dedupes across users.
         if resolved.source == "custom":
             custom_doc = (
                 Integration.model_validate(resolved.custom_doc) if resolved.custom_doc else None
             )
             labelled.append(
                 (
-                    "index_custom_chroma",
+                    "index_custom_catalog",
                     self._handle_custom_integration_connect(
                         integration_id,
                         mcp_config.server_url,
@@ -741,7 +777,7 @@ class MCPClient:
         else:
             labelled.append(
                 (
-                    "index_platform_chroma",
+                    "index_platform_catalog",
                     self._index_platform_mcp_tools(integration_id, index_tools),
                 )
             )
@@ -840,7 +876,7 @@ class MCPClient:
             self._refresh_attempts.add(integration_id)
             refresh_attempted = True
             try:
-                refreshed = await self._try_refresh_token(integration_id, mcp_config)
+                refreshed = await self.refresh_oauth_grant(integration_id, mcp_config)
                 if refreshed:
                     log.info(
                         f"{LogTag.MCP} Token refreshed, retrying connection",
@@ -883,17 +919,23 @@ class MCPClient:
             )
             raise MCPAuthorizationRequiredError(integration_id) from e
         log.warning(
-            f"{LogTag.MCP} Transient connection failure — keeping "
-            f"connected status so next attempt retries with current tokens",
+            f"{LogTag.MCP} Connect failed with the sign-in intact — keeping its status, "
+            "recording it as unreadable",
             integration_id=integration_id,
             error=str(e),
             error_type=type(e).__name__,
         )
+        try:
+            await record_read(self.user_id, integration_id, ReadIssue.CONNECT_FAILED)
+        except RepositoryError as write_failed:
+            # The connect's own failure is what its caller handles; the lost write rides on it.
+            e.add_note(f"recording the failed connect also failed: {write_failed}")
+            raise e from None
         return None
 
     async def _do_connect(self, integration_id: str) -> list[BaseTool]:
         """Connect, with a single retry on auth failures (401, 405) that refreshes the token."""
-        # Resolve integration from platform config or MongoDB
+        # Resolve integration from platform config or the database
         resolved = await IntegrationResolver.resolve(integration_id)
         if not resolved or not resolved.mcp_config:
             raise MCPIntegrationNotFoundError(integration_id)
@@ -909,10 +951,7 @@ class MCPClient:
             joining = ServerToolNames(
                 source_name=resolved.name, server_names=[tool.name for tool in raw_tools]
             )
-            reserved = await reserved_tool_names()
-            names = await self._gaia_tool_names({integration_id: joining}, reserved)
-            renamed_tools = apply_gaia_names(raw_tools, names[integration_id])
-            index_tools = shared_index_tools(raw_tools, joining, reserved)
+            index_tools = shared_index_tools(raw_tools, joining, await reserved_tool_names())
 
             # CRITICAL: Wrap tools to filter None values before MCP invocation.
             # MCP servers expect optional params to be OMITTED, not sent as null.
@@ -921,12 +960,17 @@ class MCPClient:
                 raw_tools,
                 on_connection_error=self._make_evict_callback(integration_id),
                 reconnect_and_retry=self._make_reconnect_callback(integration_id),
+                result_auth_error_codes=(
+                    resolved.platform_integration.result_auth_error_codes
+                    if resolved.platform_integration
+                    else ()
+                ),
+                renew_rejected_grant=self._make_renew_callback(integration_id, mcp_config),
             )
 
-            # A newly shared name prefixes the already-warm integration's tool too.
-            self._rename_warm_tools(names)
             self._clients[integration_id] = client
             self._tools[integration_id] = tools
+            self._stored_names = None
 
             tool_names_sample = [t.name for t in tools[:5]]
             log.set_ns(
@@ -943,7 +987,6 @@ class MCPClient:
                 user_id=self.user_id,
                 is_custom=is_custom,
                 tool_names_sample=tool_names_sample,
-                renamed_tools=renamed_tools,
             )
 
             await self._record_connection(mcp_config, integration_id)
@@ -953,7 +996,7 @@ class MCPClient:
                 integration_id=integration_id,
             )
 
-            return tools
+            return await self._named(integration_id)
 
         except Exception as e:
             retried = await self._handle_connect_failure(e, integration_id, mcp_config)
@@ -962,7 +1005,7 @@ class MCPClient:
             raise
 
     async def _index_platform_mcp_tools(self, integration_id: str, tools: list[BaseTool]) -> None:
-        """Index platform MCP tools (e.g. posthog, deepwiki) to ChromaDB.
+        """Index platform MCP tools (e.g. posthog, deepwiki) into the catalog.
 
         Uses subagent_config.tool_space as the namespace; skips indexing if
         absent rather than falling back to integration_id, which can collide
@@ -981,7 +1024,7 @@ class MCPClient:
         )
         if not namespace:
             log.warning(
-                f"{LogTag.MCP} platform integration has no subagent_config.tool_space; skipping Chroma indexing to avoid namespace collisions",
+                f"{LogTag.MCP} platform integration has no subagent_config.tool_space; skipping catalog indexing to avoid namespace collisions",
                 integration_id=integration_id,
             )
             return
@@ -990,7 +1033,7 @@ class MCPClient:
             tools_with_space = [(tool, namespace) for tool in tools]
             await index_tools_to_store(tools_with_space)
             log.info(
-                f"{LogTag.MCP} indexed platform MCP tools to Chroma namespace",
+                f"{LogTag.MCP} indexed platform MCP tools to catalog namespace",
                 integration_id=integration_id,
                 tools_count=len(tools),
                 namespace=namespace,
@@ -1026,9 +1069,7 @@ class MCPClient:
             tools_count=len(tools),
         )
 
-        # Index tools in ChromaDB for semantic discovery.
-        # index_tools_to_store() manages its own Redis cache (chroma:indexed:{namespace})
-        # with a 24h TTL and hash-based change detection — no need to duplicate here.
+        # Index tools in the catalog for semantic discovery; index_tools_to_store diffs by content hash.
         try:
             tools_with_space = [(tool, namespace) for tool in tools]
             await index_tools_to_store(tools_with_space)
@@ -1042,41 +1083,35 @@ class MCPClient:
 
         # Index as subagent for discovery via retrieve_tools
         try:
-            store = await providers.aget("chroma_tools_store")
-            if store:
-                resolved_name = name
-                resolved_description = description
+            store = await get_catalog_store()
+            resolved_name = name
+            resolved_description = description
 
-                if resolved_name is None:
-                    resolved = await IntegrationResolver.resolve(integration_id)
-                    if resolved and resolved.custom_doc:
-                        custom_doc = Integration.model_validate(resolved.custom_doc)
-                        resolved_name = custom_doc.name
-                        resolved_description = custom_doc.description
+            if resolved_name is None:
+                resolved = await IntegrationResolver.resolve(integration_id)
+                if resolved and resolved.custom_doc:
+                    custom_doc = Integration.model_validate(resolved.custom_doc)
+                    resolved_name = custom_doc.name
+                    resolved_description = custom_doc.description
 
-                if resolved_name:
-                    await index_custom_mcp_as_subagent(
-                        store=store,
-                        request=CustomMcpIndexRequest(
-                            integration_id=integration_id,
-                            name=resolved_name,
-                            description=resolved_description or "",
-                            tools=tools,
-                        ),
-                    )
-                    log.info(
-                        f"{LogTag.MCP} Indexed custom MCP as subagent in namespace ('subagents',)",
+            if resolved_name:
+                await index_custom_mcp_as_subagent(
+                    store=store,
+                    request=CustomMcpIndexRequest(
                         integration_id=integration_id,
-                        resolved_name=resolved_name,
-                    )
-                else:
-                    log.warning(
-                        f"{LogTag.MCP} no resolved_name; skipping subagent index (name will not be discoverable via retrieve_tools)",
-                        integration_id=integration_id,
-                    )
+                        name=resolved_name,
+                        description=resolved_description or "",
+                        tools=tools,
+                    ),
+                )
+                log.info(
+                    f"{LogTag.MCP} Indexed custom MCP as subagent in namespace ('subagents',)",
+                    integration_id=integration_id,
+                    resolved_name=resolved_name,
+                )
             else:
                 log.warning(
-                    f"{LogTag.MCP} chroma_tools_store provider unavailable; cannot index as subagent",
+                    f"{LogTag.MCP} no resolved_name; skipping subagent index (name will not be discoverable via retrieve_tools)",
                     integration_id=integration_id,
                 )
         except Exception as e:
@@ -1130,7 +1165,7 @@ class MCPClient:
             # we don't silently lose the connect.
             await _bg_connect_after_oauth()
 
-    async def _try_refresh_token(
+    async def refresh_oauth_grant(
         self, integration_id: str, mcp_config: MCPConfig, rejected: str | None = None
     ) -> bool:
         """Refresh the grant under its cross-replica lock; True when a new access token is stored.
@@ -1170,7 +1205,7 @@ class MCPClient:
             integration_id=integration_id,
             rejected=rejected is not None,
         )
-        await self._try_refresh_token(integration_id, mcp_config, current)
+        await self.refresh_oauth_grant(integration_id, mcp_config, current)
         return await self.token_store.get_oauth_token(integration_id)
 
     async def drop_local(self, integration_id: str) -> None:
@@ -1204,13 +1239,7 @@ class MCPClient:
 
         if integration_id in self._tools:
             del self._tools[integration_id]
-
-        # A name this integration shared is no longer shared: drop the prefix it forced.
-        if self._tools:
-            names = await self._gaia_tool_names(
-                {}, await reserved_tool_names(), leaving=integration_id
-            )
-            self._rename_warm_tools(names)
+        self._stored_names = None
 
     async def disconnect(self, integration_id: str) -> None:
         """Disconnect from an MCP server.
@@ -1237,62 +1266,28 @@ class MCPClient:
         # The stored tool list is the server's, shared by every user, so it stays: a
         # reader scopes it to a user through connected_tool_records.
 
-        # Invalidate ChromaDB namespace cache so tools are re-indexed on reconnect
-        try:
-            resolved = await IntegrationResolver.resolve(integration_id)
-            if resolved and resolved.mcp_config:
-                server_url = resolved.mcp_config.server_url
-                is_custom = resolved.source == "custom"
-                namespace = derive_integration_namespace(
-                    integration_id, server_url, is_custom=is_custom
-                )
-                await delete_cache(f"chroma:indexed:{namespace}")
-        except Exception as e:
-            log.warning(
-                f"{LogTag.MCP} Failed to invalidate ChromaDB cache",
-                error=str(e),
-                error_type=type(e).__name__,
-                integration_id=integration_id,
-            )
-
-        # Wipe persistent auth artifacts (Mongo status, PG creds, DCR client,
+        # Wipe persistent auth artifacts (status, PG creds, DCR client,
         # Redis OAuth cache) via the shared teardown helper.
         await self._reset_to_disconnected(integration_id)
 
         log.info(f"{LogTag.MCP} Disconnected MCP", integration_id=integration_id)
 
     async def get_tools(self, integration_id: str) -> list[BaseTool]:
-        """Get tools for a connected integration."""
-        return self._tools.get(integration_id, [])
-
-    def find_integration(self, tool_name: str) -> str | None:
-        """Find which connected integration owns a given tool name.
-
-        Returns the integration_id, or None if no connected MCP exposes the tool.
-        Scans the in-memory _tools map; with ~N integrations × ~M tools per
-        user this is sub-millisecond and avoids needing a separate reverse
-        index (which would have to stay in sync with connect/disconnect).
-        """
-        for integration_id, tools in self._tools.items():
-            for tool in tools:
-                if tool.name == tool_name:
-                    return integration_id
-        return None
+        """Get tools for a connected integration, under the names GAIA gives them now."""
+        return await self._named(integration_id)
 
     async def resolve_tool_owner(self, tool_name: str) -> str | None:
         """Which of the user's connected MCP integrations exposes tool_name; the DB status is authoritative."""
-        owner = self.find_integration(tool_name)
+        naming = await self._naming()
+        owner = naming.owner_of(tool_name)
         if owner is None:
-            names = await self._gaia_tool_names({}, await reserved_tool_names())
-            # Another process may have renamed since these tools warmed; match the current names.
-            self._rename_warm_tools(names)
-            owner = next(
-                (iid for iid, own in names.items() if tool_name in own.values()),
-                None,
-            )
-            if owner is None:
-                await self._connect_unlisted(listed=names.keys())
-                owner = self.find_integration(tool_name)
+            # Another process may have rewritten a stored list since this client read it.
+            self._stored_names = None
+            naming = await self._naming()
+            owner = naming.owner_of(tool_name)
+        if owner is None:
+            await self._connect_unlisted(listed=naming.names.keys())
+            owner = (await self._naming()).owner_of(tool_name)
         if owner is None or not await self._connected_in_db(owner):
             return None
         return owner
@@ -1352,7 +1347,7 @@ class MCPClient:
         return client.get_session(integration_id)
 
     async def is_connected_db(self, integration_id: str) -> bool:
-        """Check if integration is connected (in MongoDB user_integrations)."""
+        """Check if integration is connected (in the user_integrations table)."""
         return await user_integration_repository.is_connected(self.user_id, integration_id)
 
     async def _connected_in_db(self, integration_id: str) -> bool:
@@ -1377,7 +1372,7 @@ class MCPClient:
             )
 
         if integration_id in self._tools:
-            return self._tools[integration_id]
+            return await self._named(integration_id)
 
         return await self.connect(integration_id)
 

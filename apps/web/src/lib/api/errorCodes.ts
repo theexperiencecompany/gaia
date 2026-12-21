@@ -10,4 +10,14 @@ export const API_ERROR_CODES = {
   CANNOT_REMOVE_ADMIN: "cannot_remove_admin",
   INSTRUCTIONS_CONFLICT: INSTRUCTIONS_CONFLICT_CODE,
   BRIEF_DELIVERY_WORKFLOWS_EXIST: "brief_delivery_workflows_exist",
+  MAINTENANCE: "MAINTENANCE",
 } as const;
+
+const HTTP_SERVICE_UNAVAILABLE = 503;
+
+/** The API is switched off for an upgrade; any other 503 is an ordinary failure. */
+export const isMaintenanceResponse = (
+  status: number,
+  code: string | null | undefined,
+): boolean =>
+  status === HTTP_SERVICE_UNAVAILABLE && code === API_ERROR_CODES.MAINTENANCE;

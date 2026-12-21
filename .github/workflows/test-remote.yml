@@ -1,0 +1,73 @@
+# `mise test:remote <test files>`: the given API test files on a GitHub-hosted runner with
+# the services the integration slice gets (Postgres, Redis, RabbitMQ, Chromium, Node),
+# for a machine that cannot run them. scripts/dev/test_remote.py dispatches it, finds
+# the run by `dispatch_id` in the run name, and reads the verdict it uploads.
+name: test-remote
+run-name: test-remote ${{ inputs.dispatch_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or branch to test
+        type: string
+        required: true
+      files:
+        description: Space-separated test paths under apps/api/tests
+        type: string
+        required: true
+      dispatch_id:
+        description: Unique id the dispatching script finds this run by
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# One run per branch: a newer dispatch for the ref replaces the one in flight.
+concurrency:
+  group: test-remote-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-remote:
+    name: test-remote
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TEST_FILES: ${{ inputs.files }}
+      SLICE_NAME: test-remote
+      HYPOTHESIS_PROFILE: ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      # Before the services boot: a typo is a one-second failure, not a four-minute one.
+      - name: Validate the test paths
+        run: bash scripts/ci/pytest.sh files --validate-only
+      - uses: ./.github/actions/setup-python-test-env
+        with:
+          node: "true"
+          services: "true"
+          chromium: "true"
+      - name: Detect parallelism
+        id: par
+        run: echo "py=$(python3 scripts/ci/runner.py parallel --pytest-n)" >> "$GITHUB_OUTPUT"
+      - name: Run the test files
+        shell: bash
+        env:
+          XDIST_N: ${{ steps.par.outputs.py }}
+        run: bash scripts/ci/pytest.sh files
+      - name: Release the test services
+        if: always()
+        run: bash scripts/ci/test-services.sh down
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: test-remote
+          lane: test-python/test-remote

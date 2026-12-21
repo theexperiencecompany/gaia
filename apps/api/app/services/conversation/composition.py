@@ -9,7 +9,7 @@ import asyncio
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
-from app.agents.core.background.work_cancel import cancel_named_work
+from app.agents.core.background.work_cancel import cancel_named_work, stop_idle_browser
 from app.agents.llm.client import init_llm
 from app.agents.middleware.factory import create_comms_history_fold
 from app.config.settings import settings
@@ -28,16 +28,16 @@ from app.models.conversation_log_models import (
 from app.models.work_cancel_models import WorkCancelled
 from app.services.analytics_service import capture
 from app.services.conversation.ack import decide_reaction
-from app.services.conversation.approval_replies import HilApprovalReplies
 from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.comms_runner import CommsGraphRunner
 from app.services.conversation.comms_turn import build_comms_turn
 from app.services.conversation.event_stream import RedisStreamFrames
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import ConversationAnalyticsEvent, Frames, RuntimePorts
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.step import advance, fold_history
 from app.services.hil.ledger_decide import cancel_ledger_approvals
+from app.services.hil.open_items import answer_plain_reply
 from app.services.workflow.thread_reset import reset_workflow_threads
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.background_tasks import spawn_background_task
@@ -85,7 +85,7 @@ class RuntimeEffects:
 
     def __init__(
         self,
-        log: MongoConversationLog,
+        log: ConversationLogStore,
         frames: Frames,
         ports: Callable[[], RuntimePorts],
     ) -> None:
@@ -108,8 +108,16 @@ class RuntimeEffects:
     ) -> WorkCancelled:
         """Cancel exactly the named tasks, running or queued, and close the approvals they wait on."""
         return await cancel_named_work(
-            conversation_id, user_id, cancel.task_ids, approval_ids=cancel.approval_ids
+            conversation_id,
+            user_id,
+            cancel.task_ids,
+            approval_ids=cancel.approval_ids,
+            by=cancel.by,
         )
+
+    async def stop_browser(self, conversation_id: str, user_id: str) -> WorkCancelled:
+        """Release the browser waiting between runs, as the Stop that covered no work asks."""
+        return await stop_idle_browser(conversation_id, user_id)
 
     async def withdraw_approvals(
         self, conversation_id: str, user_id: str, withdraw: WithdrawApprovals
@@ -212,8 +220,8 @@ def _previous_reply_text(recent: Sequence[LoggedEntry], message_id: str) -> str:
 
 
 def build_runtime_ports() -> RuntimePorts:
-    """Build the production ports: the Mongo log, the comms graph runner, the Redis frames stream."""
-    log = MongoConversationLog(conversation_log_repository, _now)
+    """Build the production ports: the Postgres log, the comms graph runner, the Redis frames stream."""
+    log = ConversationLogStore(conversation_log_repository, _now)
     frames = BotWakingFrames(RedisStreamFrames())
     return RuntimePorts(
         log=log,
@@ -223,7 +231,7 @@ def build_runtime_ports() -> RuntimePorts:
         ),
         frames=frames,
         effects=RuntimeEffects(log, frames, runtime_ports),
-        approvals=HilApprovalReplies(),
+        approvals=answer_plain_reply,
         analytics=PostHogTurnAnalytics(),
         clock=_now,
         tick=_tick,

@@ -11,12 +11,12 @@ module.
 """
 
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 import pytest
+import time_machine
 
 from app.agents.core.graph_builder import build_graph
 from app.agents.tools import tracked_todo_tools
@@ -30,6 +30,7 @@ from app.agents.tools.tracked_todo_tools import (
     unsubscribe_todo_from_trigger,
 )
 from app.constants.trigger_gates import TRIGGER_GATE_CONDITION_MAX_CHARS, GateAuthor
+from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
 from app.models.agent_models import RunUserMissingError
 from app.models.todo_models import TodoDocument
 from app.models.trigger_gate_models import AuthoredGate
@@ -37,6 +38,7 @@ from app.models.trigger_subscription_models import (
     OPERATORS_BY_FIELD_TYPE,
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
@@ -45,7 +47,6 @@ from app.models.trigger_subscription_models import (
 )
 from app.services.triggers.matchable_fields import MATCHABLE_TRIGGERS
 from app.services.triggers.subscription_service import (
-    DEFAULT_COOLDOWN_SECONDS,
     SubscriptionError,
 )
 from app.services.triggers.subscription_validation import (
@@ -59,7 +60,7 @@ pytestmark = pytest.mark.unit
 
 _MOD = "app.agents.tools.tracked_todo_tools"
 USER_ID = "user-1"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 GMAIL = "gmail_new_message"
 
 
@@ -218,6 +219,238 @@ class TestSubscribe:
 
         assert register.await_args.kwargs["gate"] == gate
 
+    async def test_a_one_shot_watch_is_registered_with_its_cap_and_deadline(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                max_fires=1,
+                expires_at="2099-12-02T23:00:00+05:30",
+            )
+
+        assert register.await_args.kwargs["max_fires"] == 1
+        assert register.await_args.kwargs["expires_at"] == datetime(2099, 12, 2, 17, 30, tzinfo=UTC)
+
+    async def test_repeats_of_one_subject_are_registered_as_its_repeat_cooldown(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=["thread_id"],
+                ignore_repeats_for_hours=48,
+            )
+
+        assert register.await_args.kwargs["repeat_cooldown"] == RepeatCooldown(
+            key_fields=["thread_id"], seconds=172_800
+        )
+
+    async def test_one_hour_is_the_shortest_cooldown_and_is_accepted(self) -> None:
+        # The floor is inclusive: an hour is a real hold, and refusing it would make the
+        # documented minimum a lie.
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=["thread_id"],
+                ignore_repeats_for_hours=1,
+            )
+
+        assert register.await_args.kwargs["repeat_cooldown"] == RepeatCooldown(
+            key_fields=["thread_id"], seconds=3_600
+        )
+
+    async def test_a_year_is_the_longest_cooldown_and_is_accepted(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=["thread_id"],
+                ignore_repeats_for_hours=366 * 24,
+            )
+
+        assert register.await_args.kwargs["repeat_cooldown"] == RepeatCooldown(
+            key_fields=["thread_id"], seconds=366 * 24 * 3600
+        )
+
+    @pytest.mark.parametrize("hours", [366 * 24 + 1, 20_000_000])
+    async def test_a_cooldown_past_a_year_is_refused_before_registering(self, hours: int) -> None:
+        """Dispatch subtracts the hold from now; an absurd one walks off the calendar."""
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=["thread_id"],
+                ignore_repeats_for_hours=hours,
+            )
+
+        assert out == "Error: ignore_repeats_for_hours must be between 1 and 8784."
+        register.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("fields", "hours"), [(["thread_id"], None), (None, 48), (["thread_id"], 0)]
+    )
+    async def test_half_a_repeat_cooldown_is_refused_before_registering(
+        self, fields: list[str] | None, hours: int | None
+    ) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=fields,
+                ignore_repeats_for_hours=hours,
+            )
+
+        assert out.startswith("Error: ignore_repeats_of and ignore_repeats_for_hours")
+        register.assert_not_awaited()
+
+    async def test_the_reply_says_how_the_new_watch_ends(self) -> None:
+        stored = _subscription(max_fires=1, expires_at=datetime(2099, 12, 2, 17, 30, tzinfo=UTC))
+        register = AsyncMock(return_value=(stored, ValidationOutcome(), True))
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(), todo_id=TODO_ID, trigger_name=GMAIL, action="execute", max_fires=1
+            )
+
+        assert (
+            f"Subscription id: {stored.id} [fired 0 of 1 times; ends 2099-12-02T17:30:00+00:00]"
+            in out
+        )
+
+    @pytest.mark.parametrize(
+        "expires_at", ["4h", "2026-12-02T16:00:00.400+00:00"], ids=["duration", "sub-second-iso"]
+    )
+    @time_machine.travel(datetime(2026, 12, 2, 12, 0, 0, 500_000, tzinfo=UTC), tick=False)
+    async def test_a_retry_with_the_same_lifetime_is_not_reported_as_different(
+        self, expires_at: str
+    ) -> None:
+        stored = _subscription(max_fires=1, expires_at=datetime(2026, 12, 2, 16, tzinfo=UTC))
+        register = AsyncMock(return_value=(stored, ValidationOutcome(), False))
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                max_fires=1,
+                expires_at=expires_at,
+            )
+
+        assert "nothing new was stored" not in out
+        assert f"Subscription id: {stored.id}" in out
+
+    @pytest.mark.parametrize(
+        ("stored_lifetime", "expires_at"),
+        [
+            ({"max_fires": 2, "expires_at": datetime(2026, 12, 2, 16, tzinfo=UTC)}, "4h"),
+            ({"max_fires": 1}, "4h"),
+            ({"max_fires": 1, "expires_at": datetime(2026, 12, 2, 16, tzinfo=UTC)}, None),
+        ],
+        ids=["another-cap", "no-deadline-stored", "no-deadline-asked"],
+    )
+    @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)
+    async def test_a_retry_reports_a_watch_that_ends_differently(
+        self, stored_lifetime: dict[str, object], expires_at: str | None
+    ) -> None:
+        stored = _subscription(**stored_lifetime)
+        register = AsyncMock(return_value=(stored, ValidationOutcome(), False))
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                max_fires=1,
+                expires_at=expires_at,
+            )
+
+        assert "nothing new was stored" in out
+
+    async def test_a_retry_matching_a_watch_that_ends_differently_says_nothing_was_stored(
+        self,
+    ) -> None:
+        stored = _subscription(expires_at=datetime(2099, 12, 2, 17, 30, tzinfo=UTC))
+        register = AsyncMock(return_value=(stored, ValidationOutcome(), False))
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                expires_at="2099-12-02T17:30:04+00:00",
+            )
+
+        assert "nothing new was stored" in out
+        assert "unsubscribe it and subscribe again" in out
+
+    async def test_every_bad_argument_is_reported_at_once(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="explode",
+                match="some",
+                expires_at="tonight",
+            )
+
+        expiry, action, match = out.split("\n")
+        assert expiry.startswith("Error: invalid expires_at format 'tonight'.")
+        assert action.startswith("Error: 'explode' is not a valid action")
+        assert match.startswith("Error: 'some' is not a valid match mode")
+        register.assert_not_awaited()
+
+    @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)
+    async def test_a_deadline_given_as_a_duration_counts_from_now(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                expires_at="4h",
+            )
+
+        assert register.await_args.kwargs["expires_at"] == datetime(2026, 12, 2, 16, tzinfo=UTC)
+
+    @pytest.mark.parametrize(
+        "expires_at", ["2020-01-01T00:00:00+00:00", "2099-12-02T23:00", "tonight"]
+    )
+    async def test_a_deadline_it_cannot_honour_is_refused_before_registering(
+        self, expires_at: str
+    ) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                expires_at=expires_at,
+            )
+
+        assert out.startswith("Error:")
+        register.assert_not_awaited()
+
     async def test_a_condition_the_existing_twin_watch_lacks_is_reported_as_not_stored(
         self,
     ) -> None:
@@ -235,7 +468,8 @@ class TestSubscribe:
         assert out == (
             f"Todo {TODO_ID} already watches {GMAIL} with these settings "
             f"(subscription id: {twin.id}), so nothing new was stored and it still runs on "
-            "every event. To change its runs_only_when, unsubscribe it and subscribe again."
+            "every event. To change its runs_only_when, max_fires or expires_at, unsubscribe it "
+            "and subscribe again."
         )
 
     async def test_a_twin_watch_with_the_same_condition_reports_the_watch(self) -> None:
@@ -747,6 +981,18 @@ class TestFormatSubscriptionLines:
 
         assert line == f"Watching {GMAIL} -> execute when any event (subscription: {sub.id})"
 
+    def test_a_watch_that_ends_says_how_far_along_it_is(self) -> None:
+        sub = _subscription(
+            max_fires=3, fire_count=2, expires_at=datetime(2026, 12, 2, 17, 30, tzinfo=UTC)
+        )
+        (line,) = format_subscription_lines(_todo(trigger_subscriptions=[sub]))
+
+        assert line == (
+            f"Watching {GMAIL} -> execute when any event"
+            " [fired 2 of 3 times; ends 2026-12-02T17:30:00+00:00]"
+            f" (subscription: {sub.id})"
+        )
+
 
 class TestFormatTrackedTodoFull:
     def test_labels_age_and_missing_timestamps_render_exactly(self):
@@ -780,21 +1026,12 @@ class TestToolsAreReachable:
     """
 
     def test_they_are_bound_to_the_executor_up_front(self) -> None:
-        source = Path(build_graph.__file__).read_text()
-        # Anchor on the executor's initial set directly: the builder passes it as the
-        # initial_tools variable (["activate_integration", *EXECUTOR_INITIAL_TOOL_IDS]),
-        # so parse that variable plus the module-level list it spreads.
-        executor_fn = source.split("def build_executor_graph", 1)[1]
-        initial_tools = executor_fn.split("initial_tools = [", 1)[1].split("]", 1)[0]
-        module_ids = source.split("EXECUTOR_INITIAL_TOOL_IDS = [", 1)[1].split("]", 1)[0]
-        executor_block = initial_tools + module_ids
-
         for name in (
             "list_trigger_fields",
             "subscribe_todo_to_trigger",
             "unsubscribe_todo_from_trigger",
         ):
-            assert f'"{name}"' in executor_block, f"{name} is not in the executor initial tool ids"
+            assert name in build_graph.EXECUTOR_BOUND_TOOL_IDS, f"{name} is not bound up front"
 
     def test_they_are_exported_from_the_tool_module(self) -> None:
         # initial_tool_ids naming a tool the registry never exports binds nothing.

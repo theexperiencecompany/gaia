@@ -5,6 +5,8 @@ formatter and the analytics dedupe — one constant so the five sites cannot
 drift (root CLAUDE.md, Type Safety item 18).
 """
 
+from app.constants.sandbox import SANDBOX_USER_HOME
+
 EXECUTE_TOOL_NAME = "execute"
 # The tool that loads an integration into a run; the executor graph, the display
 # formatter and the blocked-run claim check all name it.
@@ -18,6 +20,9 @@ RAN_AS_ACCOUNT_KEY = "ran_as_account"
 TICKET_APPROVE_NAME = "approve"
 TICKET_REVOKE_NAME = "revoke"
 TICKET_NAMES = frozenset({TICKET_APPROVE_NAME, TICKET_REVOKE_NAME})
+#: What a redeemed approve ticket answers before the approved tool's own output; the
+#: outcome review reads a started browser job through it.
+TICKET_EXECUTED_RECEIPT = "Executed '{approval_id}' ({action}): "
 
 # The args have their own budget inside the doc cap: an oversized schema sheds
 # description text, then nested depth, rather than eating the doc. Args must
@@ -85,11 +90,8 @@ COMPOSIO_CATALOG_LOOKUP_TIMEOUT_SECONDS = 15
 # gate check and replay; cleared wholesale at the cap (typos, not a working set).
 UNKNOWN_CATALOG_SLUG_CACHE_MAX = 512
 
-# Shape-store scopes: catalog tools are user-agnostic so shapes are shared; MCP
-# tools are scoped by integration so a private server's shapes never cross users
-# (a published MCP shares one integration doc, so subscribers share the scope).
-GLOBAL_SHAPE_SCOPE = "global"
-MCP_SHAPE_SCOPE_PREFIX = "mcp:"
+# An MCP tool's HIL rules key: mcp:<integration_id>:<server tool name> (services/hil/tool_key.py).
+MCP_TOOL_KEY_PREFIX = "mcp:"
 
 # Observed-shape learning (services/tool_shape_service.py): structure inferred
 # from real dispatch outputs. Arrays are sampled; a dict too wide or with
@@ -103,3 +105,27 @@ TOOL_SHAPE_MAX_CHARS = 20000
 # docs move to a shared _system overlay once the E2B/JuiceFS mount is reliable.
 SANDBOX_TOOL_DOCS_DIR = f"{SANDBOX_CLIENT_DIR}/tools"
 SANDBOX_SCHEMA_CACHE_TTL_SECONDS = 900
+# An outside app's run_code script runs in a sandbox of its own, deleted after the call;
+# its client, schema cache, workdir and log live in the sandbox user's own home.
+APP_RUN_DIR = f"{SANDBOX_USER_HOME}/gaia-run"
+
+# Exactly-once proxied calls (agents/tools/execute/effect_claims.py): a call is claimed
+# per (thread, tool call id) before it runs and its result kept under the claim, so a
+# superstep replayed after a crash, or a resumed run, answers from the record.
+EFFECT_CLAIM_KEY_PREFIX = "execute:effect:"
+# Long enough for a stalled or crashed run to be resumed the next day.
+EFFECT_CLAIM_TTL_SECONDS = 2 * 86_400
+# Results past this are not kept; a replay is told the call ran instead.
+EFFECT_RESULT_MAX_CHARS = 200_000
+
+# Discovery for outside apps (Connected apps): how many tools one search returns, and
+# how long each listed description may run before it is cut.
+EXPOSED_TOOL_SEARCH_LIMIT = 15
+EXPOSED_TOOL_DESCRIPTION_MAX_CHARS = 200
+# Logical document creates (effect_claims.py): keyed per (user, workflow,
+# tool, title, content digest); re-fires answer with the existing document.
+# A week covers the daily re-pick window for the same email.
+DOC_CREATE_CLAIM_KEY_PREFIX = "execute:doc-create:"
+DOC_CREATE_CLAIM_TTL_SECONDS = 7 * 86_400
+# The Google Docs creates the guard covers.
+DOC_CREATE_TOOLS = frozenset({"GOOGLEDOCS_CREATE_DOCUMENT", "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"})

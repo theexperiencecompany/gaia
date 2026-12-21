@@ -6,6 +6,7 @@ import { useCallback } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import type { SlashCommandDropdownController } from "@/features/chat/hooks/useSlashCommandDropdownState";
+import { integrationPagePath } from "@/features/integrations/constants/connect";
 
 interface UseSlashCommandDropdownControlParams {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -37,7 +38,7 @@ export function useSlashCommandDropdownControl({
     (integrationId: string) => {
       closeDropdown();
       // Navigate to integrations page with id param
-      router.push(`/integrations?id=${encodeURIComponent(integrationId)}`);
+      router.push(integrationPagePath(integrationId));
     },
     [closeDropdown, router],
   );

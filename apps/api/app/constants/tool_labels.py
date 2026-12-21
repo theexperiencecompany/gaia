@@ -67,7 +67,6 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "TWITTER_CUSTOM_BATCH_UNFOLLOW": "Unfollowing on Twitter",
     "TWITTER_CUSTOM_CREATE_THREAD": "Posting a thread",
     "TWITTER_CUSTOM_SEARCH_USERS": "Searching Twitter",
-    "TWITTER_CUSTOM_SCHEDULE_TWEET": "Scheduling a tweet",
     "TWITTER_CUSTOM_GATHER_CONTEXT": "Checking Twitter",
     # ── LinkedIn ───────────────────────────────────────────────────────
     "LINKEDIN_CUSTOM_CREATE_POST": "Posting to LinkedIn",
@@ -138,11 +137,11 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "resume_workflow": "Resuming the workflow",
     "search_triggers": "Finding triggers",
     # ── Native: integrations ───────────────────────────────────────────
-    "list_integrations": "Checking your integrations",
-    "suggest_integrations": "Finding integrations",
+    "find_integrations": "Finding integrations",
     "connect_integration": "Connecting the integration",
-    "check_integrations_status": "Checking integration status",
     "disconnect_integration": "Disconnecting the account",
+    "publish_integration": "Publishing the integration",
+    "unpublish_integration": "Unpublishing the integration",
     "set_primary_integration_account": "Changing the primary account",
     "rename_integration_account": "Naming the account",
     "get_user_instructions": "Reading your standing instructions",

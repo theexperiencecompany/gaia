@@ -8,6 +8,9 @@
 # fires `edited`, which re-runs the PR's CI (react-doctor, pr-title) and wakes
 # the PR watcher for what is only a bot edit. Findings still arrive as inline
 # review comments, which are what an unresolved thread is.
+#
+# On request only: `auto_review.enabled: false` turns off the review on open and
+# on every push, so CodeRabbit reviews when someone comments `@coderabbitai review`.
 language: en-US
 reviews:
   # Skip the "review skipped" status chatter in the walkthrough.
@@ -19,4 +22,5 @@ reviews:
   changed_files_summary: false
   in_progress_fortune: false
   auto_review:
+    enabled: false
     drafts: false

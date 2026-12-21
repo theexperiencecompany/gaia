@@ -35,6 +35,8 @@ SECONDARY_RATE_LIMIT = "secondary rate limit"
 RATE_LIMIT_COOLDOWN_SECS = 60.0
 MAX_RETRY_AFTER_SECS = 60
 ERROR_BODY_CHARS = 300
+# The commit status API rejects a longer description.
+STATUS_DESCRIPTION_LIMIT = 140
 LINK_NEXT = re.compile(r'<([^>]+)>;\s*rel="next"')
 
 Json = dict[str, object]
@@ -68,6 +70,11 @@ def text_of(doc: Json, key: str) -> str:
     if not isinstance(value, str):
         raise GitHubError(f"response field {key!r} is {type(value).__name__}, not str")
     return value
+
+
+def ci_event(default: str = "") -> str:
+    """Return the event this run acts on: ci.yml's CI_EVENT (merge_group on a gitea-mq branch push), else GITHUB_EVENT_NAME."""
+    return os.environ.get("CI_EVENT") or os.environ.get("GITHUB_EVENT_NAME") or default
 
 
 def _objects(items: list[object], where: str) -> list[Json]:

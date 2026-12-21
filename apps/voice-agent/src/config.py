@@ -21,6 +21,8 @@ class VoiceAgentSettings(BaseAppSettings):
     """Settings specific to the voice agent worker."""
 
     GAIA_BACKEND_URL: str = "http://localhost:8000"
+    # Comma-separated extra backend origins a session may point at (multi-backend deployments).
+    VOICE_AGENT_ALLOWED_BACKEND_URLS: str = ""
 
     ELEVENLABS_API_KEY: str | None = None
     ELEVENLABS_VOICE_ID: str | None = None

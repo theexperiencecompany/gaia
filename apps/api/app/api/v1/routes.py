@@ -10,8 +10,8 @@ from app.api.v1.endpoints import (
     approvals,
     auth_local,
     blob,
-    blog,
     bot,
+    bot_cards,
     bot_conversations,
     bot_delivery_failures,
     bot_links,
@@ -19,6 +19,7 @@ from app.api.v1.endpoints import (
     browser,
     browser_live_view,
     calendar,
+    connected_apps,
     conversations,
     desktop,
     device,
@@ -31,6 +32,7 @@ from app.api.v1.endpoints import (
     instructions,
     lab_events,
     link_content,
+    link_preview,
     mail,
     mcp,
     mcp_proxy,
@@ -86,7 +88,9 @@ router.include_router(image.router, tags=["Image"])
 router.include_router(sandbox_execute.router)
 router.include_router(lab_events.router)
 router.include_router(search.router, tags=["Search"])
+router.include_router(link_preview.router, tags=["Search"])
 router.include_router(calendar.router, tags=["Calendar"])
+router.include_router(connected_apps.router, tags=["Connected Apps"])
 router.include_router(notes.router, tags=["Notes/Memories"])
 router.include_router(memory.router, tags=["Memory"], prefix="/memory")
 router.include_router(oauth.router, prefix="/oauth", tags=["OAuth"])
@@ -108,7 +112,6 @@ router.include_router(user.router, prefix="/user", tags=["User"])
 router.include_router(first_steps.router)
 router.include_router(features.router, prefix="/features", tags=["Features"])
 router.include_router(mail.router, tags=["Mail"])
-router.include_router(blog.router, tags=["Blog"])
 router.include_router(file.router, tags=["File"])
 router.include_router(blob.router, tags=["Blob"])
 router.include_router(notification.router, tags=["Notification"])
@@ -135,5 +138,6 @@ router.include_router(bot.router, prefix="/bot", tags=["Bot"])
 router.include_router(bot_links.router, prefix="/bot", tags=["Bot"])
 router.include_router(bot_delivery_failures.router, prefix="/bot", tags=["Bot"])
 router.include_router(bot_conversations.router, prefix="/bot", tags=["Bot"])
+router.include_router(bot_cards.router, prefix="/bot", tags=["Bot"])
 router.include_router(platform_auth.router, prefix="/platform-auth", tags=["Platform Auth"])
 router.include_router(platform_links.router, prefix="/platform-links", tags=["Platform Links"])

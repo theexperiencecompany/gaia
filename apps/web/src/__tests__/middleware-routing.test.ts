@@ -69,13 +69,24 @@ describe("the link host is the deployment's, read per request", () => {
 });
 
 describe("locale-invariant paths on the app host", () => {
-  it.each(["/connect", "/connect/c0de", "/api/blog", "/ingest/e", "/feed"])(
+  it.each(["/connect", "/connect/c0de", "/api/og", "/ingest/e", "/feed"])(
     "passes %s through without next-intl",
     async (path) => {
       const response = await middleware(request(`https://heygaia.io${path}`));
 
       expect(response.headers.get("x-middleware-next")).toBe("1");
       expect(intlHandler).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["/connected-apps/consent", "/feedback", "/apis"])(
+    "hands %s to next-intl although it starts with a bypassed word",
+    async (path) => {
+      intlHandler.mockReturnValueOnce(NextResponse.next());
+
+      await middleware(request(`https://heygaia.io${path}`));
+
+      expect(intlHandler).toHaveBeenCalledOnce();
     },
   );
 

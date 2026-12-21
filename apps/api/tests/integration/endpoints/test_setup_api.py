@@ -35,6 +35,7 @@ from app.constants.providers import (
 from app.services.providers import provider_probe_service, provider_setup_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from shared.py.wide_events import log
+from tests.connected_app_fakes import serving_at
 from tests.helpers import captured_wide_event
 from tests.integration.endpoints.conftest import (
     API,
@@ -147,6 +148,7 @@ class TestStatus:
             "gaia_support",
             "instance_toolkits",
             "private_network_endpoints",
+            "mcp_server_url",
         }
         assert body["registration_policy"] == "invite_only"
         assert set(body["providers"]) == {
@@ -235,6 +237,21 @@ class TestStatus:
             "discord_client_id": None,
             "slack_workspace_url": None,
         }
+
+    @pytest.mark.parametrize(
+        ("host", "mcp_server_url"),
+        [("https://api.example", "https://api.example/mcp"), ("http://gaia.lan:8000", None)],
+    )
+    async def test_status_names_the_mcp_server_only_on_a_host_clients_accept_as_issuer(
+        self,
+        anon_client: AsyncClient,
+        host: str,
+        mcp_server_url: str | None,
+    ) -> None:
+        with serving_at(host):
+            resp = await anon_client.get(f"{API}/status")
+
+        assert resp.json()["deployment"]["mcp_server_url"] == mcp_server_url
 
     async def test_status_has_no_auth_dependency(self) -> None:
         assert not _requires("/status", get_current_user)
@@ -469,12 +486,12 @@ class TestProviderCatalog:
     async def test_llm_keys_mirror_the_needs_setup_rule(self, anon_client: AsyncClient) -> None:
         body = (await anon_client.get(f"{API}/catalog")).json()
         assert body["llm_provider_keys"] == [
-            "cloudflare",
+            "openai",
             "openrouter",
             "gemini",
-            "openai",
             "ollama",
             "custom",
+            "cloudflare",
         ]
 
     async def test_catalog_groups_every_provider_under_a_feature(

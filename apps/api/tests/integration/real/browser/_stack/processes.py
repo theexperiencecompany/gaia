@@ -1,7 +1,7 @@
-"""The browser stack's processes: the API, the ARQ browser worker, two browser hosts and the proxy, each a real OS process.
+"""The browser stack's processes: the API, two browser hosts and the proxy, each a real OS process.
 
 The hosts run python -m app.browser_host (one Chrome, one Obscura); the API
-and the worker run serve.py. All of them run on this interpreter with the
+runs serve.py. All of them run on this interpreter with the
 stack's environment: this test process's own credential-fenced environment plus
 what wires them to each other, the fake models and the fixture site. Each takes
 its every setting from that environment at import, as in production, and runs
@@ -25,19 +25,13 @@ import sys
 import time
 
 import httpx
-from redis.asyncio import Redis
 
-from app.constants.browser import BROWSER_HOST_KEY_HEADER, BROWSER_JOB_QUEUE, BrowserEngine
-from app.workers.queue_workers import queue_worker_health_key
+from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
 from tests.helpers import pick_free_port
 
 API_ROOT = Path(__file__).resolve().parents[5]
 #: The single-origin proxy self-host ships in front of the API and the web app.
 SELFHOST_CADDYFILE = API_ROOT.parents[1] / "packages" / "cli" / "selfhost" / "Caddyfile"
-#: The health key the worker process's reaper (a main-queue ARQ worker) refreshes while it polls.
-REAPER_HEALTH_KEY = "browser-stack:reaper:health"
-#: How long the reaper keeps each conversation sweep's ARQ result: a test's proof that a sweep ran.
-SWEEP_RESULT_SECONDS = 600.0
 #: How long a process gets to boot: a cold import of the app, or an engine launch.
 READY_SECONDS = 120.0
 _SERVE_MODULE = "tests.integration.real.browser._stack.serve"
@@ -215,47 +209,3 @@ def api_process(env: dict[str, str], port: int, log_dir: Path) -> StackProcess:
         env=env,
         log_path=log_dir / "api.log",
     )
-
-
-class BrowserWorker:
-    """The ARQ browser worker process; restartable, so a test can kill one and bring up the next."""
-
-    def __init__(self, env: dict[str, str], log_dir: Path, redis: Redis) -> None:
-        self._env = env
-        self._log_dir = log_dir
-        #: The stack's own database, where both of the process's ARQ workers record their health.
-        self._redis = redis
-        self._health_keys = (queue_worker_health_key(BROWSER_JOB_QUEUE), REAPER_HEALTH_KEY)
-        self._generation = 0
-        self.process = self._next()
-
-    def _next(self) -> StackProcess:
-        self._generation += 1
-        return StackProcess(
-            name=f"browser-worker-{self._generation}",
-            argv=[sys.executable, "-m", _SERVE_MODULE, "worker"],
-            env=self._env,
-            log_path=self._log_dir / f"browser-worker-{self._generation}.log",
-        )
-
-    async def start(self) -> None:
-        """Start the process and wait until both its workers poll, each having refreshed its health key.
-
-        A SIGKILLed predecessor leaves its keys behind, so they are cleared first.
-        """
-        await self._redis.delete(*self._health_keys)
-        self.process.start()
-
-        async def polling() -> bool:
-            return await self._redis.exists(*self._health_keys) == len(self._health_keys)
-
-        await self.process.wait_until(polling, "polled its queues (no ARQ health keys)")
-
-    def kill(self) -> None:
-        self.process.kill()
-
-    async def restart(self) -> None:
-        """Bring up a fresh worker after the last one died."""
-        self.process.stop()
-        self.process = self._next()
-        await self.start()

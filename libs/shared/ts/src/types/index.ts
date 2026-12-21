@@ -21,8 +21,6 @@ export type {
   UserIntegration,
 } from "./integrations";
 export type {
-  BriefingFrequency,
-  BriefingScheduleState,
   ChannelPlatform,
   ChannelPreferences,
   InAppNotification,

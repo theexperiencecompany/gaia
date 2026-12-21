@@ -142,14 +142,12 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         # The per-Dockerfile ignore file decides what enters the build context.
         ("apps/api/Dockerfile.dockerignore", "ci:api-image"),
         (".dockerignore", "ci:api-image"),
-        ("config/squirrel.toml", "ci:seo"),
-        ("libs/shared/ts/src/index.ts", "ci:seo"),
+        ("infra/docker/postgres/gaia-entrypoint.sh", "ci:postgres-image"),
         # The web bundle syncs the wake-word runtime and bundles shared-typescript.
         ("libs/wake-word/src/web/runtime.ts", "web:build"),
         ("libs/shared/ts/src/index.ts", "web:build"),
         ("scripts/ci/smoke-worker.sh", "ci:web-bundle"),
         ("apps/desktop/src/main/index.ts", "desktop:build"),
-        ("apps/web/src/app/page.tsx", "desktop:build"),
         (".github/workflows/desktop-pr-build.yml", "ci:desktop-package"),
         # The images build.yml publishes: the Python lockfile and the bots' shared Dockerfile.
         ("uv.lock", "api:docker:build"),
@@ -160,7 +158,11 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         ("apps/web/src/features/chat/live/connection.ts", "web:e2e-screen"),
         ("libs/shared/ts/src/conversation/view.ts", "web:e2e-screen"),
         ("apps/api/app/services/conversation/step.py", "web:e2e-screen"),
-        ("apps/web/e2e/screen-over-time.spec.ts", "web:e2e-screen"),
+        ("tests/screen-over-time.e2e.ts", "web:e2e-screen"),
+        ("tests/screen-over-time.e2e.ts", "ci:e2e-agentic"),
+        ("tests/screen-over-time.e2e.ts", "tests:type-check"),
+        ("tests/worker/hydrate.e2e.ts", "ci:web-bundle"),
+        ("e2e.worker.config.ts", "ci:web-bundle"),
         # The bot harness scenarios: the shared bot pipeline, the runtime and the scripts.
         ("libs/shared/ts/src/bots/conversation/follower.ts", "bot-harness:e2e"),
         ("apps/api/app/services/hil/conversational.py", "bot-harness:e2e"),
@@ -181,9 +183,11 @@ def test_detect_selects(path: str, task: str) -> None:
     [
         # Code alone rebuilds the last COPY layer and proves nothing the tests do not.
         ("apps/api/app/main.py", "ci:api-image"),
-        ("apps/api/app/main.py", "ci:seo"),
+        ("apps/api/app/main.py", "ci:postgres-image"),
+        ("infra/docker/postgres/Dockerfile", "ci:api-image"),
         ("pnpm-lock.yaml", "api:test"),
         ("apps/api/app/main.py", "web:build"),
+        ("apps/web/src/app/page.tsx", "desktop:build"),
         ("scripts/ci/deploy.sh", "ci:desktop-package"),
         ("apps/api/CLAUDE.md", "api:docker:build"),
         ("pnpm-lock.yaml", "api:docker:build"),
@@ -205,37 +209,12 @@ SELFHOST_E2E = "cli:selfhost-e2e"
     "path",
     [
         "packages/cli/src/index.ts",
-        "packages/cli/selfhost/docker-compose.selfhost.yml",
-        "packages/cli/selfhost/Caddyfile",
-        "apps/api/Dockerfile",
-        "apps/api/Dockerfile.dockerignore",
-        ".dockerignore",
-        "scripts/docker-entrypoint.sh",
-        "apps/web/Dockerfile",
-        "infra/docker/docker-compose.yml",
         # API startup, settings and lifespan: what `gaia up` waits on before the journey starts.
         "apps/api/app/main.py",
-        "apps/api/app/core/app_factory.py",
-        "apps/api/app/core/lifespan.py",
-        "apps/api/app/core/provider_registration.py",
-        "apps/api/app/config/settings.py",
-        "apps/api/app/config/deployment.py",
-        "apps/api/app/api/v1/endpoints/health.py",
-        "apps/api/app/api/v1/endpoints/readiness.py",
-        "apps/api/scripts/post_deploy.py",
-        "apps/api/app/worker.py",
         # What the journey drives.
-        "apps/api/app/api/v1/endpoints/setup.py",
-        "apps/web/src/features/setup-wizard/constants.ts",
-        "apps/web/e2e/selfhost/selfhost-journey.spec.ts",
-        "apps/web/playwright.selfhost.config.ts",
-        "tools/llm-stub/server.py",
+        "tests/selfhost/selfhost-journey.e2e.ts",
         # The lane's own harness.
-        ".github/workflows/selfhost-smoke.yml",
-        ".github/workflows/selfhost-e2e.yml",
         "scripts/ci/selfhost.sh",
-        "scripts/ci/lib/log.sh",
-        ".github/actions/setup-uv/action.yml",
     ],
 )
 def test_the_selfhost_e2e_runs_when_the_change_reaches_the_selfhost_stack(path: str) -> None:
@@ -253,7 +232,7 @@ def test_the_selfhost_e2e_runs_when_the_change_reaches_the_selfhost_stack(path: 
         ".github/workflows/ci.yml",
         "scripts/ci/changes.sh",
         "scripts/ci/tests/test_audit.py",
-        ".github/actions/select-runner/action.yml",
+        ".github/actions/task-files/action.yml",
         # Any edit here re-selects every target of its project, so the lane lives outside it.
         "tools/ci/project.json",
     ],
@@ -309,39 +288,44 @@ def test_the_merge_queue_runs_the_selfhost_e2e_once() -> None:
 def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() -> None:
     ci = _workflow("ci.yml")["jobs"]
     (e2e,) = _workflow("selfhost-e2e.yml")["jobs"].values()
-    waits = sum(ci[job]["timeout-minutes"] for job in ("select-runner", "detect"))
-    assert waits + e2e["timeout-minutes"] < QUEUE_TIMEOUT_MINUTES
+    assert ci["detect"]["timeout-minutes"] + e2e["timeout-minutes"] < QUEUE_TIMEOUT_MINUTES
 
 
 @pytest.mark.parametrize(
     ("path", "event", "packages"),
     [
-        # ts-build-test builds desktop:build on the PR; packaging what web reaches is the queue's.
+        # The app loads heygaia.io, so a web change never reaches the desktop package.
         ("apps/web/src/app/page.tsx", "pull_request", False),
-        ("apps/web/src/app/page.tsx", "merge_group", True),
+        ("apps/web/src/app/page.tsx", "merge_group", False),
         ("libs/shared/ts/src/index.ts", "pull_request", False),
         ("libs/shared/ts/src/index.ts", "merge_group", True),
-        ("apps/desktop/src/main/index.ts", "pull_request", True),
-        ("apps/desktop/package.json", "pull_request", True),
-        (".github/workflows/desktop-pr-build.yml", "pull_request", True),
+        # Packaging is slow and one PR rarely breaks it: the merge-queue batch does it.
+        ("apps/desktop/src/main/index.ts", "pull_request", False),
+        ("apps/desktop/src/main/index.ts", "merge_group", True),
+        ("apps/desktop/package.json", "merge_group", True),
+        (".github/workflows/desktop-pr-build.yml", "merge_group", True),
         ("apps/api/app/main.py", "merge_group", False),
     ],
 )
-def test_a_pr_packages_desktop_only_when_the_desktop_app_changed(
+def test_the_queue_packages_desktop_only_when_the_desktop_app_changed(
     path: str, event: str, packages: bool
 ) -> None:
     selection = nx_affected.select([f"--files={path}"])
     assert ("desktop-build" in nx_affected.job_tasks(selection, event, None)) is packages
 
 
-@pytest.mark.parametrize("path", ["README.md", "docs/introduction.mdx", "apps/api/CLAUDE.md"])
-def test_detect_selects_only_repo_wide_checks_for_prose(path: str) -> None:
+@pytest.mark.parametrize(
+    ("path", "guidance"),
+    [("README.md", False), ("docs/introduction.mdx", False), ("apps/api/CLAUDE.md", True)],
+)
+def test_detect_selects_only_repo_wide_checks_for_prose(path: str, guidance: bool) -> None:
     # Prose is where the bot handle copies live, and a secret can land in any
-    # file, so both scans read everything; nothing else wakes up for a doc edit.
-    assert set(nx_affected.select([f"--files={path}"]).tasks) == {
-        "ci:gitleaks",
-        "ci:bot-handles",
-    }
+    # file, so both scans read everything. A guidance file is also what
+    # `ratchet lint` reads, so guidance-lint wakes up for those and nothing else.
+    expected = {"ci:gitleaks", "ci:bot-handles"}
+    if guidance:
+        expected.add("ci:guidance-lint")
+    assert set(nx_affected.select([f"--files={path}"]).tasks) == expected
 
 
 @pytest.mark.parametrize(
@@ -426,3 +410,23 @@ def test_a_check_lists_its_config_before_its_source_globs() -> None:
             assert kinds == sorted(kinds), (
                 f"{path.parent.name}:{target} lists a config input after a source glob"
             )
+
+
+def test_every_grouped_job_uploads_the_record_reuse_plan_reads() -> None:
+    # reuse-plan proves an earlier pass only from `ci-checks-<job>`; a job that
+    # stops uploading it silently turns every later push of the PR into a full run.
+    jobs = _workflow("ci.yml")["jobs"]
+    grouped = [
+        name
+        for name, job in jobs.items()
+        if any("runner.py run-job" in str(step.get("run", "")) for step in job.get("steps", []))
+    ]
+    assert grouped
+    for name in grouped:
+        steps = jobs[name]["steps"]
+        (post,) = [s for s in steps if "verdict.py post-statuses" in str(s.get("run", ""))]
+        assert '--record "$RUNNER_TEMP/ci-checks.json"' in post["run"], name
+        (upload,) = [s for s in steps if s.get("with", {}).get("name") == f"ci-checks-{name}"]
+        assert upload["with"]["path"] == "${{ runner.temp }}/ci-checks.json", name
+        assert upload["with"]["overwrite"] is True, name
+        assert "always()" in upload["if"] and "pull_request" in upload["if"], name

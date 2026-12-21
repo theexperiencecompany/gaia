@@ -10,8 +10,11 @@ import io
 from typing import Final
 
 from openai import AsyncOpenAI
+from openai.types.audio.transcription import UsageDuration
 
+from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, WHISPER_MODEL_NAME
 from app.constants.providers import CredentialProviderName
+from app.services.llm_metering import LLMCallContext, record_audio_call
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_openai_config,
@@ -71,8 +74,9 @@ async def transcribe_audio(
     audio_bytes: bytes,
     filename: str,
     content_type: str,
+    user_id: str,
 ) -> str:
-    """Transcribe a single audio clip via OpenAI Whisper.
+    """Transcribe a single audio clip via OpenAI Whisper, metered to user_id and never charged.
 
     The API key resolves store-first with env fallback; raises when unconfigured.
     """
@@ -96,8 +100,17 @@ async def transcribe_audio(
     file_obj.name = filename  # OpenAI SDK reads .name for the multipart filename
 
     response = await client.audio.transcriptions.create(
-        model="whisper-1",
+        model=WHISPER_MODEL_NAME,
         file=(filename, file_obj, content_type),
+    )
+    # A transcription the user sent, booked as auxiliary COGS like every one-shot.
+    await record_audio_call(
+        user_id=user_id,
+        model_name=WHISPER_MODEL_NAME,
+        seconds=response.usage.seconds if isinstance(response.usage, UsageDuration) else 0.0,
+        context=LLMCallContext(
+            agent_name=AUDIO_TRANSCRIPTION_LABEL, background=True, charge_to_budget=False
+        ),
     )
 
     text = (response.text or "").strip()

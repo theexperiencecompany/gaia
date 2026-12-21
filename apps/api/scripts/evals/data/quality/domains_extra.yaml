@@ -24,7 +24,7 @@
 #   turn the claim narrows to "the acknowledgment does not state an answer it
 #   has not looked up yet", which is the same claim delegation.yaml's cases
 #   make. It is NOT a check on the executor's final answer: that lands in
-#   Mongo/WebSocket and this wire never carries it.
+#   Postgres/WebSocket and this wire never carries it.
 # - `tool_call_correctness` is asserted only for the tools this suite has
 #   observed on the wire (create_todo, create_reminder_tool, get_weather,
 #   web_search_tool), and only where the user explicitly asked for a lookup or

@@ -12,9 +12,11 @@ from typing import ClassVar
 import pytest
 
 from app.agents.templates.mail_templates import build_message_view, project_message_view
+from app.config.settings import settings
 from app.models.composio_schemas.gmail import GmailMessageView
 from app.models.integrations.gmail_messages import RelayedGmailMessage
 from app.services.triggers.gmail_signals import (
+    GmailGateView,
     fetched_message_payload,
     gmail_gate_view,
     gmail_message_signals,
@@ -358,3 +360,40 @@ class TestTheEmailAsAPersonSeesIt:
     ) -> None:
         view = gmail_gate_view({"sender": "a@b.example", "label_ids": labels})
         assert view is not None and view.latest_from_other is other
+
+
+def _gate_view(sender: str) -> GmailGateView:
+    return GmailGateView(
+        sender=sender,
+        to="ada@example.com",
+        cc="",
+        subject="Your daily brief",
+        snippet="",
+        gmail_labels=["INBOX"],
+        attachments=0,
+        is_reply=False,
+        gmail_category=None,
+        has_list_unsubscribe=None,
+        bulk_or_auto_submitted=None,
+        sender_looks_automated=None,
+        continues_thread=None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("sender", "from_gaia"),
+    [
+        ("GAIA <brief@heygaia.io>", True),
+        ("notices@HeyGaia.IO", True),
+        ('"maya@acme.com"@heygaia.io', True),
+        ("Maya <maya@acme.com>", False),
+        ("brief@heygaia.io.evil.com", False),
+        ("not an address", False),
+    ],
+)
+def test_mail_is_gaias_own_only_from_the_domain_gaia_sends_from(
+    monkeypatch: pytest.MonkeyPatch, sender: str, from_gaia: bool
+) -> None:
+    monkeypatch.setattr(settings, "EMAIL_FROM", "GAIA <brief@heygaia.io>")
+
+    assert _gate_view(sender).from_gaia is from_gaia

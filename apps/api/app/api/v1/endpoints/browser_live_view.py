@@ -23,7 +23,7 @@ from functools import partial
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, WebSocket, status
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import Response
 from jwt import PyJWTError
 import websockets
 
@@ -31,14 +31,18 @@ from app.browser_host.pumps import is_closed, pump_until_first_close
 from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
     BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
+    LiveViewCloseCode,
 )
 from app.constants.log_tags import LogTag
-from app.schemas.browser import HandoffDecisionRequest, HandoffDecisionResponse
-from app.schemas.errors import NON_JSON_ROUTE_ERROR_RESPONSES
+from app.schemas.browser import (
+    BrowserReplayResponse,
+    HandoffDecisionRequest,
+    HandoffDecisionResponse,
+)
 from app.services.browser import registry
 from app.services.browser.handoff_buttons import decide_handoff_by_button
 from app.services.browser.live_code import live_code_ended, resolve_live_code
-from app.services.browser.replay import render_replay_page, resolve_replay_code
+from app.services.browser.replay import resolve_replay_code
 from app.services.browser.shot_store import SHOT_SUFFIX, read_step_screenshot
 from app.services.browser.takeover_token import (
     takeover_token_ttl_seconds,
@@ -47,9 +51,6 @@ from app.services.browser.takeover_token import (
 from shared.py.wide_events import log
 
 router = APIRouter(prefix="/browser", tags=["Browser"])
-
-# WebSocket close code for "session unknown or has no live stream" (app 4xxx range).
-_WS_SESSION_GONE = 4404
 
 #: What ends a live-view connection besides either side closing: its authority running out.
 _ConnectionEnd = Callable[[], Awaitable[None]]
@@ -114,20 +115,18 @@ async def step_screenshot(code: str, index: int) -> Response:
     return Response(content=frame, media_type="image/jpeg")
 
 
-@router.get(
-    "/replays/{code}", response_class=HTMLResponse, responses=NON_JSON_ROUTE_ERROR_RESPONSES
-)
-async def replay_page(code: str) -> HTMLResponse:
-    """Standalone recap slideshow for a finished session: its code is the capability."""
-    log.set(browser={"operation": "replay_page"})
+@router.get("/replays/{code}")
+async def replay_frames(code: str) -> BrowserReplayResponse:
+    """The frames the web app's recap page plays for a finished session: its code is the capability."""
+    log.set(browser={"operation": "replay_frames"})
     record = await resolve_replay_code(code)
     if record is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Recap not found or expired"
         )
     log.set(browser={"session_id": record.session_id})
-    log.info(f"{LogTag.BROWSER} browser replay page served")
-    return HTMLResponse(content=render_replay_page(record))
+    log.info(f"{LogTag.BROWSER} browser replay frames served")
+    return BrowserReplayResponse(frames=record.frames)
 
 
 @router.post("/live/{code}/decision")
@@ -176,7 +175,7 @@ async def live_view_ws(
         log.warning(
             f"{LogTag.BROWSER} browser live view has no host stream", reason="no_host_stream"
         )
-        await websocket.close(code=_WS_SESSION_GONE)
+        await websocket.close(code=LiveViewCloseCode.SESSION_GONE)
         return
 
     await websocket.accept()
@@ -186,6 +185,7 @@ async def live_view_ws(
 
 async def _proxy_live_view(client_ws: WebSocket, host_ws_url: str, ends: _ConnectionEnd) -> None:
     """Bridge the viewer's WebSocket to the host's live-view WebSocket both ways, until either closes or ends returns."""
+    close_code = status.WS_1000_NORMAL_CLOSURE
     try:
         async with websockets.connect(host_ws_url, max_size=None) as host_ws:
             await pump_until_first_close(
@@ -194,13 +194,15 @@ async def _proxy_live_view(client_ws: WebSocket, host_ws_url: str, ends: _Connec
                 ends(),
                 sockets=(client_ws,),
             )
+            if host_ws.close_code == LiveViewCloseCode.SESSION_GONE:
+                close_code = LiveViewCloseCode.SESSION_GONE
     except (OSError, websockets.exceptions.WebSocketException) as exc:
         log.warning(
             f"{LogTag.BROWSER} browser live view host unreachable", error_type=type(exc).__name__
         )
     finally:
         if not is_closed(client_ws):
-            await client_ws.close()
+            await client_ws.close(code=close_code)
     log.info(f"{LogTag.BROWSER} browser live view proxy closed")
 
 

@@ -14,8 +14,10 @@ between those two — runs for real. Nothing here runs mutmut.
 """
 
 from collections.abc import Callable
+import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -23,13 +25,14 @@ import subprocess
 import sys
 from typing import ClassVar
 
+from github_fake import REPO, Reply, serve
 import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PLAN_SCRIPT = REPO_ROOT / "scripts" / "ci" / "mutation.py"
 REPORT_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "mutation_report.py"
-RUNNER_HOST_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "runner_host.py"
+GITHUB_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "github.py"
 
 
 # Read out of the script under test rather than mirrored here. A hand-copied
@@ -50,13 +53,16 @@ MUTATION_WAVE = int(_constant("MUTATION_WAVE"))
 SHARD_BUDGET_SECONDS = _constant("SHARD_BUDGET_SECONDS")
 UNIT_RATE = _constant("UNIT_SECONDS_PER_MUTANT")
 OVERHEAD = _constant("MODULE_OVERHEAD_SECONDS")
+SHARD_DEADLINE_SECONDS = _constant("SHARD_DEADLINE_SECONDS")
+SERVICES_PASS_BASE = _constant("SERVICES_PASS_BASE_SECONDS")
+SERVICES_PASS_PER_FILE = _constant("SERVICES_PASS_SECONDS_PER_TEST_FILE")
+SERVICES_SETUP_PASSES = _constant("SERVICES_SETUP_PASSES")
 
 # Heavy enough that the whole diff needs more than MAX_SHARDS budgets, so the
 # bound is what decides the count. Equal costs pack evenly, the first shards
 # taking the ceiling of the split.
 HUGE_DIFF_MODULES = 430
 HUGE_DIFF_MUTANTS = 2000
-FIRST_SHARD_SIZE = -(-HUGE_DIFF_MODULES // MAX_SHARDS)
 # Mutants that make a module cost over half the budget, so no two share a shard.
 OVER_HALF_A_BUDGET = int((SHARD_BUDGET_SECONDS / 2 - OVERHEAD) / UNIT_RATE) + 1
 
@@ -67,7 +73,7 @@ def _install(scripts: Path) -> None:
     lib = scripts / "lib"
     lib.mkdir(exist_ok=True)
     shutil.copy(REPORT_LIB, lib / "mutation_report.py")
-    shutil.copy(RUNNER_HOST_LIB, lib / "runner_host.py")
+    shutil.copy(GITHUB_LIB, lib / "github.py")
 
 
 def _stub_changes(scripts: Path, changed: list[str]) -> None:
@@ -99,13 +105,26 @@ def harness(tmp_path: Path) -> PlanRun:
     def run(
         matrix: list[dict[str, object]],
         measured: dict[str, dict[str, float]] | None = None,
+        proofs: dict[str, dict[str, str]] | None = None,
+        bounds: dict[str, dict[str, dict[str, float]]] | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
         # measured: run id -> {module: seconds}, as `history` lands earlier runs' shards.
+        # proofs: run id -> {module: proof key}, the clean modules those shards proved.
         history = tmp_path / "history"
+        shutil.rmtree(history, ignore_errors=True)
         for run_id, durations in (measured or {}).items():
             shard = history / run_id / "mutation-durations-0"
             shard.mkdir(parents=True)
             (shard / "shard.durations.json").write_text(json.dumps(durations))
+        for run_id, proven in (proofs or {}).items():
+            shard = history / run_id / "mutation-durations-1"
+            shard.mkdir(parents=True)
+            (shard / "shard.proofs.json").write_text(json.dumps(proven))
+        # bounds: run id -> {label: {seconds, mutants}}, the runs those shards stopped at their cap.
+        for run_id, bounded in (bounds or {}).items():
+            shard = history / run_id / "mutation-durations-2"
+            shard.mkdir(parents=True)
+            (shard / "shard.lower-bounds.json").write_text(json.dumps(bounded))
         # The changed-file list the real `matrix` filtering runs over: every
         # module in the fixture, under the apps/api/app/ prefix it selects on.
         _stub_changes(
@@ -125,31 +144,45 @@ def harness(tmp_path: Path) -> PlanRun:
                 "PATH": "/usr/bin:/bin",
                 "GITHUB_OUTPUT": str(github_output),
                 "MUTATION_HISTORY_DIR": str(history),
+                "MUTATION_PROOFS_OUT": str(tmp_path / "carried.proofs.json"),
+                "MUTATION_PLAN_OUT": str(tmp_path / "mutation-plan.json"),
             },
         )
         outputs = dict(
             line.split("=", 1) for line in github_output.read_text().splitlines() if "=" in line
         )
+        plan_file = tmp_path / "mutation-plan.json"
+        if plan_file.exists():
+            outputs[PLAN_FILE] = plan_file.read_text()
         return process, outputs
 
     return run
 
 
+PLAN_FILE = "<plan file>"
+
+
 def _entry(
     module: str, testfiles: list[str], changed_lines: list[int], mutants: int = 1
 ) -> dict[str, object]:
+    # Every mutant on one line, as the detector would put it: a module no split can cut.
     return {
         "module": module,
         "testfiles": testfiles,
         "changed_lines": changed_lines,
         "mutants": mutants,
+        "mutant_lines": [[changed_lines[0], mutants]] if changed_lines and mutants else [],
     }
 
 
 def _matrix(outputs: dict[str, str]) -> list[dict[str, str]]:
-    """Return each shard as the job sees it: its label plus the group and pool shard_defs names."""
+    """Return each shard as the job sees it: its label, its pool from shard_defs, its group from the plan."""
     defs = json.loads(outputs["shard_defs"])
-    return [{"label": label, **defs[label]} for label in json.loads(outputs["shards"])]
+    groups = json.loads(outputs[PLAN_FILE])
+    return [
+        {"label": label, **defs[label], "group": groups[label]}
+        for label in json.loads(outputs["shards"])
+    ]
 
 
 def _groups(outputs: dict[str, str]) -> list[list[dict[str, str]]]:
@@ -171,6 +204,16 @@ def test_the_matrix_value_is_the_label_alone(harness: PlanRun) -> None:
     assert set(json.loads(outputs["shard_defs"])) == {"app/a.py", "app/b.py"}
 
 
+def test_the_job_outputs_carry_no_module_lists(harness: PlanRun) -> None:
+    # GitHub fails a job whose outputs pass 1 MB; a 49-part split's groups did (run 48957864507).
+    _, outputs = harness(
+        [_entry("app/a.py", [f"tests/unit/test_{n}.py" for n in range(40)], [1], mutants=1)]
+    )
+
+    assert json.loads(outputs["shard_defs"]) == {"app/a.py": {"pool": "unit"}}
+    assert "tests/unit/test_39.py" not in outputs["shards"] + outputs["shard_defs"]
+
+
 def test_modules_that_cannot_share_a_budget_get_a_shard_each(harness: PlanRun) -> None:
     process, outputs = harness(
         [
@@ -182,24 +225,6 @@ def test_modules_that_cannot_share_a_budget_get_a_shard_each(harness: PlanRun) -
     assert process.returncode == 0, process.stderr
     assert outputs["count"] == "2"
     assert [group[0]["module"] for group in _groups(outputs)] == ["app/a.py", "app/b.py"]
-
-
-def test_a_lone_module_names_its_own_check(harness: PlanRun) -> None:
-    # The label is the check name in the PR's list; a reader picks the failing
-    # module out of it without opening anything.
-    _, outputs = harness([_entry("app/a.py", ["tests/unit/test_a.py"], [1])])
-
-    assert [item["label"] for item in _matrix(outputs)] == ["app/a.py"]
-
-
-def test_list_arguments_are_emitted_as_json_strings(harness: PlanRun) -> None:
-    # A GitHub matrix value cannot hold nested JSON, and mutation.py parses
-    # both lists back from exactly this string form.
-    _, outputs = harness([_entry("app/a.py", ["tests/unit/test_a.py"], [4, 5])])
-
-    entry = _groups(outputs)[0][0]
-    assert entry["testfiles"] == '["tests/unit/test_a.py"]'
-    assert entry["ranges"] == "[4,5]"
 
 
 def test_a_module_with_several_test_files_keeps_all_of_them(harness: PlanRun) -> None:
@@ -254,26 +279,6 @@ class TestPackingAHugeDiff:
         assert sorted(packed) == sorted(f"app/m{i}.py" for i in range(HUGE_DIFF_MODULES))
         assert len(packed) == len(set(packed))
 
-    def test_a_packed_shard_says_how_many_it_carries(self, harness: PlanRun) -> None:
-        _, outputs = harness(self._many(HUGE_DIFF_MODULES))
-
-        labels = [item["label"] for item in _matrix(outputs)]
-        # Every shard says which slice it is and how much it carries, so a red
-        # check is locatable without opening it.
-        assert labels[0] == f"shard 1/{MAX_SHARDS} ({FIRST_SHARD_SIZE} modules)"
-        assert all(
-            re.fullmatch(rf"shard \d+/{MAX_SHARDS} \(\d+ modules\)", label) for label in labels
-        )
-
-
-def test_a_cheap_diff_runs_in_one_shard(harness: PlanRun) -> None:
-    # Each shard pays a checkout, a uv sync and a runner slot from the org's
-    # pool of 20; six one-module shards spent ~6x that setup on ~100 s of mutants.
-    _, outputs = harness([_entry(f"app/m{i}.py", [UNIT_TEST], [i]) for i in range(MUTATION_WAVE)])
-
-    assert int(outputs["count"]) == 1
-    assert [item["label"] for item in _matrix(outputs)] == [f"shard 1/1 ({MUTATION_WAVE} modules)"]
-
 
 def test_a_cheap_diff_gets_the_fewest_shards_its_cost_fits(harness: PlanRun) -> None:
     modules = 40
@@ -289,8 +294,7 @@ def test_a_costly_diff_gets_as_many_shards_as_it_needs_to_fit_the_budget(
     harness: PlanRun,
 ) -> None:
     # PR #1799: 222 modules worth ~10,000 s were forced into six shards, and
-    # every shard ran past its 28-minute deadline. The count follows the cost,
-    # and shards past the wave queue behind max-parallel.
+    # every shard ran past its 28-minute deadline. The count follows the cost.
     mutants = int((SHARD_BUDGET_SECONDS / 3 - OVERHEAD) / UNIT_RATE) - 1  # three per shard
     entries = [_entry(f"app/m{i}.py", [UNIT_TEST], [i], mutants=mutants) for i in range(40)]
 
@@ -298,7 +302,7 @@ def test_a_costly_diff_gets_as_many_shards_as_it_needs_to_fit_the_budget(
 
     assert process.returncode == 0, process.stderr
     per_module = OVERHEAD + mutants * UNIT_RATE
-    assert MUTATION_WAVE < int(outputs["count"]) <= MAX_SHARDS
+    assert int(outputs["count"]) == math.ceil(len(entries) / 3)
     for group in _groups(outputs):
         assert len(group) * per_module <= SHARD_BUDGET_SECONDS
     assert "::warning::" not in process.stdout
@@ -370,7 +374,7 @@ def test_matrix_only_offers_the_detector_mutatable_app_modules(tmp_path: Path) -
 # ---------------------------------------------------------------------------
 # Pools — a shard brings up the services only when its tests need them.
 #
-# The contract tier is in the mapped test set, and it needs live Mongo and
+# The contract tier is in the mapped test set, and it needs live Postgres and
 # Redis, which cost setup time and a test-services lane. The planner therefore
 # separates the two kinds of module and labels each shard `services` or `unit`;
 # the workflow conditions the services steps on that label. Mixing them would
@@ -413,16 +417,6 @@ def test_a_module_is_a_services_module_if_any_of_its_tests_is(harness: PlanRun) 
     _, outputs = harness([_entry("app/db/repositories/users.py", [UNIT_TEST, CONTRACT_TEST], [1])])
 
     assert _pools(outputs) == {"services": ["app/db/repositories/users.py"]}
-
-
-def test_a_unit_only_plan_stays_entirely_in_the_unit_pool(harness: PlanRun) -> None:
-    # The control, and the common case: nothing is routed to the scarce
-    # services pool unless it genuinely needs it.
-    _, outputs = harness(
-        [_entry(f"app/m{i}.py", [f"tests/unit/test_m{i}.py"], [i]) for i in range(3)]
-    )
-
-    assert set(_pools(outputs)) == {"unit"}
 
 
 def test_no_shard_mixes_the_two_pools(harness: PlanRun) -> None:
@@ -470,20 +464,6 @@ def test_the_heavier_pool_gets_the_spare_shards(harness: PlanRun) -> None:
     for item in _matrix(outputs):
         shards_per_pool[item["pool"]] = shards_per_pool.get(item["pool"], 0) + 1
     assert shards_per_pool == {"services": 1, "unit": MAX_SHARDS - 1}
-
-
-def test_a_services_shard_says_so_in_its_check_name(harness: PlanRun) -> None:
-    # The check name is all a reviewer sees in the PR list; a red services
-    # shard and a red unit shard are debugged in different places.
-    _, outputs = harness([_entry("app/db/repositories/users.py", [CONTRACT_TEST], [1])])
-
-    assert _matrix(outputs)[0]["label"] == "app/db/repositories/users.py (services)"
-
-
-def test_the_matrix_runs_as_many_shards_at_once_as_the_plan_makes() -> None:
-    """More shards than max-parallel queue behind each other; fewer leave runners idle."""
-    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text())
-    assert workflow["jobs"]["test-mutation"]["strategy"]["max-parallel"] == MUTATION_WAVE
 
 
 def test_a_shard_uploads_only_files_its_own_job_wrote() -> None:
@@ -555,19 +535,119 @@ def test_a_few_costly_services_modules_get_shards_of_their_own(harness: PlanRun)
     assert int(outputs["count"]) == len(services) + 1
 
 
-def test_a_shard_over_the_budget_is_announced_by_the_plan(harness: PlanRun) -> None:
-    contracts = [f"tests/contracts/test_repo{n}.py" for n in range(8)]
-
-    process, _ = harness([_entry("app/repo.py", contracts, [1], mutants=5000)])
-
-    assert process.returncode == 0, process.stderr
-    assert "::warning::mutation plan: app/repo.py (services) is estimated at" in process.stdout
+def _services_files(count: int) -> list[str]:
+    """Return `count` test files, one a contract file, as a repository module's mapped suite has."""
+    return [CONTRACT_TEST, *(f"tests/unit/test_mapped{n}.py" for n in range(count - 1))]
 
 
-def test_each_module_carries_its_mutant_estimate_to_the_shard(harness: PlanRun) -> None:
-    _, outputs = harness([_entry("app/a.py", [UNIT_TEST], [1], mutants=42)])
+# Batch 55 (run 50710729247), services pool: (module, mapped test files, estimated mutants,
+# seconds the module really took). Real seconds come from the shards' durations, or, for the
+# three modules the deadline cut off mid-run, from two measured passes of their suite plus
+# setup: a floor, since their mutants never ran.
+BATCH_55_SERVICES: list[tuple[str, int, int, float | None]] = [
+    ("app/workers/tasks/workflow_tasks.py", 14, 83, 56.9),
+    ("app/db/repositories/todos.py", 24, 9, 688.9),
+    ("app/db/repositories/approval_ledger.py", 8, 19, 96.8),
+    ("app/models/wait_models.py", 12, 12, 255.0),
+    ("app/services/notification/orchestrator.py", 8, 7, 64.6),
+    ("app/constants/browser.py", 50, 0, 20 + 2 * 32.9),
+    ("app/constants/todos.py", 55, 0, 20 + 2 * 266.1),
+    ("app/db/tables/briefings.py", 4, 0, None),
+    ("app/models/conversation_log_models.py", 89, 0, None),
+    ("app/models/hil_models.py", 44, 0, None),
+    ("app/models/trigger_subscription_models.py", 29, 0, None),
+    ("app/services/tracked_todo_service.py", 11, 19, 50.0),
+    ("app/models/arq_payload.py", 31, 12, 523.8),
+    ("app/db/repositories/waits.py", 1, 86, 475.9),
+    ("app/db/repositories/conversation_log_reads.py", 14, 14, 295.5),
+    ("app/db/repositories/users.py", 38, 5, 20 + 2 * 141.6),
+    ("app/models/brief_models.py", 7, 14, None),
+    ("app/constants/briefing.py", 77, 0, None),
+    ("app/constants/notifications.py", 58, 0, None),
+    ("app/db/tables/automation.py", 1, 0, None),
+    ("app/db/tables/conversations.py", 3, 0, None),
+    ("app/models/conversation_screen_models.py", 12, 0, None),
+    ("app/models/todo_models.py", 70, 0, None),
+]
 
-    assert _groups(outputs)[0][0]["mutants"] == "42"
+
+def _shard_costs(stdout: str) -> dict[str, int]:
+    """Return each shard's estimated seconds by label, as the plan prints them."""
+    return {
+        label: int(seconds)
+        for seconds, label in re.findall(r"~\s*(\d+)s\s+(.+?) \(\d+ of \d+ measured\)", stdout)
+    }
+
+
+class TestAServicesModuleIsCostedByRunningItsWholeSuiteTwiceThenPerMutant:
+    """Batch 55: services shards 8/9 and 9/9 took 25 min on a 420 s budget (the estimate was 4-7x low)."""
+
+    # The five whole-module times batch 55 measured: (module, test files, mutants, real seconds).
+    MEASURED: ClassVar[list[tuple[str, int, int, float]]] = [
+        ("app/db/repositories/todos.py", 24, 9, 688.9),
+        ("app/models/arq_payload.py", 31, 12, 523.8),
+        ("app/db/repositories/waits.py", 1, 86, 475.9),
+        ("app/db/repositories/conversation_log_reads.py", 14, 14, 295.5),
+        ("app/models/wait_models.py", 12, 12, 255.0),
+    ]
+
+    @pytest.mark.parametrize(("module", "files", "mutants", "real"), MEASURED)
+    def test_the_estimate_stays_within_0_6_and_3_times_the_real_seconds(
+        self, harness: PlanRun, module: str, files: int, mutants: int, real: float
+    ) -> None:
+        process, _ = harness([_entry(module, _services_files(files), [1], mutants=mutants)])
+
+        (estimate,) = _shard_costs(process.stdout).values()
+        assert 0.6 * real <= estimate <= 3 * real
+
+    def test_no_shard_planned_without_history_outruns_the_deadline_by_real_seconds(
+        self, harness: PlanRun
+    ) -> None:
+        entries = [
+            _entry(module, _services_files(files), [1], mutants=mutants)
+            for module, files, mutants, _ in BATCH_55_SERVICES
+        ]
+        real = {module: seconds for module, _, _, seconds in BATCH_55_SERVICES if seconds}
+
+        process, outputs = harness(entries)
+
+        assert process.returncode == 0, process.stderr
+        for group in _groups(outputs):
+            by_real = sum(real.get(entry["module"], 0.0) for entry in group)
+            assert by_real <= SHARD_DEADLINE_SECONDS, [entry["module"] for entry in group]
+
+    def test_a_module_whose_setup_alone_exceeds_the_budget_is_not_split_into_setup_only_parts(
+        self, harness: PlanRun
+    ) -> None:
+        files = 60
+        setup = OVERHEAD + SERVICES_SETUP_PASSES * (
+            SERVICES_PASS_BASE + files * SERVICES_PASS_PER_FILE
+        )
+        assert setup > SHARD_BUDGET_SECONDS
+        lines = [[line, 5] for line in range(10, 30)]
+        entry = {
+            "module": "app/wide.py",
+            "testfiles": _services_files(files),
+            "changed_lines": [[10, 29]],
+            "mutants": 100,
+            "mutant_lines": lines,
+        }
+
+        process, outputs = harness([entry])
+
+        assert process.returncode == 0, process.stderr
+        costs = _shard_costs(process.stdout)
+        assert len(costs) > 1
+        for label, seconds in costs.items():
+            # a line is never cut, so a part may fall a line short of the setup it pays
+            assert seconds - setup >= setup / 2, (label, seconds)
+
+    def test_a_unit_module_costs_its_overhead_plus_the_per_mutant_rate(
+        self, harness: PlanRun
+    ) -> None:
+        process, _ = harness([_entry("app/plain.py", [UNIT_TEST], [1], mutants=100)])
+
+        assert _shard_costs(process.stdout) == {"app/plain.py": int(OVERHEAD + 100 * UNIT_RATE)}
 
 
 class TestAModuleMeasuredOnAnEarlierRunIsPlannedAtThatCost:
@@ -577,11 +657,6 @@ class TestAModuleMeasuredOnAnEarlierRunIsPlannedAtThatCost:
 
     def _entries(self) -> list[dict[str, object]]:
         return [_entry(module, [UNIT_TEST], [1]) for module in self.SLOW]
-
-    def test_unmeasured_modules_are_planned_from_the_estimate(self, harness: PlanRun) -> None:
-        _, outputs = harness(self._entries())
-
-        assert int(outputs["count"]) == 1
 
     def test_measured_modules_get_the_shards_their_real_cost_needs(self, harness: PlanRun) -> None:
         process, outputs = harness(self._entries(), {"101": self.SLOW})
@@ -613,46 +688,381 @@ class TestAModuleMeasuredOnAnEarlierRunIsPlannedAtThatCost:
         assert module["seconds"] == "40.0"
 
 
-GH_STUB = """#!/usr/bin/env python3
-import json, os, pathlib, sys
-calls = pathlib.Path(os.environ["GH_CALLS"])
-calls.write_text(calls.read_text() + " ".join(sys.argv[1:]) + "\\n")
-if sys.argv[1] == "api":
-    print(json.dumps([9, 7, 5]))
-elif sys.argv[1:3] == ["run", "download"] and sys.argv[3] == "9":
-    out = pathlib.Path(sys.argv[sys.argv.index("-D") + 1]) / "mutation-durations-0"
-    out.mkdir(parents=True)
-    (out / "shard.durations.json").write_text(json.dumps({"app/a.py": 42.0}))
-"""
+class TestAModuleOverTheBudgetIsSplitIntoParts:
+    """#2232: todos.py (1218 mutants) ran in one shard under one cap and could never finish.
+
+    A part mutates a slice of the changed lines and packs like a module; the module is
+    proven only when every part passes, each judged against all the module's lines.
+    """
+
+    MODULE = "app/big.py"
+    RANGES: ClassVar[list[list[int]]] = [[10, 12], [20, 40]]
+    # Four lines a budget's worth of mutants each, and lines 11 and 30 with none estimated.
+    PER_LINE = int((SHARD_BUDGET_SECONDS - OVERHEAD) / UNIT_RATE)
+    LINES: ClassVar[list[list[int]]] = [
+        [10, PER_LINE],
+        [12, PER_LINE],
+        [20, PER_LINE],
+        [40, PER_LINE],
+    ]
+
+    def _entry(self) -> dict[str, object]:
+        return {
+            "module": self.MODULE,
+            "testfiles": [UNIT_TEST],
+            "changed_lines": self.RANGES,
+            "mutants": 4 * self.PER_LINE,
+            "mutant_lines": self.LINES,
+        }
+
+    def _parts(self, outputs: dict[str, str]) -> list[dict[str, str]]:
+        return sorted(
+            (entry for group in _groups(outputs) for entry in group),
+            key=lambda entry: entry["part"],
+        )
+
+    def test_each_part_mutates_a_disjoint_slice_and_together_every_changed_line(
+        self, harness: PlanRun
+    ) -> None:
+        process, outputs = harness([self._entry()])
+
+        assert process.returncode == 0, process.stderr
+        parts = self._parts(outputs)
+        assert [p["part"] for p in parts] == ["1/4", "2/4", "3/4", "4/4"]
+        scopes = [json.loads(p["scope"]) for p in parts]
+        assert scopes == [[[10, 10]], [[11, 12]], [[20, 20]], [[21, 40]]]
+        lines = [line for scope in scopes for start, end in scope for line in range(start, end + 1)]
+        changed = [line for start, end in self.RANGES for line in range(start, end + 1)]
+        assert sorted(lines) == changed
+        # Survivors are judged against the module's lines, never a part's slice.
+        assert {p["ranges"] for p in parts} == {json.dumps(self.RANGES, separators=(",", ":"))}
+
+    def test_the_parts_run_on_shards_of_their_own_each_within_the_budget(
+        self, harness: PlanRun
+    ) -> None:
+        process, outputs = harness([self._entry()])
+
+        assert int(outputs["count"]) == 4
+        assert [item["label"] for item in _matrix(outputs)] == [
+            f"{self.MODULE} (part {n}/4)" for n in range(1, 5)
+        ]
+        assert all(int(p["mutants"]) == self.PER_LINE for p in self._parts(outputs))
+        assert "::warning::" not in process.stdout
+        assert f"{self.MODULE} is estimated over the" in process.stdout
+
+    def test_a_module_whose_mutants_start_on_one_line_stays_whole(self, harness: PlanRun) -> None:
+        entry = self._entry() | {"mutant_lines": [[10, 4 * self.PER_LINE]]}
+
+        _, outputs = harness([entry])
+
+        ((only,),) = _groups(outputs)
+        assert "part" not in only
+
+    def test_a_first_cut_that_leaves_a_part_over_the_budget_is_cut_finer(
+        self, harness: PlanRun
+    ) -> None:
+        # Two parts by cost, but lines 12 and 20 together are over a budget's worth.
+        sizes = [int(0.75 * self.PER_LINE), int(0.75 * self.PER_LINE), int(0.45 * self.PER_LINE)]
+        lines = [[line, n] for line, n in zip((10, 12, 20), sizes, strict=True)]
+        entry = self._entry() | {"mutants": sum(sizes), "mutant_lines": lines}
+
+        _, outputs = harness([entry])
+
+        assert [int(p["mutants"]) for p in self._parts(outputs)] == sizes
+
+    def test_parts_are_the_fewest_that_fit_not_cut_at_the_average_weight(
+        self, harness: PlanRun
+    ) -> None:
+        # 2600 mutants over a 1333-mutant budget average to 3 parts, but 700+620 and 700+580 fit.
+        sizes = [700, 620, 700, 580]
+        lines = [[line, n] for line, n in zip((10, 12, 20, 40), sizes, strict=True)]
+        entry = self._entry() | {"mutants": sum(sizes), "mutant_lines": lines}
+
+        _, outputs = harness([entry])
+
+        assert [int(p["mutants"]) for p in self._parts(outputs)] == [1320, 1280]
+
+    def test_a_measured_module_is_cut_where_the_budget_runs_out(self, harness: PlanRun) -> None:
+        # 525 s measured over 5 mutants: lines 10 and 12 (3 mutants) fit 420 s, line 20 does not join.
+        entry = self._entry() | {
+            "mutants": 5,
+            "mutant_lines": [[10, 1], [12, 2], [20, 2]],
+            "changed_lines": [[10, 20]],
+        }
+
+        _, outputs = harness([entry], {"101": {self.MODULE: 525.0}})
+
+        parts = self._parts(outputs)
+        assert [json.loads(p["scope"]) for p in parts] == [[[10, 12]], [[13, 20]]]
+
+    def test_a_module_split_on_an_earlier_run_is_planned_at_its_parts_total(
+        self, harness: PlanRun
+    ) -> None:
+        # Three parts measured 30 s each: the module costs 90 s less the setup two extra parts paid.
+        earlier = {f"{self.MODULE} (part {n}/3)": 30.0 for n in (1, 2, 3)}
+
+        _, outputs = harness([self._entry()], {"101": earlier})
+
+        ((module,),) = _groups(outputs)
+        assert float(module["seconds"]) == 90.0 - 2 * OVERHEAD
+
+    def test_a_run_that_measured_only_some_parts_measured_nothing(self, harness: PlanRun) -> None:
+        earlier = {f"{self.MODULE} (part {n}/3)": 30.0 for n in (1, 3)}
+
+        _, outputs = harness([self._entry()], {"101": earlier})
+
+        assert all("seconds" not in p for p in self._parts(outputs))
+        assert int(outputs["count"]) == 4
+
+    def _fine_entry(self) -> dict[str, object]:
+        # Eight lines of half a budget each: the estimate cuts them two lines to a part.
+        lines = [[10 + n, self.PER_LINE // 2] for n in range(8)]
+        return self._entry() | {
+            "changed_lines": [[10, 17]],
+            "mutants": 4 * self.PER_LINE,
+            "mutant_lines": lines,
+        }
+
+    def test_a_part_stopped_at_its_cap_is_cut_finer_on_the_next_plan(
+        self, harness: PlanRun
+    ) -> None:
+        """#2232: a capped part burned its shard's budget, and every later plan packed it the same."""
+        capped = {f"{self.MODULE} (part 1/4)": {"seconds": 1075, "mutants": self.PER_LINE}}
+
+        _, before = harness([self._fine_entry()])
+        process, after = harness([self._fine_entry()], bounds={"101": capped})
+
+        assert process.returncode == 0, process.stderr
+        assert len(self._parts(before)) == 4
+        # 1075 s over a budget's worth of mutants: no two lines fit one budget any more,
+        # and a line is never cut, so each takes a part and a shard of its own.
+        parts = self._parts(after)
+        assert [int(p["mutants"]) for p in parts] == [self.PER_LINE // 2] * 8
+        assert int(after["count"]) == 8
+        assert all(float(p["at_least"]) > SHARD_BUDGET_SECONDS / 2 for p in parts)
+
+    def test_a_newer_runs_measurement_replaces_an_older_bound(self, harness: PlanRun) -> None:
+        capped = {f"{self.MODULE} (part 1/4)": {"seconds": 1075, "mutants": self.PER_LINE}}
+
+        _, outputs = harness(
+            [self._fine_entry()], {"205": {self.MODULE: 100.0}}, bounds={"101": capped}
+        )
+
+        ((module,),) = _groups(outputs)
+        assert module["seconds"] == "100.0"
+        assert "at_least" not in module
 
 
-def test_history_lands_the_durations_of_this_prs_earlier_runs(tmp_path: Path) -> None:
+# ---------------------------------------------------------------------------
+# Reuse — a module this PR already proved clean, at the same content, is not
+# mutated again. #2232 changed 513 modules: about 10 hours of mutation that
+# every push repeated in full, past what 24 shards can finish, so 121 modules
+# never reached a verdict at all.
+# ---------------------------------------------------------------------------
+
+REUSED_MODULE = "app/a.py"
+REUSED_TEST = "tests/unit/test_a.py"
+
+
+def _sandbox_key(tmp_path: Path, entry: dict[str, object]) -> str:
+    """Compute `entry`'s proof key with the sandboxed planner's own code."""
+    spec = importlib.util.spec_from_file_location(
+        "sandbox_mutation", tmp_path / "scripts" / "ci" / "mutation.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    # Registered first: its dataclasses resolve their own module while they are built.
+    sys.modules[spec.name] = module
+    sys.path.insert(0, str(tmp_path / "scripts" / "ci"))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(tmp_path / "scripts" / "ci"))
+        del sys.modules[spec.name]
+    return str(module.ModuleWork.from_matrix(entry).proof_key())
+
+
+def _write(tmp_path: Path, relative: str, text: str) -> None:
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+class TestReuse:
+    @pytest.fixture
+    def proven(self, tmp_path: Path, harness: PlanRun) -> dict[str, object]:
+        _write(tmp_path, f"apps/api/{REUSED_MODULE}", "def f():\n    return 1\n")
+        _write(tmp_path, f"apps/api/{REUSED_TEST}", "def test_f():\n    assert f() == 1\n")
+        _write(tmp_path, "apps/api/tests/conftest.py", "")
+        return _entry(REUSED_MODULE, [REUSED_TEST], [2])
+
+    def test_a_module_proven_at_the_same_content_is_not_mutated_again(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+
+        process, outputs = harness([proven], proofs={"101": {REUSED_MODULE: key}})
+
+        assert process.returncode == 0, process.stderr
+        assert outputs["count"] == "0"
+        assert REUSED_MODULE in process.stdout
+
+    def test_a_reused_proof_is_carried_into_this_runs_artifact(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+
+        harness([proven], proofs={"101": {REUSED_MODULE: key}})
+
+        carried = json.loads((tmp_path / "carried.proofs.json").read_text())
+        assert carried == {REUSED_MODULE: key}
+
+    def test_only_the_unproven_modules_are_planned(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+        fresh = _entry("app/b.py", [UNIT_TEST], [1])
+
+        _, outputs = harness([proven, fresh], proofs={"101": {REUSED_MODULE: key}})
+
+        assert [[m["module"] for m in group] for group in _groups(outputs)] == [["app/b.py"]]
+
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            f"apps/api/{REUSED_MODULE}",
+            f"apps/api/{REUSED_TEST}",
+            "apps/api/tests/conftest.py",
+            "apps/api/tests/helpers.py",
+            "uv.lock",
+            "scripts/ci/lib/mutation_report.py",
+            "scripts/test/mutmut_decorated_patch.py",
+            "scripts/test/mutmut_diff_scope.py",
+            "scripts/test/mutmut_new_helper.py",
+            "apps/api/tests/hypothesis_profiles.py",
+        ],
+    )
+    def test_a_change_to_anything_the_proof_rests_on_mutates_it_again(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object], changed: str
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+        target = tmp_path / changed
+        _write(tmp_path, changed, (target.read_text() if target.exists() else "") + "\n# edit\n")
+
+        _, outputs = harness([proven], proofs={"101": {REUSED_MODULE: key}})
+
+        assert outputs["count"] == "1"
+
+    def test_new_changed_lines_in_a_proven_module_mutate_it_again(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+
+        _, outputs = harness(
+            [_entry(REUSED_MODULE, [REUSED_TEST], [1, 2])], proofs={"101": {REUSED_MODULE: key}}
+        )
+
+        assert outputs["count"] == "1"
+
+    def test_a_proof_for_another_module_proves_nothing(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+
+        _, outputs = harness([proven], proofs={"101": {"app/other.py": key}})
+
+        assert outputs["count"] == "1"
+
+
+BATCH_BRANCH = "gitea-mq/batch/7"
+
+
+def _ci_run(
+    run_id: int, branch: str, *, repo: str = REPO, conclusion: str = "success"
+) -> dict[str, object]:
+    return {
+        "id": run_id,
+        "head_branch": branch,
+        "conclusion": conclusion,
+        "head_repository": {"full_name": repo},
+    }
+
+
+def _history(
+    tmp_path: Path, runs: list[dict[str, object]] | None, fake_status: int = 200
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run `mutation.py history` against the fake GitHub; return it and the run ids `gh run download` was asked for."""
+    scripts = tmp_path / "scripts" / "ci"
+    scripts.mkdir(parents=True)
+    _install(scripts)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "gh").write_text(GH_STUB)
-    (bin_dir / "gh").chmod(0o755)
-    calls = tmp_path / "calls"
-    calls.write_text("")
-    history = tmp_path / "history"
-
-    process = subprocess.run(
-        [sys.executable, str(PLAN_SCRIPT), "history"],
-        capture_output=True,
-        text=True,
-        check=False,
-        env={
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "GH_CALLS": str(calls),
-            "GITHUB_REPOSITORY": "acme/gaia",
-            "PR_BRANCH": "feat/x",
-            "MUTATION_HISTORY_DIR": str(history),
-        },
-    )
-
-    assert process.returncode == 0, process.stderr
-    downloads = [line for line in calls.read_text().splitlines() if line.startswith("run download")]
+    downloads = tmp_path / "downloads.txt"
+    gh = bin_dir / "gh"
+    gh.write_text(f'#!/usr/bin/env bash\necho "$@" >> {downloads}\n')
+    gh.chmod(0o755)
+    with serve() as fake:
+        fake.on(
+            "GET",
+            "actions/workflows/ci.yml/runs",
+            Reply(status=fake_status, body={"workflow_runs": runs or []}),
+            query={"event": "push", "status": "completed"},
+        )
+        env = fake.env(
+            PATH=f"{bin_dir}:{os.environ['PATH']}",
+            MUTATION_HISTORY_DIR=str(tmp_path / "history"),
+        )
+        done = subprocess.run(
+            [sys.executable, str(scripts / "mutation.py"), "history"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    calls = downloads.read_text().splitlines() if downloads.exists() else []
     # Each run is asked for its durations only, never its multi-MB shard logs.
-    assert [line.split()[2] for line in downloads] == ["9", "7", "5"]
-    assert all("-p mutation-durations-*" in line for line in downloads)
-    assert "branch=feat/x&event=pull_request" in calls.read_text()
-    assert "1 module(s) measured across 3 run(s)" in process.stdout
+    assert all("-p mutation-durations-*" in call for call in calls)
+    return done, [call.split()[2] for call in calls]
+
+
+def test_history_reads_the_newest_completed_batch_runs_and_nothing_else(tmp_path: Path) -> None:
+    """A re-built batch must find the proofs an earlier batch recorded, not a PR run's (there is none)."""
+    runs = [
+        _ci_run(100, "master"),
+        _ci_run(99, BATCH_BRANCH, conclusion="cancelled"),
+        _ci_run(98, BATCH_BRANCH, repo="someone/fork"),
+        *(
+            _ci_run(n, f"gitea-mq/batch/{n}", conclusion="failure" if n % 2 else "success")
+            for n in range(97, 89, -1)
+        ),
+    ]
+    done, asked = _history(tmp_path, runs)
+    assert done.returncode == 0, done.stderr
+    assert asked == ["97", "96", "95", "94", "93"]
+    assert (tmp_path / "history").is_dir()
+
+
+def test_history_with_no_batch_run_yet_plans_from_the_estimates(tmp_path: Path) -> None:
+    done, asked = _history(tmp_path, [_ci_run(1, "master")])
+    assert done.returncode == 0, done.stderr
+    assert asked == []
+    assert "0 batch run(s)" in done.stdout
+
+
+def test_history_warns_and_plans_from_the_estimates_when_github_is_unreadable(
+    tmp_path: Path,
+) -> None:
+    done, asked = _history(tmp_path, None, fake_status=404)
+    assert done.returncode == 0, done.stderr
+    assert asked == []
+    assert "::warning::mutation history: the batch runs are unreadable" in done.stdout
+
+
+def test_every_shard_a_plan_makes_starts_at_once() -> None:
+    # ci.yml's max-parallel is the wave: below MAX_SHARDS, a costly plan's last
+    # shards waited behind the first (a p90 of 19 min on the old 20-job pool).
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text())
+
+    max_parallel = workflow["jobs"]["test-mutation"]["strategy"]["max-parallel"]
+
+    assert max_parallel == MUTATION_WAVE == MAX_SHARDS

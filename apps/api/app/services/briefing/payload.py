@@ -72,7 +72,7 @@ def edition_payload(parts: PayloadParts) -> BriefingPayload:
     draft = prose.draft
     return BriefingPayload(
         kicker=parts.kicker,
-        date=clock.date_str,
+        date=clock.today,
         headline=draft.headline,
         lede=draft.lede,
         stats=parts.stats,

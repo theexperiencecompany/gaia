@@ -7,11 +7,7 @@ import type {
   PlatformLinkEntry,
 } from "../api/generated";
 
-export type {
-  BriefingFrequency,
-  BriefingScheduleState,
-  ChannelPreferences,
-} from "../api/generated";
+export type { ChannelPreferences } from "../api/generated";
 export enum NotificationStatus {
   PENDING = "pending",
   DELIVERED = "delivered",

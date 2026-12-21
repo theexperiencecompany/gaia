@@ -91,6 +91,7 @@ import {
   updateStep,
 } from "../../lib/run-steps.js";
 import { placeBundle, stageBundle } from "../../lib/selfhost-bundle.js";
+import { installedReleaseImages } from "../../lib/service-starter.js";
 import { readSetupEndpoint } from "../../lib/setup-endpoints.js";
 import { resolveShareDomains } from "../../lib/share-domains.js";
 import type { ShareDomains } from "../../lib/share-domains.types.js";
@@ -103,6 +104,7 @@ import {
 } from "../../lib/start-steps.js";
 import { CLI_VERSION, GAIA_RELEASE_IMAGE_TAG } from "../../lib/version.js";
 import type { CLIStore } from "../../ui/store.js";
+import { UPGRADE_STEP, upgradeData } from "../../upgrades/upgrade-row.js";
 import { checkHostResources, domainDnsWarning } from "./preflight.js";
 import type { UpOutcome } from "./summary.types.js";
 
@@ -176,6 +178,7 @@ function upSteps(
     ...(options.noStart
       ? []
       : [
+          UPGRADE_STEP,
           imagesStep(options.build === true),
           START_STEP,
           ...(publicDomain
@@ -362,8 +365,9 @@ export async function runUpFlow(
     return;
   }
 
-  // 4. Start, then wait for GAIA to answer (a timeout still exits 0).
+  // 4. Upgrade the data an older release left, start, then wait for GAIA to answer (a timeout still exits 0).
   try {
+    await upgradeData(store, targetPath, { build: options.build });
     outcome.startedServices = await startSelfhostServices(
       store,
       targetPath,
@@ -688,7 +692,12 @@ async function checkReleaseImages(
     ? GAIA_RELEASE_IMAGE_TAG
     : readPinnedGaiaVersion(targetPath);
   store.setStatus(`Checking that GAIA ${tag} is available for this computer…`);
-  const gap = await findReleaseImageGap(tag, readConfig()?.bots ?? []);
+  const gap = await findReleaseImageGap(
+    tag,
+    readConfig()?.bots ?? [],
+    undefined,
+    needsClone ? undefined : await installedReleaseImages(targetPath, tag),
+  );
   if (!gap) return true;
   const { cause, next } = explainImageGap(gap, UP_REBUILD_COMMAND);
   fail(store, new Error(`${cause}\n${next}`));

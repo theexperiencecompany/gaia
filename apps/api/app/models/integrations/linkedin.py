@@ -7,9 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.models.composio_schemas.linkedin import LinkedInUserInfo
+from app.models.wire_models import WireModel
 
 
-class LinkedInRequest(BaseModel):
+class LinkedInRequest(WireModel):
     """A Rest.li request body: camelCase on the wire, unset blocks left out."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -182,13 +183,13 @@ class LinkedInShareCommentary(BaseModel):
     text: str
 
 
-class LinkedInShareContent(BaseModel):
+class LinkedInShareContent(WireModel):
     model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
 
     share_commentary: LinkedInShareCommentary | None = None
 
 
-class LinkedInSpecificContent(BaseModel):
+class LinkedInSpecificContent(WireModel):
     """The ``specificContent`` union keyed by its fully qualified type name."""
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
@@ -206,7 +207,7 @@ class LinkedInVisibility(BaseModel):
     )
 
 
-class LinkedInUgcPost(BaseModel):
+class LinkedInUgcPost(WireModel):
     """One ``GET /v2/ugcPosts?q=authors`` element."""
 
     model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)

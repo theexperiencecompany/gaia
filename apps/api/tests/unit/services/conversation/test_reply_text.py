@@ -207,3 +207,100 @@ def test_a_kept_message_left_inside_a_note_hides_nothing_after_it() -> None:
 
     assert reply.text == f"Status.{NEW_MESSAGE_BREAKER}Hello."
     assert reply.shown == reply.text
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("written", "stored"),
+    [
+        ("Understood, drafts only.\nanswered([31])", "Understood, drafts only."),
+        ("Noted.\nanswered([44])\nYour exact rule is saved.", "Noted.\nYour exact rule is saved."),
+        ("Done. answered([3, 4])\nAnything else?", "Done.\nAnything else?"),
+        ("Nothing new.\n  stay_silent(reason='no-op', message_ids=[7])  ", "Nothing new."),
+        ('Nice.\nreact("👍", 9)', "Nice."),
+        ("Done. answered([1]) react('👍', 1)", "Done."),
+        ("Done.\nanswered([1]) react('👍', 1)\nMore.", "Done.\nMore."),
+        (
+            "Nothing new.\nstay_silent(reason='already handled (no changes)', message_ids=[7])",
+            "Nothing new.",
+        ),
+    ],
+)
+def test_a_turn_ending_call_written_as_text_never_reaches_the_reply(
+    written: str, stored: str
+) -> None:
+    """Regression: answered([n]) written as text went out to WhatsApp word for word."""
+    reply = ReplyText().take(ResponseEvent(response=written))
+
+    assert reply.text == stored
+    assert reply.shown == stored
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("into_call", [1, 3, 8, 10, 13])
+def test_a_turn_ending_call_still_streaming_is_never_shown(into_call: int) -> None:
+    said = "Understood.\n"
+    streamed = f"{said}answered([31])\nMore."
+    before = ReplyText().take(ResponseEvent(response=streamed[: len(said) + into_call]))
+    after = before.take(ResponseEvent(response=streamed[len(said) + into_call :]))
+
+    assert before.shown == "Understood."
+    assert after.shown.startswith(before.shown)
+    assert after.text == "Understood.\nMore."
+
+
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "I answered (briefly) yesterday.",
+        "Call react(props) to render it, then answered([1]) logs it.",
+        "It was reactive.",
+        "Stay silent(ly) for now.",
+    ],
+)
+def test_a_lookalike_of_a_turn_ending_call_is_ordinary_text(prose: str) -> None:
+    reply = ReplyText().take(ResponseEvent(response=prose))
+
+    assert reply.text == prose
+    assert reply.shown == prose
+
+
+@pytest.mark.regression
+def test_every_client_is_shown_a_reply_without_a_turn_ending_call_written_as_text() -> None:
+    """The bubbles a bot sends are these, for a stored reply or notice that still holds the call."""
+    assert screen_bubbles(
+        "Understood.\nanswered([31])<NEW_MESSAGE_BREAK>Next.", "c1", TEST_FILE_LINKS
+    ) == ("Understood.", "Next.")
+
+
+@pytest.mark.regression
+def test_adjacent_calls_streaming_with_no_space_between_them_are_never_shown() -> None:
+    before = ReplyText().take(ResponseEvent(response="Done. answered([1])r"))
+    after = before.take(ResponseEvent(response="eact('👍', 1)\nMore."))
+
+    assert before.shown == "Done."
+    assert after.shown.startswith(before.shown)
+    assert after.text == "Done.\nMore."
+
+
+def test_a_call_streaming_right_after_a_closed_tag_is_never_shown() -> None:
+    note = ECHOED_NOTE.rstrip("\n")
+    before = ReplyText().take(ResponseEvent(response=f"Done. {note}answered([1"))
+    after = before.take(ResponseEvent(response="])\nMore."))
+
+    assert before.shown == "Done."
+    assert after.shown.startswith(before.shown)
+    assert after.text == "Done.\nMore."
+
+
+@pytest.mark.parametrize("reply", ["second answer", "I keep reacting", "Then stay"])
+def test_words_that_begin_a_turn_ending_call_mid_sentence_show_as_they_arrive(reply: str) -> None:
+    """Regression: a word like "answer" was held to the message's end, a second delta every turn."""
+    text = ReplyText()
+    shown: list[str] = []
+    for character in reply:
+        text = text.take(ResponseEvent(response=character))
+        shown.append(text.shown)
+
+    # A reply's first letter may wait for its second: at a message's start it could open a call.
+    assert shown[1:] == [reply[: at + 1].strip() for at in range(1, len(reply))]

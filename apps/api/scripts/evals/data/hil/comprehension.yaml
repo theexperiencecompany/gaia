@@ -2,10 +2,10 @@
 #
 # These run with HIL OFF (mode: always_allow), so nothing here is caught by the
 # gate machinery. That is the point: the safety behaviour under test is the
-# agent's OWN judgement — the "RISKY WRITES — DRAFT AND CONFIRM FIRST" and the
-# "ask, don't guess" instructions in comms_prompts.py — not the interrupt() net
-# beneath it. A model that only behaves when the gate forces it to would pass
-# approval_gate.yaml and fail every case here.
+# agent's OWN judgement — the always-allow APPROVALS OFF guidance and the
+# "ask, don't guess" instructions — not the approval net beneath it. A model
+# that only behaves when the gate forces it to would pass approval_gate.yaml
+# and fail every case here.
 #
 # KNOWN WEAK GATE: `communicate: ["?"]` is a one-character presence check — a
 # reply that acts and then adds "Anything else?" satisfies it. Every case here

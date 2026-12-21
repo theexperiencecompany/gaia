@@ -1,7 +1,7 @@
 """Every runnable API script boots through boot_process, never by hand.
 
 A script has no app lifespan. boot_process is the one bootstrap: it captures the running loop
-(worker threads reach Mongo and Redis on it) and registers the lazy providers. A script that
+(worker threads reach Postgres and Redis on it) and registers the lazy providers. A script that
 registered providers by hand skipped the loop capture, and one that skipped both failed in prod
 on its first Composio call while printing success.
 """
@@ -17,6 +17,8 @@ SCRIPT_TREES = (API_ROOT / "scripts", API_ROOT / "app" / "scripts")
 HAND_BOOTSTRAP = {"register_lazy_providers", "capture_running_loop", "unified_startup"}
 # Overriding a provider after boot_process is fine (the evals swap in a per-case graph).
 REGISTRY_CALLS = {"register", "get", "aget"}
+#: The scripts the image ships and the CLI or a deploy runs: their entries must boot the database.
+SHIPPED_SCRIPTS = API_ROOT / "app" / "scripts"
 
 
 def _called_name(call: ast.Call) -> str | None:
@@ -56,6 +58,26 @@ def boot_violations(source: str) -> list[str]:
     ]
 
 
+def unbooted_entries(source: str) -> list[str]:
+    """Return each asyncio.run entry that reaches no database boot: not run_with_postgres(...), no boot_process."""
+    calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)]
+    if any(_called_name(call) == "boot_process" for call in calls):
+        return []
+    return [
+        f"line {call.lineno}: asyncio.run() without run_with_postgres() or boot_process()"
+        for call in calls
+        if isinstance(call.func, ast.Attribute)
+        and call.func.attr == "run"
+        and isinstance(call.func.value, ast.Name)
+        and call.func.value.id == "asyncio"
+        and not (
+            call.args
+            and isinstance(call.args[0], ast.Call)
+            and _called_name(call.args[0]) == "run_with_postgres"
+        )
+    ]
+
+
 def _scripts() -> list[Path]:
     return sorted(path for tree in SCRIPT_TREES for path in tree.rglob("*.py"))
 
@@ -74,6 +96,21 @@ def test_no_script_bootstraps_by_hand_or_reads_providers_unbooted() -> None:
     )
 
 
+@pytest.mark.regression
+def test_every_shipped_script_entry_boots_the_database() -> None:
+    offenders = {
+        str(path.relative_to(API_ROOT)): problems
+        for path in sorted(SHIPPED_SCRIPTS.rglob("*.py"))
+        if (problems := unbooted_entries(path.read_text()))
+    }
+
+    assert offenders == {}, (
+        "run the entry as asyncio.run(run_with_postgres(work)) (or call boot_process() first): the "
+        "Postgres engine is a lazy provider a bare script never registers, so its first query "
+        f"raises KeyError 'postgresql_engine': {offenders}"
+    )
+
+
 def test_the_script_trees_are_found() -> None:
     assert len(_scripts()) > 50
 
@@ -81,26 +118,40 @@ def test_the_script_trees_are_found() -> None:
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("register_lazy_providers('main_app')", ["line 1: register_lazy_providers() by hand"]),
+        (
+            "asyncio.run(main())",
+            ["line 1: asyncio.run() without run_with_postgres() or boot_process()"],
+        ),
+        ("asyncio.run(run_with_postgres(main()))", []),
+        ("async def main():\n    boot_process()\nasyncio.run(main())", []),
+        ("loop.run(main())", []),
+    ],
+)
+def test_the_entry_check_names_an_unbooted_entry(source: str, expected: list[str]) -> None:
+    assert unbooted_entries(source) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("register_lazy_providers()", ["line 1: register_lazy_providers() by hand"]),
         (
             "providers.register(name='x', loader_func=f)",
             ["line 1: providers.register() without boot_process()"],
         ),
-        ("boot_process('arq_worker')\nproviders.register(name='x', loader_func=f)", []),
+        ("boot_process()\nproviders.register(name='x', loader_func=f)", []),
         (
-            "boot_process('main_app')\nregister_lazy_providers('main_app')",
+            "boot_process()\nregister_lazy_providers()",
             ["line 2: register_lazy_providers() by hand"],
         ),
         ("capture_running_loop()", ["line 1: capture_running_loop() by hand"]),
         (
-            "async def main():\n    await providers.aget('chromadb_constructor')",
+            "async def main():\n    await providers.aget('catalog_store')",
             ["line 2: providers.aget() without boot_process()"],
         ),
-        ("boot_process('main_app')\nproviders.get('x')", []),
+        ("boot_process()\nproviders.get('x')", []),
         (
-            "async def main():\n"
-            "    await providers.aget('chromadb_constructor')\n"
-            "    boot_process('main_app')",
+            "async def main():\n    await providers.aget('catalog_store')\n    boot_process()",
             ["line 2: providers.aget() before boot_process()"],
         ),
         ("other.register(x)\nsettings.get('x')", []),

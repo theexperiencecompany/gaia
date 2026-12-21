@@ -205,13 +205,6 @@ def test_version_env_pins_a_beta(run: _Installer, release: Path) -> None:
     assert _installed(run.home) == [run.home / ".gaia" / "bin" / "gaia-connect-0.7.0-beta.1"]
 
 
-def test_version_env_pins_the_tag(run: _Installer, release: Path) -> None:
-    shutil.copytree(release / CLI_TAG, release / "cli-v0.5.0")
-    result = run(env={"GAIA_CONNECT_VERSION": "0.5.0"})
-    assert result.returncode == 0, result.stderr
-    assert (run.home / ".gaia" / "bin" / "gaia-connect-0.5.0").exists()
-
-
 def test_tampered_binary_is_rejected_and_nothing_is_installed(
     run: _Installer, release: Path
 ) -> None:

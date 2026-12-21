@@ -14,9 +14,10 @@ turns:
         afterMs: 4000
     settleMs: 30000
     # Which comes first depends on whether the question lands in the lookup or in the write-up
-    # call after it; either way each is answered once and nothing shown is taken back.
+    # call after it; either way each is answered once and nothing shown is taken back. The
+    # search runs for real (keyless DuckDuckGo), so its results card is there only when it answered.
     expect:
-      - bubbleCount: 2
+      - replyCount: 2
       - contains: "36."
       - contains: "Research summary."
       - noTakeBacks: true
