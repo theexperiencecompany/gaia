@@ -36,7 +36,7 @@ inputs:
       Install Playwright's headless Chromium shell at the version uv.lock pins.
       The Chromium render tests (tests/integration/render/)
       rasterize through it, and the browser is not part of the uv environment.
-      Cached per Playwright version on GitHub-hosted runners; the box keeps it on disk.
+      Cached per Playwright version.
     required: false
     default: "false"
 
@@ -47,30 +47,18 @@ runs:
       if: inputs.node == 'true'
       uses: ./.github/actions/setup-node-pnpm
 
-    # One rule for uv on every runner kind (persistent ~/.cache/uv on the box,
-    # actions/cache on GitHub-hosted) — see setup-uv/action.yml for why.
     - uses: ./.github/actions/setup-uv
 
     # Container boot (image pull on a cold daemon, then 10-30s of Postgres /
     # RabbitMQ readiness) is pure waiting, and uv sync is
     # mostly I/O — they overlap. Started here, joined after the sync.
-    # test-services.sh decides for itself whether this runner gets the box's
-    # shared set or its own per-job containers, so there is one step here, not
-    # a self-hosted branch and a GitHub-hosted branch that could drift.
-    # On the box that is ONE persistent set per box and a namespace per job
-    # (Postgres database, Redis DB stripe,
-    # RabbitMQ vhost) keyed by RUNNER_INDEX — measured: prepare 1s,
-    # reset 2s, versus 20-45s to boot three containers per job, and ~0.6 GB of
-    # RAM instead of ~15 GB for six sets, with the memory suite running at
-    # identical speed. GitHub-hosted runners are ephemeral and get their own.
     - name: Start test services (background)
       if: inputs.services == 'true'
       shell: bash
       run: |
         set -euo pipefail
-        # Per-user run dir (same rule as scripts/ci/test-services.sh);
-        # GitHub-hosted has no RUNNER_LOCAL_CACHE -> /tmp.
-        RUNDIR="${GAIA_CI_RUNDIR:-${RUNNER_LOCAL_CACHE:-/tmp}}"
+        # The run dir scripts/ci/test-services.sh uses.
+        RUNDIR="${GAIA_CI_RUNDIR:-/tmp}"
         LOG="${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.log"
         nohup bash scripts/ci/test-services.sh up > "$LOG" 2>&1 < /dev/null &
         echo "$!" > "${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.pid"
@@ -81,30 +69,7 @@ runs:
       # --no-build (Sonar S8541) is impossible: pysher ships no wheel in any
       # release. Versions are hash-pinned via --frozen, so sdist builds run
       # the same audited code as every other install path.
-      # Self-hosted: .venv persists in the workspace; skip the sync when the
-      # marker the previous sync left still matches (scripts/ci/runner.py dep-marker
-      # keys it on uv.lock AND the pyproject files, ~10-20s saved) and the env
-      # still holds exactly that lock: a job syncing outside this composite (another
-      # branch's python-mypy) can change the .venv under an unchanged marker.
-      # `--check` reads the installed packages, so a venv that lost its
-      # site-packages fails it and is re-synced. It does NOT read pyvenv.cfg:
-      # without that file `--check` still passes while the interpreter no longer
-      # sees the venv's packages at all, so the skip requires it too.
-      run: |
-        set -euo pipefail
-        source scripts/ci/lib/runner-host.sh
-        MARK="$(python3 scripts/ci/runner.py dep-marker python)"
-        if ci_on_the_box && [ -f "$MARK" ] && [ -x .venv/bin/python ] &&
-           [ -f .venv/pyvenv.cfg ] &&
-           uv sync --frozen --package gaia --group backend --group dev --group contracts --check > /dev/null 2>&1; then
-          echo ".venv already synced ($MARK) — skipping uv sync"
-          exit 0
-        fi
-        # Withdrawn before the sync, so an interrupted one leaves no marker behind.
-        rm -f .venv/.gaia-synced-*
-        python3 scripts/ci/runner.py heal-venv .venv
-        uv sync --frozen --package gaia --group backend --group dev --group contracts # NOSONAR githubactions:S8541
-        touch "$MARK"
+      run: uv sync --frozen --package gaia --group backend --group dev --group contracts # NOSONAR githubactions:S8541
 
     # The browser build is keyed by the installed Playwright, which --frozen holds to uv.lock.
     - name: Read the Playwright version
@@ -116,20 +81,20 @@ runs:
         version="$(uv run --frozen --no-sync python -c 'from importlib.metadata import version; print(version("playwright"))')"
         echo "version=$version" >> "$GITHUB_OUTPUT"
     - name: Restore headless Chromium
-      if: inputs.chromium == 'true' && !startsWith(runner.name, 'gaia-home-')
+      if: inputs.chromium == 'true'
       id: chromium-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: chromium-headless-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-    # A no-op when the build is already on disk (a cache hit, or the box's persistent home).
+    # A no-op on a cache hit.
     - name: Install headless Chromium
       if: inputs.chromium == 'true'
       shell: bash
       working-directory: apps/api
       run: uv run --frozen --no-sync playwright install chromium-headless-shell
     - name: Save headless Chromium
-      if: inputs.chromium == 'true' && !startsWith(runner.name, 'gaia-home-') && steps.chromium-cache.outputs.cache-hit != 'true'
+      if: inputs.chromium == 'true' && steps.chromium-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
@@ -144,7 +109,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        RUNDIR="${GAIA_CI_RUNDIR:-${RUNNER_LOCAL_CACHE:-/tmp}}"  # see the start step above
+        RUNDIR="${GAIA_CI_RUNDIR:-/tmp}"  # see the start step above
         PIDF="${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.pid"; LOG="${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.log"
         pid="$(cat "$PIDF")"
         # `wait` only works on children of this shell; poll the pid instead.
@@ -154,15 +119,8 @@ runs:
     - name: Export test-suite environment
       shell: bash
       run: |
-        source scripts/ci/lib/runner-host.sh
-        # ~1.3 GB of ONNX weights. On an ephemeral runner they have to come
-        # through actions/cache every run; on the box they persist on local
-        # disk, so the transfer is skipped entirely.
-        if ci_on_the_box; then
-          MODEL_CACHE_DIR="${RUNNER_LOCAL_CACHE:-$HOME/ci-cache}/fastembed"
-        else
-          MODEL_CACHE_DIR=/tmp/fastembed_cache
-        fi
+        # ~1.3 GB of ONNX weights, restored through actions/cache below.
+        MODEL_CACHE_DIR=/tmp/fastembed_cache
         mkdir -p "$MODEL_CACHE_DIR"
         # USE_REAL_SERVICES only where services really run. It is what switches
         # the root conftest's hermetic fences OFF, so exporting it on a lane
@@ -176,11 +134,6 @@ runs:
           echo "ENV=test"
           echo "MODEL_CACHE_DIR=$MODEL_CACHE_DIR"
           echo "MEMORY_MODEL_CACHE_DIR=$MODEL_CACHE_DIR"
-          # Deliberately NOT setting PYTHONDONTWRITEBYTECODE: on the persistent
-          # self-hosted workspace the .pyc files — and pytest's assertion-rewrite
-          # cache — survive between jobs. With the flag set every xdist worker
-          # recompiled all 13k test modules on every run (profiled: collection
-          # 71s per worker, builtins.compile 16.5s of 77s).
         } >> "$GITHUB_ENV"
 
     # The memory suite loads ~1.3 GB of ONNX weights (mxbai-embed-large plus the
@@ -192,35 +145,15 @@ runs:
     # where a failure is loud and names itself, and cache them so the download
     # happens once per key rather than on every run.
     - name: Restore embedding models
-      if: inputs.services == 'true' && inputs.restore-models == 'true' && !startsWith(runner.name, 'gaia-home-')
+      if: inputs.services == 'true' && inputs.restore-models == 'true'
       id: model-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.MODEL_CACHE_DIR }}
         key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py', 'uv.lock') }}
 
-    # On self-hosted this is a no-op after the first run: the models are
-    # already on disk and the loaders return immediately.
-    # Self-hosted has no cache-hit signal (the GH cache steps are skipped
-    # there), so decide from the disk: a populated model dir means nothing
-    # to fetch — and this step loads ~1.4 GB of ONNX into RAM just to check.
-    - name: Check embedding models on disk
-      if: inputs.services == 'true' && inputs.restore-models == 'true'
-      id: models-on-disk
-      shell: bash
-      run: |
-        # The HF cache stores weights under blobs/ and reaches them through
-        # symlinks in snapshots/; `find -size` on a symlink sees the link, not
-        # the file, so the previous check never matched and the prefetch ran —
-        # and re-downloaded over the uplink — on every self-hosted job.
-        if [ -n "$(find -L "$MODEL_CACHE_DIR" -name 'model*.onnx' -size +10M 2>/dev/null | head -n 1)" ]; then
-          echo "present=true" >> "$GITHUB_OUTPUT"; echo "embedding models already on disk"
-        else
-          echo "present=false" >> "$GITHUB_OUTPUT"
-        fi
-
     - name: Prefetch embedding models
-      if: inputs.services == 'true' && inputs.restore-models == 'true' && (steps.model-cache.outputs.cache-hit != 'true' && steps.models-on-disk.outputs.present != 'true')
+      if: inputs.services == 'true' && inputs.restore-models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: apps/api
       # Goes through the app's own loaders, so the models, cache dir and ONNX
@@ -251,7 +184,7 @@ runs:
     # Only reached when the prefetch above succeeded, so a poisoned partial
     # download is never what gets cached for every later run.
     - name: Save embedding models
-      if: inputs.services == 'true' && inputs.restore-models == 'true' && (!startsWith(runner.name, 'gaia-home-') && steps.model-cache.outputs.cache-hit != 'true')
+      if: inputs.services == 'true' && inputs.restore-models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.MODEL_CACHE_DIR }}

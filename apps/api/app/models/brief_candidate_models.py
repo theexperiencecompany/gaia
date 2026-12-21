@@ -35,6 +35,19 @@ class CandidateOrigin(StrEnum):
     EVENT = "event"
 
 
+class MustShowReason(StrEnum):
+    """Why the brief must show an item, by a fact about it; its value is how the item's line says it."""
+
+    FAILED = "failed"
+    DUE_TODAY = "due today"
+    #: A thread the user owes a reply on: someone waits on them.
+    PERSON_WAITING = "someone waits on their reply"
+    #: A row its app's scout marked important: something is wrong or urgent there.
+    REAL_PROBLEM = "marked important"
+    #: A pending approval no brief has shown.
+    APPROVAL = "an approval no brief has shown"
+
+
 class HeldResult(BaseModel):
     """The origin of a result a workflow or todo run held for the brief: the id it is cleared by."""
 
@@ -86,6 +99,8 @@ class BriefCandidate(BaseModel):
     #: The source's own words; the composition writes the brief's short title from them.
     title: str = Field(min_length=1)
     detail: str | None = None
+    #: How a row changed since the last brief, each with its values ("retitled from X"): never cut.
+    changes: list[str] = Field(default_factory=list)
     #: What the item asks or where it got to, when its producer knows; else the composition says.
     action: BriefAction | None = None
     outcome: BriefOutcome | None = None
@@ -116,13 +131,14 @@ class BriefCandidate(BaseModel):
     gaia_acts: bool = False
     #: What earlier briefs remember of it, as it stood before today; None the first time.
     memory: SignalMemoryDocument | None = None
-    #: Whether its state changed since an earlier brief saw it.
+    #: Whether its state, due date, title, assignees or amount changed since an earlier brief saw it.
     moved: bool = False
-    #: Already open before the last brief, untouched since, or found by its app's first read:
-    #: never news.
+    #: A scout row a complete read of its app no longer returns: closed, done or out of their view.
+    gone: bool = False
+    #: Found by its app's first read, or the first read after a learn: never said to be new.
     seen_before: bool = False
-    #: The brief must show it however the composer chooses, and is never quiet while it stands.
-    must_show: bool = False
+    #: Why the brief must show it however the composer chooses; None when nothing makes it.
+    must_show: MustShowReason | None = None
 
     @property
     def is_event(self) -> bool:

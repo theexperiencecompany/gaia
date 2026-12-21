@@ -25,6 +25,7 @@ from app.agents.context.section_context import SectionContext
 from app.agents.context.sections import SECTIONS, Section, sections_for
 from app.agents.context.slots import PromptSlot
 from app.agents.context.text import (
+    APPROVAL_GATE_RULE,
     COMMS_MULTI_ACCOUNT_NOTE,
     CONNECTED_INTEGRATIONS_HEADER,
     EXECUTOR_ACTIVATION_CONNECTED_INTEGRATIONS_HEADER,
@@ -141,6 +142,7 @@ class TestTheTableIsWellFormed:
             "user_identity",
             "user_prefs",
             "global_instructions",
+            "approvals_guidance",
             "workspace_session",
             "integrations_manifest",
             "connected_devices",
@@ -174,6 +176,29 @@ class TestTheTableIsWellFormed:
     def test_workspace_session_is_scoped_to_tiers_that_build_from_a_configurable(self) -> None:
         """Comms constructs its context directly in messages.py with no vfs_session_id, so the banner would always render ""."""
         assert AgentTier.COMMS not in section("workspace_session").applies_to
+
+
+@pytest.mark.unit
+class TestApprovalGateGuidance:
+    """The approval gate owns confirmation in every mode; workers never pre-ask."""
+
+    async def test_execution_tiers_get_the_rule(self) -> None:
+        rendered = await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR))
+
+        assert rendered == APPROVAL_GATE_RULE
+
+    async def test_no_user_gets_nothing(self) -> None:
+        assert (
+            await section("approvals_guidance").fetch(ctx(AgentTier.EXECUTOR, user_id=None)) == ""
+        )
+
+    def test_only_execution_tiers_receive_it(self) -> None:
+        assert section("approvals_guidance").applies_to == frozenset(
+            {AgentTier.EXECUTOR, AgentTier.SPAWN}
+        )
+
+    def test_it_is_stable_not_volatile(self) -> None:
+        assert section("approvals_guidance").slot is PromptSlot.DYNAMIC_STABLE
 
 
 @pytest.mark.unit
@@ -243,6 +268,16 @@ class TestExecutorPlatform:
     async def test_it_names_the_platform(self, source: str, expected: str) -> None:
         rendered = await section("executor_platform").fetch(ctx(AgentTier.EXECUTOR, source=source))
         assert rendered == expected
+
+    async def test_an_outside_app_gets_plain_text_and_files_by_their_link(self) -> None:
+        rendered = await section("executor_platform").fetch(ctx(AgentTier.EXECUTOR, source="mcp"))
+
+        assert rendered == (
+            "The user is in an outside AI app connected over MCP, and your reply reaches them "
+            "through that app's model as plain text. You MAY generate document files (PDF, "
+            "DOCX, PPTX, XLSX, CSV) in `artifacts/` and hand each over by its heygaia.link; "
+            "do NOT create HTML pages, rich cards or components."
+        )
 
     async def test_desktop_also_names_its_tools(self) -> None:
         rendered = await section("executor_platform").fetch(

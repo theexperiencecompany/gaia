@@ -67,7 +67,7 @@ from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.log_tags import LogTag
 from app.models.agent_models import InboxEntry
 from app.models.chat_models import SourceCategory
-from app.models.conversation_log_models import StopBy, WorkOutcome
+from app.models.conversation_log_models import MadeInApp, StopBy, WorkOutcome
 from app.models.executor_activity_models import ExecutorActivity
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
@@ -131,7 +131,9 @@ class _Boundaries:
 
 
 # Finalize settles the run's browser record in Redis: never let it reach a real one.
-pytestmark = pytest.mark.usefixtures("stored_conversation_source", "fake_redis")
+pytestmark = pytest.mark.usefixtures(
+    "stored_conversation_source", "stored_conversation_app", "fake_redis"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -265,7 +267,12 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         review, event = await self._finalize(boundaries, [HumanMessage(content=TASK), *asked])
 
         assert review == OutcomeReview(None, None, asked="Which database?")
-        assert event["executor"] == {"outcome": None, "outcome_verified": False, "asked": True}
+        assert event["executor"] == {
+            "outcome": None,
+            "outcome_verified": False,
+            "asked": True,
+            "made_in_apps": 0,
+        }
 
     async def test_an_unbacked_done_is_voiced_as_not_verified_and_named_in_the_wide_event(
         self, boundaries: _Boundaries
@@ -275,10 +282,43 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         review, event = await self._finalize(boundaries, _delegation(outcome="done"))
 
         assert review == OutcomeReview(OutcomeState.DONE, problem)
-        assert event["executor"] == {"outcome": "done", "outcome_verified": False, "asked": False}
+        assert event["executor"] == {
+            "outcome": "done",
+            "outcome_verified": False,
+            "asked": False,
+            "made_in_apps": 0,
+        }
         assert [(w["msg"], w["problem"]) for w in event["warnings"]] == [
             (f"{LogTag.AGENT} Executor outcome not verified", problem)
         ]
+
+    async def test_what_the_run_made_in_an_app_is_handed_on_with_its_end(
+        self, boundaries: _Boundaries
+    ) -> None:
+        """Founder: the draft's text never reached the chat agent, whose report said only "done"."""
+        made = (MadeInApp(tool="GMAIL_CREATE_EMAIL_DRAFT", arguments={"body": "Can't."}),)
+        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome="done")
+        read = AsyncMock(return_value=made)
+
+        with patch.object(er, "made_in_apps", read):
+            _, event = await self._finalize(boundaries, thread)
+
+        assert boundaries.logged.await_args.args[1].made == made
+        assert read.await_args.args[0] == USER_ID
+        assert event["executor"]["made_in_apps"] == 1
+
+    async def test_a_reading_of_what_was_made_that_fails_keeps_the_review(
+        self, boundaries: _Boundaries
+    ) -> None:
+        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome="done")
+        failing = AsyncMock(side_effect=TimeoutError("classifier timed out"))
+
+        with patch.object(er, "made_in_apps", failing):
+            review, event = await self._finalize(boundaries, thread)
+
+        assert boundaries.logged.await_args.args[1].made == ()
+        assert review == OutcomeReview(OutcomeState.DONE, None)
+        assert [e["error_type"] for e in event["errors"]] == ["TimeoutError"]
 
     async def test_a_verified_done_is_not_taken_for_a_question_to_the_user(
         self, boundaries: _Boundaries
@@ -1234,16 +1274,18 @@ class TestARunsEndIsLoggedAsItEnded:
             await er._log_work_finished(run, outcome, cut=er.RunCut(cut) if cut else None)
         return SimpleNamespace(record=record, cards=cards)
 
-    async def test_a_finished_run_logs_its_report_cards_review_and_image(self) -> None:
+    async def test_a_finished_run_logs_its_report_cards_what_it_made_review_and_image(self) -> None:
         image = ImageData(url="https://images.example.com/a.png", prompt="a chart")
         shown: ToolDataEntry = {"tool_name": "search", "data": {"q": "x"}}
         asked: ToolDataEntry = {"tool_name": "approval_request", "data": {"approval_id": "a1"}}
+        made = (MadeInApp(tool="GOOGLECALENDAR_CREATE_EVENT", arguments={"summary": "Sync"}),)
         outcome = er.TerminalOutcome(
             result_text="the digest",
             result_type="final",
             was_cancelled=False,
             approval_cards=(asked,),
             review=OutcomeReview(OutcomeState.DONE, "no call sent it", nothing_for_user=True),
+            made=made,
         )
 
         logged = await self._log(
@@ -1256,6 +1298,7 @@ class TestARunsEndIsLoggedAsItEnded:
         assert args[4] == WorkReport(
             "the digest",
             (shown, asked),
+            made,
             note=outcome_delivery_note(OutcomeState.DONE, "no call sent it"),
             nothing_for_user=True,
             image=image,

@@ -858,8 +858,8 @@ file, so `mise.toml` declares it and `apps/api/Dockerfile` mirrors it with
 drift that motivated it.
 
 The GitHub-hosted runner image is pinned the same way. `HOSTED_LINUX_IMAGE` in
-`scripts/ci/runner.py` declares the Ubuntu release (it routes every
-`select-runner` pool); a literal `runs-on` cannot read it, so every
+`scripts/ci/runner.py` declares the Ubuntu release; a literal `runs-on` cannot
+read it, so every
 `ubuntu-NN.NN` label in a workflow, composite or `scripts/ci` file must name
 the same release, and any `ubuntu-latest` / `macos-latest` / `windows-latest`
 label fails. `ubuntu-latest` rolled to 26.04 one job at a time and broke the
@@ -870,6 +870,14 @@ of whatever shell ran `git commit`, so every `repo: local` hook in every
 tracked `.pre-commit-config.yaml` starts with `mise exec --` (or `mise run`, or
 an explicit path). The guard fails on an entry that names a bare program: an
 agent shell with uv 0.10.6 first on PATH broke the lint-imports hook that way.
+
+A PEP 723 script (`# /// script`) runs in an env uv resolves from its inline
+metadata, so every inline dependency is pinned with `==`, to the version
+`uv.lock` resolves when it locks one, and a script whose dependencies pull in
+others commits a `uv lock --script` lock beside it (`tools/*/*.py.lock`). The
+guard fails on a range. The llm stub's `fastapi>=0.115` resolved fastapi
+0.165.1 with an opentelemetry-api whose `get_logger` it could not call, and
+every stub request, `/health` included, returned 500.
 
 **Why:** "passed locally" must mean "passes CI". A ruff release promotes rules
 (0.16.0 shipped ISC004/RUF036), a biome release changes formatting — an

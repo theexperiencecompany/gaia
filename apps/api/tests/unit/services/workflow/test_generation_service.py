@@ -21,6 +21,7 @@ from app.agents.prompts.workflow_prompts import WORKFLOW_PROMPT_GENERATION_SYSTE
 from app.constants.integrations import MANAGED_BY_INTERNAL
 from app.constants.llm import ReasoningLevel
 from app.constants.log_tags import LogTag
+from app.constants.notifications import NotificationChannel
 from app.models.workflow_models import (
     GeneratedPromptOutput,
     GeneratedStep,
@@ -1135,7 +1136,16 @@ class TestGenerateWorkflowPrompt:
             "suggested_trigger": SuggestedTrigger(
                 type="schedule", cron_expression="0 9 * * *", trigger_name=None
             ),
+            "delivery_channel": None,
         }
+
+    async def test_the_chat_app_the_description_names_comes_back_beside_the_instructions(self):
+        result, _ = await self._run(
+            WorkflowPromptRequest(description="Summarize my mail and send it to me on WhatsApp"),
+            self._output(delivery_channel=NotificationChannel.WHATSAPP),
+        )
+
+        assert result["delivery_channel"] is NotificationChannel.WHATSAPP
 
     async def test_an_integration_suggestion_keeps_its_trigger_slug(self):
         result, _ = await self._run(

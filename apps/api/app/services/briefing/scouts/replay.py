@@ -1,94 +1,104 @@
-"""Replay a scout's recipe with no model, and relearn the user's scout when its recipe fails them.
+"""Replay a scout's recipe with no model, and say how the app stood when it could not be read.
 
-An app that does not answer keeps its scout until it has failed several briefs in a row; a result
-whose shape moved counts against the recipe at once.
+A read that fails is classified once (scouts.failure): signed out and not shared are asks, broken
+is relearned by the turn the same morning, and down keeps the recipe and counts the briefs in a
+row the app has not answered.
 """
 
-from app.constants.scouts import SCOUT_REPLAY_FAILURES_BEFORE_RELEARN
+from datetime import UTC, datetime
+
 from app.db.repositories.scouts import scouts_repository
-from app.db.unit_of_work import unit_of_work
-from app.models.scout_models import ScoutDocument, ScoutOutcome, ScoutResult, ScoutSkipReason
+from app.models.scout_models import (
+    AppState,
+    ScoutDocument,
+    ScoutOutcome,
+    ScoutResult,
+    ScoutSkipReason,
+)
 from app.models.user_models import UserDocument
-from app.services.briefing.scouts.learning import LearnSlot, playbook_user, relearn
-from app.services.briefing.scouts.recipes import Relearn, recipe_failed, watch_of
+from app.services.briefing.clock import resolve_clock
+from app.services.briefing.scouts.args import CallContext
+from app.services.briefing.scouts.failure import failure_state
+from app.services.briefing.scouts.recipes import watch_of
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools
 from app.services.briefing.scouts.watch import FrozenWatch, ScoutSourceFailed, watch
-from app.services.workflow.playbook.evaluator import PlaceholderError
-from shared.py.wide_events import log
+from app.services.workflow.playbook.evaluator import PlaceholderError, PlaybookUser
+from app.utils.timezone import Timezone
+
+#: The skip reason each unread state is counted under.
+_SKIPS = {
+    AppState.SIGNED_OUT: ScoutSkipReason.SIGNED_OUT,
+    AppState.NOT_SHARED: ScoutSkipReason.NOT_SHARED,
+    AppState.BROKEN: ScoutSkipReason.BROKEN,
+    AppState.DOWN: ScoutSkipReason.DOWN,
+}
 
 
-@unit_of_work
-async def _count_failure(scout: ScoutDocument) -> Relearn | None:
-    """Store the scout's counted failure; once it has failed enough briefs, fail its recipe and return what the relearn may write."""
-    await scouts_repository.replace(scout)
-    if scout.failed_replays < SCOUT_REPLAY_FAILURES_BEFORE_RELEARN:
-        return None
-    return await recipe_failed(scout)
-
-
-async def _source_failed(
-    user: UserDocument,
-    integration: ScoutIntegration,
-    tools: ScoutTools,
-    scout: ScoutDocument,
-    exc: ScoutSourceFailed,
-    slot: LearnSlot,
-) -> ScoutResult:
-    """Keep the scout through an app that did not answer; relearn once it has failed for briefs."""
-    scout = scout.model_copy(update={"failed_replays": scout.failed_replays + 1})
-    relearn_as = await _count_failure(scout)
-    log.warning(
-        "briefing.scout_source_failed",
-        integration_id=integration.integration_id,
-        failed_replays=scout.failed_replays,
-        reason=exc.why,
+def playbook_user(user: UserDocument) -> PlaybookUser:
+    """Return the user as a replay sees them: email, name (empty when unset) and timezone (UTC when unset)."""
+    return PlaybookUser(
+        email=user.email,
+        name=user.name or "",
+        timezone=user.timezone or Timezone.utc().value,
     )
-    if relearn_as is not None:
-        return await relearn(user, integration, tools, scout, slot, relearn_as)
+
+
+def down_days(scout: ScoutDocument, user: UserDocument) -> int:
+    """Count the user's days, this one included, the app has gone without answering."""
+    if scout.down_since is None:
+        return 1
+    clock = resolve_clock(user.timezone)
+    return (clock.today - clock.day_of(scout.down_since)).days + 1
+
+
+def unread(
+    integration: ScoutIntegration, state: AppState, error: str | None = None, days: int = 0
+) -> ScoutResult:
+    """Return the result of an app that could not be read this brief, in the state that says why."""
     return ScoutResult(
         integration_id=integration.integration_id,
         app=integration.name,
         outcome=ScoutOutcome.SKIPPED,
-        skip_reason=ScoutSkipReason.SOURCE_FAILED,
-        error=exc.why,
+        skip_reason=_SKIPS[state],
+        state=state,
+        error=error,
+        down_days=days,
     )
+
+
+async def _not_read(
+    user: UserDocument, integration: ScoutIntegration, scout: ScoutDocument, error: Exception
+) -> ScoutResult:
+    state = failure_state(error)
+    days = 0
+    if state is AppState.DOWN:
+        days = down_days(scout, user)
+        if scout.down_since is None:
+            await scouts_repository.replace(
+                scout.model_copy(update={"down_since": datetime.now(UTC)})
+            )
+    return unread(integration, state, str(error), days)
 
 
 async def replay(
-    user: UserDocument,
-    integration: ScoutIntegration,
-    tools: ScoutTools,
-    scout: ScoutDocument,
-    slot: LearnSlot,
+    user: UserDocument, integration: ScoutIntegration, tools: ScoutTools, scout: ScoutDocument
 ) -> ScoutResult:
-    """Replay a watching scout; a moved result shape relearns the scout for that user at once."""
-    frozen = await watch_of(scout)
-    try:
-        signals = await watch(
-            playbook_user(user),
-            user.id,
-            FrozenWatch(integration, frozen.playbook, frozen.sources),
-            tools.read_only,
-        )
-    except ScoutSourceFailed as exc:
-        return await _source_failed(user, integration, tools, scout, exc, slot)
-    except PlaceholderError as exc:
-        log.warning(
-            "briefing.scout_relearn",
-            integration_id=integration.integration_id,
-            reason=str(exc),
-            error_type=type(exc).__name__,
-        )
-        return await relearn(user, integration, tools, scout, slot, await recipe_failed(scout))
-    cleared = scout.model_copy(
-        update={"failed_replays": 0, "failed_learns": 0, "next_learn_at": None}
+    """Replay a watching scout's calls; a read that fails says why in its state."""
+    frozen = FrozenWatch(
+        integration, await watch_of(scout), CallContext(integration.account, datetime.now(UTC))
     )
-    if cleared != scout:
-        await scouts_repository.replace(cleared)
+    try:
+        watched = await watch(playbook_user(user), user.id, frozen, tools.read_only)
+    except (ScoutSourceFailed, PlaceholderError) as exc:
+        return await _not_read(user, integration, scout, exc)
+    if scout.down_since is not None:
+        await scouts_repository.replace(scout.model_copy(update={"down_since": None}))
     return ScoutResult(
         integration_id=integration.integration_id,
         app=integration.name,
         outcome=ScoutOutcome.REPLAYED,
-        signals=signals,
-        criteria=frozen.criteria,
+        signals=watched.signals,
+        state=AppState.OK if watched.signals else AppState.QUIET,
+        complete=watched.complete,
+        watched_since=scout.learned_at,
     )

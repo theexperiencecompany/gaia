@@ -24,6 +24,7 @@ from app.constants.todos import (
     ONBOARDING_LABEL,
     TODO_STATS_LABEL_LIMIT,
     InboxDeskAsk,
+    WaitingOn,
 )
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT, GateAuthor, SystemGatePreset
 from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
@@ -2705,6 +2706,51 @@ class TestCompletionAndPauseTimes:
         with pytest.raises(IntegrityError, match="paused_at_only_while_paused"):
             await _set_columns(pg_engine, created.id, paused_at=datetime.now(UTC))
 
+    async def test_completing_a_recurring_todo_ends_its_schedule(self, repo, make_doc):
+        # Prod 2026-12-16: "Inbox desk" was completed and still showed a next run at 07:00.
+        next_run = datetime.now(UTC) + timedelta(days=1)
+        created = await repo.create(
+            make_doc(
+                user_id=USER_U1,
+                recurrence="0 7 * * *",
+                scheduled_at=next_run,
+                waiting_on=WaitingOn.TIME,
+            )
+        )
+
+        done = await repo.update(created.id, user_id=USER_U1, update=TodoUpdate(completed=True))
+
+        assert (done.scheduled_at, done.waiting_on) == (None, None)
+        assert done.recurrence == "0 7 * * *"
+
+    async def test_a_todo_created_done_has_no_next_step(self, repo, make_doc):
+        created = await repo.create(
+            make_doc(
+                user_id=USER_U1,
+                completed=True,
+                scheduled_at=datetime.now(UTC) + timedelta(hours=1),
+                waiting_on=WaitingOn.EVENT,
+            )
+        )
+
+        assert (created.scheduled_at, created.waiting_on) == (None, None)
+
+    @pytest.mark.parametrize(
+        "next_step",
+        [
+            {"scheduled_at": datetime(2026, 12, 17, 1, 30, tzinfo=UTC)},
+            {"waiting_on": WaitingOn.TIME.value},
+        ],
+        ids=["scheduled", "waiting"],
+    )
+    async def test_a_completed_todo_with_a_next_step_is_refused(
+        self, repo, make_doc, pg_engine, next_step
+    ):
+        created = await repo.create(make_doc(user_id=USER_U1, completed=True))
+
+        with pytest.raises(IntegrityError, match="completed_has_no_next_step"):
+            await _set_columns(pg_engine, created.id, **next_step)
+
 
 class TestWatchLastEvent:
     async def _stamp(self, engine: AsyncEngine, subscription_id: str) -> object:
@@ -2883,6 +2929,34 @@ class TestTrackedShortIdFinder:
         ]
         for bad in ("", full[-4:], "zzzzzzzz", "ABCDEF12", f"{full}x"):
             assert await repo.find_tracked_by_short_id(USER_U1, short_id=bad) == []
+
+
+class TestThreadExpiryScan:
+    """page_open_mail_threads pages every open tracked mail thread in id order, past any first page."""
+
+    async def test_pages_only_open_tracked_mail_threads_in_id_order(self, repo, make_doc):
+        tracked = [GAIA_TRACKED_LABEL]
+
+        def thread(n: int) -> todo_models.ExternalRef:
+            return todo_models.ExternalRef(
+                source=todo_models.ExternalRefSource.GMAIL_THREAD, id=f"thread-{n}"
+            )
+
+        opened = [
+            await repo.create(make_doc(user_id=USER_U1, labels=tracked, external_ref=thread(n)))
+            for n in (1, 2, 3)
+        ]
+        await repo.create(
+            make_doc(user_id=USER_U1, labels=tracked, external_ref=thread(4), completed=True)
+        )
+        await repo.create(make_doc(user_id=USER_U1, labels=[], external_ref=thread(5)))
+        await repo.create(make_doc(user_id=USER_U1, labels=tracked))
+        ids = sorted(t.id for t in opened)
+
+        first = await repo.page_open_mail_threads(limit=2)
+        rest = await repo.page_open_mail_threads(limit=2, after_id=first[-1].id)
+
+        assert [t.id for t in first] + [t.id for t in rest] == ids
 
 
 class TestLegacyMigrationScan:

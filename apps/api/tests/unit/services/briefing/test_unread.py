@@ -4,8 +4,8 @@ import pytest
 
 from app.constants.integrations import ReadReason
 from app.models.brief_payload_models import UnreadSource
-from app.models.scout_models import ScoutOutcome, ScoutResult, ScoutSkipReason
-from app.services.briefing.unread import mostly_unread, unnamed_unread
+from app.models.scout_models import ScoutOutcome, ScoutResult
+from app.services.briefing.unread import unnamed_unread
 
 
 def _unread(*apps: tuple[str, ReadReason]) -> list[UnreadSource]:
@@ -45,31 +45,3 @@ class TestAStoredBriefsReason:
     def test_a_reason_no_brief_ever_stored_is_refused(self) -> None:
         with pytest.raises(ValueError, match="reason"):
             UnreadSource.model_validate({"app": "Notion", "reason": "tired"})
-
-
-class TestMostlyUnread:
-    def test_more_apps_unread_than_read_is_mostly_unread(self) -> None:
-        results = [
-            _result("Linear", ScoutOutcome.REPLAYED),
-            ScoutResult(
-                integration_id="notion",
-                app="Notion",
-                outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.FAILED,
-            ),
-        ]
-        unread = _unread(("Notion", ReadReason.READ_FAILED), ("GitHub", ReadReason.SIGNED_OUT))
-
-        assert mostly_unread(results, unread) is True
-
-    def test_as_many_read_as_unread_is_not(self) -> None:
-        results = [
-            _result("Linear", ScoutOutcome.REPLAYED),
-            _result("Slack", ScoutOutcome.BASELINE),
-        ]
-        unread = _unread(("Notion", ReadReason.READ_FAILED), ("GitHub", ReadReason.SIGNED_OUT))
-
-        assert mostly_unread(results, unread) is False
-
-    def test_nothing_unread_is_never_mostly_unread(self) -> None:
-        assert mostly_unread([], []) is False

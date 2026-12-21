@@ -54,8 +54,8 @@ paths = [
 # id, so commit allowlists do not hold): the IndexNow tests' sequential key
 # (scripts/ci/tests/test_indexnow.py) and the WorkOS settings test's made-up
 # sk_test_ key, which the stripe-access-token rule reads as a Stripe key; and the
-# fake Fernet MCP_ENCRYPTION_KEY the sim stack (scripts/ci/sim-stack.sh) shares
-# with sandbox-env.sh, which settings validation needs to be a well-formed key.
+# fake Fernet MCP_ENCRYPTION_KEY scripts/ci/lib/fixture-env.sh gives the sim stacks
+# and the sandbox, which settings validation needs to be a well-formed key.
 regexes = [
   '''^0123456789abcdef0123456789abcdef$''',
   '''sk_test_configured''',
@@ -67,4 +67,7 @@ regexes = [
   # sample JWT its normaliser test feeds in.
   '''^whsec_ZGItZGlmZmVyZW50aWFsLWRvZG8td2ViaG9vay1rZXk=$''',
   '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ4In0\.c2lnbmF0dXJl$''',
+  # The made-up sign-in link token the Telegram formatter model writes with
+  # underscores (verification/typescript/bots/telegram-underscores.tla.ts).
+  '''^AjJD_TFC2_1Fgn$''',
 ]

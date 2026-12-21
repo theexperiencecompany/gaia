@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+from unittest.mock import call
 
 from playwright._impl._errors import TargetClosedError
 import pytest
@@ -20,6 +21,7 @@ from tests.briefing_run_world import (
     RENDERED,
     TZ,
     USER,
+    VOICE,
     World,
     delivered,
     dormant,
@@ -37,6 +39,8 @@ from tests.helpers import captured_wide_event
 from app.constants import briefing as briefing_constants
 from app.constants.briefing import (
     BRIEF_NOTIFICATION_PRIORITY,
+    BRIEF_RUN_ATTEMPTS,
+    BRIEF_RUN_RETRY_DELAY_SECONDS,
     IDLE_DORMANT_DAYS,
     BriefForm,
     BriefingBag,
@@ -57,18 +61,20 @@ from app.models.notification.notification_models import (
     ActionStyle,
     ChannelDeliveryStatus,
     NotificationStatus,
+    NotificationType,
     RedirectConfig,
     notification_id,
 )
+from app.models.tell_models import WrittenTell
 from app.models.user_models import UserDocument
 from app.services.briefing import delivery, errors
 from app.services.briefing.kinds import KIND_SPECS
-from app.services.briefing.message import brief_title, chat_text, delivered_message
+from app.services.briefing.message import brief_message
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.wind_down import ladder_state
+from app.services.conversation.fixed_text import fixed_message
 from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
-from app.utils.message_breaks import split_message_bubbles
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
 
@@ -204,8 +210,10 @@ class TestHowARunEnds:
         world.render.assert_awaited_once()
         world.notify.assert_awaited_once()
         world.brief_message.assert_awaited_once()
-        # The failed run posted, then its rerun resumed and posted again; then this run.
-        assert world.post.await_count == 3
+        # The failed run posted on each of its tries, each resuming the stored brief; then this run.
+        assert world.post.await_count == BRIEF_RUN_ATTEMPTS + 1
+        # The in-app and email copies went out, so the user is not told it went wrong.
+        world.told.assert_not_awaited()
         assert (world.pending.consumed, world.held) == ([["33112ee14ee469c3eb52fe90"]], [])
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.ALREADY_DELIVERED
@@ -222,11 +230,12 @@ class TestHowARunEnds:
         async with captured_wide_event() as event:
             assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
 
-        [rerun] = [w for w in event["warnings"] if w["msg"] == "briefing.rerun_undelivered"]
+        [rerun] = [w for w in event["warnings"] if w["msg"] == "briefing.run_retrying"]
         assert (rerun["error"], rerun["error_type"]) == (
             "Target page, context or browser has been closed",
             "TargetClosedError",
         )
+        world.sleep.assert_awaited_once_with(BRIEF_RUN_RETRY_DELAY_SECONDS)
         assert world.render.await_count == 2
         world.notify.assert_awaited_once()
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
@@ -241,17 +250,47 @@ class TestHowARunEnds:
 
         world.notify.assert_awaited_once()
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
+        world.sleep.assert_not_awaited()
+        world.told.assert_not_awaited()
 
-    async def test_a_run_that_failed_before_storing_a_brief_is_not_run_again(
+    async def test_a_failed_run_is_tried_again_minutes_later_and_sends_its_brief(
         self, world: World
     ) -> None:
-        world.voice.side_effect = RuntimeError("model down")
+        world.replies = [RuntimeError("model down"), VOICE]
 
-        with pytest.raises(RuntimeError, match="model down"):
-            await run_brief(USER, BriefingKind.DAILY)
+        async with captured_wide_event() as event:
+            assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
 
-        world.voice.assert_awaited_once()
-        assert world.today() is None
+        world.sleep.assert_awaited_once_with(BRIEF_RUN_RETRY_DELAY_SECONDS)
+        [retry] = [w for w in event["warnings"] if w["msg"] == "briefing.run_retrying"]
+        assert (retry["attempt"], retry["error_type"]) == (1, "RuntimeError")
+        assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
+        world.told.assert_not_awaited()
+
+    async def test_a_run_that_never_succeeds_tells_the_user_one_fixed_line_and_alerts_the_team(
+        self, world: World
+    ) -> None:
+        world.replies = [RuntimeError("model down")]
+
+        async with captured_wide_event() as event:
+            with pytest.raises(RuntimeError, match="model down"):
+                await run_brief(USER, BriefingKind.DAILY)
+
+        assert world.voice.await_count == BRIEF_RUN_ATTEMPTS
+        assert world.sleep.await_args_list == [call(BRIEF_RUN_RETRY_DELAY_SECONDS)] * (
+            BRIEF_RUN_ATTEMPTS - 1
+        )
+        [failed] = [e for e in event["errors"] if e["msg"] == "briefing.run_failed"]
+        assert (failed["attempts"], failed["error_type"]) == (BRIEF_RUN_ATTEMPTS, "RuntimeError")
+        [told] = [c.args[0] for c in world.told.await_args_list]
+        assert told.id == notification_id(
+            USER, "brief_failed", BriefingKind.DAILY, DATE.isoformat()
+        )
+        assert told.type is NotificationType.ERROR
+        assert fixed_message(told.facts) == WrittenTell(
+            title="Your brief", message="Something went wrong with today's brief."
+        )
+        world.nothing_sent()
 
     async def test_a_resumed_goodbye_still_puts_the_loop_to_sleep_and_spends_its_draw(
         self, world: World
@@ -295,7 +334,7 @@ class TestHowARunEnds:
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
-        message = delivered_message(payload)
+        message = brief_message(payload)
         post = world.post.await_args.kwargs
         assert set(post) == {
             "user",
@@ -308,12 +347,10 @@ class TestHowARunEnds:
             "daily brief",
             ProactiveMessageClass.ROUTINE,
         )
-        assert split_message_bubbles(post["message"].text) == [
-            f"{brief_title(BriefingKind.DAILY, payload)}\nYour morning, sorted",
-            f"{message}\n\nFull brief: {BRIEF_LINK}",
-        ]
+        assert post["message"].text == message
+        assert [link.url for link in post["message"].links] == [BRIEF_LINK]
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
-        user_id, briefing_id, text, card = world.brief_message.await_args.args
+        user_id, briefing_id, text, card, _links = world.brief_message.await_args.args
         assert (user_id, briefing_id, text, card.briefing_id) == (USER, BRIEF_ID, message, BRIEF_ID)
         redirect = world.notify.await_args.args[0].content.actions[0].config.redirect
         assert redirect.url == f"/brief/{BRIEF_ID}"
@@ -325,14 +362,14 @@ class TestHowARunEnds:
         await run_brief(USER, BriefingKind.DAILY)
 
         payload = world.stored()
-        message = delivered_message(payload)
+        message = brief_message(payload)
         post = world.post.await_args.kwargs
         assert (post["message"].text, post["message"].image_url, post["message"].origin) == (
-            chat_text(BriefingKind.DAILY, payload, None),
+            brief_message(payload),
             None,
             "daily brief",
         )
-        world.brief_message.assert_awaited_once_with(USER, BRIEF_ID, message, None)
+        world.brief_message.assert_awaited_once_with(USER, BRIEF_ID, message, None, ())
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
 
     async def test_each_delivery_step_is_recorded_once_it_succeeds(self, world: World) -> None:

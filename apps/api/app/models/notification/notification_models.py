@@ -188,7 +188,7 @@ class NotificationRequest(BaseModel):
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
     #: The conversation the fact belongs to; it is logged there as a Notice.
     conversation_id: str | None = None
-    #: What a chat reads, in GAIA's voice; None renders the title and body.
+    #: What a chat reads, in GAIA's voice; None sends the body. A chat never reads the title.
     message: str | None = None
 
     @field_validator("priority", mode="before")

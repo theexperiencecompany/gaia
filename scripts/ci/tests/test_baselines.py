@@ -25,7 +25,7 @@ GIT_ENV = {
 }
 
 TWINS = "scripts/ci/baselines/api-shape-twins.txt"
-SQUIRREL = "scripts/ci/baselines/squirrel-build.txt"
+SQUIRREL = "scripts/ci/baselines/squirrel-live.txt"
 PLR = "tools/lints/plr_complexity_baseline.txt"
 LINT = "tools/lints/no_silent_fallback.py"
 DUMPS = "tools/lints/tool_dump_boundary.py"

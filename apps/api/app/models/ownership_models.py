@@ -12,4 +12,3 @@ class ExecutorIntent:
     desired_outcome: str
     time_horizon: TimeHorizon
     defaults_assumed: tuple[str, ...] = field(default_factory=tuple)
-    irreversible_approved: bool = False

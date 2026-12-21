@@ -100,6 +100,7 @@ async def update_user_integration_status(
                 account=None,
                 newly_connected=transition.newly_connected,
                 reconnected=transition.reconnected,
+                primary_live=True,
             )
         )
     else:

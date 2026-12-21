@@ -69,7 +69,7 @@ def contract_from(resolved: ResolvedTool, observed: ToolOutputShapeDocument | No
     contract = ToolContract(
         tool_name=resolved.name,
         description=resolved.tool.description.strip(),
-        input_schema=_args_schema_of(resolved.tool),
+        input_schema=args_schema_of(resolved.tool),
         provider_output_schema=_response_schema_of(resolved.tool),
         observed_output_schema=observed.output_schema if observed is not None else None,
         observed_call_count=observed.call_count if observed is not None else 0,
@@ -92,7 +92,7 @@ async def _observed_shape(resolved: ResolvedTool) -> ToolOutputShapeDocument | N
         return None
 
 
-def _args_schema_of(tool: BaseTool) -> dict[str, JsonValue]:
+def args_schema_of(tool: BaseTool) -> dict[str, JsonValue]:
     """Return the args the model supplies: tool_call_schema hides injected ones, and the contract carries the description."""
     schema = tool.tool_call_schema
     if isinstance(schema, type) and issubclass(schema, BaseModel):

@@ -17,7 +17,6 @@ import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from e2b import CommandExitException
@@ -25,6 +24,7 @@ from langchain_core.runnables import RunnableConfig
 import pytest
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
 from tests.e2e._harness.fake_todos import InMemoryTodos, with_watch
+from tests.helpers import acquire_yielding, fake_sandbox
 import time_machine
 
 from app.agents.tools.coding.bash_tool import _setup_lab_run, bash, build_bash_tool
@@ -54,7 +54,7 @@ from app.services.agent_lab.sandbox_setup import (
     lab_env_path,
 )
 from app.services.sandbox import execute_token
-from app.services.sandbox.local_sandbox import CodingSandbox, LocalDockerSandbox
+from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosSubscriptionRegistered
@@ -63,6 +63,7 @@ from shared.py.analytics.catalog.todos import TodosSubscriptionRegistered
 USER_ID = "507f1f77bcf86cd799439011"
 
 MODULE = "app.agents.tools.coding.bash_tool"
+SCRIPT_RUN = "app.services.sandbox.script_run"
 LAB_RUNS = "app.services.agent_lab.lab_runs"
 SUBSCRIPTIONS = "app.services.triggers.subscription_service"
 CONFIG = RunnableConfig(configurable={"user_id": USER_ID, "stream_id": "s1"})
@@ -72,23 +73,8 @@ LOCAL_EVENTS_URL = "http://host.docker.internal:3000/api/v1/lab/events"
 SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef"
 
 
-def _sbx(*results: SimpleNamespace) -> AsyncMock:
-    sbx = AsyncMock()
-    sbx.sandbox_id = "sbx-9"
-    sbx.commands = SimpleNamespace(run=AsyncMock(side_effect=list(results)))
-    sbx.files = AsyncMock()
-    return sbx
-
-
 def _ok(stdout: str = "ok") -> SimpleNamespace:
     return SimpleNamespace(exit_code=0, stdout=stdout, stderr="")
-
-
-def _acquire(sbx: AsyncMock) -> MagicMock:
-    manager = MagicMock()
-    manager.__aenter__ = AsyncMock(return_value=sbx)
-    manager.__aexit__ = AsyncMock(return_value=False)
-    return MagicMock(return_value=manager)
 
 
 def _todo(**overrides: object) -> TodoDocument:
@@ -114,8 +100,8 @@ def _lab_stack(
     """
     activity = AsyncMock(return_value=True)
     with ExitStack() as stack:
-        stack.enter_context(patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)))
-        stack.enter_context(patch(f"{MODULE}.sandbox_execute_enabled", return_value=False))
+        stack.enter_context(patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)))
+        stack.enter_context(patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=False))
         stack.enter_context(
             patch(f"{LAB_RUNS}.is_agent_lab_enabled", new=AsyncMock(return_value=lab_enabled))
         )
@@ -153,7 +139,7 @@ def _subscribed_run_id(todos: AsyncMock) -> str:
 @pytest.mark.unit
 class TestLabGate:
     async def test_flag_off_rejects_and_runs_nothing(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         todos = AsyncMock()
         with _lab_stack(sbx, todos, lab_enabled=False):
             out = await bash.ainvoke(
@@ -190,7 +176,7 @@ class TestLabGate:
     async def test_a_flagged_user_off_the_paid_plan_launches_nothing(self) -> None:
         # launch checked only the flag while the event receiver also
         # requires Pro, so the run's every event got 402 and its todo never heard.
-        sbx = _sbx()
+        sbx = fake_sandbox()
         todos = AsyncMock()
         with (
             _lab_stack(sbx, todos, todo=_todo()),
@@ -204,7 +190,7 @@ class TestLabGate:
         todos.add_trigger_subscription.assert_not_awaited()
 
     async def test_missing_todo_rejects_and_runs_nothing(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=None):
             out = await bash.ainvoke(
@@ -214,12 +200,12 @@ class TestLabGate:
         assert sbx.commands.run.await_count == 0
 
     async def test_unresolvable_todo_id_rejects_loud(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         todos = AsyncMock()
         todos.get = AsyncMock(side_effect=ValueError("not a todo id"))
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=False),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=False),
             patch(f"{LAB_RUNS}.is_agent_lab_enabled", new=AsyncMock(return_value=True)),
             patch(f"{LAB_RUNS}.is_paid", new=AsyncMock(return_value=True)),
             patch(f"{MODULE}.todo_repository", new=todos),
@@ -244,7 +230,7 @@ class TestLabGate:
         self, todo: TodoDocument, reason: str
     ) -> None:
         """Its events would 404 or be skipped, so the run would work on with nobody listening."""
-        sbx = _sbx()
+        sbx = fake_sandbox()
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=todo):
             out = await bash.ainvoke(
@@ -255,7 +241,7 @@ class TestLabGate:
         todos.add_trigger_subscription.assert_not_awaited()
 
     async def test_seed_failure_runs_nothing_and_records_nothing(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         sbx.commands.run = AsyncMock(
             side_effect=CommandExitException(stdout="", stderr="boom", exit_code=1, error=None)
         )
@@ -272,7 +258,7 @@ class TestLabGate:
 @pytest.mark.unit
 class TestLabHappyPath:
     async def test_seed_runs_first_then_command_gets_lab_env(self) -> None:
-        sbx = _sbx(_ok("seeded"), _ok("hi"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
             out = await bash.ainvoke(
@@ -291,7 +277,7 @@ class TestLabHappyPath:
         assert f"sandbox_run_id: {run_id}" in out
 
     async def test_watch_started_activity_line_is_posted(self) -> None:
-        sbx = _sbx(_ok("seeded"), _ok("hi"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()) as activity:
             await bash.ainvoke(
@@ -302,10 +288,10 @@ class TestLabHappyPath:
             USER_ID,
             TodoActivityEvent.WATCH_ADDED,
         )
-        assert _subscribed_run_id(todos) in activity.await_args.args[3]
+        assert activity.await_args.args[3]["sandbox_run"] == _subscribed_run_id(todos)
 
     async def test_vanished_todo_at_subscribe_runs_nothing(self) -> None:
-        sbx = _sbx(_ok("seeded"), _ok("hi"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
             todos.add_trigger_subscription = AsyncMock(return_value=None)
@@ -316,14 +302,16 @@ class TestLabHappyPath:
         assert sbx.commands.run.await_count == 1
 
     async def test_lab_env_merges_with_code_mode_env(self) -> None:
-        sbx = _sbx(_ok("seeded"), _ok("hi"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
         todos = AsyncMock()
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=_acquire(sbx)),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=True),
-            patch(f"{MODULE}.is_code_mode_enabled", return_value=True),
-            patch(f"{MODULE}.seed_execute_client", new=AsyncMock()),
-            patch(f"{MODULE}.mint_execute_env", return_value={"GAIA_EXECUTE_TOKEN": "tok-exec"}),
+            patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.is_code_mode_enabled", return_value=True),
+            patch(f"{SCRIPT_RUN}.seed_execute_client", new=AsyncMock()),
+            patch(
+                f"{SCRIPT_RUN}.mint_execute_env", return_value={"GAIA_EXECUTE_TOKEN": "tok-exec"}
+            ),
             patch(f"{LAB_RUNS}.is_agent_lab_enabled", new=AsyncMock(return_value=True)),
             patch(f"{LAB_RUNS}.is_paid", new=AsyncMock(return_value=True)),
             patch(f"{MODULE}.todo_repository", new=todos),
@@ -343,7 +331,7 @@ class TestLabHappyPath:
         assert envs[LAB_TOKEN_VAR] == "tok-lab"
 
     async def test_background_lab_run_seeds_first_then_detaches(self) -> None:
-        sbx = _sbx(_ok("seeded"), _ok("777\n"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("777\n")]))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
             out = await bash.ainvoke(
@@ -382,13 +370,15 @@ class TestLabSeedExecutes:
             lab = await _setup_lab_run(
                 user_id=USER_ID,
                 run_todo_id="628b49d96dcde97a430dd4f5",
-                sbx=cast(CodingSandbox, fake),
+                sbx=fake.as_sandbox(),
             )
         assert not isinstance(lab, str)
         assert lab.env[LAB_TOKEN_VAR]
         assert lab.env[LAB_CALLBACK_URL_VAR] == EVENTS_URL
 
-        claims = execute_token.verify_execute_token(lab.env[LAB_TOKEN_VAR])
+        claims = execute_token.verify_sandbox_token(
+            lab.env[LAB_TOKEN_VAR], execute_token.SandboxExecuteClaims
+        )
         assert claims.run_id == lab.run_id
         assert claims.user_id == USER_ID
         assert claims.scoped_tool_names == []
@@ -433,7 +423,14 @@ class TestFailedLaunchUnsubscribes:
     async def test_a_background_launch_that_never_starts_leaves_no_subscription(self) -> None:
         # the todo subscribed before the launch and stayed subscribed
         # when it failed, so a run that never existed counted as live.
-        sbx = _sbx(_ok("seeded"), SimpleNamespace(exit_code=0, stdout="", stderr="no shell"))
+        sbx = fake_sandbox(
+            AsyncMock(
+                side_effect=[
+                    _ok("seeded"),
+                    SimpleNamespace(exit_code=0, stdout="", stderr="no shell"),
+                ]
+            )
+        )
         todos = InMemoryTodos(_todo())
         with (
             _lab_stack(sbx, AsyncMock(), todo=_todo()),
@@ -461,12 +458,14 @@ class TestFailedLaunchUnsubscribes:
     ) -> None:
         # it raised through acquire_sandbox, so the sandbox was
         # health-checked as if it had died and the tool logged a crash.
-        sbx = _sbx(SimpleNamespace(exit_code=0, stdout="", stderr="no shell"))
-        acquire = _acquire(sbx)
+        sbx = fake_sandbox(
+            AsyncMock(side_effect=[SimpleNamespace(exit_code=0, stdout="", stderr="no shell")])
+        )
+        acquire = acquire_yielding(sbx)
         error_log = MagicMock()
         with (
             patch(f"{MODULE}.acquire_sandbox", new=acquire),
-            patch(f"{MODULE}.sandbox_execute_enabled", return_value=False),
+            patch(f"{SCRIPT_RUN}.sandbox_execute_enabled", return_value=False),
             patch(f"{MODULE}.log.error", error_log),
         ):
             out = await bash.ainvoke({"command": "sleep 60", "background": True}, config=CONFIG)
@@ -479,7 +478,7 @@ class TestFailedLaunchUnsubscribes:
 @pytest.mark.unit
 class TestLabRunSubscribesTodo:
     async def test_run_todo_id_subscribes_the_todo_to_the_run(self) -> None:
-        sbx = _sbx(_ok("seeded"), _ok("hi"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
             out = await bash.ainvoke(
@@ -493,7 +492,7 @@ class TestLabRunSubscribesTodo:
         assert f"sandbox_run_id: {run_id}" in out
 
     async def test_subscribing_is_counted_for_the_todo_owner(self) -> None:
-        sbx = _sbx(_ok("seeded"), _ok("hi"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
         todos = AsyncMock()
         with (
             _lab_stack(sbx, todos, todo=_todo()),
@@ -509,7 +508,7 @@ class TestLabRunSubscribesTodo:
 
     async def test_command_env_points_both_clis_at_the_shared_hooks(self) -> None:
         """The CLI runs in its project folder, so hooks must load by path, not by cwd."""
-        sbx = _sbx(_ok("seeded"), _ok("hi"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
             await bash.ainvoke(
@@ -523,7 +522,7 @@ class TestLabRunSubscribesTodo:
 @pytest.mark.unit
 class TestLabRunToolContract:
     async def test_a_lab_run_returns_the_command_output_then_the_runs_footer(self) -> None:
-        sbx = _sbx(_ok("seeded"), _ok("hi"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
             out = await build_bash_tool().ainvoke(
@@ -542,7 +541,7 @@ class TestLabRunToolContract:
     async def test_the_seed_is_built_for_this_run_and_user_and_runs_with_the_seed_deadline(
         self,
     ) -> None:
-        sbx = _sbx(_ok("seeded"), _ok("hi"))
+        sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
         todos = AsyncMock()
         with (
             _lab_stack(sbx, todos, todo=_todo()),
@@ -560,7 +559,7 @@ class TestLabRunToolContract:
         assert todos.get.await_args_list[0] == call("628b49d96dcde97a430dd4f5", user_id=USER_ID)
 
     async def test_lab_access_is_checked_for_the_invoking_user(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         todos = AsyncMock()
         access = AsyncMock(return_value=LabAccess.FLAG_OFF)
         with _lab_stack(sbx, todos, todo=_todo()), patch(f"{MODULE}.lab_access", new=access):
@@ -573,7 +572,7 @@ class TestLabRunToolContract:
         access.assert_awaited_once_with(USER_ID)
 
     async def test_a_refused_lab_run_ends_its_stream_with_the_error(self) -> None:
-        sbx = _sbx()
+        sbx = fake_sandbox()
         todos = AsyncMock()
         with (
             _lab_stack(sbx, todos, lab_enabled=False),
@@ -592,7 +591,14 @@ class TestLabRunToolContract:
     async def test_a_launch_that_never_starts_unsubscribes_the_invoking_users_todo(
         self,
     ) -> None:
-        sbx = _sbx(_ok("seeded"), SimpleNamespace(exit_code=0, stdout="", stderr="no shell"))
+        sbx = fake_sandbox(
+            AsyncMock(
+                side_effect=[
+                    _ok("seeded"),
+                    SimpleNamespace(exit_code=0, stdout="", stderr="no shell"),
+                ]
+            )
+        )
         todos = AsyncMock()
         unregister = AsyncMock()
         with (
@@ -674,7 +680,7 @@ class TestLabRuns:
         assert store.await_args.args[0] is todo
         assert store.await_args.kwargs == {
             "repaired": False,
-            "activity": f"watching sandbox run r1 (run folder {run_dir('r1')})",
+            "activity": {"sandbox_run": "r1", "run_folder": str(run_dir("r1"))},
         }
 
     async def test_a_todo_gone_before_its_watch_is_stored_is_not_found(self) -> None:

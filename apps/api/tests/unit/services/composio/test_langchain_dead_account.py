@@ -171,7 +171,6 @@ class TestDeadAccountReconciles:
             "integration_name": "Gmail",
             "expired": True,
             "add_account": False,
-            "message": "Your Gmail connection expired. Sign in again to keep using it.",
             "connected_accounts": [],
             "reconnect_account": None,
         }
@@ -197,9 +196,7 @@ class TestDeadAccountReconciles:
 
         card = writer.call_args.args[0]["integration_connection_required"]
         assert card["expired"] is True
-        assert card["message"] == (
-            "Your Gmail connection needs fresh authorization. Reauthorize to keep using it."
-        )
+        assert "message" not in card
 
     async def test_the_expiry_is_persisted_before_the_prompt_reads_the_status(self) -> None:
         """Racing the write would show first-time-connect copy for a connection that plainly died — the order is the contract."""

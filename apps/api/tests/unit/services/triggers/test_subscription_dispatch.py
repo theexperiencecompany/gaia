@@ -20,7 +20,7 @@ from redis.exceptions import RedisError
 import respx
 import time_machine
 
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import LinkPurpose, NotificationKind
 from app.constants.todos import TodoActivityEvent, TodoCompleter
 from app.constants.trigger_gates import GateAuthor
 from app.db.repositories.errors import RepositoryError
@@ -30,6 +30,7 @@ from app.models.notification.notification_models import (
     NotificationType,
     notification_id,
 )
+from app.models.tell_models import TellLink, WatchFired
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.trigger_gate_models import AuthoredGate
 from app.models.trigger_subscription_models import (
@@ -67,6 +68,7 @@ pytestmark = pytest.mark.unit
 
 _MOD = "app.services.triggers.subscription_dispatch"
 _LIFETIME = "app.services.triggers.subscription_lifetime"
+_EXPIRY = "app.services.todos.thread_expiry"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 TODO_ID = "d7071d09ca908f903e13d1b4"
 GMAIL = "gmail_new_message"
@@ -144,14 +146,16 @@ def deps():
     with (
         patch(f"{_MOD}.todo_repository") as repo,
         patch(f"{_LIFETIME}.todo_repository", repo),
+        patch(f"{_EXPIRY}.todo_repository", repo),
         patch(f"{_MOD}.unregister_subscription", new_callable=AsyncMock) as unregister,
         patch(f"{_MOD}.redis_cache") as redis,
         patch(f"{_MOD}.enqueue_worker_job", new_callable=AsyncMock) as enqueue,
         patch(f"{_MOD}.RedisPoolManager.get_pool", new_callable=AsyncMock) as get_pool,
-        patch(f"{_MOD}.notification_service.notify", new_callable=AsyncMock) as notify,
-        patch(f"{_MOD}.tracked_todo_service.complete_tracked_todo", new_callable=AsyncMock) as done,
+        patch(f"{_MOD}.tell_user", new_callable=AsyncMock) as notify,
+        patch(f"{_MOD}.complete_tracked_todo", new_callable=AsyncMock) as done,
         patch(f"{_MOD}.capture") as capture,
         patch(f"{_MOD}.record_todo_activity", new_callable=AsyncMock) as activity,
+        patch(f"{_EXPIRY}.record_todo_activity", activity),
         patch(f"{_MOD}.buffer_todo_trigger_event", new_callable=AsyncMock) as hold,
         patch(f"{_MOD}.buffer_todo_trigger_event_until", new_callable=AsyncMock) as hold_until,
     ):
@@ -537,7 +541,7 @@ class TestGating:
         )
         deps.enqueue.assert_not_awaited()
         detail = deps.activity.await_args.args[3]
-        assert detail == f"{GMAIL} matched; action: execute; held for the todo's next run"
+        assert detail == {"trigger": GMAIL, "action": "execute", "held": "next_run"}
 
     async def test_a_repeat_that_cannot_be_held_runs_now_rather_than_vanish(self, deps) -> None:
         deps.redis.redis.set = AsyncMock(return_value=None)
@@ -886,7 +890,46 @@ class TestActions:
 
         todo_id, user_id, event, detail = deps.activity.await_args.args
         assert (todo_id, user_id, event) == (TODO_ID, USER_ID, TodoActivityEvent.TRIGGER_FIRED)
-        assert detail == f"{GMAIL} matched; action: {sub.action.value}"
+        assert detail == {"trigger": GMAIL, "action": sub.action.value}
+
+    async def test_a_fire_on_a_mail_thread_todo_moves_its_expiry_a_week_out(self, deps) -> None:
+        """Founder rule (Dec 14): each new email on a thread moves the todo's close-by date a week out."""
+        deps.subscribers[:] = [
+            _todo(external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"))
+        ]
+        now = datetime(2026, 12, 14, 9, tzinfo=UTC)
+
+        with time_machine.travel(now, tick=False):
+            await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-1"})
+
+        update = deps.repo.update
+        assert update.await_args.args == (TODO_ID,)
+        assert update.await_args.kwargs["update"].expires_at == now + timedelta(days=7)
+        assert deps.activity.await_args_list[-1].args[2:] == (
+            TodoActivityEvent.EXPIRY_CHANGED,
+            {
+                "because": "new mail on the thread",
+                "expires_at": (now + timedelta(days=7)).isoformat(),
+            },
+        )
+
+    @pytest.mark.parametrize(
+        "ref",
+        [ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"), None],
+        ids=["another-thread", "no-thread"],
+    )
+    async def test_mail_on_another_thread_leaves_the_todos_week_alone(
+        self, deps, ref: ExternalRef | None
+    ) -> None:
+        """#2286 review: an unconditioned Gmail watch matched every thread and moved this one's expiry."""
+        deps.subscribers[:] = [_todo(external_ref=ref)]
+
+        await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-2"})
+
+        deps.repo.update.assert_not_awaited()
+        assert TodoActivityEvent.EXPIRY_CHANGED not in [
+            c.args[2] for c in deps.activity.await_args_list
+        ]
 
     async def test_an_action_that_fails_is_on_the_timeline_after_the_fire(self, deps) -> None:
         """Regression: a failed action left only "trigger_fired", reading as if it had run."""
@@ -897,14 +940,53 @@ class TestActions:
         assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 0
 
         assert [c.args for c in deps.activity.await_args_list] == [
-            (TODO_ID, USER_ID, TodoActivityEvent.TRIGGER_FIRED, f"{GMAIL} matched; action: notify"),
+            (
+                TODO_ID,
+                USER_ID,
+                TodoActivityEvent.TRIGGER_FIRED,
+                {"trigger": GMAIL, "action": "notify"},
+            ),
             (
                 TODO_ID,
                 USER_ID,
                 TodoActivityEvent.TRIGGER_ACTION_FAILED,
-                "notify failed: RuntimeError",
+                {"action": "notify", "error": "RuntimeError"},
             ),
         ]
+
+    async def test_a_non_mail_event_on_a_mail_thread_todo_leaves_its_expiry_alone(
+        self, deps
+    ) -> None:
+        """Regression: an integration_connected fire on a thread todo restarted its quiet week."""
+        sub = _subscription(trigger_name="integration_connected", action=SubscriptionAction.NOTIFY)
+        deps.subscribers[:] = [
+            _todo(
+                trigger_subscriptions=[sub],
+                external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"),
+            )
+        ]
+
+        await dispatch_to_subscribed_todos("integration_connected", None, USER_ID, {})
+
+        deps.repo.update.assert_not_awaited()
+
+    async def test_an_expiry_push_that_fails_is_on_the_timeline_and_runs_no_action(
+        self, deps
+    ) -> None:
+        """Regression: a failed expiry update left "trigger_fired" with no failure after it."""
+        sub = _subscription(action=SubscriptionAction.NOTIFY)
+        deps.subscribers[:] = [
+            _todo(
+                trigger_subscriptions=[sub],
+                external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"),
+            )
+        ]
+        deps.repo.update.side_effect = RuntimeError("db hiccup")
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-1"}) == 0
+
+        deps.notify.assert_not_awaited()
+        assert deps.activity.await_args_list[-1].args[2] is TodoActivityEvent.TRIGGER_ACTION_FAILED
 
     async def test_the_fire_is_stamped_onto_the_wide_event(self, deps) -> None:
         # Every field the action is dispatched under must land on the event, so a
@@ -938,24 +1020,24 @@ class TestActions:
         assert origin.trigger_name == GMAIL
         assert origin.payload == payload
 
-    async def test_notify_sends_a_deep_link_and_changes_nothing(self, deps) -> None:
+    async def test_notify_tells_the_facts_with_a_deep_link_and_changes_nothing(self, deps) -> None:
         sub = _subscription(action=SubscriptionAction.NOTIFY)
         deps.subscribers[:] = [_todo(trigger_subscriptions=[sub])]
 
         await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
 
-        request = deps.notify.await_args.args[0]
-        assert request.id == notification_id(
+        told = deps.notify.await_args.args[0]
+        assert told.id == notification_id(
             USER_ID, "todo_trigger", sub.id, hashlib.sha256(b"{}").hexdigest()
         )
-        assert request.user_id == USER_ID
-        assert request.source == NotificationSourceEnum.TODO_TRIGGER
-        assert request.type == NotificationType.INFO
-        assert request.content.title == "Update on: Chase Acme"
-        assert request.content.body == f"An event you were watching ({GMAIL}) just fired."
-        assert request.content.actions[0].label == "View todo"
-        assert request.content.actions[0].config.redirect.url == f"/todos?todoId={TODO_ID}"
-        assert request.details == TodoTriggerFiredNotification(
+        assert told.user_id == USER_ID
+        assert told.source == NotificationSourceEnum.TODO_TRIGGER
+        assert told.type == NotificationType.INFO
+        assert told.facts == (WatchFired(todo="Chase Acme"),)
+        assert told.links == (
+            TellLink(purpose=LinkPurpose.OPEN_TODO, url=f"/todos?todoId={TODO_ID}"),
+        )
+        assert told.details == TodoTriggerFiredNotification(
             kind=NotificationKind.TODO_TRIGGER_FIRED, todo_id=TODO_ID, subscription_id=sub.id
         )
         deps.enqueue.assert_not_awaited()
@@ -1408,7 +1490,7 @@ class TestQuietHours:
         assert origin.payload == _NEW_THREAD
         event, detail = deps.activity.await_args.args[2:]
         assert event is TodoActivityEvent.TRIGGER_FIRED
-        assert detail.endswith("; held until your quiet hours end")
+        assert detail["held"] == "quiet_hours"
 
     async def test_a_held_event_cancelled_after_buffering_keeps_its_repeat_slot(
         self, deps, night: respx.Route
@@ -1456,7 +1538,7 @@ class TestQuietHours:
         assert origin.quiet_hours_bypass is not None
         assert origin.quiet_hours_bypass.reason == MEETING
         _, detail = deps.activity.await_args.args[2:]
-        assert detail.endswith(f". Ran during quiet hours: {MEETING}")
+        assert detail["quiet_hours"] == "bypassed"
 
     async def test_a_confident_skip_at_night_still_skips(self, deps, night: respx.Route) -> None:
         body = _night_body(can_wait=1.0, not_needed=0.99)

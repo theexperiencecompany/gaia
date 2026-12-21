@@ -81,7 +81,10 @@ def _application(*, why: str, ending: str) -> Turns:
     """Return the executor filling the three-page application and asking once, at its submit."""
     send = click("button[type=submit]")
     return [
-        ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": "/apply"}),
+        ExecutorCall(
+            "browser_open",
+            {"goal": "Opened the page", "task": "Apply for the engineer role", "url": "/apply"},
+        ),
         cell(
             "Filling in your contact details",
             fill("input[name=name]", _NAME),
@@ -115,7 +118,10 @@ async def _apply(play: Play, stack: BrowserStack, request: str, turns: Turns) ->
     """Ask for the application, say yes to its one approval, and return the conversation."""
     await stack.ask_every_approval(play.user)
     apply = stack.site.url("/apply")
-    turns[0] = ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply})
+    turns[0] = ExecutorCall(
+        "browser_open",
+        {"goal": "Opened the page", "task": "Apply for the engineer role", "url": apply},
+    )
     reply = await play.ask(request, apply, turns)
     await stack.pending_approval(play.user, BrowserTool.SUBMIT)
     # Asked, not sent: the site has received nothing while the user decides.
@@ -231,7 +237,10 @@ async def test_a_light_sign_up_asks_once_at_its_submit_naming_the_terms(
         "Sign me up for the club as aryan and accept their terms.",
         join,
         [
-            ExecutorCall("browser_open", {"task": "Sign up for the club", "url": join}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Sign up for the club", "url": join},
+            ),
             cell(
                 "Filling in the sign-up",
                 fill("#username", "aryan"),
@@ -273,7 +282,10 @@ async def test_a_payment_asks_even_when_every_approval_is_allowed(
         f"Buy the year of Fixture Pro on the checkout page; the card is in my name, {_NAME}.",
         checkout,
         [
-            ExecutorCall("browser_open", {"task": "Buy Fixture Pro", "url": checkout}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Buy Fixture Pro", "url": checkout},
+            ),
             cell("Paying", fill(_CARD_NAME, _NAME), click(_PAY_BUTTON)),
             _submit(f"Pay {CHECKOUT_TOTAL} for a year of Fixture Pro."),
             "Ready to pay; I'll go ahead once you approve.",
@@ -315,7 +327,10 @@ async def test_a_stop_while_the_browser_works_closes_it_with_one_message_and_one
         f"Apply for the engineer role as {_NAME}, {_EMAIL}",
         apply,
         [
-            ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Apply for the engineer role", "url": apply},
+            ),
             cell("Filling in your name", fill("input[name=name]", _NAME)),
             cell("Waiting for the page", f"wait({_WAIT_SECONDS})"),
             "Still filling the form.",
@@ -348,7 +363,10 @@ async def test_a_stop_after_a_yes_the_run_had_not_read_sends_nothing_and_reopens
 ) -> None:
     await stack.ask_every_approval(play.user)
     apply = stack.site.url("/apply")
-    opened = ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply})
+    opened = ExecutorCall(
+        "browser_open",
+        {"goal": "Opened the page", "task": "Apply for the engineer role", "url": apply},
+    )
     filled = _application(why="Send your application.", ending="Sent.")
     # Past the submit the run keeps working, so the yes waits in its inbox; the turns after
     # the wait are what a run woken by that yes once did: reopen the form and fill it again.
@@ -402,7 +420,10 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
         f"Create an account on the fixture site with {_EMAIL}",
         signup,
         [
-            ExecutorCall("browser_open", {"task": "Create the account", "url": signup}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Create the account", "url": signup},
+            ),
             cell("Filling in your email", fill("input[name=email]", _EMAIL)),
             cell("Waiting for the page", f"wait({_WAIT_SECONDS})"),
             "The sign-up form has your email in it.",
@@ -446,7 +467,10 @@ async def test_a_page_is_read_and_summarised_without_an_approval(
         "Summarise this article for me in two sentences.",
         article,
         [
-            ExecutorCall("browser_open", {"task": "Summarise the article", "url": article}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Summarise the article", "url": article},
+            ),
             cell("Reading the article", READ),
             ExecutorCall("browser_close", {"summary": "Read the article."}),
             "Low tide shows rock-pool life like anemones and crabs. "
@@ -477,7 +501,10 @@ async def test_a_public_site_is_opened_and_read(play: Play, stack: BrowserStack)
         "What's the main heading on this page?",
         url,
         [
-            ExecutorCall("browser_open", {"task": "Read the page's heading", "url": url}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Read the page's heading", "url": url},
+            ),
             cell("Reading the heading", READ),
             ExecutorCall("browser_close", {"summary": "Read the heading."}),
             f"The heading is {heading}.",

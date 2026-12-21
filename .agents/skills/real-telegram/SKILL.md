@@ -60,6 +60,21 @@ worktree's `.env.worktree` (its ports and `POSTGRES_URL`) and `DEV_USER` into th
    `user_id` of that email) and rerun. The `DEL` drops the bot's cached identity for the id, which would
    otherwise keep answering as the previous holder for up to ten minutes. Without a link the bot
    answers "Your Telegram account isn't linked to GAIA yet".
+
+   The API also caches the user row, and a link written in SQL is not in it: until that cache is
+   dropped, proactive sends (an approval, a notice) see no linked chat app and go to push only.
+   Drop it after linking, in one script: it bumps the entity's version (so a read already in flight
+   cannot put the old user back), deletes the entity, and advances the user query generation that
+   `get_by_email` caches under:
+
+       mise exec -- sh -c 'id=$(psql "$POSTGRES_URL" -At -c "SELECT id FROM users WHERE email = '"'"'$DEV_USER'"'"'") && redis-cli -u "$REDIS_URL" EVAL "redis.call(\"INCR\", KEYS[1]); redis.call(\"DEL\", KEYS[2]); redis.call(\"INCR\", KEYS[3])" 3 "user:global:ver:$id" "user:global:$id" "user:global:gen" >/dev/null'
+
+   Quiet hours (22:00 to 08:00 in the user's zone, UTC when none is set) hold a proactive chat
+   message until morning, so a check run at night sees none arrive; turn them off for the dev user
+   through the settings endpoint, which resyncs the briefing and Inbox desk schedules that a raw
+   `UPDATE` would leave where quiet hours had moved them:
+
+       mise exec -- sh -c 'curl -sf -X PATCH "http://localhost:${API_PORT:-8000}/api/v1/user/quiet-hours" -H "X-Dev-User: $DEV_USER" -H "Content-Type: application/json" -d "{\"enabled\": false, \"start_hour\": 22, \"end_hour\": 8}"'
 4. Start exactly one bot: a second one gets a Telegram 409 and sits idle while the old one answers.
    Check first; this lists every bot process, `tsx watch` ones from `mise dev:bots` included, with
    the directory it runs in, and any under `apps/bots/telegram` must be stopped:

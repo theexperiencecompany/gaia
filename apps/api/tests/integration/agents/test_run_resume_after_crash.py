@@ -86,11 +86,11 @@ async def test_a_run_killed_mid_call_resumes_without_redoing_any_effect(
 
     llm = _EffectWorker()
     proxied: dict[str, BaseTool] = {"execute": execute}
+    resolved = AsyncMock(return_value=ResolvedTool("RECORD_EFFECT", record_effect, True))
     with (
-        patch(
-            f"{_DISPATCH}.resolve_tool",
-            AsyncMock(return_value=ResolvedTool("RECORD_EFFECT", record_effect, True)),
-        ),
+        patch(f"{_DISPATCH}.resolve_tool", resolved),
+        # The approval gate reads the same tool behind the execute proxy.
+        patch("app.services.hil.policy.resolve_tool", resolved),
         patch(f"{_DISPATCH}.capture"),
         patch(
             "app.agents.tools.execute.account_choice.get_account_record",

@@ -225,11 +225,6 @@ async def write_playbook(
         "discovery, dead ends or retries. Each step replays its call exactly as "
         "recorded, except the values you mark in vary.",
     ],
-    result_brief: Annotated[
-        str,
-        "How to write the run's result for the user from the steps' results. "
-        "Classification, judgement and summarising go here.",
-    ],
 ) -> PlaybookToolResult:
     """
     Freeze calls this workflow run made as its playbook, so later runs replay
@@ -264,7 +259,7 @@ async def write_playbook(
         stored = await playbook_repository.get_for_workflow(workflow_id, user_id)
         # A playbook for an edited workflow binds nothing: the edit may have dropped the action.
         replaced = stored.steps if stored and stored.workflow_hash == current_hash else []
-        built = build_playbook(description, steps, result_brief, record, replaces=replaced)
+        built = build_playbook(description, steps, record, replaces=replaced)
         log.set_ns("playbook", record_calls=len(record), picks=len(steps))
         if built.body is None:
             return _refused(built.issues, workflow_id)
@@ -287,7 +282,6 @@ async def write_playbook(
                     updated_at=now,
                     description=body.description,
                     steps=body.steps,
-                    result_brief=body.result_brief,
                 )
             )
             # A written playbook supersedes the discard that recorded why the last one

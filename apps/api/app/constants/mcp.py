@@ -74,6 +74,8 @@ MCP_RENAMED_TOOL_NOTE = (
 
 # activate_integration preloads every schema of an MCP exposing at most this many
 # tools; above it only the configured startup tools, the rest via retrieve_tools.
+#: Why an integration reads signed out once its server rejected the grant for good.
+MCP_GRANT_REJECTED_REASON = "The server rejected the saved sign-in; sign in again to reconnect."
 MCP_PRELOAD_ALL_MAX = 10
 # Names listed in the activation reply beyond the bound/preloaded subset, so the
 # agent can call execute/retrieve by exact name without a discovery round-trip.

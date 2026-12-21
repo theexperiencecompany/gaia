@@ -1804,7 +1804,7 @@ describe("TelegramAdapter - sendOutboundFile", () => {
       expect(mockBotInstance.api.sendPhoto).toHaveBeenCalledWith(
         "4242",
         expect.objectContaining({ filename: "brief.png" }),
-        { caption: "Morning" },
+        { caption: "Morning", parse_mode: "HTML" },
       );
     },
   );
@@ -1821,7 +1821,7 @@ describe("TelegramAdapter - sendOutboundFile", () => {
       expect(mockBotInstance.api.sendDocument).toHaveBeenCalledWith(
         "4242",
         expect.objectContaining({ filename: "brief.png" }),
-        { caption: "Morning" },
+        { caption: "Morning", parse_mode: "HTML" },
       );
     },
   );
@@ -1852,7 +1852,48 @@ describe("TelegramAdapter - sendPhotoFromUrl", () => {
 
     expect(mockBotInstance.api.sendPhoto).toHaveBeenCalledWith("4242", SHOT, {
       caption: "Opening example.test",
+      parse_mode: "HTML",
     });
+  });
+
+  it("sends a rendered caption as HTML, so its links are links", async () => {
+    // Regression: a brief's caption arrived as raw [review the invoices](https://…).
+    const caption =
+      'Two bills: <a href="https://heygaia.link/i">review the invoices</a>';
+    await (makeAdapter() as unknown as UrlPhotoSender).sendPhotoFromUrl(
+      "4242",
+      SHOT,
+      caption,
+    );
+
+    expect(mockBotInstance.api.sendPhoto).toHaveBeenCalledWith("4242", SHOT, {
+      caption,
+      parse_mode: "HTML",
+    });
+  });
+
+  it("resends a caption Telegram cannot parse as plain text", async () => {
+    const { GrammyError } = await import("grammy");
+    mockBotInstance.api.sendPhoto.mockRejectedValueOnce(
+      new GrammyError(
+        "Call to 'sendPhoto' failed!",
+        400,
+        "Bad Request: can't parse entities: unclosed tag",
+      ),
+    );
+
+    expect(
+      await (makeAdapter() as unknown as UrlPhotoSender).sendPhotoFromUrl(
+        "4242",
+        SHOT,
+        "<b>Morning",
+      ),
+    ).toBe(true);
+    expect(mockBotInstance.api.sendPhoto).toHaveBeenLastCalledWith(
+      "4242",
+      SHOT,
+      { caption: "Morning" },
+    );
   });
 
   it("a URL Telegram refuses with 400 goes to upload", async () => {

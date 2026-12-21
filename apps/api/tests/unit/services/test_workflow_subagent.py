@@ -24,11 +24,18 @@ import pytest
 
 from app.agents.context.assemble import AssembledContext
 from app.agents.core.held_replies import HeldReplies
+from app.agents.tools.core.registry import ToolRegistry
 from app.constants.agents import NO_ANSWER_NOTICE
 from app.constants.llm import WORKFLOW_SUBAGENT_RECURSION_LIMIT, LLMProviderName
 from app.helpers.agent_helpers import AgentIdentity, AgentThread
 from app.models.agent_models import AgentConfigurable
-from app.services.workflow.workflow_subagent import SubagentRunContext, WorkflowSubagentRunner
+from app.models.execute_models import ToolEffect
+from app.services.workflow.workflow_subagent import (
+    WORKFLOW_SUBAGENT_CATEGORY,
+    SubagentRunContext,
+    WorkflowSubagentRunner,
+    register_workflow_subagent_tools,
+)
 
 _MOD = "app.services.workflow.workflow_subagent"
 
@@ -484,3 +491,33 @@ class TestStreamTurnModes:
 
         assert message == ""
         assert hit_limit is False
+
+
+class TestTheToolsItRegisters:
+    def test_its_tools_keep_their_read_effect_and_reviewed_risk_over_the_executors_copies(
+        self,
+    ) -> None:
+        """Its category re-registers names the executor's categories hold; the name index then serves these copies, so they must be classified too."""
+        registry = ToolRegistry()
+        registry._initialize_categories()
+
+        register_workflow_subagent_tools(registry)
+        register_workflow_subagent_tools(registry)
+
+        assert WORKFLOW_SUBAGENT_CATEGORY in registry._categories
+        category = registry.get_category_by_space(WORKFLOW_SUBAGENT_CATEGORY)
+        assert category is not None
+        assert {tool.name for tool in category.tools} == {
+            "search_triggers",
+            "list_workflows",
+            "find_integrations",
+            "search_integration_tools",
+        }
+        for name in ("search_triggers", "list_workflows", "find_integrations"):
+            meta = registry.get_tool_meta(name)
+            assert meta is not None
+            assert (registry.get_category_of_tool(name), meta.effect, meta.destructive) == (
+                WORKFLOW_SUBAGENT_CATEGORY,
+                ToolEffect.READ,
+                False,
+            )

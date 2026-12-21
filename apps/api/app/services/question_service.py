@@ -22,6 +22,7 @@ from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
 from app.models.trigger_subscription_models import TriggerOrigin
+from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitKey, WaitUpdate
 from app.services.analytics_service import capture
 from app.services.wait_service import waiter_of
@@ -47,6 +48,7 @@ async def ask_question(
     *,
     about: str,
     choices: Sequence[str] = (),
+    connects_integration: str | None = None,
 ) -> WaitDocument | None:
     """Keep the run's owner waiting on its question, with what it is about and the answers it offers; None for a run speaking for nobody."""
     waiter = waiter_of(run)
@@ -63,17 +65,21 @@ async def ask_question(
     asked = await wait_repository.keep(
         key,
         WaitUpdate(
-            subject_name=question, stream_id=run.stream_id, about=about, choices=list(choices)
+            subject_name=question,
+            stream_id=run.stream_id,
+            about=about,
+            choices=list(choices),
+            connects_integration=connects_integration,
         ),
     )
     capture(UserId(user_id), QuestionAsked(waiter=kind.value))
     return asked
 
 
-async def open_question_in(user_id: str, conversation_id: str) -> WaitDocument | None:
-    """Return the newest question open in the conversation, without closing it."""
+async def questions_asked_in(user_id: str, conversation_id: str) -> list[WaitDocument]:
+    """Return the open questions asked in the conversation, oldest first, without closing them."""
     asked = await wait_repository.find_met(user_id, QUESTION, conversation_id)
-    return max(asked, key=lambda wait: wait.created_at, default=None)
+    return sorted(asked, key=lambda wait: wait.created_at)
 
 
 async def open_question_of(user_id: str, waiter: WaiterKind, waiter_id: str) -> WaitDocument | None:
@@ -124,9 +130,10 @@ async def close_question(question: WaitDocument, via: ClosedBy) -> bool:
 async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy) -> bool:
     """Close the question and continue its owner's run with the answer; False when it was already closed.
 
-    For an answer given outside the asking chat: a todo runs again on the thread that asked,
-    a workflow fires with the answer in its context. A chat's own question is answered in the
-    chat, by the next dispatch there.
+    A todo runs again on the thread that asked, a workflow fires with the answer in its
+    context, a chat's executor is handed the answer in the chat that asked, whichever chat the
+    user answered in. A chat's own question answered in that chat is closed by the dispatch that
+    carries its answer on (call_executor), which does not come through here.
     """
     if not await close_question(question, via):
         return False
@@ -149,4 +156,14 @@ async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy)
                 question.waiter_id, question.user_id, context={WAIT_MET_CONTEXT_KEY: brief}
             ):
                 raise QuestionNotResumedError(question.waiter_id)
+        case WaiterKind.CHAT:
+            from app.agents.core.background.executor_runner import (  # noqa: PLC0415 -- the executor runner reaches this module through the tracked-todo service, so a top-level import is circular
+                deliver_to_executor,
+            )
+
+            await deliver_to_executor(
+                question.waiter_id,
+                AuthenticatedUser(user_id=question.user_id),
+                question_answered_brief(question.subject_name, answer),
+            )
     return True

@@ -36,7 +36,7 @@ from app.models.trigger_subscription_models import (
 )
 from app.models.workflow_models import TriggerConfig, TriggerType
 from app.services.analytics_service import capture
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import ActivityFacts, record_todo_activity
 from app.services.todos.ref_watch_spec import ref_watch
 from app.services.triggers import get_handler_by_name
 from app.services.triggers.base import TriggerHandler
@@ -166,9 +166,11 @@ async def register_subscription(
         todo,
         subscription,
         repaired=bool(outcome.repairs),
-        activity=(
-            f"watching {trigger_name} ({len(outcome.conditions)} condition(s)) to {action.value}"
-        ),
+        activity={
+            "trigger": trigger_name,
+            "conditions": len(outcome.conditions),
+            "action": action.value,
+        },
     )
     if stored is None:
         # The Composio instance registered above has no stored row: without a
@@ -292,7 +294,11 @@ async def _release_unstored_registration(
 
 
 async def store_subscription(
-    todo: TodoDocument, subscription: TriggerSubscription, *, repaired: bool, activity: str
+    todo: TodoDocument,
+    subscription: TriggerSubscription,
+    *,
+    repaired: bool,
+    activity: ActivityFacts,
 ) -> tuple[TriggerSubscription, bool] | None:
     """Append a ready subscription to the todo; count it and put it on the timeline if stored.
 
@@ -374,12 +380,11 @@ async def unregister_subscription(
                 error_type=type(e).__name__,
             )
 
-    why = f" ({reason})" if reason else ""
     await record_todo_activity(
         todo_id,
         user_id,
         TodoActivityEvent.WATCH_REMOVED,
-        f"stopped watching {target.trigger_name}{why}",
+        {"trigger": target.trigger_name} | ({"reason": reason} if reason else {}),
     )
     log.info(
         "todo_subscription.unregistered",
@@ -427,9 +432,12 @@ async def teardown_subscriptions(todo_id: str, user_id: str, *, reason: str) -> 
             )
 
     count = len(before.trigger_subscriptions)
-    names = ", ".join(sorted({sub.trigger_name for sub in before.trigger_subscriptions}))
+    names = ",".join(sorted({sub.trigger_name for sub in before.trigger_subscriptions}))
     await record_todo_activity(
-        todo_id, user_id, TodoActivityEvent.WATCH_REMOVED, f"stopped watching {names} ({reason})"
+        todo_id,
+        user_id,
+        TodoActivityEvent.WATCH_REMOVED,
+        {"triggers": names, "reason": reason},
     )
     log.info("todo_subscription.torn_down", todo_id=todo_id, count=count, reason=reason)
     return count
@@ -482,7 +490,7 @@ async def pause_subscriptions_for_trigger_names(
                 todo.id,
                 user_id,
                 TodoActivityEvent.WATCH_PAUSED,
-                f"{trigger_name} paused: the account it watches was disconnected",
+                {"trigger": trigger_name, "reason": "account_disconnected"},
             )
             paused += 1
     if paused:
@@ -566,7 +574,7 @@ async def resync_subscriptions_for_trigger_names(
                 todo.id,
                 user_id,
                 TodoActivityEvent.WATCH_RESUMED,
-                f"{trigger_name} resumed: the account it watches was reconnected",
+                {"trigger": trigger_name, "reason": "account_reconnected"},
             )
             resynced += 1
     if resynced:

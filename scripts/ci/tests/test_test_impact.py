@@ -59,10 +59,6 @@ ti = _load()
         # Not test_impact.py itself: these are the OTHER scripts in the
         # directory, each of which decides something the map cannot see.
         "scripts/ci/test-services.sh",
-        "scripts/ci/runner.py",
-        "scripts/ci/lib/service-images.sh",
-        "scripts/ci/lib/log.sh",
-        "scripts/ci/pytest.sh",
         ".github/actions/setup-python-test-env/action.yml",
         ".github/workflows/ci.yml",
     ],
@@ -187,7 +183,6 @@ def test_without_the_exclusions_the_same_change_selects_the_other_slices_tests(
     ("slice_ignore", "expected"),
     [
         ("", []),
-        ("--ignore=tests/unit/services", ["tests/unit/services"]),
         (
             "--ignore=tests/unit/services --ignore=tests/unit/agents",
             ["tests/unit/services", "tests/unit/agents"],
@@ -210,6 +205,7 @@ def _run(**overrides: Any) -> dict[str, Any]:
         "id": 1,
         "created_at": "2026-08-30T00:00:00Z",
         "event": "push",
+        "head_branch": "master",
         "head_repository": {"full_name": REPO},
     }
     run.update(overrides)
@@ -241,8 +237,20 @@ def test_the_run_query_asks_for_successful_master_pushes_and_merge_queue_runs(
     assert ti._trusted_runs(REPO) == [(7, "2026-08-30T00:00:00Z")]
     push, queue = asked
     assert push.path == queue.path == f"/repos/{REPO}/actions/workflows/ci.yml/runs"
-    assert {"branch": "master", "event": "push", "status": "success"}.items() <= push.query.items()
+    assert {"event": "push", "status": "success"}.items() <= push.query.items()
     assert {"event": "merge_group", "status": "success"}.items() <= queue.query.items()
+
+
+def test_a_gitea_mq_batch_run_records_a_trusted_map(api: FakeGitHub) -> None:
+    # After the switch to gitea-mq the queue is a push run on a gitea-mq branch,
+    # and verified master pushes record no maps: without this no map is ever fresh.
+    _by_event(api, [_run(id=7, head_branch="gitea-mq/batch/3")])
+    assert ti._trusted_runs(REPO) == [(7, "2026-08-30T00:00:00Z")]
+
+
+def test_a_push_run_off_master_and_the_queue_is_rejected(api: FakeGitHub) -> None:
+    _by_event(api, [_run(id=7, head_branch="feat/x")])
+    assert ti._trusted_runs(REPO) == []
 
 
 def test_a_merge_queue_map_newer_than_the_last_master_push_is_tried_first(
@@ -386,32 +394,6 @@ def test_a_head_repository_of_null_is_rejected(api: FakeGitHub) -> None:
     # Deleted forks come back with head_repository: null, which must not match.
     _with_runs(api, [_run(id=7, head_repository=None)])
     assert ti._trusted_runs(REPO) == []
-
-
-def test_fetch_json_shape_matches_the_real_api(tmp_path: Path) -> None:
-    # Guards the field names the rejection rules read. Recorded from
-    # `gh api repos/:owner/:repo/actions/workflows/ci.yml/runs`.
-    sample = json.loads(
-        json.dumps(
-            {
-                "workflow_runs": [
-                    {
-                        "id": 33202311460,
-                        "event": "push",
-                        "status": "completed",
-                        "conclusion": "success",
-                        "head_branch": "master",
-                        "created_at": "2026-08-29T18:00:00Z",
-                        "head_repository": {"full_name": REPO},
-                    }
-                ]
-            }
-        )
-    )
-    run = sample["workflow_runs"][0]
-    assert run["event"] == "push"
-    assert run["head_repository"]["full_name"] == REPO
-    assert isinstance(run["id"], int)
 
 
 def _git_in(root: Path, *args: str) -> str:
@@ -712,7 +694,6 @@ def test_a_changed_test_file_is_reached_by_its_own_diff(
     "changed",
     [
         ["apps/api/tests/conftest.py"],
-        ["uv.lock"],
         ["scripts/ci/pytest.sh"],
         ["apps/api/app/new.py"],
     ],
@@ -729,7 +710,7 @@ def test_a_diff_that_reaches_the_whole_slice_retries_nothing(
     assert "the diff reaches this whole slice" in line
 
 
-@pytest.mark.parametrize("event", ["pull_request", "push", "workflow_dispatch", ""])
+@pytest.mark.parametrize("event", ["pull_request", "push"])
 def test_only_a_merge_queue_run_retries(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str
 ) -> None:

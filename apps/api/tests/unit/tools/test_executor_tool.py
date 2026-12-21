@@ -27,7 +27,13 @@ from app.agents.core.background.run_stop import request_stop, stop_requested
 from app.agents.core.background.running_registry import RunningSubagents
 from app.agents.core.background.session import get_session, teardown_session
 from app.agents.core.background.work_cancel import cancel_named_work
-from app.agents.core.comms_ledger import Closing, Closure, close_ledger, drain, open_ledger
+from app.agents.core.comms_ledger import (
+    Closing,
+    Closure,
+    close_ledger,
+    drain,
+    open_ledger,
+)
 from app.agents.core.subagents.subagent_runner import compose_executor_brief
 from app.agents.tools import executor_tool
 from app.agents.tools.executor_tool import (
@@ -36,12 +42,7 @@ from app.agents.tools.executor_tool import (
     cancel_executor,
     tools,
 )
-from app.constants.agents import (
-    IRREVERSIBLE_APPROVED_BRIEF,
-    IRREVERSIBLE_UNAPPROVED_BRIEF,
-    AgentTag,
-    TimeHorizon,
-)
+from app.constants.agents import AgentTag, TimeHorizon
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
@@ -50,7 +51,7 @@ from app.constants.cache import (
 )
 from app.constants.hil import EXECUTOR_INBOX_TTL
 from app.constants.log_tags import LogTag
-from app.constants.waits import IRREVERSIBLE_CONFIRM_WINDOW, WaitCondition, WaiterKind
+from app.constants.waits import WaitCondition, WaiterKind
 from app.core.websocket_manager import websocket_manager
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.playbooks import playbook_repository
@@ -300,20 +301,22 @@ def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
     """Stand in for the waits store: each conversation's open question, taken once."""
     questions: dict[str, WaitDocument] = {}
 
-    async def question_answered_in_chat(
-        user_id: str, conversation_id: str, message: str
+    async def chat_question_answered(
+        user_id: str,
+        conversation_id: str,
+        seq: int,
+        answer_words: str,
+        choice: str | None,
+        requests: list[str],
     ) -> WaitDocument | None:
-        # Only the conversation's own user can answer its question, and only with a message.
         asked = questions.get(conversation_id)
-        if asked is None or asked.user_id != user_id or not message:
-            return None
-        return asked
+        return None if asked is None or asked.user_id != user_id else asked
 
     async def close_question(question: WaitDocument, via: str) -> bool:
         assert via == "reply"
         return questions.pop(question.subject_id, None) is not None
 
-    monkeypatch.setattr(executor_tool, "question_answered_in_chat", question_answered_in_chat)
+    monkeypatch.setattr(executor_tool, "chat_question_answered", chat_question_answered)
     monkeypatch.setattr(executor_tool, "close_question", close_question)
     return questions
 
@@ -435,48 +438,66 @@ def broadcast(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 # ── call_executor: dispatch ──────────────────────────────────────────
 
 
-class TestIrreversibleApprovalNeedsAnAsk:
-    """The approval flag counts only as the answer to a confirmation GAIA asked for."""
+class TestQuestionAnsweringHandoff:
+    """The user's reply answers an open question only when it really answers it."""
 
     async def _dispatched_brief(
         self,
         spawned_runs: list[dict[str, Any]],
         task: str = "delete all 3 todos",
         *,
-        approved: bool = True,
         said: str = "yes",
     ) -> str:
         await call_executor_with(
-            config=await turn_config(user_request=said),
-            task=task,
-            irreversible_approved=approved,
+            config=await turn_config(user_request=said), task=task, answer_words=said or None
         )
         await drain_background_tasks()
         return str(spawned_runs[-1]["task"])
 
-    async def test_the_first_request_is_never_its_own_approval(
-        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
+    async def test_the_newest_handled_message_holding_the_answer_closes_its_question(
+        self, fake_redis: AsyncRedisCommands, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Seen live on gpt-5.6-luna: comms set the flag on "delete all my todos" and they were gone."""
-        brief = await self._dispatched_brief(spawned_runs)
+        """Message 8 adds a request; the words that answer the question sit in message 7."""
+        asked = _question("Which calendar?")
+        read = AsyncMock(side_effect=lambda _u, _c, seq, *_rest: asked if seq == 7 else None)
+        monkeypatch.setattr(executor_tool, "chat_question_answered", read)
+        closed = AsyncMock()
+        monkeypatch.setattr(executor_tool, "close_question", closed)
+        await call_executor_with(
+            config=await turn_config(user_request="work please"),
+            task="book it",
+            for_messages=[7, 8],
+            answer_words="work",
+            choice="Work",
+            requests=["book it"],
+        )
 
-        assert IRREVERSIBLE_UNAPPROVED_BRIEF in brief
-        assert IRREVERSIBLE_APPROVED_BRIEF not in brief
+        assert [call.args for call in read.await_args_list] == [
+            ("user-1", CONVERSATION_ID, seq, "work", "Work", ["book it"]) for seq in (8, 7)
+        ]
+        closed.assert_awaited_once_with(asked, "reply")
 
-    async def test_a_yes_to_gaia_s_question_is_approval_once(
+    @pytest.mark.parametrize(
+        ("for_messages", "answer_words"), [([], "yes"), ([3], None)], ids=["no-message", "no-words"]
+    )
+    async def test_no_question_is_read_without_a_message_and_the_words_that_answer(
         self,
         fake_redis: AsyncRedisCommands,
-        spawned_runs: list[dict[str, Any]],
-        open_questions: dict[str, WaitDocument],
+        monkeypatch: pytest.MonkeyPatch,
+        for_messages: list[int],
+        answer_words: str | None,
     ) -> None:
-        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
+        read = AsyncMock(return_value=None)
+        monkeypatch.setattr(executor_tool, "chat_question_answered", read)
 
-        first = await self._dispatched_brief(spawned_runs)
-        await release_lock_if_owned(CONVERSATION_ID, "stream-1", spawned_runs[-1]["run"].task_id)
-        second = await self._dispatched_brief(spawned_runs)
+        await call_executor_with(
+            config=await turn_config(user_request="yes"),
+            task="book it",
+            for_messages=for_messages,
+            answer_words=answer_words,
+        )
 
-        assert IRREVERSIBLE_APPROVED_BRIEF in first
-        assert IRREVERSIBLE_UNAPPROVED_BRIEF in second
+        read.assert_not_awaited()
 
     @pytest.mark.parametrize(
         "dispatched",
@@ -500,15 +521,18 @@ class TestIrreversibleApprovalNeedsAnAsk:
 
         assert CONVERSATION_ID in open_questions
 
-    async def test_a_dispatch_with_no_user_message_answers_nothing(
+    async def test_a_dispatch_with_no_recorded_answer_answers_nothing(
         self,
         fake_redis: AsyncRedisCommands,
         spawned_runs: list[dict[str, Any]],
         open_questions: dict[str, WaitDocument],
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        """A new request beside an open question never answers it (#2278)."""
         open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
+        monkeypatch.setattr(executor_tool, "chat_question_answered", AsyncMock(return_value=None))
 
-        brief = await self._dispatched_brief(spawned_runs, said="")
+        brief = await self._dispatched_brief(spawned_runs, said="what is the weather?")
 
         assert "This answers your question" not in brief
         assert CONVERSATION_ID in open_questions
@@ -522,41 +546,14 @@ class TestIrreversibleApprovalNeedsAnAsk:
         open_questions[CONVERSATION_ID] = _question("Which night works, Tuesday or Wednesday?")
 
         answered = await self._dispatched_brief(
-            spawned_runs, "book it for tuesday", approved=False, said="tuesday please"
+            spawned_runs, "book it for tuesday", said="tuesday please"
         )
         await release_lock_if_owned(CONVERSATION_ID, "stream-1", spawned_runs[-1]["run"].task_id)
         later = await self._dispatched_brief(spawned_runs)
 
         assert 'This answers your question "Which night works, Tuesday or Wednesday?"' in answered
         assert "book it for tuesday" in answered
-        assert IRREVERSIBLE_UNAPPROVED_BRIEF in later
         assert "This answers your question" not in later
-
-    @pytest.mark.parametrize(
-        ("said", "asked_ago"),
-        [
-            ("yes", IRREVERSIBLE_CONFIRM_WINDOW + timedelta(minutes=1)),
-            ("yes, and delete the archive too", timedelta(minutes=5)),
-            ("yes 2", timedelta(minutes=5)),
-        ],
-        ids=["late", "not-standalone", "names-another"],
-    )
-    async def test_only_a_fresh_standalone_yes_confirms_an_irreversible_action(
-        self,
-        fake_redis: AsyncRedisCommands,
-        spawned_runs: list[dict[str, Any]],
-        open_questions: dict[str, WaitDocument],
-        said: str,
-        asked_ago: timedelta,
-    ) -> None:
-        """Like the consent rule (#2092): the answer still reaches the run, but never as a yes to delete."""
-        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?", asked_ago)
-
-        brief = await self._dispatched_brief(spawned_runs, said=said)
-
-        assert 'This answers your question "Delete all 3 todos?"' in brief
-        assert IRREVERSIBLE_UNAPPROVED_BRIEF in brief
-        assert IRREVERSIBLE_APPROVED_BRIEF not in brief
 
 
 class TestCallExecutorDispatch:
@@ -1706,7 +1703,6 @@ def _failed_playbook() -> PlaybookDocument:
         workflow_hash="h",
         description="d",
         steps=[ToolStep(id="events", tool="list_events", args={})],
-        result_brief="s",
         last_run_status=PlaybookRunStatus.FAILED,
         last_run_reason="stopped at step 2 (send_email)",
         created_at=now,
@@ -1746,6 +1742,25 @@ class TestStoppedReplayRecordReachesTheExecutor:
         assert FALLBACK_NOTE in brief
         assert "stopped at step 2 (send_email)" in brief, "still the heal brief"
         assert brief.index("finish the agenda run") < brief.index(FALLBACK_NOTE)
+
+    async def test_a_resumed_fire_hands_the_executor_its_approved_step(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Regression: a workflow resumed after an approval never told its run the step was approved."""
+        monkeypatch.setattr(executor_tool, "get_last_run_brief", AsyncMock(return_value=""))
+        monkeypatch.setattr(playbook_repository, "get_for_workflow", AsyncMock(return_value=None))
+        ticket = "APPROVAL_READY ap_1: the user approved Add the todo."
+
+        await call_executor_with(
+            config=await turn_config(workflow_id="wf-1", approval_ticket=ticket),
+            task="run the workflow",
+        )
+        await drain_background_tasks()
+
+        assert ticket in spawned_runs[0]["task"]
 
     async def test_a_fire_without_a_stopped_replay_carries_no_record(
         self,

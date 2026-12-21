@@ -35,6 +35,15 @@ UNSURE_RESULT = (
     "Nothing recorded. Ask them in one short line whether they meant “{summary}”, like “Did "
     "you mean the WHOOP reconnect?”"
 )
+TAKEN_FOR_CHAT_RESULT = (
+    "That is their answer to “{summary}”, but the work that asked it is paused until you hand "
+    "the answer on: call call_executor now with the answer as the task, the answer's words in "
+    "answer_words alone (and choice, when they picked one of the options offered; requests only "
+    "for separate new asks in the same message, left out when there are none), then say back in "
+    "a few words what you took it as."
+)
+#: Ends every refusal: nothing changed, so the reply may not say it did.
+NOTHING_RECORDED = "Nothing changed, so never tell the user it was done, skipped or approved."
 ALREADY_RESULT = (
     "“{summary}” was already decided or answered before this reply, so nothing changed. Tell "
     "the user only if it matters to what they said."
@@ -129,10 +138,17 @@ async def answer_open_item(
             return ALREADY_RESULT.format(summary=answered.summary)
         case AnswerOutcome.TAKEN:
             return TAKEN_RESULT.format(summary=answered.summary)
+        case AnswerOutcome.TAKEN_FOR_CHAT:
+            return TAKEN_FOR_CHAT_RESULT.format(summary=answered.summary)
+
+
+def _refused(error: ToolException) -> str:
+    """Return a refusal for the model to correct, saying nothing changed so the reply claims nothing."""
+    return f"{error} {NOTHING_RECORDED}"
 
 
 # An answer the item cannot take (not open here, reasons that don't hold, a consent) is the model's to correct.
-answer_open_item.handle_tool_error = True
+answer_open_item.handle_tool_error = _refused
 
 
 def _user_seqs(messages: Sequence[AnyMessage]) -> list[int]:

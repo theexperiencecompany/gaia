@@ -6,6 +6,7 @@ These pin the happy paths plus the fail-loud behavior on a missing/invalid key
 (never a silent fallback).
 """
 
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -100,6 +101,21 @@ async def test_load_falls_back_to_the_parent_domains_login(
     assert loaded is not None
     assert loaded["cookies"][0]["name"] == "sid"
     assert [c.args[1] for c in get_for_domain.await_args_list] == ["www.example.com", "example.com"]
+
+
+async def test_the_saved_login_time_follows_the_same_domains_a_load_does(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: check_access read subdomains while a load reads parents, so an imported parent login looked missing."""
+    saved = datetime(2026, 12, 1, tzinfo=UTC)
+
+    async def get_for_domain(user_id: str, domain: str) -> MagicMock | None:
+        return MagicMock(updated_at=saved) if (user_id, domain) == ("u1", "google.com") else None
+
+    monkeypatch.setattr(browser_profile_repository, "get_for_domain", get_for_domain)
+
+    assert await sp.login_saved_on_for_loading("u1", "console.cloud.google.com") == saved
+    assert await sp.login_saved_on_for_loading("u1", "example.org") is None
 
 
 async def test_load_none_when_nothing_saved(monkeypatch: pytest.MonkeyPatch) -> None:

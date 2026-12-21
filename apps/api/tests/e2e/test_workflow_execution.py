@@ -34,6 +34,7 @@ from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.api.v1.middleware import tiered_rate_limiter
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
@@ -52,6 +53,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
 )
+from app.models.tell_models import RunBlock, RunNotDone, RunSubject, Tell
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
 from app.models.workflow_execution_models import (
@@ -68,6 +70,7 @@ from app.models.workflow_models import (
 )
 from app.override.langgraph_bigtool.utils import _replace_todos, dedupe_str_list
 from app.services.conversation.outcome import EntryOutcome
+from app.services.conversation_service import OpenedConversation
 from app.services.delivery.chat_channel import InApp
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
@@ -556,11 +559,18 @@ class TestWorkflowExecutionFailurePropagation:
 
         monkeypatch.setattr(notification_service, "notify", _create_notification)
 
+        tells: list[Tell] = []
+
+        async def _tell(tell: Tell) -> None:
+            tells.append(tell)
+
+        monkeypatch.setattr(workflow_tasks, "tell_user", _tell)
+
         monkeypatch.setattr(WorkflowScheduler, "initialize", AsyncMock())
         monkeypatch.setattr(WorkflowScheduler, "close", AsyncMock())
         monkeypatch.setattr(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value="conv-workflow-1"),
         )
         # The fire is admitted to that conversation before it spends anything. Stubbed
@@ -615,6 +625,7 @@ class TestWorkflowExecutionFailurePropagation:
             "owner_id": owner.id,
             "records": records,
             "notifications": notifications,
+            "tells": tells,
             "serve": serve,
         }
         await user_repository.delete(owner.id)
@@ -632,7 +643,7 @@ class TestWorkflowExecutionFailurePropagation:
         recorded: list[RecordedCall] = []
         outcomes: list[EntryOutcome] = []
 
-        async def _fire(_ports, _conversation_id, _user_id, fired: WorkflowFired) -> MagicMock:
+        async def _fire(_workflow, _user_id, fired: WorkflowFired) -> OpenedConversation:
             recorded.clear()
             outcome = WorkOutcome.DONE
             report = "all steps done"
@@ -656,12 +667,12 @@ class TestWorkflowExecutionFailurePropagation:
             reply = Reply(id="reply", reply_id="t1", attempt_id="a1", text=report)
             finished = WorkFinished(id="f", task_id="t1", outcome=outcome, report=report)
             outcomes.append(EntryOutcome(settled=settled, reply=reply, work=(finished,)))
-            return MagicMock()
+            return OpenedConversation("conv-workflow-1", MagicMock())
 
         async def _outcome(*_args: object) -> EntryOutcome:
             return outcomes[-1]
 
-        monkeypatch.setattr(workflow_tasks, "accept", _fire)
+        monkeypatch.setattr(workflow_tasks, "log_in_workflow_conversation", _fire)
         monkeypatch.setattr(workflow_tasks, "await_outcome", _outcome)
         # The record is written by the invocation layer inside the real run; the
         # stand-in seeds it, so the run trace still reads back what it did.
@@ -709,11 +720,13 @@ class TestWorkflowExecutionFailurePropagation:
         assert execution.summary is None, "A failed run must not carry a success summary"
         assert execution.completed_at is not None and execution.duration_seconds is not None
 
-        notifications = workflow_execution_env["notifications"]
-        assert len(notifications) == 1, f"Expected one failure notification, got {notifications!r}"
-        assert notifications[0].user_id == workflow.user_id
-        assert workflow.title in notifications[0].content.title
-        details = notifications[0].details
+        tells = workflow_execution_env["tells"]
+        assert len(tells) == 1, f"Expected one failure tell, got {tells!r}"
+        assert tells[0].user_id == workflow.user_id
+        assert tells[0].facts == (
+            RunNotDone(subject=RunSubject.WORKFLOW, title=workflow.title, block=RunBlock.FAILED),
+        )
+        details = tells[0].details
         assert isinstance(details, WorkflowFailedNotification)
         assert details.workflow_id == workflow.id
 
@@ -762,8 +775,8 @@ class TestWorkflowExecutionFailurePropagation:
 
         workflow = await workflow_execution_env["serve"](workflow)
         monkeypatch.setattr(
-            notification_service,
-            "notify",
+            workflow_tasks,
+            "tell_user",
             AsyncMock(side_effect=RuntimeError("notification backend unreachable")),
         )
 
@@ -788,3 +801,4 @@ class TestWorkflowExecutionFailurePropagation:
             "No execution record may be created for a workflow that no longer exists"
         )
         assert workflow_execution_env["notifications"] == []
+        assert workflow_execution_env["tells"] == []

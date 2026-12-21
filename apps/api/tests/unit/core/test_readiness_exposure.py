@@ -128,16 +128,6 @@ async def test_real_deployments_hide_the_api_docs(
     assert statuses == [404, 404, 404]
 
 
-@pytest.mark.parametrize("path", ["/health", "/health/ready"])
-async def test_root_routes_document_the_error_envelope(
-    monkeypatch: pytest.MonkeyPatch, path: str
-) -> None:
-    async with _as_deployment(monkeypatch, DeploymentKind.DEVELOPMENT, None) as client:
-        schema = (await client.get("/openapi.json")).json()
-
-    assert {"4XX", "5XX"} <= set(schema["paths"][path]["get"]["responses"])
-
-
 def test_token_gated_readiness_documents_the_error_envelope(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

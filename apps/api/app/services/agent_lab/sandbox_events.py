@@ -39,7 +39,10 @@ async def report_sandbox_event(user_id: str, kind: SandboxEventKind, detail: str
             continue
         seen += 1
         await record_todo_activity(
-            todo.id, todo.user_id, TodoActivityEvent.SANDBOX_EVENT, f"{kind.value}: {detail}"
+            todo.id,
+            todo.user_id,
+            TodoActivityEvent.SANDBOX_EVENT,
+            {"kind": kind.value, "detail": detail},
         )
         if kind in _WAKES:
             # One wake per todo, on its newest run: the todo reads every run's state itself.

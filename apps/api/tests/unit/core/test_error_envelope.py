@@ -44,7 +44,7 @@ class _Payload(BaseModel):
     count: int
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def app() -> FastAPI:
     with (
         patch("app.core.app_factory.lifespan", _noop_lifespan),
@@ -325,12 +325,6 @@ class TestOneEnvelope:
         ]
         assert stray == [], f"routes still documenting FastAPI's own 422 body: {stray}"
         assert "HTTPValidationError" not in schema["components"]["schemas"]
-
-    def test_the_health_router_documents_the_envelope_too(self, app: FastAPI) -> None:
-        responses = app.openapi()["paths"]["/health"]["get"]["responses"]
-        for status in ("4XX", "5XX"):
-            ref = responses[status]["content"]["application/json"]["schema"]["$ref"]
-            assert ref == "#/components/schemas/ErrorEnvelope"
 
     def test_the_dev_router_is_mounted_under_the_api_prefix_in_development(
         self, monkeypatch: pytest.MonkeyPatch

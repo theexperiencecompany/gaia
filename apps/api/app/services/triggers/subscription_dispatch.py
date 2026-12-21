@@ -30,15 +30,15 @@ from app.constants.todos import (
     TodoCompleter,
 )
 from app.constants.trigger_gates import GateOwner
+from app.constants.triggers import GMAIL_THREAD_MAIL_TRIGGER_NAMES
 from app.db.redis import redis_cache
 from app.db.repositories.todos import todo_repository
 from app.models.notification.details_models import TodoTriggerFiredNotification
 from app.models.notification.notification_models import (
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     notification_id,
 )
+from app.models.tell_models import Tell, WatchFired
 from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.trigger_subscription_models import (
     ConditionOperator,
@@ -49,10 +49,11 @@ from app.models.trigger_subscription_models import (
     TriggerSubscriptionStatus,
 )
 from app.services.analytics_service import capture
-from app.services.notification_service import notification_service
-from app.services.todo_activity import record_todo_activity
-from app.services.todos.todo_notifications import todo_redirect_action
-from app.services.tracked_todo_service import tracked_todo_service
+from app.services.conversation.tell_queue import tell_user
+from app.services.todo_activity import ActivityFacts, record_todo_activity
+from app.services.todos.thread_expiry import restart_quiet_week
+from app.services.todos.todo_notifications import todo_link
+from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.triggers.condition_matching import conditions_match, resolve_payload_value
 from app.services.triggers.subscription_lifetime import claim_fire, release_fire
 from app.services.triggers.subscription_service import unregister_subscription
@@ -154,6 +155,19 @@ def _tracked_threads(todo: TodoDocument, subscription: TriggerSubscription) -> f
     if ref is not None and ref.source is ExternalRefSource.GMAIL_THREAD:
         pinned.add(ref.id)
     return frozenset(pinned)
+
+
+def _mail_on_its_thread(
+    subscription: TriggerSubscription, todo: TodoDocument, payload: dict[str, object]
+) -> bool:
+    """Whether the event is an email on the mail-thread todo's own thread, not any thread a watch matched."""
+    ref = todo.external_ref
+    return (
+        subscription.trigger_name in GMAIL_THREAD_MAIL_TRIGGER_NAMES
+        and ref is not None
+        and ref.source is ExternalRefSource.GMAIL_THREAD
+        and resolve_payload_value(payload, "thread_id") == ref.id
+    )
 
 
 def _watch_matches(
@@ -446,15 +460,15 @@ async def _claim_slot(
     return bool(claimed)
 
 
-def _fire_note(verdict: GateRun | GateHold | GateBypass, *, coalesced: bool) -> str:
-    """Say when the fired action runs, for the trigger_fired activity line."""
+def _fire_facts(verdict: GateRun | GateHold | GateBypass, *, coalesced: bool) -> ActivityFacts:
+    """Return when the fired action runs, as facts for the trigger_fired activity entry."""
     match verdict:
         case GateHold():
-            return "; held until your quiet hours end"
+            return {"held": "quiet_hours"}
         case GateBypass():
-            return f". {verdict.stamp.summary}"
+            return {"quiet_hours": "bypassed"}
         case GateRun():
-            return "; held for the todo's next run" if coalesced else ""
+            return {"held": "next_run"} if coalesced else {}
 
 
 async def _perform_action(
@@ -476,14 +490,19 @@ async def _perform_action(
         coalesced=coalesced,
         final_fire=final_fire,
     )
-    note = _fire_note(verdict, coalesced=coalesced)
     await record_todo_activity(
         todo.id,
         todo.user_id,
         TodoActivityEvent.TRIGGER_FIRED,
-        f"{subscription.trigger_name} matched; action: {subscription.action.value}{note}",
+        {
+            "trigger": subscription.trigger_name,
+            "action": subscription.action.value,
+            **_fire_facts(verdict, coalesced=coalesced),
+        },
     )
     try:
+        if _mail_on_its_thread(subscription, todo, payload):
+            await restart_quiet_week(todo, datetime.now(UTC), because="new mail on the thread")
         match subscription.action:
             case SubscriptionAction.EXECUTE:
                 await _execute(
@@ -506,7 +525,7 @@ async def _perform_action(
             todo.id,
             todo.user_id,
             TodoActivityEvent.TRIGGER_ACTION_FAILED,
-            f"{subscription.action.value} failed: {type(e).__name__}",
+            {"action": subscription.action.value, "error": type(e).__name__},
         )
         raise
 
@@ -574,16 +593,13 @@ async def _notify(
 ) -> None:
     """Tell the user the event landed, once per event however often it is redelivered."""
     event = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
-    await notification_service.notify(
-        NotificationRequest(
+    await tell_user(
+        Tell(
             id=notification_id(todo.user_id, "todo_trigger", subscription.id, event),
             user_id=todo.user_id,
+            facts=(WatchFired(todo=todo.title),),
+            links=(todo_link(todo.id),),
             source=NotificationSourceEnum.TODO_TRIGGER,
-            content=NotificationContent(
-                title=f"Update on: {todo.title}",
-                body=f"An event you were watching ({subscription.trigger_name}) just fired.",
-                actions=[todo_redirect_action("View todo", todo.id)],
-            ),
             details=TodoTriggerFiredNotification(
                 kind=NotificationKind.TODO_TRIGGER_FIRED,
                 todo_id=todo.id,
@@ -598,7 +614,7 @@ async def _complete(todo: TodoDocument, subscription: TriggerSubscription) -> No
     """Complete through the ordinary path, which is idempotent and tears down."""
     if todo.id is None:
         return
-    await tracked_todo_service.complete_tracked_todo(
+    await complete_tracked_todo(
         todo.id,
         todo.user_id,
         summary=f"Completed automatically: {subscription.trigger_name} fired.",

@@ -223,6 +223,8 @@
 @source "../../../features/browser/utils.ts";
 @source "../../../features/chat/constants.tsx";
 @source "../../../features/chat/index.ts";
+@source "../../../features/connected-apps/constants.ts";
+@source "../../../features/connected-apps/utils.ts";
 @source "../../../features/contact/constants.ts";
 @source "../../../features/desktop-popup/constants.ts";
 @source "../../../features/desktop-popup/index.ts";
@@ -269,6 +271,7 @@
 @source "../../../lib/electron/api.ts";
 @source "../../../lib/observability/reportToSentry.ts";
 @source "../../../lib/observability/sentryClient.ts";
+@source "../../../lib/pageMarkdown/markdownPath.ts";
 @source "../../../lib/websocket/useWebSocketConnection.ts";
 @source "../../../lib/websocket/WebSocketManager.ts";
 @source "../../../services/api/notifications.ts";
@@ -487,12 +490,15 @@
 @source "../../../features/briefing/utils/preparedEdition.ts";
 @source "../../../features/briefing/utils/stampSheet.ts";
 @source "../../../features/browser/api/browserApi.ts";
+@source "../../../features/browser/components/AgentCursor.tsx";
 @source "../../../features/browser/components/BrowserStatusChip.tsx";
 @source "../../../features/browser/components/BrowserTaskHistory.tsx";
 @source "../../../features/browser/components/ConnectBrowserBanner.tsx";
 @source "../../../features/browser/components/ConnectBrowserModal.tsx";
+@source "../../../features/browser/components/LiveControl.tsx";
 @source "../../../features/browser/components/PlatformGlyph.tsx";
 @source "../../../features/browser/components/platformGlyphs.ts";
+@source "../../../features/browser/components/RecapPage.tsx";
 @source "../../../features/browser/components/SavedLogins.tsx";
 @source "../../../features/browser/hooks/useBrowserLogins.ts";
 @source "../../../features/browser/hooks/useBrowserTasks.ts";
@@ -566,6 +572,18 @@
 @source "../../../features/chat/utils/remarkBareListMarker.ts";
 @source "../../../features/chat/utils/safeUrl.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
+@source "../../../features/connected-apps/api/connectedAppsApi.ts";
+@source "../../../features/connected-apps/components/AllowedAreas.tsx";
+@source "../../../features/connected-apps/components/AppIdentityHeader.tsx";
+@source "../../../features/connected-apps/components/AppLogo.tsx";
+@source "../../../features/connected-apps/components/ConnectedAppsList.tsx";
+@source "../../../features/connected-apps/components/ConsentCard.tsx";
+@source "../../../features/connected-apps/components/ConsentForm.tsx";
+@source "../../../features/connected-apps/components/ConsentNotice.tsx";
+@source "../../../features/connected-apps/components/McpServerUrl.tsx";
+@source "../../../features/connected-apps/components/ProRequirement.tsx";
+@source "../../../features/connected-apps/hooks/useConnectedApps.ts";
+@source "../../../features/connected-apps/hooks/useConsentRequest.ts";
 @source "../../../features/desktop-popup/components/AssistantPopup.tsx";
 @source "../../../features/desktop-popup/components/PopupComposer.tsx";
 @source "../../../features/desktop-popup/components/PopupFeed.tsx";
@@ -807,6 +825,7 @@
 @source "../../../features/settings/components/ChatChannelSelect.tsx";
 @source "../../../features/settings/components/ComposioAuthConfigRow.tsx";
 @source "../../../features/settings/components/ComposioSetupSettings.tsx";
+@source "../../../features/settings/components/ConnectedAppsSettings.tsx";
 @source "../../../features/settings/components/CustomResponseStyleInput.tsx";
 @source "../../../features/settings/components/DesktopSettings.tsx";
 @source "../../../features/settings/components/DevicesSettings.tsx";
@@ -953,6 +972,7 @@
 @source "../../../features/todo/hooks/useTodoWorkflowGlobalListener.ts";
 @source "../../../features/todo/hooks/useTodoWorkflowWebSocket.ts";
 @source "../../../features/todo/hooks/useUrlTodoSelection.ts";
+@source "../../../features/todo/utils/activityEntries.ts";
 @source "../../../features/todo/utils/listMembership.ts";
 @source "../../../features/todo/utils/priorityColors.ts";
 @source "../../../features/use-cases/components/UseCaseSection.tsx";
@@ -1201,6 +1221,7 @@
 @source "../../../features/workflows/components/workflow-modal/useDraftApproval.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowModalActions.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowSaveGate.ts";
+@source "../../../features/workflows/components/workflow-modal/WorkflowChannelField.tsx";
 @source "../../../features/workflows/components/workflow-modal/WorkflowDeliveryField.tsx";
 @source "../../../features/workflows/components/workflow-modal/WorkflowDescriptionField.tsx";
 @source "../../../features/workflows/components/workflow-modal/WorkflowFooter.tsx";
@@ -1248,11 +1269,13 @@
 @source "../../[locale]/(brief)/brief/[id]/page.tsx";
 @source "../../[locale]/(desktop)/desktop-popup/feed/page.tsx";
 @source "../../[locale]/(live)/live/[code]/page.tsx";
+@source "../../[locale]/(live)/recap/[code]/page.tsx";
 @source "../../[locale]/(main)/auth/link-platform/client.tsx";
 @source "../../[locale]/(main)/auth/link-platform/LinkCard.tsx";
 @source "../../[locale]/(main)/auth/link-platform/LinkPlatformStates.tsx";
 @source "../../[locale]/(main)/auth/link-platform/page.tsx";
 @source "../../[locale]/(main)/c/[id]/page.tsx";
+@source "../../[locale]/(main)/connected-apps/consent/page.tsx";
 @source "../../[locale]/(main)/settings/[section]/page.tsx";
 @source "../../[locale]/(main)/settings/[section]/SettingsSectionClient.tsx";
 @source "../../[locale]/(main)/todos/completed/page.tsx";
@@ -1350,6 +1373,7 @@
 @source "../../../features/chat/components/interface/layouts/NewChatLayout.tsx";
 @source "../../../features/chat/components/interface/rows/DayDivider.tsx";
 @source "../../../features/chat/components/interface/rows/GaiaRow.tsx";
+@source "../../../features/chat/components/interface/rows/NoticeLinks.tsx";
 @source "../../../features/chat/components/interface/rows/rows.ts";
 @source "../../../features/chat/components/interface/rows/UserRow.tsx";
 @source "../../../features/chat/components/interface/sections/ChatSection.tsx";

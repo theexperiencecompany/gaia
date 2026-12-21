@@ -3,9 +3,9 @@
  *
  * This is the card on every platform without a native card format (WhatsApp,
  * iMessage), and the exact text reported to the API as what the user was shown.
- * Links stay as `[label](url)`: the platform conversion happens once, at send
- * time, in `renderForPlatform`. Buttons cannot be tapped in text, so they are
- * left out and the card's `textHint` says what to reply instead.
+ * A link button becomes its bare URL, never a label (the platform links it).
+ * Other buttons cannot be tapped in text, so they are left out and the card's
+ * `textHint` says what to reply instead.
  *
  * @module
  */
@@ -17,8 +17,6 @@ import type {
   CardListBlock,
   CardQuoteBlock,
 } from "./types";
-
-const LINK_SEPARATOR = " | ";
 
 /** A quote as CommonMark: every line behind `>`, the cite on its own line. */
 export function quoteMarkdown(block: CardQuoteBlock): string {
@@ -60,11 +58,10 @@ export function renderCardText(card: Card): string {
   if (card.author) parts.push(card.author.name);
   if (card.title) parts.push(`**${card.title}**`);
   parts.push(...card.blocks.flatMap(renderBlock));
+  // No buttons here: the bare URLs, which every chat app links (and iMessage previews).
   const links = linkActions(card);
   if (links.length > 0) {
-    parts.push(
-      links.map((link) => `[${link.label}](${link.url})`).join(LINK_SEPARATOR),
-    );
+    parts.push(links.map((link) => link.url).join("\n"));
   }
   if (card.textHint) parts.push(card.textHint);
   if (card.footer) parts.push(`_${card.footer}_`);

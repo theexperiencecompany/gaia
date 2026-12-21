@@ -20,7 +20,16 @@ from facts import FileFacts, HandlerFacts, collect_file_facts, repo_relative
 from rules import REQUIREMENTS, RULE_IDS, CheckResult, RuleContext, run_rules
 from sensitivity import Sensitivity, classify
 
-_SKIP_SEGMENTS = ("__pycache__", "/tests/", "/migrations/", "/alembic/", "/.venv/", "/scripts/")
+# verification/ holds the model checks: their probes stand up throwaway apps, never product routes.
+_SKIP_SEGMENTS = (
+    "__pycache__",
+    "/tests/",
+    "/migrations/",
+    "/alembic/",
+    "/.venv/",
+    "/scripts/",
+    "/verification/",
+)
 _WORKER_SEGMENT = "/workers/tasks/"
 
 # Entry points with nothing to instrument — matches LoggingMiddleware._SKIP_PATHS.
@@ -55,7 +64,7 @@ class MapResult:
 
 
 def iter_python_files(paths: list[Path]) -> list[Path]:
-    """Expand paths to scannable ``.py`` files (tests, migrations, scripts excluded)."""
+    """Expand paths to scannable ``.py`` files (tests, migrations, scripts, model checks excluded)."""
     out: set[Path] = set()
     for raw in paths:
         resolved = raw.resolve()

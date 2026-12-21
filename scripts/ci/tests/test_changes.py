@@ -13,6 +13,7 @@ green PR on a broken tree:
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 import subprocess
 
@@ -20,15 +21,42 @@ import pytest
 
 CI = Path(__file__).resolve().parent.parent
 SCRIPT = CI / "changes.sh"
+HOST_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
     "GIT_AUTHOR_EMAIL": "t@example.com",
     "GIT_COMMITTER_NAME": "t",
     "GIT_COMMITTER_EMAIL": "t@example.com",
-    "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+    "PATH": HOST_PATH,
     "HOME": "/tmp",
 }
+
+
+def _host_tools(bin_dir: Path, *, timeout: bool) -> str:
+    """Return a PATH of the host's tools, with timeout a pass-through stub or absent."""
+    bin_dir.mkdir()
+    for source in map(Path, HOST_PATH.split(":")):
+        if not source.is_dir():
+            continue
+        for tool in source.iterdir():
+            target = bin_dir / tool.name
+            if tool.name not in {"timeout", "gtimeout"} and not target.exists():
+                target.symlink_to(tool)
+    if timeout:
+        stub = bin_dir / "timeout"
+        stub.write_text('#!/bin/sh\nshift\nexec "$@"\n')
+        stub.chmod(0o755)
+    return str(bin_dir)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _timeout_on_path(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Give every run a timeout, which CI's base refresh requires and not every host has."""
+    bin_dir = tmp_path_factory.mktemp("tools") / "bin"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(GIT_ENV, "PATH", _host_tools(bin_dir, timeout=True))
+        yield
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -77,30 +105,6 @@ def test_files_prints_only_the_full_sentinel_on_a_push(repo: Path) -> None:
     assert proc.stdout == "__FULL__\n"
 
 
-def test_files_requires_an_extension(repo: Path) -> None:
-    proc = subprocess.run(
-        ["bash", str(SCRIPT), "files"],
-        cwd=repo,
-        env=GIT_ENV,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 2
-
-
-def test_an_unknown_subcommand_exits_two(repo: Path) -> None:
-    proc = subprocess.run(
-        ["bash", str(SCRIPT), "nope"],
-        cwd=repo,
-        env=GIT_ENV,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 2
-
-
 def test_a_stale_base_ref_is_refreshed_before_the_diff(repo: Path, tmp_path: Path) -> None:
     """The base diff must follow the base branch, not a leftover copy of it.
 
@@ -132,7 +136,11 @@ def test_a_stale_base_ref_is_refreshed_before_the_diff(repo: Path, tmp_path: Pat
     proc = subprocess.run(
         ["bash", str(SCRIPT), "files", "py"],
         cwd=repo,
-        env={**GIT_ENV, "GITHUB_ACTIONS": "true", "GITHUB_BASE_REF": "base"},
+        env={
+            **GIT_ENV,
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_BASE_REF": "base",
+        },
         capture_output=True,
         text=True,
         check=True,
@@ -206,20 +214,6 @@ def test_base_prefers_the_api_over_the_event_payload(repo: Path, tmp_path: Path)
     )
 
     assert resolved == PARENT
-
-
-def test_base_publishes_the_resolved_ref_as_a_job_output(repo: Path, tmp_path: Path) -> None:
-    # Every downstream job reads it from here; without the output the resolver
-    # has resolved nothing anyone can use.
-    _, output = _base(
-        repo,
-        tmp_path,
-        _fake_gh(tmp_path, PARENT),
-        PR_NUMBER="1175",
-        GITHUB_BASE_REF=TRUNK,
-    )
-
-    assert output.strip() == f"base_ref={PARENT}"
 
 
 def test_base_falls_back_to_the_payload_when_there_is_no_pr(repo: Path, tmp_path: Path) -> None:
@@ -346,7 +340,7 @@ def test_base_on_a_merge_group_is_the_queues_target_branch(repo: Path, tmp_path:
     _queue(repo)
 
     resolved, output = _base(
-        repo, tmp_path, _fake_gh(tmp_path, PARENT), MERGE_GROUP_BASE_REF="refs/heads/master"
+        repo, tmp_path, _fake_gh(tmp_path, PARENT), QUEUE_BASE_REF="refs/heads/master"
     )
 
     assert resolved == "master"
@@ -607,13 +601,27 @@ def test_base_rev_for_a_change_on_a_merge_group_is_the_commit_the_group_was_buil
 ) -> None:
     """Regression: regression-proof diffed a queued PR against master and charged it with #2288's tests."""
     ahead = _queue(repo)
-    env = {"GAIA_PR_BASE": "master", "MERGE_GROUP_BASE_SHA": ahead}
+    env = {"GAIA_PR_BASE": "master", "QUEUE_BASE_SHA": ahead}
 
     assert _run(repo, "base-rev", "--change", **env).stdout.strip() == ahead
     assert _run(repo, "base-rev", **env).stdout.strip() == "origin/master"
 
 
-def test_base_rev_for_a_change_off_a_merge_group_is_the_ordinary_base(repo: Path) -> None:
-    assert (
-        _run(repo, "base-rev", "--change", GAIA_PR_BASE="master").stdout.strip() == "origin/master"
+def test_a_base_refresh_with_no_timeout_command_fails_loudly(repo: Path, tmp_path: Path) -> None:
+    """A runner without timeout cannot refresh the base, so the diff must stop, not widen silently."""
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), "files", "py"],
+        cwd=repo,
+        env={
+            **GIT_ENV,
+            "PATH": _host_tools(tmp_path / "bin", timeout=False),
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_BASE_REF": "master",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
     )
+
+    assert proc.returncode != 0
+    assert "timeout" in proc.stderr

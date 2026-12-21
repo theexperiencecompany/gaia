@@ -296,6 +296,7 @@ const emailComposeFixture: EmailComposeData[] = [
     body: "Hi Sarah,\n\nThe tool gallery is live at /dev/tool-gallery on both web and mobile. Same fixture data on both sides — just load and screenshot-diff.\n\nLet me know what jumps out.\n\nDhruv",
     bcc: [],
     draft_id: "draft-001",
+    open_url: null,
     thread_id: null,
     is_html: false,
     attachments: [],
@@ -794,7 +795,6 @@ const redditFixture: RedditData = {
 const integrationConnectionFixture: Record<string, unknown> = {
   integration_id: "gcal",
   integration_name: "Google Calendar",
-  message: "Connect Google Calendar to let GAIA schedule events for you.",
   icon_url:
     "https://www.google.com/calendar/images/ext/calendar_ext_favicon.png",
   connect_url: "/integrations/connect/gcal",

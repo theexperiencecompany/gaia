@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
@@ -49,6 +50,7 @@ from app.db.tables.columns import (
 )
 from app.models.brief_document_models import BriefDelivery, DeliveryStep
 from app.models.brief_item_models import ItemState
+from app.models.brief_preference_models import BriefPreferenceKind
 from app.models.scout_models import ScoutStatus
 
 #: The delivery plan's members the model always fills: all NULL exactly when a brief has no plan.
@@ -201,6 +203,8 @@ class PendingBriefItemRow(Base):
     #: The workflow or todo whose run held the item; NULL once deleted, its title still shown.
     workflow_id: Mapped[str | None] = mapped_column(Text)
     todo_id: Mapped[str | None] = mapped_column(Text)
+    #: The question a held ask stands for; the item goes with it once the user answers.
+    ask_wait_id: Mapped[str | None] = mapped_column(Text)
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     text_: Mapped[str] = mapped_column("text", Text, nullable=False)
@@ -213,14 +217,20 @@ class PendingBriefItemRow(Base):
         ),
         owned_reference("workflow_id", "workflows", OnDelete.SET_NULL),
         owned_reference("todo_id", "todos", OnDelete.SET_NULL),
+        owned_reference("ask_wait_id", "waits", OnDelete.CASCADE),
         object_id(),
         one_of("source", members(BriefItemSource)),
         CheckConstraint(
-            f"source = '{BriefItemSource.WORKFLOW}' OR workflow_id IS NULL",
+            f"source IN ('{BriefItemSource.ASK}', '{BriefItemSource.WORKFLOW}') OR workflow_id IS NULL",
             name="workflow_id_only_from_a_workflow",
         ),
         CheckConstraint(
-            f"source = '{BriefItemSource.TODO}' OR todo_id IS NULL", name="todo_id_only_from_a_todo"
+            f"source IN ('{BriefItemSource.ASK}', '{BriefItemSource.TODO}') OR todo_id IS NULL",
+            name="todo_id_only_from_a_todo",
+        ),
+        CheckConstraint(
+            f"(source = '{BriefItemSource.ASK}') = (ask_wait_id IS NOT NULL)",
+            name="ask_wait_id_only_from_an_ask",
         ),
         Index(
             "ix_pending_brief_items_workflow_id_user_id",
@@ -233,6 +243,12 @@ class PendingBriefItemRow(Base):
             "todo_id",
             "user_id",
             postgresql_where=text("todo_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_pending_brief_items_ask_wait_id_user_id",
+            "ask_wait_id",
+            "user_id",
+            postgresql_where=text("ask_wait_id IS NOT NULL"),
         ),
         Index("ix_pending_brief_items_user_id_created_at", "user_id", "created_at"),
         Index("ix_pending_brief_items_created_at", "created_at"),
@@ -252,7 +268,7 @@ class ScoutRecipeRow(Base):
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"))
     watch: Mapped[dict[str, object] | None] = mapped_column(
         JSONB,
-        comment="The learned ScoutWatch (playbook, sources, criteria), replaced whole on every learn",
+        comment="The learned ScoutWatch (its calls, one per question), replaced whole on every learn",
     )
     learned_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
@@ -264,23 +280,6 @@ class ScoutRecipeRow(Base):
             "integration_id", "tool_fingerprint", "user_id", postgresql_nulls_not_distinct=True
         ),
         Index("ix_scout_recipes_user_id", "user_id", postgresql_where=text("user_id IS NOT NULL")),
-    )
-
-
-class ScoutRecipeFailureRow(Base):
-    """A user whose replay of a recipe failed since it was learned."""
-
-    __tablename__ = "scout_recipe_failures"
-
-    recipe_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("scout_recipes.id", ondelete="CASCADE"), nullable=False
-    )
-    user_id: Mapped[str] = user_id_column()
-    updated_at: Mapped[datetime] = updated_at_column()
-
-    __table_args__ = (
-        PrimaryKeyConstraint("recipe_id", "user_id"),
-        Index("ix_scout_recipe_failures_user_id", "user_id"),
     )
 
 
@@ -300,9 +299,9 @@ class ScoutRow(Base):
         Text, ForeignKey("scout_recipes.id", ondelete="SET NULL")
     )
     learned_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
-    failed_learns: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    next_learn_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    failed_replays: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    down_since: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="When its app first did not answer, in the run it has not answered"
+    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -310,6 +309,27 @@ class ScoutRow(Base):
         one_of("status", members(ScoutStatus)),
         UniqueConstraint("user_id", "integration_id"),
         Index("ix_scouts_recipe_id", "recipe_id", postgresql_where=text("recipe_id IS NOT NULL")),
+    )
+
+
+class BriefAppPreferenceRow(Base):
+    """A rule the user set in chat for how the brief reads one of their apps."""
+
+    __tablename__ = "brief_app_preferences"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    integration_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    rule: Mapped[str] = mapped_column(Text, nullable=False, comment="The user's own words")
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        one_of("kind", members(BriefPreferenceKind)),
+        Index("ix_brief_app_preferences_user_id", "user_id"),
     )
 
 
@@ -335,15 +355,37 @@ class SignalMemoryRow(Base):
         Text,
         comment="GAIA's own item holds an ItemState; an integration's item, the status its app shows",
     )
+    last_due_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    last_title: Mapped[str | None] = mapped_column(Text)
+    last_assignees: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default="{}"
+    )
+    last_amount: Mapped[float | None] = mapped_column(Numeric(asdecimal=False))
+    changed_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="When the item's state, due date, title, assignees or amount last changed, as GAIA saw it",
+    )
+    gone_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="The first complete read of its app that no longer returned it; cleared when seen again",
+    )
+    gone_state: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         object_id(),
         one_of("last_state", members(ItemState), open_when="integration_id IS NOT NULL"),
+        one_of("gone_state", members(ItemState), open_when="integration_id IS NOT NULL"),
         UniqueConstraint(
             "user_id", "integration_id", "external_id", postgresql_nulls_not_distinct=True
         ),
         Index("ix_signal_memory_last_seen", "last_seen"),
+        Index(
+            "ix_signal_memory_user_id_gone_at",
+            "user_id",
+            "gone_at",
+            postgresql_where=text("gone_at IS NOT NULL"),
+        ),
     )
 
 

@@ -5,16 +5,19 @@ or its Standing (where the reader stands); the run itself is one pipeline.
 """
 
 import asyncio
+from asyncio import sleep
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from app.agents.prompts.brief_fact_prompts import UNNAMED_READER
 from app.agents.prompts.briefing_prompts import RecentLines
 from app.constants.briefing import (
+    BRIEF_RUN_ATTEMPTS,
     BRIEF_RUN_LOCK_LEASE_SECONDS,
     BRIEF_RUN_LOCK_MAX_HOLD_SECONDS,
     BRIEF_RUN_LOCK_PREFIX,
     BRIEF_RUN_LOCK_RENEW_SECONDS,
+    BRIEF_RUN_RETRY_DELAY_SECONDS,
     GAIA_SOURCE,
     RECENT_BRIEFS_RECALLED,
     BriefingKind,
@@ -28,6 +31,12 @@ from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingTallies
 from app.models.brief_pool_models import DataSeries, SeriesShape
 from app.models.briefing_state_models import BriefingStateDocument
+from app.models.notification.notification_models import (
+    NotificationSourceEnum,
+    NotificationType,
+    notification_id,
+)
+from app.models.tell_models import BriefFailed, Tell
 from app.models.user_models import UserDocument
 from app.services.briefing.artifacts import gather_artifacts
 from app.services.briefing.calendar_read import CalendarRead, read_calendar
@@ -37,6 +46,7 @@ from app.services.briefing.candidates.pool import (
     GatheredCandidates,
     gather_candidates,
 )
+from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.clock import DayWindow, UserClock, resolve_clock
 from app.services.briefing.composition.compose import Composed, compose_brief
 from app.services.briefing.edition_draws import draw_edition
@@ -52,11 +62,11 @@ from app.services.briefing.facts import (
 )
 from app.services.briefing.held import held_items
 from app.services.briefing.kinds import KIND_SPECS, BriefKindSpec
-from app.services.briefing.lifecycle import already_delivered, left_undelivered
-from app.services.briefing.lookback import last_brief_made
-from app.services.briefing.metrics import counted_run
+from app.services.briefing.lifecycle import already_delivered, reached_user
+from app.services.briefing.metrics import count_unwritten, counted_run
 from app.services.briefing.payload import PayloadParts, edition_payload
 from app.services.briefing.postmarks import new_stamp
+from app.services.briefing.preferences import composer_rules, rules_of
 from app.services.briefing.prose import Prose, links_in, recent_lines, written_brief
 from app.services.briefing.publish import PoolCounts, Sending, finish_started_delivery, publish
 from app.services.briefing.quiet_note import (
@@ -77,6 +87,8 @@ from app.services.briefing.sections import (
 from app.services.briefing.slots import SlotValues
 from app.services.briefing.standing import Standing, VoiceInputs
 from app.services.briefing.work import BriefReads, OwnTodos, TrackedWork, count_week, read_work
+from app.services.conversation.tell_queue import tell_user
+from app.services.mail.email_verdict import user_profile
 from app.utils.redis_lock import DistributedLock
 from app.utils.user_display import display_first_name, display_name
 from shared.py.wide_events import log
@@ -136,20 +148,56 @@ async def _run(user_id: str, spec: BriefKindSpec) -> BriefingRunOutcome:
 
 
 async def _run_held(user_id: str, spec: BriefKindSpec) -> BriefingRunOutcome:
+    """Run today's brief, trying again a few minutes apart; past the last try, tell the user it went wrong.
+
+    A run that failed after its delivery completed owes nothing more, so it is not tried again.
+    A retry resumes a brief stored but left undelivered rather than writing a second one, and
+    a brief part of which went out is not reported as gone wrong.
+    """
     user = await user_repository.get(user_id)
     if user is None:
         raise BriefingGenerationError(f"Cannot brief unknown user {user_id}")
     clock = resolve_clock(user.timezone)
+    for attempt in range(1, BRIEF_RUN_ATTEMPTS):
+        try:
+            return await _run_today(user, clock, spec)
+        except Exception as failed:
+            if await already_delivered(user_id, clock, spec.kind):
+                raise
+            log.warning(
+                "briefing.run_retrying",
+                attempt=attempt,
+                error=str(failed),
+                error_type=type(failed).__name__,
+            )
+        await sleep(BRIEF_RUN_RETRY_DELAY_SECONDS)
     try:
         return await _run_today(user, clock, spec)
     except Exception as failed:
-        # A run that stored the brief and then failed (a render, a channel) owes it: run once more.
-        if not await left_undelivered(user_id, clock, spec.kind):
-            raise
-        log.warning(
-            "briefing.rerun_undelivered", error=str(failed), error_type=type(failed).__name__
+        if isinstance(failed, CheckedCallExhausted):
+            count_unwritten(failed.call)
+        if not await reached_user(user_id, clock, spec.kind):
+            log.error(
+                "briefing.run_failed",
+                attempts=BRIEF_RUN_ATTEMPTS,
+                error=str(failed),
+                error_type=type(failed).__name__,
+            )
+            await _tell_brief_failed(user_id, clock, spec.kind)
+        raise
+
+
+async def _tell_brief_failed(user_id: str, clock: UserClock, kind: BriefingKind) -> None:
+    """Tell the user, in one fixed line, that today's brief went wrong; once per brief however often it fails."""
+    await tell_user(
+        Tell(
+            id=notification_id(user_id, "brief_failed", kind, clock.today.isoformat()),
+            user_id=user_id,
+            facts=(BriefFailed(),),
+            source=NotificationSourceEnum.BACKGROUND_JOB,
+            type=NotificationType.ERROR,
         )
-    return await _run_today(user, clock, spec)
+    )
 
 
 async def _run_today(
@@ -169,8 +217,9 @@ async def _run_today(
     stood_run = Run(user, state, clock, spec, stood, reads)
     pool = await _pool(stood_run)
     run = replace(stood_run, standing=await stood.climbed(reads.gathered, pool))
-    # A day it could not read most of its apps is no quiet day: it goes out as an edition.
-    may_be_quiet = not reads.gathered.mostly_unread
+    # "Nothing new" is said only when nothing is news and every app was read: an unread app may hold some.
+    gathered = reads.gathered
+    may_be_quiet = not (gathered.has_news or gathered.sources_unavailable or reads.calendar.unread)
     if may_be_quiet and run.standing.quiet_before_composing(pool):
         return await _quiet(run, pool)
     composed = await compose_brief(user_id, pool, spec)
@@ -207,8 +256,8 @@ async def _read(
             held=[] if spec.recaps_week else await held_items(user.id),
             due_before=span.end,
             open_own=reads.open_own,
-            last_brief_at=await last_brief_made(user.id, clock),
             user_done=reads.completed.since(since).user if spec.recaps_week else [],
+            goal_terms=tuple(term for goal in standing.goals for term in goal.terms),
         ),
     )
     briefs = await briefing_repository.list_recent(user.id, limit=RECENT_BRIEFS_RECALLED)
@@ -239,7 +288,6 @@ async def _pool(run: Run) -> FactPool:
             signals=[r.signal for r in reads.scouts.remembered],
             calendar=reads.calendar.raw,
             goals=run.standing.goals,
-            criteria=reads.scouts.criteria,
             work=reads.reads,
         ),
         PoolContext(
@@ -250,6 +298,11 @@ async def _pool(run: Run) -> FactPool:
             done_since=run.standing.since,
             recent_openings=reads.recent.openings,
             unread=reads.gathered.sources_unavailable,
+            profile=await user_profile(run.user.id),
+            app_rules=composer_rules(
+                await rules_of(run.user.id),
+                {r.integration_id: r.app for r in reads.scouts.results},
+            ),
         ),
         datetime.now(UTC),
     )
@@ -273,7 +326,6 @@ async def _quiet(run: Run, pool: FactPool) -> BriefingRunOutcome:
         QuietFacts(
             calendar=reads.calendar.gap,
             overdue=reads.todos.overdue,
-            unread=reads.gathered.sources_unavailable,
         ),
     )
     await publish(
@@ -376,7 +428,5 @@ async def _publish_edition(run: Run, pool: FactPool, laid: Laid, composed: Compo
                 if (seen := sighting(c)) is not None
             ],
             settlement=standing.settlement(),
-            composition_salvaged=composed.salvaged,
-            voice_salvaged=voiced.salvaged,
         ),
     )

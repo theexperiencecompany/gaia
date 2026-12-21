@@ -2,6 +2,8 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+import importlib
+import importlib.util
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.language_models.fake_chat_models import (
@@ -88,6 +90,15 @@ def stored_conversation_source() -> Iterator[AsyncMock]:
         conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
     ) as get_source:
         yield get_source
+
+
+@pytest.fixture
+def stored_conversation_app() -> Iterator[AsyncMock]:
+    """Answer which connected app opened a conversation (none) without Mongo; set return_value to name one."""
+    with patch.object(
+        conversation_repository, "connected_app_grant_id", AsyncMock(return_value=None)
+    ) as opened_by:
+        yield opened_by
 
 
 @pytest.fixture
@@ -287,11 +298,6 @@ def _no_open_question() -> Iterator[None]:
             create=True,
         ),
         patch(
-            "app.agents.tools.executor_tool.question_answered_in_chat",
-            AsyncMock(return_value=None),
-            create=True,
-        ),
-        patch(
             "app.services.tracked_todo_service.open_todo_questions",
             AsyncMock(return_value={}),
             create=True,
@@ -306,5 +312,37 @@ def _no_open_question() -> Iterator[None]:
             AsyncMock(return_value=[]),
             create=True,
         ),
+        patch(
+            "app.agents.tools.executor_tool.chat_question_answered",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.services.question_service.questions_asked_in",
+            AsyncMock(return_value=[]),
+            create=True,
+        ),
     ):
+        yield
+
+
+TELL_QUEUE_MODULE = "app.services.conversation.tell_queue"
+
+
+@pytest.fixture(autouse=True)
+def _no_real_tell() -> Iterator[None]:
+    """Refuse to queue a real tell: a unit test that reaches one leaked a job into the developer's Redis.
+
+    Its own patch, not monkeypatch: an autouse monkeypatch here would outlive a module's own
+    autouse fixtures and reorder their teardown.
+    """
+
+    async def refuse(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("a unit test queued a real tell; patch tell_user where it is called")
+
+    # Absent on the regression lane's base revision, which runs this tree against older app code.
+    if importlib.util.find_spec(TELL_QUEUE_MODULE) is None:
+        yield
+        return
+    with patch.object(importlib.import_module(TELL_QUEUE_MODULE), "enqueue_worker_job", refuse):
         yield

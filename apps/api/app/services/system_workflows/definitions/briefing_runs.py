@@ -12,14 +12,23 @@ from app.constants.briefing import (
     BRIEFING_RUN_SUMMARIES,
     BriefingKind,
 )
+from app.db.repositories.users import user_repository
 from app.models.workflow_models import Workflow
+from app.services.briefing.delivery import tell_brief_failed
 from app.services.briefing.held import release_after_daily_run
 from app.services.briefing.pipeline import run_brief
 from shared.py.wide_events import log
 
 
 async def _run_brief(kind: BriefingKind, workflow: Workflow) -> str:
-    outcome = await run_brief(workflow.user_id, kind)
+    try:
+        outcome = await run_brief(workflow.user_id, kind)
+    except Exception:
+        # Broad on purpose: whatever stopped the brief, the user hears one line, then it fails loud.
+        user = await user_repository.get(workflow.user_id)
+        if kind is BriefingKind.DAILY and user is not None:
+            await tell_brief_failed(user, kind)
+        raise
     # The weekly digest never carries held results, so only the daily run lets them go.
     if kind is BriefingKind.DAILY:
         await release_after_daily_run(workflow.user_id, outcome)

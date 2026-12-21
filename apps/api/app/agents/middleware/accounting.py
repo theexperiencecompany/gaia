@@ -15,7 +15,7 @@ Runs as a LangChain AgentMiddleware via create_agent(middleware=...).
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 import time
-from typing import Any, Protocol, TypeVar
+from typing import Any, TypeVar
 
 from langchain.agents.middleware.types import (
     AgentMiddleware,
@@ -30,12 +30,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.llm.lane import ModelLane
 from app.config.rate_limits import PRIMARY_METERED_FEATURE, get_daily_cost_budget_usd
+from app.constants import fixed_messages
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     FALLBACK_MODEL_METADATA_KEY,
     FELL_BACK_METADATA_KEY,
     LANE_FIELD_ID,
-    LEDGER_WRAPUP_NOTICE,
     NO_PROGRESS_WRAPUP_NOTICE,
     RECURSION_HWM_FRACTION,
     STOP_ANSWER_METADATA_KEY,
@@ -55,6 +55,7 @@ from app.services.cost_budget import (
     BUDGET_WRAPUP_NOTICE,
     BudgetCheck,
     BudgetWall,
+    format_reset_date,
     get_budget_stop_reason,
     is_budget_wrapup_threshold,
     is_monthly_heads_up_due,
@@ -102,16 +103,6 @@ class _WideEventModel(BaseModel):
     model: _PriorRollup = Field(default_factory=_PriorRollup)
 
 
-class SpendLedger(Protocol):
-    """Where a run's spend is booked instead of the user's allowance (a brief scout's tally)."""
-
-    async def book(self, cost_usd: float) -> None: ...
-
-    def winding_down(self) -> bool:
-        """Whether the next call would spend out what the run may: it is sent with no tools, so it answers."""
-        ...
-
-
 def _latest_ai_message(messages: list[AnyMessage]) -> AIMessage | None:
     for msg in reversed(messages or []):
         if isinstance(msg, AIMessage):
@@ -144,12 +135,10 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         self,
         agent_name: str,
         recursion_limit: int = AGENT_RECURSION_LIMIT,
-        ledger: SpendLedger | None = None,
     ) -> None:
         super().__init__()
         self.agent_name = agent_name
         self.recursion_limit = recursion_limit
-        self.ledger = ledger
         # Thread-local, keyed by thread_id. In-memory not Redis: a single run
         # is bounded to ONE worker, and Redis round-trips would add overhead
         # to every model step without improving correctness.
@@ -193,7 +182,11 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         return value
 
     def _emit_budget_stop_card(
-        self, wall: BudgetWall, stop_reason: str, plan_type: PlanType, reset_at: datetime | None
+        self,
+        wall: BudgetWall,
+        stop_reason: str,
+        plan_type: PlanType,
+        reset_at: datetime | None,
     ) -> None:
         """Stream a rate_limit_data frame naming the wall that bound, so every surface tells the real cause."""
         # The task-size ceiling is per run: nothing resets, the next request starts fresh.
@@ -234,20 +227,15 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         request: ModelRequest,
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
-        """Run the call behind the user's budget wall, or a ledger run behind its own ledger's.
+        """Run the call behind the user's budget wall.
 
         A winding-down call goes out with no tools, so its reply is the run's last.
         """
         winding_notice: str | None = None
-        if self.ledger is not None:
-            if self.ledger.winding_down():
-                log.info("ledger_final_call", agent_name=self.agent_name)
-                winding_notice = LEDGER_WRAPUP_NOTICE
-        else:
-            walled = await self._budget_wall(request)
-            if isinstance(walled, ModelResponse):
-                return walled
-            request = walled
+        walled = await self._budget_wall(request)
+        if isinstance(walled, ModelResponse):
+            return walled
+        request = walled
         run_configurable: AgentConfigurable = agent_configurable(current_run_config())
         if run_configurable.get("winding_down"):
             log.info("stalled_run_final_call", agent_name=self.agent_name)
@@ -312,7 +300,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
 
         wall = check.wall
         if wall is not None:
-            stop_reason = wall.stop_text(check.plan_type, check.reset_at)
+            stop_reason = _stop_answer(wall, check)
             log.warning(
                 "budget_stop",
                 event_name="budget_stop",
@@ -438,8 +426,8 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             provider_cost=provider_cost,
             context=LLMCallContext(
                 agent_name=self.agent_name,
-                background=self.ledger is not None,
-                charge_to_budget=self.ledger is None,
+                background=False,
+                charge_to_budget=True,
                 model_served=extract_message_model(ai_msg),
                 provider=extract_message_provider(ai_msg),
                 generation_id=generation_id,
@@ -462,8 +450,6 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 cause_seq=resolve_cause_seq(configurable),
             ),
         )
-        if self.ledger is not None:
-            await self.ledger.book(total_cost)
         if invoke_ms is not None:
             observe_llm_call(invoke_ms / 1000.0, model=str(model_name), agent=self.agent_name)
 
@@ -554,3 +540,15 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 hwm_cap=hwm_cap,
             )
         return None
+
+
+def _stop_answer(wall: BudgetWall, check: BudgetCheck) -> str:
+    """Say why the reply stopped, in the fixed line for the limit that bound."""
+    if wall is BudgetWall.TASK_SIZE:
+        return fixed_messages.REPLY_STOPPED_REQUEST
+    line = (
+        fixed_messages.REPLY_STOPPED_MONTH.format(resets=format_reset_date(check.reset_at))
+        if wall is BudgetWall.MONTHLY_USAGE and check.reset_at is not None
+        else fixed_messages.REPLY_STOPPED_DAY
+    )
+    return line + (fixed_messages.PRO_LIFTS_IT if check.plan_type == PlanType.FREE else "")

@@ -1,0 +1,392 @@
+# GAIA correctness rules: workflows (create/update/delete, scheduling, fire admission, gates,
+# pause/resume for billing, integrations and dormancy).
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'workflows.one_scheduled_fire_per_occurrence'
+  rule: 'A scheduled workflow occurrence runs at most once, even when a recovery scan and a re-arm both enqueue it.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1382'
+  code: 'apps/api/app/db/repositories/workflows.py:819'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a double run double-delivers and double-bills'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks.py'
+
+- id: 'workflows.stale_job_after_reschedule_refused'
+  rule: 'A deferred fire armed before a reschedule moved the next run is refused when it wakes.'
+  source: 'apps/api/app/db/repositories/workflows.py:825'
+  code: 'apps/api/app/db/repositories/workflows.py:833'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - an edited schedule still fires at the old time'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks.py'
+
+- id: 'workflows.deactivated_never_fires'
+  rule: 'A workflow switched off never runs from its schedule again, including a deferred job armed before it was switched off.'
+  source: 'apps/api/app/db/repositories/workflows.py:824'
+  code: 'apps/api/app/db/repositories/workflows.py:830'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - the user turned it off and it still messages them'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks_paid_only_gate.py'
+
+- id: 'workflows.deleted_never_fires'
+  rule: 'Deleting a workflow stops every future fire, scheduled or trigger-driven, with no fire finding a row to claim.'
+  source: 'apps/api/app/services/workflow/service.py:639'
+  code: 'apps/api/app/services/workflow/service.py:659'
+  kind: data-lifecycle
+  tool: tla-py model
+  harm: 'high - a deleted automation acting is a trust breaker'
+  status: 'unchecked'
+
+- id: 'workflows.edit_replans_next_run'
+  rule: 'Editing a schedule''s cron, timezone or activation re-plans the next fire to the first occurrence of the new schedule after now.'
+  source: 'apps/api/app/services/workflow/service.py:441'
+  code: 'apps/api/app/services/workflow/service.py:536'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - the same bug class as ledger 7 for reminders'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_workflow_schedule_owner.py'
+
+- id: 'workflows.edit_keeps_zone'
+  rule: 'Editing a schedule without naming a timezone keeps the zone it already runs in.'
+  source: 'apps/api/app/services/workflow/service.py:500'
+  code: 'apps/api/app/services/workflow/service.py:503'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - editing a cron silently relocates it to UTC'
+  status: 'unchecked'
+
+- id: 'workflows.run_ahead_on_schedule_timezone'
+  rule: 'A workflow scheduled for 08:00 in its zone fires at 08:00 in that zone after a DST change.'
+  source: 'apps/api/app/services/scheduler_service.py:246'
+  code: 'apps/api/app/utils/cron_utils.py:54'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - every morning brief an hour off twice a year'
+  status: 'covered-by:apps/api/tests/unit/services/test_scheduler_service.py'
+
+- id: 'workflows.admission_key_released_on_failure'
+  rule: 'A fire''s conversation admission key is held only while that fire runs; any failure after taking it gives it back.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 9)'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:1461'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - the next fire within 2 minutes is refused as overlapped with nothing running'
+  status: 'known-broken:9'
+
+- id: 'workflows.overlap_refused_before_spend'
+  rule: 'A fire refused because its workflow''s conversation holds live work spends no quota and consumes no batched trigger events.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:2116'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:2119'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - quota spent and events lost on a run that never happens'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_workflow_overlap.py'
+
+- id: 'workflows.overlap_recorded_as_skipped'
+  rule: 'An overlapped fire leaves one skipped OVERLAPPED run in history and is not counted as a failure.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:2147'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:1674'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'low - misleading run history and failure alerts'
+  status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_workflow_overlap.py'
+
+- id: 'workflows.unpaid_owner_skipped_and_deactivated'
+  rule: 'A fire whose owner is not paid does not run, on every trigger type, and the workflow is deactivated rather than re-armed.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1781'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:1776'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'medium - free users running paid automation, or an endless paywall loop'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks_paid_only_gate.py'
+
+- id: 'workflows.gate_reads_owner'
+  rule: 'The paid gate checks the workflow''s owner, never a user id carried in the job context.'
+  source: 'apps/api/tests/unit/workers/test_workflow_tasks_paid_only_gate.py:127'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:2081'
+  kind: permission
+  tool: crosshair
+  harm: 'high - a stale context user could run another person''s workflow on their plan'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks_paid_only_gate.py'
+
+- id: 'workflows.user_off_choice_kept'
+  rule: 'A workflow the user switched off themselves is not reactivated by a billing recovery, an integration reconnect or a dormancy return.'
+  source: 'apps/api/tests/unit/services/workflow/test_subscription_pause.py:247'
+  code: 'apps/api/app/services/workflow/subscription_pause.py:1'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - "I turned that off" and it came back on'
+  status: 'covered-by:apps/api/tests/unit/services/workflow/test_subscription_pause.py'
+
+- id: 'workflows.lapse_pause_retryable'
+  rule: 'Pausing a lapsed user''s workflows pauses every activated one they own (public templates excepted), continues past one failure, and is safe to re-run.'
+  source: 'apps/api/tests/unit/services/workflow/test_subscription_pause.py:90'
+  code: 'apps/api/app/services/workflow/subscription_pause.py:1'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a lapsed user keeps running paid automation, or a retry double-pauses'
+  status: 'covered-by:apps/api/tests/unit/services/workflow/test_subscription_pause.py'
+
+- id: 'workflows.pause_through_service'
+  rule: 'Every system pause or resume of a workflow goes through the service, so its Composio triggers are unregistered or re-registered with it.'
+  source: 'apps/api/tests/unit/services/workflow/test_subscription_pause.py:174'
+  code: 'apps/api/app/services/workflow/service.py:898'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - a paused workflow whose Composio trigger still fires bills the user''s quota for skipped runs'
+  status: 'covered-by:apps/api/tests/unit/services/workflow/test_subscription_pause.py'
+
+- id: 'workflows.integration_pause_only_dependents'
+  rule: 'A dead integration pauses only the workflows that need it, and a reconnect resumes only those it paused that need nothing else still missing.'
+  source: 'apps/api/tests/unit/services/workflow/test_integration_pause.py:69'
+  code: 'apps/api/app/services/workflow/integration_pause.py:1'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - unrelated workflows paused, or resumed into another dead integration'
+  status: 'covered-by:apps/api/tests/unit/services/workflow/test_integration_pause.py'
+
+- id: 'workflows.dead_integration_one_notice'
+  rule: 'A system fire blocked by a dead integration pauses the workflow and sends one notice, never "X isn''t connected" every tick.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1408'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:1412'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - notification spam'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks_integration_gate.py'
+
+- id: 'workflows.dormant_owner_paused_and_resumed'
+  rule: 'A fire whose owner is dormant pauses the workflow, and only workflows paused for dormancy resume when the owner is back.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1812'
+  code: 'apps/api/app/services/workflow/dormancy.py:1'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - automation running for nobody, or never coming back'
+  status: 'covered-by:apps/api/tests/unit/services/test_workflow_dormancy.py'
+
+- id: 'workflows.onboarding_gate_system_only'
+  rule: 'System-initiated fires skip a user who has not finished onboarding and re-arm quietly; a manual run is never gated by onboarding.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1391'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:1394'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - auto-created workflows draining a new user''s budget'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks_onboarding_gate.py'
+
+- id: 'workflows.refused_one_shot_rerun_on_time'
+  rule: 'A one-shot scheduled workflow refused after its SCHEDULED to EXECUTING claim (overlap, onboarding) is returned to a fireable state, not left EXECUTING until the hourly reaper.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (Unproven: "One-shot scheduled workflow refused after its SCHEDULED->EXECUTING claim")'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:451'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - the one-shot runs an hour late'
+  status: 'unchecked'
+
+- id: 'workflows.asking_skips_scheduled'
+  rule: 'While a workflow''s last run waits on the user''s answer, its scheduled fire runs nothing and arms the next occurrence; the awaited event closes the question and runs.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1753'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:1750'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - runs piling up behind an unanswered question'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks_question_gate.py'
+
+- id: 'workflows.failed_run_still_rearms'
+  rule: 'A recurring scheduled workflow whose run fails or times out still arms its next occurrence.'
+  source: 'apps/api/app/services/scheduler_service.py:151'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:434'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - one LLM timeout killing a daily brief forever'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks.py'
+
+- id: 'workflows.manual_run_keeps_schedule'
+  rule: 'A manual or integration-triggered run never shifts the workflow''s schedule.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:440'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:446'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - "run now" moving tomorrow''s brief'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks_paid_only_gate.py'
+
+- id: 'workflows.dead_try_closed'
+  rule: 'A run left open by an earlier try of the same ARQ job (worker died) is closed as interrupted before the retry runs.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1922'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:1921'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - history showing a run "running" forever'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks.py'
+
+- id: 'workflows.cancelled_run_recorded'
+  rule: 'A fire cancelled by its job timeout is recorded as timed out and counted failed, never left running.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:2152'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:2154'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - stuck "running" records and no failure alert'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks.py'
+
+- id: 'workflows.execution_completed_despite_notify_failure'
+  rule: 'A run''s execution record is completed even when delivering its notification fails.'
+  source: 'apps/api/tests/e2e/test_workflow_execution.py:755'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:1112'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a finished run shown as failed or running'
+  status: 'covered-by:apps/api/tests/e2e/test_workflow_execution.py'
+
+- id: 'workflows.quota_refusal_is_skip'
+  rule: 'A fire refused by the owner''s run quota or cost budget before it opened a run is one skipped run in history, not a failure.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1873'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:1971'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'low - misleading history; a failure alert per quota hit'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks.py'
+
+- id: 'workflows.limit_notice_once_per_window'
+  rule: 'A workflow reports hitting its limit at most once per quota window; a Redis failure sends the notice rather than swallowing it.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:572'
+  code: 'apps/api/app/db/repositories/workflows.py:937'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - a limit notice every fire'
+  status: 'covered-by:apps/api/tests/unit/db/repositories/test_workflows_limit_notice.py'
+
+- id: 'workflows.enqueue_dedup_by_context'
+  rule: 'Two enqueues of one workflow with the same context collapse to one run while it is queued or running, and a later identical run after it finished is not blocked.'
+  source: 'apps/api/app/services/workflow/queue_service.py:58'
+  code: 'apps/api/app/services/workflow/queue_service.py:67'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - duplicate runs, or a run-now that silently does nothing'
+  status: 'unchecked'
+
+- id: 'workflows.enqueue_failure_visible'
+  rule: 'A workflow enqueue that fails is reported to its caller as failed and never counted as queued.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 5)'
+  code: 'apps/api/app/services/workflow/queue_service.py:110'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - the bool is ignored by the trigger path, so a lost run is reported as queued'
+  status: 'known-broken:5'
+
+- id: 'workflows.create_atomic_with_triggers'
+  rule: 'A created workflow is either live with its Composio triggers registered or inactive; an insert that fails unregisters the triggers it registered.'
+  source: 'apps/api/app/services/workflow/service.py:191'
+  code: 'apps/api/app/services/workflow/service.py:182'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - orphan triggers firing for a workflow that does not exist'
+  status: 'covered-by:apps/api/tests/unit/services/test_workflow_service_main.py'
+
+- id: 'workflows.update_trigger_saga'
+  rule: 'Changing an integration workflow''s trigger registers the new triggers first and restores the old ones if the change fails, so the workflow is never left with no trigger.'
+  source: 'apps/api/app/services/workflow/service.py:440'
+  code: 'apps/api/app/services/workflow/service.py:552'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - a workflow silently stops firing after an edit'
+  status: 'known-broken:scan-money-scheduling (verification/python-protocols/awaiting_founder/workflows_update_trigger_saga)'
+
+- id: 'workflows.shared_trigger_refcount'
+  rule: 'Unregistering one workflow''s or todo''s Composio trigger never deletes a trigger another workflow or todo still references, and a reference-count failure keeps the trigger.'
+  source: 'apps/api/tests/unit/services/workflow/test_trigger_service_refcount.py:69'
+  code: 'apps/api/app/services/workflow/trigger_service.py:1'
+  kind: data-lifecycle
+  tool: tla-py model
+  harm: 'high - deleting one workflow silently kills another''s trigger'
+  status: 'covered-by:apps/api/tests/unit/services/workflow/test_trigger_service_refcount.py'
+
+- id: 'workflows.owner_required'
+  rule: 'No workflow can be saved for an id that is not a user, and a fire whose owner is not a user deactivates the workflow instead of running.'
+  source: 'apps/api/app/services/workflow/service.py:196'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:2082'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'medium - runs attributed to no one, analytics on anonymous profiles'
+  status: 'unchecked'
+
+- id: 'workflows.owner_scoped_reads_writes'
+  rule: 'Reading, updating or deleting a workflow by id matches only the caller''s own workflow.'
+  source: 'apps/api/tests/contracts/postgres/test_workflows_repository.py:228'
+  code: 'apps/api/app/db/repositories/workflows.py:839'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - cross-user workflow tampering'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_workflows_repository.py'
+
+- id: 'workflows.no_foreign_conversation'
+  rule: 'A workflow cannot reference another user''s conversation as its source.'
+  source: 'apps/api/tests/contracts/postgres/test_workflows_repository.py:390'
+  code: 'apps/api/app/db/tables/automation.py:143'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'medium - leaks another user''s chat into a workflow run'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_workflows_repository.py'
+
+- id: 'workflows.delete_cascades_children'
+  rule: 'Deleting a workflow deletes its steps, runs and playbook with it.'
+  source: 'apps/api/tests/contracts/postgres/test_workflows_repository.py:491'
+  code: 'apps/api/app/db/tables/automation.py:224'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'medium - orphan rows keyed to a deleted workflow'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_workflows_repository.py'
+
+- id: 'workflows.off_stamp_consistent'
+  rule: 'A live workflow never carries the time it went off, and every write that switches one off stamps when.'
+  source: 'apps/api/tests/contracts/postgres/test_workflows_repository.py:336'
+  code: 'apps/api/app/db/tables/automation.py:157'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - wrong "paused since" and dormancy math'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_workflows_repository.py'
+
+- id: 'workflows.system_workflow_one_per_user'
+  rule: 'Each system workflow (keyed by system_workflow_key) exists at most once per user.'
+  source: 'apps/api/app/services/workflow/service.py:200'
+  code: 'apps/api/app/services/workflow/service.py:200'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - two morning briefs'
+  status: 'covered-by:apps/api/tests/unit/services/test_system_workflows.py'
+
+- id: 'workflows.run_in_schedule_zone'
+  rule: 'A workflow run reads dates and "today" in the zone the workflow runs in, not the server''s.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:2177'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:2176'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a brief about yesterday''s calendar for users east of UTC'
+  status: 'unchecked'
+
+- id: 'workflows.execution_running_iff_open'
+  rule: 'A workflow run is "running" exactly while it has no completed_at, carries an end reason unless running or successful, and a skipped run never ran (completed_at equals started_at).'
+  source: 'apps/api/app/db/tables/automation.py:313'
+  code: 'apps/api/app/db/tables/automation.py:313'
+  kind: boundary
+  tool: tla-py model
+  harm: 'medium - history and dashboards that disagree with what ran'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_workflow_executions_repository.py'
+
+- id: 'workflows.explore_never_live'
+  rule: 'An explore (template) workflow is never activated and is the only kind of workflow allowed to have no owner.'
+  source: 'apps/api/app/db/tables/automation.py:156'
+  code: 'apps/api/app/db/tables/automation.py:160'
+  kind: permission
+  tool: crosshair
+  harm: 'medium - a template firing for no one, or a user-less live workflow'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_workflows_repository.py'

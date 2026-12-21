@@ -535,7 +535,7 @@ class TestReportSandboxEvent:
             "ec4e4d58ac3cd064cccd5c7e",
             "lab",
             TodoActivityEvent.SANDBOX_EVENT,
-            "save_failed: tar failed",
+            {"kind": "save_failed", "detail": "tar failed"},
         )
         fire.assert_awaited_once_with(
             todo,
@@ -556,13 +556,13 @@ class TestReportSandboxEvent:
                 "ca978112ca1bbdcafac231b3",
                 "lab",
                 TodoActivityEvent.SANDBOX_EVENT,
-                "sandbox_renewed: 12 min left",
+                {"kind": "sandbox_renewed", "detail": "12 min left"},
             ),
             (
                 "3e23e8160039594a33894f65",
                 "lab",
                 TodoActivityEvent.SANDBOX_EVENT,
-                "sandbox_renewed: 12 min left",
+                {"kind": "sandbox_renewed", "detail": "12 min left"},
             ),
         ]
         fire.assert_not_awaited()

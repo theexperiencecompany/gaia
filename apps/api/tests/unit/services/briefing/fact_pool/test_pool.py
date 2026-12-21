@@ -15,6 +15,8 @@ from tests.factories import make_todo, make_user_id
 
 from app.agents.prompts.brief_fact_prompts import CALENDAR_UNAVAILABLE, NO_CALENDAR_CONNECTED
 from app.constants.briefing import (
+    BRIEF_GROUP_LINES_CHARS,
+    BRIEF_GROUP_TITLES_CHARS,
     BRIEFING_RHYTHM_WORKFLOW_KEYS,
     BriefAction,
     BriefOutcome,
@@ -26,12 +28,13 @@ from app.db.repositories.email_verdicts import email_verdict_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
-from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
+from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, MustShowReason
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import UnreadSource
 from app.models.brief_pool_models import (
     DataSeries,
     GoalState,
+    QuoteSpan,
     RunsPerDay,
     SeriesPoint,
     SeriesShape,
@@ -48,13 +51,19 @@ from app.models.todo_models import ExternalRefSource
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import DayWindow
+from app.services.briefing.composition.coverage import unsaid_facts
+from app.services.briefing.fact_pool import render
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext, PoolReads, build_fact_pool
 from app.services.briefing.fact_pool.render import (
     Voiced,
     context_block,
     goal_line,
+    group_lines,
     item_line,
+    item_lines,
+    item_state,
     pool_block,
+    repeat_note,
     series_line,
 )
 from app.services.briefing.goals import StatedGoal
@@ -179,7 +188,6 @@ async def _reads() -> PoolReads:
         signals=[_MAYA, _INVOICE],
         calendar=[meeting],
         goals=[StatedGoal("Launch the GAIA mobile app", ("GAIA",))],
-        criteria={"Gmail": "a person waiting on a reply"},
         work=await read_work(USER_ID, WINDOW.start),
     )
 
@@ -239,11 +247,6 @@ class TestTheFactPool:
 
         assert goal.stalled == ["GAIA store listing"]
 
-    async def test_each_apps_criteria_ride_with_the_pool(self, stores: Stores) -> None:
-        pool = await _pool()
-
-        assert pool.criteria == {"Gmail": "a person waiting on a reply"}
-
     async def test_a_failure_and_a_deadline_today_reach_the_composer_marked_must_show(
         self, stores: Stores
     ) -> None:
@@ -268,7 +271,6 @@ class TestTheFactPool:
             signals=[],
             calendar=[],
             goals=[],
-            criteria={},
             work=reads.work,
         )
 
@@ -289,7 +291,6 @@ class TestTheFactPool:
             signals=[],
             calendar=[],
             goals=[],
-            criteria={},
             work=reads.work,
         )
 
@@ -455,8 +456,8 @@ class TestTheVoicesLine:
     def test_a_must_show_item_says_why_to_the_composition_and_the_voice_does_not_hear_it(
         self,
     ) -> None:
-        failed = self._item(state=ItemState.FAILED, must_show=True)
-        due = self._item(must_show=True)
+        failed = self._item(state=ItemState.FAILED, must_show=MustShowReason.FAILED)
+        due = self._item(must_show=MustShowReason.DUE_TODAY)
 
         assert item_line(1, failed, CONTEXT.clock).endswith(" | must show: failed")
         assert item_line(1, due, CONTEXT.clock).endswith(" | must show: due today")
@@ -627,8 +628,11 @@ class TestAnItemLine:
             "2. [GAIA] waiting on you: Approve the MSA | GAIA can act on it | already shown,"
             " still open (first seen 3 days ago, mentioned 2 time(s), last yesterday)"
         )
-        assert item_line(2, item.model_copy(update={"moved": True}), CONTEXT.clock) == (
+        was_running = shown.model_copy(update={"last_state": "gaia"})
+        moved = item.model_copy(update={"moved": True, "memory": was_running})
+        assert item_line(2, moved, CONTEXT.clock) == (
             "2. [GAIA] waiting on you: Approve the MSA | GAIA can act on it"
+            " | moved since the last brief: was in progress"
         )
 
     def test_an_item_says_every_fact_its_producer_knows_in_order(self) -> None:
@@ -844,19 +848,279 @@ class TestAnEmptyPool:
             due_at=datetime(2026, 11, 11, 19, 30, tzinfo=UTC),
             gaia_acts=True,
         )
-        pool = FactPool(
-            items={1: rent}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={}
-        )
+        pool = FactPool(items={1: rent}, series=[], quotes=[], goals=[], context=CONTEXT)
 
         assert (
             pool_block(pool).split("\n")[1]
             == "1. [GAIA] waiting on you: Rent | due Thu Nov 12 | GAIA can act on it"
         )
 
+    def test_each_app_is_one_group_listing_its_items_and_how_many_are_news(self) -> None:
+        def item(source: str, app: str, **fields: object) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {"origin": "app_signal", "source": source, "app": app, "state": "you", "title": "T"}
+                | fields
+            )
+
+        items = {
+            1: item("gmail", "Gmail"),
+            2: item("linear", "Linear", seen_before=True),
+            3: item("gmail", "Gmail", seen_before=True),
+            4: item("googlecalendar", "Google Calendar", origin="event"),
+            5: item("linear", "Linear"),
+            6: item("linear", "Linear", moved=True),
+            7: item("slack", "Slack", seen_before=True),
+            8: item("linear", "Linear", state="lookback", gone=True),
+        }
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+
+        assert group_lines(pool) == [
+            "G1 | Gmail | items 1, 3 | 1 with news: 1 new since the last brief, 0 moved, 0 gone",
+            "G2 | Linear | items 2, 5, 6, 8 | 3 with news: 1 new since the last brief, 1 moved, 1 gone",
+            "G3 | Slack | items 7 | 0 with news",
+        ]
+        assert "GROUPS\n" + "\n".join(group_lines(pool)) + "\nSERIES" in pool_block(pool)
+
+    def test_an_item_of_gaias_own_that_moved_says_where_it_stood_and_a_scout_row_does_not(
+        self,
+    ) -> None:
+        """Founder ask (Dec 15): each mention says what changed since yesterday."""
+        memory = SignalMemoryDocument(
+            user_id="u", integration_id=None, external_id="todo:1", last_state="gaia"
+        )
+        mine = TestTheVoicesLine._item
+        moved = mine(memory=memory, moved=True)
+        still = mine(memory=memory)
+        row = mine(memory=memory, moved=True, origin=CandidateOrigin.APP_SIGNAL, signal=_MAYA)
+
+        assert item_line(1, moved, CONTEXT.clock).endswith(
+            " | moved since the last brief: was in progress"
+        )
+        assert "moved since" not in item_line(1, still, CONTEXT.clock)
+        unknown = mine(memory=memory.model_copy(update={"last_state": None}), moved=True)
+        assert "moved since" not in item_line(1, unknown, CONTEXT.clock)
+        assert "moved since the last brief" not in item_line(1, row, CONTEXT.clock)
+
+    def test_an_event_or_must_show_item_is_listed_and_the_items_after_it_still_are(self) -> None:
+        def item(n: int, **fields: object) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {
+                    "origin": "app_signal",
+                    "source": "linear",
+                    "app": "Linear",
+                    "state": "you",
+                    "title": f"ENG-{n}",
+                }
+                | fields
+            )
+
+        items = {
+            1: item(1, origin="event", source="googlecalendar", app="Google Calendar"),
+            2: item(2, must_show=MustShowReason.REAL_PROBLEM),
+            3: item(3),
+        }
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+
+        assert item_lines(pool) == [item_line(n, items[n], CONTEXT.clock) for n in (1, 2, 3)]
+
+    @pytest.mark.parametrize("over", [0, 1], ids=["fits-exactly", "one-char-over"])
+    def test_a_line_that_fits_its_groups_share_exactly_is_listed_whole_and_one_over_is_not(
+        self, monkeypatch: pytest.MonkeyPatch, over: int
+    ) -> None:
+        def row(n: int) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {
+                    "origin": "app_signal",
+                    "source": "linear",
+                    "app": "Linear",
+                    "state": "you",
+                    "title": f"ENG-{n}",
+                }
+            )
+
+        items = {n: row(n) for n in range(1, 4)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+        whole = [item_line(n, items[n], CONTEXT.clock) for n in (1, 2, 3)]
+        short = [f"{n}. [Linear] waiting on you: ENG-{n}" for n in (1, 2, 3)]
+        monkeypatch.setattr(render, "BRIEF_GROUP_LINES_CHARS", len(whole[0]) + len(whole[1]) - over)
+        monkeypatch.setattr(
+            render, "BRIEF_GROUP_TITLES_CHARS", len(short[2]) + (len(short[1]) - 1) * over
+        )
+
+        lines = item_lines(pool)
+
+        if over:
+            assert lines == [
+                whole[0],
+                short[1],
+                "and 1 more items of G1, not listed: sum them up in the group's note",
+            ]
+        else:
+            assert lines == [whole[0], whole[1], short[2]]
+
+    def test_a_flooded_group_is_listed_in_a_bounded_share_and_its_must_show_items_whole(
+        self,
+    ) -> None:
+        """No count cap: 500 rows of one app reach the composer within its share, none dropped."""
+
+        def row(n: int, **fields: object) -> BriefCandidate:
+            return BriefCandidate.model_validate(
+                {
+                    "origin": "app_signal",
+                    "source": "linear",
+                    "app": "Linear",
+                    "state": "you",
+                    "title": f"ENG-{n} retries",
+                    "detail": "x" * 150,
+                }
+                | fields
+            )
+
+        items = {n: row(n) for n in range(1, 501)}
+        items[500] = row(500, must_show=MustShowReason.REAL_PROBLEM)
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+
+        lines = item_lines(pool)
+
+        whole = [line for line in lines if "x" * 150 in line]
+        titles = [line for line in lines if line.endswith(" retries")]
+        assert sum(map(len, lines)) < BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS + 1000
+        assert whole[-1].startswith("500. [Linear]")
+        assert titles[0] == f"{len(whole)}. [Linear] waiting on you: ENG-{len(whole)} retries"
+        unlisted = 499 - (len(whole) - 1) - len(titles)
+        assert lines[-1] == (
+            f"and {unlisted} more items of G1, not listed: sum them up in the group's note"
+        )
+
+    def test_a_row_past_its_groups_whole_share_keeps_its_state_and_repeat_note(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """#2284 review: title-only rows lost "found by its scout" and the repeat note."""
+        memory = SignalMemoryDocument(
+            user_id="u", integration_id="linear", external_id="ENG-2", times_shown=1
+        )
+        items = {1: _flood_row(1), 2: _flood_row(2, memory=memory, signal=_SIGNAL)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+        monkeypatch.setattr(
+            render, "BRIEF_GROUP_LINES_CHARS", len(item_line(1, items[1], CONTEXT.clock))
+        )
+
+        short = item_lines(pool)[1]
+
+        assert short.startswith(f"2. [Linear] {item_state(items[2])}: ENG-2 retries")
+        assert repeat_note(items[2], CONTEXT.clock) in short
+        assert "x" * 150 not in short
+
+    def test_a_changed_row_past_its_groups_whole_share_still_says_how_it_changed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """#2317 review: a title-only row lost "due moved from Fri to Mon", so the change went unsaid."""
+        items = {
+            1: _flood_row(1),
+            2: _flood_row(2, changes=["due moved from Fri Oct 23 to Mon Oct 26"]),
+        }
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+        monkeypatch.setattr(
+            render, "BRIEF_GROUP_LINES_CHARS", len(item_line(1, items[1], CONTEXT.clock))
+        )
+
+        short = item_lines(pool)[1]
+
+        assert "x" * 150 not in short
+        assert short.endswith(" | due moved from Fri Oct 23 to Mon Oct 26")
+
+    def test_a_flooded_groups_line_names_only_the_items_listed_and_counts_the_rest(self) -> None:
+        """#2284 review: the GROUPS line listed all 500 ids after the items were cut to a share."""
+        items = {n: _flood_row(n) for n in range(1, 501)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+
+        listed = [int(line.split(".")[0]) for line in item_lines(pool) if line[0].isdigit()]
+        [group] = group_lines(pool)
+
+        assert f"items {', '.join(map(str, listed))} and {500 - len(listed)} more |" in group
+        assert len(pool_block(pool)) < BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS + 1500
+
+    def test_a_flooded_groups_quotes_are_only_those_of_the_items_laid_out_whole(self) -> None:
+        """#2284 review: 500 authored rows still sent 500 quote lines after their items were cut."""
+        items = {n: _flood_row(n) for n in range(1, 501)}
+        quotes = [
+            QuoteSpan(
+                id=f"q{n}",
+                text=f"words {n}",
+                author="Dan",
+                source="linear",
+                app="Linear",
+                item_id=n,
+            )
+            for n in range(1, 501)
+        ]
+        pool = FactPool(items=items, series=[], quotes=quotes, goals=[], context=CONTEXT)
+
+        shown = [int(line.split(".")[0]) for line in item_lines(pool) if "x" * 150 in line]
+        block = pool_block(pool)
+
+        assert 0 < len(shown) < 500
+        assert all(f'on item {n}: "words {n}"' in block for n in shown)
+        assert block.count(", in Linear, on item ") == len(shown)
+        assert len(block) < BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS + 6000
+
+    def test_a_must_show_item_keeps_its_quote_whatever_floods_its_group(self) -> None:
+        items = {n: _flood_row(n) for n in range(1, 501)}
+        items[501] = _flood_row(501, must_show=MustShowReason.REAL_PROBLEM)
+        quote = QuoteSpan(
+            id="q501", text="it is down", author="Dan", source="linear", app="Linear", item_id=501
+        )
+        pool = FactPool(items=items, series=[], quotes=[quote], goals=[], context=CONTEXT)
+
+        assert 'on item 501: "it is down"' in pool_block(pool)
+
+    def test_a_group_whose_only_item_is_too_long_to_list_still_says_how_many_it_holds(self) -> None:
+        items = {1: _flood_row(1, title="t" * (BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS))}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+
+        [group] = group_lines(pool)
+
+        assert group.startswith("G1 | Linear | items ")
+        assert "1 more" in group
+
+    def test_each_unsaid_group_is_resent_under_its_app_with_its_own_items_only(self) -> None:
+        items = {
+            1: _flood_row(1),
+            2: _flood_row(2),
+            3: _flood_row(3, source="slack", app="Slack", title="#ops page"),
+            4: _flood_row(4, source="slack", app="Slack", title="#ops other"),
+        }
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+
+        resent = unsaid_facts(["G1", "G2"], pool).split("\n")
+
+        assert resent[0] == "G1 (Linear):"
+        assert resent[3] == "G2 (Slack):"
+        assert [line.split(". ")[0] for line in resent[1:3]] == ["1", "2"]
+        assert [line.split(". ")[0] for line in resent[4:]] == ["3", "4"]
+
+    def test_an_unsaid_group_of_one_item_is_named_by_that_item(self) -> None:
+        items = {1: _flood_row(1)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+
+        assert unsaid_facts(["G1"], pool).split("\n")[0] == "G1 (Linear):"
+
+    def test_a_flooded_group_left_unsaid_is_resent_within_the_same_share(self) -> None:
+        """#2284 review: the coverage rewrite sent every one of an unsaid group's 500 rows whole."""
+        items = {n: _flood_row(n) for n in range(1, 501)}
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
+
+        resent = unsaid_facts(["G1"], pool)
+
+        assert len(resent) < BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS + 500
+        assert "not listed: sum them up" in resent
+
     def test_each_part_with_nothing_in_it_says_none(self) -> None:
-        pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT)
 
         assert pool_block(pool).split("\n")[1:] == [
+            "(none)",
+            "GROUPS",
             "(none)",
             "SERIES",
             "(none)",
@@ -867,7 +1131,7 @@ class TestAnEmptyPool:
         ]
 
     def test_the_items_part_opens_by_saying_what_each_state_means(self) -> None:
-        pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT)
 
         assert pool_block(pool).split("\n")[0] == (
             "ITEMS (done by GAIA / done by the user / closed: finished since Tue Nov 10, 5:30 AM,"
@@ -875,7 +1139,7 @@ class TestAnEmptyPool:
             " that is not being worked on now, its line says where it stands; waiting on you:"
             " needs the user; failed: broke and needs the user; note: news that needs nothing;"
             " found by its scout: a row from one of the user's apps, its line says how the app"
-            " shows it, and that app's criteria decide whether it needs the user;"
+            " shows it and which question it answers;"
             " on their list, undated: an undated todo of their own, never news and never the"
             " lead. An item marked already shown, still open was already shown, unchanged: not"
             " news, so it never leads)"
@@ -883,9 +1147,7 @@ class TestAnEmptyPool:
 
     async def test_several_items_each_take_a_line(self, stores: Stores) -> None:
         reads = await _reads()
-        pool = FactPool(
-            items=reads.items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={}
-        )
+        pool = FactPool(items=reads.items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         lines = pool_block(pool).split("\n")
 
@@ -983,3 +1245,22 @@ class TestSeriesAndGoalLines:
         assert goal_line(goal) == (
             'g1 | "Ship" | linked todos: 0 finished since Thu Nov 5, 1 open: Ship the beta'
         )
+
+
+_SIGNAL = Signal(
+    integration_id="linear", app="Linear", external_id="ENG-2", kind="issue", title="ENG-2 retries"
+)
+
+
+def _flood_row(n: int, **fields: object) -> BriefCandidate:
+    return BriefCandidate.model_validate(
+        {
+            "origin": "app_signal",
+            "source": "linear",
+            "app": "Linear",
+            "state": "you",
+            "title": f"ENG-{n} retries",
+            "detail": "x" * 150,
+        }
+        | fields
+    )

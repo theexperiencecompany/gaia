@@ -17,7 +17,6 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.helpers import ensure_postgres_conversation
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.email import SignupDelivery
@@ -364,19 +363,7 @@ class TestOnboardingWrites:
         assert onboarding.house == "frostpeak"
         assert onboarding.phase == OnboardingPhase.PERSONALIZATION_COMPLETE
 
-    async def test_mark_gmail_personalization_done_stamps_marker_and_conversation(
-        self, repo, new_user, pg_engine
-    ):
-        created = await repo.create(new_user())
-        await ensure_postgres_conversation(pg_engine, "conv-1", created.id)
-        await repo.mark_gmail_personalization_done(created.id, conversation_id="conv-1")
-
-        onboarding = (await repo.get(created.id)).onboarding
-        assert onboarding is not None
-        assert isinstance(onboarding.gmail_personalization_at, datetime)
-        assert onboarding.holo_conversation_id == "conv-1"
-
-    async def test_mark_gmail_personalization_done_omits_missing_conversation(self, repo, new_user):
+    async def test_mark_gmail_personalization_done_stamps_the_marker(self, repo, new_user):
         created = await repo.create(new_user())
         await repo.mark_gmail_personalization_done(created.id)
 

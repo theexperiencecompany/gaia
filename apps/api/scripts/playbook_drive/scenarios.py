@@ -74,7 +74,7 @@ def script(*parts: str) -> str:
 def write(picks: list[dict[str, Any]], description: str = "drive") -> str:
     return tool(
         "write_playbook",
-        {"description": description, "steps": picks, "result_brief": "Say what ran."},
+        {"description": description, "steps": picks},
     )
 
 

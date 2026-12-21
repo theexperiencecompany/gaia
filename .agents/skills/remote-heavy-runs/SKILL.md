@@ -172,4 +172,4 @@ onto the new version only when no pane is busy
 | Host label | Account | Checkout | Notes |
 |---|---|---|---|
 | `Macbook M4` | `gaia` (non-admin) | `~/gaia-runner` | Idle most of the time. Its Postgres, Redis and `com.gaia.*` launchd agents are always-on services: leave them alone. |
-| `gaia-home-server` | `aryan` | none yet | Runs CI runners and docker. Check it is idle first, and prefer the M4. |
+| `gaia-home-server` | `aryan` | none yet | Runs docker and the merge queue's sandbox. Check it is idle first, and prefer the M4. |

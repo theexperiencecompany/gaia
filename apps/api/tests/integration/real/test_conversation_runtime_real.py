@@ -96,7 +96,11 @@ from app.constants.conversation import (
     STEP_TICK_SECONDS,
 )
 from app.constants.graphs import GraphName
-from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, BackgroundOwner
+from app.constants.hil import (
+    APPROVAL_REQUEST_TOOL_NAME,
+    APPROVAL_TICKET_CONTEXT_KEY,
+    BackgroundOwner,
+)
 from app.constants.notifications import NotificationChannel
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import WaitCondition, WaiterKind
@@ -1089,6 +1093,8 @@ async def _measured_turn(rig: Rig, engine: AsyncEngine, monkeypatch: pytest.Monk
         with (
             _counting_statements(engine) as statements,
             _marking_reply_opens(rig, statements, trips, marks),
+            # The claim's liveness beat is the wall clock's (an EXPIRE every 2.5 s held), not the turn's.
+            patch.object(rig.ports.log, "beat", AsyncMock(return_value=True)),
         ):
             with patch("app.services.conversation.send.capture"):
                 await rig.submit("m2", "and again")
@@ -1131,7 +1137,7 @@ async def test_a_message_over_the_budget_is_refused_before_it_is_logged_or_answe
     before = await rig.entries()
     refused = AsyncMock(side_effect=CostBudgetExceededException(feature="chat_messages"))
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", refused),
+        patch("app.services.conversation.send.charge_turn", refused),
         pytest.raises(CostBudgetExceededException),
     ):
         await rig.submit("m2", "and again")
@@ -1482,7 +1488,7 @@ async def test_a_conversation_continues_on_the_step_with_its_logged_history(
     )
     await _legacy_turn(rig, "when should I visit Paris?")
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
     ):
         accepted = await submit_message(
@@ -2302,7 +2308,9 @@ async def test_a_todo_wake_gets_one_write_up_in_its_chat_and_that_write_up_is_wh
         == "Acme accepted the quote and asked for the invoice"
     )
     assert delivery.finished.await_args.args[2] == "run_acme"
-    assert "result sent on telegram" in delivery.finished.await_args.args[3]
+    assert {"outcome=delivered", "platform=telegram"} <= set(
+        delivery.finished.await_args.args[3].split()
+    )
     # The todo's chat is reached from the todo: its write-up leaves no unread dot.
     assert await _unread(rig) is False
 
@@ -2429,7 +2437,7 @@ async def test_a_todo_run_that_found_nothing_for_the_user_settles_silent_and_sen
     ]
     assert [(r.text, r.tool_data) for r in await rig.of(Reply)] == [("", ())]
     delivery.sent.assert_not_awaited()
-    assert "the run found nothing for the user" in delivery.finished.await_args.args[3]
+    assert delivery.finished.await_args.args[3].startswith("outcome=nothing_to_report ")
 
 
 @pytest.mark.service
@@ -2568,7 +2576,6 @@ def _playbook(user_id: str) -> PlaybookDocument:
             ToolStep(id="fetch", tool="GMAIL_FETCH_EMAILS", args={}),
             ToolStep(id="send", tool="GMAIL_SEND_EMAIL", args={}),
         ],
-        result_brief="s",
         created_at=now,
         updated_at=now,
     )
@@ -2584,8 +2591,8 @@ def _replay_seams(rig: Rig, replay: _GatedReplay) -> Iterator[None]:
     """Replay against the rig's conversation; the tools answer through replay, the narration says Two sent."""
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(playbook_runner, "_replay_call", replay.call),
@@ -2659,8 +2666,8 @@ async def _fire_rig(
     notified = AsyncMock()
     with (
         patch.object(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value=rig.conversation_id),
         ),
         patch.object(workflow_tasks, "_notify_run_finished", notified),
@@ -2804,7 +2811,7 @@ async def test_a_fire_during_a_users_chat_turn_is_answered_after_it_never_merged
             await appended.wait()
 
         model._during[0] = fire_mid_chat
-        with patch.object(workflow_tasks, "accept", accept_and_say):
+        with patch.object(conversation_service, "accept", accept_and_say):
             await rig.send("m1", "what time is it?")
             await model.entered(0).wait()
             await appended.wait()
@@ -3159,7 +3166,7 @@ async def test_two_concurrent_first_sends_make_one_conversation_holding_both(
     rig.effects.hold_kicks = True
     fresh = f"convrt-{uuid4().hex[:10]}"
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
     ):
         await asyncio.gather(*(_submit(fresh, rig.user_id, f"m{n}") for n in range(4)))
@@ -3174,7 +3181,7 @@ async def test_another_users_conversation_id_is_refused(rig_for: RigFactory) -> 
     rig = await rig_for(gated("hi"))
     rig.effects.hold_kicks = True
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
         pytest.raises(ConversationIdTakenError),
     ):
@@ -3796,7 +3803,6 @@ async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_o
     with (
         patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn),
         patch("app.services.hil.resume.WorkflowQueueService.queue_workflow_execution", new=queued),
-        patch("app.services.hil.resume.get_last_run_brief", new=AsyncMock(return_value="")),
     ):
         for _ in range(2):
             await ledger_decide.decide_ledger(
@@ -3805,7 +3811,7 @@ async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_o
 
     [resumed] = queued.await_args_list
     assert resumed.args[:2] == ("wf-1", rig.user_id)
-    assert resumed.args[2]["resume_from_approval"] == approval_id
+    assert approval_id in str(resumed.args[2][APPROVAL_TICKET_CONTEXT_KEY])
     assert (
         _approval_card(rig.conversation_id, await rig.entries()).data.outcome
         is ApprovalOutcome.APPROVED

@@ -52,33 +52,23 @@ describe("renderCardText", () => {
     );
   });
 
-  it("writes link actions as [label](url) so every platform can localise them", () => {
+  it("writes a link button as its bare URL, never a label", () => {
     const result = renderCardText(makeCard({ actions: [DASHBOARD] }));
-    expect(result).toContain("[Dashboard](https://app.gaia.com)");
+    expect(result).toContain("https://app.gaia.com");
+    expect(result).not.toContain("Dashboard");
   });
 
-  it("renders links as Slack <url|label>, pipe-separated", () => {
-    const result = renderForPlatform(
-      renderCardText(
-        makeCard({
-          actions: [
-            { kind: "link", label: "A", url: "https://a.com" },
-            { kind: "link", label: "B", url: "https://b.com" },
-          ],
-        }),
-      ),
-      "slack",
+  it("puts each link on its own line, bare on every platform", () => {
+    const card = makeCard({
+      actions: [
+        { kind: "link", label: "A", url: "https://a.com" },
+        { kind: "link", label: "B", url: "https://b.com" },
+      ],
+    });
+    expect(renderCardText(card)).toContain("https://a.com\nhttps://b.com");
+    expect(renderForPlatform(renderCardText(card), "whatsapp")).not.toContain(
+      "(",
     );
-    expect(result).toContain("<https://a.com|A> | <https://b.com|B>");
-  });
-
-  it("renders links as WhatsApp label (url)", () => {
-    const result = renderForPlatform(
-      renderCardText(makeCard({ actions: [DASHBOARD] })),
-      "whatsapp",
-    );
-    expect(result).toContain("Dashboard (https://app.gaia.com)");
-    expect(result).not.toContain("[Dashboard](https://app.gaia.com)");
   });
 
   it("puts the author first and the italic footer last", () => {

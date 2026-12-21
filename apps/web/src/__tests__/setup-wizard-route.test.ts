@@ -6,6 +6,7 @@ import {
   opensSetupWizard,
   setupWizardOwed,
 } from "@/features/setup-wizard/utils/setupWizardRoute";
+import { selfhostDeployment } from "./helpers/deployment";
 
 function status(overrides: Partial<SetupStatus>): SetupStatus {
   return {
@@ -14,15 +15,7 @@ function status(overrides: Partial<SetupStatus>): SetupStatus {
     registration_policy: "invite_only",
     needs_setup: true,
     wizard_dismissed: false,
-    deployment: {
-      kind: "selfhost",
-      bills: false,
-      local_code_sandbox: false,
-      blob_store: "local",
-      gaia_support: false,
-      instance_toolkits: true,
-      private_network_endpoints: true,
-    },
+    deployment: selfhostDeployment(),
     providers: {},
     features: {},
     plans_seeded: false,

@@ -24,6 +24,7 @@ from app.services.question_service import (
     close_question,
     open_question_of,
     open_todo_questions,
+    questions_asked_in,
     resume_with_answer,
     take_question_of,
 )
@@ -141,6 +142,17 @@ class TestClosing:
         ] * 2
         assert capture.call_args.args[1].via == "new_run"
 
+    async def test_the_questions_asked_in_a_chat_are_read_oldest_first(self) -> None:
+        older = _question().model_copy(update={"created_at": datetime(2026, 12, 1, tzinfo=UTC)})
+        newer = _question().model_copy(update={"created_at": datetime(2026, 12, 2, tzinfo=UTC)})
+        with patch(
+            f"{MODULE}.wait_repository.find_met", AsyncMock(return_value=[newer, older])
+        ) as find:
+            asked = await questions_asked_in(USER, "chat-1")
+
+        assert asked == [older, newer]
+        find.assert_awaited_once_with(USER, QUESTION, "chat-1")
+
     async def test_each_todo_reads_the_question_it_waits_on(self) -> None:
         asked = [
             _question("60c5590f72eef292f9545afc"),
@@ -193,6 +205,24 @@ class TestAnAnswerResumesTheRun:
             "wf-1",
             USER,
             context={WAIT_MET_CONTEXT_KEY: question_answered_brief("Which database?", "Use Tasks")},
+        )
+
+    async def test_a_chats_executor_is_handed_the_answer_in_the_chat_that_asked(
+        self, _closes
+    ) -> None:
+        """Regression: an answer given in a newer chat ran as a new task there and left the asking chat's work paused."""
+        asked = _question(waiter=WaiterKind.CHAT, waiter_id="chat-a", subject_id="chat-a")
+        with patch(
+            "app.agents.core.background.executor_runner.deliver_to_executor", AsyncMock()
+        ) as delivered:
+            assert await resume_with_answer(asked, "the first one", "reply") is True
+
+        _closes.assert_awaited_once_with(asked, "reply")
+        (chat, user, task), _ = delivered.await_args
+        assert (chat, user.user_id, task) == (
+            "chat-a",
+            USER,
+            question_answered_brief("Which database?", "the first one"),
         )
 
     async def test_a_workflow_that_cannot_be_queued_says_so(self) -> None:

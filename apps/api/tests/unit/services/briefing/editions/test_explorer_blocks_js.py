@@ -95,3 +95,15 @@ def test_a_third_series_repeats_the_first_style_dotted_and_the_key_says_so() -> 
     assert [bool(s.get("dash")) for s in styles] == [False, True, True, True]
     assert styles[2]["dash"] == styles[3]["dash"] != styles[1]["dash"]
     assert keys == ["", " dash", " dot", " dash dot"]
+
+
+def test_plain_news_prints_no_empty_word_before_its_title_and_a_verb_still_leads() -> None:
+    plain = {"verb": None, "outcome": None, "title": "Muse Ember 1.1", "detail": None, "logo": ""}
+    asked = {**plain, "verb": "Reply", "title": "Dana"}
+    done = {**plain, "outcome": "Paid", "title": "Invoice"}
+
+    html = [_node(f"EXPLORER.blocks.item({json.dumps(i)})") for i in (plain, asked, done)]
+
+    assert "rs-verb" not in html[0]
+    assert '<span class="rs-verb">Reply</span>' in html[1]
+    assert '<span class="rs-verb rs-outcome">Paid</span>' in html[2]

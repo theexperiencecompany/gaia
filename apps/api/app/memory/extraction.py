@@ -13,7 +13,7 @@ from typing import TypeVar
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from app.agents.llm.client import ainvoke_structured_gemini, silent_metered_config
 from app.agents.llm.exceptions import LLM_FALLBACK_EXCEPTIONS, LLMNotConfiguredError
@@ -41,6 +41,7 @@ from app.memory.schemas import (
     ReconcileDecision,
     VerifiedDocument,
 )
+from app.models.message_models import CHAT_TURNS
 from shared.py.wide_events import log
 
 _StructuredT = TypeVar("_StructuredT", bound=BaseModel)
@@ -83,16 +84,6 @@ class SimilarMemory(BaseModel):
     age_days: int = Field(description="How many days ago this memory was stored")
 
 
-class _Turn(BaseModel):
-    """One conversation turn as the extractor renders it."""
-
-    role: str = "user"
-    content: str = ""
-
-
-_TURNS = TypeAdapter(list[_Turn])
-
-
 def format_transcript(messages: list[dict[str, str]]) -> str:
     """Render conversation messages as a plain-text transcript for the LLM.
 
@@ -101,7 +92,9 @@ def format_transcript(messages: list[dict[str, str]]) -> str:
     is dropped.
     """
     lines = [
-        f"{turn.role}: {turn.content}" for turn in _TURNS.validate_python(messages) if turn.content
+        f"{turn.role}: {turn.content}"
+        for turn in CHAT_TURNS.validate_python(messages)
+        if turn.content
     ]
     transcript = "\n".join(lines)
     if len(transcript) <= EXTRACTION_TRANSCRIPT_MAX_CHARS:

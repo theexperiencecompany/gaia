@@ -32,10 +32,13 @@ export const chipVariants = tv({
   },
 });
 
-/** v2's Avatar isBordered: a 2px zinc-700 ring outside a 2px background gap; gaia-avatar-bordered in base.css. */
+/** v2's Avatar isBordered: a 2px zinc-700 ring outside a 2px background gap; gaia-avatar-bordered in base.css. tile is a rounded-square zinc-900 app logo (connected apps). */
 export const avatarVariants = tv({
-  variants: { isBordered: { true: "gaia-avatar-bordered", false: "" } },
-  defaultVariants: { isBordered: false },
+  variants: {
+    isBordered: { true: "gaia-avatar-bordered", false: "" },
+    look: { round: "", tile: "gaia-avatar-tile" },
+  },
+  defaultVariants: { isBordered: false, look: "round" },
 });
 
 /** v2's wide modal sizes, which v3 lacks (it stops at lg, 32rem), on Modal.Dialog, whose Container then takes no size; inset none drops v3's 24px dialog padding for a dialog that lays out its own. */

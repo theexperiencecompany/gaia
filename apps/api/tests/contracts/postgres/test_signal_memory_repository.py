@@ -9,6 +9,7 @@ import pytest
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
 from app.db.repositories.signal_memory import SignalMemoryRepository
+from app.models.scout_models import Signal
 
 OWNER = "6812f0b3c9a14e2b7d5a9401"
 OTHER = "6812f0b3c9a14e2b7d5a9402"
@@ -106,3 +107,103 @@ async def test_forgetting_an_integration_leaves_other_integrations_and_users(rep
         (None, "3"),
     }
     assert await _ids(repo, OTHER, Seen("linear", "1")) == {("linear", "1")}
+
+
+def _row(external_id: str, **fields: object) -> Signal:
+    return Signal.model_validate(
+        {
+            "integration_id": "linear",
+            "app": "Linear",
+            "external_id": external_id,
+            "kind": "issue",
+            "title": f"Issue {external_id}",
+            "state": "Todo",
+        }
+        | fields
+    )
+
+
+async def test_a_scout_rows_tracked_fields_are_kept_and_changed_at_moves_only_when_one_changes(
+    repo,
+):
+    """Founder ask (Dec 16): what changed since the last brief needs each row's last due, title, assignee and amount."""
+    due = _FIRST + timedelta(days=3)
+    await repo.record_signals(
+        OWNER,
+        [_row("1", due_at=due, people=["Ana"], people_role="assignee", amount=120.0)],
+        _FIRST,
+    )
+    await repo.record_signals(
+        OWNER,
+        [_row("1", due_at=due, people=["Ana"], people_role="assignee", amount=120.0)],
+        _LATER,
+    )
+    [same] = await repo.find_for(OWNER, [Seen("linear", "1")])
+    later = _LATER + timedelta(days=1)
+    await repo.record_signals(OWNER, [_row("1", title="Renamed", amount=85.0)], later)
+    [moved] = await repo.find_for(OWNER, [Seen("linear", "1")])
+
+    assert (same.last_due_at, same.last_title, same.last_assignees, same.last_amount) == (
+        due,
+        "Issue 1",
+        ["Ana"],
+        120.0,
+    )
+    assert same.changed_at is None
+    assert (moved.last_due_at, moved.last_title, moved.last_assignees, moved.last_amount) == (
+        None,
+        "Renamed",
+        [],
+        85.0,
+    )
+    assert moved.changed_at == later
+
+    await repo.record_signals(
+        OWNER, [_row("1", title="Renamed", amount=85.0)], later + timedelta(days=1)
+    )
+    [resighted] = await repo.find_for(OWNER, [Seen("linear", "1")])
+
+    assert resighted.changed_at == later
+
+
+async def test_a_complete_read_marks_gone_only_that_apps_unseen_rows_and_a_sighting_brings_one_back(
+    repo,
+):
+    await repo.record_signals(OWNER, [_row("1"), _row("2", state="In Review")], _FIRST)
+    await repo.record_seen(OWNER, [Seen("github", "9")], _FIRST)
+    await repo.record_signals(OTHER, [_row("2")], _FIRST)
+    await repo.record_signals(OWNER, [_row("1")], _LATER)
+
+    assert await repo.mark_gone(OWNER, "linear", _LATER, _LATER, since=_FIRST) == 1
+    assert await repo.mark_gone(OWNER, "linear", _LATER, _LATER, since=_FIRST) == 0
+    [gone] = await repo.find_gone_since(OWNER, _FIRST)
+    assert (gone.external_id, gone.gone_at, gone.gone_state) == ("2", _LATER, "In Review")
+    assert [g.external_id for g in await repo.find_gone_since(OWNER, _LATER)] == ["2"]
+    assert await repo.find_gone_since(OWNER, _LATER + timedelta(seconds=1)) == []
+    assert await repo.find_gone_since(OTHER, _FIRST) == []
+
+    await repo.record_signals(OWNER, [_row("2")], _LATER + timedelta(days=1))
+
+    assert await repo.find_gone_since(OWNER, _FIRST) == []
+
+
+async def test_rows_gone_since_come_oldest_going_first(repo):
+    await repo.record_signals(OWNER, [_row("1"), _row("2"), _row("3")], _FIRST)
+    await repo.record_signals(OWNER, [_row("1"), _row("3")], _LATER)
+    await repo.mark_gone(OWNER, "linear", _LATER, _LATER + timedelta(hours=5), since=_FIRST)
+    await repo.record_signals(OWNER, [_row("1")], _LATER + timedelta(days=1))
+    await repo.mark_gone(
+        OWNER, "linear", _LATER + timedelta(days=1), _LATER + timedelta(hours=1), since=_FIRST
+    )
+
+    assert [g.external_id for g in await repo.find_gone_since(OWNER, _FIRST)] == ["3", "2"]
+
+
+async def test_a_row_only_an_earlier_wider_watch_saw_is_never_gone_to_a_narrower_one(repo):
+    """#2317 review: a relearn narrowed the watch and every row outside it read as closed."""
+    await repo.record_signals(OWNER, [_row("1"), _row("2")], _FIRST)
+    relearned = _FIRST + timedelta(hours=1)
+    await repo.record_signals(OWNER, [_row("1")], _LATER)
+
+    assert await repo.mark_gone(OWNER, "linear", _LATER, _LATER, since=relearned) == 0
+    assert await repo.find_gone_since(OWNER, _FIRST) == []

@@ -14,6 +14,7 @@ from uuid import uuid4
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.constants.todos import GAIA_WAKE_TRIGGERS
+from app.models.arq_payload import ArqPayload
 from app.models.field_types import FiniteFloat, Int32, NonBlankStr
 from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import QuietHoursBypass, TriggerGate, TriggerGateView
@@ -304,7 +305,7 @@ class TriggerSubscriptionView(TriggerSubscription, ResponseModel):
     )
 
 
-class TriggerOrigin(BaseModel):
+class TriggerOrigin(ArqPayload):
     """Why a tracked-todo execution ran, when a subscription woke it.
 
     Threaded as an explicit task parameter rather than inferred: the execution
@@ -335,12 +336,6 @@ class TriggerOrigin(BaseModel):
     def written_by_gaia(self) -> bool:
         """Whether GAIA wrote this wake (a met wait, an expired watch) rather than an outside event."""
         return self.trigger_name in GAIA_WAKE_TRIGGERS
-
-    def __setstate__(self, state: Mapping[str, object]) -> None:
-        """Unpickle with defaults for fields added since: ARQ pickles job args, and pydantic skips defaults."""
-        super().__setstate__(dict(state))
-        for name, info in type(self).model_fields.items():
-            self.__dict__.setdefault(name, info.get_default(call_default_factory=True))
 
 
 class TodoWatch(NamedTuple):

@@ -11,8 +11,7 @@ import pytest
 from tests.factories import make_user_id, stable_object_id
 from tests.helpers import captured_wide_event
 
-from app.constants import briefing as briefing_constants
-from app.constants.briefing import BRIEF_POOL_PER_SOURCE, BriefAction, BriefItemSource
+from app.constants.briefing import BriefAction, BriefItemSource
 from app.constants.integrations import ReadReason
 from app.constants.todos import GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, WaitingOn
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -21,6 +20,7 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
+from app.models import scout_models
 from app.models.brief_candidate_models import (
     BriefCandidate,
     CandidateOrigin,
@@ -44,7 +44,6 @@ from app.models.scout_models import (
     SignalMemoryDocument,
 )
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
-from app.services.briefing import unread
 from app.services.briefing.candidates import pool as candidates_pool
 from app.services.briefing.candidates.memory import sighting
 from app.services.briefing.candidates.pool import (
@@ -57,7 +56,6 @@ from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import stands_part
 from app.services.briefing.scouts.service import ScoutSignals
 from app.services.briefing.work import TrackedWork
-from app.services.integrations.read_status import UnreadIntegration
 from app.services.todos.inbox_desk import INBOX_DESK_REF
 
 USER_ID = make_user_id()
@@ -71,9 +69,15 @@ CLOCK = UserClock(tz=TZ, now_local=NOW.astimezone(TZ))
 @pytest.fixture(autouse=True)
 def memory(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
     """Signal memory as Postgres holds it: nothing seen before unless a test says so."""
-    seams = {"find_for": AsyncMock(return_value=[]), "record_seen": AsyncMock()}
+    seams = {
+        "find_for": AsyncMock(return_value=[]),
+        "record_seen": AsyncMock(),
+        "record_signals": AsyncMock(),
+        "find_gone_since": AsyncMock(return_value=[]),
+    }
     for name, mock in seams.items():
-        monkeypatch.setattr(signal_memory_repository, name, mock)
+        # raising=False: the regression lane runs these tests on a base without every seam.
+        monkeypatch.setattr(signal_memory_repository, name, mock, raising=False)
     return seams
 
 
@@ -92,7 +96,6 @@ def quiet_stores(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         candidates_pool, "get_connected_integration_ids", AsyncMock(return_value=[])
     )
-    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=[]))
 
 
 def _thread_todo(thread_id: str, title: str) -> TodoDocument:
@@ -126,16 +129,13 @@ def _scouts(*remembered: RememberedSignal) -> ScoutSignals:
     return ScoutSignals(
         results=[ScoutResult(integration_id="gmail", app="Gmail", outcome=ScoutOutcome.REPLAYED)],
         remembered=list(remembered),
-        criteria={},
     )
 
 
 async def _gathered(
     work: TrackedWork, scouts: ScoutSignals, open_own: list[TodoDocument] | None = None
 ) -> GatheredCandidates:
-    sources = CandidateSources(
-        work, scouts, [], CLOCK.day_start(days_ago=-1), open_own or [], last_brief_at=LAST_BRIEF
-    )
+    sources = CandidateSources(work, scouts, [], CLOCK.day_start(days_ago=-1), open_own or [])
     return await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
 
@@ -214,13 +214,29 @@ class TestTheCalendarJoinsThePool:
             events,
             CLOCK.day_start(days_ago=-1),
             [],
-            last_brief_at=LAST_BRIEF,
         )
 
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
         [event] = gathered.pool.values()
         assert (event.title, event.is_event, event.time) == ("Board call", True, "3:00 PM")
+
+
+class TestGoneRowsJoinThePool:
+    async def test_a_row_a_complete_read_found_gone_since_the_last_brief_is_named_by_its_app(
+        self, memory: dict[str, AsyncMock]
+    ) -> None:
+        gone = _shown("t-old", "Unread", 1, integration_id="gmail").model_copy(
+            update={"last_title": "Invoice from Acme", "gone_at": NOW}
+        )
+        memory["find_gone_since"].return_value = [gone]
+        sources = CandidateSources(TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [])
+
+        gathered = await gather_candidates(USER_ID, CLOCK, LAST_BRIEF, NOW, sources)
+
+        memory["find_gone_since"].assert_awaited_once_with(USER_ID, LAST_BRIEF)
+        [found] = gathered.pool.values()
+        assert (found.title, found.app, found.gone) == ("Invoice from Acme", "Gmail", True)
 
 
 class TestOwnTodosJoinThePool:
@@ -364,8 +380,10 @@ class TestWhatEarlierBriefsShowedIsNotNews:
         assert candidate.moved and not candidate.is_repeat
         assert gathered.has_news
 
-    async def test_a_scout_row_the_last_brief_passed_over_stays_out_of_the_pool(self) -> None:
-        """The run's look-back start decides passed over: rows first read before it, left out, drop."""
+    async def test_a_scout_row_an_earlier_brief_left_out_stays_in_the_pool_while_it_is_news(
+        self,
+    ) -> None:
+        """Regression (Dec 14): a row read before the last brief and left out was dropped for good."""
         memory = SignalMemoryDocument(
             user_id=USER_ID,
             integration_id="gmail",
@@ -384,7 +402,10 @@ class TestWhatEarlierBriefsShowedIsNotNews:
             TrackedWork(), _scouts(passed, _gmail_signal("new", "New thread"))
         )
 
-        assert [c.title for c in gathered.pool.values()] == ["New thread"]
+        assert [(c.title, c.is_news) for c in gathered.pool.values()] == [
+            ("New thread", True),
+            ("Old thread", True),
+        ]
 
     async def test_an_undated_own_todo_alone_is_no_news(self) -> None:
         undated = TodoDocument(id="bb82030dbc2bcaba32a90bf2", user_id=USER_ID, title="Plan Q1")
@@ -403,10 +424,10 @@ class TestWhereGaiaCanAct:
         connected = AsyncMock(return_value=["gmail", "notion"])
         monkeypatch.setattr(candidates_pool, "get_connected_integration_ids", connected)
         notion = _gmail_signal("n-1", "Roadmap page shared").signal.model_copy(
-            update={"integration_id": "notion", "app": "Notion"}
+            update={"integration_id": "notion", "app": "Notion", "url": "https://notion.so/n-1"}
         )
         linear = _gmail_signal("l-1", "Fix the login redirect").signal.model_copy(
-            update={"integration_id": "linear", "app": "Linear"}
+            update={"integration_id": "linear", "app": "Linear", "url": "https://linear.app/l-1"}
         )
         scouts = ScoutSignals(
             results=[
@@ -419,7 +440,6 @@ class TestWhereGaiaCanAct:
                 ),
             ],
             remembered=[RememberedSignal(signal=notion), RememberedSignal(signal=linear)],
-            criteria={},
         )
         work = TrackedWork(
             blocked=[
@@ -434,9 +454,7 @@ class TestWhereGaiaCanAct:
             CLOCK,
             NOW,
             NOW,
-            CandidateSources(
-                work, scouts, events, CLOCK.day_start(days_ago=-1), [], last_brief_at=LAST_BRIEF
-            ),
+            CandidateSources(work, scouts, events, CLOCK.day_start(days_ago=-1), []),
         )
 
         assert [(c.source, c.gaia_acts) for c in gathered.pool.values()] == [
@@ -521,7 +539,12 @@ def _app_signal(
 ) -> RememberedSignal:
     found = _gmail_signal(f"t{n}", f"{app} {n}")
     signal = found.signal.model_copy(
-        update={"importance": importance, "integration_id": app.lower(), "app": app}
+        update={
+            "importance": importance,
+            "integration_id": app.lower(),
+            "app": app,
+            "url": f"https://{app.lower()}.example/{n}",
+        }
     )
     memory = _shown(f"t{n}", signal.state or "", 1, app.lower()) if shown else None
     return RememberedSignal(signal=signal, memory=memory)
@@ -535,7 +558,6 @@ async def _gathered_signals(*remembered: RememberedSignal) -> GatheredCandidates
         events,
         CLOCK.day_start(days_ago=-1),
         [],
-        last_brief_at=LAST_BRIEF,
     )
     return await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
@@ -544,31 +566,23 @@ def _titles(gathered: GatheredCandidates, source: str) -> list[str]:
     return [c.title for c in gathered.pool.values() if c.source == source]
 
 
-class TestEachSourceIsCappedByRank:
-    async def test_a_flooded_source_keeps_its_most_important_finds_and_others_keep_theirs(
-        self,
-    ) -> None:
-        normal = [_app_signal(n) for n in range(briefing_constants.BRIEF_POOL_PER_APP)]
-        high = [_app_signal(n, SignalImportance.HIGH) for n in range(100, 102)]
-        linear = [_app_signal(n, app="Linear") for n in range(200, 202)]
+class TestNothingIsDroppedByCount:
+    @pytest.mark.regression
+    async def test_a_busy_app_brings_every_row_with_news_and_the_others_keep_theirs(self) -> None:
+        """Regression (Dec 8-14): a cap of 8 per app dropped 293 candidates a day before anything judged them."""
+        linear = [_app_signal(n, app="Linear") for n in range(28)]
+        slack = [_app_signal(n, app="Slack") for n in range(100, 102)]
 
         async with captured_wide_event() as event:
-            gathered = await _gathered_signals(*normal, *high, *linear)
+            gathered = await _gathered_signals(*linear, *slack)
 
-        assert list(gathered.pool) == list(range(1, briefing_constants.BRIEF_POOL_PER_APP + 4))
-        assert _titles(gathered, "gmail") == [
-            "Gmail 100",
-            "Gmail 101",
-            *(f"Gmail {n}" for n in range(briefing_constants.BRIEF_POOL_PER_APP - 2)),
-        ]
-        assert _titles(gathered, "linear") == ["Linear 200", "Linear 201"]
-        assert [c.title for c in gathered.pool.values() if c.is_event] == ["Board call"]
-        assert event["briefing"]["pool_capped"] == 2
+        assert list(gathered.pool) == list(range(1, 32))
+        assert len(_titles(gathered, "linear")) == 28
+        assert _titles(gathered, "slack") == ["Slack 100", "Slack 101"]
+        assert "pool_capped" not in event.get("briefing", {})
 
-    async def test_what_waits_on_the_user_outranks_what_gaia_finished(self) -> None:
-        done = [
-            _tracked(f"d{n}", f"Done {n}", NEEDS_REPLY_LABEL) for n in range(BRIEF_POOL_PER_SOURCE)
-        ]
+    async def test_everything_gaia_finished_stays_beside_what_waits_on_the_user(self) -> None:
+        done = [_tracked(f"d{n}", f"Done {n}", NEEDS_REPLY_LABEL) for n in range(45)]
         work = TrackedWork(
             blocked=[_tracked("w1", "Approve the MSA", NEEDS_REPLY_LABEL)], completed=done
         )
@@ -576,11 +590,7 @@ class TestEachSourceIsCappedByRank:
         gathered = await _gathered(work, _scouts())
 
         titles = _titles(gathered, "gaia")
-        assert (len(titles), titles[0], titles[-1]) == (
-            BRIEF_POOL_PER_SOURCE,
-            "Approve the MSA",
-            f"Done {BRIEF_POOL_PER_SOURCE - 2}",
-        )
+        assert (len(titles), titles[0]) == (46, "Approve the MSA")
 
     @pytest.mark.regression
     async def test_a_row_an_earlier_brief_already_showed_unchanged_is_not_weighed_again(
@@ -593,30 +603,12 @@ class TestEachSourceIsCappedByRank:
 
         assert _titles(gathered, "gmail") == ["Gmail 100", "Gmail 101"]
 
-    @pytest.mark.regression
-    async def test_one_busy_app_brings_a_handful_of_rows_not_its_whole_backlog(self) -> None:
-        """Regression: Linear brought 28 rows and Docs 40, crowding every other app out."""
-        linear = [_app_signal(n, app="Linear") for n in range(28)]
-        slack = [_app_signal(n, app="Slack") for n in range(100, 102)]
-
-        gathered = await _gathered_signals(*linear, *slack)
-
-        assert len(_titles(gathered, "linear")) == briefing_constants.BRIEF_POOL_PER_APP <= 8
-        assert _titles(gathered, "slack") == ["Slack 100", "Slack 101"]
-
-    async def test_a_pool_within_its_caps_drops_nothing_and_says_nothing(self) -> None:
-        async with captured_wide_event() as event:
-            gathered = await _gathered_signals(_app_signal(1))
-
-        assert _titles(gathered, "gmail") == ["Gmail 1"]
-        assert "pool_capped" not in event.get("briefing", {})
-
     async def test_every_calendar_event_stays_for_the_calendar_is_listed_whole(self) -> None:
         events = [
             BriefingEvent(
                 date="2026-11-11", start=f"{8 + n // 4:02d}:{15 * (n % 4):02d}", title=f"Call {n}"
             )
-            for n in range(BRIEF_POOL_PER_SOURCE + 3)
+            for n in range(43)
         ]
         sources = CandidateSources(
             TrackedWork(),
@@ -624,7 +616,6 @@ class TestEachSourceIsCappedByRank:
             events,
             CLOCK.day_start(days_ago=-1),
             [],
-            last_brief_at=LAST_BRIEF,
         )
 
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -704,7 +695,6 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
             CLOCK.day_start(days_ago=-1),
             [],
             held=held,
-            last_brief_at=LAST_BRIEF,
         )
 
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -733,7 +723,7 @@ async def test_reminders_are_read_from_the_users_day_start_to_the_spans_end(
         CLOCK,
         NOW,
         NOW,
-        CandidateSources(TrackedWork(), _scouts(), [], due_before, [], last_brief_at=LAST_BRIEF),
+        CandidateSources(TrackedWork(), _scouts(), [], due_before, []),
     )
 
     find.assert_awaited_once_with(USER_ID, CLOCK.day_start(), due_before)
@@ -774,9 +764,7 @@ async def test_failed_runs_are_read_for_the_user_since_the_last_brief(
     runs = AsyncMock(return_value=[])
     monkeypatch.setattr(workflow_repository, "find_system_workflows", system)
     monkeypatch.setattr(workflow_executions_repository, "list_since", runs)
-    sources = CandidateSources(
-        TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [], last_brief_at=LAST_BRIEF
-    )
+    sources = CandidateSources(TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [])
 
     await gather_candidates(USER_ID, CLOCK, since, NOW, sources)
 
@@ -805,7 +793,6 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
         CLOCK.day_start(days_ago=-1),
         [],
         held=[held],
-        last_brief_at=LAST_BRIEF,
     )
 
     await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -813,10 +800,8 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
     desk.assert_awaited_once_with(USER_ID, INBOX_DESK_REF)
 
 
-async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_gives(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The record is the one owner: a scout's own skip reason never reaches the brief."""
+async def test_an_app_the_brief_could_not_read_is_named_with_why_its_read_says() -> None:
+    """Dec 17: an app out of time or a utility was named unread; only a real failure is."""
     scouts = ScoutSignals(
         results=[
             ScoutResult(integration_id="gmail", app="Gmail", outcome=ScoutOutcome.REPLAYED),
@@ -827,87 +812,32 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_give
                 skip_reason=ScoutSkipReason.OUT_OF_TIME,
             ),
             ScoutResult(
-                integration_id="posthog",
-                app="PostHog",
+                integration_id="context7",
+                app="Context7",
+                outcome=ScoutOutcome.UTILITY,
+                state=scout_models.AppState.UTILITY,
+            ),
+            ScoutResult(
+                integration_id="notion",
+                app="Notion",
                 outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.NO_READ_ONLY_TOOLS,
+                skip_reason=ScoutSkipReason.NOT_SHARED,
+                state=scout_models.AppState.NOT_SHARED,
+            ),
+            ScoutResult(
+                integration_id="mail",
+                app="email automation",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.SIGNED_OUT,
+                state=scout_models.AppState.SIGNED_OUT,
             ),
         ],
         remembered=[],
-        criteria={},
     )
-    records = [
-        UnreadIntegration("posthog", "PostHog", ReadReason.NO_READ_TOOLS),
-        UnreadIntegration("slack", "Slack", ReadReason.READ_FAILED),
-        # Unread, but no scout of this brief covers it: the free plan's, a dormant user's.
-        UnreadIntegration("todoist", "Todoist", ReadReason.SIGNED_OUT),
-    ]
-    owner = AsyncMock(return_value=records)
-    monkeypatch.setattr(unread, "unread_integrations", owner)
-
-    gathered = await _gathered(TrackedWork(), scouts)
-    owner.assert_awaited_once_with(USER_ID)
-
-    assert gathered.sources_unavailable == [
-        UnreadSource(app="Slack", reason=ReadReason.READ_FAILED)
-    ]
-    assert gathered.mostly_unread is False
-
-
-async def test_a_sign_in_this_run_found_dead_outranks_the_older_read_issue_on_record(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Review: an app stored as couldn't-read that hit a scope step-up stayed couldn't-read."""
-    scouts = ScoutSignals(
-        results=[
-            ScoutResult(
-                integration_id="linear",
-                app="Linear",
-                outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.SIGNED_OUT,
-            )
-        ],
-        remembered=[],
-        criteria={},
-    )
-    records = [UnreadIntegration("linear", "Linear", ReadReason.READ_FAILED)]
-    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))
 
     gathered = await _gathered(TrackedWork(), scouts)
 
     assert gathered.sources_unavailable == [
-        UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT)
-    ]
-
-
-async def test_a_sign_in_this_run_found_dead_is_named_before_its_record_says_so(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Review: a scope step-up raises signed out without expiring the record; the app vanished."""
-    scouts = ScoutSignals(
-        results=[
-            ScoutResult(
-                integration_id="linear",
-                app="Linear",
-                outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.SIGNED_OUT,
-            ),
-            ScoutResult(
-                integration_id="todoist",
-                app="Todoist",
-                outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.SIGNED_OUT,
-            ),
-        ],
-        remembered=[],
-        criteria={},
-    )
-    records = [UnreadIntegration("todoist", "Todoist", ReadReason.SIGNED_OUT)]
-    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))
-
-    gathered = await _gathered(TrackedWork(), scouts)
-
-    assert gathered.sources_unavailable == [
-        UnreadSource(app="Todoist", reason=ReadReason.SIGNED_OUT),
-        UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT),
+        UnreadSource(app="Notion", reason=ReadReason.NOT_SHARED),
+        UnreadSource(app="email automation", reason=ReadReason.SIGNED_OUT),
     ]

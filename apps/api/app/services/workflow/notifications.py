@@ -5,30 +5,28 @@ import on workflow_tasks (which imports the agent stack).
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 from app.constants.chat import CONVERSATION_PATH
 from app.constants.notifications import (
+    LinkPurpose,
+    NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
-    pick_workflow_done_copy,
 )
 from app.models.notification.details_models import WorkflowCompletedNotification
 from app.models.notification.notification_models import (
-    ActionConfig,
-    ActionStyle,
-    ActionType,
-    NotificationAction,
+    ChannelConfig,
     NotificationContent,
     NotificationRequest,
     NotificationSourceEnum,
     NotificationStatus,
     NotificationType,
-    RedirectConfig,
     notification_id,
 )
+from app.models.tell_models import TellLink
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import proactive_destination
+from app.services.notification.link_buttons import link_button
 from app.services.notification_service import notification_service
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowResultDelivered
@@ -40,22 +38,31 @@ class WorkflowRunResult:
 
     execution_id: str
     conversation_id: str
+    #: The run's reply, as GAIA wrote it: the whole message, title and body alike.
     text: str
     message_class: ProactiveMessageClass
+    #: The workflow's delivery channel; None sends it where the user is reached now.
+    channel: NotificationChannel | None = None
+    #: The run's own page, a button under the result; None when no link is live.
+    run_url: str | None = None
 
 
 async def notify_workflow_result(
     *, workflow_id: str, workflow_title: str, user_id: str, run: WorkflowRunResult
 ) -> str:
-    """Tell the user a run finished: the inbox gets a short heads-up, a chat app the result itself.
+    """Tell the user a run finished with the run's own reply; its chat and its page are buttons.
 
-    Keyed by the execution, so a retried run delivery sends nothing twice. Returns the
-    notification's id.
+    The inbox titles it by the workflow's name. Keyed by the execution, so a retried run
+    delivery sends nothing twice. Returns the notification's id.
     """
-    # ``salt`` only rotates the copy per run; it is never shown to the user.
-    title, body = pick_workflow_done_copy(
-        workflow_id, workflow_title, datetime.now(UTC).isoformat()
-    )
+    links = [
+        TellLink(
+            purpose=LinkPurpose.OPEN_CHAT,
+            url=CONVERSATION_PATH.format(conversation_id=run.conversation_id),
+        )
+    ]
+    if run.run_url is not None:
+        links.append(TellLink(purpose=LinkPurpose.OPEN_RUN, url=run.run_url))
     notified = await notification_service.notify(
         NotificationRequest(
             id=notification_id(user_id, "workflow_result", run.execution_id),
@@ -63,22 +70,9 @@ async def notify_workflow_result(
             source=NotificationSourceEnum.WORKFLOW_COMPLETED,
             type=NotificationType.SUCCESS,
             content=NotificationContent(
-                title=title,
-                body=body,
-                actions=[
-                    NotificationAction(
-                        type=ActionType.REDIRECT,
-                        label="View Results",
-                        style=ActionStyle.PRIMARY,
-                        config=ActionConfig(
-                            redirect=RedirectConfig(
-                                url=CONVERSATION_PATH.format(conversation_id=run.conversation_id),
-                                open_in_new_tab=False,
-                                close_notification=True,
-                            )
-                        ),
-                    )
-                ],
+                title=workflow_title,
+                body=run.text,
+                actions=[link_button(link) for link in links],
             ),
             details=WorkflowCompletedNotification(
                 kind=NotificationKind.WORKFLOW_COMPLETED,
@@ -87,6 +81,7 @@ async def notify_workflow_result(
             ),
             message=run.text,
             message_class=run.message_class,
+            channels=_named_channels(run.channel),
         )
     )
     capture(
@@ -101,3 +96,11 @@ async def notify_workflow_result(
         ),
     )
     return notified.record.id
+
+
+def _named_channels(channel: NotificationChannel | None) -> list[ChannelConfig]:
+    """Name the inbox heads-up and the workflow's own channel; none named lets routing find the user."""
+    if channel is None:
+        return []
+    named = dict.fromkeys((NotificationChannel.INAPP, channel))
+    return [ChannelConfig(channel_type=channel_type) for channel_type in named]

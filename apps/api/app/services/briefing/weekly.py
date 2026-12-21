@@ -70,7 +70,7 @@ class WeeklyStanding(Standing):
         facts = inputs.facts
         goal = format_goal_block(self.goals)
         blocks = VoicePromptBlocks(
-            reader=reader_block(self.user),
+            reader=reader_block(self.user, self.clock),
             facts=facts.block,
             goal=goal,
             signals=inputs.signals,
@@ -87,9 +87,7 @@ class WeeklyStanding(Standing):
                 # The goals they stated are their own words, quotable as they stand.
                 values=replace(facts.values, quoted=facts.values.quoted | figures_in([goal])),
                 lead=facts.lead,
-                recent=inputs.recent,
                 grounds=f"{facts.block}\n{inputs.signals}",
-                unread=facts.unread,
             ),
         )
 

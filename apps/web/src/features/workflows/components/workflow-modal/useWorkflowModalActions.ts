@@ -22,6 +22,7 @@ import { type Workflow, workflowApi } from "../../api/workflowApi";
 import { REGENERATION_REASONS } from "../../constants/regeneration";
 import {
   chosenDelivery,
+  chosenDeliveryChannel,
   type WorkflowFormData,
   workflowFormSchema,
   workflowToFormData,
@@ -396,6 +397,7 @@ export function useWorkflowModalActions({
         icon_color: data.icon_color,
         trigger_config: toTriggerConfig(data.trigger_config),
         delivery: chosenDelivery(data),
+        delivery_channel: chosenDeliveryChannel(data),
         integration_ids: selectedIntegrationSlugs,
       };
 

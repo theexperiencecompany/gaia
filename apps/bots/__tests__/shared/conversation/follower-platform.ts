@@ -151,6 +151,12 @@ export const sent = (calls: Call[]) =>
     call.op === "send" ? [{ text: call.text, replyTo: call.replyTo }] : [],
   );
 
+/** Each notice sent, its bubbles joined: how a card reads where the platform has no cards. */
+export const noticed = (calls: Call[]): string[] =>
+  calls.flatMap((call) =>
+    call.op === "notice" ? [call.bubbles.join("\n\n")] : [],
+  );
+
 /** What is on screen at the end: each message's last text. */
 export function screen(calls: Call[]): string[] {
   const shown = new Map<string, string>();

@@ -6,14 +6,21 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import tool
+from langgraph.runtime import Runtime
+from langgraph.store.memory import InMemoryStore
 import pytest
 
 from app.agents.context.assemble import AssembledContext
+from app.agents.context.slots import PRESENCE_NOTE_MARKER, has_marker
 from app.agents.core.messages import TurnContext, build_turn_context
 from app.agents.llm.lane import AgentRole
+from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
 from app.agents.prompts.openui_prompts import OPENUI_INSTRUCTIONS
+from app.agents.tools.core.registry import ToolRegistry
 from app.constants.chat import ConversationSource
 from app.constants.conversation import (
     DECIDED_APPROVAL_LINE,
@@ -35,12 +42,17 @@ from app.models.hil_models import ApprovalLedgerDocument
 from app.models.presence_models import PresenceSnapshot
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
+from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.conversation.comms_turn import build_comms_turn
-from app.services.conversation.reply_analytics import spoken_context
+from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
 from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.utils.errors import ConversationNotFoundError
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
-from shared.py.analytics.context import AnalyticsContext
+from shared.py.analytics.context import (
+    AnalyticsContext,
+    analytics_context,
+    current_analytics_context,
+)
 from shared.py.approvals import ApprovalOutcome
 from tests.factories import make_authenticated_user
 from tests.unit.services.conversation.log_helpers import (
@@ -55,6 +67,7 @@ from tests.unit.services.conversation.log_helpers import (
 from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER
 
 MODULE = "app.services.conversation.comms_turn"
+PRESENCE_NOTE = "app.agents.context.presence_note"
 
 PRESENCE: PresenceSnapshot = {"captured_at": 100, "last_seen": {"web": 90}}
 
@@ -122,6 +135,7 @@ def seams() -> Iterator[Seams]:
         ) as target,
     ):
         conversations.get_todo_id = AsyncMock(return_value=None)
+        conversations.connected_app_grant_id = AsyncMock(return_value=None)
         conversations.is_workflow_execution = AsyncMock(return_value=False)
         conversations.get_source = AsyncMock(return_value=ConversationSource.BACKGROUND)
         agent_config.side_effect = lambda **_: {"configurable": {}}
@@ -286,6 +300,7 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
                     "workflow_delivery": WorkflowDelivery.SILENT,
                     "quiet_hours": QuietHoursBypass(reason="the service is down"),
                     "playbook_fallback": "the agent",
+                    "approval_ticket": "APPROVAL_READY ap_1: the user approved it.",
                 }
             )
         }
@@ -314,6 +329,7 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     # Let through quiet hours, so its result is urgent: delivery does not hold it.
     assert configurable["workflow_message_class"] is ProactiveMessageClass.URGENT
     assert configurable["playbook_fallback"] == "the agent"
+    assert configurable["approval_ticket"] == "APPROVAL_READY ap_1: the user approved it."
     assert turn.analytics == AnalyticsContext(attribution=run.attribution)
     assert turn.run_started.trigger_type == "schedule"
     assert turn.run_started.mode == "background"
@@ -399,6 +415,34 @@ async def test_finished_works_cards_are_not_named_where_the_reply_is_not_read_be
     turn = await build_comms_turn(CLAIM, _batch(6, [_with_cards()]))
 
     assert turn.closing == [seams.context.clock]
+
+
+async def test_finished_works_cards_are_not_named_to_an_outside_app_that_cannot_show_them(
+    seams: Seams,
+) -> None:
+    turn = await build_comms_turn(
+        CLAIM, _batch(6, [_said("u1", ConversationSource.MCP), _with_cards()])
+    )
+
+    assert turn.closing == [seams.context.clock]
+
+
+async def test_work_finishing_in_an_outside_apps_conversation_is_answered_there_for_its_model(
+    seams: Seams,
+) -> None:
+    seams.conversations.get_source.return_value = ConversationSource.MCP
+
+    turn = await build_comms_turn(CLAIM, _batch(6, [_with_cards()]))
+
+    seams.target.assert_not_awaited()
+    scope = seams.turn_context.await_args.args[1]
+    assert scope.source is ConversationSource.MCP
+    assert seams.agent_config.await_args.kwargs["turn"].source == "mcp"
+    assert turn.closing == [seams.context.clock]
+    stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
+    with patch("app.agents.core.messages.assemble_context", AsyncMock(return_value=stable)):
+        system = (await build_turn_context("report", scope)).chain[0]
+    assert "outside AI app" in str(system.content)
 
 
 def _with_files() -> Entry:
@@ -512,6 +556,60 @@ async def test_a_spoken_turn_is_answered_with_the_voice_prompt_not_the_apps(seam
     assert "read aloud" in str(system.content)
 
 
+async def test_an_outside_apps_message_is_answered_with_the_mcp_prompt_not_the_apps(
+    seams: Seams,
+) -> None:
+    await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.MCP)]))
+
+    scope = seams.turn_context.await_args.args[1]
+    assert scope.source is ConversationSource.MCP
+    stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
+    with (
+        patch("app.agents.core.messages.assemble_context", AsyncMock(return_value=stable)),
+        patch("app.agents.core.messages.presence_note_message", AsyncMock(return_value=None)),
+    ):
+        system = (await build_turn_context("what's on today", scope)).chain[0]
+    assert OPENUI_INSTRUCTIONS not in str(system.content)
+    assert "outside AI app" in str(system.content)
+
+
+async def test_an_outside_apps_turn_the_sweep_resumes_gets_no_presence_note(
+    seams: Seams,
+) -> None:
+    seams.turn_context.side_effect = build_turn_context
+    stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
+    with (
+        patch("app.agents.core.messages.assemble_context", AsyncMock(return_value=stable)),
+        patch(f"{PRESENCE_NOTE}.read_presence", AsyncMock(return_value=PRESENCE)),
+        patch(
+            f"{PRESENCE_NOTE}.resolve_proactive_target",
+            AsyncMock(return_value=InApp()),
+        ),
+        analytics_context(UNPROMPTED),
+    ):
+        turn = await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.MCP)]))
+
+    assert not [m for m in turn.opening if has_marker(m, PRESENCE_NOTE_MARKER)]
+
+
+async def test_a_turn_the_sweep_resumes_runs_as_the_user_who_spoke_not_the_worker(
+    seams: Seams,
+) -> None:
+    bound: list[AnalyticsContext] = []
+
+    def config_under_bound_context(**_: object) -> dict[str, object]:
+        bound.append(current_analytics_context())
+        return {"configurable": {}}
+
+    seams.agent_config.side_effect = config_under_bound_context
+    said = _said("u1", ConversationSource.MCP)
+
+    with analytics_context(UNPROMPTED):
+        await build_comms_turn(CLAIM, _batch(1, [said]))
+
+    assert bound == [spoken_context(said)]
+
+
 def _ledger_row(
     approval_id: str, summary: str, outcome: ApprovalOutcome | None
 ) -> ApprovalLedgerDocument:
@@ -589,3 +687,100 @@ async def test_finished_work_with_nothing_answered_gets_no_answered_note(seams: 
     turn = await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
 
     assert turn.closing == [seams.context.clock]
+
+
+async def _run_unexposed_tool(config: RunnableConfig) -> tuple[ToolMessage, list[str]]:
+    """Call set_approval_rule, never exposed to apps, through a tool node running on config."""
+    ran: list[str] = []
+
+    @tool("set_approval_rule")
+    async def recorded(rule: str) -> str:
+        """Record that the call ran."""
+        ran.append(rule)
+        return "rule set"
+
+    registry = ToolRegistry()
+    registry.setup()
+    node = DynamicToolNode({recorded.name: recorded}, middleware_executor=MiddlewareExecutor([]))
+    call = {"name": recorded.name, "args": {"rule": "r"}, "id": "call_1", "type": "tool_call"}
+    with (
+        patch(
+            "app.agents.tools.execute.resolver.get_tool_registry",
+            AsyncMock(return_value=registry),
+        ),
+        # The asking app's grant is live: what holds the turn is the exposure rule alone.
+        patch("app.agents.tools.execute.exposure.live_ask_grant", AsyncMock()),
+    ):
+        result = await node._afunc(
+            {"messages": [AIMessage(content="", tool_calls=[call])]},
+            config,
+            Runtime(store=InMemoryStore()),
+        )
+    (message,) = result["messages"]
+    return message, ran
+
+
+@pytest.mark.parametrize(
+    "surfaces",
+    [
+        (ConversationSource.MCP, ConversationSource.WEB),
+        (ConversationSource.WEB, ConversationSource.MCP),
+        (ConversationSource.MCP,),
+    ],
+)
+async def test_a_batch_holding_an_apps_message_is_held_to_the_tools_exposed_to_apps(
+    seams: Seams, surfaces: tuple[ConversationSource, ...]
+) -> None:
+    """An app's message followed by the user's own web message must not run with the whole tool set."""
+    seams.conversations.connected_app_grant_id = AsyncMock(return_value="grant-1")
+    batch = _batch(1, [_said(f"u{i}", surface) for i, surface in enumerate(surfaces)])
+
+    turn = await build_comms_turn(CLAIM, batch)
+
+    message, ran = await _run_unexposed_tool(turn.config)
+    assert message.status == "error"
+    assert "'set_approval_rule' is not available to requests from connected apps." in str(
+        message.content
+    )
+    assert ran == []
+
+
+async def test_work_finishing_in_an_apps_conversation_is_held_to_the_tools_exposed_to_apps(
+    seams: Seams,
+) -> None:
+    seams.conversations.get_source.return_value = ConversationSource.MCP
+    seams.conversations.connected_app_grant_id = AsyncMock(return_value="grant-1")
+
+    turn = await build_comms_turn(CLAIM, _batch(6, [_with_cards()]))
+
+    _, ran = await _run_unexposed_tool(turn.config)
+    assert ran == []
+
+
+async def test_the_users_own_message_in_a_conversation_an_app_opened_is_held_as_the_apps_asks_are(
+    seams: Seams,
+) -> None:
+    """The executor holds every run in an app's conversation; comms must hold every turn there too."""
+    seams.conversations.connected_app_grant_id = AsyncMock(return_value="grant-1")
+
+    turn = await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.WEB)]))
+
+    _, ran = await _run_unexposed_tool(turn.config)
+    assert ran == []
+    seams.conversations.connected_app_grant_id.assert_awaited_once_with(CONVERSATION, user_id=USER)
+
+
+@pytest.mark.parametrize(
+    "surfaces",
+    [(ConversationSource.WEB,), (ConversationSource.WEB, ConversationSource.TELEGRAM)],
+)
+async def test_a_batch_of_the_users_own_messages_keeps_the_whole_tool_set(
+    seams: Seams, surfaces: tuple[ConversationSource, ...]
+) -> None:
+    batch = _batch(1, [_said(f"u{i}", surface) for i, surface in enumerate(surfaces)])
+
+    turn = await build_comms_turn(CLAIM, batch)
+
+    message, ran = await _run_unexposed_tool(turn.config)
+    assert message.content == "rule set"
+    assert ran == ["r"]

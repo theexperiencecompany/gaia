@@ -1,0 +1,123 @@
+# GAIA correctness rules: what GAIA assumes about the systems it does not own (Dodo, Composio,
+# Redis, ARQ, Postgres, PostHog), stated as the behaviour GAIA must keep when those systems
+# repeat, reorder, time out, or go away. A model of each area should include these failures.
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'external.dodo_timeout_after_apply'
+  rule: 'A Dodo delivery that GAIA applied but whose response timed out, and is therefore redelivered, changes nothing the second time.'
+  source: 'apps/api/app/services/payments/payment_webhook_service.py:176'
+  code: 'apps/api/app/db/repositories/processed_webhooks.py:29'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - double activation on a slow response'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_payment_webhook_claim.py'
+
+- id: 'external.dodo_unknown_event_ignored'
+  rule: 'An event type Dodo can send that GAIA does not act on is acked and recorded, never failed, so Dodo stops resending it.'
+  source: 'apps/api/app/services/payments/payment_webhook_service.py:313'
+  code: 'apps/api/app/services/payments/payment_webhook_service.py:312'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - a retry storm'
+  status: 'covered-by:apps/api/tests/unit/services/test_payment_webhook_service.py'
+
+- id: 'external.composio_event_for_gone_workflow'
+  rule: 'A Composio trigger event for a workflow or todo that was deleted or paused runs nothing.'
+  source: 'apps/api/app/services/workflow/service.py:639'
+  code: 'apps/api/app/services/triggers/base.py:422'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a deleted automation acting after Composio lagged its unregister'
+  status: 'unchecked'
+
+- id: 'external.composio_redelivery_after_200'
+  rule: 'A Composio event redelivered with the same webhook-id within an hour after a 200 runs nothing the second time.'
+  source: 'apps/api/tests/unit/api/test_webhook_composio_endpoint.py:533'
+  code: 'apps/api/app/api/v1/endpoints/webhook_composio.py:229'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - duplicated workflow runs'
+  status: 'covered-by:apps/api/tests/unit/api/test_webhook_composio_endpoint.py'
+
+- id: 'external.arq_job_may_run_twice'
+  rule: 'Every ARQ task whose job can be redelivered (crash, max_tries > 1) is safe to run twice: its side effects are claimed or keyed so the second run repeats nothing the first finished.'
+  source: 'apps/api/app/worker.py:118'
+  code: 'apps/api/app/worker.py:120'
+  kind: failure-path
+  tool: tla-py model
+  harm: 'high - duplicate sends on every worker crash'
+  status: 'unchecked'
+
+- id: 'external.arq_deferred_not_cancellable'
+  rule: 'Because ARQ cannot cancel a deferred job, every scheduled job re-checks at claim time that its occurrence is still the armed one and its owner is still live.'
+  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1358'
+  code: 'apps/api/app/db/repositories/reminders.py:150'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - edited or cancelled items firing at their old time'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_reminders_repository.py'
+
+- id: 'external.arq_job_id_freed_after_run'
+  rule: 'A job id is free again the moment its run ends (keep_result is 0), so a legitimate re-enqueue with the same id after a run is never refused.'
+  source: 'apps/api/app/workers/config/worker_settings.py:45'
+  code: 'apps/api/app/workers/config/worker_settings.py:45'
+  kind: sequence/concurrency
+  tool: crosshair
+  harm: 'high - a resumed reminder or a re-armed brief silently refused for an hour'
+  status: 'unchecked'
+
+- id: 'external.arq_timeout_recorded'
+  rule: 'A job cancelled at the worker''s job timeout records its run as timed out and frees every claim it took.'
+  source: 'apps/api/app/workers/config/worker_settings.py:44'
+  code: 'apps/api/app/workers/tasks/workflow_tasks.py:2152'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - stuck claims after every timeout'
+  status: 'unchecked'
+
+- id: 'external.redis_down_limits_explicit'
+  rule: 'When Redis is unavailable the count limiter refuses with an explicit error rather than letting metered requests through uncounted, while cost metering fails open and never fails a finished call.'
+  source: 'apps/api/app/services/cost_budget.py:11'
+  code: 'apps/api/app/api/v1/middleware/tiered_rate_limiter.py:246'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - the two halves of enforcement disagree in an outage; a raw Exception becomes a 500 on every message'
+  status: 'unchecked'
+
+- id: 'external.redis_down_dedupe_degrades_to_fire'
+  rule: 'Every Redis-backed dedupe or batch on the trigger path degrades to firing the event when Redis is down, never to dropping it.'
+  source: 'apps/api/app/services/triggers/base.py:138'
+  code: 'apps/api/app/services/triggers/subscription_dispatch.py:418'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - an outage silently losing triggers'
+  status: 'covered-by:apps/api/tests/unit/services/triggers/test_subscription_dispatch.py'
+
+- id: 'external.postgres_deadlock_rerun_whole'
+  rule: 'A billing change that loses a Postgres deadlock is re-run whole and owes each of its effects once.'
+  source: 'apps/api/tests/contracts/postgres/test_outbox.py:326'
+  code: 'apps/api/app/db/unit_of_work.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - doubled or missing resume effects'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
+
+- id: 'external.posthog_merge_keys'
+  rule: 'A re-sent fact reaches PostHog with the same uuid, event, timestamp and distinct id as the first send, the four fields PostHog merges on.'
+  source: 'CLAUDE.md:214'
+  code: 'libs/shared/py/analytics/client.py:29'
+  kind: sequence/concurrency
+  tool: crosshair
+  harm: 'medium - retries double-counting'
+  status: 'unchecked'

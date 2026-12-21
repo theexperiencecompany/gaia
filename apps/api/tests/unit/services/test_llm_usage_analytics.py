@@ -21,7 +21,7 @@ from app.constants.briefing import (
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import DEFAULT_MODEL_NAME
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
-from app.constants.scouts import SCOUT_AGENT_NAME
+from app.constants.scouts import SCOUT_LEARN_LABEL
 from app.models.llm_call_models import LLMCallDocument
 from app.services.analytics_service import AIFeature
 from app.services.llm_usage_analytics import (
@@ -189,7 +189,7 @@ def test_the_day_zero_hello_is_onboarding_spend() -> None:
 
 @pytest.mark.parametrize(
     "label",
-    [BRIEF_COMPOSITION_LABEL, BRIEF_HEADING_CHECK_LABEL, BRIEF_VOICE_LABEL, SCOUT_AGENT_NAME],
+    [BRIEF_COMPOSITION_LABEL, BRIEF_HEADING_CHECK_LABEL, BRIEF_VOICE_LABEL, SCOUT_LEARN_LABEL],
 )
 def test_every_briefing_label_is_briefing_spend(label: str) -> None:
     """Regression: brief_scout reached the ledger as agent_name and was logged unmapped 21x a day."""

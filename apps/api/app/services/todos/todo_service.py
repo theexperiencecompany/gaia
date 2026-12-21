@@ -10,7 +10,7 @@ from typing import NamedTuple, NoReturn
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     NO_INBOX_PROJECT_ID,
-    REOPENED_IN_THE_APP_DETAIL,
+    ActivityActor,
     TodoActivityEvent,
     TodoCompleter,
 )
@@ -60,7 +60,7 @@ from app.services.briefing.held import release_on_tell_me_now
 from app.services.conversation_service import delete_todo_conversations
 from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
 from app.services.hil.pending import pending_approvals_by_owner
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import ActivityFacts, actor, record_todo_activity
 from app.services.todos.errors import (
     ExternalRefReopenedTwiceError,
     ExternalRefTakenError,
@@ -71,6 +71,8 @@ from app.services.todos.errors import (
     TrackedTodoWorkflowError,
 )
 from app.services.todos.external_ref_watch import release_watches, watch_external_ref
+from app.services.todos.thread_expiry import restart_quiet_week
+from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.user_todos_fs import schedule_user_todos_sync
 from app.utils.auth_utils import require_owner
@@ -269,14 +271,14 @@ async def _refuse_a_reopen_under_a_closed_parent(user_id: str, todo_ids: list[st
 
 @asynccontextmanager
 async def reopening_todos(
-    user_id: str, todo_ids: list[str], *, reopening: bool, detail: str
+    user_id: str, todo_ids: list[str], *, reopening: bool, by: ActivityFacts
 ) -> AsyncIterator[None]:
     """Wrap the write that reopens the completed todos among todo_ids.
 
     Before it, a ref another open todo holds is refused and each reopened todo's ref is
     watched again, as a completed todo's watch never fires; when the write does not land,
     those watches go and every todo stays completed. Once it lands, each reopened tracked
-    todo logs the reopen (detail) and shows as open in canvas search again.
+    todo logs the reopen (detail), is scheduled again and shows as open in canvas search.
     """
     if not reopening:
         yield
@@ -297,10 +299,19 @@ async def reopening_todos(
                 if todo_id in still_completed:
                     await release_watches(todo_id, user_id, watches)
         raise
-    reopened_tracked = [todo.id for todo in todos if todo.completed and todo.vfs_path]
+    reopened = [todo for todo in todos if todo.completed]
+    for todo in reopened:
+        await restart_quiet_week(todo, datetime.now(UTC), because="reopened")
+    reopened_tracked = [todo.id for todo in reopened if todo.vfs_path]
     for todo_id in reopened_tracked:
-        await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, detail)
+        await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, by)
     if reopened_tracked:
+        from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
+            tracked_todo_service,
+        )
+
+        # Completing ended its schedule; the reopened todo gets its next step back.
+        await tracked_todo_service.rearm_reopened(user_id, reopened_tracked)
         schedule_gaia_tasks_sync(user_id)
 
 
@@ -362,10 +373,6 @@ async def _complete_tracked_among(user_id: str, todo_ids: list[str]) -> _Tracked
     A tracked todo's completion tears down its watches and completes its sub-todos,
     which a bulk update cannot do.
     """
-    from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
-        tracked_todo_service,
-    )
-
     tracked_docs = [
         doc for doc in await todo_repository.find_by_ids(user_id, todo_ids) if doc.vfs_path
     ]
@@ -378,7 +385,7 @@ async def _complete_tracked_among(user_id: str, todo_ids: list[str]) -> _Tracked
     )
     for todo_id in (todo_id for todo_id in todo_ids if todo_id in tracked):
         try:
-            await tracked_todo_service.complete_tracked_todo(
+            await complete_tracked_todo(
                 todo_id, user_id, summary="Completed via bulk operation", by=TodoCompleter.USER
             )
         except Exception as e:
@@ -438,22 +445,16 @@ def _drop_completion_fields(update: TodoUpdate) -> TodoUpdate:
 
 
 async def _complete_if_tracked(todo_id: str, user_id: str, update: TodoUpdate) -> TodoUpdate:
-    """Complete a tracked todo through tracked_todo_service, then return update without its completion fields.
+    """Complete a tracked todo, then return update without its completion fields.
 
-    That service archives the canvas and sets the completion fields itself, so they are
+    Completion archives the canvas and sets the completion fields itself, so they are
     stripped here and the update neither re-trips the guard nor clobbers vfs_path.
     """
     existing = await todo_repository.get(todo_id, user_id=user_id)
     if not (existing and existing.vfs_path):
         return update
     try:
-        from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
-            tracked_todo_service,
-        )
-
-        await tracked_todo_service.complete_tracked_todo(
-            todo_id, user_id, summary="Completed via UI", by=TodoCompleter.USER
-        )
+        await complete_tracked_todo(todo_id, user_id, summary=None, by=TodoCompleter.USER)
     except Exception as e:
         log.warning("tracked_todo.ui_complete_failed", todo_id=todo_id, error=str(e))
     return _drop_completion_fields(update)
@@ -650,9 +651,12 @@ class TodoService:
         if reopening:
             await _refuse_a_reopen_under_a_closed_parent(user_id, [todo_id])
         async with reopening_todos(
-            user_id, [todo_id], reopening=reopening, detail=REOPENED_IN_THE_APP_DETAIL
+            user_id, [todo_id], reopening=reopening, by=actor(ActivityActor.USER)
         ):
             updated = await _persist_update(todo_id, user_id, updates.workflow_id, update)
+        if reopening and updated:
+            # The reopen's re-arm and a mail thread's restarted quiet week wrote after the update above.
+            updated = await todo_repository.get(todo_id, user_id=user_id)
 
         if not updated:
             raise TodoNotFoundError(todo_id)
@@ -751,7 +755,7 @@ class TodoService:
             if reopening:
                 await _refuse_a_reopen_under_a_closed_parent(user_id, plain_ids)
             async with reopening_todos(
-                user_id, plain_ids, reopening=reopening, detail=REOPENED_IN_THE_APP_DETAIL
+                user_id, plain_ids, reopening=reopening, by=actor(ActivityActor.USER)
             ):
                 try:
                     modified = await todo_repository.bulk_update(user_id, plain_ids, update)

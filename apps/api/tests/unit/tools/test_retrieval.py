@@ -448,7 +448,7 @@ class TestRetrieveToolsBinding:
                 return_value=mock_registry,
             ),
             patch(
-                "app.agents.tools.core.retrieval.resolve_tool",
+                "app.agents.tools.execute.resolver.resolve_tool",
                 new=AsyncMock(return_value=None),
             ),
         ):
@@ -511,7 +511,7 @@ class TestRetrieveToolsBinding:
                 return_value=mock_registry,
             ),
             patch(
-                "app.agents.tools.core.retrieval.resolve_tool",
+                "app.agents.tools.execute.resolver.resolve_tool",
                 new=AsyncMock(return_value=None),
             ),
         ):
@@ -543,7 +543,7 @@ class TestRetrieveToolsBinding:
                 return_value=mock_registry,
             ),
             patch(
-                "app.agents.tools.core.retrieval.resolve_tool",
+                "app.agents.tools.execute.resolver.resolve_tool",
                 new=AsyncMock(return_value=None),
             ),
         ):
@@ -581,7 +581,7 @@ class TestRetrieveToolsBinding:
                 return_value=mock_registry,
             ),
             patch(
-                "app.agents.tools.core.retrieval.resolve_tool",
+                "app.agents.tools.execute.resolver.resolve_tool",
                 new=AsyncMock(return_value=None),
             ),
         ):

@@ -1,0 +1,48 @@
+# gaia-merge-queue-down: fires when the blackbox_merge_queue probe of https://mq.heygaia.io/healthz fails for 5 minutes.
+# Another job's failing probe must not fire it. The no-series path is Grafana-only
+# (noDataState: Alerting) and is not modelled by promtool.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-merge-queue-down fires when the probe fails
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox_merge_queue",instance="https://mq.heygaia.io/healthz"}'
+        values: '1x5 0x25'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-merge-queue-down
+        exp_alerts:
+          - exp_labels:
+              severity: 'critical'
+              service: 'merge-queue'
+              job: 'blackbox_merge_queue'
+              instance: 'https://mq.heygaia.io/healthz'
+            exp_annotations:
+              summary: 'https://mq.heygaia.io/healthz has not returned 200 for 5 minutes'
+              description: >-
+                The merge queue server is down, so no PR can be queued or merged. Production is unaffected. SSH to rex-oracle, check docker compose ps in /opt/gitea-mq and systemctl status caddy; the rebuild and the rollback to GitHub's merge queue are in gaia-infra merge-queue/README.md.
+              runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-merge-queue-down'
+
+  - name: gaia-merge-queue-down stays quiet inside the 5m dwell
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox_merge_queue",instance="https://mq.heygaia.io/healthz"}'
+        values: '1x5 0x25'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: gaia-merge-queue-down
+        exp_alerts: []
+
+  - name: gaia-merge-queue-down stays quiet when only another probe fails
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox_merge_queue",instance="https://mq.heygaia.io/healthz"}'
+        values: '1x30'
+      - series: 'probe_success{job="blackbox_api",instance="https://api.heygaia.io/health"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-merge-queue-down
+        exp_alerts: []

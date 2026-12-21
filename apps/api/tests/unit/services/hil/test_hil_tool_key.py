@@ -13,8 +13,7 @@ from app.services.hil.tool_key import (
     parse_hil_tool_key,
     rule_keys,
 )
-
-from .conftest import make_tool
+from tests.factories import make_tool
 
 
 @pytest.mark.unit

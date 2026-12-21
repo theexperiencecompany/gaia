@@ -19,6 +19,9 @@ class IntegrationConnection:
     newly_connected: bool
     #: Whether it had been connected before, so this connect brings it back.
     reconnected: bool
+    #: Whether the account workflows bind to is live after this connect: always for an
+    #: integration with no accounts, and for an account app only when its primary came back.
+    primary_live: bool
 
 
 #: Called with the connect.

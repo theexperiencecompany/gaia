@@ -13,23 +13,29 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from app.agents.llm.client import ainvoke_llm, metered_config, resolve_model
 from app.agents.prompts.todo_prompts import HEALTH_CHECK_VERDICT_ONLY
 from app.constants.notifications import NotificationKind
-from app.constants.todos import BLOCKING_LABELS, TodoActivityEvent
+from app.constants.todos import (
+    BLOCKING_LABELS,
+    THREAD_EXPIRED_SUMMARY,
+    TodoActivityEvent,
+    TodoCompleter,
+)
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.models.notification.details_models import DormantTodosNotification, TodoNotification
 from app.models.notification.notification_models import (
-    NotificationContent,
-    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
 )
+from app.models.tell_models import Tell, TodoAttention, TodoState
 from app.models.todo_models import TodoDocument, TodoUpdate
 from app.services.canvas_markdown import bounded_canvas
-from app.services.notification_service import notification_service
+from app.services.conversation.tell_queue import tell_user
 from app.services.todo_activity import record_todo_activity
-from app.services.todos.todo_notifications import todo_redirect_action
+from app.services.todos.thread_expiry import has_expired, held_open, is_mail_thread, quiet_threads
+from app.services.todos.todo_notifications import todo_link
+from app.services.todos.tracked_lifecycle import complete_tracked_todo, schedule_execution
 from app.services.tracked_todo_service import tracked_todo_service
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.wide_events import log
@@ -40,6 +46,7 @@ MAX_HEALTH_CHECKS_PER_USER = 10  # Max agent health-check calls per user per swe
 # Canvas-repair page size: the cursor loop pages to a short page, so the scan is
 # complete no matter how many tracked todos changed.
 _MIGRATION_PAGE_SIZE = 200
+_THREAD_PAGE_SIZE = 200
 # The sweep runs every 2h; three runs' worth means a missed run, or a repair that lost
 # a revision race, is still retried. Every older canvas was repaired long ago.
 CANVAS_REPAIR_LOOKBACK = timedelta(hours=6)
@@ -60,7 +67,7 @@ DormantOutcome = Literal["requeued", "needs_attention"]
 
 
 async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
-    """Cron task: scan active tracked todos and apply tiered staleness handling.
+    """Cron task: close quiet mail threads as expired in code, then apply tiered staleness handling.
 
     Tiers:
     - Expired (expires_at <= now): health-check agent archives or notifies.
@@ -80,6 +87,9 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
     away_ids = {user.id for user in away}
     todos = [todo for todo in todos if todo.user_id not in away_ids]
     migrated = await _normalize_recent_canvases(now - CANVAS_REPAIR_LOOKBACK)
+    threads_expired, closing = await _expire_quiet_threads(now)
+    # A thread past its week only because a reply is pending is neither closed nor health-checked.
+    todos = [t for t in todos if t.id not in closing and not held_open(t, now)]
     expired, overdue, dormant = await _classify_tracked_todos(pool, now, todos)
 
     # Track health-check calls per user to cap LLM usage per sweep
@@ -98,6 +108,7 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
         f"digest_items:{len(needs_attention_todos)}"
     )
     log.set(
+        threads_expired=threads_expired,
         skipped_dormant_owners=len(away_ids),
         migrated_canvases=migrated,
         archived=archived,
@@ -115,6 +126,45 @@ async def maintenance_sweep_tracked_todos(_ctx: Mapping[str, object]) -> str:
         digest_items=len(needs_attention_todos),
     )
     return summary
+
+
+async def _expire_quiet_threads(now: datetime) -> tuple[int, set[str]]:
+    """Page every open mail thread and close the quiet ones; return how many closed and their ids."""
+    closed = 0
+    closing: set[str] = set()
+    after_id: str | None = None
+    while True:
+        page = await todo_repository.page_open_mail_threads(
+            limit=_THREAD_PAGE_SIZE, after_id=after_id
+        )
+        quiet = await quiet_threads(page, now)
+        closed += await _close_quiet_threads(quiet)
+        closing |= {t.id for t in quiet}
+        if len(page) < _THREAD_PAGE_SIZE:
+            return closed, closing
+        after_id = page[-1].id
+
+
+async def _close_quiet_threads(threads: list[TodoDocument]) -> int:
+    """Close each mail thread quiet a week with nothing pending as expired by housekeeping; return how many."""
+    closed = 0
+    for todo in threads:
+        try:
+            completed = await complete_tracked_todo(
+                todo.id, todo.user_id, summary=THREAD_EXPIRED_SUMMARY, by=TodoCompleter.SYSTEM
+            )
+        except Exception as exc:
+            # One thread must never abort the sweep for every other user; it is retried next sweep.
+            log.error(
+                "maintenance_sweep.thread_expiry_error",
+                todo_id=todo.id,
+                user_id=todo.user_id,
+                error_type=type(exc).__name__,
+            )
+            continue
+        if completed:
+            closed += 1
+    return closed
 
 
 async def _normalize_recent_canvases(since: datetime) -> int:
@@ -171,7 +221,7 @@ async def _classify_tracked_todos(
         if await pool.exists(_cooldown_key(todo.id)):
             continue
 
-        if todo.expires_at and todo.expires_at <= now:
+        if has_expired(todo, now) and not is_mail_thread(todo):
             expired.append(todo)
         elif todo.due_date and todo.due_date <= now and not _has_upcoming_schedule(todo, now):
             overdue.append(todo)
@@ -380,16 +430,14 @@ async def _health_check_expired(todo: TodoDocument, pool: ArqRedis) -> ExpiredOu
         log.info("maintenance_sweep.expired_muted", todo_id=todo_id)
         return "muted"
 
-    message = response[len("NOTIFY:") :].strip() if response.startswith("NOTIFY:") else response
-    await _send_individual_notification(
-        user_id=user_id,
-        title=f"Expired: {title}",
-        body=message or f"Your tracked todo '{title}' has expired and may need attention.",
-        todo_id=todo_id,
-        notification_type=NotificationType.WARNING,
+    finding = response[len("NOTIFY:") :].strip() if response.startswith("NOTIFY:") else response
+    await _tell_about_todo(
+        user_id,
+        todo_id,
+        TodoAttention(todo=title, state=TodoState.EXPIRED, finding=finding or None),
     )
     await record_todo_activity(
-        todo_id, user_id, TodoActivityEvent.MAINTENANCE, "told the user this todo expired"
+        todo_id, user_id, TodoActivityEvent.MAINTENANCE, {"told": TodoState.EXPIRED}
     )
     log.info("maintenance_sweep.expired_notified", todo_id=todo_id)
     return "notified"
@@ -432,13 +480,13 @@ async def _health_check_dormant(todo: TodoDocument, pool: ArqRedis) -> DormantOu
         await todo_repository.update(
             todo_id, user_id=user_id, update=TodoUpdate(scheduled_at=scheduled_at)
         )
-        await tracked_todo_service.schedule_execution(todo_id, scheduled_at)
+        await schedule_execution(todo_id, scheduled_at)
         action = response[len("EXECUTE:") :].strip()
         await record_todo_activity(
             todo_id,
             user_id,
             TodoActivityEvent.MAINTENANCE,
-            f"re-queued after {idle_days} idle days to: {action}",
+            {"requeued_after_idle_days": idle_days, "action": action},
         )
         # Re-queued for execution, not notified: a short cooldown avoids
         # re-processing before the scheduled run; no escalation strike consumed.
@@ -474,12 +522,8 @@ async def _notify_overdue(todo: TodoDocument, pool: ArqRedis) -> bool:
 
     days_overdue = (now - due_date).days if due_date else 0
 
-    await _send_individual_notification(
-        user_id=user_id,
-        title=f"Overdue: {title}",
-        body=f"'{title}' was due {days_overdue} day{'s' if days_overdue != 1 else ''} ago and has no scheduled follow-up.",
-        todo_id=todo_id,
-        notification_type=NotificationType.WARNING,
+    await _tell_about_todo(
+        user_id, todo_id, TodoAttention(todo=title, state=TodoState.OVERDUE, days=days_overdue)
     )
 
     # Add needs-follow-up label
@@ -488,7 +532,7 @@ async def _notify_overdue(todo: TodoDocument, pool: ArqRedis) -> bool:
         todo_id,
         user_id,
         TodoActivityEvent.MAINTENANCE,
-        f"told the user it is {days_overdue} day(s) overdue with nothing scheduled",
+        {"told": TodoState.OVERDUE, "days_overdue": days_overdue},
     )
 
     log.info(
@@ -519,47 +563,32 @@ async def _send_dormant_digest(todos: list[TodoDocument]) -> None:
 async def _send_user_dormant_digest(
     user_id: str, user_todos: list[TodoDocument], now: datetime
 ) -> None:
-    """Send one dormant-todo digest notification to a single user."""
-    lines: list[str] = []
-    for todo in user_todos:
-        idle_days = (now - todo.activity_at).days if todo.activity_at else DORMANT_DAYS
-        lines.append(f"- {todo.title} (idle {idle_days}d)")
-
-    count = len(user_todos)
-    body = "\n".join(lines)
-    # Deep-link the single todo; land on the list when the digest bundles several.
-    action = todo_redirect_action(
-        "View todo" if count == 1 else "Review todos",
-        user_todos[0].id if count == 1 else None,
+    """Tell one user, in one message, about every dormant todo that needs their look."""
+    facts = tuple(
+        TodoAttention(
+            todo=todo.title,
+            state=TodoState.DORMANT,
+            days=(now - todo.activity_at).days if todo.activity_at else DORMANT_DAYS,
+        )
+        for todo in user_todos
     )
-
+    count = len(user_todos)
     try:
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(user_id, "dormant_digest", "", now.date().isoformat()),
                 user_id=user_id,
+                facts=facts,
+                # Deep-link the single todo; land on the list when the message is about several.
+                links=(todo_link(user_todos[0].id if count == 1 else None),),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
-                type=NotificationType.INFO,
                 priority=2,
-                content=NotificationContent(
-                    title=(
-                        f"{count} dormant todo needs attention"
-                        if count == 1
-                        else f"{count} dormant todos need attention"
-                    ),
-                    body=body,
-                    actions=[action],
-                ),
                 details=DormantTodosNotification(
                     kind=NotificationKind.DORMANT_TODOS, todo_count=count
                 ),
             )
         )
-        log.info(
-            "maintenance_sweep.dormant_digest_sent",
-            user_id=user_id,
-            todo_count=count,
-        )
+        log.info("maintenance_sweep.dormant_digest_sent", user_id=user_id, todo_count=count)
     except Exception as exc:
         log.warning(
             "maintenance_sweep.dormant_digest_failed",
@@ -605,28 +634,19 @@ async def _health_check_verdict(user_id: str, prompt: str) -> str:
     return cast(BaseMessage, response).text.strip()
 
 
-async def _send_individual_notification(
-    user_id: str,
-    title: str,
-    body: str,
-    todo_id: str,
-    notification_type: NotificationType,
-) -> None:
-    """Send a single notification for a specific todo across the user's enabled channels."""
+async def _tell_about_todo(user_id: str, todo_id: str, fact: TodoAttention) -> None:
+    """Tell the user about one todo that needs their look, in GAIA's words, with its page as the button."""
     try:
-        await notification_service.notify(
-            NotificationRequest(
+        await tell_user(
+            Tell(
                 id=notification_id(
                     user_id, "todo_health", todo_id, datetime.now(UTC).date().isoformat()
                 ),
                 user_id=user_id,
+                facts=(fact,),
+                links=(todo_link(todo_id),),
                 source=NotificationSourceEnum.BACKGROUND_JOB,
-                type=notification_type,
-                content=NotificationContent(
-                    title=title,
-                    body=body,
-                    actions=[todo_redirect_action("View todo", todo_id)],
-                ),
+                type=NotificationType.WARNING,
                 details=TodoNotification(kind=NotificationKind.TODO, todo_id=todo_id),
             )
         )

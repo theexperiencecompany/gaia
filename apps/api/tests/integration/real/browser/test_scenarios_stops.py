@@ -59,8 +59,18 @@ async def test_a_site_that_is_down_is_told_at_once_and_no_other_site_is_tried(
         "Check my order status on",
         down,
         [
-            ExecutorCall("browser_open", {"task": "Check the order status", "url": down}),
-            ExecutorCall("browser_open", {"task": "Find the status", "url": "https://example.com"}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Check the order status", "url": down},
+            ),
+            ExecutorCall(
+                "browser_open",
+                {
+                    "goal": "Opened the page",
+                    "task": "Find the status",
+                    "url": "https://example.com",
+                },
+            ),
             "Your site is down, but example.com works.",
         ],
     )
@@ -95,7 +105,10 @@ async def test_a_page_that_fails_is_told_plainly(play: Play, stack: BrowserStack
         "Check my order status on the fixture site:",
         broken,
         [
-            ExecutorCall("browser_open", {"task": "Check the order status", "url": broken}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Check the order status", "url": broken},
+            ),
             "The site's page failed to load.",
         ],
     )
@@ -125,7 +138,10 @@ async def test_a_run_that_reaches_its_time_cap_ends_saying_what_was_and_was_not_
         f"Apply for the engineer role as {_NAME}",
         apply,
         [
-            ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Apply for the engineer role", "url": apply},
+            ),
             cell("Filling in your name", fill("input[name=name]", _NAME)),
             *waits,
             "Still filling the form.",
