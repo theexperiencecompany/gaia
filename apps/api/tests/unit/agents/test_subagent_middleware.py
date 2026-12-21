@@ -95,6 +95,7 @@ def _context_harness(spawn_configurable=None):
         captured.identity = identity
         captured.lane = lane
         captured.thread = thread
+        captured.turn = turn
         return captured.spawn_config
 
     async def build_initial_messages(*, system_message, agent_name, task, seed):
@@ -147,6 +148,7 @@ class TestSubagentMiddlewareInit:
             "context",
             "background",
             "integration_ids",
+            "apps_read_only",
         }
         assert "spawn_subagent" in mw._excluded_tools
 
@@ -515,6 +517,21 @@ class TestBuildDelegation:
         assert delegation.subagent_id == subagent_row_id("call_abc")
         assert h.task == "Context:\nthe user's notes\n\nTask:\ndraw the flowchart"
         assert delegation.ctx.initial_state["selected_tool_ids"] == ["create_flowchart"]
+
+    async def test_a_reader_spawn_is_apps_read_only(self):
+        mw = _ready_middleware()
+        parent = _make_spawn_config()["configurable"]
+        with _context_harness() as h:
+            await mw.build_delegation(
+                task="read slack",
+                context="",
+                parent_configurable=parent,
+                tool_call_id="call_abc",
+                inherited_tool_names=None,
+                apps_read_only=True,
+            )
+
+        assert h.turn is not None and h.turn.apps_read_only is True
 
     async def test_listed_integrations_are_active_before_the_spawn_starts(self):
         """A spawn given integration_ids opens with each one activated, as if it had called it."""

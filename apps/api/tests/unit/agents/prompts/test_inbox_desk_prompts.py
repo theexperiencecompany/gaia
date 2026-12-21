@@ -497,7 +497,35 @@ def test_the_desk_is_nudged_by_mail_hints_and_routes_to_connected_apps() -> None
     assert "calendar:has_date" not in task
     assert "Other connected apps can be sources too" in step
     assert "spawn one reader subagent per app and account" in step
-    assert "source's last processed point only after all its items are handled" in step
+
+
+def test_hinted_junk_is_kept_and_undated_actions_keep_their_item_line() -> None:
+    task = todo_prompts.INBOX_DESK_MAIL_TASK
+
+    assert f"skip and count every {DeskBucket.JUNK} message without a hint" in task
+    assert "a junk-bucketed message with a hint is kept" in task
+    assert "including a CRM/contact update or plain task with no date" in task
+    assert "omit the line only when the mail asks for nothing actionable" in task
+
+
+def test_a_proposal_is_reported_not_written_without_gate_enforcement() -> None:
+    step = "\n".join(_step(EVENTS_STEP))
+
+    assert "do not call an app write tool just to make the approval gate ask" in step
+    assert "report it as a proposed item the user can take by name instead" in step
+
+
+def test_source_readers_get_the_reader_contract_and_a_permitted_cursor_file() -> None:
+    step = "\n".join(_step(EVENTS_STEP))
+
+    assert "apps_read_only=True" in step
+    assert todo_prompts.CONNECTED_SOURCE_READER_TASK in step
+    assert "`sources.md` in your workspace" in step
+    assert "Keep `Pending` items there until they are done" in step
+    assert (
+        "never advance the cursor past an item unless it is finished or written to `Pending`"
+        in step
+    )
 
 
 def test_a_connected_source_reader_is_read_only_and_returns_the_same_item_lines() -> None:
@@ -511,6 +539,8 @@ def test_a_connected_source_reader_is_read_only_and_returns_the_same_item_lines(
     assert "nothing: <one-line reason>" in task
     assert "Never invent a date, name, amount or value" in task
     assert "a missing date is not a reason to omit" in task
+    assert "since <since>" in task
+    assert "<since or the last processed point>" not in task
 
 
 def test_a_proposed_event_is_taken_by_name_not_by_a_bare_yes() -> None:
@@ -519,7 +549,9 @@ def test_a_proposed_event_is_taken_by_name_not_by_a_bare_yes() -> None:
     assert "named so the user can take it by name" in today
     assert 'say "add Arjun call" to add it' in today
     assert "reply yes to add" not in today
-    assert "propose what someone else asks for or merely suggests" in "\n".join(_step(EVENTS_STEP))
+    assert "for a proposal — what someone else asks for or merely suggests" in "\n".join(
+        _step(EVENTS_STEP)
+    )
 
 
 @pytest.mark.regression
