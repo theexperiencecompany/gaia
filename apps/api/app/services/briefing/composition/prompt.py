@@ -3,6 +3,7 @@
 from app.agents.prompts.brief_composition_prompts import (
     COMPOSITION_EXAMPLES,
     COMPOSITION_PROMPT,
+    NO_APP_RULES,
     NO_PROFILE,
 )
 from app.agents.prompts.briefing_prompts import UNTRUSTED_DATA_NOTE
@@ -47,6 +48,7 @@ def composition_prompt(pool: FactPool, frame: str, facts: str) -> str:
         frame=frame.format(reader=context.reader, today=context.clock.today),
         reader=context.reader,
         profile=context.profile or NO_PROFILE,
+        app_rules="\n".join(f"- {rule}" for rule in context.app_rules) or NO_APP_RULES,
         context=context_block(context),
         pool=facts,
         examples=COMPOSITION_EXAMPLES,

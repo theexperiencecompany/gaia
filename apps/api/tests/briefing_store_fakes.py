@@ -16,7 +16,7 @@ import datetime as dt
 from datetime import UTC, date, datetime
 import inspect
 from operator import attrgetter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import _Call, call
 
 import pytest
@@ -48,6 +48,9 @@ from app.models.user_models import UserDocument
 from app.models.workflow_execution_models import WorkflowExecutionDocument
 from app.models.workflow_models import WorkflowDocument
 from app.utils.timezone import as_utc
+
+if TYPE_CHECKING:
+    from app.models.brief_preference_models import BriefAppPreferenceDocument
 
 
 class Store:
@@ -649,3 +652,21 @@ class InMemoryUserIntegrations(Store):
             self.rows[index] = row.model_copy(update={"first_read_at": datetime.now(UTC)})
             return True
         return False
+
+
+class InMemoryBriefRules(Store):
+    """The rules the user set for their apps in chat."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[BriefAppPreferenceDocument] = []
+
+    async def list_for_user(
+        self,
+        user_id: str,
+        *,
+        sort: Sequence[tuple[str, int]] | None = None,
+        limit: int = 0,
+        skip: int = 0,
+    ) -> list[BriefAppPreferenceDocument]:
+        return _limited([r for r in self.rows if r.user_id == user_id][skip:], limit)

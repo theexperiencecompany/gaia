@@ -169,7 +169,6 @@ class TestReadingItems:
             "Can you look today?",
         )
 
-    @pytest.mark.regression
     def test_a_dated_item_carries_what_its_sources_date_means(self) -> None:
         """Regression: a lead's next follow-up date read as when someone replied."""
         source = SOURCE.model_copy(update={"due_label": "next follow-up scheduled"})

@@ -30,6 +30,11 @@ from app.models.scout_models import (
     ScoutSkipReason,
 )
 from app.models.user_models import UserDocument
+from app.services.briefing.preferences import (
+    retire_changed_dismissals,
+    rules_of,
+    without_dismissed,
+)
 from app.services.briefing.scouts.memory import remember
 from app.services.briefing.scouts.metrics import record_scout_turn
 from app.services.briefing.scouts.redis_client import scouts_redis
@@ -113,7 +118,7 @@ async def run_scouts(user: UserDocument) -> list[ScoutResult]:
 async def _remembered(
     user_id: str, results: list[ScoutResult], seen: datetime
 ) -> list[RememberedSignal]:
-    """Remember every signal and stamp each app's first read; rows a learn first read are never said new.
+    """Remember every signal, stamp each app's first read and drop what the user dismissed, as one write.
 
     Stamped here, where the rows are remembered, so a read at connect time never uses it up.
     """
@@ -130,10 +135,14 @@ async def _remembered(
         # A learn's rows, and a replay's that is the app's first read ever, were open before GAIA looked.
         if result.outcome in _FIRST_READS or stamped:
             first_reads.add(result.integration_id)
-    return [
-        r.model_copy(update={"baseline": True}) if r.signal.integration_id in first_reads else r
-        for r in remembered
-    ]
+    rules = await retire_changed_dismissals(user_id, remembered, await rules_of(user_id))
+    return without_dismissed(
+        [
+            r.model_copy(update={"baseline": True}) if r.signal.integration_id in first_reads else r
+            for r in remembered
+        ],
+        rules,
+    )
 
 
 @dataclass(frozen=True)

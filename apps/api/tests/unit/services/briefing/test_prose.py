@@ -40,7 +40,6 @@ from app.services.briefing import checked_call, formats, prose
 from app.services.briefing.artifacts import gather_artifacts
 from app.services.briefing.calendar_read import CalendarRead
 from app.services.briefing.candidates.tracked import gaia_work_candidates
-from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.clock import UserClock
 from app.services.briefing.composition.compose import pool_values
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
@@ -150,7 +149,7 @@ class TestAVoiceThatBreaksItsFacts:
         silent = _voice()
         monkeypatch.setattr(checked_call, "ainvoke_structured", AsyncMock(return_value=silent))
 
-        with pytest.raises(CheckedCallExhausted):
+        with pytest.raises(checked_call.CheckedCallExhausted):
             await written_brief(
                 _USER_ID, "PROMPT", Writing(values=replace(_VALUES, unread=("Notion",)), lead=1)
             )
@@ -614,7 +613,7 @@ class TestTheBriefsWideEvent:
 
         async with captured_wide_event() as event:
             with pytest.raises(
-                CheckedCallExhausted,
+                checked_call.CheckedCallExhausted,
                 match=f"^the brief's voice failed its check {MAX_VOICE_ATTEMPTS} times$",
             ) as exhausted:
                 await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))
