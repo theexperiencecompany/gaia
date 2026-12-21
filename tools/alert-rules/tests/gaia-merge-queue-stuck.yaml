@@ -10,6 +10,10 @@ tests:
       - series: 'gitea_mq_queue_oldest_entry_timestamp_seconds{job="merge_queue"}'
         values: '0x200'
     alert_rule_test:
+      # Past 90m but inside the 5m dwell.
+      - eval_time: 92m
+        alertname: gaia-merge-queue-stuck
+        exp_alerts: []
       - eval_time: 120m
         alertname: gaia-merge-queue-stuck
         exp_alerts:

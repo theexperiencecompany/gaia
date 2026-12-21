@@ -1,5 +1,5 @@
 # gaia-merge-queue-landing-mismatch: fires when the mismatch counter rises within 15m.
-# The counter has no series until its first event, which stays quiet.
+# increase() needs the 0 before the first mismatch, so gitea-mq exports the counter at 0 from startup.
 rule_files: [../gaia-rules.yaml]
 evaluation_interval: 1m
 
@@ -38,6 +38,6 @@ tests:
       - series: 'gitea_mq_land_tree_mismatches_total{job="merge_queue"}'
         values: '0x5 1x60'
     alert_rule_test:
-      - eval_time: 60m
+      - eval_time: 22m
         alertname: gaia-merge-queue-landing-mismatch
         exp_alerts: []

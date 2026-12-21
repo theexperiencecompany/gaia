@@ -1328,8 +1328,8 @@ groups:
           service: merge-queue
 
       # 35d. The queue landed a commit whose tree differs from the tree it tested.
-      # The counter has no series until the first mismatch, so no data is the
-      # healthy state and noDataState is OK. Slack only.
+      # gitea-mq exports the counter at 0 from startup, so increase() sees the
+      # first mismatch. A failed scrape is the down rule's job: noDataState OK.
       - uid: gaia-merge-queue-landing-mismatch
         title: The merge queue landed code it did not test
         condition: C
