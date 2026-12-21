@@ -494,6 +494,7 @@
 @source "../../../features/browser/components/BrowserTaskHistory.tsx";
 @source "../../../features/browser/components/ConnectBrowserBanner.tsx";
 @source "../../../features/browser/components/ConnectBrowserModal.tsx";
+@source "../../../features/browser/components/LiveControl.tsx";
 @source "../../../features/browser/components/PlatformGlyph.tsx";
 @source "../../../features/browser/components/platformGlyphs.ts";
 @source "../../../features/browser/components/RecapPage.tsx";
