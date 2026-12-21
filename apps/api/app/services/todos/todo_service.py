@@ -71,6 +71,7 @@ from app.services.todos.errors import (
     TrackedTodoWorkflowError,
 )
 from app.services.todos.external_ref_watch import release_watches, watch_external_ref
+from app.services.todos.thread_expiry import restart_quiet_week
 from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.user_todos_fs import schedule_user_todos_sync
@@ -298,7 +299,10 @@ async def reopening_todos(
                 if todo_id in still_completed:
                     await release_watches(todo_id, user_id, watches)
         raise
-    reopened_tracked = [todo.id for todo in todos if todo.completed and todo.vfs_path]
+    reopened = [todo for todo in todos if todo.completed]
+    for todo in reopened:
+        await restart_quiet_week(todo, datetime.now(UTC), because="reopened")
+    reopened_tracked = [todo.id for todo in reopened if todo.vfs_path]
     for todo_id in reopened_tracked:
         await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, by)
     if reopened_tracked:
@@ -650,9 +654,8 @@ class TodoService:
             user_id, [todo_id], reopening=reopening, by=actor(ActivityActor.USER)
         ):
             updated = await _persist_update(todo_id, user_id, updates.workflow_id, update)
-
         if reopening and updated:
-            # The reopen's re-arm wrote the todo's next step after the update above.
+            # The reopen's re-arm and a mail thread's restarted quiet week wrote after the update above.
             updated = await todo_repository.get(todo_id, user_id=user_id)
 
         if not updated:

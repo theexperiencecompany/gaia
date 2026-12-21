@@ -46,6 +46,12 @@ NEEDS_REPLY_LABEL: Final[str] = "needs-reply"
 # A thread todo the user must act on outside the thread (pay, secure, renew); nobody awaits a reply.
 ACTION_NEEDED_LABEL: Final[str] = "action-needed"
 WAITING_FOR_APPROVAL_LABEL: Final[str] = "waiting-for-approval"
+#: A mail-thread todo with no reply owed or awaited expires this long after the thread's last email.
+THREAD_QUIET_DAYS: Final[int] = 7
+#: The completion summary of a mail thread that expired: closed by housekeeping, never done.
+THREAD_EXPIRED_SUMMARY: Final[str] = (
+    "Expired: a week with no new email and no reply owed or awaited"
+)
 BLOCKING_LABEL: Final[str] = "blocked"
 
 BLOCKING_LABELS: Final[frozenset[str]] = frozenset(

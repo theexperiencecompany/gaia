@@ -713,6 +713,22 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             limit=limit,
         )
 
+    async def page_open_mail_threads(
+        self, *, limit: int, after_id: str | None = None
+    ) -> list[TodoDocument]:
+        """Every user's open tracked mail-thread todos, in id order: the thread-expiry scan."""
+        after = () if after_id is None else (Todo.id > after_id,)
+        # pragma: no mutate start — ascending is any direction but -1
+        return await self._find(
+            Todo.completed.is_(False),
+            labelled(GAIA_TRACKED_LABEL),
+            Todo.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
+            *after,
+            sort=[("id", 1)],
+            limit=limit,
+        )
+        # pragma: no mutate end
+
     async def page_tracked_changed_since(
         self, since: datetime, *, limit: int, after_id: str | None = None
     ) -> list[TodoDocument]:

@@ -1852,6 +1852,27 @@ class TestExecuteTodoWithRetryEarlyExits:
         assert event is TodoActivityEvent.RUN_SKIPPED
         assert detail == f"reason=expired expires_at={past.isoformat()}"
 
+    async def test_a_quiet_mail_thread_is_skipped_as_expired_and_a_reply_owed_still_runs(
+        self, activity
+    ):
+        """Founder rule (Dec 14): a thread with nothing pending expires a week after its last email."""
+        opened = datetime.now(UTC) - timedelta(days=8)
+        ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1")
+        quiet = _doc(labels=["gaia-tracked", "action-needed"], created_at=opened, external_ref=ref)
+        owed = _doc(labels=["gaia-tracked", "needs-reply"], created_at=opened, external_ref=ref)
+
+        skipped, _repo, _run = await self._run(quiet)
+        ((event, detail),) = _recorded(activity)
+        ran, _repo, via_agent = await self._run(owed)
+
+        assert (skipped, event, detail) == (
+            "expired:d7071d09ca908f903e13d1b4",
+            TodoActivityEvent.RUN_SKIPPED,
+            "reason=expired",
+        )
+        assert ran == "success:d7071d09ca908f903e13d1b4"
+        via_agent.assert_awaited_once()
+
     async def test_expiry_in_the_future_still_executes(self):
         future = datetime.now(UTC) + timedelta(days=1)
         result, _repo, via_agent = await self._run(_doc(expires_at=future))
