@@ -1,19 +1,30 @@
 """What code checks before an open item takes the chat agent's answer: the user's words, the request they are, and why this item."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
 from app.constants.chat import ConversationSource
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.conversation_log_models import (
     ApprovalRequested,
     Entry,
+    LoggedEntry,
     Notice,
     Reply,
     UserMessage,
+    WorkFinished,
+    WorkOutcome,
 )
 from app.models.hil_models import ApprovalDescription
-from app.services.hil.answer_check import Anchor, Justification, SaidTurn, refusal
+from app.services.hil.answer_check import (
+    Anchor,
+    Justification,
+    SaidTurn,
+    load_said_turn,
+    refusal,
+)
 from app.services.hil.open_items import OpenItem, OpenItemKind
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
@@ -135,6 +146,21 @@ class TestWhyThisItem:
             refusal(WHOOP, _why("that snapchat thing was me", "named"), said)
         )
 
+    def test_an_approval_is_named_by_its_app_or_by_its_calls_title(self) -> None:
+        titled = replace(SEND, titles=("Q3",))
+        said = _said("yes send the q3 one", *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert refusal(titled, _why("yes send the q3 one", "named"), said) is None
+        assert (
+            refusal(
+                titled, _why("yes send the gmail one", "named"), _said("yes send the gmail one")
+            )
+            is None
+        )
+        assert str(refusal(titled, _why("yes send it", "named"), _said("yes send it"))).startswith(
+            "That isn't recorded: the quote doesn't name what “Email Bob about Q3” is about "
+            "(Gmail or Q3)."
+        )
+
     def test_an_item_stored_with_no_name_cannot_be_named(self) -> None:
         unnamed = OpenItem(
             id="q0",
@@ -157,6 +183,47 @@ class TestWhyThisItem:
         said = _said("yeah reconnect it", *ASKED_SNAPCHAT_THEN_WHOOP, reply)
         assert "last thing" in str(refusal(WHOOP, _why("yeah reconnect it"), said))
 
+    def test_the_reply_narrating_the_work_that_asked_the_question_follows_it(self) -> None:
+        """A question asked in the chat reaches the user as the chat agent's own words, not as a notice."""
+        work = WorkFinished(
+            id="w1",
+            task_id="t1",
+            outcome=WorkOutcome.DONE,
+            report=WHOOP_QUESTION,
+            awaits_decision=True,
+        )
+        narration = Reply(
+            id="r1", reply_id="r1", attempt_id="a1", text="Quick one first.", narrates=("t1",)
+        )
+        said = _said("yeah reconnect it", work, narration)
+        assert refusal(WHOOP, _why("yeah reconnect it"), said) is None
+
+    def test_a_message_replying_to_the_narration_of_the_asking_work_is_a_reply_to_it(self) -> None:
+        work = WorkFinished(
+            id="w1",
+            task_id="t1",
+            outcome=WorkOutcome.DONE,
+            report=WHOOP_QUESTION,
+            awaits_decision=True,
+        )
+        narration = Reply(
+            id="r1", reply_id="r1", attempt_id="a1", text="Quick one first.", narrates=("t1",)
+        )
+        said = _said("yeah reconnect it", work, narration, reply_to="r1")
+        assert refusal(WHOOP, _why("yeah reconnect it", "reply_to"), said) is None
+
+    def test_a_reply_narrating_other_work_follows_nothing(self) -> None:
+        work = WorkFinished(
+            id="w1",
+            task_id="t1",
+            outcome=WorkOutcome.DONE,
+            report=WHOOP_QUESTION,
+            awaits_decision=True,
+        )
+        narration = Reply(id="r1", reply_id="r1", attempt_id="a1", text="Done.", narrates=("t2",))
+        said = _said("yeah reconnect it", work, narration)
+        assert "last thing" in str(refusal(WHOOP, _why("yeah reconnect it"), said))
+
     def test_an_approval_asked_last_is_followed(self) -> None:
         asked = ApprovalRequested(
             id="approval:ap1",
@@ -165,8 +232,6 @@ class TestWhyThisItem:
             description=ApprovalDescription(
                 action="Send an email",
                 headline="Email Bob",
-                question="Can I email Bob?",
-                confirm="send it",
                 details=[],
             ),
         )
@@ -430,6 +495,33 @@ class TestRoundTwoWording:
             f"“{WHOOP_QUESTION}”), so ask them which they meant."
         )
 
+    @pytest.mark.regression
+    def test_a_quote_naming_another_open_item_points_at_it(self) -> None:
+        """Regression: "No, skip the Sunday groceries one" aimed at the errands draft was refused, and the agent said it skipped."""
+        errands, groceries = (
+            OpenItem(
+                id=approval_id,
+                kind=OpenItemKind.WORKFLOW_DRAFT,
+                owner="workflow:wf1",
+                summary=f"Create the workflow “{title}”",
+                created_at=NOW,
+                expires_at=None,
+                titles=(title,),
+            )
+            for approval_id, title in (
+                ("ap-errands", "Saturday errands"),
+                ("ap-groc", "Sunday groceries"),
+            )
+        )
+        words = "No, skip the Sunday groceries one"
+        said = _said(words, *ASKED_SNAPCHAT_THEN_WHOOP)
+        assert refusal(errands, _why(words, "named"), said, rivals=(groceries,)) == (
+            "That isn't recorded: the quote doesn't name what “Create the workflow “Saturday "
+            "errands”” is about (Saturday errands). Their words fit “Create the workflow “Sunday "
+            "groceries”” instead: call answer_open_item again with item_id='ap-groc' if that is "
+            "the one they answered."
+        )
+
     def test_an_item_asked_after_the_message_is_no_rival(self) -> None:
         """Review on #2278: a later approval about the same app made an earlier one look ambiguous."""
         message = UserMessage(id="m2", text="yes gmail", surface=ConversationSource.IMESSAGE)
@@ -456,3 +548,90 @@ class TestRoundTwoWording:
         assert "more than one" in str(
             refusal(SEND, _why("yes gmail", "named"), said, rivals=(earlier,))
         )
+
+
+class TestLoadSaidTurn:
+    @staticmethod
+    def _log(
+        monkeypatch: pytest.MonkeyPatch, replied: Entry, window: list[LoggedEntry], old: list[Entry]
+    ) -> list[dict[str, object]]:
+        """Serve the window, the replied-to entry and the old work, recording each task read."""
+        task_reads: list[dict[str, object]] = []
+
+        async def read_log(
+            conversation_id: str, *, user_id: str, **kwargs: object
+        ) -> list[LoggedEntry]:
+            if kwargs.get("ids") == ["r1"]:
+                return [LoggedEntry(seq=3, at=NOW, entry=replied)]
+            return window
+
+        async def read_task_entries(
+            conversation_id: str, *, user_id: str, through_seq: int, task_ids: tuple[str, ...]
+        ) -> list[LoggedEntry]:
+            task_reads.append(
+                {
+                    "conversation": conversation_id,
+                    "user": user_id,
+                    "through": through_seq,
+                    "tasks": task_ids,
+                }
+            )
+            return [LoggedEntry(seq=n, at=NOW, entry=entry) for n, entry in enumerate(old, 2)]
+
+        monkeypatch.setattr(conversation_log_repository, "read_log", read_log)
+        monkeypatch.setattr(conversation_log_repository, "read_task_entries", read_task_entries)
+        return task_reads
+
+    async def test_the_work_a_replied_to_narration_covers_is_read_by_its_task_outside_the_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A reply to an old narration lost its WorkFinished to the 40-entry window and was refused."""
+        narration = Reply(id="r1", reply_id="rr1", attempt_id="a1", text="…", narrates=("t1",))
+        old_work = WorkFinished(
+            id="wf1", task_id="t1", outcome=WorkOutcome.DONE, report="Which calendar?"
+        )
+        recent = Notice(id="n5", text="Later.", origin="question")
+        recent_too = Notice(id="n6", text="Later still.", origin="question")
+        asked = UserMessage(id="u9", text="Work", reply_to="r1", surface=ConversationSource.WEB)
+        window = [
+            LoggedEntry(seq=80, at=NOW, entry=recent),
+            LoggedEntry(seq=85, at=NOW, entry=recent_too),
+            LoggedEntry(seq=90, at=NOW, entry=asked),
+        ]
+        reads = self._log(monkeypatch, narration, window, [old_work])
+
+        said = await load_said_turn("c1", "u", 90)
+
+        assert said is not None
+        assert said.before == (old_work, recent, recent_too)
+        assert reads == [{"conversation": "c1", "user": "u", "through": 90, "tasks": ("t1",)}]
+
+    async def test_work_already_in_the_window_is_not_listed_twice(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        narration = Reply(id="r1", reply_id="rr1", attempt_id="a1", text="…", narrates=("t1",))
+        work = WorkFinished(id="wf1", task_id="t1", outcome=WorkOutcome.DONE, report="q")
+        asked = UserMessage(id="u9", text="Work", reply_to="r1", surface=ConversationSource.WEB)
+        window = [LoggedEntry(seq=80, at=NOW, entry=work), LoggedEntry(seq=90, at=NOW, entry=asked)]
+        self._log(monkeypatch, narration, window, [work])
+
+        said = await load_said_turn("c1", "u", 90)
+
+        assert said is not None and said.before == (work,)
+
+    @pytest.mark.parametrize(
+        "replied",
+        [
+            Notice(id="r1", text="Which calendar?", origin="question"),
+            Reply(id="r1", reply_id="rr1", attempt_id="a1", text="…"),
+        ],
+        ids=["not-a-narration", "narrating-nothing"],
+    )
+    async def test_a_reply_that_narrates_no_work_reads_no_task(
+        self, monkeypatch: pytest.MonkeyPatch, replied: Entry
+    ) -> None:
+        asked = UserMessage(id="u9", text="Work", reply_to="r1", surface=ConversationSource.WEB)
+        reads = self._log(monkeypatch, replied, [LoggedEntry(seq=90, at=NOW, entry=asked)], [])
+
+        assert await load_said_turn("c1", "u", 90) is not None
+        assert reads == []

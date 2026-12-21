@@ -324,7 +324,8 @@ class TestAnAsk:
             ),
         )
         world.carried.assert_awaited_once_with(CHAT_ID, USER_ID, row.task_id, detached=True)
-        assert world.announced_approval() == GatedApproval(
+        announced = world.announced_approval()
+        assert announced == GatedApproval(
             approval_id=row.approval_id,
             stream_id=str(row.task_id),
             user_id=USER_ID,
@@ -333,9 +334,10 @@ class TestAnAsk:
                 name="create_todo", id=str(row.task_id), args=ARGS, account=WORK_ACCOUNT
             ),
             summary=f"{HEADLINE} as {WORK_ACCOUNT}",
-            question=f"Want me to add “Buy milk” to your todos as {WORK_ACCOUNT}?",
+            description=announced.description,
             integration_name="Todos",
         )
+        assert announced.description.headline == announced.summary
         [requested] = world.requested.await_args_list
         logged = requested.args[2]
         assert (requested.args[:2], logged.task_id, logged.approval_id) == (

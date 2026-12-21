@@ -57,7 +57,7 @@ async def notify_workflow_result(
     """
     links = [
         TellLink(
-            purpose=LinkPurpose.ANSWER_IN_CHAT,
+            purpose=LinkPurpose.OPEN_CHAT,
             url=CONVERSATION_PATH.format(conversation_id=run.conversation_id),
         )
     ]

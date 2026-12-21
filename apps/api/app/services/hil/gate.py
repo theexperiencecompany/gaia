@@ -879,7 +879,7 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             conversation_id=proposal.conversation_id,
             tool_call=ask.call,
             summary=ask.description.headline,
-            question=ask.description.question or ask.description.headline,
+            description=ask.description,
             integration_name=ask.integration_name,
         ),
         background=ask.background,

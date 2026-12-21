@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -21,10 +21,12 @@ from app.constants.hil import (
 )
 from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import ApprovalRequested, Entry, Notice, UserMessage
 from app.models.hil_models import ApprovalDescription, ApprovalLedgerDocument
 from app.models.wait_models import WaitDocument
 from app.services.conversation.ports import PlainReplyAnswer
+from app.services.hil import open_items as open_items_module
 from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import LedgerDecision
@@ -46,6 +48,7 @@ QUESTIONS = "app.services.question_service"
 USER = "6812f0b3c9a14e2b7d5a91cc"
 CHAT = "tg-conv"
 Q1 = stable_object_id("q1")
+Q2 = stable_object_id("q2")
 
 
 def _asked(approval_id: str) -> ApprovalRequested:
@@ -53,9 +56,7 @@ def _asked(approval_id: str) -> ApprovalRequested:
         id=f"approval:{approval_id}",
         task_id="t1",
         approval_id=approval_id,
-        description=ApprovalDescription(
-            action="Act", headline="Act", question="Can I?", confirm="do it", details=[]
-        ),
+        description=ApprovalDescription(action="Act", headline="Act", details=[]),
     )
 
 
@@ -117,6 +118,8 @@ class Seams:
     decide: AsyncMock
     resume: AsyncMock
     sent: AsyncMock
+    addressed: AsyncMock
+    asked: AsyncMock
 
 
 @pytest.fixture
@@ -125,10 +128,14 @@ def seams() -> Iterator[Seams]:
     with (
         patch(f"{MODULE}.conversation_repository.get_source", _telegram_chat),
         patch(f"{QUESTIONS}.questions_sent_to", AsyncMock(return_value=[])) as sent,
+        patch.object(
+            approval_ledger_repository, "list_addressed", AsyncMock(return_value=[]), create=True
+        ) as addressed,
+        patch(f"{QUESTIONS}.questions_asked_in", AsyncMock(return_value=[])) as asked,
         patch(f"{MODULE}.decide_ledger", AsyncMock(side_effect=_committed)) as decide,
         patch(f"{QUESTIONS}.resume_with_answer", AsyncMock(return_value=True)) as resume,
     ):
-        yield Seams(decide=decide, resume=resume, sent=sent)
+        yield Seams(decide=decide, resume=resume, sent=sent, addressed=addressed, asked=asked)
 
 
 async def _committed(approval_id: str, **_: object) -> LedgerDecision:
@@ -139,11 +146,35 @@ async def _telegram_chat(conversation_id: str, *, user_id: str) -> ConversationS
     return ConversationSource.TELEGRAM if (conversation_id, user_id) == (CHAT, USER) else None
 
 
-def _waiting(*rows: ApprovalLedgerDocument) -> AbstractContextManager[AsyncMock]:
+TODO_CHAT = "todo-chat"
+
+
+def _background_row(approval_id: str) -> ApprovalLedgerDocument:
+    """Return an approval GAIA's own work asked in its todo's chat and sent to this bot chat."""
+    return _row(approval_id).model_copy(
+        update={
+            "conversation_id": TODO_CHAT,
+            "owner_run_type": "todo",
+            "owner_id": "todo-1",
+            "reply_to": f"telegram:{USER}",
+        }
+    )
+
+
+def _waiting(
+    *rows: ApprovalLedgerDocument, in_todo_chat: tuple[ApprovalLedgerDocument, ...] = ()
+) -> AbstractContextManager[AsyncMock]:
     numbered = [PendingApproval(number=n, row=row) for n, row in enumerate(rows, start=1)]
+    asked_elsewhere: dict[str, list[PendingApproval]] = {}
+    for row in in_todo_chat:
+        asked_elsewhere.setdefault(row.conversation_id, []).append(
+            PendingApproval(number=1, row=row)
+        )
 
     async def pending(conversation_id: str, user_id: str) -> list[PendingApproval]:
-        return numbered if (conversation_id, user_id) == (CHAT, USER) else []
+        if user_id != USER:
+            return []
+        return {CHAT: numbered, **asked_elsewhere}.get(conversation_id, [])
 
     return patch(f"{MODULE}.pending_approvals", AsyncMock(side_effect=pending))
 
@@ -192,6 +223,61 @@ class TestTheList:
         assert items[3].created_at == question_asked
         assert items[3].expires_at == question_asked + QUESTION_TTL
 
+    async def test_an_approval_background_work_sent_here_is_listed_without_a_number(
+        self, seams: Seams
+    ) -> None:
+        """The bot chat answers it: its message carries no link, so a reply here must be able to decide it."""
+        sent = _background_row("ap9")
+        seams.addressed.return_value = [sent]
+        with _waiting(_row("ap1"), in_todo_chat=(sent,)):
+            items = await open_items(USER, CHAT)
+
+        assert [(item.id, item.kind, item.number, item.owner) for item in items] == [
+            ("ap1", OpenItemKind.APPROVAL, 1, "this chat"),
+            ("ap9", OpenItemKind.APPROVAL, None, "todo:todo-1"),
+        ]
+        seams.addressed.assert_awaited_once_with(USER, f"telegram:{USER}")
+
+    async def test_approvals_sent_here_from_different_chats_are_listed_oldest_first(
+        self, seams: Seams
+    ) -> None:
+        newer = _background_row("ap8").model_copy(
+            update={"conversation_id": "a-chat", "created_at": datetime.now(UTC)}
+        )
+        older = _background_row("ap9").model_copy(
+            update={
+                "conversation_id": "z-chat",
+                "created_at": datetime.now(UTC) - timedelta(hours=1),
+            }
+        )
+        seams.addressed.return_value = [newer, older]
+        with _waiting(in_todo_chat=(newer, older)):
+            items = await open_items(USER, CHAT)
+
+        assert [item.id for item in items] == ["ap9", "ap8"]
+
+    async def test_an_approval_sent_here_that_no_longer_waits_is_not_listed(
+        self, seams: Seams
+    ) -> None:
+        seams.addressed.return_value = [_background_row("ap9")]
+        with _waiting(_row("ap1")):
+            items = await open_items(USER, CHAT)
+
+        assert [item.id for item in items] == ["ap1"]
+
+    async def test_a_plain_yes_in_the_bot_chat_approves_the_background_approval_sent_there(
+        self, seams: Seams
+    ) -> None:
+        sent = _background_row("ap9")
+        seams.addressed.return_value = [sent]
+        with _waiting(in_todo_chat=(sent,)):
+            answered = await answer_plain_reply(CHAT, USER, "yes")
+
+        assert answered == PlainReplyAnswer(turn_fact=None)
+        seams.decide.assert_awaited_once()
+        assert seams.decide.await_args.args == ("ap9",)
+        assert seams.decide.await_args.kwargs["kind"] == "approve"
+
     async def test_a_web_chat_lists_no_question_sent_elsewhere(self, seams: Seams) -> None:
         with (
             _waiting(_row("ap1")),
@@ -207,6 +293,17 @@ class TestTheList:
 
 
 class TestAPlainReply:
+    async def test_a_number_is_left_to_the_ai_while_a_batched_question_is_open(
+        self, seams: Seams
+    ) -> None:
+        """A batched message numbers its questions too: "1 yes" may answer question 1, not approval 1."""
+        seams.sent.return_value = [_question()]
+        with _waiting(_row("ap1")):
+            answered = await answer_plain_reply(CHAT, USER, "1 yes")
+
+        assert answered is None
+        seams.decide.assert_not_awaited()
+
     async def test_a_plain_yes_decides_the_one_approval_and_runs_no_turn(
         self, seams: Seams
     ) -> None:
@@ -418,6 +515,33 @@ class TestTheAiAnswer:
         assert answered.summary == "Which calendar?"
         seams.resume.assert_awaited_once_with(question, "the work one", "reply")
 
+    async def test_a_question_the_chats_own_work_asked_is_listed_once_and_left_for_its_dispatch(
+        self, seams: Seams
+    ) -> None:
+        asked = _question().model_copy(
+            update={
+                "waiter": WaiterKind.CHAT,
+                "waiter_id": CHAT,
+                "subject_id": CHAT,
+                "reply_to": "",
+            }
+        )
+        seams.asked.return_value = [asked]
+        seams.sent.return_value = [asked]
+        with _waiting():
+            listed = await open_items(USER, CHAT)
+            answered = await answer_open_item(
+                USER, CHAT, Q1, _answer("the work one"), _said("the work one", _notice())
+            )
+
+        assert [item.id for item in listed] == [Q1]
+        assert (answered.outcome, answered.summary) == (
+            AnswerOutcome.TAKEN_FOR_CHAT,
+            "Which calendar?",
+        )
+        seams.resume.assert_not_awaited()
+        seams.asked.assert_awaited_with(USER, CHAT)
+
     async def test_a_question_that_offered_choices_resumes_with_the_one_picked(
         self, seams: Seams
     ) -> None:
@@ -467,6 +591,37 @@ class TestTheAiAnswer:
             "holds: call answer_open_item again with anchor='follows' if their words answer it."
         )
         seams.resume.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_a_late_yes_naming_a_drafts_title_decides_only_that_draft(
+        self, seams: Seams
+    ) -> None:
+        """Regression: "Yes, create the Saturday run one" after other talk was refused, as a draft had no name."""
+        run, errands = (
+            _background_row(approval_id).model_copy(
+                update={
+                    "tool_name": CREATE_DRAFTED_WORKFLOW_TOOL,
+                    "summary": f"Create the workflow “{title}”",
+                    "args": {"title": title},
+                }
+            )
+            for approval_id, title in (
+                ("ap-run", "Saturday run"),
+                ("ap-errands", "Saturday errands"),
+            )
+        )
+        seams.addressed.return_value = [errands, run]
+        why = Justification(user_words="Yes, create the Saturday run one", anchor="named")
+        said = _said("Yes, create the Saturday run one", _notice())
+        with _waiting(in_todo_chat=(errands, run)):
+            answered = await answer_open_item(
+                USER, CHAT, "ap-run", ItemAnswer(why=why, sure=True, decision="approve"), said
+            )
+
+        assert answered.outcome is AnswerOutcome.TAKEN
+        seams.decide.assert_awaited_once_with(
+            "ap-run", user_id=USER, kind="approve", feedback=None, via="chat"
+        )
 
     async def test_a_reason_another_open_item_shares_answers_neither(self, seams: Seams) -> None:
         twin = _question(stable_object_id("q2"))
@@ -572,3 +727,116 @@ class TestTheAiAnswer:
 def _notice() -> Notice:
     """Return the question as it reached the chat: the last thing GAIA sent."""
     return Notice(id="n1", text="Which calendar?", origin="question")
+
+
+def _chat_question(**update: object) -> WaitDocument:
+    return _question().model_copy(
+        update={
+            "waiter": WaiterKind.CHAT,
+            "waiter_id": CHAT,
+            "subject_id": CHAT,
+            "reply_to": "",
+            "about": "calendar",
+            "choices": [],
+            **update,
+        }
+    )
+
+
+class TestAChatQuestionAnsweredByTheHandOff:
+    async def _read(
+        self,
+        seams: Seams,
+        said: SaidTurn,
+        questions: list[WaitDocument],
+        words: str = "yes, delete both",
+        choice: str | None = None,
+        requests: tuple[str, ...] = (),
+    ) -> WaitDocument | None:
+        seams.asked.return_value = questions
+        with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=said)) as load, _waiting():
+            found = await open_items_module.chat_question_answered(
+                USER, CHAT, 9, words, choice, requests
+            )
+        load.assert_awaited_once_with(CHAT, USER, 9)
+        seams.asked.assert_awaited_with(USER, CHAT)
+        return found
+
+    async def test_the_answer_closes_the_question_without_repeating_its_topic(
+        self, seams: Seams
+    ) -> None:
+        """Kiran: a late "yes, delete both" never said "the two Kiran reminders"."""
+        question = _chat_question(about="the two Kiran reminders")
+        said = _said("yes, delete both", Notice(id="n0", text="Unrelated.", origin="question"))
+        assert await self._read(seams, said, [question]) is question
+
+    async def test_words_the_user_did_not_write_answer_nothing(self, seams: Seams) -> None:
+        said = _said("add Dune 3 to my watchlist")
+        assert await self._read(seams, said, [_chat_question()], "delete both") is None
+
+    async def test_words_that_are_the_messages_request_answer_nothing(self, seams: Seams) -> None:
+        """Review on #2330: a new request quoted as the answer closed the chat's free-form question."""
+        said = _said("add Dune to my watchlist")
+        words = "add Dune to my watchlist"
+        assert await self._read(seams, said, [_chat_question()], words, None, (words,)) is None
+
+    async def test_an_answer_beside_a_request_still_closes_the_question(self, seams: Seams) -> None:
+        said = _said("yes, delete both and add Dune to my watchlist")
+        found = await self._read(
+            seams, said, [_chat_question()], "yes, delete both", None, ("add Dune to my watchlist",)
+        )
+        assert found is not None
+
+    async def test_the_option_picked_names_which_of_two_questions_it_answers(
+        self, seams: Seams
+    ) -> None:
+        first = _chat_question(choices=["Work", "Personal"])
+        second = _chat_question(id=stable_object_id("q2"), choices=["Yes", "No"])
+        said = _said("work please")
+        assert await self._read(seams, said, [first, second], "work please", "Work") is first
+        assert await self._read(seams, said, [first, second], "work please", "Maybe") is None
+
+    async def test_two_open_questions_and_no_option_picked_answer_neither(
+        self, seams: Seams
+    ) -> None:
+        second = _chat_question(id=stable_object_id("q2"))
+        said = _said("yes, delete both")
+        assert await self._read(seams, said, [_chat_question(), second]) is None
+
+    async def test_a_question_a_background_run_sent_here_is_not_the_chats_to_close(
+        self, seams: Seams
+    ) -> None:
+        said = _said("yes, delete both")
+        assert await self._read(seams, said, [_question()]) is None
+
+    async def test_a_message_sent_before_the_question_was_asked_answers_nothing(
+        self, seams: Seams
+    ) -> None:
+        said = replace(_said("yes, delete both"), at=datetime.now(UTC) - timedelta(minutes=30))
+        assert await self._read(seams, said, [_chat_question()]) is None
+
+    async def test_a_picked_option_names_the_question_that_offered_it_not_a_free_form_one(
+        self, seams: Seams
+    ) -> None:
+        picked = _chat_question().model_copy(update={"choices": ["Work", "Personal"]})
+        free_form = _chat_question().model_copy(update={"id": Q2, "subject_name": "Which city?"})
+        said = _said("the work one", Notice(id="n0", text="Unrelated.", origin="question"))
+
+        assert await self._read(seams, said, [picked, free_form], "the work one", "Work") is picked
+
+    async def test_a_question_another_conversation_sent_here_is_not_closed_by_a_handoff_here(
+        self, seams: Seams
+    ) -> None:
+        """After /new, an older chat's question sent to this chat must resume in its own chat."""
+        said = _said("yes, delete both", Notice(id="n0", text="Unrelated.", origin="question"))
+        elsewhere = _chat_question(waiter_id="older-chat", subject_id="older-chat")
+
+        assert await self._read(seams, said, [elsewhere]) is None
+
+    async def test_with_no_user_message_at_that_seq_nothing_is_answered(self, seams: Seams) -> None:
+        seams.asked.return_value = [_chat_question()]
+        with patch(f"{MODULE}.load_said_turn", AsyncMock(return_value=None)):
+            assert (
+                await open_items_module.chat_question_answered(USER, CHAT, 9, "yes", None, ())
+                is None
+            )

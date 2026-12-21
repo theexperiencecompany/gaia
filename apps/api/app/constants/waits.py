@@ -29,6 +29,20 @@ class WaiterKind(StrEnum):
     WORKFLOW = "workflow"
 
 
+class AskAnnouncement(StrEnum):
+    """Where a question stands in reaching the user: queued for the next ask batch, or told already."""
+
+    PENDING = "pending"
+    #: Taken by an ask batch that has not told the user yet; free again once its lease passes.
+    CLAIMED = "claimed"
+    SENT = "sent"
+    #: Needed no telling: a connection the run waited on while it was already connected.
+    SKIPPED = "skipped"
+
+
+#: How long an ask batch holds the asks it took, before a lost one's asks go to the next batch:
+#: longer than the 30-minute job deadline, so a batch still running never has its asks taken.
+ASK_CLAIM_LEASE: Final = timedelta(minutes=35)
 #: How long an unanswered ask to do something (connect, configure) keeps its waiter.
 ASK_TTL: Final = timedelta(days=7)
 #: How long an unanswered question holds its owner's schedule before it expires quietly.
