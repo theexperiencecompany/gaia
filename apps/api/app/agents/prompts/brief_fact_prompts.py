@@ -35,10 +35,16 @@ REPEAT_MARK = "already shown, still open"
 MUST_SHOW_MARK = "must show: {reason}"
 #: The pool's groups, one line each: its id, its app, its items and how many of them are news.
 GROUP_LINE = "{group} | {app} | items {ids} | {news} with news"
+#: A flooded group's items: the ones the ITEMS part lists, and how many it left out.
+GROUP_MORE = "{ids} and {count} more"
 #: How a group's news splits since the last brief: arrived, or moved on from where it stood.
 GROUP_CHANGES = ": {new} new since the last brief, {moved} moved"
 #: How an item of GAIA's own that moved since the last brief says where it stood then.
 MOVED_SINCE = "moved since the last brief: was {was}"
+#: An item past its group's share of the prompt for whole lines: its title alone.
+TITLE_ONLY_LINE = "{head}: {title}"
+#: The items past even their group's share for titles: counted, for the group's note to sum up.
+UNLISTED_LINE = "and {count} more items of {group}, not listed: sum them up in the group's note"
 #: The head state of GAIA's open work that is not being worked on right now.
 OPEN_STATE = "open"
 #: How many tracked todos one item stands for, as its line says it.

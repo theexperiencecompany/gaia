@@ -131,8 +131,7 @@ class BriefCandidate(BaseModel):
     memory: SignalMemoryDocument | None = None
     #: Whether its state changed since an earlier brief saw it.
     moved: bool = False
-    #: Already open before the last brief, untouched since, or found by its app's first read:
-    #: never news.
+    #: Found by its app's first read, or a row its app last touched APP_ROW_NEWS_DAYS ago: never news.
     seen_before: bool = False
     #: Why the brief must show it however the composer chooses; None when nothing makes it.
     must_show: MustShowReason | None = None
