@@ -394,6 +394,7 @@ class ToolRegistry:
 
         # NOTE: Import tool modules lazily to avoid circular imports during app startup.
         from app.agents.tools import (
+            access_tool,
             account_tools,
             artifact_tool,
             browser_tools,
@@ -649,7 +650,11 @@ class ToolRegistry:
         )
         self._add_category(
             "integrations",
-            tools=[*integration_tool.tools, *integration_account_tools.tools],
+            tools=[
+                *integration_tool.tools,
+                *integration_account_tools.tools,
+                *access_tool.tools,
+            ],
             # Connecting, publishing, pairing a device or running on one would let an
             # outside app widen its own reach.
             options=CategoryOptions(
