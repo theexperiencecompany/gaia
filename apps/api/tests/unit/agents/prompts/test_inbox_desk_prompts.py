@@ -454,6 +454,8 @@ def test_the_desk_is_nudged_by_mail_hints_and_routes_to_connected_apps() -> None
     assert "Never paste tool schemas into its task" in step
     assert "Search before creating or changing" in step
     assert "Never invent a date, time, place, person, amount" in step
+    assert "when it states both a start and an end, use both exactly" in step
+    assert "never invent a duration or default end" in step
     assert "report a finding only when an app needs a field" in step
     assert "a missing optional field is not a reason to skip a write" in step
     assert "never write the same item into several apps" in step
@@ -549,8 +551,8 @@ def test_the_desk_and_the_thread_draft_by_one_rule() -> None:
 def test_an_event_proposed_from_mail_is_listed_whatever_its_date() -> None:
     """Regression: a live briefing said "0 events today" and left out Arjun's Tuesday call."""
     assert (
-        "then every event, deadline or task you added or propose from mail, whatever its date"
-        in (_briefing_line("Today"))
+        "then every event, deadline or task you added or propose from mail or a connected app "
+        "source, whatever its date" in (_briefing_line("Today"))
     )
 
 
