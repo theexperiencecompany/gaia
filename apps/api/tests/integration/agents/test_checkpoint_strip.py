@@ -11,6 +11,8 @@ from uuid import uuid4
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
+from langgraph.checkpoint.base import empty_checkpoint
+from langgraph.checkpoint.base.id import uuid6
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.store.memory import InMemoryStore
@@ -168,3 +170,74 @@ async def test_a_paused_thread_resumes_after_the_strip_without_rerunning_finishe
     assert sorted(tool_results) == sorted(["3", "42", "yes"])
     assert _ADDITIONS == [(1, 2), (40, 2)]
     assert resumed["messages"][-1].content == "sent"
+
+
+_STATE = "state"
+
+
+async def _put(
+    saver: AsyncPostgresSaver, thread: str, ns: str, parent: str | None, version: str
+) -> str:
+    """Store a checkpoint holding a blob of _STATE at version, plus one _STATE write on it."""
+    checkpoint = empty_checkpoint()
+    checkpoint["id"] = str(uuid6())
+    checkpoint["channel_values"] = {_STATE: [version]}
+    checkpoint["channel_versions"] = {_STATE: version}
+    target: dict[str, str] = {"thread_id": thread, "checkpoint_ns": ns}
+    if parent is not None:
+        target["checkpoint_id"] = parent
+    stored = await saver.aput({"configurable": target}, checkpoint, {}, {_STATE: version})
+    await saver.aput_writes(stored, [(_STATE, [version])], task_id=str(uuid4()))
+    return checkpoint["id"]
+
+
+async def _surviving(
+    pool: AsyncConnectionPool[AsyncConnection[TupleRow]], thread: str, ns: str
+) -> tuple[set[str], set[str]]:
+    """Return the checkpoint ids still holding _STATE writes, and the _STATE blob versions left."""
+    async with pool.connection() as conn, conn.cursor() as cur:
+        await cur.execute(
+            "SELECT checkpoint_id FROM checkpoint_writes"
+            " WHERE thread_id = %s AND checkpoint_ns = %s AND channel = %s",
+            (thread, ns, _STATE),
+        )
+        writes = {row[0] for row in await cur.fetchall()}
+        await cur.execute(
+            "SELECT version FROM checkpoint_blobs"
+            " WHERE thread_id = %s AND checkpoint_ns = %s AND channel = %s",
+            (thread, ns, _STATE),
+        )
+        blobs = {row[0] for row in await cur.fetchall()}
+    return writes, blobs
+
+
+async def test_each_namespace_keeps_its_own_head_and_parent(
+    pg_checkpointer: AsyncPostgresSaver,
+) -> None:
+    pool = _tuple_pool(pg_checkpointer)
+    thread = str(uuid4())
+    a1 = await _put(pg_checkpointer, thread, "", None, "a1")
+    a2 = await _put(pg_checkpointer, thread, "", a1, "a2")
+    a3 = await _put(pg_checkpointer, thread, "", a2, "a3")
+    b1 = await _put(pg_checkpointer, thread, "sub", None, "b1")
+    b2 = await _put(pg_checkpointer, thread, "sub", b1, "b2")
+
+    await strip_superseded_state(pool)
+
+    assert await _surviving(pool, thread, "") == ({a2, a3}, {"a2", "a3"})
+    assert await _surviving(pool, thread, "sub") == ({b1, b2}, {"b1", "b2"})
+
+
+async def test_a_forked_head_keeps_its_real_parent_not_the_second_newest(
+    pg_checkpointer: AsyncPostgresSaver,
+) -> None:
+    pool = _tuple_pool(pg_checkpointer)
+    thread = str(uuid4())
+    c1 = await _put(pg_checkpointer, thread, "", None, "c1")
+    c2 = await _put(pg_checkpointer, thread, "", c1, "c2")
+    await _put(pg_checkpointer, thread, "", c2, "c3")
+    fork = await _put(pg_checkpointer, thread, "", c1, "c4")
+
+    await strip_superseded_state(pool)
+
+    assert await _surviving(pool, thread, "") == ({c1, fork}, {"c1", "c4"})
