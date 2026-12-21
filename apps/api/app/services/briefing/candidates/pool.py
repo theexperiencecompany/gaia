@@ -74,6 +74,8 @@ class CandidateSources:
     #: The results held for the daily brief; the weekly carries none.
     held: list[PendingBriefItemDocument] = field(default_factory=list)
     user_done: list[TodoDocument] = field(default_factory=list)
+    #: The names the user's stated goals are about: an app row naming one ranks up.
+    goal_terms: tuple[str, ...] = ()
 
 
 def _found_by(candidate: BriefCandidate) -> str:
@@ -170,7 +172,7 @@ async def gather_candidates(
         *await reminder_candidates(user_id, day_start, day_end),
         *own_todo_candidates(sources.open_own, day_end, work),
         *await failed_run_candidates(user_id, since),
-        *app_signal_candidates(sources.scouts.remembered, clock),
+        *app_signal_candidates(sources.scouts.remembered, clock, sources.goal_terms),
         *await gone_candidates(
             user_id, since, {r.integration_id: r.app for r in sources.scouts.results}
         ),

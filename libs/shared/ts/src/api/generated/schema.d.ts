@@ -8277,7 +8277,7 @@ export interface components {
          * @description The state a reported brief item reached; set only on items that need nothing from the reader.
          * @enum {string}
          */
-        BriefOutcome: "approved" | "landed" | "drafted" | "booked" | "sent" | "finished" | "started" | "changed" | "failed";
+        BriefOutcome: "approved" | "landed" | "drafted" | "booked" | "sent" | "finished" | "started" | "changed" | "failed" | "new" | "paid" | "merged" | "closed" | "recovered";
         /**
          * BriefPoolItem
          * @description A pool item the composition left out, in its source's own words, for the full brief page.

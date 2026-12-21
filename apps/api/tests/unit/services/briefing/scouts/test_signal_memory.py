@@ -103,7 +103,7 @@ class TestRemember:
 
 def _line(remembered: RememberedSignal, clock: UserClock = CLOCK) -> str:
     """Say one signal as both the composition and the voice read it."""
-    [candidate] = app_signal_candidates([remembered], clock)
+    [candidate] = app_signal_candidates([remembered], clock, ())
     return item_line(1, candidate, clock)
 
 
@@ -331,7 +331,7 @@ class TestWhatChangedSinceTheLastBrief:
         )
 
         remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert remembered.previous == SignalChanges(
             due_at=was, title="Old name", assignees=["Ana"], amount=120.0
@@ -351,7 +351,7 @@ class TestWhatChangedSinceTheLastBrief:
         row = self._row()
 
         remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert remembered.previous == SignalChanges(due_at=was)
         assert "no longer has a due date (was Fri Oct 23)" in " | ".join(found.changes)
@@ -364,7 +364,7 @@ class TestWhatChangedSinceTheLastBrief:
         row = self._row(due_at=due)
 
         remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert remembered.previous == SignalChanges(title="Old name")
         assert "due moved" not in " | ".join(found.changes)
@@ -382,7 +382,7 @@ class TestWhatChangedSinceTheLastBrief:
         row = self._row(question=LearnQuestion.BROKEN)
         remembered = RememberedSignal(signal=row, memory=self._held(), previous=None)
 
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert found.detail is not None
         assert "answers: what is broken or at risk" in found.detail
@@ -392,7 +392,7 @@ class TestWhatChangedSinceTheLastBrief:
         row = self._row(people=["Bo", "Di"], people_role=PeopleRole.ASSIGNEE, amount=4.0)
 
         remembered = RememberedSignal(signal=row, memory=held, previous=changes(row, held))
-        [found] = app_signal_candidates([remembered], CLOCK)
+        [found] = app_signal_candidates([remembered], CLOCK, ())
 
         assert "reassigned from Ana, Cy to Bo, Di" in " | ".join(found.changes)
         assert found.changes[-1] == "amount was 3, now 4"

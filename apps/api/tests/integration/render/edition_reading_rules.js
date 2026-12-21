@@ -58,7 +58,8 @@
     const lines = Math.round(R(t).height / lh(t));
     if (lines > 2) fails.push(`title wraps ${lines} lines: ${short(t)}`);
     if (!v) {
-      fails.push(`no verb or outcome: ${short(t)}`);
+      // Plain news carries no word of its own: its title leads.
+      if (it.dataset.outcome || it.dataset.action) fails.push(`no verb or outcome: ${short(t)}`);
       continue;
     }
     const left = Math.min(...[...it.children].filter((c) => !c.matches(".rs-kick")).map((c) => R(c).left));

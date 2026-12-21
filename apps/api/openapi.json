@@ -3322,7 +3322,12 @@
           "finished",
           "started",
           "changed",
-          "failed"
+          "failed",
+          "new",
+          "paid",
+          "merged",
+          "closed",
+          "recovered"
         ],
         "title": "BriefOutcome",
         "type": "string"

@@ -135,7 +135,7 @@ class BriefCandidate(BaseModel):
     moved: bool = False
     #: A scout row a complete read of its app no longer returns: closed, done or out of their view.
     gone: bool = False
-    #: Found by its app's first read, or a row its app last touched APP_ROW_NEWS_DAYS ago: never news.
+    #: Found by its app's first read, or the first read after a learn: never said to be new.
     seen_before: bool = False
     #: Why the brief must show it however the composer chooses; None when nothing makes it.
     must_show: MustShowReason | None = None
