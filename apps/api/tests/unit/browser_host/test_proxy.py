@@ -13,7 +13,6 @@ import asyncio
 from collections.abc import AsyncIterator
 import copy
 import json
-from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -33,7 +32,8 @@ from app.browser_host.context_filter import (
     rewrite_upstream,
     without_secrets,
 )
-from app.browser_host.gate_records import GateRecord, SecretDocument
+from app.browser_host.gate_records import SecretDocument
+from app.browser_host.host import AgentPointer
 from app.browser_host.page_inspector import URL_SCRIPT
 from app.browser_host.proxy import run_cdp_proxy
 from app.browser_host.proxy_gate import SECRET_PAGE_READ, refusal_reply
@@ -42,7 +42,7 @@ from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import SECRET_MASK
 from app.constants.log_tags import LogTag
 from tests.helpers import captured_wide_event
-from tests.unit.browser_host.conftest import FakeMux
+from tests.unit.browser_host.conftest import FakeMux, make_session
 
 
 @pytest.mark.unit
@@ -468,14 +468,7 @@ class _Proxy:
         self.host = _FakeHost()
         self.mux = FakeMux()
         self.client = _FakeClient()
-        self.session = SimpleNamespace(
-            session_id="s1",
-            context_id=_OWN,
-            mux=self.mux,
-            gate=GateRecord(),
-            typed_secrets=set(),
-            secret_documents=set(),
-        )
+        self.session = make_session(session_id="s1", context_id=_OWN, mux=self.mux)
         self.task: asyncio.Task[None] | None = None
         self.event: dict[str, Any] = {}
 
@@ -998,3 +991,53 @@ def test_auto_attach_across_the_browser_never_pauses_other_sessions_pages() -> N
 
     assert rewrite_upstream(browser_wide, _OWN, set())["params"]["waitForDebuggerOnStart"] is False
     assert rewrite_upstream(on_page, _OWN, set())["params"]["waitForDebuggerOnStart"] is True
+
+
+def _mouse(event: str, x: float, y: float, session: str = "page-1") -> dict[str, Any]:
+    return {
+        "method": "Input.dispatchMouseEvent",
+        "sessionId": session,
+        "params": {"type": event, "x": x, "y": y},
+    }
+
+
+async def test_where_the_agent_points_and_clicks_is_noted_on_the_session(running: _Proxy) -> None:
+    running.client.send({"id": 60, **_mouse("mouseMoved", 120, 340)})
+    await running.client.next_frame()
+    assert running.session.pointer == AgentPointer(x=120, y=340, clicks=0)
+
+    running.mux.exchange_replies = [{"id": 1, "result": {}}] * 2
+    running.client.send({"id": 61, **_mouse("mouseMoved", 200, 50)})
+    await running.client.next_frame()
+    running.client.send({"id": 62, **_mouse("mouseReleased", 200, 50)})
+    await running.client.next_frame()
+
+    assert running.session.pointer == AgentPointer(x=200, y=50, clicks=0)
+
+
+async def test_a_batched_click_moves_the_pointer_and_counts_one_click(running: _Proxy) -> None:
+    running.mux.exchange_replies = [{"id": 1, "result": {}}] * 3
+    running.client.send(
+        _batch(_mouse("mouseMoved", 30, 40), _mouse("mouseReleased", 30, 40), _RELEASE)
+    )
+
+    await running.client.next_frame()
+
+    assert running.session.pointer == AgentPointer(x=30, y=40, clicks=0)
+
+
+async def test_each_press_is_counted_so_a_viewer_can_pulse_a_click(running: _Proxy) -> None:
+    running.client.send({"id": 64, **_mouse("mousePressed", 15, 25)})
+    await running.client.next_frame()
+    running.client.send({"id": 65, **_mouse("mousePressed", 15, 25)})
+    await running.client.next_frame()
+
+    assert running.session.pointer == AgentPointer(x=15, y=25, clicks=2)
+
+
+async def test_a_mouse_command_the_engine_rejects_never_moves_the_pointer(running: _Proxy) -> None:
+    running.mux.exchange_replies = [{"id": 1, "error": {"code": -32000, "message": "No node"}}]
+    running.client.send({"id": 66, **_mouse("mouseMoved", 9, 9)})
+    await running.client.next_frame()
+
+    assert running.session.pointer is None

@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  BrowserCursorMessage,
   BrowserFrameMessage,
   BrowserLiveInputMessage,
 } from "@/types/features/browserTaskTypes";
-import { LIVE_VIEW_SESSION_GONE_CLOSE_CODE } from "../constants";
+import {
+  LIVE_CLICK_RING_MS,
+  LIVE_CURSOR_IDLE_MS,
+  LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
+} from "../constants";
+import type { LiveCursor, LivePress } from "../types";
 import { useLiveInput } from "./useLiveInput";
 
 export type LiveStatus = "connecting" | "live" | "closed";
@@ -40,6 +46,27 @@ export function useLiveBrowser(
     title: string | null;
     favicon: string | null;
   }>({ url: null, title: null, favicon: null });
+
+  // Where GAIA's pointer is, as fractions of the page so it holds at any size.
+  const [cursor, setCursor] = useState<LiveCursor | null>(null);
+  const [press, setPress] = useState<LivePress | null>(null);
+  // Lives here, not in the overlay, which unmounts while the user has control and
+  // would otherwise count its remount as fresh pointing.
+  const cursorIdleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  // The press lives here for the length of its ring, not in the overlay, which a surface
+  // change remounts: a press retained there would pulse again.
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(
+    () => () => {
+      clearTimeout(cursorIdleTimer.current);
+      clearTimeout(pressTimer.current);
+    },
+    [],
+  );
 
   const send = useCallback((msg: BrowserLiveInputMessage) => {
     const ws = wsRef.current;
@@ -107,10 +134,28 @@ export function useLiveBrowser(
       );
     };
     ws.onmessage = (ev: MessageEvent<string>) => {
-      let msg: BrowserFrameMessage;
+      let msg: BrowserFrameMessage | BrowserCursorMessage;
       try {
-        msg = JSON.parse(ev.data) as BrowserFrameMessage;
+        msg = JSON.parse(ev.data) as BrowserFrameMessage | BrowserCursorMessage;
       } catch {
+        return;
+      }
+      if (msg.type === "cursor") {
+        const { w, h } = cssSizeRef.current;
+        setCursor({ x: msg.x / w, y: msg.y / h });
+        clearTimeout(cursorIdleTimer.current);
+        cursorIdleTimer.current = setTimeout(
+          () => setCursor(null),
+          LIVE_CURSOR_IDLE_MS,
+        );
+        if (msg.pressed) {
+          setPress({ x: msg.x / w, y: msg.y / h, clicks: msg.clicks });
+          clearTimeout(pressTimer.current);
+          pressTimer.current = setTimeout(
+            () => setPress(null),
+            LIVE_CLICK_RING_MS,
+          );
+        }
         return;
       }
       if (msg.type !== "frame") return;
@@ -153,5 +198,5 @@ export function useLiveBrowser(
     enabled: interactive && !!socketUrl,
   });
 
-  return { canvasRef, keyboardRef, openKeyboard, status, page };
+  return { canvasRef, keyboardRef, openKeyboard, status, page, cursor, press };
 }

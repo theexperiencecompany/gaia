@@ -25,3 +25,14 @@ export interface BrowserCardPhase {
   /** The agent is driving (not ended, not waiting on the user). */
   working: boolean;
 }
+
+/** GAIA's pointer: x and y are fractions of the page (0 to 1). */
+export interface LiveCursor {
+  x: number;
+  y: number;
+}
+
+/** A press GAIA made, where it happened, for as long as its ring plays; `clicks` counts presses. */
+export interface LivePress extends LiveCursor {
+  clicks: number;
+}
