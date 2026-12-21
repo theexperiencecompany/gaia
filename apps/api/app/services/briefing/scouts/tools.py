@@ -7,7 +7,8 @@ its name, answers READ.
 """
 
 import asyncio
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 import hashlib
 
 from langchain_core.tools import BaseTool
@@ -20,7 +21,8 @@ from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.integrations import IntegrationStatus
 from app.constants.scouts import (
     ACCOUNT_PERSON_KEYS,
-    SCOUT_MAX_BOUND_TOOLS,
+    SCOUT_LEARN_VERSION,
+    SCOUT_MAX_LEARN_TOOLS,
     SCOUT_TOOL_QUERY,
     SCOUTED_ELSEWHERE,
 )
@@ -43,13 +45,16 @@ class ScoutIntegration:
     """A connected integration a scout watches; status is its record's, EXPIRED while it waits on a reconnect.
 
     handles are the user's own identity on the app (login, user id, email), casefolded: a
-    person on an item holding one is the user. Empty when the account carries none.
+    person on an item holding one is the user. account is that identity as the app names it
+    (username, user_id, email), what a call's $account placeholders fill from. Both are empty
+    when the account carries none.
     """
 
     integration_id: str
     name: str
     status: IntegrationStatus = IntegrationStatus.CONNECTED
     handles: frozenset[str] = frozenset()
+    account: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,40 +71,45 @@ async def scout_integrations(user_id: str) -> list[ScoutIntegration]:
     """Return the user's external integrations the rest of the brief does not cover, signed-out ones too."""
     connected: list[ConnectedIntegration] = await get_connected_integrations_named(user_id)
     signed_out: list[ConnectedIntegration] = await get_signed_out_integrations_named(user_id)
-    handles = await _own_handles(user_id)
+    accounts = await _own_accounts(user_id)
     return [
-        *_scouted(connected, IntegrationStatus.CONNECTED, handles),
-        *_scouted(signed_out, IntegrationStatus.EXPIRED, handles),
+        *_scouted(connected, IntegrationStatus.CONNECTED, accounts),
+        *_scouted(signed_out, IntegrationStatus.EXPIRED, accounts),
     ]
 
 
 def _scouted(
     entries: list[ConnectedIntegration],
     status: IntegrationStatus,
-    handles: dict[str, frozenset[str]],
+    accounts: dict[str, dict[str, str]],
 ) -> list[ScoutIntegration]:
-    """Return the entries a scout watches, each carrying status and the user's handles on it."""
+    """Return the entries a scout watches, each carrying status and the user's identity on it."""
     return [
         ScoutIntegration(
             integration_id=entry["id"],
             name=entry["name"],
             status=status,
-            handles=handles.get(entry["id"], frozenset()),
+            handles=frozenset(
+                value.casefold()
+                for key, value in accounts.get(entry["id"], {}).items()
+                if key in ACCOUNT_PERSON_KEYS
+            ),
+            account=accounts.get(entry["id"], {}),
         )
         for entry in entries
         if entry["id"] not in SCOUTED_ELSEWHERE and _is_external(entry["id"])
     ]
 
 
-async def _own_handles(user_id: str) -> dict[str, frozenset[str]]:
-    """Map each integration to the user's own identity on it, from the accounts they connected."""
+async def _own_accounts(user_id: str) -> dict[str, dict[str, str]]:
+    """Map each integration to the identity of the user's own account on it; the first account wins a key."""
     return {
-        record.integration_id: frozenset(
-            value.casefold()
-            for account in record.accounts
+        record.integration_id: {
+            key: value
+            for account in reversed(record.accounts)
             for key, value in account.identity.items()
-            if key in ACCOUNT_PERSON_KEYS and value
-        )
+            if value
+        }
         for record in await user_integration_repository.list_for_user(user_id)
     }
 
@@ -135,8 +145,8 @@ async def integration_tools(user_id: str, integration_id: str) -> list[BaseTool]
 
 
 def tool_fingerprint(tools: list[BaseTool]) -> str:
-    """Return a stable hash of the tool names; a change means frozen calls may be gone."""
-    names = "\n".join(sorted(tool.name for tool in tools))
+    """Return a stable hash of the tool names and the learn's version; a change relearns the app."""
+    names = "\n".join([SCOUT_LEARN_VERSION, *sorted(tool.name for tool in tools)])
     return hashlib.sha256(names.encode()).hexdigest()
 
 
@@ -173,12 +183,12 @@ async def _index_namespace(integration_id: str) -> str:
 
 
 async def bound_tools(tools: ScoutTools) -> dict[str, BaseTool]:
-    """Return the read-only tools a learn run binds: all, or past the ceiling the most relevant.
+    """Return the read-only tools a learn shows the model: all, or past the ceiling the most relevant.
 
     Relevance is the tool index's own ranking for what a scout looks for; raises when the
     index holds none of the integration's read-only tools.
     """
-    if len(tools.read_only) <= SCOUT_MAX_BOUND_TOOLS:
+    if len(tools.read_only) <= SCOUT_MAX_LEARN_TOOLS:
         return tools.read_only
     store = await get_catalog_store()
     namespace = await _index_namespace(tools.integration_id)
@@ -190,4 +200,4 @@ async def bound_tools(tools: ScoutTools) -> dict[str, BaseTool]:
             why=f"searching namespace {namespace!r} matched no tool the scout may use",
             fix="reindex the integration's tools; the scout learns again on the next brief",
         )
-    return {name: tools.read_only[name] for name in ranked[:SCOUT_MAX_BOUND_TOOLS]}
+    return {name: tools.read_only[name] for name in ranked[:SCOUT_MAX_LEARN_TOOLS]}

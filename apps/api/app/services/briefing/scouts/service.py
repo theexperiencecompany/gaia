@@ -1,8 +1,7 @@
 """Run every connected integration's scout for a brief, and hand the brief what they read.
 
-Scouts are a Pro feature. Each scout replays its recipe's frozen calls with no model; every row
-they return is then judged with the rest of the brief's candidates by the criteria each recipe
-learned. How one scout's turn goes is scouts.turn; this module runs them together for a brief,
+Scouts are a Pro feature. Each scout replays its recipe's calls with no model; every record they
+return carries the question its call answers and is judged with the rest of the brief's candidates. How one scout's turn goes is scouts.turn; this module runs them together for a brief,
 ahead of it, or for an integration just connected.
 """
 
@@ -132,14 +131,9 @@ async def _remembered(
 
 @dataclass(frozen=True)
 class ScoutSignals:
-    """What the scouts read for one brief: every signal with its memory, and how each app went.
-
-    criteria maps an app's name to how its scout tells what needs the user, for the rows
-    its replay returned; the brief's selection judge reads them by it.
-    """
+    """What the scouts read for one brief: every signal with its memory, and how each app went."""
 
     remembered: list[RememberedSignal]
-    criteria: dict[str, str]
     results: list[ScoutResult]
 
 
@@ -173,8 +167,7 @@ async def scout_signals(user: UserDocument, now: datetime) -> ScoutSignals:
     results = refreshed.results if refreshed is not None else await run_scouts(user)
     seen = refreshed.fetched_at if refreshed is not None else now
     remembered = await _remembered(user.id, results, seen)
-    criteria = {r.app: r.criteria.line() for r in results if r.criteria is not None}
-    return ScoutSignals(remembered=remembered, criteria=criteria, results=results)
+    return ScoutSignals(remembered=remembered, results=results)
 
 
 async def learn_connected_integration(

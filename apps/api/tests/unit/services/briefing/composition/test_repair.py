@@ -68,7 +68,6 @@ def _pool(*candidates: BriefCandidate) -> FactPool:
         quotes=[],
         goals=[],
         context=_CONTEXT,
-        criteria={},
     )
 
 

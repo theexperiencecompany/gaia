@@ -14,7 +14,7 @@ from langchain.agents.middleware.summarization import ContextSize
 from langchain_core.language_models import BaseChatModel, LanguageModelLike
 from langchain_core.tools import BaseTool
 
-from app.agents.middleware.accounting import LLMAccountingMiddleware, SpendLedger
+from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
 from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
@@ -66,8 +66,6 @@ class AccountingOptions:
 
     enabled: bool = True
     recursion_limit: int = AGENT_RECURSION_LIMIT
-    #: Books the run's spend here instead of the user's allowance, with no budget wall.
-    ledger: SpendLedger | None = None
 
 
 @dataclass(frozen=True)
@@ -138,7 +136,6 @@ def create_middleware_stack(
             LLMAccountingMiddleware(
                 agent_name=agent_name,
                 recursion_limit=accounting.recursion_limit,
-                ledger=accounting.ledger,
             )
         )
         log.debug(f"{LogTag.AGENT} LLMAccountingMiddleware enabled", agent_name=agent_name)

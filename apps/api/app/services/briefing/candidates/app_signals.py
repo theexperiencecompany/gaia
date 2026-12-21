@@ -9,6 +9,7 @@ from app.agents.prompts.brief_fact_prompts import (
     DUE_CLEARED,
     DUE_MOVED,
     NOBODY,
+    QUESTION_NOTES,
     REASSIGNED,
     RETITLED,
 )
@@ -24,6 +25,8 @@ from app.utils.timezone import as_utc
 def _detail(item: RememberedSignal, clock: UserClock) -> str:
     signal = item.signal
     parts = [signal.kind]
+    if signal.question is not None:
+        parts.append(QUESTION_NOTES[signal.question.value])
     if signal.state:
         parts.append(f"{signal.app} shows it as {signal.state}")
     if signal.why:

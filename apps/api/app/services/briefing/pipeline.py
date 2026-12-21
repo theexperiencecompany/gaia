@@ -286,7 +286,6 @@ async def _pool(run: Run) -> FactPool:
             signals=[r.signal for r in reads.scouts.remembered],
             calendar=reads.calendar.raw,
             goals=run.standing.goals,
-            criteria=reads.scouts.criteria,
             work=reads.reads,
         ),
         PoolContext(

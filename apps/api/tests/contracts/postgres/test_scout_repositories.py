@@ -13,9 +13,10 @@ from tests.contracts.postgres.conftest import MakeUser
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.scout_recipes import ScoutRecipesRepository
 from app.db.repositories.scouts import ScoutsRepository
-from app.models.playbook_models import PlaybookBody, ToolStep
+from app.models.playbook_models import ToolStep
 from app.models.scout_models import (
-    ScoutCriteria,
+    LearnQuestion,
+    RecipeCall,
     ScoutDocument,
     ScoutRecipeDocument,
     ScoutStatus,
@@ -49,7 +50,7 @@ def _scout(fingerprint: str, user_id: str = OWNER, **overrides: object) -> Scout
         {
             "user_id": user_id,
             "integration_id": "linear",
-            "status": ScoutStatus.NOTHING_TO_WATCH,
+            "status": ScoutStatus.UTILITY,
             "tool_fingerprint": fingerprint,
             "learned_at": _START,
             **overrides,
@@ -64,11 +65,13 @@ def _recipe(user_id: str | None = None, fingerprint: str = "fp-1") -> ScoutRecip
 
 
 _WATCH = ScoutWatch(
-    playbook=PlaybookBody(
-        description="Read the issues assigned to the user",
-        steps=[ToolStep(id="issues", tool="LINEAR_LIST_ISSUES", args={})],
-    ),
-    criteria=ScoutCriteria(needs_you="assigned", important="urgent", leave_out="done"),
+    calls=[
+        RecipeCall(
+            question=LearnQuestion.NEEDS_ME,
+            kind="issue assigned to the user",
+            steps=[ToolStep(id="issues", tool="LINEAR_LIST_ISSUES", args={})],
+        )
+    ]
 )
 
 
@@ -107,7 +110,7 @@ class TestScouts:
         stored = await scouts.list_for_user(OWNER)
         assert [s.tool_fingerprint for s in stored] == ["fp-2"]
         found = await scouts.find_for(OWNER, "linear")
-        assert found is not None and found.status is ScoutStatus.NOTHING_TO_WATCH
+        assert found is not None and found.status is ScoutStatus.UTILITY
         assert await scouts.find_for(SOMEONE_ELSE, "linear") is None
         assert await scouts.delete_for(SOMEONE_ELSE, "linear") == 0
         assert await scouts.delete_for(OWNER, "linear") == 1

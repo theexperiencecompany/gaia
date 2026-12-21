@@ -4,11 +4,14 @@ An app that does not answer keeps its scout until it has failed several briefs i
 whose shape moved counts against the recipe at once.
 """
 
+from datetime import UTC, datetime
+
 from app.constants.scouts import SCOUT_REPLAY_FAILURES_BEFORE_RELEARN
 from app.db.repositories.scouts import scouts_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.scout_models import ScoutDocument, ScoutOutcome, ScoutResult, ScoutSkipReason
 from app.models.user_models import UserDocument
+from app.services.briefing.scouts.args import CallContext
 from app.services.briefing.scouts.learning import LearnSlot, playbook_user, relearn
 from app.services.briefing.scouts.recipes import Relearn, recipe_failed, watch_of
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools
@@ -67,7 +70,7 @@ async def replay(
         watched = await watch(
             playbook_user(user),
             user.id,
-            FrozenWatch(integration, frozen.playbook, frozen.sources),
+            FrozenWatch(integration, frozen, CallContext(integration.account, datetime.now(UTC))),
             tools.read_only,
         )
     except ScoutSourceFailed as exc:
@@ -92,5 +95,4 @@ async def replay(
         signals=watched.signals,
         complete=watched.complete,
         watched_since=scout.learned_at,
-        criteria=frozen.criteria,
     )

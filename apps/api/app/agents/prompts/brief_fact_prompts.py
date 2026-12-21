@@ -47,6 +47,14 @@ DUE_CLEARED = "no longer has a due date (was {was})"
 RETITLED = "retitled from {was}"
 REASSIGNED = "reassigned from {was} to {now}"
 AMOUNT_CHANGED = "amount was {was}, now {now}"
+#: Which of the five questions an app row's call answers, as its line says it.
+QUESTION_NOTES = {
+    "needs_me": "answers: what needs the user",
+    "broken": "answers: what is broken or at risk",
+    "changed": "answers: what changed in their things or things they follow",
+    "numbers": "answers: a number that matters",
+    "coming_up": "answers: what is coming up",
+}
 NOBODY = "nobody"
 #: How a group's news splits since the last brief: arrived, or moved on from where it stood.
 GROUP_CHANGES = ": {new} new since the last brief, {moved} moved, {gone} gone"
@@ -70,7 +78,7 @@ DONE_BY: Mapping[TodoCompleter | None, str] = MappingProxyType(
         None: "done, who finished it is not recorded",
     }
 )
-#: A row an app's scout read: the app's own state is on its line, and its criteria say if it needs the user.
+#: A row an app's scout read: the app's own state is on its line, and so is the question it answers.
 SCOUT_STATE = "found by its scout"
 #: What each item state means, said beside the pool's items so every reader reads them alike.
 ITEM_STATES_LEGEND = (
@@ -80,8 +88,8 @@ ITEM_STATES_LEGEND = (
     f"{ItemState.YOU.label.lower()}: needs the user; "
     f"{ItemState.FAILED.label.lower()}: broke and needs the user; "
     f"{ItemState.NOTE.label.lower()}: news that needs nothing; "
-    f"{SCOUT_STATE}: a row from one of the user's apps, its line says how the app shows it, and "
-    "that app's criteria decide whether it needs the user; "
+    f"{SCOUT_STATE}: a row from one of the user's apps, its line says how the app shows it and "
+    "which question it answers; "
     f"{BACKLOG_STATE}: an undated todo of their own, never news and never the lead. "
     f"An item marked {REPEAT_MARK} was already shown, unchanged: not news, so it never leads"
 )

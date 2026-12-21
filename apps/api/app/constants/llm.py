@@ -177,11 +177,6 @@ OPENROUTER_BYOK_KEY = "is_byok"
 # The response_metadata flag on a reply code writes in place of a model call (the
 # budget wall, a browser run's stop); the accounting middleware meters nothing for it.
 STOP_ANSWER_METADATA_KEY = "stop_answer"
-# What a ledger run's last call is told: its tools are gone, so it answers from what it read.
-LEDGER_WRAPUP_NOTICE = (
-    "[System notice: this run has spent its budget and its tools are gone. Give your "
-    "final answer now, from what you have already read.]"
-)
 # The response_metadata keys marking a reply a fallback provider served, and the
 # model it served: read by the SSE downgrade notice and priced by accounting.
 FELL_BACK_METADATA_KEY = "gaia_fell_back"
