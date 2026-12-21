@@ -53,6 +53,10 @@ MUTATION_WAVE = int(_constant("MUTATION_WAVE"))
 SHARD_BUDGET_SECONDS = _constant("SHARD_BUDGET_SECONDS")
 UNIT_RATE = _constant("UNIT_SECONDS_PER_MUTANT")
 OVERHEAD = _constant("MODULE_OVERHEAD_SECONDS")
+SHARD_DEADLINE_SECONDS = _constant("SHARD_DEADLINE_SECONDS")
+SERVICES_PASS_BASE = _constant("SERVICES_PASS_BASE_SECONDS")
+SERVICES_PASS_PER_FILE = _constant("SERVICES_PASS_SECONDS_PER_TEST_FILE")
+SERVICES_SETUP_PASSES = _constant("SERVICES_SETUP_PASSES")
 
 # Heavy enough that the whole diff needs more than MAX_SHARDS budgets, so the
 # bound is what decides the count. Equal costs pack evenly, the first shards
@@ -529,6 +533,121 @@ def test_a_few_costly_services_modules_get_shards_of_their_own(harness: PlanRun)
     assert len(services) == 3
     # The twenty cheap unit modules fit one budget together.
     assert int(outputs["count"]) == len(services) + 1
+
+
+def _services_files(count: int) -> list[str]:
+    """Return `count` test files, one a contract file, as a repository module's mapped suite has."""
+    return [CONTRACT_TEST, *(f"tests/unit/test_mapped{n}.py" for n in range(count - 1))]
+
+
+# Batch 55 (run 50710729247), services pool: (module, mapped test files, estimated mutants,
+# seconds the module really took). Real seconds come from the shards' durations, or, for the
+# three modules the deadline cut off mid-run, from two measured passes of their suite plus
+# setup: a floor, since their mutants never ran.
+BATCH_55_SERVICES: list[tuple[str, int, int, float | None]] = [
+    ("app/workers/tasks/workflow_tasks.py", 14, 83, 56.9),
+    ("app/db/repositories/todos.py", 24, 9, 688.9),
+    ("app/db/repositories/approval_ledger.py", 8, 19, 96.8),
+    ("app/models/wait_models.py", 12, 12, 255.0),
+    ("app/services/notification/orchestrator.py", 8, 7, 64.6),
+    ("app/constants/browser.py", 50, 0, 20 + 2 * 32.9),
+    ("app/constants/todos.py", 55, 0, 20 + 2 * 266.1),
+    ("app/db/tables/briefings.py", 4, 0, None),
+    ("app/models/conversation_log_models.py", 89, 0, None),
+    ("app/models/hil_models.py", 44, 0, None),
+    ("app/models/trigger_subscription_models.py", 29, 0, None),
+    ("app/services/tracked_todo_service.py", 11, 19, 50.0),
+    ("app/models/arq_payload.py", 31, 12, 523.8),
+    ("app/db/repositories/waits.py", 1, 86, 475.9),
+    ("app/db/repositories/conversation_log_reads.py", 14, 14, 295.5),
+    ("app/db/repositories/users.py", 38, 5, 20 + 2 * 141.6),
+    ("app/models/brief_models.py", 7, 14, None),
+    ("app/constants/briefing.py", 77, 0, None),
+    ("app/constants/notifications.py", 58, 0, None),
+    ("app/db/tables/automation.py", 1, 0, None),
+    ("app/db/tables/conversations.py", 3, 0, None),
+    ("app/models/conversation_screen_models.py", 12, 0, None),
+    ("app/models/todo_models.py", 70, 0, None),
+]
+
+
+def _shard_costs(stdout: str) -> dict[str, int]:
+    """Return each shard's estimated seconds by label, as the plan prints them."""
+    return {
+        label: int(seconds)
+        for seconds, label in re.findall(r"~\s*(\d+)s\s+(.+?) \(\d+ of \d+ measured\)", stdout)
+    }
+
+
+class TestAServicesModuleIsCostedByRunningItsWholeSuiteTwiceThenPerMutant:
+    """Batch 55: services shards 8/9 and 9/9 took 25 min on a 420 s budget (the estimate was 4-7x low)."""
+
+    # The five whole-module times batch 55 measured: (module, test files, mutants, real seconds).
+    MEASURED: ClassVar[list[tuple[str, int, int, float]]] = [
+        ("app/db/repositories/todos.py", 24, 9, 688.9),
+        ("app/models/arq_payload.py", 31, 12, 523.8),
+        ("app/db/repositories/waits.py", 1, 86, 475.9),
+        ("app/db/repositories/conversation_log_reads.py", 14, 14, 295.5),
+        ("app/models/wait_models.py", 12, 12, 255.0),
+    ]
+
+    @pytest.mark.parametrize(("module", "files", "mutants", "real"), MEASURED)
+    def test_the_estimate_stays_within_0_6_and_3_times_the_real_seconds(
+        self, harness: PlanRun, module: str, files: int, mutants: int, real: float
+    ) -> None:
+        process, _ = harness([_entry(module, _services_files(files), [1], mutants=mutants)])
+
+        (estimate,) = _shard_costs(process.stdout).values()
+        assert 0.6 * real <= estimate <= 3 * real
+
+    def test_no_shard_planned_without_history_outruns_the_deadline_by_real_seconds(
+        self, harness: PlanRun
+    ) -> None:
+        entries = [
+            _entry(module, _services_files(files), [1], mutants=mutants)
+            for module, files, mutants, _ in BATCH_55_SERVICES
+        ]
+        real = {module: seconds for module, _, _, seconds in BATCH_55_SERVICES if seconds}
+
+        process, outputs = harness(entries)
+
+        assert process.returncode == 0, process.stderr
+        for group in _groups(outputs):
+            by_real = sum(real.get(entry["module"], 0.0) for entry in group)
+            assert by_real <= SHARD_DEADLINE_SECONDS, [entry["module"] for entry in group]
+
+    def test_a_module_whose_setup_alone_exceeds_the_budget_is_not_split_into_setup_only_parts(
+        self, harness: PlanRun
+    ) -> None:
+        files = 60
+        setup = OVERHEAD + SERVICES_SETUP_PASSES * (
+            SERVICES_PASS_BASE + files * SERVICES_PASS_PER_FILE
+        )
+        assert setup > SHARD_BUDGET_SECONDS
+        lines = [[line, 5] for line in range(10, 30)]
+        entry = {
+            "module": "app/wide.py",
+            "testfiles": _services_files(files),
+            "changed_lines": [[10, 29]],
+            "mutants": 100,
+            "mutant_lines": lines,
+        }
+
+        process, outputs = harness([entry])
+
+        assert process.returncode == 0, process.stderr
+        costs = _shard_costs(process.stdout)
+        assert len(costs) > 1
+        for label, seconds in costs.items():
+            # a line is never cut, so a part may fall a line short of the setup it pays
+            assert seconds - setup >= setup / 2, (label, seconds)
+
+    def test_a_unit_module_costs_its_overhead_plus_the_per_mutant_rate(
+        self, harness: PlanRun
+    ) -> None:
+        process, _ = harness([_entry("app/plain.py", [UNIT_TEST], [1], mutants=100)])
+
+        assert _shard_costs(process.stdout) == {"app/plain.py": int(OVERHEAD + 100 * UNIT_RATE)}
 
 
 class TestAModuleMeasuredOnAnEarlierRunIsPlannedAtThatCost:

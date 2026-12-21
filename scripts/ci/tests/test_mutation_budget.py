@@ -35,8 +35,8 @@ def _work(
 
 
 def test_a_heavy_contract_module_gets_a_cap_above_the_old_fixed_one() -> None:
-    # mongo_log.py's shape on #1799: 431 estimated mutants, 8 contract files.
-    heavy = _work(431, CONTRACTS)
+    # A contract module costing ~720 s: 100 mutants behind 8 contract files.
+    heavy = _work(100, CONTRACTS)
 
     assert heavy.mutmut_cap > 720
     assert heavy.mutmut_cap > heavy.cost
