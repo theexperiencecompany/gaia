@@ -165,7 +165,7 @@ async def answer_open_item(
         if question is None:
             # Answered elsewhere since the list was read: nothing is left to resume.
             return Answered(AnswerOutcome.ALREADY, item.summary)
-        if question.waiter is WaiterKind.CHAT:
+        if question.waiter is WaiterKind.CHAT and question.waiter_id == conversation_id:
             return Answered(AnswerOutcome.TAKEN_FOR_CHAT, item.summary)
         # Only a question that offered choices takes one, and only once the check matched it to them.
         words = answer.why.choice if item.choices and answer.why.choice else answer.why.user_words
