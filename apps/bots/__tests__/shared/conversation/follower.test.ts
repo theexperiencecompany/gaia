@@ -315,8 +315,6 @@ describe("a reply after the platform's message window closed (WhatsApp's 24 h)",
 
 const SAM_EMAIL = {
   action: "Send an email",
-  question: "OK to email sam@x.com about \u201cQ3 numbers\u201d?",
-  confirm: "send it",
   details: [
     {
       label: "Message",
@@ -326,8 +324,8 @@ const SAM_EMAIL = {
   ],
 };
 const SAM_HEADLINE = "Email sam@x.com about \u201cQ3 numbers\u201d";
-const SAM_PROMPT =
-  "*OK to email sam@x.com about \u201cQ3 numbers\u201d?*\nMessage: \u201cHi Sam, the Q3 numbers are attached.\u201d\n\nReply *yes* or *no*.";
+/** Wording code once wrote around approvals; a follower now shows only each approval's card. */
+const CODE_WORDED = /need your OK|Reply by number|yes to all|OK to /;
 
 describe("an approval the work waits on", () => {
   const asking = (...approvals: ReturnType<typeof approvalAsked>[]) =>
@@ -336,7 +334,7 @@ describe("an approval the work waits on", () => {
   const flight = approvalAsked("t1", "ap2", "Book the 9am flight");
   const invoice = approvalAsked("t1", "ap3", "Pay the invoice");
 
-  it("asks once, as one yes/no question without its expiry, and not again on a reconnect", async () => {
+  it("shows its card once, without its expiry, and not again on a reconnect", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -363,12 +361,16 @@ describe("an approval the work waits on", () => {
       ]),
     ]);
 
-    expect(sent(calls)).toEqual([{ text: SAM_PROMPT, replyTo: null }]);
+    const [card, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(card).toContain(SAM_HEADLINE);
+    expect(card).toContain("Hi Sam, the Q3 numbers are attached.");
+    expect(card).not.toMatch(CODE_WORDED);
     expect(follower.finished).toBe(false);
   });
 
-  it("names only the new approval, under the number the server gave it", async () => {
-    // Regression: after #1 was decided the invoice was shown as "2", the number the flight still had.
+  it("shows each new approval as its own card, never a code-worded list", async () => {
+    // Regression: the bot wrote "One more needs your OK: 2. ..." around the approvals itself.
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -389,14 +391,15 @@ describe("an approval the work waits on", () => {
       asking(second, third),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      SAM_PROMPT,
-      '*One more needs your OK:*\n2. Book the 9am flight\n\nReply by number: "yes 2" or "no 2".',
-      '*One more needs your OK:*\n3. Pay the invoice\n\nReply by number: "yes 3" or "no 3".',
-    ]);
+    const texts = noticed(calls);
+    expect(texts).toHaveLength(3);
+    expect(texts[0]).toContain(SAM_HEADLINE);
+    expect(texts[1]).toContain("Book the 9am flight");
+    expect(texts[2]).toContain("Pay the invoice");
+    for (const text of texts) expect(text).not.toMatch(CODE_WORDED);
   });
 
-  it("asks each approval once when a second arrives just after the first (run 3 bug 12)", async () => {
+  it("shows each approval once when a second arrives just after the first (run 3 bug 12)", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -410,13 +413,13 @@ describe("an approval the work waits on", () => {
       asking(flight, invoice),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      "*Book the 9am flight*\n\nReply *yes* or *no*.",
-      '*One more needs your OK:*\n2. Pay the invoice\n\nReply by number: "yes 2" or "no 2".',
-    ]);
+    const texts = noticed(calls);
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain("Book the 9am flight");
+    expect(texts[1]).toContain("Pay the invoice");
   });
 
-  it("asks again after a yes with a change by saying the change (run 4 bug 20)", async () => {
+  it("shows a re-ask after a yes with a change with its changed fact (run 4 bug 20)", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -430,26 +433,19 @@ describe("an approval the work waits on", () => {
       "ap4",
       "Add \u201cPay rent\u201d to your todos",
       null,
-      {
-        action: "Add a todo",
-        question: "Updated priority to high \u2014 still OK to add it?",
-        confirm: "add it",
-        details: [priority],
-        changes: [priority],
-        change_note: "Updated priority to high",
-      },
+      { action: "Add a todo", details: [priority], changes: [priority] },
     );
     await feed(follower, [
       screenFrame([inbound("u1", 1, "11"), workItem("t1", 2, "running")]),
       asking(reAsk),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      "*Updated priority to high \u2014 still OK to add it?*\n\nReply *yes* or *no*.",
-    ]);
+    const [text] = noticed(calls);
+    expect(text).toContain("Priority");
+    expect(text).toContain("high");
   });
 
-  it("lists several at once by headline, a changed one with its change", async () => {
+  it("shows several asked at once as one card each", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -461,17 +457,17 @@ describe("an approval the work waits on", () => {
       "t1",
       "ap5",
       "Add \u201cPay rent\u201d to your todos for tomorrow",
-      null,
-      { change_note: "Updated priority to high" },
     );
     await feed(follower, [
       screenFrame([inbound("u1", 1, "11"), workItem("t1", 2, "running")]),
       asking(sam, rent),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      '*2 things need your OK:*\n1. Email sam@x.com about \u201cQ3 numbers\u201d\n2. Add \u201cPay rent\u201d to your todos for tomorrow (updated priority to high)\n\nReply *yes* to all, *no* to all, or pick some: "yes 1 and 3".',
-    ]);
+    const texts = noticed(calls);
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain(SAM_HEADLINE);
+    expect(texts[1]).toContain("Pay rent");
+    for (const text of texts) expect(text).not.toMatch(CODE_WORDED);
   });
 
   it("does not ask for an approval from before the follow", async () => {
@@ -491,7 +487,7 @@ describe("an approval the work waits on", () => {
       insertFrame(inbound("u2", 6, "12")),
     ]);
 
-    expect(sent(calls)).toEqual([]);
+    expect(noticed(calls)).toEqual([]);
   });
 });
 
@@ -723,9 +719,9 @@ describe("an approval logged after the follow's floor on work started before it"
       stateFrame(7, "awaiting_approval"),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      "*Send email to Sam*\n\nReply *yes* or *no*.",
-    ]);
+    const [card, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(card).toContain("Send email to Sam");
   });
   it("is asked, once", async () => {
     const { surface, calls } = recorder();
@@ -743,41 +739,9 @@ describe("an approval logged after the follow's floor on work started before it"
       screenFrame([inbound("u1", 1, "11"), asking]),
     ]);
 
-    expect(sent(calls).map(({ text }) => text)).toEqual([
-      "*Send email to Sam*\n\nReply *yes* or *no*.",
-    ]);
-  });
-});
-
-describe("numbered approvals across two pieces of work", () => {
-  // Mirrors apps/api/tests/unit/services/hil/test_pending.py: the server resolves "2" against the same order.
-  it("number by the work's start, not by when each approval was asked", async () => {
-    const { surface, calls } = recorder();
-    const pay = approvalAsked("task_b", "pay", "Pay the invoice");
-    const email = approvalAsked("task_a", "email", "Send email to Sam");
-    const follower = new ConversationFollower(
-      startAfter(0),
-      NON_EDITING,
-      surface,
-      "c1",
-    );
-    await feed(follower, [
-      screenFrame([
-        inbound("u1", 1, "11"),
-        workItem("task_a", 2, "running"),
-        workItem("task_b", 3, "running"),
-      ]),
-      updateFrame(workItem("task_b", 3, "awaiting_approval", [pay], 4)),
-      updateFrame(workItem("task_a", 2, "awaiting_approval", [email], 5)),
-    ]);
-
-    expect(
-      sent(calls)
-        .map(({ text }) => text)
-        .at(-1),
-    ).toBe(
-      '*One more needs your OK:*\n1. Send email to Sam\n\nReply by number: "yes 1" or "no 1".',
-    );
+    const [card, ...rest] = noticed(calls);
+    expect(rest).toEqual([]);
+    expect(card).toContain("Send email to Sam");
   });
 });
 
@@ -1273,12 +1237,6 @@ describe("a browser run on a work item", () => {
   });
   // The page did not change: the photo already sent shows it.
   const sameFrame = browserCard({ ...step.data, index: 2, goal: "scroll" });
-  // The ask as the API writes it for the chat it is shown in (browser/handoff_notify.py).
-  const ASK = [
-    "Sign in to finish the booking.",
-    `Open the live browser: ${LINK}`,
-    "Any words the API chose for this chat.",
-  ];
   const handoff = browserCard({
     kind: "handoff",
     handoff_id: "h1",
@@ -1287,7 +1245,6 @@ describe("a browser run on a work item", () => {
     status: "pending",
     live_view_url: LINK,
     mode: "take_over",
-    chat_ask: ASK,
   });
   const result = browserCard({
     kind: "result",
@@ -1307,7 +1264,7 @@ describe("a browser run on a work item", () => {
     updateFrame(running([session, step, sameFrame, handoff, result])),
   ];
 
-  it("shows each new step's photo, the hand-off's ask as the API wrote it, and the recap, once each", async () => {
+  it("shows each new step's photo and the recap once each, and leaves the hand-off's ask to the message GAIA writes", async () => {
     const { surface, calls } = recorder();
     const follower = new ConversationFollower(
       startAfter(0),
@@ -1327,7 +1284,6 @@ describe("a browser run on a work item", () => {
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
       { op: "photo", url: SHOT, caption: "Opening example.test" },
-      { op: "notice", bubbles: ASK },
       { op: "notice", bubbles: [REPLAY] },
     ]);
   });
@@ -1401,7 +1357,6 @@ describe("a browser run on a work item", () => {
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
       { op: "photo", url: SHOT, caption: "Opening example.test" },
-      { op: "dm", bubbles: ASK },
       { op: "dm", bubbles: [REPLAY] },
     ]);
   });
@@ -1422,7 +1377,6 @@ describe("a browser run on a work item", () => {
     expect(follower.deliveryFailed).toBe(false);
     expect(calls.filter((call) => call.op === "notice")).toEqual([
       { op: "notice", bubbles: [`Opening example.test\n${SHOT}`] },
-      { op: "notice", bubbles: ASK },
       { op: "notice", bubbles: [REPLAY] },
     ]);
   });

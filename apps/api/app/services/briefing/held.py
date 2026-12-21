@@ -15,6 +15,8 @@ from app.constants.briefing import (
     BriefingRunOutcome,
     BriefItemSource,
 )
+from app.constants.notifications import LinkPurpose
+from app.constants.waits import WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
@@ -25,7 +27,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     notification_id,
 )
-from app.models.tell_models import HeldResults, Tell
+from app.models.tell_models import AskedWhere, HeldResults, QuestionAsk, Tell, TellLink
 from app.models.user_models import UserDocument
 from app.models.workflow_models import WorkflowDocument
 from app.services.briefing import wind_down
@@ -33,6 +35,7 @@ from app.services.briefing.clock import resolve_clock
 from app.services.briefing.formats import opening_line
 from app.services.briefing.lookback import compute_winback_state
 from app.services.conversation.tell_queue import tell_user
+from app.utils.artifact_utils import FILE_LINKS
 from shared.py.wide_events import log
 
 
@@ -90,6 +93,17 @@ class HeldSource:
     id: str
     title: str
     conversation_id: str
+    #: The question wait of a held ASK, so answering it elsewhere takes it off the brief.
+    ask_wait_id: str | None = None
+    #: The kind of run that asked a held ASK, so moving its delivery to now releases it.
+    asked_by: WaiterKind | None = None
+
+
+def _owned_by(source: HeldSource, kind: BriefItemSource, waiter: WaiterKind) -> str | None:
+    """Return the id of the todo or workflow that held the item when it is of this kind, else None."""
+    if source.kind is kind or (source.kind is BriefItemSource.ASK and source.asked_by is waiter):
+        return source.id
+    return None
 
 
 async def hold_for_brief(user_id: str, source: HeldSource, texts: Iterable[str]) -> None:
@@ -104,17 +118,21 @@ async def hold_for_brief(user_id: str, source: HeldSource, texts: Iterable[str])
                 PendingBriefItemDocument(
                     user_id=user_id,
                     source=source.kind,
-                    workflow_id=source.id if source.kind is BriefItemSource.WORKFLOW else None,
-                    todo_id=source.id if source.kind is BriefItemSource.TODO else None,
+                    workflow_id=_owned_by(source, BriefItemSource.WORKFLOW, WaiterKind.WORKFLOW),
+                    todo_id=_owned_by(source, BriefItemSource.TODO, WaiterKind.TODO),
                     source_title=source.title,
                     conversation_id=source.conversation_id,
+                    ask_wait_id=source.ask_wait_id,
                     text=stripped,
                 )
             )
 
 
 async def held_items(user_id: str) -> list[PendingBriefItemDocument]:
-    """Return what is held for the user's next daily brief, oldest first."""
+    """Return what is held for the user's next daily brief, oldest first.
+
+    A held question the user answered went with its wait, so it is not here.
+    """
     return await pending_brief_items_repository.list_for_user(user_id, sort=[("created_at", 1)])
 
 
@@ -133,14 +151,40 @@ async def release_held_items(user_id: str, *, source_ids: Collection[str] | None
     ]
     if not held:
         return
-    await tell_user(
-        Tell(
-            id=notification_id(user_id, "held_release", ",".join(sorted(doc.id for doc in held))),
-            user_id=user_id,
-            facts=(HeldResults(results=tuple(f"{doc.source_title}: {doc.text}" for doc in held)),),
-            source=NotificationSourceEnum.BACKGROUND_JOB,
+    results = [doc for doc in held if doc.ask_wait_id is None]
+    questions = [doc for doc in held if doc.ask_wait_id is not None]
+    if results:
+        await tell_user(
+            Tell(
+                id=notification_id(
+                    user_id, "held_release", ",".join(sorted(doc.id for doc in results))
+                ),
+                user_id=user_id,
+                facts=(
+                    HeldResults(
+                        results=tuple(f"{doc.source_title}: {doc.text}" for doc in results)
+                    ),
+                ),
+                source=NotificationSourceEnum.BACKGROUND_JOB,
+            )
         )
-    )
+    for doc in questions:
+        # A held question is answered where its run asked it, so its chat rides as the way in.
+        await tell_user(
+            Tell(
+                id=notification_id(user_id, "held_question", doc.id),
+                user_id=user_id,
+                conversation_id=doc.conversation_id,
+                facts=(QuestionAsk(question=doc.text, answered=AskedWhere.IN_GAIA),),
+                links=(
+                    TellLink(
+                        purpose=LinkPurpose.OPEN_CHAT,
+                        url=FILE_LINKS.conversation_page(doc.conversation_id),
+                    ),
+                ),
+                source=NotificationSourceEnum.BACKGROUND_JOB,
+            )
+        )
     released = await pending_brief_items_repository.consume(user_id, [doc.id for doc in held])
     log.info("briefing.held_items_released", user_id=user_id, released=released)
 

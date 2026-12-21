@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.models.hil_models import ApprovalDescription
 from app.services.hil.bridge import announce_approval
 from app.services.hil.utils import GatedApproval, GatedCall
 
@@ -20,7 +21,9 @@ APPROVAL = GatedApproval(
     conversation_id=CONVERSATION_ID,
     tool_call=GatedCall(name="send_email", id="call_1", args={"to": "ada@example.com"}),
     summary="Send an email to ada@example.com",
-    question="OK to email ada@example.com?",
+    description=ApprovalDescription(
+        action="Send an email", headline="Email ada@example.com", details=[]
+    ),
     integration_name="Gmail",
 )
 

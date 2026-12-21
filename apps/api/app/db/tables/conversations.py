@@ -329,6 +329,8 @@ class ApprovalLedgerRow(Base):
     v: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = created_at_column()
     executing_started_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    #: The bot chat a background work's approval was sent to, where a reply decides it.
+    reply_to: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -378,6 +380,12 @@ class ApprovalLedgerRow(Base):
             postgresql_where=sql_text("delivering_since IS NOT NULL"),
         ),
         Index("ix_approval_ledger_user_id_outcome_created_at", "user_id", "outcome", "created_at"),
+        Index(
+            "ix_approval_ledger_user_id_reply_to",
+            "user_id",
+            "reply_to",
+            postgresql_where=sql_text("reply_to IS NOT NULL AND outcome IS NULL"),
+        ),
         Index(
             "ix_approval_ledger_pending_tool_name_created_at",
             "tool_name",

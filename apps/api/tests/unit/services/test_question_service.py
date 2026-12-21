@@ -24,6 +24,7 @@ from app.services.question_service import (
     close_question,
     open_question_of,
     open_todo_questions,
+    questions_asked_in,
     resume_with_answer,
     take_question_of,
 )
@@ -140,6 +141,17 @@ class TestClosing:
             (USER, QUESTION, WaiterKind.TODO, "todo-1")
         ] * 2
         assert capture.call_args.args[1].via == "new_run"
+
+    async def test_the_questions_asked_in_a_chat_are_read_oldest_first(self) -> None:
+        older = _question().model_copy(update={"created_at": datetime(2026, 12, 1, tzinfo=UTC)})
+        newer = _question().model_copy(update={"created_at": datetime(2026, 12, 2, tzinfo=UTC)})
+        with patch(
+            f"{MODULE}.wait_repository.find_met", AsyncMock(return_value=[newer, older])
+        ) as find:
+            asked = await questions_asked_in(USER, "chat-1")
+
+        assert asked == [older, newer]
+        find.assert_awaited_once_with(USER, QUESTION, "chat-1")
 
     async def test_each_todo_reads_the_question_it_waits_on(self) -> None:
         asked = [

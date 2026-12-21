@@ -201,6 +201,8 @@ class PendingBriefItemRow(Base):
     #: The workflow or todo whose run held the item; NULL once deleted, its title still shown.
     workflow_id: Mapped[str | None] = mapped_column(Text)
     todo_id: Mapped[str | None] = mapped_column(Text)
+    #: The question a held ask stands for; the item goes with it once the user answers.
+    ask_wait_id: Mapped[str | None] = mapped_column(Text)
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     text_: Mapped[str] = mapped_column("text", Text, nullable=False)
@@ -213,14 +215,20 @@ class PendingBriefItemRow(Base):
         ),
         owned_reference("workflow_id", "workflows", OnDelete.SET_NULL),
         owned_reference("todo_id", "todos", OnDelete.SET_NULL),
+        owned_reference("ask_wait_id", "waits", OnDelete.CASCADE),
         object_id(),
         one_of("source", members(BriefItemSource)),
         CheckConstraint(
-            f"source = '{BriefItemSource.WORKFLOW}' OR workflow_id IS NULL",
+            f"source IN ('{BriefItemSource.ASK}', '{BriefItemSource.WORKFLOW}') OR workflow_id IS NULL",
             name="workflow_id_only_from_a_workflow",
         ),
         CheckConstraint(
-            f"source = '{BriefItemSource.TODO}' OR todo_id IS NULL", name="todo_id_only_from_a_todo"
+            f"source IN ('{BriefItemSource.ASK}', '{BriefItemSource.TODO}') OR todo_id IS NULL",
+            name="todo_id_only_from_a_todo",
+        ),
+        CheckConstraint(
+            f"(source = '{BriefItemSource.ASK}') = (ask_wait_id IS NOT NULL)",
+            name="ask_wait_id_only_from_an_ask",
         ),
         Index(
             "ix_pending_brief_items_workflow_id_user_id",
@@ -233,6 +241,12 @@ class PendingBriefItemRow(Base):
             "todo_id",
             "user_id",
             postgresql_where=text("todo_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_pending_brief_items_ask_wait_id_user_id",
+            "ask_wait_id",
+            "user_id",
+            postgresql_where=text("ask_wait_id IS NOT NULL"),
         ),
         Index("ix_pending_brief_items_user_id_created_at", "user_id", "created_at"),
         Index("ix_pending_brief_items_created_at", "created_at"),

@@ -199,11 +199,6 @@ class JevChoice(StrEnum):
     PERMITTED = "permitted"
 
 
-# Decisions question name for "does this message answer GAIA's open question".
-HIL_JEV_ANSWER_QUESTION_KEY = "answers_question"
-# A message answers the open question only at or above this P(true); below, it stays open.
-HIL_JEV_ANSWER_LINE = 0.5
-
 # The words of a plain yes or no: a whole reply that is one of them answers the one
 # approval waiting with no model (services/hil/open_items.py).
 HIL_PLAIN_REPLY_WORDS: Final[dict[str, ApprovalDecision]] = {
