@@ -252,7 +252,7 @@ class TestResumeRouting:
             "todo-9",
             USER_ID,
             TodoActivityEvent.APPROVAL_GRANTED,
-            "ap_bg1: Send briefing; continuing the run in its own thread",
+            {"approval": "ap_bg1", "action": "Send briefing"},
         )
 
     async def test_a_workflow_grant_logs_nothing_on_a_todo(self, seams: ResumeSeams) -> None:
@@ -285,8 +285,11 @@ class TestDenyTrace:
     @pytest.mark.parametrize(
         ("feedback", "detail"),
         [
-            ("too pricey", "ap_bg1 ('too pricey'): skipped Send briefing"),
-            (None, "ap_bg1: skipped Send briefing"),
+            (
+                "too pricey",
+                {"approval": "ap_bg1", "action": "Send briefing", "feedback": "too pricey"},
+            ),
+            (None, {"approval": "ap_bg1", "action": "Send briefing"}),
         ],
         ids=["with-words", "bare"],
     )

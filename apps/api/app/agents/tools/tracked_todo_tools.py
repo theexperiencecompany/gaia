@@ -69,7 +69,12 @@ from app.services.briefing.held import release_on_tell_me_now
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.links.placeholders import LINK_NOTE, link_placeholder
 from app.services.links.service import attach_link
-from app.services.todo_activity import agent_actor, record_field_changes, record_waiting_change
+from app.services.todo_activity import (
+    ActivityFacts,
+    agent_actor,
+    record_field_changes,
+    record_waiting_change,
+)
 from app.services.todos.account_refs import owned_gmail_thread_ref, watched_account_id
 from app.services.todos.errors import (
     CanvasShapeError,
@@ -565,7 +570,9 @@ async def _rollback_stale_move(user_id: str, todo_id: str, parent_todo_id: str) 
     return None
 
 
-async def _save_field_update(existing: TodoDocument, update: TodoUpdate, actor: str) -> str | None:
+async def _save_field_update(
+    existing: TodoDocument, update: TodoUpdate, actor: ActivityFacts
+) -> str | None:
     """Persist a field update and move the scheduled run; an error string when refused."""
     problems = (
         open_state_problems(state_after(existing, update), datetime.now(UTC))

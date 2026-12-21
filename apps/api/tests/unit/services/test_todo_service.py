@@ -1185,7 +1185,7 @@ class TestUpdateTodo:
                 FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID
             )
             complete.assert_awaited_once_with(
-                FAKE_TODO_ID, FAKE_USER_ID, summary="Completed via UI", by=TodoCompleter.USER
+                FAKE_TODO_ID, FAKE_USER_ID, summary=None, by=TodoCompleter.USER
             )
         # That service sets the completion itself, so nothing is left for this update to write.
         mock_todo_repo.update.assert_not_awaited()
@@ -2740,7 +2740,7 @@ class TestAReopenedTrackedTodoIsOpenAgain:
         )
 
         reopen_seams.record.assert_awaited_once_with(
-            FAKE_TODO_ID, FAKE_USER_ID, TodoActivityEvent.REOPENED, "via UI"
+            FAKE_TODO_ID, FAKE_USER_ID, TodoActivityEvent.REOPENED, {"by": "user"}
         )
         # Completing ended its schedule, so the reopen gives it one back.
         reopen_seams.rearm.assert_awaited_once_with(FAKE_USER_ID, [FAKE_TODO_ID])
@@ -2792,7 +2792,7 @@ class TestAReopenedTrackedTodoIsOpenAgain:
         )
 
         reopen_seams.record.assert_awaited_once_with(
-            "ca978112ca1bbdcafac231b3", FAKE_USER_ID, TodoActivityEvent.REOPENED, "via UI"
+            "ca978112ca1bbdcafac231b3", FAKE_USER_ID, TodoActivityEvent.REOPENED, {"by": "user"}
         )
         reopen_seams.rearm.assert_awaited_once_with(FAKE_USER_ID, ["ca978112ca1bbdcafac231b3"])
         reopen_seams.sync.assert_called_once_with(FAKE_USER_ID)

@@ -810,7 +810,7 @@ class TestUpdateTodoTimeline:
         todo_id, user_id, update = recorded.await_args.args
         assert (todo_id, user_id) == ("d7071d09ca908f903e13d1b4", "507f1f77bcf86cd799439011")
         assert update.delivery is WorkflowDelivery.SILENT
-        assert recorded.await_args.kwargs == {"by": "the user in the app"}
+        assert recorded.await_args.kwargs == {"by": {"by": "user"}}
 
     async def test_a_classic_todo_has_no_timeline(self, client: AsyncClient) -> None:
         recorded = await self._put(client, {"priority": "high"}, [])
@@ -825,7 +825,10 @@ class TestTodoCanvas:
             user_id="507f1f77bcf86cd799439011",
             title="Fix the thing",
             canvas_content="# Fix the thing",
-            activity_content="- 2026-09-01T09:00:00+00:00 started",
+            activity_content=(
+                "- 2026-09-01T09:00:00+00:00 [run_skipped] reason=chat_busy woken_by=schedule\n"
+                "- Checked the inbox; nothing new."
+            ),
         )
         with (
             patch(
@@ -844,7 +847,15 @@ class TestTodoCanvas:
         )
         assert resp.json() == {
             "content": "# Fix the thing",
-            "activity": "- 2026-09-01T09:00:00+00:00 started",
+            "activity": [
+                {
+                    "at": "2026-09-01T09:00:00Z",
+                    "event": "run_skipped",
+                    "facts": {"reason": "chat_busy", "woken_by": "schedule"},
+                    "text": None,
+                },
+                {"at": None, "event": None, "facts": {}, "text": "Checked the inbox; nothing new."},
+            ],
         }
         get.assert_awaited_once_with("d7071d09ca908f903e13d1b4", user_id="507f1f77bcf86cd799439011")
 
@@ -859,7 +870,7 @@ class TestTodoCanvas:
         ) as get:
             resp = await client.get("/api/v1/todos/d7071d09ca908f903e13d1b4/canvas")
 
-        assert resp.json() == {"content": "", "activity": ""}
+        assert resp.json() == {"content": "", "activity": []}
         get.assert_awaited_once_with("d7071d09ca908f903e13d1b4", user_id="507f1f77bcf86cd799439011")
 
     async def test_missing_todo_is_404(self, client: AsyncClient) -> None:

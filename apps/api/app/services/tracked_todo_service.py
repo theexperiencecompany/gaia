@@ -64,6 +64,7 @@ from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
 from app.services.question_service import open_todo_questions
 from app.services.storage._vfs_common import folder_name
 from app.services.todo_activity import (
+    ActivityFacts,
     activity_line,
     agent_actor,
     field_change_lines,
@@ -102,9 +103,6 @@ from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRefReopened
 from shared.py.wide_events import log
-
-#: Who gives a reopened todo its schedule back, in its activity log.
-REOPENED_REARM_ACTOR = "GAIA, re-arming the reopened todo"
 
 CANVAS_TEMPLATE = """# {title}
 
@@ -433,12 +431,11 @@ class TrackedTodoService:
         # Moved legacy entries come first (oldest-first, like the migration); the
         # creation entries stay last so an edit-append has a line to anchor on,
         # and models reach for edit before write.
-        origin = f"from conversation {source_conversation_id[:8]}" if source_conversation_id else ""
         actor = agent_actor(source_conversation_id)
         waiting_line = waiting_change_line(schedule, by=actor, at=now)
         created = "\n".join(
             [
-                activity_line(TodoActivityEvent.CREATED, origin, at=now),
+                activity_line(TodoActivityEvent.CREATED, actor, at=now),
                 *field_change_lines(schedule, by=actor, at=now),
                 *([waiting_line] if waiting_line else []),
             ]
@@ -496,7 +493,7 @@ class TrackedTodoService:
         *,
         done_when: Sequence[str],
         evidence: str | None,
-        actor: str,
+        actor: ActivityFacts,
     ) -> TodoResponse:
         """Reopen the completed todo a create's outside object already had, as that create.
 
@@ -527,7 +524,7 @@ class TrackedTodoService:
                 "completed_at": None,
             }
         )
-        async with reopening_todos(user_id, [previous.id], reopening=True, detail=f"by {actor}"):
+        async with reopening_todos(user_id, [previous.id], reopening=True, by=actor):
             try:
                 written = await todo_repository.update_if_completed(
                     previous.id, user_id, update=update
@@ -659,8 +656,8 @@ class TrackedTodoService:
             if armed is None or armed.scheduled_at is None:
                 # Scheduled by someone else since it was read; that schedule stands.
                 continue
-            await record_field_changes(doc.id, user_id, step, by=REOPENED_REARM_ACTOR)
-            await record_waiting_change(doc.id, user_id, step, by=REOPENED_REARM_ACTOR)
+            await record_field_changes(doc.id, user_id, step, by=agent_actor(None))
+            await record_waiting_change(doc.id, user_id, step, by=agent_actor(None))
             await schedule_execution(doc.id, armed.scheduled_at)
 
     @staticmethod
@@ -718,14 +715,14 @@ class TrackedTodoService:
 
     @staticmethod
     async def archive_tracked_todo(todo_id: str, user_id: str, reason: str) -> bool:
-        """Archive a tracked todo by marking it completed with a system-generated summary.
+        """Archive a tracked todo by marking it completed by the system, for reason.
 
         Used by maintenance sweep when a todo expires cleanly (no action needed);
         the completion entry in activity.md carries the reason.
         """
         try:
             return await complete_tracked_todo(
-                todo_id, user_id, summary=f"Auto-archived: {reason}", by=TodoCompleter.SYSTEM
+                todo_id, user_id, summary=None, by=TodoCompleter.SYSTEM, reason=reason
             )
         except Exception as e:
             log.warning("tracked_todo.archive_failed", todo_id=todo_id, error=str(e))
