@@ -9,7 +9,7 @@ from langchain_core.tools import BaseTool
 from app.models.playbook_models import PlaybookBody, PlaybookStep
 from app.models.scout_models import Signal, SignalSource
 from app.services.briefing.scouts.completeness import read_is_complete
-from app.services.briefing.scouts.extract import extract_signals
+from app.services.briefing.scouts.reader import read_records
 from app.services.briefing.scouts.tools import ScoutIntegration
 from app.services.workflow.playbook.evaluator import PlaceholderError, PlaybookUser
 from app.services.workflow.playbook.runner import replay_calls
@@ -110,5 +110,5 @@ async def watch(
     """Replay the frozen calls and return the signals their results hold; raises as replay_scout_calls."""
     integration = frozen.integration
     values = await replay_scout_calls(user, user_id, integration, frozen.playbook, tools)
-    signals = extract_signals(integration, frozen.sources, values)
+    signals = read_records(integration, frozen.sources, values)
     return Watched(signals, read_is_complete(frozen.playbook, frozen.sources, values, len(signals)))

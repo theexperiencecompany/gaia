@@ -32,13 +32,13 @@ from app.constants.scouts import (
 from app.models.agent_config import AgentConfigurable
 from app.models.playbook_models import PlaybookBody, ask_slots
 from app.models.scout_models import ScoutRecipeDocument, ScoutReport, ScoutWatch, Signal
-from app.services.briefing.scouts.extract import is_the_user, page_url
 from app.services.briefing.scouts.freeze import (
     LearnCall,
     freeze_sources,
     learn_calls,
     recorded_steps,
 )
+from app.services.briefing.scouts.reader import is_the_user, page_url
 from app.services.briefing.scouts.sample import sampled_tools
 from app.services.briefing.scouts.shared import is_shared
 from app.services.briefing.scouts.spend import ScoutSpend
