@@ -308,6 +308,10 @@ def test_the_same_rules_still_count_a_real_finding(tmp_path: Path, row: Row) -> 
     assert _ratchet(tmp_path, [row], "", pages=pages).returncode == 1
 
 
+@pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="select() reports a full pipe writable on macOS, so the test never sees it fill; Linux CI runs it",
+)
 def test_the_verdict_survives_a_stdout_the_crawler_left_non_blocking(tmp_path: Path) -> None:
     pages = ["/", *(f"/p{n}" for n in range(2000))]
     home = _crawl(tmp_path, pages, [_row(f"/p{n}", "a11y/link-text", "link-text-generic", [{"id": "download"}]) for n in range(2000)], {})  # fmt: skip
