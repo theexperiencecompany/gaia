@@ -1,99 +1,87 @@
 ---
 name: shipping
 description: >
-  How a GAIA PR gets from a branch to master: what CI runs on a push and in the
-  merge queue; landing with `mise pr:ship`; stacks; what to do when the queue ejects a PR;
-  running integration tests your machine can't run with `mise test:remote`. Use whenever a
-  PR is ready to land, was ejected, or you're unsure what CI will run.
+  The shortest path from a change to master: what to run before you push, landing with
+  `mise pr:ship`, what the merge queue does next, stacks, and what to do when it ejects a PR.
+  Use whenever you open, finish or land a PR, a PR was ejected, or you're unsure what CI runs.
 ---
 
 # Shipping a PR
 
-master only moves through the merge queue (gitea-mq). You never merge, queue or label by
-hand: you run one command and move on.
+## The shortest path
+
+1. Branch off `origin/master`. Keep it to one change and under 50 files.
+2. Before you push, run what your change can break (next section). This is the step that
+   saves time: a push runs no tests, so a broken one shows up only in the queue.
+3. Push and open the PR (`writing-pull-requests` skill).
+4. Comment `@coderabbitai review`. Fix or answer each comment and resolve its thread.
+5. `mise pr:ship <PR>`. Do it right away: it doesn't need the push checks to be finished.
+6. Stop. Don't watch or poll. The queue lands the PR, or comments on it saying what failed.
+
+About 15 minutes from step 5 when the push checks are already green, about 27 from a fresh push.
+
+## Before you push
+
+One heavy command at a time. Run only the rows your change reaches.
+
+| You changed | Run |
+|---|---|
+| any Python | `mise run lint:py`, `mise ci:local`, `mise test:one <test files>` |
+| `apps/api/app/**` | also `mise mutation:one <changed modules>`: a surviving mutant ejects the PR |
+| code that integration, contract or e2e tests call (search for callers, not only files you edited) | `mise test:one:services <files>` |
+| any TypeScript | `mise run lint`, `mise run type-check`, the project's tests |
+| chat, web or bot behaviour | `mise dev --sim`, then `mise e2e:web:screen` and `pnpm nx run bot-harness:e2e`, then `mise sim:down` |
+
+Can't run the services here? Push, then `mise test:remote <files>` runs them on GitHub in
+about 5 minutes. `mise ci:local --list` has the local command for every other CI job.
 
 ## What runs when
 
 | Stage | Runs | Time |
 |---|---|---|
-| Push to a PR | lint, format, types, db lints | about 3–5 min |
-| `mise pr:ship` | nothing: it adds the `merge-queue` label to the PR as it is, so a PR whose push checks are green enters a batch at once | seconds |
-| Merge-queue batch (up to 5 PRs, one CI run) | everything: unit and integration tests (Python and TS), mutation of the changed code, e2e, builds, web bundle, desktop package, scans, coverage | about 10–25 min |
-| master | nothing again: it deploys the commit the batch tested | deploy only |
+| Push | lint, format, types, database schema checks | about 11 min |
+| `mise pr:ship` | nothing: it adds the queue label | seconds |
+| Queue batch (up to 5 PRs tested together) | everything else: all tests, mutation, e2e, builds, scans, coverage | about 15 min; 20-30 for self-host or large database changes |
+| master | nothing again: it deploys what the batch tested | deploy only |
 
-So a push tells you little, and a failing test or a mutation survivor ejects the PR from its
-batch. Run the tests your change reaches yourself before you ship.
+`pr:ship` refuses a draft, an unresolved review thread, a title that isn't a conventional
+commit, or a conflict with master (`git merge origin/master`, never rebase; push; run it again).
 
-## Before you ship
+## While it's in the queue
 
-1. `git fetch origin && git merge origin/master` (plain merge, never rebase) when GitHub
-   reports the PR conflicting with master; `pr:ship` refuses a conflicting PR.
-2. Run the tests your diff reaches, one heavy process at a time:
-   - unit and touched test files: `mise test:one <files>`;
-   - integration/contract/e2e files that call code you changed (find callers, not just files
-     you edited): `mise test:one:services <files>`, or, when your machine can't run the
-     services (no Docker, a stuck Postgres), `mise test:remote <files>`. It runs them on CI
-     with real Postgres, Redis and RabbitMQ in about 5 min and prints the failures. Push
-     first; it tests the pushed head. The render tests install the Chromium shell they
-     launch on first use, so they run on a Mac too;
-   - the sim-stack e2e suites, when your diff reaches the chat, web or bots: boot
-     `mise dev --sim` (no secrets needed; it boots on fixture keys), then
-     `mise e2e:web:screen` and `pnpm nx run bot-harness:e2e`, then `mise sim:down`.
-3. Lint and types for the languages you touched (`mise run lint:py`, `mise run lint`,
-   `mise run type-check`).
-4. When the PR is ready, comment `@coderabbitai review` (it reviews only on request), then fix or
-   answer and resolve its threads before `mise pr:ship`. Resolve every review thread, on every PR of a stack.
+The PR's `gitea-mq` check says where it is, or why it's held ("Not queued: this PR's checks
+failed", "conflicts with master"). Dashboard:
+`https://mq.heygaia.io/repo/github/theexperiencecompany/gaia/pr/<N>`.
 
-## Ship
-
-```bash
-mise pr:ship <PR> [<PR>…]
-```
-
-It refuses a closed or draft PR, an unresolved review thread, a title that isn't a
-conventional commit (on every PR of a stack, not just the top), or a PR GitHub reports as
-conflicting with master (merge `origin/master` into the branch, push, run it again). It
-touches nothing else: no merge, no squash, no push, so the checks the PR already passed still
-hold. It adds the queue label and exits. A stack is rebased onto master and pushed first.
-A PR over 50 files ships with a warning: split it into a stack next time (`gh stack`), so
-one failure doesn't block ten features.
-
-For a stack, pass the TOP PR only. The queue tests the whole stack once and lands it with
-GitHub's stack merge. Land each layer when it is ready rather than collapsing a stack into
-one big PR at the end.
-
-A production-down fix: also add the `hotfix` label; the queue tests it before anything else.
-
-## After you ship
-
-Don't wait, poll or watch. The queue:
-1. waits for the PR's own ship checks (PR label `mq/waiting`),
-2. puts it in the next batch (`mq/queued`, then `mq/batch-N`), up to 5 PRs per CI run; a PR
-   queued within 3 minutes of a batch starting joins it,
-3. lands it on master when the batch is green.
-
-Dashboard for one PR: `https://mq.heygaia.io/repo/github/theexperiencecompany/gaia/pr/<N>`.
+Pushing a fix is fine. The PR leaves its batch and re-enters by itself once the new checks
+pass; you don't ship it again.
 
 ## When it's ejected
 
-The queue comments on the PR naming the failing check (on a red batch it splits the batch to
-find the PR that broke it; the others land).
+The queue comments with the failed job, its first errors and a command to read the rest. An
+ejected PR has lost its label, so it needs shipping again.
 
-1. `mise ci:status <PR>` (or the batch run linked in the comment) for the failing tests.
-2. Reproduce with `mise test:one` / `mise test:one:services` / `mise test:remote`.
-3. Fix the root cause, then `mise pr:ship <PR>` again.
+1. `mise ci:status <PR>` for the full failure.
+2. Reproduce it with the command from the table above, and fix the cause.
+3. Push, then `mise pr:ship <PR>`.
 
-Re-ship without a code change only when the failure is proven infrastructure (a runner
-outage) or a test already tracked as flaky (an open `flaky-test` issue names it).
+Ship again without a code change only when the cause isn't your code: a runner outage, a test
+with an open `flaky-test` issue, or a mutation module reported "TIMED_OUT ... not started".
+
+## Stacks
+
+Use a stack (`gh-stack` skill) when a change is over 50 files or has parts worth reviewing alone.
+
+- Ship the TOP PR only: `mise pr:ship <top>`. It rebases and pushes the stack, so the push
+  checks run once more first.
+- Every PR needs green checks and no open threads, and must contain the PR below it, or
+  GitHub refuses the whole stack.
+- The queue tests the stack once, by itself, and lands one commit per PR.
 
 ## Never
 
-- `gh pr merge`, a GitHub merge API call, or adding/removing `merge-queue` / `mq/*` labels by
-  hand: `pr:ship` and the queue own them.
-- Pushing to a PR while it is in a batch: the push removes it from the queue. Fix, then
-  `mise pr:ship` again.
-- Polling CI in a loop or a long `sleep`. One `mise ci:watch <PR>` in the background if you
-  must wait for something specific.
+- Merge by hand (`gh pr merge`, `gh stack merge`, the merge button) or touch the
+  `merge-queue` label yourself.
+- Poll CI. If you must wait for one result, run `mise ci:watch <PR>` once in the background.
 
-When the queue itself misbehaves (nothing moves, a batch landed but master didn't), read the
-`merge-queue` skill.
+If the queue itself looks broken, read the `merge-queue` skill.
