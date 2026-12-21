@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 import pytest
 
@@ -106,8 +107,10 @@ async def test_a_direct_run_carries_the_stream_identity_the_approval_gate_requir
     user_doc.name = "Dev User"
     with patch(f"{MODULE}.require_dev_user", AsyncMock(return_value=user_doc)):
         configurable, _, cid = await _dev_base_configurable("dev@gaia.local", None, "executor")
+        again, _, _ = await _dev_base_configurable("dev@gaia.local", None, "executor")
 
-    assert configurable.get("stream_id")
+    # Each run streams on its own id, as a chat turn does.
+    assert UUID(str(configurable.get("stream_id"))) != UUID(str(again.get("stream_id")))
     assert (configurable.get("user_id"), configurable.get("conversation_id")) == ("dev-user-1", cid)
 
 
