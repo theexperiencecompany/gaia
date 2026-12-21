@@ -1,0 +1,127 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-06T11:05:14.119Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap button \"Create New Workflow\"",
+        "target": {
+          "role": "button",
+          "name": "Create New Workflow"
+        }
+      },
+      {
+        "name": "type",
+        "summary": "type \"Weekly status digest\" into textbox \"Name your workflow\" in \"Instructions\"",
+        "target": {
+          "role": "textbox",
+          "name": "Name your workflow",
+          "placeholder": "Name your workflow",
+          "within": "Instructions"
+        },
+        "value": "Weekly status digest"
+      },
+      {
+        "name": "type",
+        "summary": "type \"Reply with a short confirmation that th…\" into textbox in \"Instructions\" (1 of 1)",
+        "target": {
+          "role": "textbox",
+          "within": "Instructions",
+          "position": {
+            "index": 0,
+            "of": 1
+          }
+        },
+        "value": "Reply with a short confirmation that the workflow exists."
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Tell me now\"",
+        "target": {
+          "role": "button",
+          "name": "Tell me now"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Create Workflow\" in \"Instructions\"",
+        "target": {
+          "role": "button",
+          "name": "Create Workflow",
+          "within": "Instructions"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/flows/workflows.e2e.ts::workflows::creates%20a%20workflow%20and%20still%20lists%20it%20after%20a%20reload",
+      "targetId": "web",
+      "instructionDigest": "3329ab2579191b021178112d1b165ae1bc1cd353e09ec7cdab7e3f0484e627bb",
+      "paramsDigest": "43a06faae21e1e22856d234dd46b7c14b061706c11a710019bbd6897d5335263",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Created workflow \"Weekly status digest\" with instructions \"Reply with a short confirmation that the workflow exists.\", trigger Manual, notification \"Tell me now\". A \"Workflow created successfully!\" toast appeared and the workflow is listed as \"Activated Weekly status digest — Manual\" on /workflows.",
+    "startPath": "/workflows",
+    "endPath": "/workflows",
+    "endAnchors": [
+      {
+        "text": "Weekly status digest"
+      },
+      {
+        "text": "Activated"
+      },
+      {
+        "role": "heading",
+        "name": "Weekly status digest"
+      },
+      {
+        "text": "Manual"
+      },
+      {
+        "text": "v3.0.2"
+      },
+      {
+        "text": "Standard"
+      },
+      {
+        "text": "Marker Color"
+      },
+      {
+        "role": "button",
+        "name": "Indigo"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "No workflows yet"
+      },
+      {
+        "role": "heading",
+        "name": "No workflows yet"
+      },
+      {
+        "text": "Create your first workflow to get started"
+      }
+    ],
+    "endWaitMs": 22082,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

@@ -19,7 +19,6 @@ class IntegrationConnectionData(ResponseModel):
     integration_name: str
     expired: bool
     add_account: bool
-    message: str
     connected_accounts: list[str]
     reconnect_account: ReconnectAccount | None
 
@@ -40,7 +39,6 @@ class SuggestedIntegrationCard(ResponseModel):
 class IntegrationListCard(ResponseModel):
     """The integration_list_data card: the marketplace integrations a list search suggested."""
 
-    has_suggestions: bool = Field(serialization_alias="hasSuggestions")
     suggested: list[SuggestedIntegrationCard]
 
 

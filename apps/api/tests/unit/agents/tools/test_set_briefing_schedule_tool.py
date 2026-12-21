@@ -41,7 +41,8 @@ def stored():
 @pytest.fixture(autouse=True)
 def user():
     with patch(
-        f"{MODULE}.require_user", new=AsyncMock(return_value=UserDocument(id=USER_ID))
+        f"{MODULE}.require_user",
+        new=AsyncMock(return_value=UserDocument(email="user@example.com", id=USER_ID)),
     ) as mock:
         yield mock
 

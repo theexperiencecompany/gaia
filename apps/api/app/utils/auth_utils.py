@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 
 from starlette.requests import HTTPConnection
 from starlette.responses import Response
-import tldextract
 from workos import AsyncWorkOSClient
+from workos.types.user_management import Impersonator as WorkOSImpersonator
 
 from app.config.settings import settings
 from app.config.workos import get_async_workos_client, with_shared_signing_keys
@@ -18,11 +18,13 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
 from app.models.user_models import (
     AuthenticatedUser,
+    Impersonator,
     OnboardingPhase,
     OnboardingSubdocument,
     UserDocument,
 )
 from app.utils.errors import AppError
+from app.utils.sites import registrable_domain
 from shared.py.wide_events import log
 
 
@@ -38,12 +40,6 @@ _SESSION_COOKIE_FLAGS = _SessionCookieFlags(path="/", httponly=True, samesite="l
 # The hint carries no secret, so Starlette's default flags (Path=/, SameSite=Lax, not
 # HttpOnly: the web app's JavaScript reads it) are its flags.
 _SESSION_HINT_VALUE = "1"
-
-# Bundled Public Suffix List snapshot, private section included (github.io is a suffix
-# to browsers): never fetched at runtime, so the answer is fixed per release.
-_PUBLIC_SUFFIXES = tldextract.TLDExtract(
-    suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True
-)
 
 
 def set_session_cookie(
@@ -98,8 +94,8 @@ def session_hint_cookie_domain(api_url: str, frontend_url: str) -> str | None:
     web_host = urlsplit(frontend_url).hostname
     if not api_host or not web_host or api_host == web_host:
         return None
-    site = _PUBLIC_SUFFIXES(api_host).top_domain_under_public_suffix
-    if not site or site != _PUBLIC_SUFFIXES(web_host).top_domain_under_public_suffix:
+    site = registrable_domain(api_host)
+    if not site or site != registrable_domain(web_host):
         return None
     return f".{site}"
 
@@ -135,7 +131,7 @@ class OwnerNotFoundError(AppError):
 
 
 async def resolve_dev_bypass_user(connection: HTTPConnection) -> tuple[str, UserDocument | None]:
-    """Resolve the dev-bypass target to its Mongo user; the single definition of bypass semantics for both HTTP and WS.
+    """Resolve the dev-bypass target to its user; the single definition of bypass semantics for both HTTP and WS.
 
     Precedence: X-Dev-User header (per-request impersonation) > dev_bypass_user cookie (per-browser-profile override) > DEV_AUTH_BYPASS_EMAIL default. Callers own their own failure handling (401 vs WS close).
     """
@@ -155,7 +151,7 @@ def with_local_onboarding_completed(
 
     Local mode has no hosted pipeline so a stored False would lock the admin
     out of chat; workos deployments pass through untouched and nothing writes
-    back to Mongo.
+    back to the user row.
     """
     if onboarding is None or not settings.deployment.local_auth:
         return onboarding
@@ -173,6 +169,7 @@ def build_user_context(
     impersonated: bool = False,
     bot_authenticated: bool = False,
     dev_bypass: bool = False,
+    impersonator: Impersonator | None = None,
 ) -> AuthenticatedUser:
     """Build the canonical request.state.user from a validated user document; every auth path must go through this one function.
 
@@ -184,6 +181,7 @@ def build_user_context(
         impersonated=impersonated,
         bot_authenticated=bot_authenticated,
         dev_bypass=dev_bypass,
+        impersonator=impersonator,
         email=user_doc.email,
         name=user_doc.name,
         picture=user_doc.picture,
@@ -202,13 +200,11 @@ def build_user_context(
         chat_channel_priority=user_doc.chat_channel_priority,
         starred_voice_ids=user_doc.starred_voice_ids,
         selected_voice_id=user_doc.selected_voice_id,
-        first_name=user_doc.first_name,
         email_memory_processed=user_doc.email_memory_processed,
         email_memory_processed_at=user_doc.email_memory_processed_at,
         email_memory_count=user_doc.email_memory_count,
-        integration_scan_states=user_doc.integration_scan_states,
+        gmail_scanned_at=user_doc.gmail_scanned_at,
         role=user_doc.role,
-        is_active=user_doc.is_active,
         memory_backfilled=user_doc.memory_backfilled,
         last_inactive_email_sent=user_doc.last_inactive_email_sent,
         inactive_email_count=user_doc.inactive_email_count,
@@ -221,6 +217,9 @@ def build_user_context(
         marketing_contact_added_at=user_doc.marketing_contact_added_at,
         feature_flags=user_doc.feature_flags,
         quiet_hours=user_doc.quiet_hours,
+        signup_method=user_doc.signup_method,
+        last_login_at=user_doc.last_login_at,
+        last_login_method=user_doc.last_login_method,
     )
 
 
@@ -246,7 +245,7 @@ async def load_user_context(user_id: str) -> AuthenticatedUser | None:
 
     auth_provider is None; the document fields match an interactive turn so the
     agent sees the same timezone and onboarding. None when no such user, including
-    an id that is not an ObjectId (SYSTEM_USER_ID among them).
+    an id that is not an ObjectId.
     """
     user_doc = await user_repository.get(user_id)
     if user_doc is None:
@@ -255,10 +254,7 @@ async def load_user_context(user_id: str) -> AuthenticatedUser | None:
 
 
 async def require_owner(user_id: str) -> AuthenticatedUser:
-    """Return the user a record or background run belongs to; raise OwnerNotFoundError for any other id.
-
-    SYSTEM_USER_ID is refused here like any id with no users row: it owns templates only.
-    """
+    """Return the user a record or background run belongs to; raise OwnerNotFoundError for any other id."""
     owner = await load_user_context(user_id)
     if owner is None:
         raise OwnerNotFoundError(user_id)
@@ -289,11 +285,13 @@ async def authenticate_workos_session(
         auth_response = await asyncio.to_thread(session.authenticate)
         new_session = None
         workos_user = None
+        workos_impersonator: WorkOSImpersonator | None
 
         # Handle authentication result
         if auth_response.authenticated:
             # Authentication successful
             workos_user = auth_response.user
+            workos_impersonator = auth_response.impersonator
         else:
             # Try to refresh the session
             try:
@@ -310,6 +308,7 @@ async def authenticate_workos_session(
                     return None, None
 
                 workos_user = refresh_result.user
+                workos_impersonator = refresh_result.impersonator
                 new_session = refresh_result.sealed_session
                 if not workos_user:
                     log.error(
@@ -333,19 +332,23 @@ async def authenticate_workos_session(
         # Retrieve user from database
         try:
             user_email = workos_user.email
-            log.set(auth_provider="workos", user_email=user_email)
+            log.set(auth_provider="workos")
             user_doc = await user_repository.get_by_email(user_email)
 
             if user_doc is None:
                 # User doesn't exist in our database
-                log.warning(
-                    f"{LogTag.AGENT} User authenticated but not found in database",
-                    user_email=user_email,
-                )
+                log.warning(f"{LogTag.AGENT} User authenticated but not found in database")
                 return None, new_session
 
             # Prepare user info for return
-            user_info = build_user_context(user_doc, auth_provider="workos")
+            impersonator = (
+                Impersonator(email=workos_impersonator.email, reason=workos_impersonator.reason)
+                if workos_impersonator
+                else None
+            )
+            user_info = build_user_context(
+                user_doc, auth_provider="workos", impersonator=impersonator
+            )
             return user_info, new_session
 
         except Exception as e:

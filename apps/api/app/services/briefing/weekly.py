@@ -50,7 +50,7 @@ class WeeklyStanding(Standing):
             self.user,
             self.state.schedule,
             self.prior,
-            self.clock.date_str,
+            self.clock.today,
             has_news=not _week_is_empty(pool),
             has_goal=bool(self.goals),
         )
@@ -70,14 +70,14 @@ class WeeklyStanding(Standing):
         facts = inputs.facts
         goal = format_goal_block(self.goals)
         blocks = VoicePromptBlocks(
-            reader=reader_block(self.user),
+            reader=reader_block(self.user, self.clock),
             facts=facts.block,
             goal=goal,
             signals=inputs.signals,
         )
         return VoiceRequest(
             prompt=build_weekly_voice_prompt(
-                date_local=self.clock.date_str,
+                date_local=self.clock.today,
                 blocks=blocks,
                 recent=inputs.recent,
                 fence=untrusted_fence(),
@@ -87,7 +87,6 @@ class WeeklyStanding(Standing):
                 # The goals they stated are their own words, quotable as they stand.
                 values=replace(facts.values, quoted=facts.values.quoted | figures_in([goal])),
                 lead=facts.lead,
-                recent=inputs.recent,
                 grounds=f"{facts.block}\n{inputs.signals}",
             ),
         )

@@ -18,6 +18,7 @@ from app.agents.tools.core.registry import (
 from app.config.settings import settings
 from app.constants import hil as hil_constants
 from app.constants.agents import PLAYBOOK_TOOL_NAMES
+from app.models.execute_models import ToolEffect
 from shared.py.wide_events import log
 
 
@@ -47,6 +48,8 @@ _DEFAULT_PLACEMENT: dict[str, object] = {
     "is_delegated": False,
     "internal": False,
 }
+
+_UNDECLARED = CategoryRisk(read_tools=None)
 
 
 class TestToolCategory:
@@ -87,6 +90,20 @@ class TestToolCategory:
 
         by_name = {tool.name: tool.destructive for tool in category.tools}
         assert by_name == {"dangerous": True, "safe": False, "mystery": None}
+
+    def test_add_tools_classifies_effect_by_read_set_membership(self):
+        category = ToolCategory(name="test_cat")
+        category.add_tools(
+            [_make_mock_tool("list_x"), _make_mock_tool("delete_x")],
+            read_tools=frozenset({"list_x"}),
+        )
+        category.add_tools([_make_mock_tool("mystery")])
+
+        assert {tool.name: tool.effect for tool in category.tools} == {
+            "list_x": ToolEffect.READ,
+            "delete_x": ToolEffect.WRITE,
+            "mystery": None,
+        }
 
     def test_get_tool_objects_returns_base_tools(self):
         category = ToolCategory(name="test_cat")
@@ -134,7 +151,7 @@ class TestDynamicToolDict:
     def _make_registry_with_tools(self, tool_names: list[str]) -> ToolRegistry:
         registry = ToolRegistry()
         tools = [_make_mock_tool(n) for n in tool_names]
-        registry._add_category("test", tools=tools)
+        registry._add_category("test", tools=tools, risk=_UNDECLARED)
         return registry
 
     def test_getitem_from_registry(self):
@@ -225,7 +242,9 @@ class TestToolRegistry:
     def test_add_category(self):
         registry = ToolRegistry()
         tools = [_make_mock_tool("tool_a"), _make_mock_tool("tool_b")]
-        registry._add_category("my_cat", tools=tools, options=CategoryOptions(space="custom_space"))
+        registry._add_category(
+            "my_cat", tools=tools, options=CategoryOptions(space="custom_space"), risk=_UNDECLARED
+        )
 
         cat = registry.get_category("my_cat")
         assert cat is not None
@@ -236,7 +255,7 @@ class TestToolRegistry:
         registry = ToolRegistry()
         core = [_make_mock_tool("core_1")]
         regular = [_make_mock_tool("reg_1")]
-        registry._add_category("mixed", tools=regular, core_tools=core)
+        registry._add_category("mixed", tools=regular, core_tools=core, risk=_UNDECLARED)
 
         cat = registry.get_category("mixed")
         assert len(cat.tools) == 2
@@ -251,7 +270,7 @@ class TestToolRegistry:
             "mixed",
             core_tools=[_make_mock_tool("core_gated"), _make_mock_tool("core_plain")],
             tools=[_make_mock_tool("reg_dangerous")],
-            risk=CategoryRisk(destructive_tools={"reg_dangerous", "core_gated"}),
+            risk=CategoryRisk(read_tools=None, destructive_tools={"reg_dangerous", "core_gated"}),
         )
 
         stamps = {t.name: t for t in registry.get_category("mixed").tools}
@@ -259,11 +278,52 @@ class TestToolRegistry:
         assert stamps["core_plain"].destructive is False
         assert stamps["reg_dangerous"].destructive is True
 
+    def test_core_tools_receive_the_effect_stamp_too(self):
+        registry = ToolRegistry()
+        registry._add_category(
+            "mixed",
+            core_tools=[_make_mock_tool("core_read")],
+            tools=[_make_mock_tool("reg_write")],
+            risk=CategoryRisk(read_tools=frozenset({"core_read"})),
+        )
+
+        stamps = {t.name: t.effect for t in registry.get_category("mixed").tools}
+        assert stamps == {"core_read": ToolEffect.READ, "reg_write": ToolEffect.WRITE}
+
+    def test_a_read_tool_the_category_does_not_hold_fails_registration(self):
+        """A typo would otherwise demote a read tool to WRITE in silence."""
+        registry = ToolRegistry()
+
+        with pytest.raises(
+            ValueError, match=r"cat: read_tools names no tool of the category: \['lsit_items'\]"
+        ):
+            registry._add_category(
+                "cat",
+                tools=[_make_mock_tool("list_items")],
+                risk=CategoryRisk(read_tools=frozenset({"lsit_items"})),
+            )
+
+        assert registry.get_category("cat") is None
+
+    def test_a_tool_both_read_and_destructive_fails_registration(self):
+        registry = ToolRegistry()
+
+        with pytest.raises(
+            ValueError, match=r"cat: read_tools overlap destructive_tools: \['send'\]"
+        ):
+            registry._add_category(
+                "cat",
+                tools=[_make_mock_tool("send")],
+                risk=CategoryRisk(read_tools=frozenset({"send"}), destructive_tools={"send"}),
+            )
+
+        assert registry.get_category("cat") is None
+
     def test_replacing_category_drops_stale_name_index(self):
         """Re-registering a category must evict its previous tools from the name index, or removed tools keep resolving to a dead category."""
         registry = ToolRegistry()
-        registry._add_category("cat", tools=[_make_mock_tool("old_tool")])
-        registry._add_category("cat", tools=[_make_mock_tool("new_tool")])
+        registry._add_category("cat", tools=[_make_mock_tool("old_tool")], risk=_UNDECLARED)
+        registry._add_category("cat", tools=[_make_mock_tool("new_tool")], risk=_UNDECLARED)
 
         assert registry.get_category_of_tool("old_tool") == "unknown"
         assert registry.get_tool_meta("old_tool") is None
@@ -276,10 +336,16 @@ class TestToolRegistry:
     def test_get_category_by_space(self):
         registry = ToolRegistry()
         registry._add_category(
-            "cat1", tools=[_make_mock_tool("t1")], options=CategoryOptions(space="email")
+            "cat1",
+            tools=[_make_mock_tool("t1")],
+            options=CategoryOptions(space="email"),
+            risk=_UNDECLARED,
         )
         registry._add_category(
-            "cat2", tools=[_make_mock_tool("t2")], options=CategoryOptions(space="todos")
+            "cat2",
+            tools=[_make_mock_tool("t2")],
+            options=CategoryOptions(space="todos"),
+            risk=_UNDECLARED,
         )
 
         result = registry.get_category_by_space("email")
@@ -292,15 +358,17 @@ class TestToolRegistry:
 
     def test_get_tool_names(self):
         registry = ToolRegistry()
-        registry._add_category("cat1", tools=[_make_mock_tool("a"), _make_mock_tool("b")])
-        registry._add_category("cat2", tools=[_make_mock_tool("c")])
+        registry._add_category(
+            "cat1", tools=[_make_mock_tool("a"), _make_mock_tool("b")], risk=_UNDECLARED
+        )
+        registry._add_category("cat2", tools=[_make_mock_tool("c")], risk=_UNDECLARED)
 
         names = registry.get_tool_names()
         assert set(names) == {"a", "b", "c"}
 
     def test_get_tool_dict_returns_dynamic(self):
         registry = ToolRegistry()
-        registry._add_category("cat", tools=[_make_mock_tool("t")])
+        registry._add_category("cat", tools=[_make_mock_tool("t")], risk=_UNDECLARED)
 
         dtd = registry.get_tool_dict()
         assert isinstance(dtd, DynamicToolDict)
@@ -308,8 +376,8 @@ class TestToolRegistry:
 
     def test_get_category_of_tool(self):
         registry = ToolRegistry()
-        registry._add_category("search", tools=[_make_mock_tool("web_search")])
-        registry._add_category("memory", tools=[_make_mock_tool("store_memory")])
+        registry._add_category("search", tools=[_make_mock_tool("web_search")], risk=_UNDECLARED)
+        registry._add_category("memory", tools=[_make_mock_tool("store_memory")], risk=_UNDECLARED)
 
         assert registry.get_category_of_tool("web_search") == "search"
         assert registry.get_category_of_tool("store_memory") == "memory"
@@ -317,9 +385,12 @@ class TestToolRegistry:
 
     def test_get_all_tools_for_search_includes_delegated(self):
         registry = ToolRegistry()
-        registry._add_category("cat1", tools=[_make_mock_tool("a")])
+        registry._add_category("cat1", tools=[_make_mock_tool("a")], risk=_UNDECLARED)
         registry._add_category(
-            "cat2", tools=[_make_mock_tool("b")], options=CategoryOptions(is_delegated=True)
+            "cat2",
+            tools=[_make_mock_tool("b")],
+            options=CategoryOptions(is_delegated=True),
+            risk=_UNDECLARED,
         )
 
         all_tools = registry.get_all_tools_for_search(include_delegated=True)
@@ -329,9 +400,12 @@ class TestToolRegistry:
 
     def test_get_all_tools_for_search_excludes_delegated(self):
         registry = ToolRegistry()
-        registry._add_category("cat1", tools=[_make_mock_tool("a")])
+        registry._add_category("cat1", tools=[_make_mock_tool("a")], risk=_UNDECLARED)
         registry._add_category(
-            "cat2", tools=[_make_mock_tool("b")], options=CategoryOptions(is_delegated=True)
+            "cat2",
+            tools=[_make_mock_tool("b")],
+            options=CategoryOptions(is_delegated=True),
+            risk=_UNDECLARED,
         )
 
         non_delegated = registry.get_all_tools_for_search(include_delegated=False)
@@ -341,11 +415,12 @@ class TestToolRegistry:
 
     def test_get_core_categories(self):
         registry = ToolRegistry()
-        registry._add_category("builtin", tools=[_make_mock_tool("a")])
+        registry._add_category("builtin", tools=[_make_mock_tool("a")], risk=_UNDECLARED)
         registry._add_category(
             "integration",
             tools=[_make_mock_tool("b")],
             options=CategoryOptions(require_integration=True),
+            risk=_UNDECLARED,
         )
 
         core_cats = registry.get_core_categories()
@@ -355,8 +430,8 @@ class TestToolRegistry:
 
     def test_get_all_category_objects_with_ignore(self):
         registry = ToolRegistry()
-        registry._add_category("keep", tools=[_make_mock_tool("a")])
-        registry._add_category("ignore", tools=[_make_mock_tool("b")])
+        registry._add_category("keep", tools=[_make_mock_tool("a")], risk=_UNDECLARED)
+        registry._add_category("ignore", tools=[_make_mock_tool("b")], risk=_UNDECLARED)
 
         result = registry.get_all_category_objects(ignore_categories=["ignore"])
         assert "keep" in result
@@ -409,13 +484,15 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "desktop": ("desktop", False, None, False, False),
 }
 
-# The three HIL-reviewed built-ins that must come out marked destructive,
+# The HIL-reviewed built-ins that must come out marked destructive,
 # per the docstring on _initialize_categories.
 _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
     "send_notification",
     "execute_workflow",
-    "connect_integration",
-    "browser_task",
+    "browser_submit",
+    "delete_todo",
+    "bulk_delete_todos",
+    "delete_project",
 }
 
 
@@ -423,7 +500,6 @@ _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
 #: Standing-instruction writes are here because what the agent saves rides in every
 #: later conversation: text planted in an email must never persist without a yes.
 _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
-    "add_custom_mcp_server",
     "approve_device_pairing",
     "disconnect_integration",
     "set_briefing_schedule",
@@ -435,6 +511,65 @@ _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "set_approval_rule",
     "grant_standing_permission",
     "revoke_standing_permission",
+    "publish_integration",
+    "unpublish_integration",
+    # Every drafted workflow is created by approving its draft.
+    "create_drafted_workflow",
+}
+
+
+#: The in-repo tools a read-only caller may run: every one only reads GAIA's or a
+#: provider's state. Everything else registered by _initialize_categories is WRITE.
+_EXPECTED_READ_TOOL_NAMES = {
+    "web_search_tool",
+    "fetch_webpages",
+    "deep_research",
+    "search_uploaded_files",
+    "get_notifications",
+    "get_notification_count",
+    "get_notification_preferences",
+    "search_notifications",
+    "list_tracked_todos",
+    "list_trigger_fields",
+    "search_todo_context",
+    "get_all_labels",
+    "get_today_todos",
+    "get_todo_statistics",
+    "get_todos_by_label",
+    "get_todos_summary",
+    "get_upcoming_todos",
+    "list_projects",
+    "list_todos",
+    "search_todos",
+    "semantic_search_todos",
+    "get_reminder_tool",
+    "list_user_reminders_tool",
+    "search_reminders_tool",
+    "list_installed_skills",
+    "get_workflow",
+    "list_workflows",
+    "search_triggers",
+    "read_playbook",
+    "read_run_record",
+    "get_subscription_details",
+    "read_manual",
+    "get_journal",
+    "read_memory_document",
+    "search_conversations",
+    "search_journal",
+    "search_memory",
+    "find_integrations",
+    "list_devices",
+    "get_user_instructions",
+    "read",
+    "grep",
+    "query_json",
+    "get_tool_schema",
+    "create_flowchart",
+    "get_weather",
+    "gather_context",
+    "list_windows",
+    "read_clipboard",
 }
 
 
@@ -450,9 +585,10 @@ def initialized_registry() -> ToolRegistry:
 def expected_category_tool_names() -> dict[str, set[str]]:
     """Return expected tool-name membership per category, read from the same tool modules _initialize_categories() itself imports."""
     from app.agents.tools import (
+        access_tool,
         account_tools,
         artifact_tool,
-        browser_tool,
+        browser_tools,
         coding,
         context_tool,
         desktop_tools,
@@ -461,6 +597,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         finish_task_tool,
         flowchart_tool,
         image_tool,
+        inbox_desk_tools,
         instructions_tools,
         integration_account_tools,
         integration_tool,
@@ -491,7 +628,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "documents": {file_tools.search_uploaded_files.name},
         "notifications": {t.name for t in notification_tool.tools},
         "account": {t.name for t in account_tools.tools},
-        "tracked_todos": {t.name for t in tracked_todo_tools.tools},
+        "tracked_todos": {t.name for t in [*tracked_todo_tools.tools, *inbox_desk_tools.tools]},
         "todos": {t.name for t in todo_tool.tools},
         "reminders": {t.name for t in reminder_tool.tools},
         "skills": {t.name for t in skill_tools.tools},
@@ -503,7 +640,12 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "manual": {t.name for t in manual_tool.tools},
         "memory": {t.name for t in memory_tools.tools},
         "integrations": {
-            t.name for t in [*integration_tool.tools, *integration_account_tools.tools]
+            t.name
+            for t in [
+                *integration_tool.tools,
+                *integration_account_tools.tools,
+                *access_tool.tools,
+            ]
         },
         "instructions": {t.name for t in instructions_tools.tools},
         "development": {t.name for t in coding.tools},
@@ -514,7 +656,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
             artifact_tool.create_artifact.name,
         },
         "weather": {weather_tool.get_weather.name},
-        "browser": {browser_tool.browser_task.name},
+        "browser": {t.name for t in browser_tools.tools},
         "context": {context_tool.gather_context.name},
         "desktop": {t.name for t in desktop_tools.tools},
     }
@@ -650,7 +792,7 @@ class TestBrowserCategory:
         registry._initialize_categories()
 
         assert registry.get_category("browser") is None
-        assert "browser_task" not in registry.get_tool_names()
+        assert "browser_open" not in registry.get_tool_names()
 
 
 class TestBillingCategory:
@@ -737,6 +879,9 @@ class TestCoreInitializationContract:
             "set_approval_rule",
             "grant_standing_permission",
             "revoke_standing_permission",
+            "set_brief_rule",
+            "remove_brief_rule",
+            "list_brief_rules",
         ]
         assert {
             tool.name for tool in category.tools if tool.name in hil_constants.ALWAYS_ASK_TOOLS
@@ -776,7 +921,9 @@ def _patch_initialize_categories():
 
     def _stub_initialize(self: ToolRegistry):
         for cat_name in _CORE_CATEGORY_NAMES:
-            self._add_category(cat_name, tools=[_make_mock_tool(f"{cat_name}_tool")])
+            self._add_category(
+                cat_name, tools=[_make_mock_tool(f"{cat_name}_tool")], risk=_UNDECLARED
+            )
 
     return patch.object(ToolRegistry, "_initialize_categories", _stub_initialize)
 
@@ -902,7 +1049,7 @@ class TestToolRegistryAsync:
         """register_provider_tools() must not re-register an already-loaded toolkit."""
         registry = ToolRegistry()
         existing_tool = _make_mock_tool("EXISTING_TOOL")
-        registry._add_category("GITHUB", tools=[existing_tool])
+        registry._add_category("GITHUB", tools=[existing_tool], risk=_UNDECLARED)
 
         mock_composio_service = MagicMock()
         mock_composio_service.get_tools = AsyncMock(return_value=[])
@@ -1014,6 +1161,16 @@ class TestInitializedCategoryContract:
         "desktop": {"space": "desktop"},
     }
 
+    def test_every_tool_declares_its_effect_and_the_read_set_is_the_reviewed_one(
+        self, registry: ToolRegistry
+    ) -> None:
+        all_tools = [tool for category in registry._categories.values() for tool in category.tools]
+        assert all_tools, "expected _initialize_categories to register tools"
+        assert all(tool.effect is not None for tool in all_tools)
+        assert {
+            tool.name for tool in all_tools if tool.effect is ToolEffect.READ
+        } == _EXPECTED_READ_TOOL_NAMES
+
     def test_the_whole_category_placement_map_is_pinned(self, registry: ToolRegistry) -> None:
         expected = {
             name: {**_DEFAULT_PLACEMENT, **overrides}
@@ -1054,7 +1211,7 @@ class TestInitializedCategoryContract:
         }
 
     def test_the_destructive_built_ins_are_stamped_alone(self, registry: ToolRegistry) -> None:
-        """execute_workflow, connect_integration and disconnect_integration are the only irreversible built-ins here; a mangled curated-set member would downgrade a tool that must stop at HIL to safe."""
+        """execute_workflow is the only irreversible built-in here; a mangled curated-set member would downgrade a tool that must stop at HIL to safe."""
         workflows = {
             tool.name: tool.destructive for tool in registry._categories["workflows"].tools
         }
@@ -1065,6 +1222,8 @@ class TestInitializedCategoryContract:
         assert workflows == {
             "search_triggers": False,
             "create_workflow": False,
+            # Always asks: the approval is the user confirming the draft.
+            "create_drafted_workflow": False,
             "list_workflows": False,
             "get_workflow": False,
             "execute_workflow": True,
@@ -1073,18 +1232,21 @@ class TestInitializedCategoryContract:
             "edit_workflow": False,
         }
         assert integrations == {
-            "list_integrations": False,
-            "suggest_integrations": False,
-            "connect_integration": True,
-            "check_integrations_status": False,
+            "find_integrations": False,
+            # The user's own sign-in is the consent; a custom server_url still asks (policy.py).
+            "connect_integration": False,
             # A label on the user's own account; reversible, so it runs without asking.
             "rename_integration_account": False,
             # Which account is the default; reversible, so it runs without asking.
             "set_primary_integration_account": False,
             # Always asks: revoking the grant is undone only by signing in again.
             "disconnect_integration": False,
-            # Always asks, not destructive — see the ALWAYS_ASK_TOOLS test.
-            "add_custom_mcp_server": False,
+            # Read-only: says whether an app or site is signed in.
+            "check_access": False,
+            # Always asks: publishing puts the integration on the public marketplace.
+            "publish_integration": False,
+            # Always asks: taking a public listing down is a visible external change.
+            "unpublish_integration": False,
             # Read-only device catalog lookup.
             "list_devices": False,
             # Emits the onboarding card; no mutation.
@@ -1107,9 +1269,10 @@ class TestInitializedCategoryContract:
             if tool.name in hil_constants.ALWAYS_ASK_TOOLS
         }
         assert gated == {
-            "add_custom_mcp_server",
             "approve_device_pairing",
             "disconnect_integration",
+            "publish_integration",
+            "unpublish_integration",
         }
 
 
@@ -1136,11 +1299,13 @@ class TestAddCategoryWideEvent:
                 tools=[_make_mock_tool("regular")],
                 core_tools=[_make_mock_tool("core")],
                 options=CategoryOptions(space="custom_space"),
+                risk=_UNDECLARED,
             )
             registry._add_category(
                 "logged",
                 tools=[_make_mock_tool("replacement")],
                 options=CategoryOptions(space="custom_space"),
+                risk=_UNDECLARED,
             )
 
         assert [event["tool_category"] for event in events] == [
@@ -1172,7 +1337,7 @@ class TestAddCategoryOptions:
 
     def test_defaults_are_tool_category_defaults(self):
         registry = ToolRegistry()
-        registry._add_category("bare")
+        registry._add_category("bare", risk=_UNDECLARED)
         category = registry._categories["bare"]
         assert category.space == "general"
         assert category.require_integration is False
@@ -1191,6 +1356,7 @@ class TestAddCategoryOptions:
                 is_delegated=True,
                 internal=True,
             ),
+            risk=_UNDECLARED,
         )
         category = registry._categories["full"]
         assert category.space == "productivity"

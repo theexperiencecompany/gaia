@@ -26,7 +26,7 @@ VOICE_CALL = AnalyticsContext(
 @pytest.mark.parametrize(
     "raw", ["system", "someone@example.com", "", "6812F0B3C9A14E2B7D5A91CC", "abc"]
 )
-def test_a_user_id_is_only_ever_a_mongo_object_id(raw: str) -> None:
+def test_a_user_id_is_only_ever_an_object_id_format_id(raw: str) -> None:
     with pytest.raises(ValueError, match="ObjectId"):
         UserId(raw)
 

@@ -1,5 +1,4 @@
 import asyncio
-from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 from fastapi import (
@@ -44,6 +43,7 @@ from app.services.delivery.chat_channel import (
 )
 from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.services.onboarding.onboarding_service import get_user_onboarding_status
+from app.services.onboarding.profile_card import account_number, member_since
 from app.services.quiet_hours import get_quiet_hours
 from app.services.user_quiet_hours import set_quiet_hours
 from app.services.user_service import update_user_profile
@@ -274,30 +274,13 @@ async def get_public_holo_card(card_id: str) -> PublicHoloCardResponse:
         if not onboarding.house:
             raise HTTPException(status_code=404, detail="Card not found")
 
-        # Get stored metadata or calculate if not stored (for older users)
-        account_number = onboarding.account_number
-        member_since = onboarding.member_since
-
-        if not account_number or not member_since:
-            created_at = user_doc.created_at
-            if created_at:
-                account_number = await user_repository.count_created_before(created_at) + 1
-            else:
-                account_number = 1
-
-            member_since = (
-                created_at.strftime("%b %d, %Y")
-                if created_at
-                else datetime.now(UTC).strftime("%b %d, %Y")
-            )
-
         log.set(outcome="success")
         return PublicHoloCardResponse(
             house=onboarding.house,
             personality_phrase=onboarding.personality_phrase,
             user_bio=onboarding.user_bio,
-            account_number=account_number,
-            member_since=member_since,
+            account_number=await account_number(user_doc),
+            member_since=member_since(user_doc),
             name=user_doc.name,
             overlay_color=onboarding.overlay_color,
             overlay_opacity=onboarding.overlay_opacity,

@@ -1,8 +1,8 @@
 {
   "slug": "screen-sharing",
   "term": "Screen Sharing",
-  "metaTitle": "Screen Sharing vs Video Conferencing: When to Use Each",
-  "metaDescription": "Screen sharing shows your screen live to others on a call. See how it differs from video conferencing, when a document works better, and how GAIA helps.",
+  "metaTitle": "What Is Screen Sharing: How It Differs from Video Calls",
+  "metaDescription": "Screen sharing shows your whole screen or one app window to others in a call, live. How it differs from video conferencing and when to use it over a document.",
   "definition": "Screen sharing is the technology that allows one participant in a video call to broadcast their computer screen or a specific application window to other participants in real time, enabling visual collaboration and remote demonstration.",
   "extendedDescription": "Screen sharing is the feature that makes video conferencing genuinely collaborative rather than just conversational. Instead of describing what you are looking at, you show it: a document being edited, a code review in progress, a design being evaluated, a bug being demonstrated. Modern screen sharing supports sharing your entire desktop, a single application window, or a browser tab. Some platforms support annotating shared screens, and many support remote control, allowing participants to interact with the shared screen directly. Screen sharing is essential for technical collaboration, presentations, and any situation where seeing the same thing simultaneously aids communication.",
   "keywords": [

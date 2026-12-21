@@ -62,9 +62,6 @@ PLAYBOOK_EXAMPLE_WRITE: dict[str, object] = {
             },
         },
     ],
-    "result_brief": (
-        "Lead with what the unread mail is about, then what the search added. Two short paragraphs."
-    ),
 }
 
 #: A run that fetched today's mail and drafted a reply to two of the threads.
@@ -121,7 +118,6 @@ PLAYBOOK_FOR_EACH_WRITE: dict[str, object] = {
             },
         },
     ],
-    "result_brief": "Say how many replies were drafted and to whom, one line each.",
 }
 
 PLAYBOOK_CHECK_BRIEF = (
@@ -130,12 +126,12 @@ This workflow has no working playbook. When you have finished the work above (an
 
 Work through these five for yourself, against the calls you actually made. This is your own reasoning, not part of the run's result:
 1. Which of your calls were discovery or dead ends (finding an id, a channel, a folder, a file, recovering from an error, or an attempt that came back empty, wrong or refused that you then did differently) rather than the work itself? Those are not steps. A playbook replays what WORKED: the call that actually produced the result, with the arguments that made it produce one, not the first thing you tried.
-2. WRITE THE SEQUENCE OUT, before you judge anything. Call read_run_record: it lists every call this run made, each with its id (the tool and which of its calls it was, like GMAIL_FETCH_MESSAGES#1), the args it was sent and the shape of what it returned. Note the ids of the calls that did the work, and in each one the values that were specific to today. Those values are what you will mark as changing per run, with a placeholder: $now, $today, $now + 1d, $today + 1d 09:00 (a clock time); $user.email, $user.name, $user.timezone; $trigger.<path>; $steps.<step_id>.<path> and $steps.<step_id>.file; $last_run.<TOOL_NAME>.<path>. A time the tool takes in its own layout is {"$time": "$today + 1d 09:00"}, and the layout is kept from the recorded value. If a value genuinely cannot be frozen or built from those, mark it {"$ask": "what to write"} and a model writes it at replay, right before that step runs. This is rare: a search query usually freezes fine, and anything about the RESULT belongs in result_brief, not in a step. Do this even if you expect to decline; question 4 is about the list you write here, not about your memory of the run.
+2. WRITE THE SEQUENCE OUT, before you judge anything. Call read_run_record: it lists every call this run made, each with its id (the tool and which of its calls it was, like GMAIL_FETCH_MESSAGES#1), the args it was sent and the shape of what it returned. Note the ids of the calls that did the work, and in each one the values that were specific to today. Those values are what you will mark as changing per run, with a placeholder: $now, $today, $now + 1d, $today + 1d 09:00 (a clock time); $user.email, $user.name, $user.timezone; $trigger.<path>; $steps.<step_id>.<path> and $steps.<step_id>.file; $last_run.<TOOL_NAME>.<path>. A time the tool takes in its own layout is {"$time": "$today + 1d 09:00"}, and the layout is kept from the recorded value. If a value genuinely cannot be frozen or built from those, mark it {"$ask": "what to write"} and a model writes it at replay, right before that step runs. This is rare: a search query usually freezes fine, and anything about the RESULT belongs to the workflow's own instructions, not to a step. Do this even if you expect to decline; question 4 is about the list you write here, not about your memory of the run.
 3. What has to carry over to the next run (a cursor, a last seen id, a timestamp) so it does not redo work or repeat something someone would notice?
-4. Now look at the list from question 2. Changing data is NEVER a reason to answer no: results, and the words you write from them, are supposed to differ every run, and result_brief and $ask are where that lives. The attendees of today's meeting, the subject of today's mail, the id you just looked up: you have already handled every one of those by marking it with a placeholder, so none of them can be your reason. The only question left is whether the list of CALLS changes: is there a call in it that would not happen tomorrow, or a call missing from it that would? If you cannot point to one such call by name, the answer is yes and you write the playbook.
+4. Now look at the list from question 2. Changing data is NEVER a reason to answer no: results, and the words you write from them, are supposed to differ every run, and $ask is where that lives. The attendees of today's meeting, the subject of today's mail, the id you just looked up: you have already handled every one of those by marking it with a placeholder, so none of them can be your reason. The only question left is whether the list of CALLS changes: is there a call in it that would not happen tomorrow, or a call missing from it that would? If you cannot point to one such call by name, the answer is yes and you write the playbook.
 5. Did every call you are freezing return the data the workflow needs, as it stands? If a step came back empty, with an error, or partial, and you compensated by reasoning around it, that call is not the work. A playbook replays the call, not your reasoning, so the next run would hand the user the gap you papered over. Run the call that works before freezing, or decline.
 
-If 4 and 5 are both yes, call write_playbook with a description, the steps, and a result_brief saying how to write the user's result from the steps' results (this is where classification, judgement and summarising go). Each step is one call from read_run_record, named by its id copied exactly as the record shows it. Never count calls yourself: an id is not a position. Give it an id when a later step reads its result as $steps.<id>.<path>, and list in vary the values that change per run, by their path in the call's args. Everything you do not mark replays exactly as it was recorded: the tool, every other argument and the account it ran as. You never retype a tool name or an argument. For a run whose record reads:
+If 4 and 5 are both yes, call write_playbook with a description and the steps. The playbook records which calls to make and never how the result reads: the workflow's own instructions decide that. Each step is one call from read_run_record, named by its id copied exactly as the record shows it. Never count calls yourself: an id is not a position. Give it an id when a later step reads its result as $steps.<id>.<path>, and list in vary the values that change per run, by their path in the call's args. Everything you do not mark replays exactly as it was recorded: the tool, every other argument and the account it ran as. You never retype a tool name or an argument. For a run whose record reads:
 
 """
     + _show_record(PLAYBOOK_EXAMPLE_RECORD)
@@ -185,7 +181,7 @@ Do not lean on the playbook this run. Call read_playbook first so you can see th
 
 If the recorded reason is that a call returned nothing, do not accept that emptiness on the replay's terms. Before you call write_playbook with the same sequence, establish that the source genuinely has nothing by probing more broadly than the frozen call: a longer window, the filter dropped, a check that the integration actually answers at all. Put what you checked in the reason you give write_playbook or disable_playbook, never in the result. Only a broader probe that also comes back empty justifies rewriting the same sequence. If the broader probe finds items the frozen call missed, the args are wrong, and the rewrite must use the args that found them.
 
-The decision is about the playbook only. Do not pause, deactivate, edit or delete the workflow itself, and do not change its schedule: a source that has nothing today is not a reason to stop a workflow the user set up, and that call is theirs to make.
+The playbook holds the steps only, so repair steps only: judge what ran against the workflow's own prompt, and fix the calls, their arguments or their order. How the result reads belongs to the workflow's own prompt and a default layout kept in code; a complaint about the result's form is never a reason to rewrite the playbook, and the playbook never says how the result reads. The decision is about the playbook only. Do not pause, deactivate, edit or delete the workflow itself, and do not change its schedule: a source that has nothing today is not a reason to stop a workflow the user set up, and that call is theirs to make.
 
 When the work is finished (and only then), end this run by calling exactly one of write_playbook or disable_playbook. That holds even if you make no further calls because the steps that already ran answer the task: the decision is part of the work, not something that happens only after tool calls. Call read_run_record, then write_playbook with the corrected sequence, or with the same sequence if it turns out to have been right after all and the recorded reason was a one-off. A rewrite keeps every step of the stored playbook that acts for the user (a send, a create, an update, a notification); write_playbook refuses one that drops such a step. Call disable_playbook with the reason if the sequence cannot hold, because the order of calls depends on what each run finds. Staying silent is not a decision, and a run that was asked and called neither is a lapse, not a no.
 
@@ -249,15 +245,33 @@ Ground every word in what is listed above. Never invent a number, a name, a link
     + _PLAYBOOK_VOICE
 )
 
+#: How a replayed run's write-up reads when the workflow's own instructions say nothing about
+#: layout. Owned here and edited only by people: no heal, check or other model call may rewrite it.
+WORKFLOW_RESULT_LAYOUT = """Default layout. It applies only to what the instructions above leave open; wherever they say anything about layout (shape, length, order, headings, tone, what to include), the instructions win and this does not apply.
+- Open with the point in one or two sentences, then the detail.
+- Use short markdown sections with plain headings when there is more than one thing to say; a single thing needs no heading.
+- Prefer a short bulleted list over a table. Keep each item to one or two lines: what it is, then why it matters.
+- Name things by their title, with a real [title](url) link when the results carry a url. Never show internal ids, raw HTML, HTML entities or code blocks unless the instructions ask for them.
+- Summarise and choose rather than paste: never copy a long field verbatim, and leave out what does not matter.
+- Say plainly when a source had nothing, instead of padding."""
+
 #: The end-of-run call: the user's result and a verdict, written once every
 #: step has run. There is no still-to-run section because there is nothing
 #: still to run; what is listed is the whole run.
 PLAYBOOK_NARRATION_PROMPT = (
     """You are finishing a workflow run that followed a written playbook, so the steps were replayed rather than reasoned out. Every step below already ran, exactly as listed, and nothing else ran. The run is over.
 
-<playbook>
-{description}
-</playbook>
+<instructions>
+{instructions}
+</instructions>
+
+These are the user's own instructions for this workflow. They decide what the result says and how it reads: its shape, its length, what to pick out and what to leave out.
+
+<layout>
+"""
+    + WORKFLOW_RESULT_LAYOUT
+    + """
+</layout>
 
 <ran>
 {completed}
@@ -271,9 +285,10 @@ The asks section holds the slots written earlier in this run, for context only. 
 
 Produce both of these in this one pass:
 
-1. The run's result for the user, written to this brief (result_brief): {result_brief}
+1. The run's result for the user, written the way the instructions above ask.
+   Write markdown the user reads, laid out as the instructions ask and otherwise as the layout section says.
    The result is the finished text the user reads, written once. Never a draft followed by a rewrite, never a note to yourself about the brief, never an aside about what you are doing: if you would change something, change it before you write, and hand back only the final version.
-2. A verdict on the run. Judge only the steps listed under ran. Each line shows the arguments the call ran with and what it returned; judge both against the playbook's description and the brief above. Answer suspect when a result is empty where the task expects items, contains an error, or contradicts the description, and also when the arguments contradict it: a wider window than the task names, a filter it does not ask for, a source it does not mention. Plenty of results do not make a wrong call right. Otherwise answer ok. Never answer suspect because some step is missing from the list. The list is complete, and a step that is not on it was not part of this run. When it is suspect, give a one line reason. Write the result either way, exactly as the data reads.
+2. A verdict on the run. Judge only the steps listed under ran. Each line shows the arguments the call ran with and what it returned; judge both against what the instructions ask for. The verdict is about the data the calls fetched, never about how the result is written. Answer suspect when a result is empty where the task expects items, contains an error, or contradicts the instructions, and also when the arguments contradict it: a wider window than the task names, a filter it does not ask for, a source it does not mention. Plenty of results do not make a wrong call right. Otherwise answer ok. A field the source itself does not have is never a defect: an item with no url (an Ask HN post, say) is fine, and so is a write-up that links the item's own page instead. Answer suspect only for a fetched result that is empty, errored, partial, or contradicts the instructions. Never answer suspect for what the write-up leaves out. Never answer suspect because some step is missing from the list. The list is complete, and a step that is not on it was not part of this run. When it is suspect, give a one line reason. Write the result either way, true to the data.
 
 Ground every word in what is listed above. Never invent a number, a name, a link, or an outcome that is not there, and if something did not happen, say that plainly instead of smoothing over it.
 

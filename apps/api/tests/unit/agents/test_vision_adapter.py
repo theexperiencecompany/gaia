@@ -16,6 +16,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 
+from app.agents.llm.multimodal import has_media_blocks, media_blocks
 from app.agents.llm.vision.adapter import MediaAdapter
 from app.agents.llm.vision.capability import MediaDelivery
 from app.constants.media import (
@@ -24,7 +25,6 @@ from app.constants.media import (
     MEDIA_EVICTED_NOTICE,
     MEDIA_OMITTED_NOTICE,
 )
-from app.utils.multimodal import has_media_blocks, media_blocks
 
 # ---------------------------------------------------------------------------
 # Helpers

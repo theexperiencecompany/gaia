@@ -17,15 +17,9 @@ from app.models.hil_models import ApprovalProposal
 from app.services.hil import gate
 from app.services.hil.intent import IntentDecision
 from app.services.hil.utils import GatedCall, unpack_tool_call
+from tests.factories import make_tool
 
-from .conftest import (
-    CONVERSATION_ID,
-    STREAM_ID,
-    USER_ID,
-    make_request,
-    make_tool,
-    resolver_returning,
-)
+from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, resolver_returning
 
 MODULE = "app.services.hil.gate"
 POLICY = "app.services.hil.policy"
@@ -87,7 +81,7 @@ def resolves_the_mcp_tool() -> Iterator[None]:
 def _ledger() -> MagicMock:
     ledger = MagicMock()
     ledger.find_live = AsyncMock(return_value=None)
-    ledger.find_latest_denied = AsyncMock(return_value=None)
+    ledger.find_latest_ended = AsyncMock(return_value=None)
     ledger.find_amended = AsyncMock(return_value=None)
     ledger.register = AsyncMock(return_value="ap_abc1234567")
     return ledger
@@ -122,7 +116,7 @@ class TestLedgerPathResolvesForTheRunsUser:
             patch(f"{MODULE}._judge", new=judged),
         ):
             verdict = await gate._auto_ledger_verdict(
-                _execute_request(), _context(), _call(), "auto"
+                _execute_request(), _context(), _call(), "auto", None
             )
 
         assert verdict.runs is True

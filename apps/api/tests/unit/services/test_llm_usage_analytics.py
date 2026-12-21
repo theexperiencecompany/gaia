@@ -18,9 +18,11 @@ from app.constants.briefing import (
     BRIEF_HEADING_CHECK_LABEL,
     BRIEF_VOICE_LABEL,
 )
+from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import DEFAULT_MODEL_NAME
-from app.constants.scouts import SCOUT_AGENT_NAME
-from app.db.repositories.llm_calls import LLMCallDocument
+from app.constants.platform_links import DAY_ZERO_HELLO_TASK
+from app.constants.scouts import SCOUT_LEARN_LABEL
+from app.models.llm_call_models import LLMCallDocument
 from app.services.analytics_service import AIFeature
 from app.services.llm_usage_analytics import (
     _MEMORY_LABEL_PREFIX,
@@ -69,7 +71,7 @@ def test_a_subagent_inside_a_workflow_is_still_workflow_spend() -> None:
 
 
 def test_a_browser_run_is_browser_spend_not_an_integration() -> None:
-    assert llm_feature("browser_task", None, background=False) is AIFeature.BROWSER
+    assert llm_feature(BROWSER_PAGE_CHECK_LABEL, None, background=False) is AIFeature.BROWSER
 
 
 def test_a_background_call_is_attributed_by_its_label() -> None:
@@ -124,8 +126,38 @@ def _label_taking_functions(trees: dict[Path, ast.Module]) -> set[str]:
     return forwarding
 
 
+def _module_string_constants(trees: dict[Path, ast.Module]) -> dict[str, str]:
+    """Map every module-level NAME = "literal" in app to its value, so a label passed by name resolves."""
+    constants: dict[str, str] = {}
+    for tree in trees.values():
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target, value = node.targets[0], node.value
+            elif isinstance(node, ast.AnnAssign):
+                target, value = node.target, node.value
+            else:
+                continue
+            if isinstance(target, ast.Name) and isinstance(value, ast.Constant):
+                if isinstance(value.value, str):
+                    constants[target.id] = value.value
+    return constants
+
+
+def _label_of(call: ast.Call, constants: dict[str, str]) -> str | None:
+    """Return the label a call passes as a literal or a module constant; None when it passes neither."""
+    for kw in call.keywords:
+        if kw.arg != "label":
+            continue
+        if isinstance(kw.value, ast.Constant):
+            assert isinstance(kw.value.value, str), f"non-string label constant: {kw.value.value!r}"
+            return kw.value.value
+        if isinstance(kw.value, ast.Name):
+            return constants.get(kw.value.id)
+    return None
+
+
 def test_every_label_the_codebase_passes_has_a_feature() -> None:
-    """Walk the real call sites, forwarding helpers included, so an unmapped label fails here."""
+    """Walk the real call sites, forwarding helpers and labels named by a constant included."""
     app = Path(__file__).resolve().parents[3] / "app"
     trees: dict[Path, ast.Module] = {}
     for path in app.rglob("*.py"):
@@ -135,27 +167,29 @@ def test_every_label_the_codebase_passes_has_a_feature() -> None:
             continue
 
     targets = _METERED_CALLS | _label_taking_functions(trees)
-    unmapped: set[str] = set()
-    for tree in trees.values():
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            name = getattr(node.func, "id", "") or getattr(node.func, "attr", "")
-            if name not in targets:
-                continue
-            for kw in node.keywords:
-                if kw.arg == "label" and isinstance(kw.value, ast.Constant):
-                    label = kw.value.value
-                    assert isinstance(label, str), f"non-string label constant: {label!r}"
-                    if feature_for_label(label) is AIFeature.UNATTRIBUTED:
-                        unmapped.add(label)
+    constants = _module_string_constants(trees)
+    calls = [
+        node
+        for tree in trees.values()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and (getattr(node.func, "id", "") or getattr(node.func, "attr", "")) in targets
+    ]
+    labels = {label for call in calls if (label := _label_of(call, constants)) is not None}
+    unmapped = {label for label in labels if feature_for_label(label) is AIFeature.UNATTRIBUTED}
 
     assert not unmapped, f"labels no AIFeature member claims: {sorted(unmapped)}"
 
 
+@pytest.mark.regression
+def test_the_day_zero_hello_is_onboarding_spend() -> None:
+    """Regression: its label reached the ledger unmapped, logging llm_call_unmapped_label per call."""
+    assert feature_for_label(DAY_ZERO_HELLO_TASK) is AIFeature.ONBOARDING
+
+
 @pytest.mark.parametrize(
     "label",
-    [BRIEF_COMPOSITION_LABEL, BRIEF_HEADING_CHECK_LABEL, BRIEF_VOICE_LABEL, SCOUT_AGENT_NAME],
+    [BRIEF_COMPOSITION_LABEL, BRIEF_HEADING_CHECK_LABEL, BRIEF_VOICE_LABEL, SCOUT_LEARN_LABEL],
 )
 def test_every_briefing_label_is_briefing_spend(label: str) -> None:
     """Regression: brief_scout reached the ledger as agent_name and was logged unmapped 21x a day."""
@@ -187,7 +221,7 @@ def test_no_member_claims_a_label_nothing_passes() -> None:
 
 def _row(**overrides: Any) -> LLMCallDocument:
     fields: dict[str, Any] = {
-        "id": "row-1",
+        "id": "0f719b1f3a428a4dd53c61b3",
         "created_at": datetime.now(UTC),
         "user_id": USER,
         "agent_name": "memory:extract",
@@ -217,7 +251,9 @@ def test_the_event_is_attributed_to_the_rows_user(posthog: Any) -> None:
 @pytest.mark.regression
 def test_an_openrouter_alias_model_id_reaches_the_event(posthog: Any) -> None:
     """Regression for GAIA-715: Jev's "~typesafe/jev-latest" failed the model pattern, so no Jev call was captured."""
-    capture_llm_call(_row(agent_name="browser_task", model_requested="~typesafe/jev-latest"))
+    capture_llm_call(
+        _row(agent_name=BROWSER_PAGE_CHECK_LABEL, model_requested="~typesafe/jev-latest")
+    )
     assert _captured(posthog)["properties"]["model"] == "~typesafe/jev-latest"
 
 
@@ -226,7 +262,7 @@ def test_the_rows_upstream_timing_and_context_ids_reach_the_event(posthog: Any) 
         _row(
             provider="anthropic",
             finish_reason="length",
-            duration_ms=812.5,
+            duration_ms=812,
             conversation_id="conv-9",
             workflow_id="wf-3",
         )
@@ -238,7 +274,7 @@ def test_the_rows_upstream_timing_and_context_ids_reach_the_event(posthog: Any) 
     } == {
         "provider": "anthropic",
         "finish_reason": "length",
-        "duration_ms": 812.5,
+        "duration_ms": 812,
         "conversation_id": "conv-9",
         "workflow_id": "wf-3",
     }
@@ -290,7 +326,6 @@ def test_an_error_row_says_it_failed_and_why(posthog: Any) -> None:
             cached_tokens=0,
             reasoning_tokens=0,
             cost_usd=0.0,
-            status="error",
             error_family="timeout",
         )
     )
@@ -300,8 +335,8 @@ def test_an_error_row_says_it_failed_and_why(posthog: Any) -> None:
 
 def test_the_event_is_keyed_by_the_ledger_row(posthog: Any) -> None:
     """One row is one event: a replayed emit collapses, two real calls (two rows) never do."""
-    capture_llm_call(_row(id="row-42"))
-    expected = uuid5(NAMESPACE_URL, f"{AiLlmCallCompleted.event}:{USER}:row-42")
+    capture_llm_call(_row(id="4aed7eeb466400644c1d5e59"))
+    expected = uuid5(NAMESPACE_URL, f"{AiLlmCallCompleted.event}:{USER}:4aed7eeb466400644c1d5e59")
     assert _captured(posthog)["uuid"] == str(expected)
 
 

@@ -33,6 +33,8 @@ from shared.py.wide_events import log
 
 
 class _GitHubAsset(BaseModel):
+    """One downloadable file attached to a GitHub release."""
+
     name: str
     browser_download_url: str
     size: int = 0
@@ -40,6 +42,8 @@ class _GitHubAsset(BaseModel):
 
 
 class _GitHubRelease(BaseModel):
+    """The fields of a GitHub release this page reads."""
+
     tag_name: str
     html_url: str
     name: str | None = None

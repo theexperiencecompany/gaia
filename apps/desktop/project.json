@@ -54,72 +54,37 @@
     "pack": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "nx build web --skip-nx-cache && pnpm pack",
-        "cwd": "{projectRoot}",
-        "env": {
-          "NEXT_PUBLIC_API_BASE_URL": "https://api.heygaia.io/api/v1/"
-        }
-      },
-      "dependsOn": ["build"]
+        "command": "pnpm run pack",
+        "cwd": "{projectRoot}"
+      }
     },
     "dist": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "nx build web --skip-nx-cache && pnpm dist",
-        "cwd": "{projectRoot}",
-        "env": {
-          "NEXT_PUBLIC_API_BASE_URL": "https://api.heygaia.io/api/v1/"
-        }
-      },
-      "dependsOn": ["build"]
+        "command": "pnpm run dist",
+        "cwd": "{projectRoot}"
+      }
     },
     "dist:mac": {
       "executor": "nx:run-commands",
       "options": {
-        "commands": [
-          "nx build web --skip-nx-cache",
-          "node ./scripts/prepare-next-server.mjs",
-          "pnpm dist:mac"
-        ],
-        "cwd": "{projectRoot}",
-        "parallel": false,
-        "env": {
-          "NEXT_PUBLIC_API_BASE_URL": "https://api.heygaia.io/api/v1/"
-        }
-      },
-      "dependsOn": ["build"]
+        "command": "pnpm run dist:mac",
+        "cwd": "{projectRoot}"
+      }
     },
     "dist:win": {
       "executor": "nx:run-commands",
       "options": {
-        "commands": [
-          "nx build web --skip-nx-cache",
-          "node ./scripts/prepare-next-server.mjs",
-          "pnpm dist:win"
-        ],
-        "parallel": false,
-        "cwd": "{projectRoot}",
-        "env": {
-          "NEXT_PUBLIC_API_BASE_URL": "https://api.heygaia.io/api/v1/"
-        }
-      },
-      "dependsOn": ["build"]
+        "command": "pnpm run dist:win",
+        "cwd": "{projectRoot}"
+      }
     },
     "dist:linux": {
       "executor": "nx:run-commands",
       "options": {
-        "commands": [
-          "nx build web --skip-nx-cache",
-          "node ./scripts/prepare-next-server.mjs",
-          "pnpm dist:linux"
-        ],
-        "parallel": false,
-        "cwd": "{projectRoot}",
-        "env": {
-          "NEXT_PUBLIC_API_BASE_URL": "https://api.heygaia.io/api/v1/"
-        }
-      },
-      "dependsOn": ["build"]
+        "command": "pnpm run dist:linux",
+        "cwd": "{projectRoot}"
+      }
     },
     "type-check": {
       "executor": "nx:run-commands",
@@ -163,6 +128,5 @@
         "cwd": "{projectRoot}"
       }
     }
-  },
-  "implicitDependencies": ["web"]
+  }
 }

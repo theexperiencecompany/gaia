@@ -319,32 +319,6 @@ def _bool_label(value: bool | str) -> str:
     return value if isinstance(value, str) else ("true" if value else "false")
 
 
-# The ARQ worker mirrors these onto its own registry (app/workers/metrics.py) so
-# samples from worker-run paths (HIL sweep, re-dispatched and workflow-triggered
-# executor runs) are served rather than landing on an unscraped default registry.
-ALL_COLLECTORS: Final[tuple[Histogram | Counter, ...]] = (
-    _CHAT_TTFT_SECONDS,
-    _CHAT_E2E_FULL_SECONDS,
-    _LLM_TTFT_SECONDS,
-    _CONTEXT_ASSEMBLE_SECONDS,
-    _CONTEXT_SECTION_BUDGET_EXCEEDED,
-    _MEMORY_FAST_RECALL_SEMANTIC_MISSED,
-    _EXECUTOR_QUEUE_WAIT_SECONDS,
-    _EXECUTOR_TTFT_SECONDS,
-    _EXECUTOR_ACTIVE_SECONDS,
-    _EXECUTOR_E2E_SECONDS,
-    _TOOL_CALL_SECONDS,
-    _SUBAGENT_RUN_SECONDS,
-    _LLM_CALL_SECONDS,
-    _GRAPH_NODE_SECONDS,
-    _CHAT_TURN_TOTAL,
-    _EXECUTOR_RUN_TOTAL,
-    _TOOL_CALL_TOTAL,
-    _TRIGGER_GATE_DECISION_TOTAL,
-    _REACTION_ACK_DECISION_TOTAL,
-)
-
-
 def _observe(histogram: Histogram, amount: float, **labels: str) -> None:
     try:
         histogram.labels(**labels).observe(amount)
@@ -517,7 +491,6 @@ def observe_graph_node(seconds: float, *, node: str, agent: str) -> None:
 
 
 __all__ = [
-    "ALL_COLLECTORS",
     "ChatTurnStatus",
     "create_chat_turn_series",
     "observe_chat_e2e_full",

@@ -21,7 +21,9 @@ _ONBOARDED = OnboardingSubdocument(completed=True)
 
 class FakeUserRepo:
     def __init__(self) -> None:
-        self.user: UserDocument | None = UserDocument(id=USER_ID, onboarding=_ONBOARDED)
+        self.user: UserDocument | None = UserDocument(
+            email="user@example.com", id=USER_ID, onboarding=_ONBOARDED
+        )
         self.lookups: list[str] = []
 
     async def get(self, user_id: str) -> UserDocument | None:
@@ -96,7 +98,9 @@ class TestMidOnboarding:
     async def test_a_user_still_in_the_wizard_is_left_to_it(
         self, harness: Harness, onboarding: OnboardingSubdocument | None
     ) -> None:
-        harness.users.user = UserDocument(id=USER_ID, onboarding=onboarding)
+        harness.users.user = UserDocument(
+            email="user@example.com", id=USER_ID, onboarding=onboarding
+        )
 
         assert await provision_existing_user(USER_ID) == "mid_onboarding"
         assert harness.provisioned == []

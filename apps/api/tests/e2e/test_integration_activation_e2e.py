@@ -18,7 +18,6 @@ replaced, so the run is deterministic and offline. They prove wiring unit tests 
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool as lc_tool
 from langgraph.store.memory import InMemoryStore
@@ -33,6 +32,7 @@ from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.models.hil_models import HILPreferences
+from shared.py.ids import new_object_id
 from tests.helpers import BindableToolsFakeModel
 
 _ACTIVATION_MOD = "app.agents.core.subagents.integration_activation"
@@ -48,7 +48,7 @@ def _run_identity() -> dict[str, str]:
         "thread_id": conversation_id,
         "conversation_id": conversation_id,
         "stream_id": str(uuid4()),
-        "user_id": str(ObjectId()),
+        "user_id": new_object_id(),
     }
 
 
@@ -84,7 +84,7 @@ def _run_executor(model: BindableToolsFakeModel, registry: MagicMock):
     return (
         patch(f"{_BUILD_MOD}.get_tool_registry", new_callable=AsyncMock, return_value=registry),
         patch(
-            f"{_BUILD_MOD}.get_tools_store", new_callable=AsyncMock, return_value=InMemoryStore()
+            f"{_BUILD_MOD}.get_catalog_store", new_callable=AsyncMock, return_value=InMemoryStore()
         ),
         patch(f"{_BUILD_MOD}.get_retrieve_tools_function", return_value=_fake_retrieve_tools),
         patch(f"{_BUILD_MOD}.get_checkpointer_manager", new_callable=AsyncMock, return_value=None),
@@ -315,7 +315,7 @@ class TestActivationThroughRealExecutorGraph:
                 "app.services.hil.policy.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences()),
             ),
-            # The classifier needs Mongo and an LLM; a read-only lookup is not destructive.
+            # The classifier needs Postgres and an LLM; a read-only lookup is not destructive.
             patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=False)),
         ):
             async with build_executor_graph(chat_llm=model, in_memory_checkpointer=True) as graph:

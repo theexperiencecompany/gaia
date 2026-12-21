@@ -23,11 +23,13 @@ AUTH_CONTEXT_ONLY_KEYS = {
     "user_id",
     "auth_provider",
     "impersonated",
+    # The WorkOS admin who started this session, from the session itself.
+    "impersonator",
     "bot_authenticated",
     "dev_bypass",
 }
 
-# `id` exists on MongoDocument; build_user_context carries it as `user_id`.
+# `id` exists on StoredDocument; build_user_context carries it as `user_id`.
 DOCUMENT_KEYS_NOT_PROPAGATED = {"id"}
 
 
@@ -44,8 +46,8 @@ def test_authenticated_user_covers_every_user_document_field() -> None:
 
 
 def test_authenticated_user_declares_no_unknown_fields() -> None:
-    """Every field is either a document field or a known auth-context field."""
-    doc_fields = set(UserDocument.model_fields)
+    """Every field is either a document field (stored or computed) or a known auth-context field."""
+    doc_fields = set(UserDocument.model_fields) | set(UserDocument.model_computed_fields)
     auth_keys = set(AuthenticatedUser.model_fields)
 
     unexplained = auth_keys - doc_fields - AUTH_CONTEXT_ONLY_KEYS

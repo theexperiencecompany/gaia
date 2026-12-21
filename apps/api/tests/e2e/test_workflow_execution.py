@@ -10,7 +10,7 @@ notification, never a silent success; build_comms_graph / build_executor_graph c
 real middleware stack, whose hooks run and whose tools are bound; the todos and selected_tool_ids
 channels of the GAIA State; MemorySaver accumulating state across turns; and thread isolation,
 where separate thread_ids keep independent state. Doubled at I/O edges only: the LLM, the store
-(InMemoryStore), the checkpointer (MemorySaver), Mongo repositories, the Redis-backed scheduler
+(InMemoryStore), the checkpointer (MemorySaver), Postgres repositories, the Redis-backed scheduler
 and notification delivery.
 """
 
@@ -18,12 +18,12 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool as lc_tool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.graph_builder.build_graph import (
     EXECUTOR_INITIAL_TOOL_IDS,
@@ -34,6 +34,7 @@ from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.tools.todo_tools import TODO_TOOL_NAMES
 from app.api.v1.middleware import tiered_rate_limiter
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
@@ -52,30 +53,35 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
 )
+from app.models.tell_models import RunBlock, RunNotDone, RunSubject, Tell
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
 from app.models.workflow_execution_models import (
     RecordedCall,
+    WorkflowExecution,
     WorkflowExecutionDocument,
-    WorkflowExecutionUpdate,
 )
 from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
     Workflow,
+    WorkflowDocument,
     WorkflowStep,
 )
 from app.override.langgraph_bigtool.utils import _replace_todos, dedupe_str_list
 from app.services.conversation.outcome import EntryOutcome
+from app.services.conversation_service import OpenedConversation
 from app.services.delivery.chat_channel import InApp
+from app.services.notification.orchestrator import Notified
+from app.services.notification_service import notification_service
 from app.services.workflow.execution_service import WorkflowTurnFailed
 from app.services.workflow.scheduler import WorkflowScheduler
-from app.utils.notification.orchestrator import Notified
 from app.workers.tasks import workflow_tasks
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from shared.py.conversation_wire import ReplyOutcome
+from tests.e2e._harness.graph_run import asked
 from tests.e2e.conftest import build_gaia_test_graph
-from tests.helpers import BindableToolsFakeModel, users_get
+from tests.helpers import BindableToolsFakeModel, ensure_postgres_conversation, users_get
 from tests.unit.services.conversation.log_helpers import EMPTY
 
 
@@ -268,7 +274,7 @@ class TestWorkflowExecution:
 
         with (
             patch(
-                "app.agents.core.graph_builder.build_graph.get_tools_store",
+                "app.agents.core.graph_builder.build_graph.get_catalog_store",
                 new_callable=AsyncMock,
                 return_value=InMemoryStore(),
             ),
@@ -321,7 +327,7 @@ class TestWorkflowExecution:
 
         with (
             patch(
-                "app.agents.core.graph_builder.build_graph.get_tools_store",
+                "app.agents.core.graph_builder.build_graph.get_catalog_store",
                 new_callable=AsyncMock,
                 return_value=InMemoryStore(),
             ),
@@ -372,7 +378,7 @@ class TestWorkflowExecution:
                         }
                     ],
                 ),
-                AIMessage(content="Executor agent response."),
+                AIMessage(content="", tool_calls=[asked("Executor agent response.")]),
             ]
         )
 
@@ -407,7 +413,7 @@ class TestWorkflowExecution:
                 return_value=mock_registry,
             ),
             patch(
-                "app.agents.core.graph_builder.build_graph.get_tools_store",
+                "app.agents.core.graph_builder.build_graph.get_catalog_store",
                 new_callable=AsyncMock,
                 return_value=InMemoryStore(),
             ),
@@ -415,11 +421,30 @@ class TestWorkflowExecution:
                 "app.agents.core.graph_builder.build_graph.get_retrieve_tools_function",
                 return_value=_fake_retrieve_tools,
             ),
+            # Routing is under test, not the spawned run: left real, the spawn ran only when an
+            # earlier test had started its providers, then took the executor's scripted reply.
+            patch(
+                "app.agents.core.subagents.spawn_agent.get_catalog_store",
+                new_callable=AsyncMock,
+                return_value=InMemoryStore(),
+            ),
+            patch(
+                "app.agents.middleware.subagent.delegate",
+                new_callable=AsyncMock,
+                return_value="Inbox summarized.",
+            ) as delegated,
             patch(
                 "app.agents.core.graph_builder.build_graph.get_checkpointer_manager",
                 new_callable=AsyncMock,
                 return_value=MagicMock(),
             ),
+            # The run ends asking, which needs no work: its two writes stay off Postgres.
+            patch(
+                "app.agents.tools.ask_user_tool.ask_question",
+                new_callable=AsyncMock,
+                return_value="conversation-1",
+            ),
+            patch("app.agents.tools.ask_user_tool.notify_question_pending", new_callable=AsyncMock),
         ):
             async with build_executor_graph(
                 chat_llm=fake_llm, in_memory_checkpointer=True
@@ -448,50 +473,31 @@ class TestWorkflowExecution:
             "spawn_subagent must be bound via the real SubagentMiddleware, but "
             f"reject_unbound_tools rejected it: {spawn_results[0].text!r}"
         )
+        assert "Inbox summarized." in spawn_results[0].text
+        assert delegated.await_args.args[0].task == "summarize the inbox"
 
 
-class _InMemoryExecutionRecords:
-    """Stand-in for the Mongo side of workflow_executions_repository.
+class _StoredRuns:
+    """The runs a fire wrote, read back from Postgres through the real repository."""
 
-    Only the three base CRUD primitives are replaced, so the repository's own
-    complete() (status/duration/error-message assembly) and both execution
-    service functions still run for real.
-    """
+    def __init__(self, owner_id: str) -> None:
+        self.owner_id = owner_id
 
-    def __init__(self) -> None:
-        self.records: dict[str, WorkflowExecutionDocument] = {}
-
-    async def create(self, document: WorkflowExecutionDocument) -> WorkflowExecutionDocument:
-        self.records[document.execution_id] = document
-        return document
-
-    async def get(self, execution_id: str, **_: object) -> WorkflowExecutionDocument | None:
-        return self.records.get(execution_id)
-
-    async def get_for_user(
-        self, execution_id: str, user_id: str
-    ) -> WorkflowExecutionDocument | None:
-        record = self.records.get(execution_id)
-        return record if record is not None and record.user_id == user_id else None
-
-    async def update(
-        self, execution_id: str, update: WorkflowExecutionUpdate
-    ) -> WorkflowExecutionDocument | None:
-        existing = self.records.get(execution_id)
-        if existing is None:
-            return None
-        # Re-validate rather than model_copy: Mongo stores the $set dicts and the
-        # repository validates them back into the document model on read, so a
-        # copy that skips validation would hand tests shapes production never sees.
-        updated = WorkflowExecutionDocument.model_validate(
-            {**existing.model_dump(), **update.model_dump(exclude_unset=True)}
+    async def of(self, workflow_id: str) -> list[WorkflowExecution]:
+        runs, _ = await workflow_executions_repository.list_for_workflow(
+            workflow_id, self.owner_id, limit=0, offset=0
         )
-        self.records[execution_id] = updated
-        return updated
+        return runs
 
-    def only(self) -> WorkflowExecutionDocument:
-        assert len(self.records) == 1, f"Expected exactly one execution, got {self.records!r}"
-        return next(iter(self.records.values()))
+    async def only(self, workflow_id: str) -> WorkflowExecutionDocument:
+        """Return the fire's one run in full: the history page leaves its trace out."""
+        runs = await self.of(workflow_id)
+        assert len(runs) == 1, f"Expected exactly one execution, got {runs!r}"
+        stored = await workflow_executions_repository.get_for_user(
+            runs[0].execution_id, self.owner_id
+        )
+        assert stored is not None
+        return stored
 
 
 def _make_multi_step_workflow(user_id: str) -> Workflow:
@@ -501,7 +507,7 @@ def _make_multi_step_workflow(user_id: str) -> Workflow:
         title="Morning briefing",
         description="Summarize overnight mail and post it to Slack.",
         prompt="Summarize overnight mail and post it to Slack.",
-        trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.MANUAL),
         steps=[
             WorkflowStep(id="s1", title="Read overnight email", category="gmail", description="a"),
             WorkflowStep(
@@ -514,39 +520,29 @@ def _make_multi_step_workflow(user_id: str) -> Workflow:
 
 @pytest.mark.e2e
 # The fire's reservation renews its liveness in Redis: a per-test one, never the ambient client.
-# The run's link is a real short link, written through this test's own Mongo client.
-@pytest.mark.usefixtures("fake_redis", "mongo_db")
+# The run's link is a real short link, written through this test's pg_engine.
+@pytest.mark.usefixtures("fake_redis", "pg_engine")
 class TestWorkflowExecutionFailurePropagation:
     """E2E tests for the real workflow-execution path.
 
     Drives execute_workflow_by_id — the function an actual workflow fire
     (manual "run now", a schedule, or an integration trigger) lands on — through
     execute_workflow_as_chat and app.services.workflow.execution_service.
-    Only I/O edges are replaced: the Redis-backed scheduler, the Mongo side of the
-    execution/workflow repositories, notification delivery, and the agent turn
-    that stands in for the LLM.
+    Only I/O edges are replaced: the Redis-backed scheduler, the workflow read, notification
+    delivery, and the agent turn that stands in for the LLM; the run records are real
+    Postgres rows.
     """
 
     @pytest.fixture
-    def workflow_execution_env(self, monkeypatch):
+    async def workflow_execution_env(self, monkeypatch, pg_engine: AsyncEngine):
         """Patch every I/O edge of the execution path and expose the observable ones."""
 
         # Stubbed explicitly so the "no playbook" branch runs, not the lookup-failure fallback.
         monkeypatch.setattr(playbook_repository, "get_for_workflow", AsyncMock(return_value=None))
 
-        records = _InMemoryExecutionRecords()
-        monkeypatch.setattr(workflow_executions_repository, "create", records.create)
-        monkeypatch.setattr(workflow_executions_repository, "get", records.get)
-        monkeypatch.setattr(workflow_executions_repository, "get_for_user", records.get_for_user)
-        monkeypatch.setattr(workflow_executions_repository, "update", records.update)
-
-        recorded_stats: list[bool] = []
-
-        async def _record_execution(_workflow_id, _user_id, *, successful):
-            recorded_stats.append(successful)
-            return True
-
-        monkeypatch.setattr(workflow_repository, "record_execution", _record_execution)
+        owner = await user_repository.create(UserDocument(email=f"{uuid4()}@example.com"))
+        records = _StoredRuns(owner.id)
+        await ensure_postgres_conversation(pg_engine, "conv-workflow-1", owner.id)
 
         notifications: list[object] = []
 
@@ -559,15 +555,22 @@ class TestWorkflowExecutionFailurePropagation:
                 created_at=datetime.now(UTC),
                 original_request=request,
             )
-            return Notified(record=record, target=InApp("no_chat_app"))
+            return Notified(record=record, target=InApp())
 
-        monkeypatch.setattr(workflow_tasks.notification_service, "notify", _create_notification)
+        monkeypatch.setattr(notification_service, "notify", _create_notification)
+
+        tells: list[Tell] = []
+
+        async def _tell(tell: Tell) -> None:
+            tells.append(tell)
+
+        monkeypatch.setattr(workflow_tasks, "tell_user", _tell)
 
         monkeypatch.setattr(WorkflowScheduler, "initialize", AsyncMock())
         monkeypatch.setattr(WorkflowScheduler, "close", AsyncMock())
         monkeypatch.setattr(
-            workflow_tasks,
-            "get_or_create_workflow_conversation",
+            conversation_repository,
+            "find_workflow_conversation_id",
             AsyncMock(return_value="conv-workflow-1"),
         )
         # The fire is admitted to that conversation before it spends anything. Stubbed
@@ -590,7 +593,9 @@ class TestWorkflowExecutionFailurePropagation:
             MagicMock(return_value=MagicMock(log=MagicMock(state=AsyncMock(return_value=EMPTY)))),
         )
         monkeypatch.setattr(
-            workflow_tasks, "get_user_by_id", AsyncMock(return_value=UserDocument(timezone="UTC"))
+            workflow_tasks,
+            "get_user_by_id",
+            AsyncMock(return_value=UserDocument(email="user@example.com", timezone="UTC")),
         )
         # The owner check reads the users collection; every owner here is a real user.
         monkeypatch.setattr(user_repository, "get", users_get)
@@ -607,19 +612,23 @@ class TestWorkflowExecutionFailurePropagation:
             AsyncMock(return_value=UserActivityDates(last_active_at=datetime.now(UTC))),
         )
 
-        def serve(workflow: Workflow) -> None:
-            """Serve the workflow to the fire and to its run's link, two reads of one document."""
-            monkeypatch.setattr(WorkflowScheduler, "get_task", AsyncMock(return_value=workflow))
-            monkeypatch.setattr(
-                workflow_repository, "get_for_user", AsyncMock(return_value=workflow)
+        async def serve(workflow: Workflow) -> Workflow:
+            """Store the workflow its runs belong to, and serve it to the fire and its run's link."""
+            stored = await workflow_repository.create(
+                WorkflowDocument.model_validate(workflow.model_dump())
             )
+            monkeypatch.setattr(WorkflowScheduler, "get_task", AsyncMock(return_value=stored))
+            monkeypatch.setattr(workflow_repository, "get_for_user", AsyncMock(return_value=stored))
+            return stored
 
-        return {
+        yield {
+            "owner_id": owner.id,
             "records": records,
-            "recorded_stats": recorded_stats,
             "notifications": notifications,
+            "tells": tells,
             "serve": serve,
         }
+        await user_repository.delete(owner.id)
 
     @staticmethod
     def _install_stepwise_agent(monkeypatch, failing_step_title: str | None) -> list[str]:
@@ -634,7 +643,7 @@ class TestWorkflowExecutionFailurePropagation:
         recorded: list[RecordedCall] = []
         outcomes: list[EntryOutcome] = []
 
-        async def _fire(_ports, _conversation_id, _user_id, fired: WorkflowFired) -> MagicMock:
+        async def _fire(_workflow, _user_id, fired: WorkflowFired) -> OpenedConversation:
             recorded.clear()
             outcome = WorkOutcome.DONE
             report = "all steps done"
@@ -658,12 +667,12 @@ class TestWorkflowExecutionFailurePropagation:
             reply = Reply(id="reply", reply_id="t1", attempt_id="a1", text=report)
             finished = WorkFinished(id="f", task_id="t1", outcome=outcome, report=report)
             outcomes.append(EntryOutcome(settled=settled, reply=reply, work=(finished,)))
-            return MagicMock()
+            return OpenedConversation("conv-workflow-1", MagicMock())
 
         async def _outcome(*_args: object) -> EntryOutcome:
             return outcomes[-1]
 
-        monkeypatch.setattr(workflow_tasks, "accept", _fire)
+        monkeypatch.setattr(workflow_tasks, "log_in_workflow_conversation", _fire)
         monkeypatch.setattr(workflow_tasks, "await_outcome", _outcome)
         # The record is written by the invocation layer inside the real run; the
         # stand-in seeds it, so the run trace still reads back what it did.
@@ -679,12 +688,12 @@ class TestWorkflowExecutionFailurePropagation:
     ):
         """A step that fails partway through must surface as a failed execution naming the step."""
 
-        workflow = _make_multi_step_workflow(user_id=str(ObjectId()))
+        workflow = _make_multi_step_workflow(user_id=workflow_execution_env["owner_id"])
         completed = self._install_stepwise_agent(
             monkeypatch, failing_step_title="Summarize the thread"
         )
 
-        workflow_execution_env["serve"](workflow)
+        workflow = await workflow_execution_env["serve"](workflow)
 
         with pytest.raises(WorkflowTurnFailed, match="Summarize the thread"):
             await execute_workflow_by_id({}, workflow.id, {"trigger_type": "manual"})
@@ -694,7 +703,7 @@ class TestWorkflowExecutionFailurePropagation:
             f"Completed: {completed!r}"
         )
 
-        execution = workflow_execution_env["records"].only()
+        execution = await workflow_execution_env["records"].only(workflow.id)
         assert execution.status == "failed", (
             f"A failed step must record status 'failed', got {execution.status!r}. "
             "A step failure that reaches the completion record as 'success' means the "
@@ -711,16 +720,13 @@ class TestWorkflowExecutionFailurePropagation:
         assert execution.summary is None, "A failed run must not carry a success summary"
         assert execution.completed_at is not None and execution.duration_seconds is not None
 
-        assert workflow_execution_env["recorded_stats"] == [False], (
-            "The run must be counted as an unsuccessful execution exactly once, got "
-            f"{workflow_execution_env['recorded_stats']!r}"
+        tells = workflow_execution_env["tells"]
+        assert len(tells) == 1, f"Expected one failure tell, got {tells!r}"
+        assert tells[0].user_id == workflow.user_id
+        assert tells[0].facts == (
+            RunNotDone(subject=RunSubject.WORKFLOW, title=workflow.title, block=RunBlock.FAILED),
         )
-
-        notifications = workflow_execution_env["notifications"]
-        assert len(notifications) == 1, f"Expected one failure notification, got {notifications!r}"
-        assert notifications[0].user_id == workflow.user_id
-        assert workflow.title in notifications[0].content.title
-        details = notifications[0].details
+        details = tells[0].details
         assert isinstance(details, WorkflowFailedNotification)
         assert details.workflow_id == workflow.id
 
@@ -729,10 +735,10 @@ class TestWorkflowExecutionFailurePropagation:
     ):
         """Control for the failure test: an uneventful run must record success."""
 
-        workflow = _make_multi_step_workflow(user_id=str(ObjectId()))
+        workflow = _make_multi_step_workflow(user_id=workflow_execution_env["owner_id"])
         completed = self._install_stepwise_agent(monkeypatch, failing_step_title=None)
 
-        workflow_execution_env["serve"](workflow)
+        workflow = await workflow_execution_env["serve"](workflow)
 
         result = await execute_workflow_by_id({}, workflow.id, {"trigger_type": "manual"})
 
@@ -742,7 +748,7 @@ class TestWorkflowExecutionFailurePropagation:
             "Post to Slack",
         ], f"Every step must run when none fails. Completed: {completed!r}"
 
-        execution = workflow_execution_env["records"].only()
+        execution = await workflow_execution_env["records"].only(workflow.id)
         assert execution.status == "success"
         assert execution.error_message is None
         assert execution.conversation_id == "conv-workflow-1", (
@@ -753,7 +759,6 @@ class TestWorkflowExecutionFailurePropagation:
             "instead of replaying the conversation's checkpoints"
         )
         assert execution.trace[0].args == {"step_id": "s1"}
-        assert workflow_execution_env["recorded_stats"] == [True]
         sources = [n.source for n in workflow_execution_env["notifications"]]
         assert sources == [NotificationSourceEnum.WORKFLOW_COMPLETED], (
             "A successful run raises its completion heads-up, never a failure notification"
@@ -765,23 +770,22 @@ class TestWorkflowExecutionFailurePropagation:
     ):
         """Notification delivery is best-effort; it must not lose the failure record."""
 
-        workflow = _make_multi_step_workflow(user_id=str(ObjectId()))
+        workflow = _make_multi_step_workflow(user_id=workflow_execution_env["owner_id"])
         self._install_stepwise_agent(monkeypatch, failing_step_title="Post to Slack")
 
-        workflow_execution_env["serve"](workflow)
+        workflow = await workflow_execution_env["serve"](workflow)
         monkeypatch.setattr(
-            workflow_tasks.notification_service,
-            "notify",
+            workflow_tasks,
+            "tell_user",
             AsyncMock(side_effect=RuntimeError("notification backend unreachable")),
         )
 
         with pytest.raises(WorkflowTurnFailed, match="Post to Slack"):
             await execute_workflow_by_id({}, workflow.id, {"trigger_type": "manual"})
 
-        execution = workflow_execution_env["records"].only()
+        execution = await workflow_execution_env["records"].only(workflow.id)
         assert execution.status == "failed"
         assert "Post to Slack" in (execution.error_message or "")
-        assert workflow_execution_env["recorded_stats"] == [False]
 
     async def test_missing_workflow_creates_no_execution_record(
         self, monkeypatch, workflow_execution_env
@@ -793,8 +797,8 @@ class TestWorkflowExecutionFailurePropagation:
         result = await execute_workflow_by_id({}, "wf_deleted", {"trigger_type": "manual"})
 
         assert result == "Workflow wf_deleted not found"
-        assert workflow_execution_env["records"].records == {}, (
+        assert await workflow_execution_env["records"].of("wf_deleted") == [], (
             "No execution record may be created for a workflow that no longer exists"
         )
-        assert workflow_execution_env["recorded_stats"] == []
         assert workflow_execution_env["notifications"] == []
+        assert workflow_execution_env["tells"] == []

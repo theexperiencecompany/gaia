@@ -2,10 +2,10 @@
 
 The run's work is logged in its todo's chat, and the reply the conversation step
 writes for that work is its write-up, guided by write_up_note. What reaches the
-user is decided here from that reply: a silent or failed one sends nothing, a
-report its todo's guidance forms goes as written, and any other goes as the reply
-wrote it; the todo's stored delivery alone decides where, into the next brief or
-now. activity.md records what happened either way. A step the todo
+user is decided here from that reply: a run that declared nothing for the user, or
+a silent or failed reply, sends nothing, and any other goes as the reply wrote it,
+never as the run's own report; the todo's stored delivery alone decides where, into
+the next brief or now. activity.md records what happened either way. A step the todo
 store fails is finished by a durable job, keyed by the run, never by running the
 todo again.
 """
@@ -33,8 +33,8 @@ from app.constants.todos import (
     TodoRunFinishFailure,
 )
 from app.constants.workflows import WorkflowDelivery
-from app.db.mongodb.retry import TRANSIENT_MONGO_RETRY
 from app.db.repositories.errors import RepositoryError
+from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.db.repositories.todos import todo_repository
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import TodoReportForm, TodoRun
@@ -49,15 +49,16 @@ from app.models.notification.notification_models import (
 from app.models.todo_models import TodoDocument
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
-from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
+from app.services.briefing.held import HeldSource, brief_carries_today, hold_for_brief
 from app.services.canvas_markdown import section_body
 from app.services.delivery.chat_channel import ProactiveTarget, proactive_destination
 from app.services.links.placeholders import resolve_link_placeholders
 from app.services.notification_service import notification_service
 from app.services.todo_activity import (
+    activity_facts,
     recent_run_outcomes,
     record_run_finished,
-    run_finished_marker,
+    run_finished_recorded,
 )
 from app.utils.message_breaks import split_message_bubbles
 from app.utils.redis_utils import RedisPoolManager
@@ -67,27 +68,17 @@ from shared.py.analytics.catalog.todos import TodosRunResultDelivered
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.wide_events import log
 
-_NOT_SENT_NOTES: dict[TodoRunDeliveryOutcome, str] = {
-    TodoRunDeliveryOutcome.UNDELIVERED: "result not sent: no linked chat app accepted it",
-    TodoRunDeliveryOutcome.NOTIFY_OFF: "result not sent: delivery is off for this todo",
-    TodoRunDeliveryOutcome.NOTHING_TO_REPORT: "result not sent: the run found nothing for the user",
-    TodoRunDeliveryOutcome.NARRATION_FAILED: "result not sent: it could not be written up",
-    TodoRunDeliveryOutcome.SILENCED: "kept quiet: the write-up found it not worth a message",
-    TodoRunDeliveryOutcome.HELD_FOR_BRIEF: "result held for the next brief",
-}
-
 
 class _Resolution(NamedTuple):
-    """What became of one run's result: outcome, activity note, platform, and the target a sent result was routed by."""
+    """What became of one run's result: outcome, platform, and the target a sent result was routed by."""
 
     outcome: TodoRunDeliveryOutcome
-    note: str
     platform: ConversationSource | None = None
     target: ProactiveTarget | None = None
 
 
 def _not_sent(outcome: TodoRunDeliveryOutcome) -> _Resolution:
-    return _Resolution(outcome, _NOT_SENT_NOTES[outcome])
+    return _Resolution(outcome)
 
 
 class FinishedTodoRun(BaseModel):
@@ -104,14 +95,18 @@ class FinishedTodoRun(BaseModel):
     user_id: str
     conversation_id: str
     trigger_type: TriggerType
-    report_form: TodoReportForm
-    #: The run's own report: what an as-written todo sends, and the activity summary.
+    #: The run's own report: its record and the activity summary, never a message.
     result_text: str
     #: The reply that reported the run, and how it settled.
     write_up: str
     reply: ReplyOutcome
+    # Retired: every report is a write-up. Still written, as write_up, so a worker from before
+    # that change (which requires it) delivers a finish job queued during a rollout.
+    report_form: TodoReportForm = TodoReportForm.WRITE_UP
     #: The run's own finish_task declaration: result_text is its record, not a message.
     nothing_for_user: bool = False
+    #: The run ended waiting on the user's answer to its question, which reached them on its own.
+    asked: bool = False
     #: URGENT when an event the trigger gate let through quiet hours woke the run.
     #: Defaulted for a job queued before the class was carried.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
@@ -119,17 +114,12 @@ class FinishedTodoRun(BaseModel):
     finish_entry: str | None = None
 
 
-def report_form_of(todo: TodoDocument) -> TodoReportForm:
-    """Return the report a run of the todo owes: as written when its kind's guidance forms it, else a write-up."""
-    return TodoReportForm.AS_WRITTEN if todo.owns_report_form else TodoReportForm.WRITE_UP
-
-
 async def write_up_note(run: TodoRun) -> str:
     """Return how the reply that reports a run of the todo writes it up: when to send, and in what form.
 
     Read when the reply is written, so the todo's rules and its runs so far are current.
     """
-    async for attempt in TRANSIENT_MONGO_RETRY.copy():
+    async for attempt in TRANSIENT_STORE_RETRY.copy():
         with attempt:
             todo = await todo_repository.get_by_id(run.todo_id)
     return tracked_todo_delivery_note(
@@ -212,7 +202,7 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
 
     None when there is no entry to write: the todo is gone, or this run already finished.
     """
-    async for attempt in TRANSIENT_MONGO_RETRY.copy():
+    async for attempt in TRANSIENT_STORE_RETRY.copy():
         with attempt:
             todo = await todo_repository.get_by_id(finished.todo_id)
     if todo is None:
@@ -220,7 +210,7 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
             f"{LogTag.AGENT} todo run finished for a deleted todo", todo_id=finished.todo_id
         )
         return None
-    if todo.activity_content and run_finished_marker(finished.run_id) in todo.activity_content:
+    if run_finished_recorded(todo.activity_content, finished.run_id):
         return None
 
     held_back = _held_back(finished, todo)
@@ -240,16 +230,20 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
         ),
     )
     summary = finished.result_text.strip().replace("\n", " ")[:RUN_SUMMARY_ACTIVITY_CHARS]
-    return f"{resolution.note} (summary={summary!r})", todo.user_id
+    facts = {"outcome": resolution.outcome.value, "summary": summary}
+    if resolution.platform is not None:
+        facts["platform"] = resolution.platform.value
+    return activity_facts(facts), todo.user_id
 
 
 def _held_back(finished: FinishedTodoRun, todo: TodoDocument) -> TodoRunDeliveryOutcome | None:
     """Name why a run's result goes nowhere, or None when it is sent."""
+    if finished.asked:
+        return TodoRunDeliveryOutcome.ASKED
     # Read now, not when the run started: the run itself may have turned it off.
     if todo.delivery is WorkflowDelivery.SILENT:
         return TodoRunDeliveryOutcome.NOTIFY_OFF
-    # Only a kind whose run guidance defines the declaration may silence itself with it.
-    if finished.nothing_for_user and finished.report_form is TodoReportForm.AS_WRITTEN:
+    if finished.nothing_for_user:
         return TodoRunDeliveryOutcome.NOTHING_TO_REPORT
     if finished.reply is ReplyOutcome.FAILED:
         return TodoRunDeliveryOutcome.NARRATION_FAILED
@@ -267,18 +261,13 @@ def _canvas_section(todo: TodoDocument | None, heading: str, max_chars: int) -> 
 
 
 async def _send(finished: FinishedTodoRun, todo: TodoDocument) -> _Resolution:
-    """Hold the result for the next brief, or send it now through the one notify pipeline.
+    """Hold the write-up for the next brief, or send it now through the one notify pipeline.
 
-    It is the write-up, or the report itself when the todo's guidance forms it. A brief
-    todo's result goes now when no daily brief will run to carry it. Keyed by the run,
-    so the durable job that retries a finish sends nothing twice.
+    A brief todo's result goes now when no daily brief still runs today to carry it. Keyed by
+    the run, so the durable job that retries a finish sends nothing twice.
     """
-    # A retelling drops the headings an as-written todo's guidance requires.
-    as_written = finished.report_form is TodoReportForm.AS_WRITTEN
-    message = await resolve_link_placeholders(
-        todo.user_id, finished.result_text if as_written else finished.write_up
-    )
-    if todo.delivery is WorkflowDelivery.BRIEF and await brief_will_carry(todo.user_id):
+    message = await resolve_link_placeholders(todo.user_id, finished.write_up)
+    if todo.delivery is WorkflowDelivery.BRIEF and await brief_carries_today(todo.user_id):
         await hold_for_brief(
             todo.user_id,
             HeldSource(BriefItemSource.TODO, todo.id, todo.title, finished.conversation_id),
@@ -301,7 +290,4 @@ async def _send(finished: FinishedTodoRun, todo: TodoDocument) -> _Resolution:
     if notified.record.status is not NotificationStatus.DELIVERED:
         return _not_sent(TodoRunDeliveryOutcome.UNDELIVERED)._replace(target=notified.target)
     platform = notified.chat_app
-    note = (
-        f"result sent on {platform.value}" if platform else "result sent as an in-app notification"
-    )
-    return _Resolution(TodoRunDeliveryOutcome.DELIVERED, note, platform, notified.target)
+    return _Resolution(TodoRunDeliveryOutcome.DELIVERED, platform, notified.target)

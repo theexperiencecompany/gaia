@@ -39,7 +39,9 @@ def brief_loop_awake() -> Iterator[None]:
     """Serve brief_will_carry's reads past the workflow: a user with no dormancy or winback."""
     with (
         patch.object(
-            user_repository, "get", new=AsyncMock(side_effect=lambda uid: UserDocument(id=uid))
+            user_repository,
+            "get",
+            new=AsyncMock(side_effect=lambda uid: UserDocument(email="user@example.com", id=uid)),
         ),
         patch.object(briefing_state_repository, "state_for", new=briefs_on()),
         patch.object(briefing_repository, "list_recent", new=AsyncMock(return_value=[])),
@@ -63,6 +65,4 @@ def user_clock(tz_name: str, day: date, hour: int = 8) -> UserClock:
     """Return the brief's clock for a user in tz_name at hour on their local day."""
     tz = zoneinfo.ZoneInfo(tz_name)
     now = datetime(day.year, day.month, day.day, hour, tzinfo=tz)
-    return UserClock(
-        tz=tz, now_local=now, date_str=day.isoformat(), day_of_year=now.timetuple().tm_yday
-    )
+    return UserClock(tz=tz, now_local=now)

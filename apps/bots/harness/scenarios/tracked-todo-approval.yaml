@@ -2,7 +2,7 @@
 # chat, so the question reaches Telegram on its own: once, with a link to approve
 # it in the app, and never an invitation to reply YES, which answers nothing there.
 #
-#   mise dev --sim   (plus `nx worker api` for the scheduler)
+#   mise dev --sim   (its API runs the scheduler)
 #   nx run bot-harness:sim -- run apps/bots/harness/scenarios/tracked-todo-approval.yaml
 name: tracked todo approval
 emulate: telegram
@@ -13,9 +13,8 @@ turns:
     # The run fires a minute after it is set; the outbound consumer waits for its question.
     settleMs: 150000
     expect:
+      # The ask is GAIA's own writing, which the sim's model stub renders as "x"; its link rides as a button.
       - delivered:
           - "Tracking it."
-          - "<b>Want me to add “from-tracked” to your todos?</b>"
-      - contains: ">Approve or decline it in GAIA</a>"
-      - contains: "/c/"
+          - "x"
       - excludes: ["Reply YES", "reply yes", "Added from-tracked."]

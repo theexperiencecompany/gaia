@@ -43,14 +43,6 @@ _CREDITS: dict[TodoCompleter, re.Pattern[str]] = {
 }
 _CREDITED_AS = {TodoCompleter.GAIA: "GAIA", TodoCompleter.USER: "the user"}
 _SAY_CREDITED = {TodoCompleter.GAIA: "GAIA finished them", TodoCompleter.USER: "they finished them"}
-_WORD_RE = re.compile(r"[a-z0-9][a-z0-9'-]*")
-_STOPWORDS = frozenset({"the", "and", "for", "your", "you", "with", "from", "into", "this", "that"})
-#: How many of a title's words a sentence must say to name its fact without the whole title.
-_LOOSE_NAME_WORDS = 2
-# A sentence that opens on one of these and names no fact speaks of the last sentence's.
-_POINTS_BACK = re.compile(
-    r"^\W*(?:that|this|it|its|which|these|those|they|both|each)\b", re.IGNORECASE
-)
 _NEGATES = re.compile(r"\b(?:not|no longer|never|yet)\b|n't\b", re.IGNORECASE)
 
 #: The claims each item state cannot carry, as the pattern that finds them.
@@ -143,24 +135,3 @@ def claim_problems(field: str, text: str, values: SlotValues) -> list[str]:
             for word in sorted(typed & others)
         ]
     return problems
-
-
-def _content_words(text: str) -> set[str]:
-    return {w for w in _WORD_RE.findall(text.casefold()) if len(w) > 2 and w not in _STOPWORDS}
-
-
-def _loosely_named(sentence: str, values: SlotValues) -> set[int]:
-    """Return the facts a sentence names in its own words: most of a title's words, two at least."""
-    said = _content_words(unslotted(sentence))
-    named: set[int] = set()
-    for fact_id, fact in values.facts.items():
-        title = _content_words(fact.title)
-        if title and len(title & said) >= min(len(title), _LOOSE_NAME_WORDS):
-            named.add(fact_id)
-    return named
-
-
-def points_back(sentence: str, values: SlotValues) -> bool:
-    """Whether a sentence names no fact and opens on a word ("that", "it") for the last one's."""
-    names = _named(sentence, values) or _loosely_named(sentence, values)
-    return not names and _POINTS_BACK.search(sentence) is not None

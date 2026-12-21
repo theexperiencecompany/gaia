@@ -13,6 +13,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 import json
+import textwrap
 from typing import (
     Annotated,
     NamedTuple,
@@ -25,8 +26,8 @@ from typing import (
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.prebuilt import InjectedStore
-from langgraph.store.base import BaseStore, SearchItem
-from pydantic import Field, TypeAdapter
+from langgraph.store.base import BaseStore, SearchItem, SearchOp
+from pydantic import Field
 
 from app.agents.core.subagents.active_integrations import get_active
 from app.agents.core.subagents.integration_resolution import is_per_user_mcp
@@ -41,19 +42,28 @@ from app.agents.tools.core.registry import (
     ToolRegistry,
     get_tool_registry,
 )
-from app.agents.tools.execute.resolver import ResolvedTool, is_catalog_slug, resolve_tool
+from app.agents.tools.execute.effect import tool_effect
+from app.agents.tools.execute.exposure import exposure_refusal
+from app.agents.tools.execute.resolver import find_tool, is_catalog_slug, resolve_tool
 from app.agents.tools.execute.schema_docs import render_tool_doc
 from app.agents.tools.execute.tool_info import contract_from, tool_contract
 from app.agents.tools.research_tool import deep_research
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.config.oauth_config import all_integrations, get_integration_by_tool_slug
 from app.config.settings import settings
-from app.constants.execute import RETURNS_INLINE_MAX_CHARS
+from app.constants.catalog import SUBAGENTS_NAMESPACE
+from app.constants.execute import (
+    EXPOSED_TOOL_DESCRIPTION_MAX_CHARS,
+    EXPOSED_TOOL_SEARCH_LIMIT,
+    RETURNS_INLINE_MAX_CHARS,
+)
 from app.constants.log_tags import LogTag
-from app.db.chroma.public_integrations_store import search_public_integrations
+from app.db.vector.catalog_store import get_catalog_store
+from app.db.vector.public_integration_store import search_public_integrations
 from app.helpers.namespace_utils import derive_integration_namespace
 from app.models.agent_models import AgentConfigurable, agent_configurable, get_user_id
 from app.models.chat_models import ConversationSource
+from app.models.execute_models import ExposedTool
 from app.models.integration_models import PublicIntegrationSearchHit
 from app.models.subagent_models import Subagent
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult
@@ -63,23 +73,23 @@ from app.services.integrations.integration_service import (
 )
 from app.services.integrations.user_integrations import get_user_integrations
 from app.services.mcp.mcp_client import get_mcp_client
+from app.services.mcp.mcp_utils import canonical_tool_name_map
 from app.services.mcp.tool_naming import live_names_by_index_key, reserved_tool_names
 from app.services.oauth.oauth_service import (
     check_multiple_integrations_status,
     get_all_integrations_status,
 )
 from app.utils.log_identifiers import user_text_shape
-from app.utils.mcp_utils import canonical_tool_name_map
 from shared.py.wide_events import log
 
 WEBPAGE_TOOLS = [web_search_tool.name, fetch_webpages.name, deep_research.name]
 
-_CHROMA_PREVIEW_SIZE = 10
+_CATALOG_PREVIEW_SIZE = 10
 _INTEGRATION_PREFIX = "integration:"
 # Discovery pointer to an MCP integration (platform or custom) the model loads
 # with activate_integration; the ("subagents",) store namespace holds their docs.
 _MCP_INTEGRATION_PREFIX = "mcp_integration:"
-# chroma_tools_store keys static platform-MCP pointer docs "subagent:<id>".
+# the tool catalog keys static platform-MCP pointer docs "subagent:<id>".
 _STATIC_POINTER_KEY_PREFIX = "subagent:"
 _POINTER_PREFIXES = (_MCP_INTEGRATION_PREFIX, _INTEGRATION_PREFIX)
 _TargetIntegration: TypeAlias = Subagent | CustomMcpSubagent
@@ -181,30 +191,10 @@ def _is_execute_routed(tool_registry: ToolRegistry, name: str, mcp_tool_names: s
     return category is not None and category.require_integration
 
 
-async def _resolve_for_retrieval(user_id: str | None, name: str) -> ResolvedTool | None:
-    """resolve_tool, degraded to a miss on infra failure.
-
-    Retrieval's resolution is opportunistic (rescue an unmaterialized catalog
-    slug, render a doc); an unreachable Composio/MCP must make the NAME come
-    back unknown, not crash the select_tools node — observed live, the escaped
-    exception retry-looped the graph to its recursion limit. Dispatch keeps the
-    loud path: there the failure belongs to the actual call.
-    """
-    try:
-        return await resolve_tool(user_id, name)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.TOOL} retrieve_tools: resolver unavailable; treating as unknown",
-            tool_name=name,
-            error_type=type(e).__name__,
-        )
-        return None
-
-
 async def _render_proxied_docs(user_id: str | None, names: list[str]) -> list[str]:
     docs: list[str] = []
     for name in names:
-        resolved = await _resolve_for_retrieval(user_id, name)
+        resolved = await find_tool(user_id, name)
         if resolved is None:
             log.warning(
                 f"{LogTag.TOOL} retrieve_tools: proxied tool vanished between "
@@ -275,10 +265,10 @@ async def render_preload_block(user_id: str | None, preload_names: list[str]) ->
 
 
 class _UserMcpTools(NamedTuple):
-    """The live names of the user's MCP tools, and how activated namespaces' Chroma keys map onto them."""
+    """The live names of the user's MCP tools, and how activated namespaces' catalog keys map onto them."""
 
     names: set[str]
-    # Chroma indexes a tool under one name for every user; a collision with
+    # The catalog indexes a tool under one name for every user; a collision with
     # another of this user's servers prefixes the live name per user.
     live_by_index_key: dict[str, dict[str, str]]
 
@@ -298,7 +288,7 @@ async def _user_mcp_tools(
         return tools
     try:
         mcp_client = await get_mcp_client(user_id=str(user_id))
-        for integration_tools in mcp_client._tools.values():
+        for integration_tools in (await mcp_client.named_tools()).values():
             tools.names.update(t.name for t in integration_tools)
     except Exception as e:
         log.warning(
@@ -455,11 +445,8 @@ class ScoredToolHit(TypedDict):
     score: float | None
 
 
-# One search-fan-out entry: Chroma's SearchItems, or the public-integration store's
-# raw dicts. The consumer discriminates on the first element, casting SearchItems
-# and validating the dicts into PublicIntegrationSearchHit.
-SearchTaskResult: TypeAlias = Union[list[SearchItem], list[dict[str, object]]]
-_PUBLIC_INTEGRATION_HITS = TypeAdapter(list[PublicIntegrationSearchHit])
+# One search-fan-out entry: the store's SearchItems, or the public-integration hits.
+SearchTaskResult: TypeAlias = Union[list[SearchItem], list[PublicIntegrationSearchHit]]
 
 
 class _SubagentPointerValue(TypedDict, total=False):
@@ -495,7 +482,7 @@ class _HitFilter:
 
     connected_integration_ids are the integrations the caller is connected to;
     a custom MCP pointer to any other never surfaces. mcp_live_names maps an
-    activated MCP namespace's Chroma keys to the user's live tool names.
+    activated MCP namespace's catalog keys to the user's live tool names.
     """
 
     include_subagents: bool
@@ -529,10 +516,10 @@ class _RankedHits(NamedTuple):
 class _SearchHitStats(NamedTuple):
     """Raw-hit counts across the search fan-out, for the wide event."""
 
-    chroma_hits: int
+    catalog_hits: int
     public_hits: int
     per_namespace_hits: dict[str, int]
-    chroma_preview: list[str]
+    catalog_preview: list[str]
 
 
 async def _resolve_connected_subagents(user_id: str) -> dict[str, str | None]:
@@ -645,15 +632,18 @@ async def _active_tool_spaces(active_targets: Mapping[str, _TargetIntegration]) 
     return spaces
 
 
-def _build_search_tasks(
-    store: BaseStore,
+def _search_op(namespace: str, query: str, limit: int) -> SearchOp:
+    return SearchOp((namespace,), None, limit, 0, query)
+
+
+def _build_search_ops(
     query: str,
     scope: _RetrievalScope,
     user_namespaces: set[str],
     limit: int,
     active_namespaces: set[str] | None = None,
-) -> list[Awaitable[SearchTaskResult]]:
-    """Build list of search tasks to execute.
+) -> list[SearchOp]:
+    """Build the store searches one retrieval runs, one per namespace it may reach.
 
     The `tool_space in user_namespaces` gate is the security boundary that
     keeps a user from searching another user's custom MCP tools. We never
@@ -663,12 +653,12 @@ def _build_search_tasks(
     has the integration connected for custom MCPs).
     """
     tool_space = scope.tool_space
-    search_tasks: list[Awaitable[SearchTaskResult]] = []
+    search_ops: list[SearchOp] = []
 
     # Search in tool_space
     if tool_space in user_namespaces or tool_space == "general":
         log.info(f"{LogTag.TOOL} Adding search for tool space", tool_space=tool_space)
-        search_tasks.append(store.asearch((tool_space,), query=query, limit=limit))
+        search_ops.append(_search_op(tool_space, query, limit))
     else:
         # Caller is in a scoped agent whose namespace they don't own. This is
         # unusual — usually it means a stale cache or a misrouted scope.
@@ -683,7 +673,7 @@ def _build_search_tasks(
     # so core tools (e.g. webpage tools) are still discoverable.
     if tool_space != "general":
         log.info(f"{LogTag.TOOL} Adding search for general namespace (limited to 5 for core tools)")
-        search_tasks.append(store.asearch(("general",), query=query, limit=5))
+        search_ops.append(_search_op("general", query, 5))
 
     # Namespaces activated in-conversation join the search under the same
     # entitlement gate: a stamp names an integration, not a right to its index,
@@ -698,23 +688,39 @@ def _build_search_tasks(
             )
             continue
         log.info(f"{LogTag.TOOL} Adding search for activated namespace", namespace=namespace)
-        search_tasks.append(store.asearch((namespace,), query=query, limit=limit))
+        search_ops.append(_search_op(namespace, query, limit))
 
     # Desktop-executed tools are only discoverable for desktop-app sessions
     # (include_desktop is derived from conversation_source upstream).
     if scope.include_desktop:
         log.info(f"{LogTag.TOOL} Adding search for desktop namespace")
-        search_tasks.append(store.asearch((DESKTOP_TOOL_SPACE,), query=query, limit=10))
+        search_ops.append(_search_op(DESKTOP_TOOL_SPACE, query, 10))
 
     # Only MCP integrations index a pointer doc here; surfacing it is what
     # makes an unactivated MCP discoverable, so the model learns the id to
     # pass to activate_integration.
     if scope.include_subagents:
         log.info(f"{LogTag.TOOL} Adding search for subagents namespace")
-        search_tasks.append(store.asearch(("subagents",), query=query, limit=15))
-        search_tasks.append(search_public_integrations(query=query, limit=15))
+        search_ops.append(_search_op(SUBAGENTS_NAMESPACE, query, 15))
 
-    return search_tasks
+    return search_ops
+
+
+async def _run_searches(
+    store: BaseStore, search_ops: list[SearchOp], query: str, scope: _RetrievalScope
+) -> list[SearchTaskResult | BaseException]:
+    """Run the store searches as one batch, so the query embeds once, beside the public search.
+
+    A failed batch comes back as one exception in place of the store hit lists.
+    """
+    public = [search_public_integrations(query=query, limit=15)] if scope.include_subagents else []
+    store_hits, *answers = await asyncio.gather(
+        store.abatch(search_ops), *public, return_exceptions=True
+    )
+    public_hits = cast(list[SearchTaskResult | BaseException], answers)
+    if isinstance(store_hits, BaseException):
+        return [store_hits, *public_hits]
+    return [*cast(list[SearchTaskResult], store_hits), *public_hits]
 
 
 def _process_public_integration_result(
@@ -776,7 +782,7 @@ def _is_delegated_elsewhere(
     Namespaces activated in-conversation via activate_integration are exempt:
     the activation reply promises their long tail is retrievable.
     """
-    # Tool namespaces are single-segment: chroma_tools_store writes (namespace,).
+    # Tool namespaces are single-segment: the catalog stores (namespace,).
     namespace_key = "::".join(item.namespace)  # pragma: no mutate — 1-tuple, no separator
     if namespace_key in (active_namespaces or ()):
         return False
@@ -787,20 +793,20 @@ def _is_delegated_elsewhere(
     return bool(category and category.is_delegated)
 
 
-def _process_chroma_search_result(
+def _process_catalog_search_result(
     result: list[SearchItem],
     available_tool_names: set[str],
     tool_registry: ToolRegistry,
     hit_filter: _HitFilter,
 ) -> list[ScoredToolHit]:
-    """Process Chroma store search results."""
+    """Process catalog store search results."""
     processed: list[ScoredToolHit] = []
 
     for item in result:
         tool_key = str(item.key)
         namespace = item.namespace if hasattr(item, "namespace") else None
 
-        if namespace == ("subagents",):
+        if namespace == (SUBAGENTS_NAMESPACE,):
             if (
                 hit_filter.include_subagents
                 and (hit := _mcp_pointer_hit(item, hit_filter.connected_integration_ids))
@@ -822,7 +828,7 @@ def _process_chroma_search_result(
         ):
             continue
 
-        # Tool namespaces are single-segment: chroma_tools_store writes (namespace,).
+        # Tool namespaces are single-segment: the catalog stores (namespace,).
         namespace_key = "::".join(namespace or ())  # pragma: no mutate — 1-tuple, no separator
         tool_name = hit_filter.mcp_live_names.get(namespace_key, {}).get(tool_key, tool_key)
         if tool_name in available_tool_names:
@@ -848,9 +854,9 @@ async def _process_search_results(
         if not result:
             continue
 
-        if isinstance(result[0], dict):
+        if isinstance(result[0], PublicIntegrationSearchHit):
             processed = _process_public_integration_result(
-                _PUBLIC_INTEGRATION_HITS.validate_python(result)
+                cast(list[PublicIntegrationSearchHit], result)
             )
         else:
             items = cast(list[SearchItem], result)
@@ -864,7 +870,7 @@ async def _process_search_results(
                     for item in items[:20]
                 ]
                 log.debug(
-                    f"{LogTag.TOOL} Chroma search raw hits",
+                    f"{LogTag.TOOL} Catalog search raw hits",
                     task_index=idx,
                     tool_space=hit_filter.tool_space,
                     hit_count=len(result),
@@ -872,11 +878,11 @@ async def _process_search_results(
                 )
             except Exception as e:
                 log.debug(
-                    f"{LogTag.TOOL} Chroma search raw hits log failed",
+                    f"{LogTag.TOOL} Catalog search raw hits log failed",
                     task_index=idx,
                     error_type=type(e).__name__,
                 )
-            processed = _process_chroma_search_result(
+            processed = _process_catalog_search_result(
                 items, available_tool_names, tool_registry, hit_filter
             )
 
@@ -1154,7 +1160,7 @@ async def _rescue_catalog_slugs(user_id: str, unknown: list[str]) -> tuple[list[
     rescued: list[str] = []
     still_unknown: list[str] = []
     for name in unknown:
-        if is_catalog_slug(name) and await _resolve_for_retrieval(user_id, name):
+        if is_catalog_slug(name) and await find_tool(user_id, name):
             rescued.append(name)
         else:
             still_unknown.append(name)
@@ -1288,30 +1294,34 @@ def _raise_if_every_search_failed(results: list[SearchTaskResult | BaseException
         raise failures[0]
 
 
-def _chroma_hit_lists(results: list[SearchTaskResult | BaseException]) -> list[list[SearchItem]]:
-    """The non-empty Chroma hit lists; public-integration hit lists hold dicts instead."""
+def _catalog_hit_lists(results: list[SearchTaskResult | BaseException]) -> list[list[SearchItem]]:
+    """The non-empty store hit lists, leaving out the public-integration ones."""
     return [
         cast(list[SearchItem], result)
         for result in results
-        if isinstance(result, list) and result and not isinstance(result[0], dict)
+        if isinstance(result, list)
+        and result
+        and not isinstance(result[0], PublicIntegrationSearchHit)
     ]
 
 
 def _search_hit_stats(results: list[SearchTaskResult | BaseException]) -> _SearchHitStats:
-    """Count raw Chroma and public-integration hits, per namespace, plus a short preview."""
+    """Count raw catalog and public-integration hits, per namespace, plus a short preview."""
     public_hits = sum(
         len(result)
         for result in results
-        if isinstance(result, list) and result and isinstance(result[0], dict)
+        if isinstance(result, list) and result and isinstance(result[0], PublicIntegrationSearchHit)
     )
-    chroma_items = [item for hits in _chroma_hit_lists(results) for item in hits]
+    catalog_items = [item for hits in _catalog_hit_lists(results) for item in hits]
     per_namespace_hits = Counter(
-        "::".join(item.namespace) if item.namespace else "default" for item in chroma_items
+        "::".join(item.namespace) if item.namespace else "default" for item in catalog_items
     )
-    chroma_preview = [
-        f"{item.namespace}::{item.key}" for item in chroma_items[:_CHROMA_PREVIEW_SIZE]
+    catalog_preview = [
+        f"{item.namespace}::{item.key}" for item in catalog_items[:_CATALOG_PREVIEW_SIZE]
     ]
-    return _SearchHitStats(len(chroma_items), public_hits, dict(per_namespace_hits), chroma_preview)
+    return _SearchHitStats(
+        len(catalog_items), public_hits, dict(per_namespace_hits), catalog_preview
+    )
 
 
 async def _discover_tools(
@@ -1330,14 +1340,12 @@ async def _discover_tools(
         user_id, tool_space, scope.include_subagents
     )
 
-    # Build and execute search tasks
+    # Build and run the searches
     active_targets = await _active_integration_targets(scope.conversation_id)
     active_namespaces = await _active_tool_spaces(active_targets)
-    search_tasks = _build_search_tasks(
-        store, query, scope, user_namespaces, limit, active_namespaces
-    )
+    search_ops = _build_search_ops(query, scope, user_namespaces, limit, active_namespaces)
 
-    results = await asyncio.gather(*search_tasks, return_exceptions=True)
+    results = await _run_searches(store, search_ops, query, scope)
     _raise_if_every_search_failed(results)
 
     # MCP tool names don't live in the global registry anymore (resilience
@@ -1375,17 +1383,17 @@ async def _discover_tools(
             "namespaces_searched": sorted(user_namespaces),
             "active_namespaces": sorted(active_namespaces),
             "tools_discovered": len(final_tools),
-            "chroma_hits": stats.chroma_hits,
+            "catalog_hits": stats.catalog_hits,
             "public_hits": stats.public_hits,
             "per_namespace_hits": stats.per_namespace_hits,
             "candidates_after_filter": len(all_results),
-            "chroma_preview": stats.chroma_preview,
+            "catalog_preview": stats.catalog_preview,
             "not_connected": [integration.id for integration in not_connected],
         }
     )
-    if stats.chroma_hits == 0:
+    if stats.catalog_hits == 0:
         log.warning(
-            f"{LogTag.TOOL} retrieve_tools: 0 ChromaDB hits — check that index_tools_to_store actually wrote docs for this namespace",
+            f"{LogTag.TOOL} retrieve_tools: 0 catalog hits — check that index_tools_to_store actually wrote docs for this namespace",
             tool_space=tool_space,
             user_id=user_id,
         )
@@ -1499,3 +1507,50 @@ def get_retrieve_tools_function(
     retrieve_tools.__doc__ = _RETRIEVE_TOOLS_BASE_DOC
 
     return retrieve_tools
+
+
+async def search_exposed_tools(
+    user_id: str, query: str, limit: int = EXPOSED_TOOL_SEARCH_LIMIT
+) -> list[ExposedTool]:
+    """Rank the tools an outside app may call for a query, from every space the user can use.
+
+    Unlike retrieve_tools, delegated spaces (todos, connected toolkits) are searched
+    directly: an outside app has no conversation to activate them in. Each space is searched
+    past the tools it withholds, so they never crowd out the ones exposure_refusal admits.
+    """
+    tool_registry = await get_tool_registry()
+    user_namespaces = (await get_user_available_tool_namespaces(user_id)).namespaces
+    categories = tool_registry.get_all_category_objects().values()
+    exposed_spaces = {category.space for category in categories if category.external_tools}
+    withheld = Counter(
+        category.space
+        for category in categories
+        for tool in category.tools
+        if not category.exposes(tool.name)
+    )
+    namespaces = sorted((user_namespaces | exposed_spaces) - {SUBAGENTS_NAMESPACE})
+    store = await get_catalog_store()
+    hit_lists = cast(
+        list[list[SearchItem]],
+        await store.abatch(
+            [_search_op(namespace, query, limit + withheld[namespace]) for namespace in namespaces]
+        ),
+    )
+    hits = [
+        ScoredToolHit(id=str(item.key), score=item.score) for items in hit_lists for item in items
+    ]
+    ranked = _deduplicate_and_sort(hits, len(hits))  # pragma: no mutate -- None keeps all
+    listed = await asyncio.gather(*(_exposed_tool(user_id, name) for name in ranked))
+    return [tool for tool in listed if tool is not None][:limit]
+
+
+async def _exposed_tool(user_id: str, name: str) -> ExposedTool | None:
+    resolved = await resolve_tool(user_id, name)
+    if resolved is None or await exposure_refusal(user_id, resolved) is not None:
+        return None
+    first_line = resolved.tool.description.strip().partition("\n")[0]
+    return ExposedTool(
+        name=resolved.name,
+        description=textwrap.shorten(first_line, EXPOSED_TOOL_DESCRIPTION_MAX_CHARS),
+        effect=await tool_effect(resolved),
+    )

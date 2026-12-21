@@ -11,6 +11,7 @@ in {successful, data, error} format automatically.
 import asyncio
 from collections.abc import Coroutine
 from datetime import UTC, datetime, timedelta, tzinfo
+from http import HTTPStatus
 from typing import TypeVar
 
 from composio import Composio
@@ -22,6 +23,7 @@ from app.constants.calendar import DEFAULT_CALENDAR_COLOR, DEFAULT_EVENT_DURATIO
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
 from app.decorators import with_doc
+from app.models.agent_config import home_timezone_from_config
 from app.models.agent_models import current_stream_writer, read_agent_configurable
 from app.models.calendar_models import (
     AddRecurrenceInput,
@@ -70,22 +72,25 @@ from app.utils.calendar_utils import calendar_events_endpoint
 from app.utils.concurrency import ContextThreadPoolExecutor, run_on_captured_loop
 from app.utils.context_utils import execute_tool
 from app.utils.errors import AppError
-from app.utils.timezone import Timezone, home_timezone_from_config
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 CALENDAR_TOOLKIT = "GOOGLECALENDAR"
 
 _T = TypeVar("_T")
 
+#: Provider statuses for an event that does not exist: 404 for an unknown id, 410 for a deleted one.
+_GONE_STATUSES: frozenset[int] = frozenset({HTTPStatus.NOT_FOUND, HTTPStatus.GONE})
+
 
 def _run_sync(coro: Coroutine[object, object, _T], *, timeout: float | None = None) -> _T:
     """Run an async service call from a synchronous Composio custom-tool body.
 
     The custom tools call async services (calendar_service, user_service) that
-    drive the loop-bound Motor client. In production the tool runs on a worker
+    drive the loop-bound async database engine. In production the tool runs on a worker
     thread with no running loop of its own, so the coroutine is dispatched onto
     the server loop the client was built on — ``asyncio.run`` there would spin a
-    fresh loop and make Motor raise "attached to a different loop". When the tool
+    fresh loop and make the engine raise "attached to a different loop". When the tool
     is already inside a running loop (nested-loop test harnesses), that loop can't
     be blocked, so the coroutine is offloaded to a fresh thread + loop.
     """
@@ -147,12 +152,7 @@ def _calendar_card(cal: CalendarSummary) -> CalendarListCard:
     )
 
 
-def _get_user_timezone() -> tzinfo | None:
-    """User's home timezone from the LangGraph RunnableConfig, or None if absent.
-
-    None (not UTC) is deliberate: the caller leaves an event time naive when the
-    config carries no zone, so Google interprets it in the calendar's own zone.
-    """
+def _run_config_home_timezone() -> tzinfo | None:
     try:
         config = get_config()
         if read_agent_configurable(config).user_timezone:
@@ -160,41 +160,6 @@ def _get_user_timezone() -> tzinfo | None:
     except Exception:
         log.error(f"{LogTag.TOOL} Error getting user timezone")
     return None
-
-
-async def get_effective_timezone(user_id: str) -> tzinfo | None:
-    """Home zone for naive datetimes: run config first, stored profile second.
-
-    Backend dispatch (ticket redeem, sandbox) synthesizes a config carrying
-    only the user id, so the config lookup alone wrongly reports "unknown"
-    for users with a stored zone — and naive datetimes then fail after
-    approval instead of stamping like they do in-graph.
-    """
-    tz = _get_user_timezone()
-    if tz is not None:
-        return tz
-    try:
-        user = await user_repository.get(user_id)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.TOOL} Could not load user for effective timezone",
-            user_id=user_id,
-            error_type=type(e).__name__,
-        )
-        return None
-    raw = user.timezone if user else None
-    if not raw:
-        return None
-    # try_parse, not parse: parse falls back to UTC, which would silently book
-    # a naive time at UTC instead of rejecting it.
-    parsed = Timezone.try_parse(raw)
-    if parsed is None:
-        log.warning(
-            f"{LogTag.TOOL} Could not parse stored home timezone",
-            error_type="unrecognized_timezone",
-        )
-        return None
-    return parsed.tzinfo
 
 
 def _parse_event_datetimes(event: SingleEventInput) -> tuple[datetime, datetime | None]:
@@ -224,13 +189,11 @@ def _all_day_bounds(
     )
 
 
-def _stamp_user_timezone(
-    start_dt: datetime, end_dt: datetime, user_id: str
-) -> tuple[datetime, datetime]:
+def _stamp_user_timezone(start_dt: datetime, end_dt: datetime) -> tuple[datetime, datetime]:
     """Stamp naive datetimes with the user's home zone; raises ValueError when no zone is known."""
     if start_dt.tzinfo is not None and end_dt.tzinfo is not None:
         return start_dt, end_dt
-    user_tz = _run_sync(get_effective_timezone(user_id))
+    user_tz = _run_config_home_timezone()
     if user_tz is None:
         # Google 400s a naked wall time, and that failure used to land after
         # the user approved. Fail fast so the model adds an explicit offset.
@@ -246,7 +209,7 @@ def _stamp_user_timezone(
 
 
 def _resolve_event_bounds(
-    event: SingleEventInput, user_id: str
+    event: SingleEventInput,
 ) -> tuple[GoogleCalendarEventDateTime, GoogleCalendarEventDateTime]:
     """Google start/end for one event; raises ValueError with a user-facing message on bad input."""
     start_dt, end_dt = _parse_event_datetimes(event)
@@ -258,7 +221,7 @@ def _resolve_event_bounds(
 
     if end_dt is None:
         end_dt = start_dt + DEFAULT_EVENT_DURATION
-    start_dt, end_dt = _stamp_user_timezone(start_dt, end_dt, user_id)
+    start_dt, end_dt = _stamp_user_timezone(start_dt, end_dt)
 
     if end_dt <= start_dt:
         raise ValueError("end_datetime must be after start_datetime.")
@@ -321,9 +284,8 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
             )
             user_timezone = None
 
-        # Timezone.parse is offset-safe (a stored ±HH:MM home zone makes
-        # zoneinfo.ZoneInfo raise) and normalizes None/blank to UTC.
-        home_tz = Timezone.parse(user_timezone)
+        # Offset-safe (a stored ±HH:MM home zone makes zoneinfo.ZoneInfo raise); None is UTC.
+        home_tz = Timezone.parse_strict(user_timezone)
         tz = home_tz.tzinfo
         user_timezone = home_tz.value
 
@@ -486,6 +448,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
 
         results: list[FetchedEvent] = []
+        not_found: list[EventReference] = []
         errors: list[EventToolFailure] = []
 
         for event_ref in request.events:
@@ -510,22 +473,28 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
                     )
                 )
             except AppError as e:
+                # A deleted event (or a stale recurring-instance id) is an answer, not a failure.
+                if e.status_code in _GONE_STATUSES:
+                    not_found.append(event_ref)
+                    continue
                 log.error(
                     f"{LogTag.TOOL} Error getting event",
                     event_id=event_ref.event_id,
                     error_type=type(e).__name__,
+                    status_code=e.status_code,
                 )
                 errors.append(
                     EventToolFailure(
                         event_id=event_ref.event_id,
                         calendar_id=event_ref.calendar_id,
-                        error=f"Event not found: {e.message}",
+                        error=f"Failed to get: {e.message}",
                     )
                 )
 
+        log.set_ns("tool", fetched=len(results), not_found=len(not_found), failed=len(errors))
         # JSON-native fields: python and json dumps are identical
         failures = [error.model_dump(mode="json") for error in errors]  # pragma: no mutate
-        if errors and not results:
+        if errors and not (results or not_found):
             raise RuntimeError(f"Failed to get events: {failures}")
 
         # `errors` must travel with the partial result — dropping it made the
@@ -533,6 +502,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         return {
             # JSON-native fields: python and json dumps are identical
             "events": [result.model_dump(mode="json") for result in results],  # pragma: no mutate
+            "not_found": [ref.model_dump(mode="json") for ref in not_found],  # pragma: no mutate
             "errors": failures,
         }
 
@@ -548,6 +518,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
 
         deleted: list[EventReference] = []
+        not_found: list[EventReference] = []
         errors: list[EventToolFailure] = []
 
         for event_ref in request.events:
@@ -565,10 +536,14 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
                 )
                 deleted.append(event_ref)
             except AppError as e:
+                if e.status_code in _GONE_STATUSES:
+                    not_found.append(event_ref)
+                    continue
                 log.error(
                     f"{LogTag.TOOL} Error deleting event",
                     event_id=event_ref.event_id,
                     error_type=type(e).__name__,
+                    status_code=e.status_code,
                 )
                 errors.append(
                     EventToolFailure(
@@ -580,13 +555,14 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
 
         # JSON-native fields: python and json dumps are identical
         failures = [error.model_dump(mode="json") for error in errors]  # pragma: no mutate
-        if errors and not deleted:
+        if errors and not (deleted or not_found):
             raise RuntimeError(f"Failed to delete events: {failures}")
 
         # JSON-native fields: python and json dumps are identical
         deleted_refs = [ref.model_dump(mode="json") for ref in deleted]  # pragma: no mutate
         return {
             "deleted": deleted_refs,
+            "not_found": [ref.model_dump(mode="json") for ref in not_found],  # pragma: no mutate
             "errors": failures,
         }
 
@@ -717,7 +693,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
 
         for index, event in enumerate(request.events):
             try:
-                start, end = _resolve_event_bounds(event, user_id)
+                start, end = _resolve_event_bounds(event)
             except ValueError as e:
                 errors.append(EventDraftFailure(index=index, summary=event.summary, error=str(e)))
                 continue

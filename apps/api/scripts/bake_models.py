@@ -1,7 +1,7 @@
 """Download the memory engine's ONNX models at pinned commits into an image directory.
 
 Run by apps/api/Dockerfile's models stage as: bake_models.py <target dir> <repo>@<sha> ...
-Each repo lands in <target dir>/<repo>, the layout app/memory/embeddings.py loads
+Each repo lands in <target dir>/<repo>, the layout app/embeddings/engine.py loads
 through MEMORY_BAKED_MODELS_DIR.
 """
 

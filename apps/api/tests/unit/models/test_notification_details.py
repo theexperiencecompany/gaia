@@ -20,7 +20,7 @@ _CARD = {
     "needs_you_count": 1,
 }
 
-#: The details each producer sends, as they arrive from JSON or Mongo.
+#: The details each producer sends, as they arrive from JSON or the database.
 PRODUCER_DETAILS: dict[str, dict[str, object]] = {
     "brief edition (briefing/delivery)": {
         "kind": "briefing_daily",
@@ -74,6 +74,7 @@ PRODUCER_DETAILS: dict[str, dict[str, object]] = {
         "conversation_id": "conv-1",
         "approval_id": "appr-1",
     },
+    "question waiting (hil/notify)": {"kind": "question", "conversation_id": "conv-1"},
 }
 
 REFUSED_DETAILS: dict[str, dict[str, object]] = {

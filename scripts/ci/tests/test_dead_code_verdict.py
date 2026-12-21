@@ -100,16 +100,3 @@ def test_a_clean_scan_reports_a_pass_rather_than_nothing(run_scan: _Scan) -> Non
     doc = json.loads(path.read_text())
     assert doc["status"] == "pass"
     assert doc["findings"] == []
-
-
-def test_the_annotation_count_is_capped_so_the_summary_survives(run_scan: _Scan) -> None:
-    many = "".join(
-        f"apps/api/app/f{i}.py:{i + 1}: unused function 'g{i}' (60% confidence)\n"
-        for i in range(80)
-    )
-    proc, path = run_scan(vulture=many, knip="")
-
-    assert proc.returncode == 1
-    doc = json.loads(path.read_text())
-    assert len(doc["findings"]) == 50
-    assert "80 unused item(s)" in doc["summary"], "the cap must not falsify the count"

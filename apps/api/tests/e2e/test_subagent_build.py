@@ -23,6 +23,7 @@ from app.agents.core.subagents.base_subagent import (
     resolve_declared_tools,
 )
 from app.agents.tools.execute.dispatch import ToolExecutionResult
+from tests.factories import make_tool_call
 
 pytestmark = pytest.mark.e2e
 
@@ -82,7 +83,10 @@ class TestScopedToolDict:
             new=AsyncMock(return_value=ToolExecutionResult(ok=True, resolved_name="x")),
         ) as dispatch:
             await scoped["execute"].ainvoke(
-                {"task_description": "d", "tool_name": "SLACK_SEND_MESSAGE", "data": {}},
+                make_tool_call(
+                    "execute",
+                    {"task_description": "d", "tool_name": "SLACK_SEND_MESSAGE", "data": {}},
+                ),
                 config={"configurable": {"user_id": "u1"}},
             )
 

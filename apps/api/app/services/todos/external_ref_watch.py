@@ -1,56 +1,14 @@
 """Keep an open todo about an outside object watching that object for changes."""
 
 from collections.abc import Sequence
-from typing import NamedTuple
 
-from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
-from app.models.todo_models import ExternalRef, ExternalRefSource
-from app.models.trigger_subscription_models import (
-    ConditionOperator,
-    SubscriptionAction,
-    SubscriptionCondition,
-    TriggerSubscription,
-)
+from app.models.todo_models import ExternalRef
+from app.models.trigger_subscription_models import SubscriptionAction, TriggerSubscription
+from app.services.todos.ref_watch_spec import ref_watch
 from app.services.triggers.subscription_service import (
-    DEFAULT_COOLDOWN_SECONDS,
     register_subscription,
     unregister_subscription,
 )
-
-
-class _RefWatch(NamedTuple):
-    """How to see an outside object change: what an event must match, its triggers, its window."""
-
-    conditions: tuple[SubscriptionCondition, ...]
-    trigger_names: tuple[str, ...]
-    window_seconds: int
-    # The one account the object lives in; None watches every account.
-    account_id: str | None = None
-
-    def covers(self, subscription: TriggerSubscription) -> bool:
-        """Whether subscription already fires on every event this watch needs."""
-        return (
-            subscription.trigger_name in self.trigger_names
-            and set(self.conditions) <= set(subscription.conditions)
-            and subscription.account_id == self.account_id
-        )
-
-
-def _ref_watch(ref: ExternalRef) -> _RefWatch | None:
-    """Say what to watch for ref: a thread both ways; the desk runs on its schedule, so none."""
-    match ref.source:
-        case ExternalRefSource.GMAIL_THREAD:
-            on_thread = SubscriptionCondition(
-                field_name="thread_id", operator=ConditionOperator.EQUALS, value=ref.id
-            )
-            return _RefWatch(
-                (on_thread,),
-                (GMAIL_NEW_MESSAGE_TRIGGER_NAME, GMAIL_EMAIL_SENT_TRIGGER_NAME),
-                DEFAULT_COOLDOWN_SECONDS,
-                ref.account,
-            )
-        case ExternalRefSource.INBOX_DESK:
-            return None
 
 
 async def watch_external_ref(
@@ -60,7 +18,7 @@ async def watch_external_ref(
 
     Returns the watches it added; when one fails, the ones it added are removed again.
     """
-    watch = _ref_watch(ref)
+    watch = ref_watch(ref)
     if watch is None:
         return []
     watched = {sub.trigger_name for sub in subscriptions if watch.covers(sub)}

@@ -16,6 +16,8 @@ from e2b import NotFoundException
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
 
+from app.agents.llm.image_codec import ImageCodec, InvalidImageError
+from app.agents.llm.multimodal import ContentBlock, text_content_block
 from app.agents.tools.coding._context import (
     canonical_path,
     get_session_id,
@@ -36,8 +38,6 @@ from app.services.storage.juicefs import (
     user_owns_regular_file,
 )
 from app.templates.docstrings.coding_tools_docs import READ_TOOL
-from app.utils.image_codec import ImageCodec, InvalidImageError
-from app.utils.multimodal import ContentBlock, text_content_block
 from shared.py.wide_events import log
 
 DEFAULT_LIMIT = 2000
@@ -93,7 +93,7 @@ async def _read_special(
         log.set(read_via="memory")
         return _format_text_read(target.abs_path, body, page.offset, page.limit, target.session_id)
     # Tracked-todo files live on the todo document, not on disk: serve them
-    # from Mongo so they read the same in native dev (no projection) and in
+    # from the database so they read the same in native dev (no projection) and in
     # the sandbox, and never pay a sandbox resume.
     try:
         task_ref = await gaia_task_files.resolve(target.rel, target.user_id)

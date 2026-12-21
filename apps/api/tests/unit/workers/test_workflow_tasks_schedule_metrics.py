@@ -38,10 +38,12 @@ async def _fire(trigger_type: str, run: AsyncMock) -> None:
     workflow = MagicMock()
     workflow.user_id = "6812f0b3c9a14e2b7d5a91cc"
     workflow.steps = []
-    workflow.repeat = None
+    workflow.recurrence = None
     workflow.activated = True
-    workflow.scheduled_at = NOW - timedelta(seconds=90)
-    user = UserDocument.model_validate({"onboarding": {"completed": True}})
+    workflow.due_at = NOW - timedelta(seconds=90)
+    user = UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": True}}
+    )
     with (
         patch(f"{MODULE}.workflow_scheduler") as scheduler,
         patch(f"{MODULE}.user_repository.get", new_callable=AsyncMock, return_value=user),
@@ -51,7 +53,6 @@ async def _fire(trigger_type: str, run: AsyncMock) -> None:
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
         patch(f"{MODULE}._record_execution_failure", new_callable=AsyncMock),
         patch(f"{MODULE}._record_timed_out_fire", new_callable=AsyncMock),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
     ):
         scheduler.get_task = AsyncMock(return_value=workflow)
@@ -72,7 +73,7 @@ class TestScheduledFireMetrics:
 
         assert _fires("ok") == ok + 1
         assert _claims() == claims + 1
-        assert _late_seconds() - late == 90
+        assert _late_seconds() - late == pytest.approx(90)
 
     @pytest.mark.regression
     async def test_a_scheduled_fire_that_raised_counts_failed(self) -> None:

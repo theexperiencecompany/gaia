@@ -1,0 +1,38 @@
+name: Sync labels
+
+# .github/labels.yml is the one declared PR label set. A master push that
+# changes it creates or updates those labels on the repository. Never deletes:
+# removing a label is a founder decision, made by hand.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/labels.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: labels-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync labels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # labels are managed through the issues API
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Create or update every declared label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/ci/pr.py sync-labels

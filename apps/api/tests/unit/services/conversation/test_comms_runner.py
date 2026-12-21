@@ -33,7 +33,12 @@ from app.agents.tools.comms_turn_tools import react, stay_silent
 from app.agents.tools.core.registry import init_tool_registry
 from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
-from app.constants.conversation import ABSORBED_NOTE, LOG_SEQ, STILL_OPEN_NOTE_SUFFIX
+from app.constants.conversation import (
+    ABSORBED_NOTE,
+    DECIDED_NOTE_SUFFIX,
+    LOG_SEQ,
+    STILL_OPEN_NOTE_SUFFIX,
+)
 from app.constants.graphs import GraphName
 from app.core.lazy_loader import providers
 from app.models.agent_config import StepTurnRef
@@ -43,7 +48,6 @@ from app.models.conversation_frame_models import ResponseEvent, ToolDataEvent
 from app.models.conversation_log_models import (
     Batch,
     Entry,
-    IntegrationConnected,
     LoggedEntry,
     Reply,
     ReplySettled,
@@ -86,6 +90,7 @@ from tests.unit.services.conversation.log_helpers import (
     notice,
     stop,
     user,
+    wait_met,
     workflow_run,
 )
 from tests.unit.services.conversation.runtime_doubles import Runtime
@@ -689,14 +694,6 @@ async def test_a_message_absorbed_into_the_attempt_joins_what_the_approval_judge
         ((finished("f1", "t1"),), False),
         ((finished("f1", "t1"), user("u2")), True),
         ((fired("w1"),), True),
-        (
-            (
-                IntegrationConnected(
-                    id="c1", needed_id="n1", integration_id="gm", integration_name="Gmail"
-                ),
-            ),
-            True,
-        ),
     ],
 )
 def test_only_an_attempt_answering_a_request_may_start_work(
@@ -704,6 +701,11 @@ def test_only_an_attempt_answering_a_request_may_start_work(
 ) -> None:
     attempt = batch(*(logged(seq, entry) for seq, entry in enumerate(waking, start=1)))
     assert step_turn_ref(claim("c"), attempt)["asked"] is asked
+
+
+def test_a_met_wait_is_a_request_that_may_start_work() -> None:
+    attempt = batch(logged(1, wait_met("m1")))
+    assert step_turn_ref(claim("c"), attempt)["asked"] is True
 
 
 async def test_input_absorbed_past_a_stop_never_reaches_the_model(conversation_id: str) -> None:
@@ -1121,6 +1123,19 @@ async def test_a_run_continuing_its_attempt_says_the_note_last_and_is_not_a_new_
     assert note.content == "you still owe #1 an answer"
     assert note.id == f"log:u1{STILL_OPEN_NOTE_SUFFIX}"
     assert [e["event"] for e in posthog_events if str(e["event"]).startswith("agent:")] == []
+
+
+async def test_an_instant_decision_reaches_the_model_after_the_message_it_decided(
+    conversation_id: str,
+) -> None:
+    model = gated("on it")
+    decided = batch(logged(1, user("u1"))).model_copy(update={"decided": "approved #1"})
+    async with comms_graph([], model=model) as graph:
+        with patched_graph(graph):
+            run = await runner(conversation_id).start(claim(conversation_id), decided, (), LEDGER)
+            await collect(run)
+    notes = [m for m in model.prompts[0] if m.id == f"log:u1{DECIDED_NOTE_SUFFIX}"]
+    assert [(type(m), m.content) for m in notes] == [(HumanMessage, "approved #1")]
 
 
 async def test_a_fresh_thread_plans_no_fold_and_reads_nothing_it_would_keep(

@@ -3,7 +3,7 @@
 Preferences decide *which* tools are gated, so a misread here is a gate that
 silently stops asking. The write-shape guarantees (per-tool $setField writes,
 dotted MCP names staying flat keys, partial updates leaving siblings alone) live
-on UserRepository now and are contract-tested against real Mongo in
+on UserRepository now and are contract-tested against real Postgres in
 tests/contracts/test_users_repository.py — what remains here is the service's
 own behavior: default resolution and reading back after a write.
 """
@@ -30,7 +30,7 @@ MODULE = "app.services.hil.preferences"
 
 def _user_with(prefs: object) -> AsyncMock:
     user = AsyncMock()
-    user.hil_preferences = prefs
+    user.hil_preferences = None if prefs is None else HILPreferences.model_validate(prefs)
     return user
 
 

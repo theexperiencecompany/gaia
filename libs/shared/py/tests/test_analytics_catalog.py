@@ -21,6 +21,7 @@ from shared.py.analytics.catalog.base import (
     WebEvent,
 )
 from shared.py.analytics.catalog.billing import RateLimitHit
+from shared.py.analytics.catalog.chat import ChatMessageSubmitted
 from shared.py.analytics.catalog.properties import (
     CurrencyCode,
     Emoji,
@@ -54,7 +55,6 @@ _CATALOG_MODULE = "shared.py.analytics.catalog"
 _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
     "agent:run_started": (2, "the comms run and the executor run are different runs"),
     "approval:decided": (2, "the single and the batch decision routes; props say which"),
-    "browser:handoff_resolved": (3, "card reply or button, card stop button, chat stop tool"),
     "calendar:event_created": (2, "the single and the batch route; batch props say which"),
     "calendar:event_deleted": (2, "the single and the batch route; batch props say which"),
     "calendar:event_updated": (2, "the single and the batch route; batch props say which"),
@@ -302,6 +302,17 @@ def test_an_llm_call_event_carries_every_served_model_id(model: str) -> None:
     )
 
     assert (event.model, event.model_served) == (model, model)
+
+
+def test_a_bot_turn_stream_id_takes_a_padded_whatsapp_message_id() -> None:
+    """WhatsApp wamids are base64 and may end in "="; Identifier rejected them and 500ed every turn."""
+    stream_id = "whatsapp:wamid.HBgMOTE4ODg0NTU3NDk0FQIAEhggQThEMDk4RDg4REU5MTgxOAA="
+
+    event = ChatMessageSubmitted(
+        source="whatsapp", has_files=False, stream_id=stream_id, is_retry=False
+    )
+
+    assert event.stream_id == stream_id
 
 
 def test_a_model_id_takes_an_at_sign_only_as_its_first_character() -> None:

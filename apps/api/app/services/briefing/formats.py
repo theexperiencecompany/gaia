@@ -1,4 +1,4 @@
-"""How the brief writes the things it says more than once: days, times and a text's opening line.
+"""How the brief writes the things it says more than once: days, times and a text's opening line or first point.
 
 Every date a brief's models read is a day: "Sat Nov 14". The user-facing quiet note keeps
 its weekday whole ("on Saturday Nov 14").
@@ -6,6 +6,8 @@ its weekday whole ("on Saturday Nov 14").
 
 from collections.abc import Sequence
 from datetime import date, datetime, time
+
+from app.constants.briefing import MESSAGE_BULLETS
 
 
 def day(on: date) -> str:
@@ -60,3 +62,12 @@ def listed(names: Sequence[str], show: int | None = None) -> str:
 def opening_line(text: str) -> str:
     """Return a text's first non-blank line, stripped; empty when it has none."""
     return next((line.strip() for line in text.splitlines() if line.strip()), "")
+
+
+def first_point(message: str) -> str:
+    """Return a message's first bullet without its marker; its opening line when it has no bullet."""
+    for line in message.splitlines():
+        stripped = line.strip()
+        if stripped[:1] in MESSAGE_BULLETS:
+            return stripped[1:].strip()
+    return opening_line(message)

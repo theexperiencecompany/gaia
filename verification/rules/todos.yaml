@@ -1,0 +1,284 @@
+# GAIA correctness rules: todos and tracked todos (projects, sub-todos, external refs, runs,
+# completion, pause and resume).
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'todos.due_local_time_saved'
+  rule: 'A due date the agent gives as local clock time plus due_date_timezone (or with no zone, the user''s home zone) is saved at that local time, on create and on update.'
+  source: '/Users/aryan/gaia-models/LEDGER.md (entry 11)'
+  code: 'apps/api/app/agents/tools/todo_tool.py:209'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - "add a todo due 5pm Friday" fails outright with a validation error'
+  status: 'known-broken:11'
+
+- id: 'todos.one_open_todo_per_external_ref'
+  rule: 'A user has at most one open todo for one outside object (source and id); a second create for it reopens or is refused as a named conflict.'
+  source: 'apps/api/app/services/todos/todo_service.py:216'
+  code: 'apps/api/app/db/tables/productivity.py:207'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - two tracked todos racing on one email thread double every action'
+  status: 'covered-by:apps/api/tests/unit/services/test_tracked_todo_service.py'
+
+- id: 'todos.reopen_respects_open_ref'
+  rule: 'Reopening a completed todo whose outside object already has another open todo is refused.'
+  source: 'apps/api/app/services/todos/todo_service.py:229'
+  code: 'apps/api/app/services/todos/todo_service.py:226'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - a second open todo for one thread'
+  status: 'unchecked'
+
+- id: 'todos.no_reopen_under_closed_parent'
+  rule: 'A sub-todo cannot be reopened while its parent is completed.'
+  source: 'apps/api/app/services/todos/todo_service.py:250'
+  code: 'apps/api/app/services/todos/todo_service.py:249'
+  kind: sequence/concurrency
+  tool: crosshair
+  harm: 'medium - a sub-todo running outside its parent''s lifecycle'
+  status: 'unchecked'
+
+- id: 'todos.complete_cascades_to_sub_todos'
+  rule: 'Completing a tracked todo completes all its open sub-todos, including one created while the parent was closing.'
+  source: 'apps/api/app/services/tracked_todo_service.py:537'
+  code: 'apps/api/app/services/tracked_todo_service.py:572'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - orphan sub-todos keep running for a finished task'
+  status: 'unchecked'
+
+- id: 'todos.newborn_sub_todo_of_closed_parent'
+  rule: 'A sub-todo created while its parent was completing ends completed, never open under a closed parent.'
+  source: 'apps/api/app/services/tracked_todo_service.py:205'
+  code: 'apps/api/app/services/tracked_todo_service.py:204'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - an orphan run nobody asked for'
+  status: 'covered-by:apps/api/tests/unit/services/test_tracked_todo_service.py'
+
+- id: 'todos.complete_stops_watches'
+  rule: 'Every path that completes a tracked todo tears down its trigger watches.'
+  source: 'apps/api/app/services/tracked_todo_service.py:566'
+  code: 'apps/api/app/services/tracked_todo_service.py:568'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'high - a done todo still waking on every email'
+  status: 'unchecked'
+
+- id: 'todos.complete_idempotent'
+  rule: 'Completing an already completed todo changes nothing and logs no second completion.'
+  source: 'apps/api/app/services/tracked_todo_service.py:543'
+  code: 'apps/api/app/services/tracked_todo_service.py:544'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'low - a duplicate "completed" line; the guard is read-then-write so two concurrent completions both log'
+  status: 'unchecked'
+
+- id: 'todos.completed_has_time'
+  rule: 'A todo is completed exactly when it carries a completed_at time.'
+  source: 'apps/api/app/db/tables/productivity.py:164'
+  code: 'apps/api/app/db/tables/productivity.py:164'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - completion dates that disagree with state'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_todos_repository.py'
+
+- id: 'todos.completion_who_stamped'
+  rule: 'A completion made by the user is stamped as the user''s with its time, and reopening clears both.'
+  source: 'apps/api/app/services/todos/todo_service.py:399'
+  code: 'apps/api/app/services/todos/todo_service.py:640'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - wrong "completed by GAIA" attributions'
+  status: 'unchecked'
+
+- id: 'todos.parent_wakes_on_sub_done'
+  rule: 'A parent waiting on its sub-todos is run soon after one of them completes, without moving an earlier scheduled run later.'
+  source: 'apps/api/app/services/tracked_todo_service.py:588'
+  code: 'apps/api/app/services/tracked_todo_service.py:592'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - a parent stuck waiting forever'
+  status: 'unchecked'
+
+- id: 'todos.delete_takes_sub_todos_and_watches'
+  rule: 'Deleting a todo deletes its sub-todos, unregisters its Composio watches and deletes its chats before the row goes.'
+  source: 'apps/api/app/services/todos/todo_service.py:703'
+  code: 'apps/api/app/services/todos/todo_service.py:696'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'high - leaked Composio triggers firing for a todo that no longer exists'
+  status: 'covered-by:apps/api/tests/unit/services/test_todo_service.py'
+
+- id: 'todos.delete_failure_retryable'
+  rule: 'A todo delete that fails part-way leaves the todo in place so a retry deletes both it and its chats.'
+  source: 'apps/api/app/services/todos/todo_service.py:712'
+  code: 'apps/api/app/services/todos/todo_service.py:713'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'low - orphan chats with no todo'
+  status: 'covered-by:apps/api/tests/unit/services/test_todo_service.py'
+
+- id: 'todos.account_delete_unregisters_watches'
+  rule: 'When a connected account is deleted, the Composio triggers its todo watches registered are unregistered, not only the watch rows cascaded away.'
+  source: 'apps/api/app/db/tables/productivity.py:315'
+  code: 'apps/api/app/db/tables/productivity.py:315'
+  kind: data-lifecycle
+  tool: tla-py model
+  harm: 'medium - the FK cascade deletes the rows; nothing in the cascade calls Composio'
+  status: 'unchecked'
+
+- id: 'todos.rename_retitles_chat_first'
+  rule: 'Renaming a tracked todo renames its chat first, so a failure saves nothing rather than half a rename.'
+  source: 'apps/api/app/services/todos/todo_service.py:645'
+  code: 'apps/api/app/services/todos/todo_service.py:647'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'low - a chat tab with the old name'
+  status: 'unchecked'
+
+- id: 'todos.project_delete_moves_to_inbox'
+  rule: 'Deleting a project moves its todos to the user''s Inbox, and the Inbox itself cannot be deleted.'
+  source: 'apps/api/app/services/todos/todo_service.py:946'
+  code: 'apps/api/app/services/todos/todo_service.py:955'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'high - todos lost with their project'
+  status: 'unchecked'
+
+- id: 'todos.one_inbox_per_user'
+  rule: 'Each user has exactly one default Inbox project, even when it is first created by two requests at once.'
+  source: 'apps/api/app/db/tables/productivity.py:80'
+  code: 'apps/api/app/db/tables/productivity.py:79'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - two Inboxes splitting the user''s todos'
+  status: 'unchecked'
+
+- id: 'todos.project_owner_checked'
+  rule: 'A todo can be moved or created only into a project the caller owns.'
+  source: 'apps/api/app/services/todos/todo_service.py:190'
+  code: 'apps/api/app/services/todos/todo_service.py:637'
+  kind: permission
+  tool: crosshair
+  harm: 'high - writing into another user''s project'
+  status: 'covered-by:apps/api/tests/unit/services/test_tracked_todo_service.py'
+
+- id: 'todos.owner_scoped'
+  rule: 'Every todo read, update, delete and bulk operation matches only the caller''s todos.'
+  source: 'apps/api/tests/contracts/postgres/test_todos_repository.py:1552'
+  code: 'apps/api/app/db/repositories/todos.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - cross-user todo tampering'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_todos_repository.py'
+
+- id: 'todos.skip_never_on_other_users_watch'
+  rule: 'A gate skip is never written to another user''s watch.'
+  source: 'apps/api/tests/contracts/postgres/test_todos_repository.py:338'
+  code: 'apps/api/app/db/repositories/todos.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'medium - another user''s todo history polluted'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_todos_repository.py'
+
+- id: 'todos.run_once_per_occurrence'
+  rule: 'A tracked todo''s run armed for one occurrence is queued once, and a run whose todo moved off that occurrence is dropped as stale.'
+  source: 'apps/api/app/services/tracked_todo_service.py:690'
+  code: 'apps/api/app/services/tracked_todo_service.py:702'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - duplicate agent runs on one todo'
+  status: 'unchecked'
+
+- id: 'todos.resume_atomic_with_rearm'
+  rule: 'Resuming a paused tracked todo un-pauses and re-arms it as one unit; a failed re-arm leaves it paused so the next resume finds it.'
+  source: 'apps/api/app/services/tracked_todo_service.py:726'
+  code: 'apps/api/app/services/tracked_todo_service.py:725'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - a todo shown active that never runs again'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tracked_todo_resume_failure.py'
+
+- id: 'todos.held_events_replayed_on_resume'
+  rule: 'Trigger events that arrived while a tracked todo was paused are replayed when it resumes.'
+  source: 'apps/api/app/services/tracked_todo_service.py:712'
+  code: 'apps/api/app/services/tracked_todo_service.py:722'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - the reply the todo waited for lost during a lapse'
+  status: 'unchecked'
+
+- id: 'todos.watch_failure_discards_new_todo'
+  rule: 'A new tracked todo whose watch cannot be registered is deleted, and if the delete fails too the error names the kept todo.'
+  source: 'apps/api/app/services/tracked_todo_service.py:152'
+  code: 'apps/api/app/services/tracked_todo_service.py:151'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a todo that says it watches a thread but never will'
+  status: 'covered-by:apps/api/tests/unit/services/test_tracked_todo_service.py'
+
+- id: 'todos.sub_todo_parent_rules'
+  rule: 'A sub-todo''s parent must be an open, top-level tracked todo of the same user.'
+  source: 'apps/api/app/services/tracked_todo_service.py:169'
+  code: 'apps/api/app/services/tracked_todo_service.py:166'
+  kind: permission
+  tool: crosshair
+  harm: 'medium - nested or cross-user sub-todos'
+  status: 'unchecked'
+
+- id: 'todos.tracked_schedule_rule'
+  rule: 'A tracked todo''s recurrence is held to the same recurring-schedule rule as reminders and workflows, on single and bulk edits.'
+  source: 'apps/api/app/services/todos/todo_service.py:182'
+  code: 'apps/api/app/services/todos/todo_service.py:207'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a per-minute agent run'
+  status: 'covered-by:apps/api/tests/unit/models/test_recurring_schedule_entry_points.py'
+
+- id: 'todos.bulk_tracked_isolated'
+  rule: 'In a bulk completion, one tracked todo that fails to complete does not stop the others.'
+  source: 'apps/api/app/services/todos/todo_service.py:360'
+  code: 'apps/api/app/services/todos/todo_service.py:359'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'low - partial bulk completes'
+  status: 'unchecked'
+
+- id: 'todos.paused_at_only_while_paused'
+  rule: 'A todo carries paused_at only while it has a pause reason.'
+  source: 'apps/api/app/db/tables/productivity.py:161'
+  code: 'apps/api/app/db/tables/productivity.py:161'
+  kind: boundary
+  tool: crosshair
+  harm: 'low - wrong "paused since"'
+  status: 'unchecked'
+
+- id: 'todos.references_point_to_real_todos'
+  rule: 'A todo''s references point only to existing todos, and deleting a referenced todo removes it from every reference list.'
+  source: 'apps/api/tests/contracts/postgres/test_todos_repository.py:1632'
+  code: 'apps/api/app/db/tables/productivity.py:259'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'low - dangling links in a todo'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_todos_repository.py'
+
+- id: 'todos.index_failure_not_user_failure'
+  rule: 'A todo edit whose search re-index fails still saves and returns success.'
+  source: 'apps/api/app/services/todos/todo_service.py:463'
+  code: 'apps/api/app/services/todos/todo_service.py:661'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'low - an edit refused because of the embedding service'
+  status: 'unchecked'

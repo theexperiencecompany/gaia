@@ -45,19 +45,24 @@ from app.agents.skills.discovery import get_available_skills_text
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.core.retrieval import render_preload_block, split_startup_tools
 from app.agents.workspace.system_docs import integration_skills_block
+from app.config.oauth_config import get_integration_by_id
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.integrations import ConnectMode
 from app.constants.log_tags import LogTag
-from app.constants.mcp import CUSTOM_MCP_AGENT_NAME_PREFIX, MCP_PRELOAD_ALL_MAX
+from app.constants.mcp import (
+    ACTIVATION_TOOL_INDEX_MAX,
+    CUSTOM_MCP_AGENT_NAME_PREFIX,
+    MCP_PRELOAD_ALL_MAX,
+)
 from app.db.repositories.integrations import integration_repository
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.subagent_models import Subagent
 from app.services.integrations.integration_accounts import get_account_record
+from app.services.integrations.integration_checker import request_integration_connection
 from app.services.integrations.user_integrations import check_user_has_integration
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_errors import MCP_SIGNED_OUT_ERRORS
 from app.services.user_instructions_service import get_instructions
-from app.utils.integration_checker import request_integration_connection
 from shared.py.wide_events import log
 
 #: Tool call id prefix of the activations a spawn is started with (see preload_integrations).
@@ -106,6 +111,7 @@ class ActivatedTools:
     preload: list[str]
     docs: str
     preload_capped: bool = False
+    tool_names: list[str] = field(default_factory=list)
 
 
 def _display_name(target: Subagent | CustomMcpSubagent) -> str:
@@ -136,9 +142,12 @@ async def _activate_tools(subagent: Subagent, user_id: str | None = None) -> Act
     tool_registry = await get_tool_registry()
 
     total = 0
+    names: list[str] = []
     if category_name is not None:
         category = tool_registry.get_category(category_name)
-        total = len(category.tools) if category else 0
+        if category is not None:
+            total = len(category.tools)
+            names = [tool.name for tool in category.tools]
 
     # A name the registry does not hold cannot be bound, and passing it on would
     # only be silently dropped later — drop it here so the reported set is honest.
@@ -149,7 +158,7 @@ async def _activate_tools(subagent: Subagent, user_id: str | None = None) -> Act
     )
     bind, preload = await split_startup_tools(user_id, known)
     docs = await _render_preload(subagent.id, user_id, preload)
-    return ActivatedTools(total=total, bind=bind, preload=preload, docs=docs)
+    return ActivatedTools(total=total, bind=bind, preload=preload, docs=docs, tool_names=names)
 
 
 async def _render_preload(integration_id: str, user_id: str | None, preload: list[str]) -> str:
@@ -191,6 +200,7 @@ async def _activate_mcp_tools(user_id: str, target: Subagent | CustomMcpSubagent
         preload=preload,
         docs=docs,
         preload_capped=over_cap and not preload,
+        tool_names=[tool.name for tool in tools],
     )
 
 
@@ -367,6 +377,14 @@ def _activation_header(integration_id: str, activated: ActivatedTools, stamped: 
                 "task needs — query search does not cover this integration in "
                 "this run."
             )
+    remaining = [
+        name for name in activated.tool_names if name not in bind and name not in preloaded
+    ]
+    if remaining:
+        shown = remaining[:ACTIVATION_TOOL_INDEX_MAX]
+        overflow = len(remaining) - len(shown)
+        more = f" (+{overflow} more — retrieve_tools finds them by name)" if overflow else ""
+        header_parts.append(f"Other {integration_id} tools by name: {', '.join(shown)}{more}.")
     header_parts.append("Anything you spawn inherits the bound tools.")
     return " ".join(header_parts) + "\n\n"
 
@@ -376,6 +394,13 @@ def _registry_backed(target: Subagent | CustomMcpSubagent) -> Subagent | None:
     if isinstance(target, CustomMcpSubagent) or is_per_user_mcp(target):
         return None
     return target
+
+
+async def _not_added_by(target: Subagent, user_id: str) -> bool:
+    integration = get_integration_by_id(target.id)
+    if integration is None or integration.origin != "user":
+        return False
+    return not await check_user_has_integration(user_id, target.id)
 
 
 async def _connect_and_activate(
@@ -400,6 +425,14 @@ async def _connect_and_activate(
             return await _activate_mcp_tools(user_id, target)
         except _MCP_ACTIVATION_ERRORS as e:
             return await _mcp_failure_text(target, user_id, e)
+    # A toolkit another user added is instance-wide, but only an add (connect_integration)
+    # puts it on this user's account, with the cap and the row that go with it.
+    if user_id and await _not_added_by(registry_target, user_id):
+        return (
+            f"{registry_target.name} is not in this user's integrations yet. Add it with "
+            f"connect_integration(integration_ids=['{registry_target.id}']), which also shows "
+            "its connect card."
+        )
     # Registering an unconnected integration's tools would bind tools that fail at
     # call time with an auth error, and the check is what renders the connect card.
     if registry_target.managed_by not in ("mcp", "internal") and user_id:

@@ -1,20 +1,20 @@
-"""Repository for the checkout_sessions collection.
+"""Repository for the checkout_sessions table.
 
-Records the Dodo checkout session id at checkout-creation time so the
-result page can resolve what a user bought even when the
-subscription.active webhook has not landed yet (the webhook-vs-redirect
-race): the session id is the stable reference Dodo can answer for before a
+Records the Dodo checkout session id at checkout-creation time so the result page can resolve
+what a user bought even when the subscription.active webhook has not landed yet (the
+webhook-vs-redirect race): the session id is the stable reference Dodo can answer for before a
 subscription row exists.
 """
 
-from app.db.repositories.base import UserScopedRepository
+from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
+from app.db.tables.billing import CheckoutSessionRow
 from app.models.payment_models import CheckoutSessionDocument
 
 
 class CheckoutSessionsRepository(
-    UserScopedRepository[CheckoutSessionDocument, CheckoutSessionDocument]
+    UserScopedPostgresRepository[CheckoutSessionDocument, CheckoutSessionDocument]
 ):
-    collection_name = "checkout_sessions"
+    table = CheckoutSessionRow
     document_model = CheckoutSessionDocument
     update_model = CheckoutSessionDocument
     uses_object_id = True
@@ -24,12 +24,12 @@ class CheckoutSessionsRepository(
     ) -> list[CheckoutSessionDocument]:
         """Return this user's most recently minted sessions, newest first.
 
-        Deliberately not a "latest" read: every paywall block mints a session, so the
-        newest row is usually unpaid and the paid one the caller wants sits below it.
+        Deliberately not a "latest" read: every paywall block mints a session, so the newest
+        row is usually unpaid and the paid one the caller wants sits below it.
         """
         return await self._find(
-            {"user_id": user_id},
-            sort=[("created_at", -1)],
+            CheckoutSessionRow.user_id == user_id,
+            sort=[("created_at", DESCENDING)],
             limit=limit,
         )
 

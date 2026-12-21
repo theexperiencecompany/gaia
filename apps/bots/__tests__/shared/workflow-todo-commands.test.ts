@@ -11,9 +11,9 @@ import type {
   WorkflowResponse,
 } from "@gaia/shared/api/generated";
 import {
+  type CardTarget,
   type CommandContext,
   GaiaClient,
-  type RichMessageTarget,
   todoCommand,
   workflowCommand,
 } from "@gaia/shared/bots";
@@ -45,7 +45,7 @@ function gaiaWith(responses: {
   return { gaia, transport };
 }
 
-function replyTarget(): RichMessageTarget & { sent: string[] } {
+function replyTarget(): CardTarget & { sent: string[] } {
   const sent: string[] = [];
   const record = async (text: string) => {
     sent.push(text);
@@ -56,9 +56,9 @@ function replyTarget(): RichMessageTarget & { sent: string[] } {
     platform: "discord",
     send: vi.fn(record),
     sendEphemeral: vi.fn(record),
-    sendRich: vi.fn(async () => ({ id: "m", edit: async () => undefined })),
+    sendCard: vi.fn(async () => ({ id: "m", edit: async () => undefined })),
     startTyping: vi.fn(async () => () => undefined),
-  } as unknown as RichMessageTarget & { sent: string[] };
+  } as unknown as CardTarget & { sent: string[] };
 }
 
 async function run(

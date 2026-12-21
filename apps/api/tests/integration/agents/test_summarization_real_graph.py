@@ -348,7 +348,7 @@ class TestSuccessiveTurns:
         summarizer = RecordingSummarizer(
             messages=iter([AIMessage(content=f"SUM-{i}") for i in range(20)])
         )
-        graph = _build(model, summarizer, trigger=6, keep=2)
+        graph = _build(model, summarizer, trigger=5, keep=1)
         config = _config("successive-turns")
 
         history: list[BaseMessage] = []

@@ -58,6 +58,31 @@ async def test_a_browser_that_died_is_replaced_on_the_next_render(chromium: Fake
     assert len(fresh.contexts) == 1 and not fresh.closed
 
 
+@pytest.mark.regression
+async def test_a_driver_that_died_is_read_once_and_its_browser_replaced_on_the_next_render(
+    chromium: FakeChromium,
+) -> None:
+    """Sentry GAIA-BACKEND-43Z: the driver's death sat unread in its transport future until it was collected."""
+    async with chromium_page(_VIEWPORT):
+        pass
+    dying = chromium.playwrights[0]
+    async with captured_wide_event() as event:
+        dying.driver_error.set_exception(Exception(CHROMIUM_DEAD_DRIVER_MESSAGE))
+        await asyncio.sleep(0)
+
+        async with chromium_page(_VIEWPORT):
+            pass
+
+    dead, fresh = chromium.browsers
+    assert dead.closed and dying.stopped
+    assert len(fresh.contexts) == 1 and not fresh.closed
+    [warning] = event["warnings"]
+    assert (warning["msg"], warning["error"]) == (
+        f"{LogTag.BROWSER} Render browser's driver died; replacing it",
+        CHROMIUM_DEAD_DRIVER_MESSAGE,
+    )
+
+
 async def test_a_connected_browser_that_cannot_open_a_context_is_replaced_for_the_render(
     chromium: FakeChromium,
 ) -> None:

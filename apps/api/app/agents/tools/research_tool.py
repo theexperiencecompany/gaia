@@ -7,6 +7,12 @@ from langchain_core.tools import tool
 from langgraph.types import StreamWriter
 from pydantic import BaseModel, ConfigDict
 
+from app.agents.tools.research_utils import (
+    RankedUrl,
+    build_research_cache_key,
+    decompose_research_queries,
+    rank_and_deduplicate_urls,
+)
 from app.constants.cache import ONE_HOUR_TTL
 from app.constants.log_tags import LogTag
 from app.constants.search import (
@@ -24,12 +30,6 @@ from app.templates.docstrings.research_tool_docs import (
     RESEARCH_INSTRUCTIONS,
 )
 from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
-from app.utils.research_utils import (
-    RankedUrl,
-    build_research_cache_key,
-    decompose_research_queries,
-    rank_and_deduplicate_urls,
-)
 from app.utils.search import search_for_research
 from app.utils.webpage_fetch import fetch_with_httpx
 from shared.py.wide_events import log

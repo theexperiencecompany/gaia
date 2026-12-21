@@ -17,7 +17,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
-              service: arq_worker
+              service: api
             exp_annotations:
               description: >-
                 Nobody has received a brief for six hours. Check that the worker is consuming the briefing queue, that brief workflows are still scheduled (the scheduler re-arms them after each run), and the outcome label of gaia_brief_run_total: runs that end skipped rather than failed point at the dormancy or quiet-note rules.

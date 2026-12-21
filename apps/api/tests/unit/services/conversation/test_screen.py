@@ -79,6 +79,7 @@ from tests.unit.services.conversation.log_helpers import (
     finished,
     logged,
     notice,
+    stop,
     todo_woke,
     user,
 )
@@ -646,6 +647,20 @@ def test_a_todo_or_workflow_run_done_while_its_approval_waits_still_asks_for_it(
     assert [card.data.status for card in work.approvals] == [ApprovalStatus.WAITING]
 
 
+@pytest.mark.regression
+def test_work_started_in_an_empty_conversation_is_stopped_only_by_a_stop() -> None:
+    started = WorkStarted(id="work:t1", task_id="t1", cause_through=0, cause_from=0)
+    log = [logged(1, started), logged(2, asked("ask:a1", "t1", "a1"))]
+
+    [work] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
+    assert isinstance(work, WorkItem)
+    assert [card.data.status for card in work.approvals] == [ApprovalStatus.WAITING]
+
+    [stopped] = project_screen(CONVERSATION_ID, [*log, logged(3, stop("s1"))], TEST_FILE_LINKS)
+    assert isinstance(stopped, WorkItem)
+    assert [card.data.status for card in stopped.approvals] == [ApprovalStatus.CANCELLED]
+
+
 def test_an_approval_reads_expired_once_the_log_moves_past_its_time() -> None:
     started = WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u1",))
     request = asked("ask:a1", "t1", "a1").model_copy(update={"expires_at": at(3)})
@@ -710,7 +725,6 @@ def test_an_approval_card_carries_the_calls_plain_description_for_every_surface(
     described = ApprovalDescription(
         action="Pay an invoice",
         headline="Pay invoice INV-7 to Acme",
-        confirm="pay it",
         details=[
             ApprovalDetail(label="Amount", value="$120"),
             ApprovalDetail(label="Payee", value="Acme"),
@@ -736,7 +750,7 @@ def _artifact(path: str) -> ToolDataEntry:
     return {"tool_name": "artifact_data", "data": data}
 
 
-def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each() -> None:
+def test_a_reply_delivers_exactly_the_files_the_model_attached_once_each() -> None:
     started = WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u1",))
     finished = WorkFinished(
         id="work:t1:finished",
@@ -749,11 +763,27 @@ def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each(
         id="r:reply",
         reply_id="r",
         attempt_id="1",
-        text="here",
+        text="here you go",
         narrates=("t1",),
-        tool_data=(_artifact("out/a.pdf"), _artifact("out/b.pdf")),
+        tool_data=(_artifact("out/a.pdf"), _artifact("out/b.pdf"), _artifact("out/stray.txt")),
     )
-    log = [logged(1, user("u1")), logged(2, started), logged(3, finished), logged(4, reply)]
+    settle = ReplySettled(
+        id="r:settled",
+        reply_id="r",
+        outcome=ReplyOutcome.ANSWERED,
+        answers=("u1",),
+        through=1,
+        quote_target=None,
+        narrates=("t1",),
+        attached=("out/a.pdf", "out/b.pdf"),
+    )
+    log = [
+        logged(1, user("u1")),
+        logged(2, started),
+        logged(3, finished),
+        logged(4, reply),
+        logged(5, settle),
+    ]
     [*_, item] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
     assert item.kind is ScreenItemKind.REPLY
     page = TEST_FILE_LINKS.conversation_page(CONVERSATION_ID)
@@ -762,6 +792,20 @@ def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each(
         ("out/b.pdf", page),
     ]
     assert page.endswith(f"/c/{CONVERSATION_ID}")
+
+
+def test_a_reply_the_model_attached_nothing_to_delivers_no_file() -> None:
+    reply = Reply(
+        id="r:reply",
+        reply_id="r",
+        attempt_id="1",
+        text="I changed out/a.pdf",
+        tool_data=(_artifact("out/a.pdf"),),
+    )
+    log = [logged(1, user("u1")), logged(2, reply)]
+    [*_, item] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
+    assert item.kind is ScreenItemKind.REPLY
+    assert item.files == ()
 
 
 def test_a_reply_and_its_work_name_the_newest_user_message_they_answer_as_the_retry_target() -> (

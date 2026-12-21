@@ -2,10 +2,9 @@
 
 Journal rows keep UTC instants, but the DAY an entry files under — and the
 clock time shown next to it — follows the user's home timezone, so a 2am
-IST chat lands in the user's today rather than UTC's yesterday. A missing
-or invalid stored timezone falls back to UTC (Timezone.parse logs a
-warning for an unrecognized value instead of raising), so a bad preference
-can never crash ingestion.
+IST chat lands in the user's today rather than UTC's yesterday. A user with
+no stored timezone files under UTC days; a stored zone is a ValidTimezone, so
+an unknown one never reaches here.
 """
 
 from datetime import UTC, date, datetime
@@ -15,8 +14,22 @@ from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 
+async def stored_home_timezone(user_id: str) -> Timezone | None:
+    """Return the home timezone stored on the user's profile; None when it is unset or does not parse."""
+    user = await user_repository.get(user_id)
+    stored = user.timezone if user else None
+    parsed = Timezone.try_parse(stored)
+    if parsed is None and stored and stored.strip():
+        log.warning(
+            "memory_stored_timezone_unparseable",
+            user_id=user_id,
+            error_type="unrecognized_timezone",
+        )
+    return parsed
+
+
 async def resolve_user_timezone(user_id: str) -> Timezone:
-    """Return the user's home timezone from their profile; UTC when missing or invalid.
+    """Return the user's home timezone from their profile; UTC when it has none.
 
     Timezone resolution is enrichment: a repository failure (malformed id, an
     infra hiccup) degrades to UTC instead of failing the retain that asked —
@@ -32,7 +45,7 @@ async def resolve_user_timezone(user_id: str) -> Timezone:
             error=str(e),
         )
         return Timezone.utc()
-    return Timezone.parse(user.timezone if user else None)
+    return Timezone.parse_strict(user.timezone if user else None)
 
 
 async def local_today(user_id: str) -> date:

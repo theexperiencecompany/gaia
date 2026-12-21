@@ -12,7 +12,7 @@ from langchain_core.messages import AIMessage
 import pytest
 
 from app.constants.llm import UNKNOWN_MODEL_NAME
-from app.db.repositories.usage_daily import UsageDailyIncrement
+from app.models.llm_call_models import ModelCallSpend
 from app.services.llm_metering import (
     LLMCallContext,
     TokenUsage,
@@ -210,7 +210,7 @@ async def test_the_priced_call_reaches_the_rollup_whole(
     assert cost == 0.25
     usage.assert_awaited_once_with(
         "u1",
-        UsageDailyIncrement(
+        ModelCallSpend(
             cost=0.25, input_tokens=100, output_tokens=20, cached_tokens=40, reasoning_tokens=7
         ),
         "req-1",
@@ -290,6 +290,24 @@ def test_a_non_finite_price_falls_back_to_the_table(raw: str | float) -> None:
     assert extract_message_cost(AIMessage(content="hi", response_metadata={"cost": raw})) is None
 
 
+def _byok(cost_details: object) -> AIMessage:
+    return AIMessage(
+        content="hi",
+        response_metadata={"cost": 0.0002, "is_byok": True, "cost_details": cost_details},
+    )
+
+
+@pytest.mark.regression
+def test_a_byok_price_adds_what_the_upstream_billed_to_openrouters_fee() -> None:
+    assert extract_message_cost(_byok({"upstream_inference_cost": 0.006})) == pytest.approx(0.0062)
+
+
+@pytest.mark.parametrize("details", [None, {}, {"upstream_inference_cost": "n/a"}], ids=str)
+def test_a_byok_price_without_the_upstream_charge_falls_back_to_the_table(details: object) -> None:
+    """OpenRouter's fee alone is not the call's price: a BYOK reply missing the upstream charge has none."""
+    assert extract_message_cost(_byok(details)) is None
+
+
 def test_a_negative_price_falls_back_to_the_table() -> None:
     assert extract_message_cost(AIMessage(content="hi", response_metadata={"cost": -1.0})) is None
 
@@ -326,7 +344,7 @@ async def test_a_non_finite_provider_price_is_repriced_from_the_table(
     price: MagicMock, usage: AsyncMock, bad_cost: float
 ) -> None:
     # `inf >= 0.0` is true, so a malformed provider cost would otherwise write a
-    # non-finite figure into budget windows and usage_daily, contaminating every total.
+    # non-finite figure into budget windows, contaminating every total.
     cost = await record_llm_call(
         user_id="u1",
         usage=TokenUsage(input_tokens=100, output_tokens=20, cached_tokens=0, reasoning_tokens=0),

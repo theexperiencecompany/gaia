@@ -9,11 +9,8 @@
  */
 
 import { isRetryableStatus, reconnectDelayMs } from "../retry";
-import {
-  FRAME_KIND,
-  type FrameParseError,
-  parseConversationEvent,
-} from "./frames";
+import { type FrameParseError, parseConversationEvent } from "./frames";
+import { FRAME_KIND } from "./kinds";
 import type { ConversationFrame, FrameGap } from "./types";
 
 /** What a platform gives the follower: its transport, its store, and where to report. */

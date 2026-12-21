@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import BaseTool, tool
+from langgraph.store.base import SearchOp
 import pytest
 
 from app.agents.core.nodes.pre_model_hooks import worker_pre_model_hooks
@@ -44,6 +45,7 @@ from app.constants.general import FINISH_TASK_NAME, SPAWN_AGENT_NAME
 from app.models.integration_models import UserToolNamespaces
 from app.override.langgraph_bigtool.agent_config import AgentConfig, ToolRetrievalConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
+from tests.factories import make_tool_call
 from tests.helpers import BindableToolsFakeModel, PassthroughFakeLLM
 
 
@@ -170,14 +172,10 @@ class _FakeStore:
         self._data = data
         self.calls: list[tuple[tuple[str, ...], str, int]] = []
 
-    async def asearch(
-        self,
-        namespace: tuple[str, ...],
-        query: str = "",
-        limit: int = 25,
-    ) -> list[Any]:
-        self.calls.append((namespace, query, limit))
-        return self._data.get(namespace, [])
+    async def abatch(self, ops: list[SearchOp]) -> list[list[Any]]:
+        for op in ops:
+            self.calls.append((op.namespace_prefix, op.query or "", op.limit))
+        return [self._data.get(op.namespace_prefix, []) for op in ops]
 
 
 class _RetrieveRegistry:
@@ -241,7 +239,7 @@ async def _run_provider_subagent_factory(
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(
@@ -300,15 +298,19 @@ async def test_the_subagent_stack_is_wired_with_the_parents_llm_and_space():
     )
 
     def _spy_create_subagent_middleware(
-        *, agent_name: str = "provider_subagent", subagent: SubagentStackOptions
+        *,
+        chat_llm: Any,
+        agent_name: str = "provider_subagent",
+        subagent: SubagentStackOptions,
     ) -> list[Any]:
+        captured["chat_llm"] = chat_llm
         captured["agent_name"] = agent_name
         captured["subagent"] = subagent
         return [mw]
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(
@@ -338,7 +340,7 @@ async def test_the_subagent_stack_is_wired_with_the_parents_llm_and_space():
     options = captured["subagent"]
     assert captured["agent_name"] == "provider_agent"
     assert options.enabled is False
-    assert options.llm is llm
+    assert captured["chat_llm"] is llm
     assert options.registry is None
     assert options.tool_space == "provider_space"
 
@@ -366,12 +368,24 @@ async def test_tool_runtime_config_builders_cover_direct_and_dynamic_modes():
     assert parent_direct.enable_retrieve_tools is False
     assert "p1" in parent_direct.initial_tool_names
     assert "read" in parent_direct.initial_tool_names
+    assert parent_direct.initial_tool_names == [
+        "p1",
+        "p2",
+        "t1",
+        "finish_task",
+        "read",
+        "bash",
+        "query_json",
+        "grep",
+    ]
 
     executor_child = build_executor_child_tool_runtime_config()
     assert executor_child.enable_retrieve_tools is True
     assert executor_child.initial_tool_names == [
         "read",
         "bash",
+        "query_json",
+        "grep",
         "execute",
         "get_tool_schema",
         "activate_integration",
@@ -398,6 +412,8 @@ def test_a_dynamic_provider_agent_binds_the_execute_proxy_at_startup() -> None:
         "search_memory",
         "read",
         "bash",
+        "query_json",
+        "grep",
         "execute",
         "get_tool_schema",
         "finish_task",
@@ -440,6 +456,8 @@ async def _spawn_graph_agent_kwargs(
     excluded: set[str],
     runtime: ToolRuntimeConfig,
     llm: Any = None,
+    store: Any = None,
+    compile_kwargs: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Capture the kwargs _build_spawn_graph hands to create_agent for this config.
 
@@ -451,10 +469,19 @@ async def _spawn_graph_agent_kwargs(
 
     def _fake_create_agent(**kwargs: Any) -> Any:
         captured.update(kwargs)
-        return SimpleNamespace(compile=lambda **_kwargs: MagicMock())
+
+        def _compile(**kwargs_for_compile: Any) -> Any:
+            if compile_kwargs is not None:
+                compile_kwargs.update(kwargs_for_compile)
+            return MagicMock()
+
+        return SimpleNamespace(compile=_compile)
 
     with (
-        patch("app.agents.core.subagents.spawn_agent.get_tools_store", new=AsyncMock()),
+        patch(
+            "app.agents.core.subagents.spawn_agent.get_catalog_store",
+            new=AsyncMock(return_value=store),
+        ),
         patch(
             "app.agents.core.subagents.spawn_agent.get_checkpointer_manager",
             new=AsyncMock(return_value=SimpleNamespace(get_checkpointer=MagicMock)),
@@ -503,6 +530,22 @@ async def test_spawn_graph_disables_retrieve_when_the_parent_did():
 
     assert captured["tools_config"].disable_retrieve_tools is True
     assert captured["tools_config"].retrieve_tools_coroutine is None
+
+
+@pytest.mark.asyncio
+async def test_spawn_graph_compiles_against_the_catalog_store():
+    store = MagicMock()
+    compiled: dict[str, Any] = {}
+
+    await _spawn_graph_agent_kwargs(
+        registry={"vfs_read": vfs_read},
+        excluded=set(),
+        runtime=ToolRuntimeConfig(initial_tool_names=["vfs_read"], enable_retrieve_tools=False),
+        store=store,
+        compile_kwargs=compiled,
+    )
+
+    assert compiled["store"] is store
 
 
 @pytest.mark.asyncio
@@ -796,7 +839,7 @@ async def test_base_subagent_wiring_uses_shared_tool_runtime_helpers():
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(
@@ -873,7 +916,7 @@ async def test_provider_subagent_defaults_tool_space_to_general():
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(
@@ -971,7 +1014,7 @@ async def _run_factory_recording_wiring(*, config: SubAgentToolConfig) -> dict[s
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(
@@ -1091,7 +1134,9 @@ async def test_a_subagents_execute_proxy_is_confined_to_its_own_tool_dict():
 
     with patch("app.agents.tools.execute.execute_tool.dispatch_tool", dispatch):
         await scoped["execute"].ainvoke(
-            {"task_description": "Run it", "tool_name": "normal_tool", "data": {}},
+            make_tool_call(
+                "execute", {"task_description": "Run it", "tool_name": "normal_tool", "data": {}}
+            ),
             config={"configurable": {}},
         )
 

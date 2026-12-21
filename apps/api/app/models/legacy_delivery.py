@@ -1,10 +1,10 @@
-"""Read a delivery mode from data written before delivery modes existed.
+"""Read a delivery mode from a run payload written before delivery modes existed.
 
-Workflows, run configurables and trigger contexts once carried a boolean
-notify flag instead of a delivery mode. Records, checkpoints and queued jobs
-from that time still exist, so every reader maps the flag the same way here:
-False ran silently; True, or no flag at all (the old default), pushed the result.
-Kept free of app imports beyond the enum so light models can use it.
+Run configurables and trigger contexts once carried a boolean notify flag instead of a
+delivery mode. LangGraph checkpoints and queued ARQ jobs from that time may still be read,
+so every reader maps the flag the same way here: False ran silently; True, or no flag at all
+(the old default), pushed the result. Kept free of app imports beyond the enum so light models
+can use it.
 """
 
 from collections.abc import Mapping
@@ -13,8 +13,6 @@ from pydantic import TypeAdapter
 
 from app.constants.workflows import WorkflowDelivery
 
-#: The flag a workflow record stored.
-LEGACY_WORKFLOW_NOTIFY_KEY = "notify_on_completion"
 #: The flag a run's configurable and its trigger context carried.
 LEGACY_RUN_NOTIFY_KEY = "workflow_notify_on_completion"
 

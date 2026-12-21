@@ -1,15 +1,20 @@
 """Unit tests for app.services.workflow.execution_service — wide-event contract."""
 
+from datetime import UTC, datetime
 import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.models.workflow_execution_models import FireAttempt, RunEndReason
+from app.models.workflow_models import TriggerType
 from app.services.workflow.execution_service import (
+    WorkflowFireInterrupted,
     complete_execution,
     create_execution,
     new_execution_id,
+    record_skipped_execution,
 )
 from shared.py.wide_events import log
 
@@ -55,6 +60,52 @@ class TestExecutionWideEventFields:
         assert workflow["steps_count"] == 3
         assert workflow["trigger_type"] == "integration"
         assert workflow["execution_id"] == "exec_1"
+
+
+@pytest.mark.unit
+class TestTheExecutionRecordsTheFireThatMadeIt:
+    async def test_a_started_execution_is_stored_under_the_trigger_that_fired_it(self) -> None:
+        with patch(
+            f"{_MOD}.workflow_executions_repository.create",
+            new_callable=AsyncMock,
+            return_value=SimpleNamespace(execution_id="exec_1"),
+        ) as create:
+            await create_execution(workflow_id="wf_1", user_id="u1", trigger_type="integration")
+
+        stored = create.await_args.args[0]
+        assert stored.trigger_type is TriggerType.INTEGRATION
+
+    async def test_a_skipped_fire_is_recorded_closed_with_its_occurrence_and_reason(self) -> None:
+        occurrence = datetime(2026, 12, 9, 9, 0, tzinfo=UTC)
+        attempt = FireAttempt(workflow_id="wf_1", execution_id="exec_1", scheduled_for=occurrence)
+
+        with patch(
+            f"{_MOD}.workflow_executions_repository.record_skipped", new_callable=AsyncMock
+        ) as record:
+            await record_skipped_execution(
+                attempt,
+                "u1",
+                "schedule",
+                end_reason=RunEndReason.OVERLAPPED,
+                summary="a run was already in flight",
+            )
+
+        stored = record.await_args.args[0]
+        assert (stored.execution_id, stored.workflow_id, stored.user_id) == ("exec_1", "wf_1", "u1")
+        assert (stored.status, stored.end_reason) == ("skipped", RunEndReason.OVERLAPPED)
+        assert stored.trigger_type is TriggerType.SCHEDULE
+        assert stored.scheduled_for == occurrence
+        assert stored.summary == "a run was already in flight"
+
+
+@pytest.mark.unit
+def test_an_interrupted_fire_tells_the_user_the_server_restarted_and_work_may_have_happened() -> (
+    None
+):
+    assert str(WorkflowFireInterrupted()) == (
+        "This run stopped partway because the server running it restarted. "
+        "Anything it had started before then may already have happened."
+    )
 
 
 @pytest.mark.unit

@@ -9,17 +9,17 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("parseImageRef", () => {
   it("reads a Docker Hub official image as library/<name> on its API host", () => {
-    expect(parseImageRef("mongo:8")).toEqual({
+    expect(parseImageRef("redis:8")).toEqual({
       host: "registry-1.docker.io",
-      repository: "library/mongo",
+      repository: "library/redis",
       reference: "8",
     });
   });
 
   it("reads a Docker Hub user image and a GHCR image", () => {
-    expect(parseImageRef("chromadb/chroma:1.5.1")).toMatchObject({
+    expect(parseImageRef("grafana/grafana:11.0")).toMatchObject({
       host: "registry-1.docker.io",
-      repository: "chromadb/chroma",
+      repository: "grafana/grafana",
     });
     expect(
       parseImageRef("ghcr.io/theexperiencecompany/gaia:v0.7.0-beta.3"),
@@ -39,10 +39,10 @@ describe("tokenUrl", () => {
   it("builds the token request a registry's challenge names", () => {
     expect(
       tokenUrl(
-        'Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:library/mongo:pull"',
+        'Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:library/redis:pull"',
       ),
     ).toBe(
-      "https://auth.docker.io/token?service=registry.docker.io&scope=repository%3Alibrary%2Fmongo%3Apull",
+      "https://auth.docker.io/token?service=registry.docker.io&scope=repository%3Alibrary%2Fredis%3Apull",
     );
   });
 
@@ -74,7 +74,7 @@ describe("imageLayerSizes", () => {
             status: 401,
             headers: {
               "www-authenticate":
-                'Bearer realm="https://auth.example/token",service="reg",scope="repository:library/mongo:pull"',
+                'Bearer realm="https://auth.example/token",service="reg",scope="repository:library/redis:pull"',
             },
           });
         }
@@ -104,7 +104,7 @@ describe("imageLayerSizes", () => {
       }),
     );
 
-    const sizes = await imageLayerSizes("mongo:8", "arm64");
+    const sizes = await imageLayerSizes("redis:8", "arm64");
 
     expect([...sizes]).toEqual([
       ["aaaaaaaaaaaa", 1000],

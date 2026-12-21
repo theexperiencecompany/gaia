@@ -17,14 +17,13 @@ from datetime import UTC, datetime
 from sqlalchemy import update
 
 from app.agents.llm.client import register_llm_providers
-from app.db.chroma.chromadb import init_chroma
 from app.db.postgresql import init_postgresql_engine
 from app.db.repositories.users import user_repository
+from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
 from app.memory.engine import memory_engine
 from app.memory.extraction import categorize_fact
 from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import MemoryRecord
 
 # Re-file against the canonical taxonomy, not the user's existing folders, so a
 # fact wrongly sitting in (say) work/gaia is judged afresh.
@@ -69,7 +68,6 @@ async def main() -> None:
     args = parser.parse_args()
 
     init_postgresql_engine()
-    init_chroma()
     register_llm_providers()
 
     if args.user_id:

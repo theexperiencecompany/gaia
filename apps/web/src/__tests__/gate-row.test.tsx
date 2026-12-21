@@ -74,6 +74,29 @@ describe("a job's rule row", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
+  it.each([
+    [
+      "A new message changes the thread",
+      "Only when a new message changes the thread",
+    ],
+    ["VIP customers write in", "Only when VIP customers write in"],
+    ["I reply to Andrew", "Only when I reply to Andrew"],
+    ["A/B tests fail", "Only when A/B tests fail"],
+  ])("reads %j in sentence case", (condition, sentence) => {
+    renderRow({
+      condition,
+      saved: saved({ condition, display_condition: condition }),
+    });
+
+    expect(row().textContent).toContain(sentence);
+  });
+
+  it("names what the rule watches under it", () => {
+    renderRow({ source: "New Gmail Message" });
+
+    expect(row().textContent).toContain("New Gmail Message");
+  });
+
   it("counts what the rule skipped, and says nothing when it skipped nothing", () => {
     renderRow({
       saved: saved({ recent_skips: [OLDER, NEWER], skipped_count: 2 }),

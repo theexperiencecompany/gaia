@@ -15,7 +15,7 @@ import json
 import re
 
 from app.constants.agents import PLAYBOOK_TOOL_NAMES, AgentTag, wrap_agent_payload
-from app.models.workflow_execution_models import WorkflowExecution
+from app.models.workflow_execution_models import WorkflowExecutionDocument
 
 #: Bounds on the rendered block. The trace itself is stored whole — this caps only
 #: what a single run pays to read the previous one, so a 300-call run can't
@@ -43,7 +43,7 @@ LAST_RUN_DATA_BOUNDARY = (
 _LAST_RUN_TAG_OPEN = re.compile(rf"<(?=/?\s*{AgentTag.LAST_RUN}\b)", re.IGNORECASE)
 
 
-def render_last_run(execution: WorkflowExecution) -> str:
+def render_last_run(execution: WorkflowExecutionDocument) -> str:
     """Return the previous run as the <last_run> block folded into the next run's brief."""
     when = (execution.completed_at or execution.started_at).isoformat()
     lines = [f"at: {when}", f"status: {execution.status}"]

@@ -6,6 +6,7 @@ production classes with fake provider implementations (no real DB connections).
 """
 
 import asyncio
+from functools import partial
 from unittest.mock import patch
 
 import pytest
@@ -397,7 +398,7 @@ class TestProviderTeardown:
         def configure() -> None:
             configured["count"] += 1
 
-        loader = LazyLoader(
+        loader: LazyLoader[None] = LazyLoader(
             loader_func=configure,
             required_keys=["ok"],
             strategy=MissingKeyStrategy.WARN,
@@ -458,7 +459,7 @@ class TestTeardownOrder:
         for name in names:
             registry.register(
                 name=name,
-                loader_func=lambda n=name: FakeClient(n),
+                loader_func=partial(FakeClient, name),
                 required_keys=["ok"],
                 strategy=MissingKeyStrategy.WARN,
             )
@@ -720,7 +721,7 @@ class TestEdgeCases:
             loader_func=lambda: "unreachable",
             required_keys=["present"],
             strategy=MissingKeyStrategy.ERROR,
-            validate_values_func=lambda keys: False,
+            validate_values_func=lambda: False,
         )
 
         with pytest.raises(ConfigurationError, match="validation failed"):

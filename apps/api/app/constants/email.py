@@ -10,7 +10,7 @@ from typing import Literal
 
 from app.constants.log_tags import LogTag
 
-# Per-message fields the Gmail summary tool can project to.
+# Per-message fields the Gmail fetch tools can project to: exactly the message view's wire keys.
 MessageFieldLiteral = Literal[
     "id",
     "threadId",
@@ -26,7 +26,11 @@ MessageFieldLiteral = Literal[
     "isRead",
     "attachments",
     "labels",
+    "bucket",
 ]
+
+# The Inbox desk's verdict on a message its own run fetched; carried whatever fields were asked for.
+DESK_BUCKET_FIELD: MessageFieldLiteral = "bucket"
 
 # Gmail API / Composio / snake_case spellings models send for a projected field (prod: "date"
 # alone was 61 refused GMAIL_FETCH_MESSAGES calls), read as the field they name.
@@ -36,10 +40,16 @@ MESSAGE_FIELD_SYNONYMS: dict[str, MessageFieldLiteral] = {
     "internal_date": "time",
     "message_id": "id",
     "messageId": "id",
+    "draft_id": "id",
+    "draftId": "id",
+    "messageTimestamp": "time",
     "thread_id": "threadId",
     "labelIds": "labels",
     "label_ids": "labels",
     "hasAttachment": "attachments",
+    "attachmentList": "attachments",
+    "is_unread": "isRead",
+    "from_name": "from",
 }
 
 # Curated per-message fields returned when the caller does not specify any:
@@ -67,7 +77,7 @@ EMAIL_ATTACHMENT_FAIL_LOG = "File attachment could not be resolved"
 EMAIL_ATTACHMENT_FAIL_WHY = "The file could not be read or uploaded."
 EMAIL_ATTACHMENT_FAIL_FIX = "Check the workspace path or URL is correct, then retry."
 
-# Gmail compose hooks (app/utils/composio_hooks/gmail_hooks.py) — same single-line
+# Gmail compose hooks (app/services/composio/hooks/gmail_hooks.py) — same single-line
 # rule as above. Import LogTag so the f-string prefix stays identical.
 GMAIL_TO_MAPPED_LOG = f"{LogTag.COMPOSIO} Mapped 'to' to 'recipient_email' for"
 GMAIL_SKIP_STREAM_LOG = f"{LogTag.COMPOSIO} Skipping streaming: missing fields"
@@ -151,6 +161,9 @@ SIGNUP_EMAIL_JOB_ID_TEMPLATE = "signupmail:{user_id}"
 # Resend drops a repeat send under this key for 24h, so a welcome email the
 # provider accepted but whose stamp write failed is not re-mailed by the hourly sweep.
 WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "welcome-email:{user_id}"
+# The same 24h memory, so an outbox retry after a send whose outcome was never recorded
+# does not welcome a subscriber twice; the outbox's retries end well inside it.
+PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "pro-subscription-email:{subscription_id}"
 # Past Resend's 24h key memory a retry could be a second copy, so an older owed
 # welcome email is abandoned; the hour of margin covers queue-to-send latency.
 WELCOME_EMAIL_RESEND_WINDOW = timedelta(hours=23)
@@ -164,6 +177,19 @@ SIGNUP_EMAIL_SWEEP_LOOKBACK_DAYS = 7
 # Capped per run so a backlog drains gradually rather than spiking the ESP; the
 # stamps make the next run resume with whoever is left.
 SIGNUP_EMAIL_SWEEP_MAX_USERS_PER_RUN = 200
+
+# A support request's emails: one ARQ job per email, so a retry resends only the email that failed.
+SUPPORT_TEAM_EMAIL_TASK = "send_support_team_email"
+SUPPORT_USER_EMAIL_TASK = "send_support_user_email"
+# The job id is what makes a duplicate enqueue a no-op: one job per ticket and recipient.
+SUPPORT_TEAM_EMAIL_JOB_ID_TEMPLATE = "supportmail:{ticket_id}:team:{support_email}"
+SUPPORT_USER_EMAIL_JOB_ID_TEMPLATE = "supportmail:{ticket_id}:user"
+# Resend drops a repeat send under this key for 24h, so a job that sent but died before
+# finishing does not mail the same person twice when ARQ runs it again.
+SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "support-email:{ticket_id}:{recipient}"
+SUPPORT_EMAIL_RETRY_DELAY = timedelta(seconds=30)
+# Delays double from the first (30s, 1m, 2m, 4m, 8m): about 15 minutes of provider outage is covered.
+SUPPORT_EMAIL_MAX_TRIES = 6
 
 # Email profile previews (email links in chat markdown)
 MAILTO_PREFIX = "mailto:"

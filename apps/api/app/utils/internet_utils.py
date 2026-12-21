@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Callable
 import ipaddress
 import socket
 from typing import cast
@@ -98,8 +99,8 @@ async def _validate_url_for_fetch(url: str) -> None:
     Safe to call multiple times (e.g. per redirect hop).
     """
     try:
-        parsed = urlparse(url)
-    except ValueError as exc:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid URL.",
@@ -111,7 +112,7 @@ async def _validate_url_for_fetch(url: str) -> None:
             detail="Only http(s) URLs are allowed.",
         )
 
-    hostname = parsed.hostname
+    hostname = parsed.host
     if not hostname:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -152,8 +153,13 @@ async def _validate_url_for_fetch(url: str) -> None:
         )
 
 
-async def fetch_url_metadata(url: str) -> URLResponse:
-    """Fetch metadata for a URL, with caching and database fallback."""
+async def fetch_url_metadata(
+    url: str, *, hop_allowed: Callable[[str], bool] | None = None
+) -> URLResponse:
+    """Fetch metadata for a URL, with caching and database fallback.
+
+    hop_allowed narrows which redirect targets may be fetched; a refused hop is a 400.
+    """
     log.set(url=url, operation="fetch_url_metadata")
     await _validate_url_for_fetch(url)
 
@@ -167,8 +173,8 @@ async def fetch_url_metadata(url: str) -> URLResponse:
     if stored is not None:
         return URLResponse(**stored.model_dump())
 
-    metadata = await scrape_url_metadata(url)
-    await search_url_repository.create(SearchUrlDocument(**metadata.model_dump()))
+    metadata = await scrape_url_metadata(url, hop_allowed=hop_allowed)
+    await search_url_repository.store_if_absent(SearchUrlDocument(**metadata.model_dump()))
     await set_cache(cache_key, metadata.model_dump(), 864000)
 
     return metadata
@@ -196,7 +202,9 @@ def _absolute_url(base_url: str, relative_url: str | None) -> str | None:
     return urljoin(base_url, relative_url)
 
 
-async def _fetch_following_redirects(url: str) -> httpx.Response | None:
+async def _fetch_following_redirects(
+    url: str, hop_allowed: Callable[[str], bool] | None
+) -> httpx.Response | None:
     """Fetch url, following redirects by hand so every hop re-passes the SSRF guard.
 
     Returns None once the redirect budget is exhausted.
@@ -212,6 +220,11 @@ async def _fetch_following_redirects(url: str) -> httpx.Response | None:
                 return response
             current_url = str(httpx.URL(current_url).join(next_location))
             await _validate_url_for_fetch(current_url)
+            if hop_allowed is not None and not hop_allowed(current_url):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Redirect target is not allowed.",
+                )
 
     log.debug("redirect_limit_exceeded", url=url)
     return None
@@ -246,9 +259,11 @@ def _parse_url_metadata(url: str, content: bytes) -> URLResponse:
     )
 
 
-async def scrape_url_metadata(url: str) -> URLResponse:
+async def scrape_url_metadata(
+    url: str, *, hop_allowed: Callable[[str], bool] | None = None
+) -> URLResponse:
     try:
-        response = await _fetch_following_redirects(url)
+        response = await _fetch_following_redirects(url, hop_allowed)
         if response is None:
             return _empty_metadata(url)
 

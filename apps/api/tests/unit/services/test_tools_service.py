@@ -3,10 +3,12 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.config.oauth_config import set_user_toolkit_integrations
 from app.constants.integrations import IntegrationStatus
 from app.constants.mcp import MCP_RENAMED_TOOL_NOTE
 from app.models.hil_models import HILPreferences
 from app.models.integration_models import McpToolsRollupEntry, StoredIntegrationTool
+from app.models.mcp_config import ComposioConfig
 from app.models.tools_models import ToolsCategoryResponse, ToolsListResponse
 from app.services.hil.policy import is_gated
 from app.services.hil.tool_key import MCPToolIdentity, hil_tool_key
@@ -19,6 +21,7 @@ from app.services.tools.tools_service import (
     get_tool_categories,
     get_tools_by_category,
 )
+from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import make_integration_record
 
@@ -66,6 +69,23 @@ class TestGetIntegrationName:
         ):
             assert get_integration_name("gmail") == "Gmail"
             assert get_integration_name("Gmail") == "Gmail"
+
+    def test_resolves_a_user_added_toolkit(self):
+        set_user_toolkit_integrations(
+            [
+                make_oauth_integration(
+                    integration_id="splitwise",
+                    name="Splitwise",
+                    managed_by="composio",
+                    origin="user",
+                    composio_config=ComposioConfig(auth_config_id="ac_user", toolkit="SPLITWISE"),
+                )
+            ]
+        )
+        try:
+            assert get_integration_name("Splitwise") == "Splitwise"
+        finally:
+            set_user_toolkit_integrations([])
 
     def test_returns_none_for_unknown(self):
         with patch("app.config.oauth_config.OAUTH_INTEGRATIONS", []):
@@ -368,26 +388,6 @@ class TestBuildToolsResponse:
 
         assert result.total_count == 0
 
-    async def test_mcp_skips_tool_without_name(self):
-        global_mcp = {
-            "cust_1": {
-                "name": "Cust",
-                "icon_url": None,
-                "tools": [{"name": ""}, {"name": "valid_tool"}],
-            }
-        }
-        user_records = [
-            make_integration_record(
-                user_id="user_123", integration_id="cust_1", status=IntegrationStatus.CONNECTED
-            )
-        ]
-
-        with self._patch_deps({}, global_mcp, user_records=user_records):
-            result = await _build_tools_response("user_123")
-
-        assert result.total_count == 1
-        assert result.tools[0].name == "valid_tool"
-
     async def test_mcp_skips_duplicate_tool_names(self):
         tool = _mock_tool("shared_tool")
         cat = _mock_category(tools=[tool])
@@ -478,25 +478,6 @@ class TestBuildToolsResponse:
         mock_log.set.assert_called_once_with(
             tools={"total_count": 3, "locked_count": 1, "category_count": 2}
         )
-
-    async def test_a_nameless_mcp_tool_is_logged_against_the_asking_user(self):
-        global_mcp = {"cust_1": {"name": "Cust", "tools": [{"name": ""}]}}
-        user_records = [
-            make_integration_record(
-                user_id="user_123", integration_id="cust_1", status=IntegrationStatus.CONNECTED
-            )
-        ]
-
-        with (
-            self._patch_deps({}, global_mcp, user_records=user_records),
-            patch("app.services.tools.tools_service.log") as mock_log,
-        ):
-            await _build_tools_response("user_123")
-
-        assert mock_log.warning.call_args.kwargs == {
-            "integration_id": "cust_1",
-            "user_id": "user_123",
-        }
 
 
 # ---------------------------------------------------------------------------
@@ -720,25 +701,6 @@ class TestLockedAndFilteredTools:
         )
         assert result.total_count == 0
 
-    async def test_tool_with_no_name_skipped(self):
-        global_mcp = {
-            "m1": {
-                "name": "M1",
-                "icon_url": None,
-                "tools": [{"name": ""}, {"name": "valid"}],
-            }
-        }
-        result = await self._build(
-            [
-                make_integration_record(
-                    user_id="user_123", integration_id="m1", status=IntegrationStatus.CONNECTED
-                )
-            ],
-            global_mcp,
-        )
-        assert result.total_count == 1
-        assert result.tools[0].name == "valid"
-
 
 # ---------------------------------------------------------------------------
 # get_integration_tool_list — the approval key each per-tool switch writes
@@ -761,6 +723,26 @@ class TestIntegrationToolApprovalKey:
             (tool,) = await get_integration_tool_list("gmail")
 
         assert tool.approval_key == "GMAIL_SEND_EMAIL"
+
+    async def test_browser_submit_lists_one_switch_per_kind_a_user_may_allow(self):
+        """S3: a bare browser_submit switch was read by nothing; pay and delete always ask, so have none."""
+        category = _mock_category(tools=[_mock_tool("browser_submit")])
+        category.tools[0].destructive = True
+        category.tools[0].tool.description = "Click a final step"
+        registry = MagicMock()
+        registry.get_all_category_objects.return_value = {"browser": category}
+        with patch(
+            "app.services.tools.tools_service.get_tool_registry",
+            new=AsyncMock(return_value=registry),
+        ):
+            rows = await get_integration_tool_list("browser")
+
+        assert [(row.approval_key, row.rule_value) for row in rows] == [
+            ("browser_submit:agree", "agree"),
+            ("browser_submit:send", "send"),
+            ("browser_submit:submit", "submit"),
+        ]
+        assert {row.name for row in rows} == {"browser_submit"}
 
     async def test_a_registry_tool_from_a_no_auth_mcp_keys_by_its_server(self):
         """Seen on this branch: deepwiki's toggle wrote ask_question while the gate read mcp:deepwiki:ask_question."""
@@ -861,7 +843,7 @@ class TestSettingsKeyIsTheKeyTheGateReads:
 
         prefs = HILPreferences(mode="always_ask", tool_overrides={listed.approval_key: False})
         with patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)):
-            assert await is_gated(prefs, "ask_question", tool) is False
+            assert await is_gated(prefs, "ask_question", tool, {}) is False
 
     async def test_a_user_mcp_tool_switched_off_in_settings_is_not_gated_under_a_collision_name(
         self,
@@ -889,4 +871,4 @@ class TestSettingsKeyIsTheKeyTheGateReads:
 
         prefs = HILPreferences(mode="always_ask", tool_overrides={listed.approval_key: False})
         with patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)):
-            assert await is_gated(prefs, live.name, live) is False
+            assert await is_gated(prefs, live.name, live, {}) is False

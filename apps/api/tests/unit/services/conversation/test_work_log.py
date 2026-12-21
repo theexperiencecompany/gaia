@@ -10,6 +10,7 @@ from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.models.agent_config import StepTurnRef
 from app.models.conversation_frame_models import EntryFrame
 from app.models.conversation_log_models import (
+    MadeInApp,
     StopBy,
     StopRequested,
     WorkFinished,
@@ -26,6 +27,7 @@ from app.services.conversation.work_log import (
     approvals_awaited_by,
     record_approval_requested,
     record_gaia_stop,
+    record_user_stop,
     record_work_carried,
     record_work_finished,
     record_work_started,
@@ -37,6 +39,7 @@ from tests.unit.services.conversation.log_helpers import asked, stop, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     USER,
+    EffectCall,
     Runtime,
 )
 
@@ -128,9 +131,13 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
     assert await record_work_carried(CONVERSATION, USER, "t1")
     shown: ToolDataEntry = {"tool_name": "weather", "data": {"city": "Pune"}}
     image = ImageData(url="https://img", prompt="a map")
+    made = MadeInApp(
+        tool="GMAIL_CREATE_EMAIL_DRAFT", arguments={"body": "hi"}, returned={"id": "r"}
+    )
     report = WorkReport(
         text="done it",
         tool_data=[shown],
+        made=[made],
         note="checked",
         nothing_for_user=True,
         image=image,
@@ -144,6 +151,7 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
         task_id="t1",
         outcome=WorkOutcome.DONE,
         report="done it",
+        made=(made,),
         tool_data=(shown,),
         note="checked",
         nothing_for_user=True,
@@ -181,6 +189,21 @@ async def test_carried_work_with_no_cause_is_caused_by_everything_logged(rt: Run
     assert (await rt.entries())[-1].entry == WorkStarted(
         id="work:t1", task_id="t1", cause_through=2, cause_from=2, detached=True, exclusive=True
     )
+
+
+@pytest.mark.regression
+async def test_carried_work_in_an_empty_conversation_starts_and_a_later_stop_cancels_it(
+    rt: Runtime,
+) -> None:
+    # Sentry GAIA-BACKEND-49K: a playbook replay into a brand-new workflow conversation.
+    assert await record_work_carried(CONVERSATION, USER, "t1", detached=True, exclusive=True)
+    assert (await rt.entries())[-1].entry == WorkStarted(
+        id="work:t1", task_id="t1", cause_through=0, cause_from=0, detached=True, exclusive=True
+    )
+    assert await record_user_stop(CONVERSATION, USER, "s1") == WorkCancelled(
+        pending_task_ids=["t1"]
+    )
+    assert (await rt.log.state(CONVERSATION, USER)).work == ()
 
 
 async def test_carried_work_answering_a_cause_names_it(rt: Runtime) -> None:
@@ -319,8 +342,11 @@ async def test_gaias_stop_covers_what_came_before_its_batch_and_cancels_that_wor
 
 async def test_gaias_stop_with_nothing_running_cancels_nothing(rt: Runtime) -> None:
     step = await step_answering(rt, "u1")
+    rt.effects.addressed.clear()
     assert await record_gaia_stop(step, CONVERSATION, USER, "x") == WorkCancelled()
     assert [call.name for call in rt.effects.calls if call.name == "cancel_work"] == []
+    assert EffectCall("stop_browser") in rt.effects.calls
+    assert rt.effects.addressed == [(CONVERSATION, USER)]
 
 
 async def test_live_work_lists_only_the_approvals_its_own_tasks_wait_on(rt: Runtime) -> None:

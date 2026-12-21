@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 
+from app.db.postgresql import run_with_postgres
 from app.services.workspace_sync import sync_stale_user_workspaces
 
 
@@ -56,7 +57,7 @@ def main() -> None:
         help="Re-provision even when the on-disk skills marker is already current.",
     )
     args = parser.parse_args()
-    raise SystemExit(asyncio.run(_run(args)))
+    raise SystemExit(asyncio.run(run_with_postgres(_run(args))))
 
 
 if __name__ == "__main__":
