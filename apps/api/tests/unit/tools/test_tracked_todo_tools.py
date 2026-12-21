@@ -2155,7 +2155,7 @@ class TestCreateTrackedTodoSuccess:
                 return_value=self._response(scheduled_at=saved),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
                 return_value=True,
             ) as mock_schedule,
