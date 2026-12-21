@@ -143,6 +143,7 @@ def item_line(
         parts.append(stands)
     if item.detail:
         parts.append(item.detail)
+    parts += item.changes
     parts += _when(item_id, item, clock, voiced)
     if item.people:
         signal = item.signal
@@ -267,10 +268,11 @@ class _Laid:
 
 
 def _title_line(item_id: int, item: BriefCandidate, clock: UserClock) -> str:
-    """Say an item by its head and title, still marked as a repeat when one."""
-    line = TITLE_ONLY_LINE.format(head=_head(item_id, item), title=item.title)
-    repeat = repeat_note(item, clock)
-    return f"{line} | {repeat}" if repeat is not None else line
+    """Say an item by its head and title, with how it changed and still marked as a repeat when one."""
+    parts = [TITLE_ONLY_LINE.format(head=_head(item_id, item), title=item.title), *item.changes]
+    if (repeat := repeat_note(item, clock)) is not None:
+        parts.append(repeat)
+    return " | ".join(parts)
 
 
 def _laid_out(pool: FactPool, ids: Iterable[int]) -> _Laid:
@@ -333,9 +335,9 @@ def group_lines(pool: FactPool) -> list[str]:
             group=group, app=pool.items[ids[0]].app, ids=members, news=len(fresh)
         )
         moved = sum(pool.items[i].moved for i in fresh)
-        lines.append(
-            line + GROUP_CHANGES.format(new=len(fresh) - moved, moved=moved) if fresh else line
-        )
+        gone = sum(pool.items[i].gone for i in fresh)
+        counts = GROUP_CHANGES.format(new=len(fresh) - moved - gone, moved=moved, gone=gone)
+        lines.append(line + counts if fresh else line)
     return lines
 
 

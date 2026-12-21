@@ -113,6 +113,8 @@ class SlotValues:
     series: Mapping[str, Mapping[SeriesField, str]] = field(default_factory=dict)
     #: Figures the facts' own words carry ("1x" in a quoted ask), which prose may quote as they stand.
     quoted: frozenset[str] = frozenset()
+    #: The apps the brief could not read, which its message names, each once.
+    unread: tuple[str, ...] = ()
 
 
 class SlotError(ValueError):
@@ -122,7 +124,8 @@ class SlotError(ValueError):
 _KINDS = "|".join(re.escape(kind.value) for kind in SlotKind)
 _FACT = re.escape(SlotKind.FACT.value)
 _VALUE_SLOT_RE = re.compile(rf"\[\[({_KINDS}):(\w+)(?:\.(\w+))?\]\]")
-LINK_SLOT_RE = re.compile(rf"\[([^\[\]\n]+)\]\({_FACT}:(\d+)\)")
+# A link's phrase holds a word: "[ ](fact:1)" renders blank, so it is left as a malformed slot.
+LINK_SLOT_RE = re.compile(rf"\[([^\[\]\n]*[^\[\]\s][^\[\]\n]*)\]\({_FACT}:(\d+)\)")
 # What is left of a slot the model mangled once every well-formed one is taken out.
 _KIND_PREFIXES = "|".join(rf"\b{re.escape(kind.value)}:" for kind in SlotKind)
 _SLOT_RESIDUE_RE = re.compile(
@@ -280,20 +283,38 @@ def _counted(values: SlotValues) -> set[str]:
     return counted
 
 
+def _names(values: SlotValues) -> list[str]:
+    """Return every name the facts carry: each title, each item's app, each app left unread."""
+    titles = [fact.title for fact in values.facts.values()]
+    apps = [fact.app for fact in values.facts.values() if fact.app is not None]
+    return [*titles, *apps, *values.unread]
+
+
 def _typed_figures(text: str, values: SlotValues) -> list[str]:
-    """Return each word with a digit no fact carries as it stands: no title, own words or count."""
-    held = (
-        {word.strip(_WORD_EDGES) for fact in values.facts.values() for word in fact.title.split()}
-        | values.quoted
-        | _counted(values)
-    )
+    """Return each word with a digit no fact carries as it stands: no name, own words or count.
+
+    A digit inside a name the facts carry ("Context7", "Mem0") is the name's, never a figure.
+    """
+    held = {
+        word.casefold()
+        for word in (
+            {word.strip(_WORD_EDGES) for name in _names(values) for word in name.split()}
+            | values.quoted
+            | _counted(values)
+        )
+    }
     words = [word.strip(_WORD_EDGES) for word in text.split()]
-    return [word for word in words if any(ch.isdigit() for ch in word) and not _held(word, held)]
+    return [
+        word
+        for word in words
+        if any(ch.isdigit() for ch in word) and not _held(word.casefold(), held)
+    ]
 
 
 def _held(word: str, held: set[str]) -> bool:
-    """Say whether a typed word is held figures: as it stands, plural ("1:1s"), or hyphened ("300-user")."""
-    if word in held or word.removesuffix("s") in held:
+    """Say whether a typed word is held figures: as it stands, case aside, plural ("1:1s"), possessive ("Mem0's") or hyphened ("300-user")."""
+    stem = word.removesuffix("'s").removesuffix("\u2019s")
+    if word in held or stem in held or word.removesuffix("s") in held:
         return True
     parts = word.split("-")
     figures = [part for part in parts if any(ch.isdigit() for ch in part)]

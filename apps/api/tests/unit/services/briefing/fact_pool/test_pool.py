@@ -880,12 +880,13 @@ class TestAnEmptyPool:
             5: item("linear", "Linear"),
             6: item("linear", "Linear", moved=True),
             7: item("slack", "Slack", seen_before=True),
+            8: item("linear", "Linear", state="lookback", gone=True),
         }
         pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
 
         assert group_lines(pool) == [
-            "G1 | Gmail | items 1, 3 | 1 with news: 1 new since the last brief, 0 moved",
-            "G2 | Linear | items 2, 5, 6 | 2 with news: 1 new since the last brief, 1 moved",
+            "G1 | Gmail | items 1, 3 | 1 with news: 1 new since the last brief, 0 moved, 0 gone",
+            "G2 | Linear | items 2, 5, 6, 8 | 3 with news: 1 new since the last brief, 1 moved, 1 gone",
             "G3 | Slack | items 7 | 0 with news",
         ]
         assert "GROUPS\n" + "\n".join(group_lines(pool)) + "\nSERIES" in pool_block(pool)
@@ -1019,6 +1020,24 @@ class TestAnEmptyPool:
         assert short.startswith(f"2. [Linear] {item_state(items[2])}: ENG-2 retries")
         assert repeat_note(items[2], CONTEXT.clock) in short
         assert "x" * 150 not in short
+
+    def test_a_changed_row_past_its_groups_whole_share_still_says_how_it_changed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """#2317 review: a title-only row lost "due moved from Fri to Mon", so the change went unsaid."""
+        items = {
+            1: _flood_row(1),
+            2: _flood_row(2, changes=["due moved from Fri Oct 23 to Mon Oct 26"]),
+        }
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        monkeypatch.setattr(
+            render, "BRIEF_GROUP_LINES_CHARS", len(item_line(1, items[1], CONTEXT.clock))
+        )
+
+        short = item_lines(pool)[1]
+
+        assert "x" * 150 not in short
+        assert short.endswith(" | due moved from Fri Oct 23 to Mon Oct 26")
 
     def test_a_flooded_groups_line_names_only_the_items_listed_and_counts_the_rest(self) -> None:
         """#2284 review: the GROUPS line listed all 500 ids after the items were cut to a share."""

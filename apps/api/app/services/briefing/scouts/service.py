@@ -19,6 +19,7 @@ from app.constants.scouts import (
 )
 from app.constants.user_activity import ActivityStatus
 from app.db.redis import AsyncRedisCommands
+from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.unit_of_work import unit_of_work
 from app.decorators.entitlements import is_paid
 from app.models.scout_models import (
@@ -113,6 +114,10 @@ async def _remembered(
     remembered = await remember(user_id, [s for r in results for s in r.signals], seen)
     first_reads: set[str] = set()
     for result in results:
+        if result.outcome is ScoutOutcome.REPLAYED and result.complete and result.watched_since:
+            await signal_memory_repository.mark_gone(
+                user_id, result.integration_id, seen, seen, since=result.watched_since
+            )
         if result.outcome not in _READ_OUTCOMES:
             continue
         stamped = await record_first_read(user_id, result.integration_id)

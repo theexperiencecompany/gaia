@@ -87,9 +87,7 @@ class WeeklyStanding(Standing):
                 # The goals they stated are their own words, quotable as they stand.
                 values=replace(facts.values, quoted=facts.values.quoted | figures_in([goal])),
                 lead=facts.lead,
-                recent=inputs.recent,
                 grounds=f"{facts.block}\n{inputs.signals}",
-                unread=facts.unread,
             ),
         )
 

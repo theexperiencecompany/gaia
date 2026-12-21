@@ -1,4 +1,4 @@
-"""The brief item contract: a short title, one detail line, and exactly one of action or outcome."""
+"""The brief item contract: a title, at most one detail line, and exactly one of action or outcome."""
 
 from pydantic import ValidationError
 import pytest
@@ -23,24 +23,19 @@ def _report(text: str = "Investor update") -> BriefingItem:
 
 
 class TestTheItem:
-    def test_a_title_and_detail_at_their_caps_are_kept(self) -> None:
-        item = _ask(text="t" * BRIEF_ITEM_TITLE_MAX_CHARS, detail="d" * BRIEF_ITEM_DETAIL_MAX_CHARS)
-
-        assert (len(item.text), len(item.detail or "")) == (
-            BRIEF_ITEM_TITLE_MAX_CHARS,
-            BRIEF_ITEM_DETAIL_MAX_CHARS,
+    def test_a_title_and_detail_past_their_guidance_are_kept_whole(self) -> None:
+        """Regression (Dec 16): a long title must reach the render, never cost the brief."""
+        title, detail = (
+            "t" * (BRIEF_ITEM_TITLE_MAX_CHARS + 4),
+            "d" * (BRIEF_ITEM_DETAIL_MAX_CHARS + 4),
         )
 
-    @pytest.mark.parametrize(
-        "fields",
-        [
-            {"text": "t" * (BRIEF_ITEM_TITLE_MAX_CHARS + 1)},
-            {"text": ""},
-            {"detail": "d" * (BRIEF_ITEM_DETAIL_MAX_CHARS + 1)},
-            {"detail": ""},
-        ],
-    )
-    def test_a_title_or_detail_past_its_cap_is_refused(self, fields: dict[str, object]) -> None:
+        item = _ask(text=title, detail=detail)
+
+        assert (item.text, item.detail) == (title, detail)
+
+    @pytest.mark.parametrize("fields", [{"text": ""}, {"detail": ""}])
+    def test_an_empty_title_or_detail_is_refused(self, fields: dict[str, object]) -> None:
         with pytest.raises(ValidationError):
             _ask(**fields)
 

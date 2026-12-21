@@ -37,8 +37,19 @@ MUST_SHOW_MARK = "must show: {reason}"
 GROUP_LINE = "{group} | {app} | items {ids} | {news} with news"
 #: A flooded group's items: the ones the ITEMS part lists, and how many it left out.
 GROUP_MORE = "{ids} and {count} more"
+#: A scout row a complete read of its app no longer returns: closed, done or out of the user's view.
+GONE_DETAIL = (
+    "gone from {app} since the last brief (last seen {state}): closed, done or no longer theirs"
+)
+#: How a scout row's tracked fields changed since the last brief, each said only when it did.
+DUE_MOVED = "due moved from {was} to {now}"
+DUE_CLEARED = "no longer has a due date (was {was})"
+RETITLED = "retitled from {was}"
+REASSIGNED = "reassigned from {was} to {now}"
+AMOUNT_CHANGED = "amount was {was}, now {now}"
+NOBODY = "nobody"
 #: How a group's news splits since the last brief: arrived, or moved on from where it stood.
-GROUP_CHANGES = ": {new} new since the last brief, {moved} moved"
+GROUP_CHANGES = ": {new} new since the last brief, {moved} moved, {gone} gone"
 #: How an item of GAIA's own that moved since the last brief says where it stood then.
 MOVED_SINCE = "moved since the last brief: was {was}"
 #: An item past its group's share of the prompt for whole lines: its title alone.

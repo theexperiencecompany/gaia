@@ -4,7 +4,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.models.playbook_models import MAX_FOR_EACH_ITEMS, ForEachStep, ToolStep
-from app.models.scout_models import ScoutStep, SignalMemoryDocument
+from app.models.scout_models import ScoutStep, Signal, SignalMemoryDocument
 from tests.factories import make_user_id
 from tests.helpers import value_error_match
 
@@ -63,3 +63,29 @@ class TestSignalMemoryLastState:
         )
 
         assert memory.last_state == "open"
+
+
+class TestAFigureIsFinite:
+    """Found by the repository round-trip property test: a NaN amount reads back unequal to itself."""
+
+    @pytest.mark.parametrize("figure", [float("nan"), float("inf"), float("-inf")])
+    def test_memory_refuses_a_figure_that_is_no_number(self, figure: float) -> None:
+        with pytest.raises(ValidationError, match="finite"):
+            SignalMemoryDocument(
+                user_id=make_user_id(),
+                integration_id="github",
+                external_id="t1",
+                last_amount=figure,
+            )
+
+    @pytest.mark.parametrize("figure", [float("nan"), float("inf")])
+    def test_a_signal_refuses_an_amount_that_is_no_number(self, figure: float) -> None:
+        with pytest.raises(ValidationError, match="finite"):
+            Signal(
+                integration_id="github",
+                app="GitHub",
+                external_id="t1",
+                kind="invoice",
+                title="Invoice",
+                amount=figure,
+            )

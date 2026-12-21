@@ -127,7 +127,10 @@ export function FoldedBriefCard({
             </span>
           )}
         </span>
-        <span className="line-clamp-2 text-sm font-medium leading-snug text-balance text-zinc-100">
+        <span
+          className="line-clamp-2 text-sm font-medium leading-snug text-balance text-zinc-100"
+          title={brief.headline}
+        >
           {brief.headline}
         </span>
         <span

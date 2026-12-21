@@ -468,15 +468,6 @@ class TestEachBlockHasItsShape:
             == []
         )
 
-    def test_a_title_is_measured_as_the_brief_shows_it_with_its_slots_filled(self) -> None:
-        long_title = _placed(14, action="reply", title="[[fact:14]]")
-
-        assert _problems(
-            {"kind": "items", "state": "needs_you", "heading": "Waiting", "items": [long_title]}
-        ) == [
-            f"block 1 (items), item 14: a title of 63 characters, over {BRIEF_ITEM_TITLE_MAX_CHARS}"
-        ]
-
     @pytest.mark.parametrize(
         ("item", "problem"),
         [
@@ -564,12 +555,10 @@ class TestEachBlockHasItsShape:
 
         assert "2 leads; a brief has at most one" in _problems(lead, {**lead, "item": _ask(2)})
 
-    def test_a_heading_past_its_length_or_missing_is_refused(self) -> None:
+    def test_a_missing_heading_is_refused_and_a_long_one_is_not(self) -> None:
         long = "h" * (BRIEF_HEADING_MAX_CHARS + 1)
 
-        assert _problems(_items(1, heading=long)) == [
-            f"block 1 (items): a heading of {BRIEF_HEADING_MAX_CHARS + 1} characters, over {BRIEF_HEADING_MAX_CHARS}"
-        ]
+        assert _problems(_items(1, heading=long)) == []
         assert _problems(
             {"kind": "items", "state": "needs_you", "heading": "", "items": [_ask(1)]}
         ) == ["block 1 (items): no heading"]
@@ -662,57 +651,25 @@ class TestNoFreeNumbers:
         ]
 
 
-_LONG_FACT = "[[fact:14]]"
-_LONG_FACT_CHARS = len(POOL.items[14].title)
+class TestLengthIsGuidanceNotARejection:
+    def test_a_chart_note_title_or_detail_past_its_guidance_is_no_problem(self) -> None:
+        chart = {
+            **_chart("meetings"),
+            "title": "t" * (BRIEF_CHART_TITLE_MAX_CHARS + 1),
+            "takeaway": "k" * (BRIEF_TAKEAWAY_MAX_CHARS + 1),
+        }
+        note = {"kind": "note", "text": "n" * (BRIEF_NOTE_MAX_CHARS + 1), "covers": []}
+        item = _placed(
+            1,
+            action="reply",
+            title="i" * (BRIEF_ITEM_TITLE_MAX_CHARS + 1),
+            detail="d" * (BRIEF_ITEM_DETAIL_MAX_CHARS + 1),
+        )
+        items = {"kind": "items", "state": "needs_you", "heading": "Waiting", "items": [item]}
 
-
-def _filled_to(slots: int) -> tuple[str, int]:
-    """Return text of that many long-fact slots and the characters it reads as once filled."""
-    return " ".join([_LONG_FACT] * slots), slots * _LONG_FACT_CHARS + slots - 1
-
-
-class TestTextIsMeasuredAsTheBriefShowsIt:
-    def test_a_heading_whose_filled_slots_run_past_its_limit_is_named(self) -> None:
-        text, chars = _filled_to(1)
-
-        assert _problems(_items(1, heading=text)) == [
-            f"block 1 (items): a heading of {chars} characters, over {BRIEF_HEADING_MAX_CHARS}"
-        ]
-
-    def test_a_chart_title_and_takeaway_are_measured_filled(self) -> None:
-        title, title_chars = _filled_to(1)
-        takeaway, takeaway_chars = _filled_to(3)
-        chart = {**_chart("meetings"), "title": title, "takeaway": takeaway}
-
-        assert _problems(chart) == [
-            f"block 1 (chart): a title of {title_chars} characters, over {BRIEF_CHART_TITLE_MAX_CHARS}",
-            f"block 1 (chart): a takeaway of {takeaway_chars} characters, over {BRIEF_TAKEAWAY_MAX_CHARS}",
-        ]
-
-    def test_a_note_is_measured_filled(self) -> None:
-        text, chars = _filled_to(4)
-
-        assert _problems({"kind": "note", "text": text, "covers": []}) == [
-            f"block 1 (note): a text of {chars} characters, over {BRIEF_NOTE_MAX_CHARS}"
-        ]
-
-    def test_a_field_exactly_at_its_limit_holds(self) -> None:
-        assert _problems(_items(1, heading="h" * BRIEF_HEADING_MAX_CHARS)) == []
-
-    def test_an_item_detail_over_its_limit_is_named_and_at_it_holds(self) -> None:
-        def detailed(detail: str) -> dict[str, object]:
-            item = _placed(1, action="reply", title="Acme invoice", detail=detail)
-            return {"kind": "items", "state": "needs_you", "heading": "Waiting", "items": [item]}
-
-        assert _problems(detailed("d" * BRIEF_ITEM_DETAIL_MAX_CHARS)) == []
-        assert _problems(detailed("d" * (BRIEF_ITEM_DETAIL_MAX_CHARS + 1))) == [
-            f"block 1 (items), item 1: a detail over {BRIEF_ITEM_DETAIL_MAX_CHARS} characters"
-        ]
-
-    def test_a_linked_phrase_is_measured_as_its_phrase(self) -> None:
-        linked = {"kind": "note", "text": "See [the board call](fact:13) soon.", "covers": []}
-
-        assert _problems(linked) == []
+        assert _problems(chart) == []
+        assert _problems(note) == []
+        assert _problems(items) == []
 
 
 class TestEveryProblemOfABlockIsReported:
@@ -720,6 +677,7 @@ class TestEveryProblemOfABlockIsReported:
         chart = {**_chart("meetings"), "title": " ", "takeaway": ""}
 
         assert _problems(chart) == ["block 1 (chart): no title", "block 1 (chart): no takeaway"]
+        assert _problems({"kind": "note", "text": " ", "covers": []}) == ["block 1 (note): no text"]
 
     def test_a_chart_with_a_blank_title_still_names_the_series_it_cannot_draw(self) -> None:
         chart = {**_chart("short"), "title": ""}

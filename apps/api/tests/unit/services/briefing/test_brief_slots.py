@@ -148,6 +148,13 @@ class TestProblems:
             "with nothing of '9:00' beside it"
         ]
 
+    @pytest.mark.parametrize("label", [" ", "\t"])
+    def test_a_link_with_no_words_is_a_malformed_slot(self, label: str) -> None:
+        """#2317 review: "[ ](fact:7)" passed the checks, rendered blank and stopped the brief."""
+        problems = slot_problems("title", f"[{label}](fact:7)", _VALUES)
+
+        assert problems and all("malformed slot" in p for p in problems)
+
     def test_a_title_said_in_words_beside_its_slot_is_named_by_its_field(self) -> None:
         assert slot_problems("lede", "The Q4 board deck is ready: [[fact:7]].", _VALUES) == [
             "the lede names 'Q4 board deck' in words and again with [[fact:7]]; keep one"
@@ -246,6 +253,26 @@ class TestProblems:
 
         assert slot_problems("message", "Three 1:1s, then a demo.", values) == []
         assert slot_problems("message", "Two 2:1s.", values) != []
+
+    @pytest.mark.regression
+    def test_a_title_figure_said_as_a_possessive_is_the_same_figure(self) -> None:
+        """Replay (Dec 16): "Mem0's" was refused as a figure, sending the Dec 13 and 14 voices back."""
+        values = SlotValues(facts={1: BriefFact(title="Mem0 security notice")}, counts={})
+
+        assert slot_problems("message", "Mem0's notice, and Mem0’s keys.", values) == []
+        assert slot_problems("message", "Mem1's notice.", values) != []
+
+    def test_a_possessive_title_word_and_an_app_named_in_other_case_are_the_same_figure(
+        self,
+    ) -> None:
+        """Regression: "Mem0's" in a title and "context7" for an unread "Context7" were refused as figures."""
+        values = SlotValues(
+            facts={1: BriefFact(title="Mem0's security notice")}, counts={}, unread=("Context7",)
+        )
+
+        assert (
+            slot_problems("message", "Mem0's notice; I couldn't read context7 today.", values) == []
+        )
 
     def test_a_typed_web_address_is_named(self) -> None:
         problems = slot_problems("message", "open https://linear.app/acme now", _VALUES)

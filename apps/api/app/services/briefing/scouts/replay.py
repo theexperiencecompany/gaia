@@ -64,7 +64,7 @@ async def replay(
     """Replay a watching scout; a moved result shape relearns the scout for that user at once."""
     frozen = await watch_of(scout)
     try:
-        signals = await watch(
+        watched = await watch(
             playbook_user(user),
             user.id,
             FrozenWatch(integration, frozen.playbook, frozen.sources),
@@ -89,6 +89,8 @@ async def replay(
         integration_id=integration.integration_id,
         app=integration.name,
         outcome=ScoutOutcome.REPLAYED,
-        signals=signals,
+        signals=watched.signals,
+        complete=watched.complete,
+        watched_since=scout.learned_at,
         criteria=frozen.criteria,
     )

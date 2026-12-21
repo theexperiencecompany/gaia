@@ -54,7 +54,7 @@ from app.services.briefing.scouts import baseline, learning, replay, service, tu
 from app.services.briefing.scouts.learn import Learned
 from app.services.briefing.scouts.spend import ScoutSpend
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools
-from app.services.briefing.scouts.watch import FrozenWatch, ScoutSourceFailed
+from app.services.briefing.scouts.watch import FrozenWatch, ScoutSourceFailed, Watched
 from app.services.mcp.mcp_errors import (
     MCPAuthorizationRequiredError,
     MCPIntegrationNotFoundError,
@@ -280,9 +280,9 @@ def scouts(
         signals=[_signal(integration, "learned-1")],
         recipe=_recipe(integration, fingerprint=tools.fingerprint),
     )
-    s.watch.side_effect = lambda user, user_id, frozen, tools: [
-        _signal(frozen.integration, "replayed-1")
-    ]
+    s.watch.side_effect = lambda user, user_id, frozen, tools: Watched(
+        [_signal(frozen.integration, "replayed-1")], complete=False
+    )
     s.baseline.return_value = {"baseline": [{"id": "base-1", "title": "Listed item"}]}
 
     async def tools(user_id: str, integration_id: str) -> ScoutTools:
@@ -365,6 +365,8 @@ class TestReplayOrLearn:
 
         assert (result.outcome, _ids(result)) == (ScoutOutcome.REPLAYED, ["replayed-1"])
         assert result.criteria == CRITERIA
+        # Only rows this watch has seen since it was learned can go (#2317 review).
+        assert result.watched_since == scouts.stored["linear"].learned_at
         scouts.learn.assert_not_awaited()
 
     async def test_a_learn_that_finds_nothing_to_watch_says_so(self, scouts: Scouts) -> None:
@@ -1113,7 +1115,7 @@ class TestScoutsRunTogether:
             for _ in range(3):
                 await asyncio.sleep(0)
             running.remove(frozen.integration.integration_id)
-            return [_signal(frozen.integration, "replayed-1")]
+            return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
 
@@ -1134,7 +1136,7 @@ class TestScoutsRunTogether:
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
             if frozen.integration.integration_id == "github":
                 await asyncio.sleep(0.04)
-            return [_signal(frozen.integration, "replayed-1")]
+            return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
 
@@ -1155,7 +1157,7 @@ class TestScoutsRunTogether:
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
             if frozen.integration.integration_id == "app-1":
                 await asyncio.sleep(3600)
-            return [_signal(frozen.integration, "replayed-1")]
+            return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
 
@@ -1244,7 +1246,7 @@ class TestOneScoutFailing:
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
             if frozen.integration.integration_id == "github":
                 await asyncio.sleep(3600)
-            return [_signal(frozen.integration, "replayed-1")]
+            return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
         scouts.integrations = [GITHUB, LINEAR]
