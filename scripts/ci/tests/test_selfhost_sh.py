@@ -20,10 +20,17 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "ci" / "selfhost.sh"
 
 # `docker ps -aq --filter ...` answers the postgres container id only for the
-# gaia-selfhost project's postgres service; every call is recorded in $DOCKER_CALLS.
+# gaia-selfhost project's postgres service; the listings by name answer
+# $PROJECT_CONTAINERS and $PROJECT_VOLUMES. Every call is recorded in $DOCKER_CALLS.
 DOCKER_STUB = """#!/usr/bin/env bash
 set -euo pipefail
 echo "$*" >> "$DOCKER_CALLS"
+[[ -z "${DOCKER_DOWN:-}" ]] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
+if [[ "$*" == *"com.docker.compose.project=gaia-selfhost"*"--format"* ]]; then
+  [[ "$1" == "ps" ]] && printf '%s' "${PROJECT_CONTAINERS:-}"
+  [[ "$1" == "volume" ]] && printf '%s' "${PROJECT_VOLUMES:-}"
+  exit 0
+fi
 if [[ "$1" == "ps" ]]; then
   [[ "$*" == *"com.docker.compose.project=gaia-selfhost"* \\
     && "$*" == *"com.docker.compose.service=postgres"* ]] && echo "postgres-cid"
@@ -47,6 +54,8 @@ def env(tmp_path: Path) -> dict[str, str]:
         HOME=str(home),
         DOCKER_CALLS=str(tmp_path / "docker-calls.txt"),
         RUNNER_TEMP=str(tmp_path / "runner-temp"),
+        # A call that got past the stub must not reach a developer's real install.
+        DOCKER_HOST=f"unix://{tmp_path}/no-docker.sock",
     )
     result.pop("GITHUB_ACTIONS", None)
     result.pop("GAIA_CONFIG_DIR", None)
@@ -136,10 +145,74 @@ def test_stub_finds_the_host_address_without_linux_only_tools(
     assert base_url == f"http://{host}:9797/api/v1"
 
 
-def test_down_removes_the_selfhost_project_with_its_volumes(env: dict[str, str]) -> None:
+COMPOSE_DOWN = "compose -p gaia-selfhost down --volumes --remove-orphans"
+
+
+def _run_lane(
+    env: dict[str, str], tmp_path: Path, **extra: str
+) -> subprocess.CompletedProcess[str]:
+    """Run `selfhost.sh e2e` with every program it starts stubbed: no CLI, stub server or browser."""
+    bin_dir = Path(env["PATH"].split(os.pathsep)[0])
+    for name, body in {
+        "pnpm": "exit ${PNPM_EXIT:-0}",
+        "node": "exit 0",
+        "nohup": "exec sleep 60",
+        "curl": "printf 200",
+    }.items():
+        (bin_dir / name).write_text(f"#!/usr/bin/env bash\n{body}\n")
+        (bin_dir / name).chmod(0o755)
+    return _run({**env, "OUT_DIR": str(tmp_path / "out"), **extra}, "e2e")
+
+
+@pytest.mark.parametrize(
+    ("existing", "named"),
+    [
+        (
+            {"PROJECT_VOLUMES": "gaia-selfhost_pgdata\ngaia-selfhost_workspace\n"},
+            "gaia-selfhost_pgdata",
+        ),
+        ({"PROJECT_CONTAINERS": "gaia-selfhost-proxy-1\n"}, "gaia-selfhost-proxy-1"),
+    ],
+    ids=["volume", "container"],
+)
+def test_e2e_refuses_a_machine_with_a_self_host_install(
+    env: dict[str, str], tmp_path: Path, existing: dict[str, str], named: str
+) -> None:
+    """Regression: the lane's teardown would have deleted a real install's volumes (#2462)."""
+    result = _run_lane(env, tmp_path, **existing)
+
+    assert result.returncode != 0
+    assert named in result.stderr
+    assert "would delete" in result.stderr
+    assert COMPOSE_DOWN not in Path(env["DOCKER_CALLS"]).read_text().splitlines()
+    assert not (tmp_path / "out").exists()
+    assert not Path(env["RUNNER_TEMP"]).exists()
+
+
+def test_e2e_refuses_when_docker_cannot_say_what_exists(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    result = _run_lane(env, tmp_path, DOCKER_DOWN="1")
+
+    assert result.returncode != 0
+    assert COMPOSE_DOWN not in Path(env["DOCKER_CALLS"]).read_text().splitlines()
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("pnpm_exit", ["0", "1"], ids=["green", "failed"])
+def test_e2e_on_a_clean_machine_removes_the_stack_it_made(
+    env: dict[str, str], tmp_path: Path, pnpm_exit: str
+) -> None:
+    result = _run_lane(env, tmp_path, PNPM_EXIT=pnpm_exit)
+
+    assert (result.returncode == 0) == (pnpm_exit == "0"), result.stderr
+    assert Path(env["DOCKER_CALLS"]).read_text().splitlines()[-1] == COMPOSE_DOWN
+    assert not (tmp_path / "out" / "llm-stub.pid").exists()
+
+
+def test_teardown_is_not_a_command_of_its_own(env: dict[str, str]) -> None:
+    """Only e2e, which proved the project was empty first, may delete its volumes."""
     result = _run(env, "down")
 
-    assert result.returncode == 0, result.stderr
-    assert Path(env["DOCKER_CALLS"]).read_text().splitlines() == [
-        "compose -p gaia-selfhost down --volumes --remove-orphans"
-    ]
+    assert result.returncode == 2
+    assert not Path(env["DOCKER_CALLS"]).exists()

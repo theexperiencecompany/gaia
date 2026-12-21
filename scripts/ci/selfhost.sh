@@ -17,10 +17,11 @@
 #   logs           Write every stack container's logs, and the CLI's own logs
 #                  (the compose build output a failed image build names), into
 #                  $OUT_DIR.
-#   down           Remove the stack (containers, volumes, network) and stop the stub.
 #   e2e            The whole lane on this machine, as selfhost-e2e.yml runs it:
-#                  prepare, stub, up, journey, then always logs and down. What
-#                  `nx run cli:selfhost-e2e` runs.
+#                  prepare, stub, up, journey, then always logs and teardown.
+#                  What `nx run cli:selfhost-e2e` runs. The lane shares its
+#                  compose project with a real `gaia up`, and teardown deletes that
+#                  project's volumes, so it refuses a machine that already has one.
 #
 # Env contract:
 #   every command  RUNNER_TEMP: the lane's CLI config dir is $RUNNER_TEMP/gaia-config
@@ -34,7 +35,6 @@
 #                  http://localhost:3000).
 #   postgres       none.
 #   logs           OUT_DIR (required).
-#   down           OUT_DIR (the stub's pid file, when stub ran).
 #   e2e            OUT_DIR (default .selfhost-e2e/out), IMAGE_TAG as up.
 set -euo pipefail
 
@@ -148,8 +148,21 @@ cmd_journey() {
     pnpm exec e2e run --config e2e.selfhost.config.ts
 }
 
-cmd_down() {
+# Dies when this machine already holds a self-host install, naming what it found.
+_refuse_an_existing_install() {
+  local filter="label=com.docker.compose.project=$COMPOSE_PROJECT" containers volumes
+  containers=$(docker ps -a --filter "$filter" --format '{{.Names}}') \
+    || ci_die "selfhost e2e: docker could not list containers, so an existing install cannot be ruled out"
+  volumes=$(docker volume ls --filter "$filter" --format '{{.Name}}') \
+    || ci_die "selfhost e2e: docker could not list volumes, so an existing install cannot be ruled out"
+  [[ -n "$containers$volumes" ]] || return 0
+  containers="${containers//$'\n'/, }"
+  volumes="${volumes//$'\n'/, }"
+  ci_die "selfhost e2e: this machine already has a self-host install, which the lane would delete (containers: ${containers:-none}; volumes: ${volumes:-none}). Run the lane on a machine without one."
+}
 
+# Deletes the project's volumes: only for a run that _refuse_an_existing_install let start.
+_teardown() {
   docker compose -p "$COMPOSE_PROJECT" down --volumes --remove-orphans
   if [[ -n "${OUT_DIR:-}" && -f "$OUT_DIR/llm-stub.pid" ]]; then
     # uv runs the stub as its child: stop the tree it heads.
@@ -157,17 +170,18 @@ cmd_down() {
     kill -TERM "$(cat "$OUT_DIR/llm-stub.pid")" 2> /dev/null || true
     rm -f "$OUT_DIR/llm-stub.pid"
   fi
-  ci_ok "selfhost down: $COMPOSE_PROJECT removed"
+  ci_ok "selfhost teardown: $COMPOSE_PROJECT removed"
 }
 
 cmd_e2e() {
 
+  _refuse_an_existing_install
   export OUT_DIR="${OUT_DIR:-$REPO_ROOT/.selfhost-e2e/out}"
   mkdir -p "$OUT_DIR"
   export GITHUB_OUTPUT="$OUT_DIR/steps.out"
   : > "$GITHUB_OUTPUT"
   # Whatever fails, keep the logs and leave nothing running.
-  trap 'OUT_DIR="$OUT_DIR/logs" cmd_logs || true; cmd_down' EXIT
+  trap 'OUT_DIR="$OUT_DIR/logs" cmd_logs || true; _teardown' EXIT
   cmd_prepare
   cmd_stub
   cmd_up
@@ -216,7 +230,6 @@ main() {
     postgres) cmd_postgres "$@" ;;
     journey) cmd_journey "$@" ;;
     logs)    cmd_logs "$@" ;;
-    down)    cmd_down "$@" ;;
     e2e)     cmd_e2e "$@" ;;
     *)
       echo "selfhost.sh: unknown subcommand '${sub}'" >&2
