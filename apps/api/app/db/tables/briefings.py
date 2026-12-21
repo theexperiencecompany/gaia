@@ -267,7 +267,7 @@ class ScoutRecipeRow(Base):
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"))
     watch: Mapped[dict[str, object] | None] = mapped_column(
         JSONB,
-        comment="The learned ScoutWatch (playbook, sources, criteria), replaced whole on every learn",
+        comment="The learned ScoutWatch (its calls, one per question), replaced whole on every learn",
     )
     learned_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()

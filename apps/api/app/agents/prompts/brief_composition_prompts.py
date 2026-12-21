@@ -185,12 +185,11 @@ changed, or a sign-in memory rules out stays in needs you, and says why.
 {profile}
 {fence}
 
-## How each app's scout tells what matters there
-A row found by its scout is placed only when its app's criteria say it needs the user or it is
-worth knowing; a row its criteria leave out stays out, whatever its date.
-{fence}
-{criteria}
-{fence}
+## What each app's rows answer
+A row found by its scout says which question its call answers: what needs the user, what is
+broken or at risk, what changed in their things or things they follow, a number that matters, or
+what is coming up. A row that needs them, is broken, at risk or due today is placed; a change or a
+number is placed when it is worth knowing today, whatever its date.
 
 ## Today
 {context}
@@ -273,9 +272,6 @@ A standup never leads, and a heading names what its items are about."""
 
 #: What the composer is told of the reader when memory holds no note on them.
 NO_PROFILE = "(memory holds no note on them: judge each sign-in by its own words)"
-#: One app scout's criteria for what is worth a brief, and the line when no scout wrote any.
-CRITERIA_LINE = "- {app}: {text}"
-NO_CRITERIA = "- (no app wrote criteria)"
 
 COMPOSITION_RETRY_NOTE = """Your last composition was sent back: {problems}.
 This was your last composition:

@@ -188,7 +188,6 @@ async def _reads() -> PoolReads:
         signals=[_MAYA, _INVOICE],
         calendar=[meeting],
         goals=[StatedGoal("Launch the GAIA mobile app", ("GAIA",))],
-        criteria={"Gmail": "a person waiting on a reply"},
         work=await read_work(USER_ID, WINDOW.start),
     )
 
@@ -248,11 +247,6 @@ class TestTheFactPool:
 
         assert goal.stalled == ["GAIA store listing"]
 
-    async def test_each_apps_criteria_ride_with_the_pool(self, stores: Stores) -> None:
-        pool = await _pool()
-
-        assert pool.criteria == {"Gmail": "a person waiting on a reply"}
-
     async def test_a_failure_and_a_deadline_today_reach_the_composer_marked_must_show(
         self, stores: Stores
     ) -> None:
@@ -277,7 +271,6 @@ class TestTheFactPool:
             signals=[],
             calendar=[],
             goals=[],
-            criteria={},
             work=reads.work,
         )
 
@@ -298,7 +291,6 @@ class TestTheFactPool:
             signals=[],
             calendar=[],
             goals=[],
-            criteria={},
             work=reads.work,
         )
 
@@ -856,9 +848,7 @@ class TestAnEmptyPool:
             due_at=datetime(2026, 11, 11, 19, 30, tzinfo=UTC),
             gaia_acts=True,
         )
-        pool = FactPool(
-            items={1: rent}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={}
-        )
+        pool = FactPool(items={1: rent}, series=[], quotes=[], goals=[], context=CONTEXT)
 
         assert (
             pool_block(pool).split("\n")[1]
@@ -882,7 +872,7 @@ class TestAnEmptyPool:
             7: item("slack", "Slack", seen_before=True),
             8: item("linear", "Linear", state="lookback", gone=True),
         }
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         assert group_lines(pool) == [
             "G1 | Gmail | items 1, 3 | 1 with news: 1 new since the last brief, 0 moved, 0 gone",
@@ -929,7 +919,7 @@ class TestAnEmptyPool:
             2: item(2, must_show=MustShowReason.REAL_PROBLEM),
             3: item(3),
         }
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         assert item_lines(pool) == [item_line(n, items[n], CONTEXT.clock) for n in (1, 2, 3)]
 
@@ -949,7 +939,7 @@ class TestAnEmptyPool:
             )
 
         items = {n: row(n) for n in range(1, 4)}
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
         whole = [item_line(n, items[n], CONTEXT.clock) for n in (1, 2, 3)]
         short = [f"{n}. [Linear] waiting on you: ENG-{n}" for n in (1, 2, 3)]
         monkeypatch.setattr(render, "BRIEF_GROUP_LINES_CHARS", len(whole[0]) + len(whole[1]) - over)
@@ -988,7 +978,7 @@ class TestAnEmptyPool:
 
         items = {n: row(n) for n in range(1, 501)}
         items[500] = row(500, must_show=MustShowReason.REAL_PROBLEM)
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         lines = item_lines(pool)
 
@@ -1010,7 +1000,7 @@ class TestAnEmptyPool:
             user_id="u", integration_id="linear", external_id="ENG-2", times_shown=1
         )
         items = {1: _flood_row(1), 2: _flood_row(2, memory=memory, signal=_SIGNAL)}
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
         monkeypatch.setattr(
             render, "BRIEF_GROUP_LINES_CHARS", len(item_line(1, items[1], CONTEXT.clock))
         )
@@ -1029,7 +1019,7 @@ class TestAnEmptyPool:
             1: _flood_row(1),
             2: _flood_row(2, changes=["due moved from Fri Oct 23 to Mon Oct 26"]),
         }
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
         monkeypatch.setattr(
             render, "BRIEF_GROUP_LINES_CHARS", len(item_line(1, items[1], CONTEXT.clock))
         )
@@ -1042,7 +1032,7 @@ class TestAnEmptyPool:
     def test_a_flooded_groups_line_names_only_the_items_listed_and_counts_the_rest(self) -> None:
         """#2284 review: the GROUPS line listed all 500 ids after the items were cut to a share."""
         items = {n: _flood_row(n) for n in range(1, 501)}
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         listed = [int(line.split(".")[0]) for line in item_lines(pool) if line[0].isdigit()]
         [group] = group_lines(pool)
@@ -1064,9 +1054,7 @@ class TestAnEmptyPool:
             )
             for n in range(1, 501)
         ]
-        pool = FactPool(
-            items=items, series=[], quotes=quotes, goals=[], context=CONTEXT, criteria={}
-        )
+        pool = FactPool(items=items, series=[], quotes=quotes, goals=[], context=CONTEXT)
 
         shown = [int(line.split(".")[0]) for line in item_lines(pool) if "x" * 150 in line]
         block = pool_block(pool)
@@ -1082,15 +1070,13 @@ class TestAnEmptyPool:
         quote = QuoteSpan(
             id="q501", text="it is down", author="Dan", source="linear", app="Linear", item_id=501
         )
-        pool = FactPool(
-            items=items, series=[], quotes=[quote], goals=[], context=CONTEXT, criteria={}
-        )
+        pool = FactPool(items=items, series=[], quotes=[quote], goals=[], context=CONTEXT)
 
         assert 'on item 501: "it is down"' in pool_block(pool)
 
     def test_a_group_whose_only_item_is_too_long_to_list_still_says_how_many_it_holds(self) -> None:
         items = {1: _flood_row(1, title="t" * (BRIEF_GROUP_LINES_CHARS + BRIEF_GROUP_TITLES_CHARS))}
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         [group] = group_lines(pool)
 
@@ -1104,7 +1090,7 @@ class TestAnEmptyPool:
             3: _flood_row(3, source="slack", app="Slack", title="#ops page"),
             4: _flood_row(4, source="slack", app="Slack", title="#ops other"),
         }
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         resent = unsaid_facts(["G1", "G2"], pool).split("\n")
 
@@ -1115,14 +1101,14 @@ class TestAnEmptyPool:
 
     def test_an_unsaid_group_of_one_item_is_named_by_that_item(self) -> None:
         items = {1: _flood_row(1)}
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         assert unsaid_facts(["G1"], pool).split("\n")[0] == "G1 (Linear):"
 
     def test_a_flooded_group_left_unsaid_is_resent_within_the_same_share(self) -> None:
         """#2284 review: the coverage rewrite sent every one of an unsaid group's 500 rows whole."""
         items = {n: _flood_row(n) for n in range(1, 501)}
-        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items=items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         resent = unsaid_facts(["G1"], pool)
 
@@ -1130,7 +1116,7 @@ class TestAnEmptyPool:
         assert "not listed: sum them up" in resent
 
     def test_each_part_with_nothing_in_it_says_none(self) -> None:
-        pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT)
 
         assert pool_block(pool).split("\n")[1:] == [
             "(none)",
@@ -1145,7 +1131,7 @@ class TestAnEmptyPool:
         ]
 
     def test_the_items_part_opens_by_saying_what_each_state_means(self) -> None:
-        pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT, criteria={})
+        pool = FactPool(items={}, series=[], quotes=[], goals=[], context=CONTEXT)
 
         assert pool_block(pool).split("\n")[0] == (
             "ITEMS (done by GAIA / done by the user / closed: finished since Tue Nov 10, 5:30 AM,"
@@ -1153,7 +1139,7 @@ class TestAnEmptyPool:
             " that is not being worked on now, its line says where it stands; waiting on you:"
             " needs the user; failed: broke and needs the user; note: news that needs nothing;"
             " found by its scout: a row from one of the user's apps, its line says how the app"
-            " shows it, and that app's criteria decide whether it needs the user;"
+            " shows it and which question it answers;"
             " on their list, undated: an undated todo of their own, never news and never the"
             " lead. An item marked already shown, still open was already shown, unchanged: not"
             " news, so it never leads)"
@@ -1161,9 +1147,7 @@ class TestAnEmptyPool:
 
     async def test_several_items_each_take_a_line(self, stores: Stores) -> None:
         reads = await _reads()
-        pool = FactPool(
-            items=reads.items, series=[], quotes=[], goals=[], context=CONTEXT, criteria={}
-        )
+        pool = FactPool(items=reads.items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         lines = pool_block(pool).split("\n")
 

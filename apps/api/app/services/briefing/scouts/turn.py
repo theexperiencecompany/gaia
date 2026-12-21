@@ -48,11 +48,11 @@ async def _adopt(
     """Take a recipe another user's learn made, with no model call; its first replay is the baseline."""
     scout = await adopt(user.id, recipe, datetime.now(UTC))
     log.info("briefing.scout_adopted", integration_id=integration.integration_id)
-    if scout.status is ScoutStatus.NOTHING_TO_WATCH:
+    if scout.status is ScoutStatus.UTILITY:
         return ScoutResult(
             integration_id=integration.integration_id,
             app=integration.name,
-            outcome=ScoutOutcome.NOTHING_TO_WATCH,
+            outcome=ScoutOutcome.UTILITY,
         )
     result = await replay(user, integration, tools, scout, slot)
     if result.outcome is not ScoutOutcome.REPLAYED:
@@ -115,11 +115,11 @@ async def _scouted(
         if recipe is not None:
             return await _adopt(user, integration, tools, recipe, slot)
         return await learn_on_brief(user, integration, tools, slot)
-    if scout.status is ScoutStatus.NOTHING_TO_WATCH:
+    if scout.status is ScoutStatus.UTILITY:
         return ScoutResult(
             integration_id=integration.integration_id,
             app=integration.name,
-            outcome=ScoutOutcome.NOTHING_TO_WATCH,
+            outcome=ScoutOutcome.UTILITY,
         )
     if scout.status is ScoutStatus.LEARN_FAILED:
         recipe = await scout_recipes_repository.find_shared(
