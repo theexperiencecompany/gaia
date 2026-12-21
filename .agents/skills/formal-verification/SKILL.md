@@ -76,7 +76,7 @@ Copy `python-protocols/effect_claims/` as the template.
 ## Running
 
 ```bash
-# Python protocols: one area, or all (needs Java 17+ on PATH; TLC is fetched and cached)
+# Python protocols: one area, or all (Java comes from mise.toml via `mise install`; TLC is fetched and cached)
 uv run --frozen --package gaia --group verification python verification/python-protocols/check.py --area effect_claims
 pnpm nx run verification-python-protocols:check
 pnpm nx run verification-python-contracts:check

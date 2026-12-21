@@ -79,6 +79,8 @@ caddy = "2.10.2"
 # (scripts/ci/audit.sh db-tools reads them from here).
 "github:sbdchd/squawk" = "2.74.0"
 tbls = "1.97.0"
+# TLC, the protocol-models checker, is a JVM program (CI: lint-db's setup-java, Temurin 21).
+java = "temurin-21.0.13.1+2.0.LTS"
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -155,6 +157,7 @@ echo "Installing all dependencies..."
 pnpm install
 echo "Installing API dependencies..."
 (cd apps/api && uv sync --group backend --group dev)
+(cd apps/api && uv run --group backend --group dev bash ../../scripts/ci/browser.sh install-playwright-chromium python)
 echo "Installing voice-agent dependencies..."
 (cd apps/voice-agent && uv sync)
 echo "All dependencies installed"
@@ -902,7 +905,7 @@ description = "One normalized read of a PR's CI: red lanes, verdict findings, fa
 run = "uv run python scripts/dev/ci_remote.py --json --compact --no-stack"
 
 [tasks."pr:ship"]
-description = "Hand PRs to the gitea-mq merge queue and exit: `mise pr:ship <PR> [<PR>…]` refuses a draft, a PR with unresolved threads, a non-conventional title or more than 50 files, then merges origin/master and squashes the branch to one commit (a gh stack is rebased instead, and only its top PR labelled), adds the merge-queue label, force-pushes, and prints the queue dashboard URL. Never waits"
+description = "Hand PRs to the gitea-mq merge queue and exit: `mise pr:ship <PR> [<PR>…]` refuses a closed or draft PR, one with unresolved threads, a non-conventional title or a merge conflict with master (more than 50 files only warns), then adds the merge-queue label without touching the branch (a gh stack is rebased and pushed first, and only its top PR labelled) and prints the queue dashboard URL. Never waits"
 run = "uv run python scripts/dev/pr_ship.py"
 
 [tasks."mutation:one"]

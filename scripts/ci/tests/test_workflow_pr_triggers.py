@@ -28,9 +28,6 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 
-# The job every other job in ci.yml is downstream of.
-FIRST_JOB = "select-runner"
-
 # Present in the payload only when the edit moved the base.
 BASE_CHANGE_GUARD = "github.event.changes.base"
 
@@ -101,31 +98,6 @@ def test_no_ci_job_special_cases_an_edit(workflow: Workflow) -> None:
     assert "edited" not in str(workflow["concurrency"]["group"])
 
 
-def test_the_lanes_that_run_on_skipped_ancestors_still_need_their_runner(
-    workflow: Workflow,
-) -> None:
-    # `!cancelled()` also means "run when an ancestor FAILED or SKIPPED". A job
-    # with that condition whose `runs-on` is
-    # `fromJSON(needs.select-runner.outputs.<pool>)` gets an empty string once
-    # select-runner did not succeed, and fails on the fromJSON — red for a reason
-    # unrelated to what it checks.
-    #
-    # Two conditions survive that: requiring select-runner to have succeeded,
-    # or gating on a change-detection OUTPUT, which is likewise empty when the
-    # chain skipped. Most lanes have the second already; the ones that check
-    # nothing but `!cancelled()` are the ones this pins.
-    for name, job in workflow["jobs"].items():
-        condition = str(job.get("if", ""))
-        if "!cancelled()" not in condition:
-            continue
-        if f"needs.{FIRST_JOB}.outputs." not in str(job.get("runs-on", "")):
-            continue
-        assert f"needs.{FIRST_JOB}.result == 'success'" in condition or ".outputs." in condition, (
-            f"{name} runs on the selected runner under a bare !cancelled(): "
-            "with select-runner skipped its runs-on is an empty fromJSON"
-        )
-
-
 def test_the_merge_queue_runs_the_workflow(workflow: Workflow) -> None:
     # A PR only reaches master through the queue, and the queue waits on the
     # required checks of a `merge_group` run: without the trigger it waits forever.
@@ -143,18 +115,16 @@ def test_the_gate_reports_on_a_merge_group(workflow: Workflow) -> None:
 
 def test_a_pr_push_runs_only_the_fast_tier(workflow: Workflow) -> None:
     # The full-tier jobs never start on a PR push: docker-image gates on detect's
-    # tier, and python-audit's and scan's checks name the events they run on.
+    # tier, and scan's checks name the events they run on.
     jobs = workflow["jobs"]
     assert "needs.detect.outputs.tier == 'full'" in jobs["docker-image"]["if"]
-    full_tier = [c for c in nx_affected.checks().values() if c.job in ("python-audit", "scan")]
+    full_tier = [c for c in nx_affected.checks().values() if c.job == "scan"]
     assert {c.check for c in full_tier} == {"import-cost", "pip-audit", "semgrep", "trivy"}
     for check in full_tier:
         assert not check.runs_on("pull_request", None), check.task
         assert check.runs_on("merge_group", None), check.task
-    for name in ("python-audit", "scan"):
-        assert f"contains(fromJSON(needs.detect.outputs.jobs), '{name}')" in jobs[name]["if"]
-    # Mutation is in both tiers: a survivor found only in the queue ejects the
-    # group and costs a fix round.
+    assert "contains(fromJSON(needs.detect.outputs.jobs), 'scan')" in jobs["scan"]["if"]
+    # Mutation plans in the batch only (test-mutation's events), from the batch's diff.
     (plan,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "plan"]
     assert "tier" not in plan["if"]
     (tier,) = [s for s in jobs["detect"]["steps"] if s.get("id") == "tier"]
@@ -251,41 +221,66 @@ def test_a_dispatch_never_posts_per_check_statuses(workflow: Workflow) -> None:
         assert str(step["run"]).endswith(" $NO_POST"), step["name"]
 
 
-# Run on a PR only once it ships (`shipping`): the checks one PR is most likely to break.
-SHIP_ONLY = {"test-mutation", "test-python", "ts-build-test"}
 # Never on a PR: slow, rarely broken by one PR, and the merge-queue batch runs them anyway.
-BATCH_ONLY = {"desktop-build", "e2e-agentic", "web-build"}
+BATCH_ONLY = {
+    "desktop-build",
+    "e2e-agentic",
+    "test-mutation",
+    "test-python",
+    "ts-build-test",
+    "web-build",
+}
 
 
-def test_a_pr_push_runs_lint_and_types_shipping_adds_the_unit_tests_and_the_batch_the_rest() -> (
-    None
-):
-    """Pushes were 68% of CI minutes after the gitea-mq switch; ship then repeated the batch's slow checks."""
+def test_a_pr_push_runs_lint_and_types_and_the_batch_runs_the_tests_mutation_and_the_rest() -> None:
+    """Pushes were 68% of CI minutes after the gitea-mq switch; shipping then repeated the batch's slow checks."""
     known = nx_affected.checks()
     every = nx_affected.Selection({task: [] for task in known})
 
-    def jobs(event: str, labels: frozenset[str] | None) -> set[str]:
-        return set(json.loads(nx_affected.outputs(every, event, None, "fast", labels)["jobs"]))
+    def jobs(event: str) -> set[str]:
+        return set(json.loads(nx_affected.outputs(every, event, None, "fast")["jobs"]))
 
-    writing = jobs("pull_request", frozenset())
-    shipping = jobs("pull_request", frozenset({"shipping"}))
-    queue = jobs("merge_group", None)
-    assert not writing & (SHIP_ONLY | BATCH_ONLY)
-    assert {"lint-node", "lint-python", "lint-mixed"} <= writing
-    assert shipping >= SHIP_ONLY
-    assert not shipping & BATCH_ONLY
-    assert (SHIP_ONLY - {"test-mutation"}) | BATCH_ONLY <= queue
+    assert not jobs("pull_request") & BATCH_ONLY
+    assert {"lint-node", "lint-python", "lint-mixed"} <= jobs("pull_request")
+    assert jobs("merge_group") >= BATCH_ONLY
+    assert {"test-mutation", "test-python", "ts-build-test"} <= jobs("workflow_dispatch")
 
 
-def test_the_test_and_bundle_jobs_follow_the_label_aware_job_list(workflow: Workflow) -> None:
+def test_the_test_and_bundle_jobs_follow_the_event_aware_job_list(workflow: Workflow) -> None:
     jobs = workflow["jobs"]
-    for name in ("test-python", "obscura-bin"):
-        assert "contains(fromJSON(needs.detect.outputs.jobs), 'test-python')" in jobs[name]["if"], (
-            name
-        )
+    assert (
+        "contains(fromJSON(needs.detect.outputs.jobs), 'test-python')" in jobs["test-python"]["if"]
+    )
+    for name in ("obscura-bin", "test-python-engines"):
+        assert (
+            "contains(fromJSON(needs.detect.outputs.jobs), 'test-python-engines')"
+            in jobs[name]["if"]
+        ), name
     web = jobs["web-build"]["if"]
     assert "contains(fromJSON(needs.detect.outputs.jobs), 'web-build')" in web
     assert (
         "github.event_name != 'pull_request' && contains(fromJSON(needs.detect.outputs.tasks), 'web:build')"
         in web
     )
+
+
+# Zero real catches in 30 days (ci-audit, 2026-12-20) at 0.2k-2.8k check-min each:
+# the batch runs them, a PR push does not.
+BATCH_ONLY_GUARDS = {
+    "wide-event-conformance",
+    "observability-evlog-tests",
+    "voice-tests",
+    "package-hygiene",
+    "formal-ts",
+    "go-connect",
+    "circular",
+}
+
+
+def test_the_guards_that_never_catch_run_in_the_batch_only() -> None:
+    guards = [c for c in nx_affected.checks().values() if c.check in BATCH_ONLY_GUARDS]
+    assert {c.check for c in guards} == BATCH_ONLY_GUARDS
+    for check in guards:
+        assert not check.runs_on("pull_request", "feature"), check.task
+        assert check.runs_on("merge_group", "gitea-mq/batch/1"), check.task
+        assert check.runs_on("workflow_dispatch", "master"), check.task

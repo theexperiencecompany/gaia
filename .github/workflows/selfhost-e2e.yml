@@ -24,7 +24,7 @@ jobs:
   selfhost-e2e:
     name: Self-host end to end (gaia up + e2e)
     runs-on: ubuntu-24.04
-    # Measured 18 min (run 45281784353); with select-runner and detect's caps it stays under the queue's 60.
+    # Measured 18 min (run 45281784353); with detect's cap it stays under the queue's 60.
     timeout-minutes: 40
     env:
       E2E_OUT: ${{ github.workspace }}/selfhost-e2e

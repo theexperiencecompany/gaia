@@ -1,4 +1,4 @@
-"""runner.py's host-side subcommands: dep-marker, parallel, with-slots, spawn/join, prime-archive, cancel-superseded.
+"""runner.py's host-side subcommands: parallel and cancel-superseded.
 
 Each runs the real script; the API half talks to the local fake GitHub.
 """
@@ -6,7 +6,6 @@ Each runs the real script; the API half talks to the local fake GitHub.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import subprocess
 
 from github_fake import FakeGitHub, Reply, Request, run_runner
@@ -20,32 +19,6 @@ def plain_env(**extra: str) -> dict[str, str]:
     return {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/tmp"), **extra}
 
 
-# ── dep-marker ──────────────────────────────────────────────────────────────
-
-
-def marker(cwd: Path, kind: str) -> str:
-    proc = run_runner("dep-marker", kind, env=plain_env(), cwd=cwd)
-    assert proc.returncode == 0, proc.stderr
-    return proc.stdout.strip()
-
-
-def test_the_node_marker_moves_with_every_input_not_just_the_lockfile(tmp_path: Path) -> None:
-    (tmp_path / "pnpm-lock.yaml").write_text("lock: 1\n")
-    first = marker(tmp_path, "node")
-    assert first.startswith("node_modules/.gaia-installed-")
-    assert marker(tmp_path, "node") == first
-
-    (tmp_path / ".npmrc").write_text("node-linker=hoisted\n")
-    assert marker(tmp_path, "node") != first
-
-
-def test_an_empty_input_is_not_the_same_as_an_absent_one(tmp_path: Path) -> None:
-    absent = marker(tmp_path, "python")
-    (tmp_path / ".python-version").write_text("")
-    assert marker(tmp_path, "python") != absent
-    assert absent.startswith(".venv/.gaia-synced-")
-
-
 # ── parallel ────────────────────────────────────────────────────────────────
 
 
@@ -57,83 +30,6 @@ def test_the_memory_guard_caps_pytest_workers() -> None:
     assert values["PYTEST_XDIST_N"] == "1"
     assert values["PYTEST_XDIST"] == "1"
     assert "memory-capped" in proc.stderr
-
-
-# ── with-slots ──────────────────────────────────────────────────────────────
-
-
-def test_with_slots_runs_the_command_and_keeps_its_exit_code() -> None:
-    proc = run_runner("with-slots", "4", "--", "bash", "-c", "echo ran; exit 7", env=plain_env())
-    assert proc.returncode == 7
-    assert proc.stdout.strip() == "ran"
-
-
-def test_with_slots_holds_the_tokens_in_the_shared_pool_while_running(
-    tmp_path: Path, flock: str
-) -> None:
-    """The same pool, holder format and budget as lib/cpu-slots.sh — old and new lanes share it."""
-    pool = tmp_path / "pool"
-    seen = tmp_path / "seen"
-    proc = run_runner(
-        "with-slots",
-        "3",
-        "--",
-        "bash",
-        "-c",
-        f'cat "{pool}"/holders/* > "{seen}"',
-        env=plain_env(RUNNER_NAME="gaia-home-1", GAIA_CPU_SLOTS_DIR=str(pool), GAIA_CPU_TOKENS="8"),
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert seen.read_text() == "3"
-    assert list((pool / "holders").iterdir()) == []
-
-
-# ── prime-archive ───────────────────────────────────────────────────────────
-
-
-@pytest.fixture
-def checkout(tmp_path: Path) -> Path:
-    workflows = tmp_path / "repo" / ".github" / "workflows"
-    workflows.mkdir(parents=True)
-    (workflows / "ci.yml").write_text(
-        "steps:\n"
-        f"  - uses: actions/checkout@{SHA} # v7\n"
-        "  - uses: owner/tool/sub/path@v2\n"
-        "  - uses: ./.github/actions/local\n"
-    )
-    return tmp_path / "repo"
-
-
-def test_prime_archive_fetches_each_pinned_action_once(
-    github: FakeGitHub, checkout: Path, tmp_path: Path
-) -> None:
-    github.on("GET", r"/repos/owner/tool/commits/v2$", Reply(200, {"sha": OTHER_SHA}))
-    github.on("GET", r"/tarball/", Reply(200, {"tar": "bytes"}))
-    cache = tmp_path / "cache"
-    env = github.env(GAIA_REPO=str(checkout))
-
-    first = run_runner("prime-archive", str(cache), env=env)
-    second = run_runner("prime-archive", str(cache), env=env)
-
-    assert first.returncode == 0, first.stderr
-    assert (cache / "actions_checkout" / f"{SHA}.tar.gz").is_file()
-    # A nested action path resolves to its repo's tarball, keyed by the resolved commit.
-    assert (cache / "owner_tool" / f"{OTHER_SHA}.tar.gz").is_file()
-    assert "0 present, 2 fetched" in first.stdout
-    assert "2 present, 0 fetched" in second.stdout
-
-
-def test_prime_archive_warns_and_continues_past_an_unfetchable_action(
-    github: FakeGitHub, checkout: Path, tmp_path: Path
-) -> None:
-    github.on("GET", r"/repos/owner/tool/commits/v2$", Reply(404, {"message": "Not Found"}))
-    github.on("GET", r"/tarball/", Reply(200, {"tar": "bytes"}))
-    proc = run_runner(
-        "prime-archive", str(tmp_path / "cache"), env=github.env(GAIA_REPO=str(checkout))
-    )
-    assert proc.returncode == 0
-    assert "::warning::could not resolve owner/tool@v2" in proc.stderr
-    assert "0 present, 1 fetched" in proc.stdout
 
 
 # ── cancel-superseded ───────────────────────────────────────────────────────

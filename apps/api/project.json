@@ -67,7 +67,6 @@
       "{workspaceRoot}/scripts/dev/real-uv.sh",
       "{workspaceRoot}/scripts/ci/test-services.sh",
       "{workspaceRoot}/scripts/ci/lib/log.sh",
-      "{workspaceRoot}/scripts/ci/lib/runner-host.sh",
       "{workspaceRoot}/scripts/ci/lib/service-images.sh",
       "{workspaceRoot}/infra/docker/postgres/**/*",
       "{workspaceRoot}/config/squawk.toml",
@@ -252,7 +251,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-check",
           "area": "contracts"
         }
@@ -276,7 +275,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-lint",
           "area": "contracts"
         }
@@ -300,7 +299,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-schema-lint",
           "area": "contracts"
         }
@@ -324,7 +323,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-splinter",
           "area": "security"
         }
@@ -348,7 +347,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-db",
+          "job": "lint-python",
           "check": "db-plpgsql-check",
           "area": "contracts"
         }
@@ -377,10 +376,11 @@
       ],
       "metadata": {
         "ci": {
-          "label": "shipping",
           "job": "test-python",
+          "local": "mise test:one <files>, or mise test:one:services for a services slice; the queue's 80% coverage gate combines every slice's trace of the whole suite and has no local run",
           "check": null,
-          "area": null
+          "area": null,
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -398,7 +398,31 @@
         "command": "USE_REAL_SERVICES=1 uv run --group backend --group dev pytest tests/integration/real/browser -v --tb=short -n 2",
         "cwd": "{projectRoot}"
       },
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/app/browser_host/**/*",
+        "{projectRoot}/app/services/browser/**/*",
+        "{projectRoot}/app/constants/browser*.py",
+        "{projectRoot}/app/config/browser_host_settings.py",
+        "{projectRoot}/app/utils/sites.py",
+        "{projectRoot}/tests/integration/real/browser/**/*",
+        "{projectRoot}/obscura-patches/**/*",
+        "{projectRoot}/Dockerfile",
+        "{workspaceRoot}/.github/actions/build-obscura/**/*",
+        "{workspaceRoot}/scripts/ci/browser.sh",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "test-python-engines",
+          "why_not_local": "the Obscura engine is built for Linux only (non-blocking in the queue)",
+          "check": null,
+          "area": null,
+          "events": ["merge_group", "push", "workflow_dispatch"]
+        }
+      }
     },
     "test:contracts": {
       "executor": "nx:run-commands",

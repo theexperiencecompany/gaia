@@ -232,7 +232,7 @@ def test_the_selfhost_e2e_runs_when_the_change_reaches_the_selfhost_stack(path: 
         ".github/workflows/ci.yml",
         "scripts/ci/changes.sh",
         "scripts/ci/tests/test_audit.py",
-        ".github/actions/select-runner/action.yml",
+        ".github/actions/task-files/action.yml",
         # Any edit here re-selects every target of its project, so the lane lives outside it.
         "tools/ci/project.json",
     ],
@@ -288,8 +288,7 @@ def test_the_merge_queue_runs_the_selfhost_e2e_once() -> None:
 def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() -> None:
     ci = _workflow("ci.yml")["jobs"]
     (e2e,) = _workflow("selfhost-e2e.yml")["jobs"].values()
-    waits = sum(ci[job]["timeout-minutes"] for job in ("select-runner", "detect"))
-    assert waits + e2e["timeout-minutes"] < QUEUE_TIMEOUT_MINUTES
+    assert ci["detect"]["timeout-minutes"] + e2e["timeout-minutes"] < QUEUE_TIMEOUT_MINUTES
 
 
 @pytest.mark.parametrize(
@@ -411,3 +410,23 @@ def test_a_check_lists_its_config_before_its_source_globs() -> None:
             assert kinds == sorted(kinds), (
                 f"{path.parent.name}:{target} lists a config input after a source glob"
             )
+
+
+def test_every_grouped_job_uploads_the_record_reuse_plan_reads() -> None:
+    # reuse-plan proves an earlier pass only from `ci-checks-<job>`; a job that
+    # stops uploading it silently turns every later push of the PR into a full run.
+    jobs = _workflow("ci.yml")["jobs"]
+    grouped = [
+        name
+        for name, job in jobs.items()
+        if any("runner.py run-job" in str(step.get("run", "")) for step in job.get("steps", []))
+    ]
+    assert grouped
+    for name in grouped:
+        steps = jobs[name]["steps"]
+        (post,) = [s for s in steps if "verdict.py post-statuses" in str(s.get("run", ""))]
+        assert '--record "$RUNNER_TEMP/ci-checks.json"' in post["run"], name
+        (upload,) = [s for s in steps if s.get("with", {}).get("name") == f"ci-checks-{name}"]
+        assert upload["with"]["path"] == "${{ runner.temp }}/ci-checks.json", name
+        assert upload["with"]["overwrite"] is True, name
+        assert "always()" in upload["if"] and "pull_request" in upload["if"], name

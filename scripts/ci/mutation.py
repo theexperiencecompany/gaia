@@ -5,11 +5,12 @@ Subcommands:
   matrix                   Emit the changed app modules + their test files as
                            JSON — the input `plan` and `local` fan out from.
                            Fails loudly when changed app code has no test.
-  history                  Download the module durations this PR's earlier
-                           runs measured into $MUTATION_HISTORY_DIR, for plan.
+  history                  Download the durations and proofs the newest merge-queue
+                           batch runs (`gitea-mq/` branches) uploaded into
+                           $MUTATION_HISTORY_DIR, for plan.
   plan                     Emit the lane's GitHub Actions matrix — as many
-                           shards as the cost (measured on an earlier run of
-                           the PR, else estimated) needs to fit
+                           shards as the cost (measured on an earlier batch
+                           run, else estimated) needs to fit
                            SHARD_BUDGET_SECONDS each (the fewest that fit, at
                            most MAX_SHARDS), balanced by cost. A module over
                            the budget is split by changed line into parts that
@@ -39,7 +40,7 @@ Subcommands:
 
 Env contract:
   matrix  none directly; delegates the diff to `changes.sh files py`.
-  history GITHUB_REPOSITORY, PR_BRANCH, PR_NUMBER, MUTATION_HISTORY_DIR, GH_TOKEN.
+  history GITHUB_REPOSITORY, MUTATION_HISTORY_DIR, GH_TOKEN (GITHUB_API_URL).
   plan    GITHUB_OUTPUT (stdout-only when unset), MUTATION_HISTORY_DIR.
   shard   GROUP (required, compact JSON array of {module,testfiles,ranges,mutants}
           plus scope and part for a part); MUTMUT_CAP_SECONDS (operator: every
@@ -91,7 +92,8 @@ from types import FrameType
 from typing import IO
 from urllib.parse import urlparse
 
-from lib import mutation_report as report, runner_host
+from lib import mutation_report as report
+from lib.github import GitHub, GitHubError, field_of, records
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
@@ -100,12 +102,13 @@ LIB = SCRIPT_DIR / "lib"
 # What lib/mutation_matrix.py --scope prints for a module exclusion() leaves out.
 EXCLUDED_SCOPE = "excluded"
 
-# Shards that run at once: the workflow's max-parallel and runner.py's
-# MUTATION_WAVE. More shards than that queue behind it.
-MUTATION_WAVE = 6
-# The most shards a plan makes: four waves, far under GitHub's 256-job matrix
-# limit (a matrix over it is refused, and a skipped lane counts as a pass).
+# The most shards a plan makes, far under GitHub's 256-job matrix limit (a
+# matrix over it is refused, and a skipped lane counts as a pass).
 MAX_SHARDS = 24
+# Shards that run at once: ci.yml's test-mutation max-parallel. Equal to
+# MAX_SHARDS, so every shard a plan makes starts together on the Team plan's 60
+# hosted jobs.
+MUTATION_WAVE = 24
 POOLS = ("unit", "services")
 # The one test tier that needs live Postgres and Redis: `plan` groups by it and
 # `shard` re-derives its own pool from it, through `needs_services`.
@@ -150,6 +153,10 @@ CGROUP_ROOT = Path("/sys/fs/cgroup")
 DURATIONS_ARTIFACT = "mutation-durations"
 DURATIONS_FILE = "shard.durations.json"
 HISTORY_RUNS = 5
+# gitea-mq's batch branches (`gitea-mq/batch/N`): the runs whose proofs the next batch reuses.
+QUEUE_BRANCH_PREFIX = "gitea-mq/"
+# A run that never finished its shards uploaded nothing worth downloading.
+UNMEASURED_CONCLUSIONS = frozenset({"cancelled", "skipped"})
 # The clean modules a shard proved, keyed by what the proof rests on (ModuleWork.proof_key):
 # plan reads them from the same history and does not mutate a module whose key is proven.
 PROOFS_SUFFIX = ".proofs.json"
@@ -229,13 +236,6 @@ _TIMED_OUT_TEST = re.compile(r"^(FAILED|ERROR) .*Failed: Timeout \(>", re.MULTIL
 _FAILED_TEST = re.compile(r"^(\S+::\S+) (?:FAILED|ERROR)\b", re.MULTILINE)
 CLASSIFIER_KINDS = ("EQUIV", "CHANGED", "UNCHANGED", "LOGGING", "LINTED")
 
-# Holds the host CPU tokens for as long as its stdin stays open, through the
-# same lib/cpu-slots.sh every other lane on the box coordinates with.
-_CPU_SLOT_HOLDER = (
-    'source "$1"; source "$2"; cpu_slots_acquire "$3"; echo held; '
-    'read -r _ || true; cpu_slots_release "$3"'
-)
-
 
 class Status(StrEnum):
     """A module's outcome, in this lane's own vocabulary (mutation_report.CONTRACT_STATUS)."""
@@ -269,7 +269,7 @@ class ModuleWork:
     testfiles: tuple[str, ...]
     ranges: str
     mutants: int
-    # Seconds an earlier run of this PR took on the module; None plans from the estimate.
+    # Seconds an earlier batch run took on the module; None plans from the estimate.
     measured: float | None = None
     # Seconds an earlier run stopped at its cap shows this takes at least; cost never goes below it.
     at_least: float | None = None
@@ -488,9 +488,8 @@ def isolated_children(requested: str | None, default: int) -> str:
 
 
 def mutant_workers() -> int:
-    """Return every thread, or half on the box, where three shards share 16 (clean, 2026-09-17)."""
-    threads = os.cpu_count() or 2
-    return max(threads // 2, 1) if runner_host.on_the_box() else threads
+    """Return every thread: a shard has its hosted runner to itself."""
+    return os.cpu_count() or 2
 
 
 def memory_available() -> int:
@@ -802,7 +801,7 @@ def floor_rates(history: Path) -> dict[str, float]:
 
 
 def proven_keys(history: Path) -> dict[str, set[str]]:
-    """Read every proof earlier runs of this PR recorded or carried forward."""
+    """Read every proof earlier batch runs recorded or carried forward."""
     proven: dict[str, set[str]] = {}
     if not history.is_dir():
         return proven
@@ -812,39 +811,39 @@ def proven_keys(history: Path) -> dict[str, set[str]]:
     return proven
 
 
+def batch_runs(repo: str) -> list[str]:
+    """Return the ids of the newest completed ci.yml runs on this repo's merge-queue batch branches."""
+    listing = GitHub.from_env().get(
+        f"repos/{repo}/actions/workflows/ci.yml/runs?event=push&status=completed&per_page=100"
+    )
+    runs = []
+    for run in records(listing, "workflow_runs"):
+        head_repo = run.get("head_repository")
+        branch = run.get("head_branch")
+        # A fork's run could upload any proofs it liked: same-repo batch branches only.
+        if not (isinstance(branch, str) and branch.startswith(QUEUE_BRANCH_PREFIX)):
+            continue
+        if not (isinstance(head_repo, dict) and head_repo.get("full_name") == repo):
+            continue
+        if run.get("conclusion") in UNMEASURED_CONCLUSIONS:
+            continue
+        runs.append(str(field_of(run, "id", int)))
+    return runs[:HISTORY_RUNS]
+
+
 def cmd_history(_args: list[str]) -> int:
-    """Land the durations this PR's earlier runs uploaded, one directory per run id."""
+    """Land the durations and proofs the newest batch runs uploaded, one directory per run id."""
     out = Path(os.environ["MUTATION_HISTORY_DIR"])
     out.mkdir(parents=True, exist_ok=True)
-    branch = os.environ.get("PR_BRANCH", "")
-    if not branch:
-        print("mutation history: not a pull request — the plan uses the estimates")
-        return 0
     repo = os.environ["GITHUB_REPOSITORY"]
-    pr_number = int(os.environ["PR_NUMBER"])
-    # Same-repo runs of this PR only: a fork's run could upload any durations it liked,
-    # and a reused branch name could carry another PR's proofs.
-    listing = subprocess.run(
-        [
-            "gh",
-            "api",
-            f"repos/{repo}/actions/workflows/ci.yml/runs?branch={branch}"
-            f"&event=pull_request&per_page={HISTORY_RUNS}",
-            "--jq",
-            f'[.workflow_runs[] | select(.head_repository.full_name == "{repo}" and (.pull_requests | map(.number) | index({pr_number}))) | .id]',
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if listing.returncode != 0:
+    try:
+        earlier = batch_runs(repo)
+    except GitHubError as err:
         print(
-            f"::warning::mutation history: this PR's runs are unreadable "
-            f"({listing.stderr.strip()}); the plan uses the estimates"
+            f"::warning::mutation history: the batch runs are unreadable ({err}); "
+            "the plan uses the estimates"
         )
         return 0
-    # The run in progress stays in: it has uploaded nothing yet, and a re-run reads its first attempt.
-    earlier = [str(run) for run in json.loads(listing.stdout)][:HISTORY_RUNS]
     for run in earlier:
         # No such artifact (a run that mutated nothing) is not an error: the next run may have it.
         subprocess.run(
@@ -854,12 +853,14 @@ def cmd_history(_args: list[str]) -> int:
             check=False,
         )
     measured = measured_durations(out)
-    print(f"mutation history: {len(measured)} module(s) measured across {len(earlier)} run(s)")
+    print(
+        f"mutation history: {len(measured)} module(s) measured across {len(earlier)} batch run(s)"
+    )
     return 0
 
 
 def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]:
-    """Drop the modules an earlier run of this PR proved clean at the same proof key."""
+    """Drop the modules an earlier batch run proved clean at the same proof key."""
     proven = proven_keys(Path(history)) if history else {}
     reused = {work.module: work.proof_key() for work in modules}
     reused = {module: key for module, key in reused.items() if key in proven.get(module, set())}
@@ -869,7 +870,7 @@ def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]
         Path(carried).write_text(json.dumps(reused))
     if reused:
         print(
-            f"{len(reused)} module(s) already proven clean on this PR, with the module, its "
+            f"{len(reused)} module(s) already proven clean by an earlier batch, with the module, its "
             "tests and this tool unchanged since — not mutated again:"
         )
         for module in sorted(reused):
@@ -993,34 +994,6 @@ def services_precondition(work: Sequence[ModuleWork]) -> str | None:
             "USE_REAL_SERVICES so the unit tiers keep their mocked services"
         )
     return None
-
-
-@contextmanager
-def cpu_slots(tokens: str) -> Iterator[None]:
-    """Hold `tokens` host CPU tokens for the duration; a no-op off the box (lib/cpu-slots.sh)."""
-    holder = subprocess.Popen(
-        [
-            "bash",
-            "-c",
-            _CPU_SLOT_HOLDER,
-            "cpu-slots",
-            str(LIB / "log.sh"),
-            str(LIB / "cpu-slots.sh"),
-            tokens,
-        ],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    assert holder.stdin is not None and holder.stdout is not None
-    if holder.stdout.readline().strip() != "held":
-        holder.wait()
-        raise SystemExit("mutation shard: the CPU-slot holder exited before taking its tokens")
-    try:
-        yield
-    finally:
-        holder.stdin.close()
-        holder.wait()
 
 
 @contextmanager
@@ -1226,14 +1199,14 @@ def cmd_shard(_args: list[str]) -> int:
     record_dir.mkdir(parents=True)
 
     children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers())
-    print(f"mutation shard: {children} mutant worker(s), {children} host CPU token(s)", flush=True)
+    print(f"mutation shard: {children} mutant worker(s)", flush=True)
     env = {
         **os.environ,
         "MUTMUT_MAX_CHILDREN": children,
         "MUTATION_VERDICT_DIR": str(record_dir),
         "GAIA_REPO_ROOT": str(REPO_ROOT),
     }
-    with cpu_slots(children), shard_base() as base:
+    with shard_base() as base:
         if base is not None:
             env["MUTMUT_SHARD_BASE"] = str(base)
         runs = [run_module(entry, log_path, env, deadline, cap) for entry in work]

@@ -1093,6 +1093,8 @@ async def _measured_turn(rig: Rig, engine: AsyncEngine, monkeypatch: pytest.Monk
         with (
             _counting_statements(engine) as statements,
             _marking_reply_opens(rig, statements, trips, marks),
+            # The claim's liveness beat is the wall clock's (an EXPIRE every 2.5 s held), not the turn's.
+            patch.object(rig.ports.log, "beat", AsyncMock(return_value=True)),
         ):
             with patch("app.services.conversation.send.capture"):
                 await rig.submit("m2", "and again")

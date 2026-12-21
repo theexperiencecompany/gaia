@@ -1,4 +1,4 @@
-"""`mise pr:ship` — label PRs for gitea-mq after squashing or syncing them (scripts/dev/pr_ship.py).
+"""`mise pr:ship` — label PRs for gitea-mq, syncing a stack first (scripts/dev/pr_ship.py).
 
 Git runs for real against a throwaway origin and clone in tmp_path. GitHub is
 scripts/ci/tests/github_fake.py's local server; `gh stack`, which is not installed in CI,
@@ -77,9 +77,9 @@ def pr_node(**overrides: Any) -> dict[str, Any]:
         "number": 7,
         "url": URL,
         "title": "feat(api): add the thing",
-        "body": "Adds the thing.\nSecond line.\n\nSecond paragraph.",
         "state": "OPEN",
         "isDraft": False,
+        "mergeable": "MERGEABLE",
         "headRefName": BRANCH,
         "baseRefName": "master",
         "changedFiles": 3,
@@ -142,52 +142,39 @@ def log(repo: Path, ref: str) -> list[str]:
     return sh("git", "log", "--format=%s", ref, cwd=repo).splitlines()
 
 
-def test_a_branch_is_merged_with_master_squashed_and_queued_only_after_its_push(
-    repos: Path,
-    api: FakeGitHub,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+def test_a_pr_is_queued_as_it_is_with_no_merge_squash_or_push(
+    repos: Path, api: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Regression: queued before its push, gitea-mq built the old commit, then dropped the PR on the push."""
+    """Regression: ship merged master and pushed, so every check re-ran (~8 min) before the PR could enter a batch."""
     serve_pr(api)
-    labels_at_push: list[list[list[str]]] = []
-    real_push = pr_ship.push
-
-    def push(*args: Any) -> None:
-        labels_at_push.append(labels_posted(api))
-        real_push(*args)
-
-    monkeypatch.setattr(pr_ship, "push", push)
+    head = sh("git", "rev-parse", "HEAD", cwd=repos)
+    remote = sh("git", "rev-parse", f"origin/{BRANCH}", cwd=repos)
     assert pr_ship.main(["7"]) == 0
-    assert labels_at_push == [[["shipping"]]], "mutation's label is on for the push's CI run"
-    assert labels_posted(api) == [["shipping"], ["merge-queue"]], "queued only after the push"
+    assert labels_posted(api) == [["merge-queue"]]
+    assert sh("git", "rev-parse", "HEAD", cwd=repos) == head
     sh("git", "fetch", "origin", cwd=repos)
-    assert log(repos, "origin/feat/thing")[:2] == [
-        "feat(api): add the thing (#7)",
-        "chore: master moves",
-    ], "one commit on top of origin/master"
-    message = sh("git", "log", "-1", "--format=%B", "origin/feat/thing", cwd=repos)
-    assert message == "feat(api): add the thing (#7)\n\nAdds the thing.\nSecond line."
-    tree = sh("git", "ls-tree", "-r", "--name-only", "origin/feat/thing", cwd=repos).split()
-    assert {"f0.txt", "f1.txt", "f2.txt", "master-moved.txt"} <= set(tree)
+    assert sh("git", "rev-parse", f"origin/{BRANCH}", cwd=repos) == remote, "nothing is pushed"
     assert capsys.readouterr().out.strip() == (
         f"queued: {URL} — dashboard https://mq.heygaia.io/repo/github/o/r/pr/7"
     )
 
 
-def test_a_conflict_with_master_names_the_files_and_neither_labels_nor_pushes(
+def test_a_pr_that_conflicts_with_master_is_refused_with_the_fix(
     repos: Path, api: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    other = repos.parent / "other"
-    commit_file(other, "f1.txt", "master wrote this\n", "chore: master edits f1")
-    sh("git", "push", "origin", "master", cwd=other)
-    serve_pr(api)
-    before = sh("git", "rev-parse", "origin/feat/thing", cwd=repos)
+    serve_pr(api, pr_node(mergeable="CONFLICTING"))
     assert pr_ship.main(["7"]) == 1
-    assert "conflicts with master in: f1.txt" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "#7 conflicts with master: merge origin/master into feat/thing, push, then rerun" in err
     assert not labelled(api)
-    sh("git", "fetch", "origin", cwd=repos)
-    assert sh("git", "rev-parse", "origin/feat/thing", cwd=repos) == before
+
+
+def test_a_pr_whose_mergeability_github_has_not_computed_yet_is_queued(
+    repos: Path, api: FakeGitHub
+) -> None:
+    serve_pr(api, pr_node(mergeable="UNKNOWN"))
+    assert pr_ship.main(["7"]) == 0
+    assert labels_posted(api) == [["merge-queue"]]
 
 
 @pytest.mark.parametrize(
@@ -240,39 +227,16 @@ def test_a_refusal_on_a_later_pr_stops_before_the_first_is_labelled(
     assert not labelled(api)
 
 
-def test_a_failed_push_takes_the_label_back_off(
-    repos: Path, api: FakeGitHub, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    hook = tmp_path / "origin.git" / "hooks" / "pre-receive"
-    hook.write_text("#!/bin/sh\nexit 1\n")
-    hook.chmod(0o755)
-    serve_pr(api)
-    assert pr_ship.main(["7"]) == 1
-    assert "git push failed" in capsys.readouterr().err
-    assert [r.path for r in api.requests if r.method == "DELETE"] == [f"{LABELS_PATH}/shipping"]
-    assert labels_posted(api) == [["shipping"]], "a PR whose push failed is never queued"
-
-
-def test_a_dirty_worktree_is_refused(
+def test_a_stack_branch_nobody_has_checked_out_is_refused(
     repos: Path, api: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (repos / "f0.txt").write_text("edited\n")
-    serve_pr(api)
-    assert pr_ship.main(["7"]) == 1
-    assert "has uncommitted changes" in capsys.readouterr().err
-    assert not labelled(api)
-
-
-def test_a_branch_nobody_has_checked_out_is_refused(
-    repos: Path, api: FakeGitHub, capsys: pytest.CaptureFixture[str]
-) -> None:
-    serve_pr(api, pr_node(headRefName="feat/elsewhere"))
+    serve_pr(api, stacked_node() | {"headRefName": "feat/elsewhere"})
     assert pr_ship.main(["7"]) == 1
     assert "no worktree has feat/elsewhere checked out" in capsys.readouterr().err
 
 
 class GhStack:
-    """Stands in for `gh stack`, recording each call and whether the label was on by then."""
+    """Stands in for `gh stack`, recording each call and whether the PR was labelled by then."""
 
     def __init__(
         self, api: FakeGitHub, branches: list[dict[str, Any]], rebase_code: int = 0
@@ -320,9 +284,9 @@ def test_a_stack_is_rebased_not_squashed_and_only_its_top_pr_is_labelled(
     assert stack.calls == [
         (["view", "--json"], False),
         (["rebase", "--remote", "origin"], False),
-        (["push", "--remote", "origin"], True),
-    ], "rebase locally, label, then push"
-    assert labels_posted(api) == [["shipping"], ["merge-queue"]]
+        (["push", "--remote", "origin"], False),
+    ], "rebase locally, push, then label"
+    assert labels_posted(api) == [["merge-queue"]]
     assert sh("git", "rev-parse", "HEAD", cwd=repos) == head, "a stack is never squashed here"
     assert capsys.readouterr().out.startswith(f"queued: {URL}")
 
@@ -355,8 +319,3 @@ def test_a_stack_that_conflicts_with_master_says_so_and_pushes_nothing(
     assert "stack conflicts with master" in capsys.readouterr().err
     assert [args[0] for args, _ in stack.calls] == ["view", "rebase"]
     assert not labelled(api)
-
-
-def test_the_squash_message_has_no_blank_paragraph_when_the_body_is_empty() -> None:
-    pr = pr_ship.PrState(7, URL, "fix: x", "", "OPEN", False, BRANCH, "master", 1, False, 0)
-    assert pr_ship.squash_message(pr) == "fix: x (#7)"

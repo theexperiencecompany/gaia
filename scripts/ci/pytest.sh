@@ -9,10 +9,8 @@
 #                            wait on the obscura-bin build), and `slice_defs=<json>`
 #                            mapping each listed name to its definition. A name, not
 #                            the object, is the matrix value so the job row reads
-#                            `test-python (unit-a)`. CI_TIER=fast keeps only the
-#                            slices whose `tier` is fast (a PR push) and no engine
-#                            slice; `verified` (a master push the merge queue
-#                            already passed) keeps none; unset or `full` keeps every slice.
+#                            `test-python (unit-a)`. Whether a tier runs test-python at all
+#                            is detect's job list, not this output.
 #   slice                    Run one test-python slice, either whole or on the
 #                            test-impact selection this job's `test_impact.py
 #                            select` wrote. Reads its inputs from the env. In
@@ -56,8 +54,6 @@ set -euo pipefail
 
 # shellcheck source=scripts/ci/lib/log.sh
 source "$(dirname "$0")/lib/log.sh"
-# shellcheck source=scripts/ci/lib/cpu-slots.sh
-source "$(dirname "$0")/lib/cpu-slots.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -91,21 +87,12 @@ SLICES_FILE="$SCRIPT_DIR/lib/test-slices.json"
 MOVED_TEST_SIMILARITY="40%"
 
 cmd_slices() {
-  local tier="${CI_TIER:-full}"
-  case "$tier" in
-    fast|full|verified) ;;
-    *) echo "pytest.sh slices: CI_TIER must be fast, full or verified, got '$tier'" >&2; exit 2 ;;
-  esac
   python3 -c 'import json, sys
 slices = json.load(open(sys.argv[1]))["slices"]
-if sys.argv[2] == "fast":
-    slices = [s for s in slices if s["tier"] == "fast"]
-elif sys.argv[2] == "verified":
-    slices = []
 for key, engines in (("python_slices", "false"), ("engine_slices", "true")):
     chosen = [s["name"] for s in slices if s["engines"] == engines]
     print(key + "=" + json.dumps(chosen, separators=(",", ":")))
-print("slice_defs=" + json.dumps({s["name"]: s for s in slices}, separators=(",", ":")))' "$SLICES_FILE" "$tier"
+print("slice_defs=" + json.dumps({s["name"]: s for s in slices}, separators=(",", ":")))' "$SLICES_FILE"
 }
 
 # ── slice ─────────────────────────────────────────────────────────────────
@@ -197,14 +184,7 @@ cmd_slice() {
     fi
   fi
 
-  # Host CPU governor: this slice's real appetite is its xdist worker count, so
-  # take that many tokens for the duration of the run. On the shared box this is
-  # what makes the four slices, the nx build and the mutation shards queue to the
-  # physical-core budget instead of oversubscribing 16 threads ~2.3x. A no-op off
-  # the box, and the serial bridge slice (XDIST_N=0) takes nothing. Released after
-  # the run; the lib's EXIT trap is the safety net for a failed or cancelled job.
-  local N_SLOTS="${XDIST_N:?XDIST_N required}"
-  cpu_slots_acquire "$N_SLOTS"
+  local WORKERS="${XDIST_N:?XDIST_N required}"
   # Re-entered as a subprocess on purpose: /usr/bin/time measures the whole
   # pytest tree, and the gate needs its own exit status through the pipe.
   # `set +e` around it because the verdict below must be written on the FAILING
@@ -216,7 +196,7 @@ cmd_slice() {
   set +e
   FLAKE_GATE_SELECTION="$([ "$SELECTION" = "FILE" ] && echo 1)" \
     "${measure[@]}" bash "$SCRIPT_DIR/pytest.sh" flake-gate \
-    uv run --frozen pytest -n "$N_SLOTS" --dist worksteal \
+    uv run --frozen pytest -n "$WORKERS" --dist worksteal \
     "${TARGETS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} \
     --tb=short -q \
     --junitxml="$JUNIT" --durations=30 2>&1 \
@@ -229,7 +209,6 @@ cmd_slice() {
   # CPU until the job timeout. 20k chars keeps every real traceback intact.
   # stdbuf -oL: writing to a pipe, cut holds 4 KB before passing anything on, so a
   # lane cancelled at its cap lost everything it had said (the browser slice, 19 min, blank).
-  cpu_slots_release "$N_SLOTS"
 
   # The merge queue retries, once, failures the group's diff cannot reach
   # (test_impact.py retry-scope decides), in a fresh serial process: nothing the
@@ -585,9 +564,9 @@ cmd_regression_proof() {
     ci_endgroup
     VENV_PY="$WT/.venv/bin/python"
     # The base's Playwright may want a different Chromium build than the head's, which CI installed.
-    case " ${new_regression_ids[*]} " in
-      *"/integration/render/"*) bash "$SCRIPT_DIR/browser.sh" install-playwright-chromium "$VENV_PY" ;;
-    esac
+    if bash "$SCRIPT_DIR/browser.sh" needs-playwright-chromium "${new_regression_ids[@]}"; then
+      bash "$SCRIPT_DIR/browser.sh" install-playwright-chromium "$VENV_PY"
+    fi
   fi
 
   regression_proof_install_node "$WT"
@@ -653,7 +632,7 @@ cmd_regression_proof() {
   # that cannot import on base, read from the run's report or its output. Paths in
   # the JUnit are relative to apps/api, hence --path-prefix.
   if ! uv run --no-project "$SCRIPT_DIR/verdict.py" regression-proof-verdict "${runs[@]}" \
-    --base-root "$WT/apps/api" --lane "$LANE" --path-prefix apps/api/; then
+    --base-root "$WT/apps/api" --head-repo "$REPO_ROOT" --base-repo "$WT" --lane "$LANE" --path-prefix apps/api/; then
     echo "--- pytest output (base revision) ---"
     tail -40 "$LOG"
     exit 1
