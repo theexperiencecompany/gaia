@@ -1,6 +1,6 @@
 """App signals as candidates: what the scouts found in the user's connected apps."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 import math
 
@@ -28,8 +28,16 @@ def _detail(item: RememberedSignal, clock: UserClock) -> str:
         parts.append(f"{signal.app} shows it as {signal.state}")
     if signal.why:
         parts.append(f"why: {signal.why}")
+    if signal.figures:
+        parts.append(figures_note(signal.figures))
     parts.append(memory_note(item, clock))
     return " | ".join(parts)
+
+
+def figures_note(figures: Mapping[str, float]) -> str:
+    """Say an item's figures as label and value: "figures: credits left 480, errors 3"."""
+    said = ", ".join(f"{label.replace('_', ' ')} {value:g}" for label, value in figures.items())
+    return f"figures: {said}"
 
 
 def change_notes(item: RememberedSignal, clock: UserClock) -> list[str]:

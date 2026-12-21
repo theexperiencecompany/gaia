@@ -1265,3 +1265,19 @@ class TestFailedRuns:
         assert list_since.await_args.args == (USER_ID, since)
         assert find_system.await_args.args == (USER_ID, BRIEFING_RHYTHM_WORKFLOW_KEYS)
         assert find_titles.await_args.args == (["wf-sync", "wf-digest"], USER_ID)
+
+
+def test_an_apps_figures_reach_the_line_the_brief_reads() -> None:
+    """Firecrawl's credits and Resend's quota were read and then never reached the brief."""
+    signal = Signal(
+        integration_id="firecrawl",
+        app="Firecrawl",
+        external_id="credits",
+        kind="credit usage",
+        title="credit usage",
+        figures={"remaining_credits": 480.0, "used_percent": 4.0},
+    )
+
+    [found] = app_signal_candidates([RememberedSignal(signal=signal)], CLOCK)
+
+    assert "figures: remaining credits 480, used percent 4" in found.detail
