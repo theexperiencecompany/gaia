@@ -158,9 +158,18 @@ LOGGING, except a `log.set` that writes a field code reads back through
 Shards are sized by estimated cost, not by module count. The detector stamps
 each module with `mutants`, its count of mutable AST nodes inside functions on
 the changed lines (rank correlation 0.92 with mutmut's real count on PR #1799).
-A module's `cost` is `20 s + mutants x 0.30 s` in the unit pool, and
-`20 s + mutants x (0.19 s + test files x 0.061 s)` in services (fitted when
-that pool ran one mutant worker; see worker slots below). `plan` picks the shard COUNT
+A module's `cost` is `20 s + mutants x 0.30 s` in the unit pool. In services it is
+`20 s + 2 x pass + mutants x 0.07 x pass`, where `pass = 30 s + 6 s x test files`
+is one run of the module's whole mapped suite: mutmut runs it twice before any
+mutant (stats, then clean), and each mutant re-runs a slice of it. The flat unit
+formula had under-estimated services modules 4-7x (batch 55, run 50710729247:
+shards 8/9 and 9/9 took 25 min against a 420 s budget; `repositories/todos.py`
+took 689 s, estimated 34). The services fit sits at 0.65-1.2x the five
+modules measured whole, and over-estimates the rest on purpose. A split part
+pays those two passes again, so `ModuleWork.setup_seconds` (not a flat 20 s)
+is what `split` charges each part, and a part's capacity is at least its
+setup's worth of mutants, so a module whose setup nears the budget is not cut
+into setup-only parts. `plan` picks the shard COUNT
 from the cost: each pool gets the fewest shards whose packing keeps every shard
 within `SHARD_BUDGET_SECONDS` (420), a module over it split into parts.
 420 s plus a shard's setup ends before ts-build-test (616 s median on a PR), so

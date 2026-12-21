@@ -114,13 +114,18 @@ POOLS = ("unit", "services")
 # `shard` re-derives its own pool from it, through `needs_services`.
 SERVICES_TIER = "tests/contracts/"
 
-# A module's cost in shard seconds: a clean+stats run, then one pytest session
-# per mutant. Fitted to #1799's 212 graded modules (runs 43665639573, 43677307541);
-# services adds a per-file term because a contract module runs ONE mutant worker.
+# A module's cost in shard seconds. Unit: a flat setup, then one pytest session per mutant,
+# fitted to #1799's 212 graded modules (runs 43665639573, 43677307541).
 MODULE_OVERHEAD_SECONDS = 20
 UNIT_SECONDS_PER_MUTANT = 0.30
-SERVICES_SECONDS_PER_MUTANT = 0.19
-SERVICES_SECONDS_PER_MUTANT_TEST = 0.061
+# Services: mutmut runs the module's whole mapped suite twice before any mutant (stats, then
+# clean), and each mutant then re-runs MUTANT_PASS_SHARE of it. One pass of the suite takes a
+# base plus a per-file term. Fitted to batch 55's services shards (run 50710729247), where the
+# flat unit formula under-estimated them 4-7x; a mild over-estimate is the safe side.
+SERVICES_PASS_BASE_SECONDS = 30
+SERVICES_PASS_SECONDS_PER_TEST_FILE = 6
+SERVICES_SETUP_PASSES = 2
+SERVICES_MUTANT_PASS_SHARE = 0.07
 # The step's 30-minute timeout less the log tail and report: the shard starts
 # no module it cannot finish by then, so the step never kills it unreported.
 SHARD_DEADLINE_SECONDS = 1680
@@ -295,6 +300,20 @@ class ModuleWork:
         return f"{self.module} (part {self.part_label})" if self.part_label else self.module
 
     @property
+    def pass_seconds(self) -> float:
+        """Return the seconds one run of this module's mapped suite takes (services only)."""
+        return (
+            SERVICES_PASS_BASE_SECONDS + len(self.testfiles) * SERVICES_PASS_SECONDS_PER_TEST_FILE
+        )
+
+    @property
+    def setup_seconds(self) -> float:
+        """Return what the module (or each part of it) spends before its first mutant."""
+        if not self.needs_services:
+            return MODULE_OVERHEAD_SECONDS
+        return MODULE_OVERHEAD_SECONDS + SERVICES_SETUP_PASSES * self.pass_seconds
+
+    @property
     def cost(self) -> float:
         """Return the shard seconds this module takes: as measured, else estimated, never under at_least."""
         return max(self._base_cost, self.at_least or 0.0)
@@ -305,10 +324,7 @@ class ModuleWork:
             return self.measured
         if not self.needs_services:
             return MODULE_OVERHEAD_SECONDS + self.mutants * UNIT_SECONDS_PER_MUTANT
-        per_mutant = SERVICES_SECONDS_PER_MUTANT + len(self.testfiles) * (
-            SERVICES_SECONDS_PER_MUTANT_TEST
-        )
-        return MODULE_OVERHEAD_SECONDS + self.mutants * per_mutant
+        return self.setup_seconds + self.mutants * SERVICES_MUTANT_PASS_SHARE * self.pass_seconds
 
     @property
     def mutmut_cap(self) -> int:
@@ -605,14 +621,15 @@ def cmd_matrix(_args: list[str]) -> int:
 
 
 def _line_groups(
-    mutant_lines: Sequence[tuple[int, int]], seconds_per_mutant: float
+    mutant_lines: Sequence[tuple[int, int]], seconds_per_mutant: float, setup: float
 ) -> list[list[int]]:
     """Fill the changed lines, in order, into runs that each fit the shard budget.
 
-    A line is never cut, so a line over the budget on its own is a run of its own.
+    A line is never cut, so a line over the budget on its own is a run of its own. Every run
+    pays `setup`, so one spends at least as long mutating as setting up.
     """
     capacity = max(
-        (SHARD_BUDGET_SECONDS - MODULE_OVERHEAD_SECONDS) / seconds_per_mutant,
+        max(SHARD_BUDGET_SECONDS - setup, setup) / seconds_per_mutant,
         # every closed run then holds over total / MAX_PARTS, so there are at most MAX_PARTS
         sum(n for _, n in mutant_lines) / MAX_PARTS + max(n for _, n in mutant_lines),
     )
@@ -633,11 +650,11 @@ def _clip(ranges: Sequence[Sequence[int]], low: float, high: float) -> list[list
     return [[int(start), int(end)] for start, end in clipped if start <= end]
 
 
-def _share(seconds: float | None, mutants: int, total: int) -> float | None:
+def _share(seconds: float | None, mutants: int, total: int, setup: float) -> float | None:
     """Return a part's share of a module's seconds by mutants, the part paying the setup again."""
     if seconds is None:
         return None
-    return MODULE_OVERHEAD_SECONDS + (seconds - MODULE_OVERHEAD_SECONDS) * mutants / total
+    return setup + (seconds - setup) * mutants / total
 
 
 def _parts(work: ModuleWork, groups: list[list[int]]) -> list[ModuleWork]:
@@ -656,8 +673,8 @@ def _parts(work: ModuleWork, groups: list[list[int]]) -> list[ModuleWork]:
             dataclasses.replace(
                 work,
                 mutants=mutants,
-                measured=_share(work.measured, mutants, work.mutants),
-                at_least=_share(work.at_least, mutants, work.mutants),
+                measured=_share(work.measured, mutants, work.mutants, work.setup_seconds),
+                at_least=_share(work.at_least, mutants, work.mutants, work.setup_seconds),
                 scope=_compact(scope),
                 part=index + 1,
                 parts=len(groups),
@@ -675,8 +692,10 @@ def split(work: ModuleWork) -> list[ModuleWork]:
     """
     if work.cost <= SHARD_BUDGET_SECONDS or len(work.mutant_lines) < 2:
         return [work]
-    seconds_per_mutant = (work.cost - MODULE_OVERHEAD_SECONDS) / work.mutants
-    return _parts(work, _line_groups(work.mutant_lines, seconds_per_mutant))
+    seconds_per_mutant = (work.cost - work.setup_seconds) / work.mutants
+    if seconds_per_mutant <= 0:
+        return [work]
+    return _parts(work, _line_groups(work.mutant_lines, seconds_per_mutant, work.setup_seconds))
 
 
 def _spread(work: Sequence[ModuleWork], count: int) -> list[tuple[ModuleWork, ...]]:
