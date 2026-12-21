@@ -1,5 +1,6 @@
 """The composition prompt: every placeholder filled from the pool, the constants and the day."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -11,6 +12,7 @@ from app.agents.prompts.brief_composition_prompts import (
     CRITERIA_LINE,
     DAILY_FRAME,
     NO_CRITERIA,
+    NO_PROFILE,
     WEEKLY_FRAME,
 )
 from app.constants.briefing import (
@@ -111,3 +113,18 @@ def test_the_schema_the_composer_answers_to_states_each_items_length_limit() -> 
 
     assert f"at most {BRIEF_ITEM_TITLE_MAX_CHARS} characters" in fields["title"]["description"]
     assert f"at most {BRIEF_ITEM_DETAIL_MAX_CHARS} characters" in fields["detail"]["description"]
+
+
+def test_who_the_reader_is_sits_fenced_and_a_reader_memory_knows_nothing_of_says_so() -> None:
+    """Founder review (Dec 16): a sign-in from the reader's own city should fold; the composer must know it."""
+    known = replace(_CONTEXT, profile="Founder of GAIA, lives in Surat.")
+    with_profile = composition_prompt(
+        FactPool(items={}, series=[], quotes=[], goals=[], context=known, criteria={}),
+        DAILY_FRAME,
+        "",
+    )
+    without = composition_prompt(_pool({}), DAILY_FRAME, "")
+
+    assert "lives in Surat" in with_profile
+    assert "lives in Surat" not in unfenced(with_profile)
+    assert NO_PROFILE in without

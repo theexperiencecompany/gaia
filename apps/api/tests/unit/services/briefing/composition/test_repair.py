@@ -149,6 +149,16 @@ class TestTheProducersSide:
         assert isinstance(group, ComposedItems)
         assert group.state is GroupState.NEEDS_YOU
 
+    def test_news_that_needs_nothing_is_worth_knowing_never_done(self) -> None:
+        """Live brief, Dec 11: a stopped deployment has nowhere to stand but a note's prose."""
+        pool = _pool(_candidate("Deployment #6 stopped", state=ItemState.NOTE))
+        said = _item(1, action=None, outcome=BriefOutcome.CHANGED)
+
+        (group,) = repaired(_of(_group(said, state=GroupState.DONE)), pool).blocks
+
+        assert isinstance(group, ComposedItems)
+        assert group.state is GroupState.WORTH_KNOWING
+
     def test_a_group_whose_items_differ_keeps_its_declared_state(self) -> None:
         pool = _pool(_candidate("Ask"), _candidate("Done", state=ItemState.LOOKBACK))
         mixed = _group(

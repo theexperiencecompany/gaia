@@ -87,6 +87,7 @@ from app.services.briefing.slots import SlotValues
 from app.services.briefing.standing import Standing, VoiceInputs
 from app.services.briefing.work import BriefReads, OwnTodos, TrackedWork, count_week, read_work
 from app.services.conversation.tell_queue import tell_user
+from app.services.mail.email_verdict import user_profile
 from app.utils.redis_lock import DistributedLock
 from app.utils.user_display import display_first_name, display_name
 from shared.py.wide_events import log
@@ -296,6 +297,7 @@ async def _pool(run: Run) -> FactPool:
             done_since=run.standing.since,
             recent_openings=reads.recent.openings,
             unread=reads.gathered.sources_unavailable,
+            profile=await user_profile(run.user.id),
         ),
         datetime.now(UTC),
     )
