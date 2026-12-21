@@ -21,6 +21,9 @@ PER_EMAIL_TRIGGER_NAMES: Final = frozenset(
     {GMAIL_NEW_MESSAGE_TRIGGER_NAME, GMAIL_EMAIL_SENT_TRIGGER_NAME}
 )
 
+# Every Gmail trigger that fires for an email on a thread, as opposed to an account event.
+GMAIL_THREAD_MAIL_TRIGGER_NAMES: Final = PER_EMAIL_TRIGGER_NAMES | {GMAIL_POLL_INBOX_TRIGGER_NAME}
+
 # One workflow run per real-world occurrence (e.g. a meeting seen on several calendars).
 TRIGGER_OCCURRENCE_KEY: Final = "trigger_occurrence:{workflow_id}:{occurrence}"
 TRIGGER_OCCURRENCE_TTL_SECONDS: Final = 24 * 60 * 60

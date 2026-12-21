@@ -21,7 +21,14 @@ import time_machine
 from app.agents.llm.client import metered_config
 from app.constants.chat import MAX_MESSAGE_LENGTH
 from app.constants.notifications import NotificationKind
-from app.constants.todos import CANVAS_PROMPT_MAX_CHARS, TodoActivityEvent
+from app.constants.todos import (
+    ACTION_NEEDED_LABEL,
+    CANVAS_PROMPT_MAX_CHARS,
+    NEEDS_REPLY_LABEL,
+    THREAD_EXPIRED_SUMMARY,
+    TodoActivityEvent,
+    TodoCompleter,
+)
 from app.constants.user_activity import ActivityStatus
 from app.models.notification.details_models import DormantTodosNotification, TodoNotification
 from app.models.notification.notification_models import (
@@ -30,9 +37,11 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.tell_models import TodoAttention, TodoState
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.user_activity_models import UserActivityRow
+from app.services.todos.thread_expiry import is_mail_thread
 from app.services.todos.todo_notifications import todo_link
+from app.workers.tasks import maintenance_sweep_tasks
 from app.workers.tasks.maintenance_sweep_tasks import (
     DORMANT_DAYS,
     NOTIFICATION_BACKOFF_DAYS,
@@ -41,6 +50,8 @@ from app.workers.tasks.maintenance_sweep_tasks import (
     STRIKE_TTL_DAYS,
     WAITING_LABEL_MAX_DAYS,
     _classify_tracked_todos,
+    _close_quiet_threads,
+    _expire_quiet_threads,
     _has_upcoming_schedule,
     _health_check_dormant,
     _health_check_expired,
@@ -55,6 +66,7 @@ from app.workers.tasks.maintenance_sweep_tasks import (
 from tests.factories import closed_when_completed, stable_object_id
 
 MODULE = "app.workers.tasks.maintenance_sweep_tasks"
+_EXPIRY = "app.services.todos.thread_expiry"
 
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
 
@@ -92,8 +104,14 @@ def _sweep_patches(**overrides) -> tuple[MagicMock, dict[str, AsyncMock], list]:
         "migration": [],
         "canvas": "",
         "health": "NEEDS_ATTENTION: nothing to do",
+        "children": [],
     }
     defaults.update(overrides)
+    # The thread-expiry scan reads only open mail threads, one page unless a test pages it.
+    listed = defaults["list"]
+    assert isinstance(listed, list)
+    pages = defaults.get("thread_pages") or [[t for t in listed if is_mail_thread(t)]]
+    assert isinstance(pages, list)
     pool = _pool()
     mocks: dict[str, AsyncMock] = {
         "list": AsyncMock(return_value=defaults["list"]),
@@ -108,8 +126,12 @@ def _sweep_patches(**overrides) -> tuple[MagicMock, dict[str, AsyncMock], list]:
         "add_labels": AsyncMock(),
         "notify": AsyncMock(),
         "migrate": AsyncMock(return_value=False),
+        "threads": AsyncMock(side_effect=pages),
+        "children": AsyncMock(return_value=defaults["children"]),
     }
     patches = [
+        patch(f"{MODULE}.todo_repository.page_open_mail_threads", mocks["threads"]),
+        patch(f"{_EXPIRY}.todo_repository.find_sub_todos", mocks["children"]),
         patch(f"{MODULE}.todo_repository.list_active_tracked_all_users", mocks["list"]),
         patch(
             f"{MODULE}.todo_repository.page_tracked_changed_since",
@@ -809,6 +831,7 @@ class TestMaintenanceSweep:
                 finder,
                 create=True,
             ),
+            patch(f"{MODULE}.todo_repository.page_open_mail_threads", AsyncMock(return_value=[])),
             patch(f"{MODULE}._classify_tracked_todos", classify),
             patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=_pool())),
             patch(
@@ -857,6 +880,117 @@ class TestMaintenanceSweep:
         find.assert_awaited_once_with(ActivityStatus.DORMANT, among={"user-away", "user-here"})
         assert summary.startswith("archived:1 ")
         assert [c.args[0] for c in mocks["archive"].await_args_list] == ["fcec91509759ad995c2cd14b"]
+
+    async def test_a_mail_thread_quiet_a_week_with_nothing_pending_closes_as_expired(self):
+        """Founder rule (Dec 14): 21 email todos were open, none ever expired; an owed reply never does."""
+        opened = NOW - timedelta(days=8)
+        quiet = _thread("a1a1a1a1a1a1a1a1a1a1a1a1", created_at=opened)
+        owed = _thread(
+            "b2b2b2b2b2b2b2b2b2b2b2b2",
+            labels=[NEEDS_REPLY_LABEL],
+            created_at=opened - timedelta(days=30),
+            expires_at=opened,
+        )
+        mailed = _thread(
+            "c3c3c3c3c3c3c3c3c3c3c3c3",
+            created_at=opened,
+            expires_at=NOW + timedelta(days=2),
+            activity_at=NOW,
+        )
+        complete = AsyncMock(return_value=True)
+        with (
+            _sweep(list=[quiet, owed, mailed], health="ARCHIVE: done") as (_pool, mocks),
+            patch(f"{MODULE}.complete_tracked_todo", complete),
+            time_machine.travel(NOW, tick=False),
+        ):
+            await maintenance_sweep_tracked_todos({})
+
+        complete.assert_awaited_once_with(
+            quiet.id, quiet.user_id, summary=THREAD_EXPIRED_SUMMARY, by=TodoCompleter.SYSTEM
+        )
+        # The owed reply is neither closed nor handed to any health check.
+        mocks["archive"].assert_not_awaited()
+        mocks["health"].assert_not_awaited()
+
+    async def test_a_quiet_thread_past_the_first_page_still_closes(self):
+        """#2286 review: the scan read only the oldest 200 todos, so a later quiet thread never expired."""
+        from app.workers.tasks.maintenance_sweep_tasks import _THREAD_PAGE_SIZE
+
+        opened = NOW - timedelta(days=8)
+        busy = [
+            _thread(f"{n:024x}", expires_at=NOW + timedelta(days=1))
+            for n in range(1, _THREAD_PAGE_SIZE + 1)
+        ]
+        late = _thread("f" * 24, created_at=opened)
+        complete = AsyncMock(return_value=True)
+        with (
+            _sweep(list=[], thread_pages=[busy, [late]]) as (_pool, mocks),
+            patch(f"{MODULE}.complete_tracked_todo", complete),
+            time_machine.travel(NOW, tick=False),
+        ):
+            await maintenance_sweep_tracked_todos({})
+
+        assert mocks["threads"].await_args_list[1].kwargs == {
+            "limit": _THREAD_PAGE_SIZE,
+            "after_id": busy[-1].id,
+        }
+        complete.assert_awaited_once_with(
+            late.id, late.user_id, summary=THREAD_EXPIRED_SUMMARY, by=TodoCompleter.SYSTEM
+        )
+
+    async def test_a_quiet_thread_whose_sub_todo_awaits_a_reply_stays_open(self):
+        """#2286 review: closing the quiet parent closed its needs-reply child with it."""
+        parent = _thread("a1a1a1a1a1a1a1a1a1a1a1a1", created_at=NOW - timedelta(days=8))
+        child = _doc(
+            id="d4d4d4d4d4d4d4d4d4d4d4d4", labels=[NEEDS_REPLY_LABEL], parent_todo_id=parent.id
+        )
+        complete = AsyncMock(return_value=True)
+        with (
+            _sweep(list=[parent], children=[child]) as (_pool, mocks),
+            patch(f"{MODULE}.complete_tracked_todo", complete),
+            time_machine.travel(NOW, tick=False),
+        ):
+            await maintenance_sweep_tracked_todos({})
+
+        complete.assert_not_awaited()
+        mocks["children"].assert_awaited_once_with(parent.user_id, [parent.id])
+
+    async def test_a_thread_that_fails_to_close_never_stops_the_next_and_is_not_counted(self):
+        threads = [_doc(id=f"t{n}aaaaaaaaaaaaaaaaaaaaaaa"[:24]) for n in range(3)]
+        complete = AsyncMock(side_effect=[RuntimeError("db hiccup"), True, True])
+        with patch(f"{MODULE}.complete_tracked_todo", complete):
+            closed = await _close_quiet_threads(threads)
+
+        assert (closed, complete.await_count) == (2, 3)
+
+    async def test_every_page_of_open_threads_is_closed_and_counted_from_the_first_cursor(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(maintenance_sweep_tasks, "_THREAD_PAGE_SIZE", 2)
+        first = [_thread("a1a1a1a1a1a1a1a1a1a1a1a1"), _thread("b2b2b2b2b2b2b2b2b2b2b2b2")]
+        last = [_thread("c3c3c3c3c3c3c3c3c3c3c3c3")]
+        pages = AsyncMock(side_effect=[first, last])
+        complete = AsyncMock(return_value=True)
+        with (
+            patch(f"{MODULE}.todo_repository.page_open_mail_threads", pages),
+            patch(f"{MODULE}.quiet_threads", AsyncMock(side_effect=lambda page, _now: page)),
+            patch(f"{MODULE}.complete_tracked_todo", complete),
+        ):
+            closed, closing = await _expire_quiet_threads(NOW)
+
+        assert (closed, closing) == (3, {t.id for t in [*first, *last]})
+        assert [c.kwargs for c in pages.await_args_list] == [
+            {"limit": 2, "after_id": None},
+            {"limit": 2, "after_id": first[-1].id},
+        ]
+
+    async def test_a_thread_deleted_before_it_closes_is_not_counted(self):
+        threads = [_doc(id=f"t{n}aaaaaaaaaaaaaaaaaaaaaaa"[:24]) for n in range(2)]
+        complete = AsyncMock(side_effect=[False, True])
+        with patch(f"{MODULE}.complete_tracked_todo", complete):
+            closed = await _close_quiet_threads(threads)
+
+        assert (closed, complete.await_count) == (1, 2)
 
     async def test_migration_failure_does_not_abort_the_sweep(self):
         with _sweep(migration=[_doc(id="ca978112ca1bbdcafac231b3", activity_at=NOW)]) as (
@@ -936,6 +1070,7 @@ class TestMaintenanceSweep:
                 AsyncMock(return_value=[]),
                 create=True,
             ),
+            patch(f"{MODULE}.todo_repository.page_open_mail_threads", AsyncMock(return_value=[])),
             patch(f"{MODULE}._classify_tracked_todos", AsyncMock(return_value=([], [], []))),
             patch(f"{MODULE}._process_expired", AsyncMock(return_value=(3, 2))),
             patch(f"{MODULE}._process_overdue", AsyncMock(return_value=4)),
@@ -1304,3 +1439,9 @@ class TestCanvasBoundIsInclusive:
         prompt = health.await_args.args[1]
         assert f"Canvas:\n{canvas}\n" in prompt
         assert "trimmed" not in prompt
+
+
+def _thread(todo_id: str, **fields: object) -> TodoDocument:
+    """Return an open mail-thread todo GAIA tracks, quiet unless fields say otherwise."""
+    ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id=f"t-{todo_id}")
+    return _doc(**{"id": todo_id, "labels": [ACTION_NEEDED_LABEL], "external_ref": ref, **fields})

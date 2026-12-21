@@ -2931,6 +2931,34 @@ class TestTrackedShortIdFinder:
             assert await repo.find_tracked_by_short_id(USER_U1, short_id=bad) == []
 
 
+class TestThreadExpiryScan:
+    """page_open_mail_threads pages every open tracked mail thread in id order, past any first page."""
+
+    async def test_pages_only_open_tracked_mail_threads_in_id_order(self, repo, make_doc):
+        tracked = [GAIA_TRACKED_LABEL]
+
+        def thread(n: int) -> todo_models.ExternalRef:
+            return todo_models.ExternalRef(
+                source=todo_models.ExternalRefSource.GMAIL_THREAD, id=f"thread-{n}"
+            )
+
+        opened = [
+            await repo.create(make_doc(user_id=USER_U1, labels=tracked, external_ref=thread(n)))
+            for n in (1, 2, 3)
+        ]
+        await repo.create(
+            make_doc(user_id=USER_U1, labels=tracked, external_ref=thread(4), completed=True)
+        )
+        await repo.create(make_doc(user_id=USER_U1, labels=[], external_ref=thread(5)))
+        await repo.create(make_doc(user_id=USER_U1, labels=tracked))
+        ids = sorted(t.id for t in opened)
+
+        first = await repo.page_open_mail_threads(limit=2)
+        rest = await repo.page_open_mail_threads(limit=2, after_id=first[-1].id)
+
+        assert [t.id for t in first] + [t.id for t in rest] == ids
+
+
 class TestLegacyMigrationScan:
     """page_tracked_changed_since pages every written todo in _id order, so the sweep can't skip records."""
 

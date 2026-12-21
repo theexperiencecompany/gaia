@@ -30,6 +30,7 @@ from app.constants.todos import (
     TodoCompleter,
 )
 from app.constants.trigger_gates import GateOwner
+from app.constants.triggers import GMAIL_THREAD_MAIL_TRIGGER_NAMES
 from app.db.redis import redis_cache
 from app.db.repositories.todos import todo_repository
 from app.models.notification.details_models import TodoTriggerFiredNotification
@@ -50,6 +51,7 @@ from app.models.trigger_subscription_models import (
 from app.services.analytics_service import capture
 from app.services.conversation.tell_queue import tell_user
 from app.services.todo_activity import ActivityFacts, record_todo_activity
+from app.services.todos.thread_expiry import restart_quiet_week
 from app.services.todos.todo_notifications import todo_link
 from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.triggers.condition_matching import conditions_match, resolve_payload_value
@@ -153,6 +155,19 @@ def _tracked_threads(todo: TodoDocument, subscription: TriggerSubscription) -> f
     if ref is not None and ref.source is ExternalRefSource.GMAIL_THREAD:
         pinned.add(ref.id)
     return frozenset(pinned)
+
+
+def _mail_on_its_thread(
+    subscription: TriggerSubscription, todo: TodoDocument, payload: dict[str, object]
+) -> bool:
+    """Whether the event is an email on the mail-thread todo's own thread, not any thread a watch matched."""
+    ref = todo.external_ref
+    return (
+        subscription.trigger_name in GMAIL_THREAD_MAIL_TRIGGER_NAMES
+        and ref is not None
+        and ref.source is ExternalRefSource.GMAIL_THREAD
+        and resolve_payload_value(payload, "thread_id") == ref.id
+    )
 
 
 def _watch_matches(
@@ -486,6 +501,8 @@ async def _perform_action(
         },
     )
     try:
+        if _mail_on_its_thread(subscription, todo, payload):
+            await restart_quiet_week(todo, datetime.now(UTC), because="new mail on the thread")
         match subscription.action:
             case SubscriptionAction.EXECUTE:
                 await _execute(

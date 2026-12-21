@@ -68,6 +68,7 @@ pytestmark = pytest.mark.unit
 
 _MOD = "app.services.triggers.subscription_dispatch"
 _LIFETIME = "app.services.triggers.subscription_lifetime"
+_EXPIRY = "app.services.todos.thread_expiry"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 TODO_ID = "d7071d09ca908f903e13d1b4"
 GMAIL = "gmail_new_message"
@@ -145,6 +146,7 @@ def deps():
     with (
         patch(f"{_MOD}.todo_repository") as repo,
         patch(f"{_LIFETIME}.todo_repository", repo),
+        patch(f"{_EXPIRY}.todo_repository", repo),
         patch(f"{_MOD}.unregister_subscription", new_callable=AsyncMock) as unregister,
         patch(f"{_MOD}.redis_cache") as redis,
         patch(f"{_MOD}.enqueue_worker_job", new_callable=AsyncMock) as enqueue,
@@ -153,6 +155,7 @@ def deps():
         patch(f"{_MOD}.complete_tracked_todo", new_callable=AsyncMock) as done,
         patch(f"{_MOD}.capture") as capture,
         patch(f"{_MOD}.record_todo_activity", new_callable=AsyncMock) as activity,
+        patch(f"{_EXPIRY}.record_todo_activity", activity),
         patch(f"{_MOD}.buffer_todo_trigger_event", new_callable=AsyncMock) as hold,
         patch(f"{_MOD}.buffer_todo_trigger_event_until", new_callable=AsyncMock) as hold_until,
     ):
@@ -889,6 +892,45 @@ class TestActions:
         assert (todo_id, user_id, event) == (TODO_ID, USER_ID, TodoActivityEvent.TRIGGER_FIRED)
         assert detail == {"trigger": GMAIL, "action": sub.action.value}
 
+    async def test_a_fire_on_a_mail_thread_todo_moves_its_expiry_a_week_out(self, deps) -> None:
+        """Founder rule (Dec 14): each new email on a thread moves the todo's close-by date a week out."""
+        deps.subscribers[:] = [
+            _todo(external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"))
+        ]
+        now = datetime(2026, 12, 14, 9, tzinfo=UTC)
+
+        with time_machine.travel(now, tick=False):
+            await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-1"})
+
+        update = deps.repo.update
+        assert update.await_args.args == (TODO_ID,)
+        assert update.await_args.kwargs["update"].expires_at == now + timedelta(days=7)
+        assert deps.activity.await_args_list[-1].args[2:] == (
+            TodoActivityEvent.EXPIRY_CHANGED,
+            {
+                "because": "new mail on the thread",
+                "expires_at": (now + timedelta(days=7)).isoformat(),
+            },
+        )
+
+    @pytest.mark.parametrize(
+        "ref",
+        [ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"), None],
+        ids=["another-thread", "no-thread"],
+    )
+    async def test_mail_on_another_thread_leaves_the_todos_week_alone(
+        self, deps, ref: ExternalRef | None
+    ) -> None:
+        """#2286 review: an unconditioned Gmail watch matched every thread and moved this one's expiry."""
+        deps.subscribers[:] = [_todo(external_ref=ref)]
+
+        await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-2"})
+
+        deps.repo.update.assert_not_awaited()
+        assert TodoActivityEvent.EXPIRY_CHANGED not in [
+            c.args[2] for c in deps.activity.await_args_list
+        ]
+
     async def test_an_action_that_fails_is_on_the_timeline_after_the_fire(self, deps) -> None:
         """Regression: a failed action left only "trigger_fired", reading as if it had run."""
         sub = _subscription(action=SubscriptionAction.NOTIFY)
@@ -911,6 +953,40 @@ class TestActions:
                 {"action": "notify", "error": "RuntimeError"},
             ),
         ]
+
+    async def test_a_non_mail_event_on_a_mail_thread_todo_leaves_its_expiry_alone(
+        self, deps
+    ) -> None:
+        """Regression: an integration_connected fire on a thread todo restarted its quiet week."""
+        sub = _subscription(trigger_name="integration_connected", action=SubscriptionAction.NOTIFY)
+        deps.subscribers[:] = [
+            _todo(
+                trigger_subscriptions=[sub],
+                external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"),
+            )
+        ]
+
+        await dispatch_to_subscribed_todos("integration_connected", None, USER_ID, {})
+
+        deps.repo.update.assert_not_awaited()
+
+    async def test_an_expiry_push_that_fails_is_on_the_timeline_and_runs_no_action(
+        self, deps
+    ) -> None:
+        """Regression: a failed expiry update left "trigger_fired" with no failure after it."""
+        sub = _subscription(action=SubscriptionAction.NOTIFY)
+        deps.subscribers[:] = [
+            _todo(
+                trigger_subscriptions=[sub],
+                external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"),
+            )
+        ]
+        deps.repo.update.side_effect = RuntimeError("db hiccup")
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-1"}) == 0
+
+        deps.notify.assert_not_awaited()
+        assert deps.activity.await_args_list[-1].args[2] is TodoActivityEvent.TRIGGER_ACTION_FAILED
 
     async def test_the_fire_is_stamped_onto_the_wide_event(self, deps) -> None:
         # Every field the action is dispatched under must land on the event, so a
