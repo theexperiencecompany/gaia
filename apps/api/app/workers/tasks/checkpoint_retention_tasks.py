@@ -48,6 +48,8 @@ _UUID_RE = re.compile(
 
 
 class _VersionPruneFreed(TypedDict):
+    """What one thread's version prune deleted."""
+
     checkpoints: int
     writes: int
     blobs: int
@@ -55,23 +57,31 @@ class _VersionPruneFreed(TypedDict):
 
 
 class OrphanSweepSummary(TypedDict):
+    """What the orphan sweep found and deleted."""
+
     threads_total: int
     orphan_threads_deleted: int
     orphan_checkpoints_deleted: int
 
 
 class SpawnSweepSummary(TypedDict):
+    """What the stale spawn sweep found and deleted."""
+
     spawn_threads_total: int
     spawn_threads_deleted: int
 
 
 class StripSummary(TypedDict):
+    """What the superseded state strip deleted; bytes are uncompressed."""
+
     stripped_writes: int
     stripped_blobs: int
     stripped_bytes: int
 
 
 class VersionPruneSummary(TypedDict):
+    """What the version prune deleted across the threads it pruned."""
+
     threads_scanned: int
     threads_pruned: int
     threads_skipped_inflight: int
