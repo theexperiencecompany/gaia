@@ -1,5 +1,7 @@
 """The apps a brief could not read: which it names, and whether the written brief names them."""
 
+from collections.abc import Sequence
+
 from app.constants.integrations import ReadReason
 from app.models.brief_payload_models import UnreadSource
 from app.models.scout_models import ScoutResult, ScoutSkipReason
@@ -28,7 +30,7 @@ async def unread_sources(user_id: str, results: list[ScoutResult]) -> list[Unrea
     return list(unread.values())
 
 
-def unnamed_unread(message: str, unread: list[str]) -> list[str]:
+def unnamed_unread(message: str, unread: Sequence[str]) -> list[str]:
     """Return each unread app the written brief never names: the voice must name every one."""
     said = message.casefold()
     return [app for app in unread if app.casefold() not in said]

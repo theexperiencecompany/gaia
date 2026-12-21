@@ -99,6 +99,8 @@ class BriefCandidate(BaseModel):
     #: The source's own words; the composition writes the brief's short title from them.
     title: str = Field(min_length=1)
     detail: str | None = None
+    #: How a row changed since the last brief, each with its values ("retitled from X"): never cut.
+    changes: list[str] = Field(default_factory=list)
     #: What the item asks or where it got to, when its producer knows; else the composition says.
     action: BriefAction | None = None
     outcome: BriefOutcome | None = None
@@ -129,8 +131,10 @@ class BriefCandidate(BaseModel):
     gaia_acts: bool = False
     #: What earlier briefs remember of it, as it stood before today; None the first time.
     memory: SignalMemoryDocument | None = None
-    #: Whether its state changed since an earlier brief saw it.
+    #: Whether its state, due date, title, assignees or amount changed since an earlier brief saw it.
     moved: bool = False
+    #: A scout row a complete read of its app no longer returns: closed, done or out of their view.
+    gone: bool = False
     #: Found by its app's first read, or a row its app last touched APP_ROW_NEWS_DAYS ago: never news.
     seen_before: bool = False
     #: Why the brief must show it however the composer chooses; None when nothing makes it.

@@ -1,5 +1,6 @@
 """The voice's reader, its unreadable replies and the way a rejected voice is sent back."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
@@ -13,15 +14,29 @@ from tests.helpers import captured_wide_event
 from app.agents.llm.exceptions import MalformedStructuredOutputError
 from app.agents.prompts.briefing_prompts import RecentLines, voice_correction_note
 from app.config.settings import settings
-from app.constants.briefing import MAX_BRIEF_HEADLINE_CHARS, MAX_VOICE_ATTEMPTS, BriefOutcome
+from app.constants.briefing import (
+    MAX_BRIEF_CAPTION_CHARS,
+    MAX_BRIEF_HEADLINE_CHARS,
+    MAX_BRIEF_LEDE_CHARS,
+    MAX_VOICE_ATTEMPTS,
+    BriefAction,
+    BriefOutcome,
+)
+from app.constants.integrations import ReadReason
 from app.constants.todos import GAIA_TRACKED_LABEL, WaitingOn
+from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_item_models import ItemState
-from app.models.brief_payload_models import BriefingItem, BriefingSection, BriefVoice
+from app.models.brief_payload_models import (
+    BriefingItem,
+    BriefingSection,
+    BriefVoice,
+    UnreadSource,
+)
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.models.todo_models import TodoDocument
 from app.models.user_models import OnboardingSubdocument, UserDocument
-from app.services.briefing import checked_call, prose
+from app.services.briefing import checked_call, formats, prose
 from app.services.briefing.artifacts import gather_artifacts
 from app.services.briefing.calendar_read import CalendarRead
 from app.services.briefing.candidates.tracked import gaia_work_candidates
@@ -33,7 +48,7 @@ from app.services.briefing.facts import TODAY, Facts, FactSources, build_facts
 from app.services.briefing.formats import opening_line
 from app.services.briefing.prose import Writing, reader_block, written_brief
 from app.services.briefing.sections import Chosen
-from app.services.briefing.slots import BriefFact, SlotValues, render_slots
+from app.services.briefing.slots import BriefFact, SlotValues, render_slots, slot_problems
 from app.services.briefing.work import TrackedWork
 
 pytestmark = pytest.mark.unit
@@ -117,7 +132,7 @@ class TestAVoiceThatBreaksItsFacts:
         monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
 
         voiced = await written_brief(
-            _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
+            _USER_ID, "PROMPT", Writing(values=replace(_VALUES, unread=("Notion",)), lead=1)
         )
 
         problem = (
@@ -137,7 +152,7 @@ class TestAVoiceThatBreaksItsFacts:
 
         with pytest.raises(CheckedCallExhausted):
             await written_brief(
-                _USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, unread=["Notion"])
+                _USER_ID, "PROMPT", Writing(values=replace(_VALUES, unread=("Notion",)), lead=1)
             )
 
     async def test_a_message_written_as_a_paragraph_is_sent_back_for_bullets(
@@ -241,7 +256,10 @@ def test_recent_lines_lists_every_line_each_recent_brief_printed_newest_first() 
             user_id=_USER_ID,
             date=date(2026, 11, 8),
             payload=make_briefing_payload(
-                headline="H2", lede="L2", caption="C2", message="Open two.\nMore."
+                headline="H2",
+                lede="L2",
+                caption="C2",
+                message="Good morning, Aryan.\n\n- Open two.\n- More.",
             ),
         ),
         BriefingModel(
@@ -257,7 +275,7 @@ def test_recent_lines_lists_every_line_each_recent_brief_printed_newest_first() 
 
 
 class TestAVoiceThatRepeatsOrOverclaims:
-    """A line a recent brief printed, or a claim of how often something happens, is sent back."""
+    """A claim of how often something happens is sent back; a line a recent brief printed is not."""
 
     @staticmethod
     def _asked(monkeypatch: pytest.MonkeyPatch, *voices: BriefVoice) -> AsyncMock:
@@ -265,38 +283,28 @@ class TestAVoiceThatRepeatsOrOverclaims:
         monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
         return asked
 
-    async def test_a_headline_or_opening_a_recent_brief_printed_is_sent_back(
+    async def test_a_greeting_or_headline_a_recent_brief_printed_still_makes_the_brief(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        stale = _voice(
+        """Regression (Dec 16): every day opens "Good morning, Aryan.", so a repeat check failed it."""
+        again = _voice(
             headline="An open day, with room to reset",
-            message="[Reply to Dan](fact:1) before lunch.\n\nThen nothing.",
+            message="Good morning, Aryan.\n\n- [Reply to Dan](fact:1) before lunch.",
         )
-        asked = self._asked(monkeypatch, stale, _voice())
-        recent = RecentLines(
-            headlines=["An open day with room to reset."],
-            openings=["Reply to Dan before lunch."],
-        )
+        asked = self._asked(monkeypatch, again)
+        voice = (await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1))).written
 
-        voice = (
-            await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, recent=recent))
-        ).written
-
-        problems = [
-            "the headline repeats a recent brief's line ('An open day, with room to reset'); "
-            "write today's in fresh words",
-            "the message's opening repeats a recent brief's line ('Reply to Dan before lunch.'); "
-            "write today's in fresh words",
-        ]
-        assert asked.await_args_list[1].args[1] == (
-            f"PROMPT\n\n{voice_correction_note(problems, stale.model_dump_json(indent=2))}"
-        )
-        assert voice == _voice()
+        assert asked.await_count == 1
+        assert voice == again
 
     async def test_a_frequency_no_fact_states_is_sent_back(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        rare = _voice(caption="A rare blank square on the calendar.", lede="Clear, as usual.")
+        rare = _voice(
+            caption="A rare blank square on the calendar.",
+            lede="Clear, as usual.",
+            message="Good morning, Aryan.\n- [Reply to Dan](fact:1), as usual.",
+        )
         asked = self._asked(monkeypatch, rare, _voice())
 
         await written_brief(
@@ -310,6 +318,8 @@ class TestAVoiceThatRepeatsOrOverclaims:
             "say only what today's facts show",
             "the caption says how often something happens ('rare') and no fact says so; "
             "say only what today's facts show",
+            "the message's first point says how often something happens ('usual') and no fact "
+            "says so; say only what today's facts show",
         ]
         assert asked.await_args_list[1].args[1] == (
             f"PROMPT\n\n{voice_correction_note(problems, rare.model_dump_json(indent=2))}"
@@ -420,6 +430,22 @@ def test_a_messages_opening_is_its_first_non_blank_line(message: str, opening: s
     assert opening_line(message) == opening
 
 
+@pytest.mark.parametrize(
+    ("message", "point"),
+    [
+        ("Good morning, Aryan.\n\n- Priya replied.\n- More.", "Priya replied."),
+        ("Morning.\n  • Rent is due.", "Rent is due."),
+        ("Morning.\n•Rent is due.", "Rent is due."),
+        ("Good morning, Aryan.\nA quiet day.", "Good morning, Aryan."),
+    ],
+    ids=["dash", "dot", "dot-unspaced", "no-bullet"],
+)
+def test_a_messages_first_point_is_its_first_bullet_past_the_greeting(
+    message: str, point: str
+) -> None:
+    assert formats.first_point(message) == point
+
+
 def _pitch_research_facts() -> Facts:
     """Return the facts of one placed item of GAIA's, set to look at the work again Tue Nov 17."""
     doc = TodoDocument(
@@ -501,6 +527,85 @@ class TestAFigureTheFactsShow:
         asked.assert_awaited_once()
 
 
+#: The apps the Dec 17 replay could not read, as prod's brief that day listed them.
+_DEC_17_UNREAD = [
+    UnreadSource(app="email automation", reason=ReadReason.SIGNED_OUT),
+    *(
+        UnreadSource(app=app, reason=ReadReason.READ_FAILED)
+        for app in ("Manicule", "Context7", "Resend", "Adspo")
+    ),
+]
+
+
+def _dec_17_pool() -> FactPool:
+    return FactPool(
+        items={
+            1: BriefCandidate(
+                origin=CandidateOrigin.APP_SIGNAL,
+                source="mem0",
+                app="Mem0",
+                state=ItemState.YOU,
+                title="Reply to Dan",
+            )
+        },
+        series=[],
+        quotes=[],
+        goals=[],
+        context=PoolContext(
+            reader="Aryan",
+            clock=_CLOCK,
+            calendar=0,
+            calendar_span="today",
+            done_since=_NOW,
+            unread=_DEC_17_UNREAD,
+        ),
+        criteria={},
+    )
+
+
+class TestAnAppNameWithAFigureInIt:
+    """Replay of Dec 17: the voice was refused "Context7" as a figure, yet told it must name it."""
+
+    async def test_the_message_names_every_unread_app_and_holds(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        item = BriefingItem(text="Reply to Dan", kind=ItemState.YOU, action=BriefAction.REPLY)
+        pool = _dec_17_pool()
+        facts = build_facts(
+            Chosen(
+                sections=[BriefingSection(numeral="I", title="Open", items=[item])],
+                picked=[[(1, pool.items[1])]],
+            ),
+            FactSources(
+                artifacts={},
+                open_todos=0,
+                calendar=CalendarRead(),
+                event_items={},
+                span=TODAY,
+                todos_note=None,
+                unread=_DEC_17_UNREAD,
+            ),
+            pool_values(pool),
+            _CLOCK,
+        )
+        named = _voice(
+            message="[Reply to Dan](fact:1) first. I couldn't read email automation, Manicule, "
+            "Context7's docs, Resend or Adspo today."
+        )
+        asked = AsyncMock(return_value=named)
+        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
+
+        voiced = await written_brief(_USER_ID, "PROMPT", Writing(values=facts.values, lead=1))
+
+        assert voiced.written == named
+        asked.assert_awaited_once()
+
+    def test_a_composition_note_may_name_an_unread_app_or_an_items_app(self) -> None:
+        note = "Context7 wasn't read today, and Mem0 sent nothing new."
+
+        assert slot_problems("block 4 (note) text", note, pool_values(_dec_17_pool())) == []
+
+
 class TestTheBriefsWideEvent:
     async def test_a_voice_that_never_holds_raises_and_logs_each_draft(
         self, monkeypatch: pytest.MonkeyPatch
@@ -552,47 +657,30 @@ class TestTheBriefsWideEvent:
             "mood: Field required; message: Field required"
         ]
 
-    async def test_a_draft_broken_two_ways_is_on_the_event_as_both(
+
+class TestALongVoiceLineNeverCostsTheBrief:
+    @pytest.mark.regression
+    async def test_a_headline_lede_and_caption_past_their_guidance_once_filled_make_the_brief(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        stale = _voice(headline="An open day", message="[Reply to Dan](fact:1) before lunch.")
-        asked = AsyncMock(side_effect=[stale, _voice()])
-        monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
-        recent = RecentLines(headlines=["An open day"], openings=["Reply to Dan before lunch."])
-
-        async with captured_wide_event() as event:
-            await written_brief(_USER_ID, "PROMPT", Writing(values=_VALUES, lead=1, recent=recent))
-
-        assert event["brief_voice"]["rejections"] == [
-            "the headline repeats a recent brief's line ('An open day'); write today's in fresh "
-            "words; the message's opening repeats a recent brief's line "
-            "('Reply to Dan before lunch.'); write today's in fresh words"
-        ]
-
-
-class TestAVoiceTooLongOnceFilled:
-    async def test_a_headline_past_its_limit_once_its_slots_fill_is_sent_back_naming_the_limit(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+        """Regression (Dec 16): a headline past 52 characters failed the voice; the edition fits it."""
         values = SlotValues(
             facts={1: BriefFact(title="Sign " + "the long agreement " * 6)}, counts={}
         )
-        asked = AsyncMock(
-            side_effect=[
-                _voice(headline="Today: [[fact:1]]", message="[It](fact:1) first."),
-                _voice(headline="One long signing today", message="[It](fact:1) first."),
-            ]
+        long = _voice(
+            headline="Today: [[fact:1]]",
+            lede="l" * (MAX_BRIEF_LEDE_CHARS + 1),
+            caption="c" * (MAX_BRIEF_CAPTION_CHARS + 1),
+            message="[It](fact:1) first.",
         )
+        asked = AsyncMock(side_effect=[long])
         monkeypatch.setattr(checked_call, "ainvoke_structured", asked)
 
         draft = (await written_brief(_USER_ID, "PROMPT", Writing(values=values, lead=1))).draft
 
-        retry = asked.await_args_list[1].args[1]
-        assert (
-            "the headline once its slots are filled: String should have at most "
-            f"{MAX_BRIEF_HEADLINE_CHARS} characters"
-        ) in retry
-        assert draft.headline == "One long signing today"
+        assert asked.await_count == 1
+        assert len(draft.headline) > MAX_BRIEF_HEADLINE_CHARS
+        assert draft.headline == f"Today: {values.facts[1].title}"
 
 
 class TestTheLinksAMessageMakes:
@@ -613,7 +701,6 @@ class TestTheLinksAMessageMakes:
             deliverables={1: "628b49d96dcde97a430dd4f5", 2: "t2"},
             addresses={3: "https://linear.app/i/3", 4: "https://linear.app/i/4"},
             lead=None,
-            unread=[],
         )
 
         links = await prose.links_in(_USER_ID, "[The memo](fact:2) and [the issue](fact:4).", facts)

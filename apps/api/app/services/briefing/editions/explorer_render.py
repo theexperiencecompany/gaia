@@ -16,6 +16,8 @@ from pathlib import Path
 import re
 
 from app.constants.briefing import (
+    DECK_MAX_LINES,
+    DECK_MIN_SCALE,
     DESK_FAMILIES,
     DESK_SHADOW_BLEED_PX,
     ArtFamily,
@@ -86,8 +88,9 @@ def _module_sources() -> tuple[str, ...]:
 
 @lru_cache(maxsize=1)
 def _shell_sources() -> tuple[str, str]:
-    """Return the shared block plumbing: its script and the reading system's CSS."""
-    return (_SHELL_DIR / "blocks.js").read_text(), (_SHELL_DIR / "reading.css").read_text()
+    """Return the shared plumbing: the block and headline-fit scripts, and the reading system's CSS."""
+    script = "\n".join((_SHELL_DIR / name).read_text() for name in ("blocks.js", "fit.js"))
+    return script, (_SHELL_DIR / "reading.css").read_text()
 
 
 @lru_cache(maxsize=1)
@@ -232,6 +235,7 @@ const EXPLORER = {{
   assets: {assets_json},
   cities: {cities_json},
   logoKinds: {_json_for_script(logo_kinds(logos))},
+  deck: {_json_for_script({"maxLines": DECK_MAX_LINES, "minScale": DECK_MIN_SCALE})},
 }};
 </script>
 <script>
@@ -258,6 +262,7 @@ if (ed.stamp) skin.city = ed.stamp;
 const article = tpl.render(ed, skin);
 document.head.insertAdjacentHTML("beforeend", "<style>" + tpl.css + "</style>");
 document.getElementById("root").innerHTML = article;
+EXPLORER.fitDeck(ed.deck);
 </script>
 </body>
 </html>"""

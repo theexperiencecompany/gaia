@@ -3619,7 +3619,6 @@
           "detail": {
             "anyOf": [
               {
-                "maxLength": 80,
                 "minLength": 1,
                 "type": "string"
               },
@@ -3684,7 +3683,6 @@
             "title": "Source"
           },
           "text": {
-            "maxLength": 50,
             "minLength": 1,
             "title": "Text",
             "type": "string"

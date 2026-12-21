@@ -170,12 +170,13 @@ async def _frozen_replay(
     if not validation.valid:
         return "; ".join(f"{issue.where}: {issue.problem}" for issue in validation.issues)
     try:
-        return await watch(
+        watched = await watch(
             user,
             user_id,
             FrozenWatch(integration, freeze.body, freeze.report.sources),
             freeze.tools,
         )
+        return watched.signals
     except AppError as exc:
         return f"the frozen calls did not replay: {exc}"
 

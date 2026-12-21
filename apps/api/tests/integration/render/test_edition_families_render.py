@@ -21,7 +21,14 @@ from PIL import Image, ImageStat
 from playwright.async_api import ViewportSize
 import pytest
 
-from app.constants.briefing import ArtFamily, BriefAction, BriefOutcome, EditionFamily
+from app.constants.briefing import (
+    DECK_MAX_LINES,
+    DECK_MIN_SCALE,
+    ArtFamily,
+    BriefAction,
+    BriefOutcome,
+    EditionFamily,
+)
 from app.models.brief_payload_models import BriefingPayload
 from app.services.briefing.edition_email import render_edition_png
 from app.services.briefing.editions import EXPLORER_RENDERER, edition_frame, explorer_render
@@ -618,3 +625,64 @@ async def test_a_quote_in_printed_text_stays_inside_its_attribute(
         )
 
     assert any(alt.startswith(_QUOTED_TITLE) for alt in alts), alts
+
+
+# A fact-title slot can fill the headline with one long unbroken name (#2317 review).
+_UNBROKEN_HEADLINE = "Approve " + "Northwind" * 12 + " before noon"
+_LONG_HEADLINE = (
+    "Two replies need you before your 11:00 with Sequoia, and the board deck numbers "
+    "are still waiting on Priya's final check"
+)
+# The headline as set: its size, its lines, and whether any box clips it or it leaves the page.
+_DECK = """(headline) => {
+  const page = document.querySelector("#root > article").getBoundingClientRect();
+  const deck = [...document.querySelectorAll("#root *")].reverse().find(
+    (el) => el.innerText && el.innerText.replace(/\\s+/g, " ").trim() === headline
+  );
+  const box = deck.getBoundingClientRect();
+  const style = getComputedStyle(deck);
+  let clipped = false;
+  for (let el = deck; el && el.id !== "root"; el = el.parentElement) {
+    const s = getComputedStyle(el);
+    const hides = s.overflowX !== "visible" || s.overflowY !== "visible";
+    clipped ||= hides && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+  }
+  return {
+    size: parseFloat(style.fontSize),
+    lines: Math.round(
+      (box.height - ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"]
+        .reduce((sum, side) => sum + (parseFloat(style[side]) || 0), 0)) / parseFloat(style.lineHeight)
+    ),
+    clipped,
+    outside: box.left < page.left - 1 || box.right > page.right + 1 || box.bottom > page.bottom + 1,
+  };
+}"""
+
+
+async def _deck(family: EditionFamily, headline: str) -> dict[str, Any]:
+    payload = {**_as_rendered(family, _DAILY), "headline": headline}
+    async with chromium_page(_PAGE) as rendering:
+        await rendering.page.set_content(_render_html(family, payload), wait_until="networkidle")
+        await rendering.page.evaluate("() => document.fonts.ready.then(() => null)")
+        return dict(await rendering.page.evaluate(_DECK, headline))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("family", sorted(EXPLORER_RENDERER))
+async def test_an_over_long_headline_is_set_smaller_to_fit_and_never_leaves_the_page(
+    family: EditionFamily,
+) -> None:
+    """Regression (Dec 16): a headline past its length cost the brief; the page fits it instead."""
+    short = await _deck(family, _HEADLINE)
+    long = await _deck(family, _LONG_HEADLINE)
+    unbroken = await _deck(family, _UNBROKEN_HEADLINE)
+
+    assert not unbroken["clipped"] and not unbroken["outside"], f"{family}: {unbroken}"
+    assert not long["clipped"] and not long["outside"], f"{family}: {long}"
+    assert long["size"] >= DECK_MIN_SCALE * short["size"] - 0.5, f"{family}: {long}"
+    assert (
+        long["lines"] <= DECK_MAX_LINES or long["size"] <= DECK_MIN_SCALE * short["size"] + 0.5
+    ), (
+        f"{family} set the headline in {long['lines']} lines at {long['size']}px "
+        f"(short headline {short['size']}px)"
+    )

@@ -27,6 +27,7 @@ from app.constants.integrations import IntegrationStatus, ReadIssue
 from app.constants.notifications import DeliveryChannelType
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories.errors import AlreadyExistsError
+from app.models import scout_models
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_pool_models import RunsPerDay, ThreadActivity
@@ -40,7 +41,7 @@ from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integration_models import UserIntegrationDocument
 from app.models.reminder_models import ReminderDocument
-from app.models.scout_models import Sighted, SignalMemoryDocument
+from app.models.scout_models import Sighted, Signal, SignalMemoryDocument
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
@@ -344,6 +345,42 @@ class InMemorySignalMemory(Store):
                 )
                 self.rows.append(row)
             row.last_state, row.last_seen = signal.state, at
+
+    async def record_signals(self, user_id: str, signals: Sequence[Signal], at: datetime) -> None:
+        await self.record_seen(user_id, signals, at)
+        for signal in signals:
+            [row] = self._matching(user_id, [signal])
+            now = (signal.due_at, signal.title, scout_models.assignees_of(signal), signal.amount)
+            was = (row.last_due_at, row.last_title, row.last_assignees, row.last_amount)
+            if row.last_title is not None and was != now:
+                row.changed_at = at
+            row.last_due_at, row.last_title, row.last_assignees, row.last_amount = now
+            row.gone_at = row.gone_state = None
+
+    async def mark_gone(
+        self, user_id: str, integration_id: str, read_at: datetime, at: datetime, *, since: datetime
+    ) -> int:
+        gone = [
+            r
+            for r in self.rows
+            if r.user_id == user_id
+            and r.integration_id == integration_id
+            and since <= r.last_seen < read_at
+            and r.gone_at is None
+        ]
+        for row in gone:
+            row.gone_at, row.gone_state = at, row.last_state
+        return len(gone)
+
+    async def find_gone_since(self, user_id: str, since: datetime) -> list[SignalMemoryDocument]:
+        return sorted(
+            (
+                r.model_copy(deep=True)
+                for r in self.rows
+                if r.user_id == user_id and r.gone_at is not None and r.gone_at >= since
+            ),
+            key=attrgetter("gone_at"),
+        )
 
     async def mark_shown(self, user_id: str, signals: Sequence[Sighted], at: datetime) -> None:
         for row in self._matching(user_id, signals):
