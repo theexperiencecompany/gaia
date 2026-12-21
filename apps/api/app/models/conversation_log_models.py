@@ -287,6 +287,16 @@ class ApprovalDecided(_Entry):
     feedback: str | None = None
 
 
+class MadeInApp(BaseModel):
+    """One write a work's run made in a connected app: what its call sent and what the app gave back."""
+
+    tool: str
+    # The call's own arguments, as the model wrote them.
+    arguments: dict[str, JsonValue]
+    # The ids and links the app's result held, keyed by where they sat in it.
+    returned: dict[str, str] = Field(default_factory=dict)
+
+
 class WorkFinished(_Entry):
     """Background work ended."""
 
@@ -294,6 +304,8 @@ class WorkFinished(_Entry):
     task_id: str
     outcome: WorkOutcome
     report: str
+    # What the run made in the user's apps, read from its own calls rather than its report.
+    made: tuple[MadeInApp, ...] = ()
     # The cards the work showed; they stay in the work's bubble, which the narrating reply names.
     tool_data: tuple[ToolDataEntry, ...] = ()
     # What the review of the run's declared outcome adds for the reply; not part of the report.

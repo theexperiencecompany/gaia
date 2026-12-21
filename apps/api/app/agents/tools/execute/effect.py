@@ -187,6 +187,18 @@ async def _judged(tool: BaseTool) -> ToolEffect:
     return _effect_when(verdict.read_only)
 
 
+async def writes_to_an_app(resolved: ResolvedTool | None) -> bool:
+    """Return whether the tool is a connected app's own tool (Composio or MCP) that writes.
+
+    A name nothing resolves cannot run, so it changes nothing.
+    """
+    return (
+        resolved is not None
+        and resolved.is_integration
+        and await tool_effect(resolved) is ToolEffect.WRITE
+    )
+
+
 def classifier_fingerprint() -> str:
     """Name what judges a tool now: the model the judgement runs on and the prompt it reads."""
     lane = one_shot_lane(StructuredCallOptions().use)

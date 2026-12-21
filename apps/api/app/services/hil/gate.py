@@ -26,7 +26,7 @@ from pydantic_core import to_jsonable_python
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
-from app.agents.tools.execute.effect import effect_refusal, run_effect, tool_effect
+from app.agents.tools.execute.effect import effect_refusal, run_effect, writes_to_an_app
 from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
@@ -50,7 +50,7 @@ from app.db.repositories.approval_ledger import approval_ledger_repository, new_
 from app.models.agent_config import ConversationLine
 from app.models.agent_models import AgentConfigurable
 from app.models.conversation_log_models import ApprovalRequested
-from app.models.execute_models import AllowedEffect, DispatchError, Exposure, ToolEffect
+from app.models.execute_models import AllowedEffect, DispatchError, Exposure
 from app.models.hil_models import (
     ApprovalDescription,
     ApprovalLedgerDocument,
@@ -580,12 +580,10 @@ async def _changes_an_app(user_id: str, call: GatedCall) -> bool:
     if call.name in BROWSER_TOOLS:
         return True
     resolved = await resolve_tool(user_id, call.name)
-    if resolved is None:
-        return False
     # Resolution canonicalizes aliases such as browser-open, so the name it reports is the check.
-    return resolved.name in BROWSER_TOOLS or (
-        resolved.is_integration and await tool_effect(resolved) is ToolEffect.WRITE
-    )
+    if resolved is not None and resolved.name in BROWSER_TOOLS:
+        return True
+    return await writes_to_an_app(resolved)
 
 
 def _integration_of(tool: BaseTool | None, tool_name: str) -> str | None:

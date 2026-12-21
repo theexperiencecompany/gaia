@@ -11194,6 +11194,11 @@ export interface components {
             draft_id: string | null;
             /** Is Html */
             is_html: boolean | null;
+            /**
+             * Open Url
+             * @default null
+             */
+            open_url: string | null;
             /** Subject */
             subject: string | null;
             /** Thread Id */
