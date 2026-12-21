@@ -123,7 +123,7 @@ class TestOneSubjectIsOneItem:
                     tracked("b1", "Approve the Acme MSA renewal"),
                     tracked("b2", "Approve the Acme MSA renewal"),
                     tracked("b3", "approve the  Acme MSA renewal"),
-                    tracked("b4", "Reply to Daniel"),
+                    tracked("b4", "Daniel's question"),
                 ]
             )
         )
@@ -134,7 +134,7 @@ class TestOneSubjectIsOneItem:
         items = [(it.text, it.todo_id, it.count) for s in payload.sections for it in s.items]
         assert items == [
             ("Approve the Acme MSA renewal", stable_object_id("b1"), 3),
-            ("Reply to Daniel", stable_object_id("b4"), 1),
+            ("Daniel's question", stable_object_id("b4"), 1),
         ]
         assert world.fact("Acme MSA renewal").count == 3
         assert world.writing is not None

@@ -62,6 +62,8 @@ PENDING_BRIEF_ITEM_RETENTION_SECONDS: Final[int] = 30 * 24 * 60 * 60
 #: while the second does; the rest are counted. No item is dropped for a number, only listed shorter.
 BRIEF_GROUP_LINES_CHARS: Final[int] = 4000
 BRIEF_GROUP_TITLES_CHARS: Final[int] = 2000
+#: How much of a mail thread's Key Details an item's line carries: the email's gist, not the thread.
+THREAD_GIST_MAX_CHARS: Final[int] = 400
 #: How long an app row the brief has not shown stays news, counted from when its app last touched it.
 APP_ROW_NEWS_DAYS: Final[int] = 7
 #: Past its first day overdue, a daily brief shows an overdue item at most once in this many days.
@@ -187,6 +189,9 @@ FREQUENCY_CLAIMS: Final[tuple[str, ...]] = (
 # Voice attempts per run, each mend shown what it wrote and what broke the facts; past the
 # last the run fails and is tried again (briefing.pipeline); the team is alerted when its last try fails.
 MAX_VOICE_ATTEMPTS: Final[int] = 3
+#: Sentences one line of the brief's message may hold: a bullet is a sentence or two, never a
+#: paragraph (the first line may hold its greeting besides).
+MESSAGE_LINE_MAX_SENTENCES: Final[int] = 2
 
 # The user's own todos due today or overdue the daily brief weighs as candidates.
 DUE_TODO_CANDIDATES_LIMIT: Final[int] = 20
