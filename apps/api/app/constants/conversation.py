@@ -123,6 +123,12 @@ WORK_FILES_NOTE = (
     "not the file. Attach a file only when the user asked to be sent it; telling them what the work "
     "did or changed is not asking, so then call no attach at all and describe it in words.]"
 )
+#: What finished work made in the user's apps, read from its own calls; one WORK_MADE_LINE each.
+WORK_MADE_NOTE = "What it made in the user's apps, read from its own calls:\n{made}"
+WORK_MADE_LINE = "- {tool} sent {arguments}; the app returned {returned}"
+#: A made thing's argument longer than this is cut where it is recorded, saying how much was cut.
+MADE_ARGUMENT_TEXT_LIMIT = 6000
+MADE_ARGUMENT_TEXT_TRIMMED = " [{count} more characters]"
 WORK_CARD_LINE = "- {name}: {count}{maker}"
 WORK_CARD_MAKER = ", made by {subagent}"
 WORK_UNFINISHED_NOTE = (

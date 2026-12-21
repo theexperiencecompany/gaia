@@ -7,6 +7,7 @@ restart upserts in place and the model sees each input once.
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+import json
 from types import MappingProxyType
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
@@ -34,6 +35,8 @@ from app.constants.conversation import (
     WORK_CARDS_NOTE,
     WORK_DONE_NOTE,
     WORK_FILES_NOTE,
+    WORK_MADE_LINE,
+    WORK_MADE_NOTE,
     WORK_UNFINISHED_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
@@ -42,6 +45,7 @@ from app.models.chat_models import ReactionBy, tool_fields
 from app.models.conversation_log_models import (
     Batch,
     LoggedEntry,
+    MadeInApp,
     Notice,
     Reply,
     ReplySettled,
@@ -261,8 +265,24 @@ class _CreditedSubagent(BaseModel):
 
 
 def _reported(finished: WorkFinished) -> str:
-    """Return the work's report with what the review of its declared outcome adds."""
-    return "\n\n".join(part for part in (finished.report, finished.note) if part)
+    """Return the work's report with what it made and what the review of its declared outcome adds."""
+    parts = (finished.report, _made_note(finished.made), finished.note)
+    return "\n\n".join(part for part in parts if part)
+
+
+def _made_note(made: Sequence[MadeInApp]) -> str:
+    """Return the record of what work made in the user's apps; empty when it made nothing."""
+    if not made:
+        return ""
+    lines = (
+        WORK_MADE_LINE.format(
+            tool=thing.tool,
+            arguments=json.dumps(thing.arguments, ensure_ascii=False),
+            returned=json.dumps(thing.returned, ensure_ascii=False),
+        )
+        for thing in made
+    )
+    return WORK_MADE_NOTE.format(made="\n".join(lines))
 
 
 def _message(logged: LoggedEntry, text: str, suffix: str = "") -> HumanMessage:

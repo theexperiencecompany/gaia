@@ -20,6 +20,7 @@ from app.agents.tools.execute.effect import (
     tool_effect,
     tool_shape_hash,
     voices_write_intent,
+    writes_to_an_app,
 )
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_LLM_TIMEOUT_SECONDS
@@ -36,6 +37,32 @@ READ_ONLY_HINT = {MCP_ANNOTATIONS_METADATA_KEY: {"readOnlyHint": True}}
 
 def _resolved(tool: BaseTool, declared: ToolEffect | None = None) -> ResolvedTool:
     return ResolvedTool(tool.name, tool, is_integration=True, declared_effect=declared)
+
+
+class TestWritesToAnApp:
+    """Only a connected app's own tool that does not read counts as writing to an app."""
+
+    @pytest.mark.parametrize(
+        ("effect", "is_integration", "writes"),
+        [
+            (ToolEffect.WRITE, True, True),
+            (ToolEffect.READ, True, False),
+            (ToolEffect.WRITE, False, False),
+        ],
+        ids=["app-write", "app-read", "gaia-tool"],
+    )
+    async def test_an_apps_own_write_only(
+        self, effect: ToolEffect, is_integration: bool, writes: bool
+    ) -> None:
+        tool = make_tool("GMAIL_CREATE_EMAIL_DRAFT")
+        resolved = ResolvedTool(
+            tool.name, tool, is_integration=is_integration, declared_effect=effect
+        )
+
+        assert await writes_to_an_app(resolved) is writes
+
+    async def test_a_name_nothing_resolves_writes_nothing(self) -> None:
+        assert await writes_to_an_app(None) is False
 
 
 class TestDeclaredEffect:

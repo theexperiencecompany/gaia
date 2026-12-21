@@ -28,6 +28,7 @@ const BASE: EmailComposeData = {
   is_html: null,
   attachments: [],
   draft_id: null,
+  open_url: null,
 };
 
 describe("EmailComposeCard draft lock", () => {

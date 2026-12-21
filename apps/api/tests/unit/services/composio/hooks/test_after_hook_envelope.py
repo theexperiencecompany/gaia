@@ -15,6 +15,7 @@ from app.services.composio.hooks.twitter_hooks import twitter_search_after_hook
 HOOKED_TOOLS = frozenset(
     {
         "GMAIL_CREATE_EMAIL_DRAFT",
+        "GMAIL_UPDATE_DRAFT",
         "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
         "GMAIL_LIST_DRAFTS",
         "GMAIL_SEND_DRAFT",

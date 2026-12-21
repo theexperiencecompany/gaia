@@ -25,6 +25,7 @@ export const SAMPLE_EMAIL_COMPOSE: EmailComposeData = {
   cc: [],
   is_html: false,
   attachments: [],
+  open_url: null,
 };
 
 // HTML → plain text fallback: web renders sanitized HTML via DOMPurify; mobile

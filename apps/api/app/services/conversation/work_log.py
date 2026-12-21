@@ -12,6 +12,7 @@ from app.models.conversation_log_models import (
     ApprovalRequested,
     CancelWork,
     LoggedEntry,
+    MadeInApp,
     StepClaim,
     StopBy,
     StopRequested,
@@ -77,10 +78,11 @@ async def record_work_started(
 
 @dataclass(frozen=True)
 class WorkReport:
-    """What finished work hands its reply: the report, the cards and image it showed, the review's note, its own word."""
+    """What finished work hands its reply: the report, the cards and image it showed, what it made, the review's note, its own word."""
 
     text: str
     tool_data: Sequence[ToolDataEntry] = ()
+    made: Sequence[MadeInApp] = ()
     note: str = ""
     nothing_for_user: bool = False
     image: ImageData | None = None
@@ -104,6 +106,7 @@ async def record_work_finished(
         task_id=task_id,
         outcome=outcome,
         report=report.text,
+        made=tuple(report.made),
         tool_data=(
             *report.tool_data,
             *await reconcile_artifacts(user_id, conversation_id, report.tool_data),

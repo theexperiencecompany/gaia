@@ -13,6 +13,8 @@ from app.constants.conversation import (
     SERVER_RESTART_NOTE,
     WORK_DONE_NOTE,
     WORK_FILES_NOTE,
+    WORK_MADE_LINE,
+    WORK_MADE_NOTE,
     WORK_UNFINISHED_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
@@ -20,6 +22,7 @@ from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import (
     Batch,
     LoggedEntry,
+    MadeInApp,
     Reaction,
     Reply,
     UserMessage,
@@ -263,6 +266,38 @@ def test_a_works_report_and_its_reviews_note_read_as_two_paragraphs() -> None:
     work = finished("f1", "t1").model_copy(update={"note": "the review adds this"})
     [message] = entry_messages(logged(2, work))
     assert message.content == WORK_DONE_NOTE.format(report="report\n\nthe review adds this")
+
+
+def test_what_work_made_reads_between_its_report_and_the_reviews_note() -> None:
+    """Founder: the draft's text never reached the chat agent, which said only "it's in your drafts"."""
+    draft = MadeInApp(
+        tool="GMAIL_CREATE_EMAIL_DRAFT",
+        arguments={"recipient_email": "priya@northwind.io", "body": "Can't make Monday."},
+        returned={"id": "r-1", "display_url": "https://mail.google.com/#drafts/r-1"},
+    )
+    event = MadeInApp(
+        tool="GOOGLECALENDAR_CREATE_EVENT",
+        arguments={"summary": "Café sync"},
+        returned={"id": "é-1"},
+    )
+    work = finished("f1", "t1").model_copy(update={"made": (draft, event), "note": "the review"})
+
+    [message] = entry_messages(logged(2, work))
+
+    lines = (
+        WORK_MADE_LINE.format(
+            tool="GMAIL_CREATE_EMAIL_DRAFT",
+            arguments='{"recipient_email": "priya@northwind.io", "body": "Can\'t make Monday."}',
+            returned='{"id": "r-1", "display_url": "https://mail.google.com/#drafts/r-1"}',
+        ),
+        WORK_MADE_LINE.format(
+            tool="GOOGLECALENDAR_CREATE_EVENT",
+            arguments='{"summary": "Café sync"}',
+            returned='{"id": "é-1"}',
+        ),
+    )
+    made = WORK_MADE_NOTE.format(made="\n".join(lines))
+    assert message.content == WORK_DONE_NOTE.format(report=f"report\n\n{made}\n\nthe review")
 
 
 def test_a_met_wait_tells_the_model_what_the_user_did_and_how_long_ago_it_asked() -> None:
