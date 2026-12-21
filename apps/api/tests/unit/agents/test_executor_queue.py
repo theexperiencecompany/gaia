@@ -944,6 +944,35 @@ class TestLivenessRenewal:
 
         assert ended == ["cancelled"]
 
+    @pytest.mark.regression
+    async def test_a_cancel_beside_the_beats_give_up_still_stops_the_finish(self, redis) -> None:
+        """Regression for #1947 review: the beat's one uncancel swallowed a shutdown that landed with it."""
+        ended: list[str] = []
+        holder: list[asyncio.Task[None]] = []
+
+        async def _finish() -> None:
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                ended.append("cancelled")
+                raise
+
+        async def _beat_gives_up_as_a_shutdown_lands() -> None:
+            await asyncio.sleep(0)
+            holder[0].cancel()
+            holder[0].cancel()
+
+        async def _run() -> None:
+            alive = asyncio.ensure_future(_beat_gives_up_as_a_shutdown_lands())
+            await eq.finish_while_alive(alive, _finish())
+
+        run = asyncio.create_task(_run())
+        holder.append(run)
+
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(asyncio.shield(run), timeout=5)
+        assert ended == ["cancelled"]
+
     async def test_a_finish_under_way_is_still_cancelled_by_anyone_but_its_own_beat(
         self, redis
     ) -> None:

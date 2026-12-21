@@ -212,18 +212,20 @@ async def finish_while_alive(alive: asyncio.Task[None], finish: Awaitable[None])
     on its own. Every other cancel, a deadline or a shutdown, stops it once its cleanup has run.
     """
     beating = not alive.done()
+    running = cast("asyncio.Task[object]", asyncio.current_task())  # pragma: no mutate
+    cancels_before = running.cancelling()
     saving = asyncio.ensure_future(finish)
     try:
         try:
             await asyncio.shield(saving)
         except asyncio.CancelledError:
-            # A beat that gave up has returned. One that had already stopped cancelled nothing here.
-            if not (beating and alive.done() and not alive.cancelled()):
+            # Only a beat that gave up, alone, is taken: any other cancel beside it still stops the finish.
+            beat_only = running.cancelling() == cancels_before + 1
+            if not (beating and beat_only and alive.done() and not alive.cancelled()):
                 # Its own cleanup (handing on late work) still runs before the cancel goes on.
                 saving.cancel()
                 await asyncio.wait({saving})
                 raise
-            running = cast("asyncio.Task[object]", asyncio.current_task())  # pragma: no mutate
             running.uncancel()
             await saving
     finally:
