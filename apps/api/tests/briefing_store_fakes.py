@@ -577,6 +577,10 @@ class InMemoryConversations(Store):
         return _limited(newer, limit)
 
 
+#: When an earlier brief first read an app the world keeps a record of.
+_EARLIER_READ = datetime(2026, 1, 1, tzinfo=UTC)
+
+
 class InMemoryUserIntegrations(Store):
     def __init__(self) -> None:
         super().__init__()
@@ -592,11 +596,17 @@ class InMemoryUserIntegrations(Store):
         ]
 
     def keep(self, user_id: str, integration_id: str, status: IntegrationStatus) -> None:
-        """Hold a record for the integration unless the user has one: a scout only runs on those."""
+        """Hold a record for the integration unless the user has one: a scout only runs on those.
+
+        The app was read by an earlier brief, so today's read is not its first.
+        """
         if not any(r.user_id == user_id and r.integration_id == integration_id for r in self.rows):
             self.rows.append(
                 UserIntegrationDocument(
-                    user_id=user_id, integration_id=integration_id, status=status
+                    user_id=user_id,
+                    integration_id=integration_id,
+                    status=status,
+                    first_read_at=_EARLIER_READ,
                 )
             )
 

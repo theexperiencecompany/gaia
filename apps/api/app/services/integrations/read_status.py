@@ -1,39 +1,14 @@
 """Whether GAIA can read each of a user's integrations, and why not: one owner for every surface.
 
 A dead sign-in is the record's EXPIRED status, written where sign-ins die; every other reason is
-its read_issue, written by the connect and by each brief's read of the app. The brief and the
-integrations page both read it from here.
+its read_issue, written here by the connect and by each brief's read of the app.
 """
 
-from typing import NamedTuple
-
-from app.config.oauth_config import canonical_integration_id
-from app.constants.integrations import IntegrationStatus, ReadIssue, ReadReason
+from app.constants.integrations import ReadIssue
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.integration_models import UserIntegrationDocument
 from app.services.integrations.user_integration_status import announce_integration_changed
-from app.services.integrations.user_integrations import (
-    integration_names,
-    invalidate_user_integration_caches,
-)
+from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from shared.py.wide_events import log
-
-
-class UnreadIntegration(NamedTuple):
-    """An integration GAIA cannot read now, by its display name, and why."""
-
-    integration_id: str
-    name: str
-    reason: ReadReason
-
-
-def read_reason(record: UserIntegrationDocument) -> ReadReason | None:
-    """Return why GAIA cannot read the integration; None when it can, or was never signed in."""
-    if record.status == IntegrationStatus.EXPIRED:
-        return ReadReason.SIGNED_OUT
-    if record.status != IntegrationStatus.CONNECTED or record.read_issue is None:
-        return None
-    return ReadReason(record.read_issue.value)
 
 
 async def record_read(
@@ -60,14 +35,3 @@ async def _changed(user_id: str, integration_id: str) -> None:
     """Tell every surface caching the record, and open pages, that its read status moved."""
     await invalidate_user_integration_caches(user_id)
     await announce_integration_changed(user_id, integration_id)
-
-
-async def unread_integrations(user_id: str) -> list[UnreadIntegration]:
-    """Return every integration GAIA cannot read now, in id order, by the status each record stores."""
-    reasons = {
-        canonical_integration_id(record.integration_id): reason
-        for record in await user_integration_repository.list_for_user(user_id)
-        if (reason := read_reason(record)) is not None
-    }
-    names = await integration_names(set(reasons))
-    return [UnreadIntegration(iid, name, reasons[iid]) for iid, name in names.items()]

@@ -170,6 +170,14 @@ SIGNED_OUT_NOTE = (
     " Signed out: {apps}. Their sign-in expired, so they stay unread until the user reconnects "
     "them in Settings, Integrations: say so in that line."
 )
+NOT_SHARED_NOTE = (
+    " Not shared with GAIA: {apps}. The app refused GAIA a page or database it reads: ask the "
+    "user to share it with GAIA in that app, in that line."
+)
+DOWN_NOTE = " Didn't answer today: {apps}. The app itself did not answer (an outage): say so."
+DOWN_ASK_NOTE = (
+    " {app} has not answered for {days} days in a row: ask the user, this once, to check it."
+)
 
 #: Said after a day or week whose facts hold no item.
 NO_CLAIM = "Do not claim anything ran, finished, or is pending beyond what is stated here."

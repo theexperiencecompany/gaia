@@ -33,6 +33,7 @@ from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent, UnreadSource
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scout_models import (
+    AppState,
     RememberedSignal,
     ScoutOutcome,
     ScoutResult,
@@ -43,7 +44,6 @@ from app.models.scout_models import (
     SignalMemoryDocument,
 )
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
-from app.services.briefing import unread
 from app.services.briefing.candidates import pool as candidates_pool
 from app.services.briefing.candidates.memory import sighting
 from app.services.briefing.candidates.pool import (
@@ -56,7 +56,6 @@ from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import stands_part
 from app.services.briefing.scouts.service import ScoutSignals
 from app.services.briefing.work import TrackedWork
-from app.services.integrations.read_status import UnreadIntegration
 from app.services.todos.inbox_desk import INBOX_DESK_REF
 
 USER_ID = make_user_id()
@@ -96,7 +95,6 @@ def quiet_stores(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         candidates_pool, "get_connected_integration_ids", AsyncMock(return_value=[])
     )
-    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=[]))
 
 
 def _thread_todo(thread_id: str, title: str) -> TodoDocument:
@@ -796,10 +794,8 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
     desk.assert_awaited_once_with(USER_ID, INBOX_DESK_REF)
 
 
-async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_gives(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The record is the one owner: a scout's own skip reason never reaches the brief."""
+async def test_an_app_the_brief_could_not_read_is_named_with_why_its_read_says() -> None:
+    """Dec 17: an app out of time or a utility was named unread; only a real failure is."""
     scouts = ScoutSignals(
         results=[
             ScoutResult(integration_id="gmail", app="Gmail", outcome=ScoutOutcome.REPLAYED),
@@ -810,83 +806,32 @@ async def test_an_app_the_brief_could_not_read_is_named_with_why_its_record_give
                 skip_reason=ScoutSkipReason.OUT_OF_TIME,
             ),
             ScoutResult(
-                integration_id="posthog",
-                app="PostHog",
+                integration_id="context7",
+                app="Context7",
+                outcome=ScoutOutcome.UTILITY,
+                state=AppState.UTILITY,
+            ),
+            ScoutResult(
+                integration_id="notion",
+                app="Notion",
                 outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.NO_READ_ONLY_TOOLS,
+                skip_reason=ScoutSkipReason.NOT_SHARED,
+                state=AppState.NOT_SHARED,
+            ),
+            ScoutResult(
+                integration_id="mail",
+                app="email automation",
+                outcome=ScoutOutcome.SKIPPED,
+                skip_reason=ScoutSkipReason.SIGNED_OUT,
+                state=AppState.SIGNED_OUT,
             ),
         ],
         remembered=[],
     )
-    records = [
-        UnreadIntegration("posthog", "PostHog", ReadReason.NO_READ_TOOLS),
-        UnreadIntegration("slack", "Slack", ReadReason.READ_FAILED),
-        # Unread, but no scout of this brief covers it: the free plan's, a dormant user's.
-        UnreadIntegration("todoist", "Todoist", ReadReason.SIGNED_OUT),
-    ]
-    owner = AsyncMock(return_value=records)
-    monkeypatch.setattr(unread, "unread_integrations", owner)
-
-    gathered = await _gathered(TrackedWork(), scouts)
-    owner.assert_awaited_once_with(USER_ID)
-
-    assert gathered.sources_unavailable == [
-        UnreadSource(app="Slack", reason=ReadReason.READ_FAILED)
-    ]
-
-
-async def test_a_sign_in_this_run_found_dead_outranks_the_older_read_issue_on_record(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Review: an app stored as couldn't-read that hit a scope step-up stayed couldn't-read."""
-    scouts = ScoutSignals(
-        results=[
-            ScoutResult(
-                integration_id="linear",
-                app="Linear",
-                outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.SIGNED_OUT,
-            )
-        ],
-        remembered=[],
-    )
-    records = [UnreadIntegration("linear", "Linear", ReadReason.READ_FAILED)]
-    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))
 
     gathered = await _gathered(TrackedWork(), scouts)
 
     assert gathered.sources_unavailable == [
-        UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT)
-    ]
-
-
-async def test_a_sign_in_this_run_found_dead_is_named_before_its_record_says_so(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Review: a scope step-up raises signed out without expiring the record; the app vanished."""
-    scouts = ScoutSignals(
-        results=[
-            ScoutResult(
-                integration_id="linear",
-                app="Linear",
-                outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.SIGNED_OUT,
-            ),
-            ScoutResult(
-                integration_id="todoist",
-                app="Todoist",
-                outcome=ScoutOutcome.SKIPPED,
-                skip_reason=ScoutSkipReason.SIGNED_OUT,
-            ),
-        ],
-        remembered=[],
-    )
-    records = [UnreadIntegration("todoist", "Todoist", ReadReason.SIGNED_OUT)]
-    monkeypatch.setattr(unread, "unread_integrations", AsyncMock(return_value=records))
-
-    gathered = await _gathered(TrackedWork(), scouts)
-
-    assert gathered.sources_unavailable == [
-        UnreadSource(app="Todoist", reason=ReadReason.SIGNED_OUT),
-        UnreadSource(app="Linear", reason=ReadReason.SIGNED_OUT),
+        UnreadSource(app="Notion", reason=ReadReason.NOT_SHARED),
+        UnreadSource(app="email automation", reason=ReadReason.SIGNED_OUT),
     ]
