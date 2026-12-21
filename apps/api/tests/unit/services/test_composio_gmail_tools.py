@@ -1048,14 +1048,14 @@ class TestATodoRunsFetchIsBucketed:
             user_id: str, todo_id: str, views: list[GmailMessageView]
         ) -> list[GmailMessageView]:
             return [
-                view.model_copy(update={"hints": ["calendar:booking", "calendar:has_date"]})
+                view.model_copy(update={"hints": ["money:payment", "shipping:package"]})
                 for view in views
             ]
 
         result = self._fetch(mock_proxy, AsyncMock(side_effect=bucketed), fields=["id", "subject"])
 
         (message,) = result["messages"]
-        assert message["hints"] == ["calendar:booking", "calendar:has_date"]
+        assert message["hints"] == ["money:payment", "shipping:package"]
         assert set(message) == {"id", "subject", "hints"}
 
     def test_a_count_only_sweep_is_never_bucketed(self, mock_proxy: MagicMock) -> None:

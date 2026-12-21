@@ -389,7 +389,6 @@ def test_the_mail_subagent_is_given_everything_it_needs_in_its_task() -> None:
         "<low-priority senders, or none>",
         "<tracked thread ids, or none>",
         "<recurring items, or none>",
-        "Google Calendar is <connected or not connected>",
     ):
         assert placeholder in task
     assert "{" not in task and "}" not in task
@@ -448,7 +447,7 @@ def test_the_desk_is_nudged_by_mail_hints_and_routes_to_connected_apps() -> None
     assert "only a nudge to look, never a verdict" in step
     assert "CONNECTED INTEGRATIONS lists each connected app with sample tools" in step
     assert "activate_integration(id)" in step
-    assert "only a calendar item becomes a calendar event" in step
+    assert "every other item goes to the connected app that owns that kind of record" in step
     assert "internal tools" in step and "never through execute" in step
     assert "retrieve_tools" in step
     assert "spawn_subagent with integration_ids=[the app's id]" in step
@@ -459,8 +458,9 @@ def test_the_desk_is_nudged_by_mail_hints_and_routes_to_connected_apps() -> None
     assert "a missing optional field is not a reason to skip a write" in step
     assert "never write the same item into several apps" in step
     assert "approval gate" in step
-    assert "For Google Calendar:" in step
-    assert "For a CRM (HubSpot and the like)" in step
+    assert "Work through the owning app's own tools" in step
+    assert "Google Calendar" not in step
+    assert "HubSpot" not in step
     assert "GOOGLECALENDAR_CUSTOM_" not in step
     assert "action note" in step
     assert "subscribe_todo_to_trigger" in step
@@ -480,7 +480,9 @@ def test_the_desk_is_nudged_by_mail_hints_and_routes_to_connected_apps() -> None
     assert "source is gmail for a mail" in task
     assert "Use action add for a confirmed booking or event" in task
     assert "record ids are that source's ids" in task
-    assert "calendar:invite_file" in task
+    assert "crm:lead" in task
+    assert "calendar:invite_file" not in task
+    assert "calendar:has_date" not in task
     assert "Other connected apps can be sources too" in step
     assert "spawn one reader subagent per app and account" in step
     assert "source's last processed point only after all its items are handled" in step
@@ -505,7 +507,7 @@ def test_a_proposed_event_is_taken_by_name_not_by_a_bare_yes() -> None:
     assert "named so the user can take it by name" in today
     assert 'say "add Arjun call" to add it' in today
     assert "reply yes to add" not in today
-    assert "propose everything else" in "\n".join(_step(EVENTS_STEP))
+    assert "propose what someone else asks for or merely suggests" in "\n".join(_step(EVENTS_STEP))
 
 
 @pytest.mark.regression
@@ -517,14 +519,16 @@ def test_the_findings_ask_at_most_one_yes_or_no_question() -> None:
     assert "ask the Asking once question and keep the suggestion for a later run" in one
 
 
-def test_a_meeting_request_is_answered_from_the_calendar_into_a_draft() -> None:
+def test_a_meeting_request_is_answered_from_a_connected_calendar_into_a_draft() -> None:
     """Regression: a live run left Arjun's 4pm ask undrafted as "availability unknown"."""
     rule = todo_prompts.REPLY_DRAFT_RULE
-    assert "memory, the thread or the user's calendar can answer it" in rule
-    assert "check that slot on the calendar" in rule
+    assert "memory, the thread or the user's connected apps can answer it" in rule
+    assert "when a connected calendar app is available" in rule
+    assert "check that slot with its existing tools" in rule
     assert "a yes when it is free, or two free times when it is not" in rule
     assert "found by checking the rest of that day and the next" in rule
     assert "only when a fact or file only the user has is missing" in rule
+    assert "Google Calendar" not in rule
 
 
 @pytest.mark.regression
@@ -550,10 +554,11 @@ def test_an_event_proposed_from_mail_is_listed_whatever_its_date() -> None:
     )
 
 
-def test_the_findings_list_only_what_this_run_or_the_calendar_holds() -> None:
+def test_the_findings_list_only_what_this_run_or_a_connected_source_holds() -> None:
     """Regression: a run listed Ravi under Needs you from observations.md, with no todo or mail."""
     assert (
-        "Every finding comes from this run's mail or the calendar; observations.md never adds one."
+        "Every finding comes from this run's mail or a connected app source; observations.md "
+        "never adds one."
     ) in _step(BRIEFING_STEP)[0]
 
 
@@ -956,7 +961,7 @@ def test_a_bucket_is_its_messages_class_so_the_desk_never_classifies_it() -> Non
 
 def test_a_past_dated_event_is_never_added_or_proposed() -> None:
     """Regression: the briefing proposed a Cloudflare deadline that had already passed."""
-    assert "Never add or propose an event whose date has already passed" in "\n".join(
+    assert "Never add or propose something whose date has already passed" in "\n".join(
         _step(EVENTS_STEP)
     )
 

@@ -483,14 +483,13 @@ async def test_a_fetched_message_comes_back_with_its_deterministic_hints(
     seams: SimpleNamespace,
 ) -> None:
     seams.jev.mock(return_value=_verdict("fyi"))
-    view = _view(0, "Your flight booking confirmed").model_copy(
-        update={"body": "Confirmation number ZKX4PD. Flight departs 2026-03-02 at 9:30 am."}
+    view = _view(0, "Invoice overdue").model_copy(
+        update={"body": "Payment due on 2026-04-01. Your tracking number is 1Z999."}
     )
 
     (hinted,) = await desk_bucketed_views(USER_ID, DESK_ID, [view])
 
     assert hinted.hints is not None
-    assert "calendar:flight" in hinted.hints
-    assert "calendar:booking" in hinted.hints
-    assert "calendar:has_date" in hinted.hints
-    assert "money:payment" not in hinted.hints
+    assert "money:payment" in hinted.hints
+    assert "shipping:package" in hinted.hints
+    assert "crm:lead" not in hinted.hints
