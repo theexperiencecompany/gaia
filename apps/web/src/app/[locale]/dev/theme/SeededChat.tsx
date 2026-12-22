@@ -51,7 +51,7 @@ function Bot({ id, text }: { id: string; text: string }): JSX.Element {
 export default function SeededChat(): JSX.Element {
   return (
     <div className="flex h-screen bg-primary-bg">
-      <main className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex-1 space-y-6 overflow-y-auto px-6 py-8">
           <div className="mx-auto max-w-3xl space-y-6">
             <ChatBubbleUser
@@ -83,7 +83,7 @@ export default function SeededChat(): JSX.Element {
         <div className="mx-auto w-full max-w-3xl px-6 pb-6">
           <DummyComposer />
         </div>
-      </main>
+      </div>
       <ThemeTweaker />
     </div>
   );
