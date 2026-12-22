@@ -90,14 +90,11 @@ APT_REGISTRY_HOSTS: Final = (
     "security.ubuntu.com",
 )
 
-# Where the runner keeps GAIA's own helpers (the REST request helper), under its home.
-CONNECTOR_HELPER_DIR: Final = "~/.gaia-connector"
-CONNECTOR_REST_HELPER: Final = f"{CONNECTOR_HELPER_DIR}/gaia_rest.py"
 # A credential file lives in its tool's own dot-directory (~/.config/gh/hosts.yml) or is one of
 # these home files. Other home paths may be read as code: ~/.profile by the runner's login
-# shell, ~/.local by python's site and PATH, the helper dir by GAIA itself.
+# shell, ~/.local by python's site and PATH.
 CREDENTIAL_HOME_FILES: Final = frozenset({".netrc", ".npmrc", ".pypirc"})
-CREDENTIAL_DENIED_DIRS: Final = frozenset({".local", CONNECTOR_HELPER_DIR.removeprefix("~/")})
+CREDENTIAL_DENIED_DIRS: Final = frozenset({".local"})
 # XDG's data and state dirs sit in ~/.local but hold nothing python or a shell runs, so a CLI's
 # own auth file may live there (~/.local/share/com.vercel.cli/auth.json).
 CREDENTIAL_LOCAL_DATA_DIRS: Final = frozenset({"share", "state"})

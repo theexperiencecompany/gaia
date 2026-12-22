@@ -1,7 +1,7 @@
 """Hold the provider simulator up for a live stack, until told to stop.
 
 Builds the named connectors' runner images first (an install must still reach the real download
-hosts), then takes the provider names on the sandbox network. Writes ca_path and dir into the
+hosts), then takes the provider names on the sandbox network. Writes ca_path, address and dir into the
 control directory, and exits when a file named stop appears there.
 
 Run: python connector_sim_hold.py CONTROL_DIR CONNECTOR_ID...
@@ -31,6 +31,7 @@ async def build_images(connector_ids: list[str]) -> None:
 def hold(control: Path) -> None:
     with running_sim() as sim, sim.impersonating():
         (control / "ca_path").write_text(sim.ca_path)
+        (control / "address").write_text(sim.address)
         (control / "dir").write_text(str(sim.directory))
         while not (control / "stop").exists():
             time.sleep(1)

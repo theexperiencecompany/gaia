@@ -17,7 +17,7 @@ from functools import partial
 import time
 
 from app.config.connector_catalog import CONNECTOR_CATALOG
-from app.models.connector_models import ConnectorSpec
+from app.models.connector_models import ConnectorSpec, RestConnectorSpec
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.runner import ConnectorRunner
@@ -167,7 +167,12 @@ async def _main(only: list[str], runners: list[RunnerName]) -> int:
     chosen = {cid: spec for cid, spec in catalog.items() if not only or cid in only}
     lanes = [
         _lane(
-            [partial(check, cid, spec, runner) for cid, spec in chosen.items()],
+            [
+                partial(check, cid, spec, runner)
+                for cid, spec in chosen.items()
+                # A REST call is sent from this process, so a second runner would repeat it.
+                if runner is runners[0] or not isinstance(spec, RestConnectorSpec)
+            ],
             _E2B_PARALLEL if runner is RunnerName.E2B else 1,
         )
         for runner in runners

@@ -337,7 +337,7 @@ class IntegrationConnectorLoginEnded(ServerEvent):
 
 
 class IntegrationConnectorCallRan(ServerEvent):
-    """One run_connector call finished in its throwaway runner."""
+    """One run_connector call finished."""
 
     event: ClassVar[str] = "integration:connector_call_ran"
     budget_per_user_day: ClassVar[int] = 500
@@ -350,6 +350,7 @@ class IntegrationConnectorCallRan(ServerEvent):
     #: The runner's whole time: the install or its cache restore, then the call.
     duration_ms: int
     output_capped: bool
-    runner: Literal["e2b", "docker"]
+    #: server is a REST call, sent from the API itself.
+    runner: Literal["e2b", "docker", "server"]
     #: The call asked for more than the default time, which the user approved.
     ran_long: bool

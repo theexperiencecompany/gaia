@@ -21,7 +21,6 @@ from app.models.connector_packages import (
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.install import install_hosts
-from app.services.connectors.rest_helper import REST_HELPER_ARGV
 from app.services.connectors.runner import (
     ConnectorRunner,
     RunnerFile,
@@ -29,7 +28,6 @@ from app.services.connectors.runner import (
     RunRequest,
     RunResult,
 )
-from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
 
 _GH_VERSION = "2.106.0"
 # From the release's gh_2.106.0_checksums.txt.
@@ -109,13 +107,6 @@ def _request(
         env=env or {},
         files=files,
     )
-
-
-def _github_auth(token: str) -> dict[str, str]:
-    return {
-        BASE_URL_ENV: f"https://{_GITHUB_API}",
-        AUTH_ENV: json.dumps({"headers": {"Authorization": f"Bearer {token}"}, "query": {}}),
-    }
 
 
 async def _timed(runner: ConnectorRunner, request: RunRequest) -> tuple[RunResult, float]:
@@ -254,27 +245,6 @@ async def test_two_concurrent_calls_each_see_only_their_own_env_and_files(
     assert first.outcome is RunOutcome.OK and second.outcome is RunOutcome.OK
     assert first.stdout == "env=alpha\nfile=alphaalpha\ntag\n"
     assert second.stdout == "env=bravo\nfile=bravobravo\ntag\n"
-
-
-async def test_the_rest_helper_calls_a_real_api_with_the_key(
-    backend: _Backend, gh_token: str
-) -> None:
-    result = await backend.runner.run(
-        _request((*REST_HELPER_ARGV, "GET", "/user"), env=_github_auth(gh_token))
-    )
-
-    assert result.outcome is RunOutcome.OK, result.stderr
-    assert json.loads(result.stdout)["login"]
-    assert result.stderr.strip() == "HTTP 200"
-
-
-async def test_the_rest_helper_refuses_a_host_escape_path(backend: _Backend, gh_token: str) -> None:
-    result = await backend.runner.run(
-        _request((*REST_HELPER_ARGV, "GET", "//example.com/steal"), env=_github_auth(gh_token))
-    )
-
-    assert (result.outcome, result.exit_code) == (RunOutcome.EXIT_NONZERO, 2)
-    assert result.stdout == ""
 
 
 _PROBE = ("curl", "-sS", "-m", "10", "-o", "/dev/null", "-w", "%{http_code}")

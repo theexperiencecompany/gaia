@@ -76,6 +76,8 @@ class RunnerKind(StrEnum):
 
     E2B = "e2b"
     DOCKER = "docker"
+    # GAIA's own process: a REST call starts no runner and is charged no runner time.
+    SERVER = "server"
 
 
 class RunOutcome(StrEnum):
@@ -276,6 +278,14 @@ def install_timed_out(deadline_seconds: int, started: float) -> RunResult:
     )
 
 
+def call_timed_out(
+    stdout: CappedOutput, stderr: CappedOutput, timeout_seconds: int, started: float
+) -> RunResult:
+    """Build the result of a call stopped at its deadline, which stderr says."""
+    stderr.add(f"\nthe call did not finish within {timeout_seconds}s")
+    return run_result(RunOutcome.TIMEOUT, None, stdout, stderr, started)
+
+
 def call_finished(
     exit_code: int | None,
     stdout: CappedOutput,
@@ -284,10 +294,9 @@ def call_finished(
     started: float,
     captured: CapturedFiles | None = None,
 ) -> RunResult:
-    """Build a call's result; a None exit_code is a call killed at its deadline, which stderr says."""
+    """Build a call's result; a None exit_code is a call killed at its deadline."""
     if exit_code is None:
-        stderr.add(f"\nthe call did not finish within {request.timeout_seconds}s")
-        return run_result(RunOutcome.TIMEOUT, None, stdout, stderr, started)
+        return call_timed_out(stdout, stderr, request.timeout_seconds, started)
     outcome = RunOutcome.OK if exit_code == 0 else RunOutcome.EXIT_NONZERO
     return run_result(outcome, exit_code, stdout, stderr, started, captured)
 

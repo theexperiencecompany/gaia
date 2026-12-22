@@ -25,8 +25,8 @@ from app.models.connector_credentials import (
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration
 from app.services.connectors.binding import bind
+from app.services.connectors.rest_call import RestAuth
 from app.services.connectors.runner import RunnerFile, RunnerKind, RunOutcome, RunRequest, RunResult
-from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
 from app.services.connectors.service import (
     CallFailure,
     ConnectorCallResult,
@@ -59,6 +59,8 @@ class _RecordingRunner:
     def __init__(self, result: RunResult) -> None:
         self.result = result
         self.requests: list[RunRequest] = []
+        # A REST call never reaches a runner: what was sent from this process instead.
+        self.call_rest = AsyncMock(return_value=result)
 
     async def run(self, request: RunRequest) -> RunResult:
         self.requests.append(request)
@@ -81,6 +83,7 @@ async def _run(
     runner = _RecordingRunner(result)
     with (
         patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
+        patch(f"{MODULE}.call_rest", runner.call_rest),
         patch(f"{MODULE}.log"),
     ):
         held = credential or key_of(spec, SECRET)
@@ -324,13 +327,9 @@ def test_a_rest_key_sent_as_a_query_param_names_only_that_param() -> None:
         ],
     )
 
-    binding = bind(spec, key_of(spec, SECRET))
-    request = build_run_request(spec, ("GET", "/domains"), binding, CONNECTOR_CALL_TIMEOUT_SECONDS)
-
-    assert request.env == {
-        BASE_URL_ENV: "https://api.resend.com",
-        AUTH_ENV: f'{{"headers": {{}}, "query": {{"key": "{SECRET}"}}}}',
-    }
+    assert bind(spec, key_of(spec, SECRET)).rest == RestAuth(
+        "https://api.resend.com", query={"key": SECRET}
+    )
 
 
 def test_the_run_request_installs_the_spec_packages_under_the_timeout_it_is_given() -> None:
@@ -506,11 +505,8 @@ def _resolves_to(*addresses: str):
     return patch("app.utils.url_safety._resolve", lambda host, port: list(addresses))
 
 
-@pytest.mark.parametrize("preset", ["rest_hosted", "cli_hosted"])
-async def test_a_users_own_host_joins_the_hosts_of_their_calls_alone(
-    preset: ConnectorPreset,
-) -> None:
-    spec = make_connector_spec(preset)
+async def test_a_users_own_host_joins_the_hosts_of_their_calls_alone() -> None:
+    spec = make_connector_spec("cli_hosted")
     args = spec.verify.args
     with _resolves_to("203.0.114.7"):
         mine, _ = await _run(spec, args, _ok("{}"), KeyCredential(values=_HOSTED))
@@ -529,7 +525,28 @@ async def test_a_rest_call_on_the_users_host_sends_the_key_to_that_host() -> Non
             "rest_hosted", ["GET", "/user"], _ok("{}"), KeyCredential(values=_HOSTED)
         )
 
-    assert runner.requests[0].env[BASE_URL_ENV] == "https://gitlab.mycompany.com/api/v4"
+    argv, auth, timeout = runner.call_rest.await_args.args
+    assert (argv, timeout) == (("GET", "/user"), CONNECTOR_CALL_TIMEOUT_SECONDS)
+    assert auth.base_url == "https://gitlab.mycompany.com/api/v4"
+    assert auth.headers == {"PRIVATE-TOKEN": SECRET}
+
+
+async def test_a_rest_call_starts_no_runner_and_is_charged_no_runner_time() -> None:
+    get_runner, metered = AsyncMock(), AsyncMock()
+    with (
+        patch(f"{MODULE}.get_connector_runner", get_runner),
+        patch(f"{MODULE}.metered_run", metered),
+        patch(f"{MODULE}.call_rest", AsyncMock(return_value=_ok("{}", "HTTP 200"))),
+        patch(f"{MODULE}.log"),
+    ):
+        spec = make_connector_spec("rest")
+        out = await run_with_credential(
+            spec, ["GET", "/domains"], key_of(spec, SECRET), user_id=OWNER
+        )
+
+    assert (out.outcome, out.runner) == (RunOutcome.OK, RunnerKind.SERVER)
+    get_runner.assert_not_awaited()
+    metered.assert_not_awaited()
 
 
 async def test_a_cli_call_is_pointed_at_the_users_host_through_its_env() -> None:
@@ -631,7 +648,7 @@ async def test_a_host_re_pointed_at_a_private_address_after_connect_is_refused_a
     credential = KeyCredential(values=_HOSTED)
     runner = _RecordingRunner(_ok("{}"))
     with (
-        patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
+        patch(f"{MODULE}.call_rest", runner.call_rest),
         patch(f"{MODULE}.log"),
     ):
         with _resolves_to("203.0.114.7"):
@@ -639,7 +656,7 @@ async def test_a_host_re_pointed_at_a_private_address_after_connect_is_refused_a
         with _resolves_to("10.0.0.5"), pytest.raises(InvalidConnectorKeyError):
             await run_with_credential(spec, ["GET", "/user"], credential)
 
-    assert len(runner.requests) == 1
+    runner.call_rest.assert_awaited_once()
 
 
 async def test_a_connector_with_no_user_host_resolves_nothing() -> None:

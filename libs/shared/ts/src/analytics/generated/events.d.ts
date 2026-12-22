@@ -1010,7 +1010,7 @@ export interface EventProperties {
     "failure"?: "auth" | "install" | "timeout" | "runner" | "exit";
     "duration_ms": number;
     "output_capped": boolean;
-    "runner": "e2b" | "docker";
+    "runner": "e2b" | "docker" | "server";
     "ran_long": boolean;
   };
   "integration:connector_defined": {

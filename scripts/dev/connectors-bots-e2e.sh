@@ -30,6 +30,7 @@ done
 [[ -f "$control/dir" ]] || { echo "connectors-bots-e2e: the provider simulator took too long" >&2; exit 1; }
 
 export CONNECTOR_SIM_CA_PATH="$(cat "$control/ca_path")"
+export CONNECTOR_SIM_ADDRESS="$(cat "$control/address")"
 export GAIA_PROVIDER_SIM_DIR="$(cat "$control/dir")"
 mise infisical dev --sim
 BOT_LOG_HASH_SECRET="${BOT_LOG_HASH_SECRET:-$(openssl rand -hex 32)}"

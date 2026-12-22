@@ -7,7 +7,7 @@ connect card appears, the user connects (a key, or a CLI sign-in the simulator a
 read comes back with the terminal view, the write asks first, and runs once approved.
 
 Attach to a stack the API of which was started with CONNECTOR_SIM_CA_PATH pointing at the
-simulator's CA: GAIA_SIM_API_URL (e.g. http://localhost:9370) and GAIA_SIM_CONTROL_DIR (the
+simulator's CA and CONNECTOR_SIM_ADDRESS at its port: GAIA_SIM_API_URL (e.g. http://localhost:9370) and GAIA_SIM_CONTROL_DIR (the
 simulator's control directory), and for the drafted connector GAIA_SIM_POSTGRES_URL
 (the stack's database). Without the first two the journeys are skipped.
 """

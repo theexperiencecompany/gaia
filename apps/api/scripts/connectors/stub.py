@@ -105,6 +105,7 @@ async def stub_call(args: argparse.Namespace) -> bool:
     await build_runner_image(spec)
     with running_sim(hosts, dict(args.answer)) as sim, sim.impersonating():
         settings.CONNECTOR_SIM_CA_PATH = sim.ca_path
+        settings.CONNECTOR_SIM_ADDRESS = sim.address
         result = await run_with_credential(
             spec, args.argv or spec.verify.args, credential, runner=DockerConnectorRunner()
         )

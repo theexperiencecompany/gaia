@@ -11,7 +11,6 @@ from app.constants.connectors import (
 )
 from app.models.connector_models import ConnectorKind, ConnectorSpec
 from app.services.connectors.commands import CallPlan, InvalidConnectorCallError, plan_call
-from app.services.connectors.rest_helper import REST_HELPER_ARGV
 from tests.connector_factories import make_connector_spec
 
 GH = make_connector_spec("cli")
@@ -81,7 +80,7 @@ def test_rest_get_is_a_read_and_post_is_typed_by_method_and_resource() -> None:
 
     assert (read.is_write, read.command_type) == (False, "GET")
     assert (write.is_write, write.command_type) == (True, "POST /emails")
-    assert write.argv == (*REST_HELPER_ARGV, "POST", "/emails", "--json", "{}")
+    assert write.argv == ("POST", "/emails", "--json", "{}")
 
 
 def test_rest_refuses_an_unknown_method_and_a_missing_path() -> None:
@@ -153,14 +152,14 @@ def test_a_rest_read_and_write_plan_the_whole_call() -> None:
     assert plan_call(RESEND, ["head", "/domains"]) == CallPlan(
         ConnectorKind.REST,
         ("head", "/domains"),
-        (*REST_HELPER_ARGV, "HEAD", "/domains"),
+        ("HEAD", "/domains"),
         False,
         "HEAD",
     )
     assert plan_call(RESEND, ["DELETE", "/domains/d1"]) == CallPlan(
         ConnectorKind.REST,
         ("DELETE", "/domains/d1"),
-        (*REST_HELPER_ARGV, "DELETE", "/domains/d1"),
+        ("DELETE", "/domains/d1"),
         True,
         "DELETE /domains",
     )
@@ -260,7 +259,7 @@ def test_a_rest_path_query_travels_as_separate_query_args(
 ) -> None:
     plan = plan_call(RESEND, args)
 
-    assert plan.argv == (*REST_HELPER_ARGV, *argv_tail)
+    assert plan.argv == tuple(argv_tail)
     assert plan.args == tuple(args)
 
 

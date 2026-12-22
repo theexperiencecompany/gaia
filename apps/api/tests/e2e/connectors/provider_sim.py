@@ -3,6 +3,7 @@
 The container joins the connector sandbox network under every provider host's name, so the
 egress proxy a call runs behind resolves the real hostnames to it. It serves one certificate
 for all of them, signed by a CA the harness hands to the call containers (CONNECTOR_SIM_CA_PATH).
+A REST call leaves from the API itself, so it dials the published port (CONNECTOR_SIM_ADDRESS).
 """
 
 from collections.abc import Iterable, Iterator, Mapping
@@ -12,6 +13,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -115,13 +117,17 @@ def _write_pki(directory: Path, hosts: list[str]) -> None:
     )
 
 
+_LOOPBACK = "127.0.0.1"
+
+
 class ProviderSim:
     """One running simulator: its control directory is the test's window onto what providers saw."""
 
-    def __init__(self, directory: Path, container: str, hosts: list[str]) -> None:
+    def __init__(self, directory: Path, container: str, hosts: list[str], port: int = 443) -> None:
         self.directory = directory
         self.container = container
         self._hosts = hosts
+        self.port = port
 
     @contextmanager
     def impersonating(self) -> Iterator[None]:
@@ -139,6 +145,11 @@ class ProviderSim:
     def _rejoin(self, aliases: list[str]) -> None:
         _docker("network", "disconnect", LOCAL_SANDBOX_NETWORK, self.container)
         _docker("network", "connect", *aliases, LOCAL_SANDBOX_NETWORK, self.container)
+
+    @property
+    def address(self) -> str:
+        """Where this host reaches the simulator: what a REST call, sent from the API, dials."""
+        return f"{_LOOPBACK}:{self.port}"
 
     @property
     def ca_path(self) -> str:
@@ -233,6 +244,7 @@ def running_sim(
             child.chmod(0o644)
         directory.chmod(0o777)
         container = f"{_SIM_PREFIX}{uuid.uuid4().hex[:8]}"
+        port = _free_port()
         _docker("network", "create", LOCAL_SANDBOX_NETWORK) if not _network_exists() else None
         _claim_provider_hosts()
         _docker(
@@ -244,6 +256,9 @@ def running_sim(
             f"{_OWNER_LABEL}={os.getpid()}",
             "--network",
             LOCAL_SANDBOX_NETWORK,
+            "--publish",
+            # A port of our own choosing: docker redraws a random one each time the network is rejoined.
+            f"{_LOOPBACK}:{port}:443",
             "--memory",
             "128m",
             "--env",
@@ -273,9 +288,15 @@ def running_sim(
                         f"provider-sim never became ready: {logs.stdout}{logs.stderr}"
                     )
                 time.sleep(0.2)
-            yield ProviderSim(directory, container, hosts)
+            yield ProviderSim(directory, container, hosts, port)
         finally:
             subprocess.run(["docker", "rm", "--force", container], capture_output=True, check=False)  # nosec B603 B607
+
+
+def _free_port() -> int:
+    with socket.create_server((_LOOPBACK, 0)) as probe:
+        port: int = probe.getsockname()[1]
+    return port
 
 
 def _claim_provider_hosts() -> None:

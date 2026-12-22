@@ -8,7 +8,6 @@ token keeps working.
 import base64
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
-import json
 import re
 import sqlite3
 
@@ -27,8 +26,8 @@ from app.models.connector_credentials import (
     KeyCredential,
 )
 from app.models.connector_models import ConnectorSpec, RestConnectorSpec
+from app.services.connectors.rest_call import RestAuth
 from app.services.connectors.runner import CapturedFiles, RunnerFile
-from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV, Auth
 from shared.py.wide_events import log
 
 # A run of characters a token, a JWT or a base64 key is made of; "=" only as padding, so
@@ -54,6 +53,8 @@ class Binding:
     secrets: tuple[str, ...] = field(repr=False)
     # The user's own host, which this credential may reach beside the spec's hosts.
     user_hosts: tuple[str, ...] = ()
+    # A REST connector's: its call is sent from this process, so it has no env or files.
+    rest: RestAuth | None = None
 
 
 def secrets_in_file(content: bytes) -> list[str]:
@@ -141,13 +142,11 @@ def _bind_key(spec: ConnectorSpec, method: KeyAuth, values: dict[str, str]) -> B
             if template_values(source) & holds_secret
         ]
         return Binding(
-            env={
-                BASE_URL_ENV: spec.base_url(values),
-                AUTH_ENV: json.dumps(Auth(headers=headers, query=query)),
-            },
+            env={},
             files=(),
             capture_paths=(),
             secrets=tuple(secrets),
+            rest=RestAuth(spec.base_url(values), headers, query),
         )
     return Binding(
         env={name: render_template(t, values) for name, t in method.env.items()},

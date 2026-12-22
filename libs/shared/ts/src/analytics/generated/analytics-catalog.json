@@ -4893,14 +4893,14 @@
       "class": "IntegrationConnectorCallRan",
       "owner": "server",
       "domain": "integration",
-      "description": "One run_connector call finished in its throwaway runner.",
+      "description": "One run_connector call finished.",
       "previous_names": [],
       "budget_per_user_day": 500,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "One run_connector call finished in its throwaway runner.",
+        "description": "One run_connector call finished.",
         "properties": {
           "integration_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
@@ -4954,7 +4954,8 @@
           "runner": {
             "enum": [
               "e2b",
-              "docker"
+              "docker",
+              "server"
             ],
             "title": "Runner",
             "type": "string"

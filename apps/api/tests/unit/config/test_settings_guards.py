@@ -56,6 +56,7 @@ DEV_OVERRIDE_VARS = (
     "OPENROUTER_BASE_URL",
     "GAIA_SIM_MODE",
     "CONNECTOR_SIM_CA_PATH",
+    "CONNECTOR_SIM_ADDRESS",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
     "COMPOSIO_MCP_SERVER_OVERRIDES",
     "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
@@ -91,6 +92,7 @@ def _fake_chat_openrouter(captured: dict[str, object]) -> type:
         ("OPENROUTER_BASE_URL", "http://localhost:9797"),
         ("GAIA_SIM_MODE", "1"),
         ("CONNECTOR_SIM_CA_PATH", "/tmp/provider-sim/ca.pem"),
+        ("CONNECTOR_SIM_ADDRESS", "127.0.0.1:4443"),
     ],
 )
 def test_dev_overrides_block_production_boot(monkeypatch, env_var, value):

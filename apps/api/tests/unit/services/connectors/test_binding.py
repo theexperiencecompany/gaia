@@ -1,7 +1,6 @@
 """A credential lands exactly where its method says: env, files, request headers, or the files a CLI wrote."""
 
 import base64
-import json
 from pathlib import Path
 import sqlite3
 from typing import Any
@@ -23,7 +22,7 @@ from app.services.connectors.binding import (
     refreshed_login,
     secrets_in_file,
 )
-from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
+from app.services.connectors.rest_call import RestAuth
 from app.services.connectors.scrub import scrub, secret_pattern
 from app.services.connectors.service import build_run_request
 from tests.connector_factories import make_connector_spec
@@ -78,15 +77,14 @@ def test_each_field_fills_its_own_place_in_each_file() -> None:
     assert set(bound.secrets) == {_AWS_ID, _AWS_SECRET}
 
 
-def test_a_rest_key_reaches_the_helper_rendered_with_its_base_url() -> None:
+def test_a_rest_key_is_rendered_for_the_call_this_process_sends() -> None:
     bound = bind(make_connector_spec("rest"), KeyCredential(values={"api_key": TOKEN}))
 
-    assert bound.env[BASE_URL_ENV] == "https://api.resend.com"
-    assert json.loads(bound.env[AUTH_ENV]) == {
-        "headers": {"Authorization": f"Bearer {TOKEN}"},
-        "query": {},
-    }
-    assert (bound.files, bound.capture_paths) == ((), ())
+    assert bound.rest == RestAuth(
+        "https://api.resend.com", headers={"Authorization": f"Bearer {TOKEN}"}
+    )
+    assert TOKEN not in repr(bound)
+    assert (bound.env, bound.files, bound.capture_paths) == ({}, (), ())
     assert bound.secrets == (TOKEN, f"Bearer {TOKEN}")
 
 
@@ -105,7 +103,8 @@ def test_http_basic_is_rendered_from_its_two_templates() -> None:
     bound = bind(spec, KeyCredential(values={"api_key": TOKEN}))
 
     expected = base64.b64encode(f"api:{TOKEN}".encode()).decode()
-    assert json.loads(bound.env[AUTH_ENV])["headers"] == {"Authorization": f"Basic {expected}"}
+    assert bound.rest is not None
+    assert bound.rest.headers == {"Authorization": f"Basic {expected}"}
     assert f"Basic {expected}" in bound.secrets
 
 
@@ -114,7 +113,8 @@ def test_a_templated_host_resolves_to_the_text_field_and_leaves_it_unscrubbed() 
 
     bound = bind(make_connector_spec("rest_account"), KeyCredential(values=values))
 
-    assert bound.env[BASE_URL_ENV] == "https://latency-dsn.algolia.net/1"
+    assert bound.rest is not None
+    assert bound.rest.base_url == "https://latency-dsn.algolia.net/1"
     assert "LATENCY" not in bound.secrets
     assert TOKEN in bound.secrets
 

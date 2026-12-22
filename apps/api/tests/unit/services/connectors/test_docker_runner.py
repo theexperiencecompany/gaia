@@ -32,7 +32,6 @@ from app.services.connectors.docker_runner import (
     connector_image,
 )
 from app.services.connectors.install import install_script
-from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import (
     CONNECTOR_CALL_WORKDIR,
     RunnerFile,
@@ -321,7 +320,7 @@ async def test_a_missing_image_is_built_once_behind_the_install_proxy_with_no_se
     assert result.outcome is RunOutcome.OK
 
 
-async def test_the_image_carries_the_entrypoint_node_preload_and_rest_helper_as_readable_files(
+async def test_the_image_carries_the_entrypoint_and_node_preload_as_readable_files(
     fake_docker: FakeDocker,
 ) -> None:
     _image_missing(fake_docker, connector_image((_PIP,)))
@@ -339,7 +338,6 @@ async def test_the_image_carries_the_entrypoint_node_preload_and_rest_helper_as_
     assert members == {
         _ENTRYPOINT.lstrip("/"): (0o644, docker_runner._ENTRYPOINT_SOURCE),
         docker_runner._NODE_PROXY_PATH.lstrip("/"): (0o644, docker_runner._NODE_PROXY_SOURCE),
-        REST_HELPER_PATH.lstrip("/"): (0o644, REST_HELPER_SOURCE),
     }
 
 
@@ -505,7 +503,7 @@ def test_an_image_tag_names_the_hash_of_what_is_baked_in() -> None:
 
 @pytest.mark.parametrize(
     "baked_in",
-    ["LOCAL_SANDBOX_IMAGE", "_ENTRYPOINT_SOURCE", "_NODE_PROXY_SOURCE", "REST_HELPER_SOURCE"],
+    ["LOCAL_SANDBOX_IMAGE", "_ENTRYPOINT_SOURCE", "_NODE_PROXY_SOURCE"],
 )
 def test_an_edit_to_anything_baked_in_names_a_new_image(
     monkeypatch: pytest.MonkeyPatch, baked_in: str

@@ -28,6 +28,7 @@ from app.services.connectors.binding import Binding, bind, refreshed_login, secr
 from app.services.connectors.commands import PlanOptions, plan_call
 from app.services.connectors.install import install_hosts, install_is_open
 from app.services.connectors.limits import metered_run
+from app.services.connectors.rest_call import call_rest
 from app.services.connectors.runner import (
     ConnectorRunner,
     RunnerKind,
@@ -196,21 +197,26 @@ async def run_with_credential(
     runner: ConnectorRunner | None = None,
     **options: Unpack[PlanOptions],
 ) -> ConnectorCallResult:
-    """Run one call in a fresh runner (this deployment's, unless one is named) with the credential scrubbed out.
+    """Run one call with the credential scrubbed out: a REST call from here, a CLI or SDK in a fresh runner.
 
-    With a user_id the run takes one of that user's runner slots and its seconds are charged
+    The runner is this deployment's unless one is named. With a user_id the run takes one of that user's runner slots and its seconds are charged
     to them; raises ConnectorLimitError when their slots are full or their runner time is spent. Without one (the catalog's
     own conformance runs) nothing is counted.
     """
     plan = plan_call(spec, args, **options)
     binding = bind(spec, credential)
     await assert_reachable_hosts(binding.user_hosts)
-    chosen = runner or await get_connector_runner()
-    request = build_run_request(spec, plan.argv, binding, plan.timeout_seconds)
-    if user_id is None:
-        result = await chosen.run(request)
+    if binding.rest is not None:
+        ran_on = RunnerKind.SERVER
+        result = await call_rest(plan.argv, binding.rest, plan.timeout_seconds)
     else:
-        result = await metered_run(user_id, chosen, spec.kind, request)
+        chosen = runner or await get_connector_runner()
+        ran_on = chosen.kind
+        request = build_run_request(spec, plan.argv, binding, plan.timeout_seconds)
+        if user_id is None:
+            result = await chosen.run(request)
+        else:
+            result = await metered_run(user_id, chosen, spec.kind, request)
     refreshed = refreshed_login(credential, result.captured)
     # A token the CLI wrote during this call is as secret as the one it started with.
     rewritten = [
@@ -245,6 +251,6 @@ async def run_with_credential(
         output_capped=result.output_capped,
         duration_ms=result.duration_ms,
         command=command,
-        runner=chosen.kind,
+        runner=ran_on,
         refreshed=refreshed,
     )

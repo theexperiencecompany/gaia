@@ -81,6 +81,8 @@ class Settings(BrowserHostSettings):
     # tools/provider-sim's CA: a self-host call container trusts it, so a connector's real CLI or
     # SDK talks to the simulated provider over TLS (tests/e2e/connectors).
     CONNECTOR_SIM_CA_PATH: str | None = None
+    # host:port the simulator answers this process on: every REST connector call dials it instead.
+    CONNECTOR_SIM_ADDRESS: str | None = None
     # Every request authenticates as this user with no WorkOS session.
     DEV_AUTH_BYPASS_EMAIL: str | None = None
     # Dev-only: lift every per-user rate limit. Eval harnesses drive thousands
@@ -819,6 +821,7 @@ class Settings(BrowserHostSettings):
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
             "CONNECTOR_SIM_CA_PATH": bool(self.CONNECTOR_SIM_CA_PATH),
+            "CONNECTOR_SIM_ADDRESS": bool(self.CONNECTOR_SIM_ADDRESS),
         }
 
     model_config = SettingsConfigDict(

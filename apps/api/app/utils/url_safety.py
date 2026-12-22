@@ -128,11 +128,12 @@ def assert_endpoint_url_shape(url: str, *, allow_private: bool) -> None:
     _assert_ip_allowed(ip, allow_private=allow_private)
 
 
-async def assert_endpoint_url_allowed(url: str, *, allow_private: bool) -> None:
-    """Raise ValueError unless url is an http(s) endpoint this process may dial.
+async def resolve_endpoint_addresses(url: str, *, allow_private: bool) -> list[str]:
+    """Return the addresses of an http(s) endpoint this process may dial, else raise ValueError.
 
     Every resolved address is checked: without allow_private all must be public;
     with it private, loopback and LAN addresses pass, link-local and metadata never.
+    Dial one of these, not the name, and a re-pointed name cannot slip past the check.
     """
     host, port = _endpoint_host_port(url)
     try:
@@ -141,6 +142,12 @@ async def assert_endpoint_url_allowed(url: str, *, allow_private: bool) -> None:
         raise DnsResolutionFailed(f"DNS resolution failed: {e}") from e
     for address in addresses:
         _assert_ip_allowed(ipaddress.ip_address(address), allow_private=allow_private)
+    return addresses
+
+
+async def assert_endpoint_url_allowed(url: str, *, allow_private: bool) -> None:
+    """Raise ValueError unless url is an http(s) endpoint this process may dial."""
+    await resolve_endpoint_addresses(url, allow_private=allow_private)
 
 
 def endpoint_http_client(*, allow_private: bool) -> httpx.AsyncClient:

@@ -32,7 +32,6 @@ from app.models.connector_packages import (
 from app.services.connectors import e2b_runner, install_cache
 from app.services.connectors.e2b_runner import E2BConnectorRunner, stray_reaper
 from app.services.connectors.install import install_script
-from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import (
     CONNECTOR_CALL_WORKDIR,
     RunnerFile,
@@ -223,7 +222,6 @@ async def test_the_secret_only_reaches_a_fresh_sandbox_narrowed_to_the_call_host
     install = events[4][1]
     assert (install["user"], install["envs"]) == ("root", {})
     assert _SECRET not in repr(events[:9])
-    assert REST_HELPER_PATH in events[10][1]["paths"]
     call = events[12][1]
     assert call["cmd"] == "gh api user < /dev/null"
     assert (call["user"], call["envs"]) == ("user", {"GH_TOKEN": _SECRET})
@@ -436,8 +434,8 @@ async def test_e2b_receives_exactly_the_sandbox_commands_and_files_of_a_call(
         },
     )
     assert events[10][1] == {
-        "paths": [f"{SANDBOX_USER_HOME}/.config/gh/hosts.yml", REST_HELPER_PATH],
-        "data": [f"token: {_SECRET}".encode(), REST_HELPER_SOURCE.encode()],
+        "paths": [f"{SANDBOX_USER_HOME}/.config/gh/hosts.yml"],
+        "data": [f"token: {_SECRET}".encode()],
         "user": "user",
     }
     assert (result.exit_code, result.stderr) == (0, "warn")

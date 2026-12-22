@@ -41,6 +41,7 @@ def sim() -> Iterator[ProviderSim]:
     """One simulator for the whole run; call containers trust its CA while it lives."""
     with running_sim() as running, pytest.MonkeyPatch.context() as patched:
         patched.setattr(settings, "CONNECTOR_SIM_CA_PATH", running.ca_path)
+        patched.setattr(settings, "CONNECTOR_SIM_ADDRESS", running.address)
         yield running
 
 

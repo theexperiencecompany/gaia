@@ -289,7 +289,6 @@ _RUN_AS_CODE = [
     "~/.local/bin/gh",
     "~/.local/lib/python3.12/site-packages/x.pth",
     "~/.local/share",
-    "~/.gaia-connector/gaia_rest.py",
     "~/.config/../.profile",
 ]
 _CONFIG = [

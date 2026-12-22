@@ -117,6 +117,10 @@ class _Patched:
         self.stored = stored_connectors(doc or _doc())
         self.patches: list[AbstractContextManager[object]] = [
             patch("app.services.connectors.service.get_connector_runner", self.get_runner),
+            patch(
+                "app.services.connectors.service.call_rest",
+                AsyncMock(return_value=self.runner.result),
+            ),
             patch("app.services.connectors.service.metered_run", self.metered),
             patch.object(ConnectorCredentialStore, "store", autospec=True, side_effect=self._store),
             patch(f"{MODULE}.user_integration_repository", self.users),

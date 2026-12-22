@@ -51,7 +51,6 @@ from app.services.connectors.docker_egress import (
     sweep_expired,
 )
 from app.services.connectors.install import install_is_open, install_script
-from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import (
     CONNECTOR_CALL_WORKDIR,
     CappedOutput,
@@ -298,19 +297,17 @@ def _image_inputs(packages: tuple[InstallPackage, ...]) -> bytes:
             _image_script(packages),
             _ENTRYPOINT_SOURCE,
             _NODE_PROXY_SOURCE,
-            REST_HELPER_SOURCE,
         )
     ).encode()
 
 
 def _helpers_tar() -> bytes:
-    """Return the tar docker cp unpacks at /: the call entrypoint, the Node preload and the REST helper."""
+    """Return the tar docker cp unpacks at /: the call entrypoint and the Node preload."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
         for path, text in (
             (_ENTRYPOINT_PATH, _ENTRYPOINT_SOURCE),
             (_NODE_PROXY_PATH, _NODE_PROXY_SOURCE),
-            (REST_HELPER_PATH, REST_HELPER_SOURCE),
         ):
             data = text.encode()
             # Strips the same leading /.

@@ -28,13 +28,11 @@ from app.constants.connectors import (
     CONNECTOR_E2B_TEMPLATE,
     CONNECTOR_INSTALL_SCRIPT_PATH,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
-    CONNECTOR_REST_HELPER,
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.services.connectors import install_cache
 from app.services.connectors.install import install_script
-from app.services.connectors.rest_helper import REST_HELPER_SOURCE
 from app.services.connectors.runner import (
     CONNECTOR_CALL_WORKDIR,
     CappedOutput,
@@ -200,11 +198,11 @@ async def _prepared(request: RunRequest, started: float) -> AsyncIterator[AsyncS
             )
         ) from error
     try:
-        files = [*request.files, RunnerFile(CONNECTOR_REST_HELPER, REST_HELPER_SOURCE.encode())]
-        await sandbox.files.write_files(
-            [WriteEntry(path=runner_path(f.path), data=f.content) for f in files],
-            user=_CALL_USER,
-        )
+        if request.files:
+            await sandbox.files.write_files(
+                [WriteEntry(path=runner_path(f.path), data=f.content) for f in request.files],
+                user=_CALL_USER,
+            )
         await _make_private(sandbox, request.files)
         yield sandbox
     except (SandboxException, AuthenticationException) as error:

@@ -27,7 +27,6 @@ from app.models.connector_models import (
 from app.models.connector_sdk import (
     sdk_argv,
 )
-from app.services.connectors.rest_helper import REST_HELPER_ARGV
 
 _SUBCOMMAND_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 _WRITE_TYPE_WORDS = 2
@@ -186,7 +185,7 @@ def _plan_rest(args: list[str]) -> CallPlan:
     if method not in _REST_METHODS:
         raise InvalidConnectorCallError(f"unsupported HTTP method {args[0]!r}")
     path, query = _split_query(args[1])
-    argv = (*REST_HELPER_ARGV, method, path, *query, *args[2:])
+    argv = (method, path, *query, *args[2:])
     if method in _READ_METHODS:
         return CallPlan(ConnectorKind.REST, tuple(args), argv, writes=False, command_type=method)
     # Only [0] of the split is read, so its maxsplit is unobservable.
