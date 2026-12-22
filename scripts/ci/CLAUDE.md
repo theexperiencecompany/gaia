@@ -161,7 +161,9 @@ the changed lines (rank correlation 0.92 with mutmut's real count on PR #1799).
 A module's `cost` is `20 s + mutants x 0.30 s` in the unit pool. In services it is
 `20 s + 2 x pass + mutants x 0.07 x pass`, where `pass = 30 s + 6 s x test files`
 is one run of the module's whole mapped suite: mutmut runs it twice before any
-mutant (stats, then clean), and each mutant re-runs a slice of it. The flat unit
+mutant (stats, then clean), and each mutant re-runs a slice of it. The clean
+run and the forced fail after it take only the tests the stats run saw reach a mutant
+(`scripts/test/mutmut_covering_tests.py`), so two passes is the upper bound. The flat unit
 formula had under-estimated services modules 4-7x (batch 55, run 50710729247:
 shards 8/9 and 9/9 took 25 min against a 420 s budget; `repositories/todos.py`
 took 689 s, estimated 34). The services fit sits at 0.65-1.2x the five
