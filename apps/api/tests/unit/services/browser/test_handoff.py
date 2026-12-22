@@ -5,6 +5,7 @@ from arq.connections import ArqRedis
 import fakeredis.aioredis
 import pytest
 
+from app.browser_host.wire import BrowserHolder
 from app.config.settings import settings
 from app.constants.browser import (
     HANDOFF_ASKED,
@@ -461,3 +462,15 @@ async def test_a_bot_chat_its_session_follows_is_told_once_in_that_chat_app(
     [told] = shown.told
     assert [c.channel_type for c in told.channels] == ["telegram"]
     assert told.links == ()
+
+
+@pytest.mark.parametrize(
+    ("mode", "given"),
+    [(HandoffMode.TAKE_OVER, [("s1", BrowserHolder.USER)]), (HandoffMode.REPLY, [])],
+)
+async def test_only_a_take_over_gives_the_user_the_browser(
+    shown: _Shown, mode: HandoffMode, given: list[tuple[str, BrowserHolder]]
+) -> None:
+    await hand_over(await _browser(), "Sign in", HandoffKind.SIGN_IN, mode)
+
+    assert shown.host.holders == given

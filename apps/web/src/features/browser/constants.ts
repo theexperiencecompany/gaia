@@ -37,3 +37,9 @@ export const LIVE_CURSOR_IDLE_MS = 4000;
 /** How long a click ring lives, from the press: the stream owner then retires the press, so a
  * surface that mounts later never replays it. */
 export const LIVE_CLICK_RING_MS = 450;
+
+/** How long the live page's area must hold still before the page is laid out to it. */
+export const LIVE_FIT_SETTLE_MS = 150;
+
+/** A phone or tablet: driven by a finger, with a keyboard of its own to open. */
+export const TOUCH_SCREEN_QUERY = "(pointer: coarse)";

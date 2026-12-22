@@ -255,6 +255,7 @@
 @source "../../../hooks/ui/useCreateConfetti.ts";
 @source "../../../hooks/ui/useDragAndDrop.ts";
 @source "../../../hooks/ui/useIsTruncated.ts";
+@source "../../../hooks/ui/useMediaQuery.ts";
 @source "../../../hooks/ui/useMobile.ts";
 @source "../../../hooks/ui/useModalForm.ts";
 @source "../../../hooks/ui/useModalKeyboardSubmit.ts";
@@ -497,6 +498,7 @@
 @source "../../../features/browser/components/BrowserTaskHistory.tsx";
 @source "../../../features/browser/components/ConnectBrowserBanner.tsx";
 @source "../../../features/browser/components/ConnectBrowserModal.tsx";
+@source "../../../features/browser/components/dragFeatures.ts";
 @source "../../../features/browser/components/LiveControl.tsx";
 @source "../../../features/browser/components/PlatformGlyph.tsx";
 @source "../../../features/browser/components/platformGlyphs.ts";
@@ -504,10 +506,12 @@
 @source "../../../features/browser/components/SavedLogins.tsx";
 @source "../../../features/browser/hooks/useBrowserLogins.ts";
 @source "../../../features/browser/hooks/useBrowserTasks.ts";
+@source "../../../features/browser/hooks/useFitToScreen.ts";
 @source "../../../features/browser/hooks/useHandoffDecision.ts";
 @source "../../../features/browser/hooks/useImportToken.ts";
 @source "../../../features/browser/hooks/useLiveBrowser.ts";
 @source "../../../features/browser/hooks/useLiveInput.ts";
+@source "../../../features/browser/hooks/useLiveKeyboard.ts";
 @source "../../../features/browser/hooks/useLiveView.ts";
 @source "../../../features/browser/stores/browserCardRegistryStore.ts";
 @source "../../../features/browser/stores/browserPanelStore.ts";

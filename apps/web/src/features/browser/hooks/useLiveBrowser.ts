@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   BrowserCursorMessage,
+  BrowserFieldsMessage,
   BrowserFrameMessage,
   BrowserLiveInputMessage,
+  BrowserViewportMessage,
 } from "@/types/features/browserTaskTypes";
 import {
   LIVE_CLICK_RING_MS,
@@ -11,6 +13,12 @@ import {
 } from "../constants";
 import type { LiveCursor, LivePress } from "../types";
 import { useLiveInput } from "./useLiveInput";
+import { useLiveKeyboard } from "./useLiveKeyboard";
+
+type LiveMessage =
+  | BrowserFrameMessage
+  | BrowserCursorMessage
+  | BrowserFieldsMessage;
 
 export type LiveStatus = "connecting" | "live" | "closed";
 
@@ -32,7 +40,7 @@ export function useLiveBrowser(
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // State, not a ref: the keyboard input mounts later than the canvas, and
-  // useLiveInput binds to it when it does.
+  // useLiveKeyboard binds to it when it does.
   const [keyboard, keyboardRef] = useState<HTMLInputElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   // Page CSS size — the coordinate space CDP input expects. The frame bitmap can
@@ -72,6 +80,25 @@ export function useLiveBrowser(
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }, []);
+
+  const enabled = interactive && !!socketUrl;
+  const { setFields, tapPage, openKeyboard } = useLiveKeyboard({
+    keyboard,
+    cssSizeRef,
+    send,
+    enabled,
+  });
+
+  // Kept so a redialled socket learns the screen size too.
+  const viewportRef = useRef<BrowserViewportMessage | null>(null);
+  /** Show the page at this size, for as long as the user is the one driving it. */
+  const fitTo = useCallback(
+    (width: number, height: number) => {
+      viewportRef.current = { type: "viewport", width, height };
+      send(viewportRef.current);
+    },
+    [send],
+  );
 
   // Read through a ref so a parent passing a new closure never redials.
   const onDroppedRef = useRef(onDropped);
@@ -113,6 +140,7 @@ export function useLiveBrowser(
     ws.onopen = () => {
       attemptsLeftRef.current = RECONNECT_ATTEMPTS;
       setStatus("live");
+      if (viewportRef.current) send(viewportRef.current);
     };
     ws.onclose = (event: CloseEvent) => {
       // The session ended: there is nothing left to watch or to mint a link for.
@@ -134,10 +162,14 @@ export function useLiveBrowser(
       );
     };
     ws.onmessage = (ev: MessageEvent<string>) => {
-      let msg: BrowserFrameMessage | BrowserCursorMessage;
+      let msg: LiveMessage;
       try {
-        msg = JSON.parse(ev.data) as BrowserFrameMessage | BrowserCursorMessage;
+        msg = JSON.parse(ev.data) as LiveMessage;
       } catch {
+        return;
+      }
+      if (msg.type === "fields") {
+        setFields(msg.fields);
         return;
       }
       if (msg.type === "cursor") {
@@ -188,15 +220,18 @@ export function useLiveBrowser(
       ws.close();
       if (wsRef.current === ws) wsRef.current = null;
     };
-  }, [dial]);
+  }, [dial, send, setFields]);
 
-  const { openKeyboard } = useLiveInput({
+  useLiveInput({ canvasRef, cssSizeRef, send, onTap: tapPage, enabled });
+
+  return {
     canvasRef,
-    keyboard,
-    cssSizeRef,
-    send,
-    enabled: interactive && !!socketUrl,
-  });
-
-  return { canvasRef, keyboardRef, openKeyboard, status, page, cursor, press };
+    keyboardRef,
+    openKeyboard,
+    fitTo,
+    status,
+    page,
+    cursor,
+    press,
+  };
 }

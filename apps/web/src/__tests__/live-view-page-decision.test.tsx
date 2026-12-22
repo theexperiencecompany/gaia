@@ -12,7 +12,7 @@ const { postLiveDecision, live } = vi.hoisted(() => ({
 }));
 
 vi.mock("next/image", () => ({ default: () => null }));
-vi.mock("@/hooks/ui/useMobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/ui/useMediaQuery", () => ({ default: () => false }));
 vi.mock("@/features/browser/api/browserApi", () => ({
   browserApi: { postLiveDecision },
   liveSocketUrl: () => "wss://browser.test/live",

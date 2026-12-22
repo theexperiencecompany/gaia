@@ -1,14 +1,11 @@
 """Authenticated screencast and input for a session's focused page.
 
-WS /live/{session_id} is the backend of the live view the user watches (and,
-during a handoff, drives). It attaches to the page the agent last brought to the
-front, streams JPEG frames out as {"type":"frame", data, url, title}, and shows
-the agent's pointer as {"type":"cursor", x, y, clicks, pressed} (page CSS pixels; pressed
-marks a press the viewer has not seen), and turns
-inbound {"type":"mouse"|"key"|"text"|"resize"} messages into CDP input (text is
-a phone keyboard's committed text, inserted as one edit). When the agent moves
-to another tab, or the streamed one closes, it follows; when no page is left it
-ends.
+WS /live/{session_id} is the backend of the live view the user watches and, during a
+handoff, drives. It follows the page the agent last brought to the front and streams
+"frame" and "cursor" messages; "mouse", "key" and "text" (a phone keyboard's committed
+text) come back as CDP input. A phone or tablet also sends its "viewport", the size the
+page takes while the user holds the browser (page_fit.py), and is sent "fields", where
+the page takes typing. The view ends when no page is left.
 
 The session's CdpMux is shared: this viewer borrows it, owns the page session
 it attaches so its frames reach nobody else, and never closes it. Acks are
@@ -34,7 +31,9 @@ from app.browser_host.cdp_mux import (
     cdp_call,
     cdp_detach,
 )
+from app.browser_host.page_fit import Viewport
 from app.browser_host.pumps import pump_until_first_close
+from app.browser_host.typing_fields import TypingField, read_typing_fields
 from app.constants.browser import (
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
     BROWSER_VIEWPORT_HEIGHT,
@@ -54,6 +53,8 @@ _SCREENCAST_FORMAT = "jpeg"
 _SCREENCAST_QUALITY = 72
 # Bounded so a slow viewer drops stale frames instead of stalling the engine (every frame is acked).
 _FRAME_QUEUE_SIZE = 2
+# The least time between two reads of where the page takes typing.
+_FIELDS_READ_INTERVAL_SECONDS = 0.2
 
 _MOUSE_FIELDS = ("x", "y", "button", "buttons", "clickCount", "deltaX", "deltaY", "modifiers")
 _KEY_FIELDS = (
@@ -113,13 +114,18 @@ class _Stream:
     retargeted: bool = False
     # Replaced on each main-frame navigation, so a tab read begun before one is not written after it.
     page_visit: object = field(default_factory=object)
+    # Set on each frame, so the page's fields are reread only when it may have changed.
+    painted: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 @dataclass(slots=True)
-class _DeliveredPointer:
-    """The last pointer a viewer was sent, kept across the page streams of one live view."""
+class _Viewer:
+    """What one live view knows of its viewer, kept across the page streams it follows."""
 
+    #: The last pointer it was sent.
     pointer: AgentPointer | None
+    #: The size a phone or tablet shows the page at; None on a desktop.
+    viewport: Viewport | None = None
 
 
 async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebSocket) -> None:
@@ -128,7 +134,7 @@ async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebS
     frames: asyncio.Queue[_Frame] = asyncio.Queue(maxsize=_FRAME_QUEUE_SIZE)
     background: set[asyncio.Task[Any]] = set()
     # Taken before any stream opens, so a move while the view connects is sent, not mistaken for the past.
-    delivered = _DeliveredPointer(session.pointer)
+    viewer = _Viewer(session.pointer)
     try:
         while not mux.closed:
             # Taken before the page is chosen, so a move while attaching still retargets.
@@ -138,9 +144,9 @@ async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebS
                 break
             stream = await _open_stream(mux, target_id, frames, background)
             try:
-                await _serve_stream(client_ws, session, stream, frames, focus_moved, delivered)
+                await _serve_stream(client_ws, session, stream, frames, focus_moved, viewer)
             finally:
-                await _close_stream(mux, stream)
+                await _close_stream(session, stream)
             if not stream.retargeted:
                 break
     except CdpConnectionClosed:
@@ -185,29 +191,30 @@ async def _serve_stream(
     stream: _Stream,
     frames: asyncio.Queue[_Frame],
     focus_moved: asyncio.Event,
-    delivered: _DeliveredPointer,
+    viewer: _Viewer,
 ) -> None:
     mux = session.mux
+    if viewer.viewport is not None:
+        await _fit_screen(session, stream, viewer.viewport)
     await pump_until_first_close(
         _send_frames(client_ws, frames, stream.meta),
-        _apply_input(mux, client_ws, stream.page_session),
+        _apply_input(session, client_ws, stream, viewer),
         mux.wait_closed(),
         _follow_focus(stream, focus_moved),
-        _send_pointer(client_ws, session, delivered),
+        _send_pointer(client_ws, session, viewer),
+        _send_fields(client_ws, mux, stream, viewer),
         sockets=(client_ws,),
     )
 
 
-async def _send_pointer(
-    client_ws: WebSocket, session: HostSession, delivered: _DeliveredPointer
-) -> None:
+async def _send_pointer(client_ws: WebSocket, session: HostSession, viewer: _Viewer) -> None:
     """Send each move of the agent's pointer after the last one delivered, so a late viewer is not shown a stale one."""
     while True:
         # Taken before the read, so a move between the read and the wait still wakes this.
         moved = session.pointer_moved
         pointer = session.pointer
-        if pointer is not None and pointer is not delivered.pointer:
-            clicks_before = delivered.pointer.clicks if delivered.pointer else 0
+        if pointer is not None and pointer is not viewer.pointer:
+            clicks_before = viewer.pointer.clicks if viewer.pointer else 0
             await client_ws.send_text(
                 json.dumps(
                     {
@@ -219,8 +226,33 @@ async def _send_pointer(
                     }
                 )
             )
-            delivered.pointer = pointer
+            viewer.pointer = pointer
         await moved.wait()
+
+
+async def _send_fields(client_ws: WebSocket, mux: CdpMux, stream: _Stream, viewer: _Viewer) -> None:
+    """Send a phone or tablet where the page takes typing, each time that changes."""
+    sent: list[TypingField] | None = None
+    while True:
+        await stream.painted.wait()
+        stream.painted.clear()
+        if viewer.viewport is None:
+            continue
+        try:
+            fields = await read_typing_fields(mux, stream.page_session)
+        except (CDPTimeoutError, CdpCommandError) as exc:
+            # The page is between documents; its next frame rereads it.
+            log.warning(
+                f"{LogTag.BROWSER} Could not read where the live page takes typing",
+                error_type=type(exc).__name__,
+            )
+            continue
+        if fields != sent:
+            sent = fields
+            await client_ws.send_text(
+                json.dumps({"type": "fields", "fields": [f.model_dump() for f in fields]})
+            )
+        await asyncio.sleep(_FIELDS_READ_INTERVAL_SECONDS)
 
 
 async def _follow_focus(stream: _Stream, focus_moved: asyncio.Event) -> None:
@@ -237,11 +269,14 @@ async def _follow_focus(stream: _Stream, focus_moved: asyncio.Event) -> None:
     stream.retargeted = True
 
 
-async def _close_stream(mux: CdpMux, stream: _Stream) -> None:
-    """Stop the page's screencast and let go of it, unless the page or the connection is already gone."""
+async def _close_stream(session: HostSession, stream: _Stream) -> None:
+    """Stop the page's screencast and let go of it at its own size, unless it or the connection is already gone."""
+    mux = session.mux
     if mux.closed or stream.detached.is_set():
+        session.fit.forget(stream.page_session)
         return
     try:
+        await session.fit.leave(stream.page_session)
         await cdp_call(
             mux,
             "Page.stopScreencast",
@@ -300,6 +335,7 @@ def _on_screencast_frame(
     # deviceWidth/Height are the page's CSS size, the space Input.dispatchMouseEvent
     # expects; the bitmap may be downscaled, so viewers scale their pointer math by them.
     frame_meta: dict[str, Any] = params.get("metadata") or {}
+    stream.painted.set()
     frame = _Frame(params["data"], frame_meta.get("deviceWidth"), frame_meta.get("deviceHeight"))
     # A viewer that is behind drops this frame and catches the next; the engine was acked.
     with contextlib.suppress(asyncio.QueueFull):
@@ -393,7 +429,28 @@ async def _send_frames(
         )
 
 
-async def _apply_input(mux: CdpMux, client_ws: WebSocket, page_session: str) -> None:
+async def _fit_screen(session: HostSession, stream: _Stream, viewport: Viewport) -> None:
+    """Size the page to the viewer's screen while the user holds the browser, streaming it whole."""
+    await _start_screencast(
+        session.mux,
+        stream.page_session,
+        max(viewport.width, BROWSER_VIEWPORT_WIDTH),
+        max(viewport.height, BROWSER_VIEWPORT_HEIGHT),
+    )
+    await session.fit.ask(stream.page_session, viewport)
+    stream.painted.set()
+
+
+async def _replace_field_text(mux: CdpMux, page_session: str) -> None:
+    """Select all the focused field holds, so the text inserted next replaces it."""
+    for event in ({"type": "rawKeyDown", "commands": ["selectAll"]}, {"type": "keyUp"}):
+        await cdp_call(mux, "Input.dispatchKeyEvent", event, session_id=page_session)
+
+
+async def _apply_input(
+    session: HostSession, client_ws: WebSocket, stream: _Stream, viewer: _Viewer
+) -> None:
+    mux, page_session = session.mux, stream.page_session
     while True:
         message: dict[str, Any] = json.loads(await client_ws.receive_text())
         kind = message.get("type")
@@ -413,19 +470,17 @@ async def _apply_input(mux: CdpMux, client_ws: WebSocket, page_session: str) -> 
             )
         elif kind == "text":
             # A phone's soft keyboard yields committed text, not key presses.
+            if message.get("replace"):
+                await _replace_field_text(mux, page_session)
             await cdp_call(
                 mux,
                 "Input.insertText",
                 {"text": message["text"]},
                 session_id=page_session,
             )
-        elif kind == "resize":
-            await _start_screencast(
-                mux,
-                page_session,
-                int(message.get("width", BROWSER_VIEWPORT_WIDTH)),
-                int(message.get("height", BROWSER_VIEWPORT_HEIGHT)),
-            )
+        elif kind == "viewport":
+            viewer.viewport = Viewport.model_validate(message)
+            await _fit_screen(session, stream, viewer.viewport)
 
 
 def _mouse_params(message: dict[str, Any]) -> dict[str, Any]:

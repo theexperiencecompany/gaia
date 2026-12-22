@@ -176,6 +176,9 @@ BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL = "This live view is no longer waiting"
 # downscaled stream, a takeover coordinate mismatch and bigger vision payloads.
 BROWSER_VIEWPORT_WIDTH = 1280
 BROWSER_VIEWPORT_HEIGHT = 800
+#: The narrowest and widest side a viewer may size the page to while the user drives it (page_fit.py).
+BROWSER_FIT_MIN_PX = 240
+BROWSER_FIT_MAX_PX = 1600
 
 
 # Stands in for a value typed into a password field wherever the run's text reaches a person.

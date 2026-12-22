@@ -1,0 +1,102 @@
+"""The page at the size of the phone or tablet the user drives it from, only while they hold the browser.
+
+GAIA reads and clicks a desktop-sized page, so a viewer's size is applied when a handoff
+gives the user the browser and undone before GAIA's next step. The override is cleared by
+hand each time: Chromium keeps it when the session that set it merely detaches.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict
+
+from app.browser_host.cdp_mux import CdpMux, cdp_call
+from app.constants.browser import BROWSER_FIT_MAX_PX, BROWSER_FIT_MIN_PX
+
+
+def _within_bounds(px: int) -> int:
+    return min(max(px, BROWSER_FIT_MIN_PX), BROWSER_FIT_MAX_PX)
+
+
+#: One side of a viewer's screen, held to what the host will lay a page out at.
+ScreenSide = Annotated[int, AfterValidator(_within_bounds)]
+
+
+class Viewport(BaseModel):
+    """The size, in CSS pixels, of the area a viewer shows the page in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    width: ScreenSide
+    height: ScreenSide
+
+
+class PageFit:
+    """Who holds one session's browser, and the viewer sizes applied to its pages while the user does."""
+
+    def __init__(self, mux: CdpMux) -> None:
+        self._mux = mux
+        self._user_holds = False
+        #: The size each viewer asked for, by the page session it streams on.
+        self._asked: dict[str, Viewport] = {}
+        self._fitted: set[str] = set()
+
+    async def give_to_user(self) -> None:
+        """Let the user hold the browser: every size already asked for is applied."""
+        self._user_holds = True
+        for page_session, viewport in list(self._asked.items()):
+            await self._apply(page_session, viewport)
+
+    async def give_to_agent(self) -> None:
+        """Take the browser back for GAIA: every page returns to its own size before this returns."""
+        self._user_holds = False
+        for page_session in list(self._fitted):
+            await self._clear(page_session)
+
+    async def ask(self, page_session: str, viewport: Viewport) -> None:
+        """Remember the size a viewer shows the page at, applying it now if the user holds the browser."""
+        self._asked[page_session] = viewport
+        if self._user_holds:
+            await self._apply(page_session, viewport)
+
+    async def leave(self, page_session: str) -> None:
+        """Forget a viewer, returning the page it had sized to its own size."""
+        self._asked.pop(page_session, None)
+        if page_session in self._fitted:
+            await self._clear(page_session)
+
+    def forget(self, page_session: str) -> None:
+        """Forget a viewer whose page is already gone, so there is nothing to undo."""
+        self._asked.pop(page_session, None)
+        self._fitted.discard(page_session)
+
+    async def _apply(self, page_session: str, viewport: Viewport) -> None:
+        self._fitted.add(page_session)
+        await cdp_call(
+            self._mux,
+            "Emulation.setDeviceMetricsOverride",
+            # mobile stays false: only the window narrows, the browser's desktop identity does not change.
+            {
+                "width": viewport.width,
+                "height": viewport.height,
+                "deviceScaleFactor": 0,
+                "mobile": False,
+            },
+            session_id=page_session,
+        )
+        await self._hide_scrollbars(page_session, hidden=True)
+
+    async def _clear(self, page_session: str) -> None:
+        self._fitted.discard(page_session)
+        await cdp_call(self._mux, "Emulation.clearDeviceMetricsOverride", session_id=page_session)
+        await self._hide_scrollbars(page_session, hidden=False)
+
+    async def _hide_scrollbars(self, page_session: str, *, hidden: bool) -> None:
+        """Hide the desktop scrollbar, whose width a phone has none to spare for, or show it again."""
+        await cdp_call(
+            self._mux,
+            "Emulation.setScrollbarsHidden",
+            {"hidden": hidden},
+            session_id=page_session,
+        )

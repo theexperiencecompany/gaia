@@ -5,7 +5,10 @@ import { AgentCursor } from "@/features/browser/components/AgentCursor";
 import type { LiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 
 interface LiveScreenProps {
-  live: Pick<LiveBrowser, "canvasRef" | "status" | "cursor" | "press">;
+  live: Pick<
+    LiveBrowser,
+    "canvasRef" | "keyboardRef" | "status" | "cursor" | "press"
+  >;
   interactive: boolean;
 }
 
@@ -29,6 +32,21 @@ export function LiveScreen({ live, interactive }: LiveScreenProps) {
             interactive ? "cursor-crosshair touch-none" : "pointer-events-none"
           }`}
         />
+        {interactive && live.status === "live" && (
+          // A raw input on purpose: it is never seen, only focused, and HeroUI's Input
+          // wraps it in visible chrome. 16px stops iOS zooming on focus.
+          <input
+            ref={live.keyboardRef}
+            type="text"
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            tabIndex={-1}
+            aria-label="Type into the live browser"
+            className="pointer-events-none absolute top-0 left-0 size-px text-[16px] opacity-0"
+          />
+        )}
         {!interactive && (
           <AgentCursor cursor={live.cursor} press={live.press} />
         )}
