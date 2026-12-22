@@ -47,3 +47,23 @@ secrets:
     statement: >-
       The gitleaks allowlist names the fake Stripe-shaped key the WorkOS
       settings test uses; it is a placeholder pattern, not a credential.
+  - id: github-oauth
+    paths: [".gitleaks.toml"]
+    statement: >-
+      Made-up keys the connector tests and the provider simulator accept, named
+      exactly in the gitleaks allowlist; no provider ever issued them.
+  - id: github-pat
+    paths: [".gitleaks.toml", "tools/provider-sim/fixtures.py"]
+    statement: >-
+      Made-up keys the connector tests and the provider simulator accept, named
+      exactly in the gitleaks allowlist; no provider ever issued them.
+  - id: gitlab-pat
+    paths: [".gitleaks.toml", "tools/provider-sim/fixtures.py"]
+    statement: >-
+      Made-up keys the connector tests and the provider simulator accept, named
+      exactly in the gitleaks allowlist; no provider ever issued them.
+  - id: aws-access-key-id
+    paths: ["tools/provider-sim/fixtures.py"]
+    statement: >-
+      Made-up keys the connector tests and the provider simulator accept, named
+      exactly in the gitleaks allowlist; no provider ever issued them.

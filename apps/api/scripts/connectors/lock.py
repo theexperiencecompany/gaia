@@ -41,6 +41,22 @@ _NPM_RESOLVE = (
     "--no-fund",
 )
 
+# Patched versions of what a CLI pins to a vulnerable one, by npm override selector: the scan job
+# reads these locks. Drop an entry once every CLI's own tree is past it, and run the CLIs
+# (mise connectors:conformance) after adding one that crosses a major version.
+_NPM_OVERRIDES = {
+    "js-yaml@4": "^4.3.2",
+    "minimatch@10": "^10.2.3",
+    "path-to-regexp@6": "^6.3.0",
+    "path-to-regexp@8": "^8.4.0",
+    "smol-toml@1": "^1.7.1",
+    "tar@7": "^8.0.2",
+    "undici@5": "^6.29.1",
+    "ws@8": "^8.23.0",
+}
+# The locks install with --no-deps, so a CLI's own cap on one of these does not refuse it.
+_PIP_OVERRIDES = ("docutils>=0.23.1",)
+
 
 def _npm_lock_files(package: InstallPackage, work: Path) -> dict[str, str]:
     manifest = {
@@ -48,6 +64,7 @@ def _npm_lock_files(package: InstallPackage, work: Path) -> dict[str, str]:
         "version": "0.0.0",
         "private": True,
         "dependencies": {package.name: package.version},
+        "overrides": _NPM_OVERRIDES,
     }
     (work / NPM_PACKAGE_JSON).write_text(json.dumps(manifest, indent=2) + "\n")
     subprocess.run(_NPM_RESOLVE, cwd=work, check=True)
@@ -60,12 +77,16 @@ def _npm_lock_files(package: InstallPackage, work: Path) -> dict[str, str]:
 def _pip_lock_files(package: InstallPackage, work: Path) -> dict[str, str]:
     requirements_in = work / "requirements.in"
     requirements_in.write_text(pip_pin_line(package) + "\n")
+    overrides = work / "overrides.txt"
+    overrides.write_text("\n".join(_PIP_OVERRIDES) + "\n")
     compiled = subprocess.run(
         (
             "uv",
             "pip",
             "compile",
             str(requirements_in),
+            "--override",
+            str(overrides),
             "--generate-hashes",
             "--universal",
             "--python-version",

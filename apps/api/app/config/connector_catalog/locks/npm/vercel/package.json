@@ -4,5 +4,15 @@
   "private": true,
   "dependencies": {
     "vercel": "68.0.0"
+  },
+  "overrides": {
+    "js-yaml@4": "^4.3.2",
+    "minimatch@10": "^10.2.3",
+    "path-to-regexp@6": "^6.3.0",
+    "path-to-regexp@8": "^8.4.0",
+    "smol-toml@1": "^1.7.1",
+    "tar@7": "^8.0.2",
+    "undici@5": "^6.29.1",
+    "ws@8": "^8.23.0"
   }
 }
