@@ -114,15 +114,6 @@
         "files": ["src/components/shared/LogoWithContextMenu.tsx"],
         "rules": ["react-doctor/no-transition-all"]
       },
-      // Scroll handler already coalesces mutations through requestAnimationFrame
-      // (≤1 transform write per frame) plus transient will-change with idle
-      // demotion — the canonical mitigation; CSS scroll timelines lack
-      // cross-browser support and IntersectionObserver can't do continuous
-      // parallax on a marketing hero.
-      {
-        "files": ["src/features/landing/components/hero/HeroImage.tsx"],
-        "rules": ["react-doctor/no-unthrottled-scroll-mutation"]
-      },
       // The embed sandbox is intentional: only YouTube/Vimeo hosts take the
       // iframe path (:6–23), embeds stay cross-origin, so allow-same-origin
       // grants the player its own origin's storage — never this app's. The

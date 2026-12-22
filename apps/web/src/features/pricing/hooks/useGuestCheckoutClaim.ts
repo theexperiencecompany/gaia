@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { RedirectType, redirect, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { pricingApi } from "../api/pricingApi";
@@ -22,6 +22,7 @@ import { useUserSubscriptionStatus } from "./usePricing";
 
 export type GuestClaimPhase =
   | "loading"
+  | "nothingToClaim"
   | "needsAccount"
   | "claiming"
   | "notPaid"
@@ -63,9 +64,8 @@ export function useGuestCheckoutClaim(): {
     if (status) markGuestCheckoutPaid();
     const stored = readGuestCheckout();
     if (stored) setCheckout(stored);
-    // Nothing to claim here: the app's own guards know where this visitor belongs.
-    else router.replace("/onboarding");
-  }, [router]);
+    else setPhase("nothingToClaim");
+  }, []);
 
   const claim = useCallback(async () => {
     if (!checkout || claiming.current) return;
@@ -106,6 +106,9 @@ export function useGuestCheckoutClaim(): {
     clearGuestCheckout();
     router.replace("/onboarding");
   }, [router]);
+
+  // The app's own guards know where a visitor with no payment belongs.
+  if (phase === "nothingToClaim") redirect("/onboarding", RedirectType.replace);
 
   return { phase, retry: () => void claim(), skip };
 }

@@ -101,6 +101,7 @@ class SubscriptionEventOutcome(StrEnum):
     STALE = "stale"
     NO_ROW = "no_row"
     NO_OWNER = "no_owner"
+    UNCLAIMED = "unclaimed"
 
 
 @dataclass(frozen=True)
@@ -327,6 +328,10 @@ async def sync_paid_person_properties(request: PaidPersonSync) -> None:
 async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
     data = event.data
     user_id = await resolve_subscription_owner(data)
+    if not user_id and data.metadata.guest_claim_hash:
+        # Paid before signing up: the claim writes the row, so there is nothing to do yet.
+        log.set_ns("payment", subscription_outcome=SubscriptionEventOutcome.UNCLAIMED.value)
+        return SubscriptionEventResult(SubscriptionEventOutcome.UNCLAIMED, None)
     if not user_id:
         log.error(
             f"{LogTag.PAYMENT} User not found for subscription",

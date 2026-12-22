@@ -207,7 +207,7 @@ function useSequencedThread(
     if (!enabled || !play || count >= base.length) return;
     const next = base[count];
     const reveal = () => {
-      setCount(count + 1);
+      setCount((shown) => shown + 1);
       onRevealed?.(count + 1);
     };
     const isLast = count === base.length - 1;

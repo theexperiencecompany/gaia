@@ -16,6 +16,7 @@ const SUPPORT_EMAIL = "support@heygaia.io";
 
 const COPY: Record<GuestClaimPhase, { title: string; subtitle: string }> = {
   loading: { title: "One moment", subtitle: "Checking your payment." },
+  nothingToClaim: { title: "One moment", subtitle: "Taking you to GAIA." },
   needsAccount: {
     title: "Payment received",
     subtitle: "Create your account and your day with GAIA starts.",

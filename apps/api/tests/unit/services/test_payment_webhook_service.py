@@ -255,6 +255,32 @@ class TestProcessWebhookIdempotency:
         assert second.status == "ignored"
         assert owed.payloads.count(OWED_PAUSE) == 1
 
+    async def test_a_guest_payment_waiting_for_its_claim_is_acknowledged_quietly(
+        self,
+        webhook_service,
+        mock_processed_webhook_repository,
+        mock_webhook_subscription_repository,
+        mock_webhook_user_repository,
+    ):
+        """Dodo announces a guest's subscription before they have signed up: no row, no error, no email match."""
+        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        event_data = _make_webhook_event(
+            "subscription.active",
+            {**SUBSCRIPTION_DATA_PAYLOAD, "metadata": {"guest_claim_hash": "abc"}},
+        )
+
+        async with captured_wide_event() as wide:
+            result = await webhook_service.process_webhook(event_data, "wh_guest")
+
+        assert (result.status, result.message) == (
+            WebhookProcessingStatus.IGNORED,
+            "Guest checkout not claimed yet",
+        )
+        mock_webhook_subscription_repository.create.assert_not_awaited()
+        mock_webhook_user_repository.get_by_email.assert_not_awaited()
+        assert not wide.get("errors")
+        assert wide["payment"]["subscription_outcome"] == "unclaimed"
+
     async def test_unknown_event_type_is_ignored_and_recorded(
         self,
         webhook_service,

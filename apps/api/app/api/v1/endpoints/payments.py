@@ -208,6 +208,7 @@ async def claim_guest_checkout_endpoint(
     )
     result = await claim_guest_checkout(user_id, payload.checkout_session_id, payload.claim_token)
     log.set_ns("payment", completed=result.payment_completed)
+    log.audit("guest checkout claim answered", actor=user_id, provider="dodo")
     return result
 
 

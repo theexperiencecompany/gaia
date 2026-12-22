@@ -123,6 +123,7 @@
 @source "../../../components/shared/GaiaButton.tsx";
 @source "../../../components/shared/GaiaListBoxItem.tsx";
 @source "../../../components/shared/GaiaSelectValue.tsx";
+@source "../../../components/shared/HeroWallpaper.tsx";
 @source "../../../components/shared/HydrateOnVisible.tsx";
 @source "../../../components/shared/icons.tsx";
 @source "../../../components/shared/LinkButton.tsx";
@@ -339,7 +340,6 @@
 @source "../../../features/landing/data/featuresData.ts";
 @source "../../../features/landing/data/personaFaqs.ts";
 @source "../../../features/landing/utils/getLatestRelease.ts";
-@source "../../../features/landing/utils/timeOfDay.ts";
 @source "../../../features/mail/api/mailApi.ts";
 @source "../../../features/mail/components/EmailComposeCard.tsx";
 @source "../../../features/mail/hooks/useRecipientSelection.ts";
@@ -493,7 +493,6 @@
 @source "../../../features/landing/components/features/FeatureIcon.tsx";
 @source "../../../features/landing/components/features/FeaturesAtAGlance.tsx";
 @source "../../../features/landing/components/features/FeaturesGrid.tsx";
-@source "../../../features/landing/components/hero/HeroImage.tsx";
 @source "../../../features/landing/components/hero/HeroSection.tsx";
 @source "../../../features/landing/components/iphone/ChatDemo.tsx";
 @source "../../../features/landing/components/iphone/glass.ts";

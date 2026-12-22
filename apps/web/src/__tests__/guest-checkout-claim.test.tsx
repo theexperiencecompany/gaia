@@ -10,13 +10,18 @@ const mocks = vi.hoisted(() => ({
   user: null as { user_id: string } | null,
   push: vi.fn(),
   replace: vi.fn(),
+  redirect: vi.fn(),
   refetch: vi.fn(async () => undefined),
   claim: vi.fn(),
   create: vi.fn(),
 }));
 
 const router = { push: mocks.push, replace: mocks.replace };
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  redirect: mocks.redirect,
+  RedirectType: { replace: "replace" },
+}));
 vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
   useCurrentUser: () => mocks.user,
 }));
@@ -111,6 +116,15 @@ describe("claiming a guest checkout on /welcome", () => {
     act(() => result.current.skip());
     expect(readGuestCheckout()).toBeNull();
     expect(mocks.replace).toHaveBeenCalledWith("/onboarding");
+  });
+
+  it("sends a visitor with nothing to claim on to the app", async () => {
+    renderHook(() => useGuestCheckoutClaim());
+
+    await waitFor(() =>
+      expect(mocks.redirect).toHaveBeenCalledWith("/onboarding", "replace"),
+    );
+    expect(mocks.claim).not.toHaveBeenCalled();
   });
 
   it("does not ask for an account when the charge failed", async () => {

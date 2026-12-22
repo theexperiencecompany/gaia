@@ -473,6 +473,8 @@ class PaymentWebhookService:
                 return WebhookProcessingStatus.PROCESSED, SUBSCRIPTION_UNCHANGED_MESSAGE
             case SubscriptionEventOutcome.STALE:
                 return WebhookProcessingStatus.IGNORED, "Stale event"
+            case SubscriptionEventOutcome.UNCLAIMED:
+                return WebhookProcessingStatus.IGNORED, "Guest checkout not claimed yet"
             case SubscriptionEventOutcome.NO_OWNER:
                 return WebhookProcessingStatus.ABANDONED, "User not found"
             case SubscriptionEventOutcome.NO_ROW:

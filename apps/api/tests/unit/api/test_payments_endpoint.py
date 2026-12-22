@@ -1310,6 +1310,9 @@ class TestGuestCheckoutEndpoints:
             payment={"operation": "claim_guest_checkout", "session_id": "cks_1"},
         )
         mock_log.set_ns.assert_called_once_with("payment", completed=True)
+        mock_log.audit.assert_called_once_with(
+            "guest checkout claim answered", actor=FAKE_USER.user_id, provider="dodo"
+        )
 
     async def test_claiming_requires_an_account(self, unauthed_client: AsyncClient):
         response = await unauthed_client.post(
