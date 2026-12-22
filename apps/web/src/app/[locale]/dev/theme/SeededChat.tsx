@@ -3,6 +3,7 @@
 import { TOOL_FIXTURES } from "@shared/chat";
 import type { JSX } from "react";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
+import { BASE_MESSAGE_SCHEMA } from "@/config/registries/baseMessageRegistry";
 import ChatBubbleBot from "@/features/chat/components/bubbles/bot/ChatBubbleBot";
 import ChatBubbleUser from "@/features/chat/components/bubbles/user/ChatBubbleUser";
 import DummyComposer from "@/features/landing/components/demo/DummyComposer";
@@ -35,6 +36,7 @@ const MARKDOWN_REPLY = [
 function Bot({ id, text }: { id: string; text: string }): JSX.Element {
   return (
     <ChatBubbleBot
+      {...BASE_MESSAGE_SCHEMA}
       message_id={id}
       text={text}
       bubbles={[text]}
@@ -53,6 +55,7 @@ export default function SeededChat(): JSX.Element {
         <div className="flex-1 space-y-6 overflow-y-auto px-6 py-8">
           <div className="mx-auto max-w-3xl space-y-6">
             <ChatBubbleUser
+              {...BASE_MESSAGE_SCHEMA}
               message_id="theme-user-1"
               text="What do I need to do today?"
               date={SENT_AT}
@@ -65,6 +68,7 @@ export default function SeededChat(): JSX.Element {
                 className="space-y-4"
               >
                 <ChatBubbleUser
+                  {...BASE_MESSAGE_SCHEMA}
                   message_id={`theme-user-tool-${index}`}
                   text={`Show me ${fixture.label.toLowerCase()}`}
                   date={SENT_AT}

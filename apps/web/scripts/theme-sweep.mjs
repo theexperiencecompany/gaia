@@ -34,7 +34,8 @@ const APP = path.resolve(import.meta.dirname, "../src/app/[locale]");
 const VIEWPORT = { width: 1440, height: 900 };
 const MAX_PAGE_HEIGHT = 9000;
 const NAVIGATION_TIMEOUT_MS = 60_000;
-const SETTLE_MS = 1200;
+const IDLE_TIMEOUT_MS = 10_000;
+const SETTLE_MS = 700;
 const READABLE = 4.5;
 const READABLE_LARGE = 3;
 /** How far light may trail dark before a miss counts, so rounding is not a finding. */
@@ -107,18 +108,12 @@ function collectText() {
       opacity *= Number(getComputedStyle(e).opacity);
       disabled ||= e.matches(":disabled,[aria-disabled=true],[data-disabled=true]");
     }
-    // Where another element covers the text (a modal, a sticky bar), nobody reads it.
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
     const color = rgba(style.color);
     const size = Number.parseFloat(style.fontSize);
     runs.push({
       text: node.textContent.trim().slice(0, 40),
       cls: String(el.className?.baseVal ?? el.className).slice(0, 140),
       where: el.closest("[data-fixture],section[id],header,footer,nav,aside,[role=dialog]")?.getAttribute("data-fixture") ?? "",
-      marked: Boolean(el.closest(".on-media")),
-      x: x + scrollX,
-      y: y + scrollY,
       left: box.left + scrollX,
       top: box.top + scrollY,
       width: box.width,
@@ -155,12 +150,21 @@ function measure(run, image) {
   return Number(ratios[Math.floor(ratios.length * 0.2)].toFixed(2));
 }
 
+const textLength = (page) => page.evaluate(() => document.body?.innerText.length ?? 0).catch(() => -1);
+
 async function visit(context, route, theme) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message.slice(0, 200)));
   try {
     const response = await page.goto(args.base + route, { waitUntil: "load", timeout: NAVIGATION_TIMEOUT_MS });
+    // A page that redirects in the browser (login, onboarding) is measured where it lands.
+    await page.waitForLoadState("networkidle", { timeout: IDLE_TIMEOUT_MS }).catch(() => {});
+    let seen;
+    do {
+      seen = `${page.url()} ${await textLength(page)}`;
+      await page.waitForTimeout(700);
+    } while (`${page.url()} ${await textLength(page)}` !== seen);
     await page.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;transition:none!important;caret-color:transparent!important}nextjs-portal,[data-theme-tweaker]{display:none!important}" });
     // Scroll through once so sections that mount or fade in on view are on the page.
     await page.evaluate(async (max) => {
@@ -170,12 +174,19 @@ async function visit(context, route, theme) {
       }
       scrollTo(0, 0);
     }, MAX_PAGE_HEIGHT);
+    // App screens scroll inside a panel, so the window grows until the panel has nothing left to scroll.
+    const hidden = await page.evaluate(() =>
+      Math.max(0, ...[...document.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight - e.clientHeight)),
+    );
+    if (hidden) await page.setViewportSize({ width: VIEWPORT.width, height: Math.min(VIEWPORT.height + hidden, MAX_PAGE_HEIGHT) });
     await page.waitForTimeout(SETTLE_MS);
+    if (new URL(page.url()).origin !== args.base || response?.status() === 404) return { skipped: response?.status() === 404 ? "404" : `left for ${new URL(page.url()).origin}` };
     const applied = await page.evaluate(() => document.documentElement.classList.contains("light"));
     if (applied !== (theme === "light")) throw new Error(`page did not render in ${theme}`);
     const runs = await page.evaluate(collectText);
+    if (!runs.length) throw new Error(`nothing to read in ${theme}: the page rendered empty`);
     const height = await page.evaluate((max) => Math.min(document.documentElement.scrollHeight, max), MAX_PAGE_HEIGHT);
-    const clip = { x: 0, y: 0, width: VIEWPORT.width, height: Math.max(height, VIEWPORT.height) };
+    const clip = { x: 0, y: 0, width: VIEWPORT.width, height: Math.max(height, page.viewportSize().height) };
     const name = route === "/" ? "home" : route.slice(1).replaceAll("/", "__");
     await page.screenshot({ path: path.join(args.out, theme, `${name}.png`), fullPage: true, clip });
     await page.addStyleTag({ content: "*,*::before,*::after,::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important}" });
@@ -225,6 +236,13 @@ const contexts = Object.fromEntries(
     THEMES.map(async (theme) => {
       const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: "reduce", colorScheme: theme });
       await context.addInitScript((t) => localStorage.setItem("gaia-theme", t), theme);
+      // The app follows the account's light mode switch, so each pass sees it set to its own theme.
+      await context.route("**/api/v1/features", async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        const features = body.features?.map((f) => (f.key === "LIGHT_MODE" ? { ...f, enabled: theme === "light" } : f));
+        await route.fulfill({ response, json: { ...body, features } });
+      });
       return [theme, context];
     }),
   ),
@@ -236,6 +254,11 @@ const links = new Set();
 async function sweep(route) {
   try {
     const [dark, light] = [await visit(contexts.dark, route, "dark"), await visit(contexts.light, route, "light")];
+    if (light.skipped) {
+      report.push({ route, skipped: light.skipped, findings: [] });
+      console.log(`skip ${route} (${light.skipped})`);
+      return;
+    }
     for (const link of light.links) links.add(link);
     const findings = regressions(dark, light);
     report.push({ route, status: light.status, landed: light.landed, checked: light.runs.length, errors: light.errors, findings });

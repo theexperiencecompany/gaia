@@ -1,0 +1,16 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A colour written into a class (`bg-[#27272a]`) has one value, so it cannot follow the theme.
+// Name it in the palette instead: apps/web/src/config/theme/palette.ts (see DESIGN.md, "Dark / Light Mode").
+or {
+  JsxString() as $value where { $value <: r"[\s\S]*(?:bg|text|border|ring|fill|stroke|from|via|to|divide|outline|decoration|caret|placeholder|shadow)-\[(?:#|rgb|hsl|oklch)[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"[\s\S]*(?:bg|text|border|ring|fill|stroke|from|via|to|divide|outline|decoration|caret|placeholder|shadow)-\[(?:#|rgb|hsl|oklch)[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"[\s\S]*(?:bg|text|border|ring|fill|stroke|from|via|to|divide|outline|decoration|caret|placeholder|shadow)-\[(?:#|rgb|hsl|oklch)[\s\S]*" }
+} where {
+  register_diagnostic(
+    span = $value,
+    message = "Raw colour in a class: it cannot follow light and dark. Use a palette colour (bg-zinc-800, text-accent), or name the new one in config/theme/palette.ts and styles/theme.css.",
+    severity = "error"
+  )
+}

@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { gaiaOpenUITheme } from "@/config/openui/theme";
 import { HeroUIProvider } from "@/layouts/HeroUIProvider";
 import QueryProvider from "@/layouts/QueryProvider";
+import { useStoredTheme } from "@/lib/theme/theme";
 
 const LoginModal = dynamic(
   () => import("@/features/auth/components/LoginModal"),
@@ -25,6 +26,8 @@ const LoginModal = dynamic(
  * under LazyMotion strict) — root layout has none, so this is safe.
  */
 export default function RootProviders({ children }: { children: ReactNode }) {
+  useStoredTheme();
+
   return (
     <HeroUIProvider>
       <QueryProvider>

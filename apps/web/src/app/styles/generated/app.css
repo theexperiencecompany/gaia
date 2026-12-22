@@ -213,6 +213,7 @@
 @source "../../../config/openui/promptSpecs.ts";
 @source "../../../config/openui/theme.ts";
 @source "../../../config/registries/baseMessageRegistry.ts";
+@source "../../../config/theme/palette.ts";
 @source "../../../features/artifacts/LazyArtifactRenderer.tsx";
 @source "../../../features/auth/constants.ts";
 @source "../../../features/bots/constants.ts";

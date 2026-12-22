@@ -247,7 +247,7 @@ The visual language for building any UI in this codebase. Tokens, patterns, and 
 
 GAIA is a proactive personal AI assistant. The interface should feel calm, confident, and dense without being cluttered — closer to a power tool than a consumer app. Five principles drive every decision:
 
-- **Dark-first.** The primary experience is dark mode (`primary-bg #111111`). Light mode is supported via CSS variables but is secondary.
+- **Dark-first.** The primary experience is dark mode (`primary-bg #111111`). Light mode is a beta theme derived from the same classes (see Dark / Light Mode).
 - **Flat depth.** Depth comes from layered backgrounds (`neutral-800` → `neutral-900`), never borders or outlines.
 - **Single accent.** One primary action color (`#00bbff`, brand cyan). Everything else is neutral zinc.
 - **Borderless cards.** Data cards use background-only separation — no border, ring, or outline anywhere in the card tree.
@@ -289,7 +289,7 @@ Use on layout surfaces and standard components. Switch automatically between lig
 
 ### Zinc Scale (cards and dark surfaces)
 
-Dark card surfaces use zinc directly — not CSS variables.
+Card surfaces use zinc directly. Each shade has a light value in the palette, so never add a `dark:` variant for one.
 
 | Role | Class |
 |---|---|
@@ -301,7 +301,7 @@ Dark card surfaces use zinc directly — not CSS variables.
 | Body / secondary text | `text-zinc-400` |
 | Meta / timestamps | `text-zinc-500` |
 
-**Rule:** Layout surfaces → `bg-background / text-foreground`. Dark cards → zinc directly.
+**Rule:** Layout surfaces → `bg-background / text-foreground`. Cards → zinc directly, in both themes.
 
 ### Status Colors
 
@@ -898,12 +898,20 @@ const cardVariants = tv({
 
 ## Dark / Light Mode
 
-Class-based: `.dark` on `<html>`. Tailwind `dark:` modifier works everywhere.
+Every screen works in both themes. Write the dark classes as always (`bg-zinc-800 text-zinc-400`) and light follows: Tailwind resolves a colour per property, so a card gets lighter while its text gets darker. The light values are one table, `apps/web/src/config/theme/palette.ts`; run `pnpm palette` after editing it. Dark is the default, light is a beta switch in Settings.
 
-- **Layout surfaces** → `bg-background text-foreground` (auto-switches via CSS vars)
-- **Dark cards** → `bg-zinc-800 / bg-zinc-900` (always dark — no `dark:` needed)
-- **Explicit overrides** → `dark:bg-input/30` etc. only when CSS variables don't cover it
-- Brand cyan (`#00bbff`) is the same in both modes
+| You are writing | Use |
+|---|---|
+| A card, well, control, text or border | The zinc scale, `text-white`, `bg-white/5`. No `dark:` variant |
+| Text or controls on a photo, a coloured gradient or a terminal | `on-media` on that container: its content keeps dark-theme colours in both themes |
+| A page whose hero is a photo | `data-photo-hero` as well, so the clear navbar above it stays light |
+| A full page background | `bg-background` or `bg-primary-bg`. Solid `bg-black` is a black surface in both themes, solid `bg-white` is paper in both |
+| Text or an icon in a colour the user picked | `inkFromColor(color)` from `@/utils/colorUtils` |
+| A colour in inline style or SVG | `var(--background-color-zinc-800)`, `var(--text-color-zinc-400)` |
+| A canvas, a map or a third-party `theme` prop | `useTheme()` from `@/lib/theme/theme` |
+| A new colour | Name it in `styles/theme.css` with its dark value, and add its light value to the palette |
+
+What checks this: Biome rejects a raw colour in a class, `theme-palette.test.ts` proves dark is unchanged and light is readable, `css-unused.test.ts` rejects CSS nothing uses, and `pnpm theme:sweep` opens every page in both themes and measures its text on the painted pixels. Tune the palette live at `/dev/theme`.
 
 ## Scrollbars
 

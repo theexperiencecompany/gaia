@@ -5,8 +5,9 @@ import { type GraphApiDocument, MemoryGraph } from "@supermemory/memory-graph";
 import { useEffect, useRef, useState } from "react";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
-import { MEMORY_GRAPH_THEME } from "@/features/memory/constants";
+import { MEMORY_GRAPH_THEMES } from "@/features/memory/constants";
 import { adaptGraphResponse } from "@/features/memory/utils/graphAdapter";
+import { useTheme } from "@/lib/theme/theme";
 
 /** Flatten pill border-radii on the graph library's inline-styled controls. */
 function useGraphControlFlattener(ref: React.RefObject<HTMLDivElement | null>) {
@@ -66,6 +67,7 @@ function useGraphControlFlattener(ref: React.RefObject<HTMLDivElement | null>) {
 }
 
 export function MemoryGraphView() {
+  const theme = useTheme();
   const [documents, setDocuments] = useState<GraphApiDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -99,7 +101,7 @@ export function MemoryGraphView() {
         documents={documents}
         isLoading={loading}
         variant="consumer"
-        colors={MEMORY_GRAPH_THEME}
+        colors={MEMORY_GRAPH_THEMES[theme]}
       >
         <MemoryEmptyState
           icon={NeuralNetworkIcon}

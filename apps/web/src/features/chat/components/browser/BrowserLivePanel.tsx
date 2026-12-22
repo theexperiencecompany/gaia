@@ -32,7 +32,7 @@ import { LiveScreen } from "../bubbles/bot/LiveScreen";
 
 // The tab's surface color — the cove curves and the toolbar must all be
 // exactly this so tab → toolbar reads as one continuous piece of chrome.
-const TAB_SURFACE = "#27272a"; // zinc-800
+const TAB_SURFACE = "var(--background-color-zinc-800)";
 
 // Long enough to read the final status, short enough not to feel stuck open.
 const PANEL_CLOSE_DELAY_MS = 2500;

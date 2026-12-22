@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import time_machine
 
-from app.config.feature_flags import FEATURE_FLAGS, FeatureFlag, kill_switch_key
+from app.config.feature_flags import FEATURE_FLAGS, FeatureFlag, FeatureStage, kill_switch_key
 from app.config.settings import Settings, settings as app_settings
 from app.constants.analytics import ANALYTICS_DAY_TIMEZONE
 from app.constants.error_codes import FEATURE_KILLED
@@ -344,6 +344,12 @@ class TestShippedDefaults:
     @pytest.mark.parametrize("setting", ["ENABLE_TRIGGER_GATES", "ENABLE_CODE_MODE"])
     def test_ships_on(self, setting: str) -> None:
         assert Settings.model_fields[setting].default is True
+
+    def test_light_mode_is_a_beta_users_turn_on_themselves(self) -> None:
+        spec = FEATURE_FLAGS[FeatureFlag.LIGHT_MODE]
+        assert spec.default() is False
+        assert spec.user_toggle is not None
+        assert spec.user_toggle.stage is FeatureStage.BETA
 
 
 class TestEveryFlagFailsOpenToItsOwnSetting:

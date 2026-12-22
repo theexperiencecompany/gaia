@@ -21,7 +21,7 @@ import { shareActivityCard } from "./shareActivityCard";
 import { buildTweetText, openTweetIntent } from "./shareTweet";
 
 const ACCENT = "#00bbff";
-const EMPTY = "#27272a";
+const EMPTY = "var(--background-color-zinc-800)";
 
 /** Five-step activity ramp (empty → full accent). Cell coloring and the
  *  Less/More legend both read this so they can never disagree. */

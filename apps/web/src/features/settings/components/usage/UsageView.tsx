@@ -171,7 +171,7 @@ function HeroGauge({
             <R.RadialBar
               dataKey="value"
               cornerRadius={10}
-              background={{ fill: "#27272a" }}
+              background={{ fill: "var(--background-color-zinc-800)" }}
               fill={severityColor(percent)}
             />
           </R.RadialBarChart>

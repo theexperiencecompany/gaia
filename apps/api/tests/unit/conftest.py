@@ -235,7 +235,7 @@ def logged_stops(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 
 @pytest.fixture
 def user_toggle_flags(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make AGENT_LAB and TRIGGER_GATES user-facing experiments, off by default, so the user-toggle machinery has flags to run on."""
+    """Make AGENT_LAB and TRIGGER_GATES the only user-facing flags, off by default, whatever flags GAIA ships."""
     toggles = {
         FeatureFlag.AGENT_LAB: UserToggle(
             label="Agent lab",
@@ -248,6 +248,8 @@ def user_toggle_flags(monkeypatch: pytest.MonkeyPatch) -> None:
             stage=FeatureStage.EXPERIMENTAL,
         ),
     }
+    for flag, spec in FEATURE_FLAGS.items():
+        monkeypatch.setitem(FEATURE_FLAGS, flag, replace(spec, user_toggle=None))
     for flag, toggle in toggles.items():
         monkeypatch.setitem(
             FEATURE_FLAGS,
