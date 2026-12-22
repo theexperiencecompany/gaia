@@ -646,6 +646,8 @@ class TestCreateSubscription:
 
         call_kwargs = mock_dodo_client.checkout_sessions.create.call_args[1]
         assert call_kwargs["discount_code"] == "SAVE20"
+        # The webhook finds the paying user by this id, so a checkout without it pays for nobody.
+        assert call_kwargs["metadata"] == {"user_id": FAKE_USER_ID, "product_id": "prod_abc123"}
 
     async def test_the_checkout_renders_dark_whatever_the_os_theme(
         self,
