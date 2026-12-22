@@ -61,7 +61,7 @@ export function UserBubble({
         {quote ? (
           <View style={styles.quote}>
             <Text style={styles.quoteLabel}>
-              {quote.role === "user" ? "You" : "Gaia"}
+              {quote.role === "user" ? "You" : "GAIA"}
             </Text>
             <Text style={styles.quoteText} numberOfLines={2}>
               {quote.content}

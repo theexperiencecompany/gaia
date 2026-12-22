@@ -1,4 +1,4 @@
-export const APP_NAME = "Gaia";
+export const APP_NAME = "GAIA";
 
 /** Origin the app talks to by default (Google login uses this cloud account path). */
 export const CLOUD_API_ORIGIN = (

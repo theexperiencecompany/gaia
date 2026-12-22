@@ -18,14 +18,13 @@ import { colors, fonts } from "@/ui/theme";
 import { ConversationRow } from "./ConversationRow";
 import { ConversationSearch } from "./ConversationSearch";
 import { sidebarRows } from "./conversation-groups";
-import { ProfileButton } from "./ProfileButton";
+import { ProfileMenu } from "./ProfileMenu";
 import { SectionRow } from "./SectionRow";
 
 interface ChatSidebarProps {
   user: UserProfile;
   onSelectChat: (id: string) => void;
   onNewChat: () => void;
-  onOpenSettings: () => void;
 }
 
 /** Every chat by name, newest first, with search above and the user and a new chat below. */
@@ -33,7 +32,6 @@ export function ChatSidebar({
   user,
   onSelectChat,
   onNewChat,
-  onOpenSettings,
 }: ChatSidebarProps) {
   const insets = useSafeAreaInsets();
   const conversations = useConversationListStore(
@@ -111,7 +109,7 @@ export function ChatSidebar({
           locations={[0, 0.55]}
           style={StyleSheet.absoluteFill}
         />
-        <ProfileButton user={user} onPress={onOpenSettings} />
+        <ProfileMenu user={user} />
         <RaisedButton
           testID="sidebar-new-chat"
           label="New chat"

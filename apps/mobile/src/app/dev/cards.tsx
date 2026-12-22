@@ -8,6 +8,7 @@ import {
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
+import { useIntegrations } from "@/components/card-kit/app";
 import { SafeAreaView } from "@/components/safe-area-view";
 
 const MARGIN = 16;
@@ -19,10 +20,7 @@ function overflowPx(root: View): number {
   const limit = root.getBoundingClientRect().right;
   const furthest = (element: Element): number => {
     // What scrolls sideways is meant to reach past the edge.
-    if (
-      element.scrollWidth > element.clientWidth + 1 &&
-      element.clientWidth > 0
-    )
+    if (element.tagName.includes("ScrollView"))
       return element.getBoundingClientRect().right;
     return Math.max(
       element.getBoundingClientRect().right,
@@ -33,16 +31,24 @@ function overflowPx(root: View): number {
 }
 
 /** One card with its name, and in red how far it runs off the screen if it does. */
-function MeasuredCard({ name, label, children }: MeasuredCardProps) {
+function MeasuredCard({
+  name,
+  label,
+  onMeasured,
+  children,
+}: MeasuredCardProps) {
   const card = useRef<View>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [overflow, setOverflow] = useState(0);
   const measure = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      if (card.current) setOverflow(overflowPx(card.current));
+      if (!card.current) return;
+      const px = overflowPx(card.current);
+      setOverflow(px);
+      onMeasured(name, px);
     }, MEASURE_AFTER_MS);
-  }, []);
+  }, [name, onMeasured]);
   return (
     <View testID={`card-${name}`} style={{ gap: 8 }}>
       <Text
@@ -60,21 +66,66 @@ function MeasuredCard({ name, label, children }: MeasuredCardProps) {
 interface MeasuredCardProps {
   name: string;
   label: string;
+  onMeasured: (name: string, overflow: number) => void;
   children: ReactNode;
 }
 
 /** Every tool card on its sample data, for comparing with web's /dev/tool-gallery. `?tool=` shows one. */
 export default function CardGallery() {
   const { tool } = useLocalSearchParams<{ tool?: string }>();
+  const [measured, setMeasured] = useState<Record<string, number>>({});
+  const onMeasured = useCallback(
+    (name: string, overflow: number) =>
+      setMeasured((current) => ({ ...current, [name]: overflow })),
+    [],
+  );
+  const { integrations } = useIntegrations();
+  const needsKey = integrations.find(
+    ({ authType, status }) => authType === "bearer" && status !== "connected",
+  );
   if (!__DEV__) return <Redirect href="/" />;
+  const tooWide = Object.entries(measured).filter(([, px]) => px > 1);
   const fixtures = TOOL_FIXTURES.filter(
     ({ toolName }) => !tool || toolName === tool,
   );
   return (
     <SafeAreaView className="flex-1 bg-[#111111]">
       <ScrollView contentContainerStyle={{ padding: MARGIN, gap: 24 }}>
+        <Text style={{ color: "#fafafa", fontSize: 15 }}>
+          {`${Object.keys(measured).length} of ${fixtures.length + 2} measured, ${tooWide.length} too wide\n${tooWide.map(([name, px]) => `${name} +${px}`).join("\n")}`}
+        </Text>
+        <MeasuredCard
+          name="control"
+          label="Control: must measure 40 too wide"
+          onMeasured={onMeasured}
+        >
+          <View
+            style={{ height: 8, marginRight: -40, backgroundColor: "red" }}
+          />
+        </MeasuredCard>
+        <MeasuredCard
+          name="integration_needing_key"
+          label="Integration needing an API key"
+          onMeasured={onMeasured}
+        >
+          {renderToolCard("integration_connection_required", [
+            {
+              integration_id: needsKey?.id ?? "",
+              integration_name: needsKey?.name ?? "",
+              expired: false,
+              add_account: false,
+              connected_accounts: [],
+              reconnect_account: null,
+            },
+          ])}
+        </MeasuredCard>
         {fixtures.map(({ toolName, label, data }) => (
-          <MeasuredCard key={toolName} name={toolName} label={label}>
+          <MeasuredCard
+            key={toolName}
+            name={toolName}
+            label={label}
+            onMeasured={onMeasured}
+          >
             {renderToolCard(
               toolName as RenderedToolName,
               // A fixture is one call's payload; the timeline hands a grouped card a list.

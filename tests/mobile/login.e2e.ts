@@ -12,7 +12,7 @@ describe("Login", () => {
     await app.open();
 
     await expect(screen.getByTestId("login-screen")).toBeVisible();
-    await expect(screen.getByTestId("login-mark")).toBeVisible();
+    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
     await expect(screen.getByTestId("login-qr-scan-button")).toBeVisible();
     await expect(screen.getByTestId("google-sign-in-button")).toBeVisible();
     await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();

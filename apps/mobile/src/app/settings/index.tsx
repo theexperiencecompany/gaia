@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { Alert, View } from "react-native";
-import { toast } from "sonner-native";
+import { View } from "react-native";
+import { Button } from "@/components/card-kit/button";
 import { Text } from "@/components/card-kit/elements";
 import { Skeleton } from "@/components/card-kit/loading";
 import { Avatar } from "@/components/card-kit/media";
@@ -11,10 +11,10 @@ import {
   ConnectIcon,
   CreditCardIcon,
   CustomerSupportIcon,
-  Logout01Icon,
+  Logout02Icon,
   Notification01Icon,
 } from "@/components/icons";
-import { signOut } from "@/features/auth/auth-store";
+import { confirmSignOut } from "@/features/auth/confirm-sign-out";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -22,18 +22,6 @@ import { subscriptionStatusQuery } from "@/features/settings/settings-api";
 import { useSessionStore } from "@/lib/session";
 
 const ICON = { size: 22, className: "text-zinc-300" } as const;
-
-function confirmSignOut() {
-  Alert.alert("Sign out?", "You will need to sign in again on this phone.", [
-    { text: "Cancel", style: "cancel" },
-    {
-      text: "Sign out",
-      style: "destructive",
-      onPress: () =>
-        void signOut().catch(() => toast.error("Couldn't sign out")),
-    },
-  ]);
-}
 
 function PlanRow() {
   const { data, isPending, isError, refetch } = useQuery(
@@ -111,10 +99,18 @@ export default function SettingsRoute() {
         <SettingsGroup>
           <SettingsRow
             label="Sign out"
-            icon={<Logout01Icon size={22} className="text-danger" />}
-            isDanger
-            testID="settings-sign-out"
-            onPress={confirmSignOut}
+            detail="Sign out of your account on this phone"
+            trailing={
+              <Button
+                variant="danger-soft"
+                size="sm"
+                aria-label="Sign out"
+                onPress={confirmSignOut}
+              >
+                <Logout02Icon className="size-4" />
+                <Text>Sign out</Text>
+              </Button>
+            }
           />
         </SettingsGroup>
         <Text className="text-center text-xs text-zinc-500">

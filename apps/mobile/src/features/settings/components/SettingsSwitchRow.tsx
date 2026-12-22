@@ -25,6 +25,8 @@ export function SettingsSwitchRow({
           onValueChange={onChange}
           trackColor={{ true: colors.accent, false: "#3f3f46" }}
           thumbColor="#ffffff"
+          // React Native pins the iOS switch to the top of its row.
+          style={{ alignSelf: "center" }}
         />
       }
     />

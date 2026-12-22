@@ -4,7 +4,6 @@ import {
   sendingLoadingRow,
 } from "@gaia/shared/conversation";
 import { getRandomThinkingMessage } from "@gaia/shared/utils";
-import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TextInput } from "react-native";
 import { Keyboard, StyleSheet, View } from "react-native";
@@ -38,7 +37,6 @@ function showConversation(id: string | null): void {
 
 /** One thread at a time, with the chats list behind it. */
 export function ChatScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const session = useSessionStore((state) => state.session);
   const activeId = useConversationListStore(
@@ -148,7 +146,6 @@ export function ChatScreen() {
           user={session.user}
           onSelectChat={handleSelectChat}
           onNewChat={handleNewChat}
-          onOpenSettings={() => router.push("/settings")}
         />
       }
     >

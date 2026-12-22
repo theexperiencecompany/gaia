@@ -125,7 +125,7 @@ async function claimQrLogin(origins: string[], code: string): Promise<Session> {
   if (!claim) {
     throw lastError instanceof Error
       ? lastError
-      : new Error("Could not reach Gaia. Check your connection and try again.");
+      : new Error("Could not reach GAIA. Check your connection and try again.");
   }
   return startSession({
     origin,

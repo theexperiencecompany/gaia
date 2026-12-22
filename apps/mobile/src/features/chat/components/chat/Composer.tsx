@@ -48,10 +48,10 @@ export function Composer({
         <TextInput
           ref={inputRef}
           testID="composer-input"
-          accessibilityLabel="Message Gaia"
+          accessibilityLabel="Message GAIA"
           value={value}
           onChangeText={onChangeText}
-          placeholder="Message Gaia"
+          placeholder="Message GAIA"
           placeholderTextColor={colors.textMuted}
           multiline
           selectionColor={colors.accent}

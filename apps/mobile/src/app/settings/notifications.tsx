@@ -24,9 +24,9 @@ function channelIcon(channel: keyof typeof NOTIFICATION_CHANNEL_ICONS) {
     <Picture
       src={NOTIFICATION_CHANNEL_ICONS[channel]}
       alt={NOTIFICATION_CHANNEL_LABELS[channel]}
-      width={28}
-      height={28}
-      className="size-7"
+      width={34}
+      height={34}
+      className="size-[34px]"
     />
   );
 }

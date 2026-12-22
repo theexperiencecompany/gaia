@@ -55,15 +55,20 @@ export default function LoginScreen() {
         },
       ]}
     >
+      <Image
+        source={require("@/assets/images/login-bands.jpg")}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+      />
+      <View style={[StyleSheet.absoluteFill, styles.dim]} />
       <View style={styles.brand}>
         <Image
-          source={require("@/assets/icons/gaialogo-mark.png")}
-          style={styles.mark}
+          source={require("@/assets/icons/gaia-wordmark.png")}
+          style={styles.wordmark}
           contentFit="contain"
           accessibilityLabel="GAIA"
-          testID="login-mark"
+          testID="login-wordmark"
         />
-        <Text style={styles.title}>Meet GAIA</Text>
         <Text style={styles.subtitle}>
           Your personal assistant, now in your pocket.
         </Text>
@@ -136,18 +141,13 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 24 },
+  root: { flex: 1, backgroundColor: "#000000", paddingHorizontal: 24 },
+  dim: { backgroundColor: "rgba(0,0,0,0.35)" },
   brand: { flex: 1, alignItems: "center", justifyContent: "center" },
-  mark: { width: 84, height: 84, marginBottom: 24 },
-  title: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 34,
-    letterSpacing: -0.8,
-  },
+  wordmark: { width: 240, height: 70 },
   subtitle: {
-    marginTop: 8,
-    color: colors.textSecondary,
+    marginTop: 14,
+    color: "rgba(255,255,255,0.75)",
     fontFamily: fonts.regular,
     fontSize: 17,
     lineHeight: 24,
@@ -165,11 +165,11 @@ const styles = StyleSheet.create({
   },
   legal: {
     marginTop: 8,
-    color: colors.textMuted,
+    color: "rgba(255,255,255,0.7)",
     fontFamily: fonts.regular,
     fontSize: 13,
     lineHeight: 18,
     textAlign: "center",
   },
-  link: { color: colors.textSecondary, fontFamily: fonts.medium },
+  link: { color: "#ffffff", fontFamily: fonts.medium },
 });

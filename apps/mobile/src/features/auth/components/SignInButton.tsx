@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
   },
   light: { backgroundColor: "#ffffff" },
-  dark: { backgroundColor: colors.surfaceStrong },
+  dark: { backgroundColor: "rgba(24,24,27,0.82)" },
   disabled: { opacity: 0.45 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
   label: { fontFamily: fonts.semibold, fontSize: 17, letterSpacing: -0.2 },

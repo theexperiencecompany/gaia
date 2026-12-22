@@ -89,12 +89,12 @@ export async function apiRequest<T = unknown>(
     if ((error as { name?: string })?.name === "AbortError") {
       if (!controller) throw error;
       throw new ApiError(
-        "Gaia did not answer in time. Check your connection and try again.",
+        "GAIA did not answer in time. Check your connection and try again.",
         0,
       );
     }
     throw new ApiError(
-      "Could not reach Gaia. Check your connection and try again.",
+      "Could not reach GAIA. Check your connection and try again.",
       0,
     );
   } finally {
