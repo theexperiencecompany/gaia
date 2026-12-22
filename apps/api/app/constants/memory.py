@@ -62,8 +62,9 @@ RERANKER_MODEL_NAME = "jinaai/jina-reranker-v1-turbo-en"
 # one pasted 2000-word query held +1.8GB. Capped at 4 x 1000 chars: worst +100MB, +6ms.
 RERANK_BATCH_TEXTS = 4
 RERANK_MAX_CHARS = 1000
-# fastembed's default 256 texts per ONNX pass materialized multi-GB activations (#918).
-LOCAL_EMBEDDING_BATCH_TEXTS = 32
+# Every text in an ONNX pass is padded to its longest, so one long text makes the rest as slow:
+# 139 tool descriptions took 298 s at 32 a pass and 74 s at 1, with the same vectors.
+LOCAL_EMBEDDING_BATCH_TEXTS = 1
 # Recall on a user's turn stops waiting on the embedder or reranker after this and degrades.
 INTERACTIVE_EMBEDDING_TIMEOUT_SECONDS = 5.0
 

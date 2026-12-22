@@ -328,7 +328,7 @@ test.describe("self-host journey", { serial: true, session: "admin" }, () => {
     const thread = screen.getByRole("group", {
       name: /^Used \d+ tools?$/,
     });
-    await thread.getByRole("button", "Running a command").tap();
+    await thread.getByRole("button", { name: /^Ran echo/ }).tap();
     await expect(
       thread.getByText("stdout: 42000126", {
         exact: true,

@@ -15,6 +15,11 @@
       "id": "PYSEC-2026-4406",
       "reason": "orjson dumps heap overflow closing nested arrays (GHSA-x24x-6cph-g679); no release fixes it. Only our own stored items and trace payloads reach orjson.dumps.",
       "expires": "2026-12-26"
+    },
+    {
+      "id": "CVE-2026-137940",
+      "reason": "pillow ImageMath divides or takes the modulo of INT32_MIN by -1 and crashes (GHSA-rr9w-vmjp-9cg9); no release fixes it (13.0.0 is still affected). Neither GAIA nor any dependency it installs calls ImageMath.",
+      "expires": "2027-01-05"
     }
   ]
 }
