@@ -80,7 +80,12 @@ class PaymentCheckoutAbandoned(WebEvent):
     budget_per_user_day: ClassVar[int] = 20
 
     source: Literal[
-        "paywall_modal", "pricing_card", "payment_retry", "checkout_resume", "onboarding"
+        "paywall_modal",
+        "pricing_card",
+        "payment_retry",
+        "checkout_resume",
+        "onboarding",
+        "demo",
     ]
     billing_cycle: Literal["monthly", "yearly"]
     # The last overlay step reached; "not_loaded" means the sheet never rendered and was closed for the user.

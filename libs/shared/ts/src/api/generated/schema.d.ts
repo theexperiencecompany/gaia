@@ -9172,7 +9172,7 @@ export interface components {
          *     surface adds a member on both sides in the same change.
          * @enum {string}
          */
-        CheckoutSource: "paywall_modal" | "pricing_card" | "payment_retry" | "checkout_resume" | "onboarding";
+        CheckoutSource: "paywall_modal" | "pricing_card" | "payment_retry" | "checkout_resume" | "onboarding" | "demo";
         /**
          * CliInstallCommands
          * @description The GAIA CLI's install command per package manager.

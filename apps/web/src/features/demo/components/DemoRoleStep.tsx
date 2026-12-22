@@ -4,7 +4,7 @@ import { OptionChips } from "@/features/onboarding/components/OptionChips";
 import { professionOptions } from "@/features/onboarding/constants";
 import type { ProfessionValue } from "@/features/onboarding/constants/options.types";
 import { isProfession } from "../utils/presets";
-import { DemoStepShell } from "./DemoStepShell";
+import { DemoQuestion } from "./DemoQuestion";
 
 interface DemoRoleStepProps {
   profession: ProfessionValue | null;
@@ -13,18 +13,20 @@ interface DemoRoleStepProps {
 
 export function DemoRoleStep({ profession, onPick }: DemoRoleStepProps) {
   return (
-    <DemoStepShell number={1} title="What do you do for work?">
-      <div className="max-w-xl">
-        <OptionChips
-          align="center"
-          label="Your role"
-          options={professionOptions}
-          isSelected={(value) => value === profession}
-          onSelect={(value) => {
-            if (isProfession(value)) onPick(value);
-          }}
-        />
-      </div>
-    </DemoStepShell>
+    <DemoQuestion
+      number={1}
+      title="What do you do for work?"
+      hint="Three taps, no sign-up. Then watch a day GAIA runs for you."
+    >
+      <OptionChips
+        align="center"
+        label="Your role"
+        options={professionOptions}
+        isSelected={(value) => value === profession}
+        onSelect={(value) => {
+          if (isProfession(value)) onPick(value);
+        }}
+      />
+    </DemoQuestion>
   );
 }

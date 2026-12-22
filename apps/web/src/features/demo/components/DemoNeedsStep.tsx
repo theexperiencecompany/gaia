@@ -8,7 +8,7 @@ import {
   needOptionsFor,
   type OnboardingNeed,
 } from "@/features/onboarding/constants";
-import { DemoStepShell } from "./DemoStepShell";
+import { DemoQuestion } from "./DemoQuestion";
 
 interface DemoNeedsStepProps {
   profession: string | null;
@@ -27,27 +27,27 @@ export function DemoNeedsStep({
 }: DemoNeedsStepProps) {
   const atCap = needs.length >= NEEDS_MAX_SELECTION;
   return (
-    <DemoStepShell
+    <DemoQuestion
       number={2}
       title="What do you want off your plate?"
-      hint={`Pick up to ${NEEDS_MAX_SELECTION}.`}
+      hint={`Pick up to ${NEEDS_MAX_SELECTION}. Each one becomes part of your day.`}
       onBack={onBack}
+      action={
+        <OnboardingCTAButton onClick={onContinue} disabled={needs.length === 0}>
+          Continue
+        </OnboardingCTAButton>
+      }
     >
-      <div className="max-w-2xl">
-        <OptionChips
-          align="center"
-          label="What you want off your plate"
-          options={needOptionsFor(profession)}
-          isSelected={(value) => needs.some((need) => need === value)}
-          isDisabled={() => atCap}
-          onSelect={(value) => {
-            if (isKnownNeed(value)) onToggle(value);
-          }}
-        />
-      </div>
-      <OnboardingCTAButton onClick={onContinue} disabled={needs.length === 0}>
-        Show my day
-      </OnboardingCTAButton>
-    </DemoStepShell>
+      <OptionChips
+        align="center"
+        label="What you want off your plate"
+        options={needOptionsFor(profession)}
+        isSelected={(value) => needs.some((need) => need === value)}
+        isDisabled={() => atCap}
+        onSelect={(value) => {
+          if (isKnownNeed(value)) onToggle(value);
+        }}
+      />
+    </DemoQuestion>
   );
 }

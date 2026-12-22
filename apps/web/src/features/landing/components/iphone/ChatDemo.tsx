@@ -15,6 +15,18 @@ import { signupCtaHref } from "@/features/auth/utils/signupCta";
 import { BOT_LINKS } from "@/features/bots/constants";
 import { cn } from "@/lib/utils";
 import { vanityTarget } from "../../../../../vanity-redirects.mjs";
+import { GLASS_COMPOSER_CLEARANCE, GLASS_HEADER_CLEARANCE } from "./glassParts";
+import { MicIcon } from "./icons";
+import {
+  DROPLET_DROP,
+  DropletTail,
+  IMessageGlassComposer,
+  IMessageGlassHeader,
+  IOS26_BLUE,
+  IOS26_RECEIVED,
+} from "./ios26";
+import { TelegramGlassComposer, TelegramGlassHeader } from "./telegramGlass";
+import { WhatsAppGlassComposer, WhatsAppGlassHeader } from "./whatsappGlass";
 
 export type ChatPlatform = BotPlatform;
 
@@ -346,7 +358,6 @@ export function ChatDemo({
         <IMessageDemo
           messages={messages}
           title={title}
-          subtitle={subtitle}
           headerAvatar={headerAvatar ?? DEFAULT_AVATAR}
           showComposer={showComposer}
           showHeader={showHeader}
@@ -433,6 +444,8 @@ interface CurvedBubbleProps {
   /** Inline meta (time / ticks) shown at bottom-right of the bubble */
   meta?: React.ReactNode;
   maxWidthPct?: number;
+  /** iMessage uses the iOS 26 droplet; WhatsApp and Telegram keep the classic hook. */
+  tailShape?: "classic" | "droplet";
   className?: string;
 }
 
@@ -445,14 +458,20 @@ function CurvedBubble({
   children,
   meta,
   maxWidthPct = 78,
+  tailShape = "classic",
   className,
 }: CurvedBubbleProps) {
   const isMe = from === "me";
+  const droplet = tailShape === "droplet";
   return (
     <div
       className={cn("relative", className)}
-      style={{ maxWidth: `${maxWidthPct}%` }}
+      style={{
+        maxWidth: `${maxWidthPct}%`,
+        marginBottom: tail && droplet ? DROPLET_DROP : 0,
+      }}
     >
+      {tail && droplet && <DropletTail from={from} color={tailColor} />}
       <div
         style={{
           background,
@@ -487,7 +506,7 @@ function CurvedBubble({
           </span>
         )}
       </div>
-      {tail && (
+      {tail && !droplet && (
         <span
           aria-hidden="true"
           style={{
@@ -560,14 +579,9 @@ function DividerChip({
  * iMessage
  * ========================================================================= */
 
-const IMESSAGE_GRADIENT = "linear-gradient(180deg, #309BFE 0%, #027BFF 100%)";
-const IMESSAGE_THEM_BG = "#E9E9EB";
-const IMESSAGE_TAIL_ME_COLOR = "#0E89FF";
-
 function IMessageDemo({
   messages,
   title,
-  subtitle,
   headerAvatar,
   showComposer,
   showHeader,
@@ -578,7 +592,6 @@ function IMessageDemo({
 }: {
   messages: ChatMessageItem[];
   title?: string;
-  subtitle?: string;
   headerAvatar?: string;
   showComposer: boolean;
   showHeader: boolean;
@@ -592,60 +605,17 @@ function IMessageDemo({
       style={{ background: "#ffffff", fontFamily: SF_STACK, color: "#000" }}
     >
       {showHeader && (
-        <div
-          className="flex shrink-0 flex-col items-center justify-center"
-          style={{ background: "#ffffff", padding: "2px 16px 10px" }}
-        >
-          <div
-            className="overflow-hidden rounded-full"
-            style={{ width: 54, height: 54, marginBottom: 5 }}
-          >
-            <Image
-              src={headerAvatar ?? DEFAULT_AVATAR}
-              alt=""
-              width={54}
-              height={54}
-              sizes="54px"
-              style={{ width: 54, height: 54, objectFit: "cover" }}
-            />
-          </div>
-          <div
-            className="flex items-center"
-            style={{ fontSize: 14, color: "#000", fontWeight: 600, gap: 3 }}
-          >
-            <span style={{ letterSpacing: "-0.01em" }}>{title ?? "GAIA"}</span>
-            <svg
-              width="5"
-              height="8"
-              viewBox="0 0 7 11"
-              fill="none"
-              aria-hidden
-            >
-              <path
-                d="M1 1l4.5 4.5L1 10"
-                stroke="rgba(60,60,67,0.28)"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
-          {subtitle && (
-            <span
-              style={{
-                fontSize: 12,
-                color: "rgba(60,60,67,0.55)",
-                marginTop: 2,
-              }}
-            >
-              {subtitle}
-            </span>
-          )}
-        </div>
+        <IMessageGlassHeader
+          title={title ?? "GAIA"}
+          avatar={headerAvatar ?? DEFAULT_AVATAR}
+        />
       )}
       <div
         ref={scrollRef}
-        className="chat-demo-thread flex flex-1 flex-col overflow-y-auto px-3 pb-3"
+        className={cn(
+          "chat-demo-thread flex flex-1 flex-col overflow-y-auto px-3 pb-3",
+          showHeader && "pt-10",
+        )}
         style={{ scrollbarWidth: "none", gap: 8 }}
       >
         {grouped.map((group, gi) => {
@@ -699,10 +669,9 @@ function IMessageDemo({
                         className="chat-bubble-pop"
                         from={group.from}
                         tail={isLast}
-                        background={isMe ? IMESSAGE_GRADIENT : IMESSAGE_THEM_BG}
-                        tailColor={
-                          isMe ? IMESSAGE_TAIL_ME_COLOR : IMESSAGE_THEM_BG
-                        }
+                        tailShape="droplet"
+                        background={isMe ? IOS26_BLUE : IOS26_RECEIVED}
+                        tailColor={isMe ? IOS26_BLUE : IOS26_RECEIVED}
                         color={isMe ? "#fff" : "#000"}
                       >
                         {m.typing ? (
@@ -723,65 +692,11 @@ function IMessageDemo({
         })}
       </div>
       {showComposer && (
-        <div
-          className="flex shrink-0 items-end gap-2 px-2 pt-2 pb-1"
-          style={{ background: "#ffffff" }}
-        >
-          <button
-            type="button"
-            aria-label="More"
-            className="chat-demo-tap size-7.5 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-[filter,background] duration-150 hover:brightness-95 active:brightness-90"
-            style={{ background: "#E9E9EB", color: "rgba(60,60,67,0.7)" }}
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
-              <path
-                d="M7 1v12M1 7h12"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-          <div
-            className="flex flex-1 items-center justify-between"
-            style={{
-              border: "1px solid rgba(60,60,67,0.18)",
-              borderRadius: 18,
-              padding: "0 4px 0 19px",
-              background: "#fff",
-              minHeight: 32,
-            }}
-          >
-            <input
-              type="text"
-              aria-label="Message"
-              placeholder="iMessage"
-              value={composerValue}
-              onChange={(e) => onComposerChange(e.target.value)}
-              onKeyDown={composerKeyHandler(onComposerSend)}
-              className="chat-demo-input min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 outline-none placeholder:text-[rgba(60,60,67,0.5)]"
-              style={{
-                fontSize: 15,
-                color: "#000",
-                letterSpacing: "-0.01em",
-                fontFamily: "inherit",
-              }}
-            />
-            <button
-              type="button"
-              aria-label="Audio"
-              className="chat-demo-tap size-6 ml-2 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
-              style={{ color: "rgba(60,60,67,0.7)" }}
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-                <path
-                  d="M8 1.5a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2Zm4 6a4 4 0 0 1-8 0H3a5 5 0 0 0 4.5 5V14h1v-1.5A5 5 0 0 0 13 7.5h-1Z"
-                  fill="currentColor"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
+        <IMessageGlassComposer
+          value={composerValue}
+          onChange={onComposerChange}
+          onKeyDown={composerKeyHandler(onComposerSend)}
+        />
       )}
     </div>
   );
@@ -817,111 +732,24 @@ function WhatsAppDemo({
   const scrollRef = useAutoScroll(messages);
   // Palette extracted from WhatsApp Chat.svg
   const bg = "#EFEFF4";
-  const chromeBg = "#F6F6F6";
   const myBubble = "#DCF7C5";
   const theirBubble = "#FFFFFF";
   const textColor = "#060606";
   const metaColor = "rgba(0,0,0,0.45)";
-  const accent = "#007AFF";
 
   const grouped = curvedThread(messages);
 
   return (
     <div
-      className={cn("flex h-full flex-col", className)}
+      className={cn("relative flex h-full flex-col", className)}
       style={{ background: bg, fontFamily: SF_STACK, color: textColor }}
     >
       {/* Header — iOS chrome from WhatsApp Chat.svg (#F6F6F6) */}
       {showHeader && (
-        <div
-          className="flex shrink-0 flex-col"
-          style={{ background: chromeBg }}
-        >
-          <div
-            className="grid items-center"
-            style={{
-              gridTemplateColumns: "1fr auto 1fr",
-              padding: "6px 12px 8px",
-              gap: 8,
-            }}
-          >
-            <div className="flex items-center" style={{ color: accent }}>
-              <svg
-                width="12"
-                height="20"
-                viewBox="0 0 12 20"
-                aria-hidden
-                fill="none"
-              >
-                <path
-                  d="M10 2 2 10l8 8"
-                  stroke={accent}
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-            <div className="flex flex-col items-center" style={{ minWidth: 0 }}>
-              <div
-                className="overflow-hidden rounded-full"
-                style={{ width: 32, height: 32 }}
-              >
-                <Image
-                  src={headerAvatar ?? DEFAULT_AVATAR}
-                  alt=""
-                  width={32}
-                  height={32}
-                  sizes="32px"
-                  style={{ width: 32, height: 32, objectFit: "cover" }}
-                />
-              </div>
-              <span
-                style={{
-                  fontSize: 12,
-                  marginTop: 2,
-                  color: textColor,
-                  letterSpacing: "-0.01em",
-                  maxWidth: 140,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {title ?? "GAIA"}
-              </span>
-            </div>
-            <div
-              className="flex items-center justify-end"
-              style={{ color: accent }}
-            >
-              <svg
-                width="22"
-                height="14"
-                viewBox="0 0 22 14"
-                aria-hidden
-                fill="none"
-              >
-                <rect
-                  x="0.5"
-                  y="0.5"
-                  width="15"
-                  height="13"
-                  rx="3"
-                  stroke={accent}
-                />
-                <path
-                  d="M16 4l5 -3v12l-5 -3z"
-                  fill={accent}
-                  stroke={accent}
-                  strokeWidth="0.5"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-          </div>
-          <div style={{ height: 0.5, background: "rgba(60,60,67,0.18)" }} />
-        </div>
+        <WhatsAppGlassHeader
+          title={title ?? "GAIA"}
+          avatar={headerAvatar ?? DEFAULT_AVATAR}
+        />
       )}
 
       {/* Chat area — light gray with the WhatsApp doodle pattern */}
@@ -935,7 +763,8 @@ function WhatsAppDemo({
           backgroundImage: 'url("/whatsapp-doodle.webp")',
           backgroundRepeat: "repeat",
           backgroundSize: "404px auto",
-          paddingTop: 8,
+          paddingTop: showHeader ? GLASS_HEADER_CLEARANCE : 8,
+          paddingBottom: showComposer ? GLASS_COMPOSER_CLEARANCE : 12,
         }}
       >
         {grouped.map((group, gi) => {
@@ -1001,62 +830,12 @@ function WhatsAppDemo({
       </div>
 
       {showComposer && (
-        <div
-          className="flex shrink-0 items-center gap-2 px-2 pt-2 pb-1.5"
-          style={{ background: chromeBg }}
-        >
-          <button
-            type="button"
-            aria-label="Camera"
-            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
-            style={{ color: "#3C3C43" }}
-          >
-            <CameraIcon />
-          </button>
-          <div
-            className="flex flex-1 items-center justify-between gap-2"
-            style={{
-              background: "#FFFFFF",
-              border: "0.5px solid #8E8E93",
-              borderRadius: 16,
-              padding: "0 6px 0 17px",
-              height: 32,
-              color: "#8E8E93",
-            }}
-          >
-            <input
-              type="text"
-              aria-label="Message"
-              placeholder={composerPlaceholder}
-              value={composerValue}
-              onChange={(e) => onComposerChange(e.target.value)}
-              onKeyDown={composerKeyHandler(onComposerSend)}
-              className="chat-demo-input min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 outline-none placeholder:text-[#8E8E93]"
-              style={{
-                fontSize: 15,
-                color: "#000",
-                letterSpacing: "-0.01em",
-                fontFamily: "inherit",
-              }}
-            />
-            <button
-              type="button"
-              aria-label="Emoji"
-              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
-              style={{ color: "#8E8E93" }}
-            >
-              <EmojiIcon size={18} />
-            </button>
-          </div>
-          <button
-            type="button"
-            aria-label="Voice message"
-            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
-            style={{ color: "#3C3C43" }}
-          >
-            <MicIcon />
-          </button>
-        </div>
+        <WhatsAppGlassComposer
+          value={composerValue}
+          onChange={onComposerChange}
+          onKeyDown={composerKeyHandler(onComposerSend)}
+          placeholder={composerPlaceholder}
+        />
       )}
     </div>
   );
@@ -1189,95 +968,21 @@ function TelegramDemo({
   const textColor = "#060606";
   const metaColor = "#858E99";
   const myMeta = "#3EAA3C";
-  const accent = "#037EE5";
 
   const grouped = curvedThread(messages);
 
   return (
     <div
-      className={cn("flex h-full flex-col", className)}
+      className={cn("relative flex h-full flex-col", className)}
       style={{ fontFamily: SF_STACK, color: textColor, background: chromeBg }}
     >
       {/* iOS header */}
       {showHeader && (
-        <div
-          className="flex shrink-0 flex-col"
-          style={{ background: chromeBg }}
-        >
-          <div
-            className="grid items-center"
-            style={{
-              gridTemplateColumns: "1fr auto 1fr",
-              padding: "6px 12px 8px",
-              gap: 8,
-            }}
-          >
-            <div className="flex items-center" style={{ color: accent }}>
-              <svg
-                width="12"
-                height="20"
-                viewBox="0 0 12 20"
-                aria-hidden
-                fill="none"
-              >
-                <path
-                  d="M10 2 2 10l8 8"
-                  stroke={accent}
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span
-                style={{
-                  fontSize: 17,
-                  marginLeft: 8,
-                  letterSpacing: "-0.01em",
-                }}
-              >
-                Back
-              </span>
-            </div>
-            <div className="flex flex-col items-center" style={{ minWidth: 0 }}>
-              <span
-                style={{
-                  fontSize: 17,
-                  fontWeight: 600,
-                  letterSpacing: "-0.01em",
-                  color: textColor,
-                  maxWidth: 160,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {title ?? "GAIA"}
-              </span>
-              <span style={{ fontSize: 12, color: metaColor, marginTop: 1 }}>
-                {subtitle ?? "last seen recently"}
-              </span>
-            </div>
-            <div
-              className="flex items-center justify-end"
-              style={{ color: accent }}
-            >
-              <div
-                className="overflow-hidden rounded-full"
-                style={{ width: 32, height: 32 }}
-              >
-                <Image
-                  src={headerAvatar ?? DEFAULT_AVATAR}
-                  alt=""
-                  width={32}
-                  height={32}
-                  sizes="32px"
-                  style={{ width: 32, height: 32, objectFit: "cover" }}
-                />
-              </div>
-            </div>
-          </div>
-          <div style={{ height: 0.5, background: "rgba(60,60,67,0.18)" }} />
-        </div>
+        <TelegramGlassHeader
+          title={title ?? "GAIA"}
+          subtitle={subtitle ?? "bot"}
+          avatar={headerAvatar ?? DEFAULT_AVATAR}
+        />
       )}
 
       {/* Chat area: blue overlay + Telegram doodle pattern */}
@@ -1292,7 +997,8 @@ function TelegramDemo({
             'linear-gradient(rgba(43,120,205,0.5), rgba(43,120,205,0.5)), url("/telegram-doodle.webp")',
           backgroundSize: "auto, 480px auto",
           backgroundRepeat: "repeat",
-          paddingTop: 8,
+          paddingTop: showHeader ? GLASS_HEADER_CLEARANCE : 8,
+          paddingBottom: showComposer ? GLASS_COMPOSER_CLEARANCE : 12,
         }}
       >
         {grouped.map((group, gi) => {
@@ -1338,62 +1044,12 @@ function TelegramDemo({
       </div>
 
       {showComposer && (
-        <div
-          className="flex shrink-0 items-center gap-2 px-2 pt-2 pb-1.5"
-          style={{ background: chromeBg }}
-        >
-          <button
-            type="button"
-            aria-label="Attach"
-            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
-            style={{ color: accent }}
-          >
-            <AttachmentIcon />
-          </button>
-          <div
-            className="flex flex-1 items-center justify-between gap-2"
-            style={{
-              background: "#FFFFFF",
-              border: "0.5px solid #D1D1D6",
-              borderRadius: 16,
-              padding: "0 8px 0 19px",
-              height: 32,
-              color: metaColor,
-            }}
-          >
-            <input
-              type="text"
-              aria-label="Message"
-              placeholder={composerPlaceholder}
-              value={composerValue}
-              onChange={(e) => onComposerChange(e.target.value)}
-              onKeyDown={composerKeyHandler(onComposerSend)}
-              className="chat-demo-input min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 outline-none placeholder:text-[#858E99]"
-              style={{
-                fontSize: 15,
-                color: "#000",
-                letterSpacing: "-0.01em",
-                fontFamily: "inherit",
-              }}
-            />
-            <button
-              type="button"
-              aria-label="Emoji"
-              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
-              style={{ color: metaColor }}
-            >
-              <EmojiIcon size={18} />
-            </button>
-          </div>
-          <button
-            type="button"
-            aria-label="Voice"
-            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
-            style={{ color: accent }}
-          >
-            <MicIcon />
-          </button>
-        </div>
+        <TelegramGlassComposer
+          value={composerValue}
+          onChange={onComposerChange}
+          onKeyDown={composerKeyHandler(onComposerSend)}
+          placeholder={"Message"}
+        />
       )}
     </div>
   );
@@ -2421,61 +2077,6 @@ function TypingDots({ color }: { color: string }) {
 
 /* ----- Shared composer icons (user-provided paths) ----- */
 
-function MicIcon({ size = 22 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      aria-hidden
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M19 10V12C19 15.87 15.87 19 12 19M5 10V12C5 15.87 8.13 19 12 19M12 19V22M8 22H16M12 15C10.34 15 9 13.66 9 12V5C9 3.34 10.34 2 12 2C13.66 2 15 3.34 15 5V12C15 13.66 13.66 15 12 15Z" />
-    </svg>
-  );
-}
-
-function AttachmentIcon({ size = 22 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      aria-hidden
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M21.15 10.9L12.14 19.92C10.09 21.97 6.76 21.97 4.71 19.92C2.66 17.86 2.66 14.54 4.71 12.49L13.73 3.47C15.09 2.11 17.31 2.11 18.68 3.47C20.04 4.84 20.04 7.06 18.68 8.42L10.02 17.09C9.33 17.77 8.22 17.77 7.54 17.09C6.86 16.4 6.86 15.3 7.54 14.61L15.14 7.01" />
-    </svg>
-  );
-}
-
-function CameraIcon({ size = 22 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      aria-hidden
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M2 8.37722C2 8.0269 2 7.85174 2.01462 7.70421C2.1556 6.28127 3.28127 5.1556 4.70421 5.01462C4.85174 5 5.03636 5 5.40558 5C5.54785 5 5.61899 5 5.67939 4.99634C6.45061 4.94963 7.12595 4.46288 7.41414 3.746C7.43671 3.68986 7.45781 3.62657 7.5 3.5C7.54219 3.37343 7.56329 3.31014 7.58586 3.254C7.87405 2.53712 8.54939 2.05037 9.32061 2.00366C9.38101 2 9.44772 2 9.58114 2H14.4189C14.5523 2 14.619 2 14.6794 2.00366C15.4506 2.05037 16.126 2.53712 16.4141 3.254C16.4367 3.31014 16.4578 3.37343 16.5 3.5C16.5422 3.62657 16.5633 3.68986 16.5859 3.746C16.874 4.46288 17.5494 4.94963 18.3206 4.99634C18.381 5 18.4521 5 18.5944 5C18.9636 5 19.1483 5 19.2958 5.01462C20.7187 5.1556 21.8444 6.28127 21.9854 7.70421C22 7.85174 22 8.0269 22 8.37722V16.2C22 17.8802 22 18.7202 21.673 19.362C21.3854 19.9265 20.9265 20.3854 20.362 20.673C19.7202 21 18.8802 21 17.2 21H6.8C5.11984 21 4.27976 21 3.63803 20.673C3.07354 20.3854 2.6146 19.9265 2.32698 19.362C2 18.7202 2 17.8802 2 16.2V8.37722Z" />
-      <path d="M12 16.5C14.2091 16.5 16 14.7091 16 12.5C16 10.2909 14.2091 8.5 12 8.5C9.79086 8.5 8 10.2909 8 12.5C8 14.7091 9.79086 16.5 12 16.5Z" />
-    </svg>
-  );
-}
-
 function DiscordStickerIcon({ size = 20 }: { size?: number }) {
   return (
     <svg
@@ -2565,24 +2166,6 @@ function DiscordGiftIcon({ size = 20 }: { size?: number }) {
           />
         </g>
       </g>
-    </svg>
-  );
-}
-
-function EmojiIcon({ size = 22 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      aria-hidden
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M8 14C8 14 9.5 16 12 16C14.5 16 16 14 16 14M15 9H15.01M9 9H9.01M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12ZM15.5 9C15.5 9.27614 15.2761 9.5 15 9.5C14.7239 9.5 14.5 9.27614 14.5 9C14.5 8.72386 14.7239 8.5 15 8.5C15.2761 8.5 15.5 8.72386 15.5 9ZM9.5 9C9.5 9.27614 9.27614 9.5 9 9.5C8.72386 9.5 8.5 9.27614 8.5 9C8.5 8.72386 8.72386 8.5 9 8.5C9.27614 8.5 9.5 8.72386 9.5 9Z" />
     </svg>
   );
 }

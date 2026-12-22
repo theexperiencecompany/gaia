@@ -8,7 +8,7 @@ import { DAY_MOMENTS } from "@/features/demo/constants/dayMoments";
 import {
   buildDay,
   clockLabel,
-  formatWeekly,
+  formatGain,
   minutesReached,
 } from "@/features/demo/utils/buildDay";
 
@@ -54,11 +54,11 @@ describe("labels", () => {
   });
 
   it.each([
-    [45, "45 minutes"],
-    [60, "1 hour"],
-    [225, "4 hours"],
-    [195, "3.5 hours"],
+    [45, "+45m"],
+    [60, "+1h"],
+    [420, "+7h"],
+    [195, "+3.5h"],
   ])("%i minutes a week reads %s", (minutes, label) => {
-    expect(formatWeekly(minutes)).toBe(label);
+    expect(formatGain(minutes)).toBe(label);
   });
 });

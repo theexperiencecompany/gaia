@@ -7,7 +7,7 @@ from shared.py.analytics.catalog.base import ServerEvent, WebEvent
 from shared.py.analytics.catalog.properties import Identifier
 
 __all__ = [
-    "DemoSignupClicked",
+    "DemoCheckoutClicked",
     "DemoStepCompleted",
     "FirstStepsCollapsed",
     "FirstStepsStepClicked",
@@ -87,6 +87,7 @@ DemoRole = Literal[
     "student",
     "other",
 ]
+DemoPlatform = Literal["telegram", "whatsapp", "imessage"]
 
 
 class DemoStepCompleted(WebEvent):
@@ -95,19 +96,21 @@ class DemoStepCompleted(WebEvent):
     event: ClassVar[str] = "demo:step_completed"
     budget_per_user_day: ClassVar[int] = 30
 
-    step: Literal["role", "needs"]
+    step: Literal["role", "needs", "platform"]
     role: DemoRole
     needs_count: int | None = None
+    platform: DemoPlatform | None = None
 
 
-class DemoSignupClicked(WebEvent):
-    """A visitor who watched their demo day clicked through to sign up."""
+class DemoCheckoutClicked(WebEvent):
+    """A visitor who watched their demo day pressed the button that opens Pro checkout."""
 
-    event: ClassVar[str] = "demo:signup_clicked"
+    event: ClassVar[str] = "demo:checkout_clicked"
     budget_per_user_day: ClassVar[int] = 10
 
     role: DemoRole
     needs_count: int
+    platform: DemoPlatform
     weekly_minutes_saved: int
 
 

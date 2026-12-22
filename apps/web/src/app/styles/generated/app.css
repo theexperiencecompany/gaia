@@ -1143,7 +1143,12 @@
 @source "../../../features/landing/components/demo/DummyComposer.tsx";
 @source "../../../features/landing/components/demo/DummySlashCommandDropdown.tsx";
 @source "../../../features/landing/components/iphone/ChatDemo.tsx";
+@source "../../../features/landing/components/iphone/glassParts.tsx";
+@source "../../../features/landing/components/iphone/icons.tsx";
+@source "../../../features/landing/components/iphone/ios26.tsx";
+@source "../../../features/landing/components/iphone/telegramGlass.tsx";
 @source "../../../features/landing/components/iphone/useStaggeredMessages.ts";
+@source "../../../features/landing/components/iphone/whatsappGlass.tsx";
 @source "../../../features/onboarding/components/stages/Chat.tsx";
 @source "../../../features/onboarding/components/stages/index.ts";
 @source "../../../features/onboarding/components/stages/PaidReveal.tsx";

@@ -6232,7 +6232,8 @@
           "pricing_card",
           "payment_retry",
           "checkout_resume",
-          "onboarding"
+          "onboarding",
+          "demo"
         ],
         "title": "CheckoutSource",
         "type": "string"

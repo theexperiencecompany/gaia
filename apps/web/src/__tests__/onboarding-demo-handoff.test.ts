@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A visitor who answered role and pains on /demo must not be asked them
+ * A visitor who answered role, pains and chat app on /demo must not be asked them
  * again after signing up: a new account's onboarding opens at the first
  * question the demo did not cover.
  */
@@ -27,6 +27,7 @@ const HEARD_FROM_INDEX = questions.findIndex(
 const founderDemo: DemoAnswers = {
   profession: "founder",
   needs: ["inbox", "founder_competitors"],
+  platform: "whatsapp",
   heardFrom: null,
 };
 
@@ -57,6 +58,7 @@ describe("onboarding resumes from the /demo answers", () => {
       "inbox",
       "founder_competitors",
     ]);
+    expect(result.current.preferredPlatform).toBe("whatsapp");
   });
 
   it("closes every question when the outreach link named the source", () => {
@@ -99,6 +101,7 @@ describe("onboarding resumes from the /demo answers", () => {
 
     expect(result.current.responses[FIELD_NAMES.PROFESSION]).toBe("sales");
     expect(result.current.selectedNeeds).toEqual(["sales_leads"]);
+    expect(result.current.preferredPlatform).toBeNull();
   });
 
   it("ignores storage that is not the demo's shape", () => {

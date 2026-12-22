@@ -78,16 +78,12 @@ export function yearlyWorkWeeks(weeklyMinutes: number): number {
   return Math.round(yearlyHours(weeklyMinutes) / HOURS_PER_WORK_WEEK);
 }
 
-/** "7h" / "45m": the compact form beside each moment. */
-export function formatShort(minutes: number): string {
-  return minutes < 60
-    ? `${minutes}m`
-    : `${Math.round((minutes / 60) * 2) / 2}h`;
+/** Weekly minutes as hours, to the nearest half hour. */
+export function weeklyHours(weeklyMinutes: number): number {
+  return Math.round((weeklyMinutes / 60) * 2) / 2;
 }
 
-/** "3.5 hours" / "45 minutes": weekly figures under an hour stay in minutes. */
-export function formatWeekly(weeklyMinutes: number): string {
-  if (weeklyMinutes < 60) return `${weeklyMinutes} minutes`;
-  const hours = Math.round((weeklyMinutes / 60) * 2) / 2;
-  return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+/** "+7h" / "+45m": the time one moment of the day gives back each week. */
+export function formatGain(minutes: number): string {
+  return minutes < 60 ? `+${minutes}m` : `+${weeklyHours(minutes)}h`;
 }

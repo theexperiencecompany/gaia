@@ -84,6 +84,7 @@ export function Platforms({ state, dispatch, onConfirmed }: PlatformsProps) {
           <OnboardingPlatformPreview
             profession={profession}
             hoveredPlatform={hoveredPlatform}
+            initialPlatform={state.preferredPlatform}
             userFirstName={userFirstName}
           />
         </m.div>

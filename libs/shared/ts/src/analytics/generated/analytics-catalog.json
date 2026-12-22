@@ -3481,18 +3481,18 @@
       }
     },
     {
-      "event": "demo:signup_clicked",
-      "class": "DemoSignupClicked",
+      "event": "demo:checkout_clicked",
+      "class": "DemoCheckoutClicked",
       "owner": "web",
       "domain": "demo",
-      "description": "A visitor who watched their demo day clicked through to sign up.",
+      "description": "A visitor who watched their demo day pressed the button that opens Pro checkout.",
       "previous_names": [],
       "budget_per_user_day": 10,
       "at_most_once_ttl_seconds": null,
       "base_properties": null,
       "properties": {
         "additionalProperties": false,
-        "description": "A visitor who watched their demo day clicked through to sign up.",
+        "description": "A visitor who watched their demo day pressed the button that opens Pro checkout.",
         "properties": {
           "role": {
             "enum": [
@@ -3514,6 +3514,15 @@
             "title": "Needs Count",
             "type": "integer"
           },
+          "platform": {
+            "enum": [
+              "telegram",
+              "whatsapp",
+              "imessage"
+            ],
+            "title": "Platform",
+            "type": "string"
+          },
           "weekly_minutes_saved": {
             "title": "Weekly Minutes Saved",
             "type": "integer"
@@ -3522,9 +3531,10 @@
         "required": [
           "role",
           "needs_count",
+          "platform",
           "weekly_minutes_saved"
         ],
-        "title": "DemoSignupClicked",
+        "title": "DemoCheckoutClicked",
         "type": "object"
       }
     },
@@ -3545,7 +3555,8 @@
           "step": {
             "enum": [
               "role",
-              "needs"
+              "needs",
+              "platform"
             ],
             "title": "Step",
             "type": "string"
@@ -3577,6 +3588,23 @@
             ],
             "default": null,
             "title": "Needs Count"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "enum": [
+                  "telegram",
+                  "whatsapp",
+                  "imessage"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Platform"
           }
         },
         "required": [
@@ -6374,7 +6402,8 @@
               "pricing_card",
               "payment_retry",
               "checkout_resume",
-              "onboarding"
+              "onboarding",
+              "demo"
             ],
             "title": "Source",
             "type": "string"

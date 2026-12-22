@@ -199,7 +199,7 @@ export type WebEventName =
   | "chat:voice_mode_toggled"
   | "connected_app:server_url_copied"
   | "cta:get_started_clicked"
-  | "demo:signup_clicked"
+  | "demo:checkout_clicked"
   | "demo:step_completed"
   | "desktop_popup:dismissed"
   | "desktop_popup:opened"
@@ -776,15 +776,17 @@ export interface EventProperties {
     "location"?: "chat_demo";
     "has_small_text"?: boolean;
   };
-  "demo:signup_clicked": {
+  "demo:checkout_clicked": {
     "role": "founder" | "executive" | "sales" | "product" | "creative" | "engineering" | "marketing" | "finance" | "student" | "other";
     "needs_count": number;
+    "platform": "telegram" | "whatsapp" | "imessage";
     "weekly_minutes_saved": number;
   };
   "demo:step_completed": {
-    "step": "role" | "needs";
+    "step": "role" | "needs" | "platform";
     "role": "founder" | "executive" | "sales" | "product" | "creative" | "engineering" | "marketing" | "finance" | "student" | "other";
     "needs_count"?: number;
+    "platform"?: "telegram" | "whatsapp" | "imessage";
   };
   "desktop_popup:dismissed": Record<string, never>;
   "desktop_popup:opened": {
@@ -1245,7 +1247,7 @@ export interface EventProperties {
     "summary_length": number;
   };
   "payment:checkout_abandoned": {
-    "source": "paywall_modal" | "pricing_card" | "payment_retry" | "checkout_resume" | "onboarding";
+    "source": "paywall_modal" | "pricing_card" | "payment_retry" | "checkout_resume" | "onboarding" | "demo";
     "billing_cycle": "monthly" | "yearly";
     "furthest_step": "not_loaded" | "opened" | "details_submitted" | "payment_page" | "pay_pressed";
   };

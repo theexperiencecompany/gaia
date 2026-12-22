@@ -12,6 +12,7 @@ export const initialState: OnboardingState = {
   paidRevealAcked: false,
   platformsConfirmed: false,
   connectedPlatform: null,
+  preferredPlatform: null,
 
   isRestarting: false,
 

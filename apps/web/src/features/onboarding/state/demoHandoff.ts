@@ -16,6 +16,10 @@ import {
   type OnboardingNeed,
   questions,
 } from "../constants";
+import {
+  isPreviewPlatform,
+  type PlatformPreviewPlatform,
+} from "../constants/platformPreviewMessages";
 import type { OnboardingState } from "./types";
 
 const DEMO_ANSWERS_KEY = "gaia.demo.answers.v1";
@@ -23,6 +27,7 @@ const DEMO_ANSWERS_KEY = "gaia.demo.answers.v1";
 export interface DemoAnswers {
   profession: string;
   needs: OnboardingNeed[];
+  platform: PlatformPreviewPlatform;
   heardFrom: HeardFrom | null;
 }
 
@@ -83,6 +88,10 @@ export function demoDraft(): Partial<OnboardingState> | null {
     typeof stored.heardFrom === "string" && isHeardFrom(stored.heardFrom)
       ? stored.heardFrom
       : null;
+  const preferredPlatform =
+    typeof stored.platform === "string" && isPreviewPlatform(stored.platform)
+      ? stored.platform
+      : null;
 
   if (!profession && needs.length === 0) return null;
 
@@ -101,5 +110,6 @@ export function demoDraft(): Partial<OnboardingState> | null {
     },
     questionIndex,
     selectedNeeds: needs,
+    preferredPlatform,
   };
 }

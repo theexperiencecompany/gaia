@@ -1,81 +1,108 @@
 "use client";
 
-import { RepeatIcon } from "@icons";
+import { Chip, Tooltip } from "@heroui/react";
+import { RedoIcon } from "@icons";
 import * as m from "motion/react-m";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
+import { shapeVariants } from "@/components/shared/shape";
 import { OnboardingCTAButton } from "@/features/onboarding/components/OnboardingCTAButton";
 import { ROLE_PHRASES } from "@/features/onboarding/constants";
 import { MOTION_FADE_UP } from "@/features/onboarding/constants/motion";
+import { OPTION_STYLE } from "@/features/onboarding/constants/optionStyle";
+import type { ProfessionValue } from "@/features/onboarding/constants/options.types";
+import type { PlatformPreviewPlatform } from "@/features/onboarding/constants/platformPreviewMessages";
 import { useDayPlayback } from "../hooks/useDayPlayback";
+import { useDemoCheckout } from "../hooks/useDemoCheckout";
 import type { DemoDay } from "../utils/buildDay";
+import { DemoMoments } from "./DemoMoments";
 import { DemoPhone } from "./DemoPhone";
 import { DemoSavings } from "./DemoSavings";
-import { DemoTimeline } from "./DemoTimeline";
+
+/** "Your day as a founder", "Your day in sales"; a typed-in role reads plainly. */
+function dayLabel(profession: ProfessionValue): string {
+  const phrase = ROLE_PHRASES[profession];
+  if (!phrase) return "Your day with GAIA";
+  return phrase.startsWith("in ")
+    ? `Your day ${phrase}`
+    : `Your day as ${phrase}`;
+}
 
 interface DemoDayViewProps {
-  profession: string;
+  profession: ProfessionValue;
+  platform: PlatformPreviewPlatform;
   day: DemoDay;
   onEdit: () => void;
-  onSignup: () => void;
+  /** Records the click; the checkout itself is the demo's own. */
+  onCheckout: () => void;
 }
 
 export function DemoDayView({
   profession,
+  platform,
   day,
   onEdit,
-  onSignup,
+  onCheckout,
 }: DemoDayViewProps) {
   const playback = useDayPlayback(day);
-  const who = ROLE_PHRASES[profession];
+  const checkout = useDemoCheckout();
+  const { icon: RoleIcon, tint } = OPTION_STYLE[profession];
 
   return (
     <m.section
-      className="flex w-full flex-col-reverse items-center gap-10 lg:flex-row lg:items-start lg:justify-center"
+      className="grid w-full max-w-5xl items-center gap-12 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-20"
       {...MOTION_FADE_UP}
     >
-      <div className="flex w-full max-w-md flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-medium text-zinc-100 sm:text-3xl">
-            {who ? `A day with GAIA when you're ${who}` : "A day with GAIA"}
-          </h2>
-          <p className="text-zinc-400">
-            Built from what you picked. Every message here is work you never
-            touch.
-          </p>
+      <div className="mx-auto flex w-full max-w-md flex-col gap-8">
+        <div className="flex flex-col gap-4">
+          {/* The same chip the role was picked with, so the answer reads back as itself. */}
+          <Chip
+            size="lg"
+            variant="tertiary"
+            className={shapeVariants({
+              shape: "pill",
+              className: `self-start ${tint.idle}`,
+            })}
+          >
+            <RoleIcon className="size-4 shrink-0" />
+            <Chip.Label className="font-medium">
+              {dayLabel(profession)}
+            </Chip.Label>
+          </Chip>
+          <DemoSavings
+            minutesSoFar={playback.minutesSoFar}
+            weeklyMinutes={day.weeklyMinutes}
+          />
         </div>
-        <DemoTimeline
-          moments={day.moments}
-          activeIndex={playback.activeIndex}
-        />
-        <DemoSavings
-          minutesSoFar={playback.minutesSoFar}
-          weeklyMinutes={day.weeklyMinutes}
-          finished={playback.finished}
-        />
-        <div className="flex flex-col items-start gap-3">
-          <OnboardingCTAButton href={signupCtaHref()} onClick={onSignup}>
-            Get this day, starting tomorrow
+        <DemoMoments moments={day.moments} activeIndex={playback.activeIndex} />
+        <div className="flex flex-wrap items-center gap-2">
+          <OnboardingCTAButton
+            disabled={checkout.isDisabled}
+            onClick={() => {
+              onCheckout();
+              void checkout.start();
+            }}
+          >
+            Get this day for {checkout.dailyPrice} a day
           </OnboardingCTAButton>
-          <p className="text-sm text-zinc-500">
-            Your answers come with you, so setup takes a minute.
-          </p>
-          <div className="flex gap-2">
-            <GaiaButton variant="ghost" size="sm" onPress={playback.replay}>
-              <RepeatIcon className="size-4" />
-              Replay
+          <Tooltip delay={150}>
+            <GaiaButton
+              variant="ghost"
+              isIconOnly
+              aria-label="Replay the day"
+              onPress={playback.replay}
+            >
+              <RedoIcon className="size-4" />
             </GaiaButton>
-            <GaiaButton variant="ghost" size="sm" onPress={onEdit}>
-              Change answers
-            </GaiaButton>
-          </div>
+            <Tooltip.Content placement="top">Replay the day</Tooltip.Content>
+          </Tooltip>
+          <GaiaButton variant="ghost" onPress={onEdit}>
+            Change answers
+          </GaiaButton>
         </div>
-        <p className="text-xs text-zinc-600">
-          Time saved is an estimate, from typical time spent on these tasks each
-          week.
-        </p>
       </div>
-      <DemoPhone day={day} playback={playback} />
+      <div className="flex justify-center">
+        <DemoPhone platform={platform} day={day} playback={playback} />
+      </div>
     </m.section>
   );
 }

@@ -65,6 +65,7 @@ class CheckoutSource(StrEnum):
     PAYMENT_RETRY = "payment_retry"
     CHECKOUT_RESUME = "checkout_resume"
     ONBOARDING = "onboarding"
+    DEMO = "demo"
 
     @property
     def return_path(self) -> str:
