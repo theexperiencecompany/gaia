@@ -1291,6 +1291,9 @@ class TestSaveOnboardingAnswers:
                 "email": "user@example.com",
                 "id": sample_user_id,
                 "platform_links": {"telegram": {"id": "tg-1"}},
+                "onboarding": {
+                    "preferences": {"profession": "founder", "needs": ["inbox"], "language": "de"}
+                },
             }
         )
         answers = OnboardingAnswers(profession="founder", needs=[OnboardingNeed.INBOX])
@@ -1310,6 +1313,8 @@ class TestSaveOnboardingAnswers:
             [OnboardingNeed.INBOX],
             "telegram",
         )
+        # Stored by an earlier save; completion looks the question up by it too.
+        assert prefs.language == "de"
         # The task name is how this shows up in the wide event; unnamed, a stuck
         # prewarm is indistinguishable from every other background task.
         assert spawn.call_args.kwargs["name"] == f"prewarm_first_question:{sample_user_id}"
