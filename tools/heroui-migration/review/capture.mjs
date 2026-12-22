@@ -44,8 +44,9 @@ const states = JSON.parse(readFileSync(join(HERE, "states.json"), "utf8"));
 const jobs = [];
 for (const target of inventory.targets.filter((t) => (!ONLY || ONLY.includes(t.key)) && (!AREAS || AREAS.includes(t.area)))) {
   const list = states[target.key];
-  if (!Array.isArray(list)) throw new Error(`states.json has no state list for ${target.key}: run discover.mjs`);
-  for (const vp of VIEWPORTS) jobs.push({ target, vp, steps: list });
+  // A route added since discover.mjs last ran still gets its page shot.
+  if (!Array.isArray(list)) console.log(`  ${target.key}: page only, no states recorded (discover.mjs --only ${target.key})`);
+  for (const vp of VIEWPORTS) jobs.push({ target, vp, steps: list ?? [] });
 }
 
 /** A light capture that silently rendered dark would pass every check. A page outside the app layout (404) has no theme. */

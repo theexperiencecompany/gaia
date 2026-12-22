@@ -70,10 +70,7 @@ cmd_before() {
   git -C "$REVIEW_HOME/before" rev-parse HEAD > "$OUT/before.sha"
   node "$HERE/inventory.mjs" --tree "$REVIEW_HOME/before" --out "$OUT"
   bash "$STACK" stop before; bash "$STACK" serve before
-  if [ "${REDISCOVER:-}" = 1 ] || ! node -e '
-    const s = require(process.argv[1]); const inv = require(process.argv[2]);
-    process.exit(inv.targets.every((t) => Array.isArray(s[t.key])) ? 0 : 1);' "$HERE/states.json" "$OUT/inventory.json" 2>/dev/null; then
-    [ -f "$HERE/states.json" ] || echo '{}' > "$HERE/states.json"
+  if [ "${REDISCOVER:-}" = 1 ] || [ ! -f "$HERE/states.json" ]; then
     node "$HERE/discover.mjs" --out "$OUT"
   fi
   rm -rf "$OUT/shots/before"
