@@ -16,7 +16,7 @@ export function GaiaWordmark({
   className,
   priority,
   ...size
-}: GaiaWordmarkProps) {
+}: Readonly<GaiaWordmarkProps>) {
   return (
     <>
       <Image

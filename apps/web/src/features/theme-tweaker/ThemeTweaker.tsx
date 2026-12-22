@@ -36,11 +36,11 @@ function ShadeRow({
   name,
   value,
   onChange,
-}: {
+}: Readonly<{
   name: string;
   value: string;
   onChange: (hex: string) => void;
-}) {
+}>) {
   return (
     <ColorPicker
       value={value}

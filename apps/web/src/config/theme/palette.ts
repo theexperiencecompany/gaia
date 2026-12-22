@@ -134,9 +134,9 @@ const hueSteps = (steps: Shades, hues: Iterable<string> = HUES): Shades =>
 const withGray = (shades: Shades): Shades => ({
   ...shades,
   ...Object.fromEntries(
-    Object.entries(shades)
-      .filter(([name]) => name.startsWith("zinc-"))
-      .map(([name, value]) => [name.replace("zinc", "gray"), value]),
+    Object.entries(shades).flatMap(([name, value]) =>
+      name.startsWith("zinc-") ? [[name.replace("zinc", "gray"), value]] : [],
+    ),
   ),
 });
 

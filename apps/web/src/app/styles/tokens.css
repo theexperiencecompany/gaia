@@ -83,11 +83,6 @@
   --field-placeholder: #a1a1aa;
   /* v2 flat field: default-100 (zinc-800) */
   --field-background: var(--gaia-field-background);
-}
-
-.dark,
-.on-media,
-.bg-black {
   --accent-soft-foreground: #66aaf9;
   /* v2 flat danger text: danger-400 in dark, lighter than the solid #f31260 */
   --danger-soft-foreground: #f54180;

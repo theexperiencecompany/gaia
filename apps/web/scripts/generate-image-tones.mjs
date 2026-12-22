@@ -16,7 +16,7 @@ const WEB = path.resolve(import.meta.dirname, "..");
 const OUT = path.join(WEB, "src/app/styles/generated/image-tones.css");
 const LOGOS = "public/{images/{icons,logos,brands},brand}/**/*.{png,webp,svg}";
 /** A file whose whole job is to be one tone: the brand page shows both, and GaiaWordmark picks one. */
-const FIXED_TONE = /^\/brand\/|text_w_logo_/;
+const FIXED_TONE = /(?:^\/brand\/)|(?:text_w_logo_)/;
 const LIGHT_SURFACES = [
   [255, 255, 255],
   [237, 237, 240],

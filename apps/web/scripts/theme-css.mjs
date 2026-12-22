@@ -63,19 +63,16 @@ export function rootTokens(roots, theme) {
 
 const VAR = /var\(\s*(--[\w-]+)\s*(?:,((?:[^()]|\([^()]*\))*))?\)/;
 
-/** Substitute every root token, so two spellings of one colour compare equal. */
-export function resolveValue(value, tokens) {
-  let out = value;
-  const kept = [];
-  for (let depth = 0; depth < 200; depth += 1) {
-    const match = out.match(VAR);
-    if (!match) break;
-    const [whole, token, fallback] = match;
-    const replacement = tokens.get(token) ?? fallback?.trim();
-    if (replacement === undefined) kept.push(whole);
-    out = out.replace(whole, () => replacement ?? `\u0000${kept.length - 1}\u0000`);
-  }
-  return out.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)]).replace(/\s+/g, " ").trim();
+/** Substitute every root token, so two spellings of one colour compare equal; a token set nowhere stays as written. */
+export function resolveValue(value, tokens, depth = 0) {
+  const match = depth < 200 ? value.match(VAR) : null;
+  if (!match) return value.replace(/\s+/g, " ").trim();
+  const [whole, token, fallback] = match;
+  const before = value.slice(0, match.index);
+  const after = value.slice(match.index + whole.length);
+  const replacement = tokens.get(token) ?? fallback?.trim();
+  if (replacement !== undefined) return resolveValue(before + replacement + after, tokens, depth + 1);
+  return `${before}${whole}${resolveValue(after, tokens, depth + 1)}`.replace(/\s+/g, " ").trim();
 }
 
 /** Every declaration of a sheet as "context | selector | property: resolved value", in cascade order. */

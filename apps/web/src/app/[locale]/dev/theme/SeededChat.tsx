@@ -33,7 +33,10 @@ const MARKDOWN_REPLY = [
   "```",
 ].join("\n");
 
-function Bot({ id, text }: { id: string; text: string }): JSX.Element {
+function Bot({
+  id,
+  text,
+}: Readonly<{ id: string; text: string }>): JSX.Element {
   return (
     <ChatBubbleBot
       {...BASE_MESSAGE_SCHEMA}

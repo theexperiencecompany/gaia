@@ -9,6 +9,42 @@ import tinycolor from "tinycolor2";
 import { toneVariants } from "@/components/shared/tone";
 import { type Tool, toolFaviconUrl } from "@/data/tools";
 
+const FAVICON_SAMPLE_PX = 10;
+
+/** The favicon scaled down to 10x10, so the browser does the averaging. */
+function readPixels(image: HTMLImageElement): Uint8ClampedArray | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = FAVICON_SAMPLE_PX;
+  canvas.height = FAVICON_SAMPLE_PX;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0, FAVICON_SAMPLE_PX, FAVICON_SAMPLE_PX);
+  return ctx.getImageData(0, 0, FAVICON_SAMPLE_PX, FAVICON_SAMPLE_PX).data;
+}
+
+/** The class that inverts a favicon in the theme it would vanish in; empty when it shows in both. */
+function flipFor(data: Uint8ClampedArray | null): string {
+  if (!data) return "";
+  const pixelCount = data.length / 4;
+  const sum = [0, 0, 0];
+  let opaque = 0;
+  let white = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const rgb = [data[i], data[i + 1], data[i + 2]];
+    rgb.forEach((value, channel) => {
+      sum[channel] += value;
+    });
+    if (data[i + 3] <= 128) continue;
+    opaque += 1;
+    if (Math.min(...rgb) > 200) white += 1;
+  }
+  const [r, g, b] = sum.map((total) => Math.round(total / pixelCount));
+  if (tinycolor({ r, g, b }).getBrightness() < 30) return "flip-on-dark";
+  // A white mark on transparency; a white tile is opaque to its corners.
+  const isWhiteMark = white > opaque * 0.9 && opaque < pixelCount * 0.8;
+  return isWhiteMark ? "flip-on-light" : "";
+}
+
 interface ToolCardProps {
   tool: Tool;
   metadata?: URLResponse;
@@ -17,55 +53,15 @@ interface ToolCardProps {
 const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
   const elementRef = useRef<HTMLAnchorElement>(null);
   const [imageError, setImageError] = useState(false);
-  const [isDarkFavicon, setIsDarkFavicon] = useState(false);
-  const [isLightFavicon, setIsLightFavicon] = useState(false);
+  const [faviconFlip, setFaviconFlip] = useState("");
   const [faviconError, setFaviconError] = useState(false);
 
   const checkImageBrightness = (imgElement: HTMLImageElement) => {
     try {
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-
-      // Scale down to 10x10 for faster sampling - browser handles averaging
-      const size = 10;
-      canvas.width = size;
-      canvas.height = size;
-
-      ctx.drawImage(imgElement, 0, 0, size, size);
-      const imageData = ctx.getImageData(0, 0, size, size);
-      const data = imageData.data;
-
-      let opaque = 0;
-      let white = 0;
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      const dataLength = data.length;
-      const pixelCount = dataLength / 4;
-
-      for (let i = 0; i < dataLength; i += 4) {
-        if (data[i + 3] > 128) {
-          opaque += 1;
-          if (Math.min(data[i], data[i + 1], data[i + 2]) > 200) white += 1;
-        }
-        r += data[i];
-        g += data[i + 1];
-        b += data[i + 2];
-      }
-
-      const avgColor = tinycolor({
-        r: Math.round(r / pixelCount),
-        g: Math.round(g / pixelCount),
-        b: Math.round(b / pixelCount),
-      });
-
-      setIsDarkFavicon(avgColor.getBrightness() < 30);
-      // A white mark on transparency; a white tile is opaque to its corners.
-      setIsLightFavicon(white > opaque * 0.9 && opaque < pixelCount * 0.8);
+      setFaviconFlip(flipFor(readPixels(imgElement)));
     } catch {
       // CORS or other errors - skip brightness check
-      setIsDarkFavicon(false);
+      setFaviconFlip("");
     }
   };
 
@@ -96,7 +92,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
                 width={100}
                 height={100}
                 alt={`${tool.name} favicon`}
-                className={`h-6 w-6 object-contain ${isDarkFavicon ? "flip-on-dark" : isLightFavicon ? "flip-on-light" : ""}`}
+                className={`h-6 w-6 object-contain ${faviconFlip}`}
                 src={favicon}
                 unoptimized
                 onLoad={(e) => checkImageBrightness(e.currentTarget)}
@@ -139,7 +135,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
                   width={20}
                   height={20}
                   alt={`${tool.name} favicon`}
-                  className={`h-5 w-5 rounded-sm ${isDarkFavicon ? "flip-on-dark" : isLightFavicon ? "flip-on-light" : ""}`}
+                  className={`h-5 w-5 rounded-sm ${faviconFlip}`}
                   src={favicon}
                   unoptimized
                   onLoad={(e) => checkImageBrightness(e.currentTarget)}
