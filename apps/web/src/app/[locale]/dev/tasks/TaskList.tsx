@@ -184,9 +184,7 @@ export function OwnerSection({
       {repeating.length > 0 && (
         <>
           <div className="flex items-center justify-between px-2 pb-1 pt-6">
-            <h3 className="text-[13px] font-medium text-zinc-500">
-              Repeating workflows
-            </h3>
+            <h3 className="text-[13px] font-medium text-zinc-500">Repeating</h3>
             {turnedOff.length > 0 && running.length > 0 && (
               <GaiaButton
                 size="sm"

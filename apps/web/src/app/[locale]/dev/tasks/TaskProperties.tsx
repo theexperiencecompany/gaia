@@ -1,20 +1,16 @@
 "use client";
 
-import { Popover } from "@heroui/react";
-import { Flag02Icon, Tick02Icon } from "@icons";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { shapeVariants } from "@/components/shared/shape";
-import { cn } from "@/lib/utils";
-import type { Priority } from "@/types/features/todoTypes";
 import { appName } from "../marketplace/appModel";
 import { AppIcon } from "./AppIcon";
 import { PropertyRow } from "./PropertyRow";
 import Segmented from "./Segmented";
-import { statusLine } from "./statusModel";
+import { statusLine, waitingOf } from "./statusModel";
 import TaskApps from "./TaskApps";
 import { TaskIconTile } from "./TaskIconTile";
+import TaskMore, { PriorityRow } from "./TaskMore";
 import {
   type Delivery,
   isRepeating,
@@ -30,15 +26,8 @@ type Update = (patch: Partial<Task>) => void;
 /** Where GAIA's word about a task goes: straight to you, into the morning brief, or nowhere. */
 export const DELIVERY_OPTIONS: { key: Delivery; label: string }[] = [
   { key: "now", label: "Now" },
-  { key: "brief", label: "In brief" },
+  { key: "brief", label: "Brief" },
   { key: "silent", label: "Off" },
-];
-
-const PRIORITY: { key: Priority; label: string; color: string }[] = [
-  { key: "high", label: "High", color: "text-red-500" },
-  { key: "medium", label: "Medium", color: "text-yellow-500" },
-  { key: "low", label: "Low", color: "text-blue-500" },
-  { key: "none", label: "None", color: "text-zinc-600" },
 ];
 
 const STATUS_FLAG: Record<StatusFlag, string> = {
@@ -47,58 +36,12 @@ const STATUS_FLAG: Record<StatusFlag, string> = {
   waiting_for_reply: "Waiting for a reply",
 };
 
-function PriorityRow({ task, update }: { task: Task; update: Update }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const current = PRIORITY.find((item) => item.key === task.priority);
-  return (
-    <PropertyRow label="Priority">
-      <Popover isOpen={isOpen} onOpenChange={setIsOpen}>
-        <GaiaButton
-          size="sm"
-          variant="property"
-          tone={task.priority === "none" ? "faint" : "bright"}
-          inset="tight"
-          aria-label="Priority"
-          className="-ml-2 h-8 min-w-0 flex-1 justify-start gap-1.5 text-sm"
-        >
-          <Flag02Icon className={cn("size-4", current?.color)} />
-          {current?.label}
-        </GaiaButton>
-        <Popover.Content
-          placement="bottom start"
-          offset={6}
-          className={shapeVariants({
-            shape: "md",
-            className: "w-44 outline-none",
-          })}
-        >
-          <div className="w-full p-1">
-            {PRIORITY.map((item) => (
-              <GaiaButton
-                key={item.key}
-                size="sm"
-                variant="property"
-                tone="bright"
-                inset="tight"
-                onPress={() => {
-                  update({ priority: item.key });
-                  setIsOpen(false);
-                }}
-                className="h-8 w-full justify-start gap-2 text-sm"
-              >
-                <Flag02Icon className={cn("size-4", item.color)} />
-                {item.label}
-                {item.key === task.priority && (
-                  <Tick02Icon className="ml-auto size-4 text-zinc-400" />
-                )}
-              </GaiaButton>
-            ))}
-          </div>
-        </Popover.Content>
-      </Popover>
-    </PropertyRow>
-  );
-}
+/** Why GAIA paused it, where nothing else in the panel says so. */
+const PAUSED: Partial<Record<NonNullable<Task["pauseReason"]>, string>> = {
+  trigger_retired: "The trigger it listened to was retired.",
+  user_dormant: "You were away. It starts again now you're back.",
+  subscription_lapsed: "Your plan ended. It starts again when you renew.",
+};
 
 /** A plain value that is read, not edited: one or two lines on the row. */
 function ReadRow({
@@ -124,6 +67,7 @@ export default function TaskProperties({
   task,
   update,
   parent,
+  related,
   onOpen,
   isWhenOpen,
   onWhenOpenChange,
@@ -132,6 +76,8 @@ export default function TaskProperties({
   update: Update;
   /** The task this one is a subtask of. */
   parent?: Task;
+  /** The tasks this one refers to. */
+  related: Task[];
   onOpen: (task: Task) => void;
   /** Whether the When editor is open, so the panel can open it from a watch's fix. */
   isWhenOpen: boolean;
@@ -144,6 +90,26 @@ export default function TaskProperties({
       ? statusLine(task)
       : undefined;
   const lastReceived = task.when.webhook?.lastReceived;
+  const waiting = isYours ? undefined : waitingOf(task);
+  const whenField = (
+    <WhenField
+      when={task.when}
+      onChange={(when) => update({ when })}
+      forGaia={!isYours}
+      runCount={task.runCount}
+      hidesEnds
+      isOpen={isWhenOpen}
+      onOpenChange={onWhenOpenChange}
+    />
+  );
+  // A reminder is only its words and its time.
+  if (task.isReminder)
+    return (
+      <div>
+        {task.status && <ReadRow label="Status">{task.status}</ReadRow>}
+        {whenField}
+      </div>
+    );
   return (
     <div>
       {task.origin && (
@@ -183,28 +149,36 @@ export default function TaskProperties({
           {task.statusFlags.map((flag) => STATUS_FLAG[flag]).join(", ")}
         </ReadRow>
       )}
-      {task.pauseReason === "trigger_retired" && (
-        <ReadRow label="Paused">
-          The trigger it listened to was retired.
-        </ReadRow>
+      {task.pauseReason && PAUSED[task.pauseReason] && (
+        <ReadRow label="Paused">{PAUSED[task.pauseReason]}</ReadRow>
       )}
       {status && (
         <ReadRow label="Status">
           <span className="line-clamp-3">{status}</span>
         </ReadRow>
       )}
-      <WhenField
-        when={task.when}
-        onChange={(when) => update({ when })}
-        forGaia={!isYours}
-        runCount={task.runCount}
-        isOpen={isWhenOpen}
-        onOpenChange={onWhenOpenChange}
-      />
+      {whenField}
+      {waiting && (
+        <PropertyRow label={waiting.label}>
+          <span className="min-w-0 py-2 text-sm leading-5 text-zinc-200">
+            {waiting.value}
+            {waiting.check && (
+              <span className="block text-[13px] text-zinc-500">
+                {waiting.check}
+              </span>
+            )}
+          </span>
+        </PropertyRow>
+      )}
       {lastReceived && (
         <ReadRow label="Last received">{ago(lastReceived)}</ReadRow>
       )}
-      {takesPriority(task.when) && <PriorityRow task={task} update={update} />}
+      {isYours && takesPriority(task.when) && (
+        <PriorityRow
+          value={task.priority}
+          onPick={(priority) => update({ priority })}
+        />
+      )}
       {!isYours && <TaskApps task={task} update={update} />}
       <PropertyRow
         label={isYours ? "Remind me" : "Tell me"}
@@ -235,6 +209,7 @@ export default function TaskProperties({
           </GaiaButton>
         </PropertyRow>
       )}
+      <TaskMore task={task} update={update} related={related} onOpen={onOpen} />
     </div>
   );
 }

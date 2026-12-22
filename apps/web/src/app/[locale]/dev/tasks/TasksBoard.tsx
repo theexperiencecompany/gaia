@@ -272,6 +272,7 @@ export default function TasksBoard({
             task={opened}
             parent={tasks.find((task) => task.id === opened.parentId)}
             childTasks={tasks.filter((task) => task.parentId === opened.id)}
+            related={tasks.filter((task) => opened.related?.includes(task.id))}
             onChange={replace}
             onAnswer={answer}
             onDelete={remove}

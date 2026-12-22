@@ -967,6 +967,7 @@
 @source "../../[locale]/dev/tasks/TaskIconTile.tsx";
 @source "../../[locale]/dev/tasks/TaskList.tsx";
 @source "../../[locale]/dev/tasks/taskModel.ts";
+@source "../../[locale]/dev/tasks/TaskMore.tsx";
 @source "../../[locale]/dev/tasks/TaskPanel.tsx";
 @source "../../[locale]/dev/tasks/TaskProperties.tsx";
 @source "../../[locale]/dev/tasks/TaskRecord.tsx";
@@ -1214,7 +1215,8 @@
 @source "../../[locale]/dev/tasks/real/realPaths.ts";
 @source "../../[locale]/dev/tasks/real/RealTasks.tsx";
 @source "../../[locale]/dev/tasks/real/UserSwitch.tsx";
-@source "../../[locale]/dev/tasks/views/page.dev.tsx";
+@source "../../[locale]/dev/tasks/shapes/page.dev.tsx";
+@source "../../[locale]/dev/tasks/shapes/shapeTasks.ts";
 @source "../../[locale]/dev/tool-gallery/[tool]/GalleryToolCard.tsx";
 @source "../../[locale]/dev/tool-gallery/[tool]/page.dev.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/ConnectedActions.tsx";

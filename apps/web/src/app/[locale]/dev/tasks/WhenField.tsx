@@ -546,6 +546,7 @@ export default function WhenField({
   onChange,
   forGaia,
   runCount,
+  hidesEnds = false,
   isOpen: openFromOutside,
   onOpenChange,
 }: {
@@ -554,6 +555,8 @@ export default function WhenField({
   forGaia: boolean;
   /** occurrence_count, read against the limit on the Ends row. */
   runCount?: number;
+  /** The panel lists the limit under More, so its row is left out here. */
+  hidesEnds?: boolean;
   /** Set when something outside the row opens the editor, as a watch's fix does. */
   isOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
@@ -608,7 +611,7 @@ export default function WhenField({
           </Popover.Content>
         </Popover>
       </PropertyRow>
-      {ends && (
+      {ends && !hidesEnds && (
         <PropertyRow label="Ends">
           {/* The limit is set in the When editor, so its row opens that editor. */}
           <GaiaButton

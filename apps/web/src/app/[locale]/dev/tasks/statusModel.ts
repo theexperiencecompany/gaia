@@ -2,31 +2,49 @@ import type { Task, TaskAsk } from "./taskModel";
 import { watchStatus } from "./watchModel";
 import { checkDay } from "./whenModel";
 
-/** A sentence ends in one full stop, whatever GAIA's line ended with. */
-const sentence = (text: string) => `${text.replace(/[.\s]+$/, "")}.`;
-
-/**
- * Where a one-off GAIA task stands, in plain words: GAIA's latest line, then
- * what it waits on and when it looks again (waiting_on and scheduled_at).
- */
+/** GAIA's latest line on a one-off task; what it waits for has its own row. */
 export function statusLine(task: Task): string | undefined {
   // A watch stands where its latest reading is; one that can't see says so in its ask.
   if (task.when.watch)
     return task.when.watch.blind ? undefined : watchStatus(task);
+  return task.status;
+}
+
+const capitalised = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+
+/** GAIA's own plan for a waiting task: what would wake it, and when it looks anyway. */
+export interface Waiting {
+  label: "Waiting for" | "Next check";
+  value: string;
+  /** The backup look, under what it waits for. */
+  check?: string;
+}
+
+export function waitingOf(task: Task): Waiting | undefined {
+  if (task.state !== "waiting" || task.when.watch) return undefined;
   const next = task.nextCheck ? checkDay(task.nextCheck) : undefined;
-  if (task.state !== "waiting" || !next) return task.status;
+  const check = next && `Checks again ${next}`;
   switch (task.waitingOn) {
+    case "event":
+      return {
+        label: "Waiting for",
+        value: task.waitingFor ?? "Something new",
+        check,
+      };
     case "sub_todos":
-      return `Waiting on its subtasks. Checks again ${next}.`;
-    case "unplanned":
-      return `Not planned yet. GAIA plans it ${next}.`;
+      return { label: "Waiting for", value: "Its subtasks", check };
     case "user":
-      // The question itself says this, in the ask.
+      // The ask itself says this.
       return undefined;
+    case "unplanned":
+      return next
+        ? { label: "Next check", value: `${capitalised(next)}, to plan it` }
+        : undefined;
     default:
-      return task.status
-        ? `${sentence(task.status)} Checks again ${next}.`
-        : `Checks again ${next}.`;
+      return next
+        ? { label: "Next check", value: capitalised(next) }
+        : undefined;
   }
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { WebhookIcon } from "@icons";
+import { Notification01Icon, WebhookIcon } from "@icons";
 
 import { AppIcon } from "./AppIcon";
 import { type ChipTone, MetaChip } from "./MetaChip";
@@ -13,7 +13,14 @@ import { WatchIcon } from "./WatchIcon";
  * Colour is kept for the two that need you today; an event trigger leads with the
  * app that fires it.
  */
-export function WhenChip({ when }: { when: TaskWhen }) {
+export function WhenChip({
+  when,
+  isReminder = false,
+}: {
+  when: TaskWhen;
+  /** A reminder rings, so its time carries a bell instead of a calendar. */
+  isReminder?: boolean;
+}) {
   if (!when.label) return null;
   // A watch shows what it reads and the latest reading: the one number you'd open it for.
   if (when.watch)
@@ -22,7 +29,7 @@ export function WhenChip({ when }: { when: TaskWhen }) {
         {when.watch.reading?.value ?? when.label}
       </MetaChip>
     );
-  const Icon = WHEN_ICONS[when.kind];
+  const Icon = isReminder ? Notification01Icon : WHEN_ICONS[when.kind];
   const tone: ChipTone = when.overdue
     ? "danger"
     : when.isToday

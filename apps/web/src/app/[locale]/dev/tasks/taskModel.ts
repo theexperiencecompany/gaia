@@ -9,6 +9,9 @@ export type Assignee = "you" | "gaia";
 
 export type Delivery = "now" | "brief" | "silent";
 
+/** delivery_channel: the one chat app a "now" result goes to; unset is your default one. */
+export type ChatApp = "telegram" | "whatsapp" | "slack" | "discord";
+
 export type WhenKind = "anytime" | "at" | "schedule" | "event" | "watch";
 
 /** An event's own settings: trigger_config.trigger_data, by the trigger schema's keys. */
@@ -227,6 +230,8 @@ export interface Task {
   /** Latest line of the run log, as GAIA wrote it. */
   status?: string;
   waitingOn?: WaitingOn;
+  /** What GAIA is watching for on its own, in words; kept apart from the When you set. */
+  waitingFor?: string;
   /** scheduled_at while it waits: the next check, or when a question expires (ISO). */
   nextCheck?: string;
   ask?: TaskAsk;
@@ -245,6 +250,7 @@ export interface Task {
     | "integration_missing"
     | "trigger_retired"
     | "user_dormant"
+    | "subscription_lapsed"
     | "watch_blind";
   source?: TaskSource;
   priority: Priority;
@@ -266,6 +272,13 @@ export interface Task {
   runCount?: number;
   /** delivery: tell you right away, fold it into your brief, or say nothing. */
   delivery: Delivery;
+  channel?: ChatApp;
+  /** reads_only_from_apps: GAIA may look in the apps but never change anything there. */
+  isReadOnly?: boolean;
+  /** Ids of tasks this one refers to (todo_references). */
+  related?: string[];
+  /** A to-do that is only a message at a time: GAIA does no work for it. */
+  isReminder?: boolean;
   /** completed_at falls on today: stays visible, crossed out, until tomorrow. */
   doneToday?: boolean;
 }

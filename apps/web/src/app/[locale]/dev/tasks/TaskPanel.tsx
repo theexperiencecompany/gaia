@@ -32,6 +32,8 @@ interface TaskPanelProps {
   parent?: Task;
   /** The tasks under this one (their parent_id is this task). */
   childTasks: Task[];
+  /** The tasks this one refers to. */
+  related?: Task[];
   onChange: (task: Task) => void;
   onAnswer: (task: Task, answer: AskAnswer) => void;
   onDelete: (task: Task) => void;
@@ -44,8 +46,6 @@ interface TaskPanelProps {
   isPublished?: boolean;
   onPublish?: (input: PublishInput) => void;
   onUnpublish?: () => void;
-  /** column: one scroll, record last (the sidebar). split: the record in its own right column (a modal). */
-  layout?: "column" | "split";
 }
 
 interface MenuAction {
@@ -103,6 +103,7 @@ export default function TaskPanel({
   task,
   parent,
   childTasks,
+  related = [],
   onChange,
   onAnswer,
   onDelete,
@@ -112,7 +113,6 @@ export default function TaskPanel({
   isPublished = false,
   onPublish,
   onUnpublish,
-  layout = "column",
 }: TaskPanelProps) {
   const [isPublishing, setIsPublishing] = useState(false);
   const isYours = task.assignee === "you";
@@ -177,36 +177,35 @@ export default function TaskPanel({
     });
 
   const record = isYours ? null : <TaskRecord task={task} />;
-  const isSplit = layout === "split" && record;
   return (
     <div className="flex h-full flex-col">
-      <div className={isSplit ? "flex min-h-0 flex-1" : "contents"}>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pt-2 pb-6">
-          <div className="space-y-2.5">
-            {isYours ? (
-              <div className="flex items-start gap-3">
-                <span className="flex h-8 shrink-0 items-center">
-                  <TaskCheckbox
-                    label={isDone ? "Reopen" : "Mark done"}
-                    isSelected={isDone}
-                    priority={task.priority}
-                    onChange={(done) =>
-                      update({ state: done ? "done" : "open", doneToday: done })
-                    }
-                  />
-                </span>
-                {title}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <TaskIcon
-                  icon={task.icon}
-                  onChange={(icon) => update({ icon })}
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pt-2 pb-6">
+        <div className="space-y-2.5">
+          {isYours ? (
+            <div className="flex items-start gap-3">
+              <span className="flex h-8 shrink-0 items-center">
+                <TaskCheckbox
+                  label={isDone ? "Reopen" : "Mark done"}
+                  isSelected={isDone}
+                  priority={task.priority}
+                  onChange={(done) =>
+                    update({ state: done ? "done" : "open", doneToday: done })
+                  }
                 />
-                {title}
-              </div>
-            )}
-            {/* One body under the name: your notes on a to-do, the brief on GAIA's task. */}
+              </span>
+              {title}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <TaskIcon
+                icon={task.icon}
+                onChange={(icon) => update({ icon })}
+              />
+              {title}
+            </div>
+          )}
+          {/* One body under the name: your notes on a to-do, the brief on GAIA's task. */}
+          {!task.isReminder && (
             <TextArea
               aria-label={isYours ? "Description" : "What GAIA should do"}
               value={(isYours ? task.description : task.instructions) ?? ""}
@@ -231,59 +230,59 @@ export default function TaskPanel({
                 }),
               })}
             />
+          )}
+        </div>
+
+        {isSwitchedOff && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-800 py-2.5 pr-2.5 pl-4">
+            <p className="text-sm text-zinc-300">
+              {repeats
+                ? "Disabled, so it won't run."
+                : "Stopped, so it won't run."}
+            </p>
+            <GaiaButton
+              size="sm"
+              variant="default-solid"
+              tone="strong"
+              onPress={resume}
+            >
+              {repeats ? "Enable" : "Resume"}
+            </GaiaButton>
           </div>
+        )}
 
-          {isSwitchedOff && (
-            <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-800 py-2.5 pr-2.5 pl-4">
-              <p className="text-sm text-zinc-300">
-                {repeats
-                  ? "Disabled, so it won't run."
-                  : "Stopped, so it won't run."}
-              </p>
-              <GaiaButton
-                size="sm"
-                variant="default-solid"
-                tone="strong"
-                onPress={resume}
-              >
-                {repeats ? "Enable" : "Resume"}
-              </GaiaButton>
-            </div>
-          )}
+        {!isDone && (
+          <TaskAsk task={task} onAnswer={(answer) => onAnswer(task, answer)} />
+        )}
 
-          {!isDone && (
-            <TaskAsk
-              task={task}
-              onAnswer={(answer) => onAnswer(task, answer)}
-            />
-          )}
+        <WatchTrouble
+          task={task}
+          update={update}
+          onChangeWatch={() => setIsWhenOpen(true)}
+        />
 
-          <WatchTrouble
+        {isPublishing && onPublish && !isPublished && (
+          <PublishStep
             task={task}
-            update={update}
-            onChangeWatch={() => setIsWhenOpen(true)}
+            onPublish={(input) => {
+              onPublish(input);
+              setIsPublishing(false);
+            }}
+            onCancel={() => setIsPublishing(false)}
           />
+        )}
 
-          {isPublishing && onPublish && !isPublished && (
-            <PublishStep
-              task={task}
-              onPublish={(input) => {
-                onPublish(input);
-                setIsPublishing(false);
-              }}
-              onCancel={() => setIsPublishing(false)}
-            />
-          )}
+        <TaskProperties
+          task={task}
+          update={update}
+          parent={parent}
+          related={related}
+          onOpen={onOpen}
+          isWhenOpen={isWhenOpen}
+          onWhenOpenChange={setIsWhenOpen}
+        />
 
-          <TaskProperties
-            task={task}
-            update={update}
-            parent={parent}
-            onOpen={onOpen}
-            isWhenOpen={isWhenOpen}
-            onWhenOpenChange={setIsWhenOpen}
-          />
-
+        {!task.isReminder && (
           <TaskSubtasks
             task={task}
             update={update}
@@ -292,17 +291,9 @@ export default function TaskPanel({
             onToggleDone={onToggleDone}
             onAcceptOffer={(title) => onAcceptOffer(task, title)}
           />
-
-          {!isSplit && record}
-        </div>
-        {isSplit && (
-          <aside
-            aria-label="Runs and notes"
-            className="w-[22rem] shrink-0 overflow-y-auto bg-zinc-900/50 px-5 pt-4 pb-6"
-          >
-            {record}
-          </aside>
         )}
+
+        {record}
       </div>
 
       <div className="flex items-center gap-2 p-3">

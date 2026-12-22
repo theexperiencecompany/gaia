@@ -77,7 +77,7 @@ function When({ task }: { task: Task }) {
     return (
       <MetaChip>{isRepeating(task.when) ? "Disabled" : "Stopped"}</MetaChip>
     );
-  return <WhenChip when={task.when} />;
+  return <WhenChip when={task.when} isReminder={task.isReminder} />;
 }
 
 export default function TaskRow(props: TaskRowProps) {
