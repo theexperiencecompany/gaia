@@ -1,3 +1,5 @@
+import { settingsKeys } from "@shared/settings";
+
 /** Canonical React Query keys for the user's briefs and their settings. */
 export const briefingKeys = {
   /** Prefix: every brief read. */
@@ -9,7 +11,7 @@ export const briefingKeys = {
   /** The collected Air Mail stamps. */
   postmarks: ["briefings", "postmarks"] as const,
   /** How often briefs come and the daily brief's hour. */
-  schedule: ["briefings", "schedule"] as const,
+  schedule: settingsKeys.briefingSchedule,
   /** Which daily editions the brief draws. */
   editions: ["briefings", "editions"] as const,
 };

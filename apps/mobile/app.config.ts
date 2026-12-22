@@ -11,6 +11,15 @@ export default ({ config }: ConfigContext): Partial<ExpoConfig> => {
     ...config,
     name: "GAIA Dev",
     scheme: "gaiadev",
+    plugins: [
+      ...(config.plugins ?? []),
+      // Android refuses plain http too, unless told.
+      ["expo-build-properties", { android: { usesCleartextTraffic: true } }],
+    ],
+    android: {
+      ...config.android,
+      package: `${config.android?.package}.dev`,
+    },
     ios: {
       ...config.ios,
       bundleIdentifier: `${config.ios?.bundleIdentifier}.dev`,

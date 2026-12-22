@@ -76,10 +76,10 @@ export default function SettingsRoute() {
           onPress={() => router.push("/settings/personalize")}
         />
         <SettingsRow
-          label="Notifications"
+          label="Briefings and alerts"
           icon={<Notification01Icon {...ICON} />}
           pushes
-          onPress={() => router.push("/settings/notifications")}
+          onPress={() => router.push("/settings/alerts")}
         />
         <SettingsRow
           label="Connections"

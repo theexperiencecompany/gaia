@@ -459,6 +459,8 @@
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/plugins.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/remarkBareListMarker.ts";
+@source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
+@source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
@@ -621,8 +623,6 @@
 @source "../../../features/briefing/hooks/useGridColumnCount.ts";
 @source "../../../features/briefing/hooks/useNightGlobeBasemap.ts";
 @source "../../../features/briefing/hooks/useOpenBrief.ts";
-@source "../../../features/briefing/utils/briefSchedule.ts";
-@source "../../../features/briefing/utils/briefsOffBlock.ts";
 @source "../../../features/briefing/utils/frontPaper.ts";
 @source "../../../features/briefing/utils/preparedEdition.ts";
 @source "../../../features/briefing/utils/stampSheet.ts";

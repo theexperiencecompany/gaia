@@ -4,6 +4,7 @@ export const settingsKeys = {
   platformLinks: ["user", "platform-links"] as const,
   channels: ["user", "notification-channels"] as const,
   quietHours: ["user", "quiet-hours"] as const,
+  briefingSchedule: ["briefings", "schedule"] as const,
 };
 
 export const channelPreferencesOptions = (

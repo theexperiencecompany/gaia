@@ -1,5 +1,6 @@
 import type {
   AuthenticatedUserResponse,
+  BriefingScheduleState,
   ChannelPreferences,
   DisconnectPlatformResponse,
   GetPlatformLinksResponse,
@@ -16,6 +17,7 @@ import type {
   UserSubscriptionStatus,
 } from "@gaia/shared/api/generated";
 import type {
+  BriefingScheduleApi,
   MemoryListApi,
   PlatformLinksApi,
   PreferencesApi,
@@ -32,6 +34,12 @@ export const preferencesApi: PreferencesApi = {
   fetchQuietHours: () => api.get<QuietHours>("/user/quiet-hours"),
   updateQuietHours: (hours) =>
     api.patch<QuietHours>("/user/quiet-hours", hours),
+};
+
+export const briefingApi: BriefingScheduleApi = {
+  fetchSchedule: () => api.get<BriefingScheduleState>("/briefings/schedule"),
+  updateSchedule: (update) =>
+    api.put<BriefingScheduleState>("/briefings/schedule", update),
 };
 
 export const platformLinksApi: PlatformLinksApi = {

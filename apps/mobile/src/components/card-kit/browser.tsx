@@ -5,14 +5,12 @@ import type {
 } from "@gaia/shared/api/generated";
 import type { LiveSurface } from "@gaia/shared/cards/browser-task";
 import type { BrowserTaskState } from "@gaia/shared/cards/useBrowserTask";
-import {
-  type BrowserHandoffSnapshot,
-  HANDOFF_TAKE_OVER,
-} from "@gaia/shared/conversation/browser-cards.types";
+import type { BrowserHandoffSnapshot } from "@gaia/shared/conversation/browser-cards.types";
 import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import { api } from "@/lib/api";
 import { webUrl } from "@/lib/constants";
-import { LinkButton } from "./button";
+import { Button } from "./button";
 import { Text } from "./elements";
 
 /** A fresh token this long before the old one lapses. */
@@ -50,34 +48,39 @@ function useLivePageUrl(sessionId: string | null | undefined): string | null {
   );
 }
 
-/** A phone has no side panel: the live browser opens as its own page. */
+/** A phone has no side panel: the live browser fills the screen, inside the app. */
 export function useBrowserSurface({
   session,
   phase,
   superseded,
 }: BrowserTaskState) {
-  const surface: LiveSurface = { kind: "mobile" };
+  const router = useRouter();
   const pageUrl = useLivePageUrl(
     phase.ended || superseded ? null : session?.session_id,
   );
+  const open = () => {
+    if (pageUrl)
+      router.push({
+        pathname: "/file",
+        params: { url: pageUrl, name: "Live browser" },
+      });
+  };
+  const surface: LiveSurface = { kind: "card", openPanel: open };
   return {
     surface,
     panel: null,
     preview: phase.working && pageUrl && (
-      <LinkButton href={pageUrl} variant="default-soft" size="sm">
+      <Button variant="default-soft" size="sm" onPress={open}>
         <Text>Watch live</Text>
-      </LinkButton>
+      </Button>
     ),
   };
 }
 
+/** Taking over opens the card's own live browser, so the ask shows no screen of its own. */
 export function useHandoffView(
-  handoff: BrowserHandoffSnapshot,
+  _handoff: BrowserHandoffSnapshot,
   _surface: LiveSurface,
 ) {
-  // A question opens no live view: the answer is typed in chat.
-  const pageUrl = useLivePageUrl(
-    handoff.mode === HANDOFF_TAKE_OVER ? handoff.session_id : null,
-  );
-  return { screen: null, pageUrl };
+  return { screen: null, pageUrl: null };
 }
