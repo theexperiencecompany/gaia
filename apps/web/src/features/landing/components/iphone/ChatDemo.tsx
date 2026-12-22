@@ -551,10 +551,13 @@ function DividerChip({
   label,
   background,
   color,
+  pill = false,
 }: {
   label: string;
   background: string;
   color: string;
+  /** Telegram's smaller, fully rounded date pill. */
+  pill?: boolean;
 }) {
   return (
     <div
@@ -562,12 +565,12 @@ function DividerChip({
       style={{
         background,
         color,
-        borderRadius: 8,
-        padding: "4px 11px",
-        fontSize: 12.5,
+        borderRadius: pill ? 999 : 8,
+        padding: pill ? "2px 9px" : "4px 11px",
+        fontSize: pill ? 11.5 : 12.5,
         fontWeight: 500,
         letterSpacing: "-0.01em",
-        boxShadow: "0 1px 1px rgba(0,0,0,0.06)",
+        boxShadow: pill ? "none" : "0 1px 1px rgba(0,0,0,0.06)",
       }}
     >
       {label}
@@ -763,8 +766,8 @@ function WhatsAppDemo({
           backgroundImage: 'url("/whatsapp-doodle.webp")',
           backgroundRepeat: "repeat",
           backgroundSize: "404px auto",
-          paddingTop: showHeader ? GLASS_HEADER_CLEARANCE : 8,
-          paddingBottom: showComposer ? GLASS_COMPOSER_CLEARANCE : 12,
+          paddingTop: `calc(var(--screen-inset-top, 0px) + ${showHeader ? GLASS_HEADER_CLEARANCE : 8}px)`,
+          paddingBottom: `calc(var(--screen-inset-bottom, 0px) + ${showComposer ? GLASS_COMPOSER_CLEARANCE : 12}px)`,
         }}
       >
         {grouped.map((group, gi) => {
@@ -997,8 +1000,8 @@ function TelegramDemo({
             'linear-gradient(rgba(43,120,205,0.5), rgba(43,120,205,0.5)), url("/telegram-doodle.webp")',
           backgroundSize: "auto, 480px auto",
           backgroundRepeat: "repeat",
-          paddingTop: showHeader ? GLASS_HEADER_CLEARANCE : 8,
-          paddingBottom: showComposer ? GLASS_COMPOSER_CLEARANCE : 12,
+          paddingTop: `calc(var(--screen-inset-top, 0px) + ${showHeader ? GLASS_HEADER_CLEARANCE : 8}px)`,
+          paddingBottom: `calc(var(--screen-inset-bottom, 0px) + ${showComposer ? GLASS_COMPOSER_CLEARANCE : 12}px)`,
         }}
       >
         {grouped.map((group, gi) => {
@@ -1009,6 +1012,7 @@ function TelegramDemo({
                 label={group.divider}
                 background="rgba(0,0,0,0.18)"
                 color="#FFFFFF"
+                pill
               />
             );
           }

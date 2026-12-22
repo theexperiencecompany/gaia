@@ -82,7 +82,9 @@ export function DemoDayView({
               void checkout.start();
             }}
           >
-            Get this day for {checkout.dailyPrice} a day
+            {checkout.isSubscribed
+              ? "Open GAIA"
+              : `Get this day for ${checkout.dailyPrice} a day`}
           </OnboardingCTAButton>
           <Tooltip delay={150}>
             <GaiaButton

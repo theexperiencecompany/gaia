@@ -13,10 +13,12 @@ export const COMPOSER_CONTROL = 40;
 export const GLASS_HEADER_CLEARANCE = 64;
 export const GLASS_COMPOSER_CLEARANCE = 60;
 
+/** Under the status bar when the phone draws edge to edge; 0 otherwise. */
 export const GLASS_HEADER_CLASS =
-  "pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 px-3 pt-1";
+  "pointer-events-none absolute inset-x-0 top-[var(--screen-inset-top,0px)] z-10 flex items-center gap-2 px-3 pt-1";
+/** Over the home indicator when the phone draws edge to edge; 0 otherwise. */
 export const GLASS_COMPOSER_CLASS =
-  "absolute inset-x-0 bottom-0 z-10 flex items-center gap-2 px-3 pb-2";
+  "absolute inset-x-0 bottom-[var(--screen-inset-bottom,0px)] z-10 flex items-center gap-2 px-3 pb-2";
 
 export interface GlassComposerProps {
   value: string;

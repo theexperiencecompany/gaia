@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { ADVERTISED_PRO_MONTHLY } from "@/features/pricing/advertisedPrice";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
@@ -13,15 +14,25 @@ interface DemoCheckout {
   /** "$1": the Pro monthly price per day, from the advertised price every marketing page quotes. */
   dailyPrice: string;
   isDisabled: boolean;
-  /** Opens Pro monthly checkout; a logged-out visitor signs in first and lands straight in it. */
+  /** A Pro subscriber has nothing to buy: the button opens GAIA instead. */
+  isSubscribed: boolean;
+  /**
+   * Opens Pro monthly checkout: straight away when signed in, after sign-in
+   * otherwise; a subscriber goes to their chats.
+   */
   start: () => Promise<void>;
 }
+
+/** Where a subscriber's "open GAIA" lands. */
+const APP_HOME = "/c";
 
 /** The demo's one call to action, run through the pricing card's own checkout path. */
 export function useDemoCheckout(): DemoCheckout {
   const user = useCurrentUser();
   const { plan } = useProMonthlyPlan();
+  const router = useRouter();
   const { isPaid, isUnknown } = useIsPaid();
+  const isSubscribed = !!user?.user_id && isPaid;
   const cta = usePricingCardCta({
     checkoutSource: "demo",
     price: plan?.amount ?? ADVERTISED_PRO_MONTHLY.amount,
@@ -39,7 +50,9 @@ export function useDemoCheckout(): DemoCheckout {
       getDailyPrice(ADVERTISED_PRO_MONTHLY.amount),
       ADVERTISED_PRO_MONTHLY.currency,
     ),
-    isDisabled: cta.isCtaDisabled || !plan,
-    start: cta.onGetStarted,
+    // The pricing card disables itself for its own current plan; here that plan opens the app.
+    isDisabled: isSubscribed ? false : cta.isCtaDisabled || !plan,
+    isSubscribed,
+    start: isSubscribed ? async () => router.push(APP_HOME) : cta.onGetStarted,
   };
 }

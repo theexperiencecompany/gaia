@@ -17,17 +17,20 @@ const IOS26_PLACEHOLDER = "#CCCCCC";
 /** The Liquid Glass fill every floating control shares. */
 export const GLASS: React.CSSProperties = {
   background: [
-    "linear-gradient(180deg, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0) 55%)",
-    "linear-gradient(180deg, rgba(252,252,254,0.94) 0%, rgba(241,242,246,0.94) 100%)",
+    "linear-gradient(180deg, rgba(255,255,255,0.65) 0%, rgba(255,255,255,0) 55%)",
+    "linear-gradient(180deg, rgba(252,252,254,0.62) 0%, rgba(238,239,244,0.62) 100%)",
   ].join(", "),
   boxShadow: [
-    "0 0 0 0.5px rgba(0,0,0,0.1)",
+    "0 0 0 0.5px rgba(0,0,0,0.08)",
     "inset 0 1px 0.5px rgba(255,255,255,0.95)",
-    "inset 0 -1px 1px rgba(255,255,255,0.7)",
-    "0 1px 2px rgba(0,0,0,0.07)",
-    "0 6px 22px rgba(0,0,0,0.09)",
+    "inset 0 -1px 1px rgba(255,255,255,0.6)",
+    "inset 0 0 6px rgba(255,255,255,0.45)",
+    "0 1px 2px rgba(0,0,0,0.06)",
+    "0 6px 22px rgba(0,0,0,0.08)",
   ].join(", "),
-  backdropFilter: "blur(40px)",
+  // The wallpaper behind reads as a soft, brighter blur, as Liquid Glass refracts it.
+  backdropFilter: "blur(14px) saturate(180%)",
+  WebkitBackdropFilter: "blur(14px) saturate(180%)",
 };
 
 const DROPLET_SENT =

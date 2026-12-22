@@ -12,20 +12,15 @@ interface DemoPhoneProps {
   playback: DayPlayback;
 }
 
-/** iMessage draws on white; WhatsApp and Telegram on their light grey, as on the landing showcase. */
-const SCREEN_BACKGROUND: Record<PlatformPreviewPlatform, string> = {
-  imessage: "#FFFFFF",
-  whatsapp: "#F6F6F6",
-  telegram: "#F6F6F6",
-};
-
 /** The day replayed in the chat app they picked, on an iPhone whose clock follows the replay. */
 export function DemoPhone({ platform, day, playback }: DemoPhoneProps) {
   const now = day.moments[Math.max(playback.activeIndex, 0)];
   return (
     <IPhoneMockup
       time={clockLabel(now.time).replace(/ (AM|PM)$/, "")}
-      screenBackground={SCREEN_BACKGROUND[platform]}
+      screenBackground="#FFFFFF"
+      // WhatsApp and Telegram run their wallpaper under the status bar and home bar.
+      edgeToEdge={platform !== "imessage"}
       className="-my-16 shrink-0 scale-[0.84]"
     >
       <div className="flex h-full flex-col">
