@@ -1,5 +1,6 @@
 import {
   Button,
+  ControlGroup,
   Host,
   Image,
   Menu,
@@ -8,7 +9,18 @@ import {
   Text,
 } from "@expo/ui/swift-ui";
 import { accessibilityLabel, menuOrder } from "@expo/ui/swift-ui/modifiers";
-import type { SystemMenuProps } from "./SystemMenu.types";
+import type { SystemMenuItem, SystemMenuProps } from "./SystemMenu.types";
+
+const menuButton = ({ label, icon, isDanger, onPress }: SystemMenuItem) => (
+  <Button
+    key={label}
+    role={isDanger ? "destructive" : "default"}
+    onPress={onPress}
+  >
+    <Image assetName={icon} />
+    <Text>{label}</Text>
+  </Button>
+);
 
 /** The system's own glass menu. */
 export function SystemMenu({
@@ -32,18 +44,13 @@ export function SystemMenu({
             </Button>
           </Section>
         ) : null}
-        {sections.map(({ id, items }) => (
+        {sections.map(({ id, items, isRow }) => (
           <Section key={id}>
-            {items.map((item) => (
-              <Button
-                key={item.label}
-                role={item.isDanger ? "destructive" : "default"}
-                onPress={item.onPress}
-              >
-                <Image assetName={item.icon} />
-                <Text>{item.label}</Text>
-              </Button>
-            ))}
+            {isRow ? (
+              <ControlGroup>{items.map(menuButton)}</ControlGroup>
+            ) : (
+              items.map(menuButton)
+            )}
           </Section>
         ))}
       </Menu>

@@ -7,7 +7,6 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -18,6 +17,7 @@ import { Cancel01Icon } from "@/components/icons";
 import { useTools } from "@/features/chat/hooks/useTools";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { GlassIconButton } from "@/ui/GlassIconButton";
+import { PageSheet } from "@/ui/PageSheet";
 import { SearchField } from "@/ui/SearchField";
 import { colors, fonts } from "@/ui/theme";
 
@@ -134,70 +134,59 @@ export function ToolPicker({ isOpen, onClose, onPick }: ToolPickerProps) {
   };
 
   return (
-    <Modal
-      visible={isOpen}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={close}
-    >
-      <View style={styles.sheet} testID="tool-picker">
-        <View style={styles.top}>
-          <View style={styles.search}>
-            <SearchField
-              label="Search tools"
-              value={search}
-              onChange={setSearch}
-              testID="tool-picker-search"
-            />
-          </View>
-          <GlassIconButton
-            icon={Cancel01Icon}
-            iconSize={18}
-            accessibilityLabel="Close tools"
-            onPress={close}
+    <PageSheet isOpen={isOpen} onClose={close} testID="tool-picker">
+      <View style={styles.top}>
+        <View style={styles.search}>
+          <SearchField
+            label="Search tools"
+            value={search}
+            onChange={setSearch}
+            testID="tool-picker-search"
           />
         </View>
-        <FlashList
-          data={rows}
-          keyExtractor={rowKey}
-          getItemType={({ kind }) => kind}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
-          ListEmptyComponent={<View style={styles.empty}>{note()}</View>}
-          renderItem={({ item }) =>
-            item.kind === "app" ? (
-              <AppRow
-                section={item.section}
-                isOpen={item.isOpen}
-                onPress={() => pressApp(item.section)}
-              />
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  onPick(item.tool);
-                  close();
-                }}
-                style={({ pressed }) => [
-                  styles.tool,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.toolName} numberOfLines={1}>
-                  {formatToolName(item.tool.name)}
-                </Text>
-              </Pressable>
-            )
-          }
+        <GlassIconButton
+          icon={Cancel01Icon}
+          iconSize={18}
+          accessibilityLabel="Close tools"
+          onPress={close}
         />
       </View>
-    </Modal>
+      <FlashList
+        data={rows}
+        keyExtractor={rowKey}
+        getItemType={({ kind }) => kind}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
+        ListEmptyComponent={<View style={styles.empty}>{note()}</View>}
+        renderItem={({ item }) =>
+          item.kind === "app" ? (
+            <AppRow
+              section={item.section}
+              isOpen={item.isOpen}
+              onPress={() => pressApp(item.section)}
+            />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                onPick(item.tool);
+                close();
+              }}
+              style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
+            >
+              <Text style={styles.toolName} numberOfLines={1}>
+                {formatToolName(item.tool.name)}
+              </Text>
+            </Pressable>
+          )
+        }
+      />
+    </PageSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: colors.bgElevated },
   top: { flexDirection: "row", alignItems: "center", gap: 10, padding: 16 },
   search: { flex: 1 },
   app: {

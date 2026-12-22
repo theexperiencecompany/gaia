@@ -23,6 +23,7 @@ import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Toaster } from "sonner-native";
+import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
@@ -103,6 +104,7 @@ export default function RootLayout() {
               <Stack.Screen name="file" options={{ presentation: "modal" }} />
             </Stack>
             <StatusBar style="light" />
+            <ActionSheetHost />
             <Toaster theme="dark" position="top-center" />
           </HeroUINativeProviderRaw>
         </QueryClientProvider>

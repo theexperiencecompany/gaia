@@ -53,28 +53,29 @@ export function useProfileMenu(): ProfileMenuContent {
             icon: "ConnectIcon",
             onPress: goTo("/settings/connected-apps"),
           },
-        ],
-      },
-      {
-        id: "community",
-        items: [
           {
             label: "What's new",
             icon: "PackageOpenIcon",
             onPress: visit(RELEASE_NOTES_URL),
           },
+        ],
+      },
+      {
+        id: "community",
+        isRow: true,
+        items: [
           {
             label: "Support",
             icon: "CustomerService01Icon",
             onPress: goTo("/settings/help"),
           },
           {
-            label: "Join Discord",
+            label: "Discord",
             icon: "DiscordIcon",
             onPress: visit(DISCORD_COMMUNITY_URL),
           },
           {
-            label: "Join WhatsApp",
+            label: "WhatsApp",
             icon: "WhatsappIcon",
             onPress: visit(WHATSAPP_COMMUNITY_URL),
           },

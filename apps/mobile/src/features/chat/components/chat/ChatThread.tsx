@@ -235,10 +235,7 @@ export function ChatThread({
   const hasRows = rows.length > 0;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <View style={styles.flex}>
         <View style={styles.flex}>
           {hasRows ? (

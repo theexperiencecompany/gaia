@@ -22,6 +22,9 @@ import { colors, fonts } from "@/ui/theme";
 
 const COLUMNS = 3;
 
+/** A brief's own day: read as a bare date it is midnight in London, the day before in America. */
+const localDay = (date: string) => new Date(`${date}T00:00:00`);
+
 function Stamp({ postmark }: { postmark: Postmark }) {
   const { city, country, stamp_url, card } = postmark;
   return (
@@ -38,7 +41,9 @@ function Stamp({ postmark }: { postmark: Postmark }) {
       <Text style={styles.city} numberOfLines={1}>
         {city}
       </Text>
-      <Text style={styles.date}>{formatDate(card.date, "short")}</Text>
+      <Text style={styles.date}>
+        {formatDate(localDay(card.date), "short")}
+      </Text>
     </View>
   );
 }
