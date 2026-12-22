@@ -1,0 +1,30 @@
+import { useEffect } from "react";
+import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { db } from "@/lib/db/chatDb";
+import { batchSyncConversations } from "@/services/syncService";
+
+/** The account the chats saved in this browser belong to. */
+const CHATS_OWNER_KEY = "gaia_chats_owner";
+
+async function claimDeviceChats(userId: string): Promise<void> {
+  const owner = localStorage.getItem(CHATS_OWNER_KEY);
+  localStorage.setItem(CHATS_OWNER_KEY, userId);
+  if (owner === null || owner === userId) return;
+  await db.clearAll();
+  // The list sync may have stored this account's chats before the clear.
+  await batchSyncConversations({ background: true });
+}
+
+/**
+ * Clear the chats another account left in this browser once somebody else signs in. They stay
+ * until then, so an unsent message survives its own account's session running out.
+ */
+export const useOwnDeviceChats = (): void => {
+  const userId = useCurrentUser()?.user_id;
+  useEffect(() => {
+    if (!userId) return;
+    claimDeviceChats(userId).catch((error: unknown) =>
+      console.error("Clearing another account's chats failed:", error),
+    );
+  }, [userId]);
+};

@@ -60,46 +60,48 @@ const resolveEventDates = (
         end: dateTimeLocalToISO(endDate),
       };
 
-interface UpdatePayloadContext {
-  selectedEvent: GoogleCalendarEvent;
-  selectedCalendarId: string;
+/** The form fields an event fills. */
+interface EventForm {
+  summary: string;
+  description: string;
   startDate: string;
   endDate: string;
-  originalTimezone: string;
+  isAllDay: boolean;
 }
 
+/** What an edit saves: one text field, or the dates, which go together so neither is lost. */
+type EventEdit = "summary" | "description" | "dates" | "isAllDay";
+
+const formOf = (event: GoogleCalendarEvent): EventForm => {
+  const start = event.start?.dateTime || event.start?.date;
+  const end = event.end?.dateTime || event.end?.date;
+  return {
+    summary: event.summary || "",
+    description: event.description || "",
+    startDate: start ? isoToDateTimeLocal(start) : "",
+    endDate: end ? isoToDateTimeLocal(end) : "",
+    isAllDay: !!event.start?.date,
+  };
+};
+
 const buildUpdatePayload = (
-  field: string,
-  value: string | boolean,
-  {
-    selectedEvent,
-    selectedCalendarId,
-    startDate,
-    endDate,
-    originalTimezone,
-  }: UpdatePayloadContext,
+  edit: EventEdit,
+  form: EventForm,
+  selectedEvent: GoogleCalendarEvent,
+  selectedCalendarId: string,
 ): Record<string, unknown> => {
   const payload: Record<string, unknown> = {
     event_id: selectedEvent.id,
     calendar_id: selectedEvent.calendarId || selectedCalendarId || "primary",
   };
 
-  if (field === "summary") {
-    payload.summary = value;
-  } else if (field === "description") {
-    payload.description = value;
-  } else if (field === "start" || field === "end") {
-    // Convert datetime-local to ISO string with timezone info
-    payload[field] = dateTimeLocalToISO(value as string);
-    payload.timezone = originalTimezone;
-  } else if (field === "isAllDay") {
-    payload.is_all_day = value;
-    const { start, end } = resolveEventDates(!!value, startDate, endDate);
-    payload.start = start;
-    payload.end = end;
-    if (!value) {
-      payload.timezone = originalTimezone;
-    }
+  if (edit === "summary" || edit === "description") {
+    payload[edit] = form[edit];
+  } else {
+    const { isAllDay, startDate, endDate } = form;
+    if (edit === "isAllDay") payload.is_all_day = isAllDay;
+    Object.assign(payload, resolveEventDates(isAllDay, startDate, endDate));
+    if (!isAllDay) payload.timezone = getEventTimezone(selectedEvent);
   }
 
   return payload;
@@ -141,26 +143,45 @@ export const useEventSidebar = () => {
     setCustomRecurrenceDays([]);
   }, []);
 
-  const openForEvent = useCallback((event: GoogleCalendarEvent) => {
+  // Sync the local form state with an event returned by the API.
+  const syncFormFromEvent = useCallback((event: GoogleCalendarEvent) => {
+    const form = formOf(event);
     setSelectedEvent(event);
-    setIsCreating(false);
-    setSummary(event.summary || "");
-    setDescription(event.description || "");
-
-    const startDateTime = event.start?.dateTime || event.start?.date;
-    const endDateTime = event.end?.dateTime || event.end?.date;
-
-    // Convert ISO strings to datetime-local format preserving the local time
-    if (startDateTime) {
-      setStartDate(isoToDateTimeLocal(startDateTime));
-    }
-    if (endDateTime) {
-      setEndDate(isoToDateTimeLocal(endDateTime));
-    }
-
-    setIsAllDay(!!event.start?.date);
-    setIsOpen(true);
+    setSummary(form.summary);
+    setDescription(form.description);
+    if (form.startDate) setStartDate(form.startDate);
+    if (form.endDate) setEndDate(form.endDate);
+    setIsAllDay(form.isAllDay);
   }, []);
+
+  /** Take the server's answer to a save, except in a field edited since sent left. */
+  const applySavedEvent = useCallback(
+    (event: GoogleCalendarEvent, sent: EventForm) => {
+      const saved = formOf(event);
+      const unlessEdited =
+        <K extends keyof EventForm>(field: K) =>
+        (current: EventForm[K]) =>
+          current === sent[field] ? saved[field] : current;
+      setSelectedEvent((current) =>
+        current?.id === event.id ? event : current,
+      );
+      setSummary(unlessEdited("summary"));
+      setDescription(unlessEdited("description"));
+      setStartDate(unlessEdited("startDate"));
+      setEndDate(unlessEdited("endDate"));
+      setIsAllDay(unlessEdited("isAllDay"));
+    },
+    [],
+  );
+
+  const openForEvent = useCallback(
+    (event: GoogleCalendarEvent) => {
+      syncFormFromEvent(event);
+      setIsCreating(false);
+      setIsOpen(true);
+    },
+    [syncFormFromEvent],
+  );
 
   const openForCreate = useCallback(
     (selectedDate?: Date) => {
@@ -222,44 +243,32 @@ export const useEventSidebar = () => {
     setTimeout(resetForm, 300);
   }, [resetForm]);
 
-  // Sync the local form state with an event returned by the API.
-  const syncFormFromEvent = useCallback((event: GoogleCalendarEvent) => {
-    setSelectedEvent(event);
-    setSummary(event.summary || "");
-    setDescription(event.description || "");
-
-    const startDateTime = event.start?.dateTime || event.start?.date;
-    const endDateTime = event.end?.dateTime || event.end?.date;
-
-    if (startDateTime) {
-      setStartDate(isoToDateTimeLocal(startDateTime));
-    }
-    if (endDateTime) {
-      setEndDate(isoToDateTimeLocal(endDateTime));
-    }
-    setIsAllDay(!!event.start?.date);
-  }, []);
-
-  const updateEventField = useCallback(
-    async (field: string, value: string | boolean) => {
+  const saveEdit = useCallback(
+    async (edit: EventEdit, changed: Partial<EventForm>) => {
       if (!selectedEvent || isCreating) return;
+      const sent = {
+        summary,
+        description,
+        startDate,
+        endDate,
+        isAllDay,
+        ...changed,
+      };
 
       setIsSaving(true);
       try {
-        const originalTimezone = getEventTimezone(selectedEvent);
-        const updatePayload = buildUpdatePayload(field, value, {
+        const updatePayload = buildUpdatePayload(
+          edit,
+          sent,
           selectedEvent,
           selectedCalendarId,
-          startDate,
-          endDate,
-          originalTimezone,
-        });
+        );
 
         const updatedEvent = await calendarApi.updateEventByAgent(
           updatePayload as Parameters<typeof calendarApi.updateEventByAgent>[0],
         );
 
-        syncFormFromEvent(updatedEvent);
+        applySavedEvent(updatedEvent, sent);
       } catch (error) {
         console.error("Event update error:", error);
         const errorMsg =
@@ -273,9 +282,12 @@ export const useEventSidebar = () => {
       selectedEvent,
       isCreating,
       selectedCalendarId,
+      summary,
+      description,
       startDate,
       endDate,
-      syncFormFromEvent,
+      isAllDay,
+      applySavedEvent,
     ],
   );
 
@@ -289,11 +301,11 @@ export const useEventSidebar = () => {
 
       if (!isCreating) {
         summaryTimeoutRef.current = setTimeout(() => {
-          updateEventField("summary", value);
+          saveEdit("summary", { summary: value });
         }, 800);
       }
     },
-    [isCreating, updateEventField],
+    [isCreating, saveEdit],
   );
 
   const handleDescriptionChange = useCallback(
@@ -306,22 +318,21 @@ export const useEventSidebar = () => {
 
       if (!isCreating) {
         descriptionTimeoutRef.current = setTimeout(() => {
-          updateEventField("description", value);
+          saveEdit("description", { description: value });
         }, 1000);
       }
     },
-    [isCreating, updateEventField],
+    [isCreating, saveEdit],
   );
 
   const handleDateChange = useCallback(
     (field: "start" | "end", value: string) => {
-      // Update local state first
-      if (field === "start") {
-        setStartDate(value);
-      }
-      if (field === "end") {
-        setEndDate(value);
-      }
+      const dates =
+        field === "start"
+          ? { startDate: value, endDate }
+          : { startDate, endDate: value };
+      setStartDate(dates.startDate);
+      setEndDate(dates.endDate);
 
       if (dateTimeoutRef.current) {
         clearTimeout(dateTimeoutRef.current);
@@ -330,13 +341,10 @@ export const useEventSidebar = () => {
       if (!isCreating) {
         dateTimeoutRef.current = setTimeout(() => {
           // Validate only when actually saving
-          const currentStart = field === "start" ? value : startDate;
-          const currentEnd = field === "end" ? value : endDate;
-
           if (
-            currentStart &&
-            currentEnd &&
-            new Date(currentStart) >= new Date(currentEnd)
+            dates.startDate &&
+            dates.endDate &&
+            new Date(dates.startDate) >= new Date(dates.endDate)
           ) {
             toast.error(
               field === "start"
@@ -346,11 +354,11 @@ export const useEventSidebar = () => {
             return;
           }
 
-          updateEventField(field, value);
+          saveEdit("dates", dates);
         }, 1000);
       }
     },
-    [isCreating, startDate, endDate, updateEventField],
+    [isCreating, startDate, endDate, saveEdit],
   );
 
   const handleAllDayChange = useCallback(
@@ -359,10 +367,10 @@ export const useEventSidebar = () => {
 
       if (!isCreating) {
         // Immediately trigger update for all-day toggle
-        updateEventField("isAllDay", value);
+        saveEdit("isAllDay", { isAllDay: value });
       }
     },
-    [isCreating, updateEventField],
+    [isCreating, saveEdit],
   );
 
   const handleCalendarChange = useCallback(

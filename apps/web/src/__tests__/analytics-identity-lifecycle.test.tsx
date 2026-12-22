@@ -157,6 +157,31 @@ describe("useFetchUser identity reset", () => {
   });
 });
 
+describe("useFetchUser on a session the API ended", () => {
+  const EVENTS = ["upcoming-events"];
+
+  it("drops the account's cached data, so the next account never sees it", async () => {
+    fetchUserInfo.mockRejectedValue(new ApiError("expired", 401));
+    const { queryClient } = renderFetchUser(SIGNED_IN_USER);
+    queryClient.setQueryData(EVENTS, [{ summary: "Doctor" }]);
+
+    await waitFor(() =>
+      expect(queryClient.getQueryData(EVENTS)).toBeUndefined(),
+    );
+    expect(queryClient.getQueryData(CURRENT_USER_QUERY_KEY)).toBeUndefined();
+  });
+
+  it("keeps a signed-out visitor's cached public data", async () => {
+    fetchUserInfo.mockRejectedValue(new ApiError("anonymous", 401));
+    const { queryClient } = renderFetchUser(null);
+    queryClient.setQueryData(EVENTS, ["public"]);
+    await waitFor(() => expect(fetchUserInfo).toHaveBeenCalled());
+    await settle();
+
+    expect(queryClient.getQueryData(EVENTS)).toEqual(["public"]);
+  });
+});
+
 describe("useFetchUser error logging", () => {
   it("logs no error for the 401 that means signed out", async () => {
     fetchUserInfo.mockRejectedValue(new ApiError("anonymous", 401));
