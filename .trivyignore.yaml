@@ -34,6 +34,13 @@ vulnerabilities:
       GAIA never imports orjson: only langgraph's Postgres store on items our code
       wrote and langsmith's tracing on our own payloads reach it. Mirrors
       config/pip-audit-allowlist.json; drop both once a fix ships.
+  - id: CVE-2026-137940
+    paths: ["uv.lock"]
+    expired_at: 2027-01-05
+    statement: >-
+      pillow ImageMath crashes dividing INT32_MIN by -1 (GHSA-rr9w-vmjp-9cg9); no fixed release exists (13.0.0 is still affected).
+      Neither GAIA nor any dependency it installs calls ImageMath. Mirrors
+      config/pip-audit-allowlist.json; drop both once a fix ships.
 secrets:
   - id: stripe-secret-token
     paths: [".gitleaks.toml"]
