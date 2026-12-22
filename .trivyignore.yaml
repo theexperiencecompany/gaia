@@ -2,6 +2,14 @@
 # release and a reason it cannot reach us (the same reasons as
 # config/pip-audit-allowlist.json); drop the entry once a fix exists.
 vulnerabilities:
+  - id: CVE-2026-145164
+    paths: ["pnpm-lock.yaml"]
+    expired_at: 2027-01-22
+    statement: >-
+      domutils 3.x getFeed multiplies media objects for nested feed items (GHSA-67qx-9g9r-35qr); fixed only in
+      4.1.0, which cheerio 1.2.0 (the newest) cannot load. Neither our code nor any installed package calls
+      getFeed or htmlparser2's parseFeed. Mirrors config/pnpm-audit-allowlist.json; drop both once cheerio
+      takes domutils 4.
   - id: CVE-2026-145165
     paths: ["pnpm-lock.yaml"]
     expired_at: 2027-01-22
