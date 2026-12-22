@@ -108,7 +108,6 @@ apps/web/src/features/todo/components/TodoItemMeta.tsx:Chip:px-2
 apps/web/src/features/todo/components/fields/RecurrenceFieldChip.tsx:GaiaButton:px-3
 apps/web/src/features/todo/components/fields/ScheduledFieldChip.tsx:GaiaButton:px-3
 apps/web/src/features/workflows/components/TriggerAutocomplete.tsx:Header:py-1
-apps/web/src/features/workflows/components/WorkflowModal.tsx:Modal.Body:p-0
 apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.List:p-1
 apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.Panel:px-1
 apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.Panel:py-2

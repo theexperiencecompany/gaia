@@ -24,7 +24,7 @@ import {
   foldedBrief,
   notificationBrief,
 } from "@/features/briefing";
-import { MarkdownRenderer } from "@/features/chat";
+import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
 import { useNotificationActions } from "@/hooks/useNotificationActions";
 import { cn } from "@/lib/utils";
 import {
