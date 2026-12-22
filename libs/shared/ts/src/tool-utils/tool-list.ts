@@ -3,11 +3,8 @@ import { formatToolName } from "../utils/formatToolName";
 
 /** One app's tools, as a picker lists them. */
 export interface ToolSection {
-  category: string;
-  name: string;
-  iconUrl: string | null;
-  /** The app has to be connected before its tools work. */
-  isLocked: boolean;
+  /** The app; locked until it is connected. */
+  app: Pick<ToolInfo, "category" | "display_name" | "icon_url" | "locked">;
   tools: ToolInfo[];
 }
 
@@ -29,17 +26,11 @@ export function toolSections(
     if (!matchesToolSearch(tool, search)) continue;
     const section = sections.get(tool.category);
     if (section) section.tools.push(tool);
-    else
-      sections.set(tool.category, {
-        category: tool.category,
-        name: tool.display_name,
-        iconUrl: tool.icon_url,
-        isLocked: tool.locked,
-        tools: [tool],
-      });
+    else sections.set(tool.category, { app: tool, tools: [tool] });
   }
   return [...sections.values()].sort(
-    (a, b) =>
-      Number(a.isLocked) - Number(b.isLocked) || a.name.localeCompare(b.name),
+    ({ app: a }, { app: b }) =>
+      Number(a.locked) - Number(b.locked) ||
+      a.display_name.localeCompare(b.display_name),
   );
 }

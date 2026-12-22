@@ -1,4 +1,5 @@
-import type { House } from "@/features/onboarding/types/personalization";
+/** The look of a profile card. */
+export type House = "frostpeak" | "greenvale" | "mistgrove" | "bluehaven";
 
 const HOUSES: Record<House, { image: string }> = {
   frostpeak: { image: "/images/wallpapers/holo/frostpeak.jpg" },

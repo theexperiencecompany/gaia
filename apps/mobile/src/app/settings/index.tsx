@@ -8,6 +8,7 @@ import { Avatar } from "@/components/card-kit/media";
 import {
   ChartRingIcon,
   ConnectIcon,
+  Contact01Icon,
   CreditCardIcon,
   CustomerSupportIcon,
   MagicWand01Icon,
@@ -66,6 +67,12 @@ export default function SettingsRoute() {
           }
           pushes
           onPress={() => router.push("/settings/account")}
+        />
+        <SettingsRow
+          label="Profile card"
+          icon={<Contact01Icon {...ICON} />}
+          pushes
+          onPress={() => router.push("/settings/profile-card")}
         />
       </SettingsGroup>
 

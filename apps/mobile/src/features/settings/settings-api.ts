@@ -9,6 +9,7 @@ import type {
   MemoryListResponse,
   MemorySearchResult,
   OnboardingPreferences,
+  PersonalizationResponse,
   PostmarksResponse,
   QrDevicesResponse,
   QuietHours,
@@ -82,6 +83,12 @@ export const profileApi = {
   updatePreferences: (preferences: OnboardingPreferences) =>
     api.patch("/onboarding/preferences", preferences),
   unlinkPhone: (id: string) => api.delete(`/mobile-auth/devices/${id}`),
+};
+
+export const profileCardQuery = {
+  queryKey: ["user", "profile-card"],
+  queryFn: () =>
+    api.get<PersonalizationResponse>("/onboarding/personalization"),
 };
 
 export const usageQuery = {

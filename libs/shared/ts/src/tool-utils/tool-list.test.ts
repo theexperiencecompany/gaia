@@ -27,9 +27,9 @@ describe("toolSections", () => {
   it("groups tools by app, usable ones before the apps to connect", () => {
     const sections = toolSections(TOOLS, "");
     expect(
-      sections.map(({ name, isLocked, tools }) => [
-        name,
-        isLocked,
+      sections.map(({ app, tools }) => [
+        app.display_name,
+        app.locked,
         tools.length,
       ]),
     ).toEqual([

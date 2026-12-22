@@ -347,6 +347,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
+@source "../../../../../../libs/shared/ts/src/settings/houses.ts";
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/settings/memories.ts";
@@ -414,7 +415,6 @@
 @source "../../../components/ui/holo-card/constants.ts";
 @source "../../../components/ui/holo-card/FrontCardContent.tsx";
 @source "../../../components/ui/holo-card/HoloCard.tsx";
-@source "../../../components/ui/holo-card/houses.ts";
 @source "../../../components/ui/holo-card/LogoHeader.tsx";
 @source "../../../components/ui/holo-card/RotatingExperienceLogo.tsx";
 @source "../../../components/ui/holo-card/stampShape.ts";

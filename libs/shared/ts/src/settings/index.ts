@@ -14,6 +14,7 @@ export {
 export type { BriefsOffBlock } from "./briefsOffBlock";
 export type { ChannelToggle } from "./channels";
 export { channelToggleMutation } from "./channels";
+export { getHouseImage, type House, normalizeHouse } from "./houses";
 export { useInstructionsDraft } from "./instructions";
 export type { MemoryListApi } from "./memories";
 export { MEMORY_PAGE_SIZE, useMemoryList } from "./memories";
