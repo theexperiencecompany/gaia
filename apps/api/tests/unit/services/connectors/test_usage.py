@@ -86,7 +86,7 @@ async def test_a_rest_connectors_notes_name_its_base_url_and_offer_no_help_args(
         "## Resend: how to use it\n"
         "Send transactional email\n"
         f"{_run_line('rs1')}\n"
-        'argv is METHOD PATH [--query k=v]... [--json BODY] [--header K:V]..., e.g. ["GET", '
+        'argv is METHOD PATH [--query k=v]... [--json BODY | --form k=v...] [--header K:V]..., e.g. ["GET", '
         '"/v1/items", "--query", "limit=10"]. PATH is relative to https://api.resend.com; '
         "the key is added for you.\n"
         f"{_common('api.resend.com')}"

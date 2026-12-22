@@ -330,7 +330,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             _is_custom(),
             IntegrationRow.created_by == created_by,
             IntegrationRow.managed_by == MANAGED_BY_CONNECTOR,
-            IntegrationRow.connector_config["provider_domain"].astext == provider_domain,
+            IntegrationRow.connector_config.op("->>")("provider_domain") == provider_domain,
         )
 
     async def platform_ids(self) -> list[str]:

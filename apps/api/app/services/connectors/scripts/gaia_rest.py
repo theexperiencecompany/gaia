@@ -1,6 +1,7 @@
 """GAIA's REST request helper, run inside a connector runner: the key only reaches base_url's host.
 
-Usage: gaia_rest.py METHOD PATH [--query K=V]... [--json BODY] [--header K:V]...
+Usage: gaia_rest.py METHOD PATH [--query K=V]... [--json BODY | --form K=V...]
+[--header K:V]...
 Prints the body to stdout and "HTTP <status>" to stderr. Exits 0 on 2xx, 22 on
 any other status, 1 when the request got no response, 2 on a usage error.
 The connection goes to base_url's host, directly or through a CONNECT tunnel on the
@@ -9,8 +10,9 @@ the key elsewhere.
 """
 
 import argparse
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+import gzip
 import http.client
 import json
 import os
@@ -18,6 +20,7 @@ import ssl
 import sys
 from typing import NoReturn, TypedDict
 from urllib.parse import urlencode, urlsplit
+import zlib
 
 BASE_URL_ENV = "GAIA_CONNECTOR_BASE_URL"
 # The credential as GAIA already rendered it: {"headers": {...}, "query": {...}}.
@@ -36,6 +39,11 @@ RESERVED_HEADERS = frozenset(
     {"host", "authorization", "proxy-authorization", "cookie", "content-length"}
 )
 REQUEST_TIMEOUT_SECONDS = 60
+# Some providers compress every reply, whatever the request accepts.
+DECODERS: dict[str, Callable[[bytes], bytes]] = {
+    "gzip": gzip.decompress,
+    "deflate": zlib.decompress,
+}
 
 
 class UsageError(Exception):
@@ -83,7 +91,9 @@ def build_request(argv: Sequence[str], env: Mapping[str, str]) -> PreparedReques
     parser.add_argument("path")
     parser.add_argument("--query", action="append", default=[])
     parser.add_argument("--header", action="append", default=[])
-    parser.add_argument("--json", dest="json_body")
+    body_kind = parser.add_mutually_exclusive_group()
+    body_kind.add_argument("--json", dest="json_body")
+    body_kind.add_argument("--form", action="append")
     args = parser.parse_args(list(argv))
 
     method = args.method.upper()
@@ -110,17 +120,34 @@ def build_request(argv: Sequence[str], env: Mapping[str, str]) -> PreparedReques
         headers[name] = value.strip()
     headers.update(auth.headers)
 
-    body = None
-    if args.json_body is not None:
-        try:
-            json.loads(args.json_body)
-        except json.JSONDecodeError as error:
-            raise UsageError(f"--json is not valid JSON: {error}") from error
-        body = args.json_body.encode()
-        headers["Content-Type"] = "application/json"
+    body, content_type = _body(args.json_body, args.form)
+    if content_type and "content-type" not in {name.lower() for name in headers}:
+        headers["Content-Type"] = content_type
 
     target = auth.base_path + args.path + (f"?{urlencode(query)}" if query else "")
     return PreparedRequest(method, auth.host, auth.port, target, headers, body)
+
+
+def _body(json_body: str | None, form: list[str] | None) -> tuple[bytes | None, str | None]:
+    """Return the body to send and the content type it has unless the call names its own."""
+    if json_body is not None:
+        try:
+            json.loads(json_body)
+        except json.JSONDecodeError as error:
+            raise UsageError(f"--json is not valid JSON: {error}") from error
+        return json_body.encode(), "application/json"
+    if form is not None:
+        fields = [_split_pair(item, "=", "--form") for item in form]
+        return urlencode(fields).encode(), "application/x-www-form-urlencoded"
+    return None, None
+
+
+def _decoded(body: bytes, encoding: str) -> bytes:
+    if not encoding or not body:
+        return body
+    if (decode := DECODERS.get(encoding)) is None:
+        raise http.client.HTTPException(f"the reply is {encoding}-encoded, which GAIA cannot read")
+    return decode(body)
 
 
 def _auth_config(env: Mapping[str, str]) -> _AuthConfig:
@@ -206,8 +233,8 @@ def send(request: PreparedRequest) -> int:
     try:
         connection.request(request.method, request.target, request.body, dict(request.headers))
         response = connection.getresponse()
-        body = response.read()
-    except (OSError, http.client.HTTPException) as error:
+        body = _decoded(response.read(), response.headers.get("Content-Encoding", "").lower())
+    except (OSError, EOFError, zlib.error, http.client.HTTPException) as error:
         print(f"request failed: {error}", file=sys.stderr)
         return EXIT_NO_RESPONSE
     finally:

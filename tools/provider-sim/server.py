@@ -5,6 +5,9 @@ that trusts the simulator's CA connects as it would to the real thing. Each requ
 requests.jsonl in the control directory, with whether it carried the provider's valid key and
 whether a fixture answered it: an unmatched request is a 404 that names itself.
 
+With answers.json in the control directory the simulator is a stub: it takes any credential, and
+answers what no fixture does from that file ({"GET /v1/me": {...}}), else with an empty object.
+
 Run: python3 server.py CONTROL_DIR   (CONTROL_DIR holds cert.pem and key.pem; the port is 443)
 """
 
@@ -17,7 +20,7 @@ import threading
 from urllib.parse import urlsplit
 
 from fixtures import SERVICES
-from sim import Request, Response
+from sim import Json, Request, Response, ok
 
 _HOSTS = {host: service for service in SERVICES for host in service.hosts}
 _LOG_LOCK = threading.Lock()
@@ -25,6 +28,8 @@ _LOG_LOCK = threading.Lock()
 
 class _Handler(BaseHTTPRequestHandler):
     control_dir: Path
+    # What a stub answers by "METHOD /path"; None when the simulator is not one.
+    answers: dict[str, Json] | None = None
 
     def _serve(self) -> None:
         length = int(self.headers.get("content-length") or 0)
@@ -39,20 +44,20 @@ class _Handler(BaseHTTPRequestHandler):
             body=self.rfile.read(length) if length else b"",
         )
         service = _HOSTS.get(host)
-        authed, matched = False, False
-        if service is None:
-            response = Response(404, {"error": f"provider-sim: no service for host {host}"})
+        route = next((r for r in service.routes if r.matches(req)), None) if service else None
+        authed = service is not None and service.authenticated(req, service.key)
+        stubbed = self.answers is not None
+        call = f"{req.method} {req.path}"
+        matched = route is not None
+        if stubbed and call in self.answers:
+            response = ok(self.answers[call])
+        elif route is not None:
+            allowed = authed or route.public or stubbed
+            response = route.respond(req) if allowed else service.refusal
+        elif stubbed:
+            response = ok({})
         else:
-            authed = service.authenticated(req, service.key)
-            route = next((r for r in service.routes if r.matches(req)), None)
-            if route is None:
-                response = Response(
-                    404, {"error": f"provider-sim: no fixture for {req.method} {host}{req.path}"}
-                )
-            elif not authed and not route.public:
-                matched, response = True, service.refusal
-            else:
-                matched, response = True, route.respond(req)
+            response = Response(404, {"error": f"provider-sim: no fixture for {call} on {host}"})
         record = {
             "service": service.name if service else None,
             "host": host,
@@ -63,6 +68,7 @@ class _Handler(BaseHTTPRequestHandler):
             "matched": matched,
             "status": response.status,
             "credential": req.credential(),
+            "headers": req.headers,
             "body": req.body.decode(errors="replace")[:500],
         }
         with _LOG_LOCK, (self.control_dir / "requests.jsonl").open("a") as log:
@@ -89,6 +95,8 @@ class _Handler(BaseHTTPRequestHandler):
 
 def main(control_dir: Path) -> None:
     _Handler.control_dir = control_dir
+    if (answers := control_dir / "answers.json").exists():
+        _Handler.answers = json.loads(answers.read_text())
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(control_dir / "cert.pem", control_dir / "key.pem")
     server = ThreadingHTTPServer(("0.0.0.0", 443), _Handler)  # noqa: S104  # nosec B104

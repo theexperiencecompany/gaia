@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 import contextlib
 from dataclasses import dataclass, field
 import datetime
+import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import threading
 from typing import Any
+import zlib
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -37,6 +39,14 @@ _LOCALHOST = "127.0.0.1"
 _RESEND = make_connector_spec("rest")
 _ALGOLIA = make_connector_spec("rest_account")
 _ALGOLIA_VALUES = {"app_id": "LATENCY", "api_key": _SECRET}
+
+
+_ENCODERS: dict[str, Callable[[bytes], bytes]] = {
+    "gzip": gzip.compress,
+    "deflate": zlib.compress,
+    # Named but not applied: what a broken server sends.
+    "br": lambda payload: payload,
+}
 
 
 def _rest_key(**binding: Any) -> ConnectorSpec:
@@ -111,6 +121,10 @@ def server(tmp_path: Path) -> Iterator[_Server]:
             status = 300 if self.path.startswith("/v1/choices") else status
             payload = json.dumps({"path": self.path}).encode()
             self.send_response(status)
+            encoding = self.path.removeprefix("/v1/encoded/")
+            if encoding in _ENCODERS:
+                payload = _ENCODERS[encoding](payload)
+                self.send_header("Content-Encoding", encoding)
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
@@ -282,6 +296,46 @@ def test_a_json_body_is_sent_with_its_content_type(
     assert seen.headers["Content-Type"] == "application/json"
 
 
+def test_a_call_may_name_its_own_json_content_type(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("POST", "/items", "--json", "{}", "--header", "content-type:application/vnd.api+json")
+
+    assert ran.returncode == 0, ran.stderr
+    (seen,) = server.seen
+    sent = [value for name, value in seen.headers.items() if name.lower() == "content-type"]
+    assert sent == ["application/vnd.api+json"]
+
+
+def test_form_fields_are_sent_url_encoded_and_repeat(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("POST", "/items", "--form", "To=+1 555", "--form", "Body=a=b&c", "--form", "To=x")
+
+    assert ran.returncode == 0, ran.stderr
+    (seen,) = server.seen
+    assert seen.body == b"To=%2B1+555&Body=a%3Db%26c&To=x"
+    assert seen.headers["Content-Type"] == "application/x-www-form-urlencoded"
+
+
+# Mailchimp gzips every reply, whatever Accept-Encoding asked for.
+@pytest.mark.parametrize("encoding", ["gzip", "deflate"])
+def test_a_reply_compressed_unasked_is_printed_decoded(
+    run: Callable[..., _Ran], encoding: str
+) -> None:
+    ran = run("GET", f"/encoded/{encoding}")
+
+    assert ran.returncode == 0, ran.stderr
+    assert json.loads(ran.stdout) == {"path": f"/v1/encoded/{encoding}"}
+
+
+def test_a_reply_in_an_encoding_the_helper_cannot_read_says_so(run: Callable[..., _Ran]) -> None:
+    ran = run("GET", "/encoded/br")
+
+    assert (ran.returncode, ran.stdout) == (1, "")
+    assert ran.stderr == "request failed: the reply is br-encoded, which GAIA cannot read\n"
+
+
 def test_an_http_error_exits_22_with_its_body_and_status(
     run: Callable[..., _Ran], server: _Server
 ) -> None:
@@ -371,6 +425,8 @@ def test_the_auth_query_parameter_cannot_be_set_by_the_caller(
         ("GET",),
         ("GET", "/user", "--json", "{not json"),
         ("GET", "/user", "--query", "novalue"),
+        ("POST", "/user", "--form", "novalue"),
+        ("POST", "/user", "--form", "a=b", "--json", "{}"),
         ("GET", "/user", "--unknown"),
     ],
 )

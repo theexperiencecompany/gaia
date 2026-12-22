@@ -36,7 +36,8 @@ _SCRIPT_FLAGS = frozenset({"-c", "-e"})
 _CONTENT_KEYS = frozenset({"html", "text", "body", "content"})
 _CONTENT_LABEL = "Message"
 _REST_JSON_FLAG = "--json"
-_REST_QUERY_FLAG = "--query"
+# Each carries one name=value: a query parameter, or a field of a form body.
+_REST_PAIR_FLAGS = frozenset({"--query", "--form"})
 _VERSION_SEGMENT = re.compile(r"^v\d+$")
 _COMMAND_LABEL = "Command"
 _SCRIPT_LABEL = "Script"
@@ -126,7 +127,7 @@ def _read_rest(method: str, path: str, options: list[str]) -> tuple[str, list[Ap
 def _rest_option_facts(options: list[str]) -> list[ApprovalDetail]:
     facts: list[ApprovalDetail] = []
     for flag, value in pairwise(options):
-        if flag == _REST_QUERY_FLAG and "=" in value:
+        if flag in _REST_PAIR_FLAGS and "=" in value:
             key, item = value.split("=", 1)
             facts.extend(_fact(key, item))
         elif flag == _REST_JSON_FLAG:

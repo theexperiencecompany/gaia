@@ -59,6 +59,12 @@ class Row:
     known_dead_key: str | None
 
 
+def _journey(connector_id: str) -> Journey:
+    """Return the connector's own journey, or one that proves a key named after it (KIT_API_KEY)."""
+    named = f"{connector_id.upper().replace('-', '_')}_API_KEY"
+    return JOURNEYS.get(connector_id, Journey(key_env=(named,)))
+
+
 def _skip(stage: Stage, why: str) -> StageResult:
     return StageResult(stage, Outcome.SKIP, why)
 
@@ -93,7 +99,7 @@ async def _keyed_stages(
 async def check(connector_id: str, spec: ConnectorSpec, runner_name: RunnerName) -> Row:
     """Run every stage for one connector on one runner."""
     runner = _RUNNERS[runner_name]()
-    journey = JOURNEYS.get(connector_id, Journey())
+    journey = _journey(connector_id)
     results = {Stage.INSTALL: await install_stage(spec, runner)}
     results[Stage.LOGIN] = await login_stage(spec, runner)
     results[Stage.BAD_KEY] = await bad_key_stage(spec, runner, journey.bad_key or BAD_KEY)

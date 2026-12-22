@@ -1,0 +1,8 @@
+{
+  "name": "gaia-connector-lock",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "neonctl": "9.22.5"
+  }
+}

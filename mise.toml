@@ -630,6 +630,11 @@ run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/test-one.sh {{a
 description = "Every catalog connector's real flow (connect, read, approved write, CLI sign-in) against the provider simulator in the real docker runner: `mise connectors:e2e [ids...]`"
 run = "bash scripts/dev/connectors-e2e.sh {{arg(name=\"ids\", var=true, default=\"\")}}"
 
+[tasks."connectors:stub"]
+description = "Run any connector with a made-up credential and see every request its tool sends, no account needed: `mise connectors:stub [--answer 'GET /v1/me={\"name\": \"x\"}'] [--host name] <catalog id | spec.json> [the tool's own args]`. The tool really installs and runs in the docker runner; the provider's hosts answer from a stub. Not a CI lane"
+run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend --group dev python -m scripts.connectors.stub"
+raw = true
+
 [tasks."connectors:bots-e2e"]
 description = "Connect a connector from a chat platform end to end: the key link, and a CLI sign-in with its code pasted back, through gaia-sim against the provider simulator"
 run = "bash scripts/dev/connectors-bots-e2e.sh"

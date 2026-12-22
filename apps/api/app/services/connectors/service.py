@@ -56,7 +56,8 @@ _AUTH_FAILURE_RE = re.compile(
     r"|(token|key) (is |has )?(invalid|expired|been revoked|revoked)"
     r"|authentication (failed|required)|not logged in|unauthenticated|incorrect api key"
     r"|InvalidClientTokenId|security token included in the request is invalid"
-    r"|invalid format for authorization header|invalid application-id or api key",
+    r"|invalid format for authorization header|invalid application-id or api key"
+    r"|incorrect username and/or password|authentication_malformed",
     re.IGNORECASE,
 )
 

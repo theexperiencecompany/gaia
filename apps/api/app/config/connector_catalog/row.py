@@ -1,8 +1,9 @@
 """One catalog connector as data: its id, its name, and its connector spec, whose capability line is also its description."""
 
 from typing import Any, NamedTuple
+from urllib.parse import urlsplit
 
-from app.models.connector_auth import AuthKind, CredentialField, KeyAuth
+from app.models.connector_auth import AuthKind, BasicAuth, CredentialField, KeyAuth
 
 
 class CatalogRow(NamedTuple):
@@ -30,3 +31,65 @@ def bearer_key(label: str, token_url: str) -> KeyAuth:
         headers={"Authorization": "Bearer {api_key}"},
         token_url=token_url,
     )
+
+
+def header_key(header: str, label: str, token_url: str, template: str = "{api_key}") -> KeyAuth:
+    """Build a key method for a REST API that takes one key in a header of its own, or its own scheme."""
+    return KeyAuth(
+        kind=AuthKind.KEY,
+        fields=[CredentialField(name="api_key", label=label)],
+        headers={header: template},
+        token_url=token_url,
+    )
+
+
+def basic_key(label: str, token_url: str, password: str) -> KeyAuth:
+    """Build a key method for a REST API that takes one key as the Basic username, with a fixed password."""
+    return KeyAuth(
+        kind=AuthKind.KEY,
+        fields=[CredentialField(name="api_key", label=label)],
+        basic=BasicAuth(username="{api_key}", password=password),
+        token_url=token_url,
+    )
+
+
+class RestApi(NamedTuple):
+    """One REST connector: what differs between providers, without the spec shape they share."""
+
+    id: str
+    name: str
+    domain: str
+    capability: str
+    base_url: str
+    auth: KeyAuth
+    # A GET the provider refuses without a valid key, proven against the live API.
+    verify: str
+    guidance: str
+    # One name=value the verify needs, e.g. to page small.
+    verify_query: str | None = None
+    # Where the verify reply names the account; None when it names none.
+    identity: str | None = None
+    # Defaults to base_url's own host, so only a templated host names one.
+    allowed_host: str | None = None
+
+    def row(self) -> CatalogRow:
+        """Return the connector as a catalog row."""
+        query = ["--query", self.verify_query] if self.verify_query else []
+        host = self.allowed_host or urlsplit(self.base_url).hostname
+        return CatalogRow(
+            id=self.id,
+            name=self.name,
+            spec={
+                "kind": "rest",
+                "provider_domain": self.domain,
+                "capability": self.capability,
+                "rest": {"base_url": self.base_url},
+                "auth": [self.auth],
+                "usage": {"guidance": self.guidance},
+                "allowed_hosts": [host],
+                "verify": {
+                    "args": ["GET", self.verify, *query],
+                    "identity": {"json_path": self.identity},
+                },
+            },
+        )

@@ -279,6 +279,9 @@ async def test_huge_output_is_scrubbed_before_it_is_truncated() -> None:
                 "{'message': 'invalid api token'}",
                 # Algolia on a key it never issued, seen live (HTTP 403).
                 '{"message":"Invalid Application-ID or API key","status":403}',
+                # Toggl and Paddle on a key they never issued, seen live (HTTP 403).
+                "Incorrect username and/or password",
+                '{"error":{"type":"request_error","code":"authentication_malformed"}}',
             )
         ),
         # Cloudflare on a key that is not even token-shaped, seen live.

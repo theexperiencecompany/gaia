@@ -5,7 +5,7 @@ egress proxy a call runs behind resolves the real hostnames to it. It serves one
 for all of them, signed by a CA the harness hands to the call containers (CONNECTOR_SIM_CA_PATH).
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 import ipaddress
@@ -26,6 +26,10 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.x509.oid import NameOID
 
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
+from app.models.connector_models import ConnectorSpec
+from app.services.connectors.docker_runner import DockerConnectorRunner
+from app.services.connectors.install import install_hosts, install_is_open
+from app.services.connectors.runner import RunOutcome, RunRequest
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 SIM_DIR = REPO_ROOT / "tools" / "provider-sim"
@@ -35,6 +39,7 @@ _OWNER_LABEL = "gaia.provider-sim.owner"
 _SIM_PREFIX = "gaia-provider-sim-"
 _OWNER_FORMAT = '{{.Names}} {{.Label "gaia.provider-sim.owner"}}'
 _READY_TIMEOUT_SECONDS = 30
+_BUILD_TIMEOUT_SECONDS = 600
 _CERT_DAYS = 2
 
 sys.path.insert(0, str(SIM_DIR))
@@ -42,19 +47,25 @@ from fixtures import (
     FLY_AUTH_CODE,
     GITLAB_OWN_HOST,
     KEYS,
+    PLANETSCALE_TOKEN_ID,
     SERVICES,
     SUPABASE_VERIFICATION_CODE,
     TWILIO_SID,
 )
+from rest_apis import REST_APIS, RestApi
 
 __all__ = [
     "FLY_AUTH_CODE",
     "GITLAB_OWN_HOST",
     "KEYS",
+    "PLANETSCALE_TOKEN_ID",
+    "REST_APIS",
     "SERVICES",
     "SUPABASE_VERIFICATION_CODE",
     "TWILIO_SID",
     "ProviderSim",
+    "RestApi",
+    "build_runner_image",
     "running_sim",
     "supabase_login_grant",
 ]
@@ -188,13 +199,36 @@ def _docker(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["docker", *args], capture_output=True, text=True, check=True)  # nosec B603 B607
 
 
+async def build_runner_image(spec: ConnectorSpec) -> None:
+    """Build a connector's runner image, before the simulator takes the names it downloads from."""
+    request = RunRequest(
+        install=tuple(spec.install),
+        install_hosts=install_hosts(spec.install),
+        call_hosts=(),
+        argv=("true",),
+        timeout_seconds=_BUILD_TIMEOUT_SECONDS,
+        install_open=install_is_open(spec.install),
+    )
+    result = await DockerConnectorRunner().run(request)
+    if result.outcome is not RunOutcome.OK:
+        raise RuntimeError(f"image build for {spec.provider_domain} failed: {result.stderr}")
+
+
 @contextmanager
-def running_sim() -> Iterator[ProviderSim]:
-    """Start the simulator on the connector sandbox network; remove it on exit."""
-    hosts = sorted({host for service in SERVICES for host in service.hosts})
+def running_sim(
+    stub_hosts: Iterable[str] = (), stub_answers: Mapping[str, object] | None = None
+) -> Iterator[ProviderSim]:
+    """Start the simulator on the connector sandbox network; remove it on exit.
+
+    With stub_answers it is a stub: it also answers on stub_hosts, takes any credential and
+    never 404s, so a tool with no fixtures still shows every request it makes.
+    """
+    hosts = sorted({host for service in SERVICES for host in service.hosts} | set(stub_hosts))
     with tempfile.TemporaryDirectory(prefix="provider-sim-") as tmp:
         directory = Path(tmp)
         _write_pki(directory, hosts)
+        if stub_answers is not None:
+            (directory / "answers.json").write_text(json.dumps(stub_answers))
         for child in directory.iterdir():
             child.chmod(0o644)
         directory.chmod(0o777)

@@ -11,15 +11,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.e2e.connectors.cases import CASES, DRAFTS
-from tests.e2e.connectors.provider_sim import ProviderSim, running_sim
+from tests.e2e.connectors.provider_sim import ProviderSim, build_runner_image, running_sim
 from tests.integration.real.db_fixtures import make_user, pg_engine
 from tests.integration.real.ledger_fixtures import edges
 
 from app.config.settings import settings
+from app.constants.chat import ConversationSource
+from app.db.repositories.conversations import conversation_repository
+from app.models.conversation_models import ConversationDocument
 from app.models.integration_models import Integration
 from app.services.connectors.docker_runner import DockerConnectorRunner
-from app.services.connectors.install import install_hosts
-from app.services.connectors.runner import RunOutcome, RunRequest
 from app.services.connectors.service import load_connector
 from app.services.integrations.custom_crud import insert_custom_integration
 
@@ -41,20 +42,6 @@ def sim() -> Iterator[ProviderSim]:
     with running_sim() as running, pytest.MonkeyPatch.context() as patched:
         patched.setattr(settings, "CONNECTOR_SIM_CA_PATH", running.ca_path)
         yield running
-
-
-async def _build_image(user_id: str, connector_id: str) -> None:
-    """Build the connector's runner image before the simulator takes the provider names."""
-    _, spec = await load_connector(user_id, connector_id)
-    request = RunRequest(
-        install=tuple(spec.install),
-        install_hosts=install_hosts(spec.install),
-        call_hosts=(),
-        argv=("true",),
-        timeout_seconds=60,
-    )
-    result = await DockerConnectorRunner().run(request)
-    assert result.outcome is RunOutcome.OK, f"image build for {connector_id}: {result.stderr}"
 
 
 # A documentation address (TEST-NET-3 is not global, so one beside it): what the simulated
@@ -83,7 +70,10 @@ async def journey_sim(
     sim_dns: dict[str, list[str]],
 ) -> AsyncIterator[ProviderSim]:
     params = request.node.callspec.params if hasattr(request.node, "callspec") else {}
-    await _build_image(user_id, params.get("connector_id") or request.module.CONNECTOR_ID)
+    _, spec = await load_connector(
+        user_id, params.get("connector_id") or request.module.CONNECTOR_ID
+    )
+    await build_runner_image(spec)
     sim.forget()
     with sim.impersonating():
         yield sim
@@ -104,6 +94,18 @@ async def seeded_draft(request: pytest.FixtureRequest, user_id: str) -> None:
 async def user_id(pg_engine: AsyncEngine, make_user: Callable[[], Awaitable[str]]) -> str:
     """Seed a real users row; the connector, its link and its credential cascade away with it."""
     return await make_user()
+
+
+@pytest.fixture
+async def conversation_id(user_id: str) -> str:
+    """Seed the conversation an approval belongs to; it cascades away with its user."""
+    conv_id = f"conv_{user_id}"
+    await conversation_repository.create(
+        ConversationDocument(
+            user_id=user_id, conversation_id=conv_id, source=ConversationSource.WEB
+        )
+    )
+    return conv_id
 
 
 @pytest.fixture

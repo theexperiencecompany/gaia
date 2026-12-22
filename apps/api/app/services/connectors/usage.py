@@ -26,7 +26,8 @@ def _call_shape(spec: ConnectorSpec) -> str:
         case RestConnectorSpec():
             base = spec.rest.base_url
             return (
-                f'argv is METHOD PATH [--query k=v]... [--json BODY] [--header K:V]..., e.g. ["GET", '
+                f"argv is METHOD PATH [--query k=v]... [--json BODY | --form k=v...] [--header K:V]..., "
+                f'e.g. ["GET", '
                 f'"/v1/items", "--query", "limit=10"]. PATH is relative to {base}; the key is added for you.'
             )
         case SdkConnectorSpec():

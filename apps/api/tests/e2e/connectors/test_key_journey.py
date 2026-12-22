@@ -41,7 +41,6 @@ pytestmark = [
 ]
 
 _SEALED_PREFIX = "v2."
-_CONVERSATION = "conv-connector-e2e"
 
 
 async def _credential_row(engine: AsyncEngine, user_id: str, connector_id: str) -> dict[str, Any]:
@@ -96,11 +95,11 @@ async def _policy(user_id: str, connector_id: str, argv: list[str]) -> str:
 
 
 async def _approve_on_the_ledger(
-    user_id: str, connector_id: str, argv: list[str], edges: Edges
+    user_id: str, conversation_id: str, connector_id: str, argv: list[str], edges: Edges
 ) -> str:
     approval_id = await approval_ledger_repository.register(
         ApprovalProposal(
-            conversation_id=_CONVERSATION,
+            conversation_id=conversation_id,
             user_id=user_id,
             fingerprint=f"{connector_id}:{' '.join(argv)}",
             tool_name=RUN_CONNECTOR_TOOL,
@@ -125,6 +124,7 @@ async def test_key_journey(
     connector_id: str,
     pg_engine: AsyncEngine,
     user_id: str,
+    conversation_id: str,
     journey_sim: ProviderSim,
     edges: Edges,
 ) -> None:
@@ -158,7 +158,7 @@ async def test_key_journey(
         policy = await _policy(user_id, connector_id, case.read)
         assert policy == ("ask" if reads_ask else "allow")
         if policy == "ask":
-            await _approve_on_the_ledger(user_id, connector_id, case.read, edges)
+            await _approve_on_the_ledger(user_id, conversation_id, connector_id, case.read, edges)
         read = await _run(user_id, connector_id, case.read)
         assert _answer(read)["ok"] is True, (read.content, sim.unmatched())
         assert case.read_expect in _visible(read), (_visible(read), sim.unmatched())
@@ -166,7 +166,7 @@ async def test_key_journey(
         outputs = [_visible(read)]
         if not case.reads_only:
             assert await _policy(user_id, connector_id, case.write) == "ask"
-            await _approve_on_the_ledger(user_id, connector_id, case.write, edges)
+            await _approve_on_the_ledger(user_id, conversation_id, connector_id, case.write, edges)
             write = await _run(user_id, connector_id, case.write)
             assert _answer(write)["ok"] is True, (write.content, sim.unmatched())
             assert case.write_expect in _visible(write), (_visible(write), sim.unmatched())

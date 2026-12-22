@@ -45,6 +45,30 @@ class Response:
 Handler = Callable[[Request], Response] | Response | dict[str, Json] | list[Json]
 
 
+# Whether a request signs in with the one valid key.
+Check = Callable[[Request, str], bool]
+
+
+def bearer(req: Request, key: str) -> bool:
+    """Take the key as a Bearer or token authorization, or as a Basic pair's user."""
+    return req.credential() == key
+
+
+def header(name: str, template: str = "{key}") -> Check:
+    """Take the key in the named header, written as the template says."""
+    return lambda req, key: req.headers.get(name.lower()) == template.format(key=key)
+
+
+def basic(user: str, password: str) -> Check:
+    """Take exactly this Basic pair, with {key} where the key goes."""
+    return lambda req, key: req.basic() == (user.format(key=key), password.format(key=key))
+
+
+def every(*checks: Check) -> Check:
+    """Take a request only when each check does, for a provider that wants two headers."""
+    return lambda req, key: all(check(req, key) for check in checks)
+
+
 def ok(body: Json, status: int = 200) -> Response:
     return Response(status=status, body=body)
 
@@ -76,6 +100,6 @@ class Service:
     hosts: tuple[str, ...]
     # The one secret a connector connected with this provider presents.
     key: str
-    authenticated: Callable[[Request, str], bool]
+    authenticated: Check
     refusal: Response
     routes: tuple[Route, ...]

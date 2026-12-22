@@ -15,36 +15,17 @@ import time
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "apps" / "api"))
 
-from tests.e2e.connectors.provider_sim import running_sim
+from tests.e2e.connectors.provider_sim import build_runner_image, running_sim
 
 from app.config.oauth_config import get_integration_by_id
-from app.services.connectors.docker_runner import DockerConnectorRunner
-from app.services.connectors.install import install_hosts
-from app.services.connectors.runner import RunOutcome, RunRequest
-
-_BUILD_TIMEOUT_SECONDS = 600
-
-
-async def build_image(connector_id: str) -> None:
-    integration = get_integration_by_id(connector_id)
-    if integration is None or integration.connector_config is None:
-        raise SystemExit(f"{connector_id} is not a catalog connector")
-    spec = integration.connector_config
-    request = RunRequest(
-        install=tuple(spec.install),
-        install_hosts=install_hosts(spec.install),
-        call_hosts=(),
-        argv=("true",),
-        timeout_seconds=_BUILD_TIMEOUT_SECONDS,
-    )
-    result = await DockerConnectorRunner().run(request)
-    if result.outcome is not RunOutcome.OK:
-        raise SystemExit(f"image build for {connector_id} failed: {result.stderr}")
 
 
 async def build_images(connector_ids: list[str]) -> None:
     for connector_id in connector_ids:
-        await build_image(connector_id)
+        integration = get_integration_by_id(connector_id)
+        if integration is None or integration.connector_config is None:
+            raise SystemExit(f"{connector_id} is not a catalog connector")
+        await build_runner_image(integration.connector_config)
 
 
 def hold(control: Path) -> None:

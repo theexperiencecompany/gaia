@@ -12,6 +12,13 @@ _GH_SHA256 = {
 # Release assets that name amd64 by its uname.
 _X86_64 = {"amd64": "x86_64", "arm64": "arm64"}
 
+_GLAB_VERSION = "1.140.0"
+# From the release's checksums.txt.
+_GLAB_SHA256 = {
+    "amd64": "122d79b077a23cebe169e9fc529b2fb94dcb7591babf9dfd6ece0ef32ef12b3c",
+    "arm64": "1ba946e3599f9a32ffde4726c11aa9a24e7640ae80c6933a03e754e5600767b5",
+}
+
 _STRIPE_VERSION = "1.55.15"
 # From the release's stripe-linux-checksums.txt.
 _STRIPE_SHA256 = {
@@ -141,6 +148,105 @@ CLI_CONNECTORS: list[CatalogRow] = [
             },
             "allowed_hosts": ["api.github.com", "github.com", "uploads.github.com"],
             "verify": {"args": ["api", "user"], "identity": {"json_path": "login"}},
+        },
+    ),
+    CatalogRow(
+        id="gitlab-cli",
+        name="GitLab CLI",
+        spec={
+            "kind": "cli",
+            "provider_domain": "gitlab.com",
+            "capability": "Read and manage your GitLab projects, merge requests and pipelines",
+            "command": "glab",
+            "install": [
+                {
+                    "manager": "binary",
+                    "name": "glab",
+                    "version": _GLAB_VERSION,
+                    "arch": arch,
+                    "url": (
+                        f"https://gitlab.com/gitlab-org/cli/-/releases/v{_GLAB_VERSION}/downloads/"
+                        f"glab_{_GLAB_VERSION}_linux_{arch}.tar.gz"
+                    ),
+                    "sha256": sha256,
+                    "archive_member": "bin/glab",
+                }
+                for arch, sha256 in _GLAB_SHA256.items()
+            ],
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    # No keyring in a runner: --insecure-storage puts the token in config.yml.
+                    "args": [
+                        "auth",
+                        "login",
+                        "--hostname",
+                        "gitlab.com",
+                        "--device",
+                        "--insecure-storage",
+                        "--git-protocol",
+                        "https",
+                    ],
+                    "url_pattern": r"on any device to authorize: (https://gitlab\.com/\S+)",
+                    "code_pattern": r"one-time code: ([A-Z0-9-]{6,12})",
+                    "captures": ["~/.config/glab-cli"],
+                },
+                env_key(
+                    "GITLAB_TOKEN",
+                    "personal access token",
+                    "https://gitlab.com/-/user_settings/personal_access_tokens",
+                ),
+            ],
+            "usage": {
+                "json_flag": "--output json",
+                "guidance": (
+                    "Pass --repo GROUP/PROJECT on every project-scoped command: there is no "
+                    "checkout. Merge requests are `mr`, pipelines are `ci`. `api` reaches any REST "
+                    'path with the project URL-encoded, e.g. ["api", "projects/GROUP%2FPROJECT"].'
+                ),
+            },
+            "risk": {
+                "read_commands": [
+                    "api",
+                    "auth status",
+                    "repo list",
+                    "repo view",
+                    "repo search",
+                    "repo contributors",
+                    "issue list",
+                    "issue view",
+                    "incident list",
+                    "incident view",
+                    "mr list",
+                    "mr view",
+                    "mr diff",
+                    "mr issues",
+                    "mr approvers",
+                    "ci list",
+                    "ci get",
+                    "ci status",
+                    "ci trace",
+                    "release list",
+                    "release view",
+                    "label list",
+                    "label get",
+                    "milestone list",
+                    "milestone get",
+                    "schedule list",
+                ],
+                "write_flags": [
+                    "-X",
+                    "--method",
+                    "-f",
+                    "-F",
+                    "--field",
+                    "--raw-field",
+                    "--form",
+                    "--input",
+                ],
+            },
+            "allowed_hosts": ["gitlab.com"],
+            "verify": {"args": ["api", "user"], "identity": {"json_path": "username"}},
         },
     ),
     CatalogRow(

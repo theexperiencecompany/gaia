@@ -74,6 +74,20 @@ LOGINS: dict[str, LoginCase] = {
             "github-cli", "github", "https://github.com/login/device", "SIM1-2345", "~/.config/gh"
         ),
         LoginCase(
+            "gitlab-cli",
+            "gitlab",
+            "https://gitlab.com/oauth/device",
+            "SIMGLABS",
+            "~/.config/glab-cli",
+        ),
+        LoginCase(
+            "planetscale-cli",
+            "planetscale",
+            "https://auth.planetscale.com/oauth/device?user_code=",
+            "SIMPSCAL",
+            "~/.config/planetscale",
+        ),
+        LoginCase(
             "stripe-cli",
             "stripe",
             "https://access.stripe.com/",

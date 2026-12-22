@@ -4,13 +4,15 @@ A provider is named for its API, not for the connector that reaches it, so the s
 stripe SDK meet one Stripe. KEYS holds the one valid secret each provider accepts.
 """
 
+from collections.abc import Callable
 import json
 import os
 from pathlib import Path
 import time
 from urllib.parse import parse_qs
 
-from sim import Json, Request, Response, Route, Service, ok
+from rest_apis import REST_APIS
+from sim import Json, Request, Response, Route, Service, bearer, header, ok
 
 KEYS: dict[str, str] = {
     "github": "ghp_simtoken0123456789abcdefghijklmnopqr",
@@ -37,6 +39,9 @@ KEYS: dict[str, str] = {
     "plausible": "simplausiblekey0123456789abcdefghij",
     "kapso": "simkapsotoken0123456789abcdefghij",
     "gitlab": "glpat-simtoken0123456789abcdef",
+    "planetscale": "pscale_tkn_simtoken0123456789abcdef",
+    "neon": "napi_simkey0123456789abcdefghij",
+    **{api.id: api.key for api in REST_APIS},
 }
 TWILIO_SID = "ACsim0123456789abcdef0123456789ab"
 # How long a long-polling sign-in waits for the test's approval before giving up.
@@ -53,14 +58,6 @@ def approval(service: str) -> str | None:
     """Return what the test handed over when it approved: the grant the provider page shows the user."""
     path = CONTROL_DIR / f"approved-{service}"
     return path.read_text() if path.exists() else None
-
-
-def _bearer(req: Request, key: str) -> bool:
-    return req.credential() == key
-
-
-def _header(name: str):
-    return lambda req, key: req.headers.get(name.lower()) == key
 
 
 def _sigv4(req: Request, key: str) -> bool:
@@ -90,7 +87,7 @@ def _bearer_rest(
         name=name,
         hosts=hosts,
         key=KEYS[name],
-        authenticated=_bearer,
+        authenticated=bearer,
         refusal=refusal or _refusal(401, {"error": {"message": "Invalid API key"}}),
         routes=routes,
     )
@@ -116,7 +113,7 @@ GITHUB = Service(
     name="github",
     hosts=("api.github.com", "github.com", "uploads.github.com"),
     key=KEYS["github"],
-    authenticated=_bearer,
+    authenticated=bearer,
     refusal=_refusal(401, {"message": "Bad credentials", "status": "401"}),
     routes=(
         Route("POST", "/login/device/code", ok(_GH_DEVICE), public=True),
@@ -258,7 +255,7 @@ CLOUDFLARE = Service(
     name="cloudflare",
     hosts=("api.cloudflare.com", "dash.cloudflare.com"),
     key=KEYS["cloudflare"],
-    authenticated=_bearer,
+    authenticated=bearer,
     refusal=_refusal(
         401,
         {
@@ -393,6 +390,14 @@ AWS = Service(
 
 
 # ---------------------------------------------------------------- Stubs for the others, filled by their journey
+def _twilio_message(req: Request) -> Response:
+    """Send a message Twilio's way: its body is a form, and a JSON one names no recipient."""
+    form = parse_qs(req.body.decode())
+    if "To" not in form:
+        return _refusal(400, {"code": 21604, "message": "A 'To' phone number is required."})
+    return ok({"sid": "SMsim", "to": form["To"][0]}, 201)
+
+
 def _services_from_rest() -> tuple[Service, ...]:
     return (
         _bearer_rest(
@@ -443,6 +448,11 @@ def _services_from_rest() -> tuple[Service, ...]:
                     f"/2010-04-01/Accounts/{TWILIO_SID}/Messages.json",
                     ok({"messages": []}),
                 ),
+                Route(
+                    "POST",
+                    f"/2010-04-01/Accounts/{TWILIO_SID}/Messages.json",
+                    _twilio_message,
+                ),
             ),
         ),
         _bearer_rest(
@@ -459,7 +469,7 @@ def _services_from_rest() -> tuple[Service, ...]:
             name="postmark",
             hosts=("api.postmarkapp.com",),
             key=KEYS["postmark"],
-            authenticated=_header("X-Postmark-Server-Token"),
+            authenticated=header("X-Postmark-Server-Token"),
             refusal=_refusal(
                 401, {"ErrorCode": 10, "Message": "No Account or Server API tokens were supplied"}
             ),
@@ -567,7 +577,7 @@ KAPSO = Service(
     name="kapso",
     hosts=("app.kapso.ai", "api.kapso.ai"),
     key=KEYS["kapso"],
-    authenticated=_bearer,
+    authenticated=bearer,
     refusal=_refusal(401, {"error": "invalid_token"}),
     routes=(
         Route(
@@ -746,7 +756,7 @@ VERCEL = Service(
     name="vercel",
     hosts=("api.vercel.com", "vercel.com"),
     key=KEYS["vercel"],
-    authenticated=_bearer,
+    authenticated=bearer,
     refusal=_refusal(403, {"error": {"code": "forbidden", "message": "Not authorized"}}),
     routes=(
         Route(
@@ -839,7 +849,7 @@ SUPABASE = Service(
     name="supabase",
     hosts=("api.supabase.com",),
     key=KEYS["supabase"],
-    authenticated=_bearer,
+    authenticated=bearer,
     refusal=_refusal(
         401, {"message": "Invalid access token format. Must be like `sbp_0102...1920`."}
     ),
@@ -890,7 +900,7 @@ DOPPLER = Service(
     name="doppler",
     hosts=("api.doppler.com",),
     key=KEYS["doppler"],
-    authenticated=_bearer,
+    authenticated=bearer,
     refusal=_refusal(401, {"messages": ["Invalid Auth token"], "success": False}),
     routes=(
         Route(
@@ -998,7 +1008,7 @@ RAILWAY = Service(
     name="railway",
     hosts=("backboard.railway.com",),
     key=KEYS["railway"],
-    authenticated=_bearer,
+    authenticated=bearer,
     refusal=_refusal(200, {"errors": [{"message": "Not Authorized"}]}),
     routes=(
         Route(
@@ -1051,7 +1061,7 @@ HEROKU = Service(
     name="heroku",
     hosts=("api.heroku.com", "cli-auth.heroku.com"),
     key=KEYS["heroku"],
-    authenticated=_bearer,
+    authenticated=bearer,
     refusal=_refusal(401, {"id": "unauthorized", "message": "Invalid credentials provided."}),
     routes=(
         Route(
@@ -1074,23 +1084,125 @@ HEROKU = Service(
     ),
 )
 
-# GitLab as a company hosts it: the same API on gitlab.com and on the company's own host.
+# GitLab: glab signs in by device on gitlab.com, and a company hosts the same API on its own name.
 GITLAB_OWN_HOST = "gitlab.simcorp.dev"
+
+
+def _device_token(service: str) -> Callable[[Request], Response]:
+    """Answer a standard device sign-in's poll: pending until the test approves it."""
+
+    def poll(_req: Request) -> Response:
+        if not approved(service):
+            return Response(status=400, body={"error": "authorization_pending"})
+        return ok(
+            {
+                "access_token": KEYS[service],
+                "refresh_token": "simrefresh0123456789",
+                "token_type": "Bearer",
+                "expires_in": 7200,
+                "created_at": int(time.time()),
+                "scope": "api",
+            }
+        )
+
+    return poll
+
+
+def _device_start(verification_uri: str, user_code: str) -> Response:
+    return ok(
+        {
+            "device_code": "simdevicecode0123456789",
+            "user_code": user_code,
+            "verification_uri": verification_uri,
+            "verification_uri_complete": f"{verification_uri}?user_code={user_code}",
+            "expires_in": 300,
+            "interval": 1,
+        }
+    )
+
+
+def _gitlab_token(req: Request, key: str) -> bool:
+    return bearer(req, key) or header("PRIVATE-TOKEN")(req, key)
+
+
 GITLAB = Service(
     name="gitlab",
     hosts=("gitlab.com", GITLAB_OWN_HOST),
     key=KEYS["gitlab"],
-    authenticated=_header("PRIVATE-TOKEN"),
+    authenticated=_gitlab_token,
     refusal=_refusal(401, {"message": "401 Unauthorized"}),
     routes=(
+        Route(
+            "POST",
+            "/oauth/authorize_device",
+            _device_start("https://gitlab.com/oauth/device", "SIMGLABS"),
+            public=True,
+        ),
+        Route("POST", "/oauth/token", _device_token("gitlab"), public=True),
         Route("GET", "/api/v4/user", ok({"id": 1, "username": "sim-gitlab"})),
         Route("GET", "/api/v4/projects", ok([{"id": 7, "path_with_namespace": "sim/hello"}])),
         Route("POST", "/api/v4/projects", ok({"id": 8, "path_with_namespace": "sim/created"})),
     ),
 )
 
+PLANETSCALE_TOKEN_ID = "simtokenid01"
+
+
+def _planetscale_token(req: Request, key: str) -> bool:
+    """Take a service token as ID:TOKEN with no scheme, or a signed-in user's Bearer token."""
+    return req.headers.get("authorization") == f"{PLANETSCALE_TOKEN_ID}:{key}" or bearer(req, key)
+
+
+PLANETSCALE = Service(
+    name="planetscale",
+    hosts=("api.planetscale.com", "auth.planetscale.com"),
+    key=KEYS["planetscale"],
+    authenticated=_planetscale_token,
+    refusal=_refusal(401, {"code": "unauthorized", "message": "Requires authentication"}),
+    routes=(
+        Route(
+            "POST",
+            "/oauth/authorize_device",
+            _device_start("https://auth.planetscale.com/oauth/device", "SIMPSCAL"),
+            public=True,
+        ),
+        Route("POST", "/oauth/token", _device_token("planetscale"), public=True),
+        Route("GET", "/v1/organizations", ok({"data": [{"name": "sim-org"}]})),
+        Route(
+            "GET",
+            "/v1/organizations/sim-org/databases",
+            ok({"data": [{"name": "sim-db", "kind": "mysql", "state": "ready"}]}),
+        ),
+        Route(
+            "POST",
+            "/v1/organizations/sim-org/databases",
+            ok({"name": "sim-created", "kind": "mysql", "state": "pending"}, 201),
+        ),
+    ),
+)
+
+NEON = Service(
+    name="neon",
+    hosts=("console.neon.tech",),
+    key=KEYS["neon"],
+    authenticated=bearer,
+    refusal=_refusal(401, {"code": "", "message": "supplied credentials do not pass"}),
+    routes=(
+        Route("GET", "/api/v2/users/me", ok({"id": "u1", "email": "sim@example.com"})),
+        Route("GET", "/api/v2/users/me/organizations", ok({"organizations": []})),
+        Route("GET", "/api/v2/projects", ok({"projects": [{"id": "sim-project", "name": "Sim"}]})),
+        Route(
+            "POST",
+            "/api/v2/projects",
+            ok({"project": {"id": "sim-created", "name": "sim"}, "connection_uris": []}, 201),
+        ),
+    ),
+)
+
 SERVICES: tuple[Service, ...] = (
     GITLAB,
+    PLANETSCALE,
+    NEON,
     GITHUB,
     STRIPE,
     CLOUDFLARE,
@@ -1106,4 +1218,5 @@ SERVICES: tuple[Service, ...] = (
     PLAUSIBLE,
     KAPSO,
     *_services_from_rest(),
+    *(api.service() for api in REST_APIS),
 )

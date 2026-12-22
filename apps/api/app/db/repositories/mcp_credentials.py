@@ -82,9 +82,9 @@ class MCPCredentialsRepository(
                 "auth_type": MCPAuthType.CONNECTOR,
                 "status": MCPCredentialStatus.CONNECTED,
                 "credential": sealed,
-                "access_token": None,
-                "refresh_token": None,
-                "token_expires_at": None,
+                "access_token": None,  # nosec B105 -- clears the column
+                "refresh_token": None,  # nosec B105 -- clears the column
+                "token_expires_at": None,  # nosec B105 -- clears the column
                 "client_registration": None,
                 "error_message": None,
                 "connected_at": datetime.now(UTC),

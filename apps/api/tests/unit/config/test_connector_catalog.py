@@ -61,7 +61,7 @@ def test_every_catalog_connector_offers_a_key_whose_card_links_to_where_it_is_ma
     assert key.token_url.startswith("https://")
 
 
-_KEY_ONLY_CLIS = {"aws-cli"}
+_KEY_ONLY_CLIS = {"aws-cli", "neon-cli"}
 _CLI_IDS = [i for i in _IDS if _spec(i).kind is ConnectorKind.CLI]
 
 
@@ -75,11 +75,24 @@ def test_a_catalog_cli_offers_its_own_login_first_and_a_key_second(connector_id:
     assert kinds == expected
 
 
+# No call these providers refuse a bad key on says whose key it is, so the card says "your account".
+_NAMES_NO_ACCOUNT = {
+    "attio",
+    "better-stack",
+    "fathom",
+    "paddle",
+    "pagerduty",
+    "readwise",
+    "tailscale",
+    "zendesk",
+}
+
+
 @pytest.mark.parametrize("connector_id", _IDS)
-def test_the_verify_call_names_the_account(connector_id: str) -> None:
+def test_the_verify_call_names_the_account_where_the_provider_can(connector_id: str) -> None:
     identity = _spec(connector_id).verify.identity
 
-    assert identity.json_path or identity.regex
+    assert bool(identity.json_path or identity.regex) is (connector_id not in _NAMES_NO_ACCOUNT)
 
 
 # Response bodies from Cloudflare's API reference for the two read-only calls a token can verify with.

@@ -278,3 +278,12 @@ def test_a_call_within_the_default_time_shows_no_time_limit() -> None:
     assert "Time limit" not in _shown(_describe(["GET", "/domains"]))
     plan = plan_call(make_connector_spec("rest"), ["GET", "/domains"], timeout_seconds=90)
     assert "Time limit" not in _shown(describe_connector_call(plan, "Resend"))
+
+
+def test_a_form_body_shows_its_fields_on_the_card() -> None:
+    description = _describe(
+        ["POST", "/Accounts/AC1/Messages.json", "--form", "To=+15551234567", "--form", "Body=Hi"]
+    )
+
+    shown = {d.label: d.value for d in description.details}
+    assert (shown["To"], shown["Message"]) == ("+15551234567", "Hi")

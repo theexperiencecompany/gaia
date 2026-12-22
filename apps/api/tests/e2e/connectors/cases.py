@@ -5,7 +5,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from tests.e2e.connectors.provider_sim import GITLAB_OWN_HOST, KEYS, TWILIO_SID
+from tests.e2e.connectors.provider_sim import (
+    GITLAB_OWN_HOST,
+    KEYS,
+    PLANETSCALE_TOKEN_ID,
+    REST_APIS,
+    TWILIO_SID,
+    RestApi,
+)
 
 # The connectors a user drafted, as the founder's dev database holds them (managed_by "connector"),
 # and two written for the journeys: plausible-script installs its CLI with a script, and
@@ -192,6 +199,38 @@ _CASES: list[Case] = [
         write_expect="sim-created",
         write_request=("POST", "/apps"),
     ),
+    _token(
+        "gitlab-cli",
+        "gitlab",
+        identity="sim-gitlab",
+        read=["api", "projects"],
+        read_expect="sim/hello",
+        write=["api", "projects", "-f", "name=created"],
+        write_expect="sim/created",
+        write_request=("POST", "/api/v4/projects"),
+    ),
+    Case(
+        "planetscale-cli",
+        "planetscale",
+        {"token_id": PLANETSCALE_TOKEN_ID, "token": KEYS["planetscale"]},
+        identity="sim-org",
+        read=["database", "list", "--org", "sim-org", "--format", "json"],
+        read_expect="sim-db",
+        write=["database", "create", "sim-created", "--org", "sim-org", "--format", "json"],
+        write_expect="sim-created",
+        write_request=("POST", "/v1/organizations/sim-org/databases"),
+        secrets=(KEYS["planetscale"],),
+    ),
+    _token(
+        "neon-cli",
+        "neon",
+        identity="sim@example.com",
+        read=["projects", "list", "--output", "json"],
+        read_expect="sim-project",
+        write=["projects", "create", "--name", "sim", "--output", "json"],
+        write_expect="sim-created",
+        write_request=("POST", "/api/v2/projects"),
+    ),
     _api_key(
         "resend",
         "resend",
@@ -234,11 +273,17 @@ _CASES: list[Case] = [
         identity="Sim Twilio",
         read=["GET", f"/2010-04-01/Accounts/{TWILIO_SID}/Messages.json"],
         read_expect="messages",
-        write=[],
-        write_expect="",
-        write_request=("", ""),
+        write=[
+            "POST",
+            f"/2010-04-01/Accounts/{TWILIO_SID}/Messages.json",
+            "--form",
+            "To=+15550001111",
+            "--form",
+            "Body=Hi there",
+        ],
+        write_expect="SMsim",
+        write_request=("POST", f"/2010-04-01/Accounts/{TWILIO_SID}/Messages.json"),
         secrets=(KEYS["twilio"],),
-        reads_only=True,
     ),
     _api_key(
         "sendgrid",
@@ -485,4 +530,24 @@ _DRAFTED: list[Case] = [
     ),
 ]
 
-CASES: dict[str, Case] = {case.connector_id: case for case in [*_CASES, *_DRAFTED]}
+
+def _rest_case(api: RestApi) -> Case:
+    method, path, args = api.write or ("", "", [])
+    return Case(
+        api.id,
+        api.id,
+        {**api.fields, api.key_field: api.key, **api.second_secret},
+        identity=api.identity or "your account",
+        read=["GET", api.read],
+        read_expect=api.read_answer,
+        write=[method, path, *args],
+        write_expect=api.write_answer,
+        write_request=(method, f"{api.base}{path}"),
+        secrets=(api.key, *api.second_secret.values()),
+        reads_only=api.write is None,
+    )
+
+
+CASES: dict[str, Case] = {
+    case.connector_id: case for case in [*_CASES, *map(_rest_case, REST_APIS), *_DRAFTED]
+}

@@ -5,7 +5,10 @@ so listing, connecting, running, approvals and scrubbing are the connector path 
 """
 
 from app.config.connector_catalog.cli import CLI_CONNECTORS
-from app.config.connector_catalog.rest import REST_CONNECTORS
+from app.config.connector_catalog.cli_databases import DATABASE_CLI_CONNECTORS
+from app.config.connector_catalog.rest import DEVELOPER_APIS
+from app.config.connector_catalog.rest_business import BUSINESS_APIS
+from app.config.connector_catalog.rest_work import WORK_APIS
 from app.config.connector_catalog.row import CatalogRow
 from app.config.connector_catalog.sdk import SDK_CONNECTORS
 from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
@@ -39,6 +42,14 @@ def _entry(row: CatalogRow) -> OAuthIntegration:
     )
 
 
+REST_APIS = (*DEVELOPER_APIS, *BUSINESS_APIS, *WORK_APIS)
+
 CONNECTOR_CATALOG: tuple[OAuthIntegration, ...] = tuple(
-    _entry(row) for row in (*CLI_CONNECTORS, *REST_CONNECTORS, *SDK_CONNECTORS)
+    _entry(row)
+    for row in (
+        *CLI_CONNECTORS,
+        *DATABASE_CLI_CONNECTORS,
+        *(api.row() for api in REST_APIS),
+        *SDK_CONNECTORS,
+    )
 )
