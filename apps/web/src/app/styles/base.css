@@ -10,6 +10,7 @@
 @import "@heroui/styles/base" layer(base);
 @import "./theme.css";
 @import "./tokens.css";
+@import "./generated/palette-scopes.css";
 @import "./gaia.css";
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";

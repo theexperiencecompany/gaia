@@ -1,3 +1,5 @@
+@import "./generated/palette-theme.css";
+
 /* Shared design tokens. Imported by base and every Tailwind entry. */
 @theme {
   /* Font Family */
