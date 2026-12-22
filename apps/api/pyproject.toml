@@ -217,7 +217,7 @@ backend = [
   "prometheus-client>=0.20.0",
   "slack-sdk>=3.36.0",
   # Reads a rendered edition PDF back (services/render/pdf.py); held on the 6.x line it shipped on.
-  "pypdf>=6.21.4,<7",
+  "pypdf>=7.2.0,<8",
   "segno>=1.6.6",
   "python-barcode>=0.16.1",
   "pdf417gen>=0.8.1",
