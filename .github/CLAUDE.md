@@ -50,7 +50,7 @@ work behind a runner's setup.
   on a verified push: a merge-queue run's caches are scoped to its
   `gh-readonly-queue` ref and no PR can restore them.
 - **Grouped jobs.** Every check inside `lint-node`, `lint-python`,
-  `lint-mixed`, `scan`, `ts-build-test` and `web-test` is an
+  `verify-python`, `lint-mixed`, `scan`, `ts-build-test` and `web-test` is an
   nx target whose `metadata.ci` names its job, its status (`check`, `area`) and
   any `events`/`branch` it is limited to: `tools/ci/project.json` for the
   repo-wide checks, the code projects' own targets for `api:type-check`,
