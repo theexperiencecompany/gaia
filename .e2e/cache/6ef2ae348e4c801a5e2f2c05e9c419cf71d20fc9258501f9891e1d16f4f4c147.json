@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-11T08:20:38.329Z",
+  "createdAt": "2026-12-22T13:10:07.647Z",
   "payload": {
     "actions": [
       {
@@ -70,7 +70,7 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "On /onboarding I answered step 1 with \"Engineering\" and pressed Continue, step 2 with \"Inbox out of control\" and pressed Continue, and step 3 with \"Friend or colleague\" and pressed Continue. Each selection was confirmed (chip shown as picked, Continue became enabled) before advancing.",
+    "summary": "Answered all three onboarding questions with Continue after each: profession \"Engineering\", need \"Inbox out of control\", source \"Friend or colleague\". The chat echoed each answer (\"Engineering, got it.\", \"Inbox out of control\", \"On it.\") and onboarding advanced to the next step (monthly/yearly pric…",
     "startPath": "/onboarding",
     "endPath": "/onboarding",
     "endAnchors": [
@@ -88,20 +88,19 @@
         "text": "So, monthly or yearly?"
       },
       {
-        "text": "v3.0.2"
+        "text": "$"
       },
       {
-        "text": "Standard"
+        "text": "/ month"
       },
       {
-        "text": "Marker Color"
+        "text": "Billed"
       },
       {
-        "role": "button",
-        "name": "Indigo"
+        "text": "monthly"
       }
     ],
-    "endWaitMs": 11792,
+    "endWaitMs": 22762,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",
