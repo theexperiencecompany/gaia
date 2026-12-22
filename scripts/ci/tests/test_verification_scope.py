@@ -179,9 +179,9 @@ def test_nx_selects_the_check_for_every_file_a_property_imports() -> None:
 
 @pytest.mark.parametrize(
     ("answer", "expected"),
-    [("__FULL__", None), ("", []), ("a.py\nb/c.py", ["a.py", "b/c.py"])],
+    [("__FULL__", None), ("", None), ("a.py\nb/c.py", ["a.py", "b/c.py"])],
 )
-def test_changes_sh_full_scan_is_told_apart_from_no_files(
+def test_a_full_scan_or_an_empty_answer_checks_everything(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str, expected: list[str] | None
 ) -> None:
     _write(tmp_path, {"scripts/ci/changes.sh": f"printf '%s\\n' '{answer}'\n"})

@@ -21,10 +21,10 @@ or prints the shortest sequence of steps that breaks it.
 | Path | What it is | CI check (job) |
 |---|---|---|
 | `verification/rules/<area>.yaml` | The catalogue of what "correct" means: one plain-sentence rule per entry, with where it is promised, the code that keeps it, harm and status. Field reference at the top of each file. | none (data) |
-| `verification/python-protocols/<area>/` | One backend protocol: `model.py`, `mutants.py`, `conformance.py`. | `protocol-models` (lint-python) |
+| `verification/python-protocols/<area>/` | One backend protocol: `model.py`, `mutants.py`, `conformance.py`. | `protocol-models` (verify-python) |
 | `verification/python-protocols/awaiting_founder/<area>/` | A model that fails on a known bug, plus `repro.py`. Not run by CI. | none |
 | `verification/python-protocols/harness/` | Scheduler, gated Redis, TLC runner, trace extraction, mutant patching. | — |
-| `verification/python-contracts/<area>/*_props.py` | CrossHair properties of pure functions (money, timezones, ids, limits). | `python-contracts` (lint-python) |
+| `verification/python-contracts/<area>/*_props.py` | CrossHair properties of pure functions (money, timezones, ids, limits). | `python-contracts` (verify-python) |
 | `verification/typescript/<area>/*.tla.ts` | TLA-ts models of web, bots and `libs/shared/ts`. | `formal-ts` (ts-build-test) |
 
 Tools: [tla-py](https://github.com/theexperiencecompany/tla-py) (PyPI `tla-python`, pinned in
