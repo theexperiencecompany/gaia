@@ -90,6 +90,9 @@ def _tools() -> dict[str, Any]:
     return captured
 
 
+_IST_CONFIG = {"configurable": {"user_timezone": "+05:30"}}
+
+
 @pytest.fixture
 def tools() -> dict[str, Any]:
     return _tools()
@@ -733,6 +736,20 @@ class TestFetchEvents:
             "max_results": 7,
         }
 
+    @pytest.mark.regression
+    def test_bounds_without_an_offset_are_read_in_the_users_zone(self, tools, writer) -> None:
+        request = FetchEventsInput(time_min="2026-01-15T00:00:00", time_max="2026-01-16T00:00:00")
+        with patch(f"{MODULE}.get_config", return_value=_IST_CONFIG):
+            _, mock_events = self._run(tools, request, events=[])
+        assert mock_events.await_args.kwargs["time_min"] == "2026-01-15T00:00:00+05:30"
+        assert mock_events.await_args.kwargs["time_max"] == "2026-01-16T00:00:00+05:30"
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("field", ["time_min", "time_max"])
+    def test_a_bound_that_is_no_time_is_refused_by_name(self, tools, writer, field: str) -> None:
+        with pytest.raises(ValueError, match=f"^Invalid {field} format: "):
+            self._run(tools, FetchEventsInput.model_validate({field: "soon"}), events=[])
+
     def test_empty_calendar_ids_means_all_selected_calendars(self, tools, writer) -> None:
         _, mock_events = self._run(tools, FetchEventsInput(calendar_ids=[]), events=[])
         assert mock_events.await_args.kwargs["selected_calendars"] is None
@@ -818,6 +835,26 @@ class TestFindEvent:
             "time_min": "2026-01-01T00:00:00Z",
             "time_max": None,
         }
+
+    @pytest.mark.regression
+    def test_bounds_without_an_offset_are_read_in_the_users_zone(self, tools, writer) -> None:
+        request = FindEventInput(
+            query="dentist", time_min="2026-01-15T00:00:00", time_max="2026-01-16T00:00:00"
+        )
+        with patch(f"{MODULE}.get_config", return_value=_IST_CONFIG):
+            _, mock_search = self._run(tools, request, matching_events=[])
+        assert mock_search.await_args.kwargs["time_min"] == "2026-01-15T00:00:00+05:30"
+        assert mock_search.await_args.kwargs["time_max"] == "2026-01-16T00:00:00+05:30"
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("field", ["time_min", "time_max"])
+    def test_a_bound_that_is_no_time_is_refused_by_name(self, tools, writer, field: str) -> None:
+        with pytest.raises(ValueError, match=f"^Invalid {field} format: "):
+            self._run(
+                tools,
+                FindEventInput.model_validate({"query": "x", field: "soon"}),
+                matching_events=[],
+            )
 
     def test_returns_raw_events_and_formatted_search_data(self, tools, writer) -> None:
         events = [_timed_event("2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z", "Dentist", "cal-1")]
@@ -1209,6 +1246,50 @@ class TestPatchEvent:
             "attendees": [{"email": "a@b.com"}, {"email": "c@d.com"}],
         }
         assert proxy.call_args.args[0].query == {"sendUpdates": "none"}
+
+    @pytest.mark.regression
+    def test_a_time_without_an_offset_is_read_in_the_users_zone(self, tools) -> None:
+        with (
+            patch(f"{MODULE}.get_config", return_value=_IST_CONFIG),
+            patch(f"{MODULE}.proxy_request_sync", return_value={}) as proxy,
+        ):
+            tools["CUSTOM_PATCH_EVENT"](
+                PatchEventInput(
+                    event_id="e1",
+                    start_datetime="2026-01-15T10:00:00",
+                    end_datetime="2026-01-15T11:00:00",
+                ),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+        assert proxy.call_args.args[0].body == {
+            "start": {"dateTime": "2026-01-15T10:00:00+05:30"},
+            "end": {"dateTime": "2026-01-15T11:00:00+05:30"},
+        }
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("field", ["start_datetime", "end_datetime"])
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            ("2026-01-15T10:00:00", "{} has no UTC offset and no home timezone is configured: "),
+            ("tomorrow", "Invalid {} format: "),
+        ],
+    )
+    def test_a_time_google_would_refuse_never_reaches_it(
+        self, tools, field: str, value: str, message: str
+    ) -> None:
+        with (
+            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
+            patch(f"{MODULE}.proxy_request_sync") as proxy,
+            pytest.raises(ValueError, match=f"^{re.escape(message.format(field))}"),
+        ):
+            tools["CUSTOM_PATCH_EVENT"](
+                PatchEventInput.model_validate({"event_id": "e1", field: value}),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+        proxy.assert_not_called()
 
     def test_explicit_empty_values_are_still_patched(self, tools) -> None:
         # "" is a deliberate clear, not "unset" — only None means "leave alone".

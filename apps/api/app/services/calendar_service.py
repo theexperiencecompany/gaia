@@ -1,4 +1,6 @@
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
+from typing import cast
 
 from fastapi import HTTPException
 
@@ -58,7 +60,7 @@ async def _proxy(
     *,
     endpoint: str,
     method: ProxyMethod,
-    body: GoogleCalendarEventWrite | None = None,
+    body: Mapping[str, object] | None = None,
     query: QueryParams | None = None,
 ) -> object:
     """Send a calendar proxy request, normalizing AppError into HTTPException.
@@ -73,7 +75,7 @@ async def _proxy(
                 toolkit=CALENDAR_TOOLKIT,
                 endpoint=endpoint,
                 method=method,
-                body=body.model_dump(exclude_none=True) if body is not None else None,
+                body=dict(body) if body is not None else None,
                 query=query,
             )
         )
@@ -366,11 +368,12 @@ async def get_calendar_events(
                     calendars_truncated.append(cal.id)
                     log.warning("Calendar was truncated", calendar_id=cal.id, user_id=user_id)
             else:
-                events = (
-                    await fetch_calendar_events(
-                        cal.id, user_id, None, time_min, time_max, page_size
-                    )
-                ).items
+                page = await fetch_calendar_events(
+                    cal.id, user_id, None, time_min, time_max, page_size
+                )
+                events = page.items
+                if page.nextPageToken:
+                    calendars_truncated.append(cal.id)
 
             all_events.extend(_tag_with_source_calendar(events, cal, seen_event_ids))
         except Exception as e:
@@ -548,7 +551,7 @@ async def create_calendar_event(
             user_id,
             endpoint=calendar_events_endpoint(calendar_id),
             method="POST",
-            body=payload,
+            body=payload.model_dump(exclude_none=True),
             query=query_params or None,
         )
     )
@@ -732,12 +735,10 @@ async def delete_calendar_event(
         raise
 
 
-def _update_recurrence_rules(
-    event: EventUpdateRequest, existing_event: GoogleCalendarEventResource
-) -> list[str] | None:
-    """Return the requested RRULE list, or the stored one when the update omits it."""
+def _update_recurrence_rules(event: EventUpdateRequest) -> list[str] | None:
+    """Return the requested RRULE list, or None when the update omits it."""
     if event.recurrence is None:
-        return existing_event.recurrence
+        return None
     try:
         return event.recurrence.to_google_calendar_format()
     except Exception as e:
@@ -780,14 +781,10 @@ def _merge_event_bounds(
     event: EventUpdateRequest,
     existing_start: GoogleCalendarEventDateTime,
     existing_end: GoogleCalendarEventDateTime,
-) -> tuple[GoogleCalendarEventDateTime, GoogleCalendarEventDateTime]:
-    """Overlay the requested start/end onto the stored ones.
-
-    An update that touches neither (nor all-day-ness) leaves the existing
-    bounds alone.
-    """
+) -> tuple[GoogleCalendarEventDateTime, GoogleCalendarEventDateTime] | None:
+    """Overlay the requested start/end onto the stored ones; None when the update touches neither."""
     if event.start is None and event.end is None and event.is_all_day is None:
-        return existing_start, existing_end
+        return None
 
     is_all_day = (
         event.is_all_day if event.is_all_day is not None else existing_start.date is not None
@@ -797,11 +794,25 @@ def _merge_event_bounds(
     return _merged_timed_bounds(event, existing_start, existing_end)
 
 
+def _bound_patch(
+    bound: GoogleCalendarEventDateTime, stored: GoogleCalendarEventDateTime | None
+) -> dict[str, object]:
+    """Return the start/end to patch in, clearing each stored key it no longer has.
+
+    A patch merges into the stored bound: an event moved between timed and all-day would keep both kinds.
+    """
+    old = cast("dict[str, object]", stored.model_dump()) if stored else {}
+    return {
+        **dict.fromkeys(old),
+        **cast("dict[str, object]", bound.model_dump(exclude_none=True)),
+    }
+
+
 async def update_calendar_event(
     event: EventUpdateRequest,
     user_id: str,
 ) -> GoogleCalendarEventResource:
-    """Update a calendar event using the Google Calendar API."""
+    """Change only what the request names; guests, location and the meeting link stay as they are."""
     calendar_id = event.calendar_id or "primary"
     endpoint = calendar_events_endpoint(calendar_id, event.event_id)
 
@@ -814,28 +825,25 @@ async def update_calendar_event(
             raise HTTPException(status_code=404, detail=_EVENT_NOT_FOUND_DETAIL) from exc
         raise
 
-    recurrence_rules = _update_recurrence_rules(event, existing_event)
-    start_obj, end_obj = _merge_event_bounds(
+    recurrence_rules = _update_recurrence_rules(event)
+    bounds = _merge_event_bounds(
         event,
         existing_event.start or GoogleCalendarEventDateTime(),
         existing_event.end or GoogleCalendarEventDateTime(),
     )
 
-    payload = GoogleCalendarEventWrite(
-        summary=(event.summary if event.summary is not None else (existing_event.summary or "")),
-        description=(
-            event.description
-            if event.description is not None
-            else (existing_event.description or "")
-        ),
-        start=start_obj,
-        end=end_obj,
-        recurrence=recurrence_rules,
+    write = GoogleCalendarEventWrite(
+        summary=event.summary, description=event.description, recurrence=recurrence_rules
     )
+    body = cast("dict[str, object]", write.model_dump(exclude_none=True))
+    if bounds is not None:
+        start, end = bounds
+        body["start"] = _bound_patch(start, existing_event.start)
+        body["end"] = _bound_patch(end, existing_event.end)
 
     try:
         updated_event = GoogleCalendarEventResource.model_validate(
-            await _proxy(user_id, endpoint=endpoint, method="PUT", body=payload)
+            await _proxy(user_id, endpoint=endpoint, method="PATCH", body=body)
         )
     except HTTPException as exc:
         if exc.status_code == 404:

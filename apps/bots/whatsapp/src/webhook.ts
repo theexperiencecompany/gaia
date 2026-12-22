@@ -11,19 +11,17 @@ import type {
 /**
  * Verifies a Kapso webhook signature.
  *
- * Kapso signs the raw request body with HMAC-SHA256 using your webhook secret.
+ * Kapso signs the bytes of the request body with HMAC-SHA256 using your webhook secret.
  * The signature is provided in the X-Webhook-Signature header as a raw hex string
  * (no prefix).
  */
 export function verifyKapsoSignature(
-  rawBody: string,
+  rawBody: Uint8Array,
   signatureHeader: string | null,
   secret: string,
 ): boolean {
   if (!signatureHeader) return false;
-  const expected = createHmac("sha256", secret)
-    .update(rawBody, "utf8")
-    .digest("hex");
+  const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
   try {
     return timingSafeEqual(Buffer.from(signatureHeader), Buffer.from(expected));
   } catch {

@@ -26,6 +26,9 @@ export const useCalendarPreferences = (
 export const useUpdateCalendarPreferences = () => {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: calendarKeys.preferences,
+    // One at a time, so an earlier selection never reaches the server after a later one.
+    scope: { id: calendarKeys.preferences.join("/") },
     mutationFn: calendarApi.updateCalendarPreferences,
     onMutate: async (selected: string[]) => {
       await queryClient.cancelQueries({ queryKey: calendarKeys.preferences });
@@ -36,7 +39,15 @@ export const useUpdateCalendarPreferences = () => {
       return { previous };
     },
     onError: (_error, _selected, context) => {
+      // A later selection is still being saved, and it replaces this one whole.
+      const pending = queryClient.isMutating({
+        mutationKey: calendarKeys.preferences,
+      });
+      if (pending > 1) return;
       queryClient.setQueryData(calendarKeys.preferences, context?.previous);
+      return queryClient.invalidateQueries({
+        queryKey: calendarKeys.preferences,
+      });
     },
   });
 };

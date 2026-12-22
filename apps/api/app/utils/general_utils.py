@@ -1,5 +1,5 @@
 import base64
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 import json
 from pathlib import Path
@@ -150,6 +150,15 @@ def _decode_part_data(data: str) -> str:
     return base64.urlsafe_b64decode(data).decode(errors="ignore")
 
 
+def _body_parts(parts: Sequence[GmailMessagePart]) -> Iterator[GmailMessagePart]:
+    """Walk a MIME tree in reading order, leaving out attachments: a named part is a file, not the message."""
+    for part in parts:
+        if part.filename:
+            continue
+        yield part
+        yield from _body_parts(part.parts)
+
+
 def decode_message_body(msg: GmailApiMessage) -> str:
     """Decode the message body from a Gmail API message; empty when it carries none."""
     payload = msg.payload or GmailMessagePart()
@@ -162,25 +171,14 @@ def decode_message_body(msg: GmailApiMessage) -> str:
             return _decode_part_data(body_data)
         return ""
 
-    # For multipart messages, prioritize HTML over plain text
-    html_body = None
-    plain_body = None
-
-    for part in parts:
-        # any non-text/* fallback is skipped alike
-        part_mime_type = part.mime_type or ""  # pragma: no mutate
-        body_data = part.body.data if part.body else None
-
-        if body_data:
-            decoded_content = _decode_part_data(body_data)
-
-            if part_mime_type == "text/html":
-                html_body = decoded_content
-            elif part_mime_type == "text/plain":
-                plain_body = decoded_content
-
-    # Return HTML if available (frontend expects HTML), otherwise plain text
-    return html_body or plain_body or ""
+    # HTML when there is any (the frontend expects it), else plain text.
+    texts = list(_body_parts(parts))
+    for mime_type in ("text/html", "text/plain"):
+        for part in texts:
+            data = part.body.data if part.mime_type == mime_type and part.body else None
+            if data and (text := _decode_part_data(data)):
+                return text
+    return ""
 
 
 class ProjectInfo(BaseModel):

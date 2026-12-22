@@ -335,13 +335,14 @@ def _settle_verdict(
 ) -> _Decision:
     """Read the email verdict in the settle order: only all three asks settled no skips the desk.
 
-    Inside quiet hours it wakes the user on the same urgent line an authored gate does.
+    Inside quiet hours it wakes the user on the same urgent line an authored gate does. A skip
+    code decided (GAIA's own mail) is the same at any hour: JEV was never asked how urgent it is.
     """
     bucket = verdict.bucket
     choice = bucket.value if bucket else None
     p_skip = verdict.skip_certainty
     urgent: Urgency | None = None  # pragma: no mutate — only read as truthy; "" equals None
-    if hold is not None:
+    if hold is not None and (verdict.answers or not verdict.skips):
         urgent = verdict.urgency
         if urgent is None:
             raise ValueError("a quiet-hours email verdict carries no urgency")
