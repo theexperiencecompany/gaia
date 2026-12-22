@@ -8,6 +8,7 @@ auth methods (see app/models/connector_auth.py); what the card shows is app/mode
 from collections.abc import Mapping
 from enum import StrEnum
 import hashlib
+import json
 import re
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
@@ -217,7 +218,10 @@ class _ConnectorSpecBase(BaseModel):
 
     def trust_fingerprint(self) -> str:
         """Hash everything a user's connect covers: what runs with the credential, where it goes, what steers the model."""
-        canonical = self.model_dump_json(exclude=_COSMETIC_FIELDS)
+        # Sorted: jsonb hands a stored spec back with its keys in another order.
+        canonical = json.dumps(
+            self.model_dump(mode="json", exclude=_COSMETIC_FIELDS), sort_keys=True
+        )
         return hashlib.sha256(canonical.encode()).hexdigest()
 
 

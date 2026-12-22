@@ -294,7 +294,7 @@ class CliLoginAuth(BaseModel):
     env: dict[str, str] = Field(
         default_factory=dict,
         max_length=6,
-        description="Plain env for the login runs only, e.g. to stop it opening a browser",
+        description="Plain env for the login and every call made with it, e.g. to turn telemetry off",
     )
     tty: bool = Field(
         default=False, description="Run the login on a terminal: the CLI refuses one without"

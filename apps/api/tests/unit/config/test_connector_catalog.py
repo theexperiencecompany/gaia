@@ -50,6 +50,17 @@ def test_a_catalog_connector_is_a_bearer_platform_integration(connector_id: str)
     assert entry.icon_url
 
 
+# A provider's bare name belongs to Composio's integration for it: sharing one id would take over
+# the connection of every user who already added that.
+_NAMED_AFTER_THEIR_TOOL = {"flyctl", "wrangler", "boto3"}
+
+
+@pytest.mark.parametrize("connector_id", sorted(set(_IDS) - _NAMED_AFTER_THEIR_TOOL))
+def test_a_connector_id_can_never_be_a_composio_toolkit_slug(connector_id: str) -> None:
+    # No Composio slug has a hyphen (2,591 of them on 2026-12-22).
+    assert "-" in connector_id
+
+
 @pytest.mark.parametrize("connector_id", _IDS)
 def test_every_catalog_connector_offers_a_key_whose_card_links_to_where_it_is_made(
     connector_id: str,
@@ -77,14 +88,14 @@ def test_a_catalog_cli_offers_its_own_login_first_and_a_key_second(connector_id:
 
 # No call these providers refuse a bad key on says whose key it is, so the card says "your account".
 _NAMES_NO_ACCOUNT = {
-    "attio",
-    "better-stack",
-    "fathom",
-    "paddle",
-    "pagerduty",
-    "readwise",
-    "tailscale",
-    "zendesk",
+    "attio-api",
+    "better-stack-api",
+    "fathom-api",
+    "paddle-api",
+    "pagerduty-api",
+    "readwise-api",
+    "tailscale-api",
+    "zendesk-api",
 }
 
 
@@ -160,3 +171,11 @@ def test_a_catalog_row_that_installs_by_script_is_refused_at_import() -> None:
         "catalog connector 'gh-script' installs by script: pin a package GAIA can lock or checksum"
     )
     assert catalog_entry(CatalogRow("gh-plain", "GitHub", {**spec, "install": []})).id == "gh-plain"
+
+
+@pytest.mark.parametrize(
+    ("connector_id", "category"),
+    [("attio-api", "business"), ("toggl-api", "productivity"), ("github-cli", "developer")],
+)
+def test_a_connector_is_listed_under_what_it_is_for(connector_id: str, category: str) -> None:
+    assert _entry(connector_id).category == category

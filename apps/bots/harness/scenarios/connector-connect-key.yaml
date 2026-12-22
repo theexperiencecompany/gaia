@@ -10,7 +10,7 @@ emulate: telegram
 user: bot-connector-key-scenario@gaia.local
 settleMs: 8000
 turns:
-  - send: 'connect my resend account [[tool:run_connector {"connector_id":"resend","argv":["emails","list"]}]] [[say:Link sent.]]'
+  - send: 'connect my resend account [[tool:run_connector {"connector_id":"resend-api","argv":["emails","list"]}]] [[say:Link sent.]]'
     expect:
-      - bubbles: ["Connect Resend", "Link sent."]
+      - bubbles: ["Connect Resend API", "Link sent."]
       - excludes: ["paste", "API key:"]

@@ -49,13 +49,23 @@ def fresh_catalog_build() -> Iterator[None]:
     build_integrations_config.cache_clear()
 
 
+@pytest.fixture
+def no_custom_integrations() -> Iterator[None]:
+    """No user-defined integration carries the name a test guesses."""
+    with patch(
+        "app.agents.core.subagents.integration_target.integration_repository",
+        MagicMock(find_by_id_prefix_or_name=AsyncMock(return_value=None)),
+    ):
+        yield
+
+
 async def test_any_user_loads_a_catalog_connector_without_touching_the_database() -> None:
     repo = MagicMock(get_custom=AsyncMock(return_value=None))
     with patch("app.services.integrations.integration_resolver.integration_repository", repo):
-        doc, spec = await load_connector(USER_ID, "resend")
+        doc, spec = await load_connector(USER_ID, "resend-api")
 
     assert (doc.integration_id, doc.source, spec.provider_domain) == (
-        "resend",
+        "resend-api",
         "platform",
         "resend.com",
     )
@@ -74,12 +84,14 @@ async def test_an_unknown_id_is_still_not_found() -> None:
         await load_connector(USER_ID, "not-a-connector")
 
 
+@pytest.mark.usefixtures("no_custom_integrations")
 async def test_a_catalog_connector_resolves_to_a_connector_target() -> None:
     target = await get_integration_target("Resend")
 
-    assert target == ConnectorTarget(id="resend", name="Resend", source="platform")
+    assert target == ConnectorTarget(id="resend-api", name="Resend API", source="platform")
 
 
+@pytest.mark.usefixtures("no_custom_integrations")
 async def test_activating_an_unconnected_catalog_connector_shows_the_connect_card() -> None:
     target = await get_integration_target("resend")
     assert isinstance(target, ConnectorTarget)
@@ -92,7 +104,7 @@ async def test_activating_an_unconnected_catalog_connector_shows_the_connect_car
         reply = await _activate_connector(target, USER_ID)
 
     assert reply == "connect card shown"
-    assert card.await_args.args == ("resend", "Resend", USER_ID)
+    assert card.await_args.args == ("resend-api", "Resend API", USER_ID)
 
 
 async def test_defining_a_connector_for_a_shipped_provider_points_at_the_catalog() -> None:
@@ -108,7 +120,7 @@ async def test_defining_a_connector_for_a_shipped_provider_points_at_the_catalog
         )
 
     assert reply == (
-        "GAIA already ships a connector for resend.com: 'resend' (Resend), 'resend-sdk' "
+        "GAIA already ships a connector for resend.com: 'resend-api' (Resend API), 'resend-sdk' "
         "(Resend Python SDK). Connect it with connect_integration instead of defining one."
     )
     save.assert_not_awaited()
@@ -116,7 +128,7 @@ async def test_defining_a_connector_for_a_shipped_provider_points_at_the_catalog
 
 @pytest.mark.usefixtures("fresh_catalog_build")
 def test_the_catalog_lists_each_connector_with_its_connect_card() -> None:
-    [item] = [i for i in build_integrations_config().integrations if i.id == "resend"]
+    [item] = [i for i in build_integrations_config().integrations if i.id == "resend-api"]
 
     assert item.managed_by == "connector"
     assert item.connector is not None
@@ -138,7 +150,7 @@ def test_a_catalog_cli_card_offers_its_own_login_first_and_names_the_command_gai
 
 
 async def test_connecting_a_catalog_connector_never_writes_an_integration_document() -> None:
-    doc, spec = await load_connector(USER_ID, "resend")
+    doc, spec = await load_connector(USER_ID, "resend-api")
     verified = ConnectorCallResult(
         outcome=RunOutcome.OK,
         is_write=False,
@@ -169,7 +181,7 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
         patch(f"{CONNECT}.integration_repository", repo),
         patch(f"{CONNECT}.capture"),
     ):
-        response = await connect_connector(USER_ID, "resend", {"api_key": "re_key"})
+        response = await connect_connector(USER_ID, "resend-api", {"api_key": "re_key"})
 
     assert (response.status, response.account_label) == ("connected", "heygaia.io")
     store_credential.assert_awaited_once()
@@ -210,33 +222,27 @@ async def test_defining_a_binary_with_no_arm64_build_is_refused_before_anything_
     save.assert_not_awaited()
 
 
+@pytest.mark.usefixtures("no_custom_integrations")
 async def test_a_guessed_provider_name_resolves_to_the_one_catalog_connector() -> None:
-    with patch(
-        "app.agents.core.subagents.integration_target.integration_repository",
-        MagicMock(find_by_id_prefix_or_name=AsyncMock(return_value=None)),
-    ):
-        target = await get_integration_target("vercel")
+    target = await get_integration_target("vercel")
 
     assert target == ConnectorTarget(id="vercel-cli", name="Vercel CLI", source="platform")
 
 
+@pytest.mark.usefixtures("no_custom_integrations")
 async def test_a_guessed_provider_with_several_connectors_lists_every_one() -> None:
-    with patch(
-        "app.agents.core.subagents.integration_target.integration_repository",
-        MagicMock(find_by_id_prefix_or_name=AsyncMock(return_value=None)),
-    ):
-        load = await load_integration("openai", {"user_id": USER_ID}, [])
+    load = await load_integration("cloudflare", {"user_id": USER_ID}, [])
 
     assert load.text == (
-        "Unknown integration 'openai'. GAIA ships: 'openai-api' (OpenAI API), "
-        "'openai-sdk' (OpenAI Python SDK)."
+        "Unknown integration 'cloudflare'. GAIA ships: 'wrangler' (Cloudflare Wrangler), "
+        "'cloudflare-api' (Cloudflare API)."
     )
 
 
 async def _listed_resend_status(approved: ConnectorSpec) -> IntegrationStatus:
     record = UserIntegrationDocument(
         user_id=USER_ID,
-        integration_id="resend",
+        integration_id="resend-api",
         status=IntegrationStatus.CONNECTED,
         approved_connector=approval_of(approved),
     )
@@ -254,7 +260,7 @@ async def _listed_resend_status(approved: ConnectorSpec) -> IntegrationStatus:
 
 
 async def test_a_catalog_spec_edit_asks_every_connected_user_to_approve_it_again() -> None:
-    _, spec = await load_connector(USER_ID, "resend")
+    _, spec = await load_connector(USER_ID, "resend-api")
 
     before_the_edit = spec.model_copy(update={"capability": "What Resend did before the edit"})
 
@@ -264,7 +270,7 @@ async def test_a_catalog_spec_edit_asks_every_connected_user_to_approve_it_again
 
 @pytest.mark.usefixtures("fresh_catalog_build")
 def test_a_catalog_connect_card_names_no_command_gaia_vouches_for_it() -> None:
-    [item] = [i for i in build_integrations_config().integrations if i.id == "resend"]
+    [item] = [i for i in build_integrations_config().integrations if i.id == "resend-api"]
 
     assert item.connector is not None
     assert (item.connector.command, item.connector.installs) == (None, [])

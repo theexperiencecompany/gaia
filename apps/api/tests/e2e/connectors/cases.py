@@ -232,7 +232,7 @@ _CASES: list[Case] = [
         write_request=("POST", "/api/v2/projects"),
     ),
     _api_key(
-        "resend",
+        "resend-api",
         "resend",
         identity="sim.example.com",
         read=["GET", "/audiences"],
@@ -267,7 +267,7 @@ _CASES: list[Case] = [
         write_request=("POST", "/client/v4/zones/zone_sim/dns_records"),
     ),
     Case(
-        "twilio",
+        "twilio-api",
         "twilio",
         {"account_sid": TWILIO_SID, "auth_token": KEYS["twilio"]},
         identity="Sim Twilio",
@@ -286,7 +286,7 @@ _CASES: list[Case] = [
         secrets=(KEYS["twilio"],),
     ),
     _api_key(
-        "sendgrid",
+        "sendgrid-api",
         "sendgrid",
         identity="sim-sendgrid",
         read=["GET", "/marketing/contacts"],
@@ -302,7 +302,7 @@ _CASES: list[Case] = [
         write_request=("POST", "/v3/mail/send"),
     ),
     Case(
-        "postmark",
+        "postmark-api",
         "postmark",
         {"server_token": KEYS["postmark"]},
         secrets=(KEYS["postmark"],),
@@ -319,7 +319,7 @@ _CASES: list[Case] = [
         write_request=("POST", "/email"),
     ),
     _api_key(
-        "digitalocean",
+        "digitalocean-api",
         "digitalocean",
         identity="sim@example.com",
         read=["GET", "/droplets"],
@@ -329,7 +329,7 @@ _CASES: list[Case] = [
         write_request=("POST", "/v2/droplets/42/actions"),
     ),
     _api_key(
-        "sentry",
+        "sentry-api",
         "sentry",
         identity="sim-org",
         read=["GET", "/organizations/sim-org/projects/"],
@@ -339,7 +339,7 @@ _CASES: list[Case] = [
         write_request=("PUT", "/api/0/organizations/sim-org/issues/"),
     ),
     _api_key(
-        "render",
+        "render-api",
         "render",
         identity="sim@example.com",
         read=["GET", "/services"],
@@ -349,7 +349,7 @@ _CASES: list[Case] = [
         write_request=("POST", "/v1/services/srv-sim/deploys"),
     ),
     _api_key(
-        "hetzner-cloud",
+        "hetzner-api",
         "hetzner",
         identity="sim-server",
         read=["GET", "/volumes"],
@@ -534,7 +534,7 @@ _DRAFTED: list[Case] = [
 def _rest_case(api: RestApi) -> Case:
     method, path, args = api.write or ("", "", [])
     return Case(
-        api.id,
+        f"{api.id}-api",
         api.id,
         {**api.fields, api.key_field: api.key, **api.second_secret},
         identity=api.identity or "your account",

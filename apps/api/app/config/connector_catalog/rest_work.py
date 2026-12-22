@@ -30,6 +30,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="typeform",
         name="Typeform",
+        category="productivity",
         domain="typeform.com",
         capability="Read your Typeform forms and responses, and create forms",
         base_url="https://api.typeform.com",
@@ -45,6 +46,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="tally",
         name="Tally",
+        category="productivity",
         domain="tally.so",
         capability="Read your Tally forms and their submissions",
         base_url="https://api.tally.so",
@@ -59,6 +61,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="toggl",
         name="Toggl Track",
+        category="productivity",
         domain="toggl.com",
         capability="Read your Toggl time entries and projects, and start or stop timers",
         base_url="https://api.track.toggl.com/api/v9",
@@ -79,6 +82,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="harvest",
         name="Harvest",
+        category="productivity",
         domain="getharvest.com",
         capability="Read and log your Harvest time, projects and invoices",
         base_url="https://api.harvestapp.com/v2",
@@ -107,6 +111,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="clockify",
         name="Clockify",
+        category="productivity",
         domain="clockify.me",
         capability="Read and log your Clockify time entries and projects",
         base_url="https://api.clockify.me/api/v1",
@@ -123,6 +128,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="readwise",
         name="Readwise",
+        category="productivity",
         domain="readwise.io",
         capability="Read your Readwise highlights and Reader library, and save articles",
         base_url="https://readwise.io/api",
@@ -140,6 +146,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="raindrop",
         name="Raindrop",
+        category="productivity",
         domain="raindrop.io",
         capability="Search, save and organise your Raindrop bookmarks",
         base_url="https://api.raindrop.io/rest/v1",
@@ -156,6 +163,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="fathom",
         name="Fathom",
+        category="productivity",
         domain="fathom.ai",
         capability="Read your Fathom meetings, summaries, transcripts and action items",
         base_url="https://api.fathom.ai/external/v1",
@@ -170,6 +178,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="figma",
         name="Figma",
+        category="productivity",
         domain="figma.com",
         capability="Read your Figma files and comments, and post comments",
         base_url="https://api.figma.com/v1",
@@ -190,6 +199,7 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
     RestApi(
         id="coda",
         name="Coda",
+        category="productivity",
         domain="coda.io",
         capability="Read your Coda docs and tables, and add or update rows",
         base_url="https://coda.io/apis/v1",
@@ -209,6 +219,7 @@ OPERATIONS_APIS: list[RestApi] = [
     RestApi(
         id="shortcut",
         name="Shortcut",
+        category="productivity",
         domain="shortcut.com",
         capability="Read and update your Shortcut stories, epics and iterations",
         base_url="https://api.app.shortcut.com/api/v3",

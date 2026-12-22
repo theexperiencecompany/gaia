@@ -457,7 +457,7 @@ async def test_a_catalog_spec_is_trusted_for_every_user_and_a_published_one_only
     published = _private_doc()
     published.is_public = True
     with stored_connectors(published):
-        catalog, _ = await load_connector(OTHER_USER, "resend")
+        catalog, _ = await load_connector(OTHER_USER, "resend-api")
         stranger, _ = await load_connector(OTHER_USER, CONNECTOR_ID)
 
     assert (spec_is_trusted(catalog, None), spec_is_trusted(catalog, OTHER_USER)) == (True, True)

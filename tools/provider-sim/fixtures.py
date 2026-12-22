@@ -1191,6 +1191,8 @@ NEON = Service(
         Route("GET", "/api/v2/users/me", ok({"id": "u1", "email": "sim@example.com"})),
         Route("GET", "/api/v2/users/me/organizations", ok({"organizations": []})),
         Route("GET", "/api/v2/projects", ok({"projects": [{"id": "sim-project", "name": "Sim"}]})),
+        Route("GET", "/api/v2/projects/shared", ok({"projects": []})),
+        Route("GET", "/api/v2/auth", ok({"account_id": "u1", "auth_method": "api_key_user"})),
         Route(
             "POST",
             "/api/v2/projects",

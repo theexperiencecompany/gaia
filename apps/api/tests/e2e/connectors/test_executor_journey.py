@@ -8,8 +8,8 @@ read comes back with the terminal view, the write asks first, and runs once appr
 
 Attach to a stack the API of which was started with CONNECTOR_SIM_CA_PATH pointing at the
 simulator's CA: GAIA_SIM_API_URL (e.g. http://localhost:9370) and GAIA_SIM_CONTROL_DIR (the
-simulator's control directory), and for the drafted connector GAIA_SIM_MONGO_URL and
-GAIA_SIM_MONGO_DB (the stack's database). Without the first two the journeys are skipped.
+simulator's control directory), and for the drafted connector GAIA_SIM_POSTGRES_URL
+(the stack's database). Without the first two the journeys are skipped.
 """
 
 from collections.abc import Callable, Iterator
@@ -21,15 +21,17 @@ from typing import Any
 import uuid
 
 import httpx
-from pymongo import MongoClient
 import pytest
+from sqlalchemy import create_engine, delete, insert, select
 from tests.e2e.connectors.cases import CASES, DRAFTS, Case
 from tests.e2e.connectors.provider_sim import ProviderSim
 
+from app.db.tables.identity import UserRow
+from app.db.tables.integrations import IntegrationRow
+
 API_URL = os.environ.get("GAIA_SIM_API_URL")
 CONTROL_DIR = os.environ.get("GAIA_SIM_CONTROL_DIR")
-MONGO_URL = os.environ.get("GAIA_SIM_MONGO_URL")
-MONGO_DB = os.environ.get("GAIA_SIM_MONGO_DB", "")
+POSTGRES_URL = os.environ.get("GAIA_SIM_POSTGRES_URL")
 DEV_USER = {"email": "delivered+dev@resend.dev", "name": "Dev"}
 _TURN_SECONDS = 120
 _POLL_SECONDS = 1.0
@@ -43,7 +45,7 @@ pytestmark = [
 ]
 
 # One of each way in: a key on a CLI, a CLI sign-in, REST, an SDK, a drafted connector.
-JOURNEYS = ("stripe-cli", "vercel-cli", "resend", "openai-sdk", "dodo")
+JOURNEYS = ("stripe-cli", "vercel-cli", "resend-api", "openai-sdk", "dodo")
 SIGN_IN = {"vercel-cli": "vercel"}
 
 
@@ -97,13 +99,19 @@ CHATS: dict[httpx.Client, Chat] = {}
 
 def _seed_draft(case: Case) -> None:
     """Put the drafted connector in the stack's database as the dev user's own."""
-    assert case.draft and MONGO_URL
-    with MongoClient[dict[str, Any]](MONGO_URL) as mongo:
-        integrations = mongo[MONGO_DB]["integrations"]
-        user = mongo[MONGO_DB]["users"].find_one({"email": DEV_USER["email"]})
-        assert user is not None
-        integrations.delete_many({"integration_id": case.connector_id})
-        integrations.insert_one({**DRAFTS[case.draft], "created_by": str(user["_id"])})
+    assert case.draft and POSTGRES_URL
+    draft = DRAFTS[case.draft]
+    stored = ("integration_id", "name", "description", "category", "managed_by", "connector_config")
+    with create_engine(POSTGRES_URL).begin() as postgres:
+        owner = postgres.scalars(select(UserRow.id).where(UserRow.email == DEV_USER["email"])).one()
+        postgres.execute(
+            delete(IntegrationRow).where(IntegrationRow.integration_id == case.connector_id)
+        )
+        postgres.execute(
+            insert(IntegrationRow).values(
+                {**{name: draft[name] for name in stored}, "created_by": owner}
+            )
+        )
 
 
 def _tool_data(work: dict[str, Any], name: str) -> list[dict[str, Any]]:
@@ -129,9 +137,9 @@ def client() -> Iterator[httpx.Client]:
 
 
 @pytest.fixture(scope="module")
-def reads() -> list[dict[str, Any]]:
-    """Collect the run_connector card of each journey's read, for the terminal-view check."""
-    return []
+def reads() -> dict[str, dict[str, Any]]:
+    """Collect the card of the call that ran each journey's read, for the terminal-view check."""
+    return {}
 
 
 @pytest.fixture
@@ -177,7 +185,7 @@ def _approve_pending(client: httpx.Client, work: dict[str, Any]) -> dict[str, An
 
 @pytest.mark.parametrize("name", JOURNEYS)
 def test_connector_in_chat(
-    client: httpx.Client, sim: ProviderSim, name: str, reads: list[dict[str, Any]]
+    client: httpx.Client, sim: ProviderSim, name: str, reads: dict[str, dict[str, Any]]
 ) -> None:
     case = _case(name)
     if case.draft:
@@ -205,11 +213,12 @@ def test_connector_in_chat(
     read = chat.say(_directive(case.connector_id, case.read))
     if read["approvals"]:
         read = _approve_pending(client, read)
-    ran = _tool_data(read, "run_connector")
+    # A read that asked first runs from its approval, whose card holds the output.
+    ran = _tool_data(read, "approve") or _tool_data(read, "run_connector")
     assert ran, read
     assert not _tool_data(read, "integration_connection_required")
     assert case.read_expect in json.dumps(read["tool_data"]), read["tool_data"]
-    reads.append(ran[-1])
+    reads[name] = ran[-1]
 
     write = chat.say(_directive(case.connector_id, case.write))
     assert write["approvals"], (write["status"], [e["tool_name"] for e in write["tool_data"]])
@@ -221,10 +230,8 @@ def test_connector_in_chat(
     )
 
 
-def test_the_terminal_view_reaches_the_chat(reads: list[dict[str, Any]]) -> None:
+def test_the_terminal_view_reaches_the_chat(reads: dict[str, dict[str, Any]]) -> None:
     """A connector read's card carries its command and output for the terminal view."""
     assert reads, "run the journeys first"
-    missing = [
-        card["data"]["inputs"]["connector_id"] for card in reads if "terminal" not in card["data"]
-    ]
+    missing = [name for name, card in reads.items() if "terminal" not in card["data"]]
     assert not missing, f"no terminal view data on the card of: {missing}"

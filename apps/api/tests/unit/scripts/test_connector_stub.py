@@ -50,8 +50,8 @@ def test_the_tools_own_flags_reach_the_tool() -> None:
 @pytest.mark.parametrize(
     ("connector_id", "hosts"),
     [
-        ("mailchimp", ["us19.api.mailchimp.com"]),
-        ("datadog", ["api.datadoghq.com"]),
+        ("mailchimp-api", ["us19.api.mailchimp.com"]),
+        ("datadog-api", ["api.datadoghq.com"]),
         ("github-cli", ["api.github.com", "github.com", "uploads.github.com"]),
     ],
 )

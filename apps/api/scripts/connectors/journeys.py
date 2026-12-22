@@ -70,7 +70,7 @@ JOURNEYS: dict[str, Journey] = {
         read=["repo", "list", "--limit", "1", "--json", "name"],
         read_expect='"name"',
     ),
-    "resend": Journey(
+    "resend-api": Journey(
         key_env=("RESEND_API_KEY",),
         read=["GET", "/domains"],
         read_expect='"data"',
@@ -181,28 +181,28 @@ JOURNEYS: dict[str, Journey] = {
     "netlify-cli": Journey(
         key_env=("NETLIFY_AUTH_TOKEN",), read=["sites:list", "--json"], read_expect="["
     ),
-    "twilio": Journey(
+    "twilio-api": Journey(
         key_env=("TWILIO_CONFORMANCE_KEY",),
         read=["GET", "/2010-04-01/Accounts.json"],
         read_expect='"accounts"',
     ),
-    "sendgrid": Journey(
+    "sendgrid-api": Journey(
         key_env=("SENDGRID_API_KEY",),
         read=["GET", "/scopes"],
         read_expect='"scopes"',
         bad_key=f"SG.{'a' * 22}.{'b' * 43}",
     ),
-    "postmark": Journey(
+    "postmark-api": Journey(
         key_env=("POSTMARK_SERVER_TOKEN",), read=["GET", "/server"], read_expect='"Name"'
     ),
-    "digitalocean": Journey(
+    "digitalocean-api": Journey(
         key_env=("DIGITALOCEAN_TOKEN",), read=["GET", "/account"], read_expect='"account"'
     ),
-    "sentry": Journey(
+    "sentry-api": Journey(
         key_env=("SENTRY_AUTH_TOKEN",), read=["GET", "/organizations/"], read_expect="["
     ),
-    "render": Journey(key_env=("RENDER_API_KEY",), read=["GET", "/owners"], read_expect="["),
-    "hetzner-cloud": Journey(
+    "render-api": Journey(key_env=("RENDER_API_KEY",), read=["GET", "/owners"], read_expect="["),
+    "hetzner-api": Journey(
         key_env=("HCLOUD_TOKEN",), read=["GET", "/servers"], read_expect='"servers"'
     ),
 }

@@ -3,8 +3,8 @@
 An explicit server URL resolves first: the user pointed at a server, so neither a
 catalog name nor a Composio toolkit of that name may take the add over. Without
 one, a name resolves in order to a catalog or user-added toolkit integration, a
-custom MCP server the user already added, an addable Composio toolkit, then the
-catalog connector a near-miss name such as "flyio" means. This
+custom MCP server the user already added, a Composio toolkit that signs the user in,
+then the catalog connector the name means ("coda", "flyio"). This
 decides and writes; presenting the outcome (the connect card, the message the
 agent reads) belongs to the caller. A secret or an OAuth URL never appears in an
 outcome: those are collected by the secure connect card.
@@ -265,21 +265,20 @@ async def connect_by_name(
         return await _connect_added_custom_server(user_id, custom.id, custom.name, mode)
 
     toolkit = await find_toolkit(name)
+    if toolkit is not None and addable_without_credentials(toolkit):
+        return await _add_and_connect_toolkit(user_id, toolkit.slug, toolkit.name, mode, account)
+
+    connector = resolve_catalog_connector(name)
+    if connector is not None:
+        return await _connect_known(connector, user_id, mode, account)
+
     if toolkit is not None:
-        if addable_without_credentials(toolkit):
-            return await _add_and_connect_toolkit(
-                user_id, toolkit.slug, toolkit.name, mode, account
-            )
         refusal = toolkit_credentials_refusal(toolkit.name)
         return ConnectOutcome(
             kind=ConnectKind.NEEDS_SERVER_URL,
             integration_name=toolkit.name,
             message=f"{refusal.message}. {refusal.fix}.",
         )
-
-    connector = resolve_catalog_connector(name)
-    if connector is not None:
-        return await _connect_known(connector, user_id, mode, account)
 
     return ConnectOutcome(
         kind=ConnectKind.NEEDS_SERVER_URL,

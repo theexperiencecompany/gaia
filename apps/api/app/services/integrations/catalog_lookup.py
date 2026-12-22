@@ -12,6 +12,7 @@ from app.config.oauth_config import (
     integrations_for_provider,
 )
 from app.models.connector_auth import CliLoginAuth
+from app.models.connector_models import SdkConnectorSpec
 from app.models.oauth_models import OAuthIntegration
 
 
@@ -49,8 +50,12 @@ def catalog_connectors_named(word: str) -> list[OAuthIntegration]:
 
 
 def resolve_catalog_connector(word: str) -> OAuthIntegration | None:
-    """Return the one catalog connector a guessed id unambiguously means, else None."""
+    """Return the one catalog connector a guessed id unambiguously means, else None.
+
+    A provider's bare name never means its SDK when GAIA also ships its CLI or API.
+    """
     named = catalog_connectors_named(word)
+    named = [i for i in named if not isinstance(i.connector_config, SdkConnectorSpec)] or named
     return named[0] if len(named) == 1 else None
 
 

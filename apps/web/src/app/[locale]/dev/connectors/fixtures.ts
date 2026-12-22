@@ -44,8 +44,8 @@ function connectorItem(
 
 export const RESEND: MyIntegrationItem = connectorItem({
   ...CONNECTOR_DEFAULTS,
-  id: "resend",
-  name: "Resend",
+  id: "resend-api",
+  name: "Resend API",
   description:
     "Resend is an email API for developers. GAIA can send email, and manage your sending domains, audiences and contacts.",
   source: "platform",
@@ -213,8 +213,8 @@ export const AWS_CLI: MyIntegrationItem = connectorItem({
 /** A plain value beside a secret: the Account SID shows as typed. */
 export const TWILIO: MyIntegrationItem = connectorItem({
   ...CONNECTOR_DEFAULTS,
-  id: "twilio",
-  name: "Twilio",
+  id: "twilio-api",
+  name: "Twilio API",
   description:
     "Twilio is a communications API. GAIA can send SMS and read your messages, calls and phone numbers.",
   source: "platform",
@@ -309,12 +309,12 @@ export function draftedGitlab(ownerId: string | null): MyIntegrationItem {
 
 /** The account each connector names once its key is verified. */
 export const ACCOUNT_NAMES: Record<string, string> = {
-  resend: "ops@acme.dev",
+  "resend-api": "ops@acme.dev",
   "github-cli": "acme-bot",
   "stripe-sdk": "Acme Inc. (live)",
   "5b0f4c1e-9a7d-4c2e-8f31-2d6a9e0b7c44": "acme.dev",
   "aws-cli": "acme-prod (123456789012)",
-  twilio: "Acme Support",
+  "twilio-api": "Acme Support",
   "9c3e7a52-1d4b-4f6a-b8e0-5a2f7c9d1e36": "acme-prod",
   "5c1f7a52-6f0e-4d5b-9a44-2f6f0c1e7a02": "acme-bot",
 };
@@ -361,12 +361,12 @@ const CONNECTOR_TOOLS: Record<string, ConnectorTools> = {
       approval_key: "connector:github-cli:issue close",
     },
   ],
-  resend: [
+  "resend-api": [
     { name: "Read any of your data", group: "runs_freely" },
     {
       name: "POST /emails",
       group: "always_allowed",
-      approval_key: "connector:resend:POST /emails",
+      approval_key: "connector:resend-api:POST /emails",
     },
   ],
   "stripe-sdk": [
@@ -417,7 +417,7 @@ function connectorApproval(
     approval_id: "gallery-approval-rest",
     tool_call_id: "gallery-call-rest",
     gated_tool_name: "run_connector",
-    integration_name: "Resend",
+    integration_name: "Resend API",
     status: "waiting",
     asked_at: new Date().toISOString(),
     auto_reason: null,
@@ -425,7 +425,7 @@ function connectorApproval(
     outcome: null,
     always_asks: false,
     args_preview: {
-      connector_id: "resend",
+      connector_id: "resend-api",
       argv: ["POST", "/emails", "--json", LAUNCH_EMAIL],
     },
     description: {
@@ -476,8 +476,8 @@ export const SDK_SCRIPT_APPROVAL = connectorApproval({
 
 export const RUN_CONNECTOR_CALL: ToolCallsDataEntryData = {
   tool_name: "run_connector",
-  tool_category: "resend",
-  integration_name: "Resend",
+  tool_category: "resend-api",
+  integration_name: "Resend API",
   icon_url: RESEND.iconUrl ?? null,
   tool_call_id: "gallery-call-rest",
   message: "Running emails send on Resend",

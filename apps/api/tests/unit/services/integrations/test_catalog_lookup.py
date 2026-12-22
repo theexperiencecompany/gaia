@@ -11,6 +11,7 @@ from app.services.integrations.catalog_lookup import (
     catalog_connectors_named,
     preferred_surface,
     request_words,
+    resolve_catalog_connector,
     sibling_surfaces,
     surface_rank,
 )
@@ -143,6 +144,22 @@ def test_a_guessed_name_finds_the_catalog_connectors_by_id_or_provider(
     word: str, ids: list[str]
 ) -> None:
     assert [i.id for i in catalog_connectors_named(word)] == ids
+
+
+@pytest.mark.parametrize(
+    ("word", "resolved"),
+    [
+        ("openai", "openai-api"),
+        ("amazonaws", "aws-cli"),
+        ("vercel", "vercel-cli"),
+        ("nothing", None),
+    ],
+)
+def test_a_providers_bare_name_means_its_cli_or_api_never_its_sdk(
+    word: str, resolved: str | None
+) -> None:
+    found = resolve_catalog_connector(word)
+    assert (found.id if found else None) == resolved
 
 
 def test_a_providers_catalog_connectors_leave_out_its_other_surfaces() -> None:

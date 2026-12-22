@@ -28,7 +28,11 @@ from app.services.composio.toolkit_catalog import (
     primary_category,
     search_toolkits,
 )
-from app.services.integrations.catalog_lookup import request_words, surface_rank
+from app.services.integrations.catalog_lookup import (
+    catalog_connectors_named,
+    request_words,
+    surface_rank,
+)
 from app.services.integrations.community_service import list_community_integrations
 from app.services.integrations.my_integrations import get_my_integrations
 from app.services.providers.provider_credentials_service import (
@@ -144,6 +148,8 @@ async def _composio_toolkits(
         toolkit
         for toolkit in search_toolkits(await cached_toolkits(), query, None)
         if not toolkit.no_auth
+        # One this deployment cannot sign in to loses to the connector GAIA ships for it.
+        and (addable_without_credentials(toolkit) or not catalog_connectors_named(toolkit.slug))
         and toolkit.slug.lower() not in exclude_ids
         and toolkit.name.lower() not in exclude_names
     ]

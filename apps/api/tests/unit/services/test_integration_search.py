@@ -333,6 +333,19 @@ class TestFindIntegrations:
         ]
         assert composio == [("needs-keys", "needs_setup"), ("splitwise", "not_added")]
 
+    async def test_a_toolkit_with_no_sign_in_here_loses_to_the_connector_gaia_ships(
+        self, seams: _Seams
+    ) -> None:
+        seams.toolkits = [
+            _toolkit("hetzner", managed=False),
+            _toolkit("attio"),
+            _toolkit("needs-keys", managed=False),
+        ]
+
+        result = await find_integrations(USER, "expense")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["attio", "needs-keys"]
+
     async def test_composio_hits_skip_ids_the_marketplace_already_listed(
         self, seams: _Seams
     ) -> None:

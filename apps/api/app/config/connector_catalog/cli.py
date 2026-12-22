@@ -18,6 +18,8 @@ _GLAB_SHA256 = {
     "amd64": "122d79b077a23cebe169e9fc529b2fb94dcb7591babf9dfd6ece0ef32ef12b3c",
     "arm64": "1ba946e3599f9a32ffde4726c11aa9a24e7640ae80c6933a03e754e5600767b5",
 }
+# It reports every command to gitlab.com with the user's token, and looks for its own updates there.
+_GLAB_QUIET = {"GLAB_SEND_TELEMETRY": "false", "GLAB_CHECK_UPDATE": "false"}
 
 _STRIPE_VERSION = "1.55.15"
 # From the release's stripe-linux-checksums.txt.
@@ -187,6 +189,7 @@ CLI_CONNECTORS: list[CatalogRow] = [
                         "--git-protocol",
                         "https",
                     ],
+                    "env": _GLAB_QUIET,
                     "url_pattern": r"on any device to authorize: (https://gitlab\.com/\S+)",
                     "code_pattern": r"one-time code: ([A-Z0-9-]{6,12})",
                     "captures": ["~/.config/glab-cli"],
@@ -195,6 +198,7 @@ CLI_CONNECTORS: list[CatalogRow] = [
                     "GITLAB_TOKEN",
                     "personal access token",
                     "https://gitlab.com/-/user_settings/personal_access_tokens",
+                    _GLAB_QUIET,
                 ),
             ],
             "usage": {

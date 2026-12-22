@@ -24,8 +24,8 @@ DEVELOPER_APIS: list[RestApi] = [
         ),
     ),
     RestApi(
-        id="openai-api",
-        name="OpenAI API",
+        id="openai",
+        name="OpenAI",
         domain="openai.com",
         capability="Run OpenAI models and manage your files, batches and vector stores",
         base_url="https://api.openai.com/v1",
@@ -39,8 +39,8 @@ DEVELOPER_APIS: list[RestApi] = [
         ),
     ),
     RestApi(
-        id="cloudflare-api",
-        name="Cloudflare API",
+        id="cloudflare",
+        name="Cloudflare",
         domain="cloudflare.com",
         capability="Manage your Cloudflare zones, DNS records, Workers and cache",
         base_url="https://api.cloudflare.com/client/v4",
@@ -171,7 +171,7 @@ DEVELOPER_APIS: list[RestApi] = [
         ),
     ),
     RestApi(
-        id="hetzner-cloud",
+        id="hetzner",
         name="Hetzner Cloud",
         domain="hetzner.cloud",
         capability="Manage servers, volumes and firewalls in a Hetzner Cloud project",

@@ -19,7 +19,11 @@ from app.models.connector_credentials import (
     KeyCredential,
 )
 from app.models.connector_models import ConnectorSpec, IdentityExtractor
-from app.models.integration_models import Integration, IntegrationUpdate
+from app.models.integration_models import (
+    Integration,
+    IntegrationUpdate,
+    UserIntegrationDocument,
+)
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.connectors.connect import (
     connect_connector,
@@ -507,3 +511,29 @@ async def test_the_verify_call_of_a_connect_is_the_connecting_users_run() -> Non
 
     user_id, runner, kind, _ = patched.metered.await_args.args
     assert (user_id, runner, kind) == (USER_ID, patched.runner, "cli")
+
+
+@pytest.mark.parametrize(
+    ("status", "connected_at", "newly_connected", "reconnected"),
+    [
+        (IntegrationStatus.CREATED, None, True, False),
+        (IntegrationStatus.CONNECTED, VERIFIED_AT, False, True),
+        (IntegrationStatus.EXPIRED, VERIFIED_AT, True, True),
+    ],
+)
+async def test_the_connection_is_announced_by_what_the_user_had_before(
+    status: IntegrationStatus,
+    connected_at: datetime | None,
+    newly_connected: bool,
+    reconnected: bool,
+) -> None:
+    before = UserIntegrationDocument(
+        user_id=USER_ID, integration_id=CONNECTOR_ID, status=status, connected_at=connected_at
+    )
+    with _Patched(_verified('{"login":"octocat"}')) as patched:
+        patched.users.get_for_user.return_value = before
+        await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    patched.users.get_for_user.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
+    [announced] = patched.publish_connected.await_args.args
+    assert (announced.newly_connected, announced.reconnected) == (newly_connected, reconnected)

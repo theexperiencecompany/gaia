@@ -106,7 +106,7 @@ def bind(spec: ConnectorSpec, credential: ConnectorCredential) -> Binding:
                 raise CredentialMismatchError("the spec no longer offers a CLI login")
             files = tuple(RunnerFile(path, content) for path, content in credential.files.items())
             return Binding(
-                env={},
+                env=dict(spec.cli_login.env),
                 files=files,
                 capture_paths=tuple(spec.cli_login.captures),
                 secrets=tuple(s for f in files for s in secrets_in_file(f.content)),

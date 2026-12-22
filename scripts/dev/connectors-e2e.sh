@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Every catalog connector's real flow against the provider simulator (`mise connectors:e2e [ids...]`).
 #
-# Real Mongo, Redis and Postgres (this machine's test-services lane), the real docker runner and
+# Real Redis and Postgres (this machine's test-services lane), the real docker runner and
 # the simulator in tools/provider-sim: only the provider is a stand-in. The first run of each
 # connector builds its runner image, which downloads the CLI or SDK. Docker is required.
-# Ids are catalog connector ids (github-cli, resend, ...); none runs them all.
+# Ids are catalog connector ids (github-cli, resend-api, ...); none runs them all.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

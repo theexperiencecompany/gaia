@@ -8,6 +8,8 @@ _PSCALE_SHA256 = {
     "amd64": "5c697517aaa46679cb8528da6a022a21c39dee1d12892bf58b9948b85ec7e9d2",
     "arm64": "5ed1eeb027da0c3b2d2d666be8a6fc81103afd58d471d40c53c0b60896700d3c",
 }
+# Its update check goes to github.com, which a run cannot reach, and prints that as an error.
+_PSCALE_QUIET = {"PSCALE_NO_UPDATE_NOTIFIER": "1"}
 
 _NEONCTL_VERSION = "9.22.5"
 
@@ -39,6 +41,7 @@ DATABASE_CLI_CONNECTORS: list[CatalogRow] = [
                 {
                     "kind": "cli_login",
                     "args": ["auth", "login", "--format", "json"],
+                    "env": _PSCALE_QUIET,
                     "url_pattern": (
                         r'"verification_url": "'
                         r"(https://auth\.planetscale\.com/oauth/device\?user_code=[A-Z0-9-]+)"
@@ -55,6 +58,7 @@ DATABASE_CLI_CONNECTORS: list[CatalogRow] = [
                     "env": {
                         "PLANETSCALE_SERVICE_TOKEN_ID": "{token_id}",  # nosec B105 -- a template naming a field
                         "PLANETSCALE_SERVICE_TOKEN": "{token}",  # nosec B105 -- a template naming a field
+                        **_PSCALE_QUIET,
                     },
                     "token_url": "https://planetscale.com/docs/api/reference/service-tokens",  # nosec B105 -- a page URL, not a key
                 },

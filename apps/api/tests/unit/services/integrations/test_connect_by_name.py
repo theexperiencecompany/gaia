@@ -157,6 +157,35 @@ async def test_a_near_miss_name_reaches_its_catalog_connector(seams: SimpleNames
     _assert_nothing_written(seams)
 
 
+async def test_a_provider_composio_signs_in_beats_the_connector_that_wants_a_key(
+    seams: SimpleNamespace,
+) -> None:
+    attio = GMAIL.model_copy(update={"id": "attio", "name": "Attio", "origin": "user"})
+    seams.find_toolkit.return_value = SPLITWISE.model_copy(update={"slug": "attio"})
+    seams.add_toolkit.return_value = _add_result("attio")
+    with patch(f"{MODULE}.get_integration_by_id", return_value=attio):
+        outcome = await connect_by_name(USER_ID, "Attio")
+
+    assert outcome.integration_id == "attio"
+    seams.add_toolkit.assert_awaited_once_with(USER_ID, "attio")
+
+
+@pytest.mark.parametrize(
+    ("name", "connector_id"),
+    [("coda", "coda-api"), ("Hetzner", "hetzner-api"), ("openai", "openai-api")],
+)
+async def test_a_provider_composio_cannot_sign_in_connects_through_gaias_connector(
+    seams: SimpleNamespace, name: str, connector_id: str
+) -> None:
+    seams.find_toolkit.return_value = SPLITWISE.model_copy(update={"composio_managed": False})
+
+    outcome = await connect_by_name(USER_ID, name)
+
+    assert outcome.kind is ConnectKind.NEEDS_CONNECTION
+    assert outcome.integration_id == connector_id
+    seams.add_toolkit.assert_not_awaited()
+
+
 async def test_an_explicit_server_url_wins_over_a_catalog_integration_and_a_toolkit(
     seams: SimpleNamespace,
 ) -> None:

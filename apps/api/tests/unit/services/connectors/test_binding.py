@@ -145,6 +145,19 @@ def test_the_key_material_inside_a_pasted_config_file_is_scrubbed_on_its_own() -
     assert TOKEN in bound.secrets
 
 
+def test_a_logins_plain_env_reaches_every_call_made_with_it() -> None:
+    method = make_connector_spec("cli_login").cli_login
+    assert method is not None
+    quiet = method.model_copy(update={"env": {"GH_SEND_TELEMETRY": "false"}})
+
+    bound = bind(
+        make_connector_spec("cli_login", auth=[quiet]),
+        CliLoginCredential(files={"~/.config/gh/hosts.yml": b"oauth_token: x"}),
+    )
+
+    assert bound.env == {"GH_SEND_TELEMETRY": "false"}
+
+
 def test_a_cli_login_restores_the_files_its_cli_wrote_and_reads_them_back() -> None:
     hosts = f"github.com:\n    oauth_token: {TOKEN}\n    user: octocat\n".encode()
     credential = CliLoginCredential(files={"~/.config/gh/hosts.yml": hosts})

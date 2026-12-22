@@ -555,10 +555,10 @@ class TestExactCopyPerBranch:
             _graph_run("ui"),
             patch(
                 "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
-                AsyncMock(return_value=_resolved_connector("resend")),
+                AsyncMock(return_value=_resolved_connector("resend-api")),
             ),
         ):
-            msg = await request_integration_connection("resend", "Resend", "user1")
+            msg = await request_integration_connection("resend-api", "Resend", "user1")
         assert msg == (
             "Resend needs to be connected. A connect button has been shown to the user. "
             "The card asks them for the Resend API key, so never ask them to connect, "
@@ -590,9 +590,9 @@ class TestExactCopyPerBranch:
     async def test_bot_key_connector_has_its_link_sent_in_the_chat_not_an_ask_to_paste_the_key(
         self,
     ) -> None:
-        with _bot_connector("resend") as (enqueue, tell_key):
-            msg = await request_integration_connection("resend", "Resend", "user1")
-        tell_key.assert_awaited_once_with("conv-1", "user1", "Resend", "stream-1:resend")
+        with _bot_connector("resend-api") as (enqueue, tell_key):
+            msg = await request_integration_connection("resend-api", "Resend", "user1")
+        tell_key.assert_awaited_once_with("conv-1", "user1", "Resend", "stream-1:resend-api")
         enqueue.assert_not_awaited()
         assert msg == (
             "Resend needs to be connected. The link where they add their key is being sent to "
@@ -619,10 +619,10 @@ class TestExactCopyPerBranch:
             _graph_run("bot"),
             patch(
                 "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
-                AsyncMock(return_value=_resolved_connector("resend")),
+                AsyncMock(return_value=_resolved_connector("resend-api")),
             ),
         ):
-            msg = await request_integration_connection("resend", "Resend", "user1")
+            msg = await request_integration_connection("resend-api", "Resend", "user1")
         assert f"{_FAKE_FRONTEND}/integrations" in msg
 
     async def test_a_preferred_surface_is_connected_for_the_same_user_in_the_same_mode(
@@ -666,10 +666,10 @@ class TestExactCopyPerBranch:
             _graph_run("bg", execution_mode="background"),
             patch(
                 "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
-                AsyncMock(return_value=_resolved_connector("resend")),
+                AsyncMock(return_value=_resolved_connector("resend-api")),
             ),
         ):
-            msg = await request_integration_connection("resend", "Resend", "user1")
+            msg = await request_integration_connection("resend-api", "Resend", "user1")
         assert msg == (
             "Resend needs to be connected. No standalone authorization URL is available for "
             "this integration. This is a background run and no user is present, so retrying "
@@ -1117,7 +1117,7 @@ class TestOneCardPerProvider:
 
     @pytest.mark.parametrize(
         ("first", "second"),
-        [("github", "github-cli"), ("github-cli", "github"), ("resend", "resend-sdk")],
+        [("github", "github-cli"), ("github-cli", "github"), ("resend-api", "resend-sdk")],
     )
     async def test_a_second_integration_for_the_same_provider_shows_no_second_card(
         self, first: str, second: str
@@ -1148,7 +1148,7 @@ class TestOneCardPerProvider:
     async def test_integrations_for_different_providers_each_show_their_card(self) -> None:
         with self._run_blocks(), _graph_run("ui", run_ids=CHAT_RUN) as writer:
             await request_integration_connection("github-cli", "GitHub CLI", _USER)
-            await request_integration_connection("resend", "Resend", _USER)
+            await request_integration_connection("resend-api", "Resend", _USER)
 
         assert len(writer.call_args_list) == 2
 

@@ -3,6 +3,7 @@
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
+from app.constants.connectors import CONNECTOR_CATEGORY
 from app.models.connector_auth import AuthKind, BasicAuth, CredentialField, KeyAuth
 
 
@@ -11,14 +12,16 @@ class CatalogRow(NamedTuple):
     name: str
     # A ConnectorSpec as plain data; the catalog validates it at import.
     spec: dict[str, Any]
+    # The section of the integrations page it is listed under.
+    category: str = CONNECTOR_CATEGORY
 
 
-def env_key(env: str, label: str, token_url: str) -> KeyAuth:
-    """Build a key method for a CLI or SDK that reads one token from one env var."""
+def env_key(env: str, label: str, token_url: str, plain: dict[str, str] | None = None) -> KeyAuth:
+    """Build a key method for a CLI or SDK that reads one token from one env var, plus plain env it runs with."""
     return KeyAuth(
         kind=AuthKind.KEY,
         fields=[CredentialField(name="token", label=label)],
-        env={env: "{token}"},
+        env={env: "{token}", **(plain or {})},
         token_url=token_url,
     )
 
@@ -56,6 +59,7 @@ def basic_key(label: str, token_url: str, password: str) -> KeyAuth:
 class RestApi(NamedTuple):
     """One REST connector: what differs between providers, without the spec shape they share."""
 
+    # The provider's; row() says API after both. Composio's own integration for it may use the bare id.
     id: str
     name: str
     domain: str
@@ -71,14 +75,16 @@ class RestApi(NamedTuple):
     identity: str | None = None
     # Defaults to base_url's own host, so only a templated host names one.
     allowed_host: str | None = None
+    category: str = CONNECTOR_CATEGORY
 
     def row(self) -> CatalogRow:
         """Return the connector as a catalog row."""
         query = ["--query", self.verify_query] if self.verify_query else []
         host = self.allowed_host or urlsplit(self.base_url).hostname
         return CatalogRow(
-            id=self.id,
-            name=self.name,
+            id=f"{self.id}-api",
+            name=f"{self.name} API",
+            category=self.category,
             spec={
                 "kind": "rest",
                 "provider_domain": self.domain,

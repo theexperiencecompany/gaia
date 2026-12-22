@@ -61,7 +61,7 @@ class Row:
 
 def _journey(connector_id: str) -> Journey:
     """Return the connector's own journey, or one that proves a key named after it (KIT_API_KEY)."""
-    named = f"{connector_id.upper().replace('-', '_')}_API_KEY"
+    named = f"{connector_id.removesuffix('-api').upper().replace('-', '_')}_API_KEY"
     return JOURNEYS.get(connector_id, Journey(key_env=(named,)))
 
 

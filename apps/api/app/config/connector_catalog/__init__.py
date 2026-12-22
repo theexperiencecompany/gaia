@@ -11,7 +11,7 @@ from app.config.connector_catalog.rest_business import BUSINESS_APIS
 from app.config.connector_catalog.rest_work import WORK_APIS
 from app.config.connector_catalog.row import CatalogRow
 from app.config.connector_catalog.sdk import SDK_CONNECTORS
-from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import GOOGLE_FAVICON_DEFAULT_SIZE, GOOGLE_FAVICON_URL
 from app.models.connector_models import (
     parse_connector_spec,
@@ -32,7 +32,7 @@ def _entry(row: CatalogRow) -> OAuthIntegration:
         id=row.id,
         name=row.name,
         description=connector.capability,
-        category=CONNECTOR_CATEGORY,
+        category=row.category,
         provider=row.id,
         managed_by=MANAGED_BY_CONNECTOR,
         connector_config=connector,
