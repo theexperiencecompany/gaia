@@ -9,14 +9,17 @@ import { AlertCircleIcon } from "@/components/icons";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
 import { bigEmojiSize } from "./big-emoji";
+import type { SentTool } from "./chat-rows";
 import { MessageBubble } from "./MessageBubble";
 import { MessageReaction } from "./MessageReaction";
 import { SentFiles } from "./SentFiles";
+import { ToolChip } from "./ToolChip";
 
 export interface UserBubbleProps {
   testID?: string;
   text: string;
   files?: readonly FileData[];
+  tool?: SentTool | null;
   pending?: boolean;
   failed?: boolean;
   onRetry?: () => void;
@@ -43,6 +46,7 @@ export function UserBubble({
   testID,
   text,
   files = [],
+  tool = null,
   pending = false,
   failed = false,
   onRetry,
@@ -77,6 +81,11 @@ export function UserBubble({
         ) : null}
 
         <SentFiles files={files} />
+        {tool && (
+          <View style={styles.tool}>
+            <ToolChip name={tool.name} category={tool.category} />
+          </View>
+        )}
 
         <View>
           {!text.trim() ? null : emojiSize ? (
@@ -121,6 +130,7 @@ export function UserBubble({
 }
 
 const styles = StyleSheet.create({
+  tool: { alignSelf: "flex-end", marginVertical: 4 },
   row: {
     paddingHorizontal: 16,
     flexDirection: "row",

@@ -1,16 +1,22 @@
 import { type RefObject, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { toast } from "sonner-native";
-import { ArrowUp02Icon, PlusSignIcon, StopIcon } from "@/components/icons";
+import {
+  ArrowUp02Icon,
+  PlusSignIcon,
+  StopIcon,
+  ToolsIcon,
+} from "@/components/icons";
 import { pickFiles, pickPhotos, takePhoto } from "@/features/chat/attachments";
 import { useDraftStore } from "@/features/chat/draft-store";
-import { GlassGroup, GlassSurface } from "@/ui/glass";
+import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { SystemMenu } from "@/ui/SystemMenu";
 import { colors, fonts } from "@/ui/theme";
 import { AttachmentStrip } from "./AttachmentStrip";
-import { ConnectToolsStrip } from "./ConnectToolsStrip";
 import { ReplyStrip } from "./ReplyStrip";
+import { ToolChip } from "./ToolChip";
+import { ToolPicker } from "./ToolPicker";
 
 export interface ComposerProps {
   value: string;
@@ -18,8 +24,6 @@ export interface ComposerProps {
   onSend: () => void;
   onStop: () => void;
   busy: boolean;
-  /** No message sent yet: the connect-your-tools strip shows over it. */
-  isNewChat: boolean;
   inputRef?: RefObject<TextInput | null>;
 }
 
@@ -52,26 +56,37 @@ export function Composer({
   onSend,
   onStop,
   busy,
-  isNewChat,
   inputRef,
 }: ComposerProps) {
   const [inputHeight, setInputHeight] = useState(MIN_INPUT);
   const replyTo = useDraftStore((state) => state.replyTo);
   const setReplyTo = useDraftStore((state) => state.setReplyTo);
   const attachments = useDraftStore((state) => state.attachments);
-  const hasContent = value.trim().length > 0 || attachments.length > 0;
+  const tool = useDraftStore((state) => state.tool);
+  const setTool = useDraftStore((state) => state.setTool);
+  const [isPickingTool, setIsPickingTool] = useState(false);
+  const hasContent =
+    value.trim().length > 0 || attachments.length > 0 || tool !== null;
   const canSend =
     hasContent && attachments.every(({ uploaded }) => uploaded !== null);
   const showStop = busy && !hasContent;
 
   return (
-    <GlassGroup>
-      {isNewChat && <ConnectToolsStrip />}
+    <>
       <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
         {replyTo && (
           <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
         )}
         <AttachmentStrip />
+        {tool && (
+          <View style={styles.tool}>
+            <ToolChip
+              name={tool.name}
+              category={tool.category}
+              onRemove={() => setTool(null)}
+            />
+          </View>
+        )}
         <TextInput
           ref={inputRef}
           testID="composer-input"
@@ -104,6 +119,19 @@ export function Composer({
             sections={ATTACH}
           />
           <Pressable
+            testID="composer-tools-button"
+            accessibilityRole="button"
+            accessibilityLabel="Choose a tool"
+            onPress={() => {
+              haptics.tap();
+              setIsPickingTool(true);
+            }}
+            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+          >
+            <ToolsIcon size={20} color={colors.textSecondary} />
+          </Pressable>
+          <View style={styles.spacer} />
+          <Pressable
             testID={showStop ? "composer-stop-button" : "composer-send-button"}
             accessibilityRole="button"
             accessibilityLabel={showStop ? "Stop generating" : "Send message"}
@@ -135,7 +163,12 @@ export function Composer({
           </Pressable>
         </View>
       </GlassSurface>
-    </GlassGroup>
+      <ToolPicker
+        isOpen={isPickingTool}
+        onClose={() => setIsPickingTool(false)}
+        onPick={setTool}
+      />
+    </>
   );
 }
 
@@ -151,10 +184,12 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     margin: 0,
   },
+  tool: { paddingHorizontal: 14, paddingTop: 14 },
+  spacer: { flex: 1 },
   controls: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 8,
     paddingHorizontal: 10,
     paddingTop: 4,
     paddingBottom: 10,

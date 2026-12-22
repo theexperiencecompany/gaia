@@ -12,7 +12,15 @@ export interface Attachment {
   uploaded: FileData | null;
 }
 
+/** The tool the message asks GAIA to use. */
+export interface ChosenTool {
+  name: string;
+  category: string;
+}
+
 interface DraftState {
+  tool: ChosenTool | null;
+  setTool: (tool: ChosenTool | null) => void;
   attachments: readonly Attachment[];
   setAttachments: (
     change: (current: readonly Attachment[]) => readonly Attachment[],
@@ -29,6 +37,8 @@ interface DraftState {
 export const useDraftStore = create<DraftState>((set) => ({
   draft: "",
   replyTo: null,
+  tool: null,
+  setTool: (tool) => set({ tool }),
   attachments: [],
   setAttachments: (change) =>
     set(({ attachments }) => ({ attachments: change(attachments) })),

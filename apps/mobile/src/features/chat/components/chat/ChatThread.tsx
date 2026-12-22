@@ -158,6 +158,7 @@ export function ChatThread({
               testID={`user-message-${item.id}`}
               text={item.text}
               files={item.files}
+              tool={item.tool}
               withPrev={item.withPrev}
               withNext={item.withNext}
               pending={!item.failed}
@@ -172,6 +173,7 @@ export function ChatThread({
               testID={`user-message-${item.id}`}
               text={item.text}
               files={item.files}
+              tool={item.tool}
               at={item.at}
               quote={item.quote}
               reaction={item.reaction}
@@ -297,7 +299,6 @@ export function ChatThread({
             onSend={handleSend}
             onStop={onStop}
             busy={busy}
-            isNewChat={!hasRows && emptyMode === "new"}
             inputRef={inputRef}
           />
         </View>

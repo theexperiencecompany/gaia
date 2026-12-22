@@ -479,6 +479,7 @@
 @source "../../../../../../libs/shared/ts/src/tool-utils/date-formatting.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/index.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/tool-cards.ts";
+@source "../../../../../../libs/shared/ts/src/tool-utils/tool-list.ts";
 @source "../../../../../../libs/shared/ts/src/types/index.ts";
 @source "../../../../../../libs/shared/ts/src/types/notification.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";

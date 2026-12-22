@@ -28,6 +28,12 @@ import { describeTodoRunWake } from "@gaia/shared/todos";
 import { dayName, TODAY } from "@gaia/shared/utils";
 import type { MobileSend } from "@/features/chat/chat-stores";
 
+/** The tool a sent message asked for. */
+export interface SentTool {
+  name: string;
+  category: string | null;
+}
+
 export type ChatListRow =
   | { type: "day"; id: string; label: string }
   | { type: "system"; id: string; label: string; at: string }
@@ -38,6 +44,7 @@ export type ChatListRow =
       id: string;
       text: string;
       files: readonly FileData[];
+      tool: SentTool | null;
       failed: boolean;
       at: string;
       statusText?: string;
@@ -53,6 +60,7 @@ export type ChatListRow =
       pinned: boolean;
       at: string;
       files: readonly FileData[];
+      tool: SentTool | null;
       wake: TodoRunWake | null;
       workflow: SelectedWorkflowDataOutput | null;
       statusText?: string;
@@ -97,6 +105,18 @@ function dayLabel(date: Date, now: Date): string {
   return date.toLocaleDateString(undefined, options);
 }
 
+function sentTool(
+  message:
+    | { selected_tool?: string | null; tool_category?: string | null }
+    | undefined,
+): SentTool | null {
+  if (!message?.selected_tool) return null;
+  return {
+    name: message.selected_tool,
+    category: message.tool_category ?? null,
+  };
+}
+
 function pendingRow(
   send: { id: string; text: string },
   sends: Readonly<Record<string, MobileSend>>,
@@ -108,6 +128,7 @@ function pendingRow(
     id: send.id,
     text: send.text,
     files: queued?.files ?? [],
+    tool: sentTool(queued?.body),
     failed: queued?.failed ?? false,
     at: queued?.sentAt ?? now.toISOString(),
   };
@@ -143,6 +164,7 @@ function userRow(item: UserItem): BuiltRow {
     pinned: message.pinned ?? false,
     at: item.at,
     files: message.files ?? [],
+    tool: sentTool(message),
     wake: message.todo_run_wake ?? null,
     workflow: message.selected_workflow ?? null,
   };

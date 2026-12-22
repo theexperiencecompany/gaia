@@ -82,14 +82,15 @@ export function ChatScreen() {
 
   const handleSend = useCallback(() => {
     const text = draft.trim();
-    const { replyTo, setReplyTo, attachments, setAttachments } =
+    const { replyTo, setReplyTo, attachments, setAttachments, tool, setTool } =
       useDraftStore.getState();
     const files = attachments.flatMap(({ uploaded }) => uploaded ?? []);
-    if (!text && files.length === 0) return;
+    if (!text && files.length === 0 && !tool) return;
     setDraft("");
     setReplyTo(null);
     setAttachments(() => []);
-    sendMessage(activeId, text, replyTo, files);
+    setTool(null);
+    sendMessage(activeId, { text, replyTo, files, tool });
   }, [activeId, draft, setDraft]);
 
   const handleStop = useCallback(() => {
