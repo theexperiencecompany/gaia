@@ -1,4 +1,4 @@
-"""Replay the OAuth-state model on the real validate_and_consume_oauth_state, one Redis command at a time.
+"""Replay the OAuth-state model on the real validate_and_consume_oauth_state, one Redis round trip at a time.
 
 Real: create_oauth_state, validate_and_consume_oauth_state and their Redis commands (fakeredis).
 """
@@ -14,8 +14,7 @@ from app.services.oauth.oauth_state_service import (
 )
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-OPERATION = {"read": "redis.hgetall", "delete": "redis.delete"}
-PHASE_GATE = {"read": "redis.hgetall", "delete": "redis.delete"}
+CONSUME = "redis.exec hgetall delete"
 
 
 async def replay(behaviour: Behaviour) -> None:
@@ -29,7 +28,7 @@ async def replay(behaviour: Behaviour) -> None:
             if step.action == "start":
                 await scheduler.spawn(tap, validate_and_consume_oauth_state(state))
             else:
-                await scheduler.step(tap, OPERATION[step.action])
+                await scheduler.step(tap, CONSUME)
 
         async def check(model: dict[str, object]) -> None:
             _expect(
@@ -42,7 +41,7 @@ async def replay(behaviour: Behaviour) -> None:
                 if phase == "done":
                     admitted += scheduler.outcome(tap) is not None
                 elif phase != "idle":
-                    _expect(f"{tap}'s next step", PHASE_GATE[str(phase)], scheduler.at(tap))
+                    _expect(f"{tap}'s next step", CONSUME, scheduler.at(tap))
             _expect("admitted so far", model["admitted"], admitted)
 
         try:
