@@ -6,6 +6,7 @@ import {
   Section,
   Text,
 } from "@expo/ui/swift-ui";
+import { accessibilityLabel, menuOrder } from "@expo/ui/swift-ui/modifiers";
 import { useProfileMenu } from "@/features/chat/hooks/useProfileMenu";
 import type { UserProfile } from "@/lib/session";
 import { ProfilePicture } from "./ProfilePicture";
@@ -16,6 +17,8 @@ export function ProfileMenu({ user }: { user: UserProfile }) {
   return (
     <Host matchContents colorScheme="dark">
       <Menu
+        // Opening upwards, iOS would otherwise put Sign out first.
+        modifiers={[menuOrder("fixed"), accessibilityLabel("Your menu")]}
         label={
           <RNHostView matchContents>
             <ProfilePicture user={user} />
