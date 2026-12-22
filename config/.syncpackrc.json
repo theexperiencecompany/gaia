@@ -56,6 +56,13 @@
   ],
   "versionGroups": [
     {
+      "label": "The root's dependencies are what CI installs to run nx alone (setup-node-pnpm only-nx); everything else is a devDependency",
+      "dependencies": ["!nx", "!@nx/docker"],
+      "dependencyTypes": ["prod"],
+      "packages": ["gaia-monorepo"],
+      "isBanned": true
+    },
+    {
       "label": "Workspace deps use workspace protocol",
       "dependencies": ["@gaia/**", "@gaia-icons/**", "gaia-shared"],
       "dependencyTypes": ["dev", "prod"],
@@ -64,7 +71,7 @@
     {
       "label": "TS 7 has no compiler API; root aliases typescript@6 for nx release / @swc-node, apps keep 7 for tsc (https://nx.dev/docs/kb/typescript-7)",
       "dependencies": ["typescript"],
-      "packages": ["gaia"],
+      "packages": ["gaia-monorepo"],
       "isIgnored": true
     },
     {

@@ -166,8 +166,7 @@ const nextConfig = {
   },
   typescript: {
     // Next's own check spawns the tsc inside the typescript package, which is
-    // not the compiler this repo uses. The nx type-check target runs tsrs and
-    // next:build depends on it.
+    // not the compiler this repo uses. The build script runs tsrs first.
     ignoreBuildErrors: true,
   },
   experimental: {

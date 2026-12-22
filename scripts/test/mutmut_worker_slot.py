@@ -6,7 +6,8 @@ children without one, so every child was gw0 and a child's teardown flushed
 another's keys: the services pool ran one mutant worker to stay correct.
 
 A child claims the lowest free slot file under MUTMUT_WORKER_SLOT_DIR with a
-POSIX lock the kernel drops when the child exits, and becomes gw<slot>. mutmut
+POSIX lock the kernel drops when the child exits, and becomes gw<n + slot>, where
+gw<n> is the id its lane was given (gw0 when it runs alone on the machine). mutmut
 never runs more than MUTMUT_MAX_CHILDREN children at once, so a slot is always
 free; none free means that bound broke, and the run stops instead of sharing.
 """
@@ -54,4 +55,5 @@ def pytest_configure() -> None:
     if MUTANT_MARK not in os.environ.get("MUTANT_UNDER_TEST", "") or _held:
         return
     slot = claim_slot(Path(os.environ[SLOT_DIR_ENV]), int(os.environ[SLOTS_ENV]))
-    os.environ[WORKER_ENV] = f"gw{slot}"
+    first = int(os.environ.get(WORKER_ENV, "gw0").removeprefix("gw"))
+    os.environ[WORKER_ENV] = f"gw{first + slot}"

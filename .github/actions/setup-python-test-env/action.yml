@@ -43,15 +43,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Setup Node.js + pnpm
-      if: inputs.node == 'true'
-      uses: ./.github/actions/setup-node-pnpm
-
-    - uses: ./.github/actions/setup-uv
-
-    # Container boot (image pull on a cold daemon, then 10-30s of Postgres /
-    # RabbitMQ readiness) is pure waiting, and uv sync is
-    # mostly I/O — they overlap. Started here, joined after the sync.
+    # Container boot (pulls, image build, readiness) is mostly waiting, so it starts
+    # first and overlaps every install below. Joined once the models are restored.
     - name: Start test services (background)
       if: inputs.services == 'true'
       shell: bash
@@ -63,6 +56,12 @@ runs:
         nohup bash scripts/ci/test-services.sh up > "$LOG" 2>&1 < /dev/null &
         echo "$!" > "${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.pid"
         echo "services starting in background (pid $!, log $LOG)"
+
+    - name: Setup Node.js + pnpm
+      if: inputs.node == 'true'
+      uses: ./.github/actions/setup-node-pnpm
+
+    - uses: ./.github/actions/setup-uv
 
     - name: Sync Python dependencies
       shell: bash
@@ -100,22 +99,6 @@ runs:
         path: ~/.cache/ms-playwright
         key: chromium-headless-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
-    # Join the background boot, then claim this lane's namespace and export its
-    # endpoints. `prepare` owns the port arithmetic and the namespace names, so
-    # nothing here may repeat an endpoint: doing so would override the resolved
-    # values with the canonical ports and break every parallel lane.
-    - name: Claim the test-services namespace
-      if: inputs.services == 'true'
-      shell: bash
-      run: |
-        set -euo pipefail
-        RUNDIR="${GAIA_CI_RUNDIR:-/tmp}"  # see the start step above
-        PIDF="${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.pid"; LOG="${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.log"
-        pid="$(cat "$PIDF")"
-        # `wait` only works on children of this shell; poll the pid instead.
-        while kill -0 "$pid" 2>/dev/null; do sleep 1; done
-        cat "$LOG"
-        bash scripts/ci/test-services.sh prepare "${RUNNER_INDEX:-0}"
     - name: Export test-suite environment
       shell: bash
       run: |
@@ -152,6 +135,22 @@ runs:
         path: ${{ env.MODEL_CACHE_DIR }}
         key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py', 'uv.lock') }}
 
+    # Join the background boot, then claim this lane's namespace and export its
+    # endpoints. `prepare` owns the port arithmetic and the namespace names, so
+    # nothing here may repeat an endpoint: doing so would override the resolved
+    # values with the canonical ports and break every parallel lane.
+    - name: Claim the test-services namespace
+      if: inputs.services == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        RUNDIR="${GAIA_CI_RUNDIR:-/tmp}"  # see the start step above
+        PIDF="${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.pid"; LOG="${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.log"
+        pid="$(cat "$PIDF")"
+        # `wait` only works on children of this shell; poll the pid instead.
+        while kill -0 "$pid" 2>/dev/null; do sleep 1; done
+        cat "$LOG"
+        bash scripts/ci/test-services.sh prepare "${RUNNER_INDEX:-0}"
     - name: Prefetch embedding models
       if: inputs.services == 'true' && inputs.restore-models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
       shell: bash

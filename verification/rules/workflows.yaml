@@ -299,7 +299,7 @@
   kind: failure-path
   tool: tla-py real-code
   harm: 'high - a workflow silently stops firing after an edit'
-  status: 'known-broken:scan-money-scheduling (verification/python-protocols/awaiting_founder/workflows_update_trigger_saga)'
+  status: 'covered-by:apps/api/tests/unit/services/workflow/test_workflow_edit_keeps_live_triggers.py'
 
 - id: 'workflows.shared_trigger_refcount'
   rule: 'Unregistering one workflow''s or todo''s Composio trigger never deletes a trigger another workflow or todo still references, and a reference-count failure keeps the trigger.'

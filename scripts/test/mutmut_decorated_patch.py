@@ -26,6 +26,8 @@ decorated-function branch changed.
 
 from __future__ import annotations
 
+from typing import TypeGuard
+
 import libcst as cst
 from libcst.metadata import PositionProvider
 from mutmut.mutation.file_mutation import (
@@ -79,8 +81,32 @@ def _decorator_name(decorator: cst.BaseExpression) -> str | None:
     return None
 
 
+def _note_sqlalchemy_cast(node: cst.CSTNode) -> None:
+    """Stop treating cast as typing's in a module that imports SQLAlchemy's cast(expression, type)."""
+    if (
+        isinstance(node, cst.ImportFrom)
+        and isinstance(node.module, cst.Name)
+        and node.module.value == "sqlalchemy"
+        and not isinstance(node.names, cst.ImportStar)
+        and any(alias.name.value == "cast" and alias.asname is None for alias in node.names)
+    ):
+        _typing_cast_names.discard("cast")
+
+
+def _is_cast(node: cst.CSTNode) -> TypeGuard[cst.Call]:
+    return (
+        isinstance(node, cst.Call)
+        and isinstance(node.func, cst.Name)
+        and node.func.value in _typing_cast_names
+        and len(node.args) > 1
+    )
+
+
 def _skip_node_and_children(self: MutationVisitor, node: cst.CSTNode) -> bool:
-    if _ignored_by_pragma(self, node) or _never_mutated(node):
+    _note_sqlalchemy_cast(node)
+    if _is_cast(node):
+        _cast_types.add(node.args[0])
+    if _ignored_by_pragma(self, node) or _never_mutated(node) or node in _cast_types:
         return True
     if isinstance(node, cst.FunctionDef) and node.decorators:
         # The patched branch: a decorated function is a mutation target, except
@@ -90,6 +116,32 @@ def _skip_node_and_children(self: MutationVisitor, node: cst.CSTNode) -> bool:
 
 
 MutationVisitor._skip_node_and_children = _skip_node_and_children
+
+
+# cast(T, x) returns x whatever T is, so no test can catch a mutant of T, and one that nothing
+# catches runs every mapped test to the end (postgres_base.py spent its whole 720 s cap on seven).
+_cast_types: set[cst.CSTNode] = set()
+# One process mutates one module; typing_cast is what the SQLAlchemy modules import typing's as.
+_typing_cast_names = {"cast", "typing_cast"}
+_create_all_mutations = MutationVisitor._create_mutations
+
+
+def _create_mutations(self: MutationVisitor, node: cst.CSTNode) -> None:
+    """Create the node's mutants, less the one that only replaces a cast's type with None."""
+    before = len(self.mutations)
+    _create_all_mutations(self, node)
+    if _is_cast(node):
+        self.mutations[before:] = [
+            mutation
+            for mutation in self.mutations[before:]
+            if not (
+                _is_cast(mutation.mutated_node)
+                and [*mutation.mutated_node.args[1:]] == [*node.args[1:]]
+            )
+        ]
+
+
+MutationVisitor._create_mutations = _create_mutations
 
 
 # Decorated functions: mutmut copies the function's decorators onto the

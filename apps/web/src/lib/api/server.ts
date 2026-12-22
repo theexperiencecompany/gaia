@@ -45,6 +45,14 @@ function isProductionBuild(): boolean {
   return process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
 }
 
+/**
+ * Let go of a response nobody will read. Never awaited: Next.js's fetch keeps a copy of the body, and
+ * a stream split in two finishes cancelling only when both halves do, so waiting would hang the build.
+ */
+function discardBody(response: Response): void {
+  void response.body?.cancel();
+}
+
 /** Seconds a 429 asks the caller to wait, or null when it names no wait a build can sit out. */
 function rateLimitWaitSeconds(response: Response): number | null {
   const retryAfter = response.headers.get("Retry-After");
@@ -76,18 +84,21 @@ export async function serverFetch(request: Request): Promise<Response> {
         }
         const answer = await fetch(attempt, {
           signal: AbortSignal.timeout(timeoutMs),
+          // Next.js answers a repeated GET within a render from memory, so a retry would
+          // get the first failure back; a keepalive request is the one kind it always sends.
+          keepalive: retries > 0,
         });
         if (!GATEWAY_STATUSES.has(answer.status) || attemptNumber > retries) {
           return answer;
         }
-        await answer.body?.cancel();
+        discardBody(answer);
         throw new GatewayError(answer.status);
       },
       { retries },
     );
     const waitSeconds = rateLimitWaitSeconds(response);
     if (waitSeconds === null || waited >= rateLimitWaits) return response;
-    await response.body?.cancel();
+    discardBody(response);
     await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
   }
 }

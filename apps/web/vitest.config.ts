@@ -13,6 +13,16 @@ export default defineConfig({
     // silently drop any test placed next to its module (it never runs and
     // nothing tells you).
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    // The icon barrel is 5,000+ files, loaded again for every jsdom test file;
+    // pre-bundled it is one. Client only: bundling it for node splits next-intl.
+    deps: {
+      optimizer: {
+        client: {
+          enabled: true,
+          include: ["@theexperiencecompany/gaia-icons/solid-rounded"],
+        },
+      },
+    },
     globals: true,
     environment: "node",
     // One box, eight neighbouring lanes: tests at tens of ms idle cross 5s

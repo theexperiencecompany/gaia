@@ -69,7 +69,11 @@ from app.db import postgresql
 from app.db.tables import metadata
 
 #: How long a terminated backend gets to exit before the fault is called stuck.
-TERMINATE_WAIT_MS = 5000
+TERMINATE_WAIT_SECONDS = 5.0
+#: Postgres's own wait inside pg_terminate_backend rechecks only every 100 ms; this one does sooner.
+TERMINATE_POLL_SECONDS = 0.002
+#: A raw statement opening with one of these writes only tables it names; any other may write any.
+_NAMED_WRITES = ("INSERT ", "UPDATE ", "DELETE ")
 #: How long the reset's TRUNCATE waits for a lock before failing loud (a leaked backend).
 RESET_LOCK_TIMEOUT = "5s"
 #: The database every replay of this process uses, beside DATABASE_URL's (tests/helpers.py).
@@ -107,6 +111,8 @@ class PostgresWorld:
     engine: AsyncEngine
     observer: asyncpg.Connection
     backends: dict[str, set[int]] = field(default_factory=dict)
+    #: The client side of each actor's backend: a kill is over only once this end has read it.
+    clients: dict[int, asyncpg.Connection] = field(default_factory=dict)
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     async def fetch(self, sql: str, *arguments: object) -> list[asyncpg.Record]:
@@ -151,11 +157,17 @@ class PostgresWorld:
     async def terminate_backend(self, pid: int) -> bool:
         """End one backend and wait for it to exit, so its transaction is rolled back and its locks freed."""
         async with self._lock:
-            return bool(
-                await self.observer.fetchval(
-                    "SELECT pg_terminate_backend($1, $2)", pid, TERMINATE_WAIT_MS
-                )
-            )
+            if not await self.observer.fetchval("SELECT pg_terminate_backend($1)", pid):
+                return False
+            deadline = asyncio.get_running_loop().time() + TERMINATE_WAIT_SECONDS
+            client = self.clients.get(pid)
+            while (client is not None and not client.is_closed()) or await self.observer.fetchval(
+                "SELECT 1 FROM pg_stat_activity WHERE pid = $1", pid
+            ):
+                if asyncio.get_running_loop().time() > deadline:
+                    return False
+                await asyncio.sleep(TERMINATE_POLL_SECONDS)
+            return True
 
 
 def _ends_at_a_quiet_backend(pid: int, holders: dict[int, set[int]]) -> bool:
@@ -168,6 +180,13 @@ def _ends_at_a_quiet_backend(pid: int, holders: dict[int, set[int]]) -> bool:
         seen |= frontier
         frontier = {nxt for holder in frontier for nxt in holders[holder]} - seen
     return False
+
+
+def _written_by(sql: str) -> set[str]:
+    """Return the tables a raw statement may have written: the ones it names, else every one."""
+    if sql.lstrip().upper().startswith(_NAMED_WRITES):
+        return _tables_in(sql)
+    return {table.name for table in metadata.sorted_tables}
 
 
 def _tables_in(sql: str) -> set[str]:
@@ -255,7 +274,9 @@ class _Gate:
             return None
         if not connection.invalidated:
             raw = await connection.get_raw_connection()
-            self.backend_of[id(connection)] = raw.driver_connection.get_server_pid()
+            pid = raw.driver_connection.get_server_pid()
+            self.backend_of[id(connection)] = pid
+            self.world.clients[pid] = raw.driver_connection
         pid = self.backend_of.get(id(connection))
         if pid is not None:
             self.world.backends.setdefault(name, set()).add(pid)
@@ -293,7 +314,7 @@ class _Gate:
             if isinstance(statement, Insert | Update | Delete):
                 _written_tables.add(statement.table.name)
             elif operation == "pg.sql":
-                _written_tables.update(table.name for table in metadata.sorted_tables)
+                _written_tables.update(_written_by(str(statement)))
             pid = await self.remember(connection)
             return await self.through(
                 operation,

@@ -191,7 +191,7 @@
   kind: failure-path
   tool: tla-py model
   harm: 'medium - the drain deletes before the run; a failed run drops every event of its window'
-  status: 'known-broken:17'
+  status: 'covered-by:apps/api/tests/unit/workers/test_workflow_tasks_failed_batch.py'
 
 - id: 'triggers.batch_overflow_keeps_newest'
   rule: 'A batch over its cap keeps the newest MAX_TRIGGER_BATCH_EVENTS events and reports how many were dropped.'
