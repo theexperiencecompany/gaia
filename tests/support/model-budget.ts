@@ -28,13 +28,13 @@ function ledgerPath(): string {
   );
 }
 
-export function dailyBudgetUsd(): number {
+function dailyBudgetUsd(): number {
   const raw = process.env.E2E_DAILY_BUDGET_USD;
   if (raw === undefined || raw === "") return DEFAULT_DAILY_BUDGET_USD;
   return z.coerce.number().positive().parse(raw);
 }
 
-export function spentTodayUsd(now = new Date()): number {
+function spentTodayUsd(now = new Date()): number {
   const path = ledgerPath();
   if (!existsSync(path)) return 0;
   const today = now.toISOString().slice(0, 10);
