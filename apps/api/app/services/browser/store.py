@@ -122,6 +122,8 @@ class BrowserRecord(BaseModel):
     task: str
     #: The conversation's surface, for the history and the analytics.
     source: ConversationSource | None
+    #: The page browser_open opened, which asks a signed-out visitor to sign in.
+    start_url: str | None = None
     #: Epoch seconds browser_open opened it at, for the run's duration.
     opened_at: float
     #: How many writes the record has had; a write is refused unless it follows the newest.

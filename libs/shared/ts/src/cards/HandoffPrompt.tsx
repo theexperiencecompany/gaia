@@ -93,7 +93,7 @@ export function HandoffPrompt({
   const takesOver = handoff.mode === HANDOFF_TAKE_OVER;
   const takeOver = HANDOFF_META[handoff.category];
   const { icon: Icon, title } = takesOver ? takeOver : REPLY_META;
-  const { screen, pageUrl } = useHandoffView(handoff, surface);
+  const { screen, pageUrl, signIn } = useHandoffView(handoff, surface);
 
   return (
     <Box className="rounded-2xl bg-zinc-900 p-3.5">
@@ -123,13 +123,14 @@ export function HandoffPrompt({
           }
           resumable={takesOver}
           primary={
-            takesOver && (
+            takesOver &&
+            (signIn ?? (
               <TakeOverButton
                 cta={takeOver.cta}
                 surface={surface}
                 pageUrl={pageUrl}
               />
-            )
+            ))
           }
         />
       </Box>

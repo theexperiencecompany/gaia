@@ -78,19 +78,57 @@ def _storage_state_cookie_to_cdp(cookie: StorageStateCookie) -> dict[str, Any]:
     return out
 
 
-def build_local_storage_restore_js(origin: str, entries: list[LocalStorageEntry]) -> str:
+def build_local_storage_restore_js(
+    origin: str, entries: list[LocalStorageEntry], *, overwrite: bool = False
+) -> str:
     """Build the restore counterpart of the dump for one origin.
 
-    Writes only on the matching origin and only keys the page has not set, so a
-    value the page updated is never clobbered and every navigation can re-run it.
+    Writes only on the matching origin and, unless overwrite, only keys the page has not
+    set, so a value the page updated is never clobbered and every navigation can re-run it.
     """
+    unless_set = "" if overwrite else " if (localStorage.getItem(e.name) === null)"
     return (
         "(() => {"
         f" if (location.origin !== {json.dumps(origin)}) return;"
         f" const entries = {json.dumps(entries)};"
-        " for (const e of entries) {"
-        " if (localStorage.getItem(e.name) === null) localStorage.setItem(e.name, e.value); } })()"
+        f" for (const e of entries) {{{unless_set} localStorage.setItem(e.name, e.value); }} }})()"
     )
+
+
+async def _set_cookies(mux: CdpMux, context_id: str, cookies: list[StorageStateCookie]) -> None:
+    if not cookies:
+        return
+    await cdp_call(
+        mux,
+        "Storage.setCookies",
+        {
+            "browserContextId": context_id,
+            "cookies": [_storage_state_cookie_to_cdp(c) for c in cookies],
+        },
+    )
+
+
+async def add_login(
+    mux: CdpMux, context_id: str, page_session: str, url: str, login: StorageState
+) -> None:
+    """Add a login to a context already in use and open url with it on the given page."""
+    await _set_cookies(mux, context_id, login["cookies"])
+    await cdp_call(mux, "Page.navigate", {"url": url}, session_id=page_session)
+    if not login["origins"]:
+        return
+    # localStorage is written from inside its own page, which then loads again to read it.
+    for origin in login["origins"]:
+        await cdp_call(
+            mux,
+            "Runtime.evaluate",
+            {
+                "expression": build_local_storage_restore_js(
+                    origin["origin"], origin["localStorage"], overwrite=True
+                )
+            },
+            session_id=page_session,
+        )
+    await cdp_call(mux, "Page.reload", session_id=page_session)
 
 
 async def seed_storage_state(
@@ -102,16 +140,7 @@ async def seed_storage_state(
     session's life: a detached session's scripts stop running. Covers the
     session's own page; a tab opened later is not seeded, unlike cookies.
     """
-    cookies: list[StorageStateCookie] = storage_state.get("cookies") or []
-    if cookies:
-        await cdp_call(
-            mux,
-            "Storage.setCookies",
-            {
-                "browserContextId": context_id,
-                "cookies": [_storage_state_cookie_to_cdp(c) for c in cookies],
-            },
-        )
+    await _set_cookies(mux, context_id, storage_state.get("cookies") or [])
     for origin in storage_state.get("origins") or []:
         if origin.get("localStorage"):
             await cdp_call(

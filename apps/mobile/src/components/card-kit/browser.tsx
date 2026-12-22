@@ -2,6 +2,7 @@ import type {
   HandoffDecision,
   HandoffDecisionResponse,
   LiveViewTokenResponse,
+  SiteLoginRequest,
 } from "@gaia/shared/api/generated";
 import type { LiveSurface } from "@gaia/shared/cards/browser-task";
 import type { BrowserTaskState } from "@gaia/shared/cards/useBrowserTask";
@@ -9,16 +10,24 @@ import {
   type BrowserHandoffSnapshot,
   HANDOFF_TAKE_OVER,
 } from "@gaia/shared/conversation/browser-cards.types";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Platform } from "react-native";
+import { toast } from "sonner-native";
 import { api } from "@/lib/api";
 import { webUrl } from "@/lib/constants";
-import { LinkButton } from "./button";
+import { signInToSite } from "../../../modules/site-sign-in";
+import { Button, LinkButton } from "./button";
 import { Text } from "./elements";
 
 /** A fresh token this long before the old one lapses. */
 const TOKEN_RENEW_LEAD_SECONDS = 60;
 
 export const browserApi = {
+  finishSignIn: (handoffId: string, login: SiteLoginRequest) =>
+    api.post<HandoffDecisionResponse>(
+      `/browser/handoffs/${encodeURIComponent(handoffId)}/login`,
+      login,
+    ),
   postHandoffDecision: (handoffId: string, decision: HandoffDecision) =>
     api.post<HandoffDecisionResponse>(
       `/browser/handoffs/${encodeURIComponent(handoffId)}/decision`,
@@ -79,5 +88,47 @@ export function useHandoffView(
   const pageUrl = useLivePageUrl(
     handoff.mode === HANDOFF_TAKE_OVER ? handoff.session_id : null,
   );
-  return { screen: null, pageUrl };
+  const canSignInHere = Platform.OS === "ios" && !!handoff.sign_in_url;
+  return {
+    screen: canSignInHere && pageUrl && (
+      <LinkButton href={pageUrl} variant="text" size="sm" tone="faint">
+        <Text>Use the live view instead</Text>
+      </LinkButton>
+    ),
+    pageUrl,
+    signIn: canSignInHere && handoff.sign_in_url && (
+      <SignInButton handoffId={handoff.handoff_id} url={handoff.sign_in_url} />
+    ),
+  };
+}
+
+/** Signs in to the real site on the phone, then hands GAIA's browser that login. */
+function SignInButton({ handoffId, url }: { handoffId: string; url: string }) {
+  const {
+    mutate,
+    isPending,
+    data: isSignedIn,
+  } = useMutation({
+    mutationFn: async () => {
+      const login = await signInToSite(url);
+      if (!login) return false;
+      await browserApi.finishSignIn(handoffId, login);
+      return true;
+    },
+    onError: (error) =>
+      toast.error("GAIA could not use this sign-in", {
+        description: error.message,
+      }),
+  });
+  return (
+    <Button
+      className="flex-1 font-semibold"
+      isPending={isPending}
+      // Closing the sheet hands nothing over, so the user can open it again.
+      isDisabled={isSignedIn}
+      onPress={() => mutate()}
+    >
+      <Text>Sign in</Text>
+    </Button>
+  );
 }

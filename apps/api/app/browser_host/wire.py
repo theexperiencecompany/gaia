@@ -41,6 +41,13 @@ class HolderRequest(BaseModel):
     holder: BrowserHolder
 
 
+class SeedLoginRequest(BaseModel):
+    """A login to add to an open session, and the page to open signed in."""
+
+    url: str
+    storage_state: StorageState
+
+
 class CreatedSession(BaseModel):
     """A session the host created: its CDP and live-view websocket URLs and the engine it runs on."""
 

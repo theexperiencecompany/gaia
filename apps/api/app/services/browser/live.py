@@ -328,6 +328,7 @@ async def _open(owner: BrowserOwner, start_url: str, task: str, secrets: RunSecr
             host=host,
             task=secrets.redact(task),
             source=owner.source,
+            start_url=start_url,
             opened_at=time.time(),
         )
         try:

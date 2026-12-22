@@ -135,5 +135,7 @@ export function useHandoffView(
       </div>
     ),
     pageUrl: view.pageUrl,
+    // A web page cannot read what another site stored, so the sign-in happens in the live view.
+    signIn: null,
   };
 }

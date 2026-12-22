@@ -34,6 +34,7 @@ from app.services.browser.cards import show_handoff
 from app.services.browser.handoff_notify import AskedIn, tell_handoff_pending
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.live_view import create_live_view_link
+from app.services.browser.site_login import sign_in_page
 from app.services.browser.store import PendingHandoff, UserStep
 from app.services.conversation.bot_followers import followed_session
 from app.services.delivery.chat_channel import ChatChannel
@@ -74,6 +75,11 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         session_id=session_id,
         status=HandoffStatus.PENDING,
         saves_login=saves_login,
+        sign_in_url=(
+            sign_in_page(url, browser.record.start_url)
+            if category is SensitiveCategory.CREDENTIALS
+            else None
+        ),
         live_view_url=(
             await create_live_view_link(session_id, owner.user_id, handoff_id)
             # Only the web chat has the live view on its card: a chat app's user takes over through a link.
