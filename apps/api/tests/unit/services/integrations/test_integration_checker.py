@@ -1,10 +1,11 @@
 """Unit tests for the integration connect prompt (card + agent copy)."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
 from app.constants.integrations import ACCOUNT_NEEDS_RECONNECT_HINT, ConnectMode, IntegrationStatus
@@ -36,7 +37,7 @@ _INTEGRATION_ID = "gmail"
 
 
 @contextmanager
-def _mcp_oauth(build_url: AsyncMock) -> Iterator[MagicMock]:
+def _mcp_oauth(build_url: AsyncMock) -> Generator[MagicMock]:
     """Patch in a stand-in MCP client and the OAuth URL builder the checker calls with its token store."""
     client = MagicMock()
     with (
@@ -88,7 +89,7 @@ def _graph_run(
     execution_mode: str | None = None,
     frontend: str = _FAKE_FRONTEND,
     run_ids: Mapping[str, object] | None = None,
-) -> Iterator[MagicMock]:
+) -> Generator[MagicMock]:
     """Run the prompt inside a graph run of category, yielding its stream writer.
 
     category=None simulates no runnable context; expired is the stored status
@@ -199,7 +200,7 @@ class TestConnectAskIsRemembered:
             await request_integration_connection("gmail", "Gmail", _USER)
 
         remember.assert_awaited_once()
-        run, user_id, condition, integration_id, name = remember.await_args.args
+        run, user_id, condition, integration_id, name = last_await(remember).args
         assert (run.conversation_id, run.stream_id) == ("conv-1", "stream-1")
         assert (user_id, condition, integration_id, name) == (
             _USER,

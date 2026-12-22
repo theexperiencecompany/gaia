@@ -1,7 +1,7 @@
 """The repository layer is the only path to the database: hold its typed boundary.
 
 ``app/db/repositories/CLAUDE.md``: services reach Postgres through typed domain
-repositories; rows and dict-shaped documents never cross that boundary. mypy
+repositories; rows and dict-shaped documents never cross that boundary. Type
 strictness alone cannot catch a leak (a strict module can still hand a
 ``dict[str, Any]`` outward), so this AST rule mechanically holds two lines
 (sql-boundary holds the third: SQL and connections stay in ``app/db/``):

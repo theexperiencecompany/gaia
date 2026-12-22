@@ -69,7 +69,7 @@ from shared.py.analytics.catalog.short_links import (
     ShortLinkOpened,
     ShortLinkRotated,
 )
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 _SVC = "app.services.links.service"
 TODO: Final = ShortLinkTargetType.TODO_DELIVERABLE
@@ -286,7 +286,7 @@ def _assert_projected(
 ) -> None:
     """Assert project read the link as served (its snapshot as given) for viewer."""
     project.assert_awaited_once()
-    served, target, kind = project.await_args.args
+    served, target, kind = last_await(project).args
     assert (served.user_id, served.snapshot, target, kind) == (
         OWNER,
         snapshot,

@@ -75,7 +75,7 @@ the founder has approved the growth in so many words.
 
 `lib/` holds what the entrypoints share or delegate to: `output_findings.py`
 (what a tool printed, read back as findings at file:line — pytest, vitest,
-Playwright, mypy, tsc, ruff, biome, the lints, workflow annotations — behind
+Playwright, ty, tsc, ruff, biome, the lints, workflow annotations — behind
 `verdict.py check` and `collect`), `github.py` (the one
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
@@ -323,8 +323,8 @@ and dispatches `sys.argv[1]` into `cmd_<sub>` functions like `verdict.py`. It
 imports its `lib/` modules as `from lib import x` (the script's directory is on
 `sys.path`) instead of shelling out to them, so data crosses as dataclasses, and
 every external call that can fail either raises or is checked. The
-`mypy` check (`ci:mypy`) checks `scripts/ci`, but not strictly, so check a changed
-entrypoint with `mypy --strict` run from `scripts/ci` as well.
+`types-tooling` check (`ci:types`) holds `scripts/ci` to the same strict ty rules as
+the apps.
 
 ## Conventions every bash script here follows
 
@@ -424,7 +424,7 @@ Every check is an nx target whose `metadata.ci` names its ci.yml job, its status
 build chains (a target with `dependsOn`) in one `nx run-many` so a shared
 dependency builds once, and every other check as its own `nx run`, in
 parallel. A failed check's status is posted (`post-statuses --check`) the
-moment its last task ends, so a red lint check shows while mypy is still running,
+moment its last task ends, so a red lint check shows while a slower one is still running,
 and its output prints in its own log group; a pass posts nothing.
 `verdict.py post-statuses --job <job>` at the end posts every failure run-job did
 not (a step's check, a post that did not land), writes a `<job>/<check>` verdict

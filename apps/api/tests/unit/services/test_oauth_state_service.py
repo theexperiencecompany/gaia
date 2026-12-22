@@ -13,6 +13,7 @@ from app.services.oauth.oauth_state_service import (
     is_safe_redirect_path,
     validate_and_consume_oauth_state,
 )
+from tests.helpers import unchecked
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -60,7 +61,7 @@ class TestIsSafeRedirectPath:
 
     def test_none_returns_false(self):
         # Although type-hinted as str, the code handles falsy values
-        assert is_safe_redirect_path(None) is False
+        assert is_safe_redirect_path(unchecked(None)) is False
 
     def test_relative_path_without_slash_returns_false(self):
         assert is_safe_redirect_path("settings") is False

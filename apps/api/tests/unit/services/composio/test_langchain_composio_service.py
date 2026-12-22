@@ -12,6 +12,7 @@ import pytest
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.composio.langchain_composio_service import LangchainProvider, StructuredTool
 from tests.factories import make_composio_tool
+from tests.helpers import at, present
 
 MODULE = "app.services.composio.langchain_composio_service"
 
@@ -87,9 +88,9 @@ class TestInvalidArgumentsReturnAFailure:
         result = self._tool().run({"recipient": "a@b.c", "count": "not-a-number"})
 
         assert isinstance(result, dict)
-        assert result["successful"] is False
-        assert result["data"] is None
-        assert "count" in result["error"]
+        assert at(result, "successful") is False
+        assert at(result, "data") is None
+        assert "count" in at(result, "error")
 
     def test_valid_arguments_still_run_the_tool(self) -> None:
         assert self._tool().run({"recipient": "a@b.c", "count": 2}) == "sent 2 to a@b.c"
@@ -192,7 +193,7 @@ class TestReservedKeywordArguments:
         """Called without LangChain (no args-schema parse), an object argument stays a plain dict."""
         wrapped, seen = self._wrap()
 
-        wrapped.func(pass_rs={"for_rs": "inbox"})
+        present(wrapped.func)(pass_rs={"for_rs": "inbox"})
 
         assert seen["pass"] == {"for": "inbox"}
 

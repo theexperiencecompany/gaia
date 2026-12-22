@@ -34,7 +34,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import UserLoggedOut
 from shared.py.analytics.catalog.settings import ProfileUpdated, SettingsQuietHoursUpdated
 from tests.conftest import FAKE_USER
-from tests.helpers import captured_wide_event, session_cookie_morsel
+from tests.helpers import captured_wide_event, last_await, session_cookie_morsel
 
 USER_BASE = "/api/v1/user"
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
@@ -485,7 +485,7 @@ class TestUpdateTimezone:
 
         assert response.status_code == 404
         assert response.json()["why"] == f"User {FAKE_USER_ID} does not exist"
-        assert update.await_args.args[0] == FAKE_USER_ID
+        assert last_await(update).args[0] == FAKE_USER_ID
         resync.assert_not_awaited()
 
     async def test_the_stored_user_is_what_the_briefs_move_onto(self, client: AsyncClient):

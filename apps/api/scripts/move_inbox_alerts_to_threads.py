@@ -137,7 +137,7 @@ async def _let_speak(thread: TodoDocument) -> None:
         is None
     ):
         raise LookupError(f"Thread todo {thread.id} vanished before its delivery was turned on")
-    await record_field_changes(thread.id, thread.user_id, SPEAKING_THREAD, by=_MIGRATED_BY)
+    await record_field_changes(thread.id, thread.user_id, SPEAKING_THREAD, by={"by": _MIGRATED_BY})
 
 
 def _render(result: MigrationResult) -> None:

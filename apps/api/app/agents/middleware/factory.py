@@ -115,7 +115,7 @@ class LoopGuardOptions:
 def create_middleware_stack(
     *,
     agent_name: str = "agent",
-    chat_llm: LanguageModelLike,
+    chat_llm: LanguageModelLike | None,
     accounting: AccountingOptions = AccountingOptions(),
     subagent: SubagentStackOptions = SubagentStackOptions(),
     context: ContextOptions = ContextOptions(),
@@ -224,7 +224,7 @@ def create_middleware_stack(
 
 def create_executor_middleware(
     *,
-    chat_llm: LanguageModelLike,
+    chat_llm: LanguageModelLike | None,
     subagent: SubagentStackOptions | None = None,
 ) -> AgentMiddlewareStack:
     """Create middleware stack for the executor agent: SubagentMiddleware plus summarization/compaction.
@@ -280,7 +280,7 @@ def create_comms_middleware(
 
 
 def create_comms_history_fold(
-    chat_llm: LanguageModelLike,
+    chat_llm: LanguageModelLike | None,
 ) -> WorkspaceArchivingSummarizationMiddleware:
     """Return the summarizer that folds a settled comms thread past its budget, off any reply's path."""
     return WorkspaceArchivingSummarizationMiddleware(
@@ -293,7 +293,7 @@ def create_comms_history_fold(
 
 def create_subagent_middleware(
     *,
-    chat_llm: LanguageModelLike,
+    chat_llm: LanguageModelLike | None,
     agent_name: str = "provider_subagent",
     subagent: SubagentStackOptions = SubagentStackOptions(),
 ) -> AgentMiddlewareStack:

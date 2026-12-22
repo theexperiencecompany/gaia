@@ -28,6 +28,7 @@ from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.wait_tasks import WorkflowNotQueuedError, resume_waiter
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import WaitResumed
+from tests.helpers import last_await
 
 MODULE = "app.workers.tasks.wait_tasks"
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -174,7 +175,7 @@ class TestResumeWaiter:
         seams.claim.return_value = _wait(WaiterKind.TODO, "todo-1")
         await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
-        pool, task, todo_id, origin = seams.enqueue.await_args.args
+        pool, task, todo_id, origin = last_await(seams.enqueue).args
         assert (pool, task, todo_id) == (seams.pool, EXECUTE_TRACKED_TODO_TASK, "todo-1")
         assert isinstance(origin, TriggerOrigin)
         assert origin.trigger_name == WAIT_MET_TRIGGER
@@ -188,9 +189,9 @@ class TestResumeWaiter:
         seams.claim.return_value = _wait(WaiterKind.WORKFLOW, "wf-1")
         await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
-        workflow_id, user_id = seams.queue_workflow.await_args.args
+        workflow_id, user_id = last_await(seams.queue_workflow).args
         assert (workflow_id, user_id) == ("wf-1", USER)
-        context = seams.queue_workflow.await_args.kwargs["context"]
+        context = last_await(seams.queue_workflow).kwargs["context"]
         assert context[WAIT_MET_CONTEXT_KEY].startswith("The user just connected Gmail.")
 
     async def test_a_failed_resume_keeps_the_wait_leased_and_retries_with_backoff(
@@ -262,7 +263,7 @@ class TestResumeWaiter:
         await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         seams.unblock.assert_not_awaited()
-        entry = seams.queue_workflow.await_args.kwargs["context"][WAIT_MET_CONTEXT_KEY]
+        entry = last_await(seams.queue_workflow).kwargs["context"][WAIT_MET_CONTEXT_KEY]
         assert entry.startswith(
             'The user just finished setting up the trigger of the workflow "PR digest".'
         )

@@ -24,6 +24,7 @@ from app.models.scheduler_models import (
 from app.services.scheduler_metrics import ScheduledTaskKind
 from app.services.scheduler_service import STALE_EXECUTING_THRESHOLD, BaseSchedulerService
 from app.utils.timezone import Timezone
+from tests.helpers import last_await, present
 
 # ---------------------------------------------------------------------------
 # Concrete subclass for testing
@@ -173,7 +174,9 @@ class TestInitializeClose:
             await svc.initialize()
 
         mock_create_pool.assert_awaited_once_with(arq_redis_settings())
-        assert mock_create_pool.await_args.args[0].conn_timeout == ARQ_REDIS_CONNECT_TIMEOUT_SECONDS
+        assert (
+            last_await(mock_create_pool).args[0].conn_timeout == ARQ_REDIS_CONNECT_TIMEOUT_SECONDS
+        )
         assert svc.arq_pool is pool
 
     async def test_close_closes_pool(self, service):
@@ -880,13 +883,15 @@ class TestReapStaleExecutingExact:
 
 class TestRecurrenceTimezone:
     def test_trigger_config_timezone_wins(self):
-        task = SimpleNamespace(
-            trigger_config=SimpleNamespace(timezone="America/New_York"), timezone="UTC"
+        task = MagicMock(
+            spec=BaseScheduledTask,
+            trigger_config=SimpleNamespace(timezone="America/New_York"),
+            timezone="UTC",
         )
         assert BaseSchedulerService._recurrence_timezone(task) == "America/New_York"
 
     def test_falls_back_to_the_task_timezone(self):
-        task = SimpleNamespace(trigger_config=None, timezone="Europe/London")
+        task = MagicMock(spec=BaseScheduledTask, trigger_config=None, timezone="Europe/London")
         assert BaseSchedulerService._recurrence_timezone(task) == "Europe/London"
 
 
@@ -975,7 +980,7 @@ class TestSchedulerMetrics:
         await service.process_task_execution("late")
 
         after = REGISTRY.get_sample_value("gaia_scheduled_task_lateness_seconds_sum", labels)
-        assert 90 <= after - before < 120
+        assert 90 <= present(after) - before < 120
 
     async def test_a_task_claimed_before_its_time_observes_no_lateness(self, service):
         early = _Task(
@@ -996,7 +1001,7 @@ class TestSchedulerMetrics:
 
     async def test_a_naive_scheduled_time_is_read_as_utc(self, service):
         """A due time read back from storage can be naive; the metric reads it as UTC."""
-        task = _Task(_id="naive", user_id="user1")
+        task = _Task.model_validate({"_id": "naive", "user_id": "user1"})
         task.scheduled_at = (datetime.now(UTC) - timedelta(seconds=90)).replace(tzinfo=None)
         service.mock_get_task.return_value = task
         labels = {"kind": "reminder"}
@@ -1005,4 +1010,4 @@ class TestSchedulerMetrics:
 
         await service.process_task_execution("naive")
 
-        assert 90 <= REGISTRY.get_sample_value(name, labels) - before < 120
+        assert 90 <= present(REGISTRY.get_sample_value(name, labels)) - before < 120

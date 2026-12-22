@@ -409,7 +409,7 @@ class TestWorkflowQueueServiceExecution:
         mock_job.job_id = "job_ctx"
         mock_redis_pool.enqueue_job.return_value = mock_job
 
-        ctx = {"trigger_data": {"email_id": "msg1"}}
+        ctx: dict[str, object] = {"trigger_data": {"email_id": "msg1"}}
         await WorkflowQueueService.queue_workflow_execution(WORKFLOW_ID, USER_ID, context=ctx)
 
         args = mock_redis_pool.enqueue_job.call_args[0]

@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Mapping
 from datetime import UTC, date, datetime
+from typing import cast
 
 from pymongo.database import Database
 from sqlalchemy.engine import RowMapping
@@ -118,7 +119,8 @@ def todo_watches_in_read_order(document: RawDocument) -> RawDocument:
     if not isinstance(watches, list) or not all(isinstance(w, Mapping) for w in watches):
         return document
     ordered = sorted(
-        watches, key=lambda watch: (str(watch.get("created_at")), str(watch.get("id")))
+        cast("list[Mapping[str, object]]", watches),
+        key=lambda watch: (str(watch.get("created_at")), str(watch.get("id"))),
     )
     return {**document, "trigger_subscriptions": ordered}
 

@@ -21,10 +21,7 @@ import json
 from pathlib import Path
 import re
 import shutil
-from typing import TYPE_CHECKING, TypedDict
-
-if TYPE_CHECKING:
-    from _typeshed import ExcInfo
+from typing import TypedDict
 
 # --- Filenames every materializer agrees on ---------------------------------
 
@@ -174,8 +171,8 @@ def prune_per_doc_markers(per_doc_dir: Path, active_ids: set[str]) -> None:
 # ====================================================================
 
 
-def _force_remove(func: Callable[[str], object], path: str, _exc_info: ExcInfo) -> None:
-    """shutil.rmtree onerror hook: chmod target writable then retry.
+def _force_remove(func: Callable[[str], object], path: str, _exc: BaseException) -> None:
+    """shutil.rmtree onexc hook: chmod target writable then retry.
 
     POSIX requires write permission on the file itself (not just the
     directory) to unlink. Our projected bodies are 0444, so naïve
@@ -198,7 +195,7 @@ def remove_tree(path: Path) -> None:
         for child in path.rglob("*"):  # pragma: no mutate — see note above
             if child.is_dir():
                 child.chmod(RW_DIR_MODE)
-        shutil.rmtree(path, onerror=_force_remove)
+        shutil.rmtree(path, onexc=_force_remove)
 
 
 def matches_text(path: Path, expected: str) -> bool:

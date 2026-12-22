@@ -9,7 +9,7 @@ default, blocking on request.
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Annotated, Any, Protocol, cast
+from typing import Annotated, Any, Protocol, cast, override
 
 from langchain.agents.middleware.types import (
     AgentMiddleware,
@@ -23,12 +23,12 @@ from langchain_core.messages import AnyMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool
 from langgraph.errors import GraphBubbleUp
-from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import InjectedState
 from langgraph.store.base import BaseStore
 from langgraph.types import Command
 
 from app.agents.context.tiers import AgentTier
+from app.agents.core.graph_manager import CompiledAgentGraph
 from app.agents.core.subagents.delegation import Delegation, SubagentDisplay, delegate
 from app.agents.core.subagents.integration_activation import preload_integrations
 from app.agents.core.subagents.subagent_runner import (
@@ -60,7 +60,7 @@ from shared.py.wide_events import log
 
 
 def _tool_result(content: str, tool_call_id: str, status: str = "success") -> Command[str]:
-    return Command(
+    return Command[str](
         update={
             "messages": [ToolMessage(content=content, tool_call_id=tool_call_id, status=status)]
         }
@@ -85,7 +85,7 @@ class SpawnGraphProvider(Protocol):
         tool_space: str,
         runtime: ToolRuntimeConfig,
         middleware_factory: Callable[[], Sequence[AnyAgentMiddleware]],
-    ) -> CompiledStateGraph: ...
+    ) -> CompiledAgentGraph: ...
 
 
 @dataclass(frozen=True)
@@ -385,6 +385,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
             stream_id=configurable.get("stream_id"),
         )
 
+    @override
     async def awrap_tool_call(
         self,
         request: ToolCallRequest,

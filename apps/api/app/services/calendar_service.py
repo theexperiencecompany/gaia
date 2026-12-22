@@ -349,9 +349,9 @@ async def get_calendar_events(
     seen_event_ids: set[str] = set()
     calendars_truncated: list[str] = []
     calendars_failed: list[str] = []
-    fetch_every_page = fetch_all or not max_results
+    page_size = None if fetch_all else max_results or None
 
-    if fetch_every_page:
+    if page_size is None:
         log.info(
             "Fetching ALL events for calendars in date range",
             selected_cal_objs_count=len(selected_cal_objs),
@@ -359,7 +359,7 @@ async def get_calendar_events(
 
     for cal in selected_cal_objs:
         try:
-            if fetch_every_page:
+            if page_size is None:
                 result = await fetch_all_calendar_events(cal.id, user_id, time_min, time_max)
                 events = result.items
                 if result.truncated:
@@ -368,7 +368,7 @@ async def get_calendar_events(
             else:
                 events = (
                     await fetch_calendar_events(
-                        cal.id, user_id, None, time_min, time_max, max_results
+                        cal.id, user_id, None, time_min, time_max, page_size
                     )
                 ).items
 

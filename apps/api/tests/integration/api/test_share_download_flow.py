@@ -4,6 +4,7 @@ from pathlib import Path
 import socket
 import threading
 import time
+from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI, Request as FastAPIRequest, Response
@@ -80,7 +81,7 @@ async def test_auth_middleware_excludes_share_downloads() -> None:
     async def _handler(request: FastAPIRequest) -> Response:
         return Response("served")
 
-    middleware = WorkOSAuthMiddleware(app=None)  # type: ignore[arg-type]  # only the path-exclusion check runs; no downstream app is dispatched to
+    middleware = WorkOSAuthMiddleware(app=AsyncMock())
 
     def _request(path: str) -> FastAPIRequest:
         return FastAPIRequest({"type": "http", "method": "GET", "path": path, "headers": []})

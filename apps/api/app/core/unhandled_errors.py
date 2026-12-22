@@ -5,7 +5,7 @@ ServerErrorMiddleware, so the two cannot report the same crash differently.
 """
 
 from fastapi import Request, status
-from fastapi.responses import UJSONResponse
+from fastapi.responses import JSONResponse
 
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
 from app.core.lazy_loader import providers
@@ -15,7 +15,7 @@ INTERNAL_ERROR_MESSAGE = "Internal server error"
 INTERNAL_ERROR_CODE = "internal_server_error"
 
 
-def internal_error_response() -> UJSONResponse:
+def internal_error_response() -> JSONResponse:
     """Render the generic 500 body, which never leaks what actually failed."""
     return error_response(
         status.HTTP_500_INTERNAL_SERVER_ERROR,

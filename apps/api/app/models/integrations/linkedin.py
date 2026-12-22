@@ -3,6 +3,8 @@
 Reference: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/
 """
 
+from typing import cast
+
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
@@ -16,7 +18,7 @@ class LinkedInRequest(WireModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     def body(self) -> dict[str, object]:
-        return self.model_dump(by_alias=True, exclude_none=True)
+        return cast("dict[str, object]", self.model_dump(by_alias=True, exclude_none=True))
 
 
 class LinkedInMediaContent(LinkedInRequest):
@@ -169,7 +171,7 @@ class LinkedInProfile(LinkedInUserInfo):
 
     model_config = ConfigDict(extra="ignore")
 
-    sub: str
+    sub: str  # ty: ignore[incompatible-mutable-override]  # OIDC always sends it; nothing writes it through the base
     name: str | None = None
     given_name: str | None = None
     family_name: str | None = None

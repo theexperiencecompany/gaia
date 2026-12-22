@@ -14,6 +14,7 @@ from app.models.work_cancel_models import WorkCancelled
 from app.services import conversation_stop_service
 from shared.py.analytics.catalog.chat import ChatWorkStopped
 from tests.conftest import FAKE_USER, FAKE_USER_2
+from tests.helpers import last_await
 from tests.work_cancel_fakes import (
     APPROVAL,
     EXECUTOR_STREAM,
@@ -54,7 +55,7 @@ class TestStopConversation:
         response = await client.post(STOP_URL)
         assert response.status_code == 200, response.text
         logged_stops.assert_awaited_once()
-        assert logged_stops.await_args.args[:2] == (CONVERSATION, FAKE_USER.user_id)
+        assert last_await(logged_stops).args[:2] == (CONVERSATION, FAKE_USER.user_id)
 
     async def test_the_answer_is_the_logged_stops_cancel(
         self, client: AsyncClient, no_approvals: ApprovalSeams, logged_stops: AsyncMock

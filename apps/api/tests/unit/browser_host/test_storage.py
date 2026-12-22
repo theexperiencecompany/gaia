@@ -16,6 +16,7 @@ from app.browser_host.storage import (
     _storage_state_cookie_to_cdp,
     build_local_storage_restore_js,
 )
+from app.browser_host.storage_state_types import LocalStorageEntry
 
 pytestmark = pytest.mark.unit
 
@@ -34,7 +35,9 @@ def test_the_restore_writes_only_absent_keys_and_only_on_its_origin() -> None:
 
 
 def test_a_hostile_saved_value_stays_inside_its_literal() -> None:
-    hostile = [{"name": 'x"); alert(1); ("', "value": "</script><script>alert(2)</script>"}]
+    hostile: list[LocalStorageEntry] = [
+        {"name": 'x"); alert(1); ("', "value": "</script><script>alert(2)</script>"}
+    ]
 
     js = build_local_storage_restore_js('https://a.example"); alert(3); ("', hostile)
 

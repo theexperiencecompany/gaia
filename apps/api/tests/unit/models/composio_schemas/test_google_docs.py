@@ -4,6 +4,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.models.composio_schemas.google_docs import GoogleDocsPageAddedPayload
+from tests.helpers import unchecked
 
 
 class TestGoogleDocsPageAddedPayload:
@@ -35,7 +36,7 @@ class TestGoogleDocsPageAddedPayload:
 
     def test_document_wrong_type(self):
         with pytest.raises(ValidationError):
-            GoogleDocsPageAddedPayload(document="not-a-doc")
+            unchecked(GoogleDocsPageAddedPayload)(document="not-a-doc")
 
 
 # ---------------------------------------------------------------------------

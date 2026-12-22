@@ -31,6 +31,7 @@ from app.utils.search.engine import SearchEngine
 from app.utils.search.providers.base import SearchProvider
 from tests.conftest import FAKE_USER
 from tests.factories import make_reply_item
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.e2e
 
@@ -224,7 +225,7 @@ class TestMcpConnectionMatrix:
 
         assert response.status == "requires_oauth"
         assert response.oauth_url == "https://oauth.example/"
-        assert build_url.await_args.args == (client.token_store,)
+        assert last_await(build_url).args == (client.token_store,)
         client.update_integration_auth_status.assert_awaited_once_with(
             "github", requires_auth=True, auth_type="oauth"
         )

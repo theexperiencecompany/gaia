@@ -19,12 +19,13 @@ from tests.helpers import (
     JOSE_MINTED_AGENT_TOKEN,
     forge_jwt,
     hostile_jwts,
+    present,
     read_jwt,
 )
 
 
 def _encode(claims: dict[str, object]) -> str:
-    return forge_jwt(claims, AGENT_SECRET, alg=JWT_ALGORITHM)
+    return forge_jwt(claims, present(AGENT_SECRET), alg=JWT_ALGORITHM)
 
 
 def _valid_claims() -> dict[str, object]:
@@ -43,7 +44,9 @@ class TestVerifyAgentToken:
 
     @pytest.mark.parametrize("kind", sorted(hostile_jwts({}, "s")))
     def test_a_hostile_token_is_rejected(self, kind: str) -> None:
-        assert verify_agent_token(hostile_jwts(_valid_claims(), AGENT_SECRET)[kind]) is None
+        assert (
+            verify_agent_token(hostile_jwts(_valid_claims(), present(AGENT_SECRET))[kind]) is None
+        )
 
     def test_a_token_for_another_role_is_rejected(self) -> None:
         assert verify_agent_token(_encode({"sub": "u-1", "role": "user"})) is None
@@ -68,7 +71,7 @@ class TestVerifyAgentToken:
         assert verify_agent_token("not-a-jwt") is None
 
     def test_a_token_signed_with_another_algorithm_is_rejected(self) -> None:
-        other_alg = forge_jwt({"sub": "u-1", "role": "agent"}, AGENT_SECRET, alg="HS512")
+        other_alg = forge_jwt({"sub": "u-1", "role": "agent"}, present(AGENT_SECRET), alg="HS512")
         assert verify_agent_token(other_alg) is None
 
     def test_an_expired_token_is_rejected(self) -> None:

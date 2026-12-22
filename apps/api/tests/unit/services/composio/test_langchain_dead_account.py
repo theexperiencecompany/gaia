@@ -14,7 +14,7 @@ failure.
 """
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -82,7 +82,7 @@ def _action_func(provider: LangchainProvider, execute_tool: Any, toolkit: str = 
 
 
 @contextmanager
-def _ui_chat_turn(writer: MagicMock, *, expired: bool = True) -> Iterator[None]:
+def _ui_chat_turn(writer: MagicMock, *, expired: bool = True) -> Generator[None]:
     """Stand in for the graph run the wrapper's connect prompt writes into."""
     with (
         patch(f"{CHECKER}.get_config", return_value={"configurable": {"source_category": "ui"}}),

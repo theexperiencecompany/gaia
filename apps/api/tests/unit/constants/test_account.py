@@ -14,6 +14,7 @@ from app.constants.account import (
     account_area_for,
     account_mutation_refusal,
 )
+from tests.helpers import present
 
 
 @pytest.mark.unit
@@ -136,6 +137,6 @@ def test_unknown_subtree_files_still_map_to_their_area_for_the_refusal() -> None
     # A future voices/linked-accounts file not yet in the data registry must
     # still refuse with the right tool, not fall through to the generic text.
     refusal = account_mutation_refusal("account/voices/new-projection.json")
-    assert "set_selected_voice" in refusal
+    assert "set_selected_voice" in present(refusal)
     refusal = account_mutation_refusal("account/linked-accounts/future.json")
-    assert "manage_linked_account" in refusal
+    assert "manage_linked_account" in present(refusal)

@@ -23,6 +23,7 @@ from app.db.repositories.projects import project_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
+from app.models.files_models import FileDocument
 from app.models.payment_models import SubscriptionStatus
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.schemas.dev_schemas import (
@@ -38,7 +39,7 @@ from app.services.briefing.errors import BriefingGenerationError
 from app.services.platform_link_service import PlatformLinkService
 from app.utils.errors import AppError
 from shared.py.ids import new_object_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 DEV_EMAIL = "dev@gaia.local"
 
@@ -512,12 +513,12 @@ class TestDevServiceLogic:
         assert result.editions_created == 3
 
         # Seeding marks onboarding complete via the gated repository method.
-        assert mock_complete.await_args.args[0] == str(oid)
-        assert mock_complete.await_args.kwargs["phase"] == dev_service.OnboardingPhase.COMPLETED
+        assert last_await(mock_complete).args[0] == str(oid)
+        assert last_await(mock_complete).kwargs["phase"] == dev_service.OnboardingPhase.COMPLETED
         # The seeded preferences are the contract: a profession and a response style,
         # with the Q2 need fields explicitly unset (seeding answers no questions for
         # the user) so a seeded account cannot masquerade as one that picked needs.
-        assert mock_complete.await_args.kwargs["preferences"] == dev_service.OnboardingPreferences(
+        assert last_await(mock_complete).kwargs["preferences"] == dev_service.OnboardingPreferences(
             profession="Developer",
             needs=None,
             other_need=None,
@@ -582,7 +583,7 @@ class TestDevServiceLogic:
         assert mock_invalidate.await_count == int(expect_created)
         mock_active.assert_awaited_once_with(str(oid))
         if expect_created:
-            created = mock_create.await_args.args[0]
+            created = last_await(mock_create).args[0]
             assert created.user_id == str(oid)
             assert created.status == SubscriptionStatus.ACTIVE.value
             assert created.dodo_subscription_id == f"dev_{oid}"
@@ -964,7 +965,9 @@ class TestDevAttachments:
 
         # Persisted with the conversation id, which is what makes the file
         # reachable from a later /dev/executor run on the same conversation.
-        assert stored["document"].conversation_id == "conv-xlsx-1"
+        document = stored["document"]
+        assert isinstance(document, FileDocument)
+        assert document.conversation_id == "conv-xlsx-1"
 
     async def test_upload_rejects_a_content_type_the_product_rejects(self, app):
         """The dev route inherits the shipped allowlist — it does not widen it."""

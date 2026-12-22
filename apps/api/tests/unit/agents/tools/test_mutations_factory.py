@@ -17,10 +17,11 @@ from app.constants.log_tags import LogTag
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import AccountSettingChanged
+from tests.helpers import at
 
 MODULE = "app.agents.tools.core.mutations"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-CONFIG = {"metadata": {"user_id": USER_ID}}
+CONFIG: RunnableConfig = {"metadata": {"user_id": USER_ID}}
 EVENT = AccountSettingChanged(area="notifications")
 
 
@@ -150,7 +151,7 @@ async def test_event_captures_only_after_success_on_the_run_owner(
     [event] = posthog_events
     assert event["event"] == "account:setting_changed"
     assert event["distinct_id"] == USER_ID
-    assert event["properties"]["area"] == "notifications"
+    assert at(event, "properties", "area") == "notifications"
 
 
 async def test_resync_schedules_after_success_only() -> None:

@@ -6,7 +6,10 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from functools import wraps
 import inspect
-from typing import ParamSpec, TypedDict, TypeVar
+from typing import ParamSpec, TypedDict, TypeVar, cast
+
+from app.utils.callables import callable_name
+from app.utils.narrowing import is_json_object
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -108,7 +111,7 @@ rate_limit_context: ContextVar[RateLimitUsage | None] = ContextVar(
 
 def plan_label(user_plan: object) -> str:
     """Return the plan's wire value — PlanType members carry one, anything else stringifies."""
-    return user_plan.value if hasattr(user_plan, "value") else str(user_plan)
+    return str(user_plan.value) if hasattr(user_plan, "value") else str(user_plan)
 
 
 def build_rate_limit_card(card: RateLimitCardData) -> RateLimitCard:
@@ -123,7 +126,7 @@ def build_rate_limit_card(card: RateLimitCardData) -> RateLimitCard:
     }
 
 
-def _resolve_context(kwargs: dict[str, object]) -> UserRateLimitContext | None:
+def _resolve_context(kwargs: Mapping[str, object]) -> UserRateLimitContext | None:
     """User context from the context var, falling back to the run's config."""
     context = user_context.get()
     # Decoration-time validation in with_rate_limiting guarantees a `config`
@@ -131,13 +134,14 @@ def _resolve_context(kwargs: dict[str, object]) -> UserRateLimitContext | None:
     config = kwargs.get(_CONFIG_PARAM)
     if not context and isinstance(config, Mapping):
         # Extract from RunnableConfig
-        context = {
-            "user_id": read_run_metadata(config).user_id,
+        context = UserRateLimitContext(
+            # cast: an untyped value out of the decorated call's kwargs.
+            user_id=read_run_metadata(cast("Mapping[str, object]", config)).user_id,
             # Always user-initiated: no producer writes an "initiator" into a
             # run's configurable, so this is the only value it could be.
             # Backend callers announce via user_context (the branch above).
-            "initiator": "frontend",
-        }
+            initiator="frontend",
+        )
     return context
 
 
@@ -158,8 +162,8 @@ def _limit_hit_exception(
     detail: RateLimitDetail = {}
     # HTTPException.detail is typed `str` by Starlette, but
     # RateLimitExceededException always sets it to a dict at runtime — held as
-    # object so the isinstance checks below narrow a genuinely open value.
-    raw_detail: object = e.detail
+    # object (via getattr) so the isinstance checks below narrow a genuinely open value.
+    raw_detail: object = getattr(e, "detail", None)
     if isinstance(raw_detail, dict):
         detail = _RATE_LIMIT_DETAIL.validate_python(raw_detail)
     elif isinstance(raw_detail, str):
@@ -193,12 +197,16 @@ async def _enforce_feature_limit(user_id: str, actual_feature_key: str) -> None:
     try:
         user_plan = await payment_service.get_cached_plan_type(user_id)
 
-        # Apply rate limiting with atomic operations
-        usage_info = await tiered_limiter.check_and_increment(
-            user_id=user_id,
-            feature_key=actual_feature_key,
-            user_plan=user_plan,
-        )
+        try:
+            # Apply rate limiting with atomic operations
+            usage_info = await tiered_limiter.check_and_increment(
+                user_id=user_id,
+                feature_key=actual_feature_key,
+                user_plan=user_plan,
+            )
+        except RateLimitExceededException as e:
+            # Convert to agent-friendly exception
+            raise _limit_hit_exception(user_id, actual_feature_key, user_plan, e) from e
 
         # Store rate limit context for response metadata
         rate_limit_context.set(
@@ -214,9 +222,8 @@ async def _enforce_feature_limit(user_id: str, actual_feature_key: str) -> None:
             user_id=user_id,
             actual_feature_key=actual_feature_key,
         )
-    except RateLimitExceededException as e:
-        # Convert to agent-friendly exception
-        raise _limit_hit_exception(user_id, actual_feature_key, user_plan, e) from e
+    except LangChainRateLimitError:
+        raise
     except Exception as e:
         log.error(
             f"{LogTag.API} Rate limiting failed",
@@ -268,7 +275,7 @@ def with_rate_limiting(
         sig = inspect.signature(func)
         if _CONFIG_PARAM not in sig.parameters:
             raise RuntimeError(
-                f"DECORATOR ERROR: @with_rate_limiting() applied to '{func.__name__}' "
+                f"DECORATOR ERROR: @with_rate_limiting() applied to '{callable_name(func)}' "
                 f"but function is missing 'config: RunnableConfig' parameter!\n\n"
             )
 
@@ -276,7 +283,7 @@ def with_rate_limiting(
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             """Enforce the feature's rate limit before running the wrapped call."""
             # Auto-derive feature key from function name if not provided
-            actual_feature_key = feature_key or func.__name__
+            actual_feature_key = feature_key or callable_name(func)
 
             context: UserRateLimitContext | None = _resolve_context(kwargs)
             user_id = context["user_id"] if context else None
@@ -295,7 +302,7 @@ def with_rate_limiting(
             result = await func(*args, **kwargs)
 
             # Add rate limit metadata to response if it's a dict
-            if isinstance(result, dict):
+            if is_json_object(result):
                 _attach_usage_metadata(result)
 
                 # Handle token counting post-execution
@@ -378,7 +385,7 @@ class LangChainRateLimitError(Exception):
         feature: str,
         detail: RateLimitDetail | None = None,
         reset_time: str | datetime | None = None,
-    ):
+    ) -> None:
         resolved_detail: RateLimitDetail = detail or {}
         self.feature = feature
         self.detail = resolved_detail

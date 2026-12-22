@@ -8,7 +8,7 @@ retry/skip logic.
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Generator, Iterator
 import contextlib
 from contextlib import asynccontextmanager, contextmanager
 import copy
@@ -27,6 +27,7 @@ from mcp.types import (
     ListPromptsResult,
     ListResourcesResult,
     ListResourceTemplatesResult,
+    PaginatedRequestParams,
     ReadResourceResult,
     Resource,
     ResourceTemplate,
@@ -34,7 +35,7 @@ from mcp.types import (
     TextResourceContents,
     Tool,
 )
-from pydantic import AnyUrl, BaseModel, ValidationError
+from pydantic import AnyUrl, BaseModel, JsonValue, ValidationError
 import pytest
 from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -66,7 +67,9 @@ from app.models.integration_models import (
 )
 from app.models.mcp_config import (
     DCRClientRegistration,
+    McpAuthChallenge,
     MCPConfig,
+    MCPUseConfig,
     OAuthDiscovery,
     OidcTokenResponse,
 )
@@ -131,7 +134,7 @@ from app.services.mcp.tool_naming import stamp_tool_metadata
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils.mcp_oauth_utils import MCP_PROTOCOL_VERSION
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import at, captured_wide_event, last_await, present
 
 # ---------------------------------------------------------------------------
 # Helpers / Factories
@@ -194,17 +197,23 @@ def _make_credential(**overrides: Any) -> MCPCredential:
     return cred
 
 
+class _ApiError(RuntimeError):
+    """A connect failure carrying the HTTP response, as the SDK attaches it."""
+
+    response: MagicMock
+
+
 def _api_error(status_code: int) -> Exception:
     """Build a connect failure that carries an HTTP response, the way the SDK raises.
 
     Only the status matters — the body has no OAuth error code, so the
     terminal-vs-transient decision is made on the status alone.
     """
-    err = RuntimeError(f"server returned {status_code}")
+    err = _ApiError(f"server returned {status_code}")
     response = MagicMock()
     response.status_code = status_code
     response.json.return_value = {}
-    err.response = response  # type: ignore[attr-defined]  # mirrors the SDK's own attached response
+    err.response = response
     return err
 
 
@@ -313,7 +322,7 @@ class TestMCPClientInit:
 class TestMCPClientSanitizeConfig:
     def test_sanitize_removes_secrets(self):
         client = MCPClient(user_id=USER_ID)
-        config = {
+        config: MCPUseConfig = {
             "mcpServers": {
                 "srv1": {
                     "url": "https://example.com",
@@ -334,7 +343,7 @@ class TestMCPClientSanitizeConfig:
 
     def test_sanitize_no_auth(self):
         client = MCPClient(user_id=USER_ID)
-        config = {"mcpServers": {"srv": {"url": "https://ex.com", "auth": None}}}
+        config: MCPUseConfig = {"mcpServers": {"srv": {"url": "https://ex.com", "auth": None}}}
         sanitized = client._sanitize_config(config)
         assert sanitized["mcpServers"]["srv"]["has_auth"] is False
 
@@ -418,7 +427,8 @@ class TestMCPClientBuildConfig:
         client = MCPClient(user_id=USER_ID)
         mcp_config = _make_mcp_config(requires_auth=True)
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
-        client.token_store.get_oauth_token = AsyncMock(return_value="oauth_tok")
+        oauth_read = AsyncMock(return_value="oauth_tok")
+        client.token_store.get_oauth_token = oauth_read
         client.token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
         config = await client._build_config(INTEGRATION_ID, mcp_config)
         auth = config["mcpServers"][INTEGRATION_ID]["auth"]
@@ -427,7 +437,7 @@ class TestMCPClientBuildConfig:
         sent = await anext(flow)
 
         async def refresh(*_: object) -> bool:
-            client.token_store.get_oauth_token.return_value = "fresh_tok"
+            oauth_read.return_value = "fresh_tok"
             return True
 
         client.refresh_oauth_grant = AsyncMock(side_effect=refresh)
@@ -531,7 +541,7 @@ class TestMCPClientConnect:
     @pytest.mark.usefixtures("core_tool_registry")
     async def test_deduplicates_concurrent_connects(self):
         client = MCPClient(user_id=USER_ID)
-        tools = [_stamped_tool("search")]
+        tools: list[BaseTool] = [_stamped_tool("search")]
 
         async def slow_connect(iid: str) -> list:
             await asyncio.sleep(0.1)
@@ -606,7 +616,7 @@ class TestMCPClientDoConnect:
         mock_base_client_cls.return_value = mock_base_client
 
         # Setup adapter
-        tools = [_mock_tool("tool_a"), _mock_tool("tool_b")]
+        tools: list[BaseTool] = [_mock_tool("tool_a"), _mock_tool("tool_b")]
         mock_adapter = AsyncMock()
         mock_adapter.create_tools = AsyncMock(return_value=tools)
         mock_adapter_cls.return_value = mock_adapter
@@ -745,7 +755,7 @@ class TestMCPClientDoConnect:
         resolved.custom_doc = None
         mock_resolver.resolve = AsyncMock(return_value=resolved)
 
-        tools = [_mock_tool("tool_a")]
+        tools: list[BaseTool] = [_mock_tool("tool_a")]
         stamped = [_stamped_tool("tool_a")]
         mock_base_client = AsyncMock()
         mock_base_client_cls.return_value = mock_base_client
@@ -967,7 +977,7 @@ class TestTearingDownADeadIntegration:
 class TestMCPClientGetTools:
     async def test_returns_tools_for_connected(self):
         client = MCPClient(user_id=USER_ID)
-        tools = [_stamped_tool("search")]
+        tools: list[BaseTool] = [_stamped_tool("search")]
         client._tools[INTEGRATION_ID] = tools
         result = await client.get_tools(INTEGRATION_ID)
         assert [t.name for t in result] == ["search"]
@@ -1017,7 +1027,7 @@ class TestMCPClientEnsureConnected:
 
     async def test_reconnects_from_db(self):
         client = MCPClient(user_id=USER_ID)
-        tools = [_mock_tool()]
+        tools: list[BaseTool] = [_mock_tool()]
 
         with (
             patch.object(
@@ -1884,7 +1894,7 @@ class TestOAuthGrantLock:
         monkeypatch.setattr(client.token_store, "get_oauth_token", AsyncMock(return_value=None))
 
         @contextlib.asynccontextmanager
-        async def not_held() -> AsyncIterator[bool]:
+        async def not_held() -> AsyncGenerator[bool]:
             yield False
 
         lock = MagicMock()
@@ -1938,7 +1948,7 @@ class TestOAuthGrantLock:
         holding = {"now": False}
 
         @contextlib.asynccontextmanager
-        async def hold() -> AsyncIterator[bool]:
+        async def hold() -> AsyncGenerator[bool]:
             holding["now"] = True
             yield True
             holding["now"] = False
@@ -2003,7 +2013,7 @@ class TestMCPTokenStoreDCRClient:
         ctx_fn, mock_session = _fake_db_session(existing)
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
             await store.store_dcr_client(INTEGRATION_ID, {"client_id": "c2"})
-        assert json.loads(existing.client_registration) == {"client_id": "c2"}
+        assert json.loads(present(existing.client_registration)) == {"client_id": "c2"}
 
     async def test_delete_dcr_client(self):
         store = MCPTokenStore(user_id=USER_ID)
@@ -2064,7 +2074,7 @@ class TestForgetRejectedGrant:
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
             await store.forget_rejected_grant(INTEGRATION_ID, "old_refresh", client_id="old_client")
         assert existing.refresh_token is None
-        assert json.loads(existing.client_registration) == {"client_id": "new_client"}
+        assert json.loads(present(existing.client_registration)) == {"client_id": "new_client"}
 
     @pytest.mark.regression
     async def test_a_token_stored_by_a_reconnect_meanwhile_is_kept(self):
@@ -2078,7 +2088,7 @@ class TestForgetRejectedGrant:
             )
         assert forgotten is mcp_token_store.GrantFate.REPLACED
         assert existing.refresh_token == new_refresh
-        assert json.loads(existing.client_registration) == {"client_id": "new_client"}
+        assert json.loads(present(existing.client_registration)) == {"client_id": "new_client"}
         mock_session.commit.assert_not_awaited()
 
     async def test_it_reads_and_saves_this_users_credential_row(self):
@@ -2125,7 +2135,7 @@ class TestForgetRejectedGrant:
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
             await store.forget_rejected_grant(INTEGRATION_ID, "old_refresh")
         assert existing.refresh_token is None
-        assert json.loads(existing.client_registration) == {"client_id": "old_client"}
+        assert json.loads(present(existing.client_registration)) == {"client_id": "old_client"}
 
 
 class TestMCPTokenStoreOAuthDiscovery:
@@ -2316,7 +2326,7 @@ class TestTryRefreshToken:
 
         assert result is True
         token_store.store_oauth_tokens.assert_awaited_once()
-        posted = mock_client.post.await_args
+        posted = last_await(mock_client.post)
         # A confidential client authenticates with Basic auth, never a client_id field.
         assert posted.kwargs["headers"]["Authorization"] == _basic("cid", "csec")
         assert "client_id" not in posted.kwargs["data"]
@@ -2330,7 +2340,14 @@ class TestTryRefreshToken:
             token_store,
             INTEGRATION_ID,
             _make_mcp_config(),
-            {"token_endpoint": "https://auth.example.com/token"},
+            OAuthDiscovery(
+                as_metadata=OAuthMetadata(
+                    issuer="https://auth.example.com",
+                    authorization_endpoint="https://auth.example.com/authorize",
+                    token_endpoint="https://auth.example.com/token",
+                ),
+                resource=SERVER_URL,
+            ),
         )
         assert result is False
 
@@ -2383,7 +2400,7 @@ class TestTryRefreshToken:
             )
 
         assert result is True
-        posted = mock_client.post.await_args.kwargs
+        posted = last_await(mock_client.post).kwargs
         assert posted["data"]["client_id"] == (
             "https://api.gaia.test/api/v1/oauth/client-metadata.json"
         )
@@ -2460,7 +2477,7 @@ class TestTryRefreshToken:
         token_store.forget_rejected_grant.assert_awaited_once_with(INTEGRATION_ID, "refresh_tok")
         # The grant is dead, so the integration reads signed out until the user reconnects.
         status.assert_awaited_once()
-        user_id, integration_id, new_status, reason = status.await_args.args
+        user_id, integration_id, new_status, reason = last_await(status).args
         assert (user_id, integration_id, new_status) == (
             USER_ID,
             INTEGRATION_ID,
@@ -2757,7 +2774,7 @@ class TestRevokeTokens:
 
             await revoke_tokens(token_store, INTEGRATION_ID, _make_mcp_config(), oauth_config)
 
-        posted = mock_client.post.await_args.kwargs
+        posted = last_await(mock_client.post).kwargs
         assert posted["data"] == {
             "token": "refresh_tok",
             "token_type_hint": "refresh_token",
@@ -2806,7 +2823,7 @@ class TestRevokeTokens:
             await revoke_tokens(token_store, INTEGRATION_ID, _make_mcp_config(), oauth_config)
 
         token_store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID)
-        posted = mock_client.post.await_args
+        posted = last_await(mock_client.post)
         assert posted.kwargs["data"]["client_id"] == "dcr_cid"
         assert posted.kwargs["headers"]["Authorization"] == _basic("dcr_cid", "dcr_sec")
 
@@ -2991,7 +3008,7 @@ class TestDiscoverOAuthConfig:
         token_store.store_oauth_discovery = AsyncMock()
 
         mcp_config = _make_mcp_config(requires_auth=True)
-        challenge_data = {
+        challenge_data: McpAuthChallenge = {
             "raw": "Bearer",
             "scope": "read",
             "resource_metadata": "https://mcp.example.com/.well-known/prm",
@@ -3087,7 +3104,7 @@ class TestProbeMcpConnection:
 class TestSanitizingLangChainAdapter:
     def test_fix_schema_strips_underscores(self):
         adapter = SanitizingLangChainAdapter()
-        schema = {
+        schema: dict[str, JsonValue] = {
             "type": "object",
             "properties": {
                 "_postman_id": {"type": "string"},
@@ -3095,35 +3112,36 @@ class TestSanitizingLangChainAdapter:
             },
             "required": ["_postman_id", "name"],
         }
-        fixed = adapter.fix_schema(schema)
-        assert "postman_id" in fixed["properties"]
-        assert "_postman_id" not in fixed["properties"]
-        assert "postman_id" in fixed["required"]
+        fixed = present(adapter.fix_schema(schema))
+        assert "postman_id" in at(fixed, "properties")
+        assert "_postman_id" not in at(fixed, "properties")
+        assert "postman_id" in at(fixed, "required")
 
     def test_fix_schema_handles_type_array(self):
         adapter = SanitizingLangChainAdapter()
-        schema = {"type": ["string", "null"]}
+        schema: dict[str, JsonValue] = {"type": ["string", "null"]}
         fixed = adapter.fix_schema(schema)
+        assert isinstance(fixed, dict)
         assert "anyOf" in fixed
         assert "type" not in fixed
 
     def test_fix_schema_adds_type_for_enum(self):
         adapter = SanitizingLangChainAdapter()
-        schema = {"enum": ["a", "b", "c"]}
+        schema: dict[str, JsonValue] = {"enum": ["a", "b", "c"]}
         fixed = adapter.fix_schema(schema)
-        assert fixed["type"] == "string"
+        assert at(present(fixed), "type") == "string"
 
     def test_fix_schema_recursive_list(self):
         adapter = SanitizingLangChainAdapter()
-        schema = [{"type": ["integer", "null"]}, {"enum": ["x"]}]
+        schema: list[JsonValue] = [{"type": ["integer", "null"]}, {"enum": ["x"]}]
         fixed = adapter.fix_schema(schema)
         assert isinstance(fixed, list)
-        assert "anyOf" in fixed[0]
-        assert fixed[1]["type"] == "string"
+        assert "anyOf" in at(fixed, 0)
+        assert at(present(fixed[1]), "type") == "string"
 
     def test_fix_schema_numeric_underscore_prefix(self):
         adapter = SanitizingLangChainAdapter()
-        schema = {
+        schema: dict[str, JsonValue] = {
             "type": "object",
             "properties": {
                 "_123field": {"type": "number"},
@@ -3131,7 +3149,7 @@ class TestSanitizingLangChainAdapter:
         }
         fixed = adapter.fix_schema(schema)
         # Stripped underscores, starts with digit -> prefixed with "field"
-        assert "field123field" in fixed["properties"]
+        assert "field123field" in at(present(fixed), "properties")
 
     def test_fix_schema_turns_a_type_array_into_an_exact_any_of(self):
         fixed = SanitizingLangChainAdapter().fix_schema({"type": ["string", "null"]})
@@ -3149,21 +3167,27 @@ class TestSanitizingLangChainAdapter:
         assert fixed == {"enum": [1, 2], "type": "integer"}
 
     def test_fix_schema_strips_only_the_underscores_of_a_property_name(self):
-        schema = {"type": "object", "properties": {"_Xray": {"type": "string"}}}
+        schema: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"_Xray": {"type": "string"}},
+        }
 
         fixed = SanitizingLangChainAdapter().fix_schema(schema)
 
-        assert list(fixed["properties"]) == ["Xray"]
+        assert list(at(present(fixed), "properties")) == ["Xray"]
 
     def test_fix_schema_prefixes_a_property_that_would_start_with_a_digit(self):
-        schema = {"type": "object", "properties": {"_2fa": {"type": "string"}}}
+        schema: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"_2fa": {"type": "string"}},
+        }
 
         fixed = SanitizingLangChainAdapter().fix_schema(schema)
 
-        assert list(fixed["properties"]) == ["field2fa"]
+        assert list(at(present(fixed), "properties")) == ["field2fa"]
 
     def test_fix_schema_names_one_of_options_in_one_namespace(self):
-        schema = {
+        schema: dict[str, JsonValue] = {
             "oneOf": [
                 {"type": "object", "properties": {"_id": {}}, "required": ["_id"]},
                 {"type": "object", "properties": {"id": {}}, "required": ["id"]},
@@ -3172,13 +3196,16 @@ class TestSanitizingLangChainAdapter:
 
         fixed = SanitizingLangChainAdapter().fix_schema(schema)
 
-        assert [(list(o["properties"]), o["required"]) for o in fixed["oneOf"]] == [
+        assert [
+            (list(at(present(o), "properties")), at(present(o), "required"))
+            for o in at(present(fixed), "oneOf")
+        ] == [
             (["id_2"], ["id_2"]),
             (["id"], ["id"]),
         ]
 
     def test_fix_schema_leaves_non_schema_lists_of_an_object_alone(self):
-        schema = {
+        schema: dict[str, JsonValue] = {
             "type": "object",
             "properties": {"_id": {"type": "string"}},
             "examples": [{"type": ["string", "null"]}],
@@ -3186,10 +3213,10 @@ class TestSanitizingLangChainAdapter:
 
         fixed = SanitizingLangChainAdapter().fix_schema(schema)
 
-        assert fixed["examples"] == [{"type": ["string", "null"]}]
+        assert at(present(fixed), "examples") == [{"type": ["string", "null"]}]
 
     def test_fix_schema_leaves_a_required_name_it_has_no_property_for(self):
-        schema = {
+        schema: dict[str, JsonValue] = {
             "type": "object",
             "properties": {"_id": {"type": "string"}},
             "required": ["_id", "undeclared"],
@@ -3197,10 +3224,10 @@ class TestSanitizingLangChainAdapter:
 
         fixed = SanitizingLangChainAdapter().fix_schema(schema)
 
-        assert fixed["required"] == ["id", "undeclared"]
+        assert at(present(fixed), "required") == ["id", "undeclared"]
 
     def test_fix_schema_required_keeps_names_it_did_not_rename(self):
-        schema = {
+        schema: dict[str, JsonValue] = {
             "type": "object",
             "properties": {"_id": {"type": "string"}, "name": {"type": "string"}},
             "required": ["_id", "name"],
@@ -3208,7 +3235,7 @@ class TestSanitizingLangChainAdapter:
 
         fixed = SanitizingLangChainAdapter().fix_schema(schema)
 
-        assert fixed["required"] == ["id", "name"]
+        assert at(present(fixed), "required") == ["id", "name"]
 
     def test_fix_schema_passthrough_non_dict(self):
         adapter = SanitizingLangChainAdapter()
@@ -3217,7 +3244,7 @@ class TestSanitizingLangChainAdapter:
 
     def test_fix_schema_nested_properties(self):
         adapter = SanitizingLangChainAdapter()
-        schema = {
+        schema: dict[str, JsonValue] = {
             "type": "object",
             "properties": {
                 "nested": {
@@ -3229,17 +3256,17 @@ class TestSanitizingLangChainAdapter:
             },
         }
         fixed = adapter.fix_schema(schema)
-        nested = fixed["properties"]["nested"]
-        assert "inner" in nested["properties"]
+        nested = present(at(fixed, "properties"))["nested"]
+        assert "inner" in at(present(nested), "properties")
 
     def test_fix_schema_no_properties_recursion(self):
         adapter = SanitizingLangChainAdapter()
-        schema = {
+        schema: dict[str, JsonValue] = {
             "type": "object",
             "items": {"type": ["string", "null"]},
         }
         fixed = adapter.fix_schema(schema)
-        assert "anyOf" in fixed["items"]
+        assert "anyOf" in at(present(fixed), "items")
 
 
 class TestAConvertedToolCalledSynchronously:
@@ -4034,7 +4061,9 @@ class TestMCPClientListResourcesOnServer:
 
         result = await list_resources_on_server(client, SERVER_URL, cursor="next_page")
         assert result.resources == []
-        mock_session.list_resources.assert_awaited_once_with(cursor="next_page")
+        mock_session.list_resources.assert_awaited_once_with(
+            params=PaginatedRequestParams(cursor="next_page")
+        )
 
 
 class TestMCPClientReadResourceOnServer:
@@ -4242,7 +4271,7 @@ class TestMCPClientFindIntegrationIdByServerUrl:
                 "app.services.mcp.server_routing.user_integration_repository.list_for_user",
                 new_callable=AsyncMock,
                 return_value=[
-                    _user_integration("db_int", "connected"),
+                    _user_integration("db_int", IntegrationStatus.CONNECTED),
                 ],
             ) as list_for_user,
         ):
@@ -4276,7 +4305,7 @@ class TestMCPClientFindIntegrationIdByServerUrl:
                 "app.services.mcp.server_routing.user_integration_repository.list_for_user",
                 new_callable=AsyncMock,
                 return_value=[
-                    _user_integration("pending_int", "created"),
+                    _user_integration("pending_int", IntegrationStatus.CREATED),
                 ],
             ),
         ):
@@ -4304,7 +4333,7 @@ class TestMCPClientFindIntegrationIdByServerUrl:
                 "app.services.mcp.server_routing.user_integration_repository.list_for_user",
                 new_callable=AsyncMock,
                 return_value=[
-                    _user_integration("err_int", "connected"),
+                    _user_integration("err_int", IntegrationStatus.CONNECTED),
                 ],
             ),
         ):
@@ -4461,7 +4490,9 @@ class TestMCPClientListResourceTemplatesOnServer:
 
         result = await list_resource_templates_on_server(client, SERVER_URL, cursor="page2")
         assert result.resourceTemplates == []
-        mock_session.list_resource_templates.assert_awaited_once_with(cursor="page2")
+        mock_session.list_resource_templates.assert_awaited_once_with(
+            params=PaginatedRequestParams(cursor="page2")
+        )
 
     # test_list_templates_without_model_dump was deleted: _get_session_for_server
     # now returns the SDK ClientSession, whose list ops always return typed
@@ -4793,7 +4824,7 @@ class TestMCPClientHandleOauthCallback:
 class TestMCPClientHandleCustomIntegrationConnect:
     async def test_indexes_tools_and_subagent(self):
         client = MCPClient(user_id=USER_ID)
-        tools = [_mock_tool()]
+        tools: list[BaseTool] = [_mock_tool()]
 
         with (
             patch(
@@ -4828,7 +4859,7 @@ class TestMCPClientHandleCustomIntegrationConnect:
 
     async def test_handles_index_error(self):
         client = MCPClient(user_id=USER_ID)
-        tools = [_mock_tool()]
+        tools: list[BaseTool] = [_mock_tool()]
 
         with (
             patch(
@@ -4851,7 +4882,7 @@ class TestMCPClientHandleCustomIntegrationConnect:
     async def test_the_indexed_request_carries_the_integrations_identity_verbatim(self):
         """A dropped server_url or tool list indexes a subagent that ranks for nothing and a handoff can never resolve."""
         client = MCPClient(user_id=USER_ID)
-        tools = [_mock_tool()]
+        tools: list[BaseTool] = [_mock_tool()]
 
         with (
             patch(
@@ -4879,8 +4910,8 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 )
 
         mock_subagent.assert_awaited_once()
-        assert mock_subagent.await_args.kwargs["store"] is mock_store
-        assert mock_subagent.await_args.kwargs["request"] == CustomMcpIndexRequest(
+        assert last_await(mock_subagent).kwargs["store"] is mock_store
+        assert last_await(mock_subagent).kwargs["request"] == CustomMcpIndexRequest(
             integration_id=INTEGRATION_ID,
             name="My Tool",
             description="A custom tool",
@@ -4890,7 +4921,7 @@ class TestMCPClientHandleCustomIntegrationConnect:
     async def test_an_integration_with_no_description_indexes_an_empty_one(self):
         """A missing description becomes the empty string rather than travelling as None into the embedded text."""
         client = MCPClient(user_id=USER_ID)
-        tools = [_mock_tool()]
+        tools: list[BaseTool] = [_mock_tool()]
 
         with (
             patch(
@@ -4912,7 +4943,7 @@ class TestMCPClientHandleCustomIntegrationConnect:
                     INTEGRATION_ID, SERVER_URL, tools, name="My Tool", description=None
                 )
 
-        assert mock_subagent.await_args.kwargs["request"] == CustomMcpIndexRequest(
+        assert last_await(mock_subagent).kwargs["request"] == CustomMcpIndexRequest(
             integration_id=INTEGRATION_ID,
             name="My Tool",
             description="",
@@ -4921,7 +4952,7 @@ class TestMCPClientHandleCustomIntegrationConnect:
 
     async def test_resolves_name_from_integration_when_not_provided(self):
         client = MCPClient(user_id=USER_ID)
-        tools = [_mock_tool()]
+        tools: list[BaseTool] = [_mock_tool()]
 
         resolved = MagicMock()
         resolved.custom_doc = _custom_doc("Resolved Name", "Resolved Desc")
@@ -5243,7 +5274,7 @@ class TestOpenSessionExact:
 class TestConvertToolsSafeExact:
     async def test_success_returns_raw_tools_and_logs_exact_count(self):
         client = MCPClient(user_id=USER_ID)
-        tools = [_mock_tool("a"), _mock_tool("b")]
+        tools: list[BaseTool] = [_mock_tool("a"), _mock_tool("b")]
         adapter = AsyncMock()
         adapter.create_tools = AsyncMock(return_value=tools)
         fake_client = AsyncMock()
@@ -5526,7 +5557,7 @@ class TestPersistAndIndexToolsExact:
         resolved.custom_doc = _custom_doc("Custom Name", "Custom Desc")
         client = MCPClient(user_id=USER_ID)
         client._handle_custom_integration_connect = AsyncMock()
-        tools = [_stamped_tool("t1")]
+        tools: list[BaseTool] = [_stamped_tool("t1")]
 
         with (
             patch("app.services.mcp.mcp_client.store_mcp_tools", new_callable=AsyncMock),
@@ -5957,7 +5988,7 @@ class TestConnectFailureClassification:
         client, try_refresh, _ = self._client(monkeypatch, refresh_succeeds=True)
         mcp_config = _make_mcp_config(requires_auth=True)
 
-        async def _reconnect_and_fail_again(iid: str) -> list[Any]:
+        async def _reconnect_and_fail_again(iid: str) -> list[BaseTool] | None:
             return await client._handle_connect_failure(
                 RuntimeError("401 Unauthorized"), iid, mcp_config
             )
@@ -5997,7 +6028,7 @@ class TestConnectFailureClassification:
         client, try_refresh, _ = self._client(monkeypatch, refresh_succeeds=True)
         mcp_config = _make_mcp_config(requires_auth=True)
 
-        async def _fail_a_different_integration(_iid: str) -> list[Any]:
+        async def _fail_a_different_integration(_iid: str) -> list[BaseTool] | None:
             return await client._handle_connect_failure(
                 RuntimeError("401 Unauthorized"), "other_integration", mcp_config
             )
@@ -6447,7 +6478,7 @@ class TestCrossMcpToolNameCollisions:
         [named] = await client.get_tools("posthog")
 
         assert named.name == "posthog_search"
-        assert named.metadata["mcp_server_name"] == "search"
+        assert present(named.metadata)["mcp_server_name"] == "search"
         assert named.description == (
             MCP_RENAMED_TOOL_NOTE.format(original="search", renamed="posthog_search") + "Events."
         )
@@ -6702,7 +6733,7 @@ class TestOwnerOfAnUnlistedConnectedMcp:
 
     @staticmethod
     @contextmanager
-    def _connected(mcp_ids: set[str], other_ids: frozenset[str] = frozenset()) -> Iterator[None]:
+    def _connected(mcp_ids: set[str], other_ids: frozenset[str] = frozenset()) -> Generator[None]:
         """Connect the user to mcp_ids (MCP servers) and other_ids, none with a stored tool list."""
         resolved = {
             **{iid: MagicMock(mcp_config=_make_mcp_config()) for iid in mcp_ids},
@@ -6917,7 +6948,7 @@ class TestDoConnectWiringExact:
         resolved.name = "PostHog"
         client = MCPClient(user_id=USER_ID)
         session = AsyncMock()
-        tools = [_mock_tool("t1")]
+        tools: list[BaseTool] = [_mock_tool("t1")]
         open_session = AsyncMock(return_value=session)
         monkeypatch.setattr(client, "_open_session", open_session)
         convert_tools_safe = AsyncMock(return_value=tools)
@@ -6938,8 +6969,8 @@ class TestDoConnectWiringExact:
         mock_resolver.resolve.assert_awaited_once_with(INTEGRATION_ID)
         open_session.assert_awaited_once_with(INTEGRATION_ID, resolved.mcp_config)
         convert_tools_safe.assert_awaited_once_with(session, INTEGRATION_ID)
-        assert tools[0].metadata["integration_id"] == INTEGRATION_ID
-        assert tools[0].metadata["mcp_source_name"] == "PostHog"
+        assert present(tools[0].metadata)["integration_id"] == INTEGRATION_ID
+        assert present(tools[0].metadata)["mcp_source_name"] == "PostHog"
         record_connection.assert_awaited_once_with(resolved.mcp_config, INTEGRATION_ID)
         persist_and_index_tools.assert_called_once()
         *handed, index_tools = persist_and_index_tools.call_args.args
@@ -7633,8 +7664,8 @@ class TestHandleOauthCallbackNonceEnforcement:
         credentials.assert_awaited_once_with(
             client.token_store, INTEGRATION_ID, resolved.mcp_config, oauth_config
         )
-        assert exchange.await_args.kwargs["integration_id"] == INTEGRATION_ID
-        assert exchange.await_args.kwargs["token_endpoint"] == "https://auth.example.com/token"
+        assert last_await(exchange).kwargs["integration_id"] == INTEGRATION_ID
+        assert last_await(exchange).kwargs["token_endpoint"] == "https://auth.example.com/token"
         validate_oidc_nonce.assert_called_once_with(INTEGRATION_ID, "stored_nonce", tokens.id_token)
 
     async def test_nonce_mismatch_aborts_before_tokens_are_stored(
@@ -7809,10 +7840,10 @@ class TestServerUrlMatchingHelpersExact:
 
     def test_connectable_candidate_ids_keeps_only_connected_in_order(self):
         docs = [
-            _user_integration("a", "connected"),
-            _user_integration("b", "created"),
-            _user_integration("c", "connected"),
-            _user_integration("d", "expired"),
+            _user_integration("a", IntegrationStatus.CONNECTED),
+            _user_integration("b", IntegrationStatus.CREATED),
+            _user_integration("c", IntegrationStatus.CONNECTED),
+            _user_integration("d", IntegrationStatus.EXPIRED),
         ]
         assert _connectable_candidate_ids(docs) == ["a", "c"]
 

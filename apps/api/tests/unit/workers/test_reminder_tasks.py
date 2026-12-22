@@ -18,7 +18,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.reminders import ReminderCompleted
 from shared.py.analytics.context import AnalyticsContext, analytics_context
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, unchecked
 
 REMINDER_ID = "688f55d2263a1ab3d79db728"
 REMINDER_OWNER = UserId("6812f0b3c9a14e2b7d5a91cc")
@@ -60,7 +60,7 @@ class TestProcessReminder:
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as mock_scheduler:
             mock_scheduler.process_task_execution = AsyncMock()
             # A non-numeric stamp degrades to an unstamped claim.
-            await process_reminder(ctx, "reminder_abc", "not-a-number")
+            await process_reminder(ctx, "reminder_abc", unchecked("not-a-number"))
 
         mock_scheduler.process_task_execution.assert_awaited_once_with("reminder_abc", None)
 

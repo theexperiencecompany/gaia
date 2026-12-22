@@ -96,12 +96,12 @@ def recorded_map(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
         cov.start()
         try:
             cov.switch_context("tests/unit/test_alpha.py::test_one|run")
-            from measured import alpha
+            alpha = importlib.import_module("measured.alpha")
 
             alpha.a()
 
             cov.switch_context("tests/unit/test_beta.py::test_two|setup")
-            from measured import beta
+            beta = importlib.import_module("measured.beta")
 
             beta.b()
             cov.switch_context("tests/unit/test_beta.py::test_two|run")

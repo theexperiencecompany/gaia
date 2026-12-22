@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from tests.factories import make_user_id
+from tests.helpers import present
 
 from app.constants.scouts import SCOUTS_REFRESHED_KEY
 from app.db.redis import redis_cache
@@ -172,11 +173,11 @@ async def test_a_reading_rule_drops_the_results_refreshed_before_it(
 ) -> None:
     """#2354 review: a hide rule saved after the hourly refresh missed the brief that refresh fed."""
     key = SCOUTS_REFRESHED_KEY.format(user_id=USER_ID)
-    await redis_cache.redis.set(key, "{}")
+    await present(redis_cache.redis).set(key, "{}")
 
     await set_rule(USER_ID, "Slack", BriefPreferenceKind.HIDE, "bots")
 
-    assert await redis_cache.redis.get(key) is None
+    assert await present(redis_cache.redis).get(key) is None
 
 
 async def test_a_reading_rule_with_redis_down_fails_loud_saying_what_it_cost(

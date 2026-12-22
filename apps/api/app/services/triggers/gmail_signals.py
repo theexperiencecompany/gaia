@@ -8,6 +8,7 @@ so a condition on it does not match; the gate view sends it as null.
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from email.utils import parseaddr
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -97,7 +98,7 @@ class GmailGateView(BaseModel):
 
     def as_event(self) -> dict[str, object]:
         """Return the event JEV reads, keyed and ordered as the eval sent it."""
-        return self.model_dump(by_alias=True)
+        return cast("dict[str, object]", self.model_dump(by_alias=True))
 
     @property
     def from_gaia(self) -> bool:

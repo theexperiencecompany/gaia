@@ -34,7 +34,7 @@ from tests.briefing_run_world import (
     winback,
 )
 from tests.factories import make_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.constants import briefing as briefing_constants
 from app.constants.briefing import (
@@ -335,7 +335,7 @@ class TestHowARunEnds:
 
         payload = world.stored()
         message = brief_message(payload)
-        post = world.post.await_args.kwargs
+        post = last_await(world.post).kwargs
         assert set(post) == {
             "user",
             "channel",
@@ -350,9 +350,9 @@ class TestHowARunEnds:
         assert post["message"].text == message
         assert [link.url for link in post["message"].links] == [BRIEF_LINK]
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
-        user_id, briefing_id, text, card, _links = world.brief_message.await_args.args
+        user_id, briefing_id, text, card, _links = last_await(world.brief_message).args
         assert (user_id, briefing_id, text, card.briefing_id) == (USER, BRIEF_ID, message, BRIEF_ID)
-        redirect = world.notify.await_args.args[0].content.actions[0].config.redirect
+        redirect = last_await(world.notify).args[0].content.actions[0].config.redirect
         assert redirect.url == f"/brief/{BRIEF_ID}"
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
 
@@ -363,7 +363,7 @@ class TestHowARunEnds:
 
         payload = world.stored()
         message = brief_message(payload)
-        post = world.post.await_args.kwargs
+        post = last_await(world.post).kwargs
         assert (post["message"].text, post["message"].image_url, post["message"].origin) == (
             brief_message(payload),
             None,
@@ -418,14 +418,14 @@ class TestHowARunEnds:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ["inapp"]
+        assert [c.channel_type for c in last_await(world.notify).args[0].channels] == ["inapp"]
 
     async def test_the_notification_is_keyed_by_its_brief_and_opens_it_in_place(
         self, world: World
     ) -> None:
         await run_brief(USER, BriefingKind.DAILY)
 
-        request = world.notify.await_args.args[0]
+        request = last_await(world.notify).args[0]
         assert (request.id, request.priority) == (
             notification_id(USER, "brief", BRIEF_ID),
             BRIEF_NOTIFICATION_PRIORITY,

@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import cast
 
 from pydantic import ValidationError
 from pymongo.database import Database
@@ -298,7 +299,7 @@ def user_children(doc: UserDocument, row: Row) -> TableRows:
     """Return the onboarding row, its reached steps, platform links, HIL overrides, permissions and nurture events a user document holds."""
     user_id = str(row["id"])
     held = {**hil_children(doc, user_id), "user_nurture_events": nurture_events(doc, user_id)}
-    links = [
+    links: list[Row] = [
         {
             "user_id": user_id,
             "platform": platform,
@@ -312,27 +313,33 @@ def user_children(doc: UserDocument, row: Row) -> TableRows:
     onboarding = doc.onboarding
     if onboarding is None:
         return {**held, "user_platform_links": links}
-    fields = onboarding.model_dump(
-        mode="json",
-        include={"clarify_answers", "writing_style", "triage_summary", "social_profiles"},
+    fields = cast(
+        "Row",
+        onboarding.model_dump(
+            mode="json",
+            include={"clarify_answers", "writing_style", "triage_summary", "social_profiles"},
+        ),
     )
-    plain = onboarding.model_dump(
-        exclude={
-            "preferences",
-            "starting_jobs",
-            "steps_reached",
-            "clarify_answers",
-            "writing_style",
-            "triage_summary",
-            "social_profiles",
-        }
+    plain = cast(
+        "Row",
+        onboarding.model_dump(
+            exclude={
+                "preferences",
+                "starting_jobs",
+                "steps_reached",
+                "clarify_answers",
+                "writing_style",
+                "triage_summary",
+                "social_profiles",
+            }
+        ),
     )
     preferences = onboarding.preferences or OnboardingPreferences()
     jobs = onboarding.starting_jobs
     onboarding_row: Row = {
         "user_id": user_id,
         **plain,
-        **preferences.model_dump(),
+        **cast("Row", preferences.model_dump()),
         **fields,
         "starting_jobs_fingerprint": None if jobs is None else jobs.answers_fingerprint,
         "starting_jobs_chips": None if jobs is None else jobs.chips,

@@ -7,7 +7,7 @@ name: CI
 #
 # Tiers, decided once by `detect` (`tier` output):
 #   fast — every PR push: detect, lint-node (with the
-#          repo-wide policy checks and type-check), lint-python (mypy and the
+#          repo-wide policy checks and type-check), lint-python (ty and the
 #          Postgres schema gates), lint-mixed, quality-gate. The tests (TS and Python), mutation, the builds,
 #          the web bundle, the desktop package and the agentic e2e never run on
 #          a PR: the merge queue's batch runs them (metadata.ci `events`).
@@ -389,26 +389,13 @@ jobs:
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
-      # mypy needs the real dependencies; the composite is how this repo
+      # ty needs the real dependencies; the composite is how this repo
       # installs them. No services, no Node, no embedding models.
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
           node: "false"
           restore-models: "false"
-
-      - name: Point mypy at the restored cache
-        if: (contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'api:type-check') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'shared-python:type-check') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'voice-agent:type-check') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'ci:mypy') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'ci:mypy-tests'))
-        run: echo "MYPY_CACHE_DIR=$GITHUB_WORKSPACE/.mypy_cache" >> "$GITHUB_ENV"
-      - name: Restore mypy incremental cache
-        if: (contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'api:type-check') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'shared-python:type-check') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'voice-agent:type-check') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'ci:mypy') || contains(fromJSON(needs.detect.outputs.job_tasks)['lint-python'], 'ci:mypy-tests'))
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .mypy_cache
-          key: mypy-${{ runner.os }}-${{ hashFiles('uv.lock') }}-${{ github.sha }}
-          # Same uv.lock only: a cache built against other dependencies serves their types.
-          restore-keys: |
-            mypy-${{ runner.os }}-${{ hashFiles('uv.lock') }}-
 
       # Grafana's alert rules are managed objects, not Prometheus rule files; the
       # extractor derives a rule file from the single source of truth, then pint

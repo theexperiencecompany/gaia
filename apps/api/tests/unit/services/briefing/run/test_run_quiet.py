@@ -31,7 +31,7 @@ from tests.briefing_run_world import (
     weekly_reply,
     with_block,
 )
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await, present
 
 from app.constants.briefing import (
     IDLE_DORMANT_DAYS,
@@ -81,12 +81,12 @@ class TestAQuietDay:
         payload = world.stored()
         assert payload.form is BriefForm.QUIET_NOTE
         assert payload.message == expected_note(BriefingKind.DAILY, QuietFacts(calendar=None))
-        assert world.today().edition is None
-        request = world.notify.await_args.args[0]
+        assert present(world.today()).edition is None
+        request = last_await(world.notify).args[0]
         assert request.details == BriefNoteNotification(kind=NotificationKind.BRIEFING_NOTE)
         assert request.content.rich_content is None
         assert [c.channel_type for c in request.channels] == ["inapp", "email"]
-        posted = world.post.await_args.kwargs
+        posted = last_await(world.post).kwargs
         assert (posted["message"].text, posted["message"].image_url) == (
             brief_message(payload),
             None,

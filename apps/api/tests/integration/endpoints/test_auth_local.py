@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 import hashlib
 from http.cookies import Morsel
 import time
-from types import SimpleNamespace
+from typing import TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -37,9 +37,12 @@ from app.db.repositories.instance_settings import instance_settings_repository
 from app.db.repositories.local_invites import local_invites_repository
 from app.models.auth_models import (
     ADMIN_CREDENTIAL_SLOT,
+    ChangePasswordRequest,
     LocalCredentialDocument,
     LocalCredentialUpdate,
     LocalInviteDocument,
+    LoginRequest,
+    SignupRequest,
 )
 from app.models.runtime_models import InstanceSettingsDocument
 from app.models.user_models import UserDocument
@@ -76,6 +79,9 @@ PASSWORD_MULTIBYTE_OVER_LIMIT = "🔐" * 19
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
 # ---------------------------------------------------------------------------
+
+
+BodyT = TypeVar("BodyT", SignupRequest, LoginRequest)
 
 
 @pytest.fixture
@@ -840,9 +846,9 @@ class TestBcryptValueErrorGuards:
     never an orphaned user row."""
 
     @staticmethod
-    def _unvalidated_body(password: str) -> SimpleNamespace:
-        """Stand-in for a request model that skipped validation."""
-        return SimpleNamespace(email="admin@gaia.dev", password=password, name=None)
+    def _unvalidated_body(model: type[BodyT], password: str) -> BodyT:
+        """Build a request model that skipped validation."""
+        return model.model_construct(email="admin@gaia.dev", password=password, name=None)
 
     async def test_signup_refused_hash_is_422_without_orphan(self, patched_repos, credential_store):
         import app.api.v1.endpoints.auth_local as auth_local_module
@@ -850,7 +856,7 @@ class TestBcryptValueErrorGuards:
         with pytest.raises(HTTPException) as exc_info:
             await auth_local_module.signup(
                 request=MagicMock(),
-                body=self._unvalidated_body(PASSWORD_OVER_BCRYPT_LIMIT),
+                body=self._unvalidated_body(SignupRequest, PASSWORD_OVER_BCRYPT_LIMIT),
             )
 
         assert exc_info.value.status_code == 422
@@ -866,7 +872,7 @@ class TestBcryptValueErrorGuards:
         with pytest.raises(HTTPException) as exc_info:
             await auth_local_module.login(
                 request=MagicMock(),
-                body=self._unvalidated_body(PASSWORD_OVER_BCRYPT_LIMIT),
+                body=self._unvalidated_body(LoginRequest, PASSWORD_OVER_BCRYPT_LIMIT),
             )
 
         assert exc_info.value.status_code == 401
@@ -1571,11 +1577,13 @@ class TestSignupTrail:
         with pytest.raises(HTTPException) as refused:
             await auth_local_module.signup(
                 request=MagicMock(),
-                body=SimpleNamespace(
-                    email="admin@gaia.dev",
-                    password=PASSWORD_OVER_BCRYPT_LIMIT,
-                    name=None,
-                    invite=None,
+                body=(
+                    SignupRequest.model_construct(
+                        email="admin@gaia.dev",
+                        password=PASSWORD_OVER_BCRYPT_LIMIT,
+                        name=None,
+                        invite=None,
+                    )
                 ),
             )
 
@@ -1685,7 +1693,7 @@ class TestLoginTrail:
             with pytest.raises(HTTPException) as refused:
                 await auth_local_module.login(
                     request=MagicMock(),
-                    body=SimpleNamespace(
+                    body=LoginRequest.model_construct(
                         email="admin@gaia.dev", password=PASSWORD_OVER_BCRYPT_LIMIT
                     ),
                 )
@@ -1741,9 +1749,11 @@ class TestChangePasswordTrail:
             with pytest.raises(HTTPException) as refused:
                 await auth_local_module.change_password(
                     request=MagicMock(),
-                    body=SimpleNamespace(
-                        current_password=PASSWORD_OVER_BCRYPT_LIMIT,
-                        new_password="brand-new-password",
+                    body=(
+                        ChangePasswordRequest.model_construct(
+                            current_password=PASSWORD_OVER_BCRYPT_LIMIT,
+                            new_password="brand-new-password",
+                        )
                     ),
                     user_id=admin.id,
                     _user=MagicMock(),
@@ -1769,8 +1779,10 @@ class TestChangePasswordTrail:
         with pytest.raises(HTTPException) as refused:
             await auth_local_module.change_password(
                 request=MagicMock(),
-                body=SimpleNamespace(
-                    current_password=TEST_PASSWORD, new_password=PASSWORD_OVER_BCRYPT_LIMIT
+                body=(
+                    ChangePasswordRequest.model_construct(
+                        current_password=TEST_PASSWORD, new_password=PASSWORD_OVER_BCRYPT_LIMIT
+                    )
                 ),
                 user_id=admin.id,
                 _user=MagicMock(),
@@ -1792,7 +1804,9 @@ class TestChangePasswordTrail:
         with pytest.raises(HTTPException) as refused:
             await auth_local_module.change_password(
                 request=MagicMock(),
-                body=SimpleNamespace(current_password=TEST_PASSWORD, new_password="brand-new-pw"),
+                body=ChangePasswordRequest.model_construct(
+                    current_password=TEST_PASSWORD, new_password="brand-new-pw"
+                ),
                 user_id=admin.id,
                 _user=MagicMock(),
             )

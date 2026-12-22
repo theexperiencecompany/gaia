@@ -299,7 +299,7 @@ class TriggerSubscription(BaseModel):
 class TriggerSubscriptionView(TriggerSubscription, ResponseModel):
     """A subscription as the API returns it, its gate with what the user reads about it."""
 
-    gate: TriggerGateView | None = Field(
+    gate: TriggerGateView | None = Field(  # ty: ignore[incompatible-mutable-override]  # the API's view of the gate, set once when the response is built
         default=None,
         description="The check a fired event must pass before an EXECUTE subscription runs",
     )

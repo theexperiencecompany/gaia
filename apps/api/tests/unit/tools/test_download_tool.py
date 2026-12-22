@@ -17,6 +17,8 @@ from app.utils.url_download import (
     download_filename,
     extension_from_url,
 )
+from tests.helpers import last_await
+from tests.tool_helpers import tool_coroutine
 
 MODULE = "app.agents.tools.download_tool"
 
@@ -45,15 +47,15 @@ class TestDownload:
                 AsyncMock(return_value=("", "/workspace/downloads/download-hash.pdf")),
             ) as write,
         ):
-            result = await download.coroutine(config=_config(), url=URL)
+            result = await tool_coroutine(download)(config=_config(), url=URL)
 
         assert result == "/workspace/downloads/download-hash.pdf"
         fetch.assert_awaited_once_with(URL)
-        assert write.await_args.kwargs["user_id"] == "user-1"
-        assert write.await_args.kwargs["conversation_id"] == "conv-1"
+        assert last_await(write).kwargs["user_id"] == "user-1"
+        assert last_await(write).kwargs["conversation_id"] == "conv-1"
         expected_name = download_filename(URL, extension_from_url(URL))
-        assert write.await_args.kwargs["relative_path"] == f"downloads/{expected_name}"
-        assert write.await_args.kwargs["content"] == b"%PDF-bytes"
+        assert last_await(write).kwargs["relative_path"] == f"downloads/{expected_name}"
+        assert last_await(write).kwargs["content"] == b"%PDF-bytes"
 
     async def test_schemeless_url_is_upgraded_to_https(self) -> None:
         with (
@@ -63,7 +65,7 @@ class TestDownload:
             ) as fetch,
             patch(f"{MODULE}.write_session_file", AsyncMock(return_value=("", "/workspace/x"))),
         ):
-            await download.coroutine(config=_config(), url="example.com/report.pdf")
+            await tool_coroutine(download)(config=_config(), url="example.com/report.pdf")
 
         fetch.assert_awaited_once_with("https://example.com/report.pdf")
 
@@ -78,16 +80,16 @@ class TestDownload:
                 AsyncMock(return_value=("", "/workspace/f.txt")),
             ) as write,
         ):
-            await download.coroutine(config=_config(), url="https://example.com/f")
+            await tool_coroutine(download)(config=_config(), url="https://example.com/f")
 
-        assert write.await_args.kwargs["relative_path"].endswith(".txt")
+        assert last_await(write).kwargs["relative_path"].endswith(".txt")
 
     async def test_download_error_returns_an_error_string(self) -> None:
         with (
             patch(f"{MODULE}.download_public_url", AsyncMock(side_effect=DownloadError("blocked"))),
             patch(f"{MODULE}.write_session_file", AsyncMock()) as write,
         ):
-            result = await download.coroutine(config=_config(), url=URL)
+            result = await tool_coroutine(download)(config=_config(), url=URL)
 
         assert result == "Error: blocked"
         write.assert_not_called()
@@ -100,7 +102,7 @@ class TestDownload:
             ),
             patch(f"{MODULE}.write_session_file", AsyncMock()) as write,
         ):
-            result = await download.coroutine(config=_config(), url=URL)
+            result = await tool_coroutine(download)(config=_config(), url=URL)
 
         assert result == DOWNLOAD_HTML_REJECTED.format(content_type="text/html")
         write.assert_not_called()
@@ -111,7 +113,7 @@ class TestDownload:
             patch(f"{MODULE}.download_public_url", AsyncMock()),
             patch(f"{MODULE}.write_session_file", AsyncMock()),
         ):
-            result = await download.coroutine(config=config, url=URL)
+            result = await tool_coroutine(download)(config=config, url=URL)
 
         assert result == "Error: user_id not found in RunnableConfig"
 
@@ -120,6 +122,6 @@ class TestDownload:
             patch(f"{MODULE}.download_public_url", AsyncMock()),
             patch(f"{MODULE}.write_session_file", AsyncMock()),
         ):
-            result = await download.coroutine(config=_no_session_config(), url=URL)
+            result = await tool_coroutine(download)(config=_no_session_config(), url=URL)
 
         assert result == "Error: download requires a conversation-scoped run"

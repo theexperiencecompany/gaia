@@ -27,6 +27,7 @@ from app.services.gaia_task_files import (
 from app.services.gaia_tasks_fs import gaia_task_meta, task_bodies
 from shared.py.ids import is_object_id
 from tests.factories import closed_when_completed
+from tests.helpers import last_await
 
 _MOD = "app.services.gaia_task_files"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -432,7 +433,7 @@ class TestWriteFile:
             f"{RUN_STARTED}\n{RUN_FINISHED}\n{RUN_STARTED}\n{RUN_FINISHED}\n{mine}",
         )
 
-        assert activity.await_args.args[2] == f"{RUN_STARTED}\n{RUN_FINISHED}\n{mine}"
+        assert last_await(activity).args[2] == f"{RUN_STARTED}\n{RUN_FINISHED}\n{mine}"
 
     @pytest.mark.regression
     async def test_an_append_of_nothing_but_repeats_writes_nothing(
@@ -465,7 +466,7 @@ class TestWriteFile:
             f"{RUN_STARTED}\n{mine}\n{mine}",
         )
 
-        assert activity.await_args.args[2] == f"{RUN_STARTED}\n{mine}"
+        assert last_await(activity).args[2] == f"{RUN_STARTED}\n{mine}"
 
     async def test_an_undated_line_may_repeat(
         self, writers: tuple[AsyncMock, AsyncMock, AsyncMock]
@@ -477,7 +478,7 @@ class TestWriteFile:
 
         await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), _writer(), appended)
 
-        assert activity.await_args.args[2] == appended
+        assert last_await(activity).args[2] == appended
 
     @pytest.mark.parametrize(
         "rewrite",
@@ -517,7 +518,7 @@ class TestWriteFile:
         )
         canvas.assert_not_awaited()
         activity.assert_not_awaited()
-        assert syslog.await_args.kwargs["details"] == (
+        assert last_await(syslog).kwargs["details"] == (
             f"Agent wrote observations.md ({len(OBSERVATIONS)} chars)"
         )
 

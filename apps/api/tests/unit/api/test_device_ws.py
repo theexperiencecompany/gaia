@@ -36,6 +36,7 @@ from tests.helpers import (
     JOSE_MINTED_DEVICE_TOKEN,
     captured_wide_event,
     hostile_jwts,
+    present,
 )
 
 _MODULE = "app.api.v1.endpoints.device_ws"
@@ -100,7 +101,7 @@ async def test_warmup_enqueued_only_after_relay_subscribes():
         order.append("relay-start")
         seen["relay"] = (websocket, device_id, ready)
         await asyncio.sleep(0)
-        ready.set()
+        present(ready).set()
         order.append("relay-subscribed")
 
     async def fake_enqueue(device_id, *args, **kwargs):
@@ -113,7 +114,9 @@ async def test_warmup_enqueued_only_after_relay_subscribes():
     # relay/warmup/reader must all get the same socket, device id, and
     # readiness event — a blanked or swapped arg here would silently
     # misroute the connection without failing any assertion by itself.
-    relay_ws, relay_device, relay_ready = seen["relay"]
+    relay = seen["relay"]
+    assert isinstance(relay, tuple)
+    relay_ws, relay_device, relay_ready = relay
     assert relay_ws is ws
     assert relay_device == "d1"
     assert isinstance(relay_ready, asyncio.Event) and relay_ready.is_set()
@@ -152,7 +155,7 @@ async def test_enqueue_failure_is_logged_with_its_cause_and_not_fatal():
     enqueued = asyncio.Event()
 
     async def fake_relay(websocket, device_id, sessions, ready=None):
-        ready.set()
+        present(ready).set()
 
     async def failing_enqueue(device_id, *args, **kwargs):
         enqueued.set()
@@ -284,7 +287,7 @@ async def test_a_closing_socket_fails_each_session_it_still_carries():
         ws_module._track_session(
             sessions, {"t": FRAME_MCP_OPEN, "sid": "s-unanswered", "pod": "pod-c"}
         )
-        ready.set()
+        present(ready).set()
 
     async def receive(websocket, device_id, user_id, state, sessions):
         await asyncio.sleep(0)

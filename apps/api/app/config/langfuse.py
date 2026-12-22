@@ -186,6 +186,8 @@ def emit_finish_observation(
         return
     try:
         client = providers.get(LANGFUSE_PROVIDER_NAME)
+        if client is None:
+            return
         span = client.start_observation(
             name="finish_task",
             as_type="span",

@@ -26,6 +26,7 @@ def _make_workflow(user_id: str = "6812f0b3c9a14e2b7d5a9100") -> MagicMock:
     wf = MagicMock()
     wf.id = str(uuid4())
     wf.user_id = user_id
+    wf.owner_id = user_id
     wf.title = "Daily Digest"
     wf.steps = [MagicMock(id="s1", title="Step 1", description="do it", category="general")]
     wf.recurrence = None

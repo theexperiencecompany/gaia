@@ -7,8 +7,8 @@ those two seams and assert the shape of each request. Pure helpers
 """
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
-from typing import Any
+from datetime import UTC, datetime, tzinfo
+from typing import Any, Self
 from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import HTTPException
@@ -50,6 +50,7 @@ from app.services.calendar_service import (
 )
 from app.services.integrations.integration_accounts import toolkit_not_connected
 from app.utils.errors import AppError, IntegrationNotConnectedError
+from tests.helpers import last_await, unchecked
 
 USER_ID = "user_test_123"
 PROXY_PATH = "app.services.calendar_service.proxy_request"
@@ -468,7 +469,7 @@ class _UTCOnlyDateTime(datetime):
     """datetime stand-in whose local-time read lands on the previous day, exposing a non-UTC clock."""
 
     @classmethod
-    def now(cls, tz: datetime | None = None) -> datetime:  # type: ignore[override]  # mirrors datetime.now's optional-tz signature deliberately
+    def now(cls, tz: tzinfo | None = None) -> Self:
         if tz is None:
             return cls(2026, 6, 14, 20, 0)  # naive local read: previous day
         return cls(2026, 6, 15, 2, 0, tzinfo=UTC)
@@ -609,7 +610,7 @@ class TestCreateCalendarEvent:
             start="2025-01-15T10:00:00Z",
             end="2025-01-15T11:00:00Z",
         )
-        event.timezone = 123  # type-invalid value; set post-construction like above
+        unchecked(event).timezone = 123  # type-invalid value; set post-construction like above
         with pytest.raises(HTTPException) as exc:
             await create_calendar_event(event, USER_ID)
         assert exc.value.status_code == 400
@@ -776,7 +777,7 @@ class TestUpdateCalendarEvent:
             start="2025-01-15T10:00:00Z",
             end="2025-01-15T11:00:00Z",
         )
-        request.timezone_offset = 123  # type-invalid value; set post-construction
+        unchecked(request).timezone_offset = 123  # type-invalid value; set post-construction
         with pytest.raises(HTTPException) as exc:
             await update_calendar_event(request, USER_ID)
         assert exc.value.status_code == 400
@@ -901,7 +902,7 @@ class TestSearchCalendarEventsNativePins:
         assert result.total_events_searched == 0
         assert result.searched_calendars == ["Work"]
         # time bounds are forwarded to every per-calendar search
-        search_kwargs = mock_search.await_args.kwargs
+        search_kwargs = last_await(mock_search).kwargs
         assert search_kwargs["time_min"] == "2025-01-01"
         assert search_kwargs["time_max"] == "2025-02-01"
 
@@ -1007,8 +1008,8 @@ class TestSearchArgumentPropagation:
         # The calendar listing ran for the requesting user.
         assert mock_proxy.call_args.args[0].user_id == USER_ID
         # The per-calendar search got every argument, positionally intact.
-        assert mock_search.await_args.args == ("c1", "lunch", USER_ID)
-        assert mock_search.await_args.kwargs == {
+        assert last_await(mock_search).args == ("c1", "lunch", USER_ID)
+        assert last_await(mock_search).kwargs == {
             "time_min": "2025-01-01",
             "time_max": "2025-02-01",
         }

@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
@@ -87,12 +88,14 @@ async def _run_concurrently(tmp_path: Path) -> dict[str, dict[str, Any]]:
         source = runner._attribute_tokens(run, tracker, case.id)
         journal.append(runner._record(case, run, scores, status, error, source))
 
-    class _Provider:
-        name = "opencode"
-        model = "m"
+    provider = MagicMock(spec=ProviderConfig)
+    provider.name, provider.model = "opencode", "m"
 
     aborted = await runner._run_cases_concurrently(
-        cases, suite, None, opts, tracker, _Provider(), "opencode", record_case
+        runner._ActiveRun(MagicMock(spec=EvalConfig), opts, suite, journal, tracker, record_case),
+        cases,
+        provider,
+        "opencode",
     )
     assert aborted is None
     return journal.latest_per_case()

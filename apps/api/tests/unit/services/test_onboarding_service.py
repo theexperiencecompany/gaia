@@ -65,7 +65,7 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingStep,
 )
 from shared.py.ids import new_object_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 SERVICE = "app.services.onboarding.onboarding_service"
 
@@ -198,7 +198,7 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")) as seed:
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        composed = seed.await_args.args[1]
+        composed = last_await(seed).args[1]
         assert composed.question == "You're an engineer. What's first?"
         assert composed.follow_ups == [
             "Find investors",
@@ -221,7 +221,7 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")) as seed:
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        composed = seed.await_args.args[1]
+        composed = last_await(seed).args[1]
         assert composed.follow_ups == [SOMETHING_ELSE_CHIP]
 
     async def test_successful_onboarding(
@@ -299,8 +299,8 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")) as seed:
             result = await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        assert seed.await_args.args[0] == sample_user_id
-        composed = seed.await_args.args[1]
+        assert last_await(seed).args[0] == sample_user_id
+        composed = last_await(seed).args[1]
         assert composed.question == "You're an engineer. What's first?"
         mock_repo.set_first_conversation_id.assert_awaited_once_with(sample_user_id, "conv-1")
         assert result.onboarding.getting_started_conversation_id == "conv-1"
@@ -328,7 +328,7 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")):
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        user_arg, prefs_arg, platform_arg = no_llm_question.await_args.args
+        user_arg, prefs_arg, platform_arg = last_await(no_llm_question).args
         assert user_arg == sample_user_id
         assert prefs_arg.profession == sample_onboarding_request.profession
         assert prefs_arg.needs == sample_onboarding_request.needs
@@ -377,7 +377,7 @@ class TestCompleteOnboarding:
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
         assert no_llm_question.await_args.args[2] == "telegram"
-        assert "I'm on your Telegram too." in seed.await_args.args[1].lines[1]
+        assert "I'm on your Telegram too." in last_await(seed).args[1].lines[1]
 
     async def test_a_failed_seed_still_completes_onboarding(
         self,
@@ -1714,7 +1714,7 @@ class TestCompleteOnboardingOnPlatformLink:
             await complete_onboarding_on_platform_link(sample_user_id)
 
         mock_repo.get.assert_awaited_once_with(sample_user_id)
-        user_id, request = complete.await_args.args
+        user_id, request = last_await(complete).args
         assert user_id == sample_user_id
         assert (request.profession, request.needs, request.other_need) == (
             "founder",

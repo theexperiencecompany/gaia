@@ -10,14 +10,17 @@ seed or to gate on.
 """
 
 import ast
+from collections.abc import Awaitable, Callable
 import importlib
 from pathlib import Path
 import re
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.services import startup_validation
+from tests.helpers import present
 
 API_ROOT = Path(startup_validation.__file__).parents[2]
 
@@ -26,7 +29,9 @@ MODULE = "app.services.startup_validation"
 # @lazy_provider replaces the module name with a registration callable; calling it
 # (re)registers the provider and returns the LazyLoader whose loader_func is the raw
 # coroutine under test. Re-registering under the same name overwrites harmlessly.
-validate_startup_requirements = startup_validation.validate_startup_requirements().loader_func
+validate_startup_requirements = cast(  # an async loader, stored as sync-or-async
+    "Callable[[], Awaitable[None]]", startup_validation.validate_startup_requirements().loader_func
+)
 
 
 class TestValidateStartupRequirements:
@@ -75,7 +80,7 @@ class TestValidateStartupRequirements:
         # Regression: payment_setup.py imported the since-renamed PlanDB, so the recommended
         # command died on ImportError; nothing else imports these scripts to catch it.
         command = startup_validation.SEED_PLANS_COMMAND
-        script = API_ROOT / re.search(r"scripts/[\w./-]+\.py", command).group()
+        script = API_ROOT / present(re.search(r"scripts/[\w./-]+\.py", command)).group()
         tree = ast.parse(script.read_text())
         checked = 0
         for node in ast.walk(tree):
@@ -83,7 +88,7 @@ class TestValidateStartupRequirements:
                 continue
             if not (node.module or "").startswith("app."):
                 continue
-            module = importlib.import_module(node.module)
+            module = importlib.import_module(present(node.module))
             for alias in node.names:
                 assert hasattr(module, alias.name), (
                     f"{script.name} imports {alias.name} from {node.module}, "

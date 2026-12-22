@@ -19,12 +19,9 @@ USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 def _close_handler() -> Callable[[CloseEvent], None]:
     handlers: dict[str, Callable[..., Any]] = {}
 
-    def on(event: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        def register(handler: Callable[..., Any]) -> Callable[..., Any]:
-            handlers[event] = handler
-            return handler
-
-        return register
+    def on(event: str, handler: Callable[..., Any]) -> Callable[..., Any]:
+        handlers[event] = handler
+        return handler
 
     ctx = SimpleNamespace(
         room=SimpleNamespace(name=f"voice_{USER_ID}"), add_shutdown_callback=lambda _callback: None

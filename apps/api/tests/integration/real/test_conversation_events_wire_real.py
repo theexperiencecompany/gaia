@@ -1,7 +1,7 @@
 """GET /conversations/{id}/events over real HTTP, Postgres and Redis: what wire 2 and after send, in bytes."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -172,7 +172,7 @@ class Follow:
 
 
 @asynccontextmanager
-async def _following(api: str, conversation_id: str, **params: int) -> AsyncIterator[Follow]:
+async def _following(api: str, conversation_id: str, **params: int) -> AsyncGenerator[Follow]:
     url = f"{api}/api/v1/conversations/{conversation_id}/events"
     async with (
         httpx.AsyncClient(timeout=httpx.Timeout(20.0)) as http,

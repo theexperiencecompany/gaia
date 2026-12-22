@@ -1,6 +1,6 @@
 """The two context sections with real behaviour behind them, un-mocked."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
@@ -101,7 +101,7 @@ class TestTrackedTodosSummary:
 
     @staticmethod
     @contextmanager
-    def _todos(*docs: TodoDocument) -> Iterator[None]:
+    def _todos(*docs: TodoDocument) -> Generator[None]:
         with (
             patch.multiple(
                 "app.db.repositories.todos.todo_repository",

@@ -7,7 +7,7 @@ dormant todos get re-queued or bundled into a digest. The backoff escalation
 nagging once the schedule is exhausted.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
 import re
@@ -64,6 +64,7 @@ from app.workers.tasks.maintenance_sweep_tasks import (
     maintenance_sweep_tracked_todos,
 )
 from tests.factories import closed_when_completed, stable_object_id
+from tests.helpers import last_await
 
 MODULE = "app.workers.tasks.maintenance_sweep_tasks"
 _EXPIRY = "app.services.todos.thread_expiry"
@@ -153,7 +154,7 @@ def _sweep_patches(**overrides) -> tuple[MagicMock, dict[str, AsyncMock], list]:
 
 
 @contextmanager
-def _sweep(**overrides) -> Iterator[tuple[MagicMock, dict[str, AsyncMock]]]:
+def _sweep(**overrides) -> Generator[tuple[MagicMock, dict[str, AsyncMock]]]:
     """Run an end-to-end sweep with every seam mocked; yields (pool, mocks)."""
     pool, mocks, patches = _sweep_patches(**overrides)
     with ExitStack() as stack:
@@ -316,7 +317,7 @@ class TestHealthCheckExpired:
 
         assert outcome == "archived"
         # The model call is metered to the todo's owner.
-        assert verdict.await_args.args[0] == "user-1"
+        assert last_await(verdict).args[0] == "user-1"
         archive.assert_awaited_once_with(
             "d7071d09ca908f903e13d1b4", "user-1", "everything resolved itself"
         )
@@ -347,7 +348,7 @@ class TestHealthCheckExpired:
             TodoActivityEvent.MAINTENANCE,
             {"told": "expired"},
         )
-        request = notify.await_args.args[0]
+        request = last_await(notify).args[0]
         assert request.id == notification_id(
             "user-1", "todo_health", "d7071d09ca908f903e13d1b4", "2026-01-15"
         )
@@ -426,19 +427,19 @@ class TestHealthCheckDormant:
 
         assert outcome == "requeued"
         # The model call is metered to the todo's owner.
-        assert verdict.await_args.args[0] == "user-1"
-        run_at = schedule.await_args.args[1]
+        assert last_await(verdict).args[0] == "user-1"
+        run_at = last_await(schedule).args[1]
         assert before <= run_at <= after + timedelta(seconds=120)
-        assert schedule.await_args.args[0] == "d7071d09ca908f903e13d1b4"
+        assert last_await(schedule).args[0] == "d7071d09ca908f903e13d1b4"
         # Stored on the todo too: a run drops a fire its scheduled_at doesn't
         # name, and only a stored time lets the safety net recover a lost job.
-        assert store.await_args.args == ("d7071d09ca908f903e13d1b4",)
-        assert store.await_args.kwargs["user_id"] == "user-1"
-        assert store.await_args.kwargs["update"].model_dump(exclude_unset=True) == {
+        assert last_await(store).args == ("d7071d09ca908f903e13d1b4",)
+        assert last_await(store).kwargs["user_id"] == "user-1"
+        assert last_await(store).kwargs["update"].model_dump(exclude_unset=True) == {
             "scheduled_at": run_at
         }
         syslog.assert_awaited_once()
-        todo_id, user_id, event, detail = syslog.await_args.args
+        todo_id, user_id, event, detail = last_await(syslog).args
         assert (todo_id, user_id, event) == (
             "d7071d09ca908f903e13d1b4",
             "user-1",
@@ -469,8 +470,8 @@ class TestHealthCheckDormant:
         ):
             await _health_check_dormant(_doc(activity_at=activity_at), _pool())
 
-        assert f"dormant for {idle_days} days" in verdict.await_args.args[1]
-        assert syslog.await_args.args[3]["requeued_after_idle_days"] == idle_days
+        assert f"dormant for {idle_days} days" in last_await(verdict).args[1]
+        assert last_await(syslog).args[3]["requeued_after_idle_days"] == idle_days
 
     async def test_needs_attention_does_not_touch_the_schedule(self):
         pool = _pool()
@@ -526,7 +527,7 @@ class TestNotifyOverdue:
             )
 
         assert result is True
-        request = notify.await_args.args[0]
+        request = last_await(notify).args[0]
         assert request.facts == (
             TodoAttention(todo="Pay the invoice", state=TodoState.OVERDUE, days=2),
         )
@@ -613,7 +614,7 @@ class TestSendUserDormantDigest:
                 "user-1", [_doc(title="Unfinished thing", activity_at=NOW - timedelta(days=7))], NOW
             )
 
-        request = notify.await_args.args[0]
+        request = last_await(notify).args[0]
         assert request.id == notification_id("user-1", "dormant_digest", "", "2026-01-15")
         assert request.user_id == "user-1"
         assert request.source == NotificationSourceEnum.BACKGROUND_JOB
@@ -642,7 +643,7 @@ class TestSendUserDormantDigest:
                 NOW,
             )
 
-        request = notify.await_args.args[0]
+        request = last_await(notify).args[0]
         # Several todos are one message GAIA writes, linking the list.
         assert request.facts == (
             TodoAttention(todo="One", state=TodoState.DORMANT, days=10),
@@ -854,7 +855,7 @@ class TestMaintenanceSweep:
         }
         assert migrate.await_count == _MIGRATION_PAGE_SIZE + 1
         assert stable_object_id("done-legacy") in [c.args[0].id for c in migrate.await_args_list]
-        assert classify.await_args.args[2] == active
+        assert last_await(classify).args[2] == active
 
     async def test_a_dormant_owners_todos_are_not_swept(self):
         """The health checks call the LLM and notify; for an absent user both are spend nobody reads."""
@@ -1035,7 +1036,7 @@ class TestMaintenanceSweep:
             summary == "archived:0 notified_expired:0 notified_overdue:0 requeued:0 digest_items:1"
         )
         mocks["notify"].assert_awaited_once()
-        request = mocks["notify"].await_args.args[0]
+        request = last_await(mocks["notify"]).args[0]
         assert [fact.state for fact in request.facts] == [TodoState.DORMANT]
 
     async def test_todo_inside_its_cooldown_is_skipped_entirely(self):
@@ -1144,7 +1145,7 @@ class TestHealthCheckVerdict:
 class TestCanvasBounding:
     @staticmethod
     def _prompt(invoke: AsyncMock) -> str:
-        [message] = invoke.await_args.args[1]
+        [message] = last_await(invoke).args[1]
         return str(message.content)
 
     @pytest.mark.regression
@@ -1220,7 +1221,7 @@ class TestSweepSurvivesOneFailingTodo:
         )
         # The survivor is digested; the failed todo is not notified on the
         # strength of a check that never produced a verdict.
-        request = mocks["notify"].await_args.args[0]
+        request = last_await(mocks["notify"]).args[0]
         assert [fact.state for fact in request.facts] == [TodoState.DORMANT]
         assert request.links == (todo_link("ff482e15f3661af2ae270368"),)
 
@@ -1253,7 +1254,7 @@ class TestExpiredTierContainment:
 
         assert outcome == "notified"
         canvas.assert_awaited_once_with(doc)
-        assert "Canvas:\ncanvas body text\n" in health.await_args.args[1]
+        assert "Canvas:\ncanvas body text\n" in last_await(health).args[1]
 
     async def test_a_raising_expired_check_is_logged_and_the_other_todos_still_run(
         self,
@@ -1308,7 +1309,7 @@ class TestOverdueTier:
         assert (
             summary == "archived:0 notified_expired:0 notified_overdue:1 requeued:0 digest_items:0"
         )
-        request = mocks["notify"].await_args.args[0]
+        request = last_await(mocks["notify"]).args[0]
         assert [(fact.todo, fact.state) for fact in request.facts] == [
             ("Follow up with the client", TodoState.OVERDUE)
         ]
@@ -1368,7 +1369,7 @@ class TestDormantTierDetails:
 
         assert outcome == "needs_attention"
         canvas.assert_awaited_once_with(doc)
-        assert "Canvas:\ncanvas body text\n" in health.await_args.args[1]
+        assert "Canvas:\ncanvas body text\n" in last_await(health).args[1]
 
     async def test_the_requeue_jitter_spans_ten_to_a_hundred_and_twenty_seconds(self) -> None:
         # The jitter exists to spread re-queued executions across the minutes
@@ -1391,7 +1392,7 @@ class TestDormantTierDetails:
 
         assert outcome == "requeued"
         randint.assert_called_once_with(10, 120)
-        run_at = schedule.await_args.args[1]
+        run_at = last_await(schedule).args[1]
         assert (
             now_before + timedelta(seconds=42)
             <= run_at
@@ -1436,7 +1437,7 @@ class TestCanvasBoundIsInclusive:
         ):
             await _health_check_dormant(_doc(), _pool())
 
-        prompt = health.await_args.args[1]
+        prompt = last_await(health).args[1]
         assert f"Canvas:\n{canvas}\n" in prompt
         assert "trimmed" not in prompt
 

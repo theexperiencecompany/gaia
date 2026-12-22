@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi.routing import APIRoute, RouteContext
 import pytest
 
+from tests.helpers import present
 from tests.meta.response_types import walk_response
 
 BASELINE = Path(__file__).with_name("untyped_response_fields_baseline.txt")
@@ -64,7 +65,7 @@ def untyped(routes: list[RouteContext]) -> set[str]:
 def _label(ctx: RouteContext) -> str:
     route = ctx.original_route
     assert isinstance(route, APIRoute)
-    return f"{','.join(sorted(route.methods))} {ctx.path} ({route.name})"
+    return f"{','.join(sorted(present(route.methods)))} {ctx.path} ({route.name})"
 
 
 def test_no_new_untyped_response_field(

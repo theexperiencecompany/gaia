@@ -9,6 +9,7 @@ from app.models.composio_schemas.linear_tools import (
     LinearMember,
     LinearTeam,
 )
+from tests.helpers import unchecked
 
 
 class TestLinearGetAllTeamsInput:
@@ -30,16 +31,16 @@ class TestLinearMember:
         assert m.email == "a@b.com"
 
     def test_extra_fields_ignored(self):
-        m = LinearMember(id="mem1", displayName="ignored")
+        m = unchecked(LinearMember)(id="mem1", displayName="ignored")
         assert not hasattr(m, "displayName")
 
     def test_missing_id(self):
         with pytest.raises(ValidationError):
-            LinearMember()
+            unchecked(LinearMember)()
 
     def test_wrong_type_email(self):
         with pytest.raises(ValidationError):
-            LinearMember(id="mem1", email=123)
+            unchecked(LinearMember)(id="mem1", email=123)
 
 
 class TestLinearTeam:
@@ -65,12 +66,12 @@ class TestLinearTeam:
         assert m.members[0].name == "Alice"
 
     def test_extra_fields_ignored(self):
-        m = LinearTeam(id="team1", icon="ignored")
+        m = unchecked(LinearTeam)(id="team1", icon="ignored")
         assert not hasattr(m, "icon")
 
     def test_missing_id(self):
         with pytest.raises(ValidationError):
-            LinearTeam()
+            unchecked(LinearTeam)()
 
     def test_wrong_type_members(self):
         with pytest.raises(ValidationError):
@@ -113,5 +114,5 @@ class TestLinearGetAllTeamsData:
             m.get_teams()
 
     def test_extra_fields_ignored(self):
-        m = LinearGetAllTeamsData(items=[], extra="dropped")
+        m = unchecked(LinearGetAllTeamsData)(items=[], extra="dropped")
         assert not hasattr(m, "extra")

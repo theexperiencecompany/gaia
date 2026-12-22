@@ -11,6 +11,7 @@ from uuid import uuid4
 from langchain_core.messages import AIMessage
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
+from psycopg import AsyncConnection
 from pydantic import BaseModel, Field
 import pytest
 from redis.asyncio import Redis
@@ -48,7 +49,7 @@ async def memory_saver():
         from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
         from psycopg_pool import AsyncConnectionPool
 
-        pool = AsyncConnectionPool(
+        pool = AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
             conninfo=_POSTGRES_URL,
             min_size=1,
             max_size=3,

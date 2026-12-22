@@ -6,7 +6,7 @@ The subscription state changes themselves are the reducer's (test_subscription_e
 from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime
 import functools
-from typing import get_args
+from typing import Any, get_args
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 from dodopayments.types import WebhookEventType
@@ -40,7 +40,7 @@ from shared.py.analytics.catalog.billing import (
     SubscriptionRenewed,
 )
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conftest import (
     FAKE_EMAIL,
     FAKE_USER_ID,
@@ -372,7 +372,7 @@ class TestProcessWebhookIdempotency:
         mock_processed_webhook_repository,
     ):
         """It will not validate any better on a retry, so the claim is released for a corrected manual redelivery."""
-        bad_data = {"type": "payment.succeeded", "data": {}}
+        bad_data: dict[str, Any] = {"type": "payment.succeeded", "data": {}}
         with pytest.raises(ValidationError) as rejected:
             DodoWebhookEvent(**bad_data)
 
@@ -400,7 +400,11 @@ class TestProcessWebhookIdempotency:
         mock_processed_webhook_repository,
     ):
         """A missing data object logs as empty fields; the reason given is the envelope's, not the log model's."""
-        bad_data = {"business_id": "biz_1", "type": "payment.succeeded", "timestamp": "t"}
+        bad_data: dict[str, Any] = {
+            "business_id": "biz_1",
+            "type": "payment.succeeded",
+            "timestamp": "t",
+        }
         with pytest.raises(ValidationError) as rejected:
             DodoWebhookEvent(**bad_data)
 
@@ -1672,7 +1676,7 @@ class TestTheHandlerHandsTheReducerTheEventAsDodoSentIt:
         ) as apply_event:
             result = await webhook_service.process_webhook(event_data, "wh_stamped")
 
-        event = apply_event.await_args.args[0]
+        event = last_await(apply_event).args[0]
         assert event.kind is SubscriptionEventKind.RENEWED
         assert event.occurred_at == datetime(2025, 3, 4, 5, 6, 7, tzinfo=UTC)
         assert event.data.subscription_id == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]

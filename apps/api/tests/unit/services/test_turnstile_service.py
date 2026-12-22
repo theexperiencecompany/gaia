@@ -136,6 +136,7 @@ async def test_a_siteverify_failure_refuses_with_503_never_accepts(
         await verify_turnstile_token("tok-123", None)
 
     cause = excinfo.value.meta["cause"]
+    assert isinstance(cause, str)
     assert cause == f"siteverify failed: {error_type}"
     _assert_unavailable(excinfo.value, cause)
     args, kwargs = mock_log.error.call_args

@@ -42,7 +42,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Any
+from typing import Any, NoReturn, override
 
 # The envelope every emitted line carries on BOTH runtimes — the shared half of
 # libs/shared/py/logging.py::_CORE_KEYS and ENVELOPE_KEYS in
@@ -118,15 +118,16 @@ class Violation:
     rule: str
     detail: str
 
+    @override
     def __str__(self) -> str:
         return f"  line {self.line_no}: [{self.rule}] {self.detail}"
 
 
-def _reject_constant(name: str) -> Any:  # noqa: ANN401 -- framework contract
+def _reject_constant(name: str) -> NoReturn:
     raise ValueError(f"bare {name} is not valid JSON — strict parsers drop the line")
 
 
-def _iso(value: Any) -> bool:  # noqa: ANN401 -- framework contract
+def _iso(value: object) -> bool:
     try:
         datetime.fromisoformat(str(value))
         return True

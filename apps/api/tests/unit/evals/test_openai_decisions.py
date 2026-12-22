@@ -4,7 +4,7 @@ httpx is mocked — the network boundary. The question translation and the answe
 parsing are the production code under test and run for real.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -32,7 +32,7 @@ NOUL_QUESTION: dict[str, object] = {
 
 
 @contextmanager
-def _serving(body: Mapping[str, object]) -> Iterator[AsyncMock]:
+def _serving(body: Mapping[str, object]) -> Generator[AsyncMock]:
     response = MagicMock()
     response.json.return_value = body
     client = AsyncMock()

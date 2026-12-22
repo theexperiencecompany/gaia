@@ -10,7 +10,7 @@ user about) lets that one step through.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from functools import partial
 from typing import Annotated
@@ -111,7 +111,7 @@ def _said(
 
 
 @asynccontextmanager
-async def _driving(config: RunnableConfig) -> AsyncIterator[LiveBrowser]:
+async def _driving(config: RunnableConfig) -> AsyncGenerator[LiveBrowser]:
     """Hold the conversation's open browser for one tool call; raise BrowserNotOpen when there is none."""
     browser = await attached_browser(_owner(config))
     if browser is None:

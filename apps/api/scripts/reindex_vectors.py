@@ -34,7 +34,7 @@ async def _prune_other_models(*, dry_run: bool) -> int:
                 counted = await session.execute(
                     select(func.count()).select_from(table.entity).where(stale)
                 )
-                removed += counted.scalar_one()
+                removed += cast("int", counted.scalar_one())
             else:
                 result = await session.execute(delete(table.entity).where(stale))
                 removed += cast(CursorResult[Any], result).rowcount

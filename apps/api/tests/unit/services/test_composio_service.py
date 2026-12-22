@@ -17,6 +17,7 @@ from app.constants.integrations import (
     GMAIL_INTEGRATION_ID,
 )
 from app.services.composio import auth_config_resolver
+from app.services.composio.composio_service import ComposioService
 from app.services.composio.error_detail import (
     AuthConfigNotFoundError,
     is_auth_config_not_found,
@@ -914,6 +915,7 @@ class TestInitComposioService:
             mock_settings.COMPOSIO_KEY = "env-key"
             service = mod.init_composio_service().loader_func()
         assert mock_composio_cls.call_args.kwargs["api_key"] == "stored-key"
+        assert isinstance(service, ComposioService)
         assert service.composio is fake_sdk
 
     def test_env_fallback_when_nothing_is_stored(self):
@@ -927,6 +929,7 @@ class TestInitComposioService:
         ):
             service = mod.init_composio_service().loader_func()
         assert mock_composio_cls.call_args.kwargs["api_key"] == "env-key"
+        assert isinstance(service, ComposioService)
         assert service.composio is fake_sdk
 
     def test_unconfigured_fails_loud_instead_of_building_a_dead_service(self):

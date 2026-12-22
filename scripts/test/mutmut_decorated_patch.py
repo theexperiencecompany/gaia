@@ -26,11 +26,15 @@ decorated-function branch changed.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+
 import libcst as cst
 from libcst.metadata import PositionProvider
 from mutmut.mutation.file_mutation import (
+    MODULE_STATEMENT,
     NEVER_MUTATE_FUNCTION_CALLS,
     NEVER_MUTATE_FUNCTION_NAMES,
+    Mutation,
     MutationVisitor,
 )
 
@@ -118,7 +122,14 @@ _orig_arrange = _file_mutation.function_trampoline_arrangement
 _REEXECUTE_SAFE_DECORATORS = ("classmethod", "staticmethod")
 
 
-def _patched_arrange(function, mutants, class_name):
+def _patched_arrange(
+    function: cst.FunctionDef, mutants: Iterable[Mutation], class_name: str | None
+) -> tuple[
+    Sequence[MODULE_STATEMENT],
+    Sequence[MODULE_STATEMENT],
+    Sequence[MODULE_STATEMENT],
+    Sequence[str],
+]:
     decls, method_nodes, assignments, names = _orig_arrange(function, mutants, class_name)
     fixed = [method_nodes[0]]
     for node in method_nodes[1:]:
@@ -136,7 +147,7 @@ def _patched_arrange(function, mutants, class_name):
     return decls, fixed, assignments, names
 
 
-_file_mutation.function_trampoline_arrangement = _patched_arrange
+vars(_file_mutation)["function_trampoline_arrangement"] = _patched_arrange
 
 
 # The covered-lines coverage pass unloads EVERY module imported during the
@@ -149,13 +160,14 @@ _file_mutation.function_trampoline_arrangement = _patched_arrange
 # safe and fixes the whole class.
 import importlib as _importlib
 import sys as _sys
+from types import ModuleType
 
 from mutmut import code_coverage as _code_coverage
 
 _orig_unload = _code_coverage._unload_modules_not_in
 
 
-def _patched_unload(modules: dict) -> None:
+def _patched_unload(modules: dict[str, ModuleType]) -> None:
     for name in list(_sys.modules):
         if name == "mutmut.code_coverage":
             continue
@@ -167,7 +179,7 @@ def _patched_unload(modules: dict) -> None:
     _importlib.invalidate_caches()
 
 
-_code_coverage._unload_modules_not_in = _patched_unload
+vars(_code_coverage)["_unload_modules_not_in"] = _patched_unload
 
 
 # mutmut's stack walk resolves every caller frame with
@@ -246,5 +258,5 @@ def _patched_record_trampoline_hit(name: str, caller: str | None = None) -> None
         _state().function_dependencies[name].add(caller)
 
 
-_mutmut_main.record_trampoline_hit = _patched_record_trampoline_hit
-_trampoline_mod.record_trampoline_hit = _patched_record_trampoline_hit
+vars(_mutmut_main)["record_trampoline_hit"] = _patched_record_trampoline_hit
+vars(_trampoline_mod)["record_trampoline_hit"] = _patched_record_trampoline_hit

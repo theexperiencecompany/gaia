@@ -16,7 +16,7 @@ import asyncio
 from collections.abc import Iterable
 import copy
 import json
-from typing import NoReturn, TypedDict, cast
+from typing import NoReturn, TypedDict, cast, override
 
 from langchain_core.tools import BaseTool
 from mcp.types import (
@@ -213,9 +213,11 @@ def _alternatives(schema: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
 def _declared_nodes(schema: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
     declared: list[dict[str, JsonValue]] = []
     for alternative in _alternatives(schema):
-        node: JsonSchemaNode = cast(JsonSchemaNode, alternative)
-        if "properties" in alternative and isinstance(node["properties"], dict):
-            declared.append(node["properties"])
+        match alternative:
+            case {"properties": dict() as properties}:
+                declared.append(properties)
+            case _:
+                pass
     return declared
 
 
@@ -274,6 +276,7 @@ class SanitizingLangChainAdapter(LangChainAdapter):
     destructiveHint.
     """
 
+    @override
     def fix_schema(self, schema: JsonValue) -> JsonValue:
         """Fix a JSON schema for Pydantic: type arrays, bare enums, underscore-prefixed properties."""
         return self._sanitize(schema, None)
@@ -313,6 +316,7 @@ class SanitizingLangChainAdapter(LangChainAdapter):
             node["required"] = [names.get(name, name) for name in required]
         return schema
 
+    @override
     def _convert_tool(self, mcp_tool: MCPTool, connector: BaseConnector) -> BaseTool | None:
         """Convert an MCP tool to LangChain format.
 
@@ -329,19 +333,25 @@ class SanitizingLangChainAdapter(LangChainAdapter):
             name: str = mcp_tool.name or "NO NAME"
             mcp_name: str = mcp_tool.name
             description: str = mcp_tool.description or ""
-            args_schema: type[BaseModel] = _mcp_use_lc_adapter.jsonschema_to_pydantic(
-                adapter_self.fix_schema(copy.deepcopy(mcp_tool.inputSchema))
+            args_schema: type[BaseModel] = _mcp_use_lc_adapter.jsonschema_to_pydantic(  # ty: ignore[incompatible-mutable-override]  # set once per tool class, never reassigned
+                cast(
+                    "dict[str, JsonValue]",
+                    adapter_self.fix_schema(copy.deepcopy(mcp_tool.inputSchema)),
+                )
             )
             server_schema: dict[str, JsonValue] = mcp_tool.inputSchema
             tool_connector: BaseConnector = connector
-            handle_tool_error: bool = True
+            handle_tool_error: bool = True  # ty: ignore[incompatible-mutable-override]  # set once per tool class, never reassigned
 
+            @override
             def __repr__(self) -> str:
                 return f"MCP tool: {self.name}: {self.description}"
 
+            @override
             def _run(self, **kwargs: object) -> NoReturn:
                 raise NotImplementedError("MCP tools only support async operations")
 
+            @override
             async def _arun(
                 self, **kwargs: object
             ) -> str | list[ContentBlock] | _FormattedToolError:
@@ -350,8 +360,10 @@ class SanitizingLangChainAdapter(LangChainAdapter):
                     # Equivalent under mutation: the generated models hold only JSON-native values.
                     as_json = _ARGUMENTS.dump_python(kwargs, mode="json")  # pragma: no mutate
                     arguments = _to_server_names(as_json, self.server_schema)
-                    tool_result: CallToolResult = await self.tool_connector.call_tool(
-                        self.mcp_name, arguments
+                    # cast: mcp_use's connector is untyped.
+                    tool_result = cast(
+                        CallToolResult,
+                        await self.tool_connector.call_tool(self.mcp_name, arguments),
                     )
                 except Exception as e:
                     if self.handle_tool_error:

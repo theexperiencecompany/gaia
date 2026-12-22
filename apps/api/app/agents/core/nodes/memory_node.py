@@ -178,7 +178,7 @@ async def _messages_to_ingest(
         if messages[index].id == mark:
             cut = index + 1
             if cut >= len(messages):
-                return [], 0
+                return list[AnyMessage](), 0
             context_start = max(0, cut - MEMORY_DELTA_CONTEXT_MESSAGES)
             return messages[context_start:], cut - context_start
     return messages, 0

@@ -377,7 +377,7 @@ class ChannelPreferences(ResponseModel):
     """User notification channel preferences.
 
     One field per ``USER_CONFIGURABLE_CHANNELS`` member; the fields are spelled out
-    so FastAPI and mypy see real types, and a unit test pins the set against the
+    so FastAPI and ty see real types, and a unit test pins the set against the
     enum so the two cannot drift.
     """
 

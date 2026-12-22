@@ -24,8 +24,10 @@ import time
 from typing import TypedDict, TypeVar
 
 from arq.connections import ArqRedis
+from arq.typing import WorkerCoroutine
 from arq.worker import Function, func as arq_func
 
+from app.utils.callables import callable_name
 from app.workers.config.worker_settings import (
     ARQ_BACKSTOP_GRACE_SECONDS,
     WORKER_JOB_TIMEOUT_SECONDS,
@@ -64,14 +66,14 @@ def arq_task(
     func: ArqTask[T],
     *,
     timeout_seconds: float = WORKER_JOB_TIMEOUT_SECONDS,
-) -> ArqTask[T]:
+) -> WorkerCoroutine:
     """Wrap an ARQ task coroutine in the wide-event + metrics envelope, cut off at timeout_seconds.
 
     A task given its own timeout_seconds must be registered with ARQ through
     arq_function, or ARQ's default timeout would cancel it first.
     """
 
-    task_name = func.__name__
+    task_name = callable_name(func)
 
     @functools.wraps(func)
     async def wrapper(ctx: Mapping[str, object], *args: object, **kwargs: object) -> T:

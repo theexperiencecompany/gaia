@@ -81,7 +81,7 @@ setup_warnings()
 # Warmup tasks are tracked so shutdown can cancel them. `spawn_logged_task`
 # already keeps its own strong reference for GC safety and gives each task a
 # wide-event boundary; this list exists purely for the cancel-on-shutdown pass.
-_background_tasks: list[asyncio.Task] = []
+_background_tasks: list[asyncio.Task[None]] = []
 
 
 def _initialize_in_background(

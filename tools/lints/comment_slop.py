@@ -36,12 +36,11 @@ MAX_CONSECUTIVE = 3
 _PRAGMA_PREFIXES = (
     "#!",
     "# noqa",
-    "# type:",
+    "# ty:",
     "# ruff",
     "# pragma",
     "# fmt",
     "# pylint",
-    "# mypy",
     "# nosec",
     "# pyright",
     "# NOSONAR",

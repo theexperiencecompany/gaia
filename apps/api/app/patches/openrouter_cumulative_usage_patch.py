@@ -30,7 +30,7 @@ from langchain_openrouter import ChatOpenRouter
 from shared.py.wide_events import log
 
 #: Typed as pass-throughs: hands them whatever it was handed. Spelling the
-#: params out would make mypy map object-typed **kwargs onto the run_manager
+#: params out would make ty map object-typed **kwargs onto the run_manager
 #: slot these calls deliberately leave empty.
 _ORIGINAL_STREAM: Callable[..., Iterator[ChatGenerationChunk]] = ChatOpenRouter._stream
 _ORIGINAL_ASTREAM: Callable[..., AsyncIterator[ChatGenerationChunk]] = ChatOpenRouter._astream
@@ -130,7 +130,7 @@ async def _astream(
 def apply() -> None:
     """Rebind ChatOpenRouter's streaming generators to the usage-normalising ones."""
     # setattr through a variable name: monkeypatching a method is exactly what
-    # this patch exists to do, and neither mypy's method-assign check nor ruff's
+    # this patch exists to do, and neither the checker's method-assign check nor ruff's
     # B010 has a way to express "this assignment is the point".
     replacements: dict[str, object] = {"_stream": _stream, "_astream": _astream}
     for method_name, replacement in replacements.items():

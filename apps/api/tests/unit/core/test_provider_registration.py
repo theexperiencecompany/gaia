@@ -34,7 +34,7 @@ from app.helpers.lifespan_helpers import StartupService
 from app.services.todos.desk_mail_buckets import desk_bucketed_views
 from app.utils.concurrency import reset_captured_loop
 from shared.py.wide_events import spawn_logged_task
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 _MOD = "app.core.provider_registration"
 
@@ -102,7 +102,7 @@ class TestBlockingStartupHonorsStrategy:
         await unified_startup()
 
         auto_init_spy.assert_awaited_once()
-        assert auto_init_spy.await_args.kwargs.get("strict") is True, (
+        assert last_await(auto_init_spy).kwargs.get("strict") is True, (
             "blocking startup must run auto-init strict so ERROR providers fail loud"
         )
 

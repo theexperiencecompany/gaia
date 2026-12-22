@@ -1,7 +1,7 @@
 """Behaviour tests for MCPClient's connect, disconnect and name-resolution lifecycle."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Coroutine, Iterator
+from collections.abc import Awaitable, Callable, Coroutine, Generator, Iterator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -323,7 +323,7 @@ class TestDropLocal:
 @contextmanager
 def _disconnect_seams(
     client: MCPClient, spawn_result: MagicMock | None
-) -> Iterator[tuple[list[str], AsyncMock, AsyncMock]]:
+) -> Generator[tuple[list[str], AsyncMock, AsyncMock]]:
     spawned: list[str] = []
     with (
         patch(f"{_MODULE}._spawn_background", _closing_spawn(spawn_result, spawned)),
@@ -368,7 +368,7 @@ class TestConnectUnlisted:
     @contextmanager
     def _seams(
         self, client: MCPClient, connect: AsyncMock, get_connected: AsyncMock
-    ) -> Iterator[None]:
+    ) -> Generator[None]:
         with (
             patch.object(client, "connect", connect),
             patch(f"{_MODULE}.get_connected_integration_ids", get_connected),

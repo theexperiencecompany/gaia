@@ -88,7 +88,7 @@
     "type-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "UV_PROJECT_ENVIRONMENT=.venv-voice-agent uv run --project apps/voice-agent --frozen --group dev mypy apps/voice-agent/src --ignore-missing-imports --cache-dir \"${MYPY_CACHE_DIR:-.mypy_cache}/voice-agent\""
+        "command": "UV_PROJECT_ENVIRONMENT=.venv-voice-agent uv run --project apps/voice-agent --frozen --group dev ty check --output-format concise apps/voice-agent"
       },
       "cache": true,
       "inputs": [
@@ -104,7 +104,7 @@
       "metadata": {
         "ci": {
           "job": "lint-python",
-          "check": "mypy-voice-agent",
+          "check": "types-voice-agent",
           "area": "python"
         }
       }

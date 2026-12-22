@@ -610,7 +610,7 @@ class WorkflowService:
                 updated = await workflow_repository.update_for_user(workflow_id, user_id, update)
             except Exception as db_err:
                 # Compensate: unregister newly created triggers so they don't become orphaned
-                if registered_trigger_ids is not None:
+                if registered_trigger_ids is not None and update.trigger_config is not None:
                     log.error(
                         f"{LogTag.WORKFLOW} Database update failed for workflow ; unregistering newly registered triggers",
                         workflow_id=workflow_id,
@@ -621,7 +621,7 @@ class WorkflowService:
                     )
                     await TriggerService.unregister_triggers(
                         user_id,
-                        new_trigger_config.trigger_name or "",
+                        update.trigger_config.trigger_name or "",
                         registered_trigger_ids,
                         workflow_id,
                     )
@@ -1127,7 +1127,7 @@ class WorkflowService:
             id=row.id,
             title=row.title,
             description=row.description,
-            slug=row.slug,
+            slug=row.public_slug,
             prompt=row.prompt,
             icon=row.icon,
             icon_color=row.icon_color,

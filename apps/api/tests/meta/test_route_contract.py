@@ -15,6 +15,7 @@ here, not in a frontend type-check three PRs later.
 from collections import Counter
 import types
 import typing
+from typing import cast
 
 from fastapi import APIRouter, FastAPI
 from fastapi.datastructures import DefaultPlaceholder
@@ -23,9 +24,10 @@ from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 from starlette import status
 from starlette.responses import Response
 
-from app.core.openapi import api_operation_id
+from app.core.openapi import OperationRoute, api_operation_id
 from app.schemas.common import ResponseModel
 from app.schemas.errors import ErrorEnvelope
+from tests.helpers import present
 from tests.meta.response_types import walk_response
 
 _SCHEMA_REF_PREFIX = "#/components/schemas/"
@@ -50,7 +52,7 @@ _OMITTING_OPTIONS = ("response_model_exclude_none", "response_model_exclude_unse
 def _label(ctx: RouteContext) -> str:
     route = ctx.original_route
     assert isinstance(route, APIRoute)
-    return f"{','.join(sorted(route.methods))} {ctx.path} ({route.name})"
+    return f"{','.join(sorted(present(route.methods)))} {ctx.path} ({route.name})"
 
 
 def _returns_response_subclass(route: APIRoute) -> bool:
@@ -104,9 +106,9 @@ def test_every_documented_route_is_tagged(routes: list[RouteContext]) -> None:
 def test_operation_ids_are_tag_and_name_not_path(routes: list[RouteContext]) -> None:
     """A path-derived id renames the generated client type whenever a route moves."""
     drifted = [
-        f"{_label(ctx)}: {ctx.unique_id!r} != {api_operation_id(ctx)!r}"
+        f"{_label(ctx)}: {ctx.unique_id!r} != {api_operation_id(cast(OperationRoute, ctx))!r}"
         for ctx in routes
-        if ctx.unique_id != api_operation_id(ctx)
+        if ctx.unique_id != api_operation_id(cast(OperationRoute, ctx))
     ]
     assert drifted == [], "operation ids not of the form <tag>_<name>:\n  " + "\n  ".join(drifted)
 
@@ -219,7 +221,7 @@ def test_every_error_response_is_the_json_envelope(
         # health's 503 is DegradedHealthResponse: the handler's own return type,
         # set on the injected Response — a documented body, not a shadowed one.
         allowed_refs = _declared_body_refs(route) | envelope_refs
-        for method in route.methods:
+        for method in present(route.methods):
             responses = schema["paths"][ctx.path_format][method.lower()]["responses"]
             for code, response in responses.items():
                 # 3xx is a redirect route's own success status, not an error.

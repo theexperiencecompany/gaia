@@ -1,6 +1,7 @@
 """Notifications (with channels) and short links."""
 
 from collections.abc import Mapping
+from typing import cast
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
@@ -110,8 +111,7 @@ def details_from_metadata(
         details: BaseModel = DETAILS_ADAPTER.validate_python(candidate)
     except ValidationError:
         return None
-    dumped: dict[str, object] = details.model_dump(mode="json")
-    return dumped
+    return cast("dict[str, object]", details.model_dump(mode="json"))
 
 
 def notification_request_today(document: RawDocument) -> RawDocument:

@@ -17,7 +17,7 @@ hand-written curl. SCHEMA_FUZZ_FULL=1 also raises SCHEMA_FUZZ_EXAMPLES.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 import os
@@ -171,7 +171,7 @@ def _fail_if_parallel() -> None:
 
 
 @contextmanager
-def _uvicorn_process(log_path: Path, redis_url: str) -> Iterator[subprocess.Popen[bytes]]:
+def _uvicorn_process(log_path: Path, redis_url: str) -> Generator[subprocess.Popen[bytes]]:
     """Run the real app under uvicorn, terminated on the way out.
 
     Output goes to a file rather than subprocess.PIPE: nothing drains a pipe
@@ -246,7 +246,7 @@ def _mint_dev_user(url: str, log_path: Path) -> str:
 
 
 @contextmanager
-def _pro_subscription(url: str, redis_url: str) -> Iterator[None]:
+def _pro_subscription(url: str, redis_url: str) -> Generator[None]:
     """Give the fuzz user Pro through the dev seed for the session, then delete the user.
 
     The API is paid-only, so a free fuzz user would 402 on most of the scoped operations and
@@ -297,7 +297,7 @@ def schema(live_api_url: str):
 
 def _fuzz_scoped_operations(schema, data) -> None:
     """Assert no 5xx, schema-valid responses, and no undocumented status codes on the scoped operations (or all operations under SCHEMA_FUZZ_FULL=1)."""
-    import schemathesis
+    import schemathesis.core.result
     from schemathesis.schemas import BaseSchema
 
     assert isinstance(schema, BaseSchema)

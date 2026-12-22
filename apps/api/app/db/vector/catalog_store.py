@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import hashlib
 import json
-from typing import cast
+from typing import cast, override
 
 from langchain_core.embeddings import Embeddings
 from langgraph.store.base import (
@@ -147,10 +147,12 @@ def _search_branch(
 class CatalogStore(BaseStore):
     """BaseStore over catalog_embeddings, embedding with the catalog embedder."""
 
+    @override
     def batch(self, ops: Iterable[Op]) -> list[Result]:
         """Not supported: the store's engine is bound to the running event loop."""
         raise NotImplementedError("CatalogStore is async only; use abatch")
 
+    @override
     async def abatch(self, ops: Iterable[Op]) -> list[Result]:
         """Run get and search ops, then apply the puts; list_namespaces is not supported.
 

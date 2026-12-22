@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Coroutine, Iterator
+from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -18,10 +19,15 @@ from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel, Field
 import redis
+from sqlalchemy import func, select
 
 from app.config.settings import settings
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, RATE_LIMIT_KEY_PREFIX
-from app.db.postgresql import close_postgresql_db, init_postgresql_engine
+from app.db.postgresql import (
+    close_postgresql_db,
+    get_postgresql_engine,
+    init_postgresql_engine,
+)
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
@@ -118,6 +124,16 @@ class Store:
 
     def _run(self, work: Coroutine[Any, Any, _T]) -> _T:
         return self._loop.run_until_complete(work)
+
+    def now(self) -> datetime:
+        """Return the database's own clock."""
+
+        async def read() -> datetime:
+            engine = await get_postgresql_engine()
+            async with engine.connect() as connection:
+                return cast(datetime, (await connection.execute(select(func.now()))).scalar_one())
+
+        return self._run(read())
 
     def close(self) -> None:
         """Close the Postgres engine and the store's loop."""

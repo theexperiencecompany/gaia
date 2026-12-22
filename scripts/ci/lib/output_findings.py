@@ -250,8 +250,8 @@ def _ruff(lines: list[str]) -> Iterator[_Hit]:
 _LineReader = tuple[re.Pattern[str], Callable[[re.Match[str]], str] | None]
 
 _LINE_READERS: list[_LineReader] = [
-    # mypy: path:line[:col]: error: msg
-    (re.compile(r"^(?P<file>[^:\s]+):(?P<line>\d+):(?:\d+:)?\s*error:"), None),
+    # ty concise: path:line:col: error[rule] msg
+    (re.compile(r"^(?P<file>[^:\s]+):(?P<line>\d+):(?:\d+:)?\s*error[:\[]"), None),
     # tsc: path(line,col): error TS...
     (re.compile(r"^(?P<file>[^\(\s]+)\((?P<line>\d+),\d+\):\s*error"), None),
     # ruff concise: path:line:col: CODE msg

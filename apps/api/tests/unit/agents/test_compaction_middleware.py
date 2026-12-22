@@ -20,7 +20,6 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
-from langgraph.graph import StateGraph
 from langgraph.types import Command
 import pytest
 
@@ -47,6 +46,7 @@ from app.constants.summarization import (
     MIN_COMPACTION_SIZE,
 )
 from app.services.storage import JuiceFSUnavailable
+from tests.helpers import last_await, present, state_graph
 
 
 class _StubLog:
@@ -237,11 +237,11 @@ class TestAwrapToolCall:
         assert message.additional_kwargs["compacted"] is True
         assert message.additional_kwargs["compaction_strategy"] == "workspace_spill"
         assert message.additional_kwargs["workspace_path"] == WROTE[1]
-        rel_path = mock_write.await_args.kwargs["relative_path"]
+        rel_path = last_await(mock_write).kwargs["relative_path"]
         assert rel_path.startswith("tool_outputs/") and rel_path.endswith(".json")
         # the FULL raw content is what gets persisted (recoverable and mineable
         # by query_json/grep), not the preview or a metadata wrapper
-        assert mock_write.await_args.kwargs["content"] == big
+        assert last_await(mock_write).kwargs["content"] == big
 
     @pytest.mark.regression
     async def test_compaction_keeps_the_tool_messages_artifact(self) -> None:
@@ -1045,7 +1045,7 @@ class TestLLMSummarizeInternals:
         )
 
         assert result == "ok"  # stripped
-        system, human = _DIGEST_CAPTURE["messages"]
+        system, human = present(_DIGEST_CAPTURE)["messages"]
         assert isinstance(system, SystemMessage) and "4000" in system.content
         assert isinstance(human, HumanMessage)
         assert "Tool: my_tool" in human.content
@@ -2104,7 +2104,7 @@ class TestDigestNeverStreamsAsReply:
             await cm._llm_summarize_output(llm, "x" * 10_000, "web")
             return {"done": True}
 
-        builder = StateGraph(_S, input_schema=_S, output_schema=_S)
+        builder = state_graph(_S, input_schema=_S, output_schema=_S)
         builder.add_node("tools", tool_node)
         builder.set_entry_point("tools")
         silent_flags = [

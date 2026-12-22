@@ -48,7 +48,10 @@ class ToolContract(BaseModel):
     @property
     def effective_output_schema(self) -> dict[str, JsonValue] | None:
         """The provider's return shape, else the one observed from real calls."""
-        return self.provider_output_schema or self.observed_output_schema
+        return cast(
+            "dict[str, JsonValue] | None",
+            self.provider_output_schema or self.observed_output_schema,
+        )
 
 
 async def full_tool_info(user_id: str | None, tool_name: str) -> ToolContract | None:

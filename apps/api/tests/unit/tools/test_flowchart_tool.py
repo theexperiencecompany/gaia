@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from tests.tool_helpers import tool_coroutine
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -28,7 +30,7 @@ class TestCreateFlowchart:
         """Returns a prompt dict with the rendered template, default TD direction."""
         from app.agents.tools.flowchart_tool import create_flowchart
 
-        result = await create_flowchart.coroutine(
+        result = await tool_coroutine(create_flowchart)(
             config=_make_config(),
             description="User login flow",
         )
@@ -41,7 +43,7 @@ class TestCreateFlowchart:
         """Custom direction LR is used in the prompt."""
         from app.agents.tools.flowchart_tool import create_flowchart
 
-        result = await create_flowchart.coroutine(
+        result = await tool_coroutine(create_flowchart)(
             config=_make_config(),
             description="Data pipeline",
             direction="LR",
@@ -54,7 +56,7 @@ class TestCreateFlowchart:
         """Bottom-to-top direction works correctly."""
         from app.agents.tools.flowchart_tool import create_flowchart
 
-        result = await create_flowchart.coroutine(
+        result = await tool_coroutine(create_flowchart)(
             config=_make_config(),
             description="Hierarchy chart",
             direction="BT",
@@ -66,7 +68,7 @@ class TestCreateFlowchart:
         """Right-to-left direction works correctly."""
         from app.agents.tools.flowchart_tool import create_flowchart
 
-        result = await create_flowchart.coroutine(
+        result = await tool_coroutine(create_flowchart)(
             config=_make_config(),
             description="Process flow",
             direction="RL",
@@ -78,7 +80,7 @@ class TestCreateFlowchart:
         """Invalid direction is normalized to TD."""
         from app.agents.tools.flowchart_tool import create_flowchart
 
-        result = await create_flowchart.coroutine(
+        result = await tool_coroutine(create_flowchart)(
             config=_make_config(),
             description="Test chart",
             direction="INVALID",
@@ -91,7 +93,7 @@ class TestCreateFlowchart:
     async def test_empty_direction_defaults_to_td(self) -> None:
         from app.agents.tools.flowchart_tool import create_flowchart
 
-        result = await create_flowchart.coroutine(
+        result = await tool_coroutine(create_flowchart)(
             config=_make_config(),
             description="Simple flow",
             direction="",
@@ -103,7 +105,7 @@ class TestCreateFlowchart:
         """Result structure is a dict with exactly the 'prompt' key."""
         from app.agents.tools.flowchart_tool import create_flowchart
 
-        result = await create_flowchart.coroutine(
+        result = await tool_coroutine(create_flowchart)(
             config=_make_config(),
             description="Any description",
         )
@@ -117,7 +119,7 @@ class TestCreateFlowchart:
         from app.agents.tools.flowchart_tool import create_flowchart
 
         desc = "CI/CD pipeline with testing and deployment stages"
-        result = await create_flowchart.coroutine(
+        result = await tool_coroutine(create_flowchart)(
             config=_make_config(),
             description=desc,
         )

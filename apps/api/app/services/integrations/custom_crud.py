@@ -1,7 +1,6 @@
 """Custom integration CRUD operations."""
 
 from datetime import UTC, datetime
-from typing import cast
 import uuid
 
 from mcp_use.client.exceptions import OAuthAuthenticationError
@@ -301,7 +300,7 @@ async def delete_custom_integration(user_id: str, integration_id: str) -> bool:
         # No catalog row — drop this user's link. Mutator deletes+invalidates
         # atomically (False if nothing); cast back since @CacheInvalidator
         # erases the return type to Any (app/decorators/caching.py).
-        return cast(bool, await remove_user_integration(user_id, integration_id))
+        return await remove_user_integration(user_id, integration_id)
 
     if doc.created_by == user_id:
         return await _delete_owned_integration(doc, user_id, integration_id)
@@ -341,14 +340,14 @@ async def _connect_created(
     request: CreateCustomIntegrationRequest,
     integration: Integration,
     mcp_client: MCPClient,
-) -> tuple[Integration | None, CustomIntegrationConnectionResult]:
+) -> tuple[Integration, CustomIntegrationConnectionResult]:
     """Connect a freshly created custom integration by bearer token, OAuth or no auth."""
     integration_id = integration.integration_id
 
     # Bearer token flow - store and connect
     if request.bearer_token:
         return await _connect_with_bearer_token(
-            user_id, integration_id, request.bearer_token, mcp_client
+            user_id, integration, request.bearer_token, mcp_client
         )
 
     # Probe for auth requirements
@@ -385,9 +384,10 @@ async def _probe_connection_safely(mcp_client: MCPClient, server_url: str) -> Mc
 
 
 async def _connect_with_bearer_token(
-    user_id: str, integration_id: str, bearer_token: str, mcp_client: MCPClient
-) -> tuple[Integration | None, CustomIntegrationConnectionResult]:
+    user_id: str, integration: Integration, bearer_token: str, mcp_client: MCPClient
+) -> tuple[Integration, CustomIntegrationConnectionResult]:
     """Store bearer token and attempt connection."""
+    integration_id = integration.integration_id
     token_store = MCPTokenStore(user_id)
     await token_store.store_bearer_token(integration_id, bearer_token)
 
@@ -395,10 +395,8 @@ async def _connect_with_bearer_token(
         tools = await mcp_client.connect(integration_id)
         await update_user_integration_status(user_id, integration_id, IntegrationStatus.CONNECTED)
     except Exception as e:
-        return await _get_integration(integration_id), _connect_failed(
-            integration_id, str(e), type(e).__name__
-        )
-    return await _get_integration(integration_id), CustomIntegrationConnectionResult(
+        return await _reread(integration), _connect_failed(integration_id, str(e), type(e).__name__)
+    return await _reread(integration), CustomIntegrationConnectionResult(
         status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
     )
 
@@ -435,9 +433,9 @@ def _connect_failed(
     return CustomIntegrationConnectionResult(status="failed", error=error)
 
 
-async def _get_integration(integration_id: str) -> Integration | None:
-    """Fetch integration from database."""
-    return await integration_repository.get(integration_id)
+async def _reread(integration: Integration) -> Integration:
+    """Return the row as the connect left it, or as created when it was deleted meanwhile."""
+    return await integration_repository.get(integration.integration_id) or integration
 
 
 async def _build_oauth_result(

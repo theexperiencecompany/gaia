@@ -39,7 +39,7 @@ class _SessionSettings(TypedDict):
 
 #: Every checkpointer connection's session: autocommit, since the saver's DDL builds indexes
 #: concurrently, and every query prepared on first run (PgBouncer tracks protocol-level ones).
-SESSION_SETTINGS = _SessionSettings(autocommit=True, prepare_threshold=0)
+SESSION_SETTINGS: _SessionSettings = _SessionSettings(autocommit=True, prepare_threshold=0)
 
 
 class CheckpointerManager:
@@ -84,7 +84,7 @@ class CheckpointerManager:
         # so the pool's own factory is irrelevant — kept on default tuple rows
         # since other callers (cleanup, retention) index by position.
         self.checkpointer = AsyncPostgresSaver(
-            conn=cast(AsyncConnectionPool[AsyncConnection[DictRow]], self.pool)
+            conn=cast(AsyncConnectionPool[AsyncConnection[DictRow]], self.pool)  # ty: ignore[disjoint-cast]  # the saver sets its own row factory on every cursor
         )
         if settings.deployment.migrates_on_boot:
             await migrate_langgraph_tables(self.conninfo)
@@ -94,6 +94,12 @@ class CheckpointerManager:
         """Close the connection pool and cleanup resources."""
         if self.pool:
             await self.pool.close()
+
+    def get_pool(self) -> AsyncConnectionPool[AsyncConnection[TupleRow]]:
+        """Get the initialized connection pool."""
+        if self.pool is None:
+            raise RuntimeError("Checkpointer has not been initialized. Call setup() first.")
+        return self.pool
 
     def get_checkpointer(self) -> AsyncPostgresSaver:
         """Get the initialized checkpointer."""
@@ -106,7 +112,11 @@ async def migrate_langgraph_tables(conninfo: str) -> None:
     """Create or migrate the checkpointer's tables, one starter at a time, minus their redundant indexes."""
     # A session lock on an autocommit connection, held across the setup, so concurrent
     # starters (dev API replicas, xdist workers, two release runners) run the DDL in turn.
-    async with await AsyncConnection.connect(conninfo, **SESSION_SETTINGS) as conn:
+    async with await AsyncConnection.connect(
+        conninfo,
+        autocommit=SESSION_SETTINGS["autocommit"],
+        prepare_threshold=SESSION_SETTINGS["prepare_threshold"],
+    ) as conn:
         await _take_setup_lock(conn)
         try:
             # The saver sets dict rows on every cursor it opens, as on the pool.

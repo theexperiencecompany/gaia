@@ -6034,7 +6034,7 @@
         "type": "object"
       },
       "ChannelPreferences": {
-        "description": "User notification channel preferences.\n\nOne field per ``USER_CONFIGURABLE_CHANNELS`` member; the fields are spelled out\nso FastAPI and mypy see real types, and a unit test pins the set against the\nenum so the two cannot drift.",
+        "description": "User notification channel preferences.\n\nOne field per ``USER_CONFIGURABLE_CHANNELS`` member; the fields are spelled out\nso FastAPI and ty see real types, and a unit test pins the set against the\nenum so the two cannot drift.",
         "properties": {
           "discord": {
             "default": true,

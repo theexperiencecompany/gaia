@@ -46,7 +46,7 @@ from app.core.lazy_loader import LazyLoader
 from app.db.repositories.provider_credentials import provider_credentials_repository
 from app.services.providers import provider_credentials_service as service
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_config
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 
 
 def _store_config(
@@ -433,9 +433,12 @@ class TestRefreshProviderConfigs:
         await refresh_provider_configs()
 
         assert (
-            service.resolved_configs[CredentialProviderName.OPENROUTER].api_key == "sk-openrouter"
+            present(service.resolved_configs[CredentialProviderName.OPENROUTER]).api_key
+            == "sk-openrouter"
         )
-        assert service.resolved_configs[CredentialProviderName.TAVILY].api_key == "sk-tavily"
+        assert (
+            present(service.resolved_configs[CredentialProviderName.TAVILY]).api_key == "sk-tavily"
+        )
         assert service.resolved_configs[CredentialProviderName.GEMINI] is None
 
     async def test_scheduling_inside_a_loop_refreshes_and_forgets_the_task(
@@ -455,7 +458,8 @@ class TestRefreshProviderConfigs:
         await asyncio.sleep(0)  # let the done callback run
 
         assert (
-            service.resolved_configs[CredentialProviderName.OPENROUTER].api_key == "sk-openrouter"
+            present(service.resolved_configs[CredentialProviderName.OPENROUTER]).api_key
+            == "sk-openrouter"
         )
         assert client_module._refresh_tasks == set()
 

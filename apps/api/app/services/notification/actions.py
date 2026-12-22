@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
+from typing import override
 
 from fastapi import Request
 import httpx
@@ -44,12 +45,15 @@ class ApiCallActionHandler(ActionHandler):
     """Handler for API call actions."""
 
     @property
+    @override
     def action_type(self) -> str:
         return "api_call"
 
+    @override
     def can_handle(self, action: NotificationAction) -> bool:
         return action.type == ActionType.API_CALL and action.config.api_call is not None
 
+    @override
     async def execute(
         self,
         action: NotificationAction,
@@ -154,18 +158,21 @@ class RedirectActionHandler(ActionHandler):
     """Handler for redirect actions (client-side)."""
 
     @property
+    @override
     def action_type(self) -> str:
         return "redirect"
 
+    @override
     def can_handle(self, action: NotificationAction) -> bool:
         return action.type == ActionType.REDIRECT and action.config.redirect is not None
 
+    @override
     async def execute(
         self,
         action: NotificationAction,
-        notification: NotificationRecord,  # noqa: ARG002 -- framework contract
+        notification: NotificationRecord,
         user_id: str,
-        request: Request | None,  # noqa: ARG002 -- framework contract
+        request: Request | None,
     ) -> ActionResult:
         redirect_config = action.config.redirect
 
@@ -200,18 +207,21 @@ class ModalActionHandler(ActionHandler):
     """Handler for modal actions (client-side)."""
 
     @property
+    @override
     def action_type(self) -> str:
         return "modal"
 
+    @override
     def can_handle(self, action: NotificationAction) -> bool:
         return action.type == ActionType.MODAL and action.config.modal is not None
 
+    @override
     async def execute(
         self,
         action: NotificationAction,
         notification: NotificationRecord,
         user_id: str,
-        request: Request | None,  # noqa: ARG002 -- framework contract
+        request: Request | None,
     ) -> ActionResult:
         modal_config = action.config.modal
 

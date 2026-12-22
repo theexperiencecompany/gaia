@@ -12,7 +12,7 @@ from pydantic import ValidationError
 import pytest
 from tests.briefing_helpers import user_clock
 from tests.factories import make_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.agents.llm.client import StructuredCallOptions
 from app.agents.llm.exceptions import MalformedStructuredOutputError
@@ -231,7 +231,7 @@ class TestOneCall:
         assert isinstance(chart, ComposedChart)
         assert chart.takeaway == "Wednesday holds 7 hours."
         assert model.await_count == 1
-        assert model.await_args.args[0] is BriefComposition
+        assert last_await(model).args[0] is BriefComposition
 
     async def test_the_prompt_holds_the_whole_pool_and_the_day(self, model: AsyncMock) -> None:
         await compose_brief(USER, POOL, DAILY)
@@ -329,7 +329,7 @@ class TestTheHeadingCheck:
 
         await compose_brief(USER, POOL, DAILY)
 
-        user_id, shown, pool = headings.await_args.args
+        user_id, shown, pool = last_await(headings).args
         assert (user_id, pool) == (USER, POOL)
         assert shown.blocks[0].heading == "Landed overnight"
 
@@ -523,7 +523,7 @@ class TestEveryGroupWithNewsIsSaid:
             rf"(\S+)\nG3 \(Linear\):\n{re.escape(line)}\n\1\nRewrite the whole", rewrite
         )
         assert rewrite.endswith(_GOOD.model_dump_json())
-        assert model.await_args.kwargs["config"] == {"configurable": {"user_id": USER}}
+        assert last_await(model).kwargs["config"] == {"configurable": {"user_id": USER}}
         assert composed.written == self.COVERED
 
     async def test_each_unsaid_group_goes_back_with_every_news_item_on_its_own_line(
@@ -924,7 +924,7 @@ class TestTheCallItself:
     ) -> None:
         await compose_brief(USER, POOL, DAILY)
 
-        assert model.await_args.kwargs == {
+        assert last_await(model).kwargs == {
             "label": BRIEF_COMPOSITION_LABEL,
             "config": {"configurable": {"user_id": USER}},
             "options": StructuredCallOptions(schema_held=True),

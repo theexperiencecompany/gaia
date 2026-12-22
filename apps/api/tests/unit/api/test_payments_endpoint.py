@@ -10,6 +10,7 @@ Tests cover:
 
 from datetime import UTC, datetime
 import json
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
@@ -516,18 +517,17 @@ class TestCancelSubscription:
     """Tests for the cancel subscription endpoint."""
 
     async def test_cancel_subscription_returns_updated_status(self, client: AsyncClient):
-        mock_status = MagicMock(
-            **{
-                **_make_subscription_status(),
-                "is_subscribed": True,
-                "subscription": SubscriptionDocument(
-                    dodo_subscription_id="sub_xyz789",
-                    user_id="507f1f77bcf86cd799439011",
-                    status=SubscriptionStatus.ACTIVE,
-                    cancel_at_next_billing_date=True,
-                ),
-            }
-        )
+        fields: dict[str, Any] = {
+            **_make_subscription_status(),
+            "is_subscribed": True,
+            "subscription": SubscriptionDocument(
+                dodo_subscription_id="sub_xyz789",
+                user_id="507f1f77bcf86cd799439011",
+                status=SubscriptionStatus.ACTIVE,
+                cancel_at_next_billing_date=True,
+            ),
+        }
+        mock_status = MagicMock(**fields)
         with (
             patch(
                 "app.services.payments.payment_service.payment_service.cancel_subscription",

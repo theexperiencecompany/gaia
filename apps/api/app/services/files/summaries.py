@@ -6,6 +6,8 @@ normalize that into the (description, page_wise_summary) pair stored in Postgres
 and render the human-readable <file>.summary.md sidecar.
 """
 
+from typing import cast
+
 from fastapi import HTTPException
 from pydantic import BaseModel, TypeAdapter
 
@@ -26,8 +28,10 @@ def process_summary(summary: object) -> tuple[str, PageWiseSummary]:
     if isinstance(summary, str):
         return summary, None
     if isinstance(summary, list):
-        pages = [page.model_dump(mode="json") for page in summary]
-        description = "".join(page.summary for page in summary)
+        # cast: summary is typed object so the unrecognized-shape branch stays reachable.
+        models = cast("list[DocumentSummaryModel]", summary)
+        pages = [page.model_dump(mode="json") for page in models]
+        description = "".join(page.summary for page in models)
         return description, pages
     if isinstance(summary, DocumentSummaryModel):
         return summary.summary, summary.model_dump(mode="json")

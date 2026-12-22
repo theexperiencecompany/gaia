@@ -9,8 +9,10 @@ production is protected by the boot guard, not by a silent client-side drop.
 from pathlib import Path
 import re
 from types import SimpleNamespace
+from typing import cast
 
 from dotenv import dotenv_values
+from langchain_core.language_models import BaseChatModel
 from pydantic import SecretStr, ValidationError
 import pytest
 
@@ -252,7 +254,7 @@ def _prod_settings(**overrides):
     """
     dummies = required_settings_stubs(DeploymentKind.PRODUCTION)
     dummies.update(overrides)
-    return Settings(**dummies)
+    return Settings.model_validate(dummies)
 
 
 def test_the_web_server_is_reached_at_the_frontend_url_by_default():
@@ -465,7 +467,7 @@ def test_init_openrouter_llm_pins_context_window_profile(monkeypatch):
     assert captured["reasoning"] == AGENT_REASONING
     assert captured["streaming"] is True
     assert captured["stream_usage"] is True
-    assert llm.profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}
+    assert cast(BaseChatModel, llm).profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}
 
 
 def test_init_gemini_llm_pins_context_window_profile(monkeypatch):
@@ -489,7 +491,7 @@ def test_init_gemini_llm_pins_context_window_profile(monkeypatch):
     # the model field must stay wired through configurable_fields — dropping
     # it silently breaks per-request model selection
     assert captured["cf_model"] is client._MODEL_FIELD
-    assert llm.profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}
+    assert cast(BaseChatModel, llm).profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}
 
 
 def test_init_custom_llm_wires_every_kwarg_and_profile(monkeypatch, request):
@@ -530,7 +532,7 @@ def test_init_custom_llm_wires_every_kwarg_and_profile(monkeypatch, request):
     assert captured["max_retries"] == 0
     assert captured["use_responses_api"] is False
     assert captured["reasoning"] is None
-    assert llm.profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}
+    assert cast(BaseChatModel, llm).profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}
     assert captured["cf_model_name"] is client._MODEL_FIELD
 
 
@@ -551,7 +553,7 @@ def test_the_custom_endpoint_reads_the_dev_settings_when_nothing_is_stored(monke
 
     assert captured["model"] == "gpt-6-luna"
     assert captured["max_completion_tokens"] == DEV_LLM_MAX_OUTPUT_TOKENS
-    assert llm.profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}
+    assert cast(BaseChatModel, llm).profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}
 
 
 def test_the_custom_endpoint_defaults_to_chat_completions(monkeypatch):

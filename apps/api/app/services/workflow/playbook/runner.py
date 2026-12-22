@@ -643,7 +643,8 @@ async def _pre_step_answer(
     Lookup failures are reported steps, never raises past the record.
     """
     configurable: AgentConfigurable = run.configurable
-    if await stop_requested(configurable["stream_id"]):
+    stream_id = configurable["stream_id"]
+    if stream_id is not None and await stop_requested(stream_id):
         run.stopped = True
         return None, _StepFailure(call.position, call.tool_name, "the replay was stopped")
     if run.dry_run is not None and not run.dry_run.runs(call.tool_name, call.args):

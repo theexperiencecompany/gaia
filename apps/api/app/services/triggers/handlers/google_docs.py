@@ -1,6 +1,6 @@
 """Google Docs trigger handler."""
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.workflows import workflow_repository
@@ -38,13 +38,16 @@ class GoogleDocsTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     async def register(
         self,
         user_id: str,
@@ -88,6 +91,7 @@ class GoogleDocsTriggerHandler(TriggerHandler):
             composio_slug=composio_slug,
         )
 
+    @override
     async def find_workflows(
         self, event_type: str, trigger_id: str, data: dict[str, object]
     ) -> list[Workflow]:

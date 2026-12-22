@@ -20,7 +20,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime
 import hashlib
 import json
-from typing import Literal, Protocol, TypedDict, cast
+from typing import Literal, TypedDict, cast, override
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -29,7 +29,6 @@ from langchain_core.messages import (
     AnyMessage,
     HumanMessage,
     SystemMessage,
-    ToolCall,
     ToolMessage,
 )
 from langgraph.types import Command
@@ -68,6 +67,7 @@ from app.constants.summarization import (
     MIN_COMPACTION_SIZE,
 )
 from app.models.agent_models import AgentConfigurable, runtime_configurable
+from app.services.hil.utils import raw_tool_call
 from app.services.storage import JuiceFSUnavailable, write_session_file
 from shared.py.wide_events import log
 
@@ -82,14 +82,6 @@ class _ToolBindingState(TypedDict, total=False):
 
     messages: list[AnyMessage]
     selected_tool_ids: list[str]
-
-
-class _AttributeToolCall(Protocol):
-    """A tool call reaching middleware in attribute form rather than as the ToolCall dict."""
-
-    name: str
-    id: str | None
-    args: dict[str, object]
 
 
 def estimate_context_usage(messages: Sequence[AnyMessage], context_window: int) -> float:
@@ -670,7 +662,8 @@ def as_tool_message_command(result: object) -> tuple[Command[str], ToolMessage] 
     update: _ToolBindingState = cast(_ToolBindingState, result.update)
     messages = update.get("messages")
     if isinstance(messages, list) and len(messages) == 1 and isinstance(messages[0], ToolMessage):
-        return result, messages[0]
+        # cast: the isinstance check leaves Command's goto type unknown.
+        return cast("Command[str]", result), messages[0]
     return None
 
 
@@ -730,6 +723,7 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
         # (same as the model node), so digests ride the conversation's model.
         self.summary_llm = summary_llm
 
+    @override
     async def awrap_tool_call(
         self,
         request: ToolCallRequest,
@@ -745,20 +739,10 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
         if not isinstance(message, ToolMessage):
             return result
 
-        # `ToolCall` is a TypedDict, but tool calls also reach middleware in
-        # attribute form; the union keeps the else-branch from being narrowed away.
-        tool_call: ToolCall | _AttributeToolCall = request.tool_call
-        if isinstance(tool_call, dict):
-            call_name = tool_call["name"]
-            call_args = tool_call.get("args") or {}
-            tool_call_id = tool_call.get("id", "")
-        else:
-            call_name = tool_call.name
-            call_args = tool_call.args
-            tool_call_id = tool_call.id
+        call = raw_tool_call(request)
         # Integration tools run behind execute: exclusion, persistence and the
         # file's producer are the real tool's, never the proxy's.
-        tool_name, _ = unwrap_execute_call(call_name, call_args)
+        tool_name, _ = unwrap_execute_call(call.name, call.args)
 
         configurable: AgentConfigurable = runtime_configurable(request)
         thread_id = configurable.get("thread_id")
@@ -772,7 +756,7 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
         compacted = await compact_tool_output(
             content=message.content,
             tool_name=tool_name,
-            tool_call_id=tool_call_id,
+            tool_call_id=message.tool_call_id,
             user_id=configurable.get("user_id"),
             conversation_id=configurable.get("vfs_session_id") or thread_id,
             context_usage=self._get_context_usage(request),
@@ -813,16 +797,16 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
         info = read_offload(result)
         if info is None:
             return result
-        state: _ToolBindingState = request.state or _ToolBindingState()
+        state: _ToolBindingState = cast(_ToolBindingState, request.state) or _ToolBindingState()
         already = set(state.get("selected_tool_ids", []) or [])
         to_bind = [name for name in tools_for_offload(info) if name not in already]
         if not to_bind:
             return result
-        return Command(update={"messages": [result], "selected_tool_ids": to_bind})
+        return Command[str](update={"messages": [result], "selected_tool_ids": to_bind})
 
     def _get_context_usage(self, request: ToolCallRequest) -> float:
         try:
-            state: _ToolBindingState | None = request.state
+            state: _ToolBindingState | None = cast("_ToolBindingState | None", request.state)
             if state is None:
                 return 0.0
             window = run_input_window(self.context_window, runtime_configurable(request))

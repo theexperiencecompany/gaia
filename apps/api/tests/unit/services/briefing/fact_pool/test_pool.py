@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from tests.briefing_helpers import user_clock
 from tests.factories import make_todo, make_user_id
+from tests.helpers import present
 
 from app.agents.prompts.brief_fact_prompts import CALENDAR_UNAVAILABLE, NO_CALENDAR_CONNECTED
 from app.constants.briefing import (
@@ -1008,7 +1009,7 @@ class TestAnEmptyPool:
         short = item_lines(pool)[1]
 
         assert short.startswith(f"2. [Linear] {item_state(items[2])}: ENG-2 retries")
-        assert repeat_note(items[2], CONTEXT.clock) in short
+        assert present(repeat_note(items[2], CONTEXT.clock)) in short
         assert "x" * 150 not in short
 
     def test_a_changed_row_past_its_groups_whole_share_still_says_how_it_changed(

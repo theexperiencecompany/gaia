@@ -42,6 +42,7 @@ from app.services.notification.channels import email as email_module
 from app.services.notification.channels.email import EmailChannelAdapter, PlainEmail
 from app.services.notification.unsubscribe import _SALT
 from app.services.notification_service import EMAIL_RENDERERS
+from tests.helpers import last_await
 
 _USER_ID = "c6c289e49e9c05b214586038"
 _UNSUB_SECRET = "test-unsub-secret"
@@ -196,7 +197,7 @@ def _mock_send() -> AsyncMock:
 
 def _sent_body(send: AsyncMock) -> dict[str, Any]:
     """Return the last message, keyed the way the provider's API names its fields."""
-    (message,) = send.await_args.args
+    (message,) = last_await(send).args
     assert isinstance(message, EmailMessage)
     return {
         "from": message.sender,

@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from datetime import timedelta
+from typing import override
 import uuid
 
 import anyio
@@ -59,7 +60,7 @@ class DeviceConnector(BaseConnector):
 
     def __init__(self, device_id: str, server_key: str) -> None:
         super().__init__()
-        # Re-annotate the base's attribute so mypy has a concrete type for it
+        # Re-annotate the base's attribute so ty has a concrete type for it
         # (mcp_use ships no stubs, so BaseConnector's attributes read as Any).
         self.client_session: ClientSession | None = None
         self.device_id = device_id
@@ -82,14 +83,17 @@ class DeviceConnector(BaseConnector):
         self._unanswered: set[RequestId] = set()
 
     @property
+    @override
     def public_identifier(self) -> str:
         return f"device:{self.device_id}:{self.server_key}"
 
     @property
+    @override
     def is_connected(self) -> bool:
         """Whether the session is open and the device has not ended it."""
         return bool(super().is_connected) and not self._session_lost
 
+    @override
     async def connect(self) -> None:
         """Open the session on the device and start the MCP client over the tunnel."""
         if self.client_session is not None:
@@ -262,6 +266,7 @@ class DeviceConnector(BaseConnector):
             self._opened.set_exception(error)
         return True
 
+    @override
     async def disconnect(self) -> None:
         """Close the device session and stop pumping frames; safe to call twice."""
         if not self._connected and self._reader_task is None:

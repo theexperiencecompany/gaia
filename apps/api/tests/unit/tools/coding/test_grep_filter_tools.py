@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, patch
 
 from langchain_core.runnables import RunnableConfig
 import pytest
+from tests.helpers import last_await
 
 from app.agents.tools.coding import _filter
 from app.agents.tools.coding._filter import _cap, _resolve_binary, _run, run_file_filter
@@ -295,7 +296,7 @@ async def test_run_file_filter_resolves_relative_paths_against_the_session_dir()
             error_label="grep",
         )
 
-    user_arg, rel_arg = mock_resolve.await_args.args
+    user_arg, rel_arg = last_await(mock_resolve).args
     assert user_arg == "u1"
     assert rel_arg == "sessions/c1/run.log"
 

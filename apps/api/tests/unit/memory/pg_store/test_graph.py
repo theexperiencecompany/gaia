@@ -5,7 +5,7 @@ mocked and the built SQL is compiled against the Postgres dialect and
 asserted on, so scoping is pinned without I/O.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
@@ -26,7 +26,7 @@ from tests.unit.memory.pg_store.test_memories import (
 
 
 @contextmanager
-def _patched_graph_session(session: MagicMock) -> Iterator[MagicMock]:
+def _patched_graph_session(session: MagicMock) -> Generator[MagicMock]:
     """Patch graph.memory_session so async with yields session."""
     ctx = MagicMock()
     ctx.__aenter__ = AsyncMock(return_value=session)

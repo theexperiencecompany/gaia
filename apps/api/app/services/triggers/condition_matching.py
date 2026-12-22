@@ -19,6 +19,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionCondition,
 )
 from app.services.triggers.matchable_fields import get_matchable_trigger
+from app.utils.narrowing import is_json_array
 
 
 def resolve_payload_value(payload: Mapping[str, object], field_name: str) -> object | None:
@@ -106,7 +107,7 @@ def evaluate_condition(
     if field_type is MatchableFieldType.STRING_LIST:
         return (
             _compare_list(condition.operator, actual, condition.value)
-            if isinstance(actual, list)
+            if is_json_array(actual)
             else False
         )
 

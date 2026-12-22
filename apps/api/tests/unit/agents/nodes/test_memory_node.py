@@ -29,7 +29,7 @@ from app.constants.memory import (
     MemorySourceType,
 )
 from app.override.langgraph_bigtool.utils import State
-from tests.helpers import WideEventRecorder
+from tests.helpers import WideEventRecorder, last_await
 
 NODE = "app.agents.core.nodes.memory_node"
 
@@ -803,7 +803,7 @@ class TestTheIngestionHandoff:
                 user_name=None,
             )
 
-        transcript = engine.retain.await_args.args[1]
+        transcript = last_await(engine.retain).args[1]
         assert transcript[0] == {
             "role": "transcript",
             "content": "--- earlier context: already extracted, do NOT re-extract ---",
@@ -834,7 +834,7 @@ class TestTheIngestionHandoff:
             )
 
         is_system.assert_awaited_once_with("c1")
-        assert engine.retain.await_args.kwargs["conversation_id"] == "c1"
+        assert last_await(engine.retain).kwargs["conversation_id"] == "c1"
 
     async def test_a_skipped_system_conversation_says_so_in_the_wide_event(self) -> None:
         """Without the reason on the event, a skipped ingestion and a broken one look the same in Loki."""

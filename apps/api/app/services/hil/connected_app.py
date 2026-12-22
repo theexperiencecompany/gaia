@@ -206,6 +206,13 @@ async def _answer_from(row: ApprovalLedgerDocument, call: AppCall) -> AppVerdict
             return await _redeem(row, call)
         case ApprovalOutcome.DENIED | ApprovalOutcome.EXPIRED if _still_answers(row):
             return _refusal(row, name, decided.outcome, decided.feedback)
+        case (
+            ApprovalOutcome.DENIED
+            | ApprovalOutcome.EXPIRED
+            | ApprovalOutcome.CANCELLED
+            | ApprovalOutcome.WITHDRAWN
+        ):
+            pass
     return None
 
 

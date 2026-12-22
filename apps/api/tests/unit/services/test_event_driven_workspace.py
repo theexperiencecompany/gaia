@@ -13,7 +13,7 @@ limits (no mount, empty sets, stale vs current markers, force, partial
 failure, new-vs-existing user), not the filesystem.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -306,7 +306,7 @@ async def test_get_connected_integration_ids_filter(
 
 
 @asynccontextmanager
-async def _stale_posthog_credential() -> AsyncIterator[MagicMock]:
+async def _stale_posthog_credential() -> AsyncGenerator[MagicMock]:
     """Workspace seams with posthog connected in the integrations table but dead in the provider."""
     record = _record("posthog", IntegrationStatus.CONNECTED)
 

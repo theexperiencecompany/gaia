@@ -15,7 +15,7 @@ them.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 import contextlib
 from contextlib import AbstractAsyncContextManager
 from unittest.mock import AsyncMock, patch
@@ -76,7 +76,7 @@ def _sandbox_cm(sbx: AsyncMock) -> Callable[[str], AbstractAsyncContextManager[A
     """Stand-in for acquire_sandbox: yields a fixed sandbox for the config's user."""
 
     @contextlib.asynccontextmanager
-    async def _cm(user_id: str) -> AsyncIterator[AsyncMock]:
+    async def _cm(user_id: str) -> AsyncGenerator[AsyncMock]:
         assert user_id == USER_ID, "the sandbox must be acquired for the config's user"
         yield sbx
 

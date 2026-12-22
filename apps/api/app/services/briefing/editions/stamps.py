@@ -10,7 +10,7 @@ reads, and the Postmarks page places it on the globe by its lat/lng.
 from functools import lru_cache
 import json
 from pathlib import Path
-from typing import TypedDict
+from typing import TypedDict, cast
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
@@ -65,7 +65,7 @@ def stamp_catalogue() -> dict[str, StampCity]:
 
 @lru_cache(maxsize=1)
 def _postage() -> dict[str, _Postage]:
-    data: dict[str, _Postage] = json.loads(_COUNTRIES_JSON.read_text())
+    data = cast("dict[str, _Postage]", json.loads(_COUNTRIES_JSON.read_text()))
     return data
 
 

@@ -16,6 +16,7 @@ from app.models.workflow_execution_models import (
     largest_list_len,
     parse_result,
 )
+from tests.helpers import present
 
 pytestmark = pytest.mark.unit
 
@@ -29,7 +30,7 @@ class TestADigestNeverShedsAListToNothing:
         digest = build_result_digest(json.dumps(huge), max_chars=1_200)
 
         assert len(digest) <= 1_200
-        assert largest_list_len(json.loads(digest)) >= 1
+        assert present(largest_list_len(json.loads(digest))) >= 1
 
     def test_a_result_that_fits_is_recorded_whole(self) -> None:
         small = {"data": {"messages": [{"id": "m1"}, {"id": "m2"}]}}

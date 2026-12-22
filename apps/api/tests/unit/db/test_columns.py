@@ -3,11 +3,11 @@
 from collections.abc import Callable
 from datetime import datetime
 from enum import Enum, StrEnum
-from typing import Literal, TypeVar
+from typing import Literal, TypeVar, cast
 
 from pydantic import BaseModel
 import pytest
-from sqlalchemy import CheckConstraint, Column, DefaultClause, MetaData, Table, Text
+from sqlalchemy import CheckConstraint, Column, DateTime, DefaultClause, MetaData, Table, Text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import MappedColumn
 from sqlalchemy.sql import ClauseElement
@@ -169,7 +169,7 @@ def test_a_users_row_owns_its_rows_and_takes_them_when_it_goes() -> None:
 
 
 def test_a_system_owned_owner_may_be_null_and_goes_with_its_user() -> None:
-    column = _column(system_owned_user_id_column())
+    column = _column(cast(MappedColumn[str | None], system_owned_user_id_column()))
     (key,) = column.foreign_keys
 
     assert column.nullable is True
@@ -185,7 +185,8 @@ def test_a_timestamp_column_is_zoned_required_and_stamped_by_the_database(
     column = _column(factory())
 
     assert column.nullable is False
-    assert isinstance(column.type, AwareDateTime) and column.type.impl.timezone is True
+    assert isinstance(column.type, AwareDateTime)
+    assert isinstance(column.type.impl, DateTime) and column.type.impl.timezone is True
     assert isinstance(column.server_default, DefaultClause)
     assert isinstance(column.server_default.arg, ClauseElement)
     assert str(column.server_default.arg.compile(dialect=DIALECT)) == "now()"

@@ -95,7 +95,10 @@ _FIRE = datetime(2026, 11, 18, 7, 12, tzinfo=UTC)
 
 def _brief(*, activated: bool = True, next_run: datetime | None = _FIRE) -> SimpleNamespace:
     return SimpleNamespace(
-        user_id=USER_ID, activated=activated, trigger_config=SimpleNamespace(next_run=next_run)
+        user_id=USER_ID,
+        owner_id=USER_ID,
+        activated=activated,
+        trigger_config=SimpleNamespace(next_run=next_run),
     )
 
 

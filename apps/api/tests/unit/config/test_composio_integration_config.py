@@ -20,6 +20,7 @@ from app.config.oauth_config import (
 )
 from app.models.mcp_config import ComposioConfig
 from app.models.oauth_models import OAuthIntegration
+from tests.helpers import present
 
 NEW_INTEGRATION_IDS = ("calcom", "calendly", "outlook", "jira", "dropbox")
 
@@ -71,7 +72,7 @@ def test_new_integration_is_fully_configured_and_connectable(
     assert integration is not None
     assert integration.composio_config is not None
     assert integration.available is True
-    assert integration.composio_config.auth_config_id.startswith("ac_")
+    assert present(integration.composio_config.auth_config_id).startswith("ac_")
     assert integration.subagent_config is not None
     assert integration.subagent_config.memory_prompt
     assert integration.content is not None
@@ -101,7 +102,7 @@ def test_tool_slugs_resolve_to_their_own_integration(slug: str, integration_id: 
 @pytest.mark.parametrize("integration", COMPOSIO_INTEGRATIONS, ids=lambda i: i.id)
 class TestComposioConfigConsistency:
     def test_destructive_tools_belong_to_the_toolkit(self, integration: OAuthIntegration) -> None:
-        prefix = f"{integration.composio_config.toolkit.upper()}_"
+        prefix = f"{present(integration.composio_config).toolkit.upper()}_"
         for tool in integration.destructive_tools or []:
             assert tool.startswith(prefix), tool
 

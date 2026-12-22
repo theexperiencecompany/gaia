@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.skills import discovery
@@ -16,7 +17,7 @@ pytestmark = pytest.mark.e2e
 
 USER = "user-1"
 EXECUTOR = "executor"
-CONFIG = {
+CONFIG: RunnableConfig = {
     "configurable": {"user_id": USER, "thread_id": "conv-1"},
     "metadata": {"user_id": USER},
 }

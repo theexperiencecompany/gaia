@@ -14,6 +14,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from typing import cast
 
 import pytest
 from sandbox import VERDICT_FILES
@@ -408,7 +409,7 @@ def _queue_slice(tmp_path: Path, test_body: str, event: str) -> subprocess.Compl
 def _messages(verdict: dict[str, object]) -> list[object]:
     findings = verdict["findings"]
     assert isinstance(findings, list)
-    return [f["message"] for f in findings]
+    return [f["message"] for f in cast("list[dict[str, object]]", findings)]
 
 
 def test_the_queue_keeps_a_group_whose_unreachable_failure_passes_its_retry(
@@ -613,7 +614,7 @@ def _prove_on_base(
 def _locations(verdict: dict[str, object]) -> list[tuple[object, object]]:
     findings = verdict["findings"]
     assert isinstance(findings, list)
-    return [(f["file"], f["line"]) for f in findings]
+    return [(f["file"], f["line"]) for f in cast("list[dict[str, object]]", findings)]
 
 
 def test_regression_proof_names_a_conftest_that_imports_a_head_only_name(tmp_path: Path) -> None:

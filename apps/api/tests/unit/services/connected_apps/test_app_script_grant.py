@@ -19,6 +19,7 @@ from app.services.connected_apps import grants
 from app.services.sandbox.execute_token import AppRun, ExecuteGrant, mint_execute_token
 from app.utils.errors import AppError
 from tests.connected_app_fakes import InMemoryConnectedAppClients, client_row
+from tests.helpers import last_await
 
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("no_stored_home_timezone", "fake_redis")]
 
@@ -101,7 +102,7 @@ class TestNarrowedMidScript:
         with patch(f"{ROUTE}.dispatch_tool", new=_sent()) as dispatch:
             await sandbox_execute(SEND, authorization=bearer)
 
-        assert dispatch.await_args.kwargs["space"].effect is AllowedEffect.READ_ONLY
+        assert last_await(dispatch).kwargs["space"].effect is AllowedEffect.READ_ONLY
 
     async def test_a_live_grant_runs_in_the_apps_space_under_its_name(self, user_id: str) -> None:
         grant_id = await _write_grant(user_id)
@@ -109,6 +110,6 @@ class TestNarrowedMidScript:
         with patch(f"{ROUTE}.dispatch_tool", new=_sent()) as dispatch:
             await sandbox_execute(SEND, authorization=_app_bearer(user_id, grant_id))
 
-        space = dispatch.await_args.kwargs["space"]
+        space = last_await(dispatch).kwargs["space"]
         assert space.effect is AllowedEffect.READ_WRITE
         assert space.app == ConnectedApp(grant_id=grant_id, name="Claude")

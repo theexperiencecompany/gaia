@@ -10,6 +10,7 @@ neither benefits from an id-keyed entity cache.
 """
 
 from datetime import datetime
+from typing import override
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, func
@@ -51,6 +52,7 @@ class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
     update_model = ReminderUpdate
     uses_object_id = True
 
+    @override
     def _set_values(self, update: BaseModel) -> dict[str, object]:
         """Keep paused_at with the status: stamped on the way into paused, cleared on the way out."""
         values = super()._set_values(update)

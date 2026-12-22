@@ -14,6 +14,7 @@ from app.models.integrations.gmail_messages import (
     GmailMessageTimestamps,
 )
 from app.models.mail_models import GmailMessageSummary
+from app.utils.narrowing import is_json_array, is_json_object
 
 ELLIPSIS = "…"
 
@@ -210,15 +211,15 @@ def get_project_info() -> ProjectInfo:
 
 
 def describe_structure(obj: object, parent: str = "") -> list[str]:
-    lines = []
+    lines: list[str] = []
 
-    if isinstance(obj, dict):
+    if is_json_object(obj):
         for k, v in obj.items():
             key = f"{parent}.{k}" if parent else k
-            if isinstance(v, dict):
+            if is_json_object(v):
                 lines.append(key)
                 lines.extend(describe_structure(v, key))
-            elif isinstance(v, list):
+            elif is_json_array(v):
                 lines.append(f"{key}: [{len(v)} items]")
                 if v and isinstance(v[0], (dict, list)):
                     lines.extend(describe_structure(v[0], f"{key}.0"))
@@ -226,7 +227,7 @@ def describe_structure(obj: object, parent: str = "") -> list[str]:
                 lines.append(key)
         return lines
 
-    if isinstance(obj, list):
+    if is_json_array(obj):
         lines.append(f"{parent}: [{len(obj)} items]")
         if obj and isinstance(obj[0], (dict, list)):
             lines.extend(describe_structure(obj[0], f"{parent}.0"))

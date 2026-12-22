@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.helpers import ensure_postgres_conversation
+from tests.helpers import ensure_postgres_conversation, present
 
 from app.db.repositories.reminders import RemindersRepository
 from app.models.reminder_models import (
@@ -337,7 +337,7 @@ class TestRemindersScheduler:
         for skew in (-1, 1):
             assert (
                 await repo.claim_for_execution(
-                    rem.id, expected_scheduled_at=expected + timedelta(seconds=skew)
+                    rem.id, expected_scheduled_at=present(expected) + timedelta(seconds=skew)
                 )
                 is False
             )

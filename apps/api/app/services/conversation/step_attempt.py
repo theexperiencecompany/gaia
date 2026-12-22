@@ -4,26 +4,40 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from app.models.conversation_frame_models import (
+    ArtifactDeltaEvent,
     FollowUpActionsEvent,
+    ImageEvent,
     MessageBoundaryEvent,
+    ReasoningEvent,
     ResponseEvent,
     StreamPayload,
+    SubagentEndEvent,
+    SubagentStartEvent,
+    TodoProgressEvent,
     ToolDataEvent,
+    ToolOutputEvent,
 )
 from app.models.conversation_log_models import (
+    ApprovalDecided,
+    ApprovalRequested,
+    BargeIn,
     Batch,
     CommitReason,
     LoggedEntry,
     MergeGroup,
+    Notice,
     Reply,
     ReplySettled,
     StepClaim,
+    StopRequested,
+    TodoWoke,
     UserMessage,
     VisibleEntry,
     WaitMet,
     WakingEntry,
     WorkFinished,
     WorkflowFired,
+    WorkStarted,
 )
 from app.services.conversation.placement import watermark
 from app.services.conversation.ports import (
@@ -178,6 +192,17 @@ def reply_deltas(
             return [*bubble_deltas(shown, bubbles)]
         case FollowUpActionsEvent():
             return [FollowUpsDelta(follow_up_actions=folded.follow_up_actions)]
+        case (
+            ReasoningEvent()
+            | ToolDataEvent()
+            | ToolOutputEvent()
+            | SubagentStartEvent()
+            | SubagentEndEvent()
+            | TodoProgressEvent()
+            | ImageEvent()
+            | ArtifactDeltaEvent()
+        ):
+            pass
     cards = _own_cards(folded)
     if cards == _own_cards(before):
         return []
@@ -252,6 +277,21 @@ def _visible(logged: LoggedEntry, settled: Mapping[str, tuple[str, ...]]) -> Vis
                 is_user_message=False,
                 answers=settled.get(reply_id, ()),
             )
+        case (
+            StopRequested()
+            | BargeIn()
+            | WorkflowFired()
+            | TodoWoke()
+            | Notice()
+            | WorkStarted()
+            | ApprovalRequested()
+            | ApprovalDecided()
+            | WorkFinished()
+            | Reply()
+            | ReplySettled()
+            | WaitMet()
+        ):
+            pass
     return None
 
 
@@ -281,6 +321,17 @@ def folded_reply(reply: Reply, payload: StreamPayload, text: ReplyText) -> Reply
             return reply.model_copy(update={"text": text.text})
         case FollowUpActionsEvent(follow_up_actions=actions):
             return reply.model_copy(update={"follow_up_actions": tuple(actions)})
+        case (
+            ReasoningEvent()
+            | ToolDataEvent()
+            | ToolOutputEvent()
+            | SubagentStartEvent()
+            | SubagentEndEvent()
+            | TodoProgressEvent()
+            | ImageEvent()
+            | ArtifactDeltaEvent()
+        ):
+            pass
     cards = fold_cards([payload], seed=reply.tool_data).tool_data
     return reply if cards == reply.tool_data else reply.model_copy(update={"tool_data": cards})
 

@@ -207,7 +207,7 @@ class Settings(BrowserHostSettings):
     @field_validator("HOST", "FRONTEND_URL", "WEB_INTERNAL_URL", "SHORTLINK_BASE_URL", mode="after")
     @classmethod
     def _strip_trailing_slash(cls, v: str) -> str:
-        return v.rstrip("/") if isinstance(v, str) else v
+        return v.rstrip("/")
 
     @property
     def deployment(self) -> DeploymentProfile:
@@ -364,37 +364,37 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
 
     # OAuth Callback URLs
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def WORKOS_REDIRECT_URI(self) -> str:
         """WorkOS OAuth callback URL."""
         return f"{self.HOST}/api/v1/oauth/workos/callback"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def WORKOS_DESKTOP_REDIRECT_URI(self) -> str:
         """WorkOS OAuth callback URL for desktop app."""
         return f"{self.HOST}/api/v1/oauth/workos/desktop/callback"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def WORKOS_MOBILE_REDIRECT_URI(self) -> str:
         """WorkOS OAuth callback URL for mobile app."""
         return f"{self.HOST}/api/v1/oauth/workos/mobile/callback"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def COMPOSIO_REDIRECT_URI(self) -> str:
         """Composio OAuth callback URL."""
         return f"{self.HOST}/api/v1/oauth/composio/callback"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def DISCORD_OAUTH_REDIRECT_URI(self) -> str:
         """Discord OAuth callback URL."""
         return f"{self.HOST}/api/v1/platform-auth/discord/callback"
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def SLACK_OAUTH_REDIRECT_URI(self) -> str:
         """Slack OAuth callback URL; development goes through the redirectmeto proxy to localhost."""
@@ -842,7 +842,7 @@ def get_settings() -> Settings:
     log.info(f"{LogTag.STARTUP} Starting settings initialization...")
     _ensure_infisical_loaded()
     try:
-        settings_obj = Settings()  # type: ignore[call-arg]  # pydantic-settings fills POSTGRES_URL/REDIS_URL from env; mypy sees only the init signature
+        settings_obj = Settings()
     except Exception as e:
         log.error(
             f"{LogTag.STARTUP} Error initializing settings",

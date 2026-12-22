@@ -66,7 +66,7 @@ missing record means the module was killed or crashed, and says so.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 import dataclasses
@@ -89,7 +89,7 @@ import sys
 import threading
 import time
 from types import FrameType
-from typing import IO
+from typing import IO, cast
 from urllib.parse import urlparse
 
 from lib import mutation_report as report
@@ -369,7 +369,9 @@ class ModuleWork:
             testfiles=tuple(str(f) for f in testfiles),
             ranges=_compact(item["changed_lines"]),
             mutants=int(str(item["mutants"])),
-            mutant_lines=tuple((int(line), int(count)) for line, count in mutant_lines),
+            mutant_lines=tuple(
+                (int(line), int(count)) for line, count in cast("list[list[int]]", mutant_lines)
+            ),
         )
 
     @classmethod
@@ -477,7 +479,7 @@ def _planned_group() -> str:
     if not plan or not label:
         return ""
     try:
-        groups: dict[str, str] = json.loads(Path(plan).read_text())
+        groups = cast("dict[str, str]", json.loads(Path(plan).read_text()))
         return groups[label]
     except (OSError, ValueError, KeyError) as exc:
         raise UsageError(
@@ -815,7 +817,7 @@ def floor_rates(history: Path) -> dict[str, float]:
         for module, rate in _run_floor_rates(run).items():
             if module not in measured:
                 floors[module] = max(floors.get(module, 0.0), rate)
-        measured |= _run_durations(run).keys()
+        measured.update(_run_durations(run))
     return floors
 
 
@@ -1016,7 +1018,7 @@ def services_precondition(work: Sequence[ModuleWork]) -> str | None:
 
 
 @contextmanager
-def shard_base() -> Iterator[Path | None]:
+def shard_base() -> Generator[Path | None]:
     """Stage ONE real copy of app/ + tests/ + scripts/ that every module hardlinks."""
     base = workdir_base() / f".mutation-base-{os.getpid()}"
     shutil.rmtree(base, ignore_errors=True)
@@ -1541,7 +1543,7 @@ def _testfiles(arg: str) -> tuple[str, ...]:
         raise UsageError("argument 2 must be a JSON array of path strings")
     if not files:
         raise UsageError("argument 2 is an empty JSON array — no test file to run")
-    return tuple(files)
+    return tuple(cast("list[str]", files))
 
 
 class Phases:

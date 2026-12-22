@@ -39,6 +39,7 @@ from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
 from shared.py.ids import new_object_id
 from tests.helpers import (
     UNKNOWN_USER_ID,
+    present,
     session_hint_set_cookie,
     session_set_cookie,
     users_get,
@@ -179,11 +180,11 @@ class TestAuthenticateWorkosSession:
                 session_token="sealed_tok", workos_client=client
             )
 
-        assert user_info.auth_provider == "workos"
-        assert user_info.email == "alice@example.com"
-        assert user_info.name == "Alice Smith"
-        assert user_info.user_id == str(db_doc["id"])
-        assert user_info.impersonator is None
+        assert present(user_info).auth_provider == "workos"
+        assert present(user_info).email == "alice@example.com"
+        assert present(user_info).name == "Alice Smith"
+        assert present(user_info).user_id == str(db_doc["id"])
+        assert present(user_info).impersonator is None
         assert new_session is None
 
     async def test_an_impersonated_session_carries_its_impersonator(self) -> None:
@@ -199,7 +200,7 @@ class TestAuthenticateWorkosSession:
                 session_token="sealed_tok", workos_client=client
             )
 
-        assert user_info.impersonator == Impersonator(
+        assert present(user_info).impersonator == Impersonator(
             email="staff@heygaia.io", reason="Support ticket 42"
         )
 
@@ -222,7 +223,7 @@ class TestAuthenticateWorkosSession:
                 session_token="sealed_tok", workos_client=client
             )
 
-        assert user_info.impersonator == Impersonator(
+        assert present(user_info).impersonator == Impersonator(
             email="staff@heygaia.io", reason="Support ticket 42"
         )
         assert new_session == "rotated"
@@ -247,12 +248,12 @@ class TestAuthenticateWorkosSession:
                 session_token="tok", workos_client=client
             )
 
-        assert user_info.auth_provider == "workos"
-        assert user_info.user_id == "7ed79a86ee8093bc21fa46db"
-        assert user_info.email == "bob@test.io"
-        assert user_info.name == "Bob Jones"
-        assert user_info.timezone == "Europe/London"
-        assert user_info.picture == "https://example.com/avatar.png"
+        assert present(user_info).auth_provider == "workos"
+        assert present(user_info).user_id == "7ed79a86ee8093bc21fa46db"
+        assert present(user_info).email == "bob@test.io"
+        assert present(user_info).name == "Bob Jones"
+        assert present(user_info).timezone == "Europe/London"
+        assert present(user_info).picture == "https://example.com/avatar.png"
 
     # -- Auth fails, refresh succeeds --------------------------------------
 
@@ -283,8 +284,8 @@ class TestAuthenticateWorkosSession:
                 session_token="old_tok", workos_client=client
             )
 
-        assert user_info.auth_provider == "workos"
-        assert user_info.email == "alice@example.com"
+        assert present(user_info).auth_provider == "workos"
+        assert present(user_info).email == "alice@example.com"
         assert new_session == "new_sealed_session_token"
 
     # -- Auth fails, refresh also fails ------------------------------------
@@ -654,7 +655,7 @@ class TestAuthenticateWorkosSession:
                 session_token="tok", workos_client=client
             )
 
-        assert user_info.email == "alice@example.com"
+        assert present(user_info).email == "alice@example.com"
         assert new_session is None
 
     # -- Verify logging calls ----------------------------------------------

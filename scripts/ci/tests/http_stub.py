@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
@@ -17,7 +17,7 @@ def serve(
     routes: Routes,
     posts: list[tuple[str, bytes]] | None = None,
     gets: list[str] | None = None,
-) -> Iterator[str]:
+) -> Generator[str]:
     """Answer each path (query string included) from routes for the block; record POST and PUT bodies in posts, GET paths in gets."""
     served: dict[str, int] = {}
     lock = threading.Lock()
@@ -53,7 +53,7 @@ def serve(
 
         do_PUT = do_POST
 
-        def log_message(self, *_args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002 -- the parent names it format
             return None
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

@@ -75,7 +75,7 @@ def _matches(document: Mapping[str, object], query: Mapping[str, object]) -> boo
     for field, wanted in query.items():
         value = document.get(field)
         if isinstance(wanted, Mapping):
-            if value not in wanted["$in"]:
+            if value not in cast("Mapping[str, list[object]]", wanted)["$in"]:
                 return False
         elif value != wanted:
             return False
@@ -177,11 +177,12 @@ def test_a_catch_up_reads_only_the_documents_written_since() -> None:
     assert [document["_id"] for document in prepared.documents(_db(source))] == [written]
 
 
-def _moved_key(collection: str, document: dict[str, object]) -> object:
+def _moved_key(collection: str, document: Mapping[str, object]) -> object:
     (spec,) = [spec for spec in SPECS if spec.collection == collection]
+    moved = dict(document)
     for normaliser in spec.normalisers:
-        document = normaliser(document)
-    (row,) = spec.move(document).rows[spec.tables[0]]
+        moved = normaliser(moved)
+    (row,) = spec.move(moved).rows[spec.tables[0]]
     return row[load.row_key(load.table(spec.tables[0])).name]
 
 

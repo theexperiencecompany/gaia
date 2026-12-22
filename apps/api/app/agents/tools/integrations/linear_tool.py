@@ -12,7 +12,6 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import TypeVar
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.decorators import with_doc
@@ -68,6 +67,7 @@ from app.models.linear_models import (
     SearchIssuesInput,
     SubIssueItem,
 )
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.templates.docstrings.linear_tool_docs import (
     CUSTOM_BULK_UPDATE_ISSUES as CUSTOM_BULK_UPDATE_ISSUES_DOC,
     CUSTOM_CREATE_ISSUE as CUSTOM_CREATE_ISSUE_DOC,
@@ -814,7 +814,7 @@ def _run_gather_context(user_id: str) -> dict[str, object]:
     }
 
 
-def _register_lookup_and_create_tools(composio: Composio) -> None:
+def _register_lookup_and_create_tools(composio: ComposioClient) -> None:
     """Register the resolve/read/search/create Linear custom tools."""
 
     @composio.tools.custom_tool(toolkit="linear")
@@ -895,7 +895,7 @@ def _register_lookup_and_create_tools(composio: Composio) -> None:
         return _run_create_issue_relation(request, _user_id(auth_credentials))
 
 
-def _register_activity_and_workspace_tools(composio: Composio) -> None:
+def _register_activity_and_workspace_tools(composio: ComposioClient) -> None:
     """Register the activity/sprint/bulk-update/workspace Linear custom tools."""
 
     @composio.tools.custom_tool(toolkit="linear")
@@ -967,7 +967,7 @@ def _register_activity_and_workspace_tools(composio: Composio) -> None:
         return _run_gather_context(_user_id(auth_credentials))
 
 
-def register_linear_custom_tools(composio: Composio) -> list[str]:
+def register_linear_custom_tools(composio: ComposioClient) -> list[str]:
     """Register Linear tools as Composio custom tools."""
     _register_lookup_and_create_tools(composio)
     _register_activity_and_workspace_tools(composio)

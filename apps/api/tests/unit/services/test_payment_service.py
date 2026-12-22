@@ -53,7 +53,7 @@ from shared.py.analytics.catalog.billing import SubscriptionActivated
 from shared.py.ids import new_object_id
 from shared.py.wide_events import log
 from tests.factories import stable_object_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conftest import (
     FAKE_EMAIL,
     FAKE_USER_ID,
@@ -959,7 +959,7 @@ class TestCancelSubscription:
             FAKE_USER_ID,
         )
         mock_subscription_repository.get_latest_for_user.assert_not_awaited()
-        event = apply_event.await_args.args[0]
+        event = last_await(apply_event).args[0]
         assert event.kind is SubscriptionEventKind.CANCELLED
         assert event.data.subscription_id == "sub_xyz789"
         assert event.data.cancel_at_next_billing_date is True
@@ -1605,7 +1605,7 @@ class TestVerifyPaymentCompletion:
             after = datetime.now(UTC)
 
         assert result.payment_completed is True
-        event = apply_event.await_args.args[0]
+        event = last_await(apply_event).args[0]
         assert event.kind is SubscriptionEventKind.ACTIVATED
         assert event.data.subscription_id == "sub_from_checkout"
         assert event.occurred_at.tzinfo is UTC
@@ -2322,7 +2322,7 @@ class TestCreateProCheckout:
             mock_settings.PAYWALL_DISCOUNT_CODE = "SAVE20"
             await payment_service.create_pro_checkout(FAKE_USER_ID)
 
-        assert mint.await_args.kwargs["discount_code"] == "SAVE20"
+        assert last_await(mint).kwargs["discount_code"] == "SAVE20"
 
     async def test_mints_a_session_for_the_resolved_pro_product(
         self,

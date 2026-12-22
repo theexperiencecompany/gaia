@@ -35,7 +35,7 @@ from app.services.oauth.metrics import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
-from tests.helpers import series_labels, session_set_cookies
+from tests.helpers import last_await, series_labels, session_set_cookies
 
 OAUTH_BASE = "/api/v1/oauth"
 FRONTEND = settings.FRONTEND_URL
@@ -487,7 +487,7 @@ class TestWorkOSCallback:
         )
 
         assert response.status_code == 307
-        assert mock_store.await_args.kwargs["external_side_effects"] is False
+        assert last_await(mock_store).kwargs["external_side_effects"] is False
         mock_log.audit.assert_called_once_with(
             "impersonation started",
             actor="staff@heygaia.io",
@@ -538,7 +538,7 @@ class TestWorkOSCallback:
 
         await client.get(f"{OAUTH_BASE}/workos/callback?code=abc&state=xyz", follow_redirects=False)
 
-        assert mock_store.await_args.kwargs["auth_method"] == "GoogleOAuth"
+        assert last_await(mock_store).kwargs["auth_method"] == "GoogleOAuth"
 
     @patch("app.api.v1.endpoints.oauth.redis_cache")
     async def test_web_callback_no_code(self, mock_redis: MagicMock, client: AsyncClient):
@@ -857,10 +857,10 @@ class TestComposioCallback:
             response.headers["location"]
             == f"{FRONTEND}/integrations?oauth_success=true&integration=gmail&account_outcome=added"
         )
-        assert completed_connection.await_args.args == ("acc1",)
-        assert completed_connection.await_args.kwargs["expected_user_id"] == USER_ID
+        assert last_await(completed_connection).args == ("acc1",)
+        assert last_await(completed_connection).kwargs["expected_user_id"] == USER_ID
         assert isinstance(
-            completed_connection.await_args.kwargs["background_tasks"], BackgroundTasks
+            last_await(completed_connection).kwargs["background_tasks"], BackgroundTasks
         )
         route_log.set.assert_called_once_with(
             operation="composio_callback", oauth={"provider": "composio", "status": "success"}

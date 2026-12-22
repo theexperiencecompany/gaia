@@ -179,7 +179,9 @@ def _self_references(spec: CollectionSpec) -> list[tuple[str, str, OnMissing]]:
 
 def refusal_reason(refused: IntegrityConstraintViolationError) -> str:
     """Name the constraint a refused document broke, or the column when it has no name (NOT NULL)."""
-    where = refused.constraint_name or f"{refused.table_name}.{refused.column_name}"
+    named = refused.as_dict()
+    column = f"{named.get('table_name')}.{named.get('column_name')}"
+    where = named.get("constraint_name") or column
     return f"refused by the database: {type(refused).__name__} {where}"
 
 
@@ -437,7 +439,11 @@ async def transfer(
         await seed_platform_integrations(engine, source, run)
     for spec in load_order(SPECS):
         spec_started = time.perf_counter()
-        prepared = prepare(spec, source, delta.changed[spec.name] if spec in incremental else None)
+        prepared = prepare(
+            spec,
+            source,
+            delta.changed[spec.name] if delta is not None and spec in incremental else None,
+        )
         async with engine.begin() as connection:
             await move_collection(connection, source, prepared, run)
         run.changed.update(prepared.changed)

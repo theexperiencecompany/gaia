@@ -30,6 +30,7 @@ from app.services.reminder_service import ReminderScheduler
 from app.services.workflow.subscription_pause import resume_paywall_paused_automation
 from app.tasks.reminder_tasks import PAYWALL_FEATURE_REMINDER
 from shared.py.ids import new_object_id
+from tests.helpers import present
 
 pytestmark = pytest.mark.e2e
 
@@ -135,7 +136,7 @@ class TestStaticReminderFiresEndToEnd:
             for patcher in (*repo_patchers, *edge_patchers):
                 stack.enter_context(patcher)
             stack.enter_context(patch(f"{REMINDER_TASKS}.capture"))
-            result = await _make_scheduler().process_task_execution(reminder.id)
+            result = await _make_scheduler().process_task_execution(present(reminder.id))
 
         assert result.success is True
         # One fact, one notification: the pipeline routes it to the chat and the chat app.
@@ -155,8 +156,8 @@ class TestStaticReminderFiresEndToEnd:
                 stack.enter_context(patcher)
             stack.enter_context(patch(f"{REMINDER_TASKS}.capture"))
             scheduler = _make_scheduler()
-            first = await scheduler.process_task_execution(reminder.id)
-            second = await scheduler.process_task_execution(reminder.id)
+            first = await scheduler.process_task_execution(present(reminder.id))
+            second = await scheduler.process_task_execution(present(reminder.id))
 
         assert first.success is True
         assert second.success is False
@@ -181,9 +182,9 @@ class TestUnpaidRecurringReminderPausesUntilPaid:
                 patch.object(ReminderScheduler, "reschedule_task", new_callable=AsyncMock)
             )
             scheduler = _make_scheduler()
-            blocked = await scheduler.process_task_execution(reminder.id)
+            blocked = await scheduler.process_task_execution(present(reminder.id))
             # A job already queued for the next tick finds the reminder paused.
-            next_tick = await scheduler.process_task_execution(reminder.id)
+            next_tick = await scheduler.process_task_execution(present(reminder.id))
             rearm.assert_not_awaited()
             stack.enter_context(
                 patch(

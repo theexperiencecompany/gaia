@@ -513,7 +513,7 @@ def _property_finding(name: str, scope: frozenset[str], catalog: Catalog) -> Bad
     if name.startswith(SDK_PREFIX) or name in ENVELOPE_PROPERTIES:
         return None
     if not scope:
-        candidates: set[str] = set().union(*catalog.properties.values())
+        candidates: set[str] = set[str]().union(*catalog.properties.values())
     elif any(event.startswith(SDK_PREFIX) for event in scope):
         # An SDK event carries properties the catalog does not describe.
         return None

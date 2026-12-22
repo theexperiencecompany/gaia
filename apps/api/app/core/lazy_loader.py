@@ -33,6 +33,7 @@ from typing import (
 )
 
 from app.constants.log_tags import LogTag
+from app.utils.callables import callable_name
 from app.utils.exceptions import ConfigurationError, ProviderNotConfiguredError
 from shared.py.wide_events import log
 
@@ -82,7 +83,7 @@ class LazyLoader(Generic[T]):
         self.required_keys = options.get("required_keys") or []
         self.strategy = options.get("strategy", MissingKeyStrategy.ERROR)
         self.warning_message = options.get("warning_message")
-        self.provider_name = provider_name or loader_func.__name__
+        self.provider_name = provider_name or callable_name(loader_func)
         self.validate_values_func = options.get("validate_values_func")
         self.is_global_context = options.get("is_global_context", False)
         self.auto_initialize = options.get("auto_initialize", False)
@@ -706,7 +707,7 @@ class _ProviderDecorator(Protocol):
     inference to __call__ recovers the provider's real type. The overloads
     (async first — a coroutine function also matches the sync form, with
     T bound to the coroutine) are what makes async def factories infer;
-    a single union parameter leaves mypy solving T to Never.
+    a single union parameter leaves ty solving T to Never.
     """
 
     @overload
@@ -728,7 +729,9 @@ def lazy_provider(name: str, **options: Unpack[ProviderOptions]) -> _ProviderDec
         func: Union[Callable[[], T], Callable[[], Awaitable[T]]],
     ) -> Callable[[], LazyLoader[T]]:
         def register_provider() -> LazyLoader[T]:
-            return providers.register(name=name, loader_func=func, **options)
+            return providers.register(
+                name=name, loader_func=cast("Callable[[], T]", func), **options
+            )
 
         return register_provider
 

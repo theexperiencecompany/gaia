@@ -11,7 +11,7 @@ the time a phase spends outside every named step is reported as OTHER too, so
 the named steps plus OTHER always add up to the phase.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -152,7 +152,7 @@ def close_ingress() -> dict[TurnStep, StepReport] | None:
 
 
 @contextmanager
-def turn_step(step: TurnStep) -> Iterator[None]:
+def turn_step(step: TurnStep) -> Generator[None]:
     """Time a step and attribute the store calls made inside it.
 
     A step opened inside another records nothing of its own: the outer step

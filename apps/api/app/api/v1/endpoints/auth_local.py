@@ -139,7 +139,7 @@ def _login_failed(email: str) -> Never:
 
 
 @router.post("/signup", status_code=201, responses=PASSWORD_TOO_LONG_RESPONSES)
-@limiter.limit("10/minute")
+@limiter.route("10/minute")
 async def signup(request: Request, body: SignupRequest) -> JSONResponse:
     """Create an account and open a session.
 
@@ -220,7 +220,7 @@ async def signup(request: Request, body: SignupRequest) -> JSONResponse:
 
 
 @router.post("/login")
-@limiter.limit("10/minute")
+@limiter.route("10/minute")
 async def login(request: Request, body: LoginRequest) -> JSONResponse:
     """Verify email + password and open a session.
 
@@ -253,7 +253,7 @@ async def login(request: Request, body: LoginRequest) -> JSONResponse:
 
 
 @router.patch("/password", responses=PASSWORD_TOO_LONG_RESPONSES)
-@limiter.limit("5/minute")
+@limiter.route("5/minute")
 async def change_password(
     request: Request,
     body: ChangePasswordRequest,

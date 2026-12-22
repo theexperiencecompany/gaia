@@ -16,7 +16,7 @@ from app.constants.log_tags import LogTag
 from app.constants.outbound import OUTBOUND_DLX, OUTBOUND_QUEUES, dlq_name, work_queue_arguments
 from app.db import rabbitmq
 from app.db.rabbitmq import RabbitMQPublisher
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ class TestPublishWithRetry:
         with patch.object(pub, "_publish_with_retry", new=AsyncMock()) as publish_with_retry:
             await pub.publish_outbound("outbound.whatsapp", b"{}")
 
-        assert publish_with_retry.await_args.kwargs["declare"] is False
+        assert last_await(publish_with_retry).kwargs["declare"] is False
 
     async def test_publish_outbound_routes_to_the_queue_it_was_given(
         self, connected_publisher
@@ -301,7 +301,7 @@ class TestAmqpAwaitsAreBounded:
 
         await pub.connect()
 
-        kwargs = connect_robust.await_args.kwargs
+        kwargs = last_await(connect_robust).kwargs
         assert kwargs["timeout"] == rabbitmq.RABBITMQ_CONNECT_TIMEOUT_SECONDS
         assert kwargs["heartbeat"] == rabbitmq.RABBITMQ_HEARTBEAT_SECONDS
 
@@ -363,7 +363,7 @@ class TestTopologyArgumentsMatchTheConsumer:
 
     async def test_no_channel_after_connecting_is_a_named_failure(self) -> None:
         pub = RabbitMQPublisher("amqp://test")
-        pub.ensure_connected = AsyncMock()  # type: ignore[method-assign] -- the seam under test is what follows it
+        pub.ensure_connected = AsyncMock()
 
         with pytest.raises(RuntimeError, match="^Failed to establish RabbitMQ connection$"):
             await pub.declare_outbound_topology()
@@ -411,4 +411,4 @@ class TestTopologyArgumentsMatchTheConsumer:
 
         await pub.connect()
 
-        assert connect_robust.await_args.args == ("amqp://broker.example/vhost",)
+        assert last_await(connect_robust).args == ("amqp://broker.example/vhost",)

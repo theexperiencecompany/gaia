@@ -9,6 +9,7 @@ import pytest
 from app.constants.outbox import OutboxEffect
 from app.models.outbox_models import ProviderAccountRevoke
 from app.services.outbox.effects import EFFECTS, _effect
+from tests.helpers import last_await
 
 EFFECTS_MODULE = "app.services.outbox.effects"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -61,7 +62,7 @@ class TestTheWelcomeEmail:
 
         await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL](WELCOME)
 
-        assert send_email.await_args.kwargs["user_name"] == "User"
+        assert last_await(send_email).kwargs["user_name"] == "User"
 
     async def test_a_mail_failure_raises_for_the_drain_to_retry(
         self, users: MagicMock, send_email: AsyncMock

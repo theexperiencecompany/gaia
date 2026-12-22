@@ -11,7 +11,7 @@ Full page content is returned untruncated; callers decide on any length limits.
 from abc import ABC, abstractmethod
 import asyncio
 import time
-from typing import Any
+from typing import Any, cast, override
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
@@ -30,6 +30,7 @@ from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_firecrawl_config,
 )
+from app.utils.configured import configured
 from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
 from app.utils.exceptions import FetchError
 from app.utils.url_safety import assert_public_http_url, open_public_http_url
@@ -84,10 +85,12 @@ class Crawl4aiFetcher(WebpageFetcher):
 
     name = "crawl4ai"
 
+    @override
     def is_configured(self) -> bool:
         """Return True unconditionally — no external credentials required."""
         return True
 
+    @override
     async def fetch(self, url: str) -> str:
         """Render the page with crawl4ai and return its markdown."""
         contents, errors = await batch_fetch_with_crawl4ai(
@@ -117,6 +120,7 @@ class FirecrawlFetcher(WebpageFetcher):
         self._api_key = api_key
         self._client: FirecrawlApp | None = None
 
+    @override
     def is_configured(self) -> bool:
         """Report whether a Firecrawl API key is configured.
 
@@ -128,9 +132,10 @@ class FirecrawlFetcher(WebpageFetcher):
 
     def _get_client(self) -> FirecrawlApp:
         if self._client is None:
-            self._client = FirecrawlApp(api_key=self._api_key)
+            self._client = FirecrawlApp(api_key=configured(self._api_key, "FIRECRAWL_API_KEY"))
         return self._client
 
+    @override
     async def fetch(self, url: str) -> str:
         """Scrape the page via Firecrawl, retrying once through the stealth proxy."""
         client = self._get_client()
@@ -143,7 +148,7 @@ class FirecrawlFetcher(WebpageFetcher):
             document = await asyncio.to_thread(
                 client.scrape, url, formats=["markdown"], proxy="stealth"
             )
-        markdown: str | None = getattr(document, "markdown", None)
+        markdown = cast("str | None", getattr(document, "markdown", None))
         if markdown:
             return markdown
         raise FetchError("firecrawl returned no markdown", url=url)
@@ -154,10 +159,12 @@ class HttpxFetcher(WebpageFetcher):
 
     name = "httpx"
 
+    @override
     def is_configured(self) -> bool:
         """Return True unconditionally — pure-Python, no external service."""
         return True
 
+    @override
     async def fetch(self, url: str) -> str:
         """Fetch the page over HTTP and convert its main content to markdown."""
         async with httpx.AsyncClient(
@@ -175,7 +182,7 @@ class HttpxFetcher(WebpageFetcher):
                         if total > _MAX_RESPONSE_BYTES:
                             raise FetchError("response exceeded size limit", url=url)
                         chunks.append(chunk)
-                    html = b"".join(chunks).decode(response.encoding, errors="replace")
+                    html = b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
             except ValueError as e:
                 raise FetchError(str(e), url=url) from e
 

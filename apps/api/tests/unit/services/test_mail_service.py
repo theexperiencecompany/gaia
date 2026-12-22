@@ -1,10 +1,11 @@
 """Unit tests for the mail service (app/services/mail/mail_service.py)."""
 
 import json
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from composio.utils.shared import json_schema_to_model
+from composio_client.types.tool_list_response import Item
+from fastapi import UploadFile
 from langchain_core.tools import StructuredTool
 import pytest
 
@@ -369,7 +370,7 @@ class TestSendEmail:
     async def test_rejects_multiple_attachments_without_uploading(self, mock_invoke_gmail_tool):
         import io
 
-        uploads = []
+        uploads: list[UploadFile] = []
         for name in ("a.pdf", "b.pdf"):
             up = MagicMock()
             up.filename, up.content_type, up.file = name, "application/pdf", io.BytesIO(b"x")
@@ -401,10 +402,11 @@ class TestAttachmentsSurviveArgumentValidation:
     file is dropped between here and Composio and the mail sends without it.
     """
 
-    def _gmail_send_schema(self) -> SimpleNamespace:
+    def _gmail_send_schema(self) -> MagicMock:
         # The native shape: FileUploadable emits `file_uploadable` onto its own
         # schema node, alongside the s3key object it stands for.
-        return SimpleNamespace(
+        return MagicMock(
+            spec=Item,
             description="Send an email",
             input_parameters={
                 "title": "GmailSendEmail",
@@ -426,7 +428,7 @@ class TestAttachmentsSurviveArgumentValidation:
             },
         )
 
-    def _args_reaching_the_tool(self, schema: SimpleNamespace, call: dict) -> dict:
+    def _args_reaching_the_tool(self, schema: Item, call: dict) -> dict:
         """Return what Composio's executor receives, through the real LangChain plumbing."""
         received: dict = {}
 

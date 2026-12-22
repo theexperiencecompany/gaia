@@ -7,9 +7,11 @@ without it the same image is re-described on every turn, forever.
 """
 
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
@@ -22,9 +24,11 @@ from app.constants.media import (
     MEDIA_DESCRIPTIONS_KEY,
     MEDIA_VISION_NOT_CONFIGURED,
 )
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 
-CONFIG = {"configurable": {"provider": "openrouter", "model": "some-model", "user_id": "user-1"}}
+CONFIG: RunnableConfig = {
+    "configurable": {"provider": "openrouter", "model": "some-model", "user_id": "user-1"}
+}
 
 _MOD = "app.agents.llm.vision.tool_media"
 
@@ -103,7 +107,7 @@ class TestDescribing:
         with lane, vision:
             out = await describe_tool_media(_tool_msg(_img()), CONFIG)
 
-        assert has_media_blocks(out.content)
+        assert has_media_blocks(present(out).content)
 
     async def test_every_image_gets_its_own_description_in_block_order(self):
         lane = patch(f"{_MOD}.model_can_view_images", AsyncMock(return_value=False))
@@ -111,7 +115,7 @@ class TestDescribing:
         with lane, vision as mock_vision:
             out = await describe_tool_media(_tool_msg(_img("A"), _img("B")), CONFIG)
 
-        assert out.additional_kwargs[MEDIA_DESCRIPTIONS_KEY] == ["first", "second"]
+        assert present(out).additional_kwargs[MEDIA_DESCRIPTIONS_KEY] == ["first", "second"]
         assert [(c.args, c.kwargs["label"]) for c in mock_vision.call_args_list] == [
             (("BASE64-A", "image/png"), "tool_media_vision"),
             (("BASE64-B", "image/png"), "tool_media_vision"),
@@ -133,7 +137,7 @@ class TestDescribing:
 
         lane, vision = _patch_lane(can_see=False)
         with lane, vision:
-            out = await describe_tool_media(msg, CONFIG)
+            out = present(await describe_tool_media(msg, CONFIG))
 
         assert out.additional_kwargs["compacted"] is True
         assert MEDIA_DESCRIPTIONS_KEY in out.additional_kwargs
@@ -167,7 +171,7 @@ class TestFailurePaths:
         with lane, vision:
             out = await describe_tool_media(_tool_msg(_img()), CONFIG)
 
-        assert out.additional_kwargs[MEDIA_DESCRIPTIONS_KEY] == [MEDIA_DESCRIBE_FAILED]
+        assert present(out).additional_kwargs[MEDIA_DESCRIPTIONS_KEY] == [MEDIA_DESCRIBE_FAILED]
 
     async def test_a_partial_failure_keeps_the_descriptions_that_did_succeed(self):
         lane = patch(f"{_MOD}.model_can_view_images", AsyncMock(return_value=False))
@@ -175,7 +179,10 @@ class TestFailurePaths:
         with lane, vision:
             out = await describe_tool_media(_tool_msg(_img("A"), _img("B")), CONFIG)
 
-        assert out.additional_kwargs[MEDIA_DESCRIPTIONS_KEY] == ["good", MEDIA_DESCRIBE_FAILED]
+        assert present(out).additional_kwargs[MEDIA_DESCRIPTIONS_KEY] == [
+            "good",
+            MEDIA_DESCRIBE_FAILED,
+        ]
 
     async def test_no_vision_provider_says_so_instead_of_a_generic_failure(self):
         lane = patch(f"{_MOD}.model_can_view_images", AsyncMock(return_value=False))
@@ -189,7 +196,10 @@ class TestFailurePaths:
             async with captured_wide_event() as event:
                 out = await describe_tool_media(_tool_msg(_img("A"), _img("B")), CONFIG)
 
-        assert out.additional_kwargs[MEDIA_DESCRIPTIONS_KEY] == [MEDIA_VISION_NOT_CONFIGURED] * 2
+        assert (
+            present(out).additional_kwargs[MEDIA_DESCRIPTIONS_KEY]
+            == [MEDIA_VISION_NOT_CONFIGURED] * 2
+        )
         assert event["warnings"] == [
             {
                 "msg": f"{LogTag.TOOL} No vision provider for tool media",
@@ -240,9 +250,5 @@ class _Runtime:
     config = CONFIG
 
 
-class _Request:
-    runtime = _Runtime()
-
-
-def _request() -> _Request:
-    return _Request()
+def _request() -> MagicMock:
+    return MagicMock(spec=ToolCallRequest, runtime=_Runtime())

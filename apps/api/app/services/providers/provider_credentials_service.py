@@ -29,6 +29,7 @@ from app.services.runtime.secrets_store import (
     fernet_key_from,
     get_instance_secret,
 )
+from app.utils.narrowing import is_json_object
 from shared.py.wide_events import log
 
 _CACHE_TTL_SECONDS = 60.0
@@ -311,7 +312,7 @@ async def _decrypt_config(data_encrypted: str) -> ProviderConfig | None:
         )
         return None
     parsed: object = json.loads(plaintext)
-    if not isinstance(parsed, dict):
+    if not is_json_object(parsed):
         raise ValueError("decrypted provider credential payload is not a JSON object")
     return _coerce_config(parsed)
 

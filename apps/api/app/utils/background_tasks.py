@@ -2,7 +2,8 @@
 
 import asyncio
 from collections.abc import Callable, Coroutine
-from typing import TypeVar
+from types import CoroutineType
+from typing import TypeVar, cast
 
 from shared.py.wide_events import emit_unobserved_task_failure, get_trace_id
 
@@ -24,7 +25,7 @@ def spawn_background_task(
 
     Requires a running event loop (raises RuntimeError otherwise, like asyncio.create_task). An exception the task raises emits a failed background_task event named name (the coroutine's name when unset) under the spawner's trace id; on_done runs as an additional done-callback for whatever else the caller needs from the outcome.
     """
-    task_name = name or coro.__qualname__
+    task_name = name or cast("CoroutineType[object, object, T]", coro).__qualname__
     try:
         task = asyncio.create_task(coro, name=task_name)
     except RuntimeError:

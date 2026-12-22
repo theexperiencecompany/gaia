@@ -165,7 +165,7 @@ def render_html(journal: RunJournal, suite_label: str, prices: PriceBook) -> str
     now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     run_id = html.escape(journal.dir.name)
     suite = html.escape(suite_label)
-    experiment = meta.experiment_name or ""
+    experiment = (meta.experiment_name if meta else None) or ""
     status = meta.status if meta else "?"
 
     return f"""<!DOCTYPE html>

@@ -44,6 +44,8 @@ from app.models.execute_models import (
     ToolEffect,
 )
 from app.models.hil_models import ApprovalLedgerDocument
+from app.utils.callables import callable_name
+from tests.helpers import present
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
@@ -830,7 +832,7 @@ def _graph_bound_tools(registry: ToolRegistry) -> set[str]:
         *(spawn.name for spawn in SubagentMiddleware().tools),
         *subagent,
         *(todo.name for todo in create_todo_tools()),
-        get_retrieve_tools_function().__name__,
+        callable_name(get_retrieve_tools_function()),
     }
 
 
@@ -840,7 +842,7 @@ def _turn_machinery(registry: ToolRegistry) -> set[str]:
         name
         for name in _graph_bound_tools(registry)
         if (meta := registry.get_tool_meta(name)) is None
-        or registry.get_category(registry.get_category_of_tool(meta.name)).turn_machinery
+        or present(registry.get_category(registry.get_category_of_tool(meta.name))).turn_machinery
     }
 
 

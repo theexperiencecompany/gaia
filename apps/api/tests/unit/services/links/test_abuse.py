@@ -44,7 +44,7 @@ from app.utils.errors import AppError
 from app.utils.log_identifiers import hash_short_link_slug
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.short_links import ShortLinkReported, ShortLinkTakenDown
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 _MODULE = "app.services.links.abuse"
 OWNER = "507f1f77bcf86cd799439011"
@@ -398,7 +398,7 @@ class TestReportCounts:
 
         await _report(_link())
 
-        html = seams.send_email.await_args.args[0].html
+        html = last_await(seams.send_email).args[0].html
         assert html.startswith(
             f"<p>{settings.SHORTLINK_BASE_URL}/{SLUG} was reported by 5 accounts too new "
             "to suspend it; it is still live.</p>"

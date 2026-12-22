@@ -20,10 +20,10 @@ from app.agents.middleware import compaction as compaction_mod
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.tools.coding import query_json_tool
 from app.agents.tools.coding.query_json_tool import query_json
-from app.agents.workspace.offload import mark_offload, read_offload, tools_for_offload
-from tests.helpers import tool_call_request
+from app.agents.workspace.offload import OffloadInfo, mark_offload, read_offload, tools_for_offload
+from tests.helpers import last_await, tool_call_request, unchecked
 
-INFO = {
+INFO: OffloadInfo = {
     "path": "/w/x.jsonl",
     "bytes": 10,
     "fmt": "jsonl",
@@ -33,11 +33,12 @@ INFO = {
 
 
 def _marked(fmt: str = "jsonl") -> ToolMessage:
+    info: OffloadInfo = {**INFO, "fmt": unchecked(fmt)}  # a case picks an undeclared fmt
     return ToolMessage(
         content="digest",
         tool_call_id="1",
         name="GMAIL_FETCH_MESSAGES",
-        additional_kwargs=mark_offload({}, {**INFO, "fmt": fmt}),  # type: ignore[typeddict-item]  # loose dict expanded into a TypedDict parameter
+        additional_kwargs=mark_offload({}, info),
     )
 
 
@@ -136,7 +137,9 @@ async def test_awrap_a_compacted_command_output_replaces_the_original_message() 
     mw = WorkspaceCompactionMiddleware()
     original = ToolMessage(content="huge", tool_call_id="1", name="GMAIL_FETCH_MESSAGES")
     compacted = _marked()
-    command: Command[str] = Command(update={"messages": [original], "selected_tool_ids": ["read"]})
+    command: Command[str] = Command[str](
+        update={"messages": [original], "selected_tool_ids": ["read"]}
+    )
 
     async def handler(_req: ToolCallRequest) -> ToolMessage | Command[str]:
         return command
@@ -172,13 +175,13 @@ async def test_awrap_without_a_vfs_session_offloads_under_the_thread() -> None:
     with patch.object(compaction_mod, "compact_tool_output", compact):
         await mw.awrap_tool_call(_request([]), handler)
 
-    assert compact.await_args.kwargs["conversation_id"] == "c1"
-    assert compact.await_args.kwargs["user_id"] == "u1"
+    assert last_await(compact).kwargs["conversation_id"] == "c1"
+    assert last_await(compact).kwargs["user_id"] == "u1"
 
 
 async def test_awrap_command_result_passes_through_untouched() -> None:
     mw = WorkspaceCompactionMiddleware()
-    cmd: Command[str] = Command(update={"messages": []})
+    cmd: Command[str] = Command[str](update={"messages": []})
     req = _request([], name="x")
 
     async def handler(_req: ToolCallRequest) -> ToolMessage | Command[str]:

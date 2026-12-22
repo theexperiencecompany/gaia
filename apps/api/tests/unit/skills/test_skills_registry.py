@@ -26,6 +26,7 @@ from app.agents.skills.registry import (
     uninstall_skill,
 )
 from app.utils.errors import AppError
+from tests.helpers import last_await, unchecked
 
 
 @pytest.fixture
@@ -167,11 +168,11 @@ class TestSkillModel:
 
     def test_missing_required_fields(self):
         with pytest.raises(ValidationError):
-            Skill(name="test")
+            unchecked(Skill)(name="test")
 
     def test_invalid_name_rejected(self):
         with pytest.raises(ValidationError):
-            Skill(
+            unchecked(Skill)(
                 user_id="u1",
                 name="INVALID",
                 description="Test",
@@ -385,7 +386,7 @@ class TestInstallSkill:
         mock_skill_repo.create = AsyncMock()
         await install_skill(_request(source=SkillSource.GITHUB))
         mock_skill_repo.create.assert_awaited_once()
-        created = mock_skill_repo.create.await_args.args[0]
+        created = last_await(mock_skill_repo.create).args[0]
         assert isinstance(created, Skill)
         assert created.user_id == "u1" and created.name == "my-skill"
         assert created.source is SkillSource.GITHUB and created.enabled is True

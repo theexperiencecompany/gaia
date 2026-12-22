@@ -343,7 +343,7 @@ async def reset_system_workflow_to_default(workflow_id: str, user_id: str) -> bo
 
     key: str | None = existing.system_workflow_key
     factory = SYSTEM_WORKFLOW_REGISTRY.get(key) if key else None
-    if not factory:
+    if key is None or not factory:
         log.warning(
             f"{LogTag.WORKFLOW} No definition found for system_workflow_key on workflow",
             key=key,

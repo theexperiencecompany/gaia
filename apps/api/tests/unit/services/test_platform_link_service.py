@@ -37,6 +37,7 @@ from app.workers.queue import TRACE_ID_KWARG
 from shared.py.analytics.catalog.integrations import IntegrationDisconnected
 from shared.py.ids import new_object_id
 from shared.py.wide_events import get_trace_id, log, log_context
+from tests.helpers import at, last_await, unchecked
 
 
 def _user(**fields) -> UserDocument:
@@ -258,7 +259,9 @@ class TestLinkAccount:
         mock_repo.get.return_value = _user(id=sample_user_id, platform_links={})
         mock_repo.link_platform.return_value = _user(id=sample_user_id)
 
-        result = await PlatformLinkService.link_account(sample_user_id, "telegram", 12345)
+        result = await PlatformLinkService.link_account(
+            sample_user_id, "telegram", unchecked(12345)
+        )
 
         assert result.platform_user_id == "12345"
 
@@ -604,7 +607,7 @@ class TestUnlinkAccount:
             await PlatformLinkService.unlink_account(sample_user_id, "imessage")
 
         assert mock_unregister.await_count == 1
-        assert mock_unregister.await_args.args[0] == "+15551234567"
+        assert last_await(mock_unregister).args[0] == "+15551234567"
 
     async def test_a_second_unreleasable_number_is_named_rather_than_dropped(
         self, mock_repo, mock_pending_repo, sample_user_id
@@ -1161,7 +1164,7 @@ class TestDisconnectPlatformAccount:
         assert event["distinct_id"] == sample_user_id
         properties = event["properties"]
         assert isinstance(properties, dict)
-        assert properties["integration_id"] == "discord"
+        assert at(properties, "integration_id") == "discord"
 
     async def test_never_linked_platform_is_a_404_not_a_silent_noop(self, sample_user_id):
         with (
@@ -1243,7 +1246,7 @@ class TestOpenPlatformChat:
         assert event["distinct_id"] == sample_user_id
         properties = event["properties"]
         assert isinstance(properties, dict)
-        assert properties["platform"] == "telegram"
+        assert at(properties, "platform") == "telegram"
 
     async def test_unlinked_platform_is_a_404(self, sample_user_id: str) -> None:
         user = AuthenticatedUser(user_id=sample_user_id, email="test@example.com")

@@ -29,7 +29,7 @@ import re
 import signal
 import tarfile
 import time
-from typing import Literal, TypeAlias, overload
+from typing import Literal, TypeAlias, overload, override
 import uuid
 
 from e2b import (
@@ -270,6 +270,7 @@ class LocalDockerSandbox:
     def sandbox_id(self) -> str:
         return self.container_name
 
+    @override
     def __repr__(self) -> str:
         return f"<LocalDockerSandbox {self.container_name}>"
 
@@ -762,12 +763,15 @@ class EphemeralDockerSandbox(LocalDockerSandbox):
         self._lifetime_seconds = lifetime_seconds
 
     @property
+    @override
     def container_name(self) -> str:
         return self._container_name
 
+    @override
     async def _residence_args(self) -> list[str]:
         return ["--rm"]
 
+    @override
     def _sleep_for(self) -> str:
         return str(self._lifetime_seconds)
 

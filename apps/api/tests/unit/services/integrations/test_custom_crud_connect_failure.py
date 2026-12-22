@@ -3,6 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.log_tags import LogTag
 from app.models.integration_models import CreateCustomIntegrationRequest
@@ -44,9 +45,7 @@ async def test_a_failed_connect_is_answered_and_warned_with_the_servers_error(
     with (
         patch(f"{module}._fetch_icon_safely", AsyncMock(return_value=None)),
         patch(f"{module}.create_custom_integration", AsyncMock(return_value=_integration())),
-        patch(
-            f"{module}._get_integration", AsyncMock(return_value=_integration())
-        ) as get_integration,
+        patch(f"{module}._reread", AsyncMock(return_value=_integration())) as get_integration,
         patch(f"{module}.MCPTokenStore", MagicMock(return_value=AsyncMock())),
         patch(f"{module}.log") as log,
     ):
@@ -62,4 +61,4 @@ async def test_a_failed_connect_is_answered_and_warned_with_the_servers_error(
     )
     log.set.assert_any_call(integration={"id": INTEGRATION_ID, "status": "error"})
     if bearer_token:
-        get_integration.assert_awaited_once_with(INTEGRATION_ID)
+        assert last_await(get_integration).args[0].integration_id == INTEGRATION_ID

@@ -56,7 +56,7 @@ log.get() into the final emitted event. For worker tasks use wide_task().
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Coroutine, Mapping
+from collections.abc import AsyncGenerator, Coroutine, Mapping
 import contextlib
 import contextvars
 from enum import StrEnum
@@ -289,11 +289,11 @@ class MemoryContext(TypedDict, total=False):
     #   background: "retain"|"consolidate"|"vfs_sync"
     operation: str
     source_type: str  # retain: "conversation"|"email"|"manual"|...
-    memory_id: str
-    new_memory_id: str  # update → superseding entry id
+    memory_id: str | None
+    new_memory_id: str | None  # update → superseding entry id
     content_length: int
     query: TextShape
-    category: str
+    category: str | None
     doc_type: str
     version: int
     page: int
@@ -363,10 +363,10 @@ class WorkflowContext(TypedDict, total=False):
 
     id: str
     title: str
-    trigger_type: str
-    steps_count: int
+    trigger_type: str | None
+    steps_count: int | None
     operation: str  # "create"|"list"|"get"|"update"|"delete"|"execute"|"status"|"list_executions"|"publish"|"generate_prompt"|"regenerate_steps"
-    execution_id: str
+    execution_id: str | None
     is_integration_trigger: bool
     result_count: int
 
@@ -961,7 +961,7 @@ async def _wide_event_boundary(
     logger_name: str,
     trace_id: str | None = None,
     **initial_context: Any,
-) -> AsyncIterator[WideEventLogger]:
+) -> AsyncGenerator[WideEventLogger]:
     """Bind a fresh wide event for non-request work and flush one canonical line.
 
     Shared core for wide_task and log_context. Mirrors the HTTP

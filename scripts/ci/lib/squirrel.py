@@ -20,7 +20,7 @@ from pathlib import Path
 import re
 import sqlite3
 import sys
-from typing import TypedDict
+from typing import TypedDict, override
 import urllib.parse
 
 # python -I leaves scripts/ci off sys.path; the sitemap reader is shared.
@@ -111,6 +111,7 @@ class Finding:
     def line(self) -> str:
         return "\t".join(field for field in (self.page, self.check, self.item) if field)
 
+    @override
     def __str__(self) -> str:
         return f"{self.page} {self.check}" + (f" [{self.item}]" if self.item else "")
 

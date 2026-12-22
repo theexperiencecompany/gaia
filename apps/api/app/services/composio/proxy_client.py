@@ -18,12 +18,12 @@ from dataclasses import dataclass
 import re
 from typing import Any, Literal, TypedDict
 
-from composio import Composio
 import composio_client
 
 from app.constants.log_tags import LogTag
 from app.services.composio.account_scope import scoped_connected_account_id
 from app.services.composio.dead_account import is_dead_account_error, is_expired_account_error
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.services.integrations.integration_accounts import toolkit_not_connected
 from app.utils.errors import AppError
 from shared.py.wide_events import log
@@ -70,7 +70,7 @@ class ProxyResponse(TypedDict):
     headers: dict[str, Any]
 
 
-def _get_composio() -> Composio:
+def _get_composio() -> ComposioClient:
     # Lazy import to avoid a circular dependency between proxy_client and
     # the Composio service / custom-tool registry that imports it.
     from app.services.composio.composio_service import get_composio_service
@@ -229,7 +229,7 @@ def proxy_request_sync(request: ProxyRequest) -> Any:
     Returns the parsed data field; raises AppError on a non-2xx response or
     no active connection. Return stays Any: one function fronts every
     provider's differently-shaped JSON, and annotating it -> object measured
-    47 new mypy errors across 16 files (mostly "object has no attribute get").
+    47 new type errors across 16 files (mostly "object has no attribute get").
     """
     response: ProxyResponse = _proxy_call(request)
     return response["data"]

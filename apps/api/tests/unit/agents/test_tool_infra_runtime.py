@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.language_models import LanguageModelLike
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import BaseTool, tool
 from langgraph.store.base import SearchOp
@@ -47,8 +48,9 @@ from app.models.integration_models import UserToolNamespaces
 from app.models.stream_events import ToolRunOutcome
 from app.override.langgraph_bigtool.agent_config import AgentConfig, ToolRetrievalConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
+from app.override.langgraph_bigtool.utils import RetrieveToolsResult
 from tests.factories import make_tool_call
-from tests.helpers import BindableToolsFakeModel, PassthroughFakeLLM
+from tests.helpers import BindableToolsFakeModel, PassthroughFakeLLM, last_await
 
 
 @tool
@@ -119,7 +121,7 @@ class _FakeLLM(PassthroughFakeLLM):
         return AIMessage(content="done", tool_calls=[])
 
 
-def _dummy_retrieve_tools(**_kwargs: Any) -> dict[str, list[str]]:
+def _dummy_retrieve_tools(**_kwargs: Any) -> RetrieveToolsResult:
     """Stand in for retrieve_tools in the create_agent flow test."""
     return {
         "tools_to_bind": ["subagent:gmail", "normal_tool"],
@@ -127,7 +129,7 @@ def _dummy_retrieve_tools(**_kwargs: Any) -> dict[str, list[str]]:
     }
 
 
-async def _dummy_retrieve_tools_async(**_kwargs: Any) -> dict[str, list[str]]:
+async def _dummy_retrieve_tools_async(**_kwargs: Any) -> RetrieveToolsResult:
     """Async dummy retrieve_tools for create_agent flow test."""
     return _dummy_retrieve_tools()
 
@@ -491,7 +493,7 @@ async def _spawn_graph_agent_kwargs(
         patch("app.agents.core.subagents.spawn_agent.create_agent", new=_fake_create_agent),
     ):
         await _build_spawn_graph(
-            llm=llm,
+            llm=cast("LanguageModelLike", llm),
             registry=registry,
             excluded_tool_names=excluded,
             tool_space="provider_space",
@@ -791,7 +793,7 @@ async def test_retrieval_query_mode_hides_non_mcp_subagents_and_filters_non_acti
 async def test_create_agent_filters_subagent_from_direct_binding():
     fake_llm = _FakeLLM()
     builder = create_agent(
-        llm=fake_llm,
+        llm=cast("LanguageModelLike", fake_llm),
         tool_registry={"normal_tool": normal_tool},
         tools_config=ToolRetrievalConfig(
             retrieve_tools_function=_dummy_retrieve_tools,
@@ -1142,7 +1144,7 @@ async def test_a_subagents_execute_proxy_is_confined_to_its_own_tool_dict():
             config={"configurable": {}},
         )
 
-    assert dispatch.await_args.kwargs["space"].tool_names == set(scoped)
+    assert last_await(dispatch).kwargs["space"].tool_names == set(scoped)
 
 
 @pytest.mark.asyncio
@@ -1153,7 +1155,7 @@ async def test_a_subagents_bash_carries_the_same_confinement_into_code_mode():
     with patch("app.agents.tools.coding.bash_tool._run_bash", run_bash):
         await scoped["bash"].ainvoke({"command": "ls"}, config={"configurable": {}})
 
-    assert run_bash.await_args.kwargs["scoped_tools"] is scoped
+    assert last_await(run_bash).kwargs["scoped_tools"] is scoped
 
 
 @pytest.mark.asyncio

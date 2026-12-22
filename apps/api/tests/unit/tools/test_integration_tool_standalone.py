@@ -10,6 +10,7 @@ from app.agents.tools.integration_tool import connect_integration
 from app.constants.integrations import ConnectMode
 from app.db.repositories.user_integrations import user_integration_repository
 from app.schemas.integrations.responses import MyIntegrationsResponse
+from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
 # Module-level patch for rate limiting
@@ -112,7 +113,7 @@ class TestConnectIntegration:
                 return_value={"configurable": {"source_category": "ui"}},
             ),
         ):
-            result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+            result = await tool_coroutine(connect_integration)(
                 config=_cfg(), integration_ids=["gmail"]
             )
         assert "needs to be connected" in result
@@ -151,7 +152,7 @@ class TestConnectIntegration:
                 new=AsyncMock(return_value="https://app.example.com/connect/test-token"),
             ),
         ):
-            result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+            result = await tool_coroutine(connect_integration)(
                 config=_cfg(), integration_ids=["gmail"]
             )
 
@@ -195,7 +196,7 @@ class TestConnectIntegration:
                 new=AsyncMock(return_value=connect_url),
             ),
         ):
-            result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+            result = await tool_coroutine(connect_integration)(
                 config=_cfg(), integration_ids=["posthog"], mode=ConnectMode.RECONNECT
             )
 
@@ -270,7 +271,7 @@ class TestConnectIntegration:
                 return_value=_writer(),
             ),
         ):
-            result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+            result = await tool_coroutine(connect_integration)(
                 config=_cfg(), integration_ids=["gmail"]
             )
 
@@ -290,9 +291,7 @@ class TestConnectIntegration:
     async def test_already_connected(self, mock_check: AsyncMock, mock_gsw: MagicMock) -> None:
         mock_gsw.return_value = _writer()
 
-        result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
-            config=_cfg(), integration_ids=["gmail"]
-        )
+        result = await tool_coroutine(connect_integration)(config=_cfg(), integration_ids=["gmail"])
         assert result == "✅ Gmail is already connected!"
 
     @pytest.mark.regression
@@ -357,7 +356,7 @@ class TestConnectIntegration:
         mock_check.side_effect = lambda iid, _uid: iid == "gmail"
         mock_request.return_value = "connect posthog"
 
-        result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+        result = await tool_coroutine(connect_integration)(
             config=_cfg(), integration_ids=["gmail", "posthog"]
         )
 
@@ -384,7 +383,7 @@ class TestConnectIntegration:
         mock_check.return_value = False
         mock_request.return_value = "connect gmail"
 
-        result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+        result = await tool_coroutine(connect_integration)(
             config=_cfg(), integration_ids=["nope", "gmail"]
         )
 
@@ -399,7 +398,7 @@ class TestConnectIntegration:
     async def test_not_found(self, mock_gsw: MagicMock) -> None:
         mock_gsw.return_value = _writer()
 
-        result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+        result = await tool_coroutine(connect_integration)(
             config=_cfg(), integration_ids=["nonexistent"]
         )
         assert "matched 'nonexistent'" in result
@@ -412,14 +411,12 @@ class TestConnectIntegration:
     async def test_unavailable(self, mock_gsw: MagicMock) -> None:
         mock_gsw.return_value = _writer()
 
-        result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
-            config=_cfg(), integration_ids=["gmail"]
-        )
+        result = await tool_coroutine(connect_integration)(config=_cfg(), integration_ids=["gmail"])
         assert "not available yet" in result
 
     async def test_no_user_id(self) -> None:
         with pytest.raises(ValueError, match="User ID"):
-            await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+            await tool_coroutine(connect_integration)(
                 config=_cfg_no_user(), integration_ids=["gmail"]
             )
 
@@ -428,9 +425,7 @@ class TestConnectIntegration:
     async def test_empty_list(self, mock_gsw: MagicMock) -> None:
         mock_gsw.return_value = _writer()
 
-        result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
-            config=_cfg(), integration_ids=[]
-        )
+        result = await tool_coroutine(connect_integration)(config=_cfg(), integration_ids=[])
         assert result == "No integrations to connect."
 
     @patch(f"{MODULE}.current_stream_writer")
@@ -449,6 +444,4 @@ class TestConnectIntegration:
         mock_gsw.return_value = _writer()
 
         with pytest.raises(RuntimeError, match="err"):
-            await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
-                config=_cfg(), integration_ids=["gmail"]
-            )
+            await tool_coroutine(connect_integration)(config=_cfg(), integration_ids=["gmail"])

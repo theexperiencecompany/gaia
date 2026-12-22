@@ -23,6 +23,7 @@ from uuid import uuid4
 import fakeredis.aioredis
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.store.memory import InMemoryStore
 import pytest
 
 from app.agents.core.background import executor_channel as channel
@@ -44,6 +45,7 @@ from tests.e2e._harness.graph_run import (
     executor_graph,
     scripted_model_of,
 )
+from tests.helpers import at
 
 pytestmark = pytest.mark.e2e
 
@@ -719,24 +721,26 @@ class TestDrainHookMatrix:
         from app.agents.core.background.executor_channel import drain_inbox_hook
 
         state = State(messages=[_plain("go")])
-        assert await drain_inbox_hook(state, _hook_config(), None) is state
+        assert await drain_inbox_hook(state, _hook_config(), InMemoryStore()) is state
 
     async def test_inject_appends_and_stages(self, inbox) -> None:
         from app.agents.core.background.executor_channel import drain_inbox_hook
         from app.override.langgraph_bigtool.utils import INJECTED_MESSAGES_KEY
 
         await inbox.append("e-1", "steer this way")
-        out = await drain_inbox_hook(State(messages=[_plain("go")]), _hook_config(), None)
+        out = await drain_inbox_hook(
+            State(messages=[_plain("go")]), _hook_config(), InMemoryStore()
+        )
         assert out is not None
         assert "steer this way" in str(out["messages"][-1].content)
-        assert len(out[INJECTED_MESSAGES_KEY]) == 1
+        assert len(at(out, INJECTED_MESSAGES_KEY)) == 1
 
     async def test_inject_does_not_mutate_input_list(self, inbox) -> None:
         from app.agents.core.background.executor_channel import drain_inbox_hook
 
         await inbox.append("e-1", "steer")
-        original = [_plain("go")]
-        await drain_inbox_hook(State(messages=original), _hook_config(), None)
+        original: list[AnyMessage] = [_plain("go")]
+        await drain_inbox_hook(State(messages=original), _hook_config(), InMemoryStore())
         assert len(original) == 1
 
     async def test_retire_path_removes_without_injecting(self, inbox) -> None:
@@ -745,7 +749,7 @@ class TestDrainHookMatrix:
 
         await inbox.append("e-1", "done already")
         state = State(messages=[_plain("go"), _committed("e-1")])
-        out = await drain_inbox_hook(state, _hook_config(), None)
+        out = await drain_inbox_hook(state, _hook_config(), InMemoryStore())
         assert INJECTED_MESSAGES_KEY not in out
         assert await inbox.read() == []
 
@@ -756,9 +760,11 @@ class TestDrainHookMatrix:
 
         for i in range(n):
             await inbox.append(f"e-{i}", f"work-{i}")
-        out = await drain_inbox_hook(State(messages=[_plain("go")]), _hook_config(), None)
-        assert len(out[INJECTED_MESSAGES_KEY]) == n
-        assert [m.additional_kwargs[INBOX_ENTRY_ID] for m in out[INJECTED_MESSAGES_KEY]] == [
+        out = await drain_inbox_hook(
+            State(messages=[_plain("go")]), _hook_config(), InMemoryStore()
+        )
+        assert len(at(out, INJECTED_MESSAGES_KEY)) == n
+        assert [m.additional_kwargs[INBOX_ENTRY_ID] for m in at(out, INJECTED_MESSAGES_KEY)] == [
             f"e-{i}" for i in range(n)
         ]
 
@@ -788,7 +794,7 @@ class TestDrainHookMatrix:
         for pid in pending:
             await inbox.append(pid, f"work-{pid}")
         state = State(messages=[_plain("go")] + [_committed(c) for c in committed])
-        out = await drain_inbox_hook(state, _hook_config(), None)
+        out = await drain_inbox_hook(state, _hook_config(), InMemoryStore())
         staged = out.get(INJECTED_MESSAGES_KEY, [])
         assert [m.additional_kwargs[INBOX_ENTRY_ID] for m in staged] == want_staged
         assert [e.id for e in await inbox.read()] == want_left
@@ -798,7 +804,7 @@ class TestDrainHookMatrix:
         from app.agents.core.background.executor_channel import drain_inbox_hook
 
         await inbox.append("e-1", "steer")
-        await drain_inbox_hook(State(messages=[_plain("go")]), _hook_config(), None)
+        await drain_inbox_hook(State(messages=[_plain("go")]), _hook_config(), InMemoryStore())
         assert [e.id for e in await inbox.read()] == ["e-1"]
 
     async def test_no_conversation_id_returns_state(self, inbox) -> None:
@@ -806,21 +812,21 @@ class TestDrainHookMatrix:
 
         await inbox.append("e-1", "orphan")
         state = State(messages=[_plain("go")])
-        out = await drain_inbox_hook(state, RunnableConfig(configurable={}), None)
+        out = await drain_inbox_hook(state, RunnableConfig(configurable={}), InMemoryStore())
         assert out is state
 
     async def test_empty_config_returns_state(self, inbox) -> None:
         from app.agents.core.background.executor_channel import drain_inbox_hook
 
         state = State(messages=[_plain("go")])
-        assert await drain_inbox_hook(state, RunnableConfig(), None) is state
+        assert await drain_inbox_hook(state, RunnableConfig(), InMemoryStore()) is state
 
     async def test_staged_messages_carry_stamps(self, inbox) -> None:
         from app.agents.core.background.executor_channel import drain_inbox_hook
         from app.override.langgraph_bigtool.utils import INJECTED_MESSAGES_KEY
 
         await inbox.append("stamp-me", "work")
-        out = await drain_inbox_hook(State(messages=[]), _hook_config(), None)
-        (staged,) = out[INJECTED_MESSAGES_KEY]
+        out = await drain_inbox_hook(State(messages=[]), _hook_config(), InMemoryStore())
+        (staged,) = at(out, INJECTED_MESSAGES_KEY)
         assert staged.additional_kwargs[INBOX_ENTRY_ID] == "stamp-me"
         assert isinstance(staged, HumanMessage)

@@ -362,7 +362,7 @@ class TestCloseMcpClientPool:
 
 def _svc(name: str, *, required: bool = True) -> StartupService:
     """Build a minimal StartupService for _process_results tests."""
-    return StartupService(func=lambda: None, name=name, required=required)
+    return StartupService(func=AsyncMock(), name=name, required=required)
 
 
 class TestProcessResults:
@@ -371,7 +371,7 @@ class TestProcessResults:
         _process_results(["ok", 42], [_svc("svc_a"), _svc("svc_b")])
 
     def test_single_failure_raises(self) -> None:
-        results = [RuntimeError("boom"), "ok"]
+        results: list[object] = [RuntimeError("boom"), "ok"]
         with pytest.raises(RuntimeError, match="Failed to initialize required services"):
             _process_results(results, [_svc("svc_a"), _svc("svc_b")])
 

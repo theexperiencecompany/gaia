@@ -21,6 +21,7 @@ from app.embeddings.engine import active_model
 from app.memory import pg_store
 from app.memory.engine import memory_engine
 from app.memory.schemas import EpisodeSummary, ExtractedMemoryBatch
+from tests.helpers import present
 from tests.integration.real.memory.llm import FakeMemoryLLM, make_batch, make_fact
 from tests.integration.real.memory.store import (
     count_entity_links,
@@ -50,7 +51,7 @@ async def test_three_deep_update_chain_invariants(memory_user: str) -> None:
         "Arjun works at Hooli.",
         "Arjun works at Pied Piper.",
     ):
-        entry = await memory_engine.update_memory(memory_user, head_id, content)
+        entry = await memory_engine.update_memory(memory_user, present(head_id), content)
         assert entry is not None, f"update_memory refused live head {head_id}"
         head_id = entry.id
 
@@ -89,7 +90,7 @@ async def test_forgetting_chain_head_hides_the_whole_chain(memory_user: str) -> 
     )
     assert entry is not None
 
-    forgotten = await memory_engine.forget_memory(memory_user, entry.id, "user request")
+    forgotten = await memory_engine.forget_memory(memory_user, present(entry.id), "user request")
     assert forgotten is True
 
     result = await memory_engine.recall(memory_user, "when does Arjun play badminton")

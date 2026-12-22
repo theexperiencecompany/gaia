@@ -38,7 +38,8 @@ async def type_into_focus(host: BrowserHost, session: HostSession, text: str, si
             located = await inspector.focused(page_session)
             page = urlsplit(located.element.document_url) if located is not None else None
             if (
-                page is None
+                located is None
+                or page is None
                 or page.scheme != _SECURE_SCHEME
                 or page.hostname is None
                 or not on_site(page.hostname, site)

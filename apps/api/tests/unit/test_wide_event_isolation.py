@@ -14,6 +14,8 @@ lives in the overlaid tests/conftest.py, so the regression-proof lane would
 see the fixture on base too and the test would pass there.
 """
 
+import inspect
+
 import pytest
 
 from shared.py.wide_events import current_workflow_execution_id, get_trace_id, log
@@ -27,7 +29,7 @@ def test_isolation_fixture_teardown_clears_a_leaked_wide_event_boundary() -> Non
     assert get_trace_id() == "trace_leaked"
 
     # Run the actual autouse fixture's generator past its yield — its teardown.
-    isolate = conftest._isolate_wide_event_state.__wrapped__()
+    isolate = inspect.unwrap(conftest._isolate_wide_event_state)()
     next(isolate)
     with pytest.raises(StopIteration):
         next(isolate)

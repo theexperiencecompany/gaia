@@ -12,7 +12,6 @@ dependencies = [
   "stackprinter>=0.2.12",
   "beartype>=0.21.0",
   "orjson>=3.11.6",
-  "ujson>=5.12.0",
   "httpx==0.28.1",
   "slowapi>=0.1.9",
   "fastapi-cache2[redis]>=0.1.8",
@@ -54,7 +53,6 @@ start = "uv run --group backend --group voice_agent fastapi run"
 lint = "uv run --group dev ruff check ."
 "lint.fix" = "uv run --group dev ruff check . --fix"
 format = "uv run --group dev ruff format ."
-mypy = "uv run --group backend --group dev mypy app --ignore-missing-imports"
 schema = "uvx schemathesis run http://localhost:8000/openapi.json"
 "schema.write" = "uvx schemathesis run http://localhost:8000/openapi.json --report-junit-path report.xml"
 bandit = "uv run --frozen --no-build --isolated --only-group lint bandit -r app"
@@ -62,29 +60,17 @@ pip_audit = "uv export --no-dev --frozen --no-emit-header | uv run --frozen --no
 detect_secrets = "uvx detect-secrets scan --all-files"  # pragma: allowlist secret
 
 
-# NOTE: mypy config for the API lives in the ROOT /pyproject.toml, not here.
-# mypy discovers the nearest pyproject.toml with a [tool.mypy] table and does not
-# merge with a parent — an app-level [tool.mypy] here would shadow the root
-# baseline (strict_optional, follow_imports, the builtin-skill exclude, the tests
-# override). The strict-repository island lives as a [[tool.mypy.overrides]] block
-# in the root config so `nx type-check api` (which runs mypy from this directory)
-# picks up one merged config.
-
-
 [dependency-groups]
 dev = [
   # the migration tool's load path is tested against the real schema (tests/contracts/postgres)
   "gaia-db-migration",
-  "mypy>=1.16.1",
   "ruff>=0.4.4",
   "pre-commit>=4.2.0",
   "cfgv>=3.4.0",
   "types-pytz>=2025.2.0.20250516",
   "types-croniter>=6.0.0.20250626",
-  # No types-redis: it is frozen at the redis 4.6 API and mypy prefers a stub
-  # package over a library's own inline types, so installing it *downgrades*
-  # what mypy knows about redis 5.2.1 — aclose() (added 5.0.1) reads as
-  # missing. redis-py ships py.typed; that is the accurate source.
+  # No types-redis: it is frozen at the redis 4.6 API, and a stub package wins over the
+  # inline types redis-py ships.
   "types-requests>=2.32.4.20250611",
   "types-beautifulsoup4>=4.12.0.20250516",
   "types-python-dateutil>=2.9.0.20250708",
@@ -108,7 +94,6 @@ dev = [
   "types-simplejson>=3.20.0.20250326",
   "types-tensorflow>=2.18.0.20250516",
   "types-tqdm>=4.67.0.20250516",
-  "types-ujson>=5.10.0.20250326",
   "python-dotenv>=1.0.0",
   "types-pyyaml>=6.0.12.20260724",
   "pytest>=9.0.2",
@@ -130,6 +115,17 @@ dev = [
   "hypothesis>=6.165.2",
   "mutmut>=3.7.0",
   "import-linter>=2.6",
+  # Imported by the tests and scripts themselves, not only through another package.
+  "certifi>=2026.10.19",
+  "coverage>=7.13.4",
+  # imported by tools/lints and scripts/ci, which are type-checked in this environment
+  "interrogate==1.7.0",
+  "promql-parser>=0.12.0",
+  "greenlet>=3.3.0",
+  "huggingface-hub>=1.5.0",
+  "numpy>=2.4.1",
+  "pymongo==4.18.3",
+  "ty==1.5.0",
   # The eval harness (scripts/evals) only: nothing under app/ imports them, and
   # the API image installs --no-dev.
   "opik>=1.10.0",
@@ -142,6 +138,25 @@ dev = [
 ]
 
 backend = [
+  # Imported directly, so declared directly; each also arrives through a package below.
+  "anyio>=4.14.2",
+  "boto3>=1.43.118",
+  "botocore>=1.43.118",
+  "cryptography>=50.0.0",
+  "google-genai>=1.59.0",
+  "langgraph-checkpoint>=4.3.1",
+  "langgraph-prebuilt>=1.1.0",
+  "langsmith>=0.10.2",
+  "limits>=5.6.0",
+  "loguru>=0.7.3",
+  "openrouter>=0.10.0",
+  "opentelemetry-sdk>=1.45.2",
+  "pamqp>=3.3.0",
+  "psycopg-pool>=3.3.0",
+  "pydantic-core>=2.41.5",
+  "pydantic-settings>=2.14.2",
+  "python-dateutil>=2.9.0",
+  "websockets>=15.0.1",
   "fastapi[standard]>=0.119.0",
   "uvicorn>=0.34.1",
   "starlette>=0.49.1",

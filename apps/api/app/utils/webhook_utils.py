@@ -5,6 +5,7 @@ import hmac
 from fastapi import HTTPException, Request
 
 from app.config.settings import settings
+from app.utils.configured import configured
 
 
 async def verify_composio_webhook_signature(request: Request) -> tuple[bytes, str]:
@@ -32,7 +33,7 @@ async def verify_composio_webhook_signature(request: Request) -> tuple[bytes, st
 
     # Generate expected signature
     expected_signature = hmac.new(
-        settings.COMPOSIO_WEBHOOK_SECRET.encode(),
+        configured(settings.COMPOSIO_WEBHOOK_SECRET, "COMPOSIO_WEBHOOK_SECRET").encode(),
         signed_content,
         hashlib.sha256,
     ).digest()

@@ -60,6 +60,7 @@ from app.services.composio.proxy_client import ProxyRequest
 from app.utils.calendar_utils import CALENDAR_API_BASE
 from app.utils.concurrency import reset_captured_loop, run_on_captured_loop
 from app.utils.errors import AppError
+from tests.helpers import last_await
 
 MODULE = "app.agents.tools.integrations.calendar_tool"
 AUTH: dict[str, Any] = {"user_id": "user-42"}
@@ -350,7 +351,7 @@ class TestListCalendars:
                 }
             ]
         }
-        assert mock_list.await_args.args == ("user-42",)
+        assert last_await(mock_list).args == ("user-42",)
         assert writer.call_args[0][0] == {
             "calendar_list_fetch_data": [
                 {
@@ -665,7 +666,7 @@ class TestGetDaySummary:
             tools["CUSTOM_GET_DAY_SUMMARY"](
                 GetDaySummaryInput(date="2026-03-15"), EXECUTE_REQUEST, AUTH
             )
-        assert mock_events.await_args.kwargs["time_min"] == "2026-03-15T00:00:00+00:00"
+        assert last_await(mock_events).kwargs["time_min"] == "2026-03-15T00:00:00+00:00"
         warnings = [c for c in logged.warning.call_args_list if "day summary" in c.args[0]]
         assert len(warnings) == 1
         assert warnings[0].kwargs == {"user_id": AUTH["user_id"], "error_type": "RuntimeError"}
