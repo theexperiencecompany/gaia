@@ -7,6 +7,7 @@ from app.models.connector_credentials import (
     ConnectorCredential,
 )
 from app.models.connector_models import ConnectorSpec
+from app.services.integrations.catalog_lookup import is_shipped
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_token_store import MCPTokenStore
@@ -14,12 +15,13 @@ from shared.py.wide_events import log
 
 
 async def connection_approves(user_id: str, connector_id: str, spec: ConnectorSpec) -> bool:
-    """Say whether the user's connect is live and approved this exact spec.
+    """Say whether the user's connect is live and covers this spec.
 
-    False means the connect card asks: never connected, disconnected, or the spec changed since.
+    False means the connect card asks: never connected, disconnected, or the spec changed since
+    in a way that connect does not cover (UserIntegrationDocument.approves_connector).
     """
     record = await user_integration_repository.get_for_user(user_id, connector_id)
-    return record is not None and record.approves_connector(spec.trust_fingerprint())
+    return record is not None and record.approves_connector(spec, shipped=is_shipped(spec))
 
 
 async def approved_credential(

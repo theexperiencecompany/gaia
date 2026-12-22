@@ -401,13 +401,18 @@ class UserIntegrationDocument(OwnedDocument):
     # A connector only: the connector as the user's connect approved it.
     approved_connector: ApprovedConnector | None = None
 
-    def approves_connector(self, fingerprint: str) -> bool:
-        """Say whether this connection is live and its connect approved the spec with this fingerprint."""
-        return (
-            self.status == IntegrationStatus.CONNECTED
-            and self.approved_connector is not None
-            and self.approved_connector.spec.trust_fingerprint() == fingerprint
-        )
+    def approves_connector(self, spec: ConnectorSpec, *, shipped: bool) -> bool:
+        """Say whether this connection is live and its connect covers spec.
+
+        A connector someone else can edit is covered as the exact spec approved; one GAIA ships, as
+        long as the credential still goes to the same places.
+        """
+        if self.status != IntegrationStatus.CONNECTED or self.approved_connector is None:
+            return False
+        approved = self.approved_connector.spec
+        if shipped:
+            return approved.reach_fingerprint() == spec.reach_fingerprint()
+        return approved.trust_fingerprint() == spec.trust_fingerprint()
 
     def frozen_connector(self, published: bool) -> ApprovedConnector | None:
         """Return the approved copy this user runs once its publisher stopped publishing it.

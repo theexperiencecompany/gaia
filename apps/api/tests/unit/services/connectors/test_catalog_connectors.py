@@ -1,6 +1,7 @@
 """A catalog connector takes the same path as one the agent defined, for every user, with no draft."""
 
 from collections.abc import Iterator
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -15,6 +16,7 @@ from app.agents.core.subagents.integration_target import (
 )
 from app.agents.tools.connector_tools import define_connector
 from app.config.connector_catalog.cli import CLI_CONNECTORS
+from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import IntegrationStatus
 from app.models.connector_cards import (
     CliLoginMethodCard,
@@ -22,9 +24,11 @@ from app.models.connector_cards import (
 )
 from app.models.connector_models import (
     ConnectorSpec,
+    parse_connector_spec,
 )
 from app.models.integration_models import UserIntegrationDocument
 from app.services.connectors.connect import connect_connector
+from app.services.connectors.credentials import connection_approves
 from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.service import (
     ConnectorCallResult,
@@ -239,10 +243,11 @@ async def test_a_guessed_provider_with_several_connectors_lists_every_one() -> N
     )
 
 
-async def _listed_resend_status(approved: ConnectorSpec) -> IntegrationStatus:
+async def _status_after(connector_id: str, approved: ConnectorSpec) -> IntegrationStatus:
+    """Return how a connection made to this older spec lists against the one GAIA ships now."""
     record = UserIntegrationDocument(
         user_id=USER_ID,
-        integration_id="resend-api",
+        integration_id=connector_id,
         status=IntegrationStatus.CONNECTED,
         approved_connector=approval_of(approved),
     )
@@ -254,18 +259,71 @@ async def _listed_resend_status(approved: ConnectorSpec) -> IntegrationStatus:
         ),
         patch(f"{module}.integration_repository.find_by_ids", AsyncMock(return_value=[])),
         patch(f"{module}.user_repository.find_by_ids", AsyncMock(return_value=[])),
+        patch(
+            "app.services.connectors.credentials.user_integration_repository.get_for_user",
+            AsyncMock(return_value=record),
+        ),
     ):
         [listed] = (await get_user_integrations(USER_ID)).integrations
+        _, shipped = await load_connector(USER_ID, connector_id)
+        runs = await connection_approves(USER_ID, connector_id, shipped)
+    # The list and the call itself never disagree.
+    assert runs is (listed.status is IntegrationStatus.CONNECTED)
     return listed.status
 
 
-async def test_a_catalog_spec_edit_asks_every_connected_user_to_approve_it_again() -> None:
-    _, spec = await load_connector(USER_ID, "resend-api")
+def _changed(connector_id: str, **changes: Any) -> ConnectorSpec:
+    integration = get_integration_by_id(connector_id)
+    assert integration is not None and integration.connector_config is not None
+    return parse_connector_spec({**integration.connector_config.model_dump(), **changes})
 
-    before_the_edit = spec.model_copy(update={"capability": "What Resend did before the edit"})
 
-    assert await _listed_resend_status(before_the_edit) is IntegrationStatus.EXPIRED
-    assert await _listed_resend_status(spec) is IntegrationStatus.CONNECTED
+def _older_build(connector_id: str) -> list[dict[str, Any]]:
+    integration = get_integration_by_id(connector_id)
+    assert integration is not None and integration.connector_config is not None
+    return [p.model_dump() | {"version": "0.0.1"} for p in integration.connector_config.install]
+
+
+@pytest.mark.parametrize(
+    ("connector_id", "changes"),
+    [
+        ("github-cli", {"install": _older_build("github-cli")}),
+        ("github-cli", {"risk": {"read_commands": ["repo list"]}}),
+        ("resend-api", {"capability": "What it said before"}),
+        ("resend-api", {"rest": {"base_url": "https://api.resend.com/v0"}}),
+        ("resend-api", {"usage": {"guidance": "Older notes"}}),
+    ],
+)
+async def test_updating_a_shipped_connector_signs_nobody_out(
+    connector_id: str, changes: dict[str, Any]
+) -> None:
+    assert await _status_after(connector_id, _changed(connector_id, **changes)) is (
+        IntegrationStatus.CONNECTED
+    )
+
+
+def _key_with_another_field(connector_id: str) -> list[dict[str, Any]]:
+    integration = get_integration_by_id(connector_id)
+    assert integration is not None and integration.connector_config is not None
+    assert integration.connector_config.key is not None
+    key = integration.connector_config.key.model_dump()
+    region = {"name": "region", "label": "Region", "input": "text"}
+    return [{**key, "fields": [*key["fields"], region]}]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"allowed_hosts": ["api.resend.com", "uploads.resend.com"]},
+        {"auth": _key_with_another_field("resend-api")},
+    ],
+)
+async def test_a_shipped_connector_that_reaches_or_asks_for_something_new_asks_again(
+    changes: dict[str, Any],
+) -> None:
+    assert await _status_after("resend-api", _changed("resend-api", **changes)) is (
+        IntegrationStatus.EXPIRED
+    )
 
 
 @pytest.mark.usefixtures("fresh_catalog_build")

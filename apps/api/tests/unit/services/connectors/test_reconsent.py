@@ -47,6 +47,14 @@ async def test_a_connection_that_approved_an_older_spec_lists_as_expired() -> No
     assert await _listed_status(older) is IntegrationStatus.EXPIRED
 
 
+async def test_a_newer_build_of_someone_elses_connector_still_asks() -> None:
+    older = make_connector_spec(
+        "cli", install=[{"manager": "npm", "name": "gh", "version": "1.0.0"}]
+    )
+
+    assert await _listed_status(older) is IntegrationStatus.EXPIRED
+
+
 async def test_a_connection_that_approved_the_current_spec_lists_as_connected() -> None:
     assert await _listed_status(make_connector_spec("cli")) is IntegrationStatus.CONNECTED
 

@@ -25,6 +25,7 @@ from app.models.integration_models import (
     UserIntegrationsListResponse,
     withdrawn_for,
 )
+from app.services.integrations.catalog_lookup import is_shipped
 from app.services.integrations.marketplace import (
     CreatorDoc,
     assemble_integration_response,
@@ -107,11 +108,10 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
         listed = _listed_integration(ui, stored.get(ui.integration_id), creators)
         if listed is None:
             continue
-        spec = listed.connector_spec
         user_integrations.append(
             UserIntegrationResponse(
                 integration_id=ui.integration_id,
-                status=_effective_status(ui, spec.trust_fingerprint() if spec else None),
+                status=_effective_status(ui, listed.connector_spec),
                 created_at=ui.created_at,
                 connected_at=ui.connected_at,
                 last_verified_at=ui.last_verified_at,
@@ -158,13 +158,13 @@ def _listed_integration(
 
 
 def _effective_status(
-    record: UserIntegrationDocument, connector_fingerprint: str | None
+    record: UserIntegrationDocument, spec: ConnectorSpec | None
 ) -> IntegrationStatus:
-    """Read a connector the user approved under an older spec as expired: only a reconnect approves this one."""
+    """Read a connector the user's connect does not cover as it is now as expired: a reconnect approves it."""
     if (
-        connector_fingerprint is not None
+        spec is not None
         and record.status == IntegrationStatus.CONNECTED
-        and not record.approves_connector(connector_fingerprint)
+        and not record.approves_connector(spec, shipped=is_shipped(spec))
     ):
         return IntegrationStatus.EXPIRED
     return record.status

@@ -64,6 +64,27 @@ _COSMETIC_FIELDS: dict[str, IncEx | bool] = {
 }
 
 
+# A key is what the user typed, by field; a login is the files its CLI wrote.
+_REACH_FIELDS: dict[str, IncEx | bool] = {
+    "kind": True,
+    "provider_domain": True,
+    "allowed_hosts": True,
+    "auth": {
+        "__all__": {
+            "kind": True,
+            "host_field": True,
+            "captures": True,
+            "fields": {"__all__": {"name": True, "input": True}},
+        }
+    },
+}
+
+
+def _fingerprint(dumped: dict[str, object]) -> str:
+    # Sorted: jsonb hands a stored spec back with its keys in another order.
+    return hashlib.sha256(json.dumps(dumped, sort_keys=True).encode()).hexdigest()
+
+
 class ConnectorKind(StrEnum):
     CLI = "cli"
     REST = "rest"
@@ -245,9 +266,15 @@ class _ConnectorSpecBase(BaseModel):
 
     def trust_fingerprint(self) -> str:
         """Hash everything a user's connect covers: what runs with the credential, where it goes, what steers the model."""
-        # Sorted: jsonb hands a stored spec back with its keys in another order.
-        canonical = json.dumps(self.model_dump(exclude=_COSMETIC_FIELDS), sort_keys=True)
-        return hashlib.sha256(canonical.encode()).hexdigest()
+        return _fingerprint(self.model_dump(exclude=_COSMETIC_FIELDS))
+
+    def reach_fingerprint(self) -> str:
+        """Hash where the credential goes and what the user gave to sign in, never the tool or its version.
+
+        What a connect to a connector GAIA ships covers: GAIA proves its own updates, so a newer CLI
+        asks nobody to reconnect, while a new host or another field to fill in still does.
+        """
+        return _fingerprint(self.model_dump(include=_REACH_FIELDS))
 
 
 class _RunsInRunner(_ConnectorSpecBase):

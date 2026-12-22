@@ -201,7 +201,14 @@ async def test_an_mcp_app_result_produces_its_card_with_the_served_ui_resource()
 
 
 async def test_a_tool_result_streams_the_terminal_its_tool_attached() -> None:
-    terminal = {"command": "gh auth status", "stdout": "ok", "stderr": "", "exit_code": 0}
+    terminal = {
+        "command": "gh auth status",
+        "stdout": "ok",
+        "stderr": "",
+        "exit_code": 0,
+        "connector_name": "GitHub CLI",
+        "icon_url": None,
+    }
     message = ToolMessage(content="ok", tool_call_id="call-1", artifact=terminal)
 
     payloads = await _stream([_ANNOUNCE, ((), "messages", (message, _NODE_RUN))], None)
