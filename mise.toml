@@ -278,7 +278,7 @@ usage = 'arg "<test>" help="One test, as file:line"'
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$usage_test" =~ \.e2e\.ts:[0-9]+$ ]] || { echo "e2e:record takes one test, as <file>.e2e.ts:<line>" >&2; exit 1; }
+[[ "$usage_test" =~ \.e2e\.ts:[0-9]+$ && -f "${usage_test%:*}" ]] || { echo "e2e:record takes one test, as <file>.e2e.ts:<line>" >&2; exit 1; }
 E2E_SIM=1 E2E_LIVE_MODEL=1 pnpm exec e2e run "$usage_test"
 '''
 

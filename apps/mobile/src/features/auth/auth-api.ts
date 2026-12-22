@@ -1,5 +1,7 @@
 import type {
   AuthenticatedUserResponse,
+  MobileLoginProvider,
+  MobileLoginUrlResponse,
   QrClaimRequest,
   QrClaimResponse,
 } from "@gaia/shared/api/generated";
@@ -53,14 +55,19 @@ export async function fetchMe(
   return toProfile(data);
 }
 
-export async function getGoogleLoginUrl(origin: string): Promise<string> {
-  const path = `/oauth/login/google/mobile?redirect_uri=${encodeURIComponent(AUTH_REDIRECT_URI)}`;
-  const data = await apiRequest<{ url: string }>(path, {
+export type LoginProvider = MobileLoginProvider;
+
+export async function getProviderLoginUrl(
+  provider: LoginProvider,
+  origin: string,
+): Promise<string> {
+  const path = `/oauth/login/${provider}/mobile?redirect_uri=${encodeURIComponent(AUTH_REDIRECT_URI)}`;
+  const data = await apiRequest<MobileLoginUrlResponse>(path, {
     origin,
     credentials: {},
     skipAuthFailure: true,
   });
-  if (!data.url) throw new Error("Gaia did not return a Google sign-in URL.");
+  if (!data.url) throw new Error("GAIA did not return a sign-in page.");
   return data.url;
 }
 

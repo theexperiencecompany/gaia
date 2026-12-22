@@ -3620,7 +3620,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/oauth/login/google/mobile": {
+    "/api/v1/oauth/login/{provider}/mobile": {
         parameters: {
             query?: never;
             header?: never;
@@ -3628,14 +3628,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Login Google Mobile
-         * @description Start Google OAuth flow directly for mobile apps, bypassing the WorkOS hosted UI.
-         *     Users go straight to Google's sign-in page instead of the WorkOS selection screen.
+         * Login Provider Mobile
+         * @description Start Apple or Google sign-in for the mobile app, straight on the provider's own page.
          *
          *     Args:
          *         redirect_uri: The deep link URI to redirect back to (from Linking.createURL)
          */
-        get: operations["oauth_login_google_mobile"];
+        get: operations["oauth_login_provider_mobile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14753,6 +14752,12 @@ export interface components {
             };
         };
         /**
+         * MobileLoginProvider
+         * @description The sign-in buttons on the phone's login screen.
+         * @enum {string}
+         */
+        MobileLoginProvider: "apple" | "google";
+        /**
          * MobileLoginUrlResponse
          * @description The hosted authorization URL a mobile client should open.
          */
@@ -23288,6 +23293,7 @@ export type MessageReaction = components['schemas']['MessageReaction'];
 export type MessageRequest = components['schemas']['MessageRequest'];
 export type MessageSearchResult = components['schemas']['MessageSearchResult'];
 export type MintPlatformLinkCodeResponse = components['schemas']['MintPlatformLinkCodeResponse'];
+export type MobileLoginProvider = components['schemas']['MobileLoginProvider'];
 export type MobileLoginUrlResponse = components['schemas']['MobileLoginUrlResponse'];
 export type ModalConfig = components['schemas']['ModalConfig'];
 export type MultiURLResponse = components['schemas']['MultiURLResponse'];
@@ -33913,13 +33919,15 @@ export interface operations {
             };
         };
     };
-    oauth_login_google_mobile: {
+    oauth_login_provider_mobile: {
         parameters: {
             query?: {
                 redirect_uri?: string | null;
             };
             header?: never;
-            path?: never;
+            path: {
+                provider: components["schemas"]["MobileLoginProvider"];
+            };
             cookie?: never;
         };
         requestBody?: never;

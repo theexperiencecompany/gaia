@@ -23,7 +23,7 @@ export default function AuthCallbackScreen() {
   const [state, setState] = useState<{
     phase: "working" | "error";
     message: string;
-  }>({ phase: "working", message: "Finishing Google sign-in…" });
+  }>({ phase: "working", message: "Finishing sign-in…" });
 
   useEffect(() => {
     if (error) {

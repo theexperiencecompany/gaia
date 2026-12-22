@@ -259,7 +259,8 @@
 @source "../../../features/first-steps/index.ts";
 @source "../../../features/instructions/index.ts";
 @source "../../../features/memory/constants.ts";
-@source "../../../features/mobile-connect/LinkMobileQr.tsx";
+@source "../../../features/mobile-connect/constants.ts";
+@source "../../../features/mobile-connect/utils.ts";
 @source "../../../features/notification/constants.ts";
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/pricing/constants.ts";
@@ -806,6 +807,11 @@
 @source "../../../features/memory/hooks/useMemoryActions.ts";
 @source "../../../features/memory/hooks/useMemoryListData.ts";
 @source "../../../features/memory/utils/graphAdapter.ts";
+@source "../../../features/mobile-connect/api/mobileConnectApi.ts";
+@source "../../../features/mobile-connect/components/PairingQr.tsx";
+@source "../../../features/mobile-connect/components/PairPhone.tsx";
+@source "../../../features/mobile-connect/hooks/useLinkedPhones.ts";
+@source "../../../features/mobile-connect/hooks/usePairingCode.ts";
 @source "../../../features/notification/api/notificationCache.ts";
 @source "../../../features/notification/api/queryKeys.ts";
 @source "../../../features/notification/components/NotificationCenter.tsx";

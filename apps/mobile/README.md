@@ -15,7 +15,7 @@ The rebuilt GAIA iOS app: a clean Expo SDK 57 (React Native 0.86) client focused
 
 ## Auth
 
-- **Google (cloud account)**: `GET {origin}/api/v1/oauth/login/google/mobile?redirect_uri=gaiamobile://auth/callback` → WorkOS → `gaiamobile://auth/callback?token=...`; the token is kept in SecureStore and sent as `Authorization: Bearer`. The default origin is `https://api.heygaia.io` (override with `EXPO_PUBLIC_API_URL`).
+- **Apple or Google (cloud account)**: `GET {origin}/api/v1/oauth/login/{apple,google}/mobile?redirect_uri=gaiamobile://auth/callback` → WorkOS → `gaiamobile://auth/callback?token=...`; the token is kept in SecureStore and sent as `Authorization: Bearer`. The default origin is `https://api.heygaia.io` (override with `EXPO_PUBLIC_API_URL`).
 - **QR (local-first)**: web Settings → Link mobile (`POST /api/v1/mobile-auth/qr`) shows a QR inline pointing at `{web}/connect-phone?code=...&api={apiOrigin}`. The app claims it (also recording its device in `mobile_devices`), and Settings lists it under **Linked devices** (`GET /api/v1/mobile-auth/devices`) with **Link another device** to show the QR again. Scanning with the iPhone Camera opens that page, which opens `gaiamobile://auth/qr?code=...&api=...`; the app claims it once (`POST /api/v1/mobile-auth/qr/claim`, Redis, 120s TTL, GETDEL). The claim returns the phone's own bearer token (`gmd_...`), which unlinking revokes. The deep link also switches the app's API origin, so a local QR signs into the local stack.
 - Bundle id `io.heygaia.gaiamobile`; scheme `gaiamobile` (production cloud accepts only `gaiamobile://auth/callback`).
 

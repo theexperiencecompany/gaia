@@ -2,37 +2,32 @@ import { Image } from "expo-image";
 import { Redirect, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { signInWithGoogle } from "@/features/auth/auth-store";
+import type { LoginProvider } from "@/features/auth/auth-api";
+import { signInWithProvider } from "@/features/auth/auth-store";
+import { AppleLogo } from "@/features/auth/components/AppleLogo";
+import { SignInButton } from "@/features/auth/components/SignInButton";
+import { webUrl } from "@/lib/constants";
 import { useSessionStore } from "@/lib/session";
-import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts, radii } from "@/ui/theme";
+import { colors, fonts } from "@/ui/theme";
 
+/** The signed-out screen: Apple, Google, or a QR code from a signed-in computer. */
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const status = useSessionStore((state) => state.status);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<LoginProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (status === "signedIn") return <Redirect href="/" />;
 
-  const handleGoogle = async () => {
-    if (busy) return;
-    haptics.tap();
-    setBusy(true);
+  const signIn = async (provider: LoginProvider) => {
+    setBusy(provider);
     setError(null);
     try {
-      const session = await signInWithGoogle();
+      const session = await signInWithProvider(provider);
       if (session) {
         haptics.success();
         router.replace("/");
@@ -42,230 +37,139 @@ export default function LoginScreen() {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Google sign-in could not be completed. Please try again.",
+          : "Sign-in could not be completed. Please try again.",
       );
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   return (
-    <View style={styles.root} testID="login-screen">
-      <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          {
-            paddingTop: insets.top + 24,
-            paddingBottom: Math.max(insets.bottom, 16) + 16,
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-      >
-        <View style={styles.brand}>
-          <Image
-            source={require("@/assets/icons/gaia-wordmark.png")}
-            style={styles.wordmark}
-            contentFit="contain"
-            accessibilityLabel="GAIA"
-            testID="login-wordmark"
-          />
-          <Text style={styles.subtitle}>Your personal AI assistant</Text>
-        </View>
+    <View
+      testID="login-screen"
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top,
+          paddingBottom: Math.max(insets.bottom, 16) + 8,
+        },
+      ]}
+    >
+      <View style={styles.brand}>
+        <Image
+          source={require("@/assets/icons/gaialogo-mark.png")}
+          style={styles.mark}
+          contentFit="contain"
+          accessibilityLabel="GAIA"
+          testID="login-mark"
+        />
+        <Text style={styles.title}>Meet GAIA</Text>
+        <Text style={styles.subtitle}>
+          Your personal assistant, now in your pocket.
+        </Text>
+      </View>
 
-        <View style={styles.actions}>
-          <Pressable
-            testID="google-sign-in-button"
-            accessibilityRole="button"
-            accessibilityLabel="Continue with Google"
-            disabled={busy}
-            onPress={() => void handleGoogle()}
-            style={({ pressed }) => [
-              styles.googlePressable,
-              pressed && styles.pressed,
-            ]}
+      <View style={styles.actions}>
+        {error ? (
+          <Text style={styles.error} testID="login-error">
+            {error}
+          </Text>
+        ) : null}
+        <SignInButton
+          testID="apple-sign-in-button"
+          label="Continue with Apple"
+          tone="light"
+          icon={<AppleLogo size={20} color="#000000" />}
+          busy={busy === "apple"}
+          disabled={busy !== null}
+          onPress={() => void signIn("apple")}
+        />
+        <SignInButton
+          testID="google-sign-in-button"
+          label="Continue with Google"
+          icon={
+            <Image
+              source={require("@/assets/icons/google-logo.png")}
+              style={styles.google}
+              contentFit="contain"
+            />
+          }
+          busy={busy === "google"}
+          disabled={busy !== null}
+          onPress={() => void signIn("google")}
+        />
+        <SignInButton
+          testID="login-qr-scan-button"
+          label="Scan from your computer"
+          icon={
+            <SymbolView
+              name="qrcode.viewfinder"
+              size={22}
+              tintColor={colors.text}
+            />
+          }
+          disabled={busy !== null}
+          onPress={() => router.push("/auth/scan")}
+        />
+        <Text style={styles.legal}>
+          By continuing, you agree to our{" "}
+          <Text
+            accessibilityRole="link"
+            style={styles.link}
+            onPress={() => void Linking.openURL(webUrl("/terms"))}
           >
-            <GlassSurface
-              glassStyle="regular"
-              interactive
-              style={styles.googleGlass}
-              fallbackColor="rgba(39,39,42,0.82)"
-            >
-              <View style={styles.googleRow}>
-                {busy ? (
-                  <ActivityIndicator size="small" color={colors.text} />
-                ) : (
-                  <Image
-                    source={require("@/assets/icons/google-logo.png")}
-                    style={styles.googleLogo}
-                    contentFit="contain"
-                  />
-                )}
-                <Text style={styles.googleLabel}>Continue with Google</Text>
-              </View>
-            </GlassSurface>
-          </Pressable>
-
-          {error ? (
-            <Text style={styles.error} testID="login-error">
-              {error}
-            </Text>
-          ) : null}
-
-          <View style={styles.dividerRow}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>or</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          <Pressable
-            testID="login-qr-scan-button"
-            accessibilityRole="button"
-            onPress={() => {
-              haptics.tap();
-              router.push("/auth/scan");
-            }}
-            style={({ pressed }) => [
-              styles.qrPressable,
-              pressed && styles.pressed,
-            ]}
+            Terms
+          </Text>{" "}
+          and{" "}
+          <Text
+            accessibilityRole="link"
+            style={styles.link}
+            onPress={() => void Linking.openURL(webUrl("/privacy"))}
           >
-            <GlassSurface glassStyle="regular" style={styles.qrCard}>
-              <View style={styles.qrRow}>
-                <GlassSurface
-                  glassStyle="clear"
-                  style={styles.qrIconWrap}
-                  fallbackColor="rgba(0,187,255,0.12)"
-                >
-                  <SymbolView
-                    name="qrcode.viewfinder"
-                    size={24}
-                    tintColor={colors.accent}
-                    weight="medium"
-                  />
-                </GlassSurface>
-                <View style={styles.qrCopy}>
-                  <Text style={styles.qrTitle} testID="login-qr-title">
-                    Sign in from your computer
-                  </Text>
-                  <Text style={styles.qrBody} testID="login-qr-hint">
-                    Tap to scan → Settings → Link mobile
-                  </Text>
-                </View>
-              </View>
-            </GlassSurface>
-          </Pressable>
-        </View>
-      </ScrollView>
+            Privacy Policy
+          </Text>
+          .
+        </Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  scroll: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    justifyContent: "space-between",
-  },
-  brand: {
-    alignItems: "center",
-    marginTop: 44,
-    gap: 12,
-  },
-  wordmark: { width: 248, height: 72 },
-  subtitle: {
-    color: "rgba(250,250,250,0.86)",
-    fontFamily: fonts.regular,
-    fontSize: 15,
-    letterSpacing: 0.1,
-    textShadowColor: "rgba(0,0,0,0.45)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 8,
-  },
-  actions: {
-    width: "100%",
-    maxWidth: 380,
-    alignSelf: "center",
-    gap: 14,
-    paddingTop: 24,
-    paddingBottom: 8,
-  },
-  googlePressable: { borderRadius: radii.xl },
-  pressed: { opacity: 0.86, transform: [{ scale: 0.99 }] },
-  googleGlass: {
-    borderRadius: radii.xl,
-    overflow: "hidden",
-  },
-  googleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    paddingVertical: 17,
-    paddingHorizontal: 22,
-  },
-  googleLogo: { width: 20, height: 20 },
-  googleLabel: {
-    color: "#ffffff",
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    letterSpacing: -0.1,
-  },
-  error: {
-    color: colors.danger,
-    fontFamily: fonts.medium,
-    fontSize: 13,
-    textAlign: "center",
-    paddingHorizontal: 8,
-    lineHeight: 18,
-  },
-  dividerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 2,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.24)",
-  },
-  dividerText: {
-    color: "rgba(250,250,250,0.78)",
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    letterSpacing: 0.4,
-    textShadowColor: "rgba(0,0,0,0.4)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 6,
-  },
-  qrPressable: { borderRadius: radii.lg + 2 },
-  qrCard: {
-    borderRadius: radii.lg + 2,
-    padding: 16,
-    overflow: "hidden",
-  },
-  qrRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  qrIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  qrCopy: { flex: 1, gap: 4 },
-  qrTitle: {
+  root: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 24 },
+  brand: { flex: 1, alignItems: "center", justifyContent: "center" },
+  mark: { width: 84, height: 84, marginBottom: 24 },
+  title: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 15,
-    letterSpacing: -0.1,
+    fontSize: 34,
+    letterSpacing: -0.8,
   },
-  qrBody: {
+  subtitle: {
+    marginTop: 8,
     color: colors.textSecondary,
     fontFamily: fonts.regular,
-    fontSize: 13.5,
-    lineHeight: 20,
+    fontSize: 17,
+    lineHeight: 24,
+    textAlign: "center",
   },
+  actions: { width: "100%", maxWidth: 400, alignSelf: "center", gap: 12 },
+  google: { width: 20, height: 20 },
+  error: {
+    marginBottom: 4,
+    color: colors.danger,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+  },
+  legal: {
+    marginTop: 8,
+    color: colors.textMuted,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  link: { color: colors.textSecondary, fontFamily: fonts.medium },
 });

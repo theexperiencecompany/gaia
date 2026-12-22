@@ -31,7 +31,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "GAIA uses the camera to scan the sign-in QR code from Settings → Link mobile.",
+          "cameraPermission": "GAIA uses the camera to scan the sign-in QR code shown on your computer.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { MOBILE_INSTALL_URL } from "@/features/mobile-connect/constants";
 import { ConnectPhoneLanding } from "./ConnectPhoneLanding";
 
 export const metadata: Metadata = {
-  title: "Open Gaia on your phone",
-  description: "Finish signing in to the Gaia app on your phone.",
+  title: "Finish signing in to GAIA",
+  description: "Finish signing in to the GAIA app on your phone.",
   robots: { index: false, follow: false },
 };
 
@@ -28,13 +29,12 @@ export default async function ConnectPhonePage({
   )
     .replace(/\/+$/, "")
     .replace(/\/api\/v1$/, "");
-  const installUrl = process.env.NEXT_PUBLIC_MOBILE_INSTALL_URL?.trim() || null;
 
   return (
     <ConnectPhoneLanding
       code={code}
       apiOrigin={apiOrigin}
-      installUrl={installUrl}
+      installUrl={MOBILE_INSTALL_URL}
     />
   );
 }

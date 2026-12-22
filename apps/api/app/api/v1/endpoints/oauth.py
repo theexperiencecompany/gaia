@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import RedirectResponse
 import httpx
 from workos.types.user_management.screen_hint import ScreenHintType
+from workos.types.user_management.user_management_provider_type import UserManagementProviderType
 
 from app.config.settings import settings
 from app.config.workos import get_workos_client
@@ -17,6 +18,7 @@ from app.constants.auth import (
     OAUTH_FLOW_WEB,
     WOS_SESSION_COOKIE,
     WOS_SESSION_MAX_AGE_SECONDS,
+    MobileLoginProvider,
 )
 from app.constants.cache import LOGIN_STATE_TTL, MOBILE_REDIRECT_TTL
 from app.constants.integrations import ACCOUNT_OUTCOME_PARAM
@@ -46,6 +48,11 @@ router = APIRouter()
 http_async_client = httpx.AsyncClient()
 
 _LOGIN_STATE_PREFIX = "oauth_login_state"
+
+_WORKOS_MOBILE_PROVIDERS: dict[MobileLoginProvider, UserManagementProviderType] = {
+    MobileLoginProvider.APPLE: "AppleOAuth",
+    MobileLoginProvider.GOOGLE: "GoogleOAuth",
+}
 
 
 def _login_state_key(flow: str, state: str) -> str:
@@ -189,12 +196,13 @@ async def login_workos_mobile(redirect_uri: str | None = None) -> MobileLoginUrl
     return MobileLoginUrlResponse(url=authorization_url)
 
 
-@router.get("/login/google/mobile")
+@router.get("/login/{provider}/mobile")
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
-async def login_google_mobile(redirect_uri: str | None = None) -> MobileLoginUrlResponse:
+async def login_provider_mobile(
+    provider: MobileLoginProvider, redirect_uri: str | None = None
+) -> MobileLoginUrlResponse:
     """
-    Start Google OAuth flow directly for mobile apps, bypassing the WorkOS hosted UI.
-    Users go straight to Google's sign-in page instead of the WorkOS selection screen.
+    Start Apple or Google sign-in for the mobile app, straight on the provider's own page.
 
     Args:
         redirect_uri: The deep link URI to redirect back to (from Linking.createURL)
@@ -203,18 +211,19 @@ async def login_google_mobile(redirect_uri: str | None = None) -> MobileLoginUrl
     mobile_callback = _validate_mobile_redirect(redirect_uri)
     await _store_mobile_redirect(state, mobile_callback)
 
+    workos_provider = _WORKOS_MOBILE_PROVIDERS[provider]
     log.set(
         oauth_flow_type=OAUTH_FLOW_MOBILE,
-        oauth=OAuthContext(operation="authorize", provider="GoogleOAuth"),
+        oauth=OAuthContext(operation="authorize", provider=workos_provider),
     )
     log.info(
-        f"{LogTag.OAUTH} Mobile Google OAuth started",
+        f"{LogTag.OAUTH} Mobile provider sign-in started",
         redirect_uri=mobile_callback,
         state_prefix=state[:8],
     )
 
     authorization_url = get_workos_client().user_management.get_authorization_url(
-        provider="GoogleOAuth",
+        provider=workos_provider,
         redirect_uri=settings.WORKOS_MOBILE_REDIRECT_URI,
         state=state,
     )

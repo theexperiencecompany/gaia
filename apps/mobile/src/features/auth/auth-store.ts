@@ -18,7 +18,8 @@ import {
 import {
   claimQrCode,
   fetchMe,
-  getGoogleLoginUrl,
+  getProviderLoginUrl,
+  type LoginProvider,
   logoutSession,
   toProfile,
 } from "./auth-api";
@@ -50,7 +51,7 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
-/** Exchange a WorkOS mobile-login token (Google flow) for a persisted session. */
+/** Exchange a WorkOS mobile-login token (Apple or Google) for a persisted session. */
 export async function signInWithToken(
   token: string,
   origin: string = CLOUD_API_ORIGIN,
@@ -144,10 +145,17 @@ export async function verifySession(): Promise<void> {
   }
 }
 
-/** Start the Google sign-in browser session. Returns null when the user dismisses it. */
-export async function signInWithGoogle(): Promise<Session | null> {
-  const origin = CLOUD_API_ORIGIN;
-  const authUrl = await getGoogleLoginUrl(origin);
+const PROVIDER_NAMES: Record<LoginProvider, string> = {
+  apple: "Apple",
+  google: "Google",
+};
+
+/** Sign in on the provider's own page. Returns null when the user dismisses it. */
+export async function signInWithProvider(
+  provider: LoginProvider,
+): Promise<Session | null> {
+  const name = PROVIDER_NAMES[provider];
+  const authUrl = await getProviderLoginUrl(provider, CLOUD_API_ORIGIN);
   const result = await WebBrowser.openAuthSessionAsync(
     authUrl,
     AUTH_REDIRECT_URI,
@@ -156,13 +164,13 @@ export async function signInWithGoogle(): Promise<Session | null> {
   const parsed = Linking.parse(result.url);
   const error = parsed.queryParams?.error;
   if (typeof error === "string" && error.length > 0) {
-    throw new Error(`Google sign-in failed: ${error}`);
+    throw new Error(`${name} sign-in failed: ${error}`);
   }
   const token = parsed.queryParams?.token;
   if (typeof token !== "string" || token.length === 0) {
-    throw new Error("Google sign-in did not return a session.");
+    throw new Error(`${name} sign-in did not return a session.`);
   }
-  return signInWithToken(token, origin);
+  return signInWithToken(token, CLOUD_API_ORIGIN);
 }
 
 export async function signOut(): Promise<void> {

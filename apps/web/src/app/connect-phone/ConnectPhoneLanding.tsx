@@ -1,7 +1,9 @@
 "use client";
 
-import { QrCodeIcon, SmartPhone01Icon } from "@icons";
+import { Link } from "@heroui/react";
+import Image from "next/image";
 import { useEffect, useMemo, useRef } from "react";
+import { buttonVariants } from "@/components/shared/buttonVariants";
 
 interface ConnectPhoneLandingProps {
   code: string | null;
@@ -9,10 +11,11 @@ interface ConnectPhoneLandingProps {
   installUrl: string | null;
 }
 
+const AUTO_OPEN_DELAY_MS = 450;
+
 /**
- * The page a scanned QR opens. It hands the one-time code to the Gaia app via
- * `gaiamobile://auth/qr`, with a big manual button and install steps as the
- * fallback when the app is not installed or the automatic open is blocked.
+ * The page a QR opens in the phone's Camera. It hands the single-use code to the
+ * app, with a button for when the automatic open is blocked or the app is missing.
  */
 export function ConnectPhoneLanding({
   code,
@@ -34,93 +37,72 @@ export function ConnectPhoneLanding({
     if (!/iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
     const timer = window.setTimeout(() => {
       window.location.href = deepLink;
-    }, 450);
+    }, AUTO_OPEN_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [deepLink]);
+
+  const buttonClass = buttonVariants({
+    variant: "primary",
+    size: "lg",
+    fullWidth: true,
+    // Link sets its own text colour, which would win over the button's.
+    className: "text-accent-foreground",
+  });
 
   return (
     <main
       data-testid="connect-phone-landing"
-      className="relative flex min-h-screen items-center justify-center bg-primary-bg p-5 text-zinc-100"
+      className="flex min-h-dvh flex-col items-center justify-between bg-primary-bg px-6 pb-10 pt-24 text-center text-white"
     >
-      <div className="relative w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-7 shadow-2xl backdrop-blur-xl">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-2xl bg-[#00bbff]/15 text-[#3cc8ff]">
-            <QrCodeIcon width={22} height={22} />
-          </span>
-          <div>
-            <p className="text-xs font-semibold tracking-wide text-zinc-400">
-              GAIA
-            </p>
-            <h1 className="text-xl font-semibold text-white">
-              Open Gaia on your phone
-            </h1>
-          </div>
-        </div>
-
-        {deepLink ? (
-          <>
-            <p className="text-sm leading-6 text-zinc-300">
-              Tap below to finish signing in.
-            </p>
-
-            <a
-              href={deepLink}
-              data-testid="connect-phone-open-app"
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#00bbff] px-5 py-4 text-base font-semibold text-black transition hover:bg-[#33c9ff] active:scale-[0.99]"
-            >
-              <SmartPhone01Icon width={19} height={19} />
-              Open in Gaia
-            </a>
-
-            <p className="mt-3 text-center text-xs leading-5 text-zinc-500">
-              If iOS asks, tap Open. Codes last 2 minutes.
-            </p>
-          </>
-        ) : (
-          <div data-testid="connect-phone-no-code">
-            <p className="text-sm leading-6 text-zinc-300">
-              No code in this link. Open{" "}
-              <span className="font-semibold text-white">
-                Settings → Link mobile
-              </span>{" "}
-              and scan a fresh QR.
-            </p>
-            <a
-              href="/settings/mobile"
-              className="mt-5 flex w-full items-center justify-center rounded-2xl bg-white/10 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-white/15"
-            >
-              Open Link mobile
-            </a>
-          </div>
-        )}
-
-        <div
-          data-testid="connect-phone-install-steps"
-          className="mt-6 rounded-2xl border border-white/10 bg-black/25 p-4"
-        >
-          <p className="text-sm font-semibold text-white">No app yet?</p>
-          <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-xs leading-5 text-zinc-400">
-            <li>
-              {installUrl ? (
-                <>
-                  Install Gaia from{" "}
-                  <a
-                    href={installUrl}
-                    className="font-semibold text-[#3cc8ff] underline underline-offset-2"
-                  >
-                    the install link
-                  </a>
-                  .
-                </>
-              ) : (
-                "Install Gaia from the build link or your Mac."
-              )}
-            </li>
-            <li>Come back and tap “Open in Gaia”.</li>
-          </ol>
-        </div>
+      <div className="flex flex-1 flex-col items-center justify-center gap-2">
+        <Image
+          src="/images/logos/logo.webp"
+          alt="GAIA"
+          width={72}
+          height={72}
+          className="mb-4 object-contain"
+        />
+        <h1 className="text-2xl font-semibold">
+          {deepLink ? "Finish signing in" : "This link has no code"}
+        </h1>
+        <p className="max-w-xs text-pretty text-zinc-400">
+          {deepLink
+            ? "Open GAIA to sign in on this phone."
+            : "On your computer, open Settings, then Link mobile, and scan the code there."}
+        </p>
       </div>
+
+      {deepLink ? (
+        <div className="flex w-full max-w-sm flex-col items-center gap-4">
+          <Link
+            href={deepLink}
+            data-testid="connect-phone-open-app"
+            className={buttonClass}
+          >
+            Open GAIA
+          </Link>
+          <p
+            data-testid="connect-phone-install-steps"
+            className="text-pretty text-sm text-zinc-500"
+          >
+            {installUrl ? (
+              <>
+                Don&apos;t have the app?{" "}
+                <Link href={installUrl} className="text-sm">
+                  Download it
+                </Link>
+                , then come back here.
+              </>
+            ) : (
+              "You need the GAIA app on this phone first."
+            )}
+          </p>
+        </div>
+      ) : (
+        <p data-testid="connect-phone-no-code" className="sr-only">
+          No sign-in code in this link.
+        </p>
+      )}
     </main>
   );
 }

@@ -18032,6 +18032,15 @@
         "title": "MintPlatformLinkCodeResponse",
         "type": "object"
       },
+      "MobileLoginProvider": {
+        "description": "The sign-in buttons on the phone's login screen.",
+        "enum": [
+          "apple",
+          "google"
+        ],
+        "title": "MobileLoginProvider",
+        "type": "string"
+      },
       "MobileLoginUrlResponse": {
         "description": "The hosted authorization URL a mobile client should open.",
         "properties": {
@@ -49630,76 +49639,6 @@
         ]
       }
     },
-    "/api/v1/oauth/login/google/mobile": {
-      "get": {
-        "description": "Start Google OAuth flow directly for mobile apps, bypassing the WorkOS hosted UI.\nUsers go straight to Google's sign-in page instead of the WorkOS selection screen.\n\nArgs:\n    redirect_uri: The deep link URI to redirect back to (from Linking.createURL)",
-        "operationId": "oauth_login_google_mobile",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "redirect_uri",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Redirect Uri"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MobileLoginUrlResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Login Google Mobile",
-        "tags": [
-          "OAuth"
-        ]
-      }
-    },
     "/api/v1/oauth/login/workos": {
       "get": {
         "description": "Start the WorkOS SSO authentication flow.\n\nArgs:\n    return_url: Optional URL to redirect to after authentication.\n    screen_hint: The AuthKit screen to open on; /signup asks for sign-up.\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
@@ -49893,6 +49832,84 @@
           }
         },
         "summary": "Login Workos Mobile",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/v1/oauth/login/{provider}/mobile": {
+      "get": {
+        "description": "Start Apple or Google sign-in for the mobile app, straight on the provider's own page.\n\nArgs:\n    redirect_uri: The deep link URI to redirect back to (from Linking.createURL)",
+        "operationId": "oauth_login_provider_mobile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MobileLoginProvider"
+            }
+          },
+          {
+            "in": "query",
+            "name": "redirect_uri",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Redirect Uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileLoginUrlResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Login Provider Mobile",
         "tags": [
           "OAuth"
         ]

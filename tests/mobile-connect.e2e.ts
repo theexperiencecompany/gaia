@@ -3,7 +3,7 @@ import { test } from "./support/fixtures";
 import { apiBaseUrl, apiUrl } from "./support/flows/api";
 
 test.describe("link mobile from settings", () => {
-  test("shows the QR inline, regenerates it, and the landing page hands the code to the app", async ({
+  test("shows the pairing QR, and the page it opens hands the code to the app", async ({
     account,
     app,
     request,
@@ -11,17 +11,12 @@ test.describe("link mobile from settings", () => {
   }) => {
     await app.open("/settings/mobile");
 
-    // The page shows the QR inline as soon as it opens; no modal, no extra click.
-    await expect(screen.getByTestId("connect-phone-qr")).toBeVisible();
-    await expect(screen.getByTestId("connect-phone-modal")).toHaveCount(0);
-    await expect(screen.getByTestId("connect-phone-countdown")).toContainText(
-      "Expires in",
+    // The page shows the QR as soon as it opens; no modal, no extra click.
+    await expect(screen.getByTestId("connect-phone-qr")).toHaveAttribute(
+      "data-value",
+      /\/connect-phone\?code=/,
     );
-
-    await screen.getByTestId("connect-phone-refresh").tap();
-    await expect(screen.getByTestId("connect-phone-countdown")).toContainText(
-      "Expires in",
-    );
+    await expect(screen.getByText("Pair your phone")).toBeVisible();
 
     // Mint a code like the QR does and open the page it points at.
     const created = await request.post(apiUrl("/api/v1/mobile-auth/qr"), {
@@ -88,8 +83,10 @@ test.describe("link mobile from settings", () => {
     await expect(row).toBeVisible();
     await expect(screen.getByText("E2E iPhone")).toBeVisible();
     await row.tap();
-    await expect(screen.getByTestId("confirm-unlink-device")).toBeVisible();
-    await screen.getByTestId("confirm-unlink-device").tap();
+    await screen
+      .getByRole("button", { name: "Unlink", exact: false })
+      .last()
+      .tap();
 
     await expect(screen.getByTestId(`unlink-device-${linked?.id}`)).toHaveCount(
       0,

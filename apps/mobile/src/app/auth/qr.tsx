@@ -31,7 +31,7 @@ export default function QrLoginScreen() {
       setState({
         phase: "error",
         message:
-          "This sign-in link has no code. Open the Gaia chat on the web and scan the QR again.",
+          "This sign-in link has no code. On your computer, open Settings, then Link mobile, and scan the new one.",
       });
       return;
     }

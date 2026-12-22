@@ -67,7 +67,7 @@ export default function ScanQrScreen() {
           // Expired code: the web QR refreshes itself, so keep the camera live for the new code.
           if (cause instanceof ApiError && cause.status === 410) {
             setPhase("scanning");
-            setNotice("Code expired · scan the new QR");
+            setNotice("That code expired. Scan the new one.");
             return;
           }
           setPhase("error");
@@ -104,8 +104,12 @@ export default function ScanQrScreen() {
       </View>
 
       <View style={styles.content}>
-        <Text style={styles.title}>Scan QR</Text>
-        <Text style={styles.subtitle}>Settings → Link mobile</Text>
+        <Text style={styles.title}>Scan to sign in</Text>
+        <Text style={styles.subtitle}>
+          On your computer, open GAIA and go to{" "}
+          <Text style={styles.strong}>Settings</Text>, then{" "}
+          <Text style={styles.strong}>Link mobile</Text>.
+        </Text>
 
         <View style={styles.frame}>
           {granted ? (
@@ -201,27 +205,28 @@ const styles = StyleSheet.create({
   },
   title: {
     color: colors.text,
-    fontFamily: fonts.bold,
-    fontSize: 26,
-    letterSpacing: -0.4,
+    fontFamily: fonts.semibold,
+    fontSize: 28,
+    letterSpacing: -0.6,
   },
   subtitle: {
-    color: "rgba(250,250,250,0.92)",
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    textShadowColor: "rgba(0,0,0,0.5)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 8,
+    maxWidth: 300,
+    color: colors.textSecondary,
+    fontFamily: fonts.regular,
+    fontSize: 16,
+    lineHeight: 23,
+    textAlign: "center",
   },
+  strong: { color: colors.text, fontFamily: fonts.semibold },
   frame: {
-    width: 280,
-    height: 280,
-    borderRadius: radii.xl,
+    width: "100%",
+    maxWidth: 340,
+    aspectRatio: 1,
+    borderRadius: 32,
+    borderCurve: "continuous",
     overflow: "hidden",
     backgroundColor: "#000000",
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    marginTop: 14,
+    marginTop: 24,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -264,11 +269,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
     color: "rgba(255,214,102,0.95)",
     fontFamily: fonts.medium,
-    fontSize: 13,
+    fontSize: 14,
     textAlign: "center",
-    textShadowColor: "rgba(0,0,0,0.5)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 6,
   },
   errorCard: {
     marginTop: 6,
