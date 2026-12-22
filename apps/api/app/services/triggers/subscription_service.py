@@ -146,7 +146,7 @@ async def register_subscription(
                 if handler is not None and handler.registers_instances
                 else SubscriptionResolution.ACCOUNT
             ),
-            trigger_data=to_jsonable_python(trigger_data or {}),
+            trigger_data=to_jsonable_python(trigger_data or {}),  # NOSONAR python:S8966
             gate=gate,
             max_fires=max_fires,
             expires_at=expires_at,

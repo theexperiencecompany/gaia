@@ -698,7 +698,7 @@ def reject_unbound_tools(
     return {"messages": messages}
 
 
-async def areject_unbound_tools(
+async def areject_unbound_tools(  # NOSONAR python:S7503
     tool_calls: list[dict[str, Any]], *, store: BaseStore
 ) -> _ToolResultsUpdate:
     """Async twin of reject_unbound_tools for the async graph path."""
@@ -731,7 +731,9 @@ def finish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> _ToolResul
     return {"messages": messages}
 
 
-async def afinish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> _ToolResultsUpdate:
+async def afinish_task_node(  # NOSONAR python:S7503
+    finish: FinishTaskInput, *, store: BaseStore
+) -> _ToolResultsUpdate:
     """Async twin of finish_task_node for the async graph path."""
     return finish_task_node(finish, store=store)
 
