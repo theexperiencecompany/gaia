@@ -420,10 +420,13 @@ Every check is an nx target whose `metadata.ci` names its ci.yml job, its status
 (tools/ci/project.json for the repo-wide checks, the code projects' targets for
 `api:type-check`, `web:build`, …). detect publishes each job's affected tasks
 (`job_tasks`); `runner.py run-job <job>` runs them through `nx_affected.run`: a
-`parallelism: false` target (it rewrites tracked files) first and alone, the
+`parallelism: false` target (it rewrites tracked files) first and alone, targets whose
+`metadata.ci` names the same `shares` (the database gates all take the job's one
+test-services lane) one after another beside everything else, the
 build chains (a target with `dependsOn`) in one `nx run-many` so a shared
-dependency builds once, and every other check as its own `nx run`, in
-parallel. A failed check's status is posted (`post-statuses --check`) the
+dependency builds once, and every other check on its own, in parallel: its
+command straight from the project graph when it is one shell command (starting nx
+costs ~3 s of CPU), else `nx run`. A failed check's status is posted (`post-statuses --check`) the
 moment its last task ends, so a red lint check shows while mypy is still running,
 and its output prints in its own log group; a pass posts nothing.
 `verdict.py post-statuses --job <job>` at the end posts every failure run-job did
