@@ -88,6 +88,8 @@ export default function WorkflowIconPicker({
   const color = colorField.value ?? DEFAULT_WORKFLOW_ICON_COLOR;
   const tintedBg = { backgroundColor: `${color}${WORKFLOW_ICON_BG_ALPHA}` };
 
+  const isTinted = Boolean(selected ?? colorField.value);
+
   const pickIcon = (def: WorkflowIconDef) => {
     iconField.onChange(def.name);
     if (!colorField.value) {
@@ -117,11 +119,11 @@ export default function WorkflowIconPicker({
     >
       <GaiaButton
         isIconOnly
-        variant={selected ? "default-soft" : "tertiary"}
+        variant={isTinted ? "default-soft" : "tertiary"}
         shape="sm"
         aria-label={selected ? "Change workflow icon" : "Add workflow icon"}
         className="-mt-0.5 size-10 min-w-10 shrink-0"
-        style={selected ? tintedBg : undefined}
+        style={isTinted ? tintedBg : undefined}
       >
         {selected ? (
           <selected.Icon size={20} style={{ color }} />

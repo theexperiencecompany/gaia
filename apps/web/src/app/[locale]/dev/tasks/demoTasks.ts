@@ -30,7 +30,7 @@ export const DEMO_TASKS: Task[] = [
     assignee: "gaia",
     state: "waiting",
     when: NO_WHEN,
-    source: { app: "gmail", label: "Email thread" },
+    source: { app: "gmail", url: "https://mail.google.com/" },
     ask: {
       kind: "approval",
       prompt: "GAIA drafted your reply to Priya and is ready to send it.",
@@ -160,6 +160,7 @@ export const DEMO_TASKS: Task[] = [
     ...base,
     id: "call-mom",
     title: "Call mom",
+    isReminder: true,
     assignee: "you",
     state: "open",
     when: inDays(0, "18:00"),
@@ -279,7 +280,7 @@ export const DEMO_TASKS: Task[] = [
     nextCheck: checkIn(4),
     when: inDays(5),
     status: "Waiting on John's reply",
-    source: { app: "gmail", label: "Email thread" },
+    source: { app: "gmail", url: "https://mail.google.com/" },
     integrations: ["gmail"],
     runs: [
       {
@@ -543,6 +544,7 @@ export const DEMO_TASKS: Task[] = [
     ...base,
     id: "plants",
     title: "Water the plants",
+    isReminder: true,
     assignee: "you",
     state: "open",
     when: onSchedule("0 9 * * 0", HOME),

@@ -963,6 +963,7 @@
 @source "../../[locale]/dev/tasks/PickMenu.tsx";
 @source "../../[locale]/dev/tasks/Property.tsx";
 @source "../../[locale]/dev/tasks/PropertyRow.tsx";
+@source "../../[locale]/dev/tasks/ReminderChip.tsx";
 @source "../../[locale]/dev/tasks/Section.tsx";
 @source "../../[locale]/dev/tasks/SectionTitle.tsx";
 @source "../../[locale]/dev/tasks/Segmented.tsx";
@@ -975,6 +976,7 @@
 @source "../../[locale]/dev/tasks/TaskCheckbox.tsx";
 @source "../../[locale]/dev/tasks/TaskFacts.tsx";
 @source "../../[locale]/dev/tasks/TaskGlyph.tsx";
+@source "../../[locale]/dev/tasks/TaskHead.tsx";
 @source "../../[locale]/dev/tasks/TaskIcon.tsx";
 @source "../../[locale]/dev/tasks/taskIcons.ts";
 @source "../../[locale]/dev/tasks/TaskIconTile.tsx";
@@ -992,6 +994,7 @@
 @source "../../[locale]/dev/tasks/TasksMovedBanner.tsx";
 @source "../../[locale]/dev/tasks/TaskSubtasks.tsx";
 @source "../../[locale]/dev/tasks/TemplateMatch.tsx";
+@source "../../[locale]/dev/tasks/TroubleCard.tsx";
 @source "../../[locale]/dev/tasks/useFocusAfterMenu.ts";
 @source "../../[locale]/dev/tasks/ViewMenu.tsx";
 @source "../../[locale]/dev/tasks/viewModel.ts";

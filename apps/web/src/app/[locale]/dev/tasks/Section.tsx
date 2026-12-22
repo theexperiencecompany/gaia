@@ -9,16 +9,18 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 export function Section({
   title,
   after,
+  onOpen,
   children,
 }: {
   title: string;
   /** What it says while closed, at the far end. */
   after?: ReactNode;
+  onOpen?: () => void;
   children: ReactNode;
 }) {
   return (
     <div className="-mx-2 rounded-xl transition-colors duration-200 has-data-[expanded=true]:bg-white/[0.04]">
-      <Disclosure>
+      <Disclosure onExpandedChange={(isOpen) => isOpen && onOpen?.()}>
         <Disclosure.Heading>
           <GaiaButton
             slot="trigger"

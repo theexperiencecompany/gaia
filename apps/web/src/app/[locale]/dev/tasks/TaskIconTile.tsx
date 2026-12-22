@@ -34,7 +34,7 @@ export function TaskIconTile({
   icon?: Task["icon"];
   size?: number;
 }) {
-  const def = icon ? WORKFLOW_ICON_MAP.get(icon.name) : undefined;
+  const def = icon?.name ? WORKFLOW_ICON_MAP.get(icon.name) : undefined;
   if (!icon || !def) {
     return (
       <span

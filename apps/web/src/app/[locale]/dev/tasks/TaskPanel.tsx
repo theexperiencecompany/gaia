@@ -1,10 +1,11 @@
 "use client";
 
-import { Dropdown, TextArea } from "@heroui/react";
+import { Dropdown } from "@heroui/react";
 import {
   Comment01Icon,
   Delete02Icon,
   MoreHorizontalIcon,
+  Notification01Icon,
   PauseIcon,
   PlayIcon,
   Share01Icon,
@@ -12,20 +13,15 @@ import {
 } from "@icons";
 import { type ComponentType, useState } from "react";
 
-import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
-import { cn } from "@/lib/utils";
 import { type PublishInput, PublishStep } from "../explore/PublishStep";
+import { appName } from "../marketplace/appModel";
 import AppTrouble from "./AppTrouble";
 import TaskAsk, { type AskAnswer } from "./TaskAsk";
-import TaskCheckbox from "./TaskCheckbox";
 import TaskFacts from "./TaskFacts";
-import TaskIcon from "./TaskIcon";
+import { TaskHead } from "./TaskHead";
 import TaskMore from "./TaskMore";
-import TaskNote from "./TaskNote";
-import TaskNow from "./TaskNow";
 import { TaskOffer } from "./TaskOffer";
 import TaskRecord from "./TaskRecord";
 import TaskSubtasks from "./TaskSubtasks";
@@ -48,8 +44,8 @@ interface TaskPanelProps {
   onToggleDone: (task: Task) => void;
   /** Turns GAIA's offer on a to-do into a subtask GAIA owns. */
   onAcceptOffer: (task: Task, title: string) => void;
-  /** Sends a message to the task's chat, with the task attached. */
-  onAsk: (task: Task, text: string) => void;
+  /** Opens the task's chat with the task attached, sending what you typed. */
+  onAsk: (task: Task, text?: string) => void;
   /** Whether a copy of this task is on Explore as a template. */
   isPublished?: boolean;
   onPublish?: (input: PublishInput) => void;
@@ -63,6 +59,15 @@ interface MenuAction {
   isDanger?: boolean;
   onPress?: () => void;
 }
+
+/** Your own dated to-do with nothing in it that a reminder would hide. */
+const canBeReminder = (task: Task) =>
+  task.assignee === "you" &&
+  !task.isReminder &&
+  task.state !== "done" &&
+  task.when.kind !== "anytime" &&
+  !task.description &&
+  task.checklist.length === 0;
 
 /** The "..." menu: Stop for a one-off GAIA task, Disable for a repeating one, Delete for all. */
 function taskMenu(
@@ -93,6 +98,13 @@ function taskMenu(
       publish,
     );
   }
+  if (canBeReminder(task))
+    actions.push({
+      key: "reminder",
+      label: "Make it a reminder",
+      Icon: Notification01Icon,
+      onPress: () => update({ isReminder: true }),
+    });
   actions.push({
     key: "delete",
     label: "Delete",
@@ -134,27 +146,6 @@ export default function TaskPanel({
   // A watch's fix can open the When editor from outside its row.
   const [isWhenOpen, setIsWhenOpen] = useState(false);
 
-  const title = (
-    <TextArea
-      aria-label="Title"
-      placeholder="Task name"
-      dir="auto"
-      value={task.title}
-      onChange={(event) => update({ title: event.target.value })}
-      rows={1}
-      className={inputVariants({
-        variant: "inline",
-        className: toneVariants({
-          tone: isDone ? "faint" : "strong",
-          className: cn(
-            "field-sizing-content block w-full min-w-0 flex-1 resize-none text-xl leading-7 font-medium",
-            isDone && "line-through decoration-zinc-600",
-          ),
-        }),
-      })}
-    />
-  );
-
   const resume = () => update({ state: repeats ? "standing" : "running" });
   const publish: MenuAction = isPublished
     ? {
@@ -189,43 +180,11 @@ export default function TaskPanel({
 
   const ask = (text: string) => onAsk(task, text);
 
-  const record = isYours ? null : <TaskRecord task={task} />;
+  const record = isYours ? null : <TaskRecord task={task} update={update} />;
   return (
     <div className="group/panel flex h-full flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pt-2 pb-6 wrap-anywhere">
-        <div className="space-y-1.5">
-          {isYours ? (
-            <div className="flex items-start gap-3">
-              <span className="flex h-7 shrink-0 items-center">
-                <TaskCheckbox
-                  label={isDone ? "Reopen" : "Mark done"}
-                  isSelected={isDone}
-                  priority={task.priority}
-                  onChange={(done) =>
-                    update({ state: done ? "done" : "open", doneToday: done })
-                  }
-                />
-              </span>
-              {title}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <TaskIcon task={task} onChange={(icon) => update({ icon })} />
-              {title}
-            </div>
-          )}
-          {/* One body under the name: your notes on a to-do, the brief on GAIA's task. */}
-          {!task.isReminder && (
-            <TaskNote
-              label={isYours ? "Description" : "What GAIA should do"}
-              placeholder={isYours ? "Add a note" : "Add details for GAIA"}
-              value={(isYours ? task.description : task.instructions) ?? ""}
-              onChange={(text) =>
-                update(isYours ? { description: text } : { instructions: text })
-              }
-            />
-          )}
-        </div>
+        <TaskHead task={task} update={update} />
 
         {isSwitchedOff && (
           <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.05] py-1.5 pr-1.5 pl-3">
@@ -268,8 +227,6 @@ export default function TaskPanel({
         )}
 
         <div>
-          <TaskNow task={task} />
-
           <TaskFacts
             task={task}
             update={update}
@@ -300,6 +257,15 @@ export default function TaskPanel({
 
           {record}
         </div>
+
+        {task.origin && (
+          <p title={task.origin.why} className="text-[13px] text-zinc-500">
+            Set up by GAIA
+            {task.origin.app
+              ? ` from ${appName(task.origin.app).replace(/^Google /, "")}`
+              : ""}
+          </p>
+        )}
       </div>
 
       {isYours && !isDone && task.offer && (
@@ -328,6 +294,7 @@ export default function TaskPanel({
             variant="quiet"
             tone="muted"
             hoverTone="bright"
+            onPress={() => onAsk(task)}
             className="text-[13px]"
           >
             <Comment01Icon className="size-4" />

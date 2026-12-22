@@ -160,7 +160,7 @@ export default function WebhookSettings({
             tone="strong"
             inset="tight"
             onPress={reveal}
-            className="h-9 w-44 min-w-0 justify-start text-sm"
+            className="h-9 w-52 min-w-0 justify-start text-sm"
           >
             Show it once
           </GaiaButton>

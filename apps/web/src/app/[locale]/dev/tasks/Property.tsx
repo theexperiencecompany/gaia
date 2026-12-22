@@ -76,15 +76,6 @@ export function Property({
   );
 }
 
-/** The same row where there is nothing to press. */
-export function StaticProperty(props: PropertyProps) {
-  return (
-    <div className={cn(ROW, "flex min-h-8 items-start px-2 py-1.5")}>
-      <Contents {...props} />
-    </div>
-  );
-}
-
 /** What a dropdown sets, at its top. */
 export function MenuHeading({ children }: { children: ReactNode }) {
   return (
@@ -147,7 +138,6 @@ export function PickProperty<Key extends string>({
         <span title={text ?? current.label} className="truncate">
           {text ?? current.label}
         </span>
-        {current.hint && <span className="text-zinc-500">{current.hint}</span>}
       </Property>
       <Popover.Content
         placement="bottom start"

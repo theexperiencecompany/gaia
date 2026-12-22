@@ -126,7 +126,7 @@ export default function WhenEnds({
               }}
             />
           ) : (
-            <div className="w-44">
+            <div className="w-52">
               <Segmented
                 label="Ends"
                 options={END_MODES}
@@ -140,7 +140,7 @@ export default function WhenEnds({
       {showsCount && (
         <Field label={counted.label}>
           <InputGroup
-            className={inputVariants({ variant: "sunken", className: "w-44" })}
+            className={inputVariants({ variant: "sunken", className: "w-52" })}
           >
             <InputGroup.Input
               aria-label={`Number of ${counted.many}`}
@@ -172,7 +172,7 @@ export default function WhenEnds({
             value={parseDate(ends.onDate)}
             minValue={today(getUserHomeTimezone())}
             onChange={(day) => day && onChange({ onDate: day.toString() })}
-            className="w-44"
+            className="w-52"
           >
             <DateField.Group className={EDITOR_FIELD}>
               <DateField.Input>

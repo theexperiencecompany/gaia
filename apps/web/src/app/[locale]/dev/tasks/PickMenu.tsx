@@ -34,9 +34,8 @@ export default function PickMenu({
         variant="sunken"
         shape="md"
         tone={isPlaceholder ? "muted" : "strong"}
-        inset="tight"
         aria-label={label}
-        className="h-9 w-44 min-w-0 justify-between gap-2 text-sm"
+        className="h-9 w-52 min-w-0 justify-between gap-2 text-sm"
       >
         <span className="truncate">{summary}</span>
         <ArrowDown01Icon className="size-4 shrink-0 opacity-60" />

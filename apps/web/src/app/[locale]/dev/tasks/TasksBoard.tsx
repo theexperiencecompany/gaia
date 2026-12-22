@@ -7,7 +7,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { toast } from "@/lib/toast";
 import { EXPLORE_PATH } from "../explore/TemplateRow";
-import { demoOffer, OFFER_MS } from "./demoOffers";
+import { demoOffer, isDemoReminder, OFFER_MS } from "./demoOffers";
 import { NewTodoRow } from "./NewTask";
 import NewTaskModal from "./NewTaskModal";
 import { blankTask } from "./newTaskModel";
@@ -109,10 +109,13 @@ export default function TasksBoard({
     null,
   );
   const chatTask = tasks.find((task) => task.id === chat?.id);
-  const ask = (task: Task, text: string) => {
+  const ask = (task: Task, text?: string) => {
     setChat((current) => ({
       id: task.id,
-      messages: [...(current?.id === task.id ? current.messages : []), text],
+      messages: [
+        ...(current?.id === task.id ? current.messages : []),
+        ...(text ? [text] : []),
+      ],
     }));
     setOpenTask(null);
   };
@@ -123,13 +126,15 @@ export default function TasksBoard({
   };
   const add = (task: Task) => {
     setTasks((current) => [task, ...current]);
-    const offer = task.assignee === "you" && demoOffer(task.title);
-    if (!offer) return;
+    if (task.assignee !== "you") return;
+    const read: Partial<Task> = isDemoReminder(task)
+      ? { isReminder: true }
+      : { offer: demoOffer(task.title) };
     setTimeout(
       () =>
         setTasks((current) =>
           current.map((item) =>
-            item.id === task.id ? { ...item, offer } : item,
+            item.id === task.id ? { ...item, ...read } : item,
           ),
         ),
       OFFER_MS,
@@ -277,6 +282,7 @@ export default function TasksBoard({
                       id="mine"
                       view={view}
                       title="On your plate"
+                      repeatingTitle="Repeating tasks"
                       emptyLine="Nothing on your plate."
                       tasks={mine}
                       all={tasks}
@@ -301,6 +307,7 @@ export default function TasksBoard({
                       id="gaia"
                       view={view}
                       title="On GAIA's plate"
+                      repeatingTitle="Repeating workflows"
                       emptyLine="Nothing on GAIA's plate."
                       tasks={gaias}
                       all={tasks}

@@ -9,7 +9,7 @@ import {
   getDefaultFormValues,
   type WorkflowFormData,
 } from "@/features/workflows/schemas/workflowFormSchema";
-import { glyphLabel, glyphOf } from "./TaskGlyph";
+import { glyphLabel, StateMark } from "./TaskGlyph";
 import type { Task } from "./taskModel";
 
 /** A GAIA task's icon, pressed to choose one. Until then it is the mark its row has in the list. */
@@ -34,9 +34,9 @@ export default function TaskIcon({
   useEffect(() => {
     const subscription = watch((form) =>
       latest.current(
-        form.icon
+        form.icon || form.icon_color
           ? {
-              name: form.icon,
+              name: form.icon ?? undefined,
               color: form.icon_color ?? DEFAULT_WORKFLOW_ICON_COLOR,
             }
           : undefined,
@@ -48,11 +48,16 @@ export default function TaskIcon({
   return (
     <div
       title={
-        icon ? "Change icon" : `${glyphLabel(task)}. Press to choose an icon.`
+        icon?.name
+          ? "Change icon"
+          : `${glyphLabel(task)}. Press to choose an icon.`
       }
       className="w-fit"
     >
-      <WorkflowIconPicker control={control} emptyIcon={glyphOf(task)} />
+      <WorkflowIconPicker
+        control={control}
+        emptyIcon={<StateMark task={task} />}
+      />
     </div>
   );
 }

@@ -4,10 +4,10 @@ import {
   FilterHorizontalIcon,
   Flag02Icon,
   Link01Icon,
+  LinkSquare02Icon,
   News01Icon,
   Notification01Icon,
   NotificationOff01Icon,
-  SparklesIcon,
   WebhookIcon,
 } from "@icons";
 
@@ -23,7 +23,6 @@ import {
   deliveryOf,
   isOnDemand,
   isRepeating,
-  type StatusFlag,
   type Task,
   type TaskWhen,
   takesPriority,
@@ -91,12 +90,6 @@ function deliveryChoice(task: Task, key: Delivery): Choice<Delivery> {
     : { key, label: "No reminder", inMenu: "Don't remind me", icon: MUTED };
 }
 
-const STATUS_FLAG: Record<StatusFlag, string> = {
-  action_needed: "Action needed",
-  needs_reply: "Needs a reply",
-  waiting_for_reply: "Waiting for a reply",
-};
-
 function WhenGlyph({ when }: { when: TaskWhen }) {
   if (when.watch) return <WatchIcon source={when.watch.source} size={16} />;
   if (when.app) return <AppIcon id={when.app} size={16} />;
@@ -119,7 +112,7 @@ function whenColor(when: TaskWhen): string | undefined {
 
 /**
  * What a task is set to, one property a row: when, how much it matters, how it
- * reaches you, the apps it uses and where it came from.
+ * reaches you and the apps it uses. Every row opens something.
  */
 export default function TaskFacts({
   task,
@@ -211,20 +204,16 @@ export default function TaskFacts({
       {!isYours && <TaskApps task={task} />}
       {task.source && (
         <Property
-          label="Source"
+          label={`Open in ${appName(task.source.app)}`}
           icon={<AppIcon id={task.source.app} size={16} />}
+          onPress={() =>
+            window.open(task.source?.url, "_blank", "noopener,noreferrer")
+          }
+          after={
+            <LinkSquare02Icon className="ml-auto size-3.5 shrink-0 text-zinc-500" />
+          }
         >
-          Open email
-        </Property>
-      )}
-      {task.statusFlags && task.statusFlags.length > 0 && (
-        <Property label="Marked" icon={FLAG} color="text-amber-400">
-          <span
-            title={task.statusFlags.map((item) => STATUS_FLAG[item]).join(", ")}
-            className="truncate"
-          >
-            {task.statusFlags.map((item) => STATUS_FLAG[item]).join(", ")}
-          </span>
+          Open in {appName(task.source.app)}
         </Property>
       )}
       {parent && (
@@ -238,22 +227,6 @@ export default function TaskFacts({
             {parent.title}
           </span>
         </Property>
-      )}
-      {task.origin && (
-        <span title={task.origin.why} className="contents">
-          <Property
-            label="Made by"
-            isUnset
-            icon={<SparklesIcon className="size-4" />}
-          >
-            <span className="truncate">
-              Set up by GAIA
-              {task.origin.app
-                ? ` from ${appName(task.origin.app).replace(/^Google /, "")}`
-                : ""}
-            </span>
-          </Property>
-        </span>
       )}
     </>
   );

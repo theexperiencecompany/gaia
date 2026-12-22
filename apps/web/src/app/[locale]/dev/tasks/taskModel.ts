@@ -203,7 +203,8 @@ export interface TaskRun {
 /** todo.external_ref: the Gmail thread or desk a task belongs to. */
 export interface TaskSource {
   app: string;
-  label: string;
+  /** Where it opens: the thread in Gmail. */
+  url: string;
 }
 
 /**
@@ -264,10 +265,13 @@ export interface Task {
   parentId?: string;
   origin?: TaskOrigin;
   /** Workflow icon identity. */
-  icon?: { name: string; color: string };
+  /** A colour alone tints the mark its state gives it. */
+  icon?: { name?: string; color: string };
   /** Todo subtasks: the checklist, whoever ticks it. */
   checklist: SubTask[];
   runs: TaskRun[];
+  /** last_seen_run_id: the newest run you have looked at; a failure after it is flagged. */
+  seenRunId?: string;
   /** occurrence_count: runs so far, read against ends.afterRuns. */
   runCount?: number;
   /** delivery: tell you right away, fold it into your brief, or say nothing. */
@@ -334,6 +338,8 @@ export function withApp(task: Task, app: string): Partial<Task> {
   if (disconnected.length > 0 || !waitsOnApps(task)) return { disconnected };
   return {
     disconnected,
+    // The failure this fixes needs no more flagging.
+    seenRunId: task.runs[0]?.id,
     pauseReason: undefined,
     state: isRepeating(task.when) ? "standing" : "running",
   };

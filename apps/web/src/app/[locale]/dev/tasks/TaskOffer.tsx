@@ -15,9 +15,9 @@ export function TaskOffer({
   return (
     <section
       aria-label="GAIA's suggestion"
-      className="mx-3 rounded-2xl border border-dashed border-zinc-700 p-3"
+      className="mx-3 rounded-2xl border border-dashed border-accent/50 p-3"
     >
-      <div className="flex h-5 items-center gap-1.5 text-[13px] text-zinc-500">
+      <div className="flex h-5 items-center gap-1.5 text-[13px] text-accent">
         <SparklesIcon className="size-3.5" />
         GAIA can help
         <GaiaButton
@@ -37,7 +37,7 @@ export function TaskOffer({
       <p className="mt-1.5 text-sm leading-5 text-zinc-200">{offer}</p>
       <GaiaButton
         size="sm"
-        variant="default-soft"
+        variant="accent-soft"
         onPress={onAccept}
         className="mt-3 text-[13px]"
       >

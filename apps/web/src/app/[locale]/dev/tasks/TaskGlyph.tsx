@@ -4,6 +4,7 @@ import { Spinner } from "@heroui/react";
 import { Clock01Icon, HourglassIcon, PauseIcon, SparklesIcon } from "@icons";
 import type { ReactNode } from "react";
 
+import { WORKFLOW_ICON_BG_ALPHA } from "@/features/workflows/constants/workflowIconStyle";
 import { TaskIconTile } from "./TaskIconTile";
 import { WHEN_ICONS } from "./taskIcons";
 import { isRepeating, type Task, type WhenKind } from "./taskModel";
@@ -16,12 +17,13 @@ const STARTS: Record<WhenKind, string> = {
   watch: "Watching",
 };
 
-const GLYPH = "size-4 text-zinc-400";
+const GLYPH = "size-4";
 
 /** What a GAIA task is doing, or how it starts, for one that has no icon of its own. */
-export function glyphOf(task: Task): ReactNode {
+function glyphOf(task: Task): ReactNode {
   if (task.state === "paused") return <PauseIcon className={GLYPH} />;
-  if (task.state === "running") return <Spinner size="sm" />;
+  if (task.state === "running")
+    return <Spinner size="sm" color={task.icon ? "current" : "accent"} />;
   if (task.state === "scheduled" || task.waitingOn === "unplanned")
     return <Clock01Icon className={GLYPH} />;
   if (task.state === "waiting" && !task.when.watch)
@@ -42,12 +44,31 @@ export function glyphLabel(task: Task): string {
   return STARTS[task.when.kind];
 }
 
+/** The state's mark, in the colour you gave the task or a quiet grey. */
+export function StateMark({ task }: { task: Task }) {
+  return (
+    <span
+      className="flex text-zinc-400"
+      style={task.icon && { color: task.icon.color }}
+    >
+      {glyphOf(task)}
+    </span>
+  );
+}
+
 /** The square a GAIA task leads with in the list: the icon you gave it, or what it is doing. */
 export function TaskGlyph({ task }: { task: Task }) {
-  if (task.icon) return <TaskIconTile icon={task.icon} size={28} />;
+  if (task.icon?.name) return <TaskIconTile icon={task.icon} size={28} />;
   return (
-    <span className="flex size-7 shrink-0 translate-y-0.5 items-center justify-center rounded-lg bg-white/[0.05]">
-      {glyphOf(task)}
+    <span
+      className="flex size-7 shrink-0 translate-y-0.5 items-center justify-center rounded-lg bg-white/[0.05]"
+      style={
+        task.icon && {
+          backgroundColor: `${task.icon.color}${WORKFLOW_ICON_BG_ALPHA}`,
+        }
+      }
+    >
+      <StateMark task={task} />
     </span>
   );
 }

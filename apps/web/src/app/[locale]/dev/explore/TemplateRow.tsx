@@ -6,7 +6,7 @@ import { LinkButton } from "@/components/shared/LinkButton";
 import { cn } from "@/lib/utils";
 import { IntegrationStack } from "../tasks/AppIcon";
 import { TaskIconTile } from "../tasks/TaskIconTile";
-import type { TaskWhen } from "../tasks/taskModel";
+import type { Task, TaskWhen } from "../tasks/taskModel";
 import { WhenChip } from "../tasks/WhenChip";
 import { creatorLabel, type Template } from "./templateModel";
 
@@ -25,7 +25,7 @@ export function TemplateRowBody({
   when,
   isNarrow = false,
 }: {
-  icon?: Template["icon"];
+  icon?: Task["icon"];
   title: string;
   apps: string[];
   /** The maker, only when it is not GAIA. */

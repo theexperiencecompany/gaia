@@ -1,7 +1,13 @@
 "use client";
 
 import { InputGroup, TextArea } from "@heroui/react";
-import { Search01Icon, Tick02Icon, ViewIcon, WebhookIcon } from "@icons";
+import {
+  ArrowDown01Icon,
+  Search01Icon,
+  Tick02Icon,
+  ViewIcon,
+  WebhookIcon,
+} from "@icons";
 import { type ReactNode, useState } from "react";
 
 import { inputVariants } from "@/components/shared/controlVariants";
@@ -14,6 +20,7 @@ import EventSettings from "./EventSettings";
 import type { TaskWhen } from "./taskModel";
 import WatchPane from "./WatchPane";
 import WebhookSettings from "./WebhookSettings";
+import { Field } from "./WhenParts";
 import { newWebhook, onEvent, WEBHOOK_TRIGGER } from "./whenModel";
 
 type Change = (when: TaskWhen) => void;
@@ -45,7 +52,7 @@ function choiceOf(when: TaskWhen): Choice {
   return "list";
 }
 
-/** The chosen kind as a 36px line that opens the list again. */
+/** What starts it, as the first setting; pressing it opens the list again. */
 function Chosen({
   icon,
   name,
@@ -56,29 +63,33 @@ function Chosen({
   onChange: () => void;
 }) {
   return (
-    <GaiaButton
-      size="sm"
-      variant="sunken"
-      shape="md"
-      tone="strong"
-      aria-label="Change what starts it"
-      onPress={onChange}
-      className="h-9 w-full justify-start gap-2 text-sm"
-    >
-      {icon}
-      <span className="truncate">{name}</span>
-      <span className="ml-auto text-[13px] text-zinc-500">Change</span>
-    </GaiaButton>
+    <Field label="Event">
+      <GaiaButton
+        size="sm"
+        variant="sunken"
+        shape="md"
+        tone="strong"
+        inset="tight"
+        aria-label="Change what starts it"
+        onPress={onChange}
+        className="h-9 w-52 min-w-0 justify-start gap-1.5 text-sm"
+      >
+        {icon}
+        <span title={name} className="truncate">
+          {name}
+        </span>
+        <ArrowDown01Icon className="ml-auto size-4 shrink-0 opacity-60" />
+      </GaiaButton>
+    </Field>
   );
 }
 
-/** "Only when ...": the gate's condition, for an app event or a webhook. */
-function OnlyWhen({ when, onChange }: { when: TaskWhen; onChange: Change }) {
+/** The gate's condition, for an app event or a webhook. Left empty, every one counts. */
+function OnlyIf({ when, onChange }: { when: TaskWhen; onChange: Change }) {
   return (
-    <div>
-      <p className="px-1 pb-1.5 text-[13px] text-zinc-500">Only when</p>
+    <Field label="Only if">
       <TextArea
-        aria-label="Only when"
+        aria-label="Only if"
         value={when.condition ?? ""}
         onChange={(event) =>
           onChange(
@@ -90,23 +101,19 @@ function OnlyWhen({ when, onChange }: { when: TaskWhen; onChange: Change }) {
             ),
           )
         }
-        placeholder={
-          when.webhook ? "It's a new Pro plan" : "It has an invoice attached"
-        }
-        rows={2}
+        placeholder="Any"
+        rows={1}
         className={inputVariants({
           variant: "sunken",
-          placeholder: "subtle",
+          placeholder: "faint",
           className: toneVariants({
             tone: "white",
-            className: "block w-full resize-none text-sm leading-5",
+            className:
+              "field-sizing-content block w-52 resize-none text-sm leading-5",
           }),
         })}
       />
-      <p className="px-1 pt-1.5 text-xs text-zinc-500">
-        Optional. GAIA skips everything else.
-      </p>
-    </div>
+    </Field>
   );
 }
 
@@ -130,7 +137,7 @@ export default function EventPane({
 
   if (choice === "watch") {
     return (
-      <div className="space-y-3">
+      <div className="space-y-2">
         <Chosen
           icon={<ViewIcon className="size-4 shrink-0 text-zinc-400" />}
           name="Something changes"
@@ -143,7 +150,7 @@ export default function EventPane({
 
   if (choice === "event" && when.webhook) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-2">
         <Chosen
           icon={<WebhookIcon className="size-4 shrink-0 text-zinc-400" />}
           name="Webhook"
@@ -157,7 +164,7 @@ export default function EventPane({
             )
           }
         />
-        <OnlyWhen when={when} onChange={onChange} />
+        <OnlyIf when={when} onChange={onChange} />
         {limit}
       </div>
     );
@@ -165,7 +172,7 @@ export default function EventPane({
 
   if (choice === "event" && selected) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-2">
         <Chosen
           icon={<AppIcon id={selected.app} size={16} />}
           name={selected.name}
@@ -178,7 +185,7 @@ export default function EventPane({
             onChange(onEvent(selected.slug, when.condition, data))
           }
         />
-        <OnlyWhen when={when} onChange={onChange} />
+        <OnlyIf when={when} onChange={onChange} />
         {limit}
       </div>
     );

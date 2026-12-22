@@ -8,7 +8,6 @@ import {
 
 import type {
   BlindReason,
-  Task,
   TaskEnds,
   TaskWatch,
   TaskWhen,
@@ -122,34 +121,18 @@ export function ago(iso: string): string {
   return format(parseISO(iso), "MMM d");
 }
 
-/** Why GAIA can't see it, in a sentence, and the one fix it suggests. */
+/** Why GAIA can't see it, in a few words, and the one fix it suggests. */
 export const BLIND: Record<
   BlindReason,
-  { line: (where: string) => string; fix: "connect" | "retry" | "change" }
+  {
+    label: (where: string) => string;
+    fix: "Reconnect" | "Retry" | "Change";
+  }
 > = {
-  signed_out: {
-    line: (where) => `GAIA was signed out of ${where}, so it can't see this.`,
-    fix: "connect",
-  },
-  blocked: {
-    line: (where) => `${where} turned GAIA away, so it can't see this.`,
-    fix: "retry",
-  },
-  page_changed: {
-    line: (where) =>
-      `The page on ${where} changed and GAIA can't find this on it.`,
-    fix: "change",
-  },
+  signed_out: { label: (where) => `Signed out of ${where}`, fix: "Reconnect" },
+  blocked: { label: (where) => `Blocked by ${where}`, fix: "Retry" },
+  page_changed: { label: (where) => `${where} changed`, fix: "Change" },
 };
-
-/** The reading and when it was taken, as the Status row says it. */
-export function watchStatus(task: Task): string | undefined {
-  const watch = task.when.watch;
-  if (!watch) return undefined;
-  if (watch.ended) return watch.ended.why;
-  if (!watch.reading) return undefined;
-  return `${watch.reading.value}, checked ${ago(watch.reading.at)}.`;
-}
 
 /** How a watch's end reads on its row: after an alert, on a date, or by its expiry. */
 export function watchEndsLabel(when: TaskWhen): string | undefined {

@@ -26,7 +26,7 @@ import {
 /** A fact that is read, not set: on the line a control would take, text where a control's text starts. */
 function Reading({ children }: { children: ReactNode }) {
   return (
-    <span className="flex h-9 w-44 min-w-0 items-center gap-2 px-2 text-sm text-zinc-100">
+    <span className="flex h-9 w-52 min-w-0 items-center gap-2 px-2 text-sm text-zinc-100">
       {children}
     </span>
   );
@@ -46,7 +46,7 @@ function TellMe({
       return (
         <Field label="Tell me">
           <InputGroup
-            className={inputVariants({ variant: "sunken", className: "w-44" })}
+            className={inputVariants({ variant: "sunken", className: "w-52" })}
           >
             <InputGroup.Prefix>
               <span className="text-sm text-zinc-500">
@@ -103,7 +103,7 @@ function TellMe({
                 ).toISOString(),
               })
             }
-            className="w-44"
+            className="w-52"
           >
             <DateField.Group className={EDITOR_FIELD}>
               <DateField.Input>

@@ -22,14 +22,6 @@ import type {
 /** A due date with no time of day is stored as the last minute of its day. */
 const END_OF_DAY = "23:59";
 
-const SOURCE_LABEL: Record<
-  NonNullable<TaskResponse["external_ref"]>["source"],
-  string
-> = {
-  gmail_thread: "Email thread",
-  inbox_desk: "Inbox desk",
-};
-
 const HOURLY_RULE = /^every_(\d+)h$/;
 
 const RUN_OUTCOME = {
@@ -209,7 +201,10 @@ function pauseReasonOf(task: TaskResponse): Task["pauseReason"] {
 function sourceOf(task: TaskResponse): TaskSource | undefined {
   // Only an email thread is somewhere you can go back to; the desk itself is not.
   if (task.external_ref?.source !== "gmail_thread") return undefined;
-  return { app: "gmail", label: SOURCE_LABEL[task.external_ref.source] };
+  return {
+    app: "gmail",
+    url: `https://mail.google.com/mail/u/0/#all/${task.external_ref.id}`,
+  };
 }
 
 /** A system task's key, "gmail:inbox_desk" or "daily_briefing", as the sentence for why it exists. */

@@ -88,7 +88,7 @@ function RunLine({
           onPress={onToggle}
           className="absolute inset-0 h-full w-full min-w-0"
         />
-        <div className="pointer-events-none relative flex h-8 items-center gap-3 px-2">
+        <div className="pointer-events-none relative flex min-h-8 items-start gap-3 px-2 py-1.5">
           <span
             role="img"
             aria-label={outcome?.label}
@@ -98,18 +98,20 @@ function RunLine({
           </span>
           <p
             dir="auto"
-            className="min-w-0 flex-1 truncate text-sm leading-5 text-zinc-200"
+            className={cn(
+              "min-w-0 flex-1 text-sm leading-5 text-zinc-200",
+              !isOpen && "truncate",
+            )}
           >
             {run.summary}
           </p>
-          <span className="shrink-0 text-[13px] tabular-nums text-zinc-500">
+          <span className="shrink-0 text-[13px] leading-5 tabular-nums text-zinc-500">
             {shortWhen(run.at)}
           </span>
         </div>
       </div>
       {isOpen && (
         <div className="space-y-2 pr-2 pb-2 pl-8">
-          <p className="text-[13px] leading-5 text-zinc-300">{run.summary}</p>
           {run.error && (
             <p className="text-[13px] leading-5 text-red-400">{run.error}</p>
           )}
@@ -200,7 +202,13 @@ function Runs({ runs }: { runs: TaskRun[] }) {
  * GAIA's side of a task: its runs (task_runs) and its notes (canvas), each
  * folded to a line, and neither shown until there is one.
  */
-export default function TaskRecord({ task }: { task: Task }) {
+export default function TaskRecord({
+  task,
+  update,
+}: {
+  task: Task;
+  update: (patch: Partial<Task>) => void;
+}) {
   // A history row is imported activity, not a run; the record shows only runs.
   const runs = task.runs.filter((run) => run.outcome !== "history");
   const hasNotes = Boolean(task.canvas?.length);
@@ -210,10 +218,13 @@ export default function TaskRecord({ task }: { task: Task }) {
       {runs.length > 0 && (
         <Section
           title="Runs"
+          onOpen={() => update({ seenRunId: runs[0].id })}
           after={
             <>
-              {/* Folded away, a run that failed still shows. */}
-              {runs[0].outcome === "failed" && RUN_OUTCOME.failed.icon}
+              {/* A failure you haven't looked at; opening the runs clears it. */}
+              {runs[0].outcome === "failed" &&
+                runs[0].id !== task.seenRunId &&
+                RUN_OUTCOME.failed.icon}
               <span className="font-normal tabular-nums text-zinc-500">
                 {runs.length}
               </span>

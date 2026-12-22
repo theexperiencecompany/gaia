@@ -31,7 +31,7 @@ export function TextAction({
   );
 }
 
-/** A setting on one 36px line: its name on the left, its control on the right. */
+/** A setting: its name on the left, its control on the right, on one 36px line unless the control grows. */
 export function Field({
   label,
   children,
@@ -40,8 +40,10 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="flex h-9 items-center justify-between gap-3">
-      <span className="px-1 text-[13px] text-zinc-500">{label}</span>
+    <div className="flex min-h-9 items-center justify-between gap-3">
+      <span className="self-start pl-1 text-[13px] leading-9 text-zinc-400">
+        {label}
+      </span>
       {children}
     </div>
   );

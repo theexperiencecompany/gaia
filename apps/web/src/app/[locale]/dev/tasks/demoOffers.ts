@@ -1,9 +1,11 @@
+import type { Task } from "./taskModel";
+
 /** How long the suggestion takes to arrive after a to-do is made. */
 export const OFFER_MS = 900;
 
 /**
- * Prototype suggestions, picked by a word in the title. The API's version is one
- * small model call per new to-do, and like this one it may answer with nothing.
+ * Prototype reading, by words in the title. The API's version is one small model call
+ * per new to-do: whether it is only a reminder, and if not, what GAIA could take off it.
  */
 const OFFERS: [RegExp, string][] = [
   [
@@ -38,3 +40,10 @@ const OFFERS: [RegExp, string][] = [
 
 export const demoOffer = (title: string): string | undefined =>
   OFFERS.find(([words]) => words.test(title))?.[1];
+
+/** A chore that only needs a nudge at its moment: nothing to plan, nothing for GAIA to do. */
+const CHORE =
+  /^(take|water|feed|walk|call|drink|stretch|wake up|leave|charge|put out|take out|remember)\b|\b(vitamin|medicine|pill|bins?|trash)\b/i;
+
+export const isDemoReminder = ({ title, when }: Task): boolean =>
+  when.kind !== "anytime" && CHORE.test(title);

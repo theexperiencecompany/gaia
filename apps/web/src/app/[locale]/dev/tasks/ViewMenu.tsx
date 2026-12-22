@@ -125,7 +125,7 @@ export default function ViewMenu({
             />
           </Row>
           <Row label="Who">
-            <div className="w-44">
+            <div className="w-52">
               <Segmented
                 label="Who"
                 options={OWNERS}

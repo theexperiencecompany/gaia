@@ -319,7 +319,7 @@ function TimezoneField({
         timezone={current}
         options={options}
         onChange={onChange}
-        className={inputVariants({ variant: "sunken", className: "w-44" })}
+        className={inputVariants({ variant: "sunken", className: "w-52" })}
       />
     </div>
   );
@@ -538,17 +538,9 @@ function WhenEditor({
       {when.kind !== "anytime" && (
         <>
           <Separator className={separatorVariants({ surface: "raised" })} />
-          <GaiaButton
-            size="sm"
-            variant="raised-ghost"
-            shape="md"
-            tone="muted"
-            hoverTone="bright"
-            onPress={onClear}
-            className="h-9 w-full justify-start text-sm"
-          >
+          <TextAction onPress={onClear}>
             {forGaia ? "Only when I ask" : "No date"}
-          </GaiaButton>
+          </TextAction>
         </>
       )}
     </div>
@@ -586,14 +578,14 @@ export function WhenPopover({
           surface: "raised",
           className: shapeVariants({
             shape: "xl",
-            className: "w-[19rem] overflow-y-auto shadow-xl outline-none",
+            className: "w-[21rem] overflow-y-auto shadow-xl outline-none",
           }),
         })}
       >
         <I18nProvider locale={locale}>
           <div className="p-3 leading-5">
             {heading && (
-              <p className="px-0.5 pb-2 text-xs font-medium text-zinc-500">
+              <p className="px-1 pb-2 text-[13px] font-medium text-zinc-400">
                 {heading}
               </p>
             )}

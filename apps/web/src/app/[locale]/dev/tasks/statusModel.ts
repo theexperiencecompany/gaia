@@ -1,19 +1,16 @@
 import { appName } from "../marketplace/appModel";
 import { type Need, needOf, type Task, type TaskAsk } from "./taskModel";
-import { watchStatus } from "./watchModel";
+import { ago } from "./watchModel";
 import { checkDay } from "./whenModel";
 
-const capitalised = (text: string) =>
-  text.charAt(0).toUpperCase() + text.slice(1);
 const uncapitalised = (text: string) =>
   text.charAt(0).toLowerCase() + text.slice(1);
 
-/** Where a task stands right now, in one short line. */
+/** Where a task stands right now: what is happening, and when GAIA looks next. */
 export interface Now {
-  kind: "working" | "waiting" | "checking" | "watching" | "paused";
   text: string;
-  /** The day GAIA looks at it again by itself. */
-  next?: string;
+  detail?: string;
+  isPaused?: boolean;
 }
 
 /** Why GAIA paused it, where nothing else in the panel says so. */
@@ -23,38 +20,37 @@ const PAUSED: Partial<Record<NonNullable<Task["pauseReason"]>, string>> = {
   subscription_lapsed: "Paused until you renew",
 };
 
-/** The one line about now; nothing when an ask, a banner or the runs already say it. */
+/** Says what the icon beside it means; nothing when a card or a banner below already does. */
 export function nowOf(task: Task): Now | undefined {
   const paused = task.pauseReason && PAUSED[task.pauseReason];
-  if (paused) return { kind: "paused", text: paused };
-  if (task.state === "paused" || task.state === "done" || task.ask)
-    return undefined;
-  if (task.isReminder) return undefined;
+  if (paused) return { text: paused, isPaused: true };
+  if (task.state === "paused" || task.state === "done") return undefined;
+  if (task.ask) return { text: "Waiting for you" };
+  if (needOf(task)) return undefined;
   if (task.when.watch) {
-    const text = task.when.watch.blind ? undefined : watchStatus(task);
-    return text ? { kind: "watching", text } : undefined;
+    const { reading } = task.when.watch;
+    return reading
+      ? { text: reading.value, detail: `Checked ${ago(reading.at)}` }
+      : { text: "Watching" };
   }
-  if (task.state === "running")
-    return { kind: "working", text: task.status ?? "Working on it" };
+  if (task.state === "running") return { text: task.status ?? "Working on it" };
+  if (task.state === "scheduled") return { text: "Not started yet" };
   if (task.state !== "waiting") return undefined;
-  const next = task.nextCheck
-    ? capitalised(checkDay(task.nextCheck))
-    : undefined;
+  const detail = task.nextCheck && `Checks again ${checkDay(task.nextCheck)}`;
   switch (task.waitingOn) {
     case "event":
       return {
-        kind: "waiting",
-        text: `Waiting for ${uncapitalised(task.waitingFor ?? "something new")}`,
-        next,
+        text: task.waitingFor
+          ? `Waiting for ${uncapitalised(task.waitingFor)}`
+          : (task.status ?? "Waiting"),
+        detail,
       };
     case "sub_todos":
-      return { kind: "waiting", text: "Waiting for its subtasks", next };
+      return { text: "Waiting for its subtasks", detail };
     case "unplanned":
-      return { kind: "checking", text: "Not planned yet", next };
+      return { text: "Not planned yet", detail };
     default:
-      return next
-        ? { kind: "checking", text: "Checks again", next }
-        : undefined;
+      return { text: "Waiting", detail };
   }
 }
 

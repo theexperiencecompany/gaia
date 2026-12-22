@@ -7,14 +7,13 @@ import { useEffect, useRef, useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { appName } from "../marketplace/appModel";
-import { AskShell } from "./AskShell";
 import { CHECK_MS } from "./demoWatches";
-import { MessageField } from "./MessageField";
+import { TroubleCard } from "./TroubleCard";
 import type { Task } from "./taskModel";
-import { ago, BLIND, BLIND_PAUSE_HOURS } from "./watchModel";
+import { BLIND, BLIND_PAUSE_HOURS } from "./watchModel";
 
 /**
- * A watch that can't see what it watches: why, since when, and the one fix,
+ * A watch that can't see what it watches: why, when GAIA gives up, and the one fix,
  * in the same place a question or an approval would be. Never silence.
  */
 export default function WatchTrouble({
@@ -38,12 +37,11 @@ export default function WatchTrouble({
   if (task.state === "paused" && !task.pauseReason) return null;
 
   const { source, blind, reading } = watch;
-  const where = source.app ? appName(source.app) : source.site;
-  const { line, fix } = BLIND[blind.reason];
-  const isPaused = task.state === "paused";
+  const where = (source.app ? appName(source.app) : source.site) ?? "the site";
+  const { label, fix } = BLIND[blind.reason];
   const pausesOn = format(
     addHours(parseISO(blind.since), BLIND_PAUSE_HOURS),
-    "EEE, MMM d",
+    "EEEE",
   );
 
   // Seeing it again clears the reason and starts the watch where it left off.
@@ -71,63 +69,34 @@ export default function WatchTrouble({
   };
 
   return (
-    <AskShell
-      label={isPaused ? "Paused, can't see it" : "Can't see it"}
+    <TroubleCard
+      label={label(where)}
       Icon={ViewOffIcon}
-    >
-      <p className="text-sm leading-6 text-zinc-100">
-        {line(where ?? "the site")}{" "}
-        {isPaused
-          ? `GAIA paused it after ${BLIND_PAUSE_HOURS / 24} days.`
-          : `If it still can't by ${pausesOn}, GAIA pauses it.`}
-      </p>
-      {reading && (
-        <p className="text-xs leading-5 text-zinc-500">
-          Last seen {reading.value}, {ago(reading.at)}.
-        </p>
-      )}
-      <div className="flex gap-2">
-        {fix === "connect" && (
-          <GaiaButton
-            size="sm"
-            variant="primary"
-            className="font-medium"
-            onPress={seen}
-          >
-            Reconnect {where}
-          </GaiaButton>
-        )}
-        {fix === "retry" && (
-          <GaiaButton
-            size="sm"
-            variant="primary"
-            className="font-medium"
-            isPending={isTrying}
-            onPress={tryAgain}
-          >
-            {isTrying && <Spinner size="sm" color="current" />}
-            Try again
-          </GaiaButton>
-        )}
-        {fix === "change" && (
-          <GaiaButton
-            size="sm"
-            variant="primary"
-            className="font-medium"
-            onPress={onChangeWatch}
-          >
-            Change what it watches
-          </GaiaButton>
-        )}
+      line={
+        task.state === "paused"
+          ? "GAIA stopped checking."
+          : `GAIA stops checking on ${pausesOn}.`
+      }
+      fix={
         <GaiaButton
           size="sm"
-          variant="default-soft"
-          onPress={() => update({ state: "paused", pauseReason: undefined })}
+          variant="primary"
+          isPending={isTrying}
+          onPress={
+            fix === "Reconnect"
+              ? seen
+              : fix === "Retry"
+                ? tryAgain
+                : onChangeWatch
+          }
+          className="text-[13px] font-medium"
         >
-          Stop
+          {isTrying && <Spinner size="sm" color="current" />}
+          {fix}
         </GaiaButton>
-      </div>
-      <MessageField label="Ask GAIA about this" onSend={onAsk} />
-    </AskShell>
+      }
+      onStop={() => update({ state: "paused", pauseReason: undefined })}
+      onAsk={onAsk}
+    />
   );
 }

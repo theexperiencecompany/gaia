@@ -83,6 +83,7 @@ export function Rows({
 export function OwnerSection({
   id,
   title,
+  repeatingTitle,
   tasks,
   all,
   view,
@@ -94,6 +95,7 @@ export function OwnerSection({
 }: {
   id: string;
   title: string;
+  repeatingTitle: string;
   /** What the section says when nothing is in it. */
   emptyLine: string;
   tasks: Task[];
@@ -177,7 +179,7 @@ export function OwnerSection({
       {shownRepeating.length > 0 && (
         <>
           <h3 className="px-2 pt-6 pb-1 text-[13px] font-medium text-zinc-400">
-            Repeating
+            {repeatingTitle}
           </h3>
           <Rows
             tasks={shownRepeating}

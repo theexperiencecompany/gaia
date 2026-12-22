@@ -107,7 +107,7 @@ export const WATCH_TASKS: Task[] = [
     id: "kenji-nda",
     title: "Nudge me if Kenji hasn't sent the NDA back by Friday",
     state: "waiting",
-    source: { app: "gmail", label: "Email thread" },
+    source: { app: "gmail", url: "https://mail.google.com/" },
     when: onWatch(
       watch({
         sentence: "Nudge me if Kenji hasn't sent the NDA back by Friday",
