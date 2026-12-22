@@ -19,9 +19,10 @@ cd "$REPO_ROOT"
 
 PORT="${SMOKE_PORT:-8787}"
 BASE_URL="http://127.0.0.1:${PORT}"
-# "<route> <expected title>". `/` and `/pricing` are promoted to Workers Static
-# Assets, so the worker never runs for them and they stayed 200 through the outage.
+# "<route> <expected title>".
 DEFAULT_ROUTES=(
+  # A prerendered page, through the entrypoint the edge caches.
+  "/pricing GAIA Pricing: Pro Plan, Monthly or Yearly"
   # A landing page the worker renders per request: the outage's first 500.
   "/login Login | GAIA"
   # A second landing page, so one page's own breakage is not the only signal.
