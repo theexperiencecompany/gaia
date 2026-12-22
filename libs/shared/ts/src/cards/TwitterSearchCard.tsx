@@ -13,6 +13,8 @@ import type {
   TwitterSearchTweet,
 } from "../api/generated";
 import { formatCompactNumber } from "../utils";
+import { TwitterIcon } from "./brand-icons";
+import { CollapsibleList } from "./CollapsibleList";
 
 const formatDate = (dateStr?: string) => {
   if (!dateStr) return "";
@@ -36,7 +38,7 @@ function TwitterCard({ tweet }: { tweet: TwitterSearchTweet }) {
   return (
     <ExternalLink
       href={`https://twitter.com/${author.username}/status/${tweet.id}`}
-      className="group relative flex w-full cursor-pointer flex-col gap-2 rounded-xl border border-zinc-700 bg-zinc-900/50 p-4 text-left backdrop-blur-sm transition-colors hover:border-zinc-600 hover:bg-zinc-900/70"
+      className="group relative flex w-full cursor-pointer flex-col gap-2 rounded-3xl bg-zinc-800 p-4 text-left transition-colors hover:bg-zinc-700/70"
     >
       {/* Author Row */}
       <Box className="flex items-start gap-3">
@@ -103,26 +105,27 @@ export function TwitterSearchCard({
 }: {
   twitter_search_data: TwitterSearchData;
 }) {
-  const { tweets, result_count } = twitter_search_data;
+  const { tweets } = twitter_search_data;
 
   if (!tweets || tweets.length === 0) {
     return (
-      <Box className="mt-3 p-4 text-center text-zinc-400">No tweets found.</Box>
+      <Box className="p-4 text-center text-sm text-zinc-400">
+        No posts found.
+      </Box>
     );
   }
 
   return (
-    <Box className="mt-3 flex w-full flex-col gap-3">
-      {result_count != null && result_count > 0 && (
-        <Paragraph className="text-xs text-zinc-400 px-1">
-          Found {result_count} tweet{result_count !== 1 ? "s" : ""}
-        </Paragraph>
-      )}
+    <CollapsibleList
+      icon={<TwitterIcon width={20} height={20} />}
+      count={tweets.length}
+      label="Post"
+    >
       <Box className="flex flex-col gap-2">
         {tweets.map((tweet) => (
           <TwitterCard key={tweet.id} tweet={tweet} />
         ))}
       </Box>
-    </Box>
+    </CollapsibleList>
   );
 }

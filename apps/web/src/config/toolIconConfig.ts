@@ -11,7 +11,6 @@ import {
   getCategoryInitial,
   getToolLogoPath as getIconPath,
   getToolIconConfig,
-  iconAliases,
   normalizeCategoryName,
   toolIconConfigs,
 } from "@shared/icons";
@@ -20,7 +19,6 @@ export {
   getCategoryInitial,
   getIconPath,
   getToolIconConfig,
-  iconAliases,
   normalizeCategoryName,
   toolIconConfigs,
 };

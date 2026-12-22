@@ -31,7 +31,7 @@ export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> =
 
 export const NOTIFICATION_CHANNEL_ICONS: Record<NotificationChannel, string> = {
   ...BOT_PLATFORM_ICONS,
-  inapp: "/images/logos/macos.webp",
+  inapp: "/images/icons/macos/gaia.webp",
   email: "/images/icons/macos/mail.webp",
 };
 

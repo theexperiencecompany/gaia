@@ -9,16 +9,23 @@ import {
 } from "@card-kit";
 import { useOpenImage } from "@card-kit/app";
 import { ChartIcon, Image02Icon } from "@icons";
+import { useState } from "react";
 import type { CodeChartData } from "../chat";
 
 const TITLE_CLASS = "text-sm font-medium text-zinc-200";
 
-function ChartPictures({ charts }: { charts: CodeChartData[] }) {
+interface ChartPicturesProps {
+  charts: CodeChartData[];
+  /** A picture that no longer loads: its link has expired. */
+  onError: (id: string) => void;
+}
+
+function ChartPictures({ charts, onError }: ChartPicturesProps) {
   const openImage = useOpenImage();
   return (
     <Box className="space-y-3">
       {charts.map((chart) => (
-        <Box key={chart.id} className="space-y-2 rounded-lg p-3">
+        <Box key={chart.id} className="space-y-2 rounded-2xl bg-zinc-900 p-3">
           {chart.title && (
             <Heading className={TITLE_CLASS}>{chart.title}</Heading>
           )}
@@ -31,8 +38,9 @@ function ChartPictures({ charts }: { charts: CodeChartData[] }) {
               src={chart.url}
               alt={chart.text}
               width={1000}
-              height={1000}
-              className="h-auto w-full rounded-lg"
+              height={625}
+              className="h-auto w-full rounded-xl"
+              onError={() => onError(chart.id)}
             />
           </Press>
         </Box>
@@ -47,7 +55,10 @@ function DrawnCharts({ charts }: { charts: CodeChartData[] }) {
       {charts.map(
         (chart) =>
           chart.chart_data && (
-            <Box key={chart.id} className="space-y-2 rounded-lg p-3">
+            <Box
+              key={chart.id}
+              className="space-y-2 rounded-2xl bg-zinc-900 p-3"
+            >
               {chart.title && (
                 <Heading className={TITLE_CLASS}>{chart.title}</Heading>
               )}
@@ -66,23 +77,33 @@ function DrawnCharts({ charts }: { charts: CodeChartData[] }) {
 
 /** The charts a run drew: its pictures, and the ones it sent the numbers for. */
 export function CodeCharts({ charts }: { charts: CodeChartData[] }) {
-  const pictures = charts.filter((chart) => chart.url?.trim());
+  const [broken, setBroken] = useState<readonly string[]>([]);
+  const pictures = charts.filter(
+    ({ id, url }) => url?.trim() && !broken.includes(id),
+  );
+  const shownPictures = (
+    <ChartPictures
+      charts={pictures}
+      onError={(id) => setBroken((prev) => [...prev, id])}
+    />
+  );
   const drawn = charts.filter((chart) => chart.chart_data);
-  if (drawn.length === 0) return <ChartPictures charts={pictures} />;
+  if (drawn.length === 0) return shownPictures;
+  if (pictures.length === 0) return <DrawnCharts charts={drawn} />;
   return (
     <TabPanels
       aria-label="Chart view options"
       tabs={[
         {
           id: "static",
-          label: `Static (${pictures.length})`,
-          icon: <Image02Icon className="h-5 w-5" />,
-          content: <ChartPictures charts={pictures} />,
+          label: "Image",
+          icon: <Image02Icon className="size-4" />,
+          content: shownPictures,
         },
         {
           id: "dynamic",
-          label: `Dynamic (${drawn.length})`,
-          icon: <ChartIcon className="h-5 w-5" />,
+          label: "Interactive",
+          icon: <ChartIcon className="size-4" />,
           content: <DrawnCharts charts={drawn} />,
         },
       ]}

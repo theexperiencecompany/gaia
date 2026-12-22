@@ -1,64 +1,104 @@
-import { Accordion, accordionVariants, Box, CodeBlock } from "@card-kit";
-import type { ReactNode } from "react";
+import {
+  Accordion,
+  accordionVariants,
+  Box,
+  Chip,
+  CodeBlock,
+  CopyButton,
+  Spinner,
+  Text,
+} from "@card-kit";
+import { SourceCodeCircleIcon } from "@icons";
 import type { CodeData } from "../chat";
 import { CodeCharts } from "./CodeCharts";
-import { CodeExecutionOutput } from "./CodeExecutionOutput";
 
-const accordionStyles = accordionVariants({ variant: "shadow" });
-const TRIGGER_CLASS = "text-sm font-medium text-gray-300 hover:text-white";
-// v2 sized this chevron to the trigger's 14px text, not its heading's 24px
-const INDICATOR_CLASS = accordionStyles.indicator({ className: "size-[1em]" });
+const accordionStyles = accordionVariants({ density: "compact" });
 
-interface SectionProps {
-  id: string;
-  title: string;
-  children: ReactNode;
-}
+const LANGUAGE_NAMES: Record<string, string> = {
+  python: "Python",
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+  bash: "Shell",
+};
 
-function Section({ id, title, children }: SectionProps) {
+function RunStatus({ status, output, error }: CodeData) {
+  if (status === "executing") return <Spinner size="sm" />;
+  const hasFailed = status === "error" || !!output?.error || !!error;
+  if (!hasFailed && !output) return null;
   return (
-    <Accordion.Item id={id}>
-      <Accordion.Heading>
-        <Accordion.Trigger
-          className={`${accordionStyles.trigger()} ${TRIGGER_CLASS}`}
-        >
-          {title}
-          <Accordion.Indicator className={INDICATOR_CLASS} />
-        </Accordion.Trigger>
-      </Accordion.Heading>
-      <Accordion.Panel>
-        <Box className="pb-2">{children}</Box>
-      </Accordion.Panel>
-    </Accordion.Item>
+    <Chip size="sm" variant="soft" color={hasFailed ? "danger" : "success"}>
+      <Chip.Label>{hasFailed ? "Failed" : "Finished"}</Chip.Label>
+    </Chip>
   );
 }
 
-export function CodeExecutionCard({ code_data }: { code_data: CodeData }) {
-  const { code, language, output, status, charts } = code_data;
+/** What the run printed, in the order a terminal would: output, results, then errors. */
+function Printed({ output, error }: CodeData) {
+  const printed = [output?.stdout, ...(output?.results ?? [])]
+    .filter(Boolean)
+    .join("\n");
+  const failures = [output?.stderr, output?.error ?? error]
+    .filter(Boolean)
+    .join("\n");
+  if (!printed && !failures) return null;
   return (
-    <Box className="w-full rounded-3xl rounded-l-none bg-zinc-800 px-3 py-4 sm:max-w-[30vw]">
-      <Accordion
-        allowsMultipleExpanded
-        defaultExpandedKeys={["output", "charts"]}
-        className={accordionStyles.base({ className: "w-full" })}
-      >
-        <Section id="code" title="Executed Code">
-          <Box className="w-full overflow-hidden rounded-[15px] rounded-b-[20px] sm:max-w-[30vw]">
-            <CodeBlock code={code} language={language} />
-          </Box>
-        </Section>
-        <Section id="output" title="Output">
-          <CodeExecutionOutput
-            output={output}
-            status={status}
-            language={language}
-          />
-        </Section>
-        {charts && charts.length > 0 ? (
-          <Section id="charts" title="Charts">
-            <CodeCharts charts={charts} />
-          </Section>
+    <Box className="flex items-start justify-between gap-2 rounded-2xl bg-zinc-900 p-3">
+      <Box className="min-w-0 flex-1 space-y-2 py-1 font-mono text-xs leading-relaxed">
+        {printed ? (
+          <Text className="block whitespace-pre-wrap text-zinc-200">
+            {printed}
+          </Text>
         ) : null}
+        {failures ? (
+          <Text className="block whitespace-pre-wrap text-red-400">
+            {failures}
+          </Text>
+        ) : null}
+      </Box>
+      <CopyButton
+        textToCopy={[printed, failures].filter(Boolean).join("\n")}
+        variant="ghost"
+      />
+    </Box>
+  );
+}
+
+/** A run of code: how it ended, what it printed and drew, and the code itself one press away. */
+export function CodeExecutionCard({ code_data }: { code_data: CodeData }) {
+  const { code, language, charts } = code_data;
+  return (
+    <Box className="w-full max-w-xl space-y-3 rounded-3xl bg-zinc-800 p-4">
+      <Box className="flex items-center justify-between gap-2">
+        <Box className="flex items-center gap-2">
+          <SourceCodeCircleIcon
+            width={20}
+            height={20}
+            className="text-zinc-400"
+          />
+          <Text className="text-sm font-medium text-zinc-100">
+            {LANGUAGE_NAMES[language.toLowerCase()] ?? language} code
+          </Text>
+        </Box>
+        <RunStatus {...code_data} />
+      </Box>
+      <Printed {...code_data} />
+      {charts && charts.length > 0 ? <CodeCharts charts={charts} /> : null}
+      <Accordion>
+        <Accordion.Item id="code">
+          <Accordion.Heading>
+            <Accordion.Trigger className={accordionStyles.trigger()}>
+              <Text className="text-sm font-normal text-zinc-400">
+                View code
+              </Text>
+              <Accordion.Indicator className={accordionStyles.indicator()} />
+            </Accordion.Trigger>
+          </Accordion.Heading>
+          <Accordion.Panel>
+            <Box className="w-full overflow-hidden rounded-2xl">
+              <CodeBlock code={code} language={language} />
+            </Box>
+          </Accordion.Panel>
+        </Accordion.Item>
       </Accordion>
     </Box>
   );

@@ -35,12 +35,12 @@ function Profile({ user }: { user: TwitterUserData }) {
   const metrics = user.public_metrics || {};
 
   return (
-    <Box className="group relative flex w-full flex-col gap-3 rounded-xl border border-zinc-700 bg-zinc-900/50 p-4 backdrop-blur-sm transition-colors hover:border-zinc-600 hover:bg-zinc-900/70">
+    <Box className="group relative flex w-full flex-col gap-3 rounded-2xl bg-zinc-900 p-4 transition-colors hover:bg-zinc-900/60">
       {/* Stretched over the card, so a press anywhere opens the profile. */}
       <ExternalLink
         href={`https://twitter.com/${user.username}`}
         aria-label={`Open @${user.username} profile on X`}
-        className="absolute inset-0 z-10 cursor-pointer rounded-xl"
+        className="absolute inset-0 z-10 cursor-pointer rounded-2xl"
       />
 
       {/* Header */}

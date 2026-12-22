@@ -339,7 +339,6 @@
 @source "../../../../../../libs/shared/ts/src/cards/CalendarOptionsCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/CodeCharts.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/CodeExecutionCard.tsx";
-@source "../../../../../../libs/shared/ts/src/cards/CodeExecutionOutput.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/CollapsibleList.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/ConnectOptionsCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/ContactListCard.tsx";
@@ -361,6 +360,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/IntegrationConnectCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/IntegrationListCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/IntegrationListRows.tsx";
+@source "../../../../../../libs/shared/ts/src/cards/LinkRows.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/mcp-app-host.ts";
 @source "../../../../../../libs/shared/ts/src/cards/MemoryCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/NotificationCard.tsx";
