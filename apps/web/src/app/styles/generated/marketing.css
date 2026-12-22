@@ -107,6 +107,7 @@
 @source "../../../components/navigation/NavbarLinks.tsx";
 @source "../../../components/navigation/NavbarMenu.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
+@source "../../../components/navigation/StatusBadge.tsx";
 @source "../../../components/seo/BrandIcon.tsx";
 @source "../../../components/seo/FAQAccordion.tsx";
 @source "../../../components/seo/JsonLd.tsx";
@@ -142,6 +143,7 @@
 @source "../../../components/ui/context-menu.tsx";
 @source "../../../components/ui/CopyButton.tsx";
 @source "../../../components/ui/dropdown-menu.tsx";
+@source "../../../components/ui/GlowBackdrop.tsx";
 @source "../../../components/ui/GrainOverlay.tsx";
 @source "../../../components/ui/InlineCode.tsx";
 @source "../../../components/ui/ProgressiveImage.tsx";

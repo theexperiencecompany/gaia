@@ -1,5 +1,6 @@
 import { Chip } from "@heroui/react";
 import * as m from "motion/react-m";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import GetStartedButton from "../../shared/GetStartedButton";
 
@@ -7,18 +8,17 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 export default function Hero() {
   return (
-    <section
-      data-photo-hero
-      className="on-media relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 pb-16 pt-24 text-center"
-    >
+    <section className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 pb-16 pt-24 text-center">
       <div className="absolute inset-0 -z-10">
-        <ProgressiveImage
-          webpSrc="/images/wallpapers/bands_gradient_1.webp"
-          alt="Gradient background"
-          className="object-cover"
-          shouldHaveInitialFade
-          priority
-        />
+        <GlowBackdrop glow="bands">
+          <ProgressiveImage
+            webpSrc="/images/wallpapers/bands_gradient_1.webp"
+            alt="Gradient background"
+            className="object-cover"
+            shouldHaveInitialFade
+            priority
+          />
+        </GlowBackdrop>
       </div>
 
       <m.div

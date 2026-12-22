@@ -14,6 +14,7 @@ import * as m from "motion/react-m";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { chipVariants } from "@/components/shared/controlVariants";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
@@ -62,18 +63,17 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
   return (
     <LazyMotionProvider>
       {/* Hero */}
-      <section
-        data-photo-hero
-        className="on-media relative flex flex-col items-center justify-center overflow-hidden px-6 pb-20 pt-32 text-center"
-      >
+      <section className="relative flex flex-col items-center justify-center overflow-hidden px-6 pb-20 pt-32 text-center">
         <div className="absolute inset-0 -z-10">
-          <ProgressiveImage
-            webpSrc="/images/wallpapers/bands_gradient_1.webp"
-            alt="Gradient background"
-            className="object-cover"
-            shouldHaveInitialFade
-            priority
-          />
+          <GlowBackdrop glow="bands">
+            <ProgressiveImage
+              webpSrc="/images/wallpapers/bands_gradient_1.webp"
+              alt="Gradient background"
+              className="object-cover"
+              shouldHaveInitialFade
+              priority
+            />
+          </GlowBackdrop>
         </div>
 
         <m.div

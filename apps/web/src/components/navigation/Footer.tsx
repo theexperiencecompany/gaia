@@ -3,8 +3,10 @@ import Link from "next/link";
 import { cloneElement, isValidElement } from "react";
 import type { SiteNavigationElement, WebPage, WithContext } from "schema-dts";
 import { FooterWordmark } from "@/components/navigation/FooterWordmark";
+import { StatusBadge } from "@/components/navigation/StatusBadge";
 import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import { GrainOverlay } from "@/components/ui/GrainOverlay";
 import { connect, footerSections } from "@/config/appConfig";
 import { getImageDimensions } from "@/lib/imageDimensions";
@@ -44,16 +46,18 @@ export default function Footer() {
           height is set by its own content; the glow wallpaper fills behind it
           and is anchored to the bottom so the brightest part of the glow sits
           under the wordmark on every viewport. */}
-      <footer className="on-media relative z-20 bg-black w-full overflow-hidden">
-        <Image
-          src="/images/wallpapers/subtle_glow_deep_blues.webp"
-          alt=""
-          width={FOOTER_GLOW.width}
-          height={FOOTER_GLOW.height}
-          sizes="100vw"
-          priority={false}
-          className="pointer-events-none absolute inset-0 z-0 h-full w-full origin-bottom scale-150 object-cover object-bottom select-none"
-        />
+      <footer className="relative z-20 w-full overflow-hidden bg-background dark:bg-black">
+        <GlowBackdrop glow="footer" className="origin-bottom object-bottom">
+          <Image
+            src="/images/wallpapers/subtle_glow_deep_blues.webp"
+            alt=""
+            width={FOOTER_GLOW.width}
+            height={FOOTER_GLOW.height}
+            sizes="100vw"
+            priority={false}
+            className="pointer-events-none absolute inset-0 z-0 h-full w-full origin-bottom scale-150 object-cover object-bottom select-none"
+          />
+        </GlowBackdrop>
 
         {/* Fade the footer's top edge into the page background above, so the
             wallpaper's edge never reads as a hard line against the last
@@ -109,21 +113,7 @@ export default function Footer() {
               footer itself and does not drift as the status badge and the
               social row change width. */}
           <div className="mx-auto grid w-full max-w-7xl grid-cols-1 items-center justify-items-center gap-6 sm:grid-cols-3">
-            {/* Cross-origin frame: `ph-no-capture` stops PostHog from reaching
-                into it, which throws a SecurityError. The badge endpoint is
-                static HTML/CSS with a target="_blank" link, so `allow-popups`
-                is the only capability it needs — scripts, forms, and same-origin
-                access stay blocked. */}
-            <iframe
-              src="https://status.heygaia.io/badge?theme=dark"
-              title="GAIA API Status"
-              className="ph-no-capture sm:justify-self-start"
-              scrolling="no"
-              height={30}
-              width={186}
-              sandbox="allow-popups"
-              style={{ colorScheme: "normal" }}
-            />
+            <StatusBadge />
 
             <Link
               href="https://twitter.com/madebyexp"
@@ -138,7 +128,7 @@ export default function Footer() {
                 alt=""
                 width={20}
                 height={20}
-                className="h-5 w-5"
+                className="flip-on-light h-5 w-5"
               />
               The Experience Company Inc.
             </Link>

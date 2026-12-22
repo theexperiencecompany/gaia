@@ -71,6 +71,7 @@
 @source "../../../components/navigation/NavbarLinks.tsx";
 @source "../../../components/navigation/NavbarMenu.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
+@source "../../../components/navigation/StatusBadge.tsx";
 @source "../../../components/seo/BestAssistantHub.tsx";
 @source "../../../components/seo/bestAssistantHubConfig.ts";
 @source "../../../components/seo/bestAssistantHubData.ts";
@@ -121,6 +122,7 @@
 @source "../../../components/ui/button-variants.ts";
 @source "../../../components/ui/button.tsx";
 @source "../../../components/ui/context-menu.tsx";
+@source "../../../components/ui/GlowBackdrop.tsx";
 @source "../../../components/ui/GrainOverlay.tsx";
 @source "../../../components/ui/ProgressiveImage.tsx";
 @source "../../../components/ui/raised-button.tsx";

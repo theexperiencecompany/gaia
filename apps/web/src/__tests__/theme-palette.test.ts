@@ -7,7 +7,7 @@ import {
   SAME_IN_BOTH_THEMES,
   themeTokens,
 } from "@/config/theme/palette";
-import { contrastRatio } from "@/lib/theme/contrast";
+import { contrastRatio, lightness } from "@/lib/theme/contrast";
 import {
   compileSheet,
   resolvedDeclarations,
@@ -175,7 +175,16 @@ describe("no grey is forgotten", () => {
 
 describe("the light palette", () => {
   const READABLE = 4.5;
-  const VISIBLE_STEP = 1.05;
+  /** The share of dark's step light must keep: less reads flat, all of it reads as dirty grey. */
+  const DARK_SEPARATION = 0.75;
+  const DARK_SURFACES = {
+    "primary-bg": "#111111",
+    "secondary-bg": "#1a1a1a",
+    "zinc-900": "#18181b",
+    "zinc-800": "#27272a",
+    "zinc-700": "#3f3f46",
+    "zinc-600": "#52525b",
+  };
   const BODY_INK = ["white", "zinc-100", "zinc-200", "zinc-300", "zinc-400"];
   const CARDS = ["primary-bg", "secondary-bg", "zinc-900", "zinc-800"];
 
@@ -190,18 +199,19 @@ describe("the light palette", () => {
   });
 
   it.each([
+    ["primary-bg", "secondary-bg"],
     ["primary-bg", "zinc-900"],
     ["primary-bg", "zinc-800"],
-    ["zinc-800", "zinc-900"],
+    ["secondary-bg", "zinc-800"],
+    ["zinc-900", "zinc-800"],
     ["zinc-800", "zinc-700"],
     ["zinc-700", "zinc-600"],
-    ["primary-bg", "secondary-bg"],
-    ["secondary-bg", "zinc-800"],
-    ["secondary-bg", "zinc-900"],
-  ])("%s and %s read as two layers", (lower, upper) => {
-    expect(
-      contrastRatio(surfaces[lower], surfaces[upper]),
-    ).toBeGreaterThanOrEqual(VISIBLE_STEP);
+  ])("%s and %s stand nearly as far apart as in dark", (lower, upper) => {
+    const step = (shades: Record<string, string>) =>
+      Math.abs(lightness(shades[lower]) - lightness(shades[upper]));
+    expect(step(surfaces) / step(DARK_SURFACES)).toBeGreaterThanOrEqual(
+      DARK_SEPARATION,
+    );
   });
 });
 

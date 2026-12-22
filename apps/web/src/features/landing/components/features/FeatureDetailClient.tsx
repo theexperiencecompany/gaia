@@ -5,6 +5,7 @@ import * as m from "motion/react-m";
 import Image from "next/image";
 import Link from "next/link";
 import FAQAccordion from "@/components/seo/FAQAccordion";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import GetStartedButton from "@/features/landing/components/shared/GetStartedButton";
 import {
@@ -13,7 +14,7 @@ import {
   getFeatureBySlug,
 } from "@/features/landing/data/featuresData";
 import { getImageDimensions } from "@/lib/imageDimensions";
-
+import { inkFromColor } from "@/utils/colorUtils";
 import { FeatureDemoWrapper } from "./FeatureDemoWrapper";
 import { FeatureIcon } from "./FeatureIcon";
 
@@ -57,16 +58,18 @@ export function FeatureDetailClient({ feature }: Props) {
   return (
     <div className="w-full min-h-screen">
       {/* Hero — full-width gradient band */}
-      <div data-photo-hero className="on-media relative overflow-hidden pt-24">
-        <Image
-          src="/images/wallpapers/bands_gradient_1.webp"
-          alt=""
-          width={HERO_WALLPAPER.width}
-          height={HERO_WALLPAPER.height}
-          sizes="100vw"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover select-none"
-          priority
-        />
+      <div className="relative overflow-hidden pt-24">
+        <GlowBackdrop glow="bands">
+          <Image
+            src="/images/wallpapers/bands_gradient_1.webp"
+            alt=""
+            width={HERO_WALLPAPER.width}
+            height={HERO_WALLPAPER.height}
+            sizes="100vw"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover select-none"
+            priority
+          />
+        </GlowBackdrop>
         {/* Fade into page bg at the bottom */}
         <div className="pointer-events-none absolute bottom-0 inset-x-0 hidden h-40 bg-gradient-to-b dark:block from-transparent to-background" />
 
@@ -87,7 +90,7 @@ export function FeatureDetailClient({ feature }: Props) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease }}
             className="text-xs uppercase tracking-widest mb-4 font-medium"
-            style={{ color: categoryColor.icon }}
+            style={{ color: inkFromColor(categoryColor.icon) }}
           >
             {feature.category}
           </m.div>
