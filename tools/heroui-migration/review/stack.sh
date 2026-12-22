@@ -38,9 +38,10 @@ wait_http() { # url pid what timeout_s
 stop_pidfile() { local f="$RUN/$1.pid"; [ -f "$f" ] || return 0; local p; p=$(cat "$f"); kill "$p" 2>/dev/null || true; pkill -P "$p" 2>/dev/null || true; rm -f "$f"; }
 
 cmd_tree() {
-  local label="$1" ref="$2" dest="$REVIEW_HOME/$1"
+  local label="$1" ref dest="$REVIEW_HOME/$1"
   web_port "$label" >/dev/null
-  git -C "$GIT_SOURCE" rev-parse --verify --quiet "$ref^{commit}" >/dev/null || die "$ref is not a commit in $GIT_SOURCE (fetch it or apply a bundle first)"
+  # Resolved here, in the source: HEAD inside an existing review tree is that tree's own old commit.
+  ref=$(git -C "$GIT_SOURCE" rev-parse --verify --quiet "$2^{commit}") || die "$2 is not a commit in $GIT_SOURCE (fetch it or apply a bundle first)"
   # -f: a build rewrites apps/web/src/lib/image-dimensions.generated.json; these trees hold no work to keep.
   if [ -d "$dest" ]; then git -C "$dest" checkout -q -f --detach "$ref"; else git -C "$GIT_SOURCE" worktree add -q --detach "$dest" "$ref"; fi
   cd "$dest"

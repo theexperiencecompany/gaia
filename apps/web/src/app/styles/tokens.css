@@ -255,5 +255,5 @@ html {
 
 :root.light {
   --gaia-hue-secondary-ink: #6b34a8;
-  --picked-ink-depth: 50%;
+  --picked-ink-depth: 32%;
 }
