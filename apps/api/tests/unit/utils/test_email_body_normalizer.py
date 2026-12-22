@@ -5,6 +5,8 @@ replies has an explicit guardrail test (test_quoted_replies_are_kept) that
 will fail loudly if anyone "fixes" the normalizer by stripping them.
 """
 
+import pytest
+
 from app.utils.email_body_normalizer import (
     collapse_whitespace,
     html_to_text,
@@ -163,6 +165,35 @@ class TestStripTrackingParams:
         # No trailing '?' or '&' should remain.
         assert not result.endswith("?")
         assert not result.endswith("&")
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("text", "cleaned"),
+        [
+            ("https://a.co/p?utm_source=x#part", "https://a.co/p#part"),
+            ("https://a.co/p?id=1&utm_source=x#part", "https://a.co/p?id=1#part"),
+            ("https://a.co/p#part?utm_source=x", "https://a.co/p#part?utm_source=x"),
+            ('See "https://a.co/p?utm_source=x" now', 'See "https://a.co/p" now'),
+            ('"https://a.co/p?utm_source=x"', '"https://a.co/p"'),
+            ("See 'https://a.co/p?utm_source=x' now", "See 'https://a.co/p' now"),
+            ("See <https://a.co/p?utm_source=x> now", "See <https://a.co/p> now"),
+            ("See `https://a.co/p?utm_source=x` now", "See `https://a.co/p` now"),
+        ],
+    )
+    def test_keeps_the_fragment_and_the_text_around_the_url(self, text: str, cleaned: str) -> None:
+        assert strip_tracking_params(text) == cleaned
+
+    @pytest.mark.parametrize(
+        ("text", "cleaned"),
+        [
+            ("https://a.co/p?id=1&utm_source=x&q=a?b#part", "https://a.co/p?id=1&q=a?b#part"),
+            ("https://a.co/p?", "https://a.co/p?"),
+            ("Go: https://a.co/p?utm_campaign='spring'", "Go: https://a.co/p"),
+            ("https://a.co/p?q='x'", "https://a.co/p?q='x'"),
+        ],
+    )
+    def test_keeps_the_rest_of_the_query(self, text: str, cleaned: str) -> None:
+        assert strip_tracking_params(text) == cleaned
 
     def test_preserves_clean_url(self) -> None:
         text = "https://example.com/page"
@@ -335,6 +366,24 @@ class TestNormalizeEndToEnd:
         once = normalize_email_body(body)
         twice = normalize_email_body(once)
         assert once == twice
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("body", "text"),
+        [
+            ("Done.\r\n\r\nDISCLAIMER: legal", "Done."),
+            ("Done.\r\n\r\n-- \r\nAlice\r\nFounder", "Done."),
+            ("One.\r\n\r\nTwo.\r\n\r\nClick to unsubscribe", "One.\n\nTwo."),
+            ("Done.\n\n--  \nAlice", "Done."),
+            ("Done.\n\nDIS\u200bCLAIMER: legal", "Done."),
+        ],
+        ids=["crlf disclaimer", "crlf signature", "crlf footer", "wide delimiter", "zero width"],
+    )
+    def test_boilerplate_goes_and_the_message_stays_on_the_first_pass(
+        self, body: str, text: str
+    ) -> None:
+        assert normalize_email_body(body) == text
+        assert normalize_email_body(text) == text
 
     def test_empty_string(self) -> None:
         assert normalize_email_body("") == ""

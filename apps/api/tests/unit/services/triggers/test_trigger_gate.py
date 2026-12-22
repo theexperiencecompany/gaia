@@ -22,6 +22,7 @@ import pytest
 from sentry_sdk.types import Event
 import time_machine
 
+from app.constants.desk_buckets import DeskBucket
 from app.constants.trigger_gates import (
     ENFORCED_GATE_KINDS,
     GateAuthor,
@@ -1495,6 +1496,20 @@ def test_a_quiet_hours_verdict_without_urgency_is_refused_by_name() -> None:
             hold=GateHold(until=MORNING),
         )
     assert str(caught.value) == "a quiet-hours email verdict carries no urgency"
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("hold", [None, GateHold(until=MORNING)], ids=["day", "quiet hours"])
+def test_gaias_own_mail_never_starts_the_desk(hold: GateHold | None) -> None:
+    decision = _settle_verdict(
+        EmailVerdict(answers={}, bucket=DeskBucket.JUNK),
+        _GateEvent(fields={}, label="Your brief"),
+        hold=hold,
+    )
+
+    assert decision.reason is GateReason.JEV_SKIP
+    assert isinstance(decision.verdict, GateSkip)
+    assert decision.verdict.certainty == 1.0
 
 
 def test_a_desk_view_of_an_event_that_is_no_email_is_refused_by_name() -> None:
