@@ -120,9 +120,7 @@ RUN find /usr/local/lib/python3.12/site-packages -type d -name tests -prune -exe
 
 # ---- Obscura build: compile the browser engine from source ----
 # Built from source, never a release tarball: our fixes ride on the pinned commit
-# as a patch series (below), which no release artifact can carry. The pin is a
-# commit past v0.2.2 with the dynamic-import / frame-realm SIGSEGV fix (upstream
-# #850 + #841, PR #864). deno_core's v8 crate pulls a PREBUILT V8, so this compiles
+# as a patch series (below), which no release artifact can carry. deno_core's v8 crate pulls a PREBUILT V8, so this compiles
 # Rust only (~few min), not V8. render+stealth = the build we launch with
 # --stealth (native rendering + TLS impersonation). libunwind-dev is required by
 # the stealth feature's BoringSSL (btls-sys); GitHub's runners preinstall it so
@@ -146,8 +144,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cargo build --locked --release -p obscura-cli --bins --features render,stealth
 
 # The engine's own tests, patches included, on the features the image ships.
-# Not on the runtime image's path: .github/workflows/obscura-compat.yml builds
-# this target whenever the series changes. nextest runs each test in its own
+# Not on the runtime image's path: build it to run them locally
+# (.github/workflows/obscura-compat.yml runs the same command). nextest runs each test in its own
 # process, as upstream's CI does: some tests set process-wide env. The gzip
 # fixture binds loopback, so only it runs with private networks allowed.
 FROM obscura-builder AS obscura-test
@@ -161,7 +159,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
        --features ${OBSCURA_TEST_FEATURES} -E 'test(stealth_client_decodes_gzip_response)'
 
 # Just the two binaries, for `--target obscura-bin --output type=local`: the
-# nightly compat probe (.github/workflows/obscura-compat.yml) runs this exact build.
+# browser tests (.github/actions/build-obscura) run this exact build.
 FROM scratch AS obscura-bin
 COPY --from=obscura-builder /obscura/target/release/obscura /obscura
 COPY --from=obscura-builder /obscura/target/release/obscura-worker /obscura-worker

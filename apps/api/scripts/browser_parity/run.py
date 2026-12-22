@@ -25,8 +25,8 @@ from typing import Any, TypedDict, cast
 
 import psutil
 
+from scripts.browser_parity.cdp import CdpBrowser, await_endpoint, page_errors
 from scripts.browser_parity.score import Failure, Page, causes, compare, is_site
-from scripts.obscura_compat_probe import CdpBrowser, _await_endpoint, _errors
 
 HERE = Path(__file__).parent
 CHROME = "chrome"
@@ -47,6 +47,8 @@ SETTLE_SECONDS = 6.0
 RECORD_SETTLE_SECONDS = 10.0
 LOAD_TIMEOUT_SECONDS = 75.0
 TYPED_TEXT = "gaia"
+#: The same engine flipped on 9 of 163 sites between two runs, both ways; this is above its net drift.
+NOISE_SHARE = 0.03
 _SNAPSHOT_JS = (HERE / "snapshot.js").read_text()
 _READ_ACTIVE_JS = (
     "(() => { const e = document.activeElement; return e ? String(e.value || '') : ''; })()"
@@ -132,7 +134,7 @@ async def _engine(
         *argv, env=env, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
     )
     try:
-        await _await_endpoint(port)
+        await await_endpoint(port)
         yield port, process
     finally:
         await _stop(process)
@@ -162,28 +164,28 @@ class ParityBrowser(CdpBrowser):
     async def visit(self, url: str, page: Page, settle: float) -> None:
         """Load url into page: its text and controls, and whether typing works."""
         events: list[dict[str, Any]] = []
-        target = await self._call("Target.createTarget", events, url="about:blank")
-        attached = await self._call(
+        target = await self.call("Target.createTarget", events, url="about:blank")
+        attached = await self.call(
             "Target.attachToTarget", events, targetId=target["targetId"], flatten=True
         )
         session = str(attached["sessionId"])
         for domain in ("Page.enable", "Runtime.enable"):
-            await self._call(domain, events, session)
+            await self.call(domain, events, session)
         started = time.monotonic()
-        answer = await self._call("Page.navigate", events, session, url=url)
+        answer = await self.call("Page.navigate", events, session, url=url)
         if answer.get("errorText"):
             raise RuntimeError(f"navigation: {answer['errorText']}")
-        await self._drain(settle, events)
+        await self.drain(settle, events)
         seen = cast(Snapshot, await self._evaluate(_SNAPSHOT_JS, events, session))
         page.seconds = round(time.monotonic() - started - settle, 2)
-        page.errors = _errors(events)
+        page.errors = page_errors(events)
         page.text, page.controls = seen["text"], seen["controls"]
         page.in_view, page.hit = seen["inView"], seen["hit"]
         if seen["typeAt"]:
             page.typed = await self._type(seen["typeAt"], events, session)
 
     async def _evaluate(self, js: str, events: list[dict[str, Any]], session: str) -> object:
-        reply = await self._call(
+        reply = await self.call(
             "Runtime.evaluate", events, session, expression=js, returnByValue=True
         )
         if "exceptionDetails" in reply:
@@ -195,13 +197,13 @@ class ParityBrowser(CdpBrowser):
 
     async def _type(self, at: dict[str, float], events: list[dict[str, Any]], session: str) -> bool:
         for kind in ("mousePressed", "mouseReleased"):
-            await self._call(
+            await self.call(
                 "Input.dispatchMouseEvent", events, session,
                 type=kind, x=at["x"], y=at["y"], button="left", clickCount=1,
             )  # fmt: skip
-        await self._drain(0.3, events)
-        await self._call("Input.insertText", events, session, text=TYPED_TEXT)
-        await self._drain(0.3, events)
+        await self.drain(0.3, events)
+        await self.call("Input.insertText", events, session, text=TYPED_TEXT)
+        await self.drain(0.3, events)
         return TYPED_TEXT in str(await self._evaluate(_READ_ACTIVE_JS, events, session))
 
 
@@ -262,12 +264,24 @@ async def _site(url: str, engines: dict[str, str], chrome: str, ca_dir: Path) ->
     }
 
 
+def regressed(results: list[dict[str, Any]]) -> bool:
+    """Whether the candidate matches Chrome on clearly fewer sites than the base, beyond run-to-run noise."""
+    compared = [r for r in results if r["status"] == "compared"]
+    if not compared:
+        return True
+    names = list(compared[0]["engines"])
+    base, candidate = (
+        sum(not r["engines"][name]["failures"] for r in compared) for name in (names[0], names[-1])
+    )
+    return candidate < base - len(compared) * NOISE_SHARE
+
+
 def _median(values: list[float]) -> float:
     return sorted(values)[len(values) // 2] if values else 0.0
 
 
-def report(results: list[dict[str, Any]]) -> tuple[str, list[str]]:
-    """Render the comparison as Markdown, and list the sites only the base engine passes."""
+def report(results: list[dict[str, Any]]) -> str:
+    """Render the comparison as Markdown."""
     compared = [r for r in results if r["status"] == "compared"]
     left_out: dict[str, int] = {}
     for r in results:
@@ -278,7 +292,7 @@ def report(results: list[dict[str, Any]]) -> tuple[str, list[str]]:
         "",
     ]
     if not compared:
-        return "\n".join(lines), []
+        return "\n".join(lines)
     names = list(compared[0]["engines"])
     lines += [
         "| engine | matches Chrome | " + " | ".join(Failure) + " | median s | median MB |",
@@ -326,11 +340,11 @@ def report(results: list[dict[str, Any]]) -> tuple[str, list[str]]:
             "",
         ]
         lines += [f"- {url}" for url in regressions]
-    return "\n".join(lines), regressions
+    return "\n".join(lines)
 
 
-async def main() -> None:
-    """Run the comparison, or merge the results of earlier shards."""
+async def main() -> int:
+    """Run the comparison, or merge the results of earlier shards and fail on a regression."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sites", type=Path)
     parser.add_argument("--engine", action="append", default=[], metavar="NAME=PATH")
@@ -341,10 +355,10 @@ async def main() -> None:
     args = parser.parse_args()
     if args.merge:
         merged = [json.loads(line) for f in args.merge for line in f.read_text().splitlines()]
-        text, _ = report(merged)
+        text = report(merged)
         args.out.write_text(text + "\n")
         print(text)
-        return
+        return int(regressed(merged))
     engines = dict(e.split("=", 1) for e in args.engine)
     index, count = (int(n) for n in args.shard.split("/"))
     urls = [u for u in args.sites.read_text().split() if u][index::count]
@@ -372,7 +386,8 @@ async def main() -> None:
             print(url, result["status"], verdicts or result.get("why"), flush=True)
 
         await asyncio.gather(*(one(url) for url in urls))
-    print(report(results)[0])
+    print(report(results))
+    return 0
 
 
 if __name__ == "__main__":
