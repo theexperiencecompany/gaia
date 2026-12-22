@@ -626,6 +626,50 @@ def test_a_deletion_only_module_is_dropped_from_the_matrix(
     assert json.loads(captured.getvalue()) == []
 
 
+@pytest.mark.parametrize(
+    ("changed", "planned"),
+    [
+        pytest.param("LIMIT = 4\n\n\ndef f(a=1):\n    return a\n", [], id="module-constant"),
+        pytest.param(
+            "LIMIT = 3\n\n\ndef f(a=2):\n    return a\n",
+            ["app/services/thing.py"],
+            id="parameter-default",
+        ),
+        pytest.param(
+            "LIMIT = 3\n\n\ndef f(a=1):\n    return -a\n",
+            ["app/services/thing.py"],
+            id="body",
+        ),
+    ],
+)
+def test_only_a_module_changed_inside_a_function_is_planned(
+    changed: str, planned: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = tmp_path / "apps/api/app/services"
+    app.mkdir(parents=True)
+    (app / "thing.py").write_text("LIMIT = 3\n\n\ndef f(a=1):\n    return a\n")
+    tests = tmp_path / "apps/api/tests/unit/services"
+    tests.mkdir(parents=True)
+    (tests / "test_thing.py").write_text("import app.services.thing\n")
+    git = ["git", "-c", "user.email=t@e.x", "-c", "user.name=t"]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run([*git, "commit", "-qm", "base"], cwd=tmp_path, check=True)
+    base_sha = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True
+    ).strip()
+    (app / "thing.py").write_text(changed)
+    subprocess.run([*git, "commit", "-aqm", "change"], cwd=tmp_path, check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(mm, "_merge_base", lambda: base_sha)
+    monkeypatch.setattr("sys.stdin", io.StringIO("apps/api/app/services/thing.py\n"))
+    captured = io.StringIO()
+    monkeypatch.setattr("sys.stdout", captured)
+
+    assert mm.main() == 0
+    assert [entry["module"] for entry in json.loads(captured.getvalue())] == planned
+
+
 ESTIMATE_SOURCE = """\
 LIMIT = 3
 
