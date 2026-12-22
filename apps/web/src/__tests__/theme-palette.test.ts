@@ -245,6 +245,20 @@ describe("the light palette", () => {
   });
 });
 
+describe("HeroUI's own greys follow the palette", () => {
+  it.each([
+    ["--default", "--background-color-zinc-800"],
+    ["--surface-tertiary", "--background-color-zinc-800"],
+  ])(
+    "%s is a card grey, not HeroUI's own",
+    async (token, grey) => {
+      const light = rootTokens([await compileSheet("base")], "light");
+      expect(light.get(token)).toBe(`var(${grey})`);
+    },
+    COMPILE_TIMEOUT_MS,
+  );
+});
+
 describe("resolvedDeclarations", () => {
   it("sees through a chain of variables", () => {
     const root = postcss.parse(

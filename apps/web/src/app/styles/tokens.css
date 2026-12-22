@@ -101,6 +101,16 @@
   /* Off-white, so a white card on a page stands off it. */
   --background: var(--background-color-primary-bg);
   --muted: var(--text-color-zinc-500);
+  /* HeroUI's own light greys are paler than our sidebar, so a default button vanished on it. */
+  --default: var(--background-color-zinc-800);
+  --default-soft: color-mix(in oklab, var(--background-color-zinc-700) 40%, transparent);
+  --default-soft-hover: color-mix(in oklab, var(--background-color-zinc-700) 60%, transparent);
+  --surface-secondary: color-mix(
+    in oklab,
+    var(--background-color-zinc-800) 70%,
+    var(--background-color-zinc-900)
+  );
+  --surface-tertiary: var(--background-color-zinc-800);
   --accent-soft-foreground: var(--text-color-accent);
   --success-soft-foreground: var(--text-color-success);
   --warning-soft-foreground: var(--text-color-warning);
