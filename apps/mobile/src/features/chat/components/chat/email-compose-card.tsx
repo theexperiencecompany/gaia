@@ -1,11 +1,11 @@
 import type { EmailComposeData } from "@gaia/shared";
-import { Button, Chip } from "heroui-native";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { AppIcon, PencilEdit01Icon } from "@/components/icons";
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
+import { Button, Chip } from "@/components/ui/native-kit";
 import { Text } from "@/components/ui/text";
-import { GmailIcon } from "@/features/chat/tool-data/cards/gmail-icon";
+import { GmailIcon } from "@/features/chat/tool-cards/cards/gmail-icon";
 
 interface EmailComposeCardProps {
   data?: EmailComposeData;

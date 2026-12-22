@@ -1,13 +1,19 @@
 import type {
-  RedditCardComment,
-  RedditCardCommentCreated,
-  RedditCardPost,
-  RedditCardPostCreated,
-  RedditCardSearchPost,
+  DeviceApprovalCard,
+  IntegrationConnectionData,
   SearchResultsData,
   SuggestedIntegrationCard,
 } from "@shared/api/generated";
-import { ArtifactCardDataSchema } from "@shared/chat";
+import {
+  ArtifactCardDataSchema,
+  groupRedditData,
+  mergeIntegrationList,
+  mergeSearchResults,
+  readDeviceApprovals,
+  readIntegrationConnections,
+  readRateLimits,
+  toolCardItems,
+} from "@shared/chat";
 import dynamic from "next/dynamic";
 import type React from "react";
 import type { ToolDataMap, ToolName } from "@/config/registries/toolRegistry";
@@ -95,45 +101,15 @@ type RendererMap = {
   ) => React.ReactNode;
 };
 
-// Push items into `target` only if their key hasn't been seen yet (shared dedupe set).
-function dedupePush<T>(
-  items: readonly T[],
-  seen: Set<string>,
-  getKey: (item: T) => string,
-  target: T[],
-): void {
-  for (const item of items) {
-    const key = getKey(item);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    target.push(item);
-  }
-}
-
-// When the search_results tool was grouped (LLM emitted it multiple times in one
-// turn), merge the batches into a single result set, deduping by URL across web /
-// images / news.
-function mergeSearchResults(
-  items: readonly SearchResultsData[],
-): Pick<SearchResultsData, "web" | "images" | "news"> {
-  const seenUrls = new Set<string>();
-  const merged: Pick<SearchResultsData, "web" | "images" | "news"> = {
-    web: [],
-    images: [],
-    news: [],
-  };
-  for (const item of items) {
-    dedupePush(item.web ?? [], seenUrls, (r) => r.url, merged.web);
-    dedupePush(item.images ?? [], seenUrls, (img) => img, merged.images);
-    dedupePush(item.news ?? [], seenUrls, (n) => n.url, merged.news);
-  }
-  return merged;
-}
-
 const TOOL_RENDERERS: Partial<RendererMap> = {
   // Search
   search_results: (data) => (
-    <SearchResultsTabs search_results={mergeSearchResults(data)} />
+    <SearchResultsTabs
+      search_results={mergeSearchResults<
+        SearchResultsData["web"][number],
+        SearchResultsData["news"][number]
+      >(data)}
+    />
   ),
   deep_research_results: (data) => (
     <DeepResearchResultsTabs deep_research_results={data} />
@@ -153,7 +129,7 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
   // Email
   email_thread_data: (data) => <EmailThreadCard emailThreadData={data} />,
   // Grouped: one batch per call, flattened into one list.
-  email_fetch_data: (data) => <EmailListCard emails={data.flat()} />,
+  email_fetch_data: (data) => <EmailListCard emails={toolCardItems(data)} />,
   email_compose_data: (data) => (
     <EmailComposeSection email_compose_data={data.flat()} />
   ),
@@ -203,25 +179,18 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
   ),
   briefing_data: (data) => <BriefMessageCard data={data} />,
   connect_options: (data) => <ConnectOptions connect_options={data} />,
-  integration_connection_required: (data) => {
-    // Grouped: de-duplicate by integration_id
-    const seen = new Set<string>();
-    const uniqueItems = data.filter((item) => {
-      if (seen.has(item.integration_id)) return false;
-      seen.add(item.integration_id);
-      return true;
-    });
-    return (
-      <>
-        {uniqueItems.map((item) => (
+  integration_connection_required: (data) => (
+    <>
+      {readIntegrationConnections<IntegrationConnectionData>(data).map(
+        (item) => (
           <IntegrationConnectionPrompt
             key={item.integration_id}
             integration_connection_required={item}
           />
-        ))}
-      </>
-    );
-  },
+        ),
+      )}
+    </>
+  ),
 
   // Device onboarding is a single instructional card (install → pair → approve);
   // not grouped, so `data` is one payload. It routes to the authenticated approve
@@ -230,37 +199,24 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
     <DeviceOnboardingPrompt device_onboarding_required={data} />
   ),
 
-  device_approval_required: (data) => {
-    // Grouped: a resumed stream can replay the same waiting-device frame, so
-    // de-duplicate by pairing code.
-    const seen = new Set<string>();
-    const uniqueItems = data.filter((item) => {
-      if (seen.has(item.code)) return false;
-      seen.add(item.code);
-      return true;
-    });
-    return (
-      <>
-        {uniqueItems.map((item) => (
-          <DeviceApprovalPrompt
-            key={item.code}
-            device_approval_required={item}
-          />
-        ))}
-      </>
-    );
-  },
+  // Grouped: a resumed stream can replay the same waiting-device frame, so
+  // shared `readDeviceApprovals` de-duplicates by pairing code.
+  device_approval_required: (data) => (
+    <>
+      {readDeviceApprovals<DeviceApprovalCard>(data).map((item) => (
+        <DeviceApprovalPrompt key={item.code} device_approval_required={item} />
+      ))}
+    </>
+  ),
 
-  integration_list_data: (data) => {
-    // Grouped: merge all suggested integrations and de-duplicate by id in one pass
-    const seen = new Set<string>();
-    const mergedSuggested: SuggestedIntegrationCard[] = [];
-    for (const item of data) {
-      dedupePush(item.suggested ?? [], seen, (s) => s.id, mergedSuggested);
-    }
-
-    return <IntegrationListSection suggestedIntegrations={mergedSuggested} />;
-  },
+  // Grouped: shared `mergeIntegrationList` merges every call and de-dupes suggestions by id.
+  integration_list_data: (data) => (
+    <IntegrationListSection
+      suggestedIntegrations={
+        mergeIntegrationList<SuggestedIntegrationCard>(data).suggested
+      }
+    />
+  ),
 
   // Twitter
   twitter_search_data: (data) => (
@@ -272,28 +228,7 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
   // (see processedTools logic below) — they are NOT rendered through TOOL_RENDERERS.
 
   reddit_data: (data) => {
-    const groups: {
-      search: RedditCardSearchPost[];
-      post: RedditCardPost[];
-      comments: RedditCardComment[];
-      post_created: RedditCardPostCreated[];
-      comment_created: RedditCardCommentCreated[];
-    } = {
-      search: [],
-      post: [],
-      comments: [],
-      post_created: [],
-      comment_created: [],
-    };
-
-    data.forEach((d) => {
-      if (d.type === "search") groups.search.push(...d.posts);
-      else if (d.type === "post") groups.post.push(d.post);
-      else if (d.type === "comments") groups.comments.push(...d.comments);
-      else if (d.type === "post_created") groups.post_created.push(d.data);
-      else if (d.type === "comment_created")
-        groups.comment_created.push(d.data);
-    });
+    const groups = groupRedditData(data);
 
     return (
       <>
@@ -325,23 +260,14 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
 
   mcp_app: (data) => <MCPAppRenderer data={data} />,
 
-  rate_limit_data: (data) => {
-    // Grouped: deduplicate by feature
-    const seen = new Set<string>();
-    const unique = data.filter((item) => {
-      const key = item.feature || "unknown";
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    return (
-      <>
-        {unique.map((item) => (
-          <RateLimitCard key={item.feature || "unknown"} data={item} />
-        ))}
-      </>
-    );
-  },
+  // Grouped: shared `readRateLimits` de-duplicates by feature.
+  rate_limit_data: (data) => (
+    <>
+      {readRateLimits(data).map((item) => (
+        <RateLimitCard key={item.feature || "unknown"} data={item} />
+      ))}
+    </>
+  ),
 
   // Memory — multiple calls in one turn (e.g. several add_memory or a search
   // followed by an add) are grouped into one card with stacked action rows.

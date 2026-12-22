@@ -124,6 +124,9 @@
 @source "../../../../../../libs/shared/ts/src/index.ts";
 @source "../../../../../../libs/shared/ts/src/retry.ts";
 @source "../../[locale]/layout.tsx";
+@source "../../connect-phone/ConnectPhoneLanding.tsx";
+@source "../../connect-phone/layout.tsx";
+@source "../../connect-phone/page.tsx";
 @source "../../connect/layout.tsx";
 @source "../../connect/page.tsx";
 @source "../../fonts/aeonik.ts";
@@ -236,6 +239,7 @@
 @source "../../../features/first-steps/index.ts";
 @source "../../../features/instructions/index.ts";
 @source "../../../features/memory/constants.ts";
+@source "../../../features/mobile-connect/LinkMobileQr.tsx";
 @source "../../../features/notification/constants.ts";
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/pricing/constants.ts";
@@ -302,7 +306,9 @@
 @source "../../../../../../libs/shared/ts/src/chat/fixtures.ts";
 @source "../../../../../../libs/shared/ts/src/chat/index.ts";
 @source "../../../../../../libs/shared/ts/src/chat/schema.ts";
+@source "../../../../../../libs/shared/ts/src/chat/starterPrompts.ts";
 @source "../../../../../../libs/shared/ts/src/chat/streaming.ts";
+@source "../../../../../../libs/shared/ts/src/chat/toolCards.ts";
 @source "../../../../../../libs/shared/ts/src/chat/types.ts";
 @source "../../../../../../libs/shared/ts/src/cli/command-manifest.ts";
 @source "../../../../../../libs/shared/ts/src/cli/index.ts";
@@ -841,6 +847,7 @@
 @source "../../../features/settings/components/ManageBillingButton.tsx";
 @source "../../../features/settings/components/MembersSettings.tsx";
 @source "../../../features/settings/components/MemorySettings.tsx";
+@source "../../../features/settings/components/MobileSettings.tsx";
 @source "../../../features/settings/components/NestedMenuTooltip.tsx";
 @source "../../../features/settings/components/NotificationSettings.tsx";
 @source "../../../features/settings/components/OpenPlatformChatButton.tsx";

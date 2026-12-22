@@ -3,14 +3,17 @@
   "$schema": "https://biomejs.dev/schemas/2.6.2/schema.json",
   "extends": "//",
   "files": {
-    "includes": ["**/*.{js,jsx,ts,tsx,json,css}", "!.expo", "!**/*.d.ts"]
+    "includes": [
+      "**/*.{js,jsx,ts,tsx,json,css}",
+      "!.expo",
+      "!ios",
+      "!android",
+      "!**/*.d.ts",
+      "!uniwind-types.d.ts"
+    ]
   },
   "linter": {
     "rules": {
-      "suspicious": {
-        "noUnknownAtRules": "off",
-        "noDuplicateCustomProperties": "off"
-      },
       "correctness": {
         "noReactNativeRawText": {
           "level": "error",
@@ -37,24 +40,35 @@
   },
   "overrides": [
     {
-      "includes": ["src/components/icons/index.ts"],
+      "includes": ["src/features/chat/components/chat/ChatSidebar.tsx"],
       "linter": {
         "rules": {
-          "performance": {
-            "noReExportAll": "off"
+          "a11y": {
+            "useValidAriaRole": "off"
           }
         }
       }
     },
     {
       "includes": [
-        "src/features/chat/components/chat/voice-recorder.tsx",
-        "src/features/chat/components/tool-cards/chart-card.tsx",
-        "src/features/chat/components/tool-cards/code-execution-card.tsx",
-        "src/features/search/components/SearchResultItem.tsx"
+        "src/features/chat/components/chat/TimelineSteps.tsx",
+        "src/features/chat/components/chat/AiMessage.tsx"
       ],
       "linter": {
         "rules": {
+          "suspicious": {
+            "noArrayIndexKey": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/components/ui/markdown-renderer.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noReactNativeRawText": "off"
+          },
           "suspicious": {
             "noArrayIndexKey": "off"
           }

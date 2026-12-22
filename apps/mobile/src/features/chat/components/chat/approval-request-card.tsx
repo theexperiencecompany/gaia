@@ -7,7 +7,6 @@ import type {
 import { approvalLabel } from "@gaia/shared/chat";
 import { endAfterDecision, flattenArgsPreview } from "@gaia/shared/utils";
 import * as Haptics from "expo-haptics";
-import { Button, Chip } from "heroui-native";
 import { useState } from "react";
 import { Alert, Pressable, TextInput, View } from "react-native";
 import {
@@ -17,8 +16,9 @@ import {
   CheckmarkCircle02Icon,
   Clock01Icon,
 } from "@/components/icons";
+import { Button, Chip } from "@/components/ui/native-kit";
 import { Text } from "@/components/ui/text";
-import { chatApi } from "@/features/chat/api/chat-api";
+import { chatApi } from "@/features/chat/chat-api";
 import {
   APPROVAL_RESOLVED_META,
   approvalOutcomeText,

@@ -3209,6 +3209,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mobile-auth/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mobile Devices
+         * @description Phones linked to the signed-in web account.
+         */
+        get: operations["mobile_auth_list_mobile_devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mobile-auth/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink Mobile Device
+         * @description Unlink a phone; its bearer token stops authenticating on the next request.
+         */
+        delete: operations["mobile_auth_unlink_mobile_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mobile-auth/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Qr Login
+         * @description Mint a one-time QR sign-in code for the signed-in web user.
+         */
+        post: operations["mobile_auth_create_qr_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mobile-auth/qr/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Qr Login
+         * @description Consume a QR code once, link the phone and return the token it signs in with.
+         */
+        post: operations["mobile_auth_claim_qr_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notes": {
         parameters: {
             query?: never;
@@ -16899,6 +16979,80 @@ export interface components {
             success: boolean;
         };
         /**
+         * QrClaimRequest
+         * @description The scanned code and the phone's own identity, which Settings lists as linked.
+         */
+        QrClaimRequest: {
+            /** Code */
+            code: string;
+            /** Device Id */
+            device_id: string;
+            /** Device Model */
+            device_model?: string | null;
+            /** Device Name */
+            device_name: string;
+            /** Os Version */
+            os_version?: string | null;
+            platform: components["schemas"]["PlatformType"];
+        };
+        /** QrClaimResponse */
+        QrClaimResponse: {
+            /** Token */
+            token: string;
+            user: components["schemas"]["QrUser"];
+        };
+        /** QrCreateResponse */
+        QrCreateResponse: {
+            /** Code */
+            code: string;
+            /** Expires In */
+            expires_in: number;
+        };
+        /** QrDevice */
+        QrDevice: {
+            /** Id */
+            id: string;
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /**
+             * Linked At
+             * Format: date-time
+             */
+            linked_at: string;
+            /** Model */
+            model?: string | null;
+            /** Name */
+            name: string;
+            /** Os Version */
+            os_version?: string | null;
+            /** Platform */
+            platform: string;
+        };
+        /** QrDevicesResponse */
+        QrDevicesResponse: {
+            /** Devices */
+            devices: components["schemas"]["QrDevice"][];
+        };
+        /** QrUnlinkResponse */
+        QrUnlinkResponse: {
+            /** Ok */
+            ok: boolean;
+        };
+        /** QrUser */
+        QrUser: {
+            /** Email */
+            email: string;
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /** Picture */
+            picture?: string | null;
+            /** User Id */
+            user_id: string;
+        };
+        /**
          * QuestionNotification
          * @description A run waiting on the user's answer, in the conversation it asked in.
          */
@@ -23249,6 +23403,13 @@ export type PublishIntegrationResponse = components['schemas']['PublishIntegrati
 export type PublishWorkflowResponse = components['schemas']['PublishWorkflowResponse'];
 export type PushTokenRequest = components['schemas']['PushTokenRequest'];
 export type PushTokenResponse = components['schemas']['PushTokenResponse'];
+export type QrClaimRequest = components['schemas']['QrClaimRequest'];
+export type QrClaimResponse = components['schemas']['QrClaimResponse'];
+export type QrCreateResponse = components['schemas']['QrCreateResponse'];
+export type QrDevice = components['schemas']['QrDevice'];
+export type QrDevicesResponse = components['schemas']['QrDevicesResponse'];
+export type QrUnlinkResponse = components['schemas']['QrUnlinkResponse'];
+export type QrUser = components['schemas']['QrUser'];
 export type QuestionNotification = components['schemas']['QuestionNotification'];
 export type QuietHours = components['schemas']['QuietHours'];
 export type QuoteBlock = components['schemas']['QuoteBlock'];
@@ -32578,6 +32739,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PinnedMessagesResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mobile_auth_list_mobile_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrDevicesResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mobile_auth_unlink_mobile_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrUnlinkResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mobile_auth_create_qr_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrCreateResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    mobile_auth_claim_qr_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrClaimResponse"];
                 };
             };
             /** @description Unprocessable Entity */

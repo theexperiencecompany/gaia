@@ -32,11 +32,51 @@ export {
 } from "./approvals";
 export type { ToolFixture } from "./fixtures";
 export { getFixture, TOOL_FIXTURES } from "./fixtures";
+export {
+  type ProfessionArchetype,
+  pickStarterPrompts,
+  type StarterPrompt,
+  type StarterPromptIcon,
+} from "./starterPrompts";
 export type {
   StreamToolDataEntry,
   TodoProgressSnapshot,
 } from "./streaming";
 export { TOOL_CALLS_DATA_TOOL_NAME } from "./streaming";
+export {
+  dedupeBy,
+  groupRedditData,
+  type IntegrationListPayload,
+  isGroupedToolCard,
+  memoryItemCount,
+  mergeIntegrationList,
+  mergeSearchResults,
+  type RedditGroups,
+  readApprovalRequests,
+  readArtifactData,
+  readCalendarDeleteOptions,
+  readCalendarEditOptions,
+  readCalendarFetch,
+  readCalendarListFetch,
+  readContacts,
+  readDeviceApprovals,
+  readEmailCompose,
+  readEmailFetch,
+  readEmailSent,
+  readIntegrationConnections,
+  readMemoryItems,
+  readPeopleSearch,
+  readRateLimits,
+  stableItemKeys,
+  type TimelineToolCardName,
+  TOOL_CARD_DEFINITIONS,
+  type ToolCardDefinition,
+  type ToolCardGroup,
+  type ToolCardName,
+  toolCardDefinition,
+  toolCardItems,
+  toolCardLabel,
+} from "./toolCards";
 export type {
   ApiFileData,
   ArtifactData,

@@ -426,6 +426,32 @@ class DeviceTokenRow(Base):
     )
 
 
+class MobileDeviceRow(Base):
+    """A phone linked to a web account through Settings → Link mobile."""
+
+    __tablename__ = "mobile_devices"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    device_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.CLIENT_DEVICE)
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str | None] = mapped_column(Text)
+    platform: Mapped[str] = mapped_column(Text, nullable=False, server_default="ios")
+    os_version: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+    last_seen_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    updated_at: Mapped[datetime] = updated_at_column()
+    session_token_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+
+    __table_args__ = (
+        object_id(),
+        one_of("platform", members(PlatformType)),
+        UniqueConstraint("user_id", "device_id"),
+    )
+
+
 class UserInstructionsRow(Base):
     """The standing instructions a user (or the agent for them) wrote for one scope."""
 

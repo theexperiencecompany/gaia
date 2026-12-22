@@ -1,22 +1,10 @@
-import {
-  BottomSheetScrollView,
-  BottomSheetTextInput,
-} from "@gorhom/bottom-sheet";
-import { Image } from "expo-image";
-import * as Linking from "expo-linking";
+import { useQueryClient } from "@tanstack/react-query";
 import { forwardRef, useCallback, useImperativeHandle, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import {
-  AppIcon,
-  Cancel01Icon,
-  LinkSquare02Icon,
-  ShieldUserIcon,
-} from "@/components/icons";
+import { ActivityIndicator, Pressable, TextInput, View } from "react-native";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { Button } from "@/components/ui/native-kit";
 import { Text } from "@/components/ui/text";
-import { useResponsive } from "@/lib/responsive";
-import { BottomSheet } from "@/shared/components/ui/bottom-sheet";
 import { connectIntegrationWithToken } from "../api/integrations-api";
-import { getIntegrationLogo } from "../constants/logos";
 
 export interface BearerTokenSheetConfig {
   integrationId: string;
@@ -34,393 +22,97 @@ interface BearerTokenSheetProps {
   onSuccess?: (integrationId: string) => void;
 }
 
+/** Small API-key entry sheet used by integration tool cards. */
 export const BearerTokenSheet = forwardRef<
   BearerTokenSheetRef,
   BearerTokenSheetProps
 >(({ onSuccess }, ref) => {
-  const { fontSize, spacing, moderateScale } = useResponsive();
-
+  const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(false);
   const [config, setConfig] = useState<BearerTokenSheetConfig | null>(null);
   const [token, setToken] = useState("");
-  const [showToken, setShowToken] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isSuccess, setIsSuccess] = useState(false);
 
   useImperativeHandle(ref, () => ({
-    open: (cfg: BearerTokenSheetConfig) => {
-      setConfig(cfg);
+    open: (next) => {
+      setConfig(next);
       setToken("");
-      setShowToken(false);
       setError(null);
       setIsLoading(false);
-      setIsSuccess(false);
       setIsOpen(true);
     },
     close: () => setIsOpen(false),
   }));
 
-  const handleDismiss = useCallback(() => {
-    setToken("");
-    setShowToken(false);
-    setError(null);
-    setIsLoading(false);
-    setIsSuccess(false);
-    setConfig(null);
-  }, []);
-
   const handleConnect = useCallback(async () => {
     if (!config || !token.trim() || isLoading) return;
-
     setIsLoading(true);
     setError(null);
-
     const result = await connectIntegrationWithToken(
       config.integrationId,
       token.trim(),
     );
-
+    setIsLoading(false);
     if (result.success) {
-      setIsLoading(false);
-      setIsSuccess(true);
       onSuccess?.(config.integrationId);
-      setTimeout(() => {
-        setIsOpen(false);
-      }, 1200);
+      void queryClient.invalidateQueries({ queryKey: ["integrations"] });
+      setIsOpen(false);
     } else {
-      setIsLoading(false);
-      setError(result.error ?? "Connection failed. Please check your token.");
+      setError(
+        result.error ?? "Connection failed. Check the token and try again.",
+      );
     }
-  }, [config, token, isLoading, onSuccess]);
-
-  const handleOpenDocs = useCallback(() => {
-    if (config?.docsUrl) {
-      void Linking.openURL(config.docsUrl);
-    }
-  }, [config?.docsUrl]);
-
-  const logoUri = config
-    ? getIntegrationLogo(config.integrationId, config.iconUrl)
-    : null;
-
-  const inputStyle = {
-    flex: 1,
-    color: "#f4f4f5",
-    fontSize: fontSize.sm,
-    padding: 0,
-  };
+  }, [config, token, isLoading, onSuccess, queryClient]);
 
   return (
-    <BottomSheet
-      isOpen={isOpen}
-      onOpenChange={(open) => {
-        setIsOpen(open);
-        if (!open) handleDismiss();
-      }}
-    >
+    <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen}>
       <BottomSheet.Portal>
         <BottomSheet.Overlay />
-        <BottomSheet.Content
-          snapPoints={["55%"]}
-          enableDynamicSizing={false}
-          enablePanDownToClose={!isLoading}
-          backgroundStyle={{ backgroundColor: "#131416" }}
-          handleIndicatorStyle={{ backgroundColor: "#3a3a3c", width: 40 }}
-        >
-          {/* ─── Header ─────────────────────────────────────────────────────── */}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              paddingHorizontal: spacing.md,
-              paddingBottom: spacing.md,
-              borderBottomWidth: 1,
-              borderBottomColor: "rgba(255,255,255,0.06)",
-            }}
-          >
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: spacing.sm,
-              }}
-            >
-              {logoUri ? (
-                <View
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: moderateScale(10, 0.5),
-                    backgroundColor: "rgba(255,255,255,0.06)",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Image
-                    source={{ uri: logoUri }}
-                    style={{ width: 24, height: 24 }}
-                    contentFit="contain"
-                  />
-                </View>
-              ) : (
-                <View
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: moderateScale(10, 0.5),
-                    backgroundColor: "rgba(0,187,255,0.12)",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <AppIcon icon={ShieldUserIcon} size={18} color="#00bbff" />
-                </View>
-              )}
-              <View style={{ gap: 2 }}>
-                <Text
-                  style={{
-                    fontSize: fontSize.base,
-                    fontWeight: "600",
-                    color: "#fff",
-                  }}
-                >
-                  Connect {config?.integrationName ?? "Integration"}
-                </Text>
-                <Text style={{ fontSize: fontSize.xs, color: "#71717a" }}>
-                  API key / Bearer token required
-                </Text>
-              </View>
-            </View>
-
-            <Pressable
-              onPress={() => setIsOpen(false)}
-              disabled={isLoading}
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 999,
-                backgroundColor: "rgba(255,255,255,0.06)",
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: isLoading ? 0.4 : 1,
-              }}
-            >
-              <AppIcon icon={Cancel01Icon} size={16} color="#71717a" />
-            </Pressable>
-          </View>
-
-          <BottomSheetScrollView
-            contentContainerStyle={{
-              padding: spacing.md,
-              gap: spacing.md,
-              paddingBottom: spacing.xl * 2,
-            }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Success state */}
-            {isSuccess && (
-              <View
-                style={{
-                  backgroundColor: "rgba(34,197,94,0.08)",
-                  borderRadius: moderateScale(12, 0.5),
-                  borderWidth: 1,
-                  borderColor: "rgba(34,197,94,0.25)",
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.md,
-                  alignItems: "center",
-                  gap: 4,
-                }}
+        <BottomSheet.Content>
+          <View className="px-5 pt-2">
+            <Text className="text-zinc-100 text-lg font-semibold">
+              Connect {config?.integrationName ?? "integration"}
+            </Text>
+            <Text className="text-zinc-400 text-sm mt-1">
+              Paste the API key or bearer token for this integration.
+            </Text>
+            <TextInput
+              value={token}
+              onChangeText={setToken}
+              placeholder="Bearer token"
+              placeholderTextColor="#71717a"
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              className="mt-4 rounded-xl bg-zinc-900 px-4 py-3 text-zinc-100 text-base"
+            />
+            {error ? (
+              <Text className="text-red-400 text-sm mt-2">{error}</Text>
+            ) : null}
+            <View className="flex-row justify-end gap-3 mt-5">
+              <Button
+                variant="secondary"
+                size="md"
+                onPress={() => setIsOpen(false)}
+                isDisabled={isLoading}
               >
-                <Text
-                  style={{
-                    fontSize: fontSize.sm,
-                    color: "#22c55e",
-                    fontWeight: "600",
-                  }}
-                >
-                  Connected successfully!
-                </Text>
-                <Text style={{ fontSize: fontSize.xs, color: "#86efac" }}>
-                  {config?.integrationName ?? "Integration"} is now connected.
-                </Text>
-              </View>
-            )}
-
-            {/* Instructions */}
-            {!isSuccess && (
-              <Text
-                style={{
-                  fontSize: fontSize.sm,
-                  color: "#a1a1aa",
-                  lineHeight: 20,
-                }}
-              >
-                Enter your API key for{" "}
-                <Text style={{ color: "#f4f4f5", fontWeight: "500" }}>
-                  {config?.integrationName ?? "this integration"}
-                </Text>
-                . You can find it in the integration&apos;s developer settings.
-              </Text>
-            )}
-
-            {/* Docs link */}
-            {!isSuccess && config?.docsUrl && (
-              <Pressable
-                onPress={handleOpenDocs}
-                style={({ pressed }) => ({
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
-                  opacity: pressed ? 0.6 : 1,
-                })}
-              >
-                <AppIcon icon={LinkSquare02Icon} size={14} color="#00bbff" />
-                <Text
-                  style={{
-                    fontSize: fontSize.xs,
-                    color: "#00bbff",
-                    fontWeight: "500",
-                  }}
-                >
-                  How to get your API key
-                </Text>
-              </Pressable>
-            )}
-
-            {/* Token Input */}
-            {!isSuccess && (
-              <View
-                style={{
-                  backgroundColor: "rgba(255,255,255,0.06)",
-                  borderRadius: moderateScale(12, 0.5),
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.sm + 2,
-                  gap: 4,
-                  borderWidth: 1,
-                  borderColor: error
-                    ? "rgba(239,68,68,0.4)"
-                    : token.trim()
-                      ? "rgba(0,187,255,0.3)"
-                      : "transparent",
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: fontSize.xs,
-                    color: "#71717a",
-                    fontWeight: "500",
-                  }}
-                >
-                  API Key / Bearer Token
-                </Text>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: spacing.sm,
-                  }}
-                >
-                  <AppIcon icon={ShieldUserIcon} size={15} color="#6f737c" />
-                  <BottomSheetTextInput
-                    style={inputStyle}
-                    placeholder="sk-... or your API token"
-                    placeholderTextColor="#6f737c"
-                    value={token}
-                    onChangeText={(v) => {
-                      setToken(v);
-                      if (error) setError(null);
-                    }}
-                    secureTextEntry={!showToken}
-                    editable={!isLoading}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    returnKeyType="done"
-                    onSubmitEditing={() => void handleConnect()}
-                  />
-                  <Pressable
-                    onPress={() => setShowToken((s) => !s)}
-                    hitSlop={8}
-                    style={{ opacity: isLoading ? 0.4 : 1 }}
-                    accessibilityRole="button"
-                    accessibilityLabel={showToken ? "Hide token" : "Show token"}
-                  >
-                    <Text
-                      style={{
-                        fontSize: fontSize.xs,
-                        color: "#a1a1aa",
-                        fontWeight: "500",
-                      }}
-                    >
-                      {showToken ? "Hide" : "Show"}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-            {/* Inline error */}
-            {!isSuccess && error && (
-              <View
-                style={{
-                  backgroundColor: "rgba(239,68,68,0.08)",
-                  borderRadius: moderateScale(10, 0.5),
-                  borderWidth: 1,
-                  borderColor: "rgba(239,68,68,0.2)",
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.sm + 2,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: fontSize.xs,
-                    color: "#ef4444",
-                    lineHeight: 18,
-                  }}
-                >
-                  {error}
-                </Text>
-              </View>
-            )}
-
-            {/* Connect Button */}
-            {!isSuccess && (
-              <Pressable
+                <Button.Label>Cancel</Button.Label>
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
                 onPress={() => void handleConnect()}
-                disabled={isLoading || !token.trim()}
-                style={({ pressed }) => ({
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  paddingVertical: spacing.md,
-                  borderRadius: moderateScale(12, 0.5),
-                  backgroundColor:
-                    !token.trim() || isLoading
-                      ? "rgba(0,187,255,0.3)"
-                      : pressed
-                        ? "rgba(0,170,230,0.9)"
-                        : "rgba(0,187,255,0.85)",
-                })}
+                isDisabled={!token.trim() || isLoading}
               >
                 {isLoading ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color="#000000" />
                 ) : (
-                  <Text
-                    style={{
-                      fontSize: fontSize.sm,
-                      fontWeight: "600",
-                      color: "#fff",
-                    }}
-                  >
-                    Connect {config?.integrationName ?? ""}
-                  </Text>
+                  <Button.Label>Connect</Button.Label>
                 )}
-              </Pressable>
-            )}
-          </BottomSheetScrollView>
+              </Button>
+            </View>
+          </View>
         </BottomSheet.Content>
       </BottomSheet.Portal>
     </BottomSheet>
@@ -428,3 +120,13 @@ export const BearerTokenSheet = forwardRef<
 });
 
 BearerTokenSheet.displayName = "BearerTokenSheet";
+
+export function PressableClose({
+  onPress,
+  children,
+}: {
+  onPress: () => void;
+  children: React.ReactNode;
+}) {
+  return <Pressable onPress={onPress}>{children}</Pressable>;
+}

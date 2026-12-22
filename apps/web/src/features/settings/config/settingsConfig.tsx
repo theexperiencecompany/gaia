@@ -15,6 +15,7 @@ import {
   NotificationIcon,
   PlugSocketIcon,
   PuzzleIcon,
+  SmartPhone01Icon,
   UserCircleIcon,
   UserGroupIcon,
   VoiceIdIcon,
@@ -71,6 +72,12 @@ export const settingsPageItems: SettingsMenuItem[] = [
     label: "Linked Accounts",
     icon: Link04Icon,
     href: LINKED_ACCOUNTS_SETTINGS_PATH,
+  },
+  {
+    key: "mobile",
+    label: "Link mobile",
+    icon: SmartPhone01Icon,
+    href: "/settings/mobile",
   },
   {
     key: "providers",
