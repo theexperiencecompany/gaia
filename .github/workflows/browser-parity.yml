@@ -78,13 +78,20 @@ jobs:
           retention-days: 3
 
   engine-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Upstream's own result says which failures our patches did not cause.
+        series: [patched, upstream]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run the engine's own tests with our patches
+      - name: Run the engine's own tests
+        env:
+          SERIES: ${{ matrix.series }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -92,7 +99,9 @@ jobs:
           git clone -q https://github.com/h4ckf0r0day/obscura "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP/src"
           git checkout -q "$(sed -n 's/^ARG OBSCURA_COMMIT=//p' "$GITHUB_WORKSPACE/apps/api/Dockerfile")"
-          git -c user.name=gaia -c user.email=build@heygaia.io am -q "$GITHUB_WORKSPACE"/apps/api/obscura-patches/*.patch
+          if [ "$SERIES" = patched ]; then
+            git -c user.name=gaia -c user.email=build@heygaia.io am -q "$GITHUB_WORKSPACE"/apps/api/obscura-patches/*.patch
+          fi
           rustup update stable --no-self-update
           curl -LsSf https://get.nexte.st/0.9.146/linux | tar zxf - -C "$HOME/.cargo/bin"
           cargo nextest run --locked --workspace --no-fail-fast \
@@ -132,7 +141,8 @@ jobs:
           uv sync -q --project apps/api --frozen --group backend
           cd apps/api
           uv run --frozen python -m scripts.browser_parity.run --sites ../../sites.txt --shard "$SHARD" --jobs 2 \
-            --engine base=../../engines/engine-base/obscura --engine candidate=../../engines/engine-candidate/obscura \
+            --engine base=../../engines/engine-base/obscura --engine candidate+trackers=../../engines/engine-candidate/obscura \
+            --engine candidate=../../engines/engine-candidate/obscura \
             --out "../../results-${{ matrix.shard }}.jsonl"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

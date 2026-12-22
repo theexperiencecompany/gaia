@@ -1,7 +1,7 @@
-From 897291f4e117673b923d1f13d5d5849ce1770719 Mon Sep 17 00:00:00 2001
+From 4c74cabf154b5b2c1f16f34eaad8fcda29a19d57 Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 04:23:45 +0530
-Subject: [PATCH 3/8] fix(layout): a native form control measures to its
+Subject: [PATCH 3/9] fix(layout): a native form control measures to its
  intrinsic size instead of flooring min-height
 
 Patch 0004 kept a stretched grid-item control from collapsing to 0px by
@@ -21,9 +21,9 @@ Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
 (cherry picked from commit 36006706c0f9b8b581bb51a34b84b0cd144c74cb)
 ---
  crates/obscura-render/src/dom.rs    | 58 +++++++++++++----------------
- crates/obscura-render/src/inline.rs | 25 +++++++++++++
+ crates/obscura-render/src/inline.rs | 27 +++++++++++++-
  crates/obscura-render/src/lib.rs    |  9 +++++
- 3 files changed, 60 insertions(+), 32 deletions(-)
+ 3 files changed, 61 insertions(+), 33 deletions(-)
 
 diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
 index a818e00..5bf75ec 100644
@@ -123,9 +123,18 @@ index a818e00..5bf75ec 100644
      }
  }
 diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
-index b306886..a020bcf 100644
+index b306886..2099a3c 100644
 --- a/crates/obscura-render/src/inline.rs
 +++ b/crates/obscura-render/src/inline.rs
+@@ -864,7 +864,7 @@ impl taffy::tree::LeafMeasure<usize> for &mut TextMeasure<'_> {
+     {
+         use taffy::util::ResolveOrZero;
+         let Some(idx) = context.map(|idx| *idx) else { return taffy::Size::ZERO; };
+-        if idx & REPLACED_CONTEXT_BIT == 0 {
++        if idx & (REPLACED_CONTEXT_BIT | INTRINSIC_BOX_CONTEXT_BIT) == 0 {
+             let item = &mut self.0.items[idx];
+             let mut bands = Vec::new();
+             if let Some(block) = block.filter(|block| block.has_active_floats(0.0)) {
 @@ -992,6 +992,7 @@ pub struct TextEngine {
      shape_template_hits: usize,
      items: Vec<InlineItem>,

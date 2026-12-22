@@ -1,7 +1,7 @@
 From 2fac1185886f8cd48489a03b9a81107e793c0050 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <aryan.k.randeriya@gmail.com>
 Date: Wed, 23 Sep 2026 16:54:00 +0530
-Subject: [PATCH 1/8] fix(layout): stretched grid-item form controls keep their
+Subject: [PATCH 1/9] fix(layout): stretched grid-item form controls keep their
  intrinsic block size
 
 A native control that is a stretch-aligned grid item keeps height:auto so

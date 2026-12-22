@@ -1,7 +1,7 @@
-From 3d640549605d292d469c7e36a174badb2f105eb2 Mon Sep 17 00:00:00 2001
+From a5e59b2bb054b76baff9b573b4a92837f6ae5e32 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <aryan.k.randeriya@gmail.com>
 Date: Wed, 23 Sep 2026 19:44:13 +0530
-Subject: [PATCH 8/8] fix(layout): give an inline split around block children
+Subject: [PATCH 8/9] fix(layout): give an inline split around block children
  real geometry
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -603,7 +603,7 @@ index 5bf75ec..4ad9f13 100644
 +    }
  }
 diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
-index e41bfcd..2aba521 100644
+index a95378a..b58a870 100644
 --- a/crates/obscura-render/src/inline.rs
 +++ b/crates/obscura-render/src/inline.rs
 @@ -1735,7 +1735,27 @@ impl TextEngine {
