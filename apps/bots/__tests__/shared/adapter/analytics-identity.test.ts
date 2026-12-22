@@ -158,7 +158,6 @@ describe("BaseBotAdapter.resolveDistinctId", () => {
     const checkAuthStatus = vi
       .fn()
       .mockResolvedValueOnce(answer(GAIA_USER_ID))
-      .mockResolvedValueOnce(answer())
       .mockResolvedValueOnce(answer(OTHER_GAIA_USER_ID));
     const { adapter, analytics } = setup(checkAuthStatus);
     await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(GAIA_USER_ID);
@@ -167,10 +166,10 @@ describe("BaseBotAdapter.resolveDistinctId", () => {
     await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(GAIA_USER_ID);
     expect(checkAuthStatus).toHaveBeenCalledTimes(1);
 
+    // The event that finds the id old does not wait for the new one; the next has it.
     await vi.advanceTimersByTimeAsync(1);
-    await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(
-      PLATFORM_DISTINCT_ID,
-    );
+    await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(GAIA_USER_ID);
+    await vi.advanceTimersByTimeAsync(0);
     await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(
       OTHER_GAIA_USER_ID,
     );

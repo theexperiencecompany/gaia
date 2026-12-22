@@ -110,10 +110,14 @@ describe("renderCardText", () => {
     expect(list()).toBe("- **a)(https://evil.example) (b**");
   });
 
-  it.each(["telegram", "whatsapp", "slack"] as const)(
-    "keeps code holding a fence in one block on %s",
-    (platform) => {
-      const code = "before\n```\n**after**";
+  it.each(
+    (["telegram", "whatsapp", "slack"] as const).flatMap((platform) =>
+      [3, 5, 6].map((length) => [length, platform] as const),
+    ),
+  )(
+    "keeps code holding a run of %i backticks in one block on %s",
+    (length, platform) => {
+      const code = `before\n${"`".repeat(length)}\n**after**`;
       const text = renderForPlatform(
         renderCardText({ blocks: [{ kind: "code", code }], actions: [] }),
         platform,

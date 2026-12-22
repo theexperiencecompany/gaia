@@ -44,11 +44,13 @@ export function listMarkdown(block: CardListBlock): string {
 }
 
 /**
- * Code as a fenced CommonMark block. A fence inside the code gets a zero-width space: a longer
+ * Code as a fenced CommonMark block. A fence inside the code gets zero-width spaces: a longer
  * outer fence is the CommonMark answer, but WhatsApp, Telegram and Discord know only three.
  */
 export function codeMarkdown(block: CardCodeBlock): string {
-  const code = block.code.replaceAll("```", "``\u200B`");
+  const code = block.code.replaceAll(/`{3,}/g, (run) =>
+    [...run].join("\u200B"),
+  );
   return `\`\`\`${block.language ?? ""}\n${code}\n\`\`\``;
 }
 

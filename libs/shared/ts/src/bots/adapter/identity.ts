@@ -71,8 +71,23 @@ export class UserIdentities {
    */
   async resolveDistinctId(platformUserId: string): Promise<AnalyticsId> {
     const cached = this.distinctIdCache.get(platformUserId);
-    if (cached && Date.now() < cached.expiresAt) return cached.id;
+    if (!cached) return this.lookUpDistinctId(platformUserId);
+    if (Date.now() >= cached.expiresAt) {
+      // Refreshed behind this event: commands and media wait for the id. One refresh at a time.
+      cached.expiresAt = Date.now() + DISTINCT_ID_TTL_MS;
+      void this.lookUpDistinctId(platformUserId).catch((error: unknown) =>
+        this.deps().logger.error(
+          "analytics_identity_refresh_failed",
+          { user_hash: hashLogIdentifier(platformUserId) },
+          error,
+        ),
+      );
+    }
+    return cached.id;
+  }
 
+  /** Ask the API who the user is linked to, falling back to the platform id when it cannot say. */
+  private async lookUpDistinctId(platformUserId: string): Promise<AnalyticsId> {
     const { platform, logger } = this.deps();
     const platformDistinctId = platformIdentity(platform, platformUserId);
     let status: AuthStatus;
