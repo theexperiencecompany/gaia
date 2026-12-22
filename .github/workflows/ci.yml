@@ -188,6 +188,8 @@ jobs:
         run: bash scripts/ci/pytest.sh slices >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          only-nx: "true"
 
       # After the install: it asks nx whether anything a check reads changed since its last pass.
       - name: Reuse checks whose inputs did not change since their last pass
@@ -389,6 +391,8 @@ jobs:
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          only-nx: "true"
       # mypy needs the real dependencies; the composite is how this repo
       # installs them. No services, no Node, no embedding models.
       - uses: ./.github/actions/setup-python-test-env
@@ -779,6 +783,8 @@ jobs:
       - uses: ./.github/actions/setup-uv
       # run-job and post-statuses read the job's checks from the nx graph.
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          only-nx: "true"
       # import-cost imports the real modules and pip-audit reads the synced venv.
       - uses: ./.github/actions/setup-python-test-env
         with:
