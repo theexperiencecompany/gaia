@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
+from urllib.parse import unquote
 import uuid
 
 from fastapi import HTTPException, UploadFile
@@ -150,7 +151,8 @@ class FileService:
         upload = _PreparedUpload(
             file_id=str(uuid.uuid4()),
             # validate_upload() guarantees a filename; narrow the type without an assert (bandit B101).
-            filename=file.filename or "",
+            # React Native percent-encodes it, and browsers do for quotes (RFC 7578).
+            filename=unquote(file.filename or ""),
             content=content,
             content_type=content_type,
             resource_type=resource_type,

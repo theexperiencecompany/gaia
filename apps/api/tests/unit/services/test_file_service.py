@@ -344,6 +344,21 @@ class TestFileServiceUpload:
         assert len(contexts) == 1
         assert contexts[0]["conversation_id"] == "conv-1"
 
+    @pytest.mark.usefixtures("mock_file_repo", "mock_vector_index", "mock_sandbox_mirror")
+    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
+    async def test_percent_encoded_filename_is_decoded(
+        self, _mock_del_cache, mock_cloudinary_upload
+    ):
+        mock_cloudinary_upload.return_value = {
+            "secure_url": "https://res.cloudinary.com/test/uploaded.pdf"
+        }
+        with _summary("Summary"):
+            result = await FileService.upload(
+                file=_upload_file_mock(filename="Q4%20plan%20(caf%C3%A9).pdf"), user_id=USER_ID
+            )
+
+        assert result.filename == "Q4 plan (café).pdf"
+
     async def test_missing_filename_raises_400(self):
         file = _upload_file_mock(filename=None)
 
