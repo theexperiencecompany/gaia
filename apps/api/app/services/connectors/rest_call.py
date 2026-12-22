@@ -215,8 +215,8 @@ def _tls_context(extra_ca: str | None) -> ssl.SSLContext:
 async def _dial_addresses(request: PreparedRequest) -> list[tuple[str, int]]:
     """Return the checked addresses to dial; a dev stack's provider simulator stands in for every host."""
     if settings.CONNECTOR_SIM_ADDRESS:
-        simulator = urlsplit(f"//{settings.CONNECTOR_SIM_ADDRESS}")
-        return [(simulator.hostname or "", simulator.port or 443)]
+        host, port = settings.CONNECTOR_SIM_ADDRESS.split(":")
+        return [(host, int(port))]
     addresses = await resolve_endpoint_addresses(
         f"https://{request.host}:{request.port}",
         allow_private=settings.deployment.private_network_endpoints,

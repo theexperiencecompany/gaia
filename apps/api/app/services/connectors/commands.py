@@ -247,10 +247,6 @@ def plan_action(spec: ConnectorSpec, action: ConnectorAction) -> CallPlan:
     Raises InvalidConnectorCallError when the call is not one this connector could run.
     """
     words = action.call.split()
-    match spec:
-        case SdkConnectorSpec():
-            # An SDK action names a function; what runs is always a script.
-            words = ["-c", action.call]
-        case CliConnectorSpec() if words[:1] == [spec.command]:
-            words = words[1:]
+    if isinstance(spec, CliConnectorSpec) and words[:1] == [spec.command]:
+        words = words[1:]
     return plan_call(spec, words)

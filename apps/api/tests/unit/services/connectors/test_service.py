@@ -27,6 +27,7 @@ from app.models.connector_credentials import (
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration
 from app.services.connectors.binding import bind
+from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.rest_call import RUNNER_ARGV, RestAuth
 from app.services.connectors.runner import RunnerFile, RunnerKind, RunOutcome, RunRequest, RunResult
 from app.services.connectors.scripts.send_request import REQUEST_ENV
@@ -603,12 +604,15 @@ async def test_a_call_to_a_host_gaia_ships_starts_no_runner_and_is_charged_no_ti
 
 
 async def test_a_named_runner_is_the_one_a_call_uses() -> None:
-    named = _RecordingRunner(_ok("{}"))
+    named = DockerConnectorRunner()
     spec = make_connector_spec("cli")
-    with patch(f"{MODULE}.get_connector_runner", AsyncMock(side_effect=AssertionError)):
+    with (
+        patch.object(named, "run", AsyncMock(return_value=_ok("{}"))) as run,
+        patch(f"{MODULE}.get_connector_runner", AsyncMock(side_effect=AssertionError)),
+    ):
         await run_with_credential(spec, ["api", "user"], key_of(spec, SECRET), runner=named)
 
-    assert len(named.requests) == 1
+    run.assert_awaited_once()
 
 
 @pytest.mark.parametrize(
