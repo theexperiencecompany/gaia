@@ -136,16 +136,18 @@ repos:
 
       # Each web area stylesheet @sources exactly the files its routes reach, so a new,
       # moved or newly imported component changes it; the web build's prebuild fails on a
-      # stale one. The regenerated sheets are build outputs of the change, so they are restaged.
+      # stale one. The light palette and each logo's light treatment are generated the same way.
+      # The regenerated sheets are build outputs of the change, so they are restaged.
       - id: area-css
-        name: web area stylesheets list every file their routes reach
+        name: web generated stylesheets (area sources, light palette, logo tones) are current
         entry: >-
           mise exec -- bash -c 'set -e; pnpm --filter ./apps/web --silent area-css;
+          pnpm --filter ./apps/web --silent palette; pnpm --filter ./apps/web --silent image-tones;
           regenerated=$(git status --porcelain -- apps/web/src/app/styles/generated | cut -c4-);
-          if [ -n "$regenerated" ]; then echo "area-css regenerated and staged:"; echo
-          "$regenerated"; git add -- $regenerated; else echo "area-css: already in sync"; fi'
+          if [ -n "$regenerated" ]; then echo "generated stylesheets restaged:"; echo
+          "$regenerated"; git add -- $regenerated; else echo "generated stylesheets: already in sync"; fi'
         language: system
-        files: '^(apps/web/src/.*\.(tsx?|jsx?|mjs|css)|libs/shared/ts/src/.*\.(tsx?|jsx?|mjs)|apps/web/scripts/generate-area-css\.mjs|apps/web/tsconfig\.json)$'
+        files: '^(apps/web/src/.*\.(tsx?|jsx?|mjs|css)|libs/shared/ts/src/.*\.(tsx?|jsx?|mjs)|apps/web/scripts/generate-(area-css|palette|image-tones)\.mjs|apps/web/public/(images/(icons|logos|brands)|brand)/.*\.(png|webp|svg)|apps/web/tsconfig\.json)$'
         pass_filenames: false
 
       - id: generate-changelog-pages
