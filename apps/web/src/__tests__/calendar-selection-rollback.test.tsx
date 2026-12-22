@@ -6,11 +6,14 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { server } = vi.hoisted(() => ({
-  server: { stored: ["work"], refuse: [] as string[][] },
+  server: { stored: ["work"], refuse: [] as string[][], unreadable: false },
 }));
 vi.mock("@/features/calendar/api/calendarApi", () => ({
   calendarApi: {
-    fetchCalendarPreferences: async () => server.stored,
+    fetchCalendarPreferences: async () => {
+      if (server.unreadable) throw new Error("unavailable");
+      return server.stored;
+    },
     updateCalendarPreferences: async (selected: string[]) => {
       await new Promise((resolve) => setTimeout(resolve, 5));
       if (server.refuse.includes(selected)) throw new Error("unavailable");
@@ -38,10 +41,14 @@ async function renderSelection() {
   );
   await waitFor(() => expect(result.current.shown).toEqual(["work"]));
   const settled = () =>
-    waitFor(() => {
-      expect(client.isMutating()).toBe(0);
-      expect(client.isFetching()).toBe(0);
-    });
+    // A failed read is retried once, after a second.
+    waitFor(
+      () => {
+        expect(client.isMutating()).toBe(0);
+        expect(client.isFetching()).toBe(0);
+      },
+      { timeout: 4000 },
+    );
   return { result, settled };
 }
 
@@ -49,6 +56,19 @@ describe("saving the calendar selection", () => {
   beforeEach(() => {
     server.stored = ["work"];
     server.refuse = [];
+    server.unreadable = false;
+  });
+
+  it("goes back to the last selection when the server cannot be read either", async () => {
+    const { result, settled } = await renderSelection();
+    const next = ["work", "home"];
+    server.refuse = [next];
+    server.unreadable = true;
+
+    act(() => result.current.save(next));
+    await settled();
+
+    expect(result.current.shown).toEqual(["work"]);
   });
 
   it.each([

@@ -8,9 +8,11 @@ const CHATS_OWNER_KEY = "gaia_chats_owner";
 
 async function claimDeviceChats(userId: string): Promise<void> {
   const owner = localStorage.getItem(CHATS_OWNER_KEY);
+  if (owner === userId) return;
+  if (owner !== null) await db.clearAll();
+  // Only once they are gone, so a clear cut short is tried again on the next load.
   localStorage.setItem(CHATS_OWNER_KEY, userId);
-  if (owner === null || owner === userId) return;
-  await db.clearAll();
+  if (owner === null) return;
   // The list sync may have stored this account's chats before the clear.
   await batchSyncConversations({ background: true });
 }

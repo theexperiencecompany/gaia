@@ -3,11 +3,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { updateEventByAgent } = vi.hoisted(() => ({
+const { updateEventByAgent, createEventDefault } = vi.hoisted(() => ({
   updateEventByAgent: vi.fn(),
+  createEventDefault: vi.fn(),
 }));
 vi.mock("@/features/calendar/api/calendarApi", () => ({
-  calendarApi: { updateEventByAgent },
+  calendarApi: { updateEventByAgent, createEventDefault },
 }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -85,10 +86,14 @@ describe("useEventSidebar", () => {
       updateEventByAgent.mockResolvedValue(ALL_DAY);
       const sidebar = openSidebar(ALL_DAY);
       expect(sidebar.current.startDate).toBe("2026-12-20T00:00");
-      expect(sidebar.current.endDate).toBe("2026-12-21T00:00");
+      expect(sidebar.current.endDate).toBe("2026-12-20T23:59");
 
-      act(() => sidebar.current.handleDateChange("end", "2026-12-23T00:00"));
-      act(() => sidebar.current.handleDateChange("start", "2026-12-22T00:00"));
+      // One pick of the range picker: both ends change before the form renders again.
+      act(() => {
+        sidebar.current.handleDateChange("start", "2026-12-22T00:00");
+        sidebar.current.handleDateChange("end", "2026-12-22T23:59");
+      });
+      expect(sidebar.current.startDate).toBe("2026-12-22T00:00");
       await pass(1000);
 
       expect(updateEventByAgent).toHaveBeenCalledWith({
@@ -99,6 +104,72 @@ describe("useEventSidebar", () => {
       });
     },
   );
+
+  it("sends only the end that changed, so the other keeps its seconds", async () => {
+    updateEventByAgent.mockResolvedValue(TIMED);
+    const sidebar = openSidebar(TIMED);
+
+    act(() => sidebar.current.handleDateChange("start", "2026-12-20T09:00"));
+    await pass(1000);
+
+    expect(updateEventByAgent).toHaveBeenCalledWith({
+      event_id: "e1",
+      calendar_id: "primary",
+      start: "2026-12-20T09:00:00.000Z",
+      timezone: "UTC",
+    });
+  });
+
+  it("saves a start that first landed after the end, once the end is moved too", async () => {
+    updateEventByAgent.mockResolvedValue(TIMED);
+    const sidebar = openSidebar(TIMED);
+    act(() => sidebar.current.handleDateChange("start", "2026-12-20T14:00"));
+    await pass(1000);
+    expect(updateEventByAgent).not.toHaveBeenCalled();
+
+    act(() => sidebar.current.handleDateChange("end", "2026-12-20T15:00"));
+    await pass(1000);
+
+    expect(updateEventByAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        start: "2026-12-20T14:00:00.000Z",
+        end: "2026-12-20T15:00:00.000Z",
+      }),
+    );
+  });
+
+  it("turns a one-hour event into one whole day", async () => {
+    updateEventByAgent.mockResolvedValue(ALL_DAY);
+    const sidebar = openSidebar(TIMED);
+
+    await act(async () => sidebar.current.setIsAllDay(true));
+
+    expect(updateEventByAgent).toHaveBeenCalledWith({
+      event_id: "e1",
+      calendar_id: "primary",
+      is_all_day: true,
+      start: "2026-12-20",
+      end: "2026-12-21",
+    });
+  });
+
+  it("creates an all-day event through its last day", async () => {
+    const { result } = renderHook(() => useEventSidebar());
+    act(() => result.current.openForCreate(new Date("2026-12-22T00:00:00Z")));
+    act(() => {
+      result.current.handleSummaryChange("Trip");
+      result.current.setIsAllDay(true);
+      result.current.setSelectedCalendarId("primary");
+      result.current.handleDateChange("start", "2026-12-22T00:00");
+      result.current.handleDateChange("end", "2026-12-23T23:59");
+    });
+
+    await act(() => result.current.handleCreate());
+
+    expect(createEventDefault).toHaveBeenCalledWith(
+      expect.objectContaining({ start: "2026-12-22", end: "2026-12-24" }),
+    );
+  });
 
   it("keeps text typed while an earlier save is on its way", async () => {
     const answer = holdSave();

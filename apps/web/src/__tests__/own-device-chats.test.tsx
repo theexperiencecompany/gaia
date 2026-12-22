@@ -5,11 +5,15 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { calls } = vi.hoisted(() => ({ calls: [] as string[] }));
+const { calls, clear } = vi.hoisted(() => ({
+  calls: [] as string[],
+  clear: { fails: false },
+}));
 vi.mock("@/lib/db/chatDb", () => ({
   db: {
     clearAll: async () => {
       await Promise.resolve();
+      if (clear.fails) throw new Error("storage gone");
       calls.push("cleared");
     },
   },
@@ -45,6 +49,19 @@ describe("useOwnDeviceChats", () => {
     openAppAs("u1");
     expect(calls).toEqual([]);
 
+    openAppAs("u2");
+
+    await waitFor(() => expect(calls).toEqual(["cleared", "synced"]));
+  });
+
+  it("tries again on the next load when the clear fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    openAppAs("u1");
+    clear.fails = true;
+    openAppAs("u2");
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+
+    clear.fails = false;
     openAppAs("u2");
 
     await waitFor(() => expect(calls).toEqual(["cleared", "synced"]));
