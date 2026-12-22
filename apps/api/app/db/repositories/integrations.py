@@ -327,9 +327,10 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
     ) -> Integration | None:
         """Return the user's own connector for a provider; one exists per creator and domain."""
         return await self._find_one(
-            _is_custom(),
+            # Only a custom connector holds a spec; these two let the partial unique index serve it.
+            _is_custom(),  # pragma: no mutate
+            IntegrationRow.managed_by == MANAGED_BY_CONNECTOR,  # pragma: no mutate
             IntegrationRow.created_by == created_by,
-            IntegrationRow.managed_by == MANAGED_BY_CONNECTOR,
             IntegrationRow.connector_config.op("->>")("provider_domain") == provider_domain,
         )
 
@@ -356,7 +357,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         stored = await self._set(
             {"is_public": False, "published_at": None, "slug": None, "created_by": None},
             self._identity_is(integration_id),
-            _is_custom(),
+            # A platform row has no creator, so this names a custom one.
             IntegrationRow.created_by == created_by,
         )
         return stored is not None

@@ -49,7 +49,9 @@ def main(env: Mapping[str, str]) -> int:
     host, port = request["host"], request["port"]
     if proxy_url := env.get(PROXY_ENV):
         proxy = urlsplit(proxy_url)
-        connection = http.client.HTTPSConnection(proxy.hostname or "", proxy.port)
+        # GAIA sets the proxy itself, so it always names a host.
+        proxy_host = proxy.hostname or ""  # pragma: no mutate
+        connection = http.client.HTTPSConnection(proxy_host, proxy.port)
         connection.set_tunnel(host, port)
     else:
         connection = http.client.HTTPSConnection(host, port)

@@ -18,6 +18,7 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.db.tables.integrations import IntegrationRow
 from app.db.tables.oauth import MCPCredential
 from app.models.connector_credentials import KeyCredential
+from app.models.integration_models import Integration
 from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.connectors.connect import disconnect_connector, verify_and_store
 from app.services.connectors.runner import RunnerKind, RunOutcome
@@ -290,3 +291,55 @@ async def test_a_credential_saved_since_the_read_is_left_in_use(make_user: MakeU
 
     stored = await mcp_credentials_repository.get_for_integration(owner, connector_id)
     assert stored is not None and stored.status == MCPCredentialStatus.CONNECTED
+
+
+async def test_retiring_a_connector_touches_only_that_one_and_only_for_its_creator(
+    make_user: MakeUser,
+) -> None:
+    owner, other = await make_user(new_object_id()), await make_user(new_object_id())
+    connector_id = await _connector(owner)
+    second_id = str(uuid4())
+    await insert_custom_integration(
+        owner, make_connector_doc(second_id, owner, make_connector_spec("rest"))
+    )
+
+    assert await integration_repository.retire_custom(connector_id, other) is False
+    assert await integration_repository.retire_custom(connector_id, owner) is True
+
+    retired = await integration_repository.get_custom(connector_id)
+    kept = await integration_repository.get_custom(second_id)
+    assert retired is not None and retired.created_by is None
+    assert kept is not None and kept.created_by == owner
+
+
+async def _store(connector_id: str, **changed: object) -> None:
+    doc = make_connector_doc(connector_id, "nobody", SPEC).model_dump()
+    await integration_repository.create(
+        Integration.model_validate({**doc, "created_by": None, **changed})
+    )
+
+
+@pytest.mark.parametrize(
+    ("changed", "deleted"),
+    [
+        pytest.param({}, True, id="a retired connector"),
+        pytest.param({"is_public": True}, False, id="one still listed for others to add"),
+        pytest.param(
+            {
+                "managed_by": "mcp",
+                "connector_config": None,
+                "mcp_config": {"server_url": "https://mcp.example.com"},
+            },
+            False,
+            id="an MCP server whose creator deleted their account",
+        ),
+        pytest.param({"source": "platform", "connector_config": None}, False, id="one GAIA ships"),
+    ],
+)
+async def test_only_a_retired_connector_nobody_has_is_deleted(
+    pg_engine: AsyncEngine, changed: dict[str, object], deleted: bool
+) -> None:
+    connector_id = str(uuid4())
+    await _store(connector_id, **changed)
+
+    assert await integration_repository.delete_abandoned(connector_id) is deleted
