@@ -330,6 +330,9 @@ COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifac
 # Copy API application code (root-owned, readable by appuser)
 COPY apps/api/app ./apps/api/app
 COPY apps/api/scripts ./apps/api/scripts
+# uv compiles the libraries, not this code, and the root-owned tree keeps a running process
+# from saving its own, so without this every start translates the whole app again.
+RUN python -m compileall -q -j 0 ./apps/api/app ./apps/api/scripts ./libs/shared
 # The knowledge base the catalog seeds at boot (app/constants/catalog.py GAIA_KNOWLEDGE_PATH).
 COPY docs/GAIA.md ./docs/GAIA.md
 

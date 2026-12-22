@@ -74,11 +74,6 @@ from shared.py.conversation_wire import ReplyItem, ReplyOutcome
 from shared.py.ids import new_object_id
 
 
-@pytest.fixture
-def pooled_connections() -> bool:
-    return True
-
-
 def _stored(
     engine: AsyncEngine, redis: Redis, conversation_id: str, user_id: str
 ) -> Callable[[FakeClock], LogUnderTest]:

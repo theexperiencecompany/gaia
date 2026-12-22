@@ -39,7 +39,8 @@ The image tag is in `/opt/gitea-mq/docker-compose.yml`.
    a stack, every member must pass.
 3. Queued, then in batch N. gitea-mq builds branch `gitea-mq/batch/N` (master + members) and
    CI runs on that push. ci.yml treats it as a merge-queue run: `CI_EVENT=merge_group`,
-   `QUEUE_BASE_REF=master` (one definition at the top of ci.yml). A stack is a batch of its own.
+   `QUEUE_BASE_REF=master` (one definition at the top of ci.yml). A stack is a batch of its own,
+   tested as one diff, so stacking doesn't shorten mutation (`shipping` skill, "Stacks").
    While N tests, batch N+1 is built on N's tip; if N fails, N+1 is rebuilt.
 4. Just before landing, every PR's threads and required checks are read again.
 5. Green: gitea-mq squash-merges each PR through GitHub, in queue order, pinned to the head

@@ -78,6 +78,29 @@ Use a stack (`gh-stack` skill) when a change is over 50 files or has parts worth
   GitHub refuses the whole stack.
 - The queue tests the stack once, by itself, and lands one commit per PR.
 
+### Stacking does not make the queue's checks smaller
+
+Stack for review and for clean reverts, never to get a big change under a CI time limit. The
+queue tests the whole stack as one batch against master, so mutation covers every file changed
+in every layer: four stacked PRs cost what the one big PR would. The push checks are different:
+each PR in a stack is checked against the PR below it, so those do get smaller.
+
+Before splitting a change because mutation is too slow, in this order:
+
+1. See the real plan: `python3 scripts/ci/mutation.py plan` on the branch. It warns about a
+   shard over its 420s budget, but that is a target. The hard stop is 1680s per shard, after
+   which modules are reported "TIMED_OUT ... not started".
+2. Look at the costliest modules. A module that no test imports directly is measured with the
+   tests of everything that imports it, so a ten-line shared helper can cost more than a big
+   service. A small direct test usually fixes that. A module whose own tests take longer than
+   the limit stays too slow however the PR is split.
+3. Only then split, and land the parts one after another: ship one, wait until it is on master,
+   then ship the next. Parts queued together can share a batch, which adds their costs up
+   again. Keep them as separate PRs, not a stack, because `mise pr:ship` only takes a stack's
+   top PR. Each part must work on master alone, since it deploys before the next one lands.
+
+Splitting never removes surviving mutants: every changed line still needs a test that catches it.
+
 ## Never
 
 - Merge by hand (`gh pr merge`, `gh stack merge`, the merge button) or touch the
