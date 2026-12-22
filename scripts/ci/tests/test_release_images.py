@@ -46,7 +46,10 @@ def test_a_refused_push_is_tried_again_without_building_again(tmp_path: Path) ->
 
     assert run.returncode == 0, run.stdout + run.stderr
     build, *pushes = calls
-    assert "--group=apps --dockerVersionScheme=production --skip-publish" in build
+    # nx refuses --yes beside --skip-publish, so the exact command matters.
+    assert build == (
+        "exec nx release --group=apps --dockerVersionScheme=production --skip-publish --verbose"
+    )
     assert pushes == ["exec nx release publish --group=apps --verbose"] * 3
 
 

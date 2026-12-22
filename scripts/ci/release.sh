@@ -229,7 +229,7 @@ cmd_resolve_image_tags() {
 cmd_images() {
   local group="${1:?usage: release.sh images <group> <scheme>}" scheme="${2:?scheme is required}"
   local attempt
-  pnpm exec nx release --group="$group" --dockerVersionScheme="$scheme" --skip-publish --yes --verbose
+  pnpm exec nx release --group="$group" --dockerVersionScheme="$scheme" --skip-publish --verbose
   for ((attempt = 1; attempt <= IMAGE_PUSH_ATTEMPTS; attempt++)); do
     if pnpm exec nx release publish --group="$group" --verbose; then
       ci_ok "release images: $group pushed on attempt $attempt"
