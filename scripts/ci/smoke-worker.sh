@@ -28,7 +28,7 @@ DEFAULT_ROUTES=(
   "/contact Contact the GAIA Team: Get Help or Send Feedback"
   # Outside [locale]: the root app tree, with its own layout.
   "/connect Connect an integration"
-  # The whole (main) app shell: its layout is force-dynamic and middleware does no auth redirect.
+  # The whole (main) app shell, on a route the worker renders per request; middleware does no auth redirect.
   "/c/00000000-0000-0000-0000-000000000000 GAIA - Your Personal AI Assistant"
 )
 ROUTES=()

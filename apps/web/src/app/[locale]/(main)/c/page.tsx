@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 
-import ChatPage from "@/features/chat/components/interface/ChatPage";
 import { generatePageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = generatePageMetadata({
@@ -17,6 +16,7 @@ export const metadata: Metadata = generatePageMetadata({
   ],
 });
 
+/** ChatLayout renders the new chat; this route carries its metadata. */
 export default function CreateNewChatPage() {
-  return <ChatPage />;
+  return null;
 }

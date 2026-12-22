@@ -77,8 +77,9 @@ export default function ProvidersLayout({ children }: { children: ReactNode }) {
         {/** biome-ignore lint/complexity/noUselessFragments: needs empty component */}
         <Suspense fallback={<></>}>
           <GlobalAuth />
+          {/* Reads the URL: outside a Suspense boundary it would keep every app page from prerendering. */}
+          <GlobalInterceptor />
         </Suspense>
-        <GlobalInterceptor />
         {appSessionEnabled && (
           <>
             <PaidSessionEffects />
