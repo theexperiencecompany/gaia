@@ -1,10 +1,8 @@
 "use client";
 
 import { Modal } from "@heroui/react";
-import { zodResolver } from "@hookform/resolvers/zod";
 import type { DraftedWorkflow } from "@shared/api/generated";
 import { useEffect, useReducer, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import {
@@ -16,23 +14,15 @@ import {
   initialWorkflowModalUiState,
   workflowModalUiReducer,
 } from "@/features/workflows/components/workflow-modal/modalState";
+import { useWorkflowForm } from "@/features/workflows/components/workflow-modal/useWorkflowForm";
 import { useWorkflowModalActions } from "@/features/workflows/components/workflow-modal/useWorkflowModalActions";
 import { useWorkflowSaveGate } from "@/features/workflows/components/workflow-modal/useWorkflowSaveGate";
 import WorkflowLoadingState from "@/features/workflows/components/workflow-modal/WorkflowLoadingState";
 import WorkflowModalFormView from "@/features/workflows/components/workflow-modal/WorkflowModalFormView";
 import { usePlatform } from "@/hooks/ui/usePlatform";
-import { getUserHomeTimezone } from "@/lib/timezone";
 import type { PublicWorkflowStep } from "@/types/features/workflowTypes";
 import type { Workflow } from "../api/workflowApi";
-import {
-  getDefaultFormValues,
-  type WorkflowFormData,
-  workflowFormSchema,
-  workflowToFormData,
-} from "../schemas/workflowFormSchema";
 import { useTriggerSchemas } from "../triggers/hooks/useTriggerSchemas";
-import { createDefaultTriggerConfig } from "../triggers/registry";
-import { findTriggerSchema } from "../triggers/utils";
 
 export interface WorkflowModalProps {
   isOpen: boolean;
@@ -57,78 +47,6 @@ export interface WorkflowModalProps {
    * immediately executed in the chat after creation.
    */
   createAndSend?: boolean;
-}
-
-// Build the initial form values for a create-mode modal seeded from an
-// AI-generated draft, normalizing its trigger into the form's shape.
-function buildDraftFormValues(
-  draft: DraftedWorkflow,
-  triggerSchemas: Parameters<typeof findTriggerSchema>[0],
-): WorkflowFormData {
-  const trigger = draft.trigger_config;
-  const activeTab =
-    trigger.type === "schedule"
-      ? "schedule"
-      : trigger.type === "integration"
-        ? "trigger"
-        : "manual";
-
-  let triggerConfig: WorkflowFormData["trigger_config"];
-  let selectedTriggerValue = "";
-
-  if (trigger.type === "schedule") {
-    triggerConfig = {
-      type: "schedule" as const,
-      enabled: true,
-      cron_expression: trigger.cron_expression || "0 9 * * *",
-      timezone: trigger.timezone || getUserHomeTimezone(),
-    };
-  } else if (trigger.type === "integration" && trigger.trigger_name) {
-    // Normalize trigger_name: backend may return composio_slug, frontend needs slug
-    const schema = findTriggerSchema(triggerSchemas, trigger.trigger_name);
-    const normalizedSlug = schema?.slug ?? trigger.trigger_name;
-
-    const defaultConfig = createDefaultTriggerConfig(normalizedSlug);
-    if (defaultConfig) {
-      // The agent may have filled the trigger's settings; they win over the defaults.
-      triggerConfig = {
-        ...defaultConfig,
-        trigger_slug: normalizedSlug,
-        trigger_data: {
-          ...defaultConfig.trigger_data,
-          ...trigger.trigger_data,
-          trigger_name: normalizedSlug,
-        },
-      };
-    } else {
-      triggerConfig = {
-        type: normalizedSlug,
-        enabled: true,
-        trigger_name: normalizedSlug,
-      };
-    }
-    selectedTriggerValue = normalizedSlug;
-  } else {
-    triggerConfig = {
-      type: "manual" as const,
-      enabled: true,
-    };
-  }
-
-  return {
-    title: draft.title,
-    description: draft.description || undefined,
-    prompt: draft.prompt,
-    icon: draft.icon ?? null,
-    icon_color: draft.icon_color ?? null,
-    activeTab,
-    selectedTrigger: selectedTriggerValue,
-    trigger_config: triggerConfig,
-    // The agent chose it from what the user asked for.
-    delivery: draft.delivery,
-    delivery_channel: draft.delivery_channel ?? null,
-    gate: { condition: draft.runs_only_when ?? "", enabled: true },
-  };
 }
 
 export default function WorkflowModalDialog({
@@ -160,21 +78,20 @@ export default function WorkflowModalDialog({
     initialWorkflowModalUiState,
   );
 
-  // React Hook Form setup
-  const form = useForm<WorkflowFormData>({
-    resolver: zodResolver(workflowFormSchema),
-    defaultValues: getDefaultFormValues(),
-  });
-
   const {
     control,
     handleSubmit,
-    reset: resetFormValues,
     setValue,
     watch,
-    // Reading dirtyFields is what makes the form track them, for keepDirtyValues below.
-    formState: { errors, dirtyFields: _dirtyFields },
-  } = form;
+    formState: { errors },
+  } = useWorkflowForm({
+    isOpen,
+    mode,
+    currentWorkflow,
+    draftData,
+    triggerSchemas,
+    dispatch,
+  });
 
   // Watch form data for change detection
   const formData = watch();
@@ -204,20 +121,6 @@ export default function WorkflowModalDialog({
     dispatch,
   });
 
-  // Defer the form reset until after the modal's exit animation (250ms, matching
-  // HeroUI's transition) — resetting synchronously would blank the visible
-  // fields while the modal is still fading out, reading as an abrupt close.
-  useEffect(() => {
-    if (isOpen) return;
-    const timer = globalThis.setTimeout(() => {
-      // Only clear the form fields here — NOT the creation phase. Resetting the
-      // phase to "form" mid-fade would flash the form/button view over the
-      // terminal "success" screen on the way out. The phase is reset on open.
-      resetFormValues(getDefaultFormValues());
-    }, 250);
-    return () => globalThis.clearTimeout(timer);
-  }, [isOpen, resetFormValues]);
-
   // Reset the creation phase to a clean "form" when the modal OPENS (false ->
   // true transition only), so each session starts fresh without flashing the
   // previous session's success/error screen during the close animation.
@@ -242,41 +145,6 @@ export default function WorkflowModalDialog({
     setSyncedWorkflowId(nextWorkflowId);
     setCurrentWorkflow(existingWorkflow ?? null);
   }
-
-  // Initialize form data based on mode and currentWorkflow
-  useEffect(() => {
-    if ((mode === "edit" || mode === "preview") && currentWorkflow) {
-      const formValues = workflowToFormData(currentWorkflow);
-      resetFormValues(formValues);
-      // Initialize activation state from current workflow
-      dispatch({ type: "activated", value: currentWorkflow.activated });
-      // Reset to form phase for edit mode
-      dispatch({ type: "phase", phase: "form" });
-      return;
-    }
-
-    // Handle draft data from AI-generated workflow
-    if (mode === "create" && draftData) {
-      resetFormValues(buildDraftFormValues(draftData, undefined));
-      dispatch({ type: "activated", value: true });
-      dispatch({ type: "phase", phase: "form" });
-      return;
-    }
-
-    // Reset to default for create mode
-    resetFormValues(getDefaultFormValues());
-    dispatch({ type: "activated", value: true });
-    dispatch({ type: "phase", phase: "form" });
-  }, [mode, currentWorkflow, draftData, resetFormValues]);
-
-  // The trigger list can load after the form opens: it completes a draft's trigger
-  // and keeps whatever was edited meanwhile. Nothing else in the form depends on it.
-  useEffect(() => {
-    if (mode !== "create" || !draftData || !triggerSchemas) return;
-    resetFormValues(buildDraftFormValues(draftData, triggerSchemas), {
-      keepDirtyValues: true,
-    });
-  }, [mode, draftData, triggerSchemas, resetFormValues]);
 
   // Save-readiness rules (change detection + disabled state)
   const { isSaveDisabled } = useWorkflowSaveGate({
