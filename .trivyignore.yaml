@@ -10,6 +10,13 @@ vulnerabilities:
       4.1.0, which cheerio 1.2.0 (the newest) cannot load. Only css-select calls it, on
       the nodes a search starts from, and our users start from the page root alone.
       Mirrors config/pnpm-audit-allowlist.json; drop both once cheerio takes domutils 4.
+  - id: CVE-2026-145164
+    paths: ["pnpm-lock.yaml"]
+    expired_at: 2027-01-22
+    statement: >-
+      domutils 3.x getFeed() runs out of memory on nested feed items (GHSA-67qx-9g9r-35qr); fixed only
+      in 4.1.0, which cheerio 1.2.0 (the newest) cannot load. Nothing we run calls getFeed or parseFeed.
+      Mirrors config/pnpm-audit-allowlist.json; drop both once cheerio takes domutils 4.
   - id: CVE-2026-112366
     paths: ["pnpm-lock.yaml"]
     expired_at: 2027-01-02
