@@ -1,7 +1,7 @@
 From fe51128b59194aa765942c2489a5599a50df8b97 Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 25 Sep 2026 00:25:51 +0530
-Subject: [PATCH 11/17] fix(layout): an inline around an atomic inline gets its
+Subject: [PATCH 11/19] fix(layout): an inline around an atomic inline gets its
  box from its content
 
 A run holding an atomic inline (an <input>) cannot fold to one shaped

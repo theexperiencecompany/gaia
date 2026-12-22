@@ -1,0 +1,106 @@
+From 005c16a4ec2daf4225dd5abfa06b2379e6b7582e Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 00:32:41 +0530
+Subject: [PATCH 18/19] fix(layout): aspect-ratio sizes flex and grid
+ containers whatever they hold
+
+---
+ crates/obscura-render/src/dom.rs     | 22 ++++++++++++++++++++++
+ vendor/taffy/src/compute/block.rs    |  6 +++++-
+ vendor/taffy/src/compute/flexbox.rs  |  9 +++++++++
+ vendor/taffy/src/compute/grid/mod.rs |  9 +++++++++
+ 4 files changed, 45 insertions(+), 1 deletion(-)
+
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index ce49afc2..46b06d08 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -16786,6 +16786,28 @@ mod tests {
+         );
+     }
+ 
++    // Expected heights measured in Chrome with the same markup.
++    #[test]
++    fn aspect_ratio_sizes_flex_and_grid_containers_that_hold_text() {
++        let tree = parse_html(
++            r#"<style>html,body{margin:0}.r{aspect-ratio:16/9}</style>
++<div style="width:320px"><a id="flex" class="r" style="display:flex"><span>t</span></a><a id="grid" class="r" style="display:grid"><span>t</span></a><a id="padded" class="r" style="display:flex;padding:10px"><span>t</span></a><div id="block" class="r" style="padding:10px">t</div><a id="fixed" class="r" style="display:flex;height:50px"><span>t</span></a></div>
++<div style="display:flex;flex-direction:column;width:320px"><a id="column" class="r" style="display:flex"><span>t</span></a></div>"#,
++        );
++        let laid = layout_dom(&tree, (1280.0, 720.0));
++        for (id, height) in [
++            ("flex", 180.0),
++            ("grid", 180.0),
++            ("padded", 188.75),
++            ("block", 188.75),
++            ("fixed", 50.0),
++            ("column", 180.0),
++        ] {
++            let rect = laid.rects[&tree.get_element_by_id(id).unwrap()];
++            assert!((rect.height - height).abs() < 0.6, "{id}: want {height}, got {rect:?}");
++        }
++    }
++
+     #[test]
+     fn a_text_link_beside_an_image_or_control_has_its_texts_box() {
+         let tree = parse_html(
+diff --git a/vendor/taffy/src/compute/block.rs b/vendor/taffy/src/compute/block.rs
+index fcd9b0f3..c2abad72 100644
+--- a/vendor/taffy/src/compute/block.rs
++++ b/vendor/taffy/src/compute/block.rs
+@@ -401,7 +401,11 @@ fn compute_inner(
+     // newly-filled axis is adopted (and clamped); an incoming known size is left
+     // as the parent resolved it (re-clamping would undo padding/border overrides).
+     let known_dimensions = {
+-        let derived = known_dimensions.maybe_apply_aspect_ratio(aspect_ratio).maybe_clamp(min_size, max_size);
++        let derived = known_dimensions
++            .maybe_sub(box_sizing_adjustment)
++            .maybe_apply_aspect_ratio(aspect_ratio)
++            .maybe_add(box_sizing_adjustment)
++            .maybe_clamp(min_size, max_size);
+         Size { width: known_dimensions.width.or(derived.width), height: known_dimensions.height.or(derived.height) }
+     };
+     let container_content_box_size = known_dimensions.maybe_sub(content_box_inset.sum_axes());
+diff --git a/vendor/taffy/src/compute/flexbox.rs b/vendor/taffy/src/compute/flexbox.rs
+index 8d4bb469..ea77fc63 100644
+--- a/vendor/taffy/src/compute/flexbox.rs
++++ b/vendor/taffy/src/compute/flexbox.rs
+@@ -246,6 +246,15 @@ pub fn compute_flexbox_layout(
+     // The size of the container should be floored by the padding and border
+     let styled_based_known_dimensions =
+         known_dimensions.or(min_max_definite_size.or(clamped_style_size).maybe_max(padding_border_sum));
++    // css-sizing-4: a size the parent made definite (its stretched width)
++    // transfers through `aspect-ratio`, as in block layout. It is None while a
++    // parent probes intrinsic sizes, so those passes stay content-based.
++    let transferred = known_dimensions
++        .maybe_sub(box_sizing_adjustment)
++        .maybe_apply_aspect_ratio(aspect_ratio)
++        .maybe_add(box_sizing_adjustment)
++        .maybe_clamp(min_size, max_size);
++    let styled_based_known_dimensions = styled_based_known_dimensions.or(transferred);
+ 
+     // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
+     // is ComputeSize (and thus the container's size is all that we're interested in)
+diff --git a/vendor/taffy/src/compute/grid/mod.rs b/vendor/taffy/src/compute/grid/mod.rs
+index 85054f93..eaade72e 100644
+--- a/vendor/taffy/src/compute/grid/mod.rs
++++ b/vendor/taffy/src/compute/grid/mod.rs
+@@ -154,6 +154,15 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
+         Size::NONE
+     };
+ 
++    // css-sizing-4: a size the parent made definite transfers through
++    // `aspect-ratio`, as in block and flex layout.
++    let transferred = known_dimensions
++        .maybe_sub(box_sizing_adjustment)
++        .maybe_apply_aspect_ratio(aspect_ratio)
++        .maybe_add(box_sizing_adjustment)
++        .maybe_clamp(min_size, max_size);
++    let preferred_size = preferred_size.or(transferred);
++
+     // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
+     // However, the axis are switched (transposed) because a node that scrolls vertically needs
+     // *horizontal* space to be reserved for a scrollbar
+-- 
+2.54.0 (Apple Git-157)
+

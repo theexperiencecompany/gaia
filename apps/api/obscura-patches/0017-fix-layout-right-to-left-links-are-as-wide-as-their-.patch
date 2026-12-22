@@ -1,7 +1,7 @@
 From f1fcd1b1fe1b2fcfd600a6d1b61741ac02d37604 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Wed, 23 Dec 2026 00:26:55 +0530
-Subject: [PATCH 17/17] fix(layout): right-to-left links are as wide as their
+Subject: [PATCH 17/19] fix(layout): right-to-left links are as wide as their
  text
 
 ---

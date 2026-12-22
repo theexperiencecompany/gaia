@@ -6,10 +6,16 @@ in the order they were recorded, the last one again once they run out.
 """
 
 from collections import defaultdict
+from urllib.parse import unquote
 
 from mitmproxy import ctx, http, io
 
 _MISS_STATUS = 404
+
+
+def _spelling(url: str) -> str:
+    """One spelling per URL: engines differ on which characters they percent-encode."""
+    return unquote(url)
 
 
 class Replay:
@@ -31,13 +37,13 @@ class Replay:
         with open(ctx.options.parity_flows, "rb") as recording:
             for flow in io.FlowReader(recording).stream():
                 if isinstance(flow, http.HTTPFlow) and flow.response is not None:
-                    url = flow.request.pretty_url
+                    url = _spelling(flow.request.pretty_url)
                     self.exact[(flow.request.method, url)].append(flow.response)
                     self.by_path[(flow.request.method, url.split("?")[0])].append(flow.response)
 
     def request(self, flow: http.HTTPFlow) -> None:
         """Answer from the recording; a request it never saw is a 404."""
-        url = flow.request.pretty_url
+        url = _spelling(flow.request.pretty_url)
         exact = (flow.request.method, url)
         found = self.exact.get(exact) or self.by_path.get((flow.request.method, url.split("?")[0]))
         if not found:

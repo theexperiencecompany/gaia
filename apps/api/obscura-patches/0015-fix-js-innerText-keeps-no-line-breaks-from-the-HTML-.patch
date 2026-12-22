@@ -1,7 +1,7 @@
 From 3cc84844f1d789d572e158a655f83d18e1cdcd1f Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Tue, 22 Dec 2026 23:58:39 +0530
-Subject: [PATCH 15/17] fix(js): innerText keeps no line breaks from the HTML
+Subject: [PATCH 15/19] fix(js): innerText keeps no line breaks from the HTML
  source
 
 ---

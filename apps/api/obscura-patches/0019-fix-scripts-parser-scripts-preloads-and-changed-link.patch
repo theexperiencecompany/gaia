@@ -1,0 +1,325 @@
+From 9916a87bb83a6ae661570c99cc979ff20dc8962d Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 00:39:35 +0530
+Subject: [PATCH 19/19] fix(scripts): parser scripts, preloads and changed
+ links fire their load events
+
+---
+ crates/obscura-browser/src/page.rs | 82 ++++++++++++++++++++++++++++++
+ crates/obscura-js/js/bootstrap.js  | 78 ++++++++++++++++++++++++----
+ 2 files changed, 151 insertions(+), 9 deletions(-)
+
+diff --git a/crates/obscura-browser/src/page.rs b/crates/obscura-browser/src/page.rs
+index e21e4141..18115b8b 100644
+--- a/crates/obscura-browser/src/page.rs
++++ b/crates/obscura-browser/src/page.rs
+@@ -3511,6 +3511,7 @@ impl Page {
+         enum ScheduledScript {
+             Classic(usize),
+             Module {
++                nid: u32,
+                 prepared: obscura_js::runtime::PreparedModule,
+                 url: Option<String>,
+                 remaining_active_ms: u64,
+@@ -3574,6 +3575,9 @@ impl Page {
+                                 "globalThis.__currentScriptNid=0;",
+                             );
+                         }
++                        Self::fire_script_event(page, script.nid, "load");
++                    } else {
++                        Self::fire_script_event(page, script.nid, "error");
+                     }
+                 } else if !script.inline.is_empty() {
+                     if let Some(js) = &mut page.js {
+@@ -3675,6 +3679,7 @@ impl Page {
+                             Ok(prepared) => (prepared, Some(full_url)),
+                             Err(error) => {
+                                 tracing::warn!("ES module error ({}): {}", full_url, error);
++                                Self::fire_script_event(self, script.nid, "error");
+                                 continue;
+                             }
+                         }
+@@ -3718,6 +3723,7 @@ impl Page {
+                         continue;
+                     }
+                     let scheduled = ScheduledScript::Module {
++                        nid: script.nid,
+                         prepared,
+                         url: module_url,
+                         remaining_active_ms,
+@@ -3726,6 +3732,7 @@ impl Page {
+                     };
+                     if script.is_async {
+                         let ScheduledScript::Module {
++                            nid,
+                             prepared,
+                             url,
+                             remaining_active_ms,
+@@ -3769,6 +3776,7 @@ impl Page {
+                             tracing::warn!("ES module evaluation error: {}", error);
+                         } else if let Some(url) = url {
+                             tracing::info!("ES module loaded: {}", url);
++                            Self::fire_script_event(self, nid, "load");
+                         }
+                     } else {
+                         post_parse.push(scheduled);
+@@ -3809,6 +3817,7 @@ impl Page {
+                     }
+                 }
+                 ScheduledScript::Module {
++                    nid,
+                     prepared,
+                     url,
+                     remaining_active_ms,
+@@ -3849,6 +3858,7 @@ impl Page {
+                         tracing::warn!("ES module evaluation error: {}", error);
+                     } else if let Some(url) = url {
+                         tracing::info!("ES module loaded: {}", url);
++                        Self::fire_script_event(self, nid, "load");
+                     }
+                 }
+             }
+@@ -3859,6 +3869,10 @@ impl Page {
+             // dynamic script elements do not gate it. They do remain in the
+             // document's load-event delay set, including scripts inserted by
+             // a DOMContentLoaded listener.
++            let _ = js.execute_script(
++                "<preloads>",
++                "globalThis.__obscura_reportParsedPreloads();",
++            );
+             js.record_navigation_timing("domContentLoadedEventStart");
+             let completed = js.execute_script(
+                 "<dom-content-loaded>",
+@@ -3888,6 +3902,16 @@ impl Page {
+         self.sync_js_network_events();
+     }
+ 
++    /// Fire a parser-inserted script's `load` or `error`: loaders chain on it,
++    /// and a document listener sees it in the capture phase.
++    fn fire_script_event(page: &mut Self, nid: u32, event: &str) {
++        let Some(js) = &mut page.js else { return; };
++        let source = format!("globalThis.__obscura_fireScriptEvent({nid}, '{event}');");
++        if let Err(error) = js.execute_script_guarded("<script-event>", &source) {
++            tracing::warn!("Script {event} handler error: {error}");
++        }
++    }
++
+     async fn finish_load_event(&mut self, script_deadline: tokio::time::Instant) {
+         let Some(js) = &mut self.js else { return; };
+         let load_blockers_finished = Self::drive_load_delaying_scripts(js, script_deadline).await;
+@@ -10733,6 +10757,64 @@ mod tests {
+         );
+     }
+ 
++    #[tokio::test(flavor = "current_thread")]
++    async fn parser_scripts_and_preloads_fire_load_events() {
++        use std::io::{Read as _, Write as _};
++
++        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
++        let address = listener.local_addr().unwrap();
++        std::thread::spawn(move || {
++            for stream in listener.incoming() {
++                let mut stream = stream.unwrap();
++                let mut request = [0u8; 2048];
++                let length = stream.read(&mut request).unwrap();
++                let missing = String::from_utf8_lossy(&request[..length]).contains("missing.js");
++                let status = if missing { "404 Not Found" } else { "200 OK" };
++                let response = format!(
++                    "HTTP/1.1 {status}\r\nContent-Type: application/javascript\r\nContent-Length: 2\r\nConnection: close\r\n\r\n1;"
++                );
++                stream.write_all(response.as_bytes()).unwrap();
++            }
++        });
++
++        let base = format!("http://{address}");
++        let mut page = import_map_test_page(
++            "parser-script-events",
++            &base,
++            r#"<html><head><script>
++                window.seen = [];
++                document.addEventListener('load', e => seen.push('load ' + e.target.id), true);
++                document.addEventListener('error', e => seen.push('error ' + e.target.id), true);
++            </script>
++            <script id="plain" src="./plain.js" onload="seen.push('onload')"></script>
++            <script id="missing" src="./missing.js"></script>
++            <script id="defer" defer src="./defer.js"></script>
++            <script id="async" async src="./async.js"></script>
++            <script id="module" type="module" src="./module.js"></script>
++            <link id="hint" rel="preload" as="font" href="./font.woff2">
++            </head><body></body></html>"#,
++        );
++        page.execute_scripts_with_module_budget(None, None).await;
++        page.settle(200).await;
++
++        let js = page.js.as_mut().unwrap();
++        let mut seen: Vec<String> =
++            serde_json::from_value(js.evaluate("window.seen").unwrap()).unwrap();
++        assert_eq!(&seen[..2], ["load plain", "onload"]);
++        seen.sort();
++        assert_eq!(
++            seen,
++            ["error missing", "load async", "load defer", "load hint", "load module", "load plain", "onload"]
++        );
++        assert_eq!(
++            js.evaluate(
++                "['async', 'defer', 'plain'].map(id => [document.getElementById(id).async, document.getElementById(id).defer]).concat([document.createElement('script').async])"
++            )
++            .unwrap(),
++            serde_json::json!([[true, false], [false, true], [false, false], true]),
++        );
++    }
++
+     #[tokio::test(flavor = "current_thread")]
+     async fn queued_module_does_not_spend_its_budget_waiting_for_deferred_script() {
+         use std::io::{Read as _, Write as _};
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 424c5400..408d4262 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -22,6 +22,7 @@ const __obscuraCore = globalThis.Deno.core;
+     '__obscura_objects', '__obscura_oid', '__obscura_ua',
+     '__obscura_platform', '__obscura_ua_platform', '__obscura_ua_platform_version',
+     '__obscura_stealth', '__obscura_markTrusted', '__obscura_dispatchDomEvent', '__obscura_fireBeforeUnload', '__obscura_core_handoff',
++    '__obscura_reportParsedPreloads', '__obscura_fireScriptEvent',
+     // Created by later evaluation, input and emulation paths. Register them
+     // before the snapshot hide list is captured, just like the other internals.
+     '__obscura_await_rejected', '__obscura_click_target',
+@@ -707,6 +708,33 @@ async function _fetchLinkedCss(url, pageOrigin, depth = 0, seen = new Set()) {
+   };
+ }
+ 
++// The href each preload link last reported, so a link reports each one once.
++const _reportedPreloads = new WeakMap();
++// Preloading is only a hint: the resource is fetched where it is used. Its
++// `load` still has to fire, since pages chain on it, most often
++// `<link rel=preload as=style onload="this.rel='stylesheet'">`.
++function _reportPreload(link) {
++  const rel = (link.getAttribute('rel') || '').toLowerCase().split(/\s+/);
++  const href = link.getAttribute('href');
++  if (!href || !(rel.includes('preload') || rel.includes('modulepreload') || rel.includes('prefetch'))) return;
++  if (_reportedPreloads.get(link) === href) return;
++  _reportedPreloads.set(link, href);
++  const report = () => { if (link.isConnected) _fireResourceEvent(link, 'load'); };
++  if (_scheduleAfter(0, report) === undefined) report();
++}
++// A connected link was inserted, or its rel or href changed.
++function _processLink(link) {
++  _reportPreload(link);
++  _loadLinkedStylesheet(link);
++}
++globalThis.__obscura_reportParsedPreloads = function() {
++  for (const link of document.querySelectorAll('link[rel][href]')) _reportPreload(link);
++};
++globalThis.__obscura_fireScriptEvent = function(nid, type) {
++  const script = _wrapEl(nid);
++  if (script) _fireResourceEvent(script, type);
++};
++
+ // A dynamically-inserted <link rel="stylesheet" href> must fetch, enter the
+ // live cascade, and then fire load. Framework route chunks commonly await this
+ // event before revealing their content; firing it while discarding the CSS
+@@ -2492,9 +2520,7 @@ function __prepareInsertedScript(script) {
+     // explicitly assigned `.async = false`. Keep that opt-out in insertion
+     // order; default/async=true scripts fetch concurrently and execute as soon
+     // as each response is ready.
+-    const explicitlyInOrder = !isModule
+-      && Object.prototype.hasOwnProperty.call(script, 'async')
+-      && script.async === false;
++    const explicitlyInOrder = !isModule && _asyncOptedOutScripts.has(script) && !script.async;
+     if (!isModule) {
+       // Fetch all dynamically inserted classics immediately. `async=false`
+       // changes only execution order: browsers still overlap their network
+@@ -2558,7 +2584,7 @@ function _runPostConnectionSteps(nodes) {
+       state.cursor = null;
+       const n = nodes[i];
+       __prepareInsertedSubtree(n);
+-      if (n instanceof Element && n.tagName === 'LINK') _loadLinkedStylesheet(n);
++      if (n instanceof Element && n.tagName === 'LINK') _processLink(n);
+     }
+     for (const n of nodes) _connectCustomElements(n, true);
+   } finally {
+@@ -4472,14 +4498,21 @@ function _offsetReference(element, horizontal) {
+   return document.body || null;
+ }
+ 
++function _isHtmlElementNamed(el, name) {
++  return el.localName === name && el.namespaceURI === "http://www.w3.org/1999/xhtml";
++}
+ // On an element whose interface lacks the property, the name is a plain expando.
+-function _putForwardTokenList(el, prop, attr, value) {
+-  if (el[prop] !== undefined) {
+-    el.setAttribute(attr, String(value));
+-    return;
+-  }
++function _defineExpando(el, prop, value) {
+   Object.defineProperty(el, prop, { value, writable: true, enumerable: true, configurable: true });
+ }
++function _putForwardTokenList(el, prop, attr, value) {
++  if (el[prop] !== undefined) el.setAttribute(attr, String(value));
++  else _defineExpando(el, prop, value);
++}
++// HTML "force async": a script made by createElement is async until its
++// `async` is assigned; one assigned false runs in insertion order.
++const _forceAsyncScripts = new WeakSet();
++const _asyncOptedOutScripts = new WeakSet();
+ class Element extends Node {
+   get assignedSlot() { return _assignedSlot(this, 'element', 'elementAssignedSlot'); }
+   constructor(nid) {
+@@ -4658,6 +4691,29 @@ class Element extends Node {
+     if (!this._classList) this._classList = new DOMTokenList(this, "class");
+     return this._classList;
+   }
++  get async() {
++    if (!_isHtmlElementNamed(this, "script")) return undefined;
++    return this.hasAttribute("async") || _forceAsyncScripts.has(this);
++  }
++  set async(v) {
++    if (!_isHtmlElementNamed(this, "script")) { _defineExpando(this, "async", v); return; }
++    _forceAsyncScripts.delete(this);
++    if (v) _asyncOptedOutScripts.delete(this);
++    else _asyncOptedOutScripts.add(this);
++    this.toggleAttribute("async", !!v);
++  }
++  get defer() { return _isHtmlElementNamed(this, "script") ? this.hasAttribute("defer") : undefined; }
++  set defer(v) {
++    if (_isHtmlElementNamed(this, "script")) this.toggleAttribute("defer", !!v);
++    else _defineExpando(this, "defer", v);
++  }
++  get as() {
++    return _isHtmlElementNamed(this, "link") ? (this.getAttribute("as") || "").toLowerCase() : undefined;
++  }
++  set as(v) {
++    if (_isHtmlElementNamed(this, "link")) this.setAttribute("as", String(v));
++    else _defineExpando(this, "as", v);
++  }
+   // [PutForwards=value]: assigning a string sets the attribute. Without a
+   // setter it throws in strict code, which every module is.
+   set classList(v) { this.setAttribute("class", String(v)); }
+@@ -4727,6 +4783,8 @@ class Element extends Node {
+     const observedOldValue = _attributeOldValuesWanted() ? this.getAttribute(n) : null;
+     const customOldValue = _customElementObserves(this, n) ? this.getAttribute(n) : undefined;
+     const value = String(v);
++    const linkChanged = (n === "rel" || n === "href") && this.localName === "link"
++      && this.getAttribute(n) !== value;
+     _dom("set_attribute", this._nid, n + "\0" + value);
+     if (detailsWasOpen !== null) _queueDetailsToggle(this, detailsWasOpen);
+     if (n === "src" && this.localName === "iframe" && !this.hasAttribute('srcdoc')) {
+@@ -4746,6 +4804,7 @@ class Element extends Node {
+       }
+     }
+     if (n === "style") _elementStyleGet(this)?._replaceFromAttribute(value);
++    if (linkChanged && this.isConnected) _processLink(this);
+     _eventHandlerAttributeChanged(this, n);
+     if (popoverPrev !== undefined) this._popoverTypeMaybeChanged(popoverPrev);
+     if (_hasMutationObservers()) _queueAttributeMutationRecord(this, n, null, observedOldValue);
+@@ -7076,6 +7135,7 @@ class Document extends Node {
+       el._templateContent = this.createDocumentFragment();
+       el._templateContent._fragmentContext = 'template';
+     }
++    if (localName === 'script') _forceAsyncScripts.add(el);
+     const definition = globalThis.customElements?._registry?.get(localName);
+     if (el && definition) globalThis.customElements._upgradeElement(el, definition);
+     return el;
+-- 
+2.54.0 (Apple Git-157)
+

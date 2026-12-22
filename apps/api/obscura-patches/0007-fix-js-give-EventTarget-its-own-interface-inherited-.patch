@@ -1,7 +1,7 @@
 From ed295b2d3e1f4a515a03b983fb9b24126fc48c78 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Tue, 22 Dec 2026 22:32:10 +0530
-Subject: [PATCH 07/17] fix(js): give EventTarget its own interface, inherited
+Subject: [PATCH 07/19] fix(js): give EventTarget its own interface, inherited
  by window and every node
 
 ---

@@ -1,7 +1,7 @@
 From 968ff063cbfcbf325678c1d2ab808f509dbf11fa Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Tue, 22 Dec 2026 23:43:40 +0530
-Subject: [PATCH 12/17] fix(js): expose HTMLDocument, the interface of every
+Subject: [PATCH 12/19] fix(js): expose HTMLDocument, the interface of every
  HTML document
 
 ---

@@ -1,7 +1,7 @@
 From f28b302139b55c1d0a33271310def9eacd43667e Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Tue, 22 Dec 2026 23:41:55 +0530
-Subject: [PATCH 10/17] fix(js): replacing an element's text disconnects the
+Subject: [PATCH 10/19] fix(js): replacing an element's text disconnects the
  custom elements it held
 
 ---

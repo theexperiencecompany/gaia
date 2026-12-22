@@ -1,7 +1,7 @@
 From 980947d843653ba4ccfe6d495ba352be24762a69 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Wed, 23 Dec 2026 00:24:08 +0530
-Subject: [PATCH 16/17] fix(layout): text links beside images and controls have
+Subject: [PATCH 16/19] fix(layout): text links beside images and controls have
  a box; display takes list-item and two keywords
 
 ---

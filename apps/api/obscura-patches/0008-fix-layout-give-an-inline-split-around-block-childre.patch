@@ -1,7 +1,7 @@
 From a5e59b2bb054b76baff9b573b4a92837f6ae5e32 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <aryan.k.randeriya@gmail.com>
 Date: Wed, 23 Sep 2026 19:44:13 +0530
-Subject: [PATCH 08/17] fix(layout): give an inline split around block children
+Subject: [PATCH 08/19] fix(layout): give an inline split around block children
  real geometry
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
