@@ -80,6 +80,8 @@ from lib.mutation_report import failures_beside_runner_fault, runner_fault, spli
 SCHEMA_VERSION = 2
 MAX_CHECK_PAGES = 6  # 100/page -> up to 600 check runs; plenty for any PR
 MAX_PARALLEL_FETCHES = 8
+# The required status gitea-mq posts on a PR in its queue.
+QUEUE_CHECK = "gitea-mq"
 TRUNK = "master"
 VERDICT_RELIST_ATTEMPTS = 3
 VERDICT_PREFIX = "verdict-"
@@ -1618,7 +1620,9 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     ]
     # quality-gate is only created once every lane it needs has finished, so a
     # head whose lanes are all done can still be waiting on it.
-    report["unreported_required"] = sorted(gate.required - {c["name"] for c in checks})
+    # The queue reports its own check only on a PR it has taken, so its silence is not a wait.
+    reported = {c["name"] for c in checks} | {QUEUE_CHECK}
+    report["unreported_required"] = sorted(gate.required - reported)
     report["gate_runs"] = len(gate.run_ids)
     # On a push past its gate, what still runs is the deploy, rollback included.
     report["gate_passed"] = (
