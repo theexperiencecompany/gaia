@@ -9,10 +9,10 @@ import {
   Mail01Icon,
   Target02Icon,
 } from "@icons";
+import { GoogleCalendarIcon } from "@shared/cards/brand-icons";
 import { FIXED_LOCALE, formatDay, formatTimeRange } from "@shared/utils";
 import type React from "react";
 import { useMemo } from "react";
-import { GoogleCalendarIcon } from "@/components/shared/icons";
 import { getEventColor } from "@/features/calendar/utils/eventColors";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";

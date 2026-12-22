@@ -8,11 +8,11 @@ import {
   Folder01Icon,
   Link04Icon,
 } from "@icons";
+import { BRIDGE_UP_COMMAND } from "@shared/cards/pairing-code";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   BRIDGE_ADD_COMMAND,
   BRIDGE_CLI_NAME,
-  BRIDGE_UP_COMMAND,
   DEVICE_BRIDGE_DOCS_URL,
 } from "../constants";
 import { useBridge } from "../hooks/useBridge";

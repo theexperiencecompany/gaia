@@ -11,6 +11,7 @@ import { Keyboard, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signOut } from "@/features/auth/auth-store";
 import { chatApi } from "@/features/chat/chat-api";
+import { useDraftStore } from "@/features/chat/draft-store";
 import {
   retryMessage,
   sendMessage,
@@ -42,7 +43,8 @@ export function ChatScreen() {
   const session = useSessionStore((state) => state.session);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+  const draft = useDraftStore((state) => state.draft);
+  const setDraft = useDraftStore((state) => state.setDraft);
   const inputRef = useRef<TextInput>(null);
 
   const { data: conversations = [] } = useConversationsQuery();
@@ -99,11 +101,7 @@ export function ChatScreen() {
     setDraft("");
     const target = sendMessage(activeId, text);
     if (target !== activeId) setActiveId(target);
-  }, [activeId, draft]);
-
-  const handleSuggestion = useCallback((text: string) => {
-    setDraft(text);
-  }, []);
+  }, [activeId, draft, setDraft]);
 
   const handleStop = useCallback(() => {
     if (!activeId) return;
@@ -122,10 +120,13 @@ export function ChatScreen() {
     [activeId],
   );
 
-  const handleFollowUp = useCallback((action: string) => {
-    setDraft(action);
-    requestAnimationFrame(() => inputRef.current?.focus());
-  }, []);
+  const handleFollowUp = useCallback(
+    (action: string) => {
+      setDraft(action);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    },
+    [setDraft],
+  );
 
   const handleNewChat = useCallback(() => {
     Keyboard.dismiss();
@@ -133,14 +134,17 @@ export function ChatScreen() {
     setDrawerOpen(false);
     setDraft("");
     requestAnimationFrame(() => inputRef.current?.focus());
-  }, []);
+  }, [setDraft]);
 
-  const handleSelectChat = useCallback((id: string) => {
-    Keyboard.dismiss();
-    setActiveId(id);
-    setDrawerOpen(false);
-    setDraft("");
-  }, []);
+  const handleSelectChat = useCallback(
+    (id: string) => {
+      Keyboard.dismiss();
+      setActiveId(id);
+      setDrawerOpen(false);
+      setDraft("");
+    },
+    [setDraft],
+  );
 
   const handleSignOut = useCallback(() => {
     setDrawerOpen(false);
@@ -167,7 +171,7 @@ export function ChatScreen() {
         onStop={handleStop}
         onRetry={handleRetry}
         onFollowUp={handleFollowUp}
-        onSuggestion={handleSuggestion}
+        onSuggestion={setDraft}
         busy={loading.visible || view.display !== DISPLAY_STATE.IDLE}
         inputRef={inputRef}
       />

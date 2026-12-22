@@ -22,7 +22,6 @@ import { ChatItemBoundary } from "@/features/chat/components/bubbles/bot/ChatIte
 import SearchedImageDialog from "@/features/chat/components/bubbles/bot/SearchedImageDialog";
 import GeneratedImageSheet from "@/features/chat/components/image/GeneratedImageSheet";
 import { LoadingIndicator } from "@/features/chat/components/interface/LoadingIndicator";
-import MemoryModal from "@/features/chat/components/memory/MemoryModal";
 import { useChatRows } from "@/features/chat/hooks/useChatRows";
 import { useConversationRow } from "@/features/chat/hooks/useConversationList";
 import { useMessageHighlight } from "@/features/chat/hooks/useMessageHighlight";
@@ -280,7 +279,6 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
   );
   const { sends } = useLiveConversation(activeConversationId);
   const [openGeneratedImage, setOpenGeneratedImage] = useState<boolean>(false);
-  const [openMemoryModal, setOpenMemoryModal] = useState<boolean>(false);
   // The open conversation's loading row, from its server state (plus voice/upload loading).
   // It moves with the rows' deferred snapshot (GaiaRow), so it never hides before what it stood in for shows.
   const live = useActiveLiveLoading();
@@ -327,7 +325,6 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
     () => ({
       setImageData,
       setOpenImage: setOpenGeneratedImage,
-      onOpenMemoryModal: () => setOpenMemoryModal(true),
       onRetry: handleRetry,
       isRetrying,
       isConvoSystemGenerated: isSystemGenerated,
@@ -373,10 +370,6 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
         imageData={imageData}
         openImage={openGeneratedImage}
         setOpenImage={setOpenGeneratedImage}
-      />
-      <MemoryModal
-        isOpen={openMemoryModal}
-        onClose={() => setOpenMemoryModal(false)}
       />
       <SearchedImageDialog />
       <CreatedByGAIABanner

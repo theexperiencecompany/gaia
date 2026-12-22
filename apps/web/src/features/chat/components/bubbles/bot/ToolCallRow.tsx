@@ -3,12 +3,13 @@
 import { Chip } from "@heroui/react";
 import { PuzzleIcon } from "@icons";
 import type { ToolCallsDataEntryData } from "@shared/api/generated";
+import { ShieldAlertIcon } from "@shared/cards/brand-icons";
 import type { ApprovalEnd, ApprovalLabels } from "@shared/chat";
 import { approvalLabel } from "@shared/chat";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
-import { ChevronDown, ShieldAlertIcon } from "@/components/shared/icons";
+import { ChevronDown } from "@/components/shared/icons";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { CompactMarkdown } from "@/components/ui/CompactMarkdown";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";

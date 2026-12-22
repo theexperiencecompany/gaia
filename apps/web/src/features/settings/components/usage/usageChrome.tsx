@@ -2,8 +2,8 @@
 
 import { Tooltip } from "@heroui/react";
 import { InformationCircleIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { overlayVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 export const ACCENT = "#00bbff"; // brand blue — capacity meters
 export const HEALTHY = "#30d158"; // apple green — the activity trend
 export const NEAR = "#fbbf24"; // amber — approaching the limit

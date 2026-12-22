@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 
+import { CalendarOptionsCard } from "@shared/cards/CalendarOptionsCard";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { CalendarOptions } from "@/types/features/calendarTypes";
-
-import { CalendarEventReadonlySection } from "./CalendarEventReadonlySection";
 import { renderTool } from "./TextBubble/ToolRenderers";
 
 const event: CalendarOptions = {
@@ -18,7 +17,7 @@ const event: CalendarOptions = {
 
 describe("CalendarEventReadonlySection", () => {
   it("renders stored event details for a restored legacy conversation", () => {
-    render(<CalendarEventReadonlySection calendar_options={[event]} />);
+    render(<CalendarOptionsCard calendar_options={[event]} />);
 
     expect(screen.getByText("Quarterly review")).toBeDefined();
     expect(screen.getByText("Go over the numbers")).toBeDefined();
@@ -36,14 +35,14 @@ describe("CalendarEventReadonlySection", () => {
   });
 
   it("is read-only — no confirm or add action", () => {
-    render(<CalendarEventReadonlySection calendar_options={[event]} />);
+    render(<CalendarOptionsCard calendar_options={[event]} />);
 
     expect(screen.queryByRole("button", { name: /confirm|add/i })).toBeNull();
   });
 
   it("renders nothing when no option carries a summary", () => {
     const { container } = render(
-      <CalendarEventReadonlySection
+      <CalendarOptionsCard
         calendar_options={[{ summary: "" } as CalendarOptions]}
       />,
     );

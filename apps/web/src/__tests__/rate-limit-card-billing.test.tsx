@@ -11,7 +11,7 @@ vi.mock("@/features/settings/hooks/useSetupStatus", () => ({
   useDeployment: () => deployment,
 }));
 
-import { useRateLimitCard } from "@/features/chat/hooks/useRateLimitCard";
+import { useRateLimitCard } from "@shared/cards/useRateLimitCard";
 
 const LIMITED = {
   feature: "deep_research",

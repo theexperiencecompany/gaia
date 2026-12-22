@@ -3,6 +3,7 @@
 import { Modal } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { DraftedWorkflow } from "@shared/api/generated";
+import type { DraftApproval } from "@shared/cards/workflow-draft";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
@@ -11,7 +12,6 @@ import {
   modalVariants,
   overlayVariants,
 } from "@/components/shared/controlVariants";
-import type { DraftApproval } from "@/features/workflows/components/workflow-modal/draftApproval";
 import {
   initialWorkflowModalUiState,
   workflowModalUiReducer,

@@ -294,16 +294,12 @@ const COMPONENT_ALLOWLIST_PREFIXES = [
 
 const COMPONENT_ALLOWLIST_FILES = new Set([
   "apps/web/src/components/shared/icons.tsx",
-  "apps/mobile/src/lib/gaia-icons.tsx",
+  "apps/mobile/src/components/icons/index.tsx",
   "apps/web/src/features/workflows/components/shared/WorkflowCardComponents.tsx",
   "apps/web/src/features/chat/tool-data/cards/streaming-meta-cards.tsx",
   "apps/web/src/app/api/og/shared.tsx",
-  "apps/mobile/src/features/chat/tool-data/cards/streaming-meta-cards.tsx",
   "packages/cli/src/ui/screens/init.tsx",
   "packages/cli/src/ui/components/shared-steps.tsx",
-  "apps/mobile/src/features/workflows/components/workflow-skeletons.tsx",
-  "apps/mobile/src/features/chat/tool-data/primitives/web-result-primitives.tsx",
-  "apps/mobile/src/features/settings/components/settings-row.tsx",
 ]);
 
 const COMPONENT_ALLOWLIST_SUFFIXES = [

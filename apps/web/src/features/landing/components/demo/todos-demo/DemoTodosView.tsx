@@ -12,12 +12,12 @@ import {
   Tag01Icon,
   ZapIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDay } from "@shared/utils";
 import { formatDistanceToNow } from "date-fns";
 import { useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import {
   DEMO_PROJECTS,

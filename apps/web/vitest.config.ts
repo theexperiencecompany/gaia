@@ -40,6 +40,7 @@ export default defineConfig({
     // (which import "@icons" / "@shared/*") resolve under vitest.
     alias: {
       "@": path.resolve(__dirname, "src"),
+      "@card-kit": path.resolve(__dirname, "src/components/card-kit"),
       "@icons": path.resolve(
         __dirname,
         "node_modules/@theexperiencecompany/gaia-icons/dist/solid-rounded",

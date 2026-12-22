@@ -21,6 +21,7 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Toaster } from "sonner-native";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
@@ -84,8 +85,15 @@ export default function RootLayout() {
             <Stack.Screen name="auth/scan" />
             <Stack.Screen name="auth/callback" />
             <Stack.Screen name="settings" />
+            <Stack.Screen
+              name="image"
+              options={{ presentation: "fullScreenModal" }}
+            />
+            <Stack.Screen name="artifact" options={{ presentation: "modal" }} />
+            <Stack.Screen name="file" options={{ presentation: "modal" }} />
           </Stack>
           <StatusBar style="light" />
+          <Toaster theme="dark" position="top-center" />
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -9,12 +9,12 @@ import {
   MessageMultiple02Icon,
   PlayIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useMemo } from "react";
 import { DiscordIcon } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
 import { useConversationList } from "@/features/chat/hooks/useConversationList";

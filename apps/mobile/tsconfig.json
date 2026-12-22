@@ -4,15 +4,18 @@
     "paths": {
       "@/*": ["./src/*"],
       "@/assets/*": ["./assets/*"],
+      "@card-kit": ["./src/components/card-kit/index.tsx"],
+      "@card-kit/*": ["./src/components/card-kit/*"],
       "@icons": ["./src/components/icons/index.tsx"],
       "@gaia/shared": ["../../libs/shared/ts/src/index.ts"],
       "@gaia/shared/*": ["../../libs/shared/ts/src/*"],
       "@shared/*": ["../../libs/shared/*"]
     },
-    "lib": ["ESNext", "DOM"],
+    "lib": ["ES2022", "DOM"],
     "types": ["node"]
   },
   "include": [
+    "../../libs/shared/ts/src/cards/**/*.tsx",
     "src/**/*.ts",
     "src/**/*.tsx",
     ".expo/types/**/*.ts",

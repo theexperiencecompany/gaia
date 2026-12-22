@@ -73,7 +73,9 @@ export function AiMessage({
         <TimelineSteps steps={timeline.steps} isStreaming={streaming} />
       ) : null}
 
-      {hasCards ? <ToolTimelineCards cards={timeline.cards} /> : null}
+      {hasCards ? (
+        <ToolTimelineCards cards={timeline.cards} isStreaming={streaming} />
+      ) : null}
 
       {hasImage && imageUrl ? (
         <View style={styles.imageWrap}>

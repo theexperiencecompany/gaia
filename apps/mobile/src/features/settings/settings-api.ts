@@ -1,3 +1,7 @@
+import type {
+  ChannelPreferences,
+  QuietHours,
+} from "@gaia/shared/api/generated";
 import { apiRequest } from "@/lib/api";
 
 export const NOTIFICATION_CHANNELS = [
@@ -7,12 +11,11 @@ export const NOTIFICATION_CHANNELS = [
   "imessage",
   "slack",
   "discord",
-] as const;
+] as const satisfies readonly (keyof ChannelPreferences)[];
 
-export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
-export type ChannelPreferences = Record<NotificationChannel, boolean>;
+export type ChannelWithSwitch = keyof ChannelPreferences;
 
-export const CHANNEL_LABELS: Record<NotificationChannel, string> = {
+export const CHANNEL_LABELS: Record<ChannelWithSwitch, string> = {
   email: "Email",
   telegram: "Telegram",
   whatsapp: "WhatsApp",
@@ -39,12 +42,6 @@ export const PLATFORM_LABELS: Record<string, string> = {
 
 export type PlatformLinks = Record<string, Record<string, unknown>>;
 
-export interface QuietHours {
-  enabled: boolean;
-  start_hour: number;
-  end_hour: number;
-}
-
 export function fetchQuietHours(): Promise<QuietHours> {
   return apiRequest<QuietHours>("/user/quiet-hours");
 }
@@ -61,7 +58,7 @@ export function fetchChannelPreferences(): Promise<ChannelPreferences> {
 }
 
 export async function updateChannelPreference(
-  channel: NotificationChannel,
+  channel: ChannelWithSwitch,
   enabled: boolean,
 ): Promise<void> {
   await apiRequest("/notifications/preferences/channels", {

@@ -1,6 +1,6 @@
 import { Chip } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import type { ImageProps } from "next/image";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 export default function IntegrationStrip({

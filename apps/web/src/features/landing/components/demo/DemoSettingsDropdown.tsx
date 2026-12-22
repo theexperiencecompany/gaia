@@ -25,9 +25,9 @@ import {
   UserCircleIcon,
   WhatsappIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import { NestedMenuTooltip } from "@/features/settings/components/NestedMenuTooltip";
 import { useNestedMenu } from "@/features/settings/hooks/useNestedMenu";
 

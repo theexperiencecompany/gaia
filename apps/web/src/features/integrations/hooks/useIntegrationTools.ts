@@ -1,7 +1,8 @@
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { toTitleCase } from "@shared/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { formatToolName, toTitleCase } from "@/features/chat/utils/chatUtils";
+import { formatToolName } from "@/features/chat/utils/chatUtils";
 
 import { integrationQueries } from "../api/queries";
 import { escapeRegExp } from "../utils/toolMentions";

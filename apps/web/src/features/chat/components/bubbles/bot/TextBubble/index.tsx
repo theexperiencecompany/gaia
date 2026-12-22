@@ -21,7 +21,6 @@ import { RichContentRenderer } from "../../../interface/RichContentRenderer";
 import { ChatItemBoundary } from "../ChatItemBoundary";
 import { StoppedNote } from "../StoppedNote";
 import type { ApprovalReceipt } from "../SubagentRow";
-import TodoProgressSection from "../TodoProgressSection";
 import UnifiedToolThread, { type TimelineItem } from "../UnifiedToolThread";
 import { getTypedData, renderTool } from "./ToolRenderers";
 import { useToolRenderAudit } from "./useToolRenderAudit";
@@ -401,20 +400,6 @@ export default function TextBubble({
       {cards.map(({ key: entryKey, card }) => {
         const toolName = card.tool_name;
 
-        if (toolName === "todo_progress") {
-          const data = getTypedData(card, "todo_progress");
-          return data ? (
-            <ChatItemBoundary
-              key={`${baseId}-tool-${entryKey}`}
-              item={toolName}
-              messageId={message_id}
-              resetKey={data}
-            >
-              <TodoProgressSection todo_progress={data} isStreaming={loading} />
-            </ChatItemBoundary>
-          ) : null;
-        }
-
         const typedData = getTypedData(card, toolName);
         if (!typedData) return null;
 
@@ -425,7 +410,10 @@ export default function TextBubble({
             messageId={message_id}
             resetKey={typedData}
           >
-            {renderTool(toolName, typedData, { timestamp: card.timestamp })}
+            {renderTool(toolName, typedData, {
+              timestamp: card.timestamp,
+              isStreaming: loading,
+            })}
           </ChatItemBoundary>
         );
       })}

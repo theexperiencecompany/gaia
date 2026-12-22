@@ -4,7 +4,7 @@ import { test as base } from "@e2e-dev/mobile";
 import type { APIRequest } from "e2e";
 
 /** Origin of the local GAIA sim stack the suite runs against (ports from .env.worktree). */
-export const API_ORIGIN = (
+const API_ORIGIN = (
   process.env.GAIA_API_ORIGIN ??
   `http://localhost:${process.env.API_PORT ?? "8120"}`
 ).replace(/\/+$/, "");
@@ -19,7 +19,7 @@ export interface MobileAccount {
 }
 
 /** Mint a fresh dev user with onboarding complete and (by default) one seeded conversation. */
-export async function createAccount(
+async function createAccount(
   request: APIRequest,
   { conversations = 1 }: { conversations?: number } = {},
 ): Promise<MobileAccount> {
@@ -45,7 +45,7 @@ export async function createAccount(
   return { email, userId: id, headers: { "X-Dev-User": email } };
 }
 
-export async function removeAccount(
+async function removeAccount(
   request: APIRequest,
   account: MobileAccount,
 ): Promise<void> {

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
+
+import type { ToolCallEntry } from "@shared/chat";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-
-import type { ToolCallEntry } from "@/config/registries/toolRegistry";
 import UnifiedToolThread from "@/features/chat/components/bubbles/bot/UnifiedToolThread";
 
 const ATTIO_LOGO = "https://logos.composio.dev/api/attio";

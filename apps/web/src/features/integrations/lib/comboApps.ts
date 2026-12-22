@@ -1,5 +1,5 @@
+import { faviconUrl } from "@shared/cards/favicon";
 import type { IntegrationCombo } from "@/features/integrations/data/combosData";
-import { faviconUrl } from "@/lib/favicon";
 
 /** Tool slugs the combo data spells two ways, folded onto the one app page they share. */
 const TOOL_SLUG_ALIASES: Record<string, string> = {

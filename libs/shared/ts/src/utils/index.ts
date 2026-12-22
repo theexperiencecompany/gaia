@@ -39,6 +39,7 @@ export {
   formatPlanName,
   formatRunCount,
   getTriggerLabel,
+  toTitleCase,
   truncateText,
 } from "./formatters";
 export {

@@ -14,12 +14,12 @@ import {
   WorkflowSquare05Icon,
   ZapIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDay } from "@shared/utils";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import {
   DUMMY_CALENDARS,

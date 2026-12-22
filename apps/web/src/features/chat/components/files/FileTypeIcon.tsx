@@ -1,13 +1,8 @@
 "use client";
 
+import { DOCUMENT_PATH, FILE_TYPE_STYLES } from "@shared/cards/file-types";
 import * as m from "motion/react-m";
 import { useId } from "react";
-import { FILE_TYPE_STYLES } from "@/features/chat/components/files/fileTypeConfig";
-
-const DOCUMENT_PATH = [
-  "M176,109 C174.896,109 174,108.104 174,107 L174,103 L180,109 L176,109 L176,109 Z",
-  "M174,101 L174,101.028 C173.872,101.028 160,101 160,101 C157.791,101 156,102.791 156,105 L156,129 C156,131.209 157.791,133 160,133 L178,133 C180.209,133 182,131.209 182,129 L182,111 L182,109 L174,101 L174,101 Z",
-].join(" ");
 
 // The document sits inside a 32x32 viewBox (x: 9.375%..90.625%, full height),
 // centered horizontally. Content overlays that same region.

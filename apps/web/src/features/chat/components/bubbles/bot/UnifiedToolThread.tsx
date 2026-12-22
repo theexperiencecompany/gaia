@@ -1,13 +1,10 @@
 "use client";
 
 import { Accordion, AccordionItem } from "@heroui/react";
+import { accordionVariants } from "@shared/cards/accordionVariants";
+import type { SubagentGroupData, ToolCallEntry } from "@shared/chat";
 import { useMemo, useState } from "react";
-import { accordionVariants } from "@/components/shared/accordionVariants";
 import { ChevronDown } from "@/components/shared/icons";
-import type {
-  SubagentGroupData,
-  ToolCallEntry,
-} from "@/config/registries/toolRegistry";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { type ApprovalReceipt, StepRow, SubagentRow } from "./SubagentRow";
 

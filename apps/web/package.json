@@ -113,7 +113,6 @@
     "canvas-confetti": "^1.9.4",
     "chrono-node": "^2.10.1",
     "cmdk": "^1.1.1",
-    "cronstrue": "^3.24.0",
     "d3": "^7.9.0",
     "date-fns": "^4.4.0",
     "dexie": "^4.4.4",

@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 /** The wind tile shows a speed, or is left out when the report has no wind; never "undefined m/s". */
 import type { WeatherReport } from "@shared/api/generated";
+import { WeatherCard } from "@shared/cards/WeatherCard";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-
-import { WeatherCard } from "@/features/weather/components/WeatherCard";
 
 const REPORT: WeatherReport = {
   clouds: null,

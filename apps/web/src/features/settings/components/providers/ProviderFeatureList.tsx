@@ -2,7 +2,7 @@
 
 import { Accordion } from "@heroui/react";
 import type { ProviderFeature } from "@shared/api/generated";
-import { accordionVariants } from "@/components/shared/accordionVariants";
+import { accordionVariants } from "@shared/cards/accordionVariants";
 import type {
   ProviderCatalog,
   SetupStatus,

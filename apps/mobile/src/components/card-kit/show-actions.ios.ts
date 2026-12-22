@@ -1,0 +1,18 @@
+import type { MenuAction } from "@gaia/shared/cards/menu";
+import { ActionSheetIOS } from "react-native";
+
+/** iPhone's own action sheet. */
+export function showActions(actions: MenuAction[], onClose: () => void) {
+  ActionSheetIOS.showActionSheetWithOptions(
+    {
+      options: [...actions.map(({ label }) => label), "Cancel"],
+      cancelButtonIndex: actions.length,
+      message: actions.length === 1 ? actions[0].hint : undefined,
+      userInterfaceStyle: "dark",
+    },
+    (index) => {
+      onClose();
+      actions[index]?.onPress();
+    },
+  );
+}

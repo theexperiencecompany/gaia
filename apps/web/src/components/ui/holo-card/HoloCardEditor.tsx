@@ -27,12 +27,13 @@ function random(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 }
 
+import { TwitterIcon } from "@shared/cards/brand-icons";
 import {
   overlayVariants,
   sliderVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { Dices, TwitterIcon } from "@/components/shared/icons";
+import { Dices } from "@/components/shared/icons";
 import { holoCardApi } from "@/features/onboarding/api/holoCardApi";
 import { toast } from "@/lib/toast";
 import { HoloCard } from "./HoloCard";

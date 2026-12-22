@@ -1,41 +1,29 @@
 @import "tailwindcss";
 @import "uniwind";
 
+@source "../../libs/shared/ts/src/cards";
+
+/* Web's dark values under web's names (apps/web/src/app/styles/tokens.css), so a shared card's classes resolve alike. */
 @theme {
-  --color-background: #05070d;
-  --color-foreground: #f4f6fb;
+  --color-background: #000000;
+  --color-foreground: #ecedee;
+  --color-surface: #18181b;
+  --color-muted: #a1a1aa;
+  --color-border: hsl(216 34% 17%);
 
-  --color-card: #0b101b;
-  --color-card-foreground: #f4f6fb;
-
-  --color-muted: #0f1629;
-  --color-muted-foreground: #7f8ea3;
-
-  --color-accent: #1d283a;
-  --color-accent-foreground: #f8fafc;
-
+  --color-accent: #00bbff;
+  --color-accent-foreground: #000000;
   --color-primary: #00bbff;
   --color-primary-foreground: #000000;
 
-  --color-secondary: #0f172a;
-  --color-secondary-foreground: #f8fafc;
+  /* The purple of web's gaia-hue-secondary chips. */
+  --color-secondary: #ae7ede;
 
-  --color-border: #1d283a;
-  --color-input: #1d283a;
-  --color-ring: #1d283a;
-
-  --color-destructive: #811d1d;
-  --color-destructive-foreground: #f8fafc;
-
-  --color-success: #22c55e;
-  --color-success-foreground: #000000;
-
-  --color-warning: #eab308;
-  --color-warning-foreground: #000000;
-
-  --color-error: #ef4444;
-  --color-error-foreground: #ffffff;
-
-  --color-info: #3b82f6;
-  --color-info-foreground: #ffffff;
+  --color-success: #17c964;
+  --color-warning: #f5a524;
+  --color-warning-100: #62420e;
+  --color-warning-400: #f5a524;
+  --color-warning-500: #f7b750;
+  --color-warning-700: #fbdba7;
+  --color-danger: #f31260;
 }

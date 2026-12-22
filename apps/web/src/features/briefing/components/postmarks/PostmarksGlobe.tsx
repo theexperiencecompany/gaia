@@ -1,9 +1,9 @@
 "use client";
 
 import type { Postmark } from "@shared/api/generated";
+import { foldedBrief } from "@shared/cards/brief";
 import type { ProjectionSpecification } from "maplibre-gl";
 import { useMemo } from "react";
-
 import {
   MapArc,
   type MapArcDatum,
@@ -15,7 +15,6 @@ import {
 import { useGlobeSpin } from "../../hooks/useGlobeSpin";
 import { useNightGlobeBasemap } from "../../hooks/useNightGlobeBasemap";
 import type { BriefTriggerState } from "../../hooks/useOpenBrief";
-import { foldedBrief } from "../../utils/briefCard";
 import { BriefingFold } from "../BriefingFold";
 import { BriefTrigger } from "../BriefTrigger";
 import { PostmarkCard } from "./PostmarkCard";

@@ -2,11 +2,11 @@
 
 import { Chip, InputGroup, ListBox, Select, TextField } from "@heroui/react";
 import { SearchIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
-import { toneVariants } from "@/components/shared/tone";
 import { INTEGRATION_CATEGORIES } from "@/features/integrations/constants/categories";
 import { cn } from "@/lib/utils";
 

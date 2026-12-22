@@ -1,17 +1,11 @@
 import type {
+  AuthenticatedUserResponse,
   QrClaimRequest,
   QrClaimResponse,
 } from "@gaia/shared/api/generated";
 import { apiRequest } from "@/lib/api";
 import { AUTH_REDIRECT_URI, normalizeOrigin } from "@/lib/constants";
 import type { Session, UserProfile } from "@/lib/session";
-
-export interface UserMeResponse {
-  user_id: string;
-  email: string;
-  name?: string | null;
-  picture?: string | null;
-}
 
 interface Credentials {
   token?: string | null;
@@ -32,7 +26,12 @@ export function displayNameFor(user: {
   return cleaned.replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-export function toProfile(user: UserMeResponse): UserProfile {
+export function toProfile(
+  user: Pick<
+    AuthenticatedUserResponse,
+    "user_id" | "email" | "name" | "picture"
+  >,
+): UserProfile {
   const email = user.email ?? "";
   return {
     id: user.user_id ?? email,
@@ -46,7 +45,7 @@ export async function fetchMe(
   origin: string,
   credentials: Credentials,
 ): Promise<UserProfile> {
-  const data = await apiRequest<UserMeResponse>("/user/me", {
+  const data = await apiRequest<AuthenticatedUserResponse>("/user/me", {
     origin,
     credentials,
     skipAuthFailure: true,

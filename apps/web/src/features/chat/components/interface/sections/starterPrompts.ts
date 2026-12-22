@@ -25,14 +25,11 @@ import {
   ZapIcon,
 } from "@icons";
 import {
-  type ProfessionArchetype,
   pickStarterPrompts as pickSharedStarterPrompts,
   type StarterPrompt as SharedStarterPrompt,
   type StarterPromptIcon,
 } from "@shared/chat";
 import type { ComponentType } from "react";
-
-export type { ProfessionArchetype };
 
 export interface StarterPrompt extends Omit<SharedStarterPrompt, "icon"> {
   icon: ComponentType<IconProps>;

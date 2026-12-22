@@ -2,20 +2,18 @@
 
 import { Chip } from "@heroui/react";
 import { NewsIcon } from "@icons";
-import { formatDate, formatDay, TODAY } from "@shared/utils";
-import { parseISO } from "date-fns";
-import Image from "next/image";
-import { useId, useState } from "react";
-
+import type { FoldedBriefSummary } from "@shared/cards/brief";
 import {
   NESTED_TONE,
   type SurfaceTone,
   surfaceVariants,
-} from "@/components/shared/surfaceVariants";
+} from "@shared/cards/surface";
+import { formatDate, formatDay, TODAY } from "@shared/utils";
+import { parseISO } from "date-fns";
+import Image from "next/image";
+import { useId, useState } from "react";
 import { cn } from "@/lib/utils";
-
 import type { BriefTriggerState } from "../hooks/useOpenBrief";
-import type { FoldedBriefSummary } from "../utils/briefCard";
 import { BriefTrigger } from "./BriefTrigger";
 
 /** Below this, a waiting count is the ordinary day and not worth a line. */

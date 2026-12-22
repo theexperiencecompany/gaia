@@ -1,3 +1,4 @@
+export type { BriefCard } from "@shared/cards/brief";
 export {
   briefingApi,
   briefingEditionsQuery,
@@ -13,12 +14,6 @@ export { FoldedBriefCard } from "./components/FoldedBriefCard";
 export { PostmarksGlobe } from "./components/postmarks/LazyPostmarksGlobe";
 export { StampCollection } from "./components/postmarks/StampCollection";
 export { BRIEF_LETTER_MAX_WIDTH_PX, BRIEF_LETTER_WIDTH } from "./letterTokens";
-export {
-  type BriefCard,
-  briefPath,
-  foldedBrief,
-  notificationBrief,
-} from "./utils/briefCard";
 export { quietHoursLanding } from "./utils/briefSchedule";
 export {
   type BriefsOffBlock,

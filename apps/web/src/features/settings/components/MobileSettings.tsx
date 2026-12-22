@@ -2,6 +2,7 @@
 
 import { Chip } from "@heroui/react";
 import { SmartPhone01Icon } from "@icons";
+import type { QrDevice, QrDevicesResponse } from "@shared/api/generated";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkMobileQr } from "@/features/mobile-connect/LinkMobileQr";
@@ -11,16 +12,6 @@ const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(
   /\/+$/,
   "",
 );
-
-interface LinkedDevice {
-  id: string;
-  name: string;
-  model: string | null;
-  platform: string;
-  os_version: string | null;
-  linked_at: string;
-  last_seen_at: string | null;
-}
 
 function linkedLabel(iso: string): string {
   const minutes = Math.max(
@@ -34,7 +25,7 @@ function linkedLabel(iso: string): string {
   return `Linked ${Math.floor(hours / 24)}d ago`;
 }
 
-function deviceMeta(device: LinkedDevice): string {
+function deviceMeta(device: QrDevice): string {
   return (
     [device.model, device.os_version ? `iOS ${device.os_version}` : null]
       .filter(Boolean)
@@ -43,7 +34,7 @@ function deviceMeta(device: LinkedDevice): string {
 }
 
 export default function MobileSettings() {
-  const [devices, setDevices] = useState<LinkedDevice[] | null>(null);
+  const [devices, setDevices] = useState<QrDevice[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -57,8 +48,8 @@ export default function MobileSettings() {
         headers: { Accept: "application/json" },
       });
       if (!response.ok) throw new Error(String(response.status));
-      const data = (await response.json()) as { devices?: LinkedDevice[] };
-      const next = data.devices ?? [];
+      const data = (await response.json()) as QrDevicesResponse;
+      const next = data.devices;
       setDevices(next);
       setFailed(false);
       if (next.length > previousCount.current) setShowQr(false);
@@ -195,8 +186,7 @@ export default function MobileSettings() {
                       <GaiaButton
                         data-testid={`unlink-device-${device.id}`}
                         size="sm"
-                        variant="text"
-                        className="text-red-400 hover:text-red-300"
+                        variant="danger-soft"
                         onPress={() => setConfirmId(device.id)}
                       >
                         Remove

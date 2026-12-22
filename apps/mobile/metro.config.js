@@ -14,6 +14,7 @@ config.resolver.nodeModulesPaths = [
 ];
 config.resolver.extraNodeModules = {
   "@shared": path.resolve(workspaceRoot, "libs/shared"),
+  "@card-kit": path.resolve(projectRoot, "src/components/card-kit"),
   "@icons": path.resolve(projectRoot, "src/components/icons"),
   "@gaia/shared": path.resolve(workspaceRoot, "libs/shared/ts/src"),
 };

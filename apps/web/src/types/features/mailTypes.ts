@@ -1,7 +1,5 @@
 import type {
-  AttachmentDisplay,
   EmailComposeCard,
-  EmailSentDraftCard,
   GmailMessageSummary,
 } from "@shared/api/generated";
 
@@ -44,15 +42,6 @@ export interface EmailBody {
   attachmentId?: string;
 }
 
-export type {
-  ContactData,
-  EmailFetchData,
-  EmailThreadData,
-  PeopleSearchData,
-} from "@shared/chat";
+export type { EmailFetchData } from "@shared/chat";
 
 export type EmailComposeData = EmailComposeCard;
-
-export type EmailSentData = EmailComposeCard | EmailSentDraftCard;
-
-export type EmailAttachmentMeta = AttachmentDisplay;

@@ -3,10 +3,10 @@
 import { Chip, Spinner, Tooltip } from "@heroui/react";
 import { Delete02Icon, PencilEdit02Icon } from "@icons";
 import type { MemoryEntry } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import { formatDistanceToNow } from "date-fns";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { cn } from "@/lib/utils";
 

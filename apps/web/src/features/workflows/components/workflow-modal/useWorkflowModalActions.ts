@@ -1,6 +1,7 @@
 "use client";
 
 import type { MyIntegrationItem } from "@shared/api/generated";
+import type { DraftApproval } from "@shared/cards/workflow-draft";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Dispatch } from "react";
 import { useCallback, useMemo, useState } from "react";
@@ -16,7 +17,6 @@ import { useRouter } from "@/i18n/navigation";
 import { toast } from "@/lib/toast";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import type { PublicWorkflowStep } from "@/types/features/workflowTypes";
-
 import { workflowKeys } from "../../api/queryKeys";
 import { type Workflow, workflowApi } from "../../api/workflowApi";
 import { REGENERATION_REASONS } from "../../constants/regeneration";
@@ -32,7 +32,6 @@ import { draftedFromForm } from "../../utils/draftedWorkflow";
 import { gateEditFor } from "../../utils/gateEdit";
 import { mentionedIntegrationIds } from "../../utils/integrationMentions";
 import { missingIntegrationsMessage } from "../shared/workflowCardHelpers";
-import type { DraftApproval } from "./draftApproval";
 import type { WorkflowModalUiAction, WorkflowModalUiState } from "./modalState";
 import { useDraftApproval } from "./useDraftApproval";
 

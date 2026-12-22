@@ -1,10 +1,10 @@
 import { Accordion, Chip, InputGroup, ScrollShadow } from "@heroui/react";
 import { Cancel01Icon, GridIcon, SearchIcon, Tick02Icon } from "@icons";
+import { accordionVariants } from "@shared/cards/accordionVariants";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import type React from "react";
 import { useMemo, useState } from "react";
-import { accordionVariants } from "@/components/shared/accordionVariants";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";

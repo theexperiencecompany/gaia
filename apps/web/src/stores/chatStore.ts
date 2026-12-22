@@ -1,3 +1,4 @@
+import type { SessionFile } from "@shared/chat";
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { IConversation } from "@/lib/db/chatDb";
@@ -6,7 +7,6 @@ import type {
   ReplyToMessageData,
   SelectedCalendarEventData,
 } from "@/stores/composerStore.types";
-import type { ArtifactData } from "@/types/features/toolDataTypes";
 import type { WorkflowData } from "@/types/features/workflowTypes";
 import type { FileData } from "@/types/shared/fileTypes";
 
@@ -35,9 +35,9 @@ export interface OptimisticMessage {
 interface ChatState {
   conversations: IConversation[];
   // Per-conversation artifact registry keyed by path, resolving a message's path references to
-  // full ArtifactData. Hydrated from IConversation.artifacts on load/sync, updated live by SSE,
+  // full SessionFile. Hydrated from IConversation.artifacts on load/sync, updated live by SSE,
   // and persisted back to IndexedDB at end-of-stream.
-  artifactsByConversation: Record<string, Record<string, ArtifactData>>;
+  artifactsByConversation: Record<string, Record<string, SessionFile>>;
   activeConversationId: string | null;
   hydrationCompleted: boolean; // True when IndexedDB hydration is done
   // Single optimistic message for new conversations (not yet persisted to IndexedDB)
@@ -52,7 +52,7 @@ interface ChatState {
   removeConversation: (conversationId: string) => void;
   /** Replace the artifact registries of the conversations named, in one write. */
   setConversationArtifacts: (
-    artifactsByConversation: Readonly<Record<string, ArtifactData[]>>,
+    artifactsByConversation: Readonly<Record<string, SessionFile[]>>,
   ) => void;
   setActiveConversationId: (id: string | null) => void;
   setHydrationCompleted: (completed: boolean) => void;
@@ -111,14 +111,14 @@ export const useChatStore = create<ChatState>((set) => ({
 
   // Server registry entries persist only per-file fields (path, size, mtime, content type) —
   // the conversation id is the document key, not an element field. Stamp it back on as
-  // session_id so every map entry is complete ArtifactData (fetch URLs are built from it).
+  // session_id so every map entry is complete SessionFile (fetch URLs are built from it).
   setConversationArtifacts: (artifactsByConversation) =>
     set((state) => {
       const next = { ...state.artifactsByConversation };
       for (const [conversationId, artifacts] of Object.entries(
         artifactsByConversation,
       )) {
-        const registry: Record<string, ArtifactData> = {};
+        const registry: Record<string, SessionFile> = {};
         for (const artifact of artifacts) {
           if (!artifact?.path) continue;
           registry[artifact.path] = { ...artifact, session_id: conversationId };
@@ -185,9 +185,9 @@ if (typeof window !== "undefined") {
 
 // Stable empty reference so conversations with no artifacts don't trigger
 // re-renders by returning a fresh object each call.
-const EMPTY_ARTIFACT_MAP: Record<string, ArtifactData> = {};
+const EMPTY_ARTIFACT_MAP: Record<string, SessionFile> = {};
 
-/** Path→ArtifactData map for a conversation, for resolving message references. */
+/** Path→SessionFile map for a conversation, for resolving message references. */
 export const useConversationArtifacts = (conversationId: string) =>
   useChatStore(
     (state) =>

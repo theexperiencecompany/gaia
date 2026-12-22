@@ -4,8 +4,8 @@
  * (a run that failed mid-handoff), or the prompt would sit under "Didn't finish".
  */
 
+import { foldBrowserTask } from "@shared/cards/browser-task";
 import { describe, expect, it } from "vitest";
-import { foldBrowserTask } from "@/features/browser/utils";
 import type { BrowserTaskSnapshot } from "@/types/features/browserTaskTypes";
 
 const asked: BrowserTaskSnapshot[] = [

@@ -5,6 +5,8 @@ export interface IconProps {
   width?: number;
   height?: number;
   color?: string;
+  /** Web's icons take it beside color; the path data here is always filled with color. */
+  fill?: string;
   strokeWidth?: number;
   style?: object;
   className?: string;

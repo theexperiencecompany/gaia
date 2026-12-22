@@ -1,9 +1,9 @@
 import type { ConversationSummary } from "@shared/api/generated";
+import type { SessionFile } from "@shared/chat";
 import type { ScreenItem } from "@shared/conversation";
 import Dexie, { type IndexableType, type Table } from "dexie";
 import { EventEmitter } from "events";
 import type { LocalSend } from "@/features/chat/live/liveConversationStore";
-import type { ArtifactData } from "@/types/features/toolDataTypes";
 
 type CamelCase<S extends string> = S extends `${infer Head}_${infer Tail}`
   ? `${Head}${Capitalize<CamelCase<Tail>>}`
@@ -34,7 +34,7 @@ export type IConversation = StoredSummaryFields<
   // Conversation-level artifact registry: the single source of truth for this
   // conversation's agent-written files. Messages store path references that
   // resolve against this (see FileArtifactSection / chatStore).
-  artifacts?: ArtifactData[];
+  artifacts?: SessionFile[];
   createdAt: Date;
   updatedAt: Date;
 };

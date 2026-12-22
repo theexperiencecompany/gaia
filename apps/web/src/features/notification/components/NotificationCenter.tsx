@@ -2,6 +2,7 @@
 
 import { Badge, Popover, Spinner, Tabs, Tooltip } from "@heroui/react";
 import { NotificationIcon } from "@icons";
+import { NotificationCard } from "@shared/cards/NotificationCard";
 import { formatDay } from "@shared/utils";
 import { useMemo, useState } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
@@ -11,7 +12,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useNotifications } from "@/features/notification/hooks/useNotifications";
 import { track } from "@/lib/analytics";
 import { NotificationStatus } from "../../../types/features/notificationTypes";
-import { NotificationCard } from "./NotificationCard";
 import { NotificationConnectBanner } from "./NotificationConnectBanner";
 import { NotificationsEmptyState } from "./NotificationsEmptyState";
 import { UnreadCountChip } from "./UnreadCountChip";

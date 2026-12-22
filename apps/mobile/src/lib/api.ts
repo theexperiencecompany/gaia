@@ -13,6 +13,8 @@ interface Credentials {
 export interface ApiRequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
+  /** Sent as a form instead of a JSON body; empty fields are left out. */
+  form?: Record<string, string | null | undefined>;
   origin?: string;
   signal?: AbortSignal;
   /** Pass explicit credentials for unauthenticated calls (e.g. claiming a QR code). */
@@ -39,6 +41,18 @@ export function buildAuthHeaders(
     "x-timezone": getUserTimezone(),
     ...CLIENT_TYPE_HEADERS,
   };
+}
+
+function toFormData(fields: Record<string, string | null | undefined>) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields))
+    if (value) form.append(name, value);
+  return form;
+}
+
+function requestBody({ form, body }: ApiRequestOptions) {
+  if (form) return toFormData(form);
+  return body === undefined ? undefined : JSON.stringify(body);
 }
 
 export async function apiRequest<T = unknown>(
@@ -68,7 +82,7 @@ export async function apiRequest<T = unknown>(
     response = await fetch(apiUrl(path, origin), {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: requestBody(options),
       signal: signal ?? controller?.signal,
     });
   } catch (error) {

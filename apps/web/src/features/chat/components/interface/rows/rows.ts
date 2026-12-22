@@ -124,7 +124,6 @@ export function rowShows(row: ChatRow, alwaysShowsGaia: boolean): boolean {
 export interface RowActions {
   setImageData: Dispatch<SetStateAction<SetImageDataType>>;
   setOpenImage: Dispatch<SetStateAction<boolean>>;
-  onOpenMemoryModal: () => void;
   /** Retry from the row's item: its own message, or the one the server names as its retry target. */
   onRetry: (itemId: string) => void;
   isRetrying: boolean;

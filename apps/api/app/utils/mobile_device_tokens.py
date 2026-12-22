@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 
-MOBILE_DEVICE_TOKEN_PREFIX = "gmd_"
+MOBILE_DEVICE_TOKEN_PREFIX = "gmd_"  # nosec B105 -- a public token prefix, not a credential
 
 
 def new_mobile_device_token() -> str:

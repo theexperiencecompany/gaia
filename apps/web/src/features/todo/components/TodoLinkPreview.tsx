@@ -1,10 +1,9 @@
 "use client";
 
+import { getFaviconUrl } from "@shared/cards/favicon";
 import Image from "next/image";
 import { memo, useState } from "react";
-
 import { useUrlMetadata } from "@/features/chat/hooks/useUrlMetadata";
-import { getFaviconUrl } from "@/lib/favicon";
 
 interface TodoLinkPreviewProps {
   href: string;

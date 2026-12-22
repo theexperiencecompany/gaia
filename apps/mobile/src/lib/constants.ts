@@ -8,6 +8,15 @@ export const CLOUD_API_ORIGIN = (
   .replace(/\/+$/, "")
   .replace(/\/api\/v1$/, "");
 
+const WEB_ORIGIN = (
+  process.env.EXPO_PUBLIC_WEB_URL ?? "https://heygaia.io"
+).replace(/\/+$/, "");
+
+/** The address of a web app path, such as "/marketplace". */
+export function webUrl(path: string): string {
+  return `${WEB_ORIGIN}${path}`;
+}
+
 export const AUTH_REDIRECT_URI = "gaiamobile://auth/callback";
 export const QR_AUTH_URL = "gaiamobile://auth/qr";
 

@@ -1,11 +1,15 @@
 import type {
   FileData,
+  NoticeItem,
   Reaction,
+  ReplyItem,
   ReplyToMessageData,
   SelectedWorkflowDataOutput,
   TimelineCard,
   TodoRunWake,
   ToolTimeline,
+  UserItem,
+  WorkItem,
 } from "@gaia/shared/api/generated";
 import {
   type ConversationView,
@@ -62,11 +66,6 @@ export type ChatListRow =
       statusText?: string;
     }
   | { type: "loading"; id: string; text: string };
-
-type UserItem = Extract<ScreenItem, { kind: "user" }>;
-type ReplyItem = Extract<ScreenItem, { kind: "reply" }>;
-type WorkItem = Extract<ScreenItem, { kind: "work" }>;
-type NoticeItem = Extract<ScreenItem, { kind: "notice" }>;
 
 const STOPPED_WORK: ReadonlySet<string> = new Set([
   WORK_STATUS.CANCELLED,

@@ -1,12 +1,12 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import type { ToolCallEntry } from "@shared/chat";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
 import { BrainIcon, ChevronDown } from "@/components/shared/icons";
 import { CompactMarkdown } from "@/components/ui/CompactMarkdown";
-import type { ToolCallEntry } from "@/config/registries/toolRegistry";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import {

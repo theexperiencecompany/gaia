@@ -117,7 +117,6 @@ export function GaiaRow({
       text={copyText(content.bubbles)}
       setImageData={actions.setImageData}
       setOpenImage={actions.setOpenImage}
-      onOpenMemoryModal={actions.onOpenMemoryModal}
       isConvoSystemGenerated={actions.isConvoSystemGenerated}
       systemPurpose={actions.systemPurpose}
       onRetry={retryFrom ? () => actions.onRetry(retryFrom) : undefined}

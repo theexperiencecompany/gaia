@@ -1,57 +1,82 @@
+import type { MyIntegrationItem } from "@gaia/shared/api/generated";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import * as WebBrowser from "expo-web-browser";
+import { useCallback } from "react";
 import {
-  type ConnectIntegrationResult,
-  connectIntegration,
-  disconnectIntegration,
   fetchIntegrations,
+  addIntegration as postAdd,
+  connectIntegration as postConnect,
 } from "../api/integrations-api";
-import type { Integration } from "../types";
 
-const INTEGRATIONS_QUERY_KEY = ["integrations"] as const;
+const INTEGRATIONS_QUERY = {
+  queryKey: ["integrations"],
+  queryFn: fetchIntegrations,
+};
+const NONE: MyIntegrationItem[] = [];
 
-export interface UseIntegrationsResult {
-  integrations: Integration[];
-  isLoading: boolean;
-  error: Error | null;
-  refetch: () => void;
-  connect: (integrationId: string) => Promise<ConnectIntegrationResult>;
-  disconnect: (integrationId: string) => Promise<boolean>;
+interface ConnectOptions {
+  bearerToken?: string;
+  accountId?: string;
 }
 
-export function useIntegrations(): UseIntegrationsResult {
+interface ConnectOutcome {
+  /** "dismissed" when the service's sign-in closed before it finished. */
+  status: "connected" | "dismissed" | "error";
+  toolsCount: number | null;
+}
+
+export function useIntegrations() {
   const queryClient = useQueryClient();
-  const query = useQuery({
-    queryKey: INTEGRATIONS_QUERY_KEY,
-    queryFn: fetchIntegrations,
+  const { data: integrations = NONE } = useQuery({
+    ...INTEGRATIONS_QUERY,
     staleTime: 30_000,
   });
-  const integrations = useMemo(() => query.data ?? [], [query.data]);
-  const refetch = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: INTEGRATIONS_QUERY_KEY });
-  }, [queryClient]);
-  const connect = useCallback(
-    async (integrationId: string) => {
-      const result = await connectIntegration(integrationId);
-      refetch();
-      return result;
+
+  /** Runs the service's own sign-in when it asks for one, then reads the result from the user's list. */
+  const finish = useCallback(
+    async (
+      id: string,
+      started: {
+        status: string;
+        redirectUrl: string | null;
+        toolsCount: number | null;
+      },
+    ): Promise<ConnectOutcome> => {
+      if (started.status === "redirect" && started.redirectUrl)
+        await WebBrowser.openBrowserAsync(started.redirectUrl);
+      const latest = await queryClient.fetchQuery(INTEGRATIONS_QUERY);
+      if (started.status === "redirect") {
+        const isConnected = latest.some(
+          (item) => item.id === id && item.status === "connected",
+        );
+        return {
+          status: isConnected ? "connected" : "dismissed",
+          toolsCount: null,
+        };
+      }
+      return {
+        status: started.status === "connected" ? "connected" : "error",
+        toolsCount: started.toolsCount,
+      };
     },
-    [refetch],
+    [queryClient],
   );
-  const disconnect = useCallback(
-    async (integrationId: string) => {
-      const ok = await disconnectIntegration(integrationId);
-      if (ok) refetch();
-      return ok;
-    },
-    [refetch],
+
+  const connectIntegration = useCallback(
+    async (id: string, { bearerToken, accountId }: ConnectOptions = {}) =>
+      finish(
+        id,
+        await postConnect(id, {
+          bearer_token: bearerToken,
+          account_id: accountId,
+        }),
+      ),
+    [finish],
   );
-  return {
-    integrations,
-    isLoading: query.isLoading,
-    error: query.error ?? null,
-    refetch,
-    connect,
-    disconnect,
-  };
+  const addIntegration = useCallback(
+    async (id: string) => finish(id, await postAdd(id)),
+    [finish],
+  );
+
+  return { integrations, connectIntegration, addIntegration };
 }

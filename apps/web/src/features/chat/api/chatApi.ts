@@ -18,13 +18,13 @@ import type {
   BatchApprovalDecisionPayload,
   BatchApprovalDecisionResponse,
 } from "@shared/chat";
+import { decideInBatches } from "@shared/chat";
 import {
   type ConversationPage,
   ConversationPageSchema,
   EVENTS_WIRE,
 } from "@shared/conversation";
 import type { DesktopToolResult } from "@shared/desktop-tools";
-import { BATCH_OUTCOME_REASON } from "@/features/chat/utils/batchOutcome";
 import {
   apiBaseUrl,
   clientHeaders,
@@ -52,10 +52,6 @@ export class ConversationEventsRefusedError extends Error {
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_GONE = 410;
-
-// The server rejects a batch-decision body larger than this, so a big review
-// sheet is chunked into requests of this size instead of 422ing as one.
-const APPROVAL_BATCH_CHUNK_SIZE = 25;
 
 /** The API's enum; the members are the ones the web reads by name. */
 
@@ -361,47 +357,14 @@ export const chatApi = {
     }
   },
 
-  /**
-   * Decide several pending approvals in one submission (the batch review's
-   * "Approve all"/"Decline all"), chunked to the server's 25-item cap. Chunks
-   * commit independently, so a failed chunk comes back as per-item "error"
-   * outcomes beside the committed ones; throws only when every chunk failed.
-   */
-  postApprovalBatchDecision: async (
+  /** Decide several pending approvals in one submission, like the batch review's "Approve all". */
+  postApprovalBatchDecision: (
     payload: BatchApprovalDecisionPayload,
-  ): Promise<BatchApprovalDecisionResponse> => {
-    const chunks: BatchApprovalDecisionPayload["decisions"][] = [];
-    for (
-      let i = 0;
-      i < payload.decisions.length;
-      i += APPROVAL_BATCH_CHUNK_SIZE
-    ) {
-      chunks.push(payload.decisions.slice(i, i + APPROVAL_BATCH_CHUNK_SIZE));
-    }
-    // Disjoint slices with no ordering dependency (chunked only for the 25-item
-    // cap), so they fan out in parallel rather than serially.
-    const results = await Promise.allSettled(
-      chunks.map((decisions) =>
-        api.post("/api/v1/approvals/batch-decision", {
-          body: { decisions },
-          silent: true,
-        }),
-      ),
-    );
-    const firstFailure = results.find((r) => r.status === "rejected");
-    if (firstFailure && results.every((r) => r.status === "rejected")) {
-      throw firstFailure.reason;
-    }
-    return {
-      outcomes: results.flatMap((result, i) =>
-        result.status === "fulfilled"
-          ? result.value.outcomes
-          : chunks[i].map(({ approval_id }) => ({
-              approval_id,
-              resolved: false,
-              reason: BATCH_OUTCOME_REASON.ERROR,
-            })),
-      ),
-    };
-  },
+  ): Promise<BatchApprovalDecisionResponse> =>
+    decideInBatches(payload, (batch) =>
+      api.post("/api/v1/approvals/batch-decision", {
+        body: batch,
+        silent: true,
+      }),
+    ),
 };

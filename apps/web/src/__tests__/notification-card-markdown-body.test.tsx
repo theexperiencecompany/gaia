@@ -15,7 +15,7 @@ vi.mock("@/components/shared/ConfirmationDialog", () => ({
   ConfirmationDialog: () => null,
 }));
 
-import { NotificationCard } from "@/features/notification/components/NotificationCard";
+import { NotificationCard } from "@shared/cards/NotificationCard";
 import {
   NotificationStatus,
   type NotificationView,

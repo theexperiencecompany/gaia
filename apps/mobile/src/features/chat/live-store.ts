@@ -27,11 +27,13 @@ export interface MobileSend {
   failed: boolean;
 }
 
-export const {
-  useLiveConversationStore,
-  liveConversation,
-  useLiveConversation,
-} = createLiveConversationStore<MobileSend>();
+const store = createLiveConversationStore<MobileSend>();
+
+export const { useLiveConversationStore, liveConversation } = store;
+
+/** The live state of one conversation; the empty view for one not opened. */
+export const useLiveConversation = (conversationId: string | null) =>
+  useLiveConversationStore(store.selectLiveConversation(conversationId));
 
 /** Write a conversation's title into the sidebar list, the one place the UI reads it from. */
 function setConversationTitle(conversationId: string, title: string): void {

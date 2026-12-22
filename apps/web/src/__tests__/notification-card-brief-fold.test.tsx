@@ -26,8 +26,8 @@ vi.mock("@/lib/api/typed", () => ({
   },
 }));
 
+import { NotificationCard } from "@shared/cards/NotificationCard";
 import type { BriefCard } from "@/features/briefing";
-import { NotificationCard } from "@/features/notification/components/NotificationCard";
 import {
   NotificationStatus,
   type NotificationView,

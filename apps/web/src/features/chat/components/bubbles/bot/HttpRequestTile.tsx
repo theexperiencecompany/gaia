@@ -3,8 +3,8 @@
 import { Chip } from "@heroui/react";
 import { Globe02Icon } from "@icons";
 import type { HttpRequestDescription } from "@shared/api/generated";
+import { faviconUrl } from "@shared/cards/favicon";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import { faviconUrl } from "@/lib/favicon";
 
 const TILE_ICON_SIZE_PX = 21;
 const GLOBE_TILE = "bg-zinc-700";

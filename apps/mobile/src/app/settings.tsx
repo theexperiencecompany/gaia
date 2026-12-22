@@ -27,6 +27,10 @@ import {
   tint,
   truncationMode,
 } from "@expo/ui/swift-ui/modifiers";
+import type {
+  ChannelPreferences,
+  QuietHours,
+} from "@gaia/shared/api/generated";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -34,17 +38,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signOut } from "@/features/auth/auth-store";
 import {
   CHANNEL_LABELS,
-  type ChannelPreferences,
+  type ChannelWithSwitch,
   disconnectPlatform,
   fetchChannelPreferences,
   fetchPlatformLinks,
   fetchQuietHours,
   NOTIFICATION_CHANNELS,
-  type NotificationChannel,
   PLATFORM_KEYS,
   PLATFORM_LABELS,
   type PlatformLinks,
-  type QuietHours,
   updateChannelPreference,
   updateQuietHours,
 } from "@/features/settings/settings-api";
@@ -94,7 +96,7 @@ export default function SettingsScreen() {
   if (!session) return <Redirect href="/login" />;
   const user = session.user;
 
-  const toggleChannel = (channel: NotificationChannel, enabled: boolean) => {
+  const toggleChannel = (channel: ChannelWithSwitch, enabled: boolean) => {
     setPreferences((current) =>
       current ? { ...current, [channel]: enabled } : current,
     );
