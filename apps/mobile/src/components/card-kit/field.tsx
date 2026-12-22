@@ -87,7 +87,7 @@ export function TextEntry({
     <TextInput
       accessibilityLabel={label}
       className={cn(
-        "h-9 min-w-36 rounded-xl bg-zinc-700/40 px-3 py-0 text-sm text-zinc-100",
+        "h-9 min-w-36 shrink rounded-xl bg-zinc-700/40 px-3 py-0 text-sm text-zinc-100",
         isDisabled && "opacity-50",
         className,
       )}

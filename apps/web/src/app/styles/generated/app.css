@@ -438,6 +438,7 @@
 @source "../../../../../../libs/shared/ts/src/conversation/messages.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/observation.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/patch.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/persistence.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/rows.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/sections.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/selectors.ts";

@@ -7,6 +7,7 @@ import { parseOpenUISegments } from "@gaia/shared/utils";
 import { Image } from "expo-image";
 import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
 import { AiBubble } from "./AiBubble";
@@ -193,23 +194,15 @@ export function AiMessage({
               key={`${index}-${action}`}
               testID={`follow-up-${index}`}
               accessibilityRole="button"
-              accessibilityLabel={action}
               onPress={() => {
                 haptics.selection();
                 onFollowUp?.(action);
               }}
-              style={({ pressed }) => [
-                styles.followUp,
-                pressed && { opacity: 0.78 },
-              ]}
+              style={styles.followUp}
             >
-              <Text style={styles.followUpText}>{action}</Text>
-              <SymbolView
-                name="arrow.up.right"
-                size={11}
-                tintColor={colors.textMuted}
-                weight="semibold"
-              />
+              <GlassSurface interactive style={styles.followUpGlass}>
+                <Text style={styles.followUpText}>{action}</Text>
+              </GlassSurface>
             </Pressable>
           ))}
         </View>
@@ -239,7 +232,7 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   tools: { paddingHorizontal: 16 },
-  bubble: { paddingLeft: 16, paddingRight: 40 },
+  bubble: { paddingHorizontal: 16 },
   imageWrap: {
     paddingHorizontal: 16,
     paddingVertical: 6,
@@ -316,20 +309,17 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 2,
   },
-  followUp: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    backgroundColor: "rgba(255,255,255,0.07)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairline,
+  followUp: { maxWidth: "100%" },
+  followUpGlass: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    overflow: "hidden",
   },
   followUpText: {
     color: colors.text,
     fontFamily: fonts.medium,
-    fontSize: 13.5,
+    fontSize: 15,
+    lineHeight: 20,
   },
 });

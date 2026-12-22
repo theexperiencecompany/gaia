@@ -52,7 +52,7 @@ export interface ConversationListState {
   setActiveConversationId: (id: string | null) => void;
 }
 
-/** Where a device keeps its conversations: IndexedDB on the web, memory on the phone. */
+/** Where a device keeps its conversations: IndexedDB on the web, SQLite on the phone. */
 export interface ConversationStorage {
   getAll: () => Promise<ConversationRecord[]>;
   get: (conversationId: string) => Promise<ConversationRecord | undefined>;

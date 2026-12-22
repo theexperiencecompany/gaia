@@ -32,6 +32,16 @@ async function persist(session: Session): Promise<Session> {
   return session;
 }
 
+/** Sign in as a session's user; the chats on this phone go when they are someone else's. */
+async function startSession(session: Session): Promise<Session> {
+  const previous = useSessionStore.getState().session;
+  if (previous && previous.user.id !== session.user.id) {
+    queryClient.clear();
+    clearChats();
+  }
+  return persist(session);
+}
+
 /** Load the saved session at launch, then refresh the profile in the background. */
 export async function restoreSession(): Promise<void> {
   const stored = await readStoredSession();
@@ -58,7 +68,7 @@ export async function signInWithToken(
 ): Promise<Session> {
   const cleanOrigin = normalizeOrigin(origin);
   const user = await fetchMe(cleanOrigin, { token });
-  return persist({ origin: cleanOrigin, token, user });
+  return startSession({ origin: cleanOrigin, token, user });
 }
 
 const inflightQrClaims = new Map<string, Promise<Session>>();
@@ -117,7 +127,7 @@ async function claimQrLogin(origins: string[], code: string): Promise<Session> {
       ? lastError
       : new Error("Could not reach Gaia. Check your connection and try again.");
   }
-  return persist({
+  return startSession({
     origin,
     token: claim.token,
     user: toProfile(claim.user),

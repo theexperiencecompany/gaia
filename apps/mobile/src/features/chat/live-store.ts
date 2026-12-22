@@ -12,6 +12,7 @@ import {
   chatApi,
 } from "./chat-api";
 import {
+  chatPersistence,
   liveStore,
   type MobileSend,
   useConversationListStore,
@@ -28,13 +29,23 @@ const follower = createConversationFollower({
   isNotFound: (error) => error instanceof ConversationNotFoundError,
   statusOf: (error) =>
     error instanceof ConversationEventsRefusedError ? error.status : undefined,
-  apply: (conversationId, frame) =>
-    useLiveConversationStore.getState().applyFrames(conversationId, [frame]),
+  apply: (conversationId, frame) => {
+    const gap = useLiveConversationStore
+      .getState()
+      .applyFrames(conversationId, [frame]);
+    chatPersistence.persist(conversationId);
+    return gap;
+  },
   retitle: (conversationId, title) =>
     useConversationListStore
       .getState()
       .updateConversation(conversationId, { title, description: title }),
-  prepare: async () => undefined,
+  prepare: async (conversationId) => {
+    await chatPersistence.restore(conversationId);
+    delivery
+      .resendOutstanding(conversationId)
+      .catch((error: unknown) => console.warn("[chat] resend failed:", error));
+  },
   onInvalidFrame: (conversationId, error) =>
     console.warn("[conversation] unreadable frame:", conversationId, error),
   onReopen: (conversationId, gap) =>
@@ -56,8 +67,8 @@ const delivery = createConversationDelivery<MobileSend>({
   postRetry: chatApi.retryConversationMessage,
   newId: randomUUID,
   wake: follower.wake,
-  // The phone keeps its sends in memory only.
-  onSendsChanged: () => undefined,
+  onSendsChanged: (conversationId) =>
+    chatPersistence.persist(conversationId, { immediately: true }),
 });
 
 /** Mint a conversation and show it as the open chat before its first message is accepted. */

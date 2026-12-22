@@ -48,8 +48,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 6,
+    paddingTop: 26,
+    paddingBottom: 8,
   },
-  label: { color: colors.textMuted, fontFamily: fonts.medium, fontSize: 13 },
+  label: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 17,
+    letterSpacing: -0.3,
+  },
 });

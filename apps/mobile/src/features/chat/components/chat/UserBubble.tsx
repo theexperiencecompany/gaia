@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   column: {
-    maxWidth: "84%",
+    maxWidth: "100%",
     alignItems: "flex-end",
     gap: 4,
   },

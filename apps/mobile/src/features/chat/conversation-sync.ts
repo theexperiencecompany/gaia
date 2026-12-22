@@ -6,7 +6,9 @@ import {
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { chatApi } from "./chat-api";
+import { chatDb } from "./chat-db";
 import {
+  chatPersistence,
   liveStore,
   useConversationListStore,
   useLiveConversationStore,
@@ -18,12 +20,13 @@ const PAGE_SIZE = 100;
 
 const list = () => useConversationListStore.getState();
 
-/** The phone keeps its conversations in memory, so the list store is the storage. */
+/** The list store is the storage: it starts from the phone's copy and writes every change back. */
 const storage: ConversationStorage = {
   getAll: async () => list().conversations,
   get: async (id) => list().conversations.find((record) => record.id === id),
   hasMessages: async (id) =>
-    liveStore.liveConversation(id).view.items.length > 0,
+    liveStore.liveConversation(id).view.items.length > 0 ||
+    ((await chatDb.screen(id))?.items.length ?? 0) > 0,
   put: async (conversations) => list().upsertConversations(conversations),
   update: async (id, updates) => list().updateConversation(id, updates),
   remove: async (ids) => {
@@ -40,13 +43,7 @@ export const conversationSync = createConversationSync({
   fetchConversations: chatApi.fetchConversations,
   fetchChanged: chatApi.fetchChanged,
   markRead: chatApi.markRead,
-  applyPages: (pages) =>
-    useLiveConversationStore.getState().applyPages(
-      pages.map((page) => ({
-        ...page,
-        saved: { items: [], head: 0, olderBefore: null, sends: {} },
-      })),
-    ),
+  applyPages: chatPersistence.applyPages,
 });
 
 export const conversationActions = createConversationActions({

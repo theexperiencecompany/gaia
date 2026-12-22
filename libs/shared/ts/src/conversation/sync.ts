@@ -73,11 +73,17 @@ function deletedIds(
 ): string[] {
   const listed = new Set(remote.map((summary) => summary.conversation_id));
   const settledBefore = Date.now() - MIN_AGE_FOR_DELETION_MS;
+  // The list is newest first: a full page says nothing about chats created before its last one.
+  const coveredFrom =
+    remote.length < SYNC_WINDOW
+      ? 0
+      : Math.min(...remote.map(({ createdAt }) => timeOf(createdAt)));
   return local
     .filter(
       (record) =>
         !listed.has(record.id) &&
         record.listed !== false &&
+        record.createdAt.getTime() >= coveredFrom &&
         lastSeen(record).getTime() <= settledBefore,
     )
     .map(({ id }) => id);

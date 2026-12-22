@@ -1,8 +1,7 @@
-import type { ConversationPage } from "@shared/conversation";
 import {
   createConversationDelivery,
   createConversationFollower,
-  type SavedConversation,
+  createConversationPersistence,
 } from "@shared/conversation/live";
 import { v4 as uuidv4 } from "uuid";
 import {
@@ -18,76 +17,26 @@ import {
   useLiveConversationStore,
 } from "./liveConversationStore";
 
-const PERSIST_DEBOUNCE_MS = 400;
-
-const persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
-function persistNow(conversationId: string): void {
-  const timer = persistTimers.get(conversationId);
-  if (timer) clearTimeout(timer);
-  persistTimers.delete(conversationId);
-  const { view, sends, olderBefore } = liveConversation(conversationId);
-  db.putConversationLog({
-    conversationId,
-    items: [...view.items],
-    head: view.screenHead,
-    olderBefore,
-    sends: { ...sends },
-  }).catch((error: unknown) => {
-    console.error("[conversation] failed to save the screen locally:", error);
-  });
-}
-
-/** Save the conversation's screen, head and sends to IndexedDB, coalescing bursts of frames. */
-export function persistConversation(
-  conversationId: string,
-  { immediately = false } = {},
-): void {
-  if (immediately) {
-    persistNow(conversationId);
-    return;
-  }
-  if (persistTimers.has(conversationId)) return;
-  persistTimers.set(
-    conversationId,
-    setTimeout(() => persistNow(conversationId), PERSIST_DEBOUNCE_MS),
-  );
-}
-
-async function savedConversation(
-  conversationId: string,
-): Promise<SavedConversation<LocalSend>> {
-  const saved = await db.getConversationLog(conversationId);
-  return {
-    items: saved?.items ?? [],
-    head: saved?.head ?? 0,
-    olderBefore: saved?.olderBefore ?? null,
-    sends: saved?.sends ?? {},
-  };
-}
-
-async function restore(conversationId: string): Promise<void> {
-  useLiveConversationStore
-    .getState()
-    .restore(conversationId, await savedConversation(conversationId));
-}
-
-/** Take pages of the server's screen into their conversations, over what this device saved of them, in one store write, and save the results. */
-export async function applyConversationPages(
-  pages: readonly { conversationId: string; page: ConversationPage }[],
-): Promise<void> {
-  const saved = await Promise.all(
-    pages.map(async ({ conversationId, page }) => ({
+const {
+  persist: persistConversation,
+  restore,
+  applyPages: applyConversationPages,
+} = createConversationPersistence<LocalSend>({
+  store: { useLiveConversationStore, liveConversation },
+  read: (conversationId) => db.getConversationLog(conversationId),
+  write: (conversationId, saved) =>
+    db.putConversationLog({
       conversationId,
-      page,
-      saved: await savedConversation(conversationId),
-    })),
-  );
-  useLiveConversationStore.getState().applyPages(saved);
-  for (const { conversationId } of pages) {
-    persistConversation(conversationId, { immediately: true });
-  }
-}
+      items: [...saved.items],
+      head: saved.head,
+      olderBefore: saved.olderBefore,
+      sends: { ...saved.sends },
+    }),
+  onError: (error) =>
+    console.error("[conversation] failed to save the screen locally:", error),
+});
+
+export { applyConversationPages, persistConversation };
 
 // The sidebar and the header read the title from the conversation list, which this update feeds.
 function retitle(conversationId: string, description: string): void {
