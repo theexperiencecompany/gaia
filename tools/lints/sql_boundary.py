@@ -18,7 +18,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, app_relative
+from _common import Violation, app_relative, parse_module
 
 RULE = "sql-boundary"
 WHY = "SQL, sessions and connections live in app/db/; services reach Postgres through repositories and a unit of work"
@@ -87,7 +87,7 @@ def check(files: list[Path]) -> list[Violation]:
             continue
         if app_rel in SQL_BOUNDARY_ALLOWLIST:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_module(path)
         violations.extend(
             Violation(
                 path=path,

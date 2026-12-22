@@ -229,6 +229,7 @@ BATCH_ONLY = {
     "test-python",
     "ts-build-test",
     "web-build",
+    "web-test",
 }
 
 
@@ -243,7 +244,9 @@ def test_a_pr_push_runs_lint_and_types_and_the_batch_runs_the_tests_mutation_and
     assert not jobs("pull_request") & BATCH_ONLY
     assert {"lint-node", "lint-python", "lint-mixed"} <= jobs("pull_request")
     assert jobs("merge_group") >= BATCH_ONLY
-    assert {"test-mutation", "test-python", "ts-build-test"} <= jobs("workflow_dispatch")
+    assert {"test-mutation", "test-python", "ts-build-test", "web-test"} <= jobs(
+        "workflow_dispatch"
+    )
 
 
 def test_the_test_and_bundle_jobs_follow_the_event_aware_job_list(workflow: Workflow) -> None:

@@ -21,6 +21,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from fakeredis.aioredis import FakeRedis
 from harness.traces import Behaviour, Step
 from redis.exceptions import ConnectionError as RedisConnectionError, TimeoutError as RedisTimeout
 
@@ -231,6 +232,41 @@ class Scheduler:
         return moving
 
 
+class GatedPipeline:
+    """Queue commands and run them as the one step they are, named redis.exec <command> <command>."""
+
+    def __init__(self, scheduler: Scheduler, client: FakeRedis) -> None:
+        self._scheduler = scheduler
+        self._client = client
+        self._queued: list[tuple[str, tuple[object, ...], dict[str, object]]] = []
+
+    async def __aenter__(self) -> "GatedPipeline":
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        self._queued.clear()
+
+    def __getattr__(self, name: str) -> object:
+        def queue(*args: object, **kwargs: object) -> "GatedPipeline":
+            self._queued.append((name, args, kwargs))
+            return self
+
+        return queue
+
+    async def execute(self) -> list[object]:
+        operation = " ".join(["redis.exec", *(name for name, _, _ in self._queued)])
+        fault = await self._scheduler.gate(operation)
+        if fault == BEFORE:
+            raise RedisConnectionError(f"injected: connection lost before {operation}")
+        async with self._client.pipeline(transaction=True) as pipe:
+            for name, args, kwargs in self._queued:
+                getattr(pipe, name)(*args, **kwargs)
+            replies = await pipe.execute()
+        if fault == AFTER:
+            raise RedisTimeout(f"injected: reply to {operation} lost after it ran")
+        return list(replies)
+
+
 class GatedRedis:
     """A Redis client whose every command parks first; SET with nx=True parks as set_nx.
 
@@ -238,9 +274,17 @@ class GatedRedis:
     runs it, then raises redis-py's TimeoutError.
     """
 
-    def __init__(self, scheduler: Scheduler, client: object) -> None:
+    def __init__(self, scheduler: Scheduler, client: FakeRedis) -> None:
         self._scheduler = scheduler
         self._client = client
+
+    def pipeline(self, transaction: bool = True) -> "GatedPipeline":
+        """Open a MULTI/EXEC batch; it parks once, at EXEC."""
+        if not transaction:
+            raise NotImplementedError(
+                "only MULTI/EXEC pipelines are gated: a plain one is not atomic"
+            )
+        return GatedPipeline(self._scheduler, self._client)
 
     def __getattr__(self, name: str) -> object:
         command = getattr(self._client, name)

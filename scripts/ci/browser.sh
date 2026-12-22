@@ -13,10 +13,10 @@
 #                   pinned release is fetched up to DOWNLOAD_ATTEMPTS times until
 #                   it matches its digest, and never used unverified.
 #   install-chromium
-#                   Install the e2e runner's Chromium and its apt dependencies, up to
-#                   INSTALL_ATTEMPTS times, INSTALL_RETRY_SECONDS apart: an Ubuntu
-#                   mirror that 404s a package its index still names clears itself
-#                   within seconds. The last attempt's error fails the lane.
+#                   Install the e2e runner's Chromium, up to INSTALL_ATTEMPTS times,
+#                   INSTALL_RETRY_SECONDS apart. No apt: the runner image ships the
+#                   libraries Chromium needs, and the fonts apt added took from 20 s to
+#                   4 min. The last attempt's error fails the lane.
 #   install-playwright-chromium PYTHON
 #                   Install the headless Chromium shell of the Playwright that PYTHON
 #                   imports, with the same retries: for a base venv whose Playwright
@@ -44,7 +44,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 # The only tests that launch Playwright's headless Chromium shell (app.services.render).
 PLAYWRIGHT_CHROMIUM_TESTS="$REPO_ROOT/apps/api/tests/integration/render"
-# The Ubuntu mirror 404ed a package its own index named (run 139875169011, web-e2e-screen 2/2).
 INSTALL_ATTEMPTS=3
 INSTALL_RETRY_SECONDS="${INSTALL_RETRY_SECONDS:-5}"
 # The Caddy self-host runs (caddy:2.10.2-alpine in docker-compose.selfhost.yml),
@@ -112,7 +111,7 @@ cmd_locate() {
 cmd_install_chromium() {
   local attempt
   for ((attempt = 1; attempt <= INSTALL_ATTEMPTS; attempt++)); do
-    if pnpm exec e2e-web install chromium --with-deps; then
+    if pnpm exec e2e-web install chromium; then
       return 0
     fi
     [ "$attempt" -lt "$INSTALL_ATTEMPTS" ] || break

@@ -105,30 +105,10 @@
     },
     "clean": {
       "cache": false
-    },
-    "next:build": {
-      "cache": false
-    },
-    "next:start": {
-      "dependsOn": []
     }
   },
   "parallel": 3,
-  "plugins": [
-    {
-      "plugin": "@nx/next/plugin",
-      "options": {
-        "startTargetName": "next:start",
-        "buildTargetName": "next:build",
-        "devTargetName": "next:dev",
-        "serveStaticTargetName": "serve-static",
-        "buildDepsTargetName": "build-deps",
-        "watchDepsTargetName": "watch-deps"
-      }
-    },
-    "@nx/docker",
-    "./tools/nx-ci-status/index.js"
-  ],
+  "plugins": ["@nx/docker", "./tools/nx-ci-status/index.js"],
   "release": {
     "releaseTag": {
       "pattern": "release/{projectName}/{version}"

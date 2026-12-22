@@ -7526,6 +7526,7 @@ class TestExchangeCodeForTokensExact:
         )
 
 
+@pytest.mark.usefixtures("fake_redis")
 class TestHandleOauthCallbackNonceEnforcement:
     """A stored nonce must gate the whole exchange — every mismatch path fails loud."""
 

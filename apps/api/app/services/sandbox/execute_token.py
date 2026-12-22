@@ -124,7 +124,7 @@ def verify_sandbox_token(token: str, claims_model: type[ClaimsT]) -> ClaimsT:
     payload, _, signature = token.partition(".")  # pragma: no mutate
     if not payload or not signature:  # pragma: no mutate
         raise invalid
-    if not hmac.compare_digest(_sign(payload.encode()), signature):
+    if not hmac.compare_digest(_sign(payload.encode()).encode(), signature.encode()):
         raise invalid
     try:
         claims = claims_model.model_validate_json(base64.urlsafe_b64decode(payload))

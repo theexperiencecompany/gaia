@@ -101,10 +101,12 @@ async def validate_and_consume_oauth_state(
         redis_client = redis_cache.client
         state_key = f"{STATE_KEY_PREFIX}:{state_token}"
 
-        # Get state data
-        state_data: _StoredOAuthState = cast(
-            _StoredOAuthState, await redis_client.hgetall(state_key)
-        )
+        # Read and delete in one MULTI/EXEC, so of two callbacks racing on a token only one sees it.
+        async with redis_client.pipeline(transaction=True) as pipe:  # pragma: no mutate
+            pipe.hgetall(state_key)
+            pipe.delete(state_key)
+            stored, _ = await pipe.execute()
+        state_data: _StoredOAuthState = cast(_StoredOAuthState, stored)
 
         if not state_data:
             log.warning(f"{LogTag.OAUTH} Invalid or expired OAuth state token")
@@ -121,9 +123,6 @@ async def validate_and_consume_oauth_state(
 
         log.set(auth={"user_id": result["user_id"], "provider": result["integration_id"]})
         log.set_ns("oauth", operation="callback", integration_id=result["integration_id"])
-
-        # Delete the token to prevent replay attacks
-        await redis_client.delete(state_key)
 
         log.info(
             f"{LogTag.OAUTH} OAuth state validated and consumed",

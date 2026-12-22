@@ -735,6 +735,13 @@ class TestContentTokens:
     def test_a_forged_token_opens_nothing(self, origin: None, token: str) -> None:
         assert not token_valid(LINK, CID, token, NOW)
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        "token", ["9999999999.forg\u00e9d", "\u00b2.forged", "9" * 5000 + ".x"]
+    )
+    def test_a_malformed_token_is_refused_not_raised(self, origin: None, token: str) -> None:
+        assert not token_valid(LINK, CID, token, NOW)
+
     def test_extending_the_expiry_breaks_the_signature(self, origin: None) -> None:
         token = issue_content_url(LINK, CID, NOW)[0].split("?t=", 1)[1]
         expires, _, signature = token.partition(".")
