@@ -793,12 +793,15 @@ def _merge_event_bounds(
     return _merged_timed_bounds(event, existing_start, existing_end)
 
 
-def _bound_patch(bound: GoogleCalendarEventDateTime) -> dict[str, str | None]:
-    """Name every key of a start/end: a patch merges into the stored one, so the unused keys are cleared.
+def _bound_patch(
+    bound: GoogleCalendarEventDateTime, stored: GoogleCalendarEventDateTime | None
+) -> dict[str, str | None]:
+    """Return the start/end to patch in, clearing each stored key it no longer has.
 
-    Without the nulls an event moved between timed and all-day would carry both kinds.
+    A patch merges into the stored bound: an event moved between timed and all-day would keep both kinds.
     """
-    return {"date": bound.date, "dateTime": bound.dateTime, "timeZone": bound.timeZone}
+    old = stored.model_dump() if stored else {}
+    return {**dict.fromkeys(old), **bound.model_dump(exclude_none=True)}
 
 
 async def update_calendar_event(
@@ -829,7 +832,9 @@ async def update_calendar_event(
         summary=event.summary, description=event.description, recurrence=recurrence_rules
     ).model_dump(exclude_none=True)
     if bounds is not None:
-        body["start"], body["end"] = (_bound_patch(bound) for bound in bounds)
+        start, end = bounds
+        body["start"] = _bound_patch(start, existing_event.start)
+        body["end"] = _bound_patch(end, existing_event.end)
 
     try:
         updated_event = GoogleCalendarEventResource.model_validate(

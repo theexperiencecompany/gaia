@@ -705,20 +705,40 @@ class TestUpdateCalendarEvent:
                     "end": {"dateTime": "2026-01-10T10:00:00Z", "timeZone": "Europe/Paris"},
                 },
                 {"end": "2026-01-10T11:00:00Z"},
-                {"date": None, "dateTime": "2026-01-10T09:00:00Z", "timeZone": "Europe/Paris"},
-                {"date": None, "dateTime": "2026-01-10T11:00:00Z", "timeZone": "Europe/Paris"},
+                {"dateTime": "2026-01-10T09:00:00Z", "timeZone": "Europe/Paris"},
+                {"dateTime": "2026-01-10T11:00:00Z", "timeZone": "Europe/Paris"},
             ),
             (
                 {
                     "start": {"dateTime": "2026-01-10T09:00:00Z"},
                     "end": {"dateTime": "2026-01-10T10:00:00Z"},
                 },
+                {"start": "2026-01-10T08:00:00Z"},
+                {"dateTime": "2026-01-10T08:00:00Z"},
+                {"dateTime": "2026-01-10T10:00:00Z"},
+            ),
+            (
+                {
+                    "start": {"dateTime": "2026-01-10T09:00:00Z", "timeZone": "Europe/Paris"},
+                    "end": {"dateTime": "2026-01-10T10:00:00Z"},
+                },
                 {"is_all_day": True, "start": "2026-01-10", "end": "2026-01-11"},
                 {"date": "2026-01-10", "dateTime": None, "timeZone": None},
-                {"date": "2026-01-11", "dateTime": None, "timeZone": None},
+                {"date": "2026-01-11", "dateTime": None},
+            ),
+            (
+                {"start": {"date": "2026-01-10"}, "end": {"date": "2026-01-11"}},
+                {
+                    "is_all_day": False,
+                    "start": "2026-01-10T09:00:00Z",
+                    "end": "2026-01-10T10:00:00Z",
+                    "timezone": "Europe/Paris",
+                },
+                {"date": None, "dateTime": "2026-01-10T09:00:00Z", "timeZone": "Europe/Paris"},
+                {"date": None, "dateTime": "2026-01-10T10:00:00Z", "timeZone": "Europe/Paris"},
             ),
         ],
-        ids=["one end moved", "timed to all-day"],
+        ids=["one end moved", "no zone anywhere", "timed to all-day", "all-day to timed"],
     )
     async def test_new_times_replace_the_stored_ones_whole(
         self, mock_proxy, stored, request_fields, start, end
