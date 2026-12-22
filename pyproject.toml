@@ -20,15 +20,11 @@ exclude-newer-package = { certifi = false, tla-python = false }
 # crawl4ai also vendors an older litellm fork under the same top-level `litellm`
 # namespace; installing both can leave a mixed tree, so the app's real litellm wins.
 exclude-dependencies = ["patchright", "unclecode-litellm"]
-# fastembed (latest 0.9.0) still caps pillow<13, but nine pillow 12.x CVEs are
-# fixed only in 13.0.0. GAIA uses fastembed's text embedding and reranking,
-# which never touch its PIL image path, so lift the cap rather than ship them.
 # livekit-agents 1.7-1.8.6 caps opentelemetry <1.45, but CVE-2026-114603
 # (unbounded tracestate parsing) is fixed only in 1.45.1 and CVE-2026-126360
 # only in 1.45.2, and 1.8.7+ needs openai>=3, an upgrade of its own. livekit uses only the stable tracer/exporter API, so lift the cap; drop
 # these once livekit allows 1.45.
 override-dependencies = [
-  "pillow>=13.0.0",
   "opentelemetry-api>=1.45.2",
   "opentelemetry-sdk>=1.45.2",
   "opentelemetry-exporter-otlp>=1.45.2",
@@ -66,6 +62,8 @@ constraint-dependencies = [
   "httplib2>=0.32.0",
   "joserfc>=1.7.6",
   "mcp>=1.30.0",
+  "transformers>=5.25.0",
+  "httpx2>=2.12.0",
   "oauthlib>=4.0.1",
   "dnspython>=2.9.2",
   "pypdf>=6.21.4",
