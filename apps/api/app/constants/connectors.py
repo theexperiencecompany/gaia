@@ -63,8 +63,8 @@ CONNECTOR_INSTALL_CACHE_RETENTION_DAYS: Final = 30
 CONNECTOR_INSTALL_CACHE_MAX_SNAPSHOTS: Final = 200
 CONNECTOR_INSTALL_CACHE_KEY: Final = "connector:install_snapshots"
 
-# The stock E2B image; a connector call on it downloads its CLI each time.
-DEFAULT_E2B_CONNECTOR_TEMPLATE: Final = "base"
+# E2B's own stock image: a connector's first install on it is kept as a snapshot for every later call.
+CONNECTOR_E2B_TEMPLATE: Final = "base"
 
 # What reaches the model of one call's stdout and stderr, after scrubbing.
 CONNECTOR_STDOUT_HEAD_BYTES: Final = 24 * 1024
@@ -107,6 +107,7 @@ BINARY_REDIRECT_HOSTS: Final[dict[str, tuple[str, ...]]] = {
 }
 # Where a binary package's executable is installed, on the runner's PATH.
 CONNECTOR_BINARY_DIR: Final = "/usr/local/bin"
+CONNECTOR_ARCHIVE_ROOT: Final = "/usr/local/lib/gaia-archives"
 
 # The Node every npm package runs on, on both runners: an LTS from nodejs.org, unpacked into
 # /usr/local over whatever the base image ships (E2B's base has 20.9). The sha256 per
@@ -121,8 +122,6 @@ CONNECTOR_NODE_PREFIX: Final = "/usr/local"
 CONNECTOR_NPM_LOCK_ROOT: Final = "/usr/local/lib/gaia-npm"
 
 CONNECTOR_E2B_PURPOSE: Final = "connector"
-# Where the install script marks each package done, so a runner that already has it skips it.
-CONNECTOR_INSTALL_MARKER_DIR: Final = "/usr/local/lib/gaia-connector/installed"
 # Where a runner puts the install script it runs: a file, because a locked package's script outgrows one argument.
 CONNECTOR_INSTALL_SCRIPT_PATH: Final = "/usr/local/lib/gaia-connector/install.sh"
 

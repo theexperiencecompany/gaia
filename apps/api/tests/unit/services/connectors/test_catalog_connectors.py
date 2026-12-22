@@ -86,14 +86,14 @@ async def test_an_unknown_id_is_still_not_found() -> None:
 
 @pytest.mark.usefixtures("no_custom_integrations")
 async def test_a_catalog_connector_resolves_to_a_connector_target() -> None:
-    target = await get_integration_target("Resend")
+    target = await get_integration_target("Resend-API")
 
     assert target == ConnectorTarget(id="resend-api", name="Resend API", source="platform")
 
 
 @pytest.mark.usefixtures("no_custom_integrations")
 async def test_activating_an_unconnected_catalog_connector_shows_the_connect_card() -> None:
-    target = await get_integration_target("resend")
+    target = await get_integration_target("resend-api")
     assert isinstance(target, ConnectorTarget)
     card = AsyncMock(return_value="connect card shown")
     with (
@@ -231,11 +231,11 @@ async def test_a_guessed_provider_name_resolves_to_the_one_catalog_connector() -
 
 @pytest.mark.usefixtures("no_custom_integrations")
 async def test_a_guessed_provider_with_several_connectors_lists_every_one() -> None:
-    load = await load_integration("cloudflare", {"user_id": USER_ID}, [])
+    load = await load_integration("openai", {"user_id": USER_ID}, [])
 
     assert load.text == (
-        "Unknown integration 'cloudflare'. GAIA ships: 'wrangler' (Cloudflare Wrangler), "
-        "'cloudflare-api' (Cloudflare API)."
+        "Unknown integration 'openai'. GAIA ships: 'openai-api' (OpenAI API), "
+        "'openai-sdk' (OpenAI Python SDK)."
     )
 
 

@@ -59,7 +59,14 @@ _RAILWAY_TARGET = {"amd64": "x86_64", "arm64": "aarch64"}
 
 _VERCEL_VERSION = "68.0.0"
 _WRANGLER_VERSION = "4.169.0"
-_HEROKU_VERSION = "11.14.0"
+_HEROKU_VERSION = "11.15.0"
+_HEROKU_BUILD = "90f1456"
+# From https://cli-assets.heroku.com/channels/stable/heroku-linux-<x64|arm64>-buildmanifest.
+# The standalone build, not npm's: npm needs more memory than a small runner has.
+_HEROKU_SHA256 = {
+    ("amd64", "x64"): "e0e1ad5f62e18a97052a23203e8938d4a97f01deacf5040fad484cf8018d2236",
+    ("arm64", "arm64"): "72fb2beb44f2b09e2da23ef921fe2882a8b6cf3e2232e6b4a9c902a20d07d3f1",
+}
 _AWSCLI_VERSION = "1.46.3"
 
 CLI_CONNECTORS: list[CatalogRow] = [
@@ -776,7 +783,21 @@ CLI_CONNECTORS: list[CatalogRow] = [
             "provider_domain": "heroku.com",
             "capability": "Check and manage your Heroku apps, dynos, add-ons and releases",
             "command": "heroku",
-            "install": [{"manager": "npm", "name": "heroku", "version": _HEROKU_VERSION}],
+            "install": [
+                {
+                    "manager": "binary",
+                    "name": "heroku",
+                    "version": _HEROKU_VERSION,
+                    "arch": arch,
+                    "url": (
+                        f"https://cli-assets.heroku.com/versions/{_HEROKU_VERSION}/{_HEROKU_BUILD}/"
+                        f"heroku-v{_HEROKU_VERSION}-{_HEROKU_BUILD}-linux-{dist_arch}.tar.gz"
+                    ),
+                    "sha256": sha256,
+                    "archive_member": "heroku/bin/heroku",
+                }
+                for (arch, dist_arch), sha256 in _HEROKU_SHA256.items()
+            ],
             "auth": [
                 {
                     "kind": "cli_login",

@@ -22,10 +22,10 @@ from e2b.sandbox.network import ALL_TRAFFIC
 from e2b.sandbox.sandbox_api import SandboxNetworkOpts
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 
-from app.config.settings import settings
 from app.constants.connectors import (
     CLI_LOGIN_ASIDE_TIMEOUT_SECONDS,
     CONNECTOR_E2B_PURPOSE,
+    CONNECTOR_E2B_TEMPLATE,
     CONNECTOR_INSTALL_SCRIPT_PATH,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_REST_HELPER,
@@ -33,7 +33,7 @@ from app.constants.connectors import (
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.services.connectors import install_cache
-from app.services.connectors.install import install_ran, install_script
+from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_SOURCE
 from app.services.connectors.runner import (
     CONNECTOR_CALL_WORKDIR,
@@ -150,17 +150,15 @@ class _Install:
 
 
 async def _installed(
-    access: E2BAccess, template: str, install: _Install, request: RunRequest, started: float
+    access: E2BAccess, install: _Install, request: RunRequest, started: float
 ) -> str:
-    """Install in a sandbox of its own, never the call's, and return the template the call starts from."""
+    """Install in a sandbox of its own, never the call's, and return the snapshot the call starts from."""
     # A script's downloads are its own: its install phase has no allowlist.
     reach = None if request.install_open else (*request.install_hosts, *request.call_hosts)
-    sandbox = await _create(access, template, request, reach)
+    sandbox = await _create(access, CONNECTOR_E2B_TEMPLATE, request, reach)
     try:
         baseline = await _process_ids(sandbox)
-        if not await _run_install(sandbox, install.script, started):
-            # Every step's marker was there already: the template holds the install.
-            return template
+        await _run_install(sandbox, install.script, started)
         await _stop_strays(sandbox, baseline, started)
         snapshot = await sandbox.create_snapshot()
     finally:
@@ -170,7 +168,7 @@ async def _installed(
 
 async def _call_sandbox(access: E2BAccess, request: RunRequest, started: float) -> AsyncSandbox:
     """Create the sandbox a call or login runs in, egress narrowed to call_hosts from creation."""
-    template = settings.E2B_CONNECTOR_TEMPLATE
+    template = CONNECTOR_E2B_TEMPLATE
     if request.install:
         script = install_script(request.install)
         install = _Install(script, install_cache.snapshot_key(access.domain, template, script))
@@ -178,7 +176,7 @@ async def _call_sandbox(access: E2BAccess, request: RunRequest, started: float) 
         log.set_ns("connector", install_cached=cached is not None)
         if cached is not None:
             return cached
-        template = await _installed(access, template, install, request, started)
+        template = await _installed(access, install, request, started)
     return await _create(access, template, request, request.call_hosts)
 
 
@@ -297,8 +295,8 @@ async def _make_private(sandbox: AsyncSandbox, files: tuple[RunnerFile, ...]) ->
         )
 
 
-async def _run_install(sandbox: AsyncSandbox, script: str, started: float) -> bool:
-    """Run the install script as root; True when it installed something this sandbox lacked."""
+async def _run_install(sandbox: AsyncSandbox, script: str, started: float) -> None:
+    """Run the install script as root."""
     await sandbox.files.write(CONNECTOR_INSTALL_SCRIPT_PATH, script, user=_ROOT_USER)
     install = await _run_command(
         sandbox,
@@ -311,7 +309,6 @@ async def _run_install(sandbox: AsyncSandbox, script: str, started: float) -> bo
         raise RunnerNotReadyError(install_timed_out(CONNECTOR_INSTALL_TIMEOUT_SECONDS, started))
     if install.exit_code != 0:
         raise RunnerNotReadyError(install.result(RunOutcome.INSTALL_FAILED, started))
-    return install_ran(install.stdout.text)
 
 
 async def _call(sandbox: AsyncSandbox, request: RunRequest, started: float) -> RunResult:

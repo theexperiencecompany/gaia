@@ -491,10 +491,6 @@ run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.l
 description = "Hold every catalog connector (or the ones named: `mise connectors:conformance resend github-cli`) to real installs and calls on the E2B and docker runners: install, the CLI's own login run up to the human step (its link and code read, a wrong code refused), a bad key refused as auth, then with a real key verify, one read and, where the provider has a safe sandbox, a write that is cleaned up and checked gone. No key means skipped, naming the env var. `--runner e2b|docker` for one. Team members run it as `mise infisical connectors:conformance`. Not a CI lane"
 run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.connectors.conformance"
 
-[tasks."connectors:template"]
-description = "Build the gaia-connector E2B template (E2B's base image with every catalog connector's tools pre-installed, so a call skips its install) on the cluster E2B_DOMAIN names, then set E2B_CONNECTOR_TEMPLATE to the alias it prints. Templates are per cluster: build one per cluster. Run it as `mise infisical connectors:template`. Not a CI lane"
-run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.connectors.build_template"
-
 [tasks."connectors:lock"]
 description = "Freeze every catalog npm and pip package's dependency tree with integrity hashes (npm package-lock.json, uv hashed requirements) into app/config/connector_catalog/locks: `mise connectors:lock [package names...]`. Re-run it whenever a catalog pin changes; the lock test fails until you do. Not a CI lane"
 run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.connectors.lock {{arg(name=\"names\", var=true, default=\"\")}}"

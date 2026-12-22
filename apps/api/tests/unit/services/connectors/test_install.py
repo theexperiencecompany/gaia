@@ -1,4 +1,4 @@
-"""The install script's shape and hosts, and its checksum gate and step markers run for real in a local bash."""
+"""The install script's shape and hosts, and its checksum gate runs for real in a local bash."""
 
 import hashlib
 from pathlib import Path
@@ -8,7 +8,6 @@ import subprocess
 import pytest
 
 from app.constants.connectors import (
-    CONNECTOR_INSTALL_MARKER_DIR,
     CONNECTOR_NODE_SHA256,
     CONNECTOR_NODE_VERSION,
     NODE_DIST_HOSTS,
@@ -23,7 +22,6 @@ from app.models.connector_packages import (
 from app.services.connectors.install import (
     install_hosts,
     install_is_open,
-    install_ran,
     install_script,
 )
 
@@ -68,9 +66,9 @@ def _fake_tools(tmp_path: Path, tools: dict[str, str]) -> None:
 
 
 def _bash(script: str, tmp_path: Path) -> subprocess.CompletedProcess[str]:
-    """Run an install script as this user, its step markers under tmp_path instead of /usr/local."""
+    """Run an install script as this user."""
     return subprocess.run(
-        ["bash", "-c", script.replace(CONNECTOR_INSTALL_MARKER_DIR, str(tmp_path / "installed"))],
+        ["bash", "-c", script],
         env={"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin:/sbin", "HOME": str(tmp_path)},
         capture_output=True,
         text=True,
@@ -120,16 +118,11 @@ def test_a_github_release_binary_reaches_the_asset_hosts_it_redirects_to() -> No
     assert "release-assets.githubusercontent.com" in hosts
 
 
-# The script's last line: it says so on stdout once any step really ran.
-_RAN_LINE = "[ -z \"${gaia_install_ran:-}\" ] || echo 'gaia-connector-install: ran'"
-
-
 def test_no_packages_reach_no_hosts_and_install_nothing() -> None:
     assert install_hosts([]) == ()
     assert install_script([]).splitlines() == [
         "set -euo pipefail",
         "export DEBIAN_FRONTEND=noninteractive",
-        _RAN_LINE,
     ]
 
 
@@ -168,7 +161,11 @@ def test_an_archive_member_is_unpacked_by_its_archive_kind(url: str, unpack: str
     script = install_script([_binary(url=url, archive_member="bin/tool")])
 
     assert unpack in script
-    assert 'install -m 0755 "$work"/bin/tool /usr/local/bin/tool' in script
+    # The archive stays whole, so a CLI finds the runtime it ships beside its executable.
+    assert "-C /usr/local/lib/gaia-archives/tool" in script or (
+        "-d /usr/local/lib/gaia-archives/tool" in script
+    )
+    assert "ln -sfn /usr/local/lib/gaia-archives/tool/bin/tool /usr/local/bin/tool" in script
 
 
 def test_an_archive_member_on_an_unknown_archive_kind_is_refused() -> None:
@@ -262,31 +259,6 @@ def test_the_apt_index_is_fetched_once_before_the_first_apt_install(tmp_path: Pa
     ]
 
 
-def test_a_runner_whose_template_installed_a_superset_installs_nothing_again(
-    tmp_path: Path,
-) -> None:
-    _fake_tools(tmp_path, {"apt-get": _RECORD, "python3": _RECORD})
-    jq = _pkg(PackageManager.APT, "jq", "1.6-2.1")
-    httpie = _pkg(PackageManager.PIP, "httpie", "3.2.4")
-    template = install_script(
-        [jq, _pkg(PackageManager.APT, "zip", "3.0-13"), httpie, _pkg(PackageManager.PIP, "rich")]
-    )
-    assert _bash(template, tmp_path).returncode == 0
-    assert [line.split()[-1] for line in _ran(tmp_path)] == [
-        "update",
-        "jq=1.6-2.1",
-        "zip=3.0-13",
-        "httpie==3.2.4",
-        "rich==1.2.3",
-    ]
-    (tmp_path / "ran.log").unlink()
-
-    ran = _bash(install_script([httpie, jq]), tmp_path)
-
-    assert ran.returncode == 0, ran.stderr
-    assert _ran(tmp_path) == []
-
-
 def test_apt_reaches_only_the_debian_and_ubuntu_archives() -> None:
     assert install_hosts([_pkg(PackageManager.APT, "jq")]) == (
         "archive.ubuntu.com",
@@ -318,14 +290,6 @@ def test_each_package_installs_in_its_own_step_apt_then_npm_then_pip() -> None:
     ]
 
 
-def _once(step: str) -> str:
-    marker = f"{CONNECTOR_INSTALL_MARKER_DIR}/{hashlib.sha256(step.encode()).hexdigest()[:24]}"
-    return (
-        f"if [ ! -e {marker} ]; then\n{step}\n"
-        f"mkdir -p {CONNECTOR_INSTALL_MARKER_DIR} && touch {marker}\ngaia_install_ran=1\nfi\n"
-    )
-
-
 def test_an_npm_install_is_exactly_the_pinned_node_per_cpu_then_the_package() -> None:
     version = CONNECTOR_NODE_VERSION
 
@@ -339,7 +303,7 @@ def test_an_npm_install_is_exactly_the_pinned_node_per_cpu_then_the_package() ->
             'tar -xzf "$work/download" -C /usr/local --strip-components=1 --no-same-owner\n'
             'rm -rf "$work"'
         )
-        return f'if [ "$(uname -m)" = {machine} ]; then\n' + _once(step) + "fi\n"
+        return f'if [ "$(uname -m)" = {machine} ]; then\n' + step + "\nfi\n"
 
     assert install_script([_pkg(PackageManager.NPM, "wrangler")]) == (
         "set -euo pipefail\n"
@@ -349,8 +313,7 @@ def test_an_npm_install_is_exactly_the_pinned_node_per_cpu_then_the_package() ->
         + f'[ "$(/usr/local/bin/node --version)" = v{version} ] || '
         '{ echo "no node build for $(uname -m)" >&2; exit 1; }\n'
         "ln -sfn node_modules /usr/local/lib/node\n"
-        + _once("npm install -g --no-fund --no-audit wrangler@1.2.3")
-        + f"{_RAN_LINE}\n"
+        "npm install -g --no-fund --no-audit wrangler@1.2.3\n"
     )
 
 
@@ -375,9 +338,7 @@ def test_a_script_runs_its_commands_once_in_a_scratch_directory_of_its_own() -> 
     )
 
     assert install_script([_GLAB]) == (
-        "set -euo pipefail\nexport DEBIAN_FRONTEND=noninteractive\n"
-        + _once(step)
-        + f"{_RAN_LINE}\n"
+        "set -euo pipefail\nexport DEBIAN_FRONTEND=noninteractive\n" + step + "\n"
     )
 
 
@@ -396,28 +357,10 @@ def test_a_script_names_no_install_host_and_opens_the_install_network() -> None:
     assert install_is_open([]) is False
 
 
-def test_the_script_says_it_ran_only_when_a_step_did(tmp_path: Path) -> None:
-    """Run the real script twice in bash: the second run finds its marker and stays silent."""
-    marker_dir = tmp_path / "installed"
-    script = install_script([_GLAB.model_copy(update={"commands": ["echo building"]})]).replace(
-        CONNECTOR_INSTALL_MARKER_DIR, str(marker_dir)
-    )
-
-    first = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
-    second = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
-
-    assert first.stdout.splitlines() == ["building", "gaia-connector-install: ran"]
-    assert (install_ran(first.stdout), install_ran(second.stdout)) == (True, False)
-    assert second.stdout == ""
-
-
-def test_a_script_command_that_fails_fails_the_install_and_leaves_no_marker(tmp_path: Path) -> None:
-    marker_dir = tmp_path / "installed"
+def test_a_script_command_that_fails_fails_the_install(tmp_path: Path) -> None:
     failing = _GLAB.model_copy(update={"commands": ["false", "echo unreachable"]})
-    script = install_script([failing]).replace(CONNECTOR_INSTALL_MARKER_DIR, str(marker_dir))
 
-    ran = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+    ran = _bash(install_script([failing]), tmp_path)
 
     assert ran.returncode != 0
     assert "unreachable" not in ran.stdout
-    assert not marker_dir.exists()

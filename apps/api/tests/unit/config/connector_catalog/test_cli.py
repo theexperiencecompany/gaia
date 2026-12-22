@@ -36,7 +36,10 @@ def test_each_binary_downloads_its_own_pinned_version_and_cpu(row: CatalogRow) -
             continue
         assert package.url is not None
         assert package.version in package.url
-        arch_names = {CpuArch.AMD64: ("amd64", "x86_64"), CpuArch.ARM64: ("arm64", "aarch64")}
+        arch_names = {
+            CpuArch.AMD64: ("amd64", "x86_64", "linux-x64"),
+            CpuArch.ARM64: ("arm64", "aarch64"),
+        }
         assert package.arch is not None
         assert any(name in package.url for name in arch_names[package.arch])
 

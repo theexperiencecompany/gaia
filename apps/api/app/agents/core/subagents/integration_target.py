@@ -8,7 +8,7 @@ from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.db.repositories.integrations import integration_repository
 from app.models.mcp_config import MCPConfig
 from app.models.subagent_models import Subagent
-from app.services.integrations.catalog_lookup import resolve_catalog_connector
+from app.services.integrations.catalog_lookup import catalog_connectors_named
 
 
 class CustomMcpSubagent(BaseModel):
@@ -56,10 +56,11 @@ async def get_integration_target(integration_id: str) -> IntegrationTarget | Non
 
     custom = await integration_repository.find_by_id_prefix_or_name(search_id)
     if custom is None:
-        guessed = resolve_catalog_connector(search_id)
-        if guessed is None:
+        # A name several connectors share is the agent's to settle: the caller lists them.
+        named = catalog_connectors_named(search_id)
+        if len(named) != 1:
             return None
-        return ConnectorTarget(id=guessed.id, name=guessed.name, source="platform")
+        return ConnectorTarget(id=named[0].id, name=named[0].name, source="platform")
     if custom.managed_by == MANAGED_BY_CONNECTOR:
         return ConnectorTarget(id=custom.integration_id, name=custom.name, source=custom.source)
     return CustomMcpSubagent(

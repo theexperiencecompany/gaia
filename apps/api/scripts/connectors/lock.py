@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from app.config.connector_catalog import CONNECTOR_CATALOG
 from app.constants.connectors import CONNECTOR_NODE_VERSION
 from app.models.connector_packages import (
     InstallPackage,
@@ -25,7 +26,6 @@ from app.services.connectors.locks import (
     lock_dir,
     pip_pin_line,
 )
-from scripts.connectors.build_template import catalog_packages
 
 # Resolved with the npm the runners get from their pinned Node, so npm ci reads what it wrote.
 _NPM_RESOLVE = (
@@ -99,7 +99,10 @@ def main() -> int:
     args = parser.parse_args()
     names = {name for name in args.names if name}
     lockable = (PackageManager.NPM, PackageManager.PIP)
-    for package in catalog_packages():
+    packages = [
+        p for i in CONNECTOR_CATALOG if i.connector_config for p in i.connector_config.install
+    ]
+    for package in packages:
         if package.manager in lockable and (not names or package.name in names):
             print(f"  {package.manager.value} {package.name}=={package.version}")
             lock_package(package)

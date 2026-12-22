@@ -44,21 +44,20 @@ def test_each_key_helper_puts_the_key_where_the_provider_reads_it() -> None:
     )
 
 
-def _acme(**changes: str) -> RestApi:
-    return RestApi(
-        id="acme",
-        name="Acme",
-        domain="acme.com",
-        capability="Orders and invoices.",
-        base_url="https://api.acme.com/v1",
-        auth=bearer_key("Acme key", KEYS_PAGE),
-        verify="/me",
-        guidance="Page with cursor.",
-    )._replace(**changes)
+ACME = RestApi(
+    id="acme",
+    name="Acme",
+    domain="acme.com",
+    capability="Orders and invoices.",
+    base_url="https://api.acme.com/v1",
+    auth=bearer_key("Acme key", KEYS_PAGE),
+    verify="/me",
+    guidance="Page with cursor.",
+)
 
 
 def test_a_rest_api_becomes_a_whole_catalog_row() -> None:
-    row = _acme(verify_query="limit=1", identity="user.email").row()
+    row = ACME._replace(verify_query="limit=1", identity="user.email").row()
 
     assert (row.id, row.name, row.category) == ("acme-api", "Acme API", "developer")
     assert row.spec == {
@@ -77,7 +76,7 @@ def test_a_rest_api_becomes_a_whole_catalog_row() -> None:
 
 
 def test_a_rest_api_with_a_templated_host_names_its_own_and_verifies_without_a_query() -> None:
-    row = _acme(
+    row = ACME._replace(
         category="business", base_url="https://{site}.acme.com", allowed_host="*.acme.com"
     ).row()
 

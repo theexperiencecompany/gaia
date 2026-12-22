@@ -1825,7 +1825,6 @@ async def test_the_pool_provider_is_silent_when_e2b_is_configured(
     monkeypatch.setattr(
         pool_module, "resolve_e2b_config", _resolve_e2b_only(ProviderConfig(api_key="k"))
     )
-    monkeypatch.setattr(settings, "E2B_CONNECTOR_TEMPLATE", "gaia-connector")
 
     load_pool = pool_module.init_sandbox_pool().loader_func
     async with captured_wide_event() as event:
@@ -1833,26 +1832,6 @@ async def test_the_pool_provider_is_silent_when_e2b_is_configured(
 
     assert pool is existing
     assert event.get("warnings", []) == []
-
-
-async def test_the_pool_provider_warns_when_connector_calls_run_on_the_base_template(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(pool_module, "_pool_singleton", SandboxPool())
-    monkeypatch.setattr(
-        pool_module, "resolve_e2b_config", _resolve_e2b_only(ProviderConfig(api_key="k"))
-    )
-    monkeypatch.setattr(settings, "E2B_CONNECTOR_TEMPLATE", "base")
-
-    load_pool = pool_module.init_sandbox_pool().loader_func
-    async with captured_wide_event() as event:
-        await cast(Awaitable[SandboxPool], load_pool())
-
-    assert [w["msg"] for w in event["warnings"]] == [
-        f"{LogTag.SANDBOX} connector calls run on the stock E2B template, so each one "
-        "downloads its CLI first; build one with `mise connectors:template` "
-        "and set E2B_CONNECTOR_TEMPLATE"
-    ]
 
 
 def _renew_world(uid: str, *, connect: AsyncMock) -> tuple[AsyncMock, AsyncMock, list[Any]]:
