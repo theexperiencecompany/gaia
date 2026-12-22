@@ -1,6 +1,6 @@
 import { Input, Popover, Tooltip } from "@heroui/react";
 import { PlusSignIcon, Search01Icon } from "@icons";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { type Control, useController } from "react-hook-form";
 import {
   inputVariants,
@@ -26,8 +26,8 @@ import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
 interface WorkflowIconPickerProps {
   control: Control<WorkflowFormData>;
   isReadOnly?: boolean;
-  /** Shown in the tile until an icon is chosen; a plus by default. */
-  empty?: ReactNode;
+  /** Until an icon is chosen, a quiet line with this text instead of a tile with a plus. */
+  emptyLabel?: string;
 }
 
 interface IconGridProps {
@@ -61,7 +61,7 @@ function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
 export default function WorkflowIconPicker({
   control,
   isReadOnly = false,
-  empty,
+  emptyLabel,
 }: WorkflowIconPickerProps) {
   const { field: iconField } = useController({ control, name: "icon" });
   const { field: colorField } = useController({ control, name: "icon_color" });
@@ -114,20 +114,34 @@ export default function WorkflowIconPicker({
         if (!open) setQuery("");
       }}
     >
-      <GaiaButton
-        isIconOnly
-        variant={selected ? "default-soft" : "tertiary"}
-        shape="sm"
-        aria-label={selected ? "Change workflow icon" : "Add workflow icon"}
-        className="-mt-0.5 size-10 min-w-10 shrink-0"
-        style={selected ? tintedBg : undefined}
-      >
-        {selected ? (
-          <selected.Icon size={20} style={{ color }} />
-        ) : (
-          (empty ?? <PlusSignIcon className="size-5 text-zinc-500" />)
-        )}
-      </GaiaButton>
+      {!selected && emptyLabel ? (
+        <GaiaButton
+          size="sm"
+          variant="property"
+          tone="faint"
+          hoverTone="bright"
+          inset="tight"
+          className="-ml-2 h-6 min-w-0 gap-1.5 text-[13px] font-normal"
+        >
+          <PlusSignIcon className="size-3.5" />
+          {emptyLabel}
+        </GaiaButton>
+      ) : (
+        <GaiaButton
+          isIconOnly
+          variant={selected ? "default-soft" : "tertiary"}
+          shape="sm"
+          aria-label={selected ? "Change workflow icon" : "Add workflow icon"}
+          className="-mt-0.5 size-10 min-w-10 shrink-0"
+          style={selected ? tintedBg : undefined}
+        >
+          {selected ? (
+            <selected.Icon size={20} style={{ color }} />
+          ) : (
+            <PlusSignIcon className="size-5 text-zinc-500" />
+          )}
+        </GaiaButton>
+      )}
       <Popover.Content
         placement="bottom start"
         className={overlayVariants({ surface: "raised", className: "w-80" })}

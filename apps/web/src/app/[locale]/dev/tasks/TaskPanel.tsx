@@ -181,7 +181,7 @@ export default function TaskPanel({
 
   const record = isYours ? null : <TaskRecord task={task} />;
   return (
-    <div className="flex h-full flex-col">
+    <div className="group/panel flex h-full flex-col">
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pt-2 pb-6">
         <div className="space-y-2.5">
           {isYours ? (
@@ -199,13 +199,11 @@ export default function TaskPanel({
               {title}
             </div>
           ) : (
-            <div className="space-y-3">
-              {task.icon && (
-                <TaskIcon
-                  icon={task.icon}
-                  onChange={(icon) => update({ icon })}
-                />
-              )}
+            <div className={task.icon ? "space-y-3" : "space-y-1"}>
+              <TaskIcon
+                icon={task.icon}
+                onChange={(icon) => update({ icon })}
+              />
               {title}
             </div>
           )}
@@ -228,8 +226,11 @@ export default function TaskPanel({
                 placeholder: "subtle",
                 className: toneVariants({
                   tone: "muted",
-                  className:
+                  className: cn(
                     "field-sizing-content block w-full resize-none text-sm leading-relaxed",
+                    // Under the name, not under its checkbox.
+                    isYours && "ml-8 w-[calc(100%-2rem)]",
+                  ),
                 }),
               })}
             />
@@ -273,36 +274,40 @@ export default function TaskPanel({
           />
         )}
 
-        <TaskNow task={task} />
+        <div>
+          <TaskNow task={task} />
 
-        <TaskFacts
-          task={task}
-          update={update}
-          parent={parent}
-          onOpen={onOpen}
-          isWhenOpen={isWhenOpen}
-          onWhenOpenChange={setIsWhenOpen}
-        />
-
-        <TaskMore
-          task={task}
-          update={update}
-          related={related}
-          onOpen={onOpen}
-        />
-
-        {!task.isReminder && (
-          <TaskSubtasks
+          <TaskFacts
             task={task}
             update={update}
-            childTasks={childTasks}
+            parent={parent}
             onOpen={onOpen}
-            onToggleDone={onToggleDone}
-            onAcceptOffer={(title) => onAcceptOffer(task, title)}
+            isWhenOpen={isWhenOpen}
+            onWhenOpenChange={setIsWhenOpen}
           />
-        )}
 
-        {record}
+          <TaskMore
+            task={task}
+            update={update}
+            related={related}
+            onOpen={onOpen}
+          />
+        </div>
+
+        <div className="space-y-6 border-t border-white/[0.06] pt-5 empty:hidden">
+          {!task.isReminder && (
+            <TaskSubtasks
+              task={task}
+              update={update}
+              childTasks={childTasks}
+              onOpen={onOpen}
+              onToggleDone={onToggleDone}
+              onAcceptOffer={(title) => onAcceptOffer(task, title)}
+            />
+          )}
+
+          {record}
+        </div>
       </div>
 
       <div className="flex items-center gap-2 p-3">

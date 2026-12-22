@@ -9,6 +9,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { toneVariants } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 import type { SubTask } from "@/types/features/todoTypes";
+import { SectionTitle } from "./SectionTitle";
 import TaskCheckbox from "./TaskCheckbox";
 import { NEEDS } from "./taskIcons";
 import { needOf, type Task } from "./taskModel";
@@ -327,12 +328,9 @@ export default function TaskSubtasks({
   return (
     <section aria-label="Subtasks">
       {rows.length > 0 && (
-        <h3 className="flex items-baseline gap-2 pb-1 text-[13px] font-medium text-zinc-500">
+        <SectionTitle count={`${doneCount}/${rows.length}`}>
           Subtasks
-          <span className="font-normal tabular-nums text-zinc-600">
-            {doneCount}/{rows.length}
-          </span>
-        </h3>
+        </SectionTitle>
       )}
 
       <div className="space-y-0.5">

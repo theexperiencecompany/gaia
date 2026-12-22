@@ -9,10 +9,10 @@ import {
   getDefaultFormValues,
   type WorkflowFormData,
 } from "@/features/workflows/schemas/workflowFormSchema";
-import { GaiaMark } from "./TaskIconTile";
+import { cn } from "@/lib/utils";
 import type { Task } from "./taskModel";
 
-/** A GAIA task's icon: the workflow icon picker, with the GAIA mark until one is chosen. */
+/** A GAIA task's icon: the workflow icon picker, an offer to add one until it has one. */
 export default function TaskIcon({
   icon,
   onChange,
@@ -45,6 +45,14 @@ export default function TaskIcon({
   }, [watch]);
 
   return (
-    <WorkflowIconPicker control={control} empty={<GaiaMark size={20} />} />
+    <div
+      className={cn(
+        // Until one is chosen, the offer waits for the pointer or the keyboard.
+        !icon &&
+          "opacity-0 transition-opacity group-hover/panel:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:opacity-100",
+      )}
+    >
+      <WorkflowIconPicker control={control} emptyLabel="Add icon" />
+    </div>
   );
 }

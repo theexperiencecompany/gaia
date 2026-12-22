@@ -954,7 +954,9 @@
 @source "../../[locale]/dev/tasks/NewTaskModal.tsx";
 @source "../../[locale]/dev/tasks/page.dev.tsx";
 @source "../../[locale]/dev/tasks/PickMenu.tsx";
+@source "../../[locale]/dev/tasks/Property.tsx";
 @source "../../[locale]/dev/tasks/PropertyRow.tsx";
+@source "../../[locale]/dev/tasks/SectionTitle.tsx";
 @source "../../[locale]/dev/tasks/Segmented.tsx";
 @source "../../[locale]/dev/tasks/SentenceField.tsx";
 @source "../../[locale]/dev/tasks/sentenceModel.ts";

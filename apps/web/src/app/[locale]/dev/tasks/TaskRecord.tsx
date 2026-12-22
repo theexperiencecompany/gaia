@@ -8,6 +8,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { cn } from "@/lib/utils";
 import { AppIcon } from "./AppIcon";
+import { SectionTitle } from "./SectionTitle";
 import type { Task, TaskRun } from "./taskModel";
 
 /** The latest runs shown before the record offers the rest. */
@@ -90,26 +91,26 @@ function RunLine({
             role="img"
             aria-label={outcome?.label}
             title={outcome?.label}
-            className="flex size-4 shrink-0 items-center justify-center"
+            className="flex size-5 shrink-0 items-center justify-center"
           >
             {outcome?.icon}
           </span>
           <p
             title={run.summary}
-            className="min-w-0 flex-1 truncate text-sm leading-5 text-zinc-300"
+            className="min-w-0 flex-1 truncate text-sm leading-5 text-zinc-200"
           >
             {run.summary}
           </p>
           <span
             title={run.at}
-            className="shrink-0 text-xs tabular-nums text-zinc-600"
+            className="shrink-0 text-[13px] tabular-nums text-zinc-500"
           >
             {shortWhen(run.at)}
           </span>
         </div>
       </div>
       {isOpen && (
-        <div className="space-y-2 pr-2 pb-2 pl-7">
+        <div className="space-y-2 pr-2 pb-2 pl-8">
           <p className="text-[13px] leading-5 text-zinc-300">{run.summary}</p>
           {run.error && (
             <p className="text-[13px] leading-5 text-red-400">{run.error}</p>
@@ -218,10 +219,8 @@ export default function TaskRecord({ task }: { task: Task }) {
   if (sections.length === 0) return null;
   if (sections.length === 1)
     return (
-      <section className="space-y-1">
-        <h3 className="text-[13px] font-medium text-zinc-500">
-          {sections[0].title}
-        </h3>
+      <section>
+        <SectionTitle>{sections[0].title}</SectionTitle>
         {sections[0].body}
       </section>
     );

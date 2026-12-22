@@ -543,6 +543,7 @@ export function WhenPopover({
   forGaia,
   isOpen,
   onOpenChange,
+  heading,
   children,
 }: {
   when: TaskWhen;
@@ -550,6 +551,8 @@ export function WhenPopover({
   forGaia: boolean;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  /** Names the editor where nothing beside it does. */
+  heading?: string;
   children: ReactNode;
 }) {
   // React Aria formats dates and times in the app's locale, not the browser's.
@@ -570,6 +573,11 @@ export function WhenPopover({
       >
         <I18nProvider locale={locale}>
           <div className="p-3 leading-5">
+            {heading && (
+              <p className="px-0.5 pb-2 text-xs font-medium text-zinc-500">
+                {heading}
+              </p>
+            )}
             <WhenEditor
               when={when}
               onChange={onChange}
