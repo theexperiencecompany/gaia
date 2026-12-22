@@ -115,7 +115,7 @@ function DemoIntegrationSidebar({
   return (
     <div
       className="flex h-full w-[300px] shrink-0 flex-col border-l border-zinc-800"
-      style={{ backgroundColor: "#141414" }}
+      style={{ backgroundColor: "var(--background-color-panel-bg)" }}
     >
       {/* Close button */}
       <div className="flex w-full items-end justify-end px-6 pt-4 pb-0">

@@ -3,7 +3,7 @@ import type React from "react";
 import { useEffect } from "react";
 import { PrismAsyncLight } from "react-syntax-highlighter";
 import {
-  oneLight,
+  vs,
   vscDarkPlus,
 } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -13,7 +13,10 @@ import DownloadButton from "./DownloadButton";
 import { ensureDeviconStylesheet, getLanguageIcon } from "./languageIcons";
 
 /** The toolbar above the code is a card, and the code continues it. */
-const LIGHT_CODE_STYLE = { background: "var(--background-color-zinc-900)" };
+const LIGHT_CODE_STYLE = {
+  background: "var(--background-color-zinc-900)",
+  border: "none",
+};
 
 interface StandardCodeBlockProps {
   className?: string;
@@ -74,7 +77,7 @@ const StandardCodeBlock: React.FC<StandardCodeBlockProps> = ({
         showLineNumbers
         className={`overflow-x-auto ${hideToolbar ? "rounded-xl" : "rounded-b-xl"}`}
         language={match ? match[1] : undefined}
-        style={theme === "light" ? oneLight : vscDarkPlus}
+        style={theme === "light" ? vs : vscDarkPlus}
         customStyle={theme === "light" ? LIGHT_CODE_STYLE : undefined}
       >
         {String(children).replace(/\n$/, "")}

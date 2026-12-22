@@ -24,7 +24,10 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
   const [timeOfDay] = useState<TimeOfDay>(() => getTimeOfDay());
 
   return (
-    <div className="on-media relative flex min-h-screen w-full items-center justify-center bg-black">
+    <div
+      data-photo-hero
+      className="on-media relative flex min-h-screen w-full items-center justify-center bg-black"
+    >
       <div className="fixed inset-0 z-0 opacity-60">
         <HeroImage timeOfDay={timeOfDay} />
       </div>

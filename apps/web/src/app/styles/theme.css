@@ -11,6 +11,7 @@
 
   --color-secondary-bg: #1a1a1a; /* sidebar */
   --color-primary-bg: #111111; /*  main */
+  --color-panel-bg: #141414; /* detail panel beside the main area */
 
   /* For toasts */
 

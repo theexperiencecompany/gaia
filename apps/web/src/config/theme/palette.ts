@@ -21,6 +21,7 @@ export const LIGHT_PALETTE: LightPalette = {
   surfaces: {
     "primary-bg": "#f6f6f8",
     "secondary-bg": "#efeff2",
+    "panel-bg": "#fbfbfc",
     "zinc-950": "#eeeef1",
     "zinc-900": "#ffffff",
     "zinc-800": "#e6e6ea",

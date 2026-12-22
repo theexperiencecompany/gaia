@@ -379,7 +379,7 @@ function DemoTodoSidebar({
   return (
     <div
       className="flex h-full w-[300px] shrink-0 flex-col border-l border-zinc-800"
-      style={{ backgroundColor: "#141414" }}
+      style={{ backgroundColor: "var(--background-color-panel-bg)" }}
     >
       <div className="flex shrink-0 items-center justify-end px-3 pt-2">
         <button

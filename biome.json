@@ -318,9 +318,13 @@
       "includes": [
         "apps/web/src/**",
         "!apps/web/src/features/landing/components/iphone/ChatDemo.tsx",
+        "!apps/web/src/app/api/og/**",
         "!**/__tests__/**"
       ],
-      "plugins": ["./config/biome-rules/no-raw-color-class.grit"]
+      "plugins": [
+        "./config/biome-rules/no-raw-color-class.grit",
+        "./config/biome-rules/no-raw-grey-style.grit"
+      ]
     },
     {
       "includes": [

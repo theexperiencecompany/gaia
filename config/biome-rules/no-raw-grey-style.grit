@@ -1,0 +1,16 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A grey written into an inline style stays dark on a light page and splits a card in two.
+// Read the palette instead: var(--background-color-zinc-800), var(--background-color-primary-bg).
+or {
+  `backgroundColor: $value`,
+  `background: $value`
+} where {
+  $value <: r"[\"']#(?:000000|0a0a0a|111111|111|141414|18181b|1a1a1a|1a1a1abb|1f1f1f|222222|262626|27272a|2a2a2a|3f3f46)[\"']",
+  register_diagnostic(
+    span = $value,
+    message = "Raw grey in an inline background: it stays dark in light mode. Use a palette variable, e.g. var(--background-color-zinc-800).",
+    severity = "error"
+  )
+}

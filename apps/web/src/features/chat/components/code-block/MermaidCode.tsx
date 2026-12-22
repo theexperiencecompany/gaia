@@ -21,7 +21,7 @@ const loadCodeTheme = async (theme: Theme) => {
   // The ESM style module nests the token map under `default`; unwrap it so
   // PrismAsyncLight receives the actual theme rather than the namespace object.
   const mod = await (theme === "light"
-    ? import("react-syntax-highlighter/dist/esm/styles/prism/one-light")
+    ? import("react-syntax-highlighter/dist/esm/styles/prism/vs")
     : import("react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus"));
   return mod.default;
 };

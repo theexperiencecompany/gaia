@@ -38,7 +38,7 @@ export function PricingCardsFallback({
 
   if (state === "error") {
     return (
-      <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl bg-red-500/10 p-6 text-center">
+      <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl bg-red-500/10 p-6 light:bg-zinc-900 text-center">
         <p className="text-sm text-red-400">
           Unable to load pricing plans. Please refresh the page or try again
           later.

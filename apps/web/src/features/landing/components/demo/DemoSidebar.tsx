@@ -422,7 +422,10 @@ const DemoSidebar = memo(function DemoSidebar({
       variants={sidebarVariants}
       transition={sidebarTransition}
       className="relative flex shrink-0 flex-col overflow-hidden backdrop-blur-2xl"
-      style={{ backgroundColor: "#1a1a1abb" }}
+      style={{
+        backgroundColor:
+          "color-mix(in srgb, var(--background-color-secondary-bg) 73.33%, transparent)",
+      }}
     >
       <div
         className="flex h-full w-60 flex-col"

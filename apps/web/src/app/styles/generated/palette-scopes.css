@@ -7,6 +7,7 @@
 .bg-black {
   --background-color-primary-bg: var(--color-primary-bg);
   --background-color-secondary-bg: var(--color-secondary-bg);
+  --background-color-panel-bg: var(--color-panel-bg);
   --background-color-zinc-950: var(--color-zinc-950);
   --background-color-zinc-900: var(--color-zinc-900);
   --background-color-zinc-800: var(--color-zinc-800);
@@ -546,6 +547,7 @@
 .light {
   --background-color-primary-bg: #f6f6f8;
   --background-color-secondary-bg: #efeff2;
+  --background-color-panel-bg: #fbfbfc;
   --background-color-zinc-950: #eeeef1;
   --background-color-zinc-900: #ffffff;
   --background-color-zinc-800: #e6e6ea;

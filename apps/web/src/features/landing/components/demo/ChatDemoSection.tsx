@@ -515,15 +515,10 @@ function ChatDemoWindow() {
             ? "opacity-100 translate-y-0 scale-100"
             : "opacity-0 translate-y-6 scale-95",
         )}
-        style={
-          {
-            "--color-primary-bg": "#111111",
-          } as React.CSSProperties
-        }
       >
         <div
           className="flex h-9 shrink-0 items-center gap-1.5 px-4"
-          style={{ backgroundColor: "#1a1a1a" }}
+          style={{ backgroundColor: "var(--background-color-secondary-bg)" }}
         >
           <div className="h-3 w-3 cursor-pointer rounded-full bg-zinc-700 transition-colors hover:bg-red-500" />
           <div className="h-3 w-3 cursor-pointer rounded-full bg-zinc-700 transition-colors hover:bg-yellow-400" />
@@ -550,7 +545,7 @@ function ChatDemoWindow() {
 
           <div
             className="relative flex min-w-0 flex-1 flex-col"
-            style={{ backgroundColor: "#111111" }}
+            style={{ backgroundColor: "var(--background-color-primary-bg)" }}
           >
             <MemoDemoChatHeader
               sidebarOpen={sidebarOpen}
@@ -630,7 +625,7 @@ function ChatDemoWindow() {
                               <Link href="/login">
                                 <RaisedButton
                                   className="border-0 outline-none"
-                                  color={"#3f3f46"}
+                                  color="var(--background-color-zinc-700)"
                                 >
                                   Login
                                   <Login02Icon width={16} height={16} />

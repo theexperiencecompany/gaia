@@ -77,7 +77,9 @@ export default function DemoCalendarView() {
                 key={date.toISOString()}
                 className="flex flex-1 flex-col items-center py-2"
                 style={{
-                  backgroundColor: isToday ? "transparent" : "#111111",
+                  backgroundColor: isToday
+                    ? "transparent"
+                    : "var(--background-color-primary-bg)",
                 }}
               >
                 <span
@@ -104,7 +106,7 @@ export default function DemoCalendarView() {
         {/* Time labels column */}
         <div
           className="sticky left-0 z-[11] w-16 shrink-0 border-r border-zinc-800"
-          style={{ backgroundColor: "#111111" }}
+          style={{ backgroundColor: "var(--background-color-primary-bg)" }}
         >
           {HOURS.map((hour) => (
             <div
