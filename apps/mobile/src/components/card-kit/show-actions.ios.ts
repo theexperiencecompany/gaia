@@ -7,6 +7,9 @@ export function showActions(actions: MenuAction[], onClose: () => void) {
     {
       options: [...actions.map(({ label }) => label), "Cancel"],
       cancelButtonIndex: actions.length,
+      destructiveButtonIndex: actions.flatMap(({ isDestructive }, index) =>
+        isDestructive ? [index] : [],
+      ),
       message: actions.length === 1 ? actions[0].hint : undefined,
       userInterfaceStyle: "dark",
     },

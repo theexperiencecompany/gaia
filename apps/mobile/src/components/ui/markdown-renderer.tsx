@@ -386,6 +386,12 @@ function MarkdownRendererInner({
   );
 }
 
+/** Whether the content is running text, whose bubble can hug it; a list, table or code block needs the full width. */
+export const isPlainText = (content: string): boolean =>
+  parseBlocks(content.split("\n")).every(
+    ({ type }) => type === "paragraph" || type === "heading",
+  );
+
 const MarkdownRenderer = memo(MarkdownRendererInner);
 
 export type { ReactNode };

@@ -206,10 +206,11 @@ export function createConversationSync<Origin = undefined>({
   /** Add one page of the server's list, without its messages. */
   async function loadPage(
     page: number,
+    limit = PAGE_SIZE,
   ): Promise<{ hasMore: boolean; totalPages: number }> {
     const { conversations, total_pages: totalPages } = await fetchConversations(
       page,
-      PAGE_SIZE,
+      limit,
     );
     if (conversations.length > 0) {
       const known = new Map(

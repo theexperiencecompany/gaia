@@ -1,10 +1,8 @@
+import { renderToolCard } from "@shared/cards/renderers";
 import type { RenderedToolName, ToolDataMap, ToolFixture } from "@shared/chat";
 import { isGroupedToolCard } from "@shared/chat";
 import type { JSX } from "react";
-import {
-  hasToolRenderer,
-  renderTool,
-} from "@/features/chat/components/bubbles/bot/TextBubble/ToolRenderers";
+import { hasToolRenderer } from "@/features/chat/components/bubbles/bot/TextBubble/ToolRenderers";
 import { GalleryToolCalls } from "./GalleryToolCalls";
 
 /** A fixture's card as the chat draws it, or a notice naming the tool when the web has no card for it. */
@@ -26,7 +24,7 @@ export default function GalleryToolCard({
   const card = isGroupedToolCard(toolName) ? [data] : data;
   return (
     <>
-      {renderTool(
+      {renderToolCard(
         toolName as RenderedToolName,
         card as ToolDataMap[RenderedToolName],
       )}

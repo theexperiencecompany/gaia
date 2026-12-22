@@ -155,11 +155,17 @@
 @source "../../../../../../libs/shared/ts/src/cards/favicon.ts";
 @source "../../../../../../libs/shared/ts/src/cards/tone.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
+@source "../../../../../../libs/shared/ts/src/constants/channels.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/settings/channels.ts";
+@source "../../../../../../libs/shared/ts/src/settings/index.ts";
+@source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
+@source "../../../../../../libs/shared/ts/src/settings/queries.ts";
+@source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";
 @source "../../../../../../libs/shared/ts/src/utils/botLinks.ts";
 @source "../../../../../../libs/shared/ts/src/utils/sessionCookies.ts";

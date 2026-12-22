@@ -1,4 +1,10 @@
-import { QueryClient } from "@tanstack/react-query";
+import { focusManager, QueryClient } from "@tanstack/react-query";
+import { AppState } from "react-native";
+
+// React Native has no window to focus: coming back to the app is what counts.
+AppState.addEventListener("change", (state) => {
+  focusManager.setFocused(state === "active");
+});
 
 export const queryClient = new QueryClient({
   defaultOptions: {

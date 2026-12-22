@@ -1,14 +1,11 @@
 import { Chip } from "@heroui/react";
 import { Alert01Icon, RedoIcon } from "@icons";
-import {
-  APPROVAL_REQUEST_TOOL_NAME,
-  type ApprovalRequestData,
-} from "@shared/chat";
-import { cardData } from "@shared/conversation";
+import { renderToolCard } from "@shared/cards/renderers";
+import { ToolThread } from "@shared/cards/thread/ToolThread";
+import { getEmojiCount, isOnlyEmojis } from "@shared/utils";
 import * as m from "motion/react-m";
-import React, { useId } from "react";
+import { useId } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { getEmojiCount, isOnlyEmojis } from "@/features/chat/utils/emojiUtils";
 import {
   DEFAULT_PART_CHOREOGRAPHY,
   MESSAGE_BREAK_EASE_OUT_QUART,
@@ -20,9 +17,7 @@ import MarkdownRenderer from "../../../interface/MarkdownRenderer";
 import { RichContentRenderer } from "../../../interface/RichContentRenderer";
 import { ChatItemBoundary } from "../ChatItemBoundary";
 import { StoppedNote } from "../StoppedNote";
-import type { ApprovalReceipt } from "../SubagentRow";
-import UnifiedToolThread, { type TimelineItem } from "../UnifiedToolThread";
-import { getTypedData, renderTool } from "./ToolRenderers";
+import { getTypedData } from "./ToolRenderers";
 import { useToolRenderAudit } from "./useToolRenderAudit";
 
 const REPLY_QUOTE_MAX_LENGTH = 40;
@@ -334,66 +329,22 @@ export default function TextBubble({
 
   // The server's timeline: the tool thread in emission order, then the cards
   // that render on their own, each under a key stable across the stream.
-  const steps = (timeline?.steps ?? []) as readonly TimelineItem[];
+  const steps = timeline?.steps ?? [];
   const cards = timeline?.cards ?? [];
-
-  // Every approval the item asked for, as the server grouped them into one card.
-  const approvals = React.useMemo(
-    () =>
-      (timeline
-        ? cardData(timeline, APPROVAL_REQUEST_TOOL_NAME)
-        : []) as (ApprovalRequestData | null)[],
-    [timeline],
-  );
 
   // Dev-only: record what this bubble did with each card of the timeline.
   useToolRenderAudit(message_id, timeline);
 
-  // Tool calls currently blocked on a HIL approval, keyed by the shared
-  // tool_call_id. Lets the tool row/subagent show "Waiting for approval"
-  // instead of a generic spinner while the approval card handles the decision.
-  const pendingApprovalToolCallIds = React.useMemo(() => {
-    const ids = new Set<string>();
-    for (const data of approvals) {
-      if (data?.status === "waiting" && data.tool_call_id) {
-        ids.add(data.tool_call_id);
-      }
-    }
-    return ids;
-  }, [approvals]);
-
-  // Settled decisions, keyed the same way — the tool's row carries the outcome
-  // as a chip, with feedback so it shows the receipt, not just "Approved".
-  const { approvalOutcomeByToolCallId } = React.useMemo(() => {
-    const outcomes = new Map<string, ApprovalReceipt>();
-    for (const data of approvals) {
-      if (data?.tool_call_id && data.status !== "waiting") {
-        outcomes.set(data.tool_call_id, {
-          status: data.status,
-          decider: data.decider ?? null,
-          action: data.action ?? null,
-          feedback: data.feedback ?? null,
-        });
-      }
-    }
-    return { approvalOutcomeByToolCallId: outcomes };
-  }, [approvals]);
-
   return (
     <>
-      {steps.length > 0 && (
+      {timeline && steps.length > 0 && (
         <ChatItemBoundary
           key={`${baseId}-unified-tools`}
           item="tool_thread"
           messageId={message_id}
           resetKey={steps}
         >
-          <UnifiedToolThread
-            timeline={steps}
-            isStreaming={!!loading}
-            pendingApprovalToolCallIds={pendingApprovalToolCallIds}
-            approvalOutcomeByToolCallId={approvalOutcomeByToolCallId}
-          />
+          <ToolThread timeline={timeline} isStreaming={!!loading} />
         </ChatItemBoundary>
       )}
 
@@ -410,7 +361,7 @@ export default function TextBubble({
             messageId={message_id}
             resetKey={typedData}
           >
-            {renderTool(toolName, typedData, {
+            {renderToolCard(toolName, typedData, {
               timestamp: card.timestamp,
               isStreaming: loading,
             })}

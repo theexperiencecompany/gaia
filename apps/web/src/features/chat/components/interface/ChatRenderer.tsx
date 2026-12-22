@@ -1,6 +1,11 @@
 "use client";
 
-import { SCREEN_ITEM_KIND } from "@shared/conversation";
+import {
+  layOutRows,
+  rowId,
+  rowKind,
+  SCREEN_ITEM_KIND,
+} from "@shared/conversation";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import nextDynamic from "next/dynamic";
@@ -35,16 +40,7 @@ import { useChatStore } from "@/stores/chatStore";
 import type { SetImageDataType } from "@/types/features/chatBubbleTypes";
 import { DayDivider } from "./rows/DayDivider";
 import { GaiaRow } from "./rows/GaiaRow";
-import {
-  type ChatRow,
-  dayStarts,
-  isUserSide,
-  type RowActions,
-  type RowLayout,
-  rowId,
-  rowKind,
-  rowShows,
-} from "./rows/rows";
+import type { ChatRow, RowActions, RowLayout } from "./rows/rows";
 import { UserRow } from "./rows/UserRow";
 
 interface ChatRendererProps {
@@ -333,18 +329,17 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
     [isSystemGenerated, systemPurpose, handleRetry, isRetrying],
   );
 
-  // A GAIA row with nothing to draw renders nothing, so it is left out: the
-  // grouping below then reads only the rows actually on screen.
   const alwaysShowsGaia =
     isSystemGenerated && systemPurpose === SystemPurpose.EMAIL_PROCESSING;
-  const shownRows = useMemo(
-    () => rows.filter((row) => rowShows(row, alwaysShowsGaia)),
-    [rows, alwaysShowsGaia],
-  );
   // The popup names no days, so its rows group as they always did.
-  const startsDay = useMemo(
-    () => (compact ? [] : dayStarts(shownRows, new Date())),
-    [shownRows, compact],
+  const shownRows = useMemo(
+    () =>
+      layOutRows(rows, {
+        now: new Date(),
+        alwaysShowsGaia,
+        namesDays: !compact,
+      }),
+    [rows, alwaysShowsGaia, compact],
   );
 
   // Scroll to (and highlight) a deep-linked message once it exists.
@@ -378,19 +373,8 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
           conversation.system_purpose !== SystemPurpose.GETTING_STARTED
         }
       />
-      {shownRows.map((row, index) => {
+      {shownRows.map(({ row, day, isUserSide, ...grouped }, index) => {
         const id = rowId(row);
-        const userSide = isUserSide(row);
-        const day = startsDay[index];
-        // Consecutive bubbles from one side group (iMessage-style): only the
-        // LAST shows the avatar/actions/timestamp; others sit tight with no gap.
-        // A new day breaks the group, so the day before ends on its timestamp.
-        const isGroupedWithNext =
-          index + 1 < shownRows.length &&
-          !startsDay[index + 1] &&
-          isUserSide(shownRows[index + 1]) === userSide;
-        const isGroupedWithPrev =
-          index > 0 && !day && isUserSide(shownRows[index - 1]) === userSide;
         // Only the active turn's bubble (the last one) is suppressed while
         // the conversation is busy — finished turns keep their actions.
         const suppressForBusy =
@@ -402,7 +386,7 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
           <MessageScrollerItem
             key={id}
             messageId={id}
-            scrollAnchor={userSide}
+            scrollAnchor={isUserSide}
             data-screen-item-id={id}
             data-screen-item-kind={rowKind(row)}
           >
@@ -411,8 +395,7 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
               row={row}
               sends={sends}
               actions={actions}
-              isGroupedWithNext={isGroupedWithNext}
-              isGroupedWithPrev={isGroupedWithPrev}
+              {...grouped}
               suppressForBusy={suppressForBusy}
               compact={compact}
             />

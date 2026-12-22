@@ -1,3 +1,4 @@
+import { ChevronLeft } from "@gaia/shared/cards/brand-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ExpoLinking from "expo-linking";
 import { useRouter } from "expo-router";
@@ -95,7 +96,7 @@ export default function ScanQrScreen() {
     <View style={styles.root} testID="qr-scanner-screen">
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <GlassIconButton
-          icon="chevron.left"
+          icon={ChevronLeft}
           accessibilityLabel="Back"
           testID="qr-scanner-back"
           onPress={() => router.back()}

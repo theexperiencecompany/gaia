@@ -9,11 +9,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TextInput } from "react-native";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { signOut } from "@/features/auth/auth-store";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import {
   conversationActions,
-  useConversationListSync,
   useOpenedConversationSync,
 } from "@/features/chat/conversation-sync";
 import { useDraftStore } from "@/features/chat/draft-store";
@@ -25,8 +23,8 @@ import {
   useOpenConversation,
 } from "@/features/chat/live-store";
 import { useSessionStore } from "@/lib/session";
-import { haptics } from "@/ui/haptics";
 import { colors } from "@/ui/theme";
+import { ChatDrawer } from "./chat/ChatDrawer";
 import { ChatHeader } from "./chat/ChatHeader";
 import { ChatSidebar } from "./chat/ChatSidebar";
 import { ChatThread } from "./chat/ChatThread";
@@ -38,11 +36,7 @@ function showConversation(id: string | null): void {
   });
 }
 
-/**
- * The whole chat experience: one thread at a time, a glass slide-over history
- * drawer, floating chrome and the Liquid Glass composer. Selecting a chat or
- * starting a new one swaps the active conversation id in place.
- */
+/** One thread at a time, with the chats list behind it. */
 export function ChatScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -50,15 +44,11 @@ export function ChatScreen() {
   const activeId = useConversationListStore(
     (state) => state.activeConversationId,
   );
-  const conversations = useConversationListStore(
-    (state) => state.conversations,
-  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const draft = useDraftStore((state) => state.draft);
   const setDraft = useDraftStore((state) => state.setDraft);
   const inputRef = useRef<TextInput>(null);
 
-  useConversationListSync();
   const opened = useOpenedConversationSync(activeId);
 
   useOpenConversation(activeId);
@@ -85,16 +75,18 @@ export function ChatScreen() {
     return withLoadingStatus(base, statusText);
   }, [statusText, sends, view]);
 
-  const activeConversation = conversations.find(
-    (conversation) => conversation.id === activeId,
+  const title = useConversationListStore(
+    ({ conversations }) =>
+      conversations.find(({ id }) => id === activeId)?.title ?? null,
   );
-  const title = activeId ? (activeConversation?.title ?? null) : null;
 
   const handleSend = useCallback(() => {
     const text = draft.trim();
     if (!text) return;
     setDraft("");
-    sendMessage(activeId, text);
+    const { replyTo, setReplyTo } = useDraftStore.getState();
+    setReplyTo(null);
+    sendMessage(activeId, text, replyTo);
   }, [activeId, draft, setDraft]);
 
   const handleStop = useCallback(() => {
@@ -140,11 +132,6 @@ export function ChatScreen() {
     [setDraft],
   );
 
-  const handleSignOut = useCallback(() => {
-    setDrawerOpen(false);
-    void signOut().then(() => router.replace("/login"));
-  }, [router]);
-
   if (!session) return null;
 
   const isNewChat = activeId === null;
@@ -152,48 +139,43 @@ export function ChatScreen() {
     !isNewChat && rows.length === 0 && opened.isLoading;
 
   return (
-    <View style={styles.root} testID="chat-screen">
-      <ChatThread
-        rows={rows}
-        topInset={insets.top}
-        bottomInset={insets.bottom}
-        emptyMode={isNewChat ? "new" : loadingConversation ? "loading" : "new"}
-        draft={draft}
-        onChangeDraft={setDraft}
-        onSend={handleSend}
-        onStop={handleStop}
-        onRetry={handleRetry}
-        onFollowUp={handleFollowUp}
-        onSuggestion={setDraft}
-        busy={loading.visible || view.display !== DISPLAY_STATE.IDLE}
-        inputRef={inputRef}
-      />
-      <ChatHeader
-        title={isNewChat ? null : (title ?? "New chat")}
-        topInset={insets.top}
-        onOpenSidebar={() => {
-          haptics.tap();
-          Keyboard.dismiss();
-          setDrawerOpen(true);
-        }}
-        onNewChat={handleNewChat}
-      />
-      <ChatSidebar
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        conversations={conversations}
-        activeId={activeId}
-        onSelectChat={handleSelectChat}
-        onNewChat={handleNewChat}
-        user={session.user}
-        onSignOut={handleSignOut}
-        onOpenSettings={() => {
-          Keyboard.dismiss();
-          setDrawerOpen(false);
-          router.push("/settings");
-        }}
-      />
-    </View>
+    <ChatDrawer
+      isOpen={drawerOpen}
+      onOpen={() => setDrawerOpen(true)}
+      onClose={() => setDrawerOpen(false)}
+      sidebar={
+        <ChatSidebar
+          user={session.user}
+          onSelectChat={handleSelectChat}
+          onNewChat={handleNewChat}
+          onOpenSettings={() => router.push("/settings")}
+        />
+      }
+    >
+      <View style={styles.root} testID="chat-screen">
+        <ChatThread
+          rows={rows}
+          topInset={insets.top}
+          bottomInset={insets.bottom}
+          emptyMode={loadingConversation ? "loading" : "new"}
+          draft={draft}
+          onChangeDraft={setDraft}
+          onSend={handleSend}
+          onStop={handleStop}
+          onRetry={handleRetry}
+          onFollowUp={handleFollowUp}
+          onSuggestion={setDraft}
+          busy={loading.visible || view.display !== DISPLAY_STATE.IDLE}
+          inputRef={inputRef}
+        />
+        <ChatHeader
+          title={title}
+          topInset={insets.top}
+          onOpenSidebar={() => setDrawerOpen(true)}
+          onNewChat={handleNewChat}
+        />
+      </View>
+    </ChatDrawer>
   );
 }
 

@@ -1,3 +1,4 @@
+import { renderToolCard } from "@gaia/shared/cards/renderers";
 import {
   isGroupedToolCard,
   type RenderedToolName,
@@ -7,7 +8,6 @@ import {
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "@/components/safe-area-view";
-import { renderToolCard } from "@/features/chat/tool-cards/renderers";
 
 /** Every tool card on its sample data, for comparing with web's /dev/tool-gallery. `?tool=` shows one. */
 export default function CardGallery() {

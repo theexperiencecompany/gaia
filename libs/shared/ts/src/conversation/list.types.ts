@@ -1,27 +1,37 @@
 import type { ConversationSummary } from "../api/generated";
 import type { SessionFile } from "../artifacts/types";
 
+type CamelCase<S extends string> = S extends `${infer Head}_${infer Tail}`
+  ? `${Head}${Capitalize<CamelCase<Tail>>}`
+  : S;
+
+/** The server's fields a record keeps unchanged, under their camelCase names. */
+type KeptFields<K extends keyof ConversationSummary & string> = {
+  [P in K as CamelCase<P>]?: NonNullable<ConversationSummary[P]>;
+};
+
 /** A conversation as the chat list holds it. */
-export interface ConversationRecord {
-  id: string;
+export type ConversationRecord = KeptFields<
+  | "description"
+  | "user_id"
+  | "starred"
+  | "is_system_generated"
+  | "is_unread"
+  | "source"
+> & {
+  id: ConversationSummary["conversation_id"];
   title: string;
-  description?: string;
-  userId?: string;
-  starred?: boolean;
-  isSystemGenerated?: boolean;
   systemPurpose?: ConversationSummary["system_purpose"];
-  isUnread?: boolean;
   /** Live work here awaits the user's approval: the row lights the approval dot. */
-  awaitingApproval: boolean;
+  awaitingApproval: ConversationSummary["awaiting_approval"];
   todoId?: string | null;
-  source?: NonNullable<ConversationSummary["source"]>;
   /** False when the server's list never shows it (a todo's chat, a bot DM). */
   listed?: boolean;
   /** The files written in it; messages name them by path. */
   artifacts?: SessionFile[];
   createdAt: Date;
   updatedAt: Date;
-}
+};
 
 export interface ConversationListState {
   conversations: ConversationRecord[];

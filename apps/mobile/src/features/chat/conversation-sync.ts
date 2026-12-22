@@ -3,7 +3,8 @@ import {
   createConversationActions,
   createConversationSync,
 } from "@gaia/shared/conversation/live";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { chatApi } from "./chat-api";
 import {
   liveStore,
@@ -12,8 +13,8 @@ import {
 } from "./chat-stores";
 
 const FRESH_FOR_MS = 15_000;
-/** The list pages a cold start shows. */
-const FIRST_PAGES = [1, 2];
+/** As many chats as one sync compares, so the first sync finds nothing it has not listed. */
+const PAGE_SIZE = 100;
 
 const list = () => useConversationListStore.getState();
 
@@ -58,26 +59,46 @@ export const conversationActions = createConversationActions({
   remove: chatApi.remove,
 });
 
-/** A cold start lists the chats without their messages; after that only what changed is fetched. */
-async function refresh(): Promise<null> {
-  if (list().conversations.length > 0) {
-    await conversationSync.syncAll();
-    return null;
-  }
-  for (const page of FIRST_PAGES) {
-    const { hasMore } = await conversationSync.loadPage(page);
-    if (!hasMore) break;
-  }
-  return null;
-}
-
-/** Keep the chat list in step with the server while it is on screen. */
-export const useConversationListSync = () =>
-  useQuery({
-    queryKey: ["chat", "list"],
-    queryFn: refresh,
-    staleTime: FRESH_FOR_MS,
+/** The chat list: its pages as they are scrolled to, and what changed since, while it is on screen. */
+export function useConversationListSync() {
+  const pages = useInfiniteQuery({
+    queryKey: ["chat", "pages"],
+    queryFn: ({ pageParam }) => conversationSync.loadPage(pageParam, PAGE_SIZE),
+    initialPageParam: 1,
+    getNextPageParam: ({ hasMore }, _all, page) =>
+      hasMore ? page + 1 : undefined,
+    staleTime: Number.POSITIVE_INFINITY,
   });
+  const changes = useQuery({
+    queryKey: ["chat", "changes"],
+    queryFn: async () => {
+      await conversationSync.syncAll();
+      return null;
+    },
+    enabled: pages.isSuccess,
+    staleTime: FRESH_FOR_MS,
+    refetchOnWindowFocus: true,
+  });
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const refresh = () => {
+    setIsRefreshing(true);
+    void (pages.isSuccess ? changes : pages)
+      .refetch()
+      .finally(() => setIsRefreshing(false));
+  };
+  const loadMore = () => {
+    if (pages.hasNextPage && !pages.isFetching) void pages.fetchNextPage();
+  };
+
+  return {
+    isLoading: pages.isLoading,
+    hasFailed: pages.isError,
+    isRefreshing,
+    refresh,
+    loadMore,
+  };
+}
 
 /** Bring a conversation up to date as it opens. */
 export const useOpenedConversationSync = (conversationId: string | null) =>

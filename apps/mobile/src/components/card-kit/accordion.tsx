@@ -1,13 +1,11 @@
-import { createContext, type ReactNode, useContext, useState } from "react";
-import { ArrowDown01Icon } from "@/components/icons";
+import { ChevronDown } from "@gaia/shared/cards/brand-icons";
+import { Accordion as Hero, useAccordionItem } from "heroui-native/accordion";
+import type { ReactNode } from "react";
+import Animated, {
+  useAnimatedStyle,
+  withTiming,
+} from "react-native-reanimated";
 import { Box } from "./elements";
-import { Press } from "./press";
-
-const Expansion = createContext<{
-  expanded: ReadonlySet<string>;
-  toggle: (id: string) => void;
-}>({ expanded: new Set(), toggle: () => undefined });
-const ItemId = createContext("");
 
 interface AccordionProps {
   className?: string;
@@ -15,10 +13,11 @@ interface AccordionProps {
   allowsMultipleExpanded?: boolean;
   defaultExpandedKeys?: Iterable<string>;
   /** Set when the card owns which items are open. */
-  expandedKeys?: ReadonlySet<string>;
+  expandedKeys?: Iterable<string>;
   onExpandedChange?: (keys: Set<string>) => void;
 }
 
+/** HeroUI Native's accordion under the web accordion's names. */
 function Root({
   className,
   children,
@@ -27,21 +26,22 @@ function Root({
   expandedKeys,
   onExpandedChange,
 }: AccordionProps) {
-  const [own, setOwn] = useState<ReadonlySet<string>>(
-    () => new Set(defaultExpandedKeys),
-  );
-  const expanded = expandedKeys ?? own;
-  const toggle = (id: string) => {
-    const next = new Set(allowsMultipleExpanded ? expanded : []);
-    if (expanded.has(id)) next.delete(id);
-    else next.add(id);
-    setOwn(next);
-    onExpandedChange?.(next);
+  // Always a list inside, so one shape serves both modes; a single-open one keeps the newest.
+  const change = (value: string[] | string | undefined) => {
+    const keys = [value ?? []].flat();
+    onExpandedChange?.(new Set(allowsMultipleExpanded ? keys : keys.slice(-1)));
   };
   return (
-    <Expansion.Provider value={{ expanded, toggle }}>
-      <Box className={className}>{children}</Box>
-    </Expansion.Provider>
+    <Hero
+      selectionMode="multiple"
+      hideSeparator
+      className={className}
+      defaultValue={[...defaultExpandedKeys]}
+      value={expandedKeys ? [...expandedKeys] : undefined}
+      onValueChange={change}
+    >
+      {children}
+    </Hero>
   );
 }
 
@@ -52,37 +52,43 @@ interface PartProps {
 
 function Item({ id, className, children }: PartProps & { id: string }) {
   return (
-    <ItemId.Provider value={id}>
-      <Box className={className}>{children}</Box>
-    </ItemId.Provider>
+    <Hero.Item value={id} className={className}>
+      {children}
+    </Hero.Item>
   );
 }
 
 function Trigger({ className, children }: PartProps) {
-  const id = useContext(ItemId);
-  const { toggle } = useContext(Expansion);
   return (
-    <Press
-      className={`flex items-center justify-between ${className ?? ""}`}
-      onPress={() => toggle(id)}
-    >
-      {children}
-    </Press>
+    <Hero.Trigger className="active:opacity-70">
+      <Box className={`flex items-center justify-between ${className ?? ""}`}>
+        {children}
+      </Box>
+    </Hero.Trigger>
   );
 }
 
+/** Points down when open and right when closed, as web's does. */
 function Indicator({ className }: { className?: string }) {
-  const isExpanded = useContext(Expansion).expanded.has(useContext(ItemId));
+  const { isExpanded } = useAccordionItem();
+  const turn = useAnimatedStyle(() => ({
+    transform: [
+      { rotate: withTiming(isExpanded ? "0deg" : "-90deg", { duration: 180 }) },
+    ],
+  }));
   return (
-    <Box className={isExpanded ? "rotate-0" : "-rotate-90"}>
-      <ArrowDown01Icon className={className?.replace(/\S*rotate-\S+/g, "")} />
-    </Box>
+    <Animated.View style={turn}>
+      <ChevronDown className={className?.replace(/\S*rotate-\S+/g, "")} />
+    </Animated.View>
   );
 }
 
 function Panel({ className, children }: PartProps) {
-  const isExpanded = useContext(Expansion).expanded.has(useContext(ItemId));
-  return isExpanded ? <Box className={className}>{children}</Box> : null;
+  return (
+    <Hero.Content>
+      <Box className={className}>{children}</Box>
+    </Hero.Content>
+  );
 }
 
 export const Accordion = Object.assign(Root, {

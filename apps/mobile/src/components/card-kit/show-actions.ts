@@ -7,8 +7,9 @@ export function showActions(actions: MenuAction[], onClose: () => void) {
     "Options",
     actions.length === 1 ? actions[0].hint : undefined,
     [
-      ...actions.map(({ label, onPress }) => ({
+      ...actions.map(({ label, isDestructive, onPress }) => ({
         text: label,
+        style: isDestructive ? ("destructive" as const) : undefined,
         onPress: () => {
           onClose();
           onPress();

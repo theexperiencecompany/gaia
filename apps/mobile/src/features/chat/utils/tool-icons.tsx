@@ -3,6 +3,7 @@ import { getGaiaIcon, PackageOpenIcon, ToolsIcon } from "@icons";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { View } from "react-native";
+import { colors } from "@/ui/theme";
 
 /** Logos are files on the live website, whichever server the app talks to. */
 const LOGO_ORIGIN = "https://heygaia.io";
@@ -42,10 +43,17 @@ export function getToolCategoryIcon(
   );
   if (!showBackground) return drawn;
   return (
-    <View
-      style={{ padding: 4, borderRadius: 8, backgroundColor: icon.bgColorRaw }}
-    >
-      {drawn}
+    // The tints are see-through: on their own, stacked tiles would show one another.
+    <View style={{ borderRadius: 8, backgroundColor: colors.bg }}>
+      <View
+        style={{
+          padding: 4,
+          borderRadius: 8,
+          backgroundColor: icon.bgColorRaw,
+        }}
+      >
+        {drawn}
+      </View>
     </View>
   );
 }

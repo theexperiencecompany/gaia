@@ -1,51 +1,49 @@
 import { pickStarterPrompts } from "@gaia/shared/chat";
+import { getSimpleTimeGreeting } from "@gaia/shared/utils";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSessionStore } from "@/lib/session";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
 
-function greeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+interface NewChatHeroProps {
+  onSuggestion: (text: string) => void;
 }
 
-/** Empty-state hero for a brand-new chat; suggestions come from the shared web/mobile pool. */
-export function NewChatHero({
-  onSuggestion,
-}: {
-  onSuggestion: (text: string) => void;
-}) {
+/** An empty chat: a greeting and a few things to ask for. */
+export function NewChatHero({ onSuggestion }: NewChatHeroProps) {
+  const name = useSessionStore((state) => state.session?.user.name);
   const [suggestions] = useState(() =>
-    pickStarterPrompts(undefined).map((prompt) => prompt.prompt),
+    pickStarterPrompts(undefined).map(({ prompt }) => prompt),
   );
+  const firstName = name?.trim().split(/\s+/)[0];
 
   return (
     <View style={styles.root} testID="new-chat-hero">
       <Image
-        source={require("@/assets/icons/gaia-wordmark.png")}
-        style={styles.wordmark}
+        source={require("@/assets/icons/gaialogo-mark.png")}
+        style={styles.mark}
         contentFit="contain"
         accessibilityLabel="GAIA"
       />
-      <Text style={styles.greeting}>{greeting()}</Text>
-      <Text style={styles.title}>What can I do for you today?</Text>
+      <Text style={styles.greeting}>
+        {getSimpleTimeGreeting()}
+        {firstName ? `, ${firstName}` : ""}
+      </Text>
       <View style={styles.suggestions}>
         {suggestions.map((suggestion, index) => (
           <Pressable
             key={suggestion}
             testID={`suggestion-${index}`}
             accessibilityRole="button"
-            accessibilityLabel={suggestion}
             onPress={() => {
               haptics.selection();
               onSuggestion(suggestion);
             }}
             style={({ pressed }) => [
               styles.suggestion,
-              pressed && { opacity: 0.78 },
+              pressed && { opacity: 0.7 },
             ]}
           >
             <Text style={styles.suggestionText}>{suggestion}</Text>
@@ -61,47 +59,27 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 28,
-    paddingBottom: 24,
-    gap: 8,
+    paddingHorizontal: 24,
   },
-  wordmark: {
-    width: 232,
-    height: 68,
-    marginBottom: 14,
-  },
+  mark: { width: 36, height: 36 },
   greeting: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 14.5,
-    letterSpacing: 0.1,
-  },
-  title: {
+    marginTop: 16,
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 25,
-    lineHeight: 31,
-    letterSpacing: -0.5,
+    fontSize: 24,
+    letterSpacing: -0.4,
     textAlign: "center",
   },
-  suggestions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 20,
-  },
+  suggestions: { marginTop: 24, alignItems: "center", gap: 8 },
   suggestion: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderRadius: radii.pill,
-    backgroundColor: "rgba(255,255,255,0.07)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairline,
+    backgroundColor: colors.surface,
   },
   suggestionText: {
-    color: colors.text,
+    color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 13.5,
+    fontSize: 14,
   },
 });

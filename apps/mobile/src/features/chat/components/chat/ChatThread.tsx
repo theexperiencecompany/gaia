@@ -1,3 +1,4 @@
+import { copyText } from "@gaia/shared/conversation";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +14,8 @@ import {
   Text,
   View,
 } from "react-native";
+import { ArrowDown02Icon } from "@/components/icons";
+import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import { colors, fonts, layout } from "@/ui/theme";
 import { AiMessage } from "./AiMessage";
@@ -57,6 +60,11 @@ export function ChatThread({
   busy,
   inputRef,
 }: ChatThreadProps) {
+  const focusComposer = useCallback(
+    () => inputRef.current?.focus(),
+    [inputRef],
+  );
+  const onHold = useMessageMenu(focusComposer);
   const listRef = useRef<FlashListRef<ChatListRow>>(null);
   const atBottomRef = useRef(true);
   const lastFollowRef = useRef(0);
@@ -149,6 +157,8 @@ export function ChatThread({
             <UserBubble
               testID={`user-message-${item.id}`}
               text={item.text}
+              withPrev={item.withPrev}
+              withNext={item.withNext}
               pending={!item.failed}
               failed={item.failed}
               at={item.at}
@@ -163,6 +173,17 @@ export function ChatThread({
               at={item.at}
               quote={item.quote}
               reaction={item.reaction}
+              withPrev={item.withPrev}
+              withNext={item.withNext}
+              onHold={() =>
+                onHold({
+                  id: item.id,
+                  text: item.text,
+                  role: "user",
+                  isPinned: item.pinned,
+                  onRetry: () => onRetry(item.id),
+                })
+              }
               onRetry={() => onRetry(item.id)}
             />
           );
@@ -170,6 +191,17 @@ export function ChatThread({
           return (
             <AiMessage
               testID={`ai-message-${item.id}`}
+              withPrev={item.withPrev}
+              withNext={item.withNext}
+              onHold={() =>
+                onHold({
+                  id: item.id,
+                  text: copyText(item.bubbles),
+                  role: "assistant",
+                  isPinned: item.pinned,
+                  onRetry: item.canRetry ? () => onRetry(item.id) : undefined,
+                })
+              }
               bubbles={item.bubbles}
               timeline={item.timeline}
               followUps={item.followUps}
@@ -190,7 +222,7 @@ export function ChatThread({
           return null;
       }
     },
-    [onFollowUp, onRetry],
+    [onFollowUp, onHold, onRetry],
   );
 
   const keyExtractor = useCallback((item: ChatListRow) => item.id, []);
@@ -204,50 +236,52 @@ export function ChatThread({
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={styles.flex}>
-        {hasRows ? (
-          <FlashList
-            ref={listRef}
-            data={rows as ChatListRow[]}
-            keyExtractor={keyExtractor}
-            getItemType={getItemType}
-            renderItem={renderItem}
-            onScroll={handleScroll}
-            scrollEventThrottle={16}
-            keyboardDismissMode="interactive"
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{
-              paddingTop: topPadding,
-              paddingBottom: 14,
-            }}
-            testID="chat-thread-list"
-          />
-        ) : emptyMode === "loading" ? (
-          <View style={[styles.center, { paddingTop: topInset }]}>
-            <ActivityIndicator color={colors.textMuted} />
-          </View>
-        ) : (
-          <View style={[styles.flex, { paddingTop: topInset }]}>
-            <NewChatHero onSuggestion={handleSuggestion} />
-          </View>
-        )}
-
-        {showJump && hasRows ? (
-          <View style={styles.jumpWrap}>
-            <GlassIconButton
-              icon="arrow.down"
-              size={38}
-              iconSize={15}
-              onPress={() => {
-                atBottomRef.current = true;
-                setShowJump(false);
-                scrollToEnd(true);
+        <View style={styles.flex}>
+          {hasRows ? (
+            <FlashList
+              ref={listRef}
+              data={rows as ChatListRow[]}
+              keyExtractor={keyExtractor}
+              getItemType={getItemType}
+              renderItem={renderItem}
+              onScroll={handleScroll}
+              scrollEventThrottle={16}
+              keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{
+                paddingTop: topPadding,
+                paddingBottom: 14,
               }}
-              accessibilityLabel="Scroll to latest message"
-              testID="scroll-to-bottom"
+              testID="chat-thread-list"
             />
-          </View>
-        ) : null}
+          ) : emptyMode === "loading" ? (
+            <View style={[styles.center, { paddingTop: topInset }]}>
+              <ActivityIndicator color={colors.textMuted} />
+            </View>
+          ) : (
+            <View style={[styles.flex, { paddingTop: topInset }]}>
+              <NewChatHero onSuggestion={handleSuggestion} />
+            </View>
+          )}
+
+          {showJump && hasRows ? (
+            <View style={styles.jumpWrap} pointerEvents="box-none">
+              <GlassIconButton
+                icon={ArrowDown02Icon}
+                size={38}
+                iconSize={18}
+                onPress={() => {
+                  atBottomRef.current = true;
+                  setShowJump(false);
+                  scrollToEnd(true);
+                }}
+                accessibilityLabel="Scroll to latest message"
+                testID="scroll-to-bottom"
+              />
+            </View>
+          ) : null}
+        </View>
 
         <View
           style={[
@@ -296,9 +330,10 @@ const styles = StyleSheet.create({
   },
   jumpWrap: {
     position: "absolute",
-    right: 16,
-    bottom: 88,
-    zIndex: 15,
+    left: 0,
+    right: 0,
+    bottom: 20,
+    alignItems: "center",
   },
   composerWrap: {
     paddingHorizontal: 12,

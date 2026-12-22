@@ -22,6 +22,7 @@
     "./constants/*": "./src/constants/*.ts",
     "./cli": "./src/cli/index.ts",
     "./desktop-tools": "./src/desktop-tools/index.ts",
+    "./settings": "./src/settings/index.ts",
     "./icons": "./src/icons/index.ts",
     "./tool-utils": "./src/tool-utils/index.ts",
     "./utils": "./src/utils/index.ts",

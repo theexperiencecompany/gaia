@@ -100,4 +100,13 @@ export const chatApi = {
   star: (id: string, starred: boolean) =>
     api.put(conversationPath(id, "/star"), { starred }),
   remove: (id: string) => api.delete(conversationPath(id)),
+  pin: (id: string, messageId: string, pinned: boolean) =>
+    api.put(
+      conversationPath(id, `/messages/${encodeURIComponent(messageId)}/pin`),
+      { pinned },
+    ),
+  rate: (messageId: string, isPositive: boolean) =>
+    api.post(`/messages/${encodeURIComponent(messageId)}/feedback`, {
+      is_positive: isPositive,
+    }),
 };

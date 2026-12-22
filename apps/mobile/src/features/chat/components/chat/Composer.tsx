@@ -2,9 +2,11 @@ import { SymbolView } from "expo-symbols";
 import type { RefObject } from "react";
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useDraftStore } from "@/features/chat/draft-store";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
+import { ReplyStrip } from "./ReplyStrip";
 
 export interface ComposerProps {
   value: string;
@@ -28,6 +30,8 @@ export function Composer({
   inputRef,
 }: ComposerProps) {
   const [inputHeight, setInputHeight] = useState(40);
+  const replyTo = useDraftStore((state) => state.replyTo);
+  const setReplyTo = useDraftStore((state) => state.setReplyTo);
   const canSend = value.trim().length > 0;
   const showStop = busy && !canSend;
 
@@ -35,8 +39,11 @@ export function Composer({
     <GlassSurface
       glassStyle="regular"
       style={styles.glass}
-      fallbackColor="rgba(14,20,33,0.86)"
+      fallbackColor="rgba(39,39,42,0.9)"
     >
+      {replyTo && (
+        <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
+      )}
       <View style={styles.row}>
         <TextInput
           ref={inputRef}

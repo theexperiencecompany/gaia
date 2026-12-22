@@ -17,6 +17,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
+import { HeroUINativeProviderRaw } from "heroui-native/provider-raw";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -29,6 +30,8 @@ import { colors } from "@/ui/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+
+const HEROUI = { devInfo: { stylingPrinciples: false } };
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -71,29 +74,37 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: colors.bg },
-              animation: "fade",
-              animationDuration: 220,
-            }}
-          >
-            <Stack.Screen name="index" />
-            <Stack.Screen name="login" />
-            <Stack.Screen name="auth/qr" />
-            <Stack.Screen name="auth/scan" />
-            <Stack.Screen name="auth/callback" />
-            <Stack.Screen name="settings" />
-            <Stack.Screen
-              name="image"
-              options={{ presentation: "fullScreenModal" }}
-            />
-            <Stack.Screen name="artifact" options={{ presentation: "modal" }} />
-            <Stack.Screen name="file" options={{ presentation: "modal" }} />
-          </Stack>
-          <StatusBar style="light" />
-          <Toaster theme="dark" position="top-center" />
+          <HeroUINativeProviderRaw config={HEROUI}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: colors.bg },
+                animation: "fade",
+                animationDuration: 220,
+              }}
+            >
+              <Stack.Screen name="index" />
+              <Stack.Screen name="login" />
+              <Stack.Screen name="auth/qr" />
+              <Stack.Screen name="auth/scan" />
+              <Stack.Screen name="auth/callback" />
+              <Stack.Screen
+                name="settings"
+                options={{ animation: "default" }}
+              />
+              <Stack.Screen
+                name="image"
+                options={{ presentation: "fullScreenModal" }}
+              />
+              <Stack.Screen
+                name="artifact"
+                options={{ presentation: "modal" }}
+              />
+              <Stack.Screen name="file" options={{ presentation: "modal" }} />
+            </Stack>
+            <StatusBar style="light" />
+            <Toaster theme="dark" position="top-center" />
+          </HeroUINativeProviderRaw>
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

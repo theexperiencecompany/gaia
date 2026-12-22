@@ -1,9 +1,9 @@
 "use client";
 
+import { formatToolName } from "@shared/utils";
 import { useEffect, useMemo } from "react";
 import type { VirtualItemType } from "@/features/chat/components/composer/virtualItemTypes";
 import type { SlashCommandMatch } from "@/features/chat/hooks/useSlashCommands";
-import { formatToolName } from "@/features/chat/utils/chatUtils";
 
 interface UseSlashCommandItemsParams {
   matches: SlashCommandMatch[];

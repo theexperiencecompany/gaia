@@ -1,7 +1,7 @@
 import type { TimelineCard } from "@gaia/shared/api/generated";
+import { renderToolCard } from "@gaia/shared/cards/renderers";
 import { Fragment } from "react";
 import { View } from "react-native";
-import { renderToolCard } from "@/features/chat/tool-cards/renderers";
 
 interface ToolTimelineCardsProps {
   cards: readonly TimelineCard[];

@@ -40,7 +40,7 @@ export function GlassSurface({
   glassStyle = "regular",
   tintColor,
   interactive = false,
-  fallbackColor = "rgba(14,19,31,0.72)",
+  fallbackColor = "rgba(39,39,42,0.82)",
   ...rest
 }: GlassSurfaceProps) {
   if (liquidGlassAvailable) {

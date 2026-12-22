@@ -1,30 +1,26 @@
-import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import { Pressable, StyleSheet } from "react-native";
+import type { ComponentType } from "react";
+import { Pressable } from "react-native";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors } from "@/ui/theme";
 
 interface GlassIconButtonProps {
-  icon: SymbolViewProps["name"];
+  icon: ComponentType<{ width?: number; height?: number; color?: string }>;
   onPress: () => void;
   accessibilityLabel: string;
   testID?: string;
   size?: number;
   iconSize?: number;
-  tintColor?: string;
-  glassStyle?: "regular" | "clear";
 }
 
-/** Circular Liquid Glass button with an SF Symbol, used for the chat chrome. */
+/** A round glass button holding one icon. */
 export function GlassIconButton({
-  icon,
+  icon: Icon,
   onPress,
   accessibilityLabel,
   testID,
   size = 44,
-  iconSize = 18,
-  tintColor = colors.text,
-  glassStyle = "regular",
+  iconSize = 20,
 }: GlassIconButtonProps) {
   return (
     <Pressable
@@ -36,35 +32,20 @@ export function GlassIconButton({
         haptics.tap();
         onPress();
       }}
-      style={({ pressed }) => [
-        { borderRadius: size / 2 },
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
     >
       <GlassSurface
-        glassStyle={glassStyle}
         interactive
-        style={[
-          styles.surface,
-          { width: size, height: size, borderRadius: size / 2 },
-        ]}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
       >
-        <SymbolView
-          name={icon}
-          size={iconSize}
-          tintColor={tintColor}
-          weight="semibold"
-        />
+        <Icon width={iconSize} height={iconSize} color={colors.text} />
       </GlassSurface>
     </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  surface: {
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  pressed: { opacity: 0.84, transform: [{ scale: 0.96 }] },
-});

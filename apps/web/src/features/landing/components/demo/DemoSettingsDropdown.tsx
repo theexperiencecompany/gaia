@@ -3,7 +3,6 @@
 import { Dropdown, Header } from "@heroui/react";
 import {
   AiBrain01Icon,
-  ArrowRight01Icon,
   BookBookmark02Icon,
   BookOpen02Icon,
   BubbleChatQuestionIcon,
@@ -28,6 +27,7 @@ import {
 import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
+import { ChevronRight } from "@/components/shared/icons";
 import { NestedMenuTooltip } from "@/features/settings/components/NestedMenuTooltip";
 import { useNestedMenu } from "@/features/settings/hooks/useNestedMenu";
 
@@ -203,7 +203,7 @@ export default function DemoSettingsDropdown({
               >
                 <CloudDownloadIcon className={ic} />
                 Download for Desktop
-                <ArrowRight01Icon className="ml-auto h-4 w-4 text-zinc-500" />
+                <ChevronRight className="ml-auto h-4 w-4 text-zinc-500" />
               </Dropdown.Item>
               <Dropdown.Item
                 id="resources"
@@ -214,7 +214,7 @@ export default function DemoSettingsDropdown({
               >
                 <BookOpen02Icon className={ic} />
                 Resources
-                <ArrowRight01Icon className="ml-auto h-4 w-4 text-zinc-500" />
+                <ChevronRight className="ml-auto h-4 w-4 text-zinc-500" />
               </Dropdown.Item>
               <Dropdown.Item
                 id="support"
@@ -225,7 +225,7 @@ export default function DemoSettingsDropdown({
               >
                 <CustomerService01Icon className={ic} />
                 Support
-                <ArrowRight01Icon className="ml-auto h-4 w-4 text-zinc-500" />
+                <ChevronRight className="ml-auto h-4 w-4 text-zinc-500" />
               </Dropdown.Item>
               <Dropdown.Item
                 id="settings"

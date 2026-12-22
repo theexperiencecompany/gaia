@@ -168,6 +168,7 @@
 @source "../../../../../../libs/shared/ts/src/cli/command-manifest.ts";
 @source "../../../../../../libs/shared/ts/src/cli/index.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
+@source "../../../../../../libs/shared/ts/src/constants/channels.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/constants/starter-prompts.ts";
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
@@ -181,6 +182,11 @@
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/settings/channels.ts";
+@source "../../../../../../libs/shared/ts/src/settings/index.ts";
+@source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
+@source "../../../../../../libs/shared/ts/src/settings/queries.ts";
+@source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
@@ -203,12 +209,15 @@
 @source "../../../../../../libs/shared/ts/src/utils/botLinks.ts";
 @source "../../../../../../libs/shared/ts/src/utils/cron.ts";
 @source "../../../../../../libs/shared/ts/src/utils/dateUtils.ts";
+@source "../../../../../../libs/shared/ts/src/utils/emoji.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatters.ts";
+@source "../../../../../../libs/shared/ts/src/utils/formatToolName.ts";
 @source "../../../../../../libs/shared/ts/src/utils/greetingUtils.ts";
 @source "../../../../../../libs/shared/ts/src/utils/hours.ts";
 @source "../../../../../../libs/shared/ts/src/utils/index.ts";
 @source "../../../../../../libs/shared/ts/src/utils/instructionsDraft.ts";
 @source "../../../../../../libs/shared/ts/src/utils/integrationStatus.ts";
+@source "../../../../../../libs/shared/ts/src/utils/jsonFormatters.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-actions.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-parser.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-samples.ts";
@@ -249,7 +258,6 @@
 @source "../../../features/chat/hooks/useUrlMetadata.ts";
 @source "../../../features/chat/hooks/useWorkflowSelection.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
-@source "../../../features/chat/utils/chatUtils.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/comparisonsData.ts";
 @source "../../../features/integrations/api/integrationsApi.ts";

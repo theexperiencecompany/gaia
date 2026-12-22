@@ -1,16 +1,13 @@
 import { Box, Button, Heading, Hint, Markdown, Text } from "@card-kit";
 import { FoldedBrief } from "@card-kit/app";
-import {
-  ArrowRight01Icon,
-  CheckmarkCircle02Icon,
-  LinkSquare02Icon,
-} from "@icons";
+import { CheckmarkCircle02Icon, LinkSquare02Icon } from "@icons";
 import { formatDistanceToNow } from "date-fns";
 import type {
   ActionStyle,
   NotificationActionView,
   NotificationView,
 } from "../api/generated";
+import { ChevronRight } from "./brand-icons";
 import { briefPath, notificationBrief } from "./brief";
 import { NESTED_TONE, type SurfaceTone, surfaceVariants } from "./surface";
 import { leavesApp, useNotificationActions } from "./useNotificationActions";
@@ -45,7 +42,7 @@ function ActionIcon({ action }: { action: NotificationActionView }) {
   return leavesApp(action) ? (
     <LinkSquare02Icon className="size-3.5" />
   ) : (
-    <ArrowRight01Icon className="size-3.5" />
+    <ChevronRight className="size-3.5" />
   );
 }
 

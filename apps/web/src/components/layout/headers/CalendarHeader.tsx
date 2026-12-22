@@ -1,17 +1,13 @@
 "use client";
 
 import { Kbd, ListBox, Select } from "@heroui/react";
-import {
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  CalendarAdd01Icon,
-  CalendarIcon,
-} from "@icons";
+import { CalendarAdd01Icon, CalendarIcon } from "@icons";
 import { useHotkeys } from "react-hotkeys-hook";
 import { SidebarHeaderButton } from "@/components/layout/headers/SidebarHeaderButton";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
+import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
 import {
   useCreateEventAction,
   useDaysToShow,
@@ -116,7 +112,7 @@ export default function CalendarHeader() {
             variant="ghost"
             onPress={goToPreviousDay}
           >
-            <ArrowLeft01Icon className="h-5 w-5 text-zinc-400" />
+            <ChevronLeft className="h-5 w-5 text-zinc-400" />
           </GaiaButton>
 
           <GaiaButton
@@ -126,7 +122,7 @@ export default function CalendarHeader() {
             variant="ghost"
             onPress={goToNextDay}
           >
-            <ArrowRight01Icon className="h-5 w-5 text-zinc-400" />
+            <ChevronRight className="h-5 w-5 text-zinc-400" />
           </GaiaButton>
           <GaiaButton
             variant="default-soft"

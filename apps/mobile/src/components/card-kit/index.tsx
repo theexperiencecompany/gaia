@@ -14,7 +14,9 @@ export { ActionMenu } from "./action-menu";
 export { Button, LinkButton } from "./button";
 export { Chart } from "./chart";
 export { Chip, chipVariants } from "./chip";
+export { CompactMarkdown } from "./compact-markdown";
 export { CopyButton } from "./copy-button";
+export { Devicon } from "./devicon";
 export { Box, Text, Text as Heading, Text as Paragraph } from "./elements";
 export { EmailBody } from "./email-body";
 export { ExternalLink } from "./external-link";
@@ -35,6 +37,7 @@ export { FormSheet, Sheet } from "./sheet";
 export { ShimmerText } from "./shimmer-text";
 export { TabPanels } from "./tab-panels";
 export { TodoCheckbox } from "./todo-checkbox";
+export { TruncatedText } from "./truncated-text";
 
 /** An integration's mark, or null for one without a mark. */
 export const toolkitIcon = (integration: string, size: number) =>

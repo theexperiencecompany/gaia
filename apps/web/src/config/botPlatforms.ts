@@ -8,11 +8,11 @@ export {
   BOT_PLATFORM_LABELS,
 } from "@shared/constants/channels";
 
+export { BOT_AUTH_COMMAND } from "@shared/settings";
+
 export type { BotPlatform };
 
 export const BOT_PLATFORMS = BOT_PLATFORM_IDS;
-
-export const BOT_AUTH_COMMAND = "/auth";
 
 export function isBotPlatform(value: string): value is BotPlatform {
   return (BOT_PLATFORMS as readonly string[]).includes(value);

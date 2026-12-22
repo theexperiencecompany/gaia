@@ -35,25 +35,51 @@
             ]
           }
         }
+      },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@icons": {
+                "importNames": [
+                  "ArrowDown01Icon",
+                  "ArrowDownIcon",
+                  "ArrowLeft01Icon",
+                  "ArrowRight01Icon",
+                  "ArrowUp01Icon"
+                ],
+                "message": "These are filled triangles. Use the lined ChevronDown, ChevronUp, ChevronLeft or ChevronRight: \"@/components/shared/icons\" on the web, \"@gaia/shared/cards/brand-icons\" on the phone, \"./brand-icons\" in a shared card."
+              },
+              "@/components/icons": {
+                "importNames": [
+                  "ArrowDown01Icon",
+                  "ArrowDownIcon",
+                  "ArrowLeft01Icon",
+                  "ArrowRight01Icon",
+                  "ArrowUp01Icon"
+                ],
+                "message": "These are filled triangles. Use the lined ChevronDown, ChevronUp, ChevronLeft or ChevronRight: \"@/components/shared/icons\" on the web, \"@gaia/shared/cards/brand-icons\" on the phone, \"./brand-icons\" in a shared card."
+              },
+              "@theexperiencecompany/gaia-icons/solid-rounded": {
+                "importNames": [
+                  "ArrowDown01Icon",
+                  "ArrowDownIcon",
+                  "ArrowLeft01Icon",
+                  "ArrowRight01Icon",
+                  "ArrowUp01Icon"
+                ],
+                "message": "These are filled triangles. Use the lined ChevronDown, ChevronUp, ChevronLeft or ChevronRight: \"@/components/shared/icons\" on the web, \"@gaia/shared/cards/brand-icons\" on the phone, \"./brand-icons\" in a shared card."
+              }
+            }
+          }
+        }
       }
     }
   },
   "overrides": [
     {
-      "includes": ["src/features/chat/components/chat/ChatSidebar.tsx"],
-      "linter": {
-        "rules": {
-          "a11y": {
-            "useValidAriaRole": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "src/features/chat/components/chat/TimelineSteps.tsx",
-        "src/features/chat/components/chat/AiMessage.tsx"
-      ],
+      "includes": ["src/features/chat/components/chat/AiMessage.tsx"],
       "linter": {
         "rules": {
           "suspicious": {

@@ -27,7 +27,12 @@ interface ConnectOutcome {
 
 export function useIntegrations() {
   const queryClient = useQueryClient();
-  const { data: integrations = NONE } = useQuery({
+  const {
+    data: integrations = NONE,
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
     ...INTEGRATIONS_QUERY,
     staleTime: 30_000,
   });
@@ -78,5 +83,12 @@ export function useIntegrations() {
     [finish],
   );
 
-  return { integrations, connectIntegration, addIntegration };
+  return {
+    integrations,
+    isPending,
+    isError,
+    refetch,
+    connectIntegration,
+    addIntegration,
+  };
 }

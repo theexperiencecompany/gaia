@@ -241,3 +241,13 @@ export const CARD_RENDERERS = {
     </Fragment>
   ),
 } satisfies Partial<ToolRenderers>;
+
+/** One card of a turn. A card this build has no drawing for (a feature since retired, or a newer one) shows nothing. */
+export function renderToolCard<K extends RenderedToolName>(
+  toolName: K,
+  data: ToolDataMap[K],
+  card: ToolCardMeta = {},
+): ReactNode {
+  const renderers: Partial<ToolRenderers> = CARD_RENDERERS;
+  return renderers[toolName]?.(data, card) ?? null;
+}

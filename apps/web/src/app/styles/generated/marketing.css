@@ -126,6 +126,7 @@
 @source "../../../components/card-kit/browser.tsx";
 @source "../../../components/card-kit/Chart.tsx";
 @source "../../../components/card-kit/devices.tsx";
+@source "../../../components/card-kit/Devicon.tsx";
 @source "../../../components/card-kit/elements.ts";
 @source "../../../components/card-kit/EmailBody.tsx";
 @source "../../../components/card-kit/fields.tsx";
@@ -192,6 +193,7 @@
 @source "../../../components/shared/shape.ts";
 @source "../../../components/shared/SuspenseLoader.tsx";
 @source "../../../components/shared/tabsVariants.ts";
+@source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/ui/accordion.tsx";
 @source "../../../components/ui/avatar.tsx";
 @source "../../../components/ui/blur-stack.tsx";
@@ -199,6 +201,7 @@
 @source "../../../components/ui/button.tsx";
 @source "../../../components/ui/chart-loader.ts";
 @source "../../../components/ui/chart.tsx";
+@source "../../../components/ui/CompactMarkdown.tsx";
 @source "../../../components/ui/context-menu.tsx";
 @source "../../../components/ui/CopyButton.tsx";
 @source "../../../components/ui/dropdown-menu.tsx";
@@ -238,6 +241,7 @@
 @source "../../../hooks/providers/GlobalAuth.tsx";
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useCreateConfetti.ts";
+@source "../../../hooks/ui/useIsTruncated.ts";
 @source "../../../hooks/ui/useMediaQuery.ts";
 @source "../../../hooks/ui/useMobile.ts";
 @source "../../../hooks/ui/useNavbar.ts";
@@ -318,8 +322,11 @@
 @source "../../../../../../libs/shared/ts/src/conversation/list.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/live.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/liveStore.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/messages.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/observation.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/patch.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/rows.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/sections.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/selectors.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/sync.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/view.ts";
@@ -333,6 +340,11 @@
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/settings/channels.ts";
+@source "../../../../../../libs/shared/ts/src/settings/index.ts";
+@source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
+@source "../../../../../../libs/shared/ts/src/settings/queries.ts";
+@source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
@@ -355,12 +367,15 @@
 @source "../../../../../../libs/shared/ts/src/utils/botLinks.ts";
 @source "../../../../../../libs/shared/ts/src/utils/cron.ts";
 @source "../../../../../../libs/shared/ts/src/utils/dateUtils.ts";
+@source "../../../../../../libs/shared/ts/src/utils/emoji.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatters.ts";
+@source "../../../../../../libs/shared/ts/src/utils/formatToolName.ts";
 @source "../../../../../../libs/shared/ts/src/utils/greetingUtils.ts";
 @source "../../../../../../libs/shared/ts/src/utils/hours.ts";
 @source "../../../../../../libs/shared/ts/src/utils/index.ts";
 @source "../../../../../../libs/shared/ts/src/utils/instructionsDraft.ts";
 @source "../../../../../../libs/shared/ts/src/utils/integrationStatus.ts";
+@source "../../../../../../libs/shared/ts/src/utils/jsonFormatters.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-actions.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-parser.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-samples.ts";
@@ -470,7 +485,6 @@
 @source "../../../features/chat/live/sendMessage.ts";
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
-@source "../../../features/chat/utils/chatUtils.ts";
 @source "../../../features/chat/utils/currentConversationId.ts";
 @source "../../../features/chat/utils/remarkBareListMarker.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";

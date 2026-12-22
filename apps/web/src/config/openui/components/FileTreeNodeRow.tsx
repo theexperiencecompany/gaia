@@ -1,21 +1,20 @@
 import {
-  ArrowDown01Icon,
-  ArrowRight01Icon,
   DashedLineCircleIcon,
   File01Icon,
   Folder02Icon,
   WorkflowCircle06Icon,
 } from "@icons";
 import React from "react";
+import { ChevronDown, ChevronRight } from "@/components/shared/icons";
 import type { FileTreeNode } from "./fileTreeUtils";
 
 // Chevron shown on expandable directories; non-directories get a spacer to
 // keep rows aligned.
 function ToggleIndicator({ expanded }: { expanded: boolean }) {
   return expanded ? (
-    <ArrowDown01Icon className="w-3 h-3 text-zinc-500 shrink-0" />
+    <ChevronDown className="w-3 h-3 text-zinc-500 shrink-0" />
   ) : (
-    <ArrowRight01Icon className="w-3 h-3 text-zinc-500 shrink-0" />
+    <ChevronRight className="w-3 h-3 text-zinc-500 shrink-0" />
   );
 }
 

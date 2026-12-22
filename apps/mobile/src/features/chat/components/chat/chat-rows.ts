@@ -14,15 +14,18 @@ import type {
 import {
   type ConversationView,
   LIVE_WORK_STATUS,
+  layOutRows,
   REPLY_OUTCOME,
   SCREEN_ITEM_KIND,
   type ScreenItem,
   type ScreenRow,
+  STOPPED_WORK,
   type StreamDraft,
   screenRows,
-  WORK_STATUS,
+  type WORK_STATUS,
 } from "@gaia/shared/conversation";
 import { describeTodoRunWake } from "@gaia/shared/todos";
+import { dayName, TODAY } from "@gaia/shared/utils";
 import type { MobileSend } from "@/features/chat/chat-stores";
 
 export type ChatListRow =
@@ -30,6 +33,8 @@ export type ChatListRow =
   | { type: "system"; id: string; label: string; at: string }
   | {
       type: "pending";
+      withPrev: boolean;
+      withNext: boolean;
       id: string;
       text: string;
       failed: boolean;
@@ -38,6 +43,8 @@ export type ChatListRow =
     }
   | {
       type: "user";
+      withPrev: boolean;
+      withNext: boolean;
       id: string;
       text: string;
       quote: ReplyToMessageData | null;
@@ -51,6 +58,8 @@ export type ChatListRow =
     }
   | {
       type: "ai";
+      withPrev: boolean;
+      withNext: boolean;
       id: string;
       bubbles: readonly string[];
       timeline: ToolTimeline;
@@ -61,26 +70,24 @@ export type ChatListRow =
       canRetry: boolean;
       imageUrl: string | null;
       quote: ReplyToMessageData | null;
+      pinned: boolean;
       at: string;
       isWork: boolean;
       statusText?: string;
     }
   | { type: "loading"; id: string; text: string };
 
-const STOPPED_WORK: ReadonlySet<string> = new Set([
-  WORK_STATUS.CANCELLED,
-  WORK_STATUS.LOST,
-]);
-
-function dayKey(date: Date): string {
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
+type Ungrouped<Row> = Row extends { withPrev: boolean }
+  ? Omit<Row, "withPrev" | "withNext">
+  : Row;
+/** A row before its place among its neighbours is known. */
+type BuiltRow = Ungrouped<
+  Extract<ChatListRow, { type: "pending" | "user" | "ai" | "system" }>
+>;
 
 function dayLabel(date: Date, now: Date): string {
-  if (dayKey(date) === dayKey(now)) return "Today";
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (dayKey(date) === dayKey(yesterday)) return "Yesterday";
+  const named = dayName(date, now);
+  if (named) return named;
   const options: Intl.DateTimeFormatOptions = {
     month: "short",
     day: "numeric",
@@ -93,7 +100,7 @@ function pendingRow(
   send: { id: string; text: string },
   sends: Readonly<Record<string, MobileSend>>,
   now: Date,
-): ChatListRow {
+): BuiltRow {
   const queued = sends[send.id];
   return {
     type: "pending",
@@ -104,7 +111,7 @@ function pendingRow(
   };
 }
 
-function draftRow(draft: StreamDraft, now: Date): ChatListRow {
+function draftRow(draft: StreamDraft, now: Date): BuiltRow {
   return {
     type: "ai",
     id: draft.replyId ?? `draft:${draft.attemptId}`,
@@ -117,12 +124,13 @@ function draftRow(draft: StreamDraft, now: Date): ChatListRow {
     canRetry: false,
     imageUrl: null,
     quote: null,
+    pinned: false,
     at: now.toISOString(),
     isWork: false,
   };
 }
 
-function userRow(item: UserItem): ChatListRow {
+function userRow(item: UserItem): BuiltRow {
   const message = item.message;
   return {
     type: "user",
@@ -138,7 +146,7 @@ function userRow(item: UserItem): ChatListRow {
   };
 }
 
-function replyRow(item: ReplyItem, draft: StreamDraft | null): ChatListRow {
+function replyRow(item: ReplyItem, draft: StreamDraft | null): BuiltRow {
   const streamed = draft?.content;
   const streaming = item.outcome === null;
   return {
@@ -156,12 +164,13 @@ function replyRow(item: ReplyItem, draft: StreamDraft | null): ChatListRow {
     canRetry: !streaming && item.retry_target !== null,
     imageUrl: item.image?.url ?? null,
     quote: item.quote ?? null,
+    pinned: item.pinned,
     at: item.at,
     isWork: false,
   };
 }
 
-function workRow(item: WorkItem, draft: StreamDraft | null): ChatListRow {
+function workRow(item: WorkItem, draft: StreamDraft | null): BuiltRow {
   const base = draft?.content.timeline ?? item.timeline;
   const handoffCards = (item.handoff
     ? [{ key: "handoff", card: item.handoff }]
@@ -185,12 +194,13 @@ function workRow(item: WorkItem, draft: StreamDraft | null): ChatListRow {
     canRetry: !streaming && item.retry_target !== null,
     imageUrl: item.image?.url ?? null,
     quote: null,
+    pinned: false,
     at: item.at,
     isWork: true,
   };
 }
 
-function noticeRow(item: NoticeItem): ChatListRow {
+function noticeRow(item: NoticeItem): BuiltRow {
   return {
     type: "ai",
     id: item.id,
@@ -203,15 +213,13 @@ function noticeRow(item: NoticeItem): ChatListRow {
     canRetry: false,
     imageUrl: null,
     quote: null,
+    pinned: false,
     at: item.at,
     isWork: false,
   };
 }
 
-function itemRow(
-  item: ScreenItem,
-  draft: StreamDraft | null,
-): ChatListRow | null {
+function itemRow(item: ScreenItem, draft: StreamDraft | null): BuiltRow | null {
   switch (item.kind) {
     case SCREEN_ITEM_KIND.USER:
       return userRow(item);
@@ -244,7 +252,7 @@ function rowFromScreenRow(
   row: ScreenRow,
   sends: Readonly<Record<string, MobileSend>>,
   now: Date,
-): ChatListRow | null {
+): BuiltRow | null {
   if (row.kind === "pending") return pendingRow(row.send, sends, now);
   if (row.kind === "draft") return draftRow(row.draft, now);
   return itemRow(row.item, row.draft);
@@ -256,41 +264,32 @@ export function composeChatRows(
   sends: Readonly<Record<string, MobileSend>>,
   now: Date = new Date(),
 ): ChatListRow[] {
-  const raw: ChatListRow[] = [];
-  for (const screenRow of screenRows(view)) {
-    const row = rowFromScreenRow(screenRow, sends, now);
-    if (row) raw.push(row);
-  }
-
-  const withDays: ChatListRow[] = [];
-  let lastKey: string | null = null;
-  for (const row of raw) {
-    if (row.type !== "loading" && row.type !== "day") {
-      const timestamp = new Date(row.at);
-      if (!Number.isNaN(timestamp.getTime())) {
-        const key = dayKey(timestamp);
-        if (key !== lastKey) {
-          lastKey = key;
-          withDays.push({
-            type: "day",
-            id: `day-${key}`,
-            label: dayLabel(timestamp, now),
-          });
-        }
-      }
-    }
-    withDays.push(row);
-  }
-
-  const days = withDays.filter((row) => row.type === "day");
-  if (
-    days.length === 1 &&
-    days[0]?.type === "day" &&
-    days[0].label === "Today"
-  ) {
-    return withDays.filter((row) => row.type !== "day");
-  }
-  return withDays;
+  const laidOut = layOutRows(screenRows(view), { now });
+  // A chat that is all from today needs no day named.
+  const isAllToday =
+    laidOut.filter(({ day }) => day).length === 1 &&
+    dayName(laidOut[0].day ?? now, now) === TODAY;
+  return laidOut.flatMap(
+    ({ row, day, isGroupedWithPrev, isGroupedWithNext }): ChatListRow[] => {
+      const shown = rowFromScreenRow(row, sends, now);
+      const dayRow: ChatListRow[] =
+        day && !isAllToday
+          ? [
+              {
+                type: "day",
+                id: `day-${day.toDateString()}`,
+                label: dayLabel(day, now),
+              },
+            ]
+          : [];
+      if (!shown) return dayRow;
+      if (shown.type === "system") return [...dayRow, shown];
+      return [
+        ...dayRow,
+        { ...shown, withPrev: isGroupedWithPrev, withNext: isGroupedWithNext },
+      ];
+    },
+  );
 }
 
 /** Place the live status line on the streaming row, or as a row of its own. */

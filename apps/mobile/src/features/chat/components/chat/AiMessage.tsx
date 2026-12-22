@@ -2,15 +2,15 @@ import type {
   ReplyToMessageData,
   ToolTimeline,
 } from "@gaia/shared/api/generated";
+import { ToolThread } from "@gaia/shared/cards/thread/ToolThread";
 import { parseOpenUISegments } from "@gaia/shared/utils";
 import { Image } from "expo-image";
 import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
+import { AiBubble } from "./AiBubble";
 import { ThinkingRow } from "./ThinkingRow";
-import { TimelineSteps } from "./TimelineSteps";
 import { ToolTimelineCards } from "./ToolTimelineCards";
 
 export interface AiMessageProps {
@@ -25,6 +25,10 @@ export interface AiMessageProps {
   imageUrl?: string | null;
   quote?: ReplyToMessageData | null;
   statusText?: string;
+  /** Its place in a run of GAIA's messages: only the last one carries the tail. */
+  withPrev: boolean;
+  withNext: boolean;
+  onHold?: () => void;
   onRetry?: () => void;
   onFollowUp?: (action: string) => void;
 }
@@ -46,6 +50,9 @@ export function AiMessage({
   imageUrl = null,
   quote = null,
   statusText,
+  withPrev,
+  withNext,
+  onHold,
   onRetry,
   onFollowUp,
 }: AiMessageProps) {
@@ -57,7 +64,13 @@ export function AiMessage({
   const hasAnything = hasSteps || hasCards || hasText || hasImage;
 
   return (
-    <View style={styles.root} testID={testID}>
+    <View
+      style={[
+        styles.root,
+        { paddingTop: withPrev ? 3 : 8, paddingBottom: withNext ? 3 : 8 },
+      ]}
+      testID={testID}
+    >
       {quote?.content ? (
         <View style={styles.quote}>
           <Text style={styles.quoteLabel}>
@@ -70,11 +83,15 @@ export function AiMessage({
       ) : null}
 
       {hasSteps ? (
-        <TimelineSteps steps={timeline.steps} isStreaming={streaming} />
+        <View style={styles.tools}>
+          <ToolThread timeline={timeline} isStreaming={streaming} />
+        </View>
       ) : null}
 
       {hasCards ? (
-        <ToolTimelineCards cards={timeline.cards} isStreaming={streaming} />
+        <View style={styles.tools}>
+          <ToolTimelineCards cards={timeline.cards} isStreaming={streaming} />
+        </View>
       ) : null}
 
       {hasImage && imageUrl ? (
@@ -110,9 +127,15 @@ export function AiMessage({
           if (!segment.content.trim()) return null;
           return (
             <View key={key} style={styles.bubble}>
-              <MarkdownRenderer
-                content={segment.content.trim()}
+              <AiBubble
+                text={segment.content.trim()}
                 isStreaming={streaming}
+                onHold={onHold}
+                hasTail={
+                  !withNext &&
+                  bubbleIndex === visibleBubbles.length - 1 &&
+                  segmentIndex === segments.length - 1
+                }
               />
             </View>
           );
@@ -163,7 +186,7 @@ export function AiMessage({
         <Text style={styles.stoppedNote}>Response stopped</Text>
       ) : null}
 
-      {!streaming && followUps.length > 0 ? (
+      {!streaming && !withNext && followUps.length > 0 ? (
         <View style={styles.followUps}>
           {followUps.map((action, index) => (
             <Pressable
@@ -196,11 +219,7 @@ export function AiMessage({
 }
 
 const styles = StyleSheet.create({
-  root: {
-    paddingTop: 6,
-    paddingBottom: 8,
-    width: "100%",
-  },
+  root: { width: "100%", gap: 6 },
   quote: {
     marginHorizontal: 16,
     marginBottom: 6,
@@ -219,10 +238,8 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 17,
   },
-  bubble: {
-    paddingHorizontal: 16,
-    paddingVertical: 2,
-  },
+  tools: { paddingHorizontal: 16 },
+  bubble: { paddingLeft: 16, paddingRight: 40 },
   imageWrap: {
     paddingHorizontal: 16,
     paddingVertical: 6,

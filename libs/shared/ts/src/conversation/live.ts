@@ -24,4 +24,5 @@ export type {
   SavedPage,
 } from "./liveStore";
 export { createLiveConversationStore } from "./liveStore";
+export { conversationSections } from "./sections";
 export { createConversationSync } from "./sync";

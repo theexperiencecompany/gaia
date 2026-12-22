@@ -1,20 +1,12 @@
 import type { Reaction, ReplyToMessageData } from "@gaia/shared/api/generated";
+import { REACTION_OVERHANG_TOP_PX } from "@gaia/shared/constants/reaction-badge";
 import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
-
-const EMOJI_ONLY = /^[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\s]+$/u;
-
-function emojiFontSize(text: string): number | null {
-  const trimmed = text.trim();
-  if (!EMOJI_ONLY.test(trimmed)) return null;
-  const count = [...trimmed.replace(/\s/g, "")].length;
-  if (trimmed.length > 0 && count === 1) return 48;
-  if (count === 2) return 38;
-  if (count === 3) return 30;
-  return null;
-}
+import { bigEmojiSize } from "./big-emoji";
+import { MessageBubble } from "./MessageBubble";
+import { MessageReaction } from "./MessageReaction";
 
 export interface UserBubbleProps {
   testID?: string;
@@ -25,6 +17,9 @@ export interface UserBubbleProps {
   quote?: ReplyToMessageData | null;
   reaction?: Reaction | null;
   at?: string;
+  withPrev: boolean;
+  withNext: boolean;
+  onHold?: () => void;
 }
 
 function timeLabel(iso?: string): string | null {
@@ -37,7 +32,7 @@ function timeLabel(iso?: string): string | null {
   });
 }
 
-/** Right-aligned sent bubble: soft surface pill, no avatar, emoji-only gets large glyphs. */
+/** A message the user sent, with GAIA's reaction on it. */
 export function UserBubble({
   testID,
   text,
@@ -47,10 +42,21 @@ export function UserBubble({
   quote,
   reaction,
   at,
+  withPrev,
+  withNext,
+  onHold,
 }: UserBubbleProps) {
-  const bigEmoji = emojiFontSize(text);
+  const emojiSize = bigEmojiSize(text);
   return (
-    <View style={[styles.row, pending && { opacity: 0.92 }]} testID={testID}>
+    <View
+      style={[
+        styles.row,
+        { paddingTop: withPrev ? 3 : 8, paddingBottom: withNext ? 3 : 4 },
+        pending && { opacity: 0.92 },
+        reaction && styles.reacted,
+      ]}
+      testID={testID}
+    >
       <View style={styles.column}>
         {quote ? (
           <View style={styles.quote}>
@@ -63,23 +69,20 @@ export function UserBubble({
           </View>
         ) : null}
 
-        {bigEmoji ? (
-          <Text style={{ fontSize: bigEmoji, lineHeight: bigEmoji + 8 }}>
-            {text.trim()}
-          </Text>
-        ) : (
-          <View style={styles.bubble}>
-            <Text style={styles.text} selectable>
-              {text}
+        <View>
+          {emojiSize ? (
+            <Text style={{ fontSize: emojiSize, lineHeight: emojiSize + 8 }}>
+              {text.trim()}
             </Text>
-          </View>
-        )}
-
-        {reaction?.emoji ? (
-          <View style={styles.reaction}>
-            <Text style={styles.reactionEmoji}>{reaction.emoji}</Text>
-          </View>
-        ) : null}
+          ) : (
+            <MessageBubble isMine hasTail={!withNext} onHold={onHold}>
+              <Text style={styles.text} selectable>
+                {text}
+              </Text>
+            </MessageBubble>
+          )}
+          {reaction && <MessageReaction reaction={reaction} />}
+        </View>
 
         {failed ? (
           <Pressable
@@ -104,7 +107,7 @@ export function UserBubble({
           </Pressable>
         ) : null}
 
-        {at && !failed ? (
+        {at && !failed && !withNext ? (
           <Text style={styles.time}>{timeLabel(at)}</Text>
         ) : null}
       </View>
@@ -115,8 +118,6 @@ export function UserBubble({
 const styles = StyleSheet.create({
   row: {
     paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 2,
     flexDirection: "row",
     justifyContent: "flex-end",
   },
@@ -125,21 +126,11 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     gap: 4,
   },
-  bubble: {
-    backgroundColor: colors.userBubble,
-    borderColor: colors.userBubbleBorder,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 22,
-    borderBottomRightRadius: 8,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-  },
   text: {
-    color: "#ffffff",
+    color: "#000000",
     fontFamily: fonts.regular,
     fontSize: 16,
-    lineHeight: 23,
-    letterSpacing: -0.05,
+    lineHeight: 24,
   },
   quote: {
     borderLeftWidth: 2,
@@ -161,14 +152,7 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 17,
   },
-  reaction: {
-    backgroundColor: "rgba(255,255,255,0.09)",
-    borderRadius: 12,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    marginTop: -2,
-  },
-  reactionEmoji: { fontSize: 14 },
+  reacted: { paddingTop: REACTION_OVERHANG_TOP_PX + 8 },
   failedRow: {
     flexDirection: "row",
     alignItems: "center",

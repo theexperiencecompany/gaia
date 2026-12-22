@@ -2,7 +2,6 @@
 
 import { Dropdown, Input, Label, Modal, TextField } from "@heroui/react";
 import {
-  ArrowDown01Icon,
   Delete02Icon,
   MessageNotificationIcon,
   MoreVerticalIcon,
@@ -18,6 +17,7 @@ import {
 } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { useConfirmation } from "@/hooks/useConfirmation";
 import { conversationActions } from "@/services/syncService";
 
@@ -113,7 +113,7 @@ export default function ChatOptionsDropdown({
         >
           {btnChildren}
           {logo2 ? (
-            <ArrowDown01Icon width={25} />
+            <ChevronDown width={25} />
           ) : (
             <MoreVerticalIcon
               className={

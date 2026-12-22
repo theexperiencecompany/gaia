@@ -1,3 +1,4 @@
+import type { ReplyToMessageData } from "@gaia/shared/api/generated";
 import {
   createConversationDelivery,
   createConversationFollower,
@@ -88,14 +89,19 @@ function abandonConversation(conversationId: string): void {
  * Send a user message into a conversation, or a new one when it is null.
  * The bubble shows at once; the reply arrives on the conversation's events.
  */
-export function sendMessage(conversationId: string | null, text: string): void {
+export function sendMessage(
+  conversationId: string | null,
+  text: string,
+  replyTo: ReplyToMessageData | null,
+): void {
   const { conversationId: target, delivered } = delivery.send(
     conversationId,
     () => ({
       body: {
         message_id: randomUUID(),
         text: text.trim(),
-        reply_to_message: null,
+        reply_to: replyTo?.id ?? null,
+        reply_to_message: replyTo,
         file_ids: [],
       },
       sentAt: new Date().toISOString(),

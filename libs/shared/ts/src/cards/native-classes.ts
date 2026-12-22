@@ -36,8 +36,11 @@ const FIT_CONTENT = new Set(["w-fit", "inline-block"]);
 
 function boxClasses(classes: readonly string[]): string {
   const isRow = !classes.some((name) => FLEX_DIRECTION.test(name));
+  // A phone's flex children have no width to fit to, so a card that only caps its width fills the chat.
   const fillsPhone = classes.some(
-    (name) => Number(MIN_WIDTH_PX.exec(name)?.[1] ?? 0) >= PHONE_CARD_WIDTH_PX,
+    (name) =>
+      name.startsWith("max-w-") ||
+      Number(MIN_WIDTH_PX.exec(name)?.[1] ?? 0) >= PHONE_CARD_WIDTH_PX,
   );
   const row = isRow ? ["flex-row"] : [];
   const box = classes.flatMap((name) => {

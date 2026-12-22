@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import { CalendarOptionsCard } from "@shared/cards/CalendarOptionsCard";
+import { renderToolCard } from "@shared/cards/renderers";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { CalendarOptions } from "@/types/features/calendarTypes";
-import { renderTool } from "./TextBubble/ToolRenderers";
 
 const event: CalendarOptions = {
   summary: "Quarterly review",
@@ -29,7 +29,7 @@ describe("CalendarEventReadonlySection", () => {
   });
 
   it("draws a stored calendar_options card from the tool renderers", () => {
-    render(<div>{renderTool("calendar_options", [event])}</div>);
+    render(<div>{renderToolCard("calendar_options", [event])}</div>);
 
     expect(screen.getByText("Quarterly review")).toBeDefined();
   });
