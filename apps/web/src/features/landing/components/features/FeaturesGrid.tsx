@@ -62,7 +62,10 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
   return (
     <LazyMotionProvider>
       {/* Hero */}
-      <section className="relative flex flex-col items-center justify-center overflow-hidden px-6 pb-20 pt-32 text-center">
+      <section
+        data-photo-hero
+        className="on-media relative flex flex-col items-center justify-center overflow-hidden px-6 pb-20 pt-32 text-center"
+      >
         <div className="absolute inset-0 -z-10">
           <ProgressiveImage
             webpSrc="/images/wallpapers/bands_gradient_1.webp"

@@ -151,7 +151,7 @@ export function OnboardingIntro({ onComplete }: OnboardingIntroProps) {
       />
 
       <div
-        className="relative z-10 px-8 text-center text-white"
+        className="on-media relative z-10 px-8 text-center text-white"
         style={{
           fontFamily: "var(--font-aeonik), system-ui, sans-serif",
           fontWeight: 700,

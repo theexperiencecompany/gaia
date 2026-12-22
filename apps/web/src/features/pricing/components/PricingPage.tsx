@@ -55,7 +55,10 @@ export default function PricingPage({
       </div>
 
       <div className="relative z-1 flex w-full flex-col items-center gap-2 px-4 sm:px-6 lg:px-8">
-        <div className="flex w-full flex-col items-center justify-center gap-3 text-white">
+        <div
+          data-photo-hero
+          className="on-media flex w-full flex-col items-center justify-center gap-3 text-white"
+        >
           <h1 className="font-serif text-3xl sm:text-5xl lg:text-7xl font-normal text-center">
             <ProDailyPriceHeading afterPrice="a day to never do busywork again." />
           </h1>

@@ -93,7 +93,10 @@ export default function LandingPageClient({
     <LazyMotionProvider>
       <div className="relative overflow-hidden">
         {/* Hero — alpine-valley wallpaper behind the headline */}
-        <section className="relative flex min-h-screen w-full flex-col items-center justify-center">
+        <section
+          data-photo-hero
+          className="on-media relative flex min-h-screen w-full flex-col items-center justify-center"
+        >
           <div className="absolute inset-0 z-0 h-full w-full">
             {/* Webp loads first for the LCP; the higher-quality PNG then
                 fades in on top (lazy + low priority, never blocks the LCP). */}
@@ -109,7 +112,7 @@ export default function LandingPageClient({
               over the bright sky */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[20vh] bg-linear-to-b from-black/70 to-transparent" />
           {/* Bottom fade into the demo section below */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[20vh] bg-linear-to-t from-black to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[20vh] bg-linear-to-t from-background to-transparent" />
 
           <HeroSection isDark latestRelease={latestRelease} />
         </section>

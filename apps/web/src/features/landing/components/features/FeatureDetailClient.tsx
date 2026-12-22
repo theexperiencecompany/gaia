@@ -57,7 +57,7 @@ export function FeatureDetailClient({ feature }: Props) {
   return (
     <div className="w-full min-h-screen">
       {/* Hero — full-width gradient band */}
-      <div className="relative overflow-hidden pt-24">
+      <div data-photo-hero className="on-media relative overflow-hidden pt-24">
         <Image
           src="/images/wallpapers/bands_gradient_1.webp"
           alt=""

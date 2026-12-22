@@ -22,9 +22,10 @@ const SHEETS = {
   "palette-scopes.css": [
     HEADER,
     "/* on-media: content on a photo, a coloured fill or a terminal keeps its dark-theme colours in both themes;",
-    "   a solid black surface always is one. */",
+    "   a solid black surface always is one, and so is a navbar still clear over a photo hero. */",
     ".dark,",
     ".on-media,",
+    ":root:has([data-photo-hero]) [data-nav-clear],",
     ".bg-black {",
     ...dark,
     "}",
