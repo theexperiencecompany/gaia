@@ -51,7 +51,7 @@ class _StoredIntegrationDoc(TypedDict, total=False):
 async def get_custom_auth_mcp_ids(candidate_ids: list[str]) -> list[str]:
     """Return custom MCP ids (absent from the platform catalog) that require auth.
 
-    Custom integrations live in Mongo, so platform-only filters never see
+    Custom integrations live in the integrations table, so platform-only filters never see
     them — without this, a custom MCP whose credential died keeps reading as
     connected. One batched catalog read; empty in the common case.
     """
@@ -114,9 +114,11 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
                 status=_effective_status(ui, spec.trust_fingerprint() if spec else None),
                 created_at=ui.created_at,
                 connected_at=ui.connected_at,
+                last_verified_at=ui.last_verified_at,
                 expired_at=ui.expired_at,
                 tools_setup=ui.tools_setup,
                 no_longer_published=listed.no_longer_published,
+                read_issue=ui.read_issue,
                 integration=listed.integration,
             )
         )
@@ -221,12 +223,12 @@ async def connected_tool_records(user_id: str) -> list[IntegrationToolsRecord]:
 
 async def get_connected_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return connected integration ids paired with their display name."""
-    return await _named(user_id, await get_connected_integration_ids(user_id))
+    return await name_integrations(user_id, await get_connected_integration_ids(user_id))
 
 
 async def get_signed_out_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return the expired integrations, paired with their display name: each needs a reconnect."""
-    return await _named(
+    return await name_integrations(
         user_id,
         {
             record.integration_id
@@ -245,8 +247,14 @@ async def _approved_copy_names(user_id: str) -> dict[str, str]:
     }
 
 
-async def _named(user_id: str, integration_ids: set[str]) -> list[ConnectedIntegration]:
-    """Pair each integration id with its display name, in id order.
+async def name_integrations(user_id: str, integration_ids: set[str]) -> list[ConnectedIntegration]:
+    """Pair each integration id with its display name, in id order."""
+    names = await integration_names(user_id, integration_ids)
+    return [ConnectedIntegration(id=iid, name=name) for iid, name in names.items()]
+
+
+async def integration_names(user_id: str, integration_ids: set[str]) -> dict[str, str]:
+    """Map each integration id to its display name, in id order.
 
     Platform names resolve from the in-memory OAuth config; custom names (UUIDs) from one batched
     catalog query, then a deleted connector's from the copy the user approved. A retired id
@@ -254,7 +262,7 @@ async def _named(user_id: str, integration_ids: set[str]) -> list[ConnectedInteg
     """
     connected = sorted({canonical_integration_id(iid) for iid in integration_ids})
     if not connected:
-        return []
+        return {}
 
     names: dict[str, str] = {}
     unresolved: list[str] = []
@@ -277,7 +285,7 @@ async def _named(user_id: str, integration_ids: set[str]) -> list[ConnectedInteg
     if unnamed:
         # A record naming no integration is not an app the user has; never show its raw id.
         log.warning("integrations.unnamed_connection_records", integration_ids=unnamed)
-    return [ConnectedIntegration(id=iid, name=names[iid]) for iid in connected if iid in names]
+    return {iid: names[iid] for iid in connected if iid in names}
 
 
 async def invalidate_user_integration_caches(user_id: str) -> None:
@@ -320,12 +328,9 @@ async def add_user_integration(
 ) -> UserIntegration:
     """Add an integration to user's workspace."""
     log.set(integration={"provider": integration_id, "action": "add_user_integration"})
-    integration = await get_integration_details(integration_id)
+    integration = await get_integration_details(integration_id, user_id=user_id)
     if not integration:
         raise ValueError(f"Integration '{integration_id}' not found")
-
-    if await user_integration_repository.exists(user_id, integration_id):
-        raise ValueError(f"Integration '{integration_id}' already added to workspace")
 
     status = initial_status or (
         IntegrationStatus.CREATED if integration.requires_auth else IntegrationStatus.CONNECTED
@@ -333,7 +338,7 @@ async def add_user_integration(
     now = datetime.now(UTC)
     connected_at = now if status == IntegrationStatus.CONNECTED else None
 
-    await user_integration_repository.create(
+    added = await user_integration_repository.create_if_absent(
         UserIntegrationDocument(
             user_id=user_id,
             integration_id=integration_id,
@@ -342,6 +347,8 @@ async def add_user_integration(
             connected_at=connected_at,
         )
     )
+    if added is None:
+        raise ValueError(f"Integration '{integration_id}' already added to workspace")
     log.info(
         f"{LogTag.INTEGRATION} User added integration with status",
         user_id=user_id,

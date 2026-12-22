@@ -5,8 +5,7 @@ and replayed by a script-driven subagent instead of being re-reasoned from
 scratch. The document is YAML the agent reads and edits; these models are the
 parsed form the runner executes.
 
-The grammar is deliberately three keys — ``description``, ``steps`` and
-``result_brief``. It carries no BRANCHING: a run whose order depends on what it
+The grammar is deliberately two keys — ``description`` and ``steps``. It carries no BRANCHING: a run whose order depends on what it
 finds is not compilable and stays on the agent path, which is the correct
 outcome rather than a gap to fill with conditionals.
 
@@ -43,7 +42,8 @@ from pydantic import (
     model_validator,
 )
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import Document
+from app.models.field_types import Int32, NonBlankStr
 from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
 
 #: The key marking an argument value as a replay-time slot, not data. A `$`
@@ -363,24 +363,6 @@ class PlaybookAskFill(BaseModel):
     asks: list[PlaybookAskAnswer] = Field(default_factory=list)
 
 
-def _nulls_are_unset(data: object) -> object:
-    """Documents written before the step variants existed carry every field.
-
-    The old single model defaulted ``tool``/``handoff``/``for_each``/``max_items``
-    to ``None`` and ``steps`` to ``[]``, and those defaults are on every stored
-    playbook. Under ``extra="forbid"`` they would refuse the variant they belong
-    to, so a null (or an empty child list) is read as the field being unset,
-    which is exactly what it meant when it was written.
-    """
-    if not isinstance(data, Mapping):
-        return data
-    return {
-        key: value
-        for key, value in data.items()
-        if value is not None and not (key == "steps" and value == [])
-    }
-
-
 class _CallStep(BaseModel):
     """What a tool call step and a repeating tool call step share."""
 
@@ -389,11 +371,6 @@ class _CallStep(BaseModel):
     id: str = Field(default="", description=_STEP_ID_DESCRIPTION)
     tool: str = Field(min_length=1, description="Exact name of the tool this step calls")
     args: dict[str, Any] = Field(default_factory=dict, description="Args, may hold $placeholders")
-
-    @model_validator(mode="before")
-    @classmethod
-    def _read_legacy_nulls(cls, data: object) -> object:
-        return _nulls_are_unset(data)
 
     @property
     def label(self) -> str:
@@ -497,7 +474,7 @@ class ForEachStep(_CallStep):
 def _step_shape(value: object) -> str:
     """Which variant a value is, read off its shape: the one that carries ``for_each``.
 
-    No ``kind`` key is stored or rendered: the documents already in Mongo and
+    No ``kind`` key is stored or rendered: the stored playbooks and
     the YAML the agent reads carry none, and the shape says it anyway.
     """
     if isinstance(value, ForEachStep):
@@ -574,13 +551,10 @@ class PlaybookBody(BaseModel):
 
     description: str = Field(description="What this playbook does, in the agent's own words")
     steps: list[PlaybookStep] = Field(min_length=1)
-    result_brief: str = Field(
-        description="How to write the run's result for the user, from every step's result."
-    )
 
 
-class PlaybookDocument(PlaybookBody, MongoDocument):
-    """A playbook as stored in Mongo.
+class PlaybookDocument(PlaybookBody, Document):
+    """A playbook as stored.
 
     Identity is the business key ``playbook_id``; one active playbook per
     workflow. The structured body is the only stored form: the YAML the agent
@@ -588,7 +562,7 @@ class PlaybookDocument(PlaybookBody, MongoDocument):
     drift out of sync with the steps that actually replay.
     """
 
-    playbook_id: str = Field(default_factory=lambda: f"pb_{uuid.uuid4().hex[:12]}")
+    playbook_id: NonBlankStr = Field(default_factory=lambda: f"pb_{uuid.uuid4().hex[:12]}")
     workflow_id: str
     user_id: str
     #: Hash of the workflow's prompt + steps at authoring time. A mismatch means
@@ -597,18 +571,18 @@ class PlaybookDocument(PlaybookBody, MongoDocument):
     workflow_hash: str
     #: The run (its stream id) that wrote this body. A run is one decision: a
     #: decline voiced after the write in the same run is not a second one.
-    authored_run: str | None = None
+    authored_run_id: str | None = None
     last_run_status: PlaybookRunStatus = PlaybookRunStatus.NOT_RUN
     #: Why the last run failed or was not trusted; None after a success.
     last_run_reason: str | None = None
     #: Consecutive suspect replays; the worker disables the playbook past a limit.
-    suspect_streak: int = 0
+    suspect_streak: Int32 = 0
     #: Heal runs spent on the current body. A rewrite resets it; the worker
     #: deletes the playbook past ``PLAYBOOK_HEAL_ATTEMPT_LIMIT``.
-    heal_attempts: int = 0
+    heal_attempts: Int32 = 0
     #: Bumped on every write. ``playbook_id`` survives a rewrite, so this is what
     #: tells a replay's outcome that the body it ran is the body still stored.
-    revision: int = 0
+    revision: Int32 = 0
     created_at: datetime
     updated_at: datetime
 
@@ -619,17 +593,16 @@ class PlaybookDocument(PlaybookBody, MongoDocument):
 
 
 class PlaybookUpdate(BaseModel):
-    """Partial ``$set`` update for a playbook."""
+    """Partial update for a playbook."""
 
     model_config = ConfigDict(extra="forbid")
 
     description: str | None = None
     steps: list[PlaybookStep] | None = None
-    result_brief: str | None = None
     workflow_hash: str | None = None
-    authored_run: str | None = None
+    authored_run_id: str | None = None
     last_run_status: PlaybookRunStatus | None = None
     last_run_reason: str | None = None
-    suspect_streak: int | None = None
-    heal_attempts: int | None = None
+    suspect_streak: Int32 | None = None
+    heal_attempts: Int32 | None = None
     updated_at: datetime | None = None

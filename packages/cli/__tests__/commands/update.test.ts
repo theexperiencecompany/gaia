@@ -4,13 +4,23 @@ import * as path from "node:path";
 import { execa } from "execa";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { pullSelfhostImages, startServices } = vi.hoisted(() => ({
-  pullSelfhostImages: vi.fn(),
-  startServices: vi.fn(),
-}));
+const { pullSelfhostImages, runUpgradeSteps, startServices } = vi.hoisted(
+  () => ({
+    pullSelfhostImages: vi.fn(),
+    runUpgradeSteps: vi.fn(),
+    startServices: vi.fn(),
+  }),
+);
 vi.mock("../../src/lib/service-starter.js", () => ({
   pullSelfhostImages,
   startServices,
+}));
+vi.mock("../../src/upgrades/runner.js", () => ({
+  runUpgradeSteps,
+  upgradeInstall: (repoPath: string, options: { build?: boolean } = {}) => ({
+    repoPath,
+    build: options.build === true,
+  }),
 }));
 vi.mock("../../src/lib/version.js", () => ({
   CLI_VERSION: "1.2.3",
@@ -46,6 +56,7 @@ const quiet: UpdateReporter = {
   onStage: () => undefined,
   onBundleDownload: () => undefined,
   onCompose: () => undefined,
+  onUpgrade: { onPlan: () => undefined, onPart: () => undefined },
 };
 
 let root: string;
@@ -86,7 +97,7 @@ async function gitCheckoutInstall(): Promise<void> {
     OLD_COMPOSE_ENV,
     "GAIA_VERSION=v1.2.2\nWEB_HOST_PORT=3100\n",
   );
-  writeFile(install, "backups/2026-10-01/mongo.archive", "data");
+  writeFile(install, "backups/2026-10-01/postgres.sql", "data");
 }
 
 function releases(): Record<string, Buffer> {
@@ -104,6 +115,7 @@ beforeEach(() => {
   install = path.join(root, "install");
   pullSelfhostImages.mockReset();
   startServices.mockReset();
+  runUpgradeSteps.mockReset().mockResolvedValue({ applied: [] });
   pullSelfhostImages.mockResolvedValue(undefined);
   startServices.mockResolvedValue({ startedServices: 0 });
 });
@@ -134,12 +146,13 @@ describe("gaia update (release mode)", () => {
     const apiEnv = parseEnvFileValues(read("apps/api/.env"));
     expect(apiEnv.INSTANCE_SECRET).toBe("keep");
     expect(apiEnv.MCP_ENCRYPTION_KEY).toMatch(/^[A-Za-z0-9_-]{43}=$/);
-    expect(read("backups/2026-10-01/mongo.archive")).toBe("data");
+    expect(read("backups/2026-10-01/postgres.sql")).toBe("data");
     expect(composeEnv()).toMatch(/^GAIA_VERSION=v1\.2\.3$/m);
     expect(pullSelfhostImages).toHaveBeenCalledWith(
       install,
       "v1.2.3",
       quiet.onCompose,
+      path.join(install, ".gaia-selfhost-staging"),
     );
     expect(readBundleManifest(install)?.version).toBe("v1.2.3");
     expect(isReleaseCurrent(await planReleaseUpdate(install, "v1.2.3"))).toBe(
@@ -175,6 +188,39 @@ describe("gaia update (release mode)", () => {
 
     expect(token?.[1]).toBeDefined();
     expect(composeEnv()).toContain(`INTERNAL_API_TOKEN=${token?.[1]}`);
+  });
+
+  it("upgrades the data with the new release's setup files in place, before starting it", async () => {
+    await gitCheckoutInstall();
+    serveBundles(releases());
+    const plan = await planReleaseUpdate(install, "v1.2.3");
+    const order: string[] = [];
+    runUpgradeSteps.mockImplementation(async () => {
+      order.push(`upgrade ${read(COMPOSE)}`);
+      return { applied: [] };
+    });
+    startServices.mockImplementation(async () => {
+      order.push("start");
+      return { startedServices: 0 };
+    });
+
+    await applyReleaseUpdate(plan, quiet);
+
+    expect(order).toEqual(["upgrade 1.2.3 compose", "start"]);
+    expect(runUpgradeSteps).toHaveBeenCalledWith(
+      { repoPath: install, build: false },
+      quiet.onUpgrade,
+    );
+  });
+
+  it("starts nothing when a data upgrade fails", async () => {
+    await gitCheckoutInstall();
+    serveBundles(releases());
+    const plan = await planReleaseUpdate(install, "v1.2.3");
+    runUpgradeSteps.mockRejectedValue(new Error("step broke"));
+
+    await expect(applyReleaseUpdate(plan, quiet)).rejects.toThrow("step broke");
+    expect(startServices).not.toHaveBeenCalled();
   });
 
   it("changes nothing when the release images cannot be pulled", async () => {

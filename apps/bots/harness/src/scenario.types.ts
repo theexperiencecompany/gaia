@@ -11,6 +11,11 @@ export interface ScenarioAssertion {
   bubbleCount?: number;
   /** Lower bound on delivered `send` bubbles. */
   minBubbles?: number;
+  /**
+   * Exact number of text reply bubbles, cards not counted: for a turn whose tool
+   * may or may not post a card (a web search card exists only when results came back).
+   */
+  replyCount?: number;
   /** At least one delivered bubble/ephemeral text contains this substring. */
   contains?: string;
   /** Every delivered bubble's rendered length is ≤ this (the platform limit). */
@@ -52,6 +57,13 @@ export interface ScenarioAssertion {
   noTakeBacks?: boolean;
   /** No delivered message's final text contains any of these substrings. */
   excludes?: string[];
+  /**
+   * Titles no todo created during this run may have, read from the user's todos
+   * after the turn settles: a call can run with nothing in the chat to show it.
+   */
+  noTodosTitled?: string[];
+  /** Exactly the titles of the todos created during this run, in any order. */
+  createdTodos?: string[];
 }
 
 /** One message of a {@link ScenarioTurn.burst}. */

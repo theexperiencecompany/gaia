@@ -8,6 +8,7 @@ import pytest
 import redis.asyncio as aioredis
 
 from app.api.v1.middleware.tiered_rate_limiter import (
+    CostBudgetExceededException,
     RateLimitExceededException,
     TieredRateLimiter,
 )
@@ -29,14 +30,6 @@ from tests.helpers import rate_limit_detail
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
 
-def _noop_create_task(coro, **kwargs):
-    import asyncio as _asyncio
-
-    if _asyncio.iscoroutine(coro):
-        coro.close()
-    return MagicMock()
-
-
 # ---------------------------------------------------------------------------
 # RateLimitExceededException
 # ---------------------------------------------------------------------------
@@ -54,7 +47,44 @@ class TestRateLimitExceededException:
     def test_with_plan_required(self) -> None:
         exc = RateLimitExceededException("file_upload", plan_required="pro")
         assert rate_limit_detail(exc)["plan_required"] == "pro"
-        assert "Upgrade to Pro" in rate_limit_detail(exc)["message"]
+        assert rate_limit_detail(exc)["message"] == "File upload comes with Pro. Upgrade to use it."
+
+    def test_only_a_spent_day_defaults_to_the_daily_refusal(self) -> None:
+        month = CostBudgetExceededException(
+            "chat_messages",
+            reset_time=datetime(2026, 4, 1, tzinfo=UTC),
+            period=RateLimitPeriod.MONTH,
+        )
+        day = CostBudgetExceededException("chat_messages", message="Told already.")
+
+        assert rate_limit_detail(month)["message"] == (
+            "You've hit this month's limit for chat messages. It resets on April 1."
+        )
+        assert rate_limit_detail(day)["message"] == "Told already."
+
+    @pytest.mark.parametrize(
+        ("period", "reset", "message"),
+        [
+            (
+                RateLimitPeriod.DAY,
+                None,
+                "You've hit today's limit for file upload. It resets tomorrow.",
+            ),
+            (
+                RateLimitPeriod.MONTH,
+                datetime(2026, 4, 1, tzinfo=UTC),
+                "You've hit this month's limit for file upload. It resets on April 1.",
+            ),
+            (RateLimitPeriod.MONTH, None, "You've hit your limit for file upload for now."),
+            (None, None, "You've hit your limit for file upload for now."),
+        ],
+    )
+    def test_a_spent_limit_says_which_one_in_the_features_own_name(
+        self, period: RateLimitPeriod | None, reset: datetime | None, message: str
+    ) -> None:
+        """Founder: "Rate limit exceeded for file_upload" read like a machine."""
+        exc = RateLimitExceededException("file_upload", reset_time=reset, period=period)
+        assert rate_limit_detail(exc)["message"] == message
 
     def test_with_reset_time(self) -> None:
         reset = datetime(2026, 4, 1, tzinfo=UTC)
@@ -183,19 +213,9 @@ class TestCheckAndIncrement:
         redis_mock.pipeline = MagicMock(return_value=pipe_mock)
         self.redis.redis = redis_mock
 
-        with (
-            patch(
-                "app.api.v1.middleware.tiered_rate_limiter.spawn_background_task",
-                side_effect=_noop_create_task,
-            ),
-            patch(
-                "app.api.v1.middleware.tiered_rate_limiter.count_daily_actions", AsyncMock()
-            ) as counted,
-        ):
-            result = await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.PRO)
+        result = await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.PRO)
 
         assert "day" in result or "month" in result
-        counted.assert_called_once_with(USER_ID)
 
     @patch("app.api.v1.middleware.tiered_rate_limiter.get_reset_time")
     @patch("app.api.v1.middleware.tiered_rate_limiter.get_limits_for_plan")
@@ -287,11 +307,7 @@ class TestCheckAndIncrement:
         redis_mock.expire = AsyncMock()
         self.redis.redis = redis_mock
 
-        with patch(
-            "app.api.v1.middleware.tiered_rate_limiter.spawn_background_task",
-            side_effect=_noop_create_task,
-        ):
-            result = await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.FREE)
+        result = await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.FREE)
 
         assert result[period].limit == 1
         assert result[period].used == 0
@@ -351,11 +367,7 @@ class TestCheckAndIncrement:
         redis_mock.expire = AsyncMock()
         self.redis.redis = redis_mock
 
-        with patch(
-            "app.api.v1.middleware.tiered_rate_limiter.spawn_background_task",
-            side_effect=_noop_create_task,
-        ):
-            result = await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.PRO)
+        result = await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.PRO)
 
         # day period (limit=0) must be absent from enforcement info but still counted.
         assert "day" not in result
@@ -427,11 +439,7 @@ class TestCheckAndIncrement:
         redis_mock.expire = AsyncMock()
         self.redis.redis = redis_mock
 
-        with patch(
-            "app.api.v1.middleware.tiered_rate_limiter.spawn_background_task",
-            side_effect=_noop_create_task,
-        ):
-            await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.FREE)
+        await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.FREE)
 
         assert call_count == 2  # First attempt fails, second succeeds
 
@@ -465,12 +473,8 @@ class TestCheckAndIncrement:
         redis_mock.pipeline = MagicMock(return_value=pipe_mock)
         self.redis.redis = redis_mock
 
-        with patch(
-            "app.api.v1.middleware.tiered_rate_limiter.spawn_background_task",
-            side_effect=_noop_create_task,
-        ):
-            with pytest.raises(RateLimitExceededException) as exc_info:
-                await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.FREE)
+        with pytest.raises(RateLimitExceededException) as exc_info:
+            await self.limiter.check_and_increment(USER_ID, "chat_messages", PlanType.FREE)
 
         # Losing the race still owes the caller the truth about which window
         # they hit and when it reopens — the reset has to come from THIS period.
@@ -510,7 +514,6 @@ class TestSyncUsageRealTime:
         mock_reset.return_value = datetime(2026, 4, 1, tzinfo=UTC)
         usage = FeatureUsage(
             feature_key="chat_messages",
-            feature_title="Chat Messages",
             period=UsagePeriod.DAY,
             used=3,
             limit=0,
@@ -560,10 +563,6 @@ class TestCollectFeatureUsage:
         self.redis = AsyncMock()
         self.limiter.redis = self.redis
 
-    @patch(
-        "app.api.v1.middleware.tiered_rate_limiter.get_feature_info",
-        return_value=FeatureInfo(title="Chat", description="Chat messages"),
-    )
     @patch("app.api.v1.middleware.tiered_rate_limiter.get_reset_time")
     @patch(
         "app.api.v1.middleware.tiered_rate_limiter.FEATURE_LIMITS",
@@ -579,7 +578,6 @@ class TestCollectFeatureUsage:
         mock_twk: MagicMock,
         mock_limits: MagicMock,
         mock_reset: MagicMock,
-        mock_info: MagicMock,
     ) -> None:
         from app.config.rate_limits import RateLimitConfig
 
@@ -857,7 +855,6 @@ class TestChargedByAmount:
     ) -> None:
         with (
             patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task),
-            patch(f"{MODULE}.spawn_background_task", side_effect=_noop_create_task),
             patch(f"{MODULE}.capture_limit_hit"),
             patch(f"{MODULE}.schedule_limit_upsell"),
         ):
@@ -879,7 +876,6 @@ class TestChargedByAmount:
     async def test_a_use_counts_its_amount_in_both_windows(self) -> None:
         with (
             patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task),
-            patch(f"{MODULE}.spawn_background_task", side_effect=_noop_create_task),
         ):
             await self.limiter.check_and_increment(USER_ID, _SECONDS, PlanType.FREE, amount=7)
             await self.limiter.check_and_increment(USER_ID, "connector_calls", PlanType.FREE)
@@ -897,11 +893,7 @@ class TestChargedByAmountEdges:
 
     async def test_a_window_with_no_limit_still_counts_the_whole_amount(self) -> None:
         """chat_messages has no daily limit on the free plan: counted, never enforced."""
-        with (
-            patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task),
-            patch(f"{MODULE}.spawn_background_task", side_effect=_noop_create_task),
-            patch(f"{MODULE}.count_daily_actions", MagicMock()),
-        ):
+        with patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task):
             await self.limiter.check_and_increment(
                 USER_ID, "chat_messages", PlanType.FREE, amount=5
             )

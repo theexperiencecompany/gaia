@@ -38,7 +38,6 @@ from app.services.conversation.step_attempt import (
     Showing,
     base_reply,
     folded_reply,
-    is_text,
     is_visible,
     reply_deltas,
     waking_entry,
@@ -54,7 +53,7 @@ from app.services.conversation.step_writes import (
     settle_passed,
 )
 from app.services.conversation.verdict import merge_group, verdict
-from app.utils.hot_path import first_text_shown
+from app.utils.hot_path import reply_shown
 
 
 async def run_attempt(
@@ -239,8 +238,7 @@ async def _show(ports: RuntimePorts, attempt: Attempt, payload: StreamPayload) -
         if opened.seq == attempt.seen + 1:
             # Its own entry: no need to read the log for joiners the next verdict.
             attempt.seen = opened.seq
-        if is_text(payload):
-            first_text_shown()
+        reply_shown()
     attempt.progress = Showing(reply=folded) if showing else Drafting(reply=folded)
     for change in reply_deltas(
         before, folded, payload, attempt.shown, attempt.bubbles(ports.links)

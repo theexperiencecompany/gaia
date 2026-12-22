@@ -62,7 +62,6 @@ function renderCard(integration: MyIntegrationItem) {
         integration_connection_required={{
           integration_id: integration.id,
           integration_name: integration.name,
-          message: `Connect ${integration.name}`,
           expired: false,
           add_account: false,
           connected_accounts: [],

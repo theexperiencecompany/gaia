@@ -10,7 +10,9 @@ from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.repositories.integrations import integration_repository
+from app.db.repositories.mcp_credentials import mcp_credentials_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.connector_auth import (
     AuthKind,
     InvalidConnectorKeyError,
@@ -36,10 +38,17 @@ from app.services.connectors.service import (
     load_connector,
     run_with_credential,
 )
+from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.integration_accounts import save_accounts
 from app.services.integrations.integration_resolver import ResolvedIntegration
-from app.services.integrations.user_integration_status import publish_connected
-from app.services.integrations.user_integrations import invalidate_user_integration_caches
+from app.services.integrations.user_integration_status import (
+    publish_connected,
+    update_user_integration_status,
+)
+from app.services.integrations.user_integrations import (
+    invalidate_user_integration_caches,
+    remove_user_integration,
+)
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.analytics import UserId
@@ -166,40 +175,27 @@ async def verify_and_store(
             ),
         )
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT
+    before = await user_integration_repository.get_for_user(user_id, connector_id)
+    account = IntegrationAccount(
+        id=new_account_id(),
+        connected_account_id=connector_id,
+        identity={"account": identity},
+        label=identity,
+    )
     # The lock a disconnect and a login write-back hold too: a connect never lands over either.
     async with MCPTokenStore(user_id).grant_lock(connector_id).hold():
-        await ConnectorCredentialStore(user_id).store(connector_id, result.refreshed or credential)
-    try:
-        # Before the connect lands: a crash between the two leaves an approval with no connection.
-        await user_integration_repository.set_approved_connector(
-            user_id,
-            connector_id,
-            ApprovedConnector(
-                name=doc.name,
-                description=doc.description,
-                icon_url=doc.icon_url,
-                publisher_id=doc.created_by,
-                spec=spec,
-            ),
-        )
-        account = IntegrationAccount(
-            id=new_account_id(),
-            connected_account_id=connector_id,
-            identity={"account": identity},
-            label=identity,
-        )
-        await save_accounts(user_id, connector_id, [account], account.id)
-    except Exception:
-        # A credential with no approval or account would read as a connection that never finished.
-        await MCPTokenStore(user_id).delete_credentials(connector_id)
-        raise
-    # Only the owner's credential vouches for the spec they would publish.
-    if doc.created_by == user_id:
-        await integration_repository.update(
-            connector_id, IntegrationUpdate(connector_verified_at=datetime.now(UTC))
-        )
+        await _record_connection(user_id, doc, spec, result.refreshed or credential, account)
     await invalidate_user_integration_caches(user_id)
-    await publish_connected(user_id, connector_id)
+    await publish_connected(
+        IntegrationConnection(
+            user_id=user_id,
+            integration_id=connector_id,
+            account=account,
+            newly_connected=before is None or before.status != IntegrationStatus.CONNECTED,
+            reconnected=before is not None and before.connected_at is not None,
+            primary_live=True,
+        )
+    )
     capture(
         UserId(user_id),
         IntegrationConnected(
@@ -219,8 +215,50 @@ async def verify_and_store(
     )
 
 
-async def disconnect_connector(user_id: str, connector_id: str) -> None:
-    """Forget the user's credential and the account it named; the connector stays to reconnect or delete."""
-    await MCPTokenStore(user_id).delete_credentials(connector_id)
-    await save_accounts(user_id, connector_id, [], None)
+@unit_of_work
+async def _record_connection(
+    user_id: str,
+    doc: ResolvedIntegration,
+    spec: ConnectorSpec,
+    credential: ConnectorCredential,
+    account: IntegrationAccount,
+) -> None:
+    """Store the credential, the approved spec, the account and (for its owner) the verification together."""
+    await ConnectorCredentialStore(user_id).store(doc.integration_id, credential)
+    await user_integration_repository.set_approved_connector(
+        user_id,
+        doc.integration_id,
+        ApprovedConnector(
+            name=doc.name,
+            description=doc.description,
+            icon_url=doc.icon_url,
+            publisher_id=doc.created_by,
+            spec=spec,
+        ),
+    )
+    await save_accounts(user_id, doc.integration_id, [account], account.id)
+    # Only the owner's credential vouches for the spec they would publish.
+    if doc.created_by == user_id:
+        await integration_repository.update(
+            doc.integration_id, IntegrationUpdate(connector_verified_at=datetime.now(UTC))
+        )
+
+
+async def disconnect_connector(user_id: str, connector_id: str, *, remove: bool) -> None:
+    """Forget the user's credential and the account it named; remove also takes it off their list."""
+    # Held past the commit: a login write-back between the two would restore the credential.
+    async with MCPTokenStore(user_id).grant_lock(connector_id).hold():
+        await _forget_connection(user_id, connector_id, remove=remove)
     log.set_ns("connector", id=connector_id, action="disconnect")
+
+
+@unit_of_work
+async def _forget_connection(user_id: str, connector_id: str, *, remove: bool) -> None:
+    """Delete the credential and the account or record it belongs to, in one transaction."""
+    await mcp_credentials_repository.delete_for_integration(user_id, connector_id)
+    if remove:
+        await remove_user_integration(user_id, connector_id)
+        await integration_repository.delete_abandoned(connector_id)
+        return
+    await save_accounts(user_id, connector_id, [], None)
+    await update_user_integration_status(user_id, connector_id, IntegrationStatus.CREATED)

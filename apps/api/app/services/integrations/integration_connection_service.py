@@ -20,6 +20,7 @@ from app.constants.integrations import (
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.errors import RepositoryError
+from app.db.unit_of_work import unit_of_work
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.connector_cards import (
     ConnectorCardInfo,
@@ -44,6 +45,7 @@ from app.services.integrations.integration_accounts import at_account_limit, get
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
     ResolvedIntegration,
+    can_user_access_integration,
 )
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
@@ -56,7 +58,11 @@ from app.services.integrations_fs import schedule_user_integrations_sync
 from app.services.mcp.mcp_client import MCPClient, get_mcp_client
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
 from app.services.mcp.mcp_token_store import MCPTokenStore
-from app.services.oauth.oauth_state_service import attach_connected_account, create_oauth_state
+from app.services.oauth.oauth_state_service import (
+    attach_connected_account,
+    create_oauth_state,
+    is_safe_redirect_path,
+)
 from app.utils.url_safety import CredentialsNeedHttpsError, assert_may_carry_credentials
 from shared.py.wide_events import log
 
@@ -331,6 +337,15 @@ async def connect_mcp_integration(
     )
 
 
+@unit_of_work
+async def _roll_back_connect(
+    token_store: MCPTokenStore, target: _McpConnectTarget, error: Exception
+) -> ConnectIntegrationResponse:
+    """Clean up the stored credentials of a failed connect and record the failure, together."""
+    await token_store.delete_credentials(target.integration_id)
+    return await _handle_connect_failure(target, error)
+
+
 async def _connect_with_bearer_token(
     target: _McpConnectTarget,
     bearer_token: str,
@@ -343,15 +358,15 @@ async def _connect_with_bearer_token(
 
     try:
         tools = await mcp_client.connect(target.integration_id)
-        # Busts the full per-user integration cache set (status + tools:user:*).
-        await update_user_integration_status(
-            target.user_id, target.integration_id, IntegrationStatus.CONNECTED
-        )
     except Exception as e:
         # Rollback: clean up stored credentials on connection failure
-        await token_store.delete_credentials(target.integration_id)
+        failed = await _roll_back_connect(token_store, target, e)
         await invalidate_user_integration_caches(target.user_id)
-        return await _handle_connect_failure(target, e)
+        return failed
+    # Busts the full per-user integration cache set (status + tools:user:*).
+    await update_user_integration_status(
+        target.user_id, target.integration_id, IntegrationStatus.CONNECTED
+    )
 
     tools_count = len(tools) if tools else 0
     log.set(
@@ -462,6 +477,61 @@ async def connect_composio_integration(
     )
 
 
+def _connect_error(resolved: ResolvedIntegration, message: str) -> ConnectIntegrationResponse:
+    return ConnectIntegrationResponse(
+        status="error", integration_id=resolved.integration_id, name=resolved.name, error=message
+    )
+
+
+async def _connect_refusal(resolved: ResolvedIntegration, user_id: str) -> str | None:
+    """Why this user cannot start connecting the integration at all; None when they can."""
+    if not await can_user_access_integration(resolved, user_id):
+        return f"Integration {resolved.integration_id} is not accessible"
+    platform = resolved.platform_integration
+    if resolved.source == "platform" and platform and not platform.available:
+        return f"Integration {resolved.integration_id} is not available yet"
+    return None
+
+
+async def _start_connect(
+    user_id: str,
+    resolved: ResolvedIntegration,
+    *,
+    redirect_path: str,
+    bearer_token: str | None,
+    connector_fields: Mapping[str, str] | None,
+    reconnect_account_id: str | None,
+) -> ConnectIntegrationResponse:
+    """Start the connect flow of the integration's kind."""
+    integration_id = resolved.integration_id
+    if resolved.managed_by == "mcp":
+        return await connect_mcp_integration(
+            user_id=user_id,
+            integration_id=integration_id,
+            integration_name=resolved.name,
+            requires_auth=resolved.requires_auth,
+            redirect_path=redirect_path,
+            server_url=resolved.mcp_config.server_url if resolved.mcp_config else None,
+            is_platform=resolved.source == "platform",
+            bearer_token=bearer_token,
+        )
+    if resolved.managed_by == "composio":
+        provider = resolved.platform_integration.provider if resolved.platform_integration else None
+        if not provider:
+            return _connect_error(resolved, "Provider not configured")
+        return await connect_composio_integration(
+            user_id=user_id,
+            integration_id=integration_id,
+            integration_name=resolved.name,
+            provider=provider,
+            redirect_path=redirect_path,
+            reconnect_account_id=reconnect_account_id,
+        )
+    if resolved.managed_by == MANAGED_BY_CONNECTOR:
+        return await connect_connector(user_id, integration_id, connector_fields)
+    return _connect_error(resolved, f"Unsupported integration type: {resolved.managed_by}")
+
+
 async def initiate_integration_connection(
     user_id: str,
     resolved: ResolvedIntegration,
@@ -476,49 +546,20 @@ async def initiate_integration_connection(
     A raised failure is logged with the provider's text and answered with connect_failure_copy.
     """
     integration_id = resolved.integration_id
-
-    def _error(message: str) -> ConnectIntegrationResponse:
-        return ConnectIntegrationResponse(
-            status="error",
-            integration_id=integration_id,
-            name=resolved.name,
-            error=message,
-        )
-
-    if (
-        resolved.source == "platform"
-        and resolved.platform_integration
-        and not resolved.platform_integration.available
-    ):
-        return _error(f"Integration {integration_id} is not available yet")
-
-    provider = resolved.platform_integration.provider if resolved.platform_integration else None
+    refusal = await _connect_refusal(resolved, user_id)
+    if refusal is not None:
+        return _connect_error(resolved, refusal)
     try:
-        if resolved.managed_by == "mcp":
-            return await connect_mcp_integration(
-                user_id=user_id,
-                integration_id=integration_id,
-                integration_name=resolved.name,
-                requires_auth=resolved.requires_auth,
-                redirect_path=redirect_path,
-                server_url=resolved.mcp_config.server_url if resolved.mcp_config else None,
-                is_platform=resolved.source == "platform",
-                bearer_token=bearer_token,
-            )
-        if resolved.managed_by == "composio":
-            if not provider:
-                return _error("Provider not configured")
-            return await connect_composio_integration(
-                user_id=user_id,
-                integration_id=integration_id,
-                integration_name=resolved.name,
-                provider=provider,
-                redirect_path=redirect_path,
-                reconnect_account_id=reconnect_account_id,
-            )
-        if resolved.managed_by == MANAGED_BY_CONNECTOR:
-            return await connect_connector(user_id, integration_id, connector_fields)
-        return _error(f"Unsupported integration type: {resolved.managed_by}")
+        return await _start_connect(
+            user_id,
+            resolved,
+            redirect_path=redirect_path
+            if is_safe_redirect_path(redirect_path)
+            else "/integrations",
+            bearer_token=bearer_token,
+            connector_fields=connector_fields,
+            reconnect_account_id=reconnect_account_id,
+        )
     except AuthConfigNotFoundError as e:
         log.error(
             f"{LogTag.INTEGRATION} Integration has no auth config in this Composio project",
@@ -527,7 +568,7 @@ async def initiate_integration_connection(
             user_id=user_id,
         )
         log.set(integration={"id": integration_id, "status": "not_set_up"})
-        return _error(f"{resolved.name} {NOT_SET_UP_ON_INSTANCE}")
+        return _connect_error(resolved, f"{resolved.name} {NOT_SET_UP_ON_INSTANCE}")
     except Exception as e:
         log.error(
             f"{LogTag.INTEGRATION} Failed to initiate connection",
@@ -536,7 +577,7 @@ async def initiate_integration_connection(
             **composio_error_fields(e),
         )
         log.set(integration={"id": integration_id, "status": "error"})
-        return _error(connect_failure_copy(resolved.name))
+        return _connect_error(resolved, connect_failure_copy(resolved.name))
 
 
 async def disconnect_integration(user_id: str, integration_id: str) -> IntegrationSuccessResponse:
@@ -547,12 +588,12 @@ async def disconnect_integration(user_id: str, integration_id: str) -> Integrati
         raise ValueError(f"Integration {integration_id} not found")
 
     if resolved.managed_by == MANAGED_BY_CONNECTOR:
-        await disconnect_connector(user_id, integration_id)
         # A catalog one lists without a record; nobody can add a withdrawn one again; a custom one stays.
-        if resolved.source == "platform" or resolved.no_longer_published:
-            await remove_user_integration(user_id, integration_id)
-        else:
-            await update_user_integration_status(user_id, integration_id, IntegrationStatus.CREATED)
+        await disconnect_connector(
+            user_id,
+            integration_id,
+            remove=resolved.source == "platform" or resolved.no_longer_published,
+        )
 
     elif resolved.source == "custom":
         mcp_client = await get_mcp_client(user_id=user_id)

@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Mapping
 import contextlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import posixpath
 import time
 from typing import Annotated
 import uuid
 
-from e2b import CommandExitException, TimeoutException
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import BaseTool, tool
-from prometheus_client import Counter
 
 from app.agents.tools.coding._artifacts import artifact_links_note, publish_artifact
 from app.agents.tools.coding._context import (
@@ -36,13 +33,13 @@ from app.constants.sandbox import (
     ARTIFACT_ENUMERATE_TIMEOUT_SECONDS,
     ARTIFACT_MTIME_SKEW_SECONDS,
     BASH_DEFAULT_TIMEOUT_SECONDS,
-    BASH_MAX_COMMAND_LENGTH,
     BASH_MAX_TIMEOUT_SECONDS,
     WORKSPACE_TMP_SUFFIX,
 )
 from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL
 from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
+from app.models.stream_events import ToolRunOutcome
 from app.models.todo_models import TodoDocument
 from app.services.agent_lab.lab_runs import (
     LAB_SEED_TIMEOUT_SECONDS,
@@ -57,75 +54,39 @@ from app.services.agent_lab.sandbox_setup import (
     lab_events_url,
     mint_lab_hooks_token,
 )
-from app.services.feature_flags import is_code_mode_enabled
 from app.services.sandbox import (
     CodingSandbox,
     SandboxAcquisitionError,
     acquire_sandbox,
 )
-from app.services.sandbox.execute_client import (
-    mint_execute_env,
-    sandbox_execute_enabled,
-    seed_execute_client,
+from app.services.sandbox.execute_client import WORKSPACE_LAYOUT, agent_run_grant
+from app.services.sandbox.script_run import (
+    ScriptCommand,
+    ScriptTimeoutError,
+    arm_code_mode,
+    code_mode_refusal,
+    run_foreground,
+    script_refusal,
 )
 from app.services.storage import ArtifactInfo, FsOps, fs_timer
 from app.services.triggers.subscription_service import unregister_subscription
 from app.templates.docstrings.coding_tools_docs import BASH_TOOL
-from app.utils.output_limiter import truncate_head_tail
-from app.utils.prometheus_registry import register_once
 from shared.py.wide_events import log
 
-MAX_TIMEOUT_SECONDS = 600
-DEFAULT_TIMEOUT_SECONDS = 120
-MAX_COMMAND_LENGTH = 16_000
 
-# Bucketed bash exit code counter (fs-metrics-coverage contract). Mirrors
-# shell semantics: 0=success, 1-126=generic failure, 127=not found,
-# 128-254=killed by signal, 255=catch-all, "timeout"=our deadline.
-_BASH_EXIT_CODE_TOTAL = register_once(
-    "tool_bash_exit_code_total",
-    lambda: Counter(
-        name="tool_bash_exit_code_total",
-        documentation="Bucketed bash tool exit codes",
-        labelnames=("exit_code",),
-    ),
-)
+@dataclass(frozen=True)
+class _BashResult:
+    """What one bash call returns to the model, and how it ended for the client."""
+
+    text: str
+    exit_code: int | None = None
+    failed: bool = False
 
 
-def _bucket_exit_code(code: int | None, timed_out: bool) -> str:
-    """Map a raw exit code (or timeout flag) to the bucket label string."""
-    if timed_out:
-        return "timeout"
-    if code is None:
-        # Treat unknown as catch-all rather than skipping — the agent saw
-        # *some* outcome, we just couldn't read the exit code attribute.
-        return "255"
-    if code == 0:
-        return "0"
-    if code == 127:
-        return "127"
-    if code == 255:
-        return "255"
-    if 1 <= code <= 126:
-        return "1-126"
-    if 128 <= code <= 254:
-        return "128-254"
-    return "255"
-
-
-def _record_bash_exit_code(code: int | None, *, timed_out: bool) -> None:
-    """Increment the exit-code counter once per command completion. Non-fatal."""
-    try:
-        _BASH_EXIT_CODE_TOTAL.labels(exit_code=_bucket_exit_code(code, timed_out=timed_out)).inc()
-    except Exception as e:
-        log.warning(
-            "[metrics] bash exit_code inc failed",
-            error_type=type(e).__name__,
-        )
-
-
-def _emit_bash_error(run_id: str, chunk: str, return_message: str, session_id: str | None) -> str:
-    """Emit a terminal error event for a bash run and return the error string."""
+def _emit_bash_error(
+    run_id: str, chunk: str, return_message: str, session_id: str | None
+) -> _BashResult:
+    """Emit a terminal error event for a bash run and return the failed result."""
     safe_emit(
         {
             "bash_data": {
@@ -138,7 +99,7 @@ def _emit_bash_error(run_id: str, chunk: str, return_message: str, session_id: s
         },
         session_id=session_id,
     )
-    return return_message
+    return _BashResult(return_message, failed=True)
 
 
 def _resolve_cwd(cwd: str, session_id: str | None) -> tuple[str, str | None]:
@@ -178,7 +139,7 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
     space is the whole registry.
     """
 
-    @tool
+    @tool(response_format="content_and_artifact")
     @with_rate_limiting("bash_execution")
     @with_doc(BASH_TOOL)
     async def bash(
@@ -200,7 +161,7 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
             "Tracked todo id: seed a sandbox run and subscribe the todo to its "
             "events before running. See SANDBOX RUNS in the description.",
         ] = None,
-    ) -> str:
+    ) -> tuple[str, ToolRunOutcome]:
         """Run a shell command in the user's persistent coding sandbox."""
         request = _BashRequest(
             command=command,
@@ -209,7 +170,8 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
             background=background,
             run_todo_id=run_todo_id,
         )
-        return await _run_bash(config=config, request=request, scoped_tools=scoped_tools)
+        result = await _run_bash(config=config, request=request, scoped_tools=scoped_tools)
+        return result.text, ToolRunOutcome(exit_code=result.exit_code, failed=result.failed)
 
     return bash
 
@@ -246,22 +208,20 @@ class _BashInvocation:
 
 
 async def _build_execute_env(run: _BashInvocation, sbx: CodingSandbox) -> dict[str, str] | None:
-    """Seed code mode and mint the per-run execute env, or None when code mode is off."""
-    # Two gates: the env secret arms the mechanism globally, the
-    # per-user flag rolls it out (default off).
-    if not sandbox_execute_enabled() or not await is_code_mode_enabled(run.user_id):
+    """Arm code mode for this run, or None when it is off: bash runs without the client then."""
+    if await code_mode_refusal(run.user_id) is not None:
         return None
-    # Code mode token is per-invocation, process-scoped, TTL-bound to this
-    # command's timeout (see execute_client.py threat model): bash scripts
-    # may call GAIA tools via from gaia import execute.
-    await seed_execute_client(sbx)
-    return mint_execute_env(
+    grant = agent_run_grant(
+        run.config,
         user_id=run.user_id,
         run_id=run.run_id,
-        config=run.config,
-        sandbox_id=getattr(sbx, "sandbox_id", None),
-        command_timeout_seconds=BASH_MAX_TIMEOUT_SECONDS if run.background else run.timeout,
         scoped_tool_names=None if run.scoped_tools is None else sorted(run.scoped_tools),
+    )
+    return await arm_code_mode(
+        sbx,
+        grant,
+        command_timeout_seconds=BASH_MAX_TIMEOUT_SECONDS if run.background else run.timeout,
+        layout=WORKSPACE_LAYOUT,
     )
 
 
@@ -276,16 +236,6 @@ class _LabRun:
 
 class BackgroundStartError(RuntimeError):
     """The detached command printed no pid, so nothing is running."""
-
-
-class CommandTimeoutError(RuntimeError):
-    """The foreground command ran past its deadline: an expected outcome, not a tool fault."""
-
-    def __init__(self, timeout_seconds: int) -> None:
-        super().__init__(
-            f"command did not finish within {timeout_seconds}s; rerun with a larger timeout "
-            f"(max {BASH_MAX_TIMEOUT_SECONDS}) or with background=True"
-        )
 
 
 async def _resolve_lab_todo(*, user_id: str, run_todo_id: str) -> TodoDocument | str:
@@ -386,7 +336,7 @@ async def _run_sandbox_command(
     background: bool,
     lab: _LabRun | None,
     run_todo_id: str | None,
-) -> str:
+) -> _BashResult:
     """Run the command detached or in the foreground; a run that never started unsubscribes."""
     try:
         if background:
@@ -405,10 +355,9 @@ async def _prepare_invocation(
     *, config: RunnableConfig, request: _BashRequest, scoped_tools: Mapping[str, BaseTool] | None
 ) -> _BashInvocation | str:
     """Validate the request and resolve identity; or the plain error string for the tool."""
-    if not request.command or not request.command.strip():
-        return "Error: command cannot be empty"
-    if len(request.command) > BASH_MAX_COMMAND_LENGTH:
-        return f"Error: command exceeds {BASH_MAX_COMMAND_LENGTH} characters"
+    refusal = script_refusal(request.command)
+    if refusal is not None:
+        return f"Error: {refusal}"
 
     timeout = max(1, min(request.timeout, BASH_MAX_TIMEOUT_SECONDS))
     run_id = uuid.uuid4().hex[:12]
@@ -436,7 +385,7 @@ async def _prepare_invocation(
     )
 
 
-async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) -> str:
+async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) -> _BashResult:
     """Run one prepared invocation in the sandbox: env, lab setup, dispatch, artifacts."""
     try:
         async with fs_timer(FsOps.TOOL_BASH), acquire_sandbox(run.user_id) as sbx:
@@ -473,20 +422,24 @@ async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) 
                     links = await _publish_artifacts(
                         sbx, run.user_id, run.session_id, changed_since=started_at
                     )
-                result += artifact_links_note(links)
+                result = replace(result, text=result.text + artifact_links_note(links))
             # Equivalent under mutation: lab is set exactly when run_todo_id is
             # (_lab_run_and_env); the second test only narrows run_todo_id's type.
             if lab is not None and run_todo_id is not None:  # pragma: no mutate
-                result = f"{result}\n{_lab_footer(lab, run_todo_id)}"
+                result = replace(result, text=f"{result.text}\n{_lab_footer(lab, run_todo_id)}")
             return result
     except SandboxAcquisitionError as e:
         return _emit_bash_error(
             run.run_id, str(e), f"Error: sandbox unavailable ({e})", run.session_id
         )
-    except CommandTimeoutError as e:
+    except ScriptTimeoutError as e:
         # Counted in the "timeout" exit-code bucket; caught outside acquire_sandbox
         # so its liveness probe still evicts a sandbox that died mid-command.
-        return _emit_bash_error(run.run_id, str(e), f"Error: {e}", run.session_id)
+        reason = (
+            f"{e}; rerun with a larger timeout (max {BASH_MAX_TIMEOUT_SECONDS}) "
+            "or with background=True"
+        )
+        return _emit_bash_error(run.run_id, reason, f"Error: {reason}", run.session_id)
     except Exception as e:
         # acquire_sandbox already evicted the sandbox if it died; surface it.
         log.error(f"{LogTag.SANDBOX} bash tool failed", error_type=type(e).__name__, exc_info=True)
@@ -495,13 +448,13 @@ async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) 
 
 async def _run_bash(
     *, config: RunnableConfig, request: _BashRequest, scoped_tools: Mapping[str, BaseTool] | None
-) -> str:
+) -> _BashResult:
     """Run one bash tool call: validate, resolve identity, execute in the sandbox."""
     log.set(tool={"name": "bash", "action": "execute"})
 
     run = await _prepare_invocation(config=config, request=request, scoped_tools=scoped_tools)
     if isinstance(run, str):
-        return run
+        return _BashResult(run, failed=True)
 
     safe_emit(
         {
@@ -567,23 +520,9 @@ async def _publish_artifacts(
     return links
 
 
-async def _persist_run_log(sbx: CodingSandbox, run_id: str, stdout: str, stderr: str) -> None:
-    """Write the full foreground output to /workspace/.gaia/runs/{run_id}.log.
-
-    The bash docstring promises this; it lets the agent re-read output that
-    was truncated in the tool return value.
-    """
-    log_path = f"{runs_log_dir()}/{run_id}.log"
-    body = stdout + "\n---STDERR---\n" + stderr
-    # Native write auto-creates the runs/ parent and takes the body as data —
-    # no base64 round-trip, no shell.
-    with contextlib.suppress(Exception):
-        await sbx.files.write(log_path, body)
-
-
 async def _run_foreground(
     sbx: CodingSandbox, run: _BashInvocation, envs: dict[str, str] | None = None
-) -> str:
+) -> _BashResult:
     """Run a command synchronously and stream stdout/stderr chunks."""
 
     def _on_stdout(chunk: str) -> None:
@@ -612,61 +551,44 @@ async def _run_foreground(
             session_id=run.session_id,
         )
 
-    try:
-        # `run.timeout` is the e2b server-side deadline; a local asyncio.timeout
-        # would only cancel our coroutine, not the remote command.
-        result = await sbx.commands.run(  # NOSONAR python:S7483
-            run.command,
+    result = await run_foreground(
+        sbx,
+        ScriptCommand(
+            run_id=run.run_id,
+            script=run.command,
             cwd=run.cwd or WORKSPACE_ROOT,
-            envs=envs or {},
-            on_stdout=_on_stdout,
-            on_stderr=_on_stderr,
-            timeout=run.timeout,
-        )
-        exit_code = getattr(result, "exit_code", None)
-        stdout = getattr(result, "stdout", "") or ""
-        stderr = getattr(result, "stderr", "") or ""
-    except CommandExitException as e:
-        # A non-zero exit (grep no-match, failing test, linter) is a normal
-        # command outcome, not a tool failure — the SDK raises instead of
-        # returning, so translate it back into a result we report normally.
-        exit_code, stdout, stderr = e.exit_code, e.stdout or "", e.stderr or ""
-    except (TimeoutException, TimeoutError) as e:
-        _record_bash_exit_code(None, timed_out=True)
-        raise CommandTimeoutError(run.timeout) from e
-    except asyncio.CancelledError:
-        _record_bash_exit_code(None, timed_out=True)
-        raise
-    except Exception:
-        _record_bash_exit_code(None, timed_out=False)
-        raise
-
-    _record_bash_exit_code(exit_code, timed_out=False)
-
-    await _persist_run_log(sbx, run.run_id, stdout, stderr)
+            timeout_seconds=run.timeout,
+        ),
+        envs,
+        layout=WORKSPACE_LAYOUT,
+        on_stdout=_on_stdout,
+        on_stderr=_on_stderr,
+    )
 
     safe_emit(
         {
             "bash_data": {
                 "id": run.run_id,
                 "status": "exited",
-                "exit_code": exit_code,
+                "exit_code": result.exit_code,
             }
         },
         session_id=run.session_id,
     )
 
-    parts: list[str] = [f"exit_code: {exit_code}"]
-    if stdout:
-        parts.append("stdout:\n" + truncate_head_tail(stdout))
-    if stderr:
-        parts.append("stderr:\n" + truncate_head_tail(stderr))
-    return "\n\n".join(parts)
+    parts: list[str] = [f"exit_code: {result.exit_code}"]
+    if result.stdout:
+        parts.append("stdout:\n" + result.stdout)
+    if result.stderr:
+        parts.append("stderr:\n" + result.stderr)
+    return _BashResult(
+        "\n\n".join(parts), exit_code=result.exit_code, failed=bool(result.exit_code)
+    )
 
 
 async def _run_background(
     sbx: CodingSandbox, run: _BashInvocation, envs: dict[str, str] | None = None
-) -> str:
+) -> _BashResult:
     """Detach a long-running command and return its pid + log path.
 
     The nohup child inherits ``envs``, so background scripts can call GAIA
@@ -700,7 +622,7 @@ async def _run_background(
         },
         session_id=run.session_id,
     )
-    return (
+    return _BashResult(
         f"Started in background. pid={pid}, log_path={log_path}\n"
         f'Tail the log via bash("tail -f {log_path}")'
     )

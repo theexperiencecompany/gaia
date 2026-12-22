@@ -5,7 +5,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from tests.helpers import captured_wide_event
 
+from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.integrations import integration_connection_service as service
+from app.services.integrations.integration_resolver import ResolvedIntegration
 
 COMPOSIO_DUMP = (
     "Error code: 404 - {'error': {'message': 'Auth config not found', 'code': 302, "
@@ -147,3 +149,65 @@ def test_a_shipped_connectors_card_names_no_install_and_no_command() -> None:
 
     assert cards
     assert all(card.installs == [] and card.command is None for card in cards)
+
+
+@pytest.mark.asyncio
+async def test_an_inaccessible_integration_returns_the_exact_error_without_starting() -> None:
+    resolved = ResolvedIntegration(
+        integration_id="secret",
+        name="Secret",
+        description="",
+        category="custom",
+        managed_by="mcp",
+        source="custom",
+        requires_auth=False,
+        auth_type="none",
+        mcp_config=None,
+        platform_integration=None,
+        custom_doc={"is_public": False, "created_by": "owner"},
+    )
+    with (
+        patch.object(
+            service, "can_user_access_integration", new_callable=AsyncMock, return_value=False
+        ) as access,
+        patch.object(service, "connect_mcp_integration", new_callable=AsyncMock) as connect,
+    ):
+        result = await service.initiate_integration_connection("u1", resolved)
+
+    access.assert_awaited_once_with(resolved, "u1")
+    assert result.status == "error"
+    assert result.integration_id == "secret"
+    assert result.name == "Secret"
+    assert result.error == "Integration secret is not accessible"
+    connect.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_an_unsafe_redirect_path_falls_back_to_integrations() -> None:
+    resolved = ResolvedIntegration(
+        integration_id="x",
+        name="X",
+        description="",
+        category="custom",
+        managed_by="mcp",
+        source="custom",
+        requires_auth=False,
+        auth_type="none",
+        mcp_config=MagicMock(server_url="https://mcp.example.com"),
+        platform_integration=None,
+        custom_doc={"is_public": True},
+    )
+    answer = ConnectIntegrationResponse(status="error", integration_id="x", name="X", error="stop")
+    with (
+        patch.object(
+            service, "can_user_access_integration", new_callable=AsyncMock, return_value=True
+        ),
+        patch.object(
+            service, "connect_mcp_integration", new_callable=AsyncMock, return_value=answer
+        ) as connect,
+    ):
+        await service.initiate_integration_connection(
+            "u1", resolved, redirect_path="https://evil.example"
+        )
+
+    assert connect.await_args.kwargs["redirect_path"] == "/integrations"

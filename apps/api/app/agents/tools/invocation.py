@@ -17,8 +17,9 @@ import json
 from typing import cast
 
 from langchain_core.messages import ToolCall, ToolMessage
+from langchain_core.messages.tool import tool_call
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool
+from langchain_core.tools import BaseTool, InjectedToolCallId
 from langgraph.errors import GraphBubbleUp
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
@@ -72,7 +73,7 @@ async def invoke_tool(
         blocked = _blocked_run(tool, config)
         if blocked is not None and await is_integration_blocked(*blocked):
             raise IntegrationBlockedError(blocked[1])
-        output = await tool.ainvoke(dict(tool_input), config=config)
+        output = await _run_async(tool, tool_input, config)
     except GraphBubbleUp:
         # A pause for approval, not a finished call: recorded when it resumes and runs.
         raise
@@ -110,6 +111,37 @@ def invoke_tool_sync(
         raise
     _write_sync(pending, output)
     return output
+
+
+async def _run_async(
+    tool: BaseTool, tool_input: Mapping[str, object], config: RunnableConfig | None
+) -> object:
+    """Invoke tool, as a full ToolCall under the execute call when it takes its call id and was given bare args.
+
+    LangChain refuses bare args to such a tool; its ToolMessage answer is unwrapped
+    so the caller gets the plain output it would have had from bare args.
+    """
+    tool_call_id = read_agent_configurable(config).execute_call_id
+    is_graph_call = _CallMarker.model_validate(dict(tool_input)).type == GRAPH_TOOL_CALL_TYPE
+    if tool_call_id is None or is_graph_call or not _takes_call_id(tool):
+        return await tool.ainvoke(dict(tool_input), config=config)
+    output = await tool.ainvoke(
+        tool_call(name=tool.name, args=dict(tool_input), id=tool_call_id),
+        config=config,
+    )
+    return output.content if isinstance(output, ToolMessage) else output
+
+
+def _takes_call_id(tool: BaseTool) -> bool:
+    """Whether tool declares an InjectedToolCallId argument."""
+    schema = tool.args_schema
+    if not (isinstance(schema, type) and issubclass(schema, BaseModel)):
+        return False
+    return any(
+        marker is InjectedToolCallId or isinstance(marker, InjectedToolCallId)
+        for field in schema.model_fields.values()
+        for marker in field.metadata
+    )
 
 
 class IntegrationBlockedError(Exception):
@@ -245,6 +277,14 @@ class _GraphToolCall(BaseModel):
     type: str | None = None
     id: str | None = None
     args: dict[str, object] = Field(default_factory=dict)
+
+
+class _CallMarker(BaseModel):
+    """Only the key that marks a graph ToolCall; any value is accepted, so bare args never fail it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    type: object = None
 
 
 class _CommandUpdate(BaseModel):

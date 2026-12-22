@@ -34,13 +34,12 @@ function keyCells(
   integration: MyIntegrationItem,
   field: string,
   keyPrefix: string,
-  ask: string,
 ): CardCell[] {
   const typed = (key: string, submitKey = false) => ({
     fields: { [field]: key },
     submitKey,
   });
-  const states: Omit<CardCell, "integration" | "ask">[] = [
+  const states: Omit<CardCell, "integration">[] = [
     { state: "not connected", status: "not_connected" },
     {
       state: "key typed",
@@ -65,7 +64,7 @@ function keyCells(
     { state: "expired / disconnected", status: "expired", expired: true },
     { state: "connected, after reload", status: "connected" },
   ];
-  return states.map((cell) => ({ ...cell, integration, ask }));
+  return states.map((cell) => ({ ...cell, integration }));
 }
 
 function manyFieldCells(ownerId: string | null): CardCell[] {
@@ -77,7 +76,6 @@ function manyFieldCells(ownerId: string | null): CardCell[] {
     state,
     integration: AWS_CLI,
     status: "not_connected",
-    ask: "Connect the AWS CLI so I can check last month's bill.",
     script: fields && { fields, submitKey },
   });
   const awsKey = {
@@ -98,32 +96,27 @@ function manyFieldCells(ownerId: string | null): CardCell[] {
       state: "a text field beside a secret",
       integration: TWILIO,
       status: "not_connected",
-      ask: "Connect Twilio so I can text the on-call engineer.",
     },
     {
       state: "a file field",
       integration: draftedKubectl(ownerId),
       status: "not_connected",
-      ask: "I set up kubectl. Paste or upload your kubeconfig to connect it.",
     },
     {
       state: "the user's own host",
       integration: draftedGitlab(ownerId),
       status: "not_connected",
-      ask: "I set up GitLab. Enter your GitLab host and a token to connect it.",
     },
     {
       state: "own host typed",
       integration: draftedGitlab(ownerId),
       status: "not_connected",
-      ask: "I set up GitLab. Enter your GitLab host and a token to connect it.",
       script: { fields: { host: "gitlab.acme.dev" } },
     },
     {
       state: "kubeconfig pasted",
       integration: draftedKubectl(ownerId),
       status: "not_connected",
-      ask: "I set up kubectl. Paste or upload your kubeconfig to connect it.",
       script: { fields: { kubeconfig: KUBECONFIG } },
     },
   ];
@@ -136,21 +129,9 @@ export function ChatCardSection({ ownerId }: { ownerId: string | null }) {
       title="Chat connect card"
       note="Scripted cells type a key and press connect against the fixture transport: a key with 'pending' never answers, one with 'revoked' is refused."
     >
+      <ConnectorCards cells={keyCells(RESEND, "api_key", "re")} />
       <ConnectorCards
-        cells={keyCells(
-          RESEND,
-          "api_key",
-          "re",
-          "Connect Resend so I can send the launch email.",
-        )}
-      />
-      <ConnectorCards
-        cells={keyCells(
-          draftedConnector(ownerId),
-          "api_key",
-          "plsb",
-          "I set up Plausible Analytics. Paste your API key to connect it.",
-        )}
+        cells={keyCells(draftedConnector(ownerId), "api_key", "plsb")}
       />
       <ConnectorCards cells={manyFieldCells(ownerId)} />
     </GallerySection>

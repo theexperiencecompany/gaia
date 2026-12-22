@@ -13,6 +13,7 @@ record back.
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -22,7 +23,7 @@ from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolCallId, tool
+from langchain_core.tools import InjectedToolCallId, StructuredTool, tool
 from langgraph.prebuilt import InjectedState
 from langgraph.runtime import Runtime
 from langgraph.types import Command
@@ -32,13 +33,19 @@ from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.tools import run_record
 from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.agents.tools.invocation import invoke_tool
 from app.agents.tools.run_record import read_run_record
 from app.api.v1.endpoints.sandbox_execute import SandboxExecuteRequest, sandbox_execute
 from app.config.settings import settings
 from app.models.agent_config import ComposioAccountSelection
 from app.models.execute_models import AccountChoice
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
-from app.services.sandbox.execute_client import mint_execute_env
+from app.services.sandbox.execute_client import (
+    WORKSPACE_LAYOUT,
+    agent_run_grant,
+    mint_execute_env,
+)
+from tests.factories import make_tool_call
 
 APP = Path(__file__).resolve().parents[4] / "app"
 INVOKING = frozenset({"ainvoke", "invoke", "arun", "_arun", "abatch", "batch"})
@@ -68,19 +75,11 @@ NOT_A_TOOL: dict[tuple[str, str], str] = {
     ("agents/llm/client.py", "fallback_runnable"): "the LLM client's fallback model",
     ("agents/memory/profile_crawler.py", "crawler"): "a web crawler",
     ("utils/crawl4ai_utils.py", "crawler"): "a web crawler",
-    ("services/browser/llm.py", "self._inner"): "the browser agent's LLM",
-    ("services/browser/jev/loop.py", "self._text_model"): "the browser agent's LLM",
-    ("db/chroma/chroma_store.py", "self"): "the Chroma store's own batch of store ops",
     ("services/mcp/custom_mcp_index.py", "store"): "a LangGraph store batch write",
-    ("db/chroma/index_warmup.py", "store"): "a LangGraph store batch write",
-    ("utils/file_utils.py", "with_llm_retry(self.llm)"): "an LLM summarising file chunks",
+    ("agents/tools/core/retrieval.py", "store"): "a LangGraph store batch of searches",
+    ("services/files/file_utils.py", "with_llm_retry(self.llm)"): "an LLM summarising file chunks",
     ("services/workflow/playbook/tool_graph.py", "graph"): (
-        "a playbook replay or scout learn graph; its tools run in its DynamicToolNode, which "
-        "records them"
-    ),
-    ("services/briefing/scouts/sample.py", "self.inner"): (
-        "the real tool behind a scout learn's row-sampled tool; the learn graph's DynamicToolNode "
-        "already runs and records the sampled call through invoke_tool, so this would record it twice"
+        "a playbook replay graph; its tools run in its DynamicToolNode, which records them"
     ),
 }
 
@@ -89,6 +88,7 @@ WORKFLOW_ID = "wf-paths"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
 
+@functools.cache
 def _invoking_sites() -> list[tuple[str, str]]:
     sites: list[tuple[str, str]] = []
     for path in sorted(APP.rglob("*.py")):
@@ -269,12 +269,15 @@ async def test_the_execute_proxy_records_the_real_tool_and_not_itself(fake_redis
         patch("app.agents.tools.execute.dispatch.capture"),
     ):
         await execute.ainvoke(
-            {
-                "task_description": "probing",
-                "tool_name": "probe",
-                "data": {"query": "q"},
-                "account": "work@acme.com",
-            },
+            make_tool_call(
+                "execute",
+                {
+                    "task_description": "probing",
+                    "tool_name": "probe",
+                    "data": {"query": "q"},
+                    "account": "work@acme.com",
+                },
+            ),
             config=_run_config(),
         )
 
@@ -307,12 +310,15 @@ async def test_the_execute_proxy_records_the_chosen_account_id(
         patch("app.agents.tools.execute.dispatch.capture"),
     ):
         await execute.ainvoke(
-            {
-                "task_description": "probing",
-                "tool_name": "probe",
-                "data": {"query": "q"},
-                "account": account_arg,
-            },
+            make_tool_call(
+                "execute",
+                {
+                    "task_description": "probing",
+                    "tool_name": "probe",
+                    "data": {"query": "q"},
+                    "account": account_arg,
+                },
+            ),
             config=_run_config(),
         )
 
@@ -327,6 +333,7 @@ async def test_a_directly_bound_call_is_not_recorded_as_proxied(fake_redis: Any)
     assert (call.proxied, call.account) == (False, None)
 
 
+@pytest.mark.usefixtures("no_stored_home_timezone")
 @pytest.mark.parametrize("subagent_id", [None, "playbook-agent"], ids=["executor", "subagent"])
 async def test_a_sandbox_script_calling_back_records_into_its_run(
     fake_redis: Any, monkeypatch: pytest.MonkeyPatch, subagent_id: str | None
@@ -342,14 +349,12 @@ async def test_a_sandbox_script_calling_back_records_into_its_run(
         "user_id": USER_ID,
         "subagent_id": subagent_id,
     }
-    token = mint_execute_env(
-        user_id=USER_ID,
-        run_id="bash-run-1",
-        config={"configurable": configurable},
-        sandbox_id=None,
-        command_timeout_seconds=60,
-        scoped_tool_names=None,
-    )["GAIA_EXECUTE_TOKEN"]
+    grant = agent_run_grant(
+        {"configurable": configurable}, user_id=USER_ID, run_id="bash-run-1", scoped_tool_names=None
+    )
+    token = mint_execute_env(grant, command_timeout_seconds=60, layout=WORKSPACE_LAYOUT)[
+        "GAIA_EXECUTE_TOKEN"
+    ]
     resolved = ResolvedTool(name="probe", tool=probe, is_integration=True)
     with (
         patch("app.agents.tools.execute.dispatch.resolve_tool", AsyncMock(return_value=resolved)),
@@ -387,3 +392,81 @@ def test_a_sync_state_updating_tool_still_updates_state(monkeypatch: pytest.Monk
     output = node._func(_one_call("probe_command_sync"), _run_config(), Runtime())
 
     assert [type(item) for item in output] == [Command]
+
+
+@tool
+async def start_job(task: str, tool_call_id: Annotated[str, InjectedToolCallId]) -> str:
+    """Start a job tied to the call that ran it, as a tool injecting its call id does."""
+    return f"{task} under {tool_call_id}"
+
+
+@tool
+async def structured(query: str) -> dict[str, str]:
+    """Answer with structure, as an integration tool does."""
+    return {"answer": query}
+
+
+EXECUTE_CALL: RunnableConfig = {"configurable": {"execute_call_id": "call_exec"}}
+
+
+@pytest.mark.regression
+async def test_bare_args_to_a_tool_that_takes_its_call_id_run_under_the_execute_call() -> None:
+    """Regression: every approved tool taking its call id failed with 'must always be invoked with a full model ToolCall'."""
+    assert await invoke_tool(start_job, {"task": "login"}, EXECUTE_CALL) == "login under call_exec"
+
+
+async def test_a_graph_tool_call_keeps_its_own_id_and_answers_as_a_message() -> None:
+    output = await invoke_tool(
+        start_job, make_tool_call("start_job", {"task": "login"}, "call_graph"), EXECUTE_CALL
+    )
+    assert isinstance(output, ToolMessage)
+    assert (output.content, output.tool_call_id) == ("login under call_graph", "call_graph")
+
+
+async def test_a_tool_without_a_call_id_keeps_its_structured_output_under_an_execute_call() -> None:
+    assert await invoke_tool(structured, {"query": "q"}, EXECUTE_CALL) == {"answer": "q"}
+
+
+async def test_bare_args_to_a_tool_that_takes_its_call_id_fail_loud_outside_an_execute_call() -> (
+    None
+):
+    with pytest.raises(ValueError, match="InjectedToolCallId"):
+        await invoke_tool(start_job, {"task": "login"}, {"configurable": {}})
+
+
+async def test_the_full_tool_call_names_the_tool_and_keeps_the_run_config() -> None:
+    sent: list[tuple[object, object]] = []
+    real = StructuredTool.ainvoke
+
+    async def spy(self: StructuredTool, input: Any, config: Any = None, **kwargs: Any) -> Any:  # noqa: A002 -- BaseTool's own parameter name
+        sent.append((input, config))
+        return await real(self, input, config, **kwargs)
+
+    with patch.object(StructuredTool, "ainvoke", spy):
+        await invoke_tool(start_job, {"task": "login"}, EXECUTE_CALL)
+
+    assert sent == [
+        (
+            {
+                "name": "start_job",
+                "args": {"task": "login"},
+                "id": "call_exec",
+                "type": "tool_call",
+            },
+            EXECUTE_CALL,
+        )
+    ]
+
+
+async def test_a_tool_with_a_json_schema_runs_on_bare_args_under_an_execute_call() -> None:
+    async def answer(query: str) -> dict[str, str]:
+        return {"answer": query}
+
+    json_schema_tool = StructuredTool.from_function(
+        coroutine=answer,
+        name="json_schema_tool",
+        description="A tool whose schema is plain JSON schema, as some MCP adapters build.",
+        args_schema={"type": "object", "properties": {"query": {"type": "string"}}},
+    )
+
+    assert await invoke_tool(json_schema_tool, {"query": "q"}, EXECUTE_CALL) == {"answer": "q"}

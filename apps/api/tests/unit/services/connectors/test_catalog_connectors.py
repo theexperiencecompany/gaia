@@ -157,7 +157,9 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
         patch(f"{CONNECT}.load_connector", AsyncMock(return_value=(doc, spec))),
         patch(
             f"{CONNECT}.user_integration_repository",
-            MagicMock(set_approved_connector=AsyncMock()),
+            MagicMock(
+                set_approved_connector=AsyncMock(), get_for_user=AsyncMock(return_value=None)
+            ),
         ),
         patch(f"{CONNECT}.run_with_credential", AsyncMock(return_value=verified)),
         patch.object(ConnectorCredentialStore, "store", store_credential),

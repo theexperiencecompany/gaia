@@ -3,14 +3,14 @@
 Faked seams: the repository reads each reading producer makes.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
-from tests.factories import make_todo, make_user_id
+from tests.factories import make_todo, make_user_id, run_outcome, stable_object_id
 
 from app.config.settings import settings
 from app.constants.briefing import (
@@ -39,20 +39,22 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_candidate_models import CandidateOrigin, HeldResult, OutsideRef
+from app.models.brief_item_models import ItemState
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent
 from app.models.calendar_models import CalendarResponse
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.reminder_models import AgentType, ReminderDocument
+from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.scheduler_models import DeactivationReason
 from app.models.scout_models import (
+    LearnQuestion,
     RememberedSignal,
     Signal,
     SignalImportance,
     SignalMemoryDocument,
 )
 from app.models.todo_models import ExternalRef, ExternalRefSource
-from app.models.workflow_execution_models import WorkflowExecutionDocument
+from app.models.workflow_execution_models import WorkflowExecutionDocument, WorkflowExecutionStatus
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.candidates.app_signals import app_signal_candidates
@@ -77,13 +79,13 @@ from app.services.hil.tool_key import (
     mcp_tool_key,
 )
 from app.services.todos.inbox_desk import INBOX_DESK_REF
+from app.utils.artifact_utils import FILE_LINKS
 
 USER_ID = make_user_id()
 NOW = datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
 #: When the last stored brief ran, before which every passed-over row was first read.
-SINCE = NOW - timedelta(hours=20)
-CLOCK = UserClock(tz=ZoneInfo("UTC"), now_local=NOW, date_str="2026-11-10", day_of_year=314)
-DESK_ID = "desk-1"
+CLOCK = UserClock(tz=ZoneInfo("UTC"), now_local=NOW)
+DESK_ID = "dd9b8562f3ff0dd3eec8147c"
 
 
 class TestTrackedTodos:
@@ -94,7 +96,7 @@ class TestTrackedTodos:
         due = NOW + timedelta(days=2)
         rule = "Do not make a payment without explicit approval."
         work = TrackedWork(
-            blocked=[make_todo("Pay the invoice", description=rule, due_date=due)],
+            blocked=[make_todo("a9e05a2bdc20e58abff2bee7", description=rule, due_date=due)],
             running=[make_todo("Draft the memo", description=rule)],
         )
 
@@ -104,10 +106,43 @@ class TestTrackedTodos:
         assert (waiting.detail, waiting.due_at) == (None, due)
         assert (running.detail, running.due_at) == (None, None)
 
+    def test_a_mail_threads_item_carries_its_emails_gist_and_a_question_wins(self) -> None:
+        """Founder review (Dec 16): "Grafana needs a review" said nothing of what the email reported."""
+        canvas = (
+            "## Key Details\nGrafana alert: Public API availability\n  below 99% from 02:10 to 02:40.\n"
+            "## Current State\ndraft r-1"
+        )
+        thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1")
+        mail = make_todo("Grafana needs a review", id="mail")
+        mail = mail.model_copy(update={"external_ref": thread, "canvas_content": canvas})
+        other = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-2")
+        asked = make_todo("Asked", id="asked").model_copy(
+            update={"external_ref": other, "canvas_content": canvas}
+        )
+        own = make_todo("Plain todo", id="own")
+        own = own.model_copy(update={"canvas_content": canvas})
+        work = TrackedWork(blocked=[mail, asked, own], questions={asked.id or "": "Which day?"})
+
+        details = [c.detail for c in waiting_candidates(work)]
+
+        assert details == [
+            "Grafana alert: Public API availability below 99% from 02:10 to 02:40.",
+            "Which day?",
+            None,
+        ]
+
     def test_what_waits_on_the_user_comes_first_then_what_failed(self) -> None:
         work = TrackedWork(
-            blocked=[make_todo("Approve the Priya reply", WAITING_FOR_APPROVAL_LABEL, id="b1")],
-            failed=[make_todo("Book the Lisbon flights", FAILED_LABEL, id="f1")],
+            blocked=[
+                make_todo(
+                    "Approve the Priya reply",
+                    WAITING_FOR_APPROVAL_LABEL,
+                    id="7dc96f776c8423e57a278548",
+                )
+            ],
+            failed=[
+                make_todo("Book the Lisbon flights", FAILED_LABEL, id="3f524cdc07a11d7c6220bdb0")
+            ],
         )
 
         found = waiting_candidates(work)
@@ -116,14 +151,14 @@ class TestTrackedTodos:
             (
                 "Approve the Priya reply",
                 "you",
-                "b1",
+                "7dc96f776c8423e57a278548",
                 "GAIA",
                 BriefAction.APPROVE,
             ),
             (
                 "Book the Lisbon flights",
                 "failed",
-                "f1",
+                "3f524cdc07a11d7c6220bdb0",
                 "GAIA",
                 BriefAction.RETRY,
             ),
@@ -140,7 +175,9 @@ class TestTrackedTodos:
     )
     def test_a_waiting_todo_asks_what_its_label_says(self, label: str, action: BriefAction) -> None:
         """Live brief: an approval read as "review", so "To approve" over it was refused."""
-        [found] = waiting_candidates(TrackedWork(blocked=[make_todo("Priya's venues", label)]))
+        [found] = waiting_candidates(
+            TrackedWork(blocked=[make_todo("6fc40aa047f7746158dcb6da", label)])
+        )
 
         assert found.action is action
 
@@ -149,7 +186,10 @@ class TestTrackedTodos:
         work = TrackedWork(
             blocked=[
                 make_todo(
-                    "Reply to Dan about the lease", NEEDS_REPLY_LABEL, external_ref=thread, id="t1"
+                    "Reply to Dan about the lease",
+                    NEEDS_REPLY_LABEL,
+                    external_ref=thread,
+                    id="628b49d96dcde97a430dd4f5",
                 ),
                 make_todo("Reply to Dan again", NEEDS_REPLY_LABEL, external_ref=thread),
             ]
@@ -157,31 +197,38 @@ class TestTrackedTodos:
 
         [found] = waiting_candidates(work)
 
-        assert (found.app, found.source, found.count, found.todo_id) == ("Gmail", "gmail", 2, "t1")
+        assert (found.app, found.source, found.count, found.todo_id) == (
+            "Gmail",
+            "gmail",
+            2,
+            "628b49d96dcde97a430dd4f5",
+        )
 
     def test_only_a_gmail_todo_carries_a_ref_to_its_thread(self) -> None:
         thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="18c2f")
         desk = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="int-9")
         work = TrackedWork(
             blocked=[
-                make_todo("Reply to Dan", external_ref=thread, id="t1"),
-                make_todo("Triage the mailbox", external_ref=desk, id="t2"),
-                make_todo("Plain todo", id="t3"),
+                make_todo("Reply to Dan", external_ref=thread, id="628b49d96dcde97a430dd4f5"),
+                make_todo("Triage the mailbox", external_ref=desk, id="c44474038d459e40e4714afe"),
+                make_todo("Plain todo", id="cece8a9cecfb6c7e7ee4f334"),
             ]
         )
 
         found = waiting_candidates(work)
 
         assert [(c.todo_id, c.ref) for c in found] == [
-            ("t1", OutsideRef(integration_id="gmail", external_id="18c2f")),
-            ("t2", None),
-            ("t3", None),
+            ("628b49d96dcde97a430dd4f5", OutsideRef(integration_id="gmail", external_id="18c2f")),
+            ("c44474038d459e40e4714afe", None),
+            ("cece8a9cecfb6c7e7ee4f334", None),
         ]
 
     def test_gaias_finished_work_then_its_running_work(self) -> None:
         work = TrackedWork(
             completed=[
-                make_todo("Investor update", completed=True, completed_by=TodoCompleter.GAIA),
+                make_todo(
+                    "ce8d04864f35ae9d92f65443", completed=True, completed_by=TodoCompleter.GAIA
+                ),
                 make_todo(
                     "Wait for Sam's yes",
                     completed=True,
@@ -194,7 +241,7 @@ class TestTrackedTodos:
         found = gaia_work_candidates(work)
 
         assert [(c.title, c.state, c.outcome, c.finished_by) for c in found] == [
-            ("Investor update", "lookback", BriefOutcome.FINISHED, TodoCompleter.GAIA),
+            ("ce8d04864f35ae9d92f65443", "lookback", BriefOutcome.FINISHED, TodoCompleter.GAIA),
             ("Wait for Sam's yes", "lookback", BriefOutcome.FINISHED, TodoCompleter.TRIGGER),
             ("Vet the Q4 leads", "gaia", BriefOutcome.STARTED, None),
         ]
@@ -249,7 +296,7 @@ class TestTrackedTodos:
         self, fields: dict[str, Any], stands: str, outcome: BriefOutcome | None
     ) -> None:
         """Audit: work waiting on a reply, paused or never planned read as "in progress | started"."""
-        doc = make_todo("Chase the venue", GAIA_TRACKED_LABEL, **fields)
+        doc = make_todo("6510093bcebde4a26cddd81a", GAIA_TRACKED_LABEL, **fields)
 
         [found] = gaia_work_candidates(TrackedWork(running=[doc]))
 
@@ -267,7 +314,10 @@ class TestTrackedTodos:
         self, fields: dict[str, Any]
     ) -> None:
         doc = make_todo(
-            "Chase the venue", GAIA_TRACKED_LABEL, scheduled_at=NOW + timedelta(days=2), **fields
+            "6510093bcebde4a26cddd81a",
+            GAIA_TRACKED_LABEL,
+            scheduled_at=NOW + timedelta(days=2),
+            **fields,
         )
 
         [found] = gaia_work_candidates(TrackedWork(running=[doc]))
@@ -277,7 +327,10 @@ class TestTrackedTodos:
     def test_work_waiting_on_a_time_is_back_the_day_it_is_scheduled(self) -> None:
         back = NOW + timedelta(days=2)
         doc = make_todo(
-            "Chase the venue", GAIA_TRACKED_LABEL, waiting_on=WaitingOn.TIME, scheduled_at=back
+            "6510093bcebde4a26cddd81a",
+            GAIA_TRACKED_LABEL,
+            waiting_on=WaitingOn.TIME,
+            scheduled_at=back,
         )
 
         [found] = gaia_work_candidates(TrackedWork(running=[doc]))
@@ -286,7 +339,7 @@ class TestTrackedTodos:
 
     def test_what_waits_on_the_user_never_says_where_gaias_work_stands(self) -> None:
         asked = make_todo(
-            "Pick the venue",
+            "7594abd6742c19933e2b9a03",
             WAITING_FOR_REPLY_LABEL,
             waiting_on=WaitingOn.TIME,
             scheduled_at=NOW + timedelta(days=2),
@@ -297,14 +350,11 @@ class TestTrackedTodos:
         assert (found.standing, found.back_at) == (None, None)
 
     def test_a_question_gaia_asked_waits_on_the_user_as_a_reply(self) -> None:
-        asked = make_todo(
-            "Pick the venue",
-            waiting_on=WaitingOn.USER,
-            question="Lisbon or Porto?",
-            description="Book only after the user picks.",
-        )
+        asked = make_todo("7594abd6742c19933e2b9a03", description="Book only after the user picks.")
 
-        [found] = waiting_candidates(TrackedWork(blocked=[asked]))
+        [found] = waiting_candidates(
+            TrackedWork(blocked=[asked], questions={asked.id: "Lisbon or Porto?"})
+        )
 
         assert (found.state, found.action, found.detail) == (
             "you",
@@ -314,9 +364,9 @@ class TestTrackedTodos:
 
     def test_what_the_user_finished_is_an_update_one_per_subject(self) -> None:
         done = [
-            make_todo("Send the deck to Priya", completed=True, id="u1"),
-            make_todo("send the deck to priya", completed=True, id="u2"),
-            make_todo("File the VAT return", completed=True, id="u3"),
+            make_todo("Send the deck to Priya", completed=True, id="bb82030dbc2bcaba32a90bf2"),
+            make_todo("send the deck to priya", completed=True, id="6ca202c88e549dff68c09bfa"),
+            make_todo("File the VAT return", completed=True, id="011e39efe22590f4a339ad19"),
         ]
 
         found = user_done_candidates(done)
@@ -325,8 +375,8 @@ class TestTrackedTodos:
         assert {c.finished_by for c in found} == {TodoCompleter.USER}
 
         assert [(c.title, c.state, c.todo_id, c.count) for c in found] == [
-            ("Send the deck to Priya", "lookback", "u1", 2),
-            ("File the VAT return", "lookback", "u3", 1),
+            ("Send the deck to Priya", "lookback", "bb82030dbc2bcaba32a90bf2", 2),
+            ("File the VAT return", "lookback", "011e39efe22590f4a339ad19", 1),
         ]
         assert {c.outcome for c in found} == {BriefOutcome.FINISHED}
 
@@ -337,29 +387,36 @@ class TestOwnTodos:
     ) -> None:
         overdue = NOW - timedelta(days=3)
         open_own = [
-            make_todo("Renew the passport", due_date=NOW, id="o2"),
-            make_todo("File the VAT return", description="Q3", due_date=overdue, id="o1"),
-            make_todo("Book the dentist", due_date=NOW + timedelta(days=2), id="late"),
+            make_todo("Renew the passport", due_date=NOW, id="9250b9912ee91d6b46e23299"),
+            make_todo(
+                "File the VAT return",
+                description="Q3",
+                due_date=overdue,
+                id="2352da7280f1decc3acf1ba8",
+            ),
+            make_todo(
+                "Book the dentist", due_date=NOW + timedelta(days=2), id="089001a35679a33ef3db0ca3"
+            ),
         ]
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=20), TrackedWork())
 
         assert [(c.title, c.detail, c.due_at, c.todo_id, c.origin) for c in found] == [
-            ("File the VAT return", None, overdue, "o1", CandidateOrigin.OWN_TODO),
-            ("Renew the passport", None, NOW, "o2", CandidateOrigin.OWN_TODO),
+            (
+                "File the VAT return",
+                None,
+                overdue,
+                "2352da7280f1decc3acf1ba8",
+                CandidateOrigin.OWN_TODO,
+            ),
+            ("Renew the passport", None, NOW, "9250b9912ee91d6b46e23299", CandidateOrigin.OWN_TODO),
         ]
         assert {(c.state, c.action, c.app) for c in found} == {("you", BriefAction.ATTEND, "GAIA")}
 
     def test_a_todo_due_exactly_at_the_cutoff_is_not_the_briefs(self) -> None:
-        open_own = [make_todo("File the VAT return", due_date=NOW, id="o1")]
+        open_own = [make_todo("File the VAT return", due_date=NOW, id="2352da7280f1decc3acf1ba8")]
 
         assert own_todo_candidates(open_own, NOW, TrackedWork()) == []
-
-    def test_a_naive_due_date_is_read_as_utc(self) -> None:
-        naive = (NOW - timedelta(minutes=1)).replace(tzinfo=None)
-        open_own = [make_todo("File the VAT return", due_date=naive, id="o1")]
-
-        assert [c.todo_id for c in own_todo_candidates(open_own, NOW, TrackedWork())] == ["o1"]
 
     def test_only_the_most_overdue_are_offered_and_ties_keep_creation_order(self) -> None:
         open_own = [
@@ -376,13 +433,15 @@ class TestOwnTodos:
         open_own = [
             make_todo(f"Someday {n}", created_at=NOW - timedelta(days=n), id=f"n{n}")
             for n in range(UNDATED_TODO_CANDIDATES_LIMIT + 2)
-        ] + [make_todo("File the VAT return", due_date=NOW, id="o1")]
+        ] + [make_todo("File the VAT return", due_date=NOW, id="2352da7280f1decc3acf1ba8")]
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), TrackedWork())
 
-        oldest = [f"n{n}" for n in reversed(range(2, UNDATED_TODO_CANDIDATES_LIMIT + 2))]
+        oldest = [
+            stable_object_id(f"n{n}") for n in reversed(range(2, UNDATED_TODO_CANDIDATES_LIMIT + 2))
+        ]
         assert [(c.todo_id, c.backlog) for c in found] == [
-            ("o1", False),
+            ("2352da7280f1decc3acf1ba8", False),
             *((todo_id, True) for todo_id in oldest),
         ]
         assert {(c.state, c.action) for c in found} == {("you", BriefAction.ATTEND)}
@@ -391,30 +450,41 @@ class TestOwnTodos:
         self,
     ) -> None:
         open_own = [
-            make_todo("Approve the Priya reply", due_date=NOW, id="b1"),
-            make_todo("draft the MEMO", due_date=NOW, id="u9"),
-            make_todo("Call the bank", due_date=NOW, id="u1"),
-            make_todo("Draft the memo", id="n9"),
-            make_todo("Sort the garage", id="n1"),
+            make_todo("Approve the Priya reply", due_date=NOW, id="7dc96f776c8423e57a278548"),
+            make_todo("draft the MEMO", due_date=NOW, id="553f26abeeebe4be18603f3c"),
+            make_todo("Call the bank", due_date=NOW, id="bb82030dbc2bcaba32a90bf2"),
+            make_todo("Draft the memo", id="9d109e0c6a5ccedf2cd060f1"),
+            make_todo("Sort the garage", id="676b8bb84ce7267dd520deca"),
         ]
         work = TrackedWork(
-            blocked=[make_todo("Approve the Priya reply", WAITING_FOR_APPROVAL_LABEL, id="b1")],
+            blocked=[
+                make_todo(
+                    "Approve the Priya reply",
+                    WAITING_FOR_APPROVAL_LABEL,
+                    id="7dc96f776c8423e57a278548",
+                )
+            ],
             running=[make_todo("Draft the memo")],
         )
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), work)
 
-        assert [c.todo_id for c in found] == ["u1", "n1"]
+        assert [c.todo_id for c in found] == [
+            "bb82030dbc2bcaba32a90bf2",
+            "676b8bb84ce7267dd520deca",
+        ]
 
     def test_an_undated_todo_on_a_due_ones_subject_is_counted_into_it(self) -> None:
         open_own = [
-            make_todo("call the BANK", id="n1"),
-            make_todo("Call the bank", due_date=NOW, id="o1"),
+            make_todo("call the BANK", id="676b8bb84ce7267dd520deca"),
+            make_todo("Call the bank", due_date=NOW, id="2352da7280f1decc3acf1ba8"),
         ]
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), TrackedWork())
 
-        assert [(c.todo_id, c.count, c.backlog) for c in found] == [("o1", 2, False)]
+        assert [(c.todo_id, c.count, c.backlog) for c in found] == [
+            ("2352da7280f1decc3acf1ba8", 2, False)
+        ]
 
 
 def _held(
@@ -424,7 +494,9 @@ def _held(
         id=item_id,
         user_id=USER_ID,
         source=source,
-        source_id=source_id,
+        workflow_id=source_id if source is BriefItemSource.WORKFLOW else None,
+        todo_id=source_id if source is BriefItemSource.TODO else None,
+        ask_wait_id=source_id if source is BriefItemSource.ASK else None,
         source_title=title,
         conversation_id=f"conv-{item_id}",
         text=text,
@@ -440,10 +512,14 @@ class TestHeldResults:
         monkeypatch.setattr(todo_repository, "find_latest_by_external_ref", find_desk)
         held = [
             _held(
-                "h1", BriefItemSource.TODO, DESK_ID, "Inbox desk", "Stripe payout of $2,400 landed"
+                "33112ee14ee469c3eb52fe90",
+                BriefItemSource.TODO,
+                DESK_ID,
+                "Inbox desk",
+                "Stripe payout of $2,400 landed",
             ),
             _held(
-                "h2",
+                "f998fe06afa0cfbe73e0449d",
                 BriefItemSource.WORKFLOW,
                 "wf-1",
                 "Research digest",
@@ -454,16 +530,43 @@ class TestHeldResults:
         found = await held_candidates(USER_ID, held)
 
         assert [(c.app, c.title, c.origin, c.outcome) for c in found] == [
-            ("Gmail", "Stripe payout of $2,400 landed", HeldResult(id="h1"), None),
+            (
+                "Gmail",
+                "Stripe payout of $2,400 landed",
+                HeldResult(id="33112ee14ee469c3eb52fe90"),
+                None,
+            ),
             (
                 "GAIA",
                 "Research digest: 3 new papers on retrieval",
-                HeldResult(id="h2"),
+                HeldResult(id="f998fe06afa0cfbe73e0449d"),
                 BriefOutcome.FINISHED,
             ),
         ]
         assert found[1].detail is None
         assert find_desk.await_args.args == (USER_ID, INBOX_DESK_REF)
+
+    async def test_a_held_question_links_the_run_that_asked_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            todo_repository, "find_latest_by_external_ref", AsyncMock(return_value=None)
+        )
+        held = [
+            _held(
+                stable_object_id("h1"),
+                BriefItemSource.ASK,
+                stable_object_id("wait"),
+                "Book the venue",
+                "Which city?",
+            ),
+            _held(stable_object_id("h2"), BriefItemSource.TODO, "t-2", "Book the venue", "Done"),
+        ]
+
+        asked, reported = await held_candidates(USER_ID, held)
+
+        assert asked.url == FILE_LINKS.conversation_page(f"conv-{stable_object_id('h1')}")
+        assert reported.url is None
 
     async def test_a_todo_runs_held_report_is_not_called_finished(
         self, monkeypatch: pytest.MonkeyPatch
@@ -472,7 +575,13 @@ class TestHeldResults:
             todo_repository, "find_latest_by_external_ref", AsyncMock(return_value=None)
         )
         held = [
-            _held("h1", BriefItemSource.TODO, "t-1", "Book the venue", "Could not reach the venue")
+            _held(
+                "33112ee14ee469c3eb52fe90",
+                BriefItemSource.TODO,
+                "t-1",
+                "Book the venue",
+                "Could not reach the venue",
+            )
         ]
 
         (found,) = await held_candidates(USER_ID, held)
@@ -488,8 +597,20 @@ class TestHeldResults:
             AsyncMock(return_value=make_todo("Inbox desk", id=DESK_ID)),
         )
         held = [
-            _held("h1", BriefItemSource.TODO, "other-todo", "Weekly review", "Wrote the summary"),
-            _held("h2", BriefItemSource.WORKFLOW, DESK_ID, "Research digest", "Three new papers"),
+            _held(
+                "33112ee14ee469c3eb52fe90",
+                BriefItemSource.TODO,
+                "other-todo",
+                "Weekly review",
+                "Wrote the summary",
+            ),
+            _held(
+                "f998fe06afa0cfbe73e0449d",
+                BriefItemSource.WORKFLOW,
+                DESK_ID,
+                "Research digest",
+                "Three new papers",
+            ),
         ]
 
         found = await held_candidates(USER_ID, held)
@@ -509,10 +630,14 @@ class TestHeldResults:
         )
         held = [
             _held(
-                "h1", BriefItemSource.WORKFLOW, "wf-1", "Research digest", "\n  \n  Papers  \nmore"
+                "33112ee14ee469c3eb52fe90",
+                BriefItemSource.WORKFLOW,
+                "wf-1",
+                "Research digest",
+                "\n  \n  Papers  \nmore",
             ),
-            _held("h2", BriefItemSource.WORKFLOW, "wf-2", "Backup", "  \n "),
-            _held("h3", BriefItemSource.TODO, DESK_ID, "Inbox desk", "   "),
+            _held("f998fe06afa0cfbe73e0449d", BriefItemSource.WORKFLOW, "wf-2", "Backup", "  \n "),
+            _held("97fb5f8538b89f6c1accfd19", BriefItemSource.TODO, DESK_ID, "Inbox desk", "   "),
         ]
 
         found = await held_candidates(USER_ID, held)
@@ -553,7 +678,7 @@ class TestAppSignals:
         )
 
         [found] = app_signal_candidates(
-            [RememberedSignal(signal=signal, memory=memory, previous_state="Todo")], CLOCK, SINCE
+            [RememberedSignal(signal=signal, memory=memory, previous_state="Todo")], CLOCK, ()
         )
 
         assert (found.app, found.source, found.importance) == (
@@ -590,9 +715,7 @@ class TestAppSignals:
             last_state="Todo",
         )
 
-        [found] = app_signal_candidates(
-            [RememberedSignal(signal=signal, memory=memory)], CLOCK, SINCE
-        )
+        [found] = app_signal_candidates([RememberedSignal(signal=signal, memory=memory)], CLOCK, ())
 
         assert (found.moved, found.is_repeat) == (False, True)
 
@@ -603,7 +726,7 @@ def test_a_row_from_an_apps_first_read_is_never_news() -> None:
         integration_id="slack", app="Slack", external_id="C1-9", kind="alert", title="prod stuck"
     )
 
-    [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK, SINCE)
+    [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK, ())
 
     assert found.is_news is False
     assert "already open when GAIA first read Slack" in found.detail
@@ -622,73 +745,57 @@ def _slack(external_id: str, *, created: datetime, thread: str | None = "C-ops")
 
 
 @pytest.mark.regression
-def test_a_row_seen_before_the_last_brief_and_untouched_since_is_not_news() -> None:
-    signal = _slack("p1", created=SINCE - timedelta(hours=30)).model_copy(
-        update={"due_at": NOW + timedelta(days=1)}
-    )
-    memory = SignalMemoryDocument(
-        user_id=USER_ID,
-        integration_id="slack",
-        external_id="p1",
-        first_seen=SINCE - timedelta(hours=1),
-    )
-
-    [found] = app_signal_candidates([RememberedSignal(signal=signal, memory=memory)], CLOCK, SINCE)
-
-    assert found.is_news is False
-
-
-@pytest.mark.regression
 def test_only_the_newest_row_of_a_thread_is_offered() -> None:
     older = _slack("p1", created=NOW - timedelta(hours=5))
     newer = _slack("p2", created=NOW - timedelta(hours=1))
     elsewhere = _slack("p3", created=NOW - timedelta(hours=9), thread="C-dev")
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=s) for s in (older, newer, elsewhere)], CLOCK, SINCE
+        [RememberedSignal(signal=s) for s in (older, newer, elsewhere)], CLOCK, ()
     )
 
     assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p2", "p3"]
 
 
-def _first_seen_at(
-    first_seen: datetime, *, updated: datetime | None = None, moved: bool = False
+def _touched_at(
+    updated: datetime | None, *, first_seen: datetime | None = None, moved: bool = False
 ) -> RememberedSignal:
-    """Return a dated Slack row the memory first saw at first_seen, so it is never passed over."""
-    signal = _slack("p1", created=SINCE - timedelta(hours=30), thread=None).model_copy(
-        update={"due_at": NOW + timedelta(days=1), "updated_at": updated}
+    """Return an undated Slack row its app last touched at updated, GAIA first read at first_seen."""
+    signal = _slack("p1", created=NOW - timedelta(days=30), thread=None).model_copy(
+        update={"updated_at": updated}
     )
-    memory = SignalMemoryDocument(
-        user_id=USER_ID, integration_id="slack", external_id="p1", first_seen=first_seen
+    memory = (
+        SignalMemoryDocument(
+            user_id=USER_ID, integration_id="slack", external_id="p1", first_seen=first_seen
+        )
+        if first_seen is not None
+        else None
     )
     return RememberedSignal(signal=signal, memory=memory, previous_state="Open" if moved else None)
 
 
 @pytest.mark.parametrize(
-    ("row", "seen_before"),
+    ("row", "news"),
     [
-        (_first_seen_at(SINCE - timedelta(hours=1)), True),
-        (_first_seen_at(SINCE - timedelta(hours=1), updated=SINCE), True),
-        (_first_seen_at(SINCE - timedelta(hours=1), updated=SINCE + timedelta(minutes=1)), False),
-        (_first_seen_at(SINCE - timedelta(hours=1), moved=True), False),
-        (_first_seen_at(SINCE), False),
-        (_first_seen_at(SINCE + timedelta(hours=1)), False),
+        (_touched_at(NOW - timedelta(days=6, hours=23)), True),
+        (_touched_at(NOW - timedelta(days=7)), True),
+        (_touched_at(NOW - timedelta(days=90)), True),
+        (_touched_at(NOW - timedelta(days=40), moved=True), True),
+        (_touched_at(NOW - timedelta(days=2), first_seen=NOW - timedelta(days=2)), True),
     ],
     ids=[
-        "read_before",
-        "edited_at_the_brief",
-        "edited_after",
+        "touched_inside_the_week",
+        "touched_a_week_ago",
+        "touched_three_months_ago",
         "moved",
-        "read_at_the_brief",
-        "read_after",
+        "read_before_unshown",
     ],
 )
-def test_a_row_is_seen_before_only_when_read_before_the_last_brief_and_untouched_since(
-    row: RememberedSignal, seen_before: bool
-) -> None:
-    [found] = app_signal_candidates([row], CLOCK, SINCE)
+def test_an_unshown_row_is_never_dropped_for_its_age(row: RememberedSignal, news: bool) -> None:
+    """Founder rule (Dec 19): no recency cutoff; what deserves attention shows whatever its age."""
+    [found] = app_signal_candidates([row], CLOCK, ())
 
-    assert (found.seen_before, found.is_news) == (seen_before, not seen_before)
+    assert found.is_news is news
 
 
 def test_a_row_outside_any_thread_never_hides_the_newest_of_a_thread_after_it() -> None:
@@ -697,7 +804,7 @@ def test_a_row_outside_any_thread_never_hides_the_newest_of_a_thread_after_it() 
     newer = _slack("p2", created=NOW - timedelta(hours=1))
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=s) for s in (loose, older, newer)], CLOCK, SINCE
+        [RememberedSignal(signal=s) for s in (loose, older, newer)], CLOCK, ()
     )
 
     assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p0", "p2"]
@@ -707,7 +814,7 @@ def test_of_two_rows_of_a_thread_touched_at_one_moment_the_first_read_stays() ->
     at = NOW - timedelta(hours=1)
 
     found = app_signal_candidates(
-        [RememberedSignal(signal=_slack(n, created=at)) for n in ("p1", "p2")], CLOCK, SINCE
+        [RememberedSignal(signal=_slack(n, created=at)) for n in ("p1", "p2")], CLOCK, ()
     )
 
     assert [c.signal.external_id for c in found if c.signal is not None] == ["p1"]
@@ -745,77 +852,6 @@ def _seen_unshown(external_id: str, state: str | None = None) -> SignalMemoryDoc
     )
 
 
-@pytest.mark.regression
-def test_a_row_an_earlier_brief_passed_over_unchanged_is_not_offered_again() -> None:
-    """Regression: the same 40 untouched Google Docs filled every brief from Nov 25 on."""
-    found = app_signal_candidates(
-        [
-            _docs_row("first-sighting", seen=None),
-            _docs_row("passed-over", seen=_seen_unshown("passed-over")),
-            _docs_row(
-                "edited-since",
-                seen=_seen_unshown("edited-since"),
-                updated_at=NOW - timedelta(hours=3),
-            ),
-            _docs_row(
-                "edited-as-last-seen",
-                seen=_seen_unshown("edited-as-last-seen"),
-                updated_at=NOW - timedelta(days=1),
-            ),
-            _docs_row(
-                "edited-before",
-                seen=_seen_unshown("edited-before"),
-                updated_at=NOW - timedelta(days=3),
-            ),
-            _docs_row("dated", seen=_seen_unshown("dated"), due_at=NOW + timedelta(days=1)),
-        ],
-        CLOCK,
-        SINCE,
-    )
-
-    assert sorted(c.ref.external_id for c in found if c.ref is not None) == [
-        "dated",
-        "edited-since",
-        "first-sighting",
-    ]
-
-
-def test_a_passed_over_row_whose_state_moved_is_offered_again() -> None:
-    row = _docs_row("moved", seen=_seen_unshown("moved", state="draft"), state="shared")
-    moved = RememberedSignal(signal=row.signal, memory=row.memory, previous_state="draft")
-
-    [found] = app_signal_candidates([moved], CLOCK, SINCE)
-
-    assert found.moved
-
-
-@pytest.mark.regression
-def test_a_row_whose_unknown_state_became_known_is_offered_again() -> None:
-    row = _docs_row("now-shared", seen=_seen_unshown("now-shared", state=None), state="shared")
-
-    assert len(app_signal_candidates([row], CLOCK, SINCE)) == 1
-
-
-@pytest.mark.regression
-@pytest.mark.parametrize("after", [timedelta(0), timedelta(hours=1)], ids=["as-it-ran", "after"])
-def test_a_row_first_read_by_a_brief_that_never_went_out_is_offered_again(after: timedelta) -> None:
-    """Regression: a failed composition had recorded the sighting, so the row was never shown."""
-    memory = _seen_unshown("after-the-last-brief").model_copy(
-        update={"first_seen": SINCE + after, "last_seen": SINCE + after}
-    )
-
-    assert (
-        len(app_signal_candidates([_docs_row("after-the-last-brief", seen=memory)], CLOCK, SINCE))
-        == 1
-    )
-
-
-def test_before_any_brief_no_row_counts_as_passed_over() -> None:
-    row = _docs_row("seen-by-a-failed-run", seen=_seen_unshown("seen-by-a-failed-run"))
-
-    assert len(app_signal_candidates([row], CLOCK, None)) == 1
-
-
 def test_app_signals_lead_with_the_scouts_urgent_then_the_recently_moved() -> None:
     """The founder's GitHub: Jun 2025 issues and a Jun 30 PR led two PR threads updated this week."""
 
@@ -846,7 +882,7 @@ def test_app_signals_lead_with_the_scouts_urgent_then_the_recently_moved() -> No
             github("overdue", datetime(2026, 3, 1, tzinfo=UTC), SignalImportance.HIGH),
         ],
         CLOCK,
-        SINCE,
+        (),
     )
 
     assert [c.ref.external_id for c in found if c.ref is not None] == [
@@ -877,7 +913,7 @@ class TestCalendar:
             BriefingEvent(date="2026-11-10", title="Offsite", location="Goa"),
         ]
 
-        found = calendar_candidates(events, "2026-11-10")
+        found = calendar_candidates(events, date(2026, 11, 10))
 
         assert [(c.is_event, c.title, c.time, c.detail, c.action) for c in found] == [
             (True, "Sequoia", "11:00 AM", "Zoom", BriefAction.ATTEND),
@@ -909,7 +945,7 @@ class TestCalendar:
             response=response,
         )
 
-        [found] = calendar_candidates([event], "2026-11-10")
+        [found] = calendar_candidates([event], date(2026, 11, 10))
 
         assert found.detail == (
             "until 12:30 PM | Zoom | on the Work calendar | organized by Priya"
@@ -937,18 +973,21 @@ class TestApprovals:
             return_value=[
                 _ledger("ap_1"),
                 _ledger(
-                    "ap_2", summary="Post the launch tweet", owner_run_type="todo", owner_id="b1"
+                    "ap_2",
+                    summary="Post the launch tweet",
+                    owner_run_type="todo",
+                    owner_id="7dc96f776c8423e57a278548",
                 ),
                 _ledger("ap_3", tool_name="create_reminder", summary=""),
             ]
         )
         monkeypatch.setattr(approval_ledger_repository, "list_pending_for_user", ledger)
 
-        found = await approval_candidates(USER_ID, {"b1"})
+        found = await approval_candidates(USER_ID, {"7dc96f776c8423e57a278548"})
 
         assert [(c.app, c.title, c.state) for c in found] == [
             ("Gmail", "Send the invoice to Acme", "you"),
-            ("GAIA", "Approve create_reminder", "you"),
+            ("GAIA", "Create reminder in GAIA", "you"),
         ]
         assert [c.source for c in found] == ["gmail", "gaia"]
         assert [str(c.seen_as) for c in found] == ["approval:ap_1", "approval:ap_3"]
@@ -963,7 +1002,12 @@ class TestApprovals:
         monkeypatch.setattr(
             approval_ledger_repository,
             "list_pending_for_user",
-            AsyncMock(return_value=[_ledger("ap_1"), _ledger("ap_2", conversation_id="conv-2")]),
+            AsyncMock(
+                return_value=[
+                    _ledger("ap_1"),
+                    _ledger("ap_2", conversation_id="conv-2", tool_name="create_reminder"),
+                ]
+            ),
         )
 
         found = await approval_candidates(USER_ID, set())
@@ -971,6 +1015,70 @@ class TestApprovals:
         assert [c.url for c in found] == [
             f"{settings.FRONTEND_URL}/c/conv-1",
             f"{settings.FRONTEND_URL}/c/conv-2",
+        ]
+
+    async def test_copies_of_one_pending_action_are_one_item_that_says_how_many(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Founder: five pending instruction changes read as five quoted "Change your saved instructions"."""
+        copies = [
+            _ledger(
+                f"ap_{n}",
+                tool_name="update_user_instructions",
+                summary=f"Change your saved instructions to rule {n}",
+                args={"scope": "global", "content": f"rule {n}"},
+                created_at=NOW + timedelta(minutes=n),
+            )
+            for n in (3, 0, 4, 1, 2)
+        ]
+        reminders = [
+            _ledger("ap_y", tool_name="create_reminder", conversation_id="conv-r", created_at=NOW),
+            _ledger(
+                "ap_x",
+                tool_name="create_reminder",
+                conversation_id="conv-r",
+                created_at=NOW + timedelta(minutes=1),
+            ),
+            _ledger(
+                "ap_z",
+                tool_name="create_reminder",
+                conversation_id="conv-s",
+                summary="Remind you to call Sam",
+            ),
+        ]
+        monkeypatch.setattr(
+            approval_ledger_repository,
+            "list_pending_for_user",
+            AsyncMock(return_value=[*copies, _ledger("ap_mail"), *reminders]),
+        )
+
+        found = await approval_candidates(USER_ID, set())
+
+        assert [(c.title, c.detail, str(c.seen_as), c.url) for c in found] == [
+            (
+                "Change your saved instructions for GAIA",
+                "5 of these wait for your approval",
+                "approval:ap_4",
+                f"{settings.FRONTEND_URL}/c/conv-1",
+            ),
+            (
+                "Send the invoice to Acme",
+                "waiting for your approval",
+                "approval:ap_mail",
+                f"{settings.FRONTEND_URL}/c/conv-1",
+            ),
+            (
+                "Create reminder in GAIA",
+                "2 of these wait for your approval",
+                "approval:ap_x",
+                f"{settings.FRONTEND_URL}/c/conv-r",
+            ),
+            (
+                "Remind you to call Sam",
+                "waiting for your approval",
+                "approval:ap_z",
+                f"{settings.FRONTEND_URL}/c/conv-s",
+            ),
         ]
 
     async def test_a_ledger_row_names_the_app_its_mcp_tool_key_points_at(
@@ -1014,14 +1122,14 @@ class TestApprovals:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         rows = [
-            _ledger("ap_1", owner_run_type="todo", owner_id="b1"),
+            _ledger("ap_1", owner_run_type="todo", owner_id="7dc96f776c8423e57a278548"),
             _ledger("ap_2", owner_run_type="todo", owner_id="b2"),
         ]
         monkeypatch.setattr(
             approval_ledger_repository, "list_pending_for_user", AsyncMock(return_value=rows)
         )
 
-        found = await approval_candidates(USER_ID, {"b1"})
+        found = await approval_candidates(USER_ID, {"7dc96f776c8423e57a278548"})
 
         assert [str(c.seen_as) for c in found] == ["approval:ap_2"]
 
@@ -1032,10 +1140,11 @@ class TestReminders:
     ) -> None:
         start, end = NOW - timedelta(hours=2), NOW + timedelta(hours=22)
         due = ReminderDocument(
-            id="rem-1",
+            id="372e8b17bc19492f1db55df7",
             user_id=USER_ID,
-            agent=AgentType.STATIC,
-            payload={"title": "Call the dentist", "body": "Six-month cleaning appointment"},
+            payload=StaticReminderPayload(
+                title="Call the dentist", body="Six-month cleaning appointment"
+            ),
             scheduled_at=NOW + timedelta(hours=5),
         )
         read = AsyncMock(return_value=[due])
@@ -1050,19 +1159,22 @@ class TestReminders:
             BriefAction.ATTEND,
         )
         assert read.await_args.args == (USER_ID, start, end)
-        assert str(found.seen_as) == "reminder:rem-1"
+        assert str(found.seen_as) == f"reminder:{due.id}"
 
 
 def _run(
     execution_id: str, workflow_id: str, hours_ago: int, error: str | None = None
 ) -> WorkflowExecutionDocument:
     """Return a run that failed with error, or succeeded without one."""
+    started_at = NOW - timedelta(hours=hours_ago)
+    status: WorkflowExecutionStatus = "success" if error is None else "failed"
     return WorkflowExecutionDocument(
+        **run_outcome(status, started_at),
         execution_id=execution_id,
         workflow_id=workflow_id,
         user_id=USER_ID,
-        status="success" if error is None else "failed",
-        started_at=NOW - timedelta(hours=hours_ago),
+        status=status,
+        started_at=started_at,
         error_message=error,
     )
 
@@ -1075,7 +1187,7 @@ def _workflow(workflow_id: str, title: str) -> WorkflowDocument:
         title=title,
         prompt="-",
         steps=[],
-        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE),
     )
 
 
@@ -1150,3 +1262,137 @@ class TestFailedRuns:
         assert list_since.await_args.args == (USER_ID, since)
         assert find_system.await_args.args == (USER_ID, BRIEFING_RHYTHM_WORKFLOW_KEYS)
         assert find_titles.await_args.args == (["wf-sync", "wf-digest"], USER_ID)
+
+
+def test_an_apps_figures_reach_the_line_the_brief_reads() -> None:
+    """Firecrawl's credits and Resend's quota were read and then never reached the brief."""
+    signal = Signal(
+        integration_id="firecrawl",
+        app="Firecrawl",
+        external_id="credits",
+        kind="credit usage",
+        title="credit usage",
+        figures={"remaining_credits": 480.0, "used_percent": 4.0},
+    )
+
+    [found] = app_signal_candidates([RememberedSignal(signal=signal)], CLOCK, ())
+
+    assert "figures: remaining credits 480, used percent 4" in found.detail
+
+
+def _record(external_id: str, app: str = "Linear", **fields: object) -> RememberedSignal:
+    """Return an app's record; fields are the Signal's own (question, state, due_at, url, title)."""
+    return RememberedSignal(
+        signal=Signal.model_validate(
+            {
+                "integration_id": app.lower(),
+                "app": app,
+                "external_id": external_id,
+                "kind": "item",
+                "title": f"Item {external_id}",
+                **fields,
+            }
+        )
+    )
+
+
+def test_records_rank_by_what_they_ask_then_their_state_and_due_date_never_the_apps_order() -> None:
+    """Most apps return newest first; Dec 16's 48 finished deployments buried the one open alert."""
+    found = app_signal_candidates(
+        [
+            _record("changed", question=LearnQuestion.CHANGED),
+            _record("ready", question=LearnQuestion.BROKEN, state="ready"),
+            _record("failed", question=LearnQuestion.BROKEN, state="failed"),
+            _record("later", question=LearnQuestion.NEEDS_ME, due_at=NOW + timedelta(days=3)),
+            _record("soon", question=LearnQuestion.NEEDS_ME, due_at=NOW + timedelta(hours=3)),
+        ],
+        CLOCK,
+        (),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == [
+        "soon",
+        "later",
+        "failed",
+        "ready",
+        "changed",
+    ]
+
+
+def test_a_record_naming_a_goal_ranks_above_one_that_does_not() -> None:
+    found = app_signal_candidates(
+        [_record("a", title="Fix the login"), _record("b", title="Ship the YC application")],
+        CLOCK,
+        goal_terms=("YC",),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == ["b", "a"]
+
+
+def test_a_goal_named_only_in_a_records_text_still_ranks_it_first() -> None:
+    found = app_signal_candidates(
+        [_record("a", title="Fix the login"), _record("b", title="Draft", text="for the YC deck")],
+        CLOCK,
+        goal_terms=("YC",),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == ["b", "a"]
+
+
+def test_the_larger_amount_ranks_first_and_a_record_with_none_last() -> None:
+    found = app_signal_candidates(
+        [_record("none"), _record("small", amount=0.5), _record("large", amount=900.0)],
+        CLOCK,
+        (),
+    )
+
+    assert [c.ref.external_id for c in found if c.ref] == ["large", "small", "none"]
+
+
+def test_one_thing_in_two_apps_is_one_line_from_the_more_urgent() -> None:
+    """A Vercel failure email and the Manufact alert for the same deploy were two lines."""
+    link = "https://vercel.com/acme/deploy/7"
+    found = app_signal_candidates(
+        [
+            _record("m1", "Manufact", question=LearnQuestion.BROKEN, state="failed", url=link),
+            _record("e1", "Gmail", question=LearnQuestion.CHANGED, url=link),
+            _record("t1", "Todoist", title="Deploy #7 failed!"),
+            _record("t2", "Linear", title="deploy 7 failed"),
+            _record("t3", "Linear", title="Deploy 7 failed"),
+        ],
+        CLOCK,
+        (),
+    )
+
+    assert [(c.app, c.ref.external_id) for c in found if c.ref] == [
+        ("Manufact", "m1"),
+        ("Todoist", "t1"),
+    ]
+
+
+def test_each_record_says_which_question_it_answers() -> None:
+    [found] = app_signal_candidates([_record("a", question=LearnQuestion.BROKEN)], CLOCK, ())
+
+    assert "answers: what is broken or at risk" in found.detail
+
+
+@pytest.mark.parametrize(
+    ("question", "state", "item_state"),
+    [
+        (LearnQuestion.BROKEN, "not_firing", ItemState.NOTE),
+        (LearnQuestion.BROKEN, "firing", ItemState.YOU),
+        (LearnQuestion.NEEDS_ME, "open", ItemState.YOU),
+        (LearnQuestion.CHANGED, "open", ItemState.NOTE),
+        (LearnQuestion.NUMBERS, None, ItemState.NOTE),
+        (None, "open", ItemState.YOU),
+    ],
+)
+def test_a_record_waits_on_the_user_only_when_its_question_asks_and_its_state_agrees(
+    question: LearnQuestion | None, state: str | None, item_state: ItemState
+) -> None:
+    """Dec 18 replay: five PostHog alerts showing not_firing read as "retry"."""
+    [found] = app_signal_candidates(
+        [_record("a1", "PostHog", question=question, state=state)], CLOCK, ()
+    )
+
+    assert found.state is item_state

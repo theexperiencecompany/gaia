@@ -41,7 +41,7 @@ from app.services.mcp.credential_cipher import CredentialPurpose
 
 pytestmark = [
     pytest.mark.usefixtures(
-        "mongo_db", "real_redis", "pg_engine", "credential_key", "docker_runner", "delivery_edges"
+        "real_redis", "pg_engine", "credential_key", "docker_runner", "delivery_edges"
     ),
     pytest.mark.timeout(1800),
 ]
@@ -220,5 +220,5 @@ async def test_cli_sign_in(
     assert KEYS[login.service] not in visible
     assert journey_sim.unmatched() == [], journey_sim.unmatched()
 
-    await disconnect_connector(user_id, connector_id)
+    await disconnect_connector(user_id, connector_id, remove=True)
     assert await ConnectorCredentialStore(user_id).get(connector_id, CredentialPurpose.RUN) is None

@@ -12,7 +12,6 @@ export interface CardCell {
   integration: MyIntegrationItem;
   status: MyIntegrationItem["status"];
   /** What the agent asked the user for in the card. */
-  ask: string;
   expired?: boolean;
   script?: CellScript;
 }
@@ -21,39 +20,34 @@ export interface CardCell {
 export function ConnectorCards({ cells }: { cells: CardCell[] }) {
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-      {cells.map(
-        ({ state, integration, status, ask, expired = false, script }) => {
-          const cardIntegration = withStatus(
-            integration,
-            status === "not_connected" && integration.source === "custom"
-              ? "created"
-              : status,
-          );
-          return (
-            <GalleryCell
-              key={`${integration.id}/${state}`}
-              component="IntegrationConnectionPrompt"
-              state={`${integration.name}: ${state}`}
-              integrations={[cardIntegration]}
-              script={script}
-            >
-              <IntegrationConnectionPrompt
-                integration_connection_required={{
-                  integration_id: integration.id,
-                  integration_name: integration.name,
-                  message: expired
-                    ? `Your ${integration.name} key stopped working. Paste a new one to reconnect.`
-                    : ask,
-                  expired,
-                  add_account: false,
-                  connected_accounts: [],
-                  reconnect_account: null,
-                }}
-              />
-            </GalleryCell>
-          );
-        },
-      )}
+      {cells.map(({ state, integration, status, expired = false, script }) => {
+        const cardIntegration = withStatus(
+          integration,
+          status === "not_connected" && integration.source === "custom"
+            ? "created"
+            : status,
+        );
+        return (
+          <GalleryCell
+            key={`${integration.id}/${state}`}
+            component="IntegrationConnectionPrompt"
+            state={`${integration.name}: ${state}`}
+            integrations={[cardIntegration]}
+            script={script}
+          >
+            <IntegrationConnectionPrompt
+              integration_connection_required={{
+                integration_id: integration.id,
+                integration_name: integration.name,
+                expired,
+                add_account: false,
+                connected_accounts: [],
+                reconnect_account: null,
+              }}
+            />
+          </GalleryCell>
+        );
+      })}
     </div>
   );
 }

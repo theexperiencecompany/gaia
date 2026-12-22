@@ -45,7 +45,10 @@ from tests.helpers import captured_wide_event
 from tests.unit.services.conversation.log_helpers import settled
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
-pytestmark = pytest.mark.unit
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.usefixtures("stored_conversation_source", "stored_conversation_app"),
+]
 
 CONVERSATION = "conv-1"
 TASK = "summarize the thread"
@@ -78,6 +81,17 @@ class TestMidFinalizeWorkGetsARun:
         append_mock.assert_awaited_once()  # the work is never dropped from the inbox
         # ...nor left without a run to drain it
         assert [call.args[2] for call in start_mock.await_args_list] == [TASK, EXECUTOR_CARRY_TASK]
+
+    @pytest.mark.regression
+    async def test_the_wake_carry_run_still_continues_the_work_it_answers(self) -> None:
+        """A carry run started by the post-append recheck joins the work that sent the task."""
+        start, append = _seams(started=[False, True])
+        with start as start_mock, append:
+            await er.deliver_to_executor(
+                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, continues="work-1"
+            )
+
+        assert start_mock.await_args_list[1].kwargs["continues"] == "work-1"
 
     async def test_a_live_run_absorbs_the_append_with_no_extra_start(self) -> None:
         start, append = _seams(started=[False, False])
@@ -379,6 +393,51 @@ class TestTheUsersWordsACarryRunJudgesBy:
         configurable = h.spawn.call_args.args[0].configurable
         assert configurable.get("user_messages") is None
         assert configurable.get("recent_conversation") is None
+
+
+class TestTheSurfaceADetachedRunMetersOn:
+    """A detached run is built from the user alone, so the conversation's surface is read for it."""
+
+    @pytest.mark.regression
+    async def test_a_chat_run_names_the_surface_its_conversation_lives_on(
+        self, fake_redis, stored_conversation_source: AsyncMock
+    ) -> None:
+        """Regression: queued runs carried no conversation_source, so their spend metered as "system"."""
+        with _real_lifecycle() as h:
+            await er.deliver_to_executor(CONVERSATION, USER, TASK)
+
+        configurable = h.spawn.call_args.args[0].configurable
+        assert configurable["conversation_source"] == ConversationSource.TELEGRAM.value
+        stored_conversation_source.assert_awaited_once_with(CONVERSATION, user_id="u1")
+
+    async def test_a_workflows_run_keeps_no_chat_surface(self, fake_redis) -> None:
+        with _real_lifecycle() as h:
+            await er.deliver_to_executor(CONVERSATION, USER, TASK, workflow_execution_id="exec-1")
+
+        assert h.spawn.call_args.args[0].configurable.get("conversation_source") is None
+
+    async def test_a_conversation_with_no_stored_source_names_none(
+        self, fake_redis, stored_conversation_source: AsyncMock
+    ) -> None:
+        stored_conversation_source.return_value = None
+
+        with _real_lifecycle() as h:
+            await er.deliver_to_executor(CONVERSATION, USER, TASK)
+
+        assert h.spawn.call_args.args[0].configurable.get("conversation_source") is None
+
+    @pytest.mark.parametrize("opened_by", ["grant-1", None])
+    async def test_a_run_in_a_conversation_an_app_opened_is_held_as_its_asks_are(
+        self, fake_redis, stored_conversation_app: AsyncMock, opened_by: str | None
+    ) -> None:
+        stored_conversation_app.return_value = opened_by
+
+        with _real_lifecycle() as h:
+            await er.deliver_to_executor(CONVERSATION, USER, TASK)
+
+        configurable = h.spawn.call_args.args[0].configurable
+        assert configurable.get("connected_app_grant_id") == opened_by
+        stored_conversation_app.assert_awaited_once_with(CONVERSATION, user_id="u1")
 
 
 class TestCarryingPendingWork:

@@ -2,7 +2,8 @@
 
 Cacheable: key_pattern/key_generator/smart_hash pick how the key is built;
 model gives typed serialization via Pydantic; a result that reports itself
-degraded is returned but never stored. CacheInvalidator:
+degraded is returned but never stored. ServeStale: the last result stands in
+when a refresh raises. CacheInvalidator:
 key_patterns/key_generator/key clear related entries once a write succeeds.
 """
 
@@ -15,6 +16,7 @@ from typing import ParamSpec, Protocol, TypeVar, cast, overload, runtime_checkab
 from app.constants.cache import ONE_YEAR_TTL
 from app.constants.log_tags import LogTag
 from app.db.redis import delete_cache, get_cache, set_cache
+from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
 from app.utils.cache_utils import create_cache_key_hash
 from shared.py.wide_events import log
 
@@ -143,10 +145,56 @@ class Cacheable:
         return wrapper
 
 
-class CacheInvalidator:
-    """Clear the entries named by key_patterns, key_generator or key once func succeeds.
+class ServeStale:
+    """Keep func's last result under key and return it when func raises one of errors.
 
-    Clearing first would let a read during the write re-cache the old value.
+    With none kept the error propagates. Under Cacheable it runs only on a
+    cache miss, so the fresh entry expiring never turns an outage into a failure.
+    """
+
+    def __init__(
+        self,
+        key: str,
+        errors: tuple[type[Exception], ...],
+        model: type[object],
+        ttl: int = ONE_YEAR_TTL,
+    ):
+        self.key = key
+        self.errors = errors
+        self.model = model
+        self.ttl = ttl
+
+    def __call__(
+        self, func: Callable[P, Coroutine[object, object, R]]
+    ) -> Callable[P, Coroutine[object, object, R]]:
+        """Wrap func with the stale fallback; still a coroutine function, so Cacheable can wrap it."""
+
+        @functools.wraps(func)
+        async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+            try:
+                result = await func(*args, **kwargs)
+            except self.errors as exc:
+                stale = await get_cache(self.key, self.model)
+                if stale is None:
+                    raise
+                log.warning(
+                    f"{LogTag.API} Serving the last stored result after a failed refresh",
+                    cache_key=self.key,
+                    error_type=type(exc).__name__,
+                    error=str(exc),
+                )
+                return cast(R, stale)
+            await set_cache(key=self.key, value=result, ttl=self.ttl, model=self.model)
+            return result
+
+        return wrapper
+
+
+class CacheInvalidator:
+    """Clear the entries named by key_patterns, key_generator or key once func's writes commit.
+
+    Clearing first, or inside a unit of work before its commit, would let a read during
+    the write re-cache the old value.
     clear_first is for a func that runs after the write and tells another
     server to re-read: the stale entry must be gone before that server asks.
 
@@ -219,7 +267,9 @@ class CacheInvalidator:
             else:
                 result = cast(R, func(*args, **kwargs))
             if not self.clear_first:
-                await clear()
+                # Inside an open unit the write is not committed yet: a read between a clear
+                # here and the commit would re-cache the old value.
+                await _clear_after_commit(clear)
             return result
 
         return wrapper
@@ -237,3 +287,9 @@ def _pattern_to_key(pattern: str, arguments: Mapping[str, object]) -> str:
         raise ValueError(f"Missing key in pattern: {e}") from e
     except Exception as e:
         raise ValueError(f"Error generating key from pattern: {e}") from e
+
+
+@unit_of_work
+async def _clear_after_commit(clear: AfterCommit) -> None:
+    """Clear once the open unit commits; with none open, the unit opened here commits at once."""
+    current_unit().after_commit(clear)

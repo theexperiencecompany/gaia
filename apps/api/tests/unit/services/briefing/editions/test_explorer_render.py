@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 from tests.briefing_factories import make_briefing_payload
 
-from app.constants.briefing import EditionFamily
+from app.constants.briefing import DECK_MAX_LINES, DECK_MIN_SCALE, EditionFamily
 from app.models.brief_payload_models import BriefingPayload
 from app.services.briefing import editions
 from app.services.briefing.editions import EXPLORER_RENDERER, edition_frame, explorer_render
@@ -220,6 +220,14 @@ class TestDocumentShell:
 
         assert (explorer_render._SHELL_DIR / "blocks.js").read_text() in html
         assert (explorer_render._SHELL_DIR / "reading.css").read_text() in html
+
+    def test_the_headline_fit_script_runs_on_the_deck_with_its_line_budget(self) -> None:
+        html = _render()
+
+        shell = explorer_render._SHELL_DIR
+        assert f"{(shell / 'blocks.js').read_text()}\n{(shell / 'fit.js').read_text()}" in html
+        assert f'deck: {{"maxLines": {DECK_MAX_LINES}, "minScale": {DECK_MIN_SCALE}}},' in html
+        assert html.index("innerHTML = article;") < html.index("EXPLORER.fitDeck(ed.deck);")
 
     def test_the_weekly_edition_prints_the_marks_of_its_week_ahead_not_todays_calendar(
         self,

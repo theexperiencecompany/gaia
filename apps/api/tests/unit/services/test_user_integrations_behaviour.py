@@ -55,10 +55,12 @@ class TestConnectedToolRecords:
         tools_by_ids.assert_not_awaited()
 
 
-PUBLISHER = "user-publisher"
+PUBLISHER = "5f0c0ffee0c0ffee0c0ffee1"
 ADOPTER = "user-adopter"
 CONNECTOR_ID = "listing-test-connector"
-_PUBLISHER_USER = UserDocument(id=PUBLISHER, name="Pat Publisher", picture="https://x.test/p.png")
+_PUBLISHER_USER = UserDocument(
+    id=PUBLISHER, email="pat@x.test", name="Pat Publisher", picture="https://x.test/p.png"
+)
 
 
 @contextmanager

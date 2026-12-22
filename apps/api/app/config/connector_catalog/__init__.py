@@ -31,7 +31,6 @@ def _entry(row: CatalogRow) -> OAuthIntegration:
         description=connector.capability,
         category=CONNECTOR_CATEGORY,
         provider=row.id,
-        scopes=[],
         managed_by=MANAGED_BY_CONNECTOR,
         connector_config=connector,
         icon_url=GOOGLE_FAVICON_URL.format(

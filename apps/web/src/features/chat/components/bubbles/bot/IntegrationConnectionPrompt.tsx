@@ -1,4 +1,5 @@
 import { Chip, Spinner } from "@heroui/react";
+import { AlertCircleIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import {
   type ConnectionPromptState,
@@ -29,7 +30,6 @@ interface IntegrationConnectionPromptProps {
 
 interface IntegrationConnectCardProps {
   integration: MyIntegrationItem;
-  message: string;
   expired?: boolean;
   addAccount?: boolean;
   connectedAccounts?: string[];
@@ -91,7 +91,18 @@ function InlineConnectAction({
 }: InlineConnectActionProps) {
   return (
     <div className="flex w-full flex-col gap-2.5">
-      {problem && <p className="text-xs text-danger-400">{problem}</p>}
+      {/* The chat reply says why; the card only reports a connect that failed. */}
+      {problem && (
+        <div className="flex w-fit items-center gap-2 rounded-xl bg-warning-100/10 p-3">
+          <AlertCircleIcon
+            className="mt-0.5 shrink-0 text-warning-500"
+            size={16}
+          />
+          <p className="text-xs text-warning-700 dark:text-warning-400">
+            {problem}
+          </p>
+        </div>
+      )}
       {takesCredential ? (
         <ConnectorConnect
           integrationId={integration.id}
@@ -124,7 +135,6 @@ function InlineConnectAction({
 // chat message, a tool argument, or persisted anywhere.
 function IntegrationConnectCard({
   integration,
-  message,
   expired,
   addAccount,
   connectedAccounts,
@@ -154,14 +164,8 @@ function IntegrationConnectCard({
     Boolean(integration.authType === "bearer" && integration.requiresAuth);
   const connecting = phase === "connecting";
   const failed = phase === "failed";
-  // Only a real problem gets words: the refusal (the key form shows its own), or the account that lost its connection.
-  const problem = failed
-    ? takesCredential
-      ? null
-      : (error ?? null)
-    : state === "expired"
-      ? message
-      : null;
+  // Only a failed connect gets words here; a key form shows its own refusal.
+  const problem = failed && !takesCredential ? (error ?? null) : null;
 
   return (
     <div className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
@@ -238,7 +242,6 @@ export default function IntegrationConnectionPrompt({
 }: IntegrationConnectionPromptProps) {
   const {
     integration_id,
-    message,
     expired,
     add_account,
     connected_accounts,
@@ -257,7 +260,6 @@ export default function IntegrationConnectionPrompt({
   return integration ? (
     <IntegrationConnectCard
       integration={integration}
-      message={message}
       expired={expired}
       addAccount={add_account}
       connectedAccounts={connected_accounts}

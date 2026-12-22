@@ -276,10 +276,6 @@ it('should return false for non-palindrome', () => {
 - **Last updated**: 2025-01-01
 - **Compatible platforms**: Claude, ChatGPT, Gemini
 
-### Related skills
-- [backend-testing](../backend-testing/SKILL.md)
-- [code-review](../code-review/SKILL.md)
-
 ### Tags
 `#testing` `#test-strategy` `#TDD` `#unit-test` `#integration-test` `#E2E` `#code-quality`
 

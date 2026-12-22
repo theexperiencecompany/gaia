@@ -23,10 +23,12 @@ from composio_client.types.toolkit_retrieve_response import ToolkitRetrieveRespo
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.config.oauth_config import OAUTH_INTEGRATIONS, get_integration_by_id
+from app.config.settings import settings
 from app.constants.cache import ALL_USERS_TOOLS_CACHE_PATTERN
 from app.constants.integrations import MAX_USER_ADDED_TOOLKITS, IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators.caching import CacheInvalidator
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.oauth_models import OAuthIntegration
@@ -104,6 +106,38 @@ def plan_auth(toolkit: ToolkitRetrieveResponse) -> AuthPlan:
 
 def _auth_label(name: str) -> str:
     return f"GAIA {name}"
+
+
+def toolkit_credentials_refusal(toolkit_name: str) -> AppError:
+    """Return the one refusal for a toolkit this deployment cannot supply credentials for.
+
+    Self-host has an admin surface that can hold them; cloud does not, so cloud is
+    pointed at the app's MCP server instead. Both the user-add service and the
+    connect-by-name resolver raise this, so the copy cannot drift between them.
+    """
+    admin_managed = settings.deployment.instance_toolkits
+    log.warning(
+        f"{LogTag.COMPOSIO} Toolkit needs credentials this deployment cannot supply",
+        toolkit=toolkit_name,
+        deployment=settings.deployment.kind.value,
+        code="composio_toolkit_needs_credentials",
+    )
+    if admin_managed:
+        return AppError(
+            message=f"{toolkit_name} needs credentials that only an instance admin can provide",
+            fix="Ask an instance admin to enable it in Settings > Integrations setup",
+            status_code=422,
+            code="composio_toolkit_needs_credentials",
+        )
+    return AppError(
+        message=f"{toolkit_name} isn't available as a built-in integration",
+        fix=(
+            "Search for its official MCP server endpoint and connect that instead; "
+            "if you can't find one, ask the user for the link"
+        ),
+        status_code=422,
+        code="composio_toolkit_needs_credentials",
+    )
 
 
 def _managed_auth_options(name: str) -> AuthConfig:
@@ -240,10 +274,13 @@ async def enable_toolkit(
         slug, entry.name, _auth_options(entry.name, plan, credentials)
     )
 
-    origin: Literal["code", "instance"]
-    if code_integration is not None:
-        integration, origin = code_integration, "code"
-    else:
+    scheme = plan.scheme
+
+    @unit_of_work
+    async def enable() -> OAuthIntegration:
+        if code_integration is not None:
+            await set_stored_auth_config(code_integration.id, auth_config_id)
+            return code_integration
         if user_definition is not None:
             log.set_ns(
                 "composio_toolkit_takeover",
@@ -252,10 +289,14 @@ async def enable_toolkit(
                 reused_auth_config=reusable is not None,
             )
             await delete_user_toolkit(slug)
-        integration = await save_toolkit(_toolkit_record(entry, plan.scheme))
-        origin = "instance"
+        saved = await save_toolkit(_toolkit_record(entry, scheme))
+        await set_stored_auth_config(saved.id, auth_config_id)
+        return saved
+
+    integration = await enable()
+    origin: Literal["code", "instance"] = "code" if code_integration is not None else "instance"
+    if code_integration is None:
         spawn_background_task(_index_toolkit_tools(integration))
-    await set_stored_auth_config(integration.id, auth_config_id)
     log.set_ns(
         "composio_toolkit",
         slug=slug,
@@ -310,12 +351,7 @@ async def _define_user_toolkit(
     """Create the shared definition for a Composio-managed toolkit; return it and whether this call made it."""
     plan = plan_auth(await _retrieve(toolkit.slug))
     if not plan.composio_managed or plan.scheme is None:
-        raise AppError(
-            message=f"{toolkit.name} needs credentials that only an instance admin can provide",
-            fix="Ask an instance admin to enable it in Settings > Integrations setup",
-            status_code=422,
-            code="composio_toolkit_needs_credentials",
-        )
+        raise toolkit_credentials_refusal(toolkit.name)
     auth_config_id = await _create_auth_config(
         toolkit.slug, toolkit.name, _managed_auth_options(toolkit.name)
     )
@@ -359,12 +395,17 @@ async def add_toolkit_for_user(user_id: str, slug: str) -> AddedToolkit:
         return AddedToolkit(integration.id, integration.name, False, already_added=True)
     if integration is None or integration.origin == "user":
         await _refuse_over_user_cap(user_id)
-    created_definition = integration is None
-    if integration is None:
-        integration, created_definition = await _define_user_toolkit(user_id, toolkit)
-        if created_definition:
-            spawn_background_task(_index_toolkit_tools(integration))
-    await add_user_integration(user_id, integration.id, initial_status=IntegrationStatus.CREATED)
+    known = integration
+
+    @unit_of_work
+    async def add() -> tuple[OAuthIntegration, bool]:
+        added, created = (known, False) if known else await _define_user_toolkit(user_id, toolkit)
+        await add_user_integration(user_id, added.id, initial_status=IntegrationStatus.CREATED)
+        return added, created
+
+    integration, created_definition = await add()
+    if created_definition:
+        spawn_background_task(_index_toolkit_tools(integration))
     capture(
         UserId(user_id),
         IntegrationToolkitAdded(
@@ -377,6 +418,7 @@ async def add_toolkit_for_user(user_id: str, slug: str) -> AddedToolkit:
 
 
 @CacheInvalidator(key=ALL_USERS_TOOLS_CACHE_PATTERN)
+@unit_of_work
 async def disable_toolkit(slug: str) -> None:
     """Remove a toolkit the admin enabled; its Composio auth config is left in their project."""
     if not await remove_toolkit(slug):

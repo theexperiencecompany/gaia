@@ -5,13 +5,17 @@ Centralized general-purpose constants.
 """
 
 # Upper bound for every 1-based `page` query parameter. Unbounded, `page`
-# converted to a Mongo skip can overflow BSON's int64 and 500. int32 max is the
+# converted to a SQL offset can overflow Postgres's bigint and 500. int32 max is the
 # largest bound that cannot overflow for any page size we accept.
 MAX_PAGE_NUMBER = 2_147_483_647
 
 # Name of the explicit "this is my final answer" tool subagents call. The
 # bigtool override and the subagent runner both key off this constant.
 FINISH_TASK_NAME = "finish_task"
+# The executor's other ending: it waits on the user's answer. Its result is the question.
+ASK_USER_TOOL_NAME = "ask_user"
+#: The calls whose result is a run's final word.
+RUN_ENDING_TOOLS = frozenset({FINISH_TASK_NAME, ASK_USER_TOOL_NAME})
 
 # Comms tool that hands the turn off to the background executor. The
 # user-visible answer arrives later as a separate message, so follow-ups are
@@ -59,6 +63,9 @@ CHECKPOINT_PRUNE_MAX_THREADS_PER_RUN = 1000
 CHECKPOINT_PRUNE_MIN_CHECKPOINTS = 2
 # Upper bound on orphan (deleted-conversation) threads swept per run.
 CHECKPOINT_ORPHAN_SWEEP_MAX_THREADS = 2000
+
+# Threads per transaction when stripping superseded channel state from ancestors.
+CHECKPOINT_STRIP_BATCH_THREADS = 200
 
 # How long a finished spawn's thread is kept before the nightly sweep reclaims it.
 # It only has to outlive its parent turn's replay window, and HIL_APPROVAL_TIMEOUT_SECONDS

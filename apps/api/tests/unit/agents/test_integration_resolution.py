@@ -86,7 +86,8 @@ def _ui_graph_run(writer: MagicMock, *, expired: bool = False) -> Iterator[None]
             return_value={"configurable": {"source_category": "ui"}},
         ),
         patch(
-            "app.services.integrations.connect_request.current_stream_writer", return_value=writer
+            "app.services.integrations.connect_request.current_stream_writer",
+            return_value=writer,
         ),
         patch.object(user_integration_repository, "is_expired", AsyncMock(return_value=expired)),
     ):
@@ -160,7 +161,7 @@ class TestCheckIntegrationConnection:
 
 @pytest.mark.asyncio
 class TestGetIntegrationTarget:
-    async def test_platform_integration_comes_from_the_registry_without_touching_mongo(self):
+    async def test_platform_integration_comes_from_the_registry_without_touching_the_database(self):
         subagent = _make_subagent()
         with (
             patch(f"{TARGET}.get_subagent_by_id", return_value=subagent) as lookup,

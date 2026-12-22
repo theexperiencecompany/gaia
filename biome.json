@@ -45,6 +45,7 @@
       "!!.opencode",
       "!!.worktrees",
       "!!.jscpd-report",
+      "!!.e2e",
       "!**/pnpm-lock.yaml",
       "!**/*.lock",
       "!**/.env*",

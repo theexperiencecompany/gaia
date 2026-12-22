@@ -380,10 +380,7 @@ export default function TextBubble({
     return { approvalOutcomeByToolCallId: outcomes };
   }, [approvals]);
 
-  const renderCard = (
-    { key: entryKey, card }: (typeof cards)[number],
-    index: number,
-  ) => {
+  const renderCard = ({ key: entryKey, card }: (typeof cards)[number]) => {
     const toolName = card.tool_name;
 
     if (toolName === "todo_progress") {
@@ -410,7 +407,7 @@ export default function TextBubble({
         messageId={message_id}
         resetKey={typedData}
       >
-        {renderTool(toolName, typedData, index)}
+        {renderTool(toolName, typedData, { timestamp: card.timestamp })}
       </ChatItemBoundary>
     );
   };
@@ -433,9 +430,7 @@ export default function TextBubble({
         </ChatItemBoundary>
       )}
 
-      {cards.map((entry, index) =>
-        entry.after_text ? null : renderCard(entry, index),
-      )}
+      {cards.map((entry) => (entry.after_text ? null : renderCard(entry)))}
 
       {shouldShowTextBubble(text, isConvoSystemGenerated, systemPurpose) &&
         // Mid-stream a reply can have no bubbles yet, which would flash an empty bubble + tail.
@@ -509,9 +504,7 @@ export default function TextBubble({
           );
         })()}
 
-      {cards.map((entry, index) =>
-        entry.after_text ? renderCard(entry, index) : null,
-      )}
+      {cards.map((entry) => (entry.after_text ? renderCard(entry) : null))}
 
       {/* Every errored turn surfaces its failure and a retry. With no text this
           IS the message (a quiet error bubble, so reloads don't show an empty

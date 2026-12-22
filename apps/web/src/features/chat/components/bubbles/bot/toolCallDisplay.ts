@@ -1,5 +1,11 @@
-import type { ToolCallsDataEntryData } from "@shared/api/generated";
+import type {
+  HttpRequestDescription,
+  ToolCallsDataEntryData,
+} from "@shared/api/generated";
 import { formatToolName } from "@/features/chat/utils/chatUtils";
+
+const BASH_TOOL_NAME = "bash";
+const COMMAND_INPUT = "command";
 
 // Matches LoadingIndicator's expand animation.
 export const expandTransition = {
@@ -61,7 +67,23 @@ function categoryLabel(category: string | undefined): string {
     .join(" ");
 }
 
+/** How a bash call ended badly: the exit code the server recorded, when there is one, and the server's one-line summary. */
+export interface BashFailure {
+  exitCode: number | null;
+  summary: string;
+}
+
+/** A bash call as its row shows it; the server describes the command, the web only draws it. */
+export interface BashCallDisplay {
+  command: string;
+  program: string | null;
+  iconProgram: string | null;
+  http: HttpRequestDescription | null;
+  failure: BashFailure | null;
+}
+
 export interface ToolCallDisplay {
+  bash: BashCallDisplay | null;
   skillLabel: string | null;
   primaryLabel: string;
   secondaryLabel: string;
@@ -71,11 +93,33 @@ export interface ToolCallDisplay {
   hasDetails: boolean;
 }
 
+function deriveBashDisplay(
+  call: ToolCallsDataEntryData,
+): BashCallDisplay | null {
+  const command = call.inputs?.[COMMAND_INPUT];
+  if (call.tool_name !== BASH_TOOL_NAME || typeof command !== "string") {
+    return null;
+  }
+  return {
+    command,
+    program: call.program ?? null,
+    iconProgram: call.icon_program ?? null,
+    http: call.http ?? null,
+    failure: call.failed
+      ? {
+          exitCode: call.exit_code ?? null,
+          summary: call.failure_summary ?? "",
+        }
+      : null,
+  };
+}
+
 export function deriveToolCallDisplay(
   call: ToolCallsDataEntryData,
 ): ToolCallDisplay {
   // The skill label wins over any backend-provided custom message.
   const skillLabel = skillToolLabel(call);
+  const bash = deriveBashDisplay(call);
   // A finished call has its output; the server words it in the past tense when it has such a label.
   const finishedLabel = call.output == null ? null : call.finished_message;
   const primaryLabel =
@@ -87,7 +131,8 @@ export function deriveToolCallDisplay(
     call.integration_name || categoryLabel(call.tool_category);
   // `show_category === false` means the backend sent a curated, user-facing label;
   // the raw tool name under it would only show the user GAIA's internal machinery.
-  const secondaryLabel = call.show_category === false ? "" : integrationLabel;
+  const secondaryLabel =
+    call.show_category === false || bash ? "" : integrationLabel;
   // Hide the secondary when it adds nothing, e.g. "Gmail" under "Gmail search".
   const normPrimary = normalizeLabel(primaryLabel);
   const normSecondary = normalizeLabel(secondaryLabel);
@@ -104,6 +149,7 @@ export function deriveToolCallDisplay(
   const hasOutput =
     !call.terminal && !!call.output && call.output.trim().length > 0;
   return {
+    bash,
     skillLabel,
     primaryLabel,
     secondaryLabel,

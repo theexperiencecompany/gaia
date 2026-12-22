@@ -28,11 +28,12 @@ import time
 from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar, TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import urlsplit, urlunsplit
 import zoneinfo
 
 from arq.connections import ArqRedis
 from arq.jobs import JobDef
-from bson import ObjectId
+import asyncpg
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -44,12 +45,15 @@ from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
+from langgraph.store.base import SearchOp
 from loguru import logger as loguru_logger
-from motor.motor_asyncio import AsyncIOMotorCollection
 from prometheus_client import REGISTRY, CollectorRegistry
 from pydantic import Field, SecretStr
 from redis.asyncio.client import PubSub
 import respx
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.pool import NullPool
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -59,32 +63,40 @@ import uvicorn
 from workos.session import SessionModule
 
 from app.agents.llm.workers_ai import ChatWorkersAI
+from app.config.capability_requirements import required_keys
+from app.config.deployment import DeploymentKind, baseline_profile
 from app.config.rate_limits import RateLimitConfig
-from app.config.settings import settings
+from app.config.settings import Settings, settings
 from app.constants.analytics import AT_MOST_ONCE_TASK_NAME
 from app.constants.auth import SESSION_HINT_COOKIE
 from app.constants.chat import ConversationSource
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.trigger_gates import GateKind
+import app.db.postgresql as postgresql_module
+from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.schema_migrations import upgrade_to_head
 from app.models.conversation_log_models import LoggedEntry, Reply, ReplySettled, UserMessage
 from app.models.conversation_models import LogPage
 from app.models.conversation_screen_models import NoticeItem, ScreenItem, UserItem, WorkItem
 from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.screen import project_screen
 from app.services.hil.jev_client import decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.runtime.secrets_store import fernet_key_from
+from app.services.sandbox import execute_token
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.auth_utils import session_hint_cookie_domain
 from app.utils.file_links import FileLinks
 from app.utils.timezone import Timezone
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyItem, ReplyOutcome, ToolDataEntry
+from shared.py.ids import is_object_id, new_object_id
 from shared.py.wide_events import log, log_context
+from tests import redis_dbs
 
 #: Where a test deployment serves and opens files: a screen resolves every sandbox path against it.
 TEST_FILE_LINKS = FileLinks(api_host="https://api.gaia.test", web_app="https://gaia.test")
@@ -93,11 +105,25 @@ TEST_FILE_LINKS = FileLinks(api_host="https://api.gaia.test", web_app="https://g
 UNKNOWN_USER_ID = "6a387b78347776fca38bbd99"
 
 
+#: A stand-in for a required secret, long enough for every length guard Settings applies.
+SETTINGS_STUB = "x" * 64
+
+
+def required_settings_stubs(kind: DeploymentKind) -> dict[str, object]:
+    """Return Settings kwargs for ENV=kind with every key its baseline profile requires stubbed."""
+    stubs: dict[str, object] = {"ENV": kind}
+    for name in required_keys(baseline_profile(kind)):
+        stubs[name] = 0 if Settings.model_fields[name].annotation == int | None else SETTINGS_STUB
+    return stubs
+
+
 async def users_get(user_id: str) -> UserDocument | None:
     """Stand in for user_repository.get: a non-ObjectId and UNKNOWN_USER_ID name no row."""
-    if not ObjectId.is_valid(user_id) or user_id == UNKNOWN_USER_ID:
+    if not is_object_id(user_id) or user_id == UNKNOWN_USER_ID:
         return None
-    return UserDocument.model_validate({"id": user_id, "onboarding": {"completed": True}})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "id": user_id, "onboarding": {"completed": True}}
+    )
 
 
 def session_set_cookie(name: str, value: str, max_age: int, *, secure: bool) -> str:
@@ -175,22 +201,6 @@ def load_llm_stub_module(name: str) -> ModuleType:
     return module
 
 
-# Resolved DB is never 0 (the app's live DB, flushed by this helper's teardown).
-# GAIA_REDIS_DB_BASE (default 8) moves the high-DB block; CI lanes get 8 + r*32
-# (scripts/ci/test-services.sh runs Redis with --databases 448).
-try:
-    _TEST_REDIS_DB_BLOCK_START = int(os.environ.get("GAIA_REDIS_DB_BASE", "8"))
-except ValueError:
-    _TEST_REDIS_DB_BLOCK_START = 8
-# Each lane owns a 32-DB stripe, giving 24 flushable DBs (8-31 for base 8,
-# 40-63 for base 40, ...) with DB 0 of the server untouched.
-_TEST_REDIS_STRIPE = 32
-_TEST_REDIS_STRIPE_BASE = _TEST_REDIS_DB_BLOCK_START - (
-    _TEST_REDIS_DB_BLOCK_START % _TEST_REDIS_STRIPE
-)
-_TEST_REDIS_DB_BLOCK_SIZE = _TEST_REDIS_STRIPE - (_TEST_REDIS_DB_BLOCK_START % _TEST_REDIS_STRIPE)
-
-
 class LedgerFacts(TypedDict):
     """A ledger row's outcome and action, as ledger_facts sets them."""
 
@@ -224,10 +234,10 @@ async def published_broadcasts(pubsub: PubSub, user_id: str) -> list[dict[str, o
 def worker_redis_url(base_url: str) -> str:
     """Return a Redis URL with a per-xdist-worker DB number that is safe to flush.
 
-    The resolved DB is never 0 (the app's live DB); an unpinned or DB-0 URL is
-    relocated into a high-DB block of 24 DBs starting at GAIA_REDIS_DB_BASE
-    (default 8). Setting that to 8 + lane*32 gives each CI lane its own
-    32-DB stripe on one shared Redis (see scripts/ci/test-services.sh).
+    The resolved DB is never 0 (the app's live DB): every URL lands in a block of
+    24 DBs starting at GAIA_REDIS_DB_BASE (default 8), one per worker, a pinned DB
+    only shifting where the rotation starts. Setting the base to 8 + lane*32 gives
+    each CI lane its own 32-DB stripe on one shared Redis (scripts/ci/test-services.sh).
     """
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
     try:
@@ -236,18 +246,64 @@ def worker_redis_url(base_url: str) -> str:
         worker_num = 0
     match = re.search(r"/(\d+)$", base_url)
     configured_db = int(match.group(1)) if match else 0
-    # The per-lane block is 24 DBs wide, room for 24 workers with no wrapping;
-    # wrapping only happens past 24 workers, a deliberate documented degradation.
-    if configured_db:
-        # Deliberate non-zero DB: offset per worker within this lane's stripe,
-        # but never land on the stripe's DB 0.
-        offset = (configured_db + worker_num) % _TEST_REDIS_STRIPE
-        db = _TEST_REDIS_STRIPE_BASE + offset if offset else _TEST_REDIS_DB_BLOCK_START
-    else:
-        db = _TEST_REDIS_DB_BLOCK_START + (worker_num % _TEST_REDIS_DB_BLOCK_SIZE)
+    db = redis_dbs.worker_db(configured_db, worker_num)
     if match:
         return re.sub(r"/\d+$", f"/{db}", base_url)
     return base_url.rstrip("/") + f"/{db}"
+
+
+#: Which checkout runs the suite: two worktrees' runs on one lane would wipe each other's rows.
+_CHECKOUT = hashlib.sha256(str(Path(__file__).resolve().parents[3]).encode()).hexdigest()[:8]
+_migrated_databases: set[str] = set()
+
+
+def worker_database_url(purpose: str) -> str:
+    """Return a database beside DATABASE_URL's that only this checkout's xdist worker uses for purpose."""
+    parts = urlsplit(os.environ["DATABASE_URL"])
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    return urlunsplit(parts._replace(path=f"{parts.path}_{purpose}_{_CHECKOUT}_{worker}"))
+
+
+async def recreate_migrated_database(url: str) -> None:
+    """Drop url's database, then create it again and migrate it to head: what was in it is gone."""
+    parts = urlsplit(url)
+    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
+    try:
+        await admin.execute(f'DROP DATABASE IF EXISTS "{parts.path.lstrip("/")}" WITH (FORCE)')
+    finally:
+        await admin.close()
+    _migrated_databases.discard(url)
+    await ensure_migrated_database(url)
+
+
+def create_test_engine(url: str, *, pooled: bool = True) -> AsyncEngine:
+    """Build an engine on url; pooled reuses connections, whose SCRAM login costs ~35 ms of CPU each.
+
+    Only a test that reads settings a connection takes at login (ALTER ROLE, ALTER DATABASE) needs
+    a connection per operation.
+    """
+    if pooled:
+        return postgresql_module.create_postgres_engine(url, max_overflow=-1)
+    return postgresql_module.create_postgres_engine(url, poolclass=NullPool)
+
+
+async def ensure_migrated_database(url: str) -> None:
+    """Create url's database when it is missing and migrate it to head, once per process."""
+    if url in _migrated_databases:
+        return
+    parts = urlsplit(url)
+    name = parts.path.lstrip("/")
+    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
+    try:
+        if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
+            await admin.execute(f'CREATE DATABASE "{name}"')
+    finally:
+        await admin.close()
+    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
+    async with engine.begin() as connection:
+        await connection.run_sync(upgrade_to_head)
+    await engine.dispose()
+    _migrated_databases.add(url)
 
 
 @contextmanager
@@ -286,7 +342,9 @@ def trigger_gate_seams(tz: Timezone, *, now: datetime | None = None) -> Iterator
     ):
         if now is not None:
             clock.enter_context(time_machine.travel(now, tick=False))
-        owner = UserDocument(id="gate-owner", timezone=tz.value)
+        owner = UserDocument(
+            email="user@example.com", id="d052d5912053f4603f062863", timezone=tz.value
+        )
         users.get = AsyncMock(return_value=owner)
         yield SimpleNamespace(
             jev=router.post(decisions_url(None)),
@@ -432,20 +490,16 @@ def local_timezone(tz_name: str) -> Iterator[None]:
             time.tzset()
 
 
-async def stored_conversation(
-    conversations: AsyncIOMotorCollection, conversation_id: str
-) -> dict[str, Any] | None:
-    """Read a stored conversation's head with its screen items, as a load projects them from its entries."""
-    head = await conversations.find_one({"conversation_id": conversation_id})
-    if head is None:
-        return None
-    doc = await conversation_repository.get(conversation_id, user_id=head["user_id"])
-    items = (
-        []
-        if doc is None
-        else [item.model_dump(mode="json") for item in shown_items(conversation_id, doc)]
+async def stored_conversation(conversation_id: str) -> dict[str, Any] | None:
+    """Read a stored conversation with its screen items, as a load projects them from its entries."""
+    owner = (await conversation_repository.owners_of([conversation_id])).get(conversation_id)
+    doc = (
+        None if owner is None else await conversation_repository.get(conversation_id, user_id=owner)
     )
-    return {**head, "items": items}
+    if doc is None:
+        return None
+    items = [item.model_dump(mode="json") for item in shown_items(conversation_id, doc)]
+    return {**doc.model_dump(), "items": items}
 
 
 def shown_items(conversation_id: str, page: LogPage) -> list[ScreenItem]:
@@ -473,17 +527,31 @@ def item_cards(item: ScreenItem) -> tuple[ToolDataEntry, ...]:
             return ()
 
 
-def worker_mongo_db_name(base_name: str | None = None) -> str:
-    """Return a per-xdist-worker MongoDB database name.
+def worker_rabbitmq_url(base_url: str) -> str:
+    """Return base_url on this xdist worker's own vhost, <GAIA_RABBITMQ_VHOST_BASE>_gw<n>.
 
-    Same reason as worker_redis_url: fixtures wipe collections with
-    delete_many({}) on setup/teardown, so a shared database lets one worker
-    clear another's in-flight documents. Base defaults to GAIA_MONGO_DB_BASE
-    (default gaia_test) so CI lanes can share one mongod without colliding.
+    scripts/ci/test-services.sh provisions GAIA_RABBITMQ_WORKER_VHOSTS of them and publishes
+    both: a browser stack's bot is the one consumer of its outbound queue, so stacks sharing
+    a vhost took each other's deliveries. A vhost it never made fails here, by name.
     """
-    base = base_name if base_name is not None else os.environ.get("GAIA_MONGO_DB_BASE", "gaia_test")
+    base = _prepared_by_test_services("GAIA_RABBITMQ_VHOST_BASE")
+    count = int(_prepared_by_test_services("GAIA_RABBITMQ_WORKER_VHOSTS"))
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
-    return f"{base}_{worker}"
+    if int(worker.removeprefix("gw")) >= count:
+        raise RuntimeError(
+            f"xdist worker {worker} has no RabbitMQ vhost: test-services.sh made {count}"
+        )
+    return urlsplit(base_url)._replace(path=f"/{base}_{worker}").geturl()
+
+
+def _prepared_by_test_services(variable: str) -> str:
+    value = os.environ.get(variable)
+    if not value:
+        raise RuntimeError(
+            f"{variable} is unset: run the test through scripts/ci/test-services.sh "
+            "(mise test:one:services), which prepares the lane and publishes it"
+        )
+    return value
 
 
 class BindableToolsFakeModel(FakeMessagesListChatModel):
@@ -910,11 +978,17 @@ def tamper_signature(token: str) -> str:
     return f"{head}.{replacement}{signature[1:]}"
 
 
+def signed_sandbox_token(claims: Mapping[str, object]) -> str:
+    """Sign a hand-built sandbox token payload, as a forged or older-shaped token carries it."""
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode()
+    return f"{payload}.{execute_token._sign(payload.encode())}"
+
+
 CREDENTIAL_STORE_SECRET = "unit-test-instance-secret"
 
 
 class InMemoryCredentialStore:
-    """The credential store's Mongo rows, held encrypted in memory exactly as the service reads them."""
+    """The credential store's Postgres rows, held encrypted in memory exactly as the service reads them."""
 
     def __init__(self) -> None:
         self.configs: dict[str, ProviderConfig] = {}
@@ -1000,6 +1074,28 @@ def tool_call_request(
             store=None,
         ),
     )
+
+
+FAKE_SANDBOX_ID = "sbx-9"
+
+
+def fake_sandbox(run: AsyncMock | None = None) -> AsyncMock:
+    """Build a sandbox whose commands.run is run (default: exit 0, "ok") and whose file calls are awaitable."""
+    sbx = AsyncMock()
+    sbx.sandbox_id = FAKE_SANDBOX_ID
+    sbx.commands = SimpleNamespace(
+        run=run or AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
+    )
+    sbx.files = AsyncMock()
+    return sbx
+
+
+def acquire_yielding(sbx: object) -> MagicMock:
+    """Stand in for acquire_sandbox: every call opens a context that yields sbx."""
+    manager = MagicMock()
+    manager.__aenter__ = AsyncMock(return_value=sbx)
+    manager.__aexit__ = AsyncMock(return_value=False)
+    return MagicMock(return_value=manager)
 
 
 # ---------------------------------------------------------------------------
@@ -1147,10 +1243,10 @@ async def log_history(
 
     messages are what a client reads back: type ("user" or "bot"), response, and message_id.
     """
-    log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
     asked: list[LoggedEntry] = []
     for message in messages:
-        message_id = message.get("message_id") or f"m-{ObjectId()}"
+        message_id = message.get("message_id") or f"m-{new_object_id()}"
         if message["type"] == "user":
             said = UserMessage(
                 id=message_id, text=message["response"], surface=ConversationSource.WEB
@@ -1174,3 +1270,65 @@ async def log_history(
         )
         await log.append(conversation_id, user_id, settle)
         asked = []
+
+
+async def ensure_postgres_user(engine: AsyncEngine, user_id: str) -> bool:
+    """Insert the bare users row a user-owned row's foreign key needs; True when this call made it."""
+    async with engine.begin() as connection:
+        inserted = await connection.execute(
+            text(
+                "INSERT INTO users (id, email) VALUES (:id, :email)"
+                " ON CONFLICT DO NOTHING RETURNING id"
+            ),
+            {"id": user_id, "email": f"{user_id}@example.com"},
+        )
+        return inserted.first() is not None
+
+
+async def ensure_postgres_conversation(
+    engine: AsyncEngine, conversation_id: str, user_id: str
+) -> None:
+    """Insert the bare conversations head (and its user) a conversation-owned row's foreign key needs."""
+    await ensure_postgres_user(engine, user_id)
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO conversations (conversation_id, user_id, source)"
+                " VALUES (:conversation_id, :user_id, :source) ON CONFLICT DO NOTHING"
+            ),
+            {
+                "conversation_id": conversation_id,
+                "user_id": user_id,
+                "source": ConversationSource.WEB.value,
+            },
+        )
+
+
+async def drop_postgres_user(engine: AsyncEngine, user_id: str) -> None:
+    """Delete a users row and, by cascade, every row it owns."""
+    async with engine.begin() as connection:
+        await connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+
+
+async def delete_bot_sessions(*platform_user_ids: str) -> None:
+    """Delete every bot session of these platform accounts, DMs and channels alike."""
+    for session in await bot_session_repository.list_sessions():
+        if session.platform_user_id in platform_user_ids:
+            await bot_session_repository.delete_by_session_key(session.session_key)
+
+
+def search_store(answer: Callable[[SearchOp], list[Any]]) -> MagicMock:
+    """Build a BaseStore double whose abatch answers each SearchOp with answer(op), in order."""
+    store = MagicMock()
+    store.abatch = AsyncMock(side_effect=lambda ops: [answer(op) for op in ops])
+    return store
+
+
+def searched_namespaces(store: MagicMock) -> list[tuple[str, ...]]:
+    """Return the namespace of every search the double's abatch received."""
+    return [op.namespace_prefix for call in store.abatch.await_args_list for op in call.args[0]]
+
+
+def value_error_match(message: str) -> str:
+    """Return the pytest.raises match for a model validator whose ValueError says exactly message."""
+    return rf"Value error, {re.escape(message)} \[type=value_error"

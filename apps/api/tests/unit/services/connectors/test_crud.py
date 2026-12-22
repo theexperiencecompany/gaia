@@ -186,8 +186,6 @@ async def test_a_first_define_creates_a_private_bearer_connector_with_the_provid
         managed_by="connector",
         created_by=OWNER,
         connector_config=spec,
-        requires_auth=True,
-        auth_type="bearer",
         tools=[StoredIntegrationTool(name=RUN_CONNECTOR_TOOL, description=spec.capability)],
         icon_url=ICON_URL,
         created_at=NOW,

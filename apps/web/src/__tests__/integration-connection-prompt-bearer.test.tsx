@@ -101,7 +101,6 @@ function prompt(
   return {
     integration_id: integration.id,
     integration_name: "Custom",
-    message: "Connect it",
     expired: false,
     add_account: false,
     connected_accounts: [],
@@ -220,7 +219,6 @@ describe("IntegrationConnectionPrompt: adding another account", () => {
       [connectedGmail],
       prompt(connectedGmail, {
         integration_name: "Gmail",
-        message: "Add another Gmail account.",
         add_account: true,
         connected_accounts: ["Work", "me@gmail.com"],
       }),
@@ -246,7 +244,6 @@ describe("IntegrationConnectionPrompt: adding another account", () => {
       [connectedGmail],
       prompt(connectedGmail, {
         integration_name: "Gmail",
-        message: "Your Gmail account work@acme.com lost its connection.",
         expired: true,
         reconnect_account: { id: "ca_work", name: "work@acme.com" },
       }),

@@ -9,6 +9,7 @@ interface -- and one run under __main__ pins that the script guard fires.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import json
 import os
 import runpy
@@ -25,6 +26,12 @@ from app.config.browser_host_settings import browser_host_settings
 
 @pytest.mark.unit
 class TestBrowserHostEntrypoint:
+    @pytest.fixture(autouse=True)
+    def _own_environment(self) -> Iterator[None]:
+        """Undo the process name main() sets in os.environ, whether or not it was set before."""
+        with patch.dict(os.environ):
+            yield
+
     def test_runs_uvicorn_with_the_app_on_configured_bind_and_port(self) -> None:
         with (
             patch("uvicorn.run") as mock_run,

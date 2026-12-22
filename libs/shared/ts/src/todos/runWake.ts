@@ -2,7 +2,7 @@ import type { TodoRunWake } from "../api/generated";
 import { getTriggerDisplayInfoBySlug } from "../workflows/triggerDisplay";
 
 /** Words for one watched event, from the trigger display registry; its id when it has none. */
-function eventLabel(triggerName: string): string {
+export function eventLabel(triggerName: string): string {
   return (
     getTriggerDisplayInfoBySlug(triggerName, {
       type: "integration",
@@ -22,5 +22,7 @@ export function describeTodoRunWake(wake: TodoRunWake): string {
       return wake.approval_summary
         ? `You approved: ${wake.approval_summary}`
         : "You approved it";
+    case "watch_expired":
+      return `Watch ${wake.trigger_names.map(eventLabel).join(" and ")} ended without firing`;
   }
 }

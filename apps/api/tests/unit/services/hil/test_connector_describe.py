@@ -48,7 +48,6 @@ def test_the_approval_card_says_what_a_rest_write_does_in_plain_words() -> None:
     description = _describe(["POST", "/emails", "--json", body])
 
     assert description.headline == "Send an email with Resend"
-    assert description.question == "OK to send an email with Resend?"
     assert _shown(description) == {
         "From": "ops@acme.dev",
         "To": "team@acme.dev",

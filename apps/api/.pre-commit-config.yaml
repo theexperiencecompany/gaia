@@ -1,49 +1,14 @@
-# Ruff, bandit and pip-audit run from the root pyproject's lint group (uv.lock),
-# the version CI and mise run; tools/lints/check_tool_pins.py fails on a uvx copy.
+# Ruff runs once, from the root config: it resolves each file's own ruff config, apps/api's included.
 # Commit-time only; the pre-push stage belongs to the root ci:local hook.
 default_stages: [pre-commit]
 
 repos:
-  - repo: local
-    hooks:
-      - id: ruff
-        name: ruff check
-        entry: mise exec -- uv run --frozen --no-build --isolated --only-group lint ruff check --force-exclude --fix --exit-non-zero-on-fix
-        language: system
-        types_or: [python, pyi]
-        stages: [pre-commit]
-        priority: 0
-      - id: ruff-format
-        name: ruff format
-        entry: mise exec -- uv run --frozen --no-build --isolated --only-group lint ruff format --force-exclude
-        language: system
-        types_or: [python, pyi]
-        stages: [pre-commit]
-        priority: 0
-
   # prek runs this nested config with the working directory set to apps/api
   # ("Running hooks for `apps/api`"), so entries are relative to apps/api —
   # repo-root tools live at ../../tools. Root-relative paths here fail with
   # "can't open file 'apps/api/tools/...'" the moment a hook actually fires.
   - repo: local
     hooks:
-      - id: bandit
-        name: Bandit Security Check
-        language: system
-        # Load [tool.bandit] skips from the root pyproject.toml — bandit's config
-        # discovery only looks in the hook cwd (apps/api), which has no section.
-        entry: mise exec -- bash -c "uv run --frozen --no-build --isolated --only-group lint bandit -c \"$(git rev-parse --show-toplevel)/pyproject.toml\" -r app --exclude app/agents/prompts"
-        types: [python]
-        pass_filenames: false
-        priority: 0
-
-      - id: pip-audit
-        name: Pip Audit
-        language: system
-        entry: mise exec -- bash -c "uv export --no-dev --frozen --no-emit-header 2>/dev/null | uv run --frozen --no-build --isolated --only-group lint pip-audit --disable-pip --no-deps -r /dev/stdin"
-        pass_filenames: false
-        priority: 0
-
       - id: outbound-topology-parity
         name: Outbound topology parity (Python <-> TypeScript)
         language: system
@@ -64,9 +29,11 @@ repos:
         # interpreter replaces the system python3 (3.9 on macOS crashes ast.parse
         # on the app's 3.10+ syntax). tools/lints/*.py is outside apps/api and
         # cannot be matched here; the root config must guard that side.
-        entry: mise exec -- uv run --no-project --isolated python ../../tools/lints/run.py app tests
+        # Only the staged files: every rule is per-file, and the whole tree took 99s
+        # (CI's custom-lints check still scans it all).
+        entry: mise exec -- uv run --no-project --isolated python ../../tools/lints/run.py
         files: ^(app|tests)/.*\.py$
-        pass_filenames: false
+        require_serial: true
         priority: 0
 
       - id: gaia-import-cost
@@ -115,5 +82,7 @@ repos:
         # "Unterminated string literal", "Invalid character '—'" — which reads
         # as broken Python rather than a scope mistake.
         files: ^app/.*\.py$
-        pass_filenames: true
+        # One mypy over the staged files, on the worktree's warm incremental cache: a
+        # few seconds. Parallel batches each started cold and imported the whole app.
+        require_serial: true
         priority: 0

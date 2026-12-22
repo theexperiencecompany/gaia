@@ -92,7 +92,9 @@ def extract_emails(text: str) -> list[str]:
 
 @router.get("/search/email", response_model=EmailSearchResponse)
 @tiered_rate_limit("web_search")
-async def search_email_endpoint(query: str) -> EmailSearchResponse:
+async def search_email_endpoint(
+    query: str, user_id: str = Depends(get_user_id)
+) -> EmailSearchResponse:
     """
     Search for official contact email addresses related to the given query.
 
@@ -103,6 +105,7 @@ async def search_email_endpoint(query: str) -> EmailSearchResponse:
         EmailSearchResponse: The extracted email addresses, combined text, and search data.
     """
     log.set(
+        user={"id": user_id},
         search=SearchContext(query=user_text_shape(query), mode="web", scope=["emails"]),
     )
     search_data = await perform_search(

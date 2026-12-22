@@ -1,30 +1,29 @@
-"""The connector journeys' world: real Mongo, Redis and Postgres, the real docker runner, the provider simulator.
+"""The connector journeys' world: real Redis and Postgres, the real docker runner, the provider simulator.
 
 Run: mise connectors:e2e [connector ids]. Opt-in (marker connector_e2e): the first call of each
 connector builds its runner image, which downloads its CLI or SDK.
 """
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.e2e.connectors.cases import CASES, DRAFTS
 from tests.e2e.connectors.provider_sim import ProviderSim, running_sim
-from tests.integration.real.db_fixtures import pg_engine
+from tests.integration.real.db_fixtures import make_user, pg_engine
 from tests.integration.real.ledger_fixtures import edges
 
 from app.config.settings import settings
+from app.models.integration_models import Integration
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.install import install_hosts
 from app.services.connectors.runner import RunOutcome, RunRequest
 from app.services.connectors.service import load_connector
+from app.services.integrations.custom_crud import insert_custom_integration
 
-__all__ = ["edges", "pg_engine"]
+__all__ = ["edges", "make_user", "pg_engine"]
 
 _TIER = Path(__file__).parent
 
@@ -91,28 +90,20 @@ async def journey_sim(
 
 
 @pytest.fixture
-async def seeded_draft(
-    request: pytest.FixtureRequest, mongo_db: AsyncIOMotorDatabase, user_id: str
-) -> AsyncIterator[None]:
-    """Put the user's drafted connector in the database for the journey, and take it out after."""
+async def seeded_draft(request: pytest.FixtureRequest, user_id: str) -> None:
+    """Put the user's drafted connector in the database for the journey; deleting the user takes it out."""
     params = request.node.callspec.params if hasattr(request.node, "callspec") else {}
     case = CASES.get(params.get("connector_id", ""))
-    if case is None or case.draft is None:
-        yield
-        return
-    integration_id = DRAFTS[case.draft]["integration_id"]
-    await mongo_db["integrations"].delete_many({"integration_id": integration_id})
-    await mongo_db["integrations"].insert_one({**DRAFTS[case.draft], "created_by": user_id})
-    yield
-    await mongo_db["integrations"].delete_many({"created_by": user_id})
+    if case is not None and case.draft is not None:
+        await insert_custom_integration(
+            user_id, Integration.model_validate({**DRAFTS[case.draft], "created_by": user_id})
+        )
 
 
 @pytest.fixture
-async def user_id(pg_engine: AsyncEngine) -> AsyncIterator[str]:
-    uid = str(ObjectId())
-    yield uid
-    async with pg_engine.begin() as conn:
-        await conn.execute(text("DELETE FROM mcp_credentials WHERE user_id = :u"), {"u": uid})
+async def user_id(pg_engine: AsyncEngine, make_user: Callable[[], Awaitable[str]]) -> str:
+    """Seed a real users row; the connector, its link and its credential cascade away with it."""
+    return await make_user()
 
 
 @pytest.fixture

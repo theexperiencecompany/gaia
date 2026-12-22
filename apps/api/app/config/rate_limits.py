@@ -10,6 +10,8 @@ from enum import Enum
 
 from pydantic import BaseModel
 
+from app.constants.browser import BROWSER_RATE_LIMIT_FEATURE
+from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.connectors import (
     CONNECTOR_CALLS_FEATURE,
     CONNECTOR_RUNNER_SECONDS_FEATURE,
@@ -56,10 +58,6 @@ class TieredRateLimits(BaseModel):
     free: RateLimitConfig = RateLimitConfig()
     pro: RateLimitConfig = RateLimitConfig()
     info: FeatureInfo
-    # False for infra/polling endpoints (artifact fetches, agent file reads,
-    # system notifications) that would otherwise drown out the activity
-    # heatmap and distort the cross-user percentile thresholds.
-    counts_as_activity: bool = True
 
 
 # RECOMMENDED FEATURE LIMITS FOR $30/MONTH
@@ -113,7 +111,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Session Files",
             description="Fetch workspace artifacts and uploaded files",
         ),
-        counts_as_activity=False,  # polling, not a user action
     ),
     # SKILLS
     "skill_operations": TieredRateLimits(
@@ -158,7 +155,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Onboarding Generation",
             description="Generate onboarding questions and writing-style examples",
         ),
-        counts_as_activity=False,  # setup, not day-to-day product use
     ),
     # WEB FEATURES (Moderate Cost)
     "web_search": TieredRateLimits(
@@ -201,10 +197,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Trigger Workflow Executions",
             description="Automated workflow executions triggered by integrations",
         ),
-        # System-driven fires, not user actions: counting them let a user's own
-        # automation keep them "active" forever (masking dormancy) and inflated
-        # the activity heatmap / percentile badges with runs nobody performed.
-        counts_as_activity=False,
     ),
     "trigger_todo_executions": TieredRateLimits(
         free=RateLimitConfig(day=5, month=20),  # Mirrors the workflow trial cap
@@ -215,8 +207,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         ),
         # Separate from trigger_workflow_executions so a chatty subscription cannot
         # exhaust the budget a user's workflows depend on, and vice versa.
-        # System-driven, so it does not count toward activity — same as workflows.
-        counts_as_activity=False,
     ),
     # PRODUCTIVITY TOOLS (Generous - Core Value)
     "todo_operations": TieredRateLimits(
@@ -296,7 +286,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Connector Runtime",
             description="Seconds of sandbox time your connector calls used",
         ),
-        counts_as_activity=False,  # a charge for a call already counted
     ),
     DEFINE_CONNECTOR_FEATURE: TieredRateLimits(
         # Each definition runs its self-check in a runner before anything is saved.
@@ -307,6 +296,16 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             description="Define a connector for a service GAIA doesn't ship one for",
         ),
     ),
+    CONNECTED_APP_RUN_CODE_FEATURE_KEY: TieredRateLimits(
+        # The same sandbox compute as bash_execution, kept apart so an outside app's scripts
+        # cannot spend the budget the user's own agent runs on.
+        free=RateLimitConfig(day=10, month=100),  # TUNE
+        pro=RateLimitConfig(day=1500, month=45000),
+        info=FeatureInfo(
+            title="Connected App Scripts",
+            description="Scripts an outside AI app runs in your GAIA sandbox",
+        ),
+    ),
     "workspace_read": TieredRateLimits(
         free=RateLimitConfig(day=500, month=15000),
         pro=RateLimitConfig(day=20000, month=600000),
@@ -314,7 +313,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Workspace Read",
             description="Read files from the persistent coding workspace",
         ),
-        counts_as_activity=False,  # high-frequency agent reads, not a user action
     ),
     "workspace_write": TieredRateLimits(
         free=RateLimitConfig(day=50, month=1000),  # TUNE — trial use, not automation
@@ -365,7 +363,7 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         ),
     ),
     # BROWSER AUTOMATION (Heaviest: a real browser + vision model per task)
-    "browser_task": TieredRateLimits(
+    BROWSER_RATE_LIMIT_FEATURE: TieredRateLimits(
         free=RateLimitConfig(day=2, month=10),
         pro=RateLimitConfig(day=30, month=600),
         info=FeatureInfo(
@@ -383,7 +381,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         free=RateLimitConfig(day=50, month=1000),  # Reduced from 100/2000 (too generous)
         pro=RateLimitConfig(day=7500, month=225000),  # +50% (5000→7500, 150000→225000)
         info=FeatureInfo(title="Notification Operations", description="Manage user notifications"),
-        counts_as_activity=False,  # system-driven, not a user action
     ),
     # MARKETPLACE (Community)
     "integration_publish": TieredRateLimits(

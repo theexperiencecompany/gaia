@@ -23,6 +23,10 @@ class LogTag:
 SSE_DATA_PREFIX = "data:"
 # The frame shapes this worker reads, sent as the events route's wire parameter.
 EVENTS_WIRE = 2
+
+# The API's code for a 503 while GAIA is switched off for an upgrade (apps/api/app/constants/error_codes.py).
+MAINTENANCE_ERROR_CODE = "MAINTENANCE"
+MAINTENANCE_LINE = "GAIA is being upgraded right now. Please try again in a few minutes."
 # The frontend's data-channel topics: display events, and the session's conversation id and title.
 FRONTEND_STREAM_TOPIC = "backend-stream-event"
 CONVERSATION_ID_TOPIC = "conversation-id"
@@ -42,8 +46,8 @@ TTS_FINAL_MIN_CHARS = 1
 OPEN_TAG_DEFER_CAP = 4
 
 # Prometheus metrics server (lk_agents_* worker metrics, scraped by the
-# observability stack). 9102 avoids the ARQ worker's 9100 when both run
-# natively on one host. The multiproc dir lets prometheus_client aggregate
+# observability stack). 9102 stays off 9100, the conventional
+# node_exporter port. The multiproc dir lets prometheus_client aggregate
 # metrics from LiveKit's forked job processes into the main worker's /metrics.
 PROMETHEUS_METRICS_PORT = 9102
 # World-readable metric shards only — nothing sensitive lands in this directory.
@@ -74,6 +78,8 @@ __all__ = [
     "LogTag",
     "SSE_DATA_PREFIX",
     "EVENTS_WIRE",
+    "MAINTENANCE_ERROR_CODE",
+    "MAINTENANCE_LINE",
     "FRONTEND_STREAM_TOPIC",
     "CONVERSATION_ID_TOPIC",
     "CONVERSATION_DESCRIPTION_TOPIC",

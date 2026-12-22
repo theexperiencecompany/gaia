@@ -19,8 +19,9 @@ class TestClock:
     def test_missing_timezone_is_utc(self) -> None:
         assert resolve_clock(None).tz is UTC
 
-    def test_unknown_timezone_reads_as_utc_like_every_other_clock(self) -> None:
-        assert resolve_clock("Nowhere/City").tz is UTC
+    def test_an_unknown_timezone_is_refused_rather_than_read_as_utc(self) -> None:
+        with pytest.raises(ValueError, match="unknown timezone 'Nowhere/City'"):
+            resolve_clock("Nowhere/City")
 
     def test_a_stored_utc_offset_is_the_users_clock(self) -> None:
         clock = resolve_clock("+05:30")
@@ -44,17 +45,12 @@ class TestClock:
         clock = resolve_clock("Pacific/Kiritimati")
 
         assert clock.now_local.tzinfo == ZoneInfo("Pacific/Kiritimati")
-        assert clock.date_str == clock.now_local.date().isoformat()
+        assert clock.today == clock.now_local.date()
         assert clock.day_of_year == clock.now_local.timetuple().tm_yday
 
     def test_day_start_is_local_midnight_in_utc(self) -> None:
         tz = ZoneInfo("Asia/Kolkata")
-        clock = UserClock(
-            tz=tz,
-            now_local=datetime(2026, 10, 13, 9, 30, tzinfo=tz),
-            date_str="2026-10-13",
-            day_of_year=286,
-        )
+        clock = UserClock(tz=tz, now_local=datetime(2026, 10, 13, 9, 30, tzinfo=tz))
 
         assert clock.day_start() == datetime(2026, 10, 12, 18, 30, tzinfo=UTC)
         assert clock.day_start(days_ago=1) == datetime(2026, 10, 11, 18, 30, tzinfo=UTC)

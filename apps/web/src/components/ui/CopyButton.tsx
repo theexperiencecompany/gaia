@@ -23,6 +23,8 @@ interface CopyButtonProps {
   copied?: boolean;
   /** The caller's own copy handler, used in place of copying `textToCopy`. */
   onCopy?: () => void;
+  /** Called once the built-in copy has succeeded. */
+  onCopied?: () => void;
 }
 
 /** An icon button that copies text, and shows a check for a moment once it landed. */
@@ -34,6 +36,7 @@ export default function CopyButton({
   className = "",
   copied: externalCopied,
   onCopy,
+  onCopied,
 }: CopyButtonProps) {
   const [internalCopied, setInternalCopied] = useState(false);
   const reset = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -52,6 +55,7 @@ export default function CopyButton({
       return;
     }
     if (!(await copyWithFeedback(textToCopy))) return;
+    onCopied?.();
     setInternalCopied(true);
     if (reset.current) clearTimeout(reset.current);
     reset.current = setTimeout(

@@ -1,10 +1,9 @@
 """Gather every producer's candidates for one brief, daily or weekly, numbered once and deduplicated."""
 
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from app.constants.briefing import BRIEF_POOL_PER_APP, BRIEF_POOL_PER_SOURCE, GAIA_SOURCE
+from app.constants.briefing import GAIA_SOURCE
 from app.constants.integrations import GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INTEGRATION_ID
 from app.models.brief_candidate_models import (
     BriefCandidate,
@@ -20,6 +19,7 @@ from app.services.briefing.candidates.app_signals import app_signal_candidates
 from app.services.briefing.candidates.approvals import approval_candidates
 from app.services.briefing.candidates.calendar import calendar_candidates
 from app.services.briefing.candidates.failed_runs import failed_run_candidates
+from app.services.briefing.candidates.gone import gone_candidates
 from app.services.briefing.candidates.held import held_candidates
 from app.services.briefing.candidates.memory import remember_candidates
 from app.services.briefing.candidates.reminders import reminder_candidates
@@ -32,10 +32,10 @@ from app.services.briefing.candidates.tracked import (
 )
 from app.services.briefing.clock import UserClock
 from app.services.briefing.scouts.service import ScoutSignals
+from app.services.briefing.unread import unread_sources
 from app.services.briefing.work import TrackedWork
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.utils.timezone import as_utc
-from shared.py.wide_events import log
 
 
 @dataclass(frozen=True)
@@ -71,12 +71,11 @@ class CandidateSources:
     due_before: datetime
     #: Every open todo of the user's own, from the run's one read of the todos store.
     open_own: list[TodoDocument]
-    #: When the last stored brief, daily or weekly, was made; None before the first. App rows it
-    #: weighed and left out are not offered again until they change.
-    last_brief_at: datetime | None = field(kw_only=True)
     #: The results held for the daily brief; the weekly carries none.
     held: list[PendingBriefItemDocument] = field(default_factory=list)
     user_done: list[TodoDocument] = field(default_factory=list)
+    #: The names the user's stated goals are about: an app row naming one ranks up.
+    goal_terms: tuple[str, ...] = ()
 
 
 def _found_by(candidate: BriefCandidate) -> str:
@@ -132,15 +131,6 @@ def _deduplicated(candidates: list[BriefCandidate]) -> tuple[list[BriefCandidate
     return kept, duplicates
 
 
-def _rank(candidate: BriefCandidate) -> tuple[bool, bool, bool]:
-    """Order a source's candidates by what most needs telling: needs-you, then important, then news."""
-    return (
-        not candidate.state.needs_you,
-        candidate.importance is not SignalImportance.HIGH,
-        not candidate.is_news,
-    )
-
-
 def _worth_weighing(candidate: BriefCandidate, due_before: datetime) -> bool:
     """Whether an app row belongs in the pool: news, important, due inside the span, or moved."""
     if candidate.origin is not CandidateOrigin.APP_SIGNAL:
@@ -152,29 +142,6 @@ def _worth_weighing(candidate: BriefCandidate, due_before: datetime) -> bool:
         or candidate.importance is SignalImportance.HIGH
         or (due is not None and due <= due_before)
     )
-
-
-def _capped(candidates: list[BriefCandidate]) -> list[BriefCandidate]:
-    """Keep each source's best-ranked candidates, BRIEF_POOL_PER_APP of an app's, in the order found.
-
-    The calendar's events are all kept: the brief lists its span's calendar whole. A held
-    result left out stays held for a later brief.
-    """
-    ranked = sorted(range(len(candidates)), key=lambda i: (_rank(candidates[i]), i))
-    taken: Counter[str] = Counter()
-    kept: set[int] = set()
-    for i in ranked:
-        source = candidates[i].source
-        if candidates[i].is_event:
-            kept.add(i)
-        elif taken[source] < (
-            BRIEF_POOL_PER_SOURCE if source == GAIA_SOURCE else BRIEF_POOL_PER_APP
-        ):
-            taken[source] += 1
-            kept.add(i)
-    if dropped := len(candidates) - len(kept):
-        log.set_ns("briefing", pool_capped=dropped)
-    return [c for i, c in enumerate(candidates) if i in kept]
 
 
 #: GAIA's built-in surfaces it writes to once connected: its own work, mail drafts, calendar events.
@@ -191,18 +158,10 @@ async def _acting_sources(user_id: str, scouts: ScoutSignals) -> set[str]:
     }
 
 
-def _unavailable(scouts: ScoutSignals) -> list[UnreadSource]:
-    return [
-        UnreadSource(app=r.app, reason=r.skip_reason)
-        for r in scouts.results
-        if r.skip_reason is not None
-    ]
-
-
 async def gather_candidates(
     user_id: str, clock: UserClock, since: datetime, now: datetime, sources: CandidateSources
 ) -> GatheredCandidates:
-    """Run every producer, needs-you sources first, remember each find, keep the app rows worth weighing, cap each source and number them."""
+    """Run every producer, needs-you sources first, remember each find, keep the app rows worth weighing and number them all."""
     work = sources.work
     day_start = clock.day_start()
     day_end = sources.due_before
@@ -213,16 +172,20 @@ async def gather_candidates(
         *await reminder_candidates(user_id, day_start, day_end),
         *own_todo_candidates(sources.open_own, day_end, work),
         *await failed_run_candidates(user_id, since),
-        *app_signal_candidates(sources.scouts.remembered, clock, sources.last_brief_at),
+        *app_signal_candidates(sources.scouts.remembered, clock, sources.goal_terms),
+        *await gone_candidates(
+            user_id, since, {r.integration_id: r.app for r in sources.scouts.results}
+        ),
         *await held_candidates(user_id, sources.held),
         *user_done_candidates(sources.user_done),
         *gaia_work_candidates(work),
-        *calendar_candidates(sources.calendar, clock.date_str),
+        *calendar_candidates(sources.calendar, clock.today),
     ]
     acting = await _acting_sources(user_id, sources.scouts)
     candidates = [c.model_copy(update={"gaia_acts": c.source in acting}) for c in candidates]
     remembered = await remember_candidates(user_id, _one_per_thing(candidates), now)
     deduplicated, duplicates = _deduplicated(remembered)
     weighed = [c for c in deduplicated if _worth_weighing(c, sources.due_before)]
-    pool = dict(enumerate(_capped(weighed), start=1))
-    return GatheredCandidates(pool, duplicates, _unavailable(sources.scouts))
+    pool = dict(enumerate(weighed, start=1))
+    unread = unread_sources(sources.scouts.results)
+    return GatheredCandidates(pool, duplicates, unread)

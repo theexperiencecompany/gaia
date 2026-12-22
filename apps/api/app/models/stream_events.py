@@ -49,13 +49,14 @@ in exactly one helper, so the frame and the persisted record can never
 disagree.
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, Field, JsonValue
 
-from app.models.connector_terminal import ConnectorTerminal
+from app.models.connector_terminal import ConnectorTerminal, terminal_of
 from app.models.hil_models import ApprovalDescription
 from app.schemas.common import ResponseModel
+from app.utils.bash_command import HttpRequestDescription
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
 
 # ---------------------------------------------------------------------------
@@ -79,8 +80,18 @@ class ToolCallsDataEntryData(ResponseModel):
     output_original_length: int | None = Field(
         default=None, exclude_if=lambda length: length is None
     )
-    #: What `message` says once the call has its output, e.g. "Ran a connector command" for "Running a connector command".
+    #: A command tool's exit code, set once it ran to an exit.
+    exit_code: int | None = Field(default=None, exclude_if=lambda code: code is None)
+    #: Set when the call ended in failure: a non-zero exit, or an error before or instead of one.
+    failed: bool = Field(default=False, exclude_if=lambda failed: not failed)
+    #: The first error line of a failed command's output.
+    failure_summary: str | None = Field(default=None, exclude_if=lambda line: line is None)
+    #: What `message` says once the call has its output, e.g. "Ran npm test" for "Running npm test".
     finished_message: str | None = Field(default=None, exclude_if=lambda title: title is None)
+    #: A bash call's program as typed, the program whose logo fits (the tool a launcher starts) and any HTTP request.
+    program: str | None = Field(default=None, exclude_if=lambda program: program is None)
+    icon_program: str | None = Field(default=None, exclude_if=lambda program: program is None)
+    http: HttpRequestDescription | None = Field(default=None, exclude_if=lambda http: http is None)
     #: A connector call's command and output, for the terminal view.
     terminal: ConnectorTerminal | None = Field(
         default=None, exclude_if=lambda terminal: terminal is None
@@ -135,6 +146,13 @@ class ApprovalRequestEntry(BaseModel):
     timestamp: str
 
 
+class ToolRunOutcome(BaseModel):
+    """How a command tool's run ended, carried on its ToolMessage artifact beside the text the model reads."""
+
+    exit_code: int | None = None
+    failed: bool = False
+
+
 class ToolOutputPayload(BaseModel):
     """Result text for a completed tool call, keyed by its ``tool_call_id``."""
 
@@ -142,6 +160,23 @@ class ToolOutputPayload(BaseModel):
     output: str
     subagent_id: str | None = None
     terminal: ConnectorTerminal | None = None
+    exit_code: int | None = None
+    failed: bool = False
+
+    @classmethod
+    def of_message(
+        cls, tool_call_id: str, output: str, artifact: object, subagent_id: str | None = None
+    ) -> Self:
+        """Build the payload from a ToolMessage's artifact: a command tool's run outcome, or a connector call's terminal view."""
+        outcome = artifact if isinstance(artifact, ToolRunOutcome) else ToolRunOutcome()
+        return cls(
+            tool_call_id=tool_call_id,
+            output=output,
+            subagent_id=subagent_id,
+            terminal=terminal_of(artifact),
+            exit_code=outcome.exit_code,
+            failed=outcome.failed,
+        )
 
 
 class MessageBoundaryPayload(BaseModel):

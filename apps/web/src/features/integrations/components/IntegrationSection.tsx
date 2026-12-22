@@ -8,6 +8,10 @@ import { TruncatedText } from "@/components/shared/TruncatedText";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
+import {
+  READ_ISSUE_CHIPS,
+  SIGNED_OUT_CHIP,
+} from "@/features/integrations/constants/readIssue";
 
 const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
@@ -25,6 +29,12 @@ const IntegrationRow: React.FC<{
     state === "expired" && integration.expiredAt
       ? formatRelativeTime(integration.expiredAt)
       : null;
+  const statusChip =
+    state === "expired"
+      ? SIGNED_OUT_CHIP
+      : isConnected && integration.readIssue
+        ? READ_ISSUE_CHIPS[integration.readIssue]
+        : null;
 
   const handleClick = () => {
     onClick(integration.id);
@@ -47,7 +57,14 @@ const IntegrationRow: React.FC<{
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="font-medium">{integration.name}</div>
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="truncate font-medium">{integration.name}</div>
+            {statusChip && (
+              <Chip size="sm" variant="soft" color="warning">
+                {statusChip}
+              </Chip>
+            )}
+          </div>
           <div className="flex min-w-0 items-center gap-2">
             {integration.noLongerPublished ? (
               <NoLongerPublishedNote integration={integration} />

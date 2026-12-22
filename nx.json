@@ -58,7 +58,8 @@
         "ci": {
           "job": "ts-build-test",
           "check": "build",
-          "area": "build"
+          "area": "build",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -69,7 +70,8 @@
         "ci": {
           "job": "ts-build-test",
           "check": "test-typescript",
-          "area": "tests"
+          "area": "tests",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
@@ -99,9 +101,6 @@
       }
     },
     "dev": {
-      "cache": false
-    },
-    "worker": {
       "cache": false
     },
     "clean": {

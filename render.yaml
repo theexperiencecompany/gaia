@@ -19,10 +19,8 @@ envVarGroups:
         value: "1"
       - key: PYTHONPATH
         value: /app/apps/api
-      - key: CHROMADB_PORT
-        value: "8000"
-      # A Render disk attaches to one service, so the backend and the worker
-      # cannot share a files volume: files go to Cloudinary instead.
+      # A Render disk attaches to one service, so the backend's files
+      # volume cannot be shared: files go to Cloudinary instead.
       - key: BLOB_STORE
         value: cloudinary
       - key: CLOUDINARY_CLOUD_NAME
@@ -97,12 +95,10 @@ services:
       url: ghcr.io/theexperiencecompany/gaia:latest
     # The local embedding model loads ~1.8 GB on first memory use.
     plan: 2c-4g
-    preDeployCommand: python -m scripts.post_deploy --apply && python -m scripts.migrate_conversations
+    preDeployCommand: python -m scripts.post_deploy --apply
     envVars:
       - fromGroup: gaia-app
       - fromGroup: gaia-web-server
-      - key: WORKER_TYPE
-        value: main_app
       - key: POSTGRES_URL
         fromDatabase:
           name: gaia-postgres
@@ -112,15 +108,6 @@ services:
           type: keyvalue
           name: gaia-redis
           property: connectionString
-      - key: CHROMADB_HOST
-        fromService:
-          type: pserv
-          name: gaia-chromadb
-          property: host
-      # mongodb://<gaia-mongo internal address>/gaia — fill in after the
-      # first deploy.
-      - key: MONGO_DB
-        sync: false
       # amqp://guest:guest@<gaia-rabbitmq internal address>/ — fill in after
       # the first deploy.
       - key: RABBITMQ_URL
@@ -129,65 +116,6 @@ services:
       # it empty to configure a provider in the browser at /setup instead.
       - key: OPENAI_API_KEY
         sync: false
-
-  - type: worker
-    name: gaia-worker
-    runtime: image
-    image:
-      url: ghcr.io/theexperiencecompany/gaia:latest
-    plan: 2c-4g
-    dockerCommand: python -m arq app.worker.WorkerSettings --custom-log-dict app.workers.config.log_config.ARQ_LOG_CONFIG
-    preDeployCommand: python -m scripts.post_deploy --apply && python -m scripts.migrate_conversations
-    envVars:
-      - fromGroup: gaia-app
-      - fromGroup: gaia-web-server
-      - key: WORKER_TYPE
-        value: arq_worker
-      - key: GAIA_SERVICE_NAME
-        value: arq_worker
-      - key: POSTGRES_URL
-        fromDatabase:
-          name: gaia-postgres
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: gaia-redis
-          property: connectionString
-      - key: CHROMADB_HOST
-        fromService:
-          type: pserv
-          name: gaia-chromadb
-          property: host
-      - key: MONGO_DB
-        fromService:
-          type: pserv
-          name: gaia-backend
-          envVarKey: MONGO_DB
-      - key: RABBITMQ_URL
-        fromService:
-          type: pserv
-          name: gaia-backend
-          envVarKey: RABBITMQ_URL
-      - key: OPENAI_API_KEY
-        fromService:
-          type: pserv
-          name: gaia-backend
-          envVarKey: OPENAI_API_KEY
-
-  - type: pserv
-    name: gaia-mongo
-    runtime: image
-    image:
-      url: docker.io/library/mongo:8.3.13
-    plan: 1c-2g
-    envVars:
-      - key: GLIBC_TUNABLES
-        value: glibc.pthread.rseq=0
-    disk:
-      name: mongo-data
-      mountPath: /data/db
-      sizeGB: 10
 
   - type: pserv
     name: gaia-rabbitmq
@@ -204,24 +132,6 @@ services:
       name: rabbitmq-data
       mountPath: /var/lib/rabbitmq
       sizeGB: 1
-
-  - type: pserv
-    name: gaia-chromadb
-    runtime: image
-    image:
-      url: docker.io/chromadb/chroma:1.5.1
-    plan: 0.5c-512mb
-    envVars:
-      - key: PERSIST_DIRECTORY
-        value: /chroma/chroma
-      - key: CHROMA_SERVER_HOST
-        value: 0.0.0.0
-      - key: CHROMA_SERVER_PORT
-        value: "8000"
-    disk:
-      name: chroma-data
-      mountPath: /chroma/chroma
-      sizeGB: 5
 
   - type: keyvalue
     name: gaia-redis

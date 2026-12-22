@@ -115,10 +115,31 @@ def test_obscura_receives_its_script_deadline_in_milliseconds(
     monkeypatch.setattr(browser_host_settings, "OBSCURA_SCRIPT_DEADLINE_SECONDS", 7)
     monkeypatch.setenv("OBSCURA_PROBE_PASSTHROUGH", "kept")
 
-    env = obscura_serve_env()
+    env = obscura_serve_env(None)
 
     assert env["OBSCURA_SCRIPT_DEADLINE_MS"] == "7000"
     assert env["OBSCURA_PROBE_PASSTHROUGH"] == "kept"
+
+
+def test_obscura_reaches_sites_through_the_relay_named_in_its_environment_not_argv(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(browser_host_settings, "OBSCURA_BIN", "/opt/obscura")
+    monkeypatch.setenv("BROWSER_HOST_EGRESS_PROXY", "http://user:pw@10.0.0.1:3128")
+
+    env = obscura_serve_env("http://127.0.0.1:41234")
+
+    assert env["OBSCURA_PROXY"] == "http://127.0.0.1:41234"
+    assert "BROWSER_HOST_EGRESS_PROXY" not in env
+    assert not any("proxy" in arg for arg in obscura_serve_argv(9931))
+
+
+def test_a_direct_obscura_ignores_a_proxy_its_environment_inherits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OBSCURA_PROXY", "http://10.0.0.1:3128")
+
+    assert "OBSCURA_PROXY" not in obscura_serve_env(None)
 
 
 @pytest.mark.regression
@@ -126,7 +147,7 @@ def test_a_command_outlives_the_script_phase_it_waits_on(monkeypatch: pytest.Mon
     """Obscura's per-command budget defaulted to our 60 s script deadline, so both expired together."""
     monkeypatch.setattr(browser_host_settings, "OBSCURA_SCRIPT_DEADLINE_SECONDS", 60)
 
-    env = obscura_serve_env()
+    env = obscura_serve_env(None)
 
     assert (env["OBSCURA_SCRIPT_DEADLINE_MS"], env["OBSCURA_CDP_COMMAND_TIMEOUT_MS"]) == (
         "60000",
@@ -141,7 +162,7 @@ def test_obscura_reaches_private_addresses_only_while_the_host_allows_private_or
     monkeypatch.setenv("OBSCURA_ALLOW_PRIVATE_NETWORK", "1")
     monkeypatch.setattr(browser_host_settings, "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS", frozenset())
 
-    assert "OBSCURA_ALLOW_PRIVATE_NETWORK" not in obscura_serve_env()
+    assert "OBSCURA_ALLOW_PRIVATE_NETWORK" not in obscura_serve_env(None)
 
     monkeypatch.delenv("OBSCURA_ALLOW_PRIVATE_NETWORK")
     monkeypatch.setattr(
@@ -150,7 +171,7 @@ def test_obscura_reaches_private_addresses_only_while_the_host_allows_private_or
         frozenset({"http://localhost:8123"}),
     )
 
-    assert obscura_serve_env()["OBSCURA_ALLOW_PRIVATE_NETWORK"] == "1"
+    assert obscura_serve_env(None)["OBSCURA_ALLOW_PRIVATE_NETWORK"] == "1"
 
 
 def test_obscura_trusts_a_test_stacks_ca_only_while_one_is_set(
@@ -158,11 +179,11 @@ def test_obscura_trusts_a_test_stacks_ca_only_while_one_is_set(
 ) -> None:
     monkeypatch.delenv("SSL_CERT_FILE", raising=False)
     monkeypatch.setattr(browser_host_settings, "BROWSER_HOST_TEST_CA_FILE", None)
-    assert "SSL_CERT_FILE" not in obscura_serve_env()
+    assert "SSL_CERT_FILE" not in obscura_serve_env(None)
 
     monkeypatch.setattr(browser_host_settings, "BROWSER_HOST_TEST_CA_FILE", "/stack/ca.pem")
 
-    assert obscura_serve_env()["SSL_CERT_FILE"] == "/stack/ca.pem"
+    assert obscura_serve_env(None)["SSL_CERT_FILE"] == "/stack/ca.pem"
 
 
 def test_a_free_port_is_one_nothing_listens_on() -> None:
@@ -195,7 +216,7 @@ async def test_obscuras_endpoint_is_what_json_version_publishes_once_it_answers(
     assert asked == ["http://127.0.0.1:9333/json/version"] * 3
 
 
-async def test_obscura_is_launched_on_a_free_port_and_stopped_when_it_never_answers(
+async def test_obscura_is_launched_on_a_free_port_through_its_relay_and_stopped_when_it_never_answers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(browser_host_settings, "OBSCURA_BIN", "/opt/obscura/obscura")
@@ -208,9 +229,10 @@ async def test_obscura_is_launched_on_a_free_port_and_stopped_when_it_never_answ
     )
 
     with pytest.raises(EngineLaunchError):
-        await launch_obscura()
+        await launch_obscura(egress_proxy="http://127.0.0.1:41234")
 
     assert spawn.await_args is not None
+    assert spawn.await_args.kwargs["env"]["OBSCURA_PROXY"] == "http://127.0.0.1:41234"
     assert spawn.await_args.args == ("/opt/obscura/obscura", "serve", "--port", "9444", "--stealth")
     assert spawn.await_args.kwargs["stdout"] is subprocess.DEVNULL
     assert spawn.await_args.kwargs["env"]["OBSCURA_SCRIPT_DEADLINE_MS"]
@@ -225,7 +247,7 @@ async def test_a_launched_obscura_knows_its_port_and_endpoints(
     monkeypatch.setattr(obscura_launch, "spawn_engine", AsyncMock(return_value=_Proc()))
     monkeypatch.setattr(obscura_launch, "until_published", AsyncMock(return_value=_WS))
 
-    launched = await launch_obscura()
+    launched = await launch_obscura(egress_proxy=None)
 
     assert (launched.port, launched.ws_url, launched.http_url) == (
         9444,
@@ -264,7 +286,7 @@ async def test_obscura_is_launched_found_and_stopped_as_a_real_process(
     binary.chmod(0o755)
     monkeypatch.setattr(browser_host_settings, "OBSCURA_BIN", str(binary))
 
-    launched = await launch_obscura()
+    launched = await launch_obscura(egress_proxy=None)
     try:
         assert launched.ws_url == f"ws://127.0.0.1:{launched.port}/devtools/browser/fake"
         assert launched.proc.returncode is None

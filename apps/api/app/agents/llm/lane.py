@@ -28,13 +28,14 @@ from app.agents.llm.client import (
 )
 from app.agents.llm.dev_lane import custom_lane_forced, dev_default_model_id, dev_default_option
 from app.agents.llm.exceptions import LLMNotConfiguredError
+from app.config.model_pricing import input_token_budget
 from app.config.settings import settings
 from app.constants.llm import (
     AGENT_REASONING,
     DEFAULT_LLM_PROVIDER,
-    DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
     DEV_MODEL_OPTIONS,
+    LANE_FIELD_ID,
     MODEL_FIELD_ID,
     MODEL_KWARGS_FIELD_ID,
     OPENROUTER_PROVIDER_ROUTING,
@@ -104,7 +105,11 @@ class ModelLane:
     #: The model's own OpenRouter routing, from OPENROUTER_PROVIDER_ROUTING via
     #: _provider_pin wherever a lane picks its model.
     provider_pin: OpenRouterModelKwargs | None
-    max_input_tokens: int
+
+    @property
+    def max_input_tokens(self) -> int:
+        """Return the most input this lane's model should take in one call (its price tier, when it has one)."""
+        return input_token_budget(self.model)
 
     def to_configurable(self) -> LaneConfig:
         """Return the JSON-safe form stored on configurable[LANE_CONFIG_KEY]."""
@@ -163,7 +168,6 @@ class ModelLane:
             model=config["model"],
             reasoning=config["reasoning"],
             provider_pin=config["provider_pin"],
-            max_input_tokens=config["max_input_tokens"],
         )
 
     def fallback(self) -> "ModelLane | None":
@@ -186,6 +190,12 @@ class ModelLane:
             provider_pin=_provider_pin(provider, model),
             reasoning=None,
         )
+
+
+def run_input_window(window: int, configurable: Mapping[str, object]) -> int:
+    """Return window capped at the input budget of the lane configurable carries; no lane keeps window."""
+    lane = ModelLane.from_configurable(configurable.get(LANE_FIELD_ID))
+    return window if lane is None else min(window, lane.max_input_tokens)
 
 
 def _provider_pin(provider: LLMProviderName, model: str | None) -> OpenRouterModelKwargs | None:
@@ -222,14 +232,12 @@ def _default_lane() -> ModelLane:
             model=model,
             reasoning=AGENT_REASONING if provider in _REASONING_PROVIDERS else None,
             provider_pin=_provider_pin(provider, model),
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
     return ModelLane(
         provider=LLMProviderName(DEFAULT_LLM_PROVIDER),
         model=DEFAULT_MODEL_NAME,
         reasoning=AGENT_REASONING,
         provider_pin=_provider_pin(LLMProviderName(DEFAULT_LLM_PROVIDER), DEFAULT_MODEL_NAME),
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 
@@ -252,7 +260,6 @@ def one_shot_lane(use: ModelUse) -> ModelLane:
         model=model,
         reasoning=None,
         provider_pin=_provider_pin(provider, model),
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 
@@ -269,7 +276,6 @@ def _comms_lane() -> ModelLane | None:
         # The client fixes comms' effort; a reasoning key would move OpenAI to Responses.
         reasoning=None,
         provider_pin=None,
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 
@@ -292,7 +298,6 @@ def _dev_lane(option: DevModelOption, role: AgentRole) -> ModelLane:
         model=model,
         reasoning=_reasoning_for(role) if option.reasoning else None,
         provider_pin=_provider_pin(option.provider, model),
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 
@@ -369,7 +374,6 @@ async def resolve_lane(
             model=PAID_MODEL_NAME,
             reasoning=_reasoning_for(role),
             provider_pin=_provider_pin(paid_provider, PAID_MODEL_NAME),
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         ),
         plan,
     )

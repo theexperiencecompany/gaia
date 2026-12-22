@@ -16,6 +16,7 @@ from app.constants.connectors import (
     RUN_CONNECTOR_TOOL,
 )
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL, ConnectMode, IntegrationStatus
+from app.db.repositories.mcp_credentials import UNREADABLE_CREDENTIAL_MESSAGE
 from app.decorators import enforce_tool_limit, with_doc, with_rate_limiting
 from app.models.agent_models import get_user_id
 from app.models.connector_auth import (
@@ -49,7 +50,6 @@ from app.services.integrations.catalog_lookup import catalog_connectors_for_prov
 from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.user_integration_status import update_user_integration_status
 from app.services.mcp.credential_cipher import CredentialUnreadableError
-from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from app.templates.docstrings.connector_tool_docs import DEFINE_CONNECTOR, RUN_CONNECTOR
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnectorCallRan

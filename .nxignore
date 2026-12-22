@@ -26,5 +26,7 @@ packages/cli/gaia
 
 # Claude Code worktrees (contain duplicate project definitions)
 .claude/worktrees
+# Conductor's per-workspace scratch, where agents keep extra git worktrees; nx ignores .git/info/exclude
+.context
 .conductor
 

@@ -13,7 +13,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from arq.connections import ArqRedis
-import fakeredis.aioredis
 import pytest
 import time_machine
 
@@ -627,22 +626,16 @@ class TestHoldTriggerBatch:
     """A drain due inside quiet hours moves to their end, keeping the batch until then."""
 
     async def test_the_drain_moves_to_the_morning_and_the_batch_outlives_it(
-        self, fake_redis: _FakeRedis
+        self, fake_redis: _FakeRedis, arq_queue: ArqRedis
     ) -> None:
         context = {"trigger_type": "integration", "trigger_batch_key": "trigger_batch:wf_1"}
-        server = fakeredis.aioredis.FakeRedis()
-        queue = ArqRedis(pool_or_conn=server.connection_pool)
 
-        with (
-            patch(f"{MODULE}.redis_cache") as cache,
-            patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=queue)),
-        ):
+        with patch(f"{MODULE}.redis_cache") as cache:
             cache.redis = fake_redis
             assert await hold_trigger_batch("wf_1", _MORNING, context) is True
             # A second drain due that night meets the same morning job, never a second run.
             assert await hold_trigger_batch("wf_1", _MORNING, context) is True
-            (job,) = await queue.queued_jobs()
-        await server.aclose()
+            (job,) = await arq_queue.queued_jobs()
 
         assert fake_redis.expires[TRIGGER_BATCH_KEY.format(workflow_id="wf_1")] == 4 * 5.5 * 3600
         assert (job.function, job.args) == ("execute_workflow_by_id", ("wf_1", _HELD_CONTEXT))

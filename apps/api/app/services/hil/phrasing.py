@@ -1,12 +1,9 @@
 """The small wording helpers every approval description shares."""
 
-from app.constants.hil_descriptions import HIL_DESCRIPTION_PREVIEW_CHARS
-from app.utils.general_utils import clip_text
 
-
-def preview(text: str) -> str:
-    """Collapse whitespace and clip, for a long value shown behind the details toggle."""
-    return clip_text(" ".join(text.split()), HIL_DESCRIPTION_PREVIEW_CHARS)
+def whole(text: str) -> str:
+    """Return long text on one line and uncut: the user approves what it says, so every surface gets all of it."""
+    return " ".join(text.split())
 
 
 def humanise_key(key: str) -> str:

@@ -299,7 +299,6 @@ export {
   extractUrls,
   flattenArgsPreview,
   formatCompactNumber,
-  formatCurrency,
   formatDate,
   formatDateUTC,
   formatDueDate,

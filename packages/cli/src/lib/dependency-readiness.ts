@@ -28,11 +28,6 @@ export type DependencyReadiness =
 
 /** Compose service and the likely cause, per dependency name the API reports. */
 const DEPENDENCY_HINTS: Record<string, { service: string; cause: string }> = {
-  mongodb: {
-    service: "mongo",
-    cause:
-      "a full disk is the usual cause; users, chats and settings live here",
-  },
   postgres: {
     service: "postgres",
     cause: "a full disk is the usual cause; agent state lives here",
@@ -44,10 +39,6 @@ const DEPENDENCY_HINTS: Record<string, { service: string; cause: string }> = {
   rabbitmq: {
     service: "rabbitmq",
     cause: "it takes up to a minute to boot after a restart, so rerun first",
-  },
-  chromadb: {
-    service: "chromadb",
-    cause: "memory and file search stay unavailable until it answers",
   },
 };
 

@@ -6,7 +6,7 @@ the phase lands on PERSONALIZATION_COMPLETE in one write.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -19,8 +19,6 @@ from arq.constants import (
     result_key_prefix,
 )
 from arq.jobs import Job, JobStatus
-from bson import ObjectId
-import fakeredis.aioredis
 from fastapi import HTTPException
 import pytest
 
@@ -58,7 +56,6 @@ from app.services.onboarding.onboarding_service import (
     save_onboarding_answers,
     update_onboarding_preferences,
 )
-from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.onboarding import (
     HeardFrom,
@@ -67,6 +64,7 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingStarted,
     OnboardingStep,
 )
+from shared.py.ids import new_object_id
 from tests.helpers import captured_wide_event
 
 SERVICE = "app.services.onboarding.onboarding_service"
@@ -85,29 +83,12 @@ def mock_repo() -> Iterator[MagicMock]:
 
 @pytest.fixture
 def sample_user_id() -> str:
-    return str(ObjectId())
+    return new_object_id()
 
 
 @pytest.fixture
 def sample_onboarding_request() -> OnboardingRequest:
     return OnboardingRequest(profession="Engineer", needs=[OnboardingNeed.INBOX], timezone="UTC")
-
-
-@pytest.fixture
-async def arq_pool() -> AsyncIterator[ArqRedis]:
-    """Install a real ArqRedis on fakeredis as the process pool.
-
-    Real arq rather than a mock, so "nothing was queued" is answered by the
-    queue itself: an enqueue anywhere under the call lands in the sorted set
-    and fails the assertion.
-    """
-    fake = fakeredis.aioredis.FakeRedis()
-    pool = ArqRedis(connection_pool=fake.connection_pool)
-    previous = RedisPoolManager._pool
-    RedisPoolManager._pool = pool
-    yield pool
-    RedisPoolManager._pool = previous
-    await fake.aclose()
 
 
 async def queued_job_calls(pool: ArqRedis) -> list[tuple[str, tuple[Any, ...]]]:
@@ -128,6 +109,7 @@ async def queued_job_names(pool: ArqRedis) -> list[str]:
 def _completed_user(user_id: str, **onboarding: Any) -> UserDocument:
     return UserDocument.model_validate(
         {
+            "email": "user@example.com",
             "id": user_id,
             "name": "Alice",
             "onboarding": {
@@ -157,6 +139,7 @@ def persisting_repo(mock_repo: MagicMock, sample_user_id: str) -> MagicMock:
     async def _write(user_id: str, **fields: Any) -> UserDocument:
         return UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": user_id,
                 "onboarding": {
                     "completed": True,
@@ -286,22 +269,17 @@ class TestCompleteOnboarding:
     async def test_queues_no_job_and_seeds_nothing(
         self,
         mock_repo: MagicMock,
-        arq_pool: ArqRedis,
+        arq_queue: ArqRedis,
         sample_user_id: str,
         sample_onboarding_request: OnboardingRequest,
         sample_user: UserDocument,
     ) -> None:
-        """The pipeline, starter todo, and seeded conversation are now earned only by connecting Gmail."""
+        """The pipeline and starter todo are now earned only by connecting Gmail."""
         mock_repo.complete_onboarding.return_value = sample_user
 
-        with patch(
-            "app.utils.seeding_utils.seed_holo_card_conversation",
-            new_callable=AsyncMock,
-        ) as mock_seed:
-            await complete_onboarding(sample_user_id, sample_onboarding_request)
+        await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        assert await queued_job_names(arq_pool) == []
-        mock_seed.assert_not_awaited()
+        assert await queued_job_names(arq_queue) == []
 
     async def test_seeds_the_getting_started_conversation_and_persists_its_id(
         self,
@@ -369,7 +347,7 @@ class TestCompleteOnboarding:
         with (
             patch(
                 f"{SERVICE}.seed_first_conversation",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("db down")),
             ),
             patch(f"{SERVICE}.log") as log,
         ):
@@ -378,7 +356,7 @@ class TestCompleteOnboarding:
         log.warning.assert_called_once_with(
             f"{LogTag.ONBOARDING} complete_onboarding failed to seed the first conversation",
             user_id=sample_user_id,
-            error="mongo down",
+            error="db down",
             error_type="RuntimeError",
         )
 
@@ -414,7 +392,7 @@ class TestCompleteOnboarding:
 
         with patch(
             f"{SERVICE}.seed_first_conversation",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("db down")),
         ):
             result = await complete_onboarding(sample_user_id, sample_onboarding_request)
 
@@ -711,11 +689,17 @@ class TestResetOnboarding:
             deleted.append(conversation_id)
             return True
 
+        async def _delete_demos(user_id: str) -> int:
+            return 3 if user_id == sample_user_id else 0
+
+        async def _delete_todos(user_id: str) -> int:
+            return 2 if user_id == sample_user_id else 0
+
         conversations.delete.side_effect = _delete
-        conversations.delete_onboarding_demos.return_value = 0
+        conversations.delete_onboarding_demos.side_effect = _delete_demos
 
         todos = AsyncMock()
-        todos.delete_onboarding_todos.return_value = 0
+        todos.delete_onboarding_todos.side_effect = _delete_todos
 
         integrations = AsyncMock()
         integrations.list_for_user.return_value = []
@@ -748,6 +732,8 @@ class TestResetOnboarding:
 
         assert deleted_conversations == ["conv-legacy", "conv-holo"]
         assert counts.conversation_deleted == 2
+        assert counts.todos_deleted == 2
+        assert counts.demo_conversations_deleted == 3
         mock_repo.reset_onboarding.assert_awaited_once_with(sample_user_id)
 
     async def test_a_full_reset_disconnects_integrations_and_clears_memories_for_that_user(
@@ -908,29 +894,21 @@ class TestResetOnboarding:
         assert exc_info.value.status_code == 404
         assert exc_info.value.detail == "User not found"
 
-    async def test_a_failed_todo_delete_is_reported_with_its_cause(
+    async def test_a_failed_todo_delete_fails_the_reset_and_leaves_onboarding_done(
         self,
         mock_repo: MagicMock,
         deleted_conversations: list[str],
         sample_user_id: str,
     ) -> None:
-        """Counted as zero and reported as success, so without this warning the todos silently survive."""
+        """A failed delete once counted as zero and reported success, so the seeded todos outlived the reset."""
         mock_repo.get.return_value = _completed_user(sample_user_id)
 
-        with (
-            patch(f"{SERVICE}.todo_repository") as todos,
-            patch(f"{SERVICE}.log") as log,
-        ):
-            todos.delete_onboarding_todos = AsyncMock(side_effect=RuntimeError("mongo down"))
-            counts = await reset_onboarding(sample_user_id)
+        with patch(f"{SERVICE}.todo_repository") as todos:
+            todos.delete_onboarding_todos = AsyncMock(side_effect=RuntimeError("db down"))
+            with pytest.raises(RuntimeError, match="db down"):
+                await reset_onboarding(sample_user_id)
 
-        assert counts.todos_deleted == 0
-        log.warning.assert_called_once_with(
-            f"{LogTag.ONBOARDING} reset_onboarding failed to delete todos",
-            error="mongo down",
-            error_type="RuntimeError",
-            user_id=sample_user_id,
-        )
+        mock_repo.reset_onboarding.assert_not_awaited()
 
     async def test_a_failed_abort_is_reported_with_its_cause(
         self,
@@ -1037,17 +1015,17 @@ class TestEnqueueGmailPersonalization:
     """
 
     async def test_a_first_connect_enqueues_the_pipeline_once(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         job_id = await enqueue_gmail_personalization(sample_user_id)
 
         assert job_id == personalization_job_id(sample_user_id)
         # The queued args decide whose mailbox is read — a pipeline enqueued for
         # nobody looks identical here unless the args are asserted.
-        assert await queued_job_calls(arq_pool) == [(INTELLIGENCE_TASK, (sample_user_id,))]
+        assert await queued_job_calls(arq_queue) == [(INTELLIGENCE_TASK, (sample_user_id,))]
 
     async def test_a_reconnect_while_the_run_is_live_joins_it(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """Two live pipelines would interleave stage events on one WebSocket, so the second connect must join, not start or kill."""
         first = await enqueue_gmail_personalization(sample_user_id)
@@ -1055,11 +1033,11 @@ class TestEnqueueGmailPersonalization:
         second = await enqueue_gmail_personalization(sample_user_id)
 
         assert second == first
-        assert await queued_job_names(arq_pool) == [INTELLIGENCE_TASK]
-        assert await arq_pool.zrange(abort_jobs_ss, 0, -1) == []
+        assert await queued_job_names(arq_queue) == [INTELLIGENCE_TASK]
+        assert await arq_queue.zrange(abort_jobs_ss, 0, -1) == []
 
     async def test_racing_connects_admit_one_run(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """The claim is Redis's, not a read-then-write in Python."""
         results = await asyncio.gather(
@@ -1067,26 +1045,26 @@ class TestEnqueueGmailPersonalization:
         )
 
         assert set(results) == {personalization_job_id(sample_user_id)}
-        assert await queued_job_names(arq_pool) == [INTELLIGENCE_TASK]
+        assert await queued_job_names(arq_queue) == [INTELLIGENCE_TASK]
 
     async def test_the_live_job_is_what_a_reset_aborts(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         job_id = await enqueue_gmail_personalization(sample_user_id)
 
         aborted = await abort_active_intelligence_job(sample_user_id)
 
         assert aborted is True
-        assert await arq_pool.zscore(abort_jobs_ss, job_id) is not None
+        assert await arq_queue.zscore(abort_jobs_ss, job_id) is not None
 
     async def test_nothing_queued_means_nothing_to_abort(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         assert await abort_active_intelligence_job(sample_user_id) is False
-        assert await arq_pool.zrange(abort_jobs_ss, 0, -1) == []
+        assert await arq_queue.zrange(abort_jobs_ss, 0, -1) == []
 
     async def test_a_queue_that_hands_back_no_job_reports_it(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """ARQ returning nothing with no live run is a dropped enqueue, visible only in the wide event."""
         async with captured_wide_event() as event:
@@ -1106,7 +1084,7 @@ class TestEnqueueGmailPersonalization:
         ]
 
     async def test_a_reconnect_after_the_marker_enqueues_nothing(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """Reconnecting Gmail is a no-op once the pipeline has run — a second run would rewrite the holo card."""
         first = await enqueue_gmail_personalization(sample_user_id)
@@ -1116,10 +1094,10 @@ class TestEnqueueGmailPersonalization:
 
         assert first is not None
         assert second is None
-        assert await queued_job_names(arq_pool) == [INTELLIGENCE_TASK]
+        assert await queued_job_names(arq_queue) == [INTELLIGENCE_TASK]
 
     async def test_a_legacy_user_with_a_house_but_no_marker_enqueues_nothing(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """Users who finished pre-relocation onboarding carry house and no marker, and must not be re-run."""
         store["house"] = "explorer"
@@ -1127,9 +1105,9 @@ class TestEnqueueGmailPersonalization:
         job_id = await enqueue_gmail_personalization(sample_user_id)
 
         assert job_id is None
-        assert await queued_job_names(arq_pool) == []
+        assert await queued_job_names(arq_queue) == []
 
-    async def test_a_missing_user_enqueues_nothing(self, arq_pool: ArqRedis) -> None:
+    async def test_a_missing_user_enqueues_nothing(self, arq_queue: ArqRedis) -> None:
         repo = AsyncMock()
         repo.get.return_value = None
 
@@ -1137,7 +1115,7 @@ class TestEnqueueGmailPersonalization:
             job_id = await enqueue_gmail_personalization("ghost")
 
         assert job_id is None
-        assert await queued_job_names(arq_pool) == []
+        assert await queued_job_names(arq_queue) == []
 
 
 class TestIsIntelligenceJobLive:
@@ -1149,39 +1127,39 @@ class TestIsIntelligenceJobLive:
     """
 
     async def test_a_job_still_in_the_queue_is_live(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         job_id = await enqueue_gmail_personalization(sample_user_id)
 
         assert job_id is not None
-        assert await Job(job_id, redis=arq_pool).status() == JobStatus.queued
+        assert await Job(job_id, redis=arq_queue).status() == JobStatus.queued
         assert await is_intelligence_job_live(sample_user_id) is True
 
     async def test_a_job_a_worker_has_picked_up_is_live(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """in_progress is the state the queued-only check misses — popped off the queue but still running."""
         job_id = await enqueue_gmail_personalization(sample_user_id)
         assert job_id is not None
-        await arq_pool.zrem(default_queue_name, job_id)
-        await arq_pool.set(in_progress_key_prefix + job_id, b"1")
+        await arq_queue.zrem(default_queue_name, job_id)
+        await arq_queue.set(in_progress_key_prefix + job_id, b"1")
 
-        assert await Job(job_id, redis=arq_pool).status() == JobStatus.in_progress
+        assert await Job(job_id, redis=arq_queue).status() == JobStatus.in_progress
         assert await is_intelligence_job_live(sample_user_id) is True
 
     async def test_a_finished_job_is_not_live(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """Treating a finished run as live would block the stuck-user sweep from ever re-queueing."""
         job_id = await enqueue_gmail_personalization(sample_user_id)
         assert job_id is not None
-        await arq_pool.zrem(default_queue_name, job_id)
-        await arq_pool.set(result_key_prefix + job_id, b"done")
+        await arq_queue.zrem(default_queue_name, job_id)
+        await arq_queue.set(result_key_prefix + job_id, b"done")
 
-        assert await Job(job_id, redis=arq_pool).status() == JobStatus.complete
+        assert await Job(job_id, redis=arq_queue).status() == JobStatus.complete
         assert await is_intelligence_job_live(sample_user_id) is False
 
-    async def test_a_user_arq_has_never_seen_is_not_live(self, arq_pool: ArqRedis) -> None:
+    async def test_a_user_arq_has_never_seen_is_not_live(self, arq_queue: ArqRedis) -> None:
         assert await is_intelligence_job_live("ghost") is False
 
 
@@ -1189,6 +1167,7 @@ class TestGetUserOnboardingStatus:
     async def test_returns_status(self, mock_repo: MagicMock, sample_user_id: str) -> None:
         mock_repo.get.return_value = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": sample_user_id,
                 "onboarding": {
                     "completed": True,
@@ -1215,7 +1194,9 @@ class TestGetUserOnboardingStatus:
         assert "User not found" in exc_info.value.detail
 
     async def test_no_onboarding_data(self, mock_repo: MagicMock, sample_user_id: str) -> None:
-        mock_repo.get.return_value = UserDocument.model_validate({"id": sample_user_id})
+        mock_repo.get.return_value = UserDocument.model_validate(
+            {"email": "user@example.com", "id": sample_user_id}
+        )
 
         result = await get_user_onboarding_status(sample_user_id)
 
@@ -1246,7 +1227,7 @@ class TestLocalAuthOnboardingSynthesis:
         self, mock_repo, sample_user_id, local_auth
     ):
         mock_repo.get.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"completed": False}}
+            {"email": "user@example.com", "id": sample_user_id, "onboarding": {"completed": False}}
         )
 
         result = await get_user_onboarding_status(sample_user_id)
@@ -1256,7 +1237,9 @@ class TestLocalAuthOnboardingSynthesis:
     async def test_local_synthesizes_completion_when_nothing_stored(
         self, mock_repo, sample_user_id, local_auth
     ):
-        mock_repo.get.return_value = UserDocument.model_validate({"id": sample_user_id})
+        mock_repo.get.return_value = UserDocument.model_validate(
+            {"email": "user@example.com", "id": sample_user_id}
+        )
 
         result = await get_user_onboarding_status(sample_user_id)
 
@@ -1268,6 +1251,7 @@ class TestLocalAuthOnboardingSynthesis:
     ):
         mock_repo.get.return_value = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": sample_user_id,
                 "onboarding": {
                     "completed": False,
@@ -1288,7 +1272,7 @@ class TestLocalAuthOnboardingSynthesis:
     ):
         monkeypatch.setattr(settings, "AUTH_MODE", "workos")
         mock_repo.get.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"completed": False}}
+            {"email": "user@example.com", "id": sample_user_id, "onboarding": {"completed": False}}
         )
 
         result = await get_user_onboarding_status(sample_user_id)
@@ -1303,7 +1287,11 @@ class TestSaveOnboardingAnswers:
     ) -> None:
         """The wizard's remaining screens are the whole latency budget for the model call, so it starts here, detached."""
         mock_repo.update_onboarding_preferences.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "platform_links": {"telegram": {"id": "tg-1"}}}
+            {
+                "email": "user@example.com",
+                "id": sample_user_id,
+                "platform_links": {"telegram": {"id": "tg-1"}},
+            }
         )
         answers = OnboardingAnswers(profession="founder", needs=[OnboardingNeed.INBOX])
 
@@ -1329,7 +1317,9 @@ class TestSaveOnboardingAnswers:
     async def test_stamps_questions_answered_with_the_answer_shape(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(
             profession="founder",
             needs=[OnboardingNeed.REMINDERS, OnboardingNeed.INBOX],
@@ -1353,7 +1343,9 @@ class TestSaveOnboardingAnswers:
     async def test_where_they_heard_of_gaia_reaches_the_event_the_person_and_the_record(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(
             profession="founder", needs=[OnboardingNeed.INBOX], heard_from=HeardFrom.REDDIT
         )
@@ -1374,7 +1366,9 @@ class TestSaveOnboardingAnswers:
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
         """Regression: a page cached from before Q3 saving late must not null the stored answer."""
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(profession="founder", needs=[OnboardingNeed.INBOX])
 
         with patch(f"{SERVICE}.spawn_background_task"), patch(f"{SERVICE}.capture"):
@@ -1386,7 +1380,9 @@ class TestSaveOnboardingAnswers:
     async def test_no_answer_to_where_they_heard_of_gaia_sets_no_person_property(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(profession="founder", needs=[OnboardingNeed.INBOX])
 
         with (
@@ -1401,7 +1397,9 @@ class TestSaveOnboardingAnswers:
     async def test_writes_every_answer_for_this_user_and_stamps_them_for_this_user(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.update_onboarding_preferences.return_value = UserDocument(id=sample_user_id)
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
         answers = OnboardingAnswers(
             profession="founder",
             needs=[OnboardingNeed.INBOX],
@@ -1478,7 +1476,11 @@ class TestRecordOnboardingStep:
 class TestUpdateOnboardingPreferences:
     async def test_updates_preferences(self, mock_repo: MagicMock, sample_user_id: str) -> None:
         mock_repo.update_onboarding_preferences.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"preferences": {"profession": "Designer"}}}
+            {
+                "email": "user@example.com",
+                "id": sample_user_id,
+                "onboarding": {"preferences": {"profession": "Designer"}},
+            }
         )
 
         prefs = OnboardingPreferences(profession="Designer", response_style="brief")
@@ -1499,14 +1501,14 @@ class TestUpdateOnboardingPreferences:
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
         mock_repo.update_onboarding_preferences.return_value = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"preferences": {}}}
+            {"email": "user@example.com", "id": sample_user_id, "onboarding": {"preferences": {}}}
         )
 
         # Only response_style is provided — the patch must carry only that key.
         prefs = OnboardingPreferences(response_style="brief")
         await update_onboarding_preferences(sample_user_id, prefs)
 
-        # The repository writes model_dump(exclude_unset=True) as the $set, so the
+        # The repository writes model_dump(exclude_unset=True) as the update, so the
         # unsent fields must be absent from the model's set-fields, not merely None.
         patch_arg = mock_repo.update_onboarding_preferences.call_args[0][1]
         assert patch_arg.model_dump(exclude_unset=True) == {"response_style": "brief"}
@@ -1552,7 +1554,11 @@ class TestOnboardingServiceLogPins:
         # The atomic gate makes a repeat submission a no-op: complete_onboarding
         # returns None and the existing user is returned unchanged.
         existing = UserDocument.model_validate(
-            {"id": sample_user_id, "onboarding": {"phase": "personalization_complete"}}
+            {
+                "email": "user@example.com",
+                "id": sample_user_id,
+                "onboarding": {"phase": "personalization_complete"},
+            }
         )
         mock_repo.complete_onboarding.return_value = None
         mock_repo.get.return_value = existing
@@ -1593,6 +1599,7 @@ class TestOnboardingServiceLogPins:
     ) -> None:
         user = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": sample_user_id,
                 "name": "Alice",
                 "onboarding": {
@@ -1620,7 +1627,7 @@ class TestOnboardingServiceLogPins:
     async def test_get_status_generic_error_raises_500_with_exact_detail(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.get.side_effect = RuntimeError("mongo down")
+        mock_repo.get.side_effect = RuntimeError("db down")
         with pytest.raises(HTTPException) as exc_info:
             await get_user_onboarding_status(sample_user_id)
 
@@ -1630,7 +1637,7 @@ class TestOnboardingServiceLogPins:
     async def test_update_preferences_success_log_is_exact(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        updated = UserDocument(id=sample_user_id, name="Alice")
+        updated = UserDocument(email="user@example.com", id=sample_user_id, name="Alice")
         mock_repo.update_onboarding_preferences.return_value = updated
         prefs = OnboardingPreferences(profession="Writer", response_style="formal")
 
@@ -1684,6 +1691,7 @@ class TestCompleteOnboardingOnPlatformLink:
     def _at_platform_step(user_id: str, **onboarding: Any) -> UserDocument:
         return UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": user_id,
                 "onboarding": {
                     "preferences": {
@@ -1736,7 +1744,7 @@ class TestCompleteOnboardingOnPlatformLink:
     async def test_a_user_without_onboarding_is_left_alone(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
-        mock_repo.get.return_value = UserDocument(id=sample_user_id)
+        mock_repo.get.return_value = UserDocument(email="user@example.com", id=sample_user_id)
 
         with patch(f"{SERVICE}.complete_onboarding", AsyncMock()) as complete:
             await complete_onboarding_on_platform_link(sample_user_id)

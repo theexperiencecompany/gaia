@@ -50,6 +50,7 @@ from app.services.platform_link_service import (
 )
 from app.services.turn_timings import TurnStep, turn_step
 from app.utils.auth_utils import resolve_bot_user
+from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.bots import BotAudioTranscribed, BotSessionReset
 from shared.py.analytics.catalog.chat import ChatMessageRefused
@@ -295,7 +296,7 @@ async def get_settings(
             integration_id = integration_doc.integration_id
             status = integration_doc.status
             if integration_id:
-                integration_details = await get_integration_details(integration_id)
+                integration_details = await get_integration_details(integration_id, user_id=user_id)
                 if integration_details:
                     connected_integrations_list.append(
                         IntegrationInfo(
@@ -317,13 +318,12 @@ async def get_settings(
     # keys read here before (``profile_image_url``/``avatar_url``) never
     # existed on it, so bot settings always answered with no image.
     profile_image_url = user.picture
-    account_created_at = user.created_at.isoformat() if user.created_at else None
 
     log.set(outcome="success")
     return BotSettingsResponse(
         authenticated=True,
         user_name=user_name,
-        account_created_at=account_created_at,
+        account_created_at=user.created_at,
         profile_image_url=profile_image_url,
         connected_integrations=connected_integrations_list,
     )
@@ -356,7 +356,7 @@ async def unlink_account(request: Request) -> UnlinkAccountResponse:
         log.audit(
             "platform account unlink rejected",
             actor=AUDIT_ACTOR_BOT_API,
-            resource=platform_user_id,
+            resource=hash_platform_user_id(platform_user_id),
             provider=platform,
             reason=BotRequestFailure.ACCOUNT_NOT_LINKED,
         )
@@ -437,6 +437,7 @@ async def transcribe_bot_audio(
             audio_bytes=audio_bytes,
             filename=filename,
             content_type=normalized,
+            user_id=user.user_id,
         )
     except Exception as e:
         log.error(

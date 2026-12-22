@@ -1,25 +1,21 @@
 """Hold a composition to its contract: ids only, each once, charts that fit their series, the page budget.
 
+Lengths are the prompt's guidance, never a rejection: a long line is the render's to fit, not a
+reason the user gets no brief.
+
 Every rule returns the problems it found in words the composition's retry can act on;
 an empty list is a composition the brief can be built from.
 """
 
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 from app.agents.prompts import brief_check_prompts as says
 from app.constants.briefing import (
-    BRIEF_CHART_TITLE_MAX_CHARS,
-    BRIEF_HEADING_MAX_CHARS,
-    BRIEF_ITEM_DETAIL_MAX_CHARS,
-    BRIEF_ITEM_TITLE_MAX_CHARS,
-    BRIEF_NOTE_MAX_CHARS,
-    BRIEF_TAKEAWAY_MAX_CHARS,
     MAX_BAR_CATEGORIES,
     MAX_BRIEF_CHARTS,
     MAX_LINE_SERIES,
     MIN_TREND_POINTS,
-    BriefOutcome,
 )
 from app.models.brief_composition_models import (
     BriefBlockKind,
@@ -34,13 +30,15 @@ from app.models.brief_composition_models import (
     ComposedQuote,
     placed_items,
 )
-from app.models.brief_item_models import GroupState
+from app.models.brief_item_models import GroupState, side_state
 from app.models.brief_pool_models import DataSeries, SeriesShape
 from app.services.briefing.candidates.subjects import same_text_key
-from app.services.briefing.composition.spread import spread_problems
+from app.services.briefing.fact_pool.groups import pool_groups
 from app.services.briefing.fact_pool.pool import FactPool
-from app.services.briefing.slots import SlotError, SlotValues, render_slots, slot_problems
+from app.services.briefing.slots import SlotValues, slot_problems
 
+#: What may trail an item title's first word: "Review:" still opens with "review".
+_FIRST_WORD_PUNCTUATION = ":;,.-"
 #: The strings each kind of block writes.
 WRITTEN_FIELDS: dict[BriefBlockKind, tuple[str, ...]] = {
     "lead": (),
@@ -56,39 +54,27 @@ def _where(index: int, block: ComposedBlock) -> str:
     return says.BLOCK_AT.format(number=index + 1, kind=block.kind)
 
 
-def _shown(text: str, values: SlotValues) -> str:
-    """Return the text as the brief shows it, its slots filled; a slot that cannot fill is named elsewhere."""
-    try:
-        return render_slots(text, values, {})
-    except SlotError:
-        return text
+def _missing(where: str, name: str, text: str | None) -> list[str]:
+    """Name a written field left blank; its length is the prompt's guidance and the render's to fit."""
+    return [] if (text or "").strip() else [says.NO_TEXT.format(where=where, name=name)]
 
 
-def _text_problems(
-    where: str, name: str, text: str | None, limit: int, values: SlotValues
-) -> list[str]:
-    stripped = _shown(text or "", values).strip()
-    if not stripped:
-        return [says.NO_TEXT.format(where=where, name=name)]
-    if len(stripped) > limit:
-        return [
-            says.TEXT_TOO_LONG.format(where=where, name=name, length=len(stripped), limit=limit)
-        ]
-    return []
+def _opens_with(title: str, word: str) -> bool:
+    """Whether the title's first word is the word, whatever its case or trailing punctuation."""
+    words = title.split()
+    return bool(words) and words[0].strip(_FIRST_WORD_PUNCTUATION).casefold() == word
 
 
-def _item_problems(
-    where: str, item: ComposedItem, pool: FactPool, values: SlotValues, *, leads: bool
-) -> list[str]:
+def _item_problems(where: str, item: ComposedItem, pool: FactPool, *, leads: bool) -> list[str]:
     at = says.ITEM_AT.format(where=where, id=item.id)
     candidate = pool.items.get(item.id)
     if candidate is None:
         return [says.NO_POOL_ITEM.format(at=at, id=item.id)]
-    problems = _text_problems(at, "title", item.title, BRIEF_ITEM_TITLE_MAX_CHARS, values)
-    if len(_shown(item.detail or "", values).strip()) > BRIEF_ITEM_DETAIL_MAX_CHARS:
-        problems.append(says.DETAIL_TOO_LONG.format(at=at, limit=BRIEF_ITEM_DETAIL_MAX_CHARS))
+    problems = _missing(at, "title", item.title)
     if (item.action is None) == (item.outcome is None):
         problems.append(says.ACTION_OR_OUTCOME.format(at=at))
+    elif _opens_with(item.title, side := (item.action or item.outcome)):
+        problems.append(says.TITLE_REPEATS_SIDE.format(at=at, side=side))
     if candidate.outcome is not None and item.outcome is None:
         problems.append(says.LINE_GIVES_OUTCOME.format(at=at, outcome=candidate.outcome.value))
     if candidate.action is not None and item.action is None:
@@ -145,11 +131,8 @@ _CHART_MISFITS: dict[ChartKind, Callable[[ChartKind, list[DataSeries]], str | No
 }
 
 
-def _chart_problems(
-    where: str, block: ComposedChart, pool: FactPool, values: SlotValues
-) -> list[str]:
-    problems = _text_problems(where, "title", block.title, BRIEF_CHART_TITLE_MAX_CHARS, values)
-    problems += _text_problems(where, "takeaway", block.takeaway, BRIEF_TAKEAWAY_MAX_CHARS, values)
+def _chart_problems(where: str, block: ComposedChart, pool: FactPool) -> list[str]:
+    problems = _missing(where, "title", block.title) + _missing(where, "takeaway", block.takeaway)
     by_id = pool.series_by_id
     unknown = [i for i in block.series_ids if i not in by_id]
     if unknown:
@@ -176,26 +159,12 @@ def _lead_problems(where: str, index: int, block: ComposedLead, pool: FactPool) 
     return problems
 
 
-# The outcomes each group state holds; a needs_you group holds actions instead.
-_STATE_OUTCOMES: dict[GroupState, frozenset[BriefOutcome]] = {
-    GroupState.DONE: frozenset(BriefOutcome) - {BriefOutcome.STARTED, BriefOutcome.FAILED},
-    GroupState.IN_PROGRESS: frozenset({BriefOutcome.STARTED}),
-}
-
-
-def _state_of(item: ComposedItem) -> GroupState | None:
-    """Return the group state an item's action or outcome belongs in; None when none holds it."""
-    if item.action is not None:
-        return GroupState.NEEDS_YOU
-    return next((s for s, held in _STATE_OUTCOMES.items() if item.outcome in held), None)
-
-
 def _state_problems(where: str, block: ComposedItems) -> list[str]:
     """Name each item the group's declared state does not hold, and the state that does."""
     problems: list[str] = []
     for item in block.items:
         side = item.action or item.outcome
-        belongs = _state_of(item)
+        belongs = side_state(item.action, item.outcome)
         if side is None or belongs is block.state:
             continue
         said = says.ITEM_SIDE.format(side="action" if item.action else "outcome", value=side.value)
@@ -221,45 +190,33 @@ def _a_group(state: GroupState) -> str:
     return named.format(state=state.value)
 
 
-def _own_problems(
-    index: int, block: ComposedBlock, pool: FactPool, values: SlotValues
-) -> list[str]:
+def _own_problems(index: int, block: ComposedBlock, pool: FactPool) -> list[str]:
     """Name what breaks the block's own kind of contract, its items aside."""
     where = _where(index, block)
     if isinstance(block, ComposedLead):
         return _lead_problems(where, index, block, pool)
     if isinstance(block, ComposedItems):
-        heading = _text_problems(where, "heading", block.heading, BRIEF_HEADING_MAX_CHARS, values)
+        heading = _missing(where, "heading", block.heading)
         return heading + _state_problems(where, block)
     if isinstance(block, ComposedChart):
-        return _chart_problems(where, block, pool, values)
+        return _chart_problems(where, block, pool)
     if isinstance(block, ComposedQuote):
         known = block.quote_id in pool.quotes_by_id
         return [] if known else [says.NO_POOL_QUOTE.format(where=where, id=block.quote_id)]
     if isinstance(block, ComposedProgress):
         known = block.goal_id in pool.goals_by_id
         return [] if known else [says.NO_POOL_GOAL.format(where=where, id=block.goal_id)]
-    return _text_problems(where, "text", block.text, BRIEF_NOTE_MAX_CHARS, values)
+    unknown = [group for group in block.covers if group not in pool_groups(pool)]
+    named = [says.NO_POOL_GROUP.format(where=where, ids=", ".join(unknown))] if unknown else []
+    return named + _missing(where, "text", block.text)
 
 
-def _block_problems(
-    index: int, block: ComposedBlock, pool: FactPool, values: SlotValues
-) -> list[str]:
+def _block_problems(index: int, block: ComposedBlock, pool: FactPool) -> list[str]:
     where = _where(index, block)
     leads = isinstance(block, ComposedLead)
-    return _own_problems(index, block, pool, values) + [
-        p
-        for item in placed_items(block)
-        for p in _item_problems(where, item, pool, values, leads=leads)
+    return _own_problems(index, block, pool) + [
+        p for item in placed_items(block) for p in _item_problems(where, item, pool, leads=leads)
     ]
-
-
-def block_problems(
-    index: int, block: ComposedBlock, pool: FactPool, values: SlotValues
-) -> list[str]:
-    """Return what breaks one block's contract on its own: its kind's rules, its items' and its slots'."""
-    alone = BriefComposition(blocks=[block])
-    return _block_problems(index, block, pool, values) + _slot_problems(alone, values)
 
 
 def _placed_ids(composition: BriefComposition) -> Iterator[str]:
@@ -324,6 +281,13 @@ def _shared_heading_problems(composition: BriefComposition) -> list[str]:
     ]
 
 
+def must_show_problems(placed: Iterable[int], pool: FactPool) -> list[str]:
+    """Return the must-show items the composer placed nowhere, for it to write in itself."""
+    placed_ids = set(placed)
+    left_out = [i for i, c in pool.items.items() if c.must_show and i not in placed_ids]
+    return [says.MUST_SHOW_LEFT_OUT.format(ids=", ".join(map(str, left_out)))] if left_out else []
+
+
 def composition_problems(
     composition: BriefComposition, pool: FactPool, values: SlotValues
 ) -> list[str]:
@@ -331,12 +295,10 @@ def composition_problems(
     problems = [
         p
         for index, block in enumerate(composition.blocks)
-        for p in _block_problems(index, block, pool, values)
+        for p in _block_problems(index, block, pool)
     ]
     repeated = sorted(i for i, n in Counter(_placed_ids(composition)).items() if n > 1)
     if repeated:
         problems.append(says.PLACED_TWICE.format(ids=", ".join(repeated)))
     problems += _shared_heading_problems(composition)
-    placed = (item.id for block in composition.blocks for item in placed_items(block))
-    problems += spread_problems(placed, pool)
     return problems + _budget_problems(composition) + _slot_problems(composition, values)

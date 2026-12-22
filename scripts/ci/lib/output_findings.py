@@ -25,6 +25,7 @@ MAX_FINDINGS = 200
 VITEST_FRAME_WINDOW = 40
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+FLAKY_TRACEBACK_LINES = 30
 
 
 class Finding(TypedDict):
@@ -185,6 +186,31 @@ def _playwright(lines: list[str]) -> Iterator[_Hit]:
         yield _Hit(index, _finding(file, line, f"FAILED {file} › {match.group('name')}", errors))
 
 
+_E2E_FAIL = re.compile(
+    r"^(?:Failed|FAIL)\s+(?:\S+\s+)?(?P<file>\S+\.e2e\.ts):(?P<line>\d+)(?:\s+·\s+(?P<name>.*?))?\s*$"
+)
+
+
+def _e2e(lines: list[str]) -> Iterator[_Hit]:
+    for index, raw in enumerate(lines):
+        match = _E2E_FAIL.match(raw.strip())
+        if not match:
+            continue
+        errors: list[str] = []
+        for following in lines[index + 1 :]:
+            if _E2E_FAIL.match(following.strip()):
+                break
+            errors.append(following.strip())
+            if len(errors) >= DETAIL_LINES:
+                break
+        file, line = match.group("file"), int(match.group("line"))
+        name = (match.group("name") or "").strip()
+        yield _Hit(
+            index,
+            _finding(file, line, f"FAILED {file}:{line} {name}".strip(), errors),
+        )
+
+
 _BANDIT_ISSUE = re.compile(r"^>> Issue: (?P<message>\[\S+\] .+)$")
 _BANDIT_LOCATION = re.compile(r"^Location: (?:\./)?(?P<file>\S+?):(?P<line>\d+)(?::\d+)?$")
 # The `Location:` line sits a few lines below its `>> Issue:` line.
@@ -270,7 +296,7 @@ def annotated_locations(text: str) -> set[str]:
     return {f"{h.finding['file']}:{h.finding['line']}" for h in _workflow_commands(lines)}
 
 
-_READERS = (_workflow_commands, _pytest, _vitest, _playwright, _bandit, _ruff, _line_readers)
+_READERS = (_workflow_commands, _pytest, _vitest, _playwright, _e2e, _bandit, _ruff, _line_readers)
 
 # --- the fallback ------------------------------------------------------------------
 
@@ -336,6 +362,53 @@ def read(text: str, *, fallback: str | None = None, path_prefix: str = "") -> li
         found = _fallback(lines, fallback)
     if path_prefix:
         for finding in found:
-            if finding["file"] and not finding["file"].startswith("/"):
+            if (
+                finding["file"]
+                and not finding["file"].startswith("/")
+                and not finding["file"].startswith(path_prefix)
+            ):
                 finding["file"] = f"{path_prefix}{finding['file']}"
     return found
+
+
+class FlakyTest(TypedDict):
+    """A test that failed, then passed on pytest-rerunfailures' rerun, with its first failure."""
+
+    nodeid: str
+    traceback: str
+
+
+_RERUN_HEADER = re.compile(r"^={3,} rerun test summary info ={3,}$")
+_RERUN_ENTRY = re.compile(r"^RERUN (?P<node>\S.*)$")
+_PASSED_ENTRY = re.compile(r"^PASSED (?P<node>\S.*)$")
+_SUMMARY_ENTRY = re.compile(r"^(?:FAILED|ERROR|SKIPPED|XFAIL|XPASS) ")
+# The next report section, or the closing `-q` line that carries no `=` rule.
+_RERUN_SECTION_END = re.compile(r"^(?:={3,}|\d+ \w[\w ,]* in [\d.]+s)")
+
+
+def flaky_tests(text: str) -> list[FlakyTest]:
+    """Every test the run's `-rR` summary shows failing, then passing on its rerun, in output order."""
+    lines = [ANSI.sub("", raw) for raw in text.splitlines()]
+    start = next((i for i, line in enumerate(lines) if _RERUN_HEADER.match(line)), None)
+    if start is None:
+        return []
+    first_attempts: dict[str, list[str]] = {}
+    passed: set[str] = set()
+    current: list[str] | None = None
+    for line in lines[start + 1 :]:
+        if _RERUN_SECTION_END.match(line):
+            break
+        if match := _RERUN_ENTRY.match(line):
+            current = first_attempts.setdefault(match["node"], [])
+        elif match := _PASSED_ENTRY.match(line):
+            passed.add(match["node"])
+            current = None
+        elif _SUMMARY_ENTRY.match(line):
+            current = None
+        elif current is not None:
+            current.append(line)
+    return [
+        {"nodeid": node, "traceback": "\n".join(first_attempts[node][-FLAKY_TRACEBACK_LINES:])}
+        for node in first_attempts
+        if node in passed
+    ]

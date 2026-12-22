@@ -4,13 +4,14 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import composio_client
 from composio_client.types.toolkit_list_response import Item as ToolkitListItem
 from composio_client.types.toolkit_retrieve_response import ToolkitRetrieveResponse
 import fakeredis.aioredis
 import httpx
+from pydantic import JsonValue
 import pytest
 
 from app.config.oauth_config import (
@@ -56,7 +57,7 @@ from shared.py.analytics.catalog.integrations import (
     IntegrationToolkitAdded,
     IntegrationToolkitEnabled,
 )
-from tests.composio_toolkit_fakes import FakeToolkitsRepository
+from tests.composio_toolkit_fakes import FakeIntegrationRegistry, FakeToolkitsRepository
 from tests.helpers import captured_wide_event
 
 ADMIN = "a" * 24
@@ -163,14 +164,14 @@ RETRIEVED = {
 
 class FakeInstanceSettings:
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         if key not in self.values:
             return None
         return InstanceSettingsDocument(key=key, value=self.values[key])
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.values[key] = value
 
 
@@ -178,6 +179,7 @@ class FakeComposio:
     def __init__(self) -> None:
         self.created: list[tuple[str, dict[str, object]]] = []
         self.store = FakeInstanceSettings()
+        self.registry = FakeIntegrationRegistry()
         self.index_toolkit_tools = AsyncMock()
 
     async def list_toolkits(self) -> list[ToolkitListItem]:
@@ -199,6 +201,8 @@ async def composio(
     monkeypatch.setattr(settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {})
     fake = FakeComposio()
     monkeypatch.setattr(instance_toolkits, "instance_settings_repository", fake.store)
+    monkeypatch.setattr(instance_toolkits, "integration_repository", fake.registry)
+    monkeypatch.setattr(user_toolkits, "integration_repository", fake.registry)
     monkeypatch.setattr(auth_config_resolver, "instance_settings_repository", fake.store)
     monkeypatch.setattr(toolkit_catalog, "get_composio_service", lambda: fake)
     monkeypatch.setattr(
@@ -747,6 +751,32 @@ async def test_a_toolkit_needing_instance_credentials_is_refused_and_creates_not
     assert composio.created == []
     assert users.rows.rows == set()
     assert users.captured == []
+
+
+async def test_a_toolkit_needing_instance_credentials_names_the_mcp_route_on_cloud(
+    composio: FakeComposio, users: Users
+) -> None:
+    cloud = SimpleNamespace(
+        deployment=SimpleNamespace(
+            instance_toolkits=False, kind=SimpleNamespace(value="production")
+        )
+    )
+    with (
+        patch.object(toolkit_enablement, "settings", cloud),
+        pytest.raises(AppError) as raised,
+    ):
+        await add_toolkit_for_user(U1, "coda")
+
+    assert raised.value == AppError(
+        message="Coda isn't available as a built-in integration",
+        fix=(
+            "Search for its official MCP server endpoint and connect that instead; "
+            "if you can't find one, ask the user for the link"
+        ),
+        status_code=422,
+        code="composio_toolkit_needs_credentials",
+    )
+    assert composio.created == []
 
 
 async def test_a_toolkit_with_no_sign_in_scheme_is_refused_as_needing_credentials(

@@ -15,13 +15,23 @@ const EXCLUDED_PATHS = [
   ":(exclude)apps/api/tests/**",
   ":(exclude)scripts/ci/tests/**",
   ":(exclude,glob)**/__tests__/**",
+  // This file names the link hosts it searches for.
+  ":(exclude)scripts/ci/lib/bot-handles.mjs",
 ];
 
 // Docs legitimately send people to Telegram's BotFather, which is not GAIA's.
 const ALLOWED_HANDLES = { Telegram: new Set(["botfather"]) };
 
-const GREP_PATTERN =
-  "wa\\.me/[0-9]+|t\\.me/[[:alnum:]_]+|discord\\.gg/[[:alnum:]-]+|discord(app)?\\.com/invite/[[:alnum:]-]+|discord\\.heygaia\\.io";
+// Fixed strings, not a regex: git grep takes ~1s instead of ~4s over the repo, and
+// every line it returns is re-matched against LINK_PATTERNS below anyway.
+const GREP_NEEDLES = [
+  "wa.me/",
+  "t.me/",
+  "discord.gg/",
+  "discord.com/invite/",
+  "discordapp.com/invite/",
+  "discord.heygaia.io",
+];
 
 const LINK_PATTERNS = [
   { kind: "WhatsApp", pattern: /wa\.me\/(\d+)/g, key: "whatsappNumber" },
@@ -79,7 +89,14 @@ function linkMatches() {
   try {
     return execFileSync(
       "git",
-      ["grep", "-nI", "-E", GREP_PATTERN, "--", ...EXCLUDED_PATHS],
+      [
+        "grep",
+        "-nI",
+        "-F",
+        ...GREP_NEEDLES.flatMap((needle) => ["-e", needle]),
+        "--",
+        ...EXCLUDED_PATHS,
+      ],
       { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
     );
   } catch (error) {

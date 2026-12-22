@@ -19,6 +19,7 @@ import {
 import { MCP_APP_INITIAL_HEIGHT_PX } from "@/features/chat/constants/mcpApp";
 import { sendMessage } from "@/features/chat/live/sendMessage";
 import { getBrowserTimezone } from "@/lib/timezone";
+import { sanitizeRedirectUrl } from "@/lib/url-safety";
 
 type DisplayMode = "inline" | "fullscreen";
 
@@ -111,8 +112,10 @@ export function MCPAppRenderer({ data }: Props) {
     };
 
     b.onopenlink = async ({ url }) => {
+      const safeUrl = sanitizeRedirectUrl(url);
+      if (!safeUrl) return {};
       const a = document.createElement("a");
-      a.href = url;
+      a.href = safeUrl;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       document.body.appendChild(a);

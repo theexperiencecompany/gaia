@@ -173,7 +173,6 @@ def make_connector_doc(
         display_priority=0,
         is_featured=False,
         published_at=None,
-        clone_count=0,
     )
 
 

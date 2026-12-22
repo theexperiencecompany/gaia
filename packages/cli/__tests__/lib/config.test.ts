@@ -175,3 +175,23 @@ describe("updateConfig", () => {
     expect(parsed.updatedAt <= after).toBe(true);
   });
 });
+
+describe("GAIA_CONFIG_DIR", () => {
+  it("defaults to ~/.gaia", () => {
+    expect(GAIA_CONFIG_DIR).toBe("/mock-home/.gaia");
+    expect(CONFIG_PATH).toBe("/mock-home/.gaia/config.json");
+  });
+
+  // Regression: the self-host e2e lane overwrote a developer's ~/.gaia/config.json.
+  it("moves the whole config dir when the environment names one", async () => {
+    vi.stubEnv("GAIA_CONFIG_DIR", "/lane/gaia-config");
+    vi.resetModules();
+    try {
+      const moved = await import("../../src/lib/config.js");
+      expect(moved.CONFIG_PATH).toBe("/lane/gaia-config/config.json");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+});

@@ -6,6 +6,7 @@ import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SetupStatus } from "@/features/settings/api/providersApi";
+import { selfhostDeployment } from "./helpers/deployment";
 
 const { replace, fetchSetupStatus, fetchUserInfo, toastError } = vi.hoisted(
   () => ({
@@ -37,15 +38,7 @@ const PENDING: SetupStatus = {
   registration_policy: "invite_only",
   needs_setup: true,
   wizard_dismissed: false,
-  deployment: {
-    kind: "selfhost",
-    bills: false,
-    local_code_sandbox: false,
-    blob_store: "local",
-    gaia_support: false,
-    instance_toolkits: true,
-    private_network_endpoints: true,
-  },
+  deployment: selfhostDeployment(),
   providers: {},
   features: {},
   plans_seeded: false,

@@ -2,12 +2,12 @@
 
 from app.constants.log_tags import LogTag
 from app.constants.public_pages import PublicPageDomain
-from app.db.chroma.public_integrations_store import (
+from app.db.repositories.integrations import integration_repository
+from app.db.repositories.user_integrations import user_integration_repository
+from app.db.vector.public_integration_store import (
     index_public_integration,
     remove_public_integration,
 )
-from app.db.repositories.integrations import integration_repository
-from app.db.repositories.user_integrations import user_integration_repository
 from app.models.integration_models import Integration
 from app.services.integrations.integration_content_fallback import build_fallback_content
 from app.services.integrations.integration_inference_service import (
@@ -70,7 +70,7 @@ async def publish_custom_integration(
     tools = integration.tools
     if not tools:
         raise PublishError("Integration must be connected with tools before publishing")
-    # The validator and the Chroma index still read the dumped shape.
+    # The validator still reads the dumped shape.
     tool_dicts = [t.model_dump() for t in tools]
 
     server_url = integration.mcp_config.server_url if integration.mcp_config else ""
@@ -110,22 +110,15 @@ async def publish_custom_integration(
             auth_type=auth_type,
         )
 
-    slug = await integration_repository.ensure_unique_slug(
-        name=integration.name,
-        category=category,
-        integration_id=integration_id,
-    )
-
-    published = await integration_repository.publish(
+    slug = await integration_repository.publish(
         integration_id,
         created_by=user_id,
         category=category,
-        slug=slug,
+        name=integration.name,
         content=content,
-        clone_count=integration.clone_count,
     )
 
-    if not published:
+    if slug is None:
         existing = await integration_repository.get_by_creator(integration_id, user_id)
         if existing and existing.is_public:
             raise PublishError("Integration is already published")
@@ -140,7 +133,7 @@ async def publish_custom_integration(
         integration_id=integration_id,
         name=integration.name,
         description=integration.description,
-        tools=tool_dicts,
+        tools=tools,
     )
     log.info(f"{LogTag.INTEGRATION} Published integration", integration_id=integration_id)
 

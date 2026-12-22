@@ -29,7 +29,6 @@ def _discovery(*, metadata_document: bool) -> OAuthDiscovery:
             }
         ),
         resource="https://mcp.test/mcp",
-        discovery_method="direct",
     )
 
 

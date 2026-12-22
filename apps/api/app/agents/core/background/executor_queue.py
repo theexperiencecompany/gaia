@@ -12,6 +12,7 @@ Preparing is this module's job, spawning the runner's — the one-way dependency
 """
 
 import asyncio
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -202,6 +203,35 @@ async def keep_alive(conversation_id: str, lock_value: str) -> asyncio.Task[None
     )
 
 
+async def finish_while_alive(alive: asyncio.Task[None], finish: Awaitable[None]) -> None:
+    """Await a run's finish with its liveness still held, and end the liveness only once it returns or raises.
+
+    Saving a finish can outlast the liveness left once the beat stops, and work that is
+    still live with no liveness is what the sweep calls lost. A beat that gives up proving
+    liveness during the finish cancels its holder: the finish takes that one cancel and still ends
+    on its own. Every other cancel, a deadline or a shutdown, stops it once its cleanup has run.
+    """
+    beating = not alive.done()
+    running = cast("asyncio.Task[object]", asyncio.current_task())  # pragma: no mutate
+    cancels_before = running.cancelling()
+    saving = asyncio.ensure_future(finish)
+    try:
+        try:
+            await asyncio.shield(saving)
+        except asyncio.CancelledError:
+            # Only a beat that gave up, alone, is taken: any other cancel beside it still stops the finish.
+            beat_only = running.cancelling() == cancels_before + 1
+            if not (beating and beat_only and alive.done() and not alive.cancelled()):
+                # Its own cleanup (handing on late work) still runs before the cancel goes on.
+                saving.cancel()
+                await asyncio.wait({saving})
+                raise
+            running.uncancel()
+            await saving
+    finally:
+        alive.cancel()
+
+
 async def _holder_is_dead(conversation_id: str, holder: str) -> bool:
     """Dead takes evidence: the holder's liveness lapsed, and the lock is older than a holder takes to start renewing it."""
     if await redis_cache.client.exists(_alive_key(conversation_id, holder)):
@@ -240,12 +270,35 @@ async def reclaim_dead_lock(conversation_id: str) -> bool:
     return await break_holder_lock(conversation_id, holder)
 
 
-async def claim_conversation(conversation_id: str, lock_value: str) -> bool:
-    """Take the busy lock for lock_value unless a live run holds it; a dead holder's lock is reclaimed first."""
+async def claim_conversation(
+    conversation_id: str, lock_value: str, *, taking_over: str | None = None
+) -> bool:
+    """Take the busy lock for lock_value unless a live run holds it; a dead holder's lock is reclaimed first.
+
+    taking_over names a paused run's kept lock: it passes to lock_value in one step, so no other
+    run can take the conversation between the two.
+    """
     lock_key = f"{EXECUTOR_BUSY_PREFIX}{conversation_id}"
+    if taking_over is not None and await _hand_over_lock(lock_key, taking_over, lock_value):
+        return True
     if await try_acquire_lock(lock_key, lock_value):
         return True
     return await reclaim_dead_lock(conversation_id) and await try_acquire_lock(lock_key, lock_value)
+
+
+async def _hand_over_lock(lock_key: str, held: str, lock_value: str) -> bool:
+    """Replace the lock's value held with lock_value atomically; False when held no longer holds it."""
+    async with redis_cache.client.pipeline() as pipe:
+        await pipe.watch(lock_key)
+        if await pipe.get(lock_key) != held:
+            return False
+        pipe.multi()
+        pipe.set(lock_key, lock_value, ex=EXECUTOR_BUSY_TTL)
+        try:
+            await pipe.execute()
+        except WatchError:
+            return False
+    return True
 
 
 async def release_lock_if_owned(conversation_id: str, stream_id: str, task_id: str | None) -> None:
@@ -287,6 +340,7 @@ def build_run_item(
     configurable: AgentConfigurable,
     identity: RunIdentity,
     workflow_execution_id: str | None = None,
+    paused_stream_id: str | None = None,
 ) -> ExecutorRunItem:
     """Build the one serialized run-context shape the queue and HIL resume store write.
 
@@ -303,6 +357,8 @@ def build_run_item(
         "bot_message_id": identity.bot_message_id,
         "workflow_execution_id": workflow_execution_id or current_workflow_execution_id(),
         "dispatched_at": identity.dispatched_at.isoformat(),
+        "resumes": identity.resumes,
+        "paused_stream_id": paused_stream_id,
     }
 
 
@@ -348,7 +404,11 @@ async def prepare_run_from_item(
     queued_stream_id = f"{QUEUED_STREAM_ID_PREFIX}{uuid4()}"
 
     lock_value = build_lock_value(queued_stream_id, task_id or "")
-    if not await claim_conversation(conversation_id, lock_value):
+    paused_stream_id = item.get("paused_stream_id")
+    paused_lock = (
+        None if paused_stream_id is None else build_lock_value(paused_stream_id, task_id or "")
+    )
+    if not await claim_conversation(conversation_id, lock_value, taking_over=paused_lock):
         log.info(
             f"{LogTag.AGENT} Conversation already has a running executor; no run started",
             conversation_id=conversation_id,
@@ -375,6 +435,7 @@ async def prepare_run_from_item(
                 if (stored_dispatch := item.get("dispatched_at"))
                 else datetime.now(UTC)
             ),
+            resumes=item.get("resumes", False),
         ),
         workflow_execution_id=item.get("workflow_execution_id"),
     )

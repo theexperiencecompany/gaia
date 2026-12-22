@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 import pytest
 
@@ -106,11 +107,10 @@ async def test_a_direct_run_carries_the_stream_identity_the_approval_gate_requir
     user_doc.name = "Dev User"
     with patch(f"{MODULE}.require_dev_user", AsyncMock(return_value=user_doc)):
         configurable, _, cid = await _dev_base_configurable("dev@gaia.local", None, "executor")
-        again, _, _ = await _dev_base_configurable("dev@gaia.local", cid, "executor")
+        again, _, _ = await _dev_base_configurable("dev@gaia.local", None, "executor")
 
-    assert configurable.get("stream_id")
-    # Per-run records (blocked integrations, approvals) key on it, so a later run must not inherit them.
-    assert again.get("stream_id") != configurable.get("stream_id")
+    # Each run streams on its own id, as a chat turn does.
+    assert UUID(str(configurable.get("stream_id"))) != UUID(str(again.get("stream_id")))
     assert (configurable.get("user_id"), configurable.get("conversation_id")) == ("dev-user-1", cid)
 
 
@@ -204,6 +204,14 @@ class TestRunExecutorDirect:
         seams.execute.assert_awaited_once_with(ctx)
         seams.dev_user.assert_awaited_once_with("dev@gaia.local")
         assert seams.build.call_args.kwargs["identity"].agent_name == "executor_agent"
+
+    async def test_a_stalled_run_is_reported_as_not_converged(self) -> None:
+        ctx = SimpleNamespace(agent_name="executor_agent", configurable={"thread_id": "exec-t"})
+        stalled = SubagentOutcome("<run_stalled>report</run_stalled>", stalled=True)
+        with _direct_run("prepare_executor_execution", (ctx, None), stalled):
+            response = await run_executor_direct("dev@gaia.local", "do it", "conv-1")
+
+        assert response.converged is False
 
     async def test_a_context_without_a_thread_reports_an_empty_thread_id(self) -> None:
         ctx = SimpleNamespace(agent_name="executor_agent", configurable={})

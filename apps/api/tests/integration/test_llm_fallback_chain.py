@@ -294,9 +294,13 @@ class TestGetAvailableProviders:
         }
         for name, instance in all_slots.items():
             if instance is not None:
+
+                def load(inst: Any = instance) -> Any:
+                    return inst
+
                 registry.register(
                     name,
-                    loader_func=lambda inst=instance: inst,
+                    loader_func=load,
                     required_keys=["fake-key"],
                     strategy=MissingKeyStrategy.WARN,
                 )
@@ -406,6 +410,7 @@ class TestAinvokeFallbackRouting:
             fallback=fallback,
         )
 
+        assert isinstance(result, AIMessage)
         assert result.content == "from default model"
         fallback.ainvoke.assert_awaited_once()
 

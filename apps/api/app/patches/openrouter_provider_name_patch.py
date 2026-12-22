@@ -1,18 +1,16 @@
-"""Keep the name of the upstream that actually served an OpenRouter call.
+"""Keep two wire fields ChatOpenRouter drops: the upstream that served a call, and usage.is_byok.
 
-OpenRouter's body carries provider (e.g. "OpenAI"), naming the real upstream,
-but the SDK models drop it (no extra="allow") and ChatOpenRouter never reads
-it, always stamping model_provider="openrouter" instead. extra="allow" alone
-would NOT be enough: both models' serialize_model wrap serializer rebuilds its
-output from model_fields only, so the field is declared at runtime and stamped onto
-response_metadata[PROVIDER_NAME_METADATA_KEY] — never model_provider, which
-is LangChain's own integration-name field for ls_provider/tracing.
+OpenRouter's body carries provider (e.g. "OpenAI"), but the SDK models drop it and
+ChatOpenRouter stamps model_provider="openrouter" instead; extra="allow" alone would
+NOT be enough, as serialize_model rebuilds from model_fields, so the field is declared
+at runtime and stamped onto response_metadata[PROVIDER_NAME_METADATA_KEY], never
+model_provider (LangChain's integration name). is_byok goes under OPENROUTER_BYOK_KEY:
+without it a BYOK call's cost (only OpenRouter's fee) reads as its whole price.
 
-Verified live: provider and finish_reason both repeat on every streamed
-chunk, which AIMessageChunk.__add__ would concatenate (the same defect that
-once doubled model_name into a dead pricing key). _stream/_astream keep only
-the first chunk's value; drop this patch once the SDK declares provider
-itself — _declare_provider_field fails loudly if it does.
+Verified live: provider and finish_reason repeat on every streamed chunk, which
+AIMessageChunk.__add__ would concatenate. _stream/_astream keep only the first
+chunk's value; drop the provider part once the SDK declares provider itself
+(_declare_provider_field fails loudly if it does).
 """
 
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
@@ -26,7 +24,7 @@ from openrouter.components.chatstreamchunk import ChatStreamChunk as SDKChatStre
 from pydantic.fields import FieldInfo
 
 from app.agents.llm.stream_metadata import keep_first_response_key
-from app.constants.llm import PROVIDER_NAME_METADATA_KEY
+from app.constants.llm import OPENROUTER_BYOK_KEY, PROVIDER_NAME_METADATA_KEY
 
 #: Keys that arrive on more than one streamed chunk and would merge into a
 #: doubled string. Both are read downstream as exact values (pricing,
@@ -89,13 +87,30 @@ def _create_chat_result(
         if isinstance(response, dict)
         else getattr(response, _WIRE_PROVIDER_KEY, None)
     )
-    if not provider:
-        return result
+    usage = (
+        response.get("usage") if isinstance(response, dict) else getattr(response, "usage", None)
+    )
+    stamps = _wire_stamps(provider, usage)
     for generation in result.generations:
         message = generation.message
         if isinstance(message, AIMessage):
-            message.response_metadata[PROVIDER_NAME_METADATA_KEY] = provider
+            message.response_metadata.update(stamps)
     return result
+
+
+def _wire_stamps(provider: object, usage: object) -> dict[str, object]:
+    """Return the wire fields ChatOpenRouter drops, keyed as response_metadata keeps them."""
+    stamps: dict[str, object] = {}
+    if provider:
+        stamps[PROVIDER_NAME_METADATA_KEY] = provider
+    byok = (
+        usage.get(OPENROUTER_BYOK_KEY)
+        if isinstance(usage, Mapping)
+        else getattr(usage, OPENROUTER_BYOK_KEY, None)
+    )
+    if isinstance(byok, bool):
+        stamps[OPENROUTER_BYOK_KEY] = byok
+    return stamps
 
 
 def _convert_chunk_to_message_chunk(
@@ -109,16 +124,11 @@ def _convert_chunk_to_message_chunk(
     then reduces the repeats to one — see its docstring for why.
     """
     message_chunk = _ORIGINAL_CONVERT_CHUNK(chunk, default_class)
-    provider = chunk.get(_WIRE_PROVIDER_KEY)
-    if not provider or not isinstance(message_chunk, AIMessageChunk):
+    stamps = _wire_stamps(chunk.get(_WIRE_PROVIDER_KEY), chunk.get("usage"))
+    if not stamps or not isinstance(message_chunk, AIMessageChunk):
         return message_chunk
     return message_chunk.model_copy(
-        update={
-            "response_metadata": {
-                **message_chunk.response_metadata,
-                PROVIDER_NAME_METADATA_KEY: provider,
-            }
-        }
+        update={"response_metadata": {**message_chunk.response_metadata, **stamps}}
     )
 
 

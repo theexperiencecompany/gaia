@@ -3,22 +3,22 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
-from unittest.mock import ANY, AsyncMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from tests.connector_factories import approval_of, make_connector_doc, make_connector_spec
 
 from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationStatus
-from app.models.integration_models import ApprovedConnector, Integration, UserIntegrationDocument
+from app.models.integration_models import Integration, UserIntegrationDocument
 from app.models.mcp_config import AuthType, MCPConfig
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
 
 pytestmark = pytest.mark.unit
 
 _RESOLVER = "app.services.integrations.integration_resolver"
-PUBLISHER = "user-publisher"
-ADOPTER = "user-adopter"
+PUBLISHER = "5f0c0ffee0c0ffee0c0ffee1"
+ADOPTER = "5f0c0ffee0c0ffee0c0ffee2"
 CONNECTOR_ID = "resolver-test-connector"
 OTHER_ID = "resolver-test-other"
 
@@ -26,21 +26,19 @@ OTHER_ID = "resolver-test-other"
 @contextmanager
 def _stored(
     docs: list[Integration], records: list[UserIntegrationDocument] | None = None
-) -> Iterator[AsyncMock]:
-    """Serve these catalog docs by id and these user rows by (user, integration); yield the heal spy."""
+) -> Iterator[None]:
+    """Serve these catalog docs by id and these user rows by (user, integration)."""
     by_id = {doc.integration_id: doc for doc in docs}
     by_pair = {(r.user_id, r.integration_id): r for r in records or []}
 
     async def get_for_user(user_id: str, integration_id: str) -> UserIntegrationDocument | None:
         return by_pair.get((user_id, integration_id))
 
-    heal = AsyncMock()
     with (
         patch(f"{_RESOLVER}.integration_repository.get_custom", AsyncMock(side_effect=by_id.get)),
-        patch(f"{_RESOLVER}.integration_repository.heal_top_level_auth", heal),
         patch(f"{_RESOLVER}.user_integration_repository.get_for_user", get_for_user),
     ):
-        yield heal
+        yield
 
 
 def _connector(is_public: bool, created_by: str = PUBLISHER) -> Integration:
@@ -80,29 +78,16 @@ def _adopter_row(integration_id: str = CONNECTOR_ID) -> UserIntegrationDocument:
 
 async def test_a_custom_connector_resolves_to_every_field_of_its_document() -> None:
     doc = _connector(is_public=True)
-    with _stored([doc]) as heal:
-        resolved = await IntegrationResolver.resolve(CONNECTOR_ID)
-
-    assert resolved == _resolved_from(doc, requires_auth=False, auth_type="none")
-    assert resolved.category == CONNECTOR_CATEGORY
-    assert resolved.icon_url == "https://x.test/gh.png"
-    assert resolved.is_public is True
-    heal.assert_not_awaited()
-
-
-async def test_a_custom_integration_keeps_its_own_top_level_auth_without_an_mcp_config() -> None:
-    doc = _connector(is_public=True).model_copy(
-        update={"requires_auth": True, "auth_type": "bearer"}
-    )
     with _stored([doc]):
         resolved = await IntegrationResolver.resolve(CONNECTOR_ID)
 
     assert resolved == _resolved_from(doc, requires_auth=True, auth_type="bearer")
+    assert resolved.category == CONNECTOR_CATEGORY
+    assert resolved.icon_url == "https://x.test/gh.png"
+    assert resolved.is_public is True
 
 
-def _mcp_doc(
-    doc_requires_auth: bool, mcp_requires_auth: bool, mcp_auth: AuthType | None
-) -> Integration:
+def _mcp_doc(mcp_requires_auth: bool, mcp_auth: AuthType | None) -> Integration:
     return Integration(
         integration_id=OTHER_ID,
         name="Custom MCP",
@@ -111,7 +96,6 @@ def _mcp_doc(
         managed_by="mcp",
         source="custom",
         created_by=PUBLISHER,
-        requires_auth=doc_requires_auth,
         mcp_config=MCPConfig(
             server_url="https://mcp.x.test", requires_auth=mcp_requires_auth, auth_type=mcp_auth
         ),
@@ -119,63 +103,17 @@ def _mcp_doc(
 
 
 @pytest.mark.parametrize(
-    ("doc_requires_auth", "mcp_requires_auth", "mcp_auth", "auth_type"),
-    [(False, True, None, "oauth"), (True, False, None, "none"), (False, True, "bearer", "bearer")],
+    ("mcp_requires_auth", "mcp_auth", "auth_type"),
+    [(True, None, "oauth"), (False, None, "none"), (True, "bearer", "bearer")],
 )
-async def test_an_mcp_config_overrides_and_heals_a_drifted_top_level_auth(
-    doc_requires_auth: bool, mcp_requires_auth: bool, mcp_auth: AuthType | None, auth_type: str
+async def test_an_mcp_integration_resolves_its_auth_from_its_mcp_config(
+    mcp_requires_auth: bool, mcp_auth: AuthType | None, auth_type: str
 ) -> None:
-    doc = _mcp_doc(doc_requires_auth, mcp_requires_auth, mcp_auth)
-    with _stored([doc]) as heal:
+    doc = _mcp_doc(mcp_requires_auth, mcp_auth)
+    with _stored([doc]):
         resolved = await IntegrationResolver.resolve(OTHER_ID)
 
     assert resolved == _resolved_from(doc, requires_auth=mcp_requires_auth, auth_type=auth_type)
-    heal.assert_awaited_once_with(OTHER_ID, mcp_requires_auth, auth_type)
-
-
-async def test_an_mcp_config_that_agrees_with_the_top_level_auth_heals_nothing() -> None:
-    doc = _mcp_doc(doc_requires_auth=False, mcp_requires_auth=False, mcp_auth=None)
-    with _stored([doc]) as heal:
-        resolved = await IntegrationResolver.resolve(OTHER_ID)
-
-    assert resolved == _resolved_from(doc, requires_auth=False, auth_type="none")
-    heal.assert_not_awaited()
-
-
-async def test_a_failed_heal_still_resolves_with_the_mcp_config_auth() -> None:
-    doc = _mcp_doc(doc_requires_auth=False, mcp_requires_auth=True, mcp_auth="oauth")
-    with _stored([doc]) as heal:
-        heal.side_effect = RuntimeError("mongo down")
-        resolved = await IntegrationResolver.resolve(OTHER_ID)
-
-    assert resolved == _resolved_from(doc, requires_auth=True, auth_type="oauth")
-
-
-async def test_a_drifted_top_level_auth_is_warned_on_the_event_with_both_values() -> None:
-    doc = _mcp_doc(doc_requires_auth=False, mcp_requires_auth=True, mcp_auth="bearer")
-    with _stored([doc]), patch(f"{_RESOLVER}.log") as log:
-        await IntegrationResolver.resolve(OTHER_ID)
-
-    log.warning.assert_called_once_with(
-        ANY,
-        integration_id=OTHER_ID,
-        doc_requires_auth=False,
-        mcp_requires_auth=True,
-        auth_type="bearer",
-    )
-
-
-async def test_resolving_a_frozen_copy_never_writes_to_the_live_document() -> None:
-    drifted = _mcp_doc(doc_requires_auth=False, mcp_requires_auth=True, mcp_auth="oauth")
-    with (
-        _stored([], [_adopter_row()]) as heal,
-        patch.object(ApprovedConnector, "as_integration", return_value=drifted),
-    ):
-        resolved = await IntegrationResolver.resolve_for_user(CONNECTOR_ID, ADOPTER)
-
-    assert resolved is not None and resolved.frozen
-    assert (resolved.requires_auth, resolved.auth_type) == (True, "oauth")
-    heal.assert_not_awaited()
 
 
 async def test_a_published_connector_resolves_for_another_user_as_it_is() -> None:
@@ -183,7 +121,7 @@ async def test_a_published_connector_resolves_for_another_user_as_it_is() -> Non
     with _stored([doc], [_adopter_row()]):
         resolved = await IntegrationResolver.resolve_for_user(CONNECTOR_ID, ADOPTER)
 
-    assert resolved == _resolved_from(doc, requires_auth=False, auth_type="none")
+    assert resolved == _resolved_from(doc, requires_auth=True, auth_type="bearer")
 
 
 async def test_a_private_connector_resolves_for_its_creator_as_it_is() -> None:
@@ -191,7 +129,7 @@ async def test_a_private_connector_resolves_for_its_creator_as_it_is() -> None:
     with _stored([doc]):
         resolved = await IntegrationResolver.resolve_for_user(CONNECTOR_ID, PUBLISHER)
 
-    assert resolved == _resolved_from(doc, requires_auth=False, auth_type="none")
+    assert resolved == _resolved_from(doc, requires_auth=True, auth_type="bearer")
 
 
 def _untimed(doc: dict | None) -> dict:
@@ -243,7 +181,7 @@ async def test_a_withdrawn_connector_the_user_never_approved_reads_as_no_longer_
     with _stored([doc], [_adopter_row(OTHER_ID)]):
         resolved = await IntegrationResolver.resolve_for_user(CONNECTOR_ID, ADOPTER)
 
-    expected = _resolved_from(doc, requires_auth=False, auth_type="none")
+    expected = _resolved_from(doc, requires_auth=True, auth_type="bearer")
     expected.no_longer_published = True
     assert resolved == expected
 

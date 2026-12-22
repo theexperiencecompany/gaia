@@ -2,19 +2,17 @@
 Trigger search service - semantic search over workflow triggers.
 
 This module provides functionality to:
-1. Search for triggers matching natural language queries using ChromaDB vector search
+1. Search for triggers matching natural language queries using pgvector search
 2. Get configuration schemas for specific triggers
 3. Check user connection status for integrations
 
-Triggers are indexed in ChromaDB by chroma_triggers_store.py at startup.
+Triggers are indexed into the catalog by trigger_catalog.py at startup.
 """
 
 from app.config.oauth_config import all_integrations
+from app.constants.catalog import TRIGGERS_NAMESPACE
 from app.constants.log_tags import LogTag
-from app.db.chroma.chroma_triggers_store import (
-    TRIGGERS_NAMESPACE,
-    get_triggers_store,
-)
+from app.db.vector.catalog_store import get_catalog_store
 from app.models.trigger_config import (
     IndexedTriggerValue,
     TriggerSearchConfigField,
@@ -33,10 +31,10 @@ class TriggerSearchService:
         user_id: str,
         limit: int = 15,
     ) -> list[TriggerSearchResult]:
-        """Search for triggers matching the query via ChromaDB semantic search, with connection status and config_fields."""
+        """Search for triggers matching the query via semantic search, with connection status and config_fields."""
         from app.services.oauth.oauth_service import check_integration_status
 
-        store = await get_triggers_store()
+        store = await get_catalog_store()
 
         # Semantic search
         results = await store.asearch(

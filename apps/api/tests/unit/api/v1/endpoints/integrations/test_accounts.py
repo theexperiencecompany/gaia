@@ -78,6 +78,7 @@ def composio() -> Iterator[MagicMock]:
         patch(f"{LIFECYCLE}.get_composio_service", return_value=service),
         patch(f"{LIFECYCLE}.capture"),
         patch(f"{LIFECYCLE}.resync_primary_bound_triggers", AsyncMock()),
+        patch(f"{LIFECYCLE}.end_watches_for_removed_account", AsyncMock()),
     ):
         yield service
 

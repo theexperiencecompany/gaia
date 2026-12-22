@@ -9,7 +9,7 @@ This module answers two questions and nothing else, so the gate can stay about a
    user did not set to "always ask" themselves.
 """
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 import enum
 from typing import Final, Literal
 
@@ -18,14 +18,15 @@ from langchain_core.tools import BaseTool
 
 from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.connectors import DEFINE_CONNECTOR_TOOL
-from app.constants.hil import ALWAYS_ASK_TOOLS
+from app.constants.hil import ALWAYS_ASK_TOOLS, GATE_COMPUTED_ARGUMENTS
 from app.constants.log_tags import LogTag
+from app.models.agent_config import AgentConfigurableView
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
 from app.services.hil.connector_risk import ConnectorCall, replaces_connector
 from app.services.hil.preferences import get_hil_preferences
-from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
-from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
+from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
+from app.services.hil.utils import configurable_of, is_proxied, tool_of, unpack_tool_call
 from shared.py.wide_events import log
 
 # What the gate does with one call: allow it, ask (pause for the user), or auto
@@ -40,34 +41,43 @@ class _AnyValue(enum.Enum):
 # Expected value meaning "the argument is present and truthy", whatever it is.
 ANY_VALUE: Final = _AnyValue.SENTINEL
 
-# Gate depends on an argument value, not just the name: a hit on every listed
-# (arg -> value) pair forces the ask. Disconnects always confirm; a custom
-# server_url points the account at an arbitrary MCP server.
+# A hit on every listed (arg -> value, or any of a frozenset) pair forces the ask: a disconnect,
+# an arbitrary MCP server_url, or a gate-computed value that always asks or was unread (None).
 ARGUMENT_GATED_TOOLS: dict[str, dict[str, object]] = {
     "manage_linked_account": {"action": "disconnect"},
     "connect_integration": {"server_url": ANY_VALUE},
+    **{
+        tool: {spec.argument: frozenset({*spec.always_asked, None})}
+        for tool, spec in GATE_COMPUTED_ARGUMENTS.items()
+    },
 }
 
 
 def _argument_matches(actual: object, expected: object) -> bool:
     if expected is ANY_VALUE:
         return bool(actual)
+    if isinstance(expected, frozenset):
+        return actual in expected
     return actual == expected
 
 
-def _argument_gate_hit(tool_name: str, args: Mapping[str, object] | None) -> bool:
-    required = ARGUMENT_GATED_TOOLS.get(tool_name)
-    if not required or not args:
+def _argument_hit(
+    table: Mapping[str, Mapping[str, object]], tool_name: str, args: Mapping[str, object] | None
+) -> bool:
+    required = table.get(tool_name)
+    if not required:
         return False
-    return all(_argument_matches(args.get(key), value) for key, value in required.items())
+    given = args or {}
+    return all(_argument_matches(given.get(key), value) for key, value in required.items())
 
 
 def _forced_ask(tool_name: str, args: Mapping[str, object] | None) -> bool:
-    return tool_name in ALWAYS_ASK_TOOLS or _argument_gate_hit(tool_name, args)
+    """Whether the product marks this call to ask before the user's mode is even read."""
+    return tool_name in ALWAYS_ASK_TOOLS or _argument_hit(ARGUMENT_GATED_TOOLS, tool_name, args)
 
 
 def asks_every_time(
-    tool_name: str, args: Mapping[str, object] | None, connector: ConnectorCall | None
+    tool_name: str, args: Mapping[str, object] | None, connector: ConnectorCall | None = None
 ) -> bool:
     """Whether this call asks in every mode, beyond any per-tool override's reach."""
     if _forced_ask(tool_name, args):
@@ -88,74 +98,73 @@ async def gated_tool_object(
     resolver. Registry-only resolution missed MCP tools and un-materialized
     catalog slugs, letting the classifier guess from a bare name and un-gate it.
     """
-    if raw_tool_call(request).name == tool_name:
+    if not is_proxied(request):
         return tool_of(request)
-    return await _real_tool(user_id, tool_name)
-
-
-async def _real_tool(user_id: str, tool_name: str) -> BaseTool | None:
-    """Return the live tool behind a name, or None when it cannot be resolved.
-
-    Same resilience contract as _stamp_registry: a resolver failure means "no
-    tool object read", and classification still decides by name and fails closed.
-    decide_tool_call denies the call outright on any exception.
-    """
-    try:
-        resolved = await resolve_tool(user_id, tool_name)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.HIL} tool resolution failed; classifying by name alone",
-            tool_name=tool_name,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        return None
+    resolved = await resolve_tool(user_id, tool_name)
     return resolved.tool if resolved else None
 
 
-async def gated_tool_key(
-    request: ToolCallRequest, user_id: str, tool_name: str, connector: ConnectorCall | None
-) -> str:
-    """Return the HIL key of the real tool behind a gated call (see tool_key)."""
-    if connector is not None:
-        return connector.key
-    tool = await gated_tool_object(request, user_id, tool_name)
-    return hil_tool_key(tool_name, mcp_tool_identity(tool))
-
-
-async def resolved_tool_key(user_id: str, tool_name: str) -> str:
-    """Return the HIL key of the live tool a name resolves to, for callers without a request."""
-    return hil_tool_key(tool_name, mcp_tool_identity(await _real_tool(user_id, tool_name)))
+async def resolved_tool_key(user_id: str, tool_name: str, args: Mapping[str, object]) -> str:
+    """Return the HIL key of a call to the live tool a name resolves to, for callers without a request."""
+    resolved = await resolve_tool(user_id, tool_name)
+    return hil_call_key(tool_name, mcp_tool_identity(resolved.tool if resolved else None), args)
 
 
 async def resolve_policy(
-    request: ToolCallRequest, user_id: str, tool_name: str, connector: ConnectorCall | None
+    request: ToolCallRequest, user_id: str, tool_name: str, connector: ConnectorCall | None = None
 ) -> GatingPolicy:
-    """Resolve the user's mode plus the gated set into one decision.
+    """Resolve the policy for a call the graph is about to run, reading the real tool behind a proxy.
+
+    In a connected app's conversation auto asks: the judge would read the app's text as the user's words.
+    A connector call is decided by its own risk rules, never by the intent judge.
+    """
+    args = unpack_tool_call(request).args
+    if connector is not None:
+        return (
+            "ask"
+            if asks_every_time(tool_name, args, connector)
+            else await _connector_policy(user_id, connector)
+        )
+    if await replaces_connector(user_id, tool_name, args):
+        # The connector's connected users approved the old spec; replacing it is the owner's call.
+        return "ask"
+    policy = await call_policy(
+        user_id,
+        tool_name,
+        args,
+        lambda: gated_tool_object(request, user_id, tool_name),
+    )
+    run = AgentConfigurableView.model_validate(configurable_of(request))
+    if policy == "auto" and run.connected_app_grant_id:
+        return "ask"
+    return policy
+
+
+async def call_policy(
+    user_id: str,
+    tool_name: str,
+    args: Mapping[str, object],
+    tool: Callable[[], Awaitable[BaseTool | None]],
+) -> GatingPolicy:
+    """Resolve the user's mode plus the gated set into one decision; tool is looked up only when needed.
 
     Forced-ask tools short-circuit BEFORE the preferences read, so they pause
     even when the preference store itself is unreachable (fail closed for the
     calls that must never slip through). A per-tool override outranks the mode:
     "always ask" asks even in always_allow or auto, "never ask" runs in every mode.
     """
-    call = unpack_tool_call(request)
-    if _forced_ask(tool_name, call.args):
-        return "ask"
-    if connector is not None:
-        return await _connector_policy(user_id, connector)
-    if await replaces_connector(user_id, tool_name, call.args):
-        # The connector's connected users approved the old spec; replacing it is the owner's call.
+    if _forced_ask(tool_name, args):
         return "ask"
     prefs = await _preferences(user_id)
     if prefs.mode == "always_allow" and not prefs.tool_overrides:
         return "allow"  # nothing can ask, so skip resolving the tool
-    tool = await gated_tool_object(request, user_id, tool_name)
-    override = _tool_override(prefs, tool_name, tool)
+    resolved = await tool()
+    override = _tool_override(prefs, tool_name, resolved, args)
     if override is not None:
         return "ask" if override else "allow"
     if prefs.mode == "always_allow":
         return "allow"
-    if not await is_gated(prefs, tool_name, tool):  # args resolved above
+    if not await is_gated(prefs, tool_name, resolved, args):
         return "allow"
     return "auto" if prefs.mode == "auto" else "ask"
 
@@ -165,10 +174,7 @@ async def _connector_policy(user_id: str, risk: ConnectorCall) -> GatingPolicy:
 
     The read/write split comes from a spec the agent may have written, so a write
     is never left to the intent judge: only the user's own choice lets one through.
-    A script has no command type to remember, so it asks every time.
     """
-    if risk.always_asks:
-        return "ask"
     if not risk.plan.is_write:
         return "allow"
     prefs = await _preferences(user_id)
@@ -178,16 +184,18 @@ async def _connector_policy(user_id: str, risk: ConnectorCall) -> GatingPolicy:
     return "allow" if prefs.mode == "always_allow" else "ask"
 
 
-def _tool_override(prefs: HILPreferences, tool_name: str, tool: BaseTool | None) -> bool | None:
-    """Return the user's explicit should-ask choice for this tool, or None when they made none."""
-    return prefs.tool_overrides.get(hil_tool_key(tool_name, mcp_tool_identity(tool)))
+def _tool_override(
+    prefs: HILPreferences, tool_name: str, tool: BaseTool | None, args: Mapping[str, object]
+) -> bool | None:
+    """Return the user's explicit should-ask choice for this call, or None when they made none."""
+    return prefs.tool_overrides.get(hil_call_key(tool_name, mcp_tool_identity(tool), args))
 
 
 async def is_gated(
     prefs: HILPreferences,
     tool_name: str,
     tool: BaseTool | None,
-    args: Mapping[str, object] | None = None,
+    args: Mapping[str, object],
 ) -> bool:
     """Whether this tool needs approval — the set both gating modes act on.
 
@@ -198,7 +206,7 @@ async def is_gated(
     """
     if _forced_ask(tool_name, args):
         return True
-    override = _tool_override(prefs, tool_name, tool)
+    override = _tool_override(prefs, tool_name, tool, args)
     if override is not None:
         return override
     mcp_tool = mcp_tool_identity(tool)

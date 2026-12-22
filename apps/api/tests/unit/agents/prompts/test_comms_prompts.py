@@ -2,7 +2,12 @@
 
 import pytest
 
-from app.agents.prompts.comms_prompts import outcome_delivery_note, tracked_todo_delivery_note
+from app.agents.prompts import comms_prompts
+from app.agents.prompts.comms_prompts import (
+    COMMS_AGENT_PROMPT,
+    outcome_delivery_note,
+    tracked_todo_delivery_note,
+)
 from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.comms import STAY_SILENT_TOOL_NAME
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
@@ -173,17 +178,17 @@ class TestTheOutcomeLineCommsNarratesUnder:
         assert outcome_delivery_note(None, None) == ""
 
     def test_a_verified_outcome_gets_its_reply_shape(self) -> None:
-        assert outcome_delivery_note(OutcomeState.BLOCKED, None) == (
-            "\n\n<delivery_instructions>\nOutcome: blocked. Say plainly what did not happen "
-            "and the smallest thing needed from them.\n</delivery_instructions>\n"
+        assert outcome_delivery_note(OutcomeState.SUBSCRIBE, None) == (
+            "\n\n<delivery_instructions>\nOutcome: a watch is set. One line: what you are "
+            "watching for and what you will do when it fires.\n</delivery_instructions>\n"
         )
 
-    def test_a_question_a_card_already_asks_is_not_asked_again_in_words(self) -> None:
-        # The run that showed a connect card ends on ask; words repeating it go stale once they act.
-        note = outcome_delivery_note(OutcomeState.ASK, None)
-
-        assert "connect card" in note
-        assert "never ask it again in words" in note
+    def test_a_run_waiting_on_its_question_is_asked_as_that_question(self) -> None:
+        assert outcome_delivery_note(None, None, asked=True) == (
+            "\n\n<delivery_instructions>\nOutcome: it waits on their answer. Ask exactly the "
+            "one question the result is, in your own words, and nothing else; their reply "
+            "continues the work where it stopped.\n</delivery_instructions>\n"
+        )
 
     @pytest.mark.parametrize("declared", [OutcomeState.DONE, None])
     def test_an_unbacked_claim_is_reported_as_not_verified(
@@ -194,3 +199,49 @@ class TestTheOutcomeLineCommsNarratesUnder:
             "Report only what the result shows actually happened, name what did not, and "
             "never call it done.\n</delivery_instructions>\n"
         )
+
+
+def test_the_hand_off_acknowledgment_never_names_the_final_act_an_approval_may_hold() -> None:
+    """Comms acknowledged a browser hand-off with "submitting now" while the submit waited on approval."""
+    moment = COMMS_AGENT_PROMPT.split("2. Right after call_executor")[1].split(
+        "3. When the result"
+    )[0]
+    assert "never its final act" in moment
+    assert "may wait on their approval" in moment
+
+
+class TestTellPrompt:
+    def test_the_writer_sees_the_facts_the_button_labels_and_the_chat_so_far(self) -> None:
+        prompt = comms_prompts.tell_prompt(
+            '{"kind": "x"}', ["Open in GAIA", "View todo"], "user: hi"
+        )
+
+        assert 'Facts (JSON):\n{"kind": "x"}' in prompt
+        assert "Buttons under your message: Open in GAIA, View todo." in prompt
+        assert prompt.endswith("The conversation these come from, most recent last:\nuser: hi")
+
+    def test_with_no_buttons_and_no_chat_it_says_so_and_adds_nothing(self) -> None:
+        prompt = comms_prompts.tell_prompt("{}", [], "")
+
+        assert prompt.endswith("Facts (JSON):\n{}\n\nNo buttons.")
+
+
+@pytest.mark.regression
+def test_what_gaia_made_is_shown_by_the_reply_and_the_done_note_alike() -> None:
+    """Founder: GAIA drafted a reply and said only that it landed in drafts."""
+    done = outcome_delivery_note(OutcomeState.DONE, None)
+
+    assert comms_prompts.WHAT_WAS_MADE in COMMS_AGENT_PROMPT
+    assert comms_prompts.WHAT_WAS_MADE in done
+    assert "key part" not in comms_prompts.WHAT_WAS_MADE
+
+
+@pytest.mark.regression
+def test_the_tell_writer_states_only_what_its_facts_say() -> None:
+    """Founder: with thin facts the writer filled in; it says less instead."""
+    prompt = comms_prompts.tell_prompt(
+        facts='{"kind": "held_results", "results": ["Acme: a lead"]}', buttons=[], conversation=""
+    )
+
+    assert "State only what the facts say" in prompt
+    assert "with thin facts, say less" in prompt

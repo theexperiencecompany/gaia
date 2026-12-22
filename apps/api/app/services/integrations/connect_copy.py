@@ -14,9 +14,8 @@ from app.services.integrations.standalone_auth import StandaloneAuth
 
 
 class Ask(NamedTuple):
-    """What the user is asked to do, as the card says it and as the agent is told."""
+    """What the user is asked to do, as the agent is told; the card carries only facts."""
 
-    card: str
     lead: str
     verb: str
     gap: str
@@ -27,8 +26,6 @@ def ask_for(mode: ConnectMode, expired: bool, name: str, account: str | None) ->
     """Word the ask for mode: a lost account, another account, a refresh, an expiry or a first connect."""
     if account is not None:
         return Ask(
-            card=f"Your {name} account {account} lost its connection. Sign in as {account} "
-            "again to keep using it.",
             lead=f"The user's {name} account {account} lost its connection and must be signed "
             f"in again. {ACCOUNT_NEEDS_RECONNECT_HINT}",
             verb="reconnect",
@@ -37,7 +34,6 @@ def ask_for(mode: ConnectMode, expired: bool, name: str, account: str | None) ->
         )
     if mode is ConnectMode.ADD_ACCOUNT:
         return Ask(
-            card=f"Add another {name} account. Sign in with the account you want to add.",
             lead=f"The user wants to add another {name} account; their current accounts stay "
             "connected.",
             verb="add another account to",
@@ -46,7 +42,6 @@ def ask_for(mode: ConnectMode, expired: bool, name: str, account: str | None) ->
         )
     if mode is ConnectMode.RECONNECT and not expired:
         return Ask(
-            card=f"Your {name} connection needs fresh authorization. Reauthorize to keep using it.",
             lead=f"The user's {name} connection needs fresh authorization; they need to "
             "reconnect to refresh access.",
             verb="reconnect",
@@ -55,7 +50,6 @@ def ask_for(mode: ConnectMode, expired: bool, name: str, account: str | None) ->
         )
     if expired:
         return Ask(
-            card=f"Your {name} connection expired. Sign in again to keep using it.",
             lead=f"The user's {name} connection EXPIRED. They had it connected and the "
             f"access has since died, so they must sign in again. Do NOT tell them to connect "
             f"{name} for the first time.",
@@ -64,7 +58,6 @@ def ask_for(mode: ConnectMode, expired: bool, name: str, account: str | None) ->
             button="reconnect button",
         )
     return Ask(
-        card=f"To use {name} features, please connect your account first.",
         lead=f"{name} needs to be connected.",
         verb="connect",
         gap=f"{name} is not connected",

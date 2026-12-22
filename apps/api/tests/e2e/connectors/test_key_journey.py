@@ -35,7 +35,7 @@ from shared.py.approvals import ApprovalOutcome
 
 pytestmark = [
     pytest.mark.usefixtures(
-        "mongo_db", "real_redis", "pg_engine", "credential_key", "docker_runner", "delivery_edges"
+        "real_redis", "pg_engine", "credential_key", "docker_runner", "delivery_edges"
     ),
     pytest.mark.timeout(1800),
 ]
@@ -179,7 +179,7 @@ async def test_key_journey(
             assert seen, f"the provider never received an authenticated {method} {path}"
             outputs.append(_visible(write))
 
-        await disconnect_connector(user_id, connector_id)
+        await disconnect_connector(user_id, connector_id, remove=True)
         after = await _credential_row(pg_engine, user_id, connector_id)
         assert after == {} or after["status"] != "connected", after
         assert (

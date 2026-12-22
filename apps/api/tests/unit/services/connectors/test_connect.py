@@ -3,12 +3,13 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 import time_machine
 
 from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
+from app.constants.integrations import IntegrationStatus
 from app.db.redis import redis_cache
 from app.models.connector_auth import (
     AuthKind,
@@ -30,6 +31,7 @@ from app.services.connectors.limits import ConnectorBusyError
 from app.services.connectors.runner import RunnerKind, RunOutcome, RunRequest, RunResult
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure
+from app.services.integrations.hooks import IntegrationConnection
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.analytics import UserId
@@ -101,7 +103,9 @@ class _Patched:
         self.publish_connected = AsyncMock()
         self.capture = MagicMock()
         self.integrations = MagicMock(update=AsyncMock())
-        self.users = MagicMock(set_approved_connector=AsyncMock())
+        self.users = MagicMock(
+            set_approved_connector=AsyncMock(), get_for_user=AsyncMock(return_value=None)
+        )
         self.get_runner = AsyncMock(return_value=self.runner)
         # The runner slot and the seconds charge live in Redis (test_limits): here the run passes through.
         self.metered = AsyncMock(side_effect=self._run_unmetered)
@@ -177,7 +181,16 @@ async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_th
         CONNECTOR_ID, IntegrationUpdate(connector_verified_at=VERIFIED_AT)
     )
     patched.invalidate.assert_awaited_once_with(USER_ID)
-    patched.publish_connected.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
+    patched.publish_connected.assert_awaited_once_with(
+        IntegrationConnection(
+            USER_ID,
+            CONNECTOR_ID,
+            account=account,
+            newly_connected=True,
+            reconnected=False,
+            primary_live=True,
+        )
+    )
     # The connect approves this exact spec; a later change to it asks again.
     [user_id, connector_id, approved] = patched.users.set_approved_connector.await_args.args
     assert (user_id, connector_id) == (USER_ID, CONNECTOR_ID)
@@ -260,20 +273,41 @@ async def test_an_account_that_cannot_name_a_host_is_never_stored_and_the_card_s
     patched.store_credential.assert_not_awaited()
 
 
-async def test_disconnect_forgets_the_key_and_the_account() -> None:
-    store = MagicMock(delete_credentials=AsyncMock())
-    store_for_user = MagicMock(return_value=store)
-    save_accounts = AsyncMock()
+@pytest.mark.parametrize("remove", [False, True])
+async def test_disconnect_forgets_the_key_and_takes_the_connector_off_the_list_only_when_asked(
+    remove: bool,
+) -> None:
+    calls = MagicMock()
+    for name in ("delete_key", "remove_record", "delete_abandoned", "save_accounts", "set_status"):
+        setattr(calls, name, AsyncMock())
     with (
-        patch(f"{MODULE}.MCPTokenStore", store_for_user),
-        patch(f"{MODULE}.save_accounts", save_accounts),
+        patch(f"{MODULE}.MCPTokenStore") as token_store,
+        patch(f"{MODULE}.mcp_credentials_repository.delete_for_integration", calls.delete_key),
+        patch(f"{MODULE}.integration_repository.delete_abandoned", calls.delete_abandoned),
+        patch(f"{MODULE}.remove_user_integration", calls.remove_record),
+        patch(f"{MODULE}.save_accounts", calls.save_accounts),
+        patch(f"{MODULE}.update_user_integration_status", calls.set_status),
         patch(f"{MODULE}.log"),
     ):
-        await disconnect_connector(USER_ID, CONNECTOR_ID)
+        token_store.return_value.grant_lock.return_value.hold.return_value = AsyncMock()
+        await disconnect_connector(USER_ID, CONNECTOR_ID, remove=remove)
 
-    store_for_user.assert_called_once_with(USER_ID)
-    store.delete_credentials.assert_awaited_once_with(CONNECTOR_ID)
-    save_accounts.assert_awaited_once_with(USER_ID, CONNECTOR_ID, [], None)
+    token_store.assert_called_once_with(USER_ID)
+    token_store.return_value.grant_lock.assert_called_once_with(CONNECTOR_ID)
+    expected = (
+        [
+            call.delete_key(USER_ID, CONNECTOR_ID),
+            call.remove_record(USER_ID, CONNECTOR_ID),
+            call.delete_abandoned(CONNECTOR_ID),
+        ]
+        if remove
+        else [
+            call.delete_key(USER_ID, CONNECTOR_ID),
+            call.save_accounts(USER_ID, CONNECTOR_ID, [], None),
+            call.set_status(USER_ID, CONNECTOR_ID, IntegrationStatus.CREATED),
+        ]
+    )
+    assert calls.mock_calls == expected
 
 
 def test_a_backtracking_identity_regex_gives_up_instead_of_freezing_the_worker() -> None:
@@ -453,27 +487,6 @@ async def test_the_credential_is_stored_under_the_grant_lock_a_disconnect_holds_
     held_for, held_connector = grant_lock.call_args.args
     assert (held_for.user_id, held_connector) == (USER_ID, CONNECTOR_ID)
     assert lock.events == ["lock", "store(held=True)", "unlock"]
-
-
-@pytest.mark.parametrize("failing", ["set_approved_connector", "save_accounts"])
-async def test_a_connect_that_fails_after_storing_the_credential_deletes_it(failing: str) -> None:
-    with (
-        _Patched(_verified('{"login":"octocat"}')) as patched,
-        patch.object(MCPTokenStore, "delete_credentials", autospec=True) as deleted,
-    ):
-        failure = RuntimeError("write failed")
-        if failing == "save_accounts":
-            patched.save_accounts.side_effect = failure
-        else:
-            patched.users.set_approved_connector.side_effect = failure
-        with pytest.raises(RuntimeError, match="write failed"):
-            await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
-
-    patched.store_credential.assert_awaited_once()
-    deleted.assert_awaited_once()
-    deleted_for, deleted_connector = deleted.call_args.args
-    assert (deleted_for.user_id, deleted_connector) == (USER_ID, CONNECTOR_ID)
-    patched.publish_connected.assert_not_awaited()
 
 
 async def test_connecting_while_the_users_runners_are_all_busy_says_so_on_the_card() -> None:

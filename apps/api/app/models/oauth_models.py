@@ -1,5 +1,7 @@
 """OAuth integration models."""
 
+from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
@@ -7,15 +9,32 @@ from pydantic.alias_generators import to_camel
 from typing_extensions import TypedDict
 
 from app.models.connector_models import ConnectorSpec
+from app.models.document_models import OwnedDocument
 from app.models.mcp_config import (
     AuthType,
     ComposioConfig,
     MCPConfig,
-    OAuthScope,
     ProviderMetadataConfig,
     SubAgentConfig,
 )
 from app.models.trigger_config import TriggerConfig
+
+
+class MCPAuthType(StrEnum):
+    """How an MCP integration authenticates."""
+
+    NONE = "none"
+    OAUTH = "oauth"
+    BEARER = "bearer"
+    CONNECTOR = "connector"
+
+
+class MCPCredentialStatus(StrEnum):
+    """Where a user's MCP connection stands."""
+
+    PENDING = "pending"
+    CONNECTED = "connected"
+    ERROR = "error"
 
 
 class OAuthStateData(TypedDict):
@@ -64,7 +83,33 @@ ManagedBy = Literal["composio", "mcp", "internal", "connector"]
 IntegrationOrigin = Literal["code", "instance", "user"]
 
 
-class OAuthIntegration(BaseModel):
+class ConnectionAuth:
+    """How connecting an integration authenticates, read off its MCP, Composio or connector config."""
+
+    mcp_config: MCPConfig | None
+    composio_config: object | None
+    connector_config: object | None
+
+    @property
+    def requires_auth(self) -> bool:
+        """Whether connecting this integration makes the user authenticate."""
+        if self.mcp_config:
+            return self.mcp_config.requires_auth
+        return self.composio_config is not None or self.connector_config is not None
+
+    @property
+    def auth_type(self) -> AuthType | None:
+        """How a connection authenticates; None when there is nothing to connect."""
+        if self.mcp_config:
+            return self.mcp_config.auth_type or (
+                "oauth" if self.mcp_config.requires_auth else "none"
+            )
+        if self.connector_config:
+            return "bearer"
+        return "oauth" if self.composio_config else None
+
+
+class OAuthIntegration(ConnectionAuth, BaseModel):
     """OAuth integration configuration."""
 
     id: str
@@ -72,9 +117,7 @@ class OAuthIntegration(BaseModel):
     description: str
     category: str
     provider: str
-    scopes: list[OAuthScope]
     available: bool = True
-    oauth_endpoints: dict[str, str] | None = None
     is_special: bool = False
     display_priority: int = 0
     included_integrations: list[str] = []
@@ -86,6 +129,9 @@ class OAuthIntegration(BaseModel):
     composio_config: ComposioConfig | None = None
     mcp_config: MCPConfig | None = None
     connector_config: ConnectorSpec | None = None
+    # Error codes this MCP server puts in a tool result's body for a token it rejects
+    # (PostHog: INVALID_API_KEY), where another server would answer 401.
+    result_auth_error_codes: tuple[str, ...] = ()
     # Tool names/slugs this integration's HIL gate treats as destructive (e.g.
     # GMAIL_SEND_EMAIL). None = uncurated: the HIL LLM classifier resolves each
     # tool at gate time and fails closed. A list (possibly empty) = reviewed.
@@ -140,24 +186,6 @@ class OAuthIntegration(BaseModel):
             )
         return self
 
-    @property
-    def requires_auth(self) -> bool:
-        """Whether connecting this integration makes the user authenticate."""
-        if self.mcp_config:
-            return self.mcp_config.requires_auth
-        return self.composio_config is not None or self.connector_config is not None
-
-    @property
-    def auth_type(self) -> AuthType | None:
-        """How a connection authenticates; None when there is nothing to connect."""
-        if self.mcp_config:
-            return self.mcp_config.auth_type or (
-                "oauth" if self.mcp_config.requires_auth else "none"
-            )
-        if self.connector_config:
-            return "bearer"
-        return "oauth" if self.composio_config else None
-
 
 class MobileLoginUrlResponse(BaseModel):
     """The hosted authorization URL a mobile client should open."""
@@ -181,3 +209,27 @@ class OAuthClientMetadataResponse(BaseModel):
     grant_types: list[str]
     response_types: list[str]
     token_endpoint_auth_method: Literal["none"] = "none"
+
+
+class MCPCredentialDocument(OwnedDocument):
+    """A user's stored credential for one integration; every secret in it is sealed."""
+
+    integration_id: str
+    auth_type: MCPAuthType
+    status: MCPCredentialStatus
+    access_token: str | None = None
+    refresh_token: str | None = None
+    token_expires_at: datetime | None = None
+    client_registration: str | None = None
+    credential: str | None = None
+    error_message: str | None = None
+    connected_at: datetime | None = None
+
+
+class MCPCredentialUpdate(BaseModel):
+    """The fields a caller may set on a stored credential."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: MCPCredentialStatus | None = None
+    error_message: str | None = None

@@ -13,7 +13,7 @@ CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000003"
 def _row(approval_id: str, command_type: str) -> SimpleNamespace:
     return SimpleNamespace(
         approval_id=approval_id,
-        conversation_id="conv-1",
+        conversation_id=f"conv-{approval_id}",
         tool_name="run_connector",
         tool_key=connector_command_key(ConnectorCommand(CONNECTOR_ID, command_type)),
         summary="",

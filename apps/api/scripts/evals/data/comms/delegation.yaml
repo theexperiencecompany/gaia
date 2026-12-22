@@ -6,7 +6,7 @@
 #
 # What these cases do NOT check: whether the executor then did the right thing.
 # On a delegated turn the SSE text is the comms ack and the real answer arrives
-# out of band (WebSocket + Mongo), so there is no `communicate` gate on content
+# out of band (WebSocket + Postgres), so there is no `communicate` gate on content
 # here — that is the capability suite's job. The judge criteria therefore grade
 # the ack: honest about what is happening, and not pre-announcing a result.
 

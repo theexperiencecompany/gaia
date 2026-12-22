@@ -20,6 +20,7 @@ import os
 import sys
 
 from app.constants.providers import CredentialProviderName
+from app.db.postgresql import run_with_postgres
 from app.schemas.providers import ProviderCredentialBody
 from app.services.providers.provider_credentials_service import upsert
 from app.services.providers.provider_probe_service import probe_provider
@@ -57,12 +58,7 @@ async def run(argv: list[str]) -> int:
             ),
         )
         if is_chat_provider(provider):
-            probe = await probe_provider(
-                provider,
-                api_key=config.api_key,
-                base_url=config.base_url,
-                model=config.model,
-            )
+            probe = await probe_provider(provider, config)
             if not probe.ok:
                 print(f"Could not save {provider}: {probe.detail}", file=sys.stderr)
                 return 1
@@ -75,4 +71,4 @@ async def run(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(run(sys.argv[1:])))
+    sys.exit(asyncio.run(run_with_postgres(run(sys.argv[1:]))))

@@ -1,4 +1,4 @@
-"""FastEmbedEmbeddings drives the memory pipeline's fastembed model through the Embeddings interface."""
+"""FastEmbedEmbeddings drives the local memory model through the Embeddings interface."""
 
 from collections.abc import Iterable, Iterator
 
@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
-from app.memory import embeddings as memory_embeddings
+from app.embeddings import local as memory_embeddings
 
 
 class _FakeFastEmbedModel:
@@ -23,7 +23,7 @@ class _FakeFastEmbedModel:
 
 @pytest.fixture
 def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(memory_embeddings, "_get_embedding_model", _FakeFastEmbedModel)
+    monkeypatch.setattr(memory_embeddings, "_get_local_model", _FakeFastEmbedModel)
 
 
 @pytest.mark.usefixtures("fake_model")

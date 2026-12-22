@@ -1,11 +1,10 @@
 """Audited open, seal and mark of the sealed columns of MCP credential rows."""
 
-from sqlalchemy import Select, select
+from typing import Protocol
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
-from app.db.postgresql import get_db_session
-from app.models.db_oauth import MCPCredential, MCPCredentialStatus
+from app.db.repositories.mcp_credentials import mcp_credentials_repository
 from app.services.mcp.credential_cipher import (
     CredentialCell,
     CredentialColumn,
@@ -19,17 +18,6 @@ from shared.py.wide_events import log
 # One message per opened credential, so the audit trail is one query: outcome names the result.
 CREDENTIAL_OPENED_AUDIT = "stored credential opened"
 CREDENTIAL_OPENED_OK = "ok"
-# What a row whose credential did not open says; the reason is in the audit record and the log.
-UNREADABLE_CREDENTIAL_MESSAGE = (
-    "The stored credential could not be decrypted; reconnect to replace it"
-)
-
-
-def credential_row(user_id: str, integration_id: str) -> Select[tuple[MCPCredential]]:
-    return select(MCPCredential).where(
-        MCPCredential.user_id == user_id,
-        MCPCredential.integration_id == integration_id,
-    )
 
 
 def _key_ring() -> KeyRing:
@@ -38,7 +26,22 @@ def _key_ring() -> KeyRing:
     )
 
 
-def stored_value(cred: MCPCredential, column: CredentialColumn) -> str | None:
+class SealedRow(Protocol):
+    """A stored credential's sealed columns, as the ORM row and the repository document both hold them."""
+
+    @property
+    def integration_id(self) -> str: ...
+    @property
+    def access_token(self) -> str | None: ...
+    @property
+    def refresh_token(self) -> str | None: ...
+    @property
+    def credential(self) -> str | None: ...
+    @property
+    def client_registration(self) -> str | None: ...
+
+
+def stored_value(cred: SealedRow, column: CredentialColumn) -> str | None:
     match column:
         case CredentialColumn.ACCESS_TOKEN:
             return cred.access_token
@@ -48,12 +51,6 @@ def stored_value(cred: MCPCredential, column: CredentialColumn) -> str | None:
             return cred.credential
         case CredentialColumn.CLIENT_REGISTRATION:
             return cred.client_registration
-
-
-def mark_errored(cred: MCPCredential) -> None:
-    """Take a row out of use: every reader treats an errored row as no connection."""
-    cred.status = MCPCredentialStatus.ERROR
-    cred.error_message = UNREADABLE_CREDENTIAL_MESSAGE
 
 
 def is_damaged(error: CredentialUnreadableError) -> bool:
@@ -107,7 +104,7 @@ class CredentialVault:
         return opened.plaintext
 
     async def read(
-        self, cred: MCPCredential, column: CredentialColumn, purpose: CredentialPurpose
+        self, cred: SealedRow, column: CredentialColumn, purpose: CredentialPurpose
     ) -> str | None:
         """Open one column of a row; a damaged value marks the row errored, any unreadable one raises."""
         stored = stored_value(cred, column)
@@ -122,12 +119,6 @@ class CredentialVault:
             raise
 
     async def mark_unreadable(self, cell: CredentialCell, stored: str) -> None:
-        async with get_db_session() as session:
-            cred = (
-                await session.execute(credential_row(self.user_id, cell.integration_id))
-            ).scalar_one_or_none()
-            # A save since the read replaced the value, and the new one is not in question.
-            if cred is None or stored_value(cred, cell.column) != stored:
-                return
-            mark_errored(cred)
-            await session.commit()
+        await mcp_credentials_repository.mark_unreadable(
+            self.user_id, cell.integration_id, cell.column.value, stored
+        )

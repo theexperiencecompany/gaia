@@ -12,6 +12,7 @@ from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
 from app.constants.log_tags import LogTag
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.integrations import integration_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration, IntegrationUpdate, connector_tools
 from app.services.analytics_service import capture
@@ -31,6 +32,18 @@ class DefinedConnector:
     reach_changed: bool
 
 
+@unit_of_work
+async def _store_spec(
+    integration_id: str, update: IntegrationUpdate, spec: ConnectorSpec
+) -> Integration:
+    """Write a connector's new spec and the tools it lists together."""
+    updated = await integration_repository.update(integration_id, update)
+    if updated is None:
+        raise LookupError(f"connector {integration_id} vanished during update")
+    await integration_repository.store_tools(integration_id, connector_tools(spec))
+    return updated
+
+
 async def _update_existing(
     existing: Integration, name: str, description: str, spec: ConnectorSpec
 ) -> DefinedConnector:
@@ -43,10 +56,7 @@ async def _update_existing(
         updated_at=datetime.now(UTC),
         connector_verified_at=None if reach_changed else existing.connector_verified_at,
     )
-    updated = await integration_repository.update(existing.integration_id, update)
-    if updated is None:
-        raise LookupError(f"connector {existing.integration_id} vanished during update")
-    await integration_repository.store_tools(existing.integration_id, connector_tools(spec))
+    updated = await _store_spec(existing.integration_id, update, spec)
     if reach_changed and existing.is_public:
         # Publishing vouched for the old reach; the new one has to pass its checks again.
         await unpublish_custom_integration(existing.integration_id, existing.created_by)
@@ -89,8 +99,6 @@ async def _create(
         managed_by=MANAGED_BY_CONNECTOR,
         created_by=user_id,
         connector_config=spec,
-        requires_auth=True,
-        auth_type="bearer",
         tools=connector_tools(spec),
         icon_url=await fetch_favicon_from_url(f"https://{spec.provider_domain}"),
     )

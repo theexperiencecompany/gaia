@@ -37,7 +37,7 @@ from app.services.integrations.my_integrations import (
 from app.services.tools.tools_service import get_integration_tool_list
 from app.services.workflow.service import WorkflowService
 from app.services.workflow.trigger_search import TriggerSearchService
-from app.utils.workflow_utils import error_response, success_response
+from app.services.workflow.workflow_utils import error_response, success_response
 from shared.py.wide_events import log
 
 

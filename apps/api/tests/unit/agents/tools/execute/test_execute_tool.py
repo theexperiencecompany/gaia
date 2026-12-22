@@ -8,7 +8,8 @@ and a subagent builds one bound to its own dict.
 
 from datetime import UTC, datetime
 import json
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
@@ -24,10 +25,19 @@ from app.agents.tools.execute.dispatch import (
 from app.agents.tools.execute.execute_tool import build_execute_tool, execute
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.execute import EXECUTE_TOOL_NAME
-from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
+from app.models.execute_models import (
+    AllowedEffect,
+    ConnectedApp,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+)
 from shared.py.approvals import ActionResult
+from tests.factories import make_tool_call
 
 MODULE = "app.agents.tools.execute.execute_tool"
+GRANT_ID = "6812f0b3c9a14e2b7d5a9100"
 SENT_AT = datetime(2026, 10, 10, 12, 0, tzinfo=UTC)
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
@@ -38,9 +48,11 @@ def _ok() -> ToolExecutionResult:
 
 
 async def _invoke(tool, tool_name: str = "GMAIL_SEND_EMAIL") -> str:
-    return await tool.ainvoke(
-        {"task_description": "d", "tool_name": tool_name, "data": {}}, config=CONFIG
+    message = await tool.ainvoke(
+        make_tool_call("execute", {"task_description": "d", "tool_name": tool_name, "data": {}}),
+        config=CONFIG,
     )
+    return message.content
 
 
 @pytest.mark.unit
@@ -79,6 +91,7 @@ class TestDispatchTicketNames:
                 tool_name="approve",
                 data={"id": "ap_1"},
                 config=self._config(),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
 
         resolve.assert_not_awaited()
@@ -90,7 +103,7 @@ class TestDispatchTicketNames:
             run_config=self._config(),
         )
         assert result.ok is True
-        assert "Executed 'ap_1'" in str(result.output)
+        assert result.output == "Executed 'ap_1' (executed): sent"
 
     async def test_an_approved_call_keeps_the_artifact_of_the_tool_it_ran(self) -> None:
         from app.agents.tools.execute.dispatch import dispatch_tool
@@ -102,14 +115,20 @@ class TestDispatchTicketNames:
             approval_id="ap_1",
             action=ActionResult.EXECUTED,
             detail="sent",
-            artifact=terminal,
+            result=ToolExecutionResult(
+                ok=True, resolved_name="GMAIL_SEND_EMAIL", output="sent", artifact=terminal
+            ),
         )
         with patch(
             "app.services.hil.ledger_decide.redeem_approved",
             new=AsyncMock(return_value=redeemed),
         ):
             result = await dispatch_tool(
-                user_id=USER_ID, tool_name="approve", data={"id": "ap_1"}, config=self._config()
+                user_id=USER_ID,
+                tool_name="approve",
+                data={"id": "ap_1"},
+                config=self._config(),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
 
         assert result.artifact == terminal
@@ -130,6 +149,7 @@ class TestDispatchTicketNames:
                 tool_name="revoke",
                 data={"id": "ap_1"},
                 config=self._config(),
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
 
         resolve.assert_not_awaited()
@@ -149,6 +169,7 @@ class TestDispatchTicketNames:
             tool_name="approve",
             data={},
             config=self._config(),
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
 
         assert result.ok is True
@@ -174,7 +195,11 @@ class TestDispatchTicketNames:
                 tool_name="approve",
                 data={"id": "ap_1"},
                 config=self._config(),
-                space=ToolSpace(integration_only=True),
+                space=ToolSpace(
+                    effect=AllowedEffect.READ_WRITE,
+                    exposure=Exposure.INTERNAL,
+                    integration_only=True,
+                ),
             )
 
         assert result.ok is False
@@ -205,7 +230,11 @@ class TestDispatchTicketNames:
                     tool_name="approve",
                     data={"id": "ap_1"},
                     config=self._config(),
-                    space=ToolSpace(tool_names={"GMAIL_SEND_EMAIL"}),
+                    space=ToolSpace(
+                        effect=AllowedEffect.READ_WRITE,
+                        exposure=Exposure.INTERNAL,
+                        tool_names={"GMAIL_SEND_EMAIL"},
+                    ),
                 )
 
         redeem.assert_awaited_once()
@@ -218,7 +247,9 @@ class TestExecuteToolScope:
         """The executor's space is the whole registry — scoping it would refuse every tool it is supposed to run."""
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             await _invoke(execute)
-        assert dispatch.await_args.kwargs["space"].tool_names is None
+        assert dispatch.await_args.kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL, tool_names=None
+        )
 
     async def test_a_scoped_instance_passes_its_live_tool_set(self) -> None:
         """Read at CALL time, not build time: a subagent keeps adding to its dict (todo tools, finish_task) after execute is put in it, and a snapshot taken then would refuse every tool added afterwards."""
@@ -254,6 +285,104 @@ class TestExecuteToolScope:
 
 
 @pytest.mark.unit
+class TestAConnectedAppsAsk:
+    """A run answering an app's ask_gaia reaches tools through execute in the app's own space."""
+
+    GRANT = ConnectedAppGrantDocument(
+        id=GRANT_ID,
+        user_id=USER_ID,
+        client_id="client-1",
+        scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+        last_seen_at=datetime.now(UTC),
+    )
+
+    async def test_the_call_dispatches_in_the_asking_apps_space(self) -> None:
+        with (
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch,
+            patch(
+                "app.services.connected_apps.grants.get_active_grant",
+                AsyncMock(return_value=self.GRANT),
+            ),
+            patch("app.services.connected_apps.clients.get_client", AsyncMock()),
+            patch(
+                "app.services.connected_apps.clients.client_identity",
+                MagicMock(return_value=SimpleNamespace(name="Claude")),
+            ),
+        ):
+            await execute.ainvoke(
+                make_tool_call(
+                    "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
+                ),
+                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": GRANT_ID}},
+            )
+
+        space = dispatch.await_args.kwargs["space"]
+        assert space.exposure is Exposure.EXTERNAL
+        assert space.app == ConnectedApp(grant_id=GRANT_ID, name="Claude")
+
+    async def test_a_scoped_read_only_ask_keeps_its_tools_and_effect_in_the_apps_space(
+        self,
+    ) -> None:
+        scoped_tools = {
+            "create_todo": StructuredTool.from_function(
+                func=lambda: None, name="create_todo", description="Add a todo."
+            )
+        }
+        with (
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch,
+            patch(
+                "app.services.connected_apps.grants.get_active_grant",
+                AsyncMock(return_value=self.GRANT),
+            ) as active,
+            patch("app.services.connected_apps.clients.get_client", AsyncMock()) as client,
+            patch(
+                "app.services.connected_apps.clients.client_identity",
+                MagicMock(return_value=SimpleNamespace(name="Claude")),
+            ),
+        ):
+            await build_execute_tool(scoped_tools).ainvoke(
+                make_tool_call(
+                    "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
+                ),
+                config={
+                    "configurable": {
+                        "user_id": USER_ID,
+                        "connected_app_grant_id": GRANT_ID,
+                        "read_only": True,
+                    }
+                },
+            )
+
+        active.assert_awaited_once_with(GRANT_ID)
+        client.assert_awaited_once_with("client-1")
+        assert dispatch.await_args.kwargs["space"] == ToolSpace(
+            effect=AllowedEffect.READ_ONLY,
+            exposure=Exposure.EXTERNAL,
+            tool_names={"create_todo"},
+            app=ConnectedApp(grant_id=GRANT_ID, name="Claude"),
+        )
+
+    async def test_an_ask_whose_grant_ended_runs_nothing_and_says_the_app_disconnected(
+        self,
+    ) -> None:
+        with (
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
+            patch(
+                "app.services.connected_apps.grants.get_active_grant", AsyncMock(return_value=None)
+            ),
+        ):
+            answer = await build_execute_tool().ainvoke(
+                make_tool_call(
+                    "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
+                ),
+                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": GRANT_ID}},
+            )
+
+        dispatch.assert_not_awaited()
+        assert "no longer connected to GAIA with write access" in str(answer.content)
+
+
+@pytest.mark.unit
 class TestTicketIdentity:
     """A ticket is checked against the caller's own identity; missing parts are blank, never another run's."""
 
@@ -282,6 +411,7 @@ class TestTicketIdentity:
                 tool_name="revoke",
                 data={"id": "ap_1"},
                 config={"configurable": configurable},
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         revoke.assert_awaited_once_with("ap_1", **expected)
 
@@ -291,7 +421,11 @@ class TestTicketIdentity:
     ) -> None:
         with patch("app.services.hil.ledger_decide.revoke_ticket", new=AsyncMock()) as revoke:
             result = await dispatch_tool(
-                user_id=USER_ID, tool_name="revoke", data={"id": ticket_id}, config=CONFIG
+                user_id=USER_ID,
+                tool_name="revoke",
+                data={"id": ticket_id},
+                config=CONFIG,
+                space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         revoke.assert_not_awaited()
         assert result.output == 'Name the ticket: revoke needs data {"id": "<approval_id>"}.'
@@ -313,25 +447,44 @@ class TestExecuteToolCall:
     ) -> None:
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             await build_execute_tool(space).ainvoke(
-                {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": {"to": "a"}},
+                make_tool_call(
+                    "execute",
+                    {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": {"to": "a"}},
+                    "call_x",
+                ),
                 config=CONFIG,
             )
         kwargs = dispatch.await_args.kwargs
         assert kwargs["user_id"] == USER_ID
         assert kwargs["tool_name"] == "GMAIL_SEND_EMAIL"
         assert kwargs["data"] == {"to": "a"}
-        assert kwargs["config"]["configurable"]["user_id"] == USER_ID
+        assert kwargs["config"]["configurable"] == {"user_id": USER_ID, "execute_call_id": "call_x"}
+
+    async def test_a_run_with_no_configurable_still_dispatches_under_its_execute_call(self) -> None:
+        with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
+            await execute.ainvoke(
+                make_tool_call(
+                    "execute",
+                    {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": {}},
+                    "call_x",
+                ),
+                config={},
+            )
+        assert dispatch.await_args.kwargs["config"]["configurable"] == {"execute_call_id": "call_x"}
 
     @pytest.mark.regression
     async def test_data_sent_as_a_json_encoded_object_is_dispatched_as_that_object(self) -> None:
         # Captured from prod: the model JSON-encoded `data` (18 refused calls, 6 users).
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             await execute.ainvoke(
-                {
-                    "task_description": "Fetching last month's mail",
-                    "tool_name": "GMAIL_FETCH_MESSAGES",
-                    "data": '{"fields": ["id", "from"], "timeframe": "1m"}',
-                },
+                make_tool_call(
+                    "execute",
+                    {
+                        "task_description": "Fetching last month's mail",
+                        "tool_name": "GMAIL_FETCH_MESSAGES",
+                        "data": '{"fields": ["id", "from"], "timeframe": "1m"}',
+                    },
+                ),
                 config=CONFIG,
             )
         assert dispatch.await_args.kwargs["data"] == {"fields": ["id", "from"], "timeframe": "1m"}
@@ -341,7 +494,10 @@ class TestExecuteToolCall:
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             with pytest.raises(ValidationError, match="data"):
                 await execute.ainvoke(
-                    {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": data},
+                    make_tool_call(
+                        "execute",
+                        {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": data},
+                    ),
                     config=CONFIG,
                 )
         dispatch.assert_not_awaited()

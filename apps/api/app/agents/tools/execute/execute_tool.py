@@ -5,17 +5,22 @@ import json
 from typing import Annotated
 
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, InjectedToolCallId, tool
 from pydantic import BeforeValidator
 
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_tool
+from app.agents.tools.execute.effect import run_effect
+from app.agents.tools.execute.exposure import ASK_GRANT_ENDED
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
 from app.models.agent_models import AgentConfigurable, agent_configurable
+from app.models.execute_models import DispatchError, Exposure
+from app.services.connected_apps.access import live_ask_grant
+from app.services.connected_apps.clients import connected_app
 from app.utils.json_args import decode_json_container
 from shared.py.analytics.catalog.properties import Identifier
 
 
-def _for_model(output: object, account: str | None) -> str:
+def output_for_model(output: object, account: str | None) -> str:
     """Serialise a tool result for the model, naming the account it ran as when there are several.
 
     A dict keeps its top-level keys, so the account joins them.
@@ -44,6 +49,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
     @tool(response_format="content_and_artifact")
     async def execute(
         config: RunnableConfig,
+        tool_call_id: Annotated[str, InjectedToolCallId],
         task_description: Annotated[
             str,
             "One short user-facing line describing what this call does, e.g. "
@@ -83,27 +89,51 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
         # task_description labels the card and amends links the approval; the gate reads both.
         del task_description, amends
         configurable: AgentConfigurable = agent_configurable(config)
+        space = await _tool_space(configurable, scoped_tools)
+        if space is None:
+            return _error_for_model(ASK_GRANT_ENDED), None
         result = await dispatch_tool(
             user_id=configurable.get("user_id"),
             tool_name=tool_name,
             data=data,
-            config=config,
+            config={
+                **config,
+                "configurable": {**config["configurable"], "execute_call_id": tool_call_id},
+            },
             account=account,
-            space=ToolSpace(tool_names=None if scoped_tools is None else set(scoped_tools)),
+            space=space,
         )
         if result.error is not None:
-            failure = json.dumps(
-                {
-                    "ok": False,
-                    "error": result.error.kind,
-                    "detail": result.error.detail,
-                    "next": result.error.hint,
-                }
-            )
-            return failure, None
-        return _for_model(result.output, result.account), result.artifact
+            return _error_for_model(result.error), None
+        return output_for_model(result.output, result.account), result.artifact
 
     return execute
+
+
+async def _tool_space(
+    configurable: AgentConfigurable, scoped_tools: Mapping[str, BaseTool] | None
+) -> ToolSpace | None:
+    """Return the run's space: GAIA's own, or in an app's ask the app's; None once that app's grant ended."""
+    effect = run_effect(configurable)
+    tool_names = None if scoped_tools is None else set(scoped_tools)
+    grant_id = configurable.get("connected_app_grant_id")
+    if not grant_id:
+        return ToolSpace(effect=effect, exposure=Exposure.INTERNAL, tool_names=tool_names)
+    grant = await live_ask_grant(grant_id, configurable.get("user_id"))
+    if grant is None:
+        return None
+    return ToolSpace(
+        effect=effect,
+        exposure=Exposure.EXTERNAL,
+        tool_names=tool_names,
+        app=await connected_app(grant.id, grant.client_id),
+    )
+
+
+def _error_for_model(error: DispatchError) -> str:
+    return json.dumps(
+        {"ok": False, "error": error.kind, "detail": error.detail, "next": error.hint}
+    )
 
 
 # The unscoped proxy the global registry publishes — the executor's space is the

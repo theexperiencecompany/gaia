@@ -1,0 +1,194 @@
+# GAIA correctness rules: human-in-the-loop approvals (the gate, the approval ledger, decisions,
+# redeem, standing permissions, chat replies, background resume).
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file:line that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root. Ledger numbers refer to the formal-verification bug ledger.
+
+- id: 'approvals.gate_fails_closed'
+  rule: 'Any failure inside the approval gate denies the tool call; it never lets an unapproved call run.'
+  source: 'apps/api/app/services/hil/gate.py:8'
+  code: 'apps/api/app/services/hil/gate.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - an email sent or a file deleted without the user''s yes'
+  status: 'covered-by:apps/api/tests/unit/services/hil/test_hil_gate.py'
+
+- id: 'approvals.first_decision_wins'
+  rule: 'The first decision logged for an approval stands; a double tap, or a tap on an expired or stopped approval, reads back the decision already logged.'
+  source: 'apps/api/app/services/hil/ledger_decide.py:7'
+  code: 'apps/api/app/services/hil/ledger_decide.py:183'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - an approve after a deny running the action'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'
+
+- id: 'approvals.redeem_single_use'
+  rule: 'An approved action starts at most once, however many redeems race for it, and a pending or denied row can never start.'
+  source: 'apps/api/app/services/hil/ledger_decide.py:11'
+  code: 'apps/api/app/services/hil/ledger_decide.py:455'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - one approval sending the same email twice'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'
+
+- id: 'approvals.executing_finishes_once'
+  rule: 'An executing approved action records its finish once.'
+  source: 'apps/api/tests/contracts/postgres/test_approval_ledger_repository.py:374'
+  code: 'apps/api/app/services/hil/ledger_decide.py:553'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - duplicated result cards'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'
+
+- id: 'approvals.redeem_runs_stored_envelope'
+  rule: 'A redeem runs exactly the envelope the ledger stored for the approval (or the user''s edit of it), never arguments the model passes at redeem time.'
+  source: 'apps/api/app/services/hil/ledger_decide.py:4'
+  code: 'apps/api/app/services/hil/ledger_decide.py:503'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - the model swapping the recipient after the user approved'
+  status: 'unchecked'
+
+- id: 'approvals.edit_only_while_pending'
+  rule: 'The user''s edit to an approval''s arguments applies only while it is pending; a decided row keeps its arguments.'
+  source: 'apps/api/tests/contracts/postgres/test_approval_ledger_repository.py:338'
+  code: 'apps/api/app/services/hil/editable_args.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - an edit landing after approval and changing what runs'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'
+
+- id: 'approvals.duplicate_call_one_live_row'
+  rule: 'The same call (exact canonical fingerprint) asked twice in one conversation while the first is live converges on one live approval; in another conversation it is its own row.'
+  source: 'apps/api/app/services/hil/fingerprint.py:1'
+  code: 'apps/api/app/services/hil/fingerprint.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - two cards for one action, both approvable'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'
+
+- id: 'approvals.started_frees_fingerprint'
+  rule: 'Once an approved action starts, its fingerprint is freed so the same call can be asked again; an approved-not-started one still holds it.'
+  source: 'apps/api/tests/contracts/postgres/test_approval_ledger_repository.py:200'
+  code: 'apps/api/app/services/hil/fingerprint.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - a second legitimate send refused as a duplicate'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'
+
+- id: 'approvals.decision_handoff_leased'
+  rule: 'Every decision''s hand-off to its waiting work is leased; one hand-off runs per decision, and a lapsed one is taken over by the sweep with the old finish ignored.'
+  source: 'apps/api/app/services/hil/ledger_decide.py:11'
+  code: 'apps/api/app/services/hil/ledger_decide.py:711'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - an approval that wakes the work twice or never'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'
+
+- id: 'approvals.undecided_expire'
+  rule: 'An approval nobody decided expires, and its waiting work is told and ended once.'
+  source: 'apps/api/app/services/hil/ledger_decide.py:13'
+  code: 'apps/api/app/services/hil/ledger_decide.py:808'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - work parked forever on a card nobody will tap'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'approvals.stop_cancels_pending'
+  rule: 'Stopping a conversation cancels its pending approvals, and a later tap on one cannot run the action.'
+  source: 'apps/api/app/services/hil/ledger_decide.py:428'
+  code: 'apps/api/app/services/hil/ledger_decide.py:780'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - an action running after the user pressed Stop'
+  status: 'covered-by:apps/api/tests/integration/real/test_conversation_runtime_real.py'
+
+- id: 'approvals.owner_only_decides'
+  rule: 'Only the user who owns an approval can decide, edit or redeem it.'
+  source: 'apps/api/app/services/hil/ledger_decide.py:172'
+  code: 'apps/api/app/services/hil/ledger_decide.py:172'
+  kind: permission
+  tool: crosshair
+  harm: 'high - another user approving your agent''s email'
+  status: 'covered-by:apps/api/tests/unit/api/test_approvals_endpoint.py'
+
+- id: 'approvals.standing_permission_scope'
+  rule: 'A task-scoped standing permission reaches only the runs of the todo it was granted in, an app-scoped one every run, and neither ever reaches a tool that always asks.'
+  source: 'apps/api/app/services/hil/standing_permissions.py:3'
+  code: 'apps/api/app/services/hil/standing_permissions.py'
+  kind: permission
+  tool: crosshair
+  harm: 'high - a "yes for this task" authorising deletes everywhere'
+  status: 'covered-by:apps/api/tests/unit/services/hil/test_standing_permissions.py'
+
+- id: 'approvals.chat_yes_only_fresh_plain'
+  rule: 'A chat reply confirms an irreversible action only as a plain, fresh answer to that question; a message the classifier does not read as an answer leaves the question open and runs as a new request.'
+  source: 'apps/api/app/services/hil/question_reply.py:3'
+  code: 'apps/api/app/services/hil/question_reply.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - "yes" to an older question approving a delete'
+  status: 'covered-by:apps/api/tests/unit/services/hil/test_question_reply.py'
+
+- id: 'approvals.read_only_run_writes_nothing'
+  rule: 'A read-only run (a brief scout) can call only tools whose metadata or classifier verdict says they only read; a write-intent name is a hard no.'
+  source: 'apps/api/app/services/hil/read_only.py:1'
+  code: 'apps/api/app/services/hil/read_only.py'
+  kind: permission
+  tool: crosshair
+  harm: 'high - a background brief that sends or deletes'
+  status: 'covered-by:apps/api/tests/unit/services/hil/test_read_only.py'
+
+- id: 'approvals.read_only_verdict_reexamined'
+  rule: 'A cached read-only verdict is judged again when the tool''s name, description, schema or the classifier changes, and every verdict expires.'
+  source: 'apps/api/app/services/hil/read_only.py:5'
+  code: 'apps/api/app/services/hil/read_only.py'
+  kind: boundary
+  tool: crosshair
+  harm: 'medium - a tool that became a writer still trusted as read-only'
+  status: 'unchecked'
+
+- id: 'approvals.background_resume_once'
+  rule: 'An approval for a parked background run (tracked todo, workflow) re-enqueues its owning work exactly once with the ticket; a denial is recorded where its next run reads it.'
+  source: 'apps/api/app/services/hil/resume.py:3'
+  code: 'apps/api/app/services/hil/resume.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - an approved background action that never runs, or runs twice'
+  status: 'unchecked'
+
+- id: 'approvals.draft_send_shows_email'
+  rule: 'A draft-send approval shows the user and the judge the email the draft holds, and the approved draft is verified unchanged before it is sent.'
+  source: 'apps/api/app/services/hil/draft_send.py:1'
+  code: 'apps/api/app/services/hil/ledger_decide.py:586'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - approving "send draft 123" whose content changed after the card'
+  status: 'unchecked'
+
+- id: 'approvals.amended_change_redone'
+  rule: 'An approval granted with a change makes the work redo the call with the change, naming the approval it amends, and the original arguments never run.'
+  source: 'apps/api/app/services/hil/ticket.py:1'
+  code: 'apps/api/app/services/hil/ticket.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - the unamended action running'
+  status: 'covered-by:apps/api/tests/e2e/test_approval_amend_e2e.py'
+
+- id: 'approvals.reject_memory_per_conversation'
+  rule: 'A denial in one conversation is not used as reject memory in another.'
+  source: 'apps/api/tests/contracts/postgres/test_approval_ledger_repository.py:624'
+  code: 'apps/api/app/services/hil/ledger_decide.py'
+  kind: permission
+  tool: crosshair
+  harm: 'low - a denial leaking across unrelated chats'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'

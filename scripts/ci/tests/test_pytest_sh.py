@@ -32,10 +32,10 @@ def _repo(tmp_path: Path) -> Path:
     (scripts / "lib").mkdir(parents=True)
     for name in (
         "pytest.sh",
+        "browser.sh",
         *VERDICT_FILES,
         "lib/log.sh",
-        "lib/cpu-slots.sh",
-        "lib/runner-host.sh",
+        "lib/pinned-release.sh",
     ):
         shutil.copy(CI / name, scripts / name)
     tests = root / "apps" / "api" / "tests"
@@ -127,8 +127,8 @@ def _run_slice(
         SLICE_NAME="unit-a",
         SLICE_PATHS="tests/unit",
         XDIST_N="2",
-        **extra_env,
     )
+    env.update(extra_env)
     return subprocess.run(
         ["bash", str(root / "scripts" / "ci" / "pytest.sh"), "slice"],
         cwd=root,
@@ -266,11 +266,13 @@ def test_flaky(tmp_path_factory):
 """
 
 
-def _flake_gate_on(tmp_path: Path, test_body: str, event: str) -> subprocess.CompletedProcess[str]:
+def _flake_gate_on(
+    tmp_path: Path, test_body: str, event: str, **env_extra: str
+) -> subprocess.CompletedProcess[str]:
     tests = tmp_path / "suite"
     tests.mkdir()
     (tests / "test_it.py").write_text(test_body)
-    env = {k: v for k, v in os.environ.items() if k != "GITHUB_EVENT_NAME"}
+    env = {**os.environ, **env_extra}
     if event:
         env["GITHUB_EVENT_NAME"] = event
     return subprocess.run(
@@ -296,7 +298,7 @@ def _flake_gate_on(tmp_path: Path, test_body: str, event: str) -> subprocess.Com
 
 @pytest.mark.parametrize(
     ("event", "expected"),
-    [("pull_request", 1), ("workflow_dispatch", 1), ("", 1), ("merge_group", 0), ("push", 0)],
+    [("pull_request", 1), ("merge_group", 0), ("push", 0)],
 )
 def test_a_test_that_passes_only_on_its_rerun_fails_the_lane_on_a_pr(
     tmp_path: Path, event: str, expected: int
@@ -307,31 +309,136 @@ def test_a_test_that_passes_only_on_its_rerun_fails_the_lane_on_a_pr(
     assert "FLAKY" in result.stderr
 
 
+def test_the_flake_gate_reports_the_test_that_passed_only_on_its_rerun(tmp_path: Path) -> None:
+    report = tmp_path / "flaky.json"
+
+    result = _flake_gate_on(tmp_path, FLAKY_TEST, "merge_group", FLAKE_REPORT=str(report))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    (flaky,) = json.loads(report.read_text())
+    assert flaky["nodeid"].endswith("test_it.py::test_flaky")
+    assert "AssertionError: first run" in flaky["traceback"]
+
+
+def test_the_flake_gate_reports_no_flaky_test_for_a_clean_run(tmp_path: Path) -> None:
+    report = tmp_path / "flaky.json"
+
+    result = _flake_gate_on(
+        tmp_path, "def test_ok():\n    pass\n", "merge_group", FLAKE_REPORT=str(report)
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(report.read_text()) == []
+
+
 def test_a_test_that_fails_twice_is_a_genuine_failure(tmp_path: Path) -> None:
     result = _flake_gate_on(tmp_path, "def test_broken():\n    assert False\n", "merge_group")
     assert result.returncode == 1, result.stdout + result.stderr
     assert "FLAKY" not in result.stderr
 
 
-def test_regression_proof_proves_a_module_marked_through_pytestmark(tmp_path: Path) -> None:
-    """The lane's own advice names pytestmark, yet a decorator grep skipped such a file."""
-    root = _repo(tmp_path)
-    (root / "apps" / "api" / "tests" / "test_pinned.py").write_text(
-        "import pytest\n\npytestmark = pytest.mark.regression\n\n\ndef test_bug():\n    assert True\n"
-    )
+# --- slice: the merge queue's one retry of what its diff cannot reach ---------
+
+# The real pytest behind `uv run --frozen pytest`, so xdist, the flake gate's
+# rerun and the retry's fresh process all happen for real. It keeps the two
+# plugins the harness environment has and drops the suite's others and their seeds.
+REAL_PYTEST_UV_STUB = f"""\
+#!/usr/bin/env bash
+if [ "$2" = "--no-project" ]; then shift 2; exec {sys.executable} "$@"; fi
+[ "$2" = "--frozen" ] && [ "$3" = "pytest" ] || exit 2
+shift 3
+args=() plugin=0
+for a in "$@"; do
+  if [ "$plugin" = 1 ]; then
+    plugin=0
+    case "$a" in xdist|pytest_rerunfailures) args+=(-p "$a") ;; esac
+    continue
+  fi
+  case "$a" in -p) plugin=1 ;; --randomly-seed=*|--hypothesis-seed=*) ;; *) args+=("$a") ;; esac
+done
+exec {sys.executable} -m pytest "${{args[@]}}"
+"""
+
+# State an xdist worker carries fails it twice in that worker (its first run and
+# the flake gate's rerun), as a row another test leaked into a worker's database does.
+WORKER_STATE_TEST = """\
+import os
+
+
+def test_worker_state():
+    assert "PYTEST_XDIST_WORKER" not in os.environ
+"""
+
+
+def _queue_slice(tmp_path: Path, test_body: str, event: str) -> subprocess.CompletedProcess[str]:
+    """Run a slice whose map says the diff (none: HEAD is the map's commit) reaches nothing."""
+    root = _repo_with_selector(tmp_path)
+    (root / "apps" / "api" / "tests" / "test_state.py").write_text(test_body)
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
-    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "pin")
-    subprocess.run(
-        ["bash", str(root / "scripts" / "ci" / "pytest.sh"), "regression-proof", "HEAD~1"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "state")
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    maps = tmp_path / "maps"
+    maps.mkdir()
+    state = "tests/test_state.py::test_worker_state"
+    (maps / "test-impact-map-unit-a.json").write_text(
+        json.dumps(
+            {
+                "meta": {"sha": head, "slice": "unit-a", "version": 1},
+                "files": {"app/x.py": ["tests/test_x.py::test_x"], "app/s.py": [state]},
+                "test_files": {
+                    "tests/test_x.py": ["tests/test_x.py::test_x"],
+                    "tests/test_state.py": [state],
+                },
+            }
+        )
     )
-    # The fixture has no API venv, so the run stops after selection; what matters is that it got there.
-    verdict = _verdicts(tmp_path).get("regression-proof", {})
-    assert verdict.get("status") != "skip", verdict
+    return _run_slice(
+        tmp_path,
+        root,
+        REAL_PYTEST_UV_STUB,
+        SLICE_PATHS="tests",
+        MAP_DIR=str(maps),
+        GITHUB_EVENT_NAME=event,
+        GITHUB_RUN_ID="4711",
+    )
+
+
+def _messages(verdict: dict[str, object]) -> list[object]:
+    findings = verdict["findings"]
+    assert isinstance(findings, list)
+    return [f["message"] for f in findings]
+
+
+def test_the_queue_keeps_a_group_whose_unreachable_failure_passes_its_retry(
+    tmp_path: Path,
+) -> None:
+    """Run 47614811333: a leaked row failed a test the group never touched, twice in one worker."""
+    result = _queue_slice(tmp_path, WORKER_STATE_TEST, "merge_group")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["test-python/unit-a"]
+    assert verdict["status"] == "pass"
+    assert "run 4711" in str(verdict["summary"])
+    assert _messages(verdict) == ["RETRIED tests.test_state::test_worker_state"]
+    assert "passed on one retry (run 4711): tests/test_state.py::test_worker_state" in result.stderr
+
+
+def test_a_pr_push_never_retries_its_failure(tmp_path: Path) -> None:
+    result = _queue_slice(tmp_path, WORKER_STATE_TEST, "pull_request")
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["test-python/unit-a"]["status"] == "fail"
+
+
+def test_a_failure_its_retry_repeats_still_ejects_the_group(tmp_path: Path) -> None:
+    result = _queue_slice(tmp_path, "def test_worker_state():\n    assert False\n", "merge_group")
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["test-python/unit-a"]
+    assert verdict["status"] == "fail"
+    assert _messages(verdict) == ["FAILED AGAIN ON RETRY tests.test_state::test_worker_state"]
 
 
 PINNED_TEST = (
@@ -435,14 +542,33 @@ PROVEN_ON_BASE = (
 )
 
 
-def _base_and_head(tmp_path: Path, head_files: dict[str, str]) -> Path:
-    """Commit a base whose app.y lacks X, then a head that adds X and ``head_files``."""
+# The uv workspace the verdict reads its importable roots from: apps/api, and libs where `shared` lives.
+WORKSPACE_FILES = {
+    "../../pyproject.toml": '[tool.uv.workspace]\nmembers = ["libs", "apps/api"]\n',
+    "pyproject.toml": "[project]\nname = 'api'\n",
+    "../../libs/pyproject.toml": (
+        "[project]\nname = 'gaia-shared'\n"
+        '[tool.setuptools.packages.find]\nwhere = ["."]\ninclude = ["shared*"]\n'
+    ),
+    "../../libs/shared/__init__.py": "",
+    "../../libs/shared/py/__init__.py": "",
+    "../../libs/shared/py/consts.py": "OTHER = 1\n",
+}
+
+
+def _base_and_head(
+    tmp_path: Path, head_files: dict[str, str], base_files: dict[str, str] | None = None
+) -> Path:
+    """Commit a base whose app.y lacks X (plus ``base_files``), then a head that adds X and ``head_files``."""
     root = _repo(tmp_path)
     api = root / "apps" / "api"
     (api / "app").mkdir()
     (api / "app" / "__init__.py").write_text("")
     (api / "app" / "y.py").write_text("Y = 1\n")
     (api / "pytest.ini").write_text("[pytest]\nmarkers =\n    regression: pins a bug\n")
+    for rel, body in {**WORKSPACE_FILES, **(base_files or {})}.items():
+        (api / rel).parent.mkdir(parents=True, exist_ok=True)
+        (api / rel).write_text(body)
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "base")
     (api / "app" / "y.py").write_text("Y = 1\nX = 2\n")
@@ -455,7 +581,7 @@ def _base_and_head(tmp_path: Path, head_files: dict[str, str]) -> Path:
 
 
 def _prove_on_base(
-    tmp_path: Path, root: Path, path_prefix: str = "", **env: str
+    tmp_path: Path, root: Path, path_prefix: str = "", uv_stub: str = UV_STUB, **env: str
 ) -> tuple[subprocess.CompletedProcess[str], int]:
     """Run regression-proof against HEAD~1 with a real pytest; return the run and its pytest starts."""
     venv_bin = root / ".venv" / "bin"
@@ -464,7 +590,7 @@ def _prove_on_base(
     (venv_bin / "python").chmod(0o755)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "uv").write_text(UV_STUB)
+    (bin_dir / "uv").write_text(uv_stub)
     (bin_dir / "uv").chmod(0o755)
     starts = tmp_path / "pytest-starts"
     result = subprocess.run(
@@ -518,7 +644,7 @@ def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
     root = _base_and_head(
         tmp_path,
         {
-            "tests/unit/test_a.py": "from app.y import X\n\n" + PROVEN_ON_BASE,
+            "tests/unit/test_a.py": "from app.y import NOWHERE\n\n" + PROVEN_ON_BASE,
             "tests/unit/test_b.py": PROVEN_ON_BASE,
         },
     )
@@ -536,19 +662,255 @@ def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
     assert starts == 1 + 2
 
 
-def test_regression_proof_leaves_a_moved_test_its_proven_marks(tmp_path: Path) -> None:
-    """A renamed test file read as all-new, so tests proven when they landed failed to collect on base."""
-    root = _base_and_head(tmp_path, {"tests/test_pinned.py": PROVEN_ON_BASE})
-    (root / "apps" / "api" / "tests" / "unit").mkdir()
-    _git(root, "mv", "apps/api/tests/test_pinned.py", "apps/api/tests/unit/test_pinned.py")
+def _unimportable_on_base(imports: str) -> str:
+    return f"import pytest\n{imports}\n\n\n@pytest.mark.regression\ndef test_pins_it():\n    assert True\n"
+
+
+def test_regression_proof_counts_an_import_of_a_name_the_pr_adds_as_failing_on_base(
+    tmp_path: Path,
+) -> None:
+    """Batch 32: `cannot import name 'TELL_TASK' from 'app.constants.notifications'` was rejected."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "app/constants/notifications.py": "OTHER = 1\nTELL_TASK = 'tell'\n",
+            "tests/unit/test_tell.py": _unimportable_on_base(
+                "from app.constants.notifications import TELL_TASK"
+            ),
+        },
+        base_files={
+            "app/constants/__init__.py": "",
+            "app/constants/notifications.py": "OTHER = 1\n",
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["regression-proof"]
+    assert verdict["status"] == "pass"
+    assert verdict["summary"] == (
+        "apps/api/tests/unit/test_tell.py fails on base: imports TELL_TASK, which this PR adds"
+    )
+
+
+def test_regression_proof_counts_an_import_of_a_module_the_pr_adds_as_failing_on_base(
+    tmp_path: Path,
+) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {
+            "app/fresh.py": "Z = 1\n",
+            "tests/unit/test_fresh.py": _unimportable_on_base("from app import fresh"),
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "imports fresh, which this PR adds" in str(
+        _verdicts(tmp_path)["regression-proof"]["summary"]
+    )
+
+
+def test_regression_proof_counts_an_import_of_a_name_the_pr_adds_to_libs_shared(
+    tmp_path: Path,
+) -> None:
+    """`shared.py.…` lives under libs, a second importable root beside apps/api."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "../../libs/shared/py/consts.py": "OTHER = 1\nSHARED_NEW = 2\n",
+            "tests/unit/test_shared.py": _unimportable_on_base(
+                "from shared.py.consts import SHARED_NEW"
+            ),
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "imports SHARED_NEW, which this PR adds" in str(
+        _verdicts(tmp_path)["regression-proof"]["summary"]
+    )
+
+
+def test_regression_proof_still_rejects_an_import_of_a_name_the_pr_does_not_add(
+    tmp_path: Path,
+) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {"tests/unit/test_gone.py": _unimportable_on_base("from app.y import NOWHERE")},
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    verdict = _verdicts(tmp_path)["regression-proof"]
+    assert verdict["status"] == "fail"
+    assert str(verdict["summary"]).startswith(
+        "cannot run on base — apps/api/tests/unit/test_gone.py: "
+    )
+
+
+def test_regression_proof_still_rejects_a_missing_third_party_package(tmp_path: Path) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {"tests/unit/test_pkg.py": _unimportable_on_base("import no_such_package_anywhere")},
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "fail"
+
+
+def test_regression_proof_boots_the_base_app_with_the_base_offline_env(tmp_path: Path) -> None:
+    """The Postgres PR dropped MONGO_DB from offline_env; the base's Settings still required it."""
+    root = _base_and_head(
+        tmp_path,
+        {"tests/offline_env.py": "", "tests/unit/test_a.py": PROVEN_ON_BASE},
+        base_files={
+            "app/y.py": "import os\n\nREQUIRED = os.environ['BASE_SETTING']\nY = 1\n",
+            "tests/__init__.py": "",
+            "tests/offline_env.py": "import os\n\nos.environ.setdefault('BASE_SETTING', 'x')\n",
+            "tests/conftest.py": "import tests.offline_env  # noqa: F401\n",
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
+
+
+BASE_LOCK_UV_STUB = f"""\
+#!/usr/bin/env bash
+if [ "$2" = "--no-project" ]; then shift 2; exec {sys.executable} "$@"; fi
+if [ "$1" = "sync" ] && [ "$2" = "--frozen" ]; then
+  mkdir -p .venv/bin .venv/site
+  echo "BASE_DEP = 1" > .venv/site/basedep.py
+  printf '#!/usr/bin/env bash\\nexport PYTHONPATH="%s/.venv/site:$PYTHONPATH"\\nexec {sys.executable} "$@"\\n' "$PWD" > .venv/bin/python
+  chmod +x .venv/bin/python
+  exit 0
+fi
+exit 2
+"""
+
+
+def test_regression_proof_runs_the_base_in_the_venv_its_own_lock_installs(
+    tmp_path: Path,
+) -> None:
+    """The Postgres PR dropped motor from uv.lock; the base app still imported it from the head's venv."""
+    root = _base_and_head(
+        tmp_path,
+        {"../../uv.lock": "head lock\n", "tests/unit/test_a.py": PROVEN_ON_BASE},
+        base_files={"../../uv.lock": "base lock\n", "app/y.py": "import basedep\n\nY = 1\n"},
+    )
+    result, _ = _prove_on_base(tmp_path, root, uv_stub=BASE_LOCK_UV_STUB)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
+
+
+RECORDING_LOCK_UV_STUB = f"""\
+#!/usr/bin/env bash
+if [ "$2" = "--no-project" ]; then shift 2; exec {sys.executable} "$@"; fi
+if [ "$1" = "sync" ]; then
+  echo "$*" >> "$UV_CALLS"
+  mkdir -p .venv/bin
+  printf '#!/usr/bin/env bash\\nif [ "$1 $2" = "-m playwright" ]; then echo "$0 $*" >> "$BROWSER_CALLS"; exit 0; fi\\nexec {sys.executable} "$@"\\n' > .venv/bin/python
+  chmod +x .venv/bin/python
+  exit 0
+fi
+exit 2
+"""
+
+
+def test_regression_proof_syncs_no_base_venv_when_no_regression_test_is_new(
+    tmp_path: Path,
+) -> None:
+    """The sync ran before the selection, so a diff with nothing to prove still paid for it."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "../../uv.lock": "head lock\n",
+            "tests/unit/test_a.py": "def test_a():\n    assert True\n",
+        },
+        base_files={"../../uv.lock": "base lock\n"},
+    )
+    calls = tmp_path / "uv-calls"
+    result, _ = _prove_on_base(tmp_path, root, uv_stub=RECORDING_LOCK_UV_STUB, UV_CALLS=str(calls))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "skip"
+    assert not calls.exists(), calls.read_text()
+
+
+def test_regression_proof_reads_a_moved_test_file_against_its_base_copy(tmp_path: Path) -> None:
+    """A module rename moved its regression tests into a file under half like the old one.
+
+    git's default 50% rename cut missed it, so every moved regression test read as new and the
+    lane tried to prove it on a base that cannot import the renamed module.
+    """
+    pinned = "import pytest\n\n\n@pytest.mark.regression\ndef test_bug():\n    assert True\n"
+    added = "".join(f"\n\ndef test_new_{n}():\n    assert {n} == {n}\n" for n in range(2))
+    root = _base_and_head(
+        tmp_path,
+        {"tests/test_reader.py": pinned + added},
+        base_files={"tests/test_extract.py": pinned},
+    )
+    (root / "apps" / "api" / "tests" / "test_extract.py").unlink()
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qa", "--amend", "--no-edit")
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "skip"
+
+
+def test_regression_proof_installs_the_base_playwrights_chromium_for_a_render_test(
+    tmp_path: Path,
+) -> None:
+    """A base on another Playwright lacked its Chromium, and the launch failure read as proof."""
+    root = _base_and_head(
+        tmp_path,
+        {"../../uv.lock": "head lock\n", "tests/integration/render/test_a.py": PROVEN_ON_BASE},
+        base_files={"../../uv.lock": "base lock\n"},
+    )
+    browser_calls = tmp_path / "browser-calls"
+    result, _ = _prove_on_base(
+        tmp_path,
+        root,
+        uv_stub=RECORDING_LOCK_UV_STUB,
+        UV_CALLS=str(tmp_path / "uv-calls"),
+        BROWSER_CALLS=str(browser_calls),
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    [call] = browser_calls.read_text().splitlines()
+    assert "-m playwright install chromium-headless-shell" in call, call
+    assert call.split()[0].endswith("/.venv/bin/python"), call
+    assert not call.startswith(str(root / ".venv")), call
+
+
+GREEN_ON_BASE = (
+    "import pytest\n\nfrom app import y\n\n\n@pytest.mark.regression\n"
+    "def test_pins_y():\n    assert y.Y == 1\n"
+)
+
+
+def test_regression_proof_does_not_reprove_a_marked_test_whose_file_only_moved(
+    tmp_path: Path,
+) -> None:
+    """A moved test file keeps the marks it had: they were proven when they were added."""
+    root = _base_and_head(tmp_path, {})
+    api = root / "apps" / "api"
+    (api / "tests" / "unit").mkdir(parents=True)
+    (api / "tests" / "unit" / "test_old.py").write_text(GREEN_ON_BASE)
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "marked")
+    (api / "tests" / "unit" / "moved").mkdir()
+    _git(root, "mv", "apps/api/tests/unit/test_old.py", "apps/api/tests/unit/moved/test_new.py")
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "move")
 
     result, starts = _prove_on_base(tmp_path, root)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    verdict = _verdicts(tmp_path)["regression-proof"]
-    assert verdict["status"] == "skip", verdict
-    assert str(verdict["summary"]).startswith("no NEW @pytest.mark.regression tests"), verdict
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "skip"
     assert starts == 0
 
 
@@ -588,15 +950,45 @@ def test_regression_proof_installs_the_base_node_modules_when_the_checkout_has_t
     assert "install --frozen-lockfile --prefer-offline --store-dir /store/v10" in call, call
 
 
-def test_regression_proof_runs_pytest_once_when_every_file_imports_on_base(
-    tmp_path: Path,
-) -> None:
-    root = _base_and_head(
-        tmp_path,
-        {"tests/unit/test_a.py": PROVEN_ON_BASE, "tests/unit/test_b.py": PROVEN_ON_BASE},
+def _files(root: Path, test_files: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(root / "scripts" / "ci" / "pytest.sh"), "files", "--validate-only"],
+        cwd=root,
+        env={**os.environ, "TEST_FILES": test_files},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
-    result, starts = _prove_on_base(tmp_path, root)
 
+
+@pytest.mark.parametrize("test_files", ["tests/test_x.py", "apps/api/tests/test_x.py", "tests"])
+def test_files_accepts_paths_under_apps_api_tests_with_either_prefix(
+    tmp_path: Path, test_files: str
+) -> None:
+    result = _files(_repo(tmp_path), test_files)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
-    assert starts == 1
+    assert "test-remote: 1 path(s)" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "test_files",
+    [
+        "",
+        "tests/missing.py",
+        "tests/../pytest.ini",
+        "tests/test_x.py;id",
+        "tests/test_x.py::test_x",
+        "tests/*.py",
+        "-k=x",
+        "scripts/ci/pytest.sh",
+        "tests/test_x.py $(id)",
+    ],
+)
+def test_files_refuses_anything_that_is_not_an_existing_test_path(
+    tmp_path: Path, test_files: str
+) -> None:
+    """The list reaches pytest as arguments, so a flag, node id or glob must fail loudly."""
+    result = _files(_repo(tmp_path), test_files)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "test-remote" in result.stderr

@@ -1,17 +1,15 @@
 """A user's sealed connector credential: the one connection they hold to a catalog connector."""
 
-from datetime import UTC, datetime
-
 from app.constants.log_tags import LogTag
-from app.db.postgresql import get_db_session
+from app.db.repositories.mcp_credentials import mcp_credentials_repository
 from app.models.connector_credentials import (
     ConnectorCredential,
     dump_credential,
     load_credential,
 )
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.mcp.credential_cipher import CredentialColumn, CredentialPurpose
-from app.services.mcp.credential_vault import CredentialVault, credential_row
+from app.services.mcp.credential_vault import CredentialVault
 from shared.py.wide_events import log
 
 
@@ -24,10 +22,7 @@ class ConnectorCredentialStore:
         self, integration_id: str, purpose: CredentialPurpose
     ) -> ConnectorCredential | None:
         """Return the credential while its connection stands, else None."""
-        async with get_db_session() as session:
-            cred = (
-                await session.execute(credential_row(self.user_id, integration_id))
-            ).scalar_one_or_none()
+        cred = await mcp_credentials_repository.get_for_integration(self.user_id, integration_id)
         if (
             cred is None
             or cred.status != MCPCredentialStatus.CONNECTED
@@ -42,20 +37,7 @@ class ConnectorCredentialStore:
         sealed = self._vault.seal(
             integration_id, CredentialColumn.CREDENTIAL, dump_credential(credential)
         )
-        async with get_db_session() as session:
-            cred = (
-                await session.execute(credential_row(self.user_id, integration_id))
-            ).scalar_one_or_none()
-            if cred is None:
-                cred = MCPCredential(user_id=self.user_id, integration_id=integration_id)
-            cred.auth_type = MCPAuthType.CONNECTOR
-            cred.credential = sealed
-            cred.access_token = None
-            cred.refresh_token = None
-            cred.token_expires_at = None
-            cred.status = MCPCredentialStatus.CONNECTED
-            cred.connected_at = datetime.now(UTC)
-            cred.error_message = None
-            session.add(cred)
-            await session.commit()
+        await mcp_credentials_repository.store_connector_credential(
+            self.user_id, integration_id, sealed
+        )
         log.info(f"{LogTag.MCP} Stored connector credential", integration_id=integration_id)

@@ -27,7 +27,7 @@ async def test_the_same_child_id_in_two_handoff_groups_builds_two_steps() -> Non
     ]
 
     translation = translate({"steps": steps}, record, frozenset())
-    outcome = await replay("Status", translation.picks, "", record)
+    outcome = await replay("Status", translation.picks, record)
 
     assert translation.unmappable is None
     assert len({pick.id for pick in translation.picks}) == 2

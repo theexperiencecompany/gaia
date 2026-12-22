@@ -10,7 +10,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.db.tables.oauth import MCPCredential
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.mcp.credential_cipher import CredentialColumn, CredentialPurpose
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from tests.credential_helpers import sealed_credential

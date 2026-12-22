@@ -114,7 +114,6 @@ def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]
             AsyncMock(return_value=False),
         ),
         patch("app.services.integrations.connect_request.wait_for_user", AsyncMock()),
-        patch("app.services.integrations.connect_request._log_need", AsyncMock()),
         patch(
             "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
             AsyncMock(return_value=_resolved_connector(integration_id)),
@@ -206,7 +205,7 @@ class TestRequestIntegrationConnection:
         frames = [call.args[0] for call in writer.call_args_list]
         card = next(f for f in frames if "integration_connection_required" in f)
         assert card["integration_connection_required"]["integration_id"] == "posthog"
-        assert "PostHog" in card["integration_connection_required"]["message"]
+        assert card["integration_connection_required"]["integration_name"] == "PostHog"
 
     @pytest.mark.parametrize("category", ["bot", "bg"])
     async def test_non_ui_prefers_login_free_connect_link(self, category: str) -> None:
@@ -257,6 +256,32 @@ class TestConnectAskIsRemembered:
             "Gmail",
         )
 
+    @pytest.mark.parametrize(("mode", "queued"), [("background", True), (None, False)])
+    async def test_only_a_background_runs_sign_in_goes_to_the_users_ask_batch(
+        self, mode: str | None, queued: bool
+    ) -> None:
+        kept = MagicMock(name="kept_wait")
+        with (
+            _graph_run("bg" if mode else "ui", execution_mode=mode, run_ids=CHAT_RUN),
+            patch(
+                "app.services.integrations.connect_request.block_integration",
+                AsyncMock(return_value=True),
+            ),
+            patch(
+                "app.services.integrations.connect_request.wait_for_user",
+                AsyncMock(return_value=kept),
+            ),
+            patch(
+                "app.services.integrations.connect_request.queue_for_ask_batch", AsyncMock()
+            ) as queue,
+        ):
+            await request_integration_connection("gmail", "Gmail", _USER)
+
+        if queued:
+            queue.assert_awaited_once_with(kept)
+        else:
+            queue.assert_not_awaited()
+
     async def test_no_card_outside_a_run_means_no_chat_to_resume(self) -> None:
         with (
             _graph_run(None),
@@ -267,71 +292,6 @@ class TestConnectAskIsRemembered:
             await request_integration_connection("gmail", "Gmail", _USER)
 
         remember.assert_not_awaited()
-
-
-STEP = {"epoch": 2, "batch_start": 4, "cause_through": 5, "answers": ["u4"], "asked": True}
-
-
-class TestTheNeedIsLoggedOnTheStepsConversation:
-    """A first ask on a step run logs the need, so connecting continues the conversation."""
-
-    async def test_a_first_ask_logs_the_need_with_its_step(self) -> None:
-        with (
-            _graph_run(
-                "ui",
-                run_ids={**CHAT_RUN, "conversation_step": STEP, "thread_id": "conv-1"},
-            ),
-            patch(
-                "app.services.integrations.connect_request.block_integration",
-                AsyncMock(return_value=True),
-            ),
-            patch("app.services.integrations.connect_request.wait_for_user", AsyncMock()),
-            patch(
-                "app.services.integrations.connect_request.record_integration_needed", AsyncMock()
-            ) as logged,
-        ):
-            await request_integration_connection("gmail", "Gmail", _USER)
-
-        logged.assert_awaited_once_with(STEP, "conv-1", _USER, "gmail", "Gmail")
-
-    @pytest.mark.parametrize(
-        ("run_ids", "first_ask"),
-        [
-            ({"thread_id": "conv-1"}, True),
-            ({"conversation_step": STEP, "thread_id": ""}, True),
-            ({"conversation_step": STEP}, True),
-            ({"conversation_step": STEP, "thread_id": "conv-1"}, False),
-        ],
-        ids=["no-step", "empty-thread", "no-thread", "asked-before"],
-    )
-    async def test_nothing_is_logged_without_a_step_a_thread_or_a_first_ask(
-        self, run_ids: Mapping[str, object], first_ask: bool
-    ) -> None:
-        with (
-            _graph_run("ui", run_ids={**CHAT_RUN, **run_ids}),
-            patch(
-                "app.services.integrations.connect_request.block_integration",
-                AsyncMock(return_value=first_ask),
-            ),
-            patch("app.services.integrations.connect_request.wait_for_user", AsyncMock()),
-            patch(
-                "app.services.integrations.connect_request.record_integration_needed", AsyncMock()
-            ) as logged,
-        ):
-            await request_integration_connection("gmail", "Gmail", _USER)
-
-        logged.assert_not_awaited()
-
-    async def test_nothing_is_logged_outside_a_run(self) -> None:
-        with (
-            _graph_run(None),
-            patch(
-                "app.services.integrations.connect_request.record_integration_needed", AsyncMock()
-            ) as logged,
-        ):
-            await request_integration_connection("gmail", "Gmail", _USER)
-
-        logged.assert_not_awaited()
 
 
 class TestExpiredConnectionPrompt:
@@ -375,18 +335,11 @@ class TestExpiredConnectionPrompt:
             await request_integration_connection("gmail", "Gmail", "user1")
         assert self._card(writer)["expired"] is False
 
-    async def test_expired_card_copy_asks_the_user_to_sign_in_again(self) -> None:
+    async def test_the_card_carries_facts_and_no_sentence_of_its_own(self) -> None:
+        """The chat reply says why; the card is the integration, its state and its button."""
         with _graph_run("ui", expired=True) as writer:
             await request_integration_connection("gmail", "Gmail", "user1")
-        assert self._card(writer)["message"] == (
-            "Your Gmail connection expired. Sign in again to keep using it."
-        )
-
-        with _graph_run("ui", expired=False) as writer:
-            await request_integration_connection("gmail", "Gmail", "user1")
-        assert self._card(writer)["message"] == (
-            "To use Gmail features, please connect your account first."
-        )
+        assert "message" not in self._card(writer)
 
     @pytest.mark.regression
     async def test_forced_reauthorization_is_presented_as_reconnect_and_mints_a_fresh_link(
@@ -401,7 +354,6 @@ class TestExpiredConnectionPrompt:
         assert _MCP_AUTH_URL in ui_message
         card = self._card(writer)
         assert card["expired"] is True
-        assert "reauthorize" in str(card["message"]).lower()
 
         with _graph_run("bot"):
             bot_message = await request_integration_connection(
@@ -414,15 +366,11 @@ class TestExpiredConnectionPrompt:
 
     @pytest.mark.regression
     async def test_forced_reauthorization_copy_is_exact(self) -> None:
-        """The reconnect wording is user-facing copy; pin it verbatim."""
-        with _graph_run("ui") as writer:
+        """The agent words the reconnect ask; what it is told about the connection is pinned verbatim."""
+        with _graph_run("ui"):
             ui_message = await request_integration_connection(
                 "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
             )
-        card = self._card(writer)
-        assert card["message"] == (
-            "Your PostHog connection needs fresh authorization. Reauthorize to keep using it."
-        )
         assert (
             "The user's PostHog connection needs fresh authorization; "
             "they need to reconnect to refresh access. A reconnect button has been shown"
@@ -926,7 +874,6 @@ class TestAddAccountPrompt:
             "integration_name": "Gmail",
             "expired": False,
             "add_account": True,
-            "message": "Add another Gmail account. Sign in with the account you want to add.",
             # The primary first, so the card reads the way the user thinks of them.
             "connected_accounts": ["Work", "me@gmail.com"],
             "reconnect_account": None,
@@ -991,8 +938,6 @@ class TestAccountReconnectPrompt:
             "integration_name": "Gmail",
             "expired": True,
             "add_account": False,
-            "message": "Your Gmail account work@acme.com lost its connection. Sign in as "
-            "work@acme.com again to keep using it.",
             "connected_accounts": [],
             "reconnect_account": {"id": "ca_work", "name": "work@acme.com"},
         }
@@ -1167,7 +1112,6 @@ class TestOneCardPerProvider:
                 side_effect=_blocked,
             ),
             patch("app.services.integrations.connect_request.wait_for_user", AsyncMock()),
-            patch("app.services.integrations.connect_request._log_need", AsyncMock()),
         ):
             yield shown
 

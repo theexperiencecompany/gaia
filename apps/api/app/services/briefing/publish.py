@@ -7,7 +7,7 @@ precedes delivery so the dashboard never misses a brief that reached a channel.
 from dataclasses import dataclass, field
 
 from app.constants.briefing import BriefForm, BriefingKind
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import DeliveryChannelType, NotificationKind
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_composition_models import ChartBlock
@@ -53,9 +53,6 @@ class Sending:
     #: The placed items as signal memory keys them, marked shown once the brief went out.
     shown: list[Sighting] = field(default_factory=list)
     settlement: BriefSettlement = field(default_factory=BriefSettlement)
-    #: Code built the composition or the voice because the model's last answer failed its check.
-    composition_salvaged: bool = False
-    voice_salvaged: bool = False
 
 
 async def publish(
@@ -84,14 +81,14 @@ async def publish(
         settlement=sending.settlement,
     )
     store = store_note if note else store_brief
-    stored = await store(user.id, clock.date_str, spec.kind, payload, plan)
+    stored = await store(user.id, clock.today, spec.kind, payload, plan)
     channels = await deliver_brief(user, stored)
     _record_sent(user, stored, channels, sending)
     return stored
 
 
 def _record_sent(
-    user: UserDocument, stored: BriefingModel, channels: list[str], sending: Sending
+    user: UserDocument, stored: BriefingModel, channels: list[DeliveryChannelType], sending: Sending
 ) -> None:
     """Report a delivered brief to analytics and its run's wide event."""
     payload = stored.payload
@@ -111,8 +108,6 @@ def _record_sent(
             pool_item_count=sending.pool.items,
             series_count=sending.pool.series,
             source_count=len(payload.sources_read),
-            composition_salvaged=sending.composition_salvaged,
-            voice_salvaged=sending.voice_salvaged,
         ),
     )
     log.set_ns("briefing", form=payload.form, channels=channels, pushed=sending.push)
@@ -124,7 +119,7 @@ async def finish_started_delivery(user: UserDocument, clock: UserClock, kind: Br
     The steps already done are not repeated and nothing is regenerated: the user gets exactly the
     brief its first channels showed. Its analytics event went unsent with the run that died.
     """
-    stored = await briefing_repository.find_for_date(user.id, clock.date_str, kind)
+    stored = await briefing_repository.find_for_date(user.id, clock.today, kind)
     plan = stored.delivery if stored is not None else None
     if plan is None or not plan.done or plan.completed_at is not None:
         return False

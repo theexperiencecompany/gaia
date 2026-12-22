@@ -6,8 +6,8 @@ import json
 from pydantic import ValidationError
 
 from app.constants.log_tags import LogTag
-from app.db.postgresql import get_db_session
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.db.repositories.mcp_credentials import mcp_credentials_repository
+from app.db.tables.oauth import MCPCredential
 from app.models.mcp_config import DCRClientRegistration
 from app.services.mcp.credential_cipher import (
     CredentialColumn,
@@ -15,17 +15,12 @@ from app.services.mcp.credential_cipher import (
     CredentialUnreadableError,
     is_sealed,
 )
-from app.services.mcp.credential_vault import (
-    CredentialVault,
-    credential_row,
-    is_damaged,
-    mark_errored,
-)
+from app.services.mcp.credential_vault import CredentialVault, SealedRow, is_damaged
 from shared.py.wide_events import log
 
 
 def open_registration(
-    vault: CredentialVault, cred: MCPCredential, purpose: CredentialPurpose
+    vault: CredentialVault, cred: SealedRow, purpose: CredentialPurpose
 ) -> DCRClientRegistration | None:
     """Read a row's DCR registration; a plaintext one predates sealing and is sealed on its row's next save."""
     stored = cred.client_registration
@@ -54,16 +49,13 @@ class DCRRegistrationStore:
 
     async def _drop_damaged(self, integration_id: str, stored: str) -> None:
         """Take the row out of use and drop its client, so the next connect registers a new one."""
-        async with get_db_session() as session:
-            cred = (
-                await session.execute(credential_row(self.user_id, integration_id))
-            ).scalar_one_or_none()
-            # A registration stored since the read is not in question.
-            if cred is None or cred.client_registration != stored:
-                return
-            mark_errored(cred)
-            cred.client_registration = None
-            await session.commit()
+        await mcp_credentials_repository.mark_unreadable(
+            self.user_id,
+            integration_id,
+            CredentialColumn.CLIENT_REGISTRATION.value,
+            stored,
+            drop=True,
+        )
 
     async def get(
         self, integration_id: str, purpose: CredentialPurpose
@@ -73,10 +65,7 @@ class DCRRegistrationStore:
         A registration unreadable for any other reason (key setup, binding) raises and leaves the
         row alone: the value may be fine under the right configuration.
         """
-        async with get_db_session() as session:
-            cred = (
-                await session.execute(credential_row(self.user_id, integration_id))
-            ).scalar_one_or_none()
+        cred = await mcp_credentials_repository.get_for_integration(self.user_id, integration_id)
         if cred is None or not cred.client_registration:
             return None
         stored = cred.client_registration
@@ -96,35 +85,13 @@ class DCRRegistrationStore:
 
     async def delete(self, integration_id: str) -> None:
         """Clear the registration so the next OAuth flow registers afresh instead of reusing a revoked client_id."""
-        async with get_db_session() as session:
-            cred = (
-                await session.execute(credential_row(self.user_id, integration_id))
-            ).scalar_one_or_none()
-            if cred and cred.client_registration:
-                cred.client_registration = None
-                session.add(cred)
-                await session.commit()
-                log.info(f"{LogTag.MCP} Deleted DCR client for", integration_id=integration_id)
+        if await mcp_credentials_repository.clear_registration(self.user_id, integration_id):
+            log.info(f"{LogTag.MCP} Deleted DCR client for", integration_id=integration_id)
 
     async def store(self, integration_id: str, dcr_data: Mapping[str, object]) -> None:
         """Store the whole RFC 7591 response verbatim; servers return arbitrary extra metadata."""
         sealed = self._vault.seal(
             integration_id, CredentialColumn.CLIENT_REGISTRATION, json.dumps(dict(dcr_data))
         )
-        async with get_db_session() as session:
-            cred = (
-                await session.execute(credential_row(self.user_id, integration_id))
-            ).scalar_one_or_none()
-            if cred:
-                cred.client_registration = sealed
-            else:
-                cred = MCPCredential(
-                    user_id=self.user_id,
-                    integration_id=integration_id,
-                    auth_type=MCPAuthType.OAUTH,
-                    status=MCPCredentialStatus.PENDING,
-                    client_registration=sealed,
-                )
-            session.add(cred)
-            await session.commit()
-            log.info(f"{LogTag.MCP} Stored DCR client for", integration_id=integration_id)
+        await mcp_credentials_repository.store_registration(self.user_id, integration_id, sealed)
+        log.info(f"{LogTag.MCP} Stored DCR client for", integration_id=integration_id)

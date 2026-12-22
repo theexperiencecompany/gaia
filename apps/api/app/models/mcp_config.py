@@ -149,7 +149,6 @@ class OAuthDiscovery(BaseModel):
     as_metadata: OAuthMetadata
     resource: str
     initial_scope: str | None = None
-    discovery_method: str
     prm: ProtectedResourceMetadata | None = None
 
     @property
@@ -177,13 +176,6 @@ class MCPConfig(BaseModel):
     client_secret_env: str | None = None
     oauth_scopes: list[str] | None = None
     oauth_metadata: dict[str, str] | None = None
-
-
-class OAuthScope(BaseModel):
-    """OAuth scope configuration."""
-
-    scope: str
-    description: str
 
 
 class ComposioConfig(BaseModel):

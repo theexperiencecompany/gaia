@@ -37,6 +37,7 @@ import {
   startServices,
 } from "../../lib/service-starter.js";
 import { isNewerRelease, releaseVersion } from "../../lib/update-check.js";
+import { runUpgradeSteps, upgradeInstall } from "../../upgrades/runner.js";
 import type {
   ChangeSummary,
   InstallLayout,
@@ -155,7 +156,12 @@ export async function applyReleaseUpdate(
   );
   try {
     report.onStage("download");
-    await pullSelfhostImages(plan.repoPath, plan.toVersion, report.onCompose);
+    await pullSelfhostImages(
+      plan.repoPath,
+      plan.toVersion,
+      report.onCompose,
+      staged.stagingDir,
+    );
   } catch (error) {
     await fsp.rm(staged.stagingDir, { recursive: true, force: true });
     throw error;
@@ -177,6 +183,8 @@ export async function applyReleaseUpdate(
   ensureApiMachineSecrets(plan.repoPath);
   ensureWebServerSecrets(plan.repoPath);
 
+  report.onStage("upgrade");
+  await runUpgradeSteps(upgradeInstall(plan.repoPath), report.onUpgrade);
   report.onStage("start");
   const { startedServices } = await startServices(
     plan.repoPath,
@@ -212,11 +220,16 @@ export async function planGitUpdate(repoPath: string): Promise<ChangeSummary> {
 /** Fast-forward the checkout, then rebuild the images from it and restart. */
 export async function applyGitUpdate(
   repoPath: string,
-  report: Pick<UpdateReporter, "onStage" | "onCompose">,
+  report: Pick<UpdateReporter, "onStage" | "onCompose" | "onUpgrade">,
 ): Promise<number> {
   report.onStage("pull");
   await git(repoPath, ["pull", "--ff-only"]);
   await moveLegacySelfhostSettings(repoPath, await detectSetupMode(repoPath));
+  report.onStage("upgrade");
+  await runUpgradeSteps(
+    upgradeInstall(repoPath, { build: true }),
+    report.onUpgrade,
+  );
   report.onStage("download");
   const { startedServices } = await startServices(
     repoPath,

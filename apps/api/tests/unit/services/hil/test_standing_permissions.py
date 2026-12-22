@@ -19,6 +19,13 @@ TASK = hil_constants.PermissionScope.TASK
 APP = hil_constants.PermissionScope.APP
 
 
+async def _stored(
+    _user_id: str, permission: hil_models.StandingPermission
+) -> hil_models.StandingPermission:
+    """Hold the permission as given, as the repository does when none with its reach is held."""
+    return permission
+
+
 def _permission(**overrides: object) -> hil_models.StandingPermission:
     fields: dict[str, object] = {
         "id": "sp_1",
@@ -121,7 +128,10 @@ class TestWhatTheJudgeReadsOfAReachingPermission:
 class TestGranting:
     async def test_a_task_grant_takes_its_task_from_the_run(self) -> None:
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ) as add,
             patch(f"{MODULE}._require_known_target", new=AsyncMock()),
         ):
             granted = await standing_permissions.grant_standing_permission(
@@ -143,7 +153,10 @@ class TestGranting:
 
     async def test_a_task_grant_outside_any_task_is_refused(self) -> None:
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ) as add,
             patch(f"{MODULE}._require_known_target", new=AsyncMock()),
             pytest.raises(AppError, match="inside a task"),
         ):
@@ -154,7 +167,10 @@ class TestGranting:
 
     async def test_an_app_grant_never_carries_the_runs_task(self) -> None:
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ) as add,
             patch(f"{MODULE}._require_known_target", new=AsyncMock()),
         ):
             await standing_permissions.grant_standing_permission(
@@ -169,7 +185,10 @@ class TestGranting:
 
     async def test_a_grant_for_a_tool_that_always_asks_is_refused(self) -> None:
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ) as add,
             pytest.raises(AppError, match="always asks"),
         ):
             await standing_permissions.grant_standing_permission(
@@ -211,7 +230,10 @@ class TestARefusedGrantIsAnAppError:
         self, integration: str | None, tool: str | None
     ) -> None:
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ) as add,
             pytest.raises(AppError, match="exactly one"),
         ):
             await standing_permissions.grant_standing_permission(
@@ -226,7 +248,10 @@ class TestARefusedGrantIsAnAppError:
 
     async def test_a_blank_grant_is_refused(self) -> None:
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ) as add,
             pytest.raises(AppError, match="user's own words"),
         ):
             await standing_permissions.grant_standing_permission(
@@ -238,7 +263,10 @@ class TestARefusedGrantIsAnAppError:
 class TestEveryChangeIsAudited:
     async def test_a_grant_is_audited_with_its_scope_never_its_words(self) -> None:
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ),
             patch(f"{MODULE}._require_known_target", new=AsyncMock()),
             patch(f"{MODULE}.log") as log,
         ):
@@ -299,7 +327,10 @@ class TestARefusalSaysExactlyWhatToDo:
         tool: str | None = None,
     ) -> AppError:
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ),
             patch(f"{MODULE}._require_known_target", new=AsyncMock()),
             pytest.raises(AppError) as refused,
         ):
@@ -368,7 +399,10 @@ class TestWhatAGrantStores:
     ) -> tuple[hil_models.StandingPermission, AsyncMock]:
         known = AsyncMock()
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ),
             patch(f"{MODULE}._require_known_target", new=known),
         ):
             granted = await standing_permissions.grant_standing_permission(
@@ -405,7 +439,10 @@ class TestAGrantStoresTheIntegrationIdTheGateCompares:
     async def test_a_cased_integration_is_stored_canonical_and_reaches_the_gate(self) -> None:
         tools = AsyncMock(return_value=["a gmail tool"])
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ),
             patch(f"{MODULE}.get_integration_tool_list", new=tools),
         ):
             granted = await standing_permissions.grant_standing_permission(
@@ -421,7 +458,10 @@ class TestAGrantStoresTheIntegrationIdTheGateCompares:
 
     async def test_an_integration_that_resolves_to_nothing_is_refused(self) -> None:
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ) as add,
             patch(f"{MODULE}.get_integration_tool_list", new=AsyncMock(return_value=[])),
             pytest.raises(AppError, match="No tools found for integration"),
         ):
@@ -438,7 +478,10 @@ class TestAToolIsKnownToTheCatalogToo:
         registry = AsyncMock()
         registry.get_tool_meta = lambda _name: None
         with (
-            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(
+                f"{MODULE}.user_repository.add_standing_permission",
+                new=AsyncMock(side_effect=_stored),
+            ),
             patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
         ):
             return await standing_permissions.grant_standing_permission(

@@ -15,7 +15,6 @@ def _integration(managed_by: ManagedBy, connector_config: ConnectorSpec | None) 
         description="Example",
         category="developer",
         provider="example",
-        scopes=[],
         managed_by=managed_by,
         connector_config=connector_config,
     )

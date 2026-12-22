@@ -5,6 +5,7 @@ change of primary re-registers them.
 """
 
 from dataclasses import dataclass
+from functools import partial
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import (
@@ -13,12 +14,16 @@ from app.constants.integrations import (
     IntegrationStatus,
 )
 from app.constants.log_tags import LogTag
+from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.user_integrations import user_integration_repository
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
     new_account_id,
 )
 from app.models.oauth_models import OAuthIntegration
+from app.models.outbox_models import Owed, ProviderAccountRevoke
 from app.services.analytics_service import capture
 from app.services.composio.composio_service import get_composio_service
 from app.services.integrations.account_identity import account_label, fetch_account_identity
@@ -29,10 +34,12 @@ from app.services.integrations.integration_accounts import (
     set_account_nickname,
 )
 from app.services.integrations.integration_connection_service import disconnect_integration
+from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.triggers.subscription_service import (
     AccountScope,
     resync_subscriptions_for_trigger_names,
 )
+from app.services.workflow.integration_pause import end_watches_for_removed_account
 from app.services.workflow.trigger_service import TriggerService
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
@@ -135,7 +142,6 @@ async def _restore_account(
     restored = account.model_copy(
         update={
             **update,
-            "status": IntegrationStatus.CONNECTED,
             "expired_at": None,
             "expired_reason": None,
         }
@@ -151,24 +157,57 @@ async def _restore_account(
     )
 
 
+@unit_of_work
 async def record_connected_account(
     user_id: str, integration: OAuthIntegration, connected_account_id: str
 ) -> AccountConnected | AccountLimitReached:
-    """Add a freshly authorized account, or let it supersede the account with the same identity."""
-    record = await get_account_record(user_id, integration.id)
+    """Add a freshly authorized account, or let it supersede the account with the same identity.
+
+    The account list is read, changed and saved under the user's lock on this integration, so
+    two accounts connecting at once both land. The replaced provider account is owed a revoke
+    in the outbox, written with the swap.
+    """
+    uow = current_unit()
+    record = await user_integration_repository.lock_record(user_id, integration.id)
+    uow.after_commit(partial(invalidate_user_integration_caches, user_id))
+    return await _record_connected_account_locked(
+        user_id, integration, connected_account_id, record
+    )
+
+
+@unit_of_work
+async def _save_and_revoke_superseded(
+    user_id: str,
+    integration_id: str,
+    accounts: list[IntegrationAccount],
+    primary: str | None,
+    superseded: IntegrationAccount | None,
+) -> None:
+    """Save the accounts and owe the revoke of the provider account a reconnect replaced, together."""
+    await save_accounts(user_id, integration_id, accounts, primary)
+    if superseded is not None:
+        replaced = superseded.connected_account_id
+        revoke = ProviderAccountRevoke(connected_account_id=replaced)
+        await outbox_repository.add([Owed(payload=revoke, key=replaced)], user_id=user_id)
+
+
+async def _record_connected_account_locked(
+    user_id: str,
+    integration: OAuthIntegration,
+    connected_account_id: str,
+    record: UserIntegrationDocument | None,
+) -> AccountConnected | AccountLimitReached:
     accounts = list(record.accounts) if record else []
     previous_primary = record.primary_account_id if record else None
-
     existing = record.find_provider_account(connected_account_id) if record else None
     if record is not None and existing is not None:
         return await _restore_account(user_id, integration, record, existing)
 
     identity = await _identity_or_empty(user_id, integration, connected_account_id)
     superseded = next((a for a in accounts if _same_identity(a.identity, identity)), None)
-    composio = get_composio_service()
 
     if superseded is None and len(accounts) >= MAX_ACCOUNTS_PER_INTEGRATION:
-        await composio.delete_connected_account(connected_account_id)
+        await get_composio_service().delete_connected_account(connected_account_id)
         log.set_ns("integration_account", outcome="limit_reached", count=len(accounts))
         return AccountLimitReached(limit=MAX_ACCOUNTS_PER_INTEGRATION)
 
@@ -188,9 +227,7 @@ async def record_connected_account(
         accounts.append(account)
     primary = pick_primary(accounts, previous_primary)
 
-    await save_accounts(user_id, integration.id, accounts, primary)
-    if superseded is not None:
-        await composio.delete_connected_account(superseded.connected_account_id)
+    await _save_and_revoke_superseded(user_id, integration.id, accounts, primary, superseded)
 
     log.set_ns(
         "integration_account",
@@ -333,12 +370,15 @@ async def remove_account(
     removed = IntegrationAccountRemoved(integration_id=integration_id, account_count=len(remaining))
     if not remaining:
         # The last account out is a full disconnect: every stale Composio account goes too.
+        await end_watches_for_removed_account(user_id, integration_id, account_id)
         await disconnect_integration(user_id, integration_id)
         capture(UserId(user_id), removed)
         return None
 
     await get_composio_service().delete_connected_account(target.connected_account_id)
     primary = pick_primary(remaining, record.primary_account_id)
+    # Before its row goes: a watch's account_id names that row.
+    await end_watches_for_removed_account(user_id, integration_id, account_id)
     saved = await save_accounts(user_id, integration_id, remaining, primary)
     capture(UserId(user_id), removed)
     if primary != record.primary_account_id:

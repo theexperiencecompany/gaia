@@ -6,10 +6,9 @@ Source of truth: `.github/workflows/` — read the workflow when you need a
 lane's exact command; don't trust memory or this file for specifics.
 
 - **CI** (`ci.yml`) — one workflow, one required check: **`quality-gate`**.
-  A PR push runs the fast tier (lint-node, lint-python, lint-mixed,
-  ts-build-test, the unit-a/unit-b test slices). The merge queue, master and
-  dispatch run the full tier on top (integration/bridge/browser slices,
-  mutation, the audits, the scans, the image build). Each check inside a
+  A PR push runs lint and types only. Every test, mutation, the scans and the
+  builds run in the merge queue, so run the ones your change reaches yourself
+  first: the `shipping` skill says which. Each check inside a
   grouped lint job shows as its own `ci / <area> / <check>` commit status; a skipped
   lane passes the gate (your diff didn't touch its language, or it is a
   full-tier lane on a PR push). See `.github/quality-gate/README.md`.

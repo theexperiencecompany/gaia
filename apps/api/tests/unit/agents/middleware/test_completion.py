@@ -1,15 +1,14 @@
-"""The harness-owned completion predicates, tested directly.
+"""The harness-owned stop predicates, tested directly: the finish gate and the playbook decision.
 
 tests/integration/agents/test_harness_completion.py proves the graph wiring
-— that should_continue routes to nudge_continue and that the nudge is
-bounded. It never exercises the predicates' own boundaries, so this file does:
-where the delegation boundary falls, what counts as a promise, and the exact
-tool-call floor.
+— that should_continue routes a refused stop back to work. It never exercises
+the predicates' own boundaries, so this file does: where the delegation
+boundary falls, what counts as a promise, and what work backs an ending.
 
 The delegation scoping is the load-bearing part. The executor keeps ONE thread
 per conversation, so counting the whole thread let delegation two inherit
-delegation one's tool calls and nudges — the guard fired once per conversation
-and was dead for the rest of it.
+delegation one's tool calls — the gate passed once per conversation and was
+dead for the rest of it.
 """
 
 from __future__ import annotations
@@ -17,16 +16,15 @@ from __future__ import annotations
 import json
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+from langchain_core.messages.tool import tool_call
 import pytest
 
 from app.agents.context.slots import BACKGROUND_EXECUTOR_NAME, PRESENCE_NOTE_MARKER
 from app.agents.core.delegation_window import current_delegation
+from app.agents.core.outcome_review import WorkRecord, finish_gate
 from app.agents.middleware.completion import (
-    completion_nudges_spent,
     playbook_decision_pending,
     playbook_nudges_spent,
-    reply_promises_future_work,
-    work_looks_unfinished,
 )
 from app.constants.agents import (
     PLAYBOOK_CHECK_TAG,
@@ -37,10 +35,7 @@ from app.constants.agents import (
     wrap_agent_payload,
 )
 from app.constants.general import FINISH_TASK_NAME
-from app.constants.llm import (
-    COMPLETION_NUDGE_MESSAGE,
-    COMPLETION_PROMISE_MARKERS,
-)
+from app.constants.llm import COMPLETION_PROMISE_MARKERS, FINISH_GATE_REFUSAL
 from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
@@ -59,11 +54,16 @@ def _clock() -> HumanMessage:
 
 
 def _nudge() -> HumanMessage:
-    return HumanMessage(content=COMPLETION_NUDGE_MESSAGE)
+    """Return the finish gate's refusal of a plain-text stop, as the gate node writes it."""
+    return HumanMessage(
+        content=wrap_agent_payload(
+            AgentTag.FINISH_GATE, FINISH_GATE_REFUSAL.format(problem="no work call succeeded")
+        )
+    )
 
 
-def _tool_result(text: str = "result") -> ToolMessage:
-    return ToolMessage(content=text, tool_call_id="call_1")
+def _tool_result(text: str = "result", call_id: str = "call_1") -> ToolMessage:
+    return ToolMessage(content=text, tool_call_id=call_id)
 
 
 def _result_narration() -> HumanMessage:
@@ -96,8 +96,11 @@ def test_leading_agent_tag_reads_only_the_opening_tag(text: str, expected: Agent
 def _worked(count: int) -> list[AnyMessage]:
     """Count completed tool round-trips."""
     messages: list[AnyMessage] = []
-    for _ in range(count):
-        messages.extend([AIMessage(content=""), _tool_result()])
+    for i in range(count):
+        call = tool_call(name="search", args={"page": i}, id=f"call_{i}")
+        messages.extend(
+            [AIMessage(content="", tool_calls=[call]), _tool_result(call_id=call["id"])]
+        )
     return messages
 
 
@@ -169,7 +172,6 @@ class TestCurrentDelegation:
         state = State(messages=[task, _nudge(), summary, *_worked(1)])
 
         assert current_delegation(state)[0] is task
-        assert completion_nudges_spent(state) == 1
 
     def test_a_presence_note_is_not_a_delegation_boundary(self) -> None:
         """The surface-change note rides the thread as a HumanMessage but is GAIA's, not a request."""
@@ -226,65 +228,25 @@ class TestCurrentDelegation:
         assert len(state["messages"]) == 2
 
 
-class TestCompletionNudgesSpent:
-    def test_counts_nudges_in_the_current_delegation(self) -> None:
-        state = State(messages=[_task(), _nudge(), AIMessage(content="a"), _nudge()])
+class TestTheFinishGateOnAPlainStop:
+    """A plain-text stop is the executor's undeclared ending: the gate holds it to its list, its words and its work."""
 
-        assert completion_nudges_spent(state) == 2
-
-    def test_zero_when_none_were_spent(self) -> None:
-        state = State(messages=[_task(), *_worked(1)])
-
-        assert completion_nudges_spent(state) == 0
-
-    def test_a_new_delegation_does_not_inherit_the_previous_one_s_nudges(self) -> None:
-        """Counting the whole thread made every delegation after the first look like it had already spent its nudge budget."""
-        state = State(
-            messages=[
-                _task("first task"),
-                _nudge(),
-                AIMessage(content="finished one"),
-                _task("second task"),
-                AIMessage(content="finished two"),
-            ]
-        )
-
-        assert completion_nudges_spent(state) == 0
-
-    def test_a_lookalike_human_turn_is_not_counted_as_a_nudge(self) -> None:
-        state = State(
-            messages=[_task(), HumanMessage(content=COMPLETION_NUDGE_MESSAGE + " and more")]
-        )
-
-        assert completion_nudges_spent(state) == 0
-
-
-class TestReplyPromisesFutureWork:
     @pytest.mark.parametrize("marker", COMPLETION_PROMISE_MARKERS)
-    def test_every_declared_marker_is_detected(self, marker: str) -> None:
-        state = State(messages=[_task(), AIMessage(content=f"Sure — {marker}!")])
+    def test_every_declared_promise_marker_is_refused(self, marker: str) -> None:
+        state = State(messages=[_task(), *_worked(1), AIMessage(content=f"Sure — {marker}!")])
 
-        assert reply_promises_future_work(state) is True
+        assert finish_gate(state) == "the reply promises work that will never run"
 
-    def test_matching_ignores_case(self) -> None:
-        state = State(messages=[_task(), AIMessage(content="Hang Tight while I work")])
+    def test_promise_matching_ignores_case_and_reads_text_blocks(self) -> None:
+        for reply in (
+            AIMessage(content="Hang Tight while I work"),
+            AIMessage(content=[{"type": "text", "text": "hang tight"}]),
+        ):
+            state = State(messages=[_task(), *_worked(1), reply])
 
-        assert reply_promises_future_work(state) is True
+            assert finish_gate(state) == "the reply promises work that will never run"
 
-    def test_a_clean_final_answer_is_not_a_promise(self) -> None:
-        state = State(messages=[_task(), AIMessage(content="Here is the answer: 42.")])
-
-        assert reply_promises_future_work(state) is False
-
-    def test_text_blocks_are_searched_too(self) -> None:
-        """Multimodal replies arrive as a block list; reading only str content would miss a promise."""
-        state = State(
-            messages=[_task(), AIMessage(content=[{"type": "text", "text": "hang tight"}])]
-        )
-
-        assert reply_promises_future_work(state) is True
-
-    def test_only_the_final_message_counts(self) -> None:
+    def test_only_the_final_reply_can_promise(self) -> None:
         """A promise mid-run is fine; only the final message the user is left with matters."""
         state = State(
             messages=[
@@ -295,104 +257,58 @@ class TestReplyPromisesFutureWork:
             ]
         )
 
-        assert reply_promises_future_work(state) is False
+        assert finish_gate(state) is None
 
-    @pytest.mark.parametrize(
-        "last",
-        [
-            pytest.param(_tool_result("Reply: hang tight, still digging"), id="tool-result"),
-            pytest.param(HumanMessage(content="hang tight, I'll send it over"), id="user-turn"),
-        ],
-    )
-    def test_a_promise_from_anyone_but_the_assistant_is_ignored(self, last: AnyMessage) -> None:
-        """A tool result quoting "hang tight", or a user typing it, must not be treated as the assistant's own promise."""
-        state = State(messages=[_task(), *_worked(2), last])
-
-        assert reply_promises_future_work(state) is False
-
-    def test_empty_thread_is_not_a_promise(self) -> None:
-        assert reply_promises_future_work(State(messages=[])) is False
-
-
-class TestWorkLooksUnfinished:
     @pytest.mark.parametrize("status", ["pending", "in_progress"])
-    def test_an_open_todo_blocks_the_stop(self, status: str) -> None:
+    def test_an_open_work_list_item_is_refused_by_name(self, status: str) -> None:
         state = State(
             messages=[_task(), *_worked(2), AIMessage(content="all done")],
-            todos=[{"status": status}],
+            todos=[{"id": "t1", "content": "draft the reply", "status": status}],
         )
 
-        assert work_looks_unfinished(state) is True
+        assert finish_gate(state) == "work-list items are still open: draft the reply"
 
-    def test_completed_todos_do_not_block(self) -> None:
+    @pytest.mark.parametrize("status", ["completed", "cancelled"])
+    def test_a_closed_work_list_does_not_hold_the_stop(self, status: str) -> None:
         state = State(
             messages=[_task(), *_worked(2), AIMessage(content="all done")],
-            todos=[{"status": "completed"}],
+            todos=[{"id": "t1", "content": "draft the reply", "status": status}],
         )
 
-        assert work_looks_unfinished(state) is False
-
-    def test_a_promise_blocks_even_when_the_work_looks_done(self) -> None:
-        state = State(
-            messages=[
-                _task(),
-                *_worked(2),
-                AIMessage(content="hang tight"),
-            ],
-            todos=[],
-        )
-
-        assert work_looks_unfinished(state) is True
+        assert finish_gate(state) is None
 
     def test_one_successful_real_call_is_finished_work(self) -> None:
         """A raw call-count floor risked telling the model a one-call send hadn't happened, goading a duplicate send."""
-        state = State(
-            messages=[_task(), *_worked(1), AIMessage(content="sent")],
-            todos=[],
-        )
+        state = State(messages=[_task(), *_worked(1), AIMessage(content="sent")])
 
-        assert work_looks_unfinished(state) is False
+        assert finish_gate(state) is None
 
-    def test_discovery_alone_is_not_work(self) -> None:
-        state = State(
-            messages=[
-                _task(),
-                AIMessage(content=""),
+    @pytest.mark.parametrize(
+        "result",
+        [
+            pytest.param(
                 ToolMessage(content="[tools]", tool_call_id="c1", name="retrieve_tools"),
-                AIMessage(content="here is the answer"),
-            ],
-            todos=[],
-        )
-
-        assert work_looks_unfinished(state) is True
-
-    def test_an_errored_call_is_not_work(self) -> None:
+                id="discovery",
+            ),
+            pytest.param(
+                ToolMessage(content="boom", tool_call_id="c1", status="error"), id="errored"
+            ),
+        ],
+    )
+    def test_a_call_that_did_no_work_does_not_back_the_stop(self, result: ToolMessage) -> None:
+        call = {"name": result.name or "search", "args": {}, "id": "c1"}
         state = State(
             messages=[
                 _task(),
-                AIMessage(content=""),
-                ToolMessage(content="boom", tool_call_id="c1", status="error"),
-                AIMessage(content="done"),
-            ],
-            todos=[],
+                AIMessage(content="", tool_calls=[call]),
+                result,
+                AIMessage(content="here is the answer"),
+            ]
         )
 
-        assert work_looks_unfinished(state) is True
+        assert finish_gate(state) == "no work call succeeded"
 
-    def test_no_tool_calls_at_all_is_unfinished(self) -> None:
-        state = State(
-            messages=[_task(), AIMessage(content="here is the answer")],
-            todos=[],
-        )
-
-        assert work_looks_unfinished(state) is True
-
-    def test_a_thread_with_no_work_at_all_is_unfinished(self) -> None:
-        state = State(messages=[_task(), AIMessage(content="I think it is 42.")], todos=[])
-
-        assert work_looks_unfinished(state) is True
-
-    def test_a_new_delegation_does_not_inherit_the_previous_one_s_tool_calls(self) -> None:
+    def test_a_new_delegation_does_not_inherit_the_previous_one_s_work(self) -> None:
         """The bug this scoping fixes: a thread-wide count let delegation two stop after answering from thin air."""
         state = State(
             messages=[
@@ -401,26 +317,117 @@ class TestWorkLooksUnfinished:
                 AIMessage(content="finished one"),
                 _task("second task"),
                 AIMessage(content="I think it is 42."),
-            ],
-            todos=[],
+            ]
         )
 
-        assert work_looks_unfinished(state) is True
+        assert finish_gate(state) == "no work call succeeded"
 
-    def test_missing_todos_channel_is_treated_as_no_todos(self) -> None:
-        state = State(messages=[_task(), *_worked(2), AIMessage(content="done")])
-        state.pop("todos", None)
+    def test_work_a_fold_took_out_of_the_thread_still_backs_the_stop(self) -> None:
+        task = _task()
+        task.id = "request-1"
+        folded = WorkRecord(
+            request_id="request-1",
+            call={"name": "search", "args": {}, "id": "c0", "type": "tool_call"},
+            result="found it",
+        )
+        state = State(messages=[task, AIMessage(content="done")], work_log=[folded], todos=[])
 
-        assert work_looks_unfinished(state) is False
+        assert finish_gate(state) is None
 
-    def test_non_dict_todo_entries_are_ignored(self) -> None:
-        """The todos channel is not schema-enforced; a stray string must not crash the guard or read as open."""
+    def test_another_requests_folded_work_does_not(self) -> None:
+        task = _task()
+        task.id = "request-2"
+        folded = WorkRecord(
+            request_id="request-1",
+            call={"name": "search", "args": {}, "id": "c0", "type": "tool_call"},
+            result="found it",
+        )
+        state = State(messages=[task, AIMessage(content="done")], work_log=[folded])
+
+        assert finish_gate(state) == "no work call succeeded"
+
+
+def _finishing(outcome: str | None) -> AIMessage:
+    """Return the executor's turn that calls finish_task, before the finish node answers it."""
+    args: dict[str, object] = {"result": "report"}
+    if outcome is not None:
+        args["outcome"] = outcome
+    return AIMessage(content="", tool_calls=[{"name": FINISH_TASK_NAME, "args": args, "id": "f_1"}])
+
+
+class TestTheFinishGateOnAFinish:
+    """finish_task is held to its declared outcome; a refusal goes back as a tool error, never counted down."""
+
+    def test_done_backed_by_work_with_a_closed_list_finishes(self) -> None:
         state = State(
-            messages=[_task(), *_worked(2), AIMessage(content="done")],
-            todos=["pending", None],
+            messages=[_task(), *_worked(1), _finishing("done")],
+            todos=[{"id": "t1", "content": "send it", "status": "completed"}],
         )
 
-        assert work_looks_unfinished(state) is False
+        assert finish_gate(state) is None
+
+    def test_done_while_items_are_open_is_refused_by_name(self) -> None:
+        state = State(
+            messages=[_task(), *_worked(1), _finishing("done")],
+            todos=[
+                {"id": "t1", "content": "send it", "status": "completed"},
+                {"id": "t2", "content": "file the receipt", "status": "pending"},
+            ],
+        )
+
+        assert finish_gate(state) == (
+            "done was declared with work-list items still open: file the receipt"
+        )
+
+    def test_done_without_work_is_refused(self) -> None:
+        state = State(messages=[_task(), _finishing("done")])
+
+        assert finish_gate(state) == "done was declared but no work call succeeded"
+
+    @pytest.mark.parametrize("outcome", ["ask", "blocked"])
+    def test_ask_and_blocked_are_no_way_to_finish(self, outcome: str) -> None:
+        """A run finishes, or waits on its question through ask_user: these two ended it with neither."""
+        state = State(
+            messages=[_task(), _finishing(outcome)],
+            todos=[{"id": "t1", "content": "send it", "status": "pending"}],
+        )
+
+        assert finish_gate(state) == "finish_task declared no valid outcome"
+
+    def test_a_finish_with_no_valid_outcome_is_refused(self) -> None:
+        state = State(messages=[_task(), *_worked(1), _finishing(None)])
+
+        assert finish_gate(state) == "finish_task declared no valid outcome"
+
+    def test_several_finishes_in_one_turn_are_refused_whatever_they_declare(self) -> None:
+        """Only one declaration is reviewed, so a second one would end the run unchecked."""
+        turn = AIMessage(
+            content="",
+            tool_calls=[
+                *_finishing("schedule").tool_calls,
+                {**_finishing("done").tool_calls[0], "id": "f_2"},
+            ],
+        )
+
+        assert finish_gate(State(messages=[_task(), *_worked(1), turn])) == (
+            "finish_task was called more than once in one turn; call it once, with one outcome"
+        )
+
+    def test_done_backed_only_by_folded_work_finishes(self) -> None:
+        task = _task()
+        task.id = "request-1"
+        folded = WorkRecord(
+            request_id="request-1",
+            call={"name": "search", "args": {}, "id": "c0", "type": "tool_call"},
+            result="found it",
+        )
+
+        assert finish_gate(State(messages=[task, _finishing("done")], work_log=[folded])) is None
+
+    def test_a_promise_quoted_by_a_tool_is_not_the_runs_own(self) -> None:
+        state = State(messages=[_task(), *_worked(1), _tool_result("hang tight", "call_0")])
+
+        assert finish_gate(state) is None
 
 
 def _asked_task() -> HumanMessage:
@@ -594,7 +601,6 @@ class TestPlaybookNudgesSpent:
         )
 
         assert playbook_decision_pending(state) is True
-        assert completion_nudges_spent(state) == 0
 
     def test_the_tag_quoted_inside_a_users_own_request_is_not_a_brief(self) -> None:
         state = State(

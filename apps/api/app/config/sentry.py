@@ -1,7 +1,9 @@
 """Sentry configuration for error tracking and performance monitoring."""
 
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 import re
+from types import TracebackType
 from typing import Protocol, TypedDict, cast
 
 from loguru import logger as _loguru
@@ -174,6 +176,46 @@ class _EventFields(BaseModel):
     user: _EventUser | None = None
 
 
+# Set by a tool node around each tool it runs to what it returns to the model as a tool
+# result; the run never fails on such an error, so it is the model's to handle, not Sentry's.
+tool_error_returned_to_model: ContextVar[Callable[[BaseException], bool] | None] = ContextVar(
+    "tool_error_returned_to_model", default=None
+)
+
+
+class _CapturedException(BaseModel):
+    """The part of a capture's hint that holds the exception it captured; other keys are ignored."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    exc_info: tuple[type[BaseException], BaseException, TracebackType | None] | None = None
+
+
+def _drop_tool_errors_returned_to_model(event: Event, hint: Hint) -> Event | None:
+    """Drop the error LangchainIntegration captures for a failed tool call its tool node handles.
+
+    The integration captures every exception that leaves a tool, before the node turns it
+    into a tool result; an error the node lets propagate still fails the run and is sent.
+    """
+    returned = tool_error_returned_to_model.get()
+    if returned is None:
+        return event
+    exc_info = _CapturedException.model_validate(hint).exc_info
+    if exc_info is None:
+        return event
+    trace = _CapturedSpan.model_validate(event).contexts.trace
+    # The loguru sink tags every event it sends: a logged error is the app's own report, kept.
+    logged = _EventFields.model_validate(event).tags.logger is not None
+    if (
+        trace.origin == LangchainIntegration.origin
+        and trace.op == OP.GEN_AI_EXECUTE_TOOL
+        and not logged
+        and returned(exc_info[1])
+    ):
+        return None
+    return event
+
+
 def _stable_fingerprint(event: Event) -> list[str] | None:
     """Group a log message by what it says, not by the ids it happens to contain.
 
@@ -218,8 +260,11 @@ def _attribute_user(event: Event) -> None:
 
 
 def _before_send(event: Event, hint: Hint) -> Event | None:
-    """Decide every event's fate: drop retried LLM attempts, then scrub, group and attribute it."""
+    """Decide every event's fate: drop retried LLM attempts and handled tool errors, then scrub, group and attribute it."""
     event = _drop_llm_attempt_errors(event, hint)
+    if event is None:
+        return None
+    event = _drop_tool_errors_returned_to_model(event, hint)
     if event is None:
         return None
     event = scrub_request(event)

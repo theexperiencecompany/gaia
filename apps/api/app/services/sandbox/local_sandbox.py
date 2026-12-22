@@ -31,6 +31,7 @@ import signal
 import tarfile
 import time
 from typing import Literal, TypeAlias, overload
+import uuid
 
 from e2b import (
     AsyncSandbox,
@@ -47,6 +48,7 @@ from app.agents.workspace.paths import SKILLS_DIRNAME
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import (
+    LOCAL_EPHEMERAL_SANDBOX_CONTAINER_PREFIX,
     LOCAL_SANDBOX_CONTAINER_PREFIX,
     LOCAL_SANDBOX_CPUS,
     LOCAL_SANDBOX_EXEC_TIMEOUT_GRACE_SECONDS,
@@ -78,6 +80,7 @@ from shared.py.wide_events import log
 __all__ = [
     "CodingSandbox",
     "CommandExitException",
+    "EphemeralDockerSandbox",
     "LocalDockerSandbox",
     "LocalSandboxError",
     "NotFoundException",
@@ -412,15 +415,24 @@ class LocalDockerSandbox:
         await ensure_user_skills_dir(self.user_id)
         await asyncio.to_thread(_make_mount_sources, self.user_id)
 
-    async def _create_container(self) -> tuple[int, str]:
-        await ensure_sandbox_image()
+    async def _residence_args(self) -> list[str]:
+        """Prepare the user's workspace subpaths; return the args that mount them and keep the container."""
         await self._prepare_workspace()
-        await ensure_sandbox_network()
         mount_args = [
             arg
             for mount in _workspace_mounts(self.user_id)
             for arg in ("--mount", _mount_arg(mount))
         ]
+        return [*mount_args, "--restart", "unless-stopped"]
+
+    def _sleep_for(self) -> str:
+        """How long the container's idle PID 1 keeps it alive; sleep(1) syntax."""
+        return "infinity"
+
+    async def _create_container(self) -> tuple[int, str]:
+        await ensure_sandbox_image()
+        residence_args = await self._residence_args()
+        await ensure_sandbox_network()
         rc, _, stderr = await run_docker(
             "run",
             "-d",
@@ -430,7 +442,7 @@ class LocalDockerSandbox:
             f"gaia.sandbox.user={self.user_id}",
             "--label",
             f"{LOCAL_SANDBOX_LAYOUT_LABEL}={RUN_SPEC}",
-            *mount_args,
+            *residence_args,
             "--network",
             LOCAL_SANDBOX_NETWORK,
             "--add-host",
@@ -446,13 +458,11 @@ class LocalDockerSandbox:
             f"{os.getuid()}:{os.getgid()}",
             "--env",
             f"HOME={SANDBOX_USER_HOME}",
-            "--restart",
-            "unless-stopped",
             # PID 1 is sleep, which reaps nothing: tini reaps the agents' orphaned children.
             "--init",
             self.image,
             "sleep",
-            "infinity",
+            self._sleep_for(),
         )
         return rc, stderr
 
@@ -762,6 +772,29 @@ class LocalDockerSandbox:
     @property
     def files(self) -> FilesFacade:
         return LocalDockerSandbox.FilesFacade(self)
+
+
+class EphemeralDockerSandbox(LocalDockerSandbox):
+    """A throwaway container holding none of the user's files, for acquire_ephemeral_sandbox.
+
+    No workspace mount and no restart; --rm and a sleep bounded by lifetime_seconds mean
+    the daemon deletes it on kill, or on its own once the lifetime runs out.
+    """
+
+    def __init__(self, user_id: str, *, lifetime_seconds: int) -> None:
+        super().__init__(user_id)
+        self._container_name = f"{LOCAL_EPHEMERAL_SANDBOX_CONTAINER_PREFIX}{uuid.uuid4().hex}"
+        self._lifetime_seconds = lifetime_seconds
+
+    @property
+    def container_name(self) -> str:
+        return self._container_name
+
+    async def _residence_args(self) -> list[str]:
+        return ["--rm"]
+
+    def _sleep_for(self) -> str:
+        return str(self._lifetime_seconds)
 
 
 # ── per-process registry ────────────────────────────────────────────────────

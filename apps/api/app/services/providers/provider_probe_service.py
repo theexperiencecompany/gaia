@@ -17,7 +17,12 @@ from app.constants.providers import (
     CredentialProviderName,
     ProviderTestFailure,
 )
-from app.services.providers.provider_registry import PROVIDER_SPECS
+from app.services.providers.provider_credentials_service import (
+    ProviderConfig,
+    cloudflare_api_url,
+    missing_fields,
+)
+from app.services.providers.provider_registry import PROVIDER_SPECS, ConfigField
 from app.services.providers.provider_setup_service import assert_provider_endpoint_safe
 
 _GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -45,8 +50,17 @@ class ProbeResult:
     models: list[str] = field(default_factory=list)
 
 
-def _not_configured(detail: str) -> ProbeResult:
-    return ProbeResult(ok=False, detail=detail, failure=ProviderTestFailure.NOT_CONFIGURED)
+def _field_label(provider: CredentialProviderName, field: ConfigField) -> str:
+    """Return what the provider's card calls one config field."""
+    preset = PROVIDER_SPECS[provider].preset
+    labels: dict[ConfigField, str | None] = {
+        "api_key": preset.api_key_label,
+        "account_id": preset.account_id_label,
+        "api_secret": preset.second_key_label,
+        "base_url": "base URL",
+        "model": "model",
+    }
+    return labels[field] or field
 
 
 def _http_failure(status_code: int) -> ProviderTestFailure:
@@ -81,28 +95,28 @@ class _NamedModelList(TypedDict, total=False):
     models: list[_GeminiModel]
 
 
-async def probe_provider(
-    provider: CredentialProviderName,
-    *,
-    api_key: str | None,
-    base_url: str | None,
-    model: str | None,
-) -> ProbeResult:
+async def probe_provider(provider: CredentialProviderName, config: ProviderConfig) -> ProbeResult:
     """Probe one provider endpoint; its listed models come back sorted.
 
-    A base-url provider whose endpoint fails the SSRF guard raises a 422 instead
-    of a soft failure; ollama may be private.
+    A config missing a field the provider's spec requires fails as not configured
+    before any request. A base-url provider whose endpoint fails the SSRF guard
+    raises a 422 instead of a soft failure; ollama may be private.
     """
-    await assert_provider_endpoint_safe(provider, base_url)
+    await assert_provider_endpoint_safe(provider, config.base_url)
+    if missing := missing_fields(provider, config):
+        fields = " and ".join(_field_label(provider, field) for field in missing)
+        return ProbeResult(
+            ok=False,
+            detail=f"No {fields} configured for {PROVIDER_SPECS[provider].preset.label}",
+            failure=ProviderTestFailure.NOT_CONFIGURED,
+        )
     try:
         async with httpx.AsyncClient(timeout=_PROBE_TIMEOUT_SECONDS) as client:
             if provider == CredentialProviderName.GEMINI:
-                return await _probe_gemini(client, api_key)
+                return await _probe_gemini(client, str(config.api_key))
             if provider == CredentialProviderName.OLLAMA:
-                return await _probe_ollama(client, base_url)
-            return await _probe_openai_wire(
-                provider, client, api_key=api_key, base_url=base_url, model=model
-            )
+                return await _probe_ollama(client, str(config.base_url))
+            return await _probe_openai_wire(provider, client, config)
     except httpx.HTTPError as e:
         failure = (
             ProviderTestFailure.TIMEOUT
@@ -114,38 +128,29 @@ async def probe_provider(
         )
 
 
+def _openai_wire_api_url(provider: CredentialProviderName, config: ProviderConfig) -> str:
+    """Return the API root an OpenAI-wire lane dials: canonical, derived from the account, or configured."""
+    if canonical_url := _CANONICAL_API_URLS.get(provider):
+        return canonical_url
+    if provider == CredentialProviderName.CLOUDFLARE:
+        return cloudflare_api_url(config)
+    return str(config.base_url).rstrip("/")
+
+
 async def _probe_openai_wire(
-    provider: CredentialProviderName,
-    client: httpx.AsyncClient,
-    *,
-    api_key: str | None,
-    base_url: str | None,
-    model: str | None,
+    provider: CredentialProviderName, client: httpx.AsyncClient, config: ProviderConfig
 ) -> ProbeResult:
     """Run the one call GAIA makes on this lane: a tiny chat completion on its model.
 
     Listing models is not it: a restricted OpenAI key lacks api.model.read yet chats fine.
     """
     label = PROVIDER_SPECS[provider].preset.label
-    # OpenRouter and OpenAI need no configurable endpoint — their API roots are
-    # canonical; every other OpenAI-wire provider probes its configured base URL.
-    if canonical_url := _CANONICAL_API_URLS.get(provider):
-        if not api_key:
-            return _not_configured(f"No {label} API key configured")
-        api_url = canonical_url
-    else:
-        if not base_url:
-            return _not_configured(f"No base URL configured for {label}")
-        api_url = base_url.rstrip("/")
-    model = model or LLM_MODEL_PROFILES[LLMProviderName(provider)].chat
-    if not model:
-        return _not_configured(f"No model configured for {label}")
-    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    api_key = config.api_key
     response = await client.post(
-        f"{api_url}/chat/completions",
-        headers=headers,
+        f"{_openai_wire_api_url(provider, config)}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}"},
         json={
-            "model": model,
+            "model": config.model or LLM_MODEL_PROFILES[LLMProviderName(provider)].chat,
             "messages": [{"role": "user", "content": _PROBE_PROMPT}],
             "max_completion_tokens": _PROBE_MAX_COMPLETION_TOKENS,
         },
@@ -184,12 +189,7 @@ def _wire_error_reason(response: httpx.Response, api_key: str | None) -> str:
     return _API_KEY_RE.sub("[redacted]", message)
 
 
-async def _probe_gemini(
-    client: httpx.AsyncClient,
-    api_key: str | None,
-) -> ProbeResult:
-    if not api_key:
-        return _not_configured("No Gemini API key configured")
+async def _probe_gemini(client: httpx.AsyncClient, api_key: str) -> ProbeResult:
     response = await client.get(_GEMINI_MODELS_URL, params={"key": api_key})
     if response.status_code != 200:
         return ProbeResult(
@@ -203,12 +203,7 @@ async def _probe_gemini(
     return ProbeResult(ok=True, detail="Connected to Google Gemini", models=sorted(names))
 
 
-async def _probe_ollama(
-    client: httpx.AsyncClient,
-    base_url: str | None,
-) -> ProbeResult:
-    if not base_url:
-        return _not_configured("No Ollama base URL configured")
+async def _probe_ollama(client: httpx.AsyncClient, base_url: str) -> ProbeResult:
     response = await client.get(f"{base_url.rstrip('/')}/api/tags")
     if response.status_code != 200:
         return ProbeResult(

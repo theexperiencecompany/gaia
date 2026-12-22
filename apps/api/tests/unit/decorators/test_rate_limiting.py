@@ -634,7 +634,8 @@ class TestDailyCostBudget:
         assert detail["plan_required"] == PlanType.PRO.value
         assert detail["current_plan"] == PlanType.FREE.value
         assert detail["message"] == (
-            "You've used today's AI usage allowance. Upgrade to Pro for higher limits."
+            "You've used today's allowance, so I can't reply until it resets. "
+            "Pro gives you a lot more room."
         )
 
     async def test_the_upsell_names_the_user_feature_plan_and_origin(self) -> None:
@@ -668,7 +669,9 @@ class TestDailyCostBudget:
         assert isinstance(detail, dict)
         assert "plan_required" not in detail
         assert detail["current_plan"] == PlanType.PRO.value
-        assert detail["message"] == "You've used today's AI usage allowance."
+        assert detail["message"] == (
+            "You've used today's allowance, so I can't reply until it resets."
+        )
         assert raised.value.period is RateLimitPeriod.DAY
 
 
@@ -706,10 +709,6 @@ class TestMonthlyCostBudget:
                 "app.decorators.rate_limiting.monthly_allowance_window",
                 AsyncMock(side_effect=lambda user_id: {USER_ID: ("20990115", reset)}[user_id]),
             ),
-            patch(
-                "app.decorators.rate_limiting.monthly_budget_stop_text",
-                lambda reset_at: f"paused until {reset_at:%B} {reset_at.day}",
-            ),
             patch("app.decorators.rate_limiting.log") as log,
             patch("app.decorators.rate_limiting.capture_limit_hit") as hit,
             patch(
@@ -732,9 +731,11 @@ class TestMonthlyCostBudget:
         assert raised.value.detail == {
             "code": "rate_limit_exceeded",
             "feature": "chat_messages",
-            "message": "paused until February 15",
+            "message": "You've used this month's allowance, so I can't reply until it "
+            "resets on February 15.",
             "reset_time": reset.isoformat(),
             "current_plan": PlanType.PRO.value,
+            "period": "month",
         }
         assert log.warning.call_args.args == ("[API] Monthly cost budget exhausted",)
         assert log.warning.call_args.kwargs == {
@@ -776,6 +777,62 @@ class TestMonthlyCostBudget:
     async def test_free_has_no_monthly_wall(self) -> None:
         with _spend_of(day=0.0, month=PRO_MONTHLY_COST_BUDGET_USD * 10, plan=PlanType.FREE):
             await rl.enforce_cost_budget(USER_ID, "chat_messages")
+
+
+@contextmanager
+def _turn_charge(spent: float, quota: AsyncMock) -> Iterator[MagicMock]:
+    """Charge a turn against a mocked quota and spend; yields the seams in the order they ran."""
+    ran = MagicMock()
+    ran.plan = AsyncMock(return_value=PlanType.FREE)
+    ran.quota = quota
+    ran.cost = AsyncMock(return_value=spent)
+    with (
+        patch("app.decorators.rate_limiting.payment_service.get_cached_plan_type", ran.plan),
+        patch("app.decorators.rate_limiting.tiered_limiter.check_and_increment", ran.quota),
+        patch("app.decorators.rate_limiting.get_cost", ran.cost),
+        patch("app.decorators.rate_limiting.schedule_limit_upsell", ran.upsell),
+    ):
+        yield ran
+
+
+class TestEnforceTurnLimits:
+    """One chat turn: its message quota, then the cost budget, against one read of the plan."""
+
+    async def test_the_plan_is_read_once_for_the_quota_and_the_budget(self) -> None:
+        with _turn_charge(0.0, AsyncMock()) as ran:
+            await rl.enforce_turn_limits(USER_ID, "chat_messages")
+
+        ran.plan.assert_awaited_once_with(USER_ID)
+        ran.quota.assert_awaited_once_with(
+            user_id=USER_ID,
+            feature_key="chat_messages",
+            user_plan=PlanType.FREE,
+            origin=LimitHitOrigin.INTERACTIVE,
+        )
+        assert ran.cost.await_count == 2
+
+    async def test_a_spent_quota_refuses_the_turn_before_its_budget_is_read(self) -> None:
+        spent = AsyncMock(side_effect=RateLimitExceededException("chat_messages"))
+        with (
+            _turn_charge(0.0, spent) as ran,
+            pytest.raises(RateLimitExceededException),
+        ):
+            await rl.enforce_turn_limits(USER_ID, "chat_messages")
+
+        ran.cost.assert_not_awaited()
+
+    async def test_a_spent_budget_refuses_the_turn_its_quota_charged(self) -> None:
+        with (
+            _turn_charge(FREE_DAILY_COST_BUDGET_USD, AsyncMock()) as ran,
+            pytest.raises(CostBudgetExceededException),
+        ):
+            await rl.enforce_turn_limits(USER_ID, "chat_messages")
+
+        ran.quota.assert_awaited_once()
+        ran.plan.assert_awaited_once_with(USER_ID)
+        ran.upsell.assert_called_once_with(
+            USER_ID, "chat_messages", PlanType.FREE, LimitHitOrigin.INTERACTIVE
+        )
 
 
 class TestToolPlanLabelling:

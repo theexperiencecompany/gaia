@@ -2,9 +2,17 @@
 // only once node_modules is installed, because its imports resolve packages
 // from it; never run directly.
 import { execFileSync, execSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkDocComments } from "./doc-comments.mjs";
 import { explicitFileList } from "./explicit-file-list.mjs";
 import {
@@ -115,15 +123,34 @@ const exemptFromHardCap = (p) =>
 const SCANNED_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
 
 // `git` is intentionally resolved via PATH; CI runners always have it.
-const gitLsFiles = (patterns) =>
+const gitLines = (args) =>
   execFileSync( // NOSONAR javascript:S4036
     "git", // NOSONAR javascript:S4036
-    ["ls-files", ...patterns],
+    args,
     { encoding: "utf8" },
   )
     .trim()
     .split("\n")
     .filter(Boolean);
+
+// git lists an unstaged `rm` and a file under an unreadable directory alike as
+// deleted: drop only a path lstat says is gone, so an unreadable one fails the scan.
+function isAbsent(path) {
+  try {
+    lstatSync(path);
+    return false;
+  } catch (error) {
+    if (error.code === "ENOENT") return true;
+    throw error;
+  }
+}
+
+function gitLsFiles(patterns) {
+  const deleted = new Set(
+    gitLines(["ls-files", "--deleted", ...patterns]).filter(isAbsent),
+  );
+  return gitLines(["ls-files", ...patterns]).filter((p) => !deleted.has(p));
+}
 
 function sizeFiles(args) {
   const explicit = explicitFileList(args);
@@ -451,6 +478,7 @@ function typesFiles(args) {
     "libs/**/*.tsx",
     "packages/**/*.ts",
     "packages/**/*.tsx",
+    "tests/**/*.ts",
   ]);
 }
 
@@ -553,7 +581,18 @@ function cmdDocComments(argv) {
 // duplication — clone lines among lines this branch ADDS (SonarCloud's gate, not jscpd's ~0.8% repo-wide)
 // ---------------------------------------------------------------------------
 
+// The whole-tree scan peaks near 2.5 GB; Node's default heap on an 8 GB
+// runner (blacksmith-2vcpu) is ~2 GB and runs out of memory there.
+const JSCPD_HEAP_MB = 4096;
+
 const DUPLICATION_THRESHOLD = 3;
+
+// The jscpd this script's own checkout installed, so the gate runs the same way
+// from any working directory.
+const JSCPD_BIN = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../node_modules/.bin/jscpd",
+);
 
 function cmdDuplication() {
   // GAIA_PR_BASE first: a stacked PR's payload names the trunk, not its parent,
@@ -569,7 +608,8 @@ function cmdDuplication() {
   const sh = (cmd) =>
     execSync(cmd, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
-  const repoRoot = sh("git rev-parse --show-toplevel").trim();
+  // jscpd reports resolved paths (macOS /private/var, not /var), so compare against the resolved root.
+  const repoRoot = realpathSync(sh("git rev-parse --show-toplevel").trim());
   const rel = (p) =>
     p.startsWith(`${repoRoot}/`) ? p.slice(repoRoot.length + 1) : p;
 
@@ -609,10 +649,34 @@ function cmdDuplication() {
     }
   }
 
-  // Run jscpd (reuses config/.jscpd.json) and load the JSON report.
+  // jscpd honours .gitignore alone, so a scratch copy excluded through
+  // .git/info/exclude would be scanned and could become the reference source of
+  // a real clone. Ignore every path git would not ship before detection.
+  const gitIgnored = execFileSync(
+    "git",
+    ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
+    { cwd: repoRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  )
+    .split("\0")
+    .filter(Boolean)
+    .map((p) => `${repoRoot}/${p}${p.endsWith("/") ? "**" : ""}`);
   const outDir = mkdtempSync(join(tmpdir(), "jscpd-"));
-  sh(
-    `pnpm exec jscpd -c config/.jscpd.json --reporters json --output ${outDir} --silent .`,
+  const config = JSON.parse(
+    readFileSync(join(repoRoot, "config/.jscpd.json"), "utf8"),
+  );
+  const configPath = join(outDir, "jscpd.json");
+  writeFileSync(
+    configPath,
+    JSON.stringify({ ...config, ignore: [...config.ignore, ...gitIgnored] }),
+  );
+  execFileSync(
+    JSCPD_BIN,
+    ["-c", configPath, "--reporters", "json", "--output", outDir, "--silent", "."],
+    {
+      cwd: repoRoot,
+      env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=${JSCPD_HEAP_MB}` },
+      stdio: ["ignore", "ignore", "inherit"],
+    },
   );
   const report = JSON.parse(
     readFileSync(join(outDir, "jscpd-report.json"), "utf8"),
@@ -713,6 +777,11 @@ function cmdApiSchemaTypes(argv) {
   const fieldSets = schemaFieldSets(schemas);
   const declaredBaseline = readBaseline(DECLARED_BASELINE);
   const shapeBaseline = readBaseline(SHAPE_BASELINE);
+  // A line names the declaration that twins a model; the model it is labelled with is the
+  // first one it matched, which moves as models change, so the declaration is the key.
+  const baselinedShape = new Map(
+    [...shapeBaseline].map((line) => [line.split("=")[0], line]),
+  );
   // existsSync: `git ls-files` still lists a file deleted but not yet staged.
   const scanned = typesFiles(argv).filter(
     (file) =>
@@ -741,8 +810,9 @@ function cmdApiSchemaTypes(argv) {
     if (!isTestFile(file)) {
       for (const twin of shapeTwinsIn(src, fieldSets)) {
         const entry = `${file}:${twin.name}=${twin.schema}`;
-        shapeSeen.add(entry);
-        if (!shapeBaseline.has(entry)) shaped.push({ entry, ...twin });
+        const baselined = baselinedShape.get(`${file}:${twin.name}`);
+        if (baselined) shapeSeen.add(baselined);
+        else shaped.push({ entry, ...twin });
       }
     }
     if (isWebFeatureFile(file)) {
@@ -886,7 +956,7 @@ function cmdHeroStyleOverrides(argv) {
 
   const wrappers = new Map();
   for (const file of gitLsFiles([`${HEROUI_WRAPPER_DIR}*.tsx`])) {
-    if (isTestFile(file) || !existsSync(file)) continue;
+    if (isTestFile(file)) continue;
     const names = heroWrappersIn(file, readFileSync(file, "utf8"));
     if (names.size > 0) wrappers.set(file.replace(/\.tsx$/, ""), names);
   }
@@ -984,7 +1054,7 @@ function usage() {
       "  heroui-usage                           no v2 HeroUI API, controls render their parts, GAIA wrappers over bare HeroUI",
       "  api-client-imports                     no raw mobile API client import outside apps/mobile/src/lib",
       "  bot-handles                            every WhatsApp / Telegram / Discord link matches libs/shared/bot-identity.json",
-      "  skills-symlink                         .claude/skills is a symlink to .agents/skills, not a second copy",
+      "  claude-view-symlink                    .claude/skills and .claude/rules are symlinks to their .agents twins, not copies",
     ].join("\n"),
   );
 }

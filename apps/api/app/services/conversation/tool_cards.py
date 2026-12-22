@@ -45,6 +45,7 @@ from app.models.stream_events import (
     ToolOutputPayload,
 )
 from app.models.tool_card_registry import tool_card_data
+from app.utils.bash_command import summarize_bash_failure
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 
 TODO_PROGRESS_CARD = "todo_progress"
@@ -359,18 +360,29 @@ def _take_output(cards: list[ToolDataEntry], output: ToolOutputPayload) -> None:
         data = card["data"]
         if isinstance(data, dict) and _refs(card).tool_call_id == output.tool_call_id:
             field = "tool_result" if card["tool_name"] == MCP_APP_CARD else "output"
-            kept = {field: output.output, **_terminal_field(output)}
-            cards[index] = cast(ToolDataEntry, {**card, "data": {**data, **kept}})
+            cards[index] = cast(
+                ToolDataEntry,
+                {**card, "data": {**data, field: output.output, **_result_fields(output)}},
+            )
 
 
 def _with_output(call: object, output: ToolOutputPayload) -> object:
     if isinstance(call, dict) and call.get("tool_call_id") == output.tool_call_id:
-        return {**call, "output": output.output, **_terminal_field(output)}
+        return {**call, "output": output.output, **_result_fields(output)}
     return call
 
 
-def _terminal_field(output: ToolOutputPayload) -> _Json:
-    return {} if output.terminal is None else {TERMINAL: output.terminal.model_dump()}
+def _result_fields(output: ToolOutputPayload) -> _Json:
+    """Return what a tool's output carries beside its text: a connector call's terminal view, a command's exit code and failure."""
+    fields: _Json = {}
+    if output.terminal is not None:
+        fields[TERMINAL] = output.terminal.model_dump()
+    if output.exit_code is not None:
+        fields["exit_code"] = output.exit_code
+    if output.failed:
+        fields["failed"] = True
+        fields["failure_summary"] = summarize_bash_failure(output.output)
+    return fields
 
 
 def _reasoning_step(content: str) -> _Json:

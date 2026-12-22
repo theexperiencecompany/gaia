@@ -61,6 +61,8 @@
 @source "../../../hooks/useBackgroundSync.ts";
 @source "../../../hooks/useConfirmation.ts";
 @source "../../../hooks/useDeleteConversation.ts";
+@source "../../../hooks/useDesktopUpdate.ts";
+@source "../../../hooks/useDesktopUpdatedToast.ts";
 @source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useHomePage.ts";
 @source "../../../hooks/useNotificationActions.ts";
@@ -82,6 +84,7 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/clipboard.ts";
 @source "../../../lib/environment.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
@@ -104,6 +107,7 @@
 @source "../../../stores/composerStore.ts";
 @source "../../../stores/layoutStore.ts";
 @source "../../../stores/loginModalStore.ts";
+@source "../../../stores/maintenanceStore.ts";
 @source "../../../stores/notificationBannerStore.ts";
 @source "../../../stores/setupChecklistStore.ts";
 @source "../../../stores/todoStore.ts";
@@ -222,6 +226,8 @@
 @source "../../../features/browser/utils.ts";
 @source "../../../features/chat/constants.tsx";
 @source "../../../features/chat/index.ts";
+@source "../../../features/connected-apps/constants.ts";
+@source "../../../features/connected-apps/utils.ts";
 @source "../../../features/contact/constants.ts";
 @source "../../../features/desktop-popup/constants.ts";
 @source "../../../features/desktop-popup/index.ts";
@@ -269,6 +275,7 @@
 @source "../../../lib/electron/api.ts";
 @source "../../../lib/observability/reportToSentry.ts";
 @source "../../../lib/observability/sentryClient.ts";
+@source "../../../lib/pageMarkdown/markdownPath.ts";
 @source "../../../lib/websocket/useWebSocketConnection.ts";
 @source "../../../lib/websocket/WebSocketManager.ts";
 @source "../../../services/api/notifications.ts";
@@ -306,6 +313,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";
 @source "../../../../../../libs/shared/ts/src/constants/routes.ts";
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/browser-cards.types.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/copy.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/draft.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/entries.ts";
@@ -314,8 +322,10 @@
 @source "../../../../../../libs/shared/ts/src/conversation/history.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/idTaken.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/index.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/kinds.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/live.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/liveStore.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/observation.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/patch.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/selectors.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/view.ts";
@@ -332,6 +342,7 @@
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
 @source "../../../../../../libs/shared/ts/src/todos/store.ts";
+@source "../../../../../../libs/shared/ts/src/todos/subscriptionLifetime.ts";
 @source "../../../../../../libs/shared/ts/src/todos/tracked.ts";
 @source "../../../../../../libs/shared/ts/src/todos/workflowStatus.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/calendar-date-utils.ts";
@@ -346,6 +357,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/argsPreview.ts";
 @source "../../../../../../libs/shared/ts/src/utils/auth.ts";
 @source "../../../../../../libs/shared/ts/src/utils/botLinks.ts";
+@source "../../../../../../libs/shared/ts/src/utils/cron.ts";
 @source "../../../../../../libs/shared/ts/src/utils/dateUtils.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatters.ts";
 @source "../../../../../../libs/shared/ts/src/utils/greetingUtils.ts";
@@ -388,6 +400,7 @@
 @source "../../../components/layout/sidebar/ChatTab.tsx";
 @source "../../../components/layout/sidebar/constants.ts";
 @source "../../../components/layout/sidebar/ContactSupport.tsx";
+@source "../../../components/layout/sidebar/DesktopUpdateButton.tsx";
 @source "../../../components/layout/sidebar/MainSidebar.tsx";
 @source "../../../components/layout/sidebar/RightSidebarPanel.tsx";
 @source "../../../components/layout/sidebar/RightSidebarSlot.tsx";
@@ -440,6 +453,7 @@
 @source "../../../features/artifacts/print/ArtifactPrintView.tsx";
 @source "../../../features/auth/api/authApi.ts";
 @source "../../../features/auth/api/serverSetupStatusApi.ts";
+@source "../../../features/auth/components/ImpersonationBanner.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
@@ -479,12 +493,15 @@
 @source "../../../features/briefing/utils/preparedEdition.ts";
 @source "../../../features/briefing/utils/stampSheet.ts";
 @source "../../../features/browser/api/browserApi.ts";
+@source "../../../features/browser/components/AgentCursor.tsx";
 @source "../../../features/browser/components/BrowserStatusChip.tsx";
 @source "../../../features/browser/components/BrowserTaskHistory.tsx";
 @source "../../../features/browser/components/ConnectBrowserBanner.tsx";
 @source "../../../features/browser/components/ConnectBrowserModal.tsx";
+@source "../../../features/browser/components/LiveControl.tsx";
 @source "../../../features/browser/components/PlatformGlyph.tsx";
 @source "../../../features/browser/components/platformGlyphs.ts";
+@source "../../../features/browser/components/RecapPage.tsx";
 @source "../../../features/browser/components/SavedLogins.tsx";
 @source "../../../features/browser/hooks/useBrowserLogins.ts";
 @source "../../../features/browser/hooks/useBrowserTasks.ts";
@@ -493,6 +510,7 @@
 @source "../../../features/browser/hooks/useLiveBrowser.ts";
 @source "../../../features/browser/hooks/useLiveInput.ts";
 @source "../../../features/browser/hooks/useLiveView.ts";
+@source "../../../features/browser/stores/browserCardRegistryStore.ts";
 @source "../../../features/browser/stores/browserPanelStore.ts";
 @source "../../../features/calendar/api/calendarApi.ts";
 @source "../../../features/calendar/api/queryKeys.ts";
@@ -557,6 +575,18 @@
 @source "../../../features/chat/utils/remarkBareListMarker.ts";
 @source "../../../features/chat/utils/safeUrl.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
+@source "../../../features/connected-apps/api/connectedAppsApi.ts";
+@source "../../../features/connected-apps/components/AllowedAreas.tsx";
+@source "../../../features/connected-apps/components/AppIdentityHeader.tsx";
+@source "../../../features/connected-apps/components/AppLogo.tsx";
+@source "../../../features/connected-apps/components/ConnectedAppsList.tsx";
+@source "../../../features/connected-apps/components/ConsentCard.tsx";
+@source "../../../features/connected-apps/components/ConsentForm.tsx";
+@source "../../../features/connected-apps/components/ConsentNotice.tsx";
+@source "../../../features/connected-apps/components/McpServerUrl.tsx";
+@source "../../../features/connected-apps/components/ProRequirement.tsx";
+@source "../../../features/connected-apps/hooks/useConnectedApps.ts";
+@source "../../../features/connected-apps/hooks/useConsentRequest.ts";
 @source "../../../features/desktop-popup/components/AssistantPopup.tsx";
 @source "../../../features/desktop-popup/components/PopupComposer.tsx";
 @source "../../../features/desktop-popup/components/PopupFeed.tsx";
@@ -633,6 +663,7 @@
 @source "../../../features/integrations/components/PermissionToolList.tsx";
 @source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
+@source "../../../features/integrations/constants/readIssue.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useConnectAttempt.ts";
@@ -671,6 +702,7 @@
 @source "../../../features/mail/hooks/useUnreadEmailsQuery.ts";
 @source "../../../features/mail/utils/mailUtils.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
+@source "../../../features/maintenance/components/MaintenanceScreen.tsx";
 @source "../../../features/memory/api/memoryApi.ts";
 @source "../../../features/memory/components/AddMemoryModal.tsx";
 @source "../../../features/memory/components/CoreDocuments.tsx";
@@ -809,6 +841,7 @@
 @source "../../../features/settings/components/ChatChannelSelect.tsx";
 @source "../../../features/settings/components/ComposioAuthConfigRow.tsx";
 @source "../../../features/settings/components/ComposioSetupSettings.tsx";
+@source "../../../features/settings/components/ConnectedAppsSettings.tsx";
 @source "../../../features/settings/components/CustomResponseStyleInput.tsx";
 @source "../../../features/settings/components/DesktopSettings.tsx";
 @source "../../../features/settings/components/DevicesSettings.tsx";
@@ -819,6 +852,7 @@
 @source "../../../features/settings/components/HilApprovalMode.tsx";
 @source "../../../features/settings/components/IntegrationInstructionsSettings.tsx";
 @source "../../../features/settings/components/LinkedAccountsSettings.tsx";
+@source "../../../features/settings/components/ManageBillingButton.tsx";
 @source "../../../features/settings/components/MembersSettings.tsx";
 @source "../../../features/settings/components/MemorySettings.tsx";
 @source "../../../features/settings/components/NestedMenuTooltip.tsx";
@@ -857,6 +891,7 @@
 @source "../../../features/settings/hooks/useMembers.ts";
 @source "../../../features/settings/hooks/useNestedMenu.ts";
 @source "../../../features/settings/hooks/useOpenPlatformChat.ts";
+@source "../../../features/settings/hooks/usePaymentHistory.ts";
 @source "../../../features/settings/hooks/usePlatformLinks.tsx";
 @source "../../../features/settings/hooks/useProviderCatalog.ts";
 @source "../../../features/settings/hooks/useProviderConfigs.ts";
@@ -930,6 +965,7 @@
 @source "../../../features/todo/components/InboxTodosView.tsx";
 @source "../../../features/todo/components/OpenTodoChatButton.tsx";
 @source "../../../features/todo/components/SubscriptionGateLine.tsx";
+@source "../../../features/todo/components/SubscriptionLifetimeLine.tsx";
 @source "../../../features/todo/components/SubTodosSection.tsx";
 @source "../../../features/todo/components/TodoChatBackLink.tsx";
 @source "../../../features/todo/components/TodoItem.tsx";
@@ -951,6 +987,8 @@
 @source "../../../features/todo/hooks/useTodoWorkflowGlobalListener.ts";
 @source "../../../features/todo/hooks/useTodoWorkflowWebSocket.ts";
 @source "../../../features/todo/hooks/useUrlTodoSelection.ts";
+@source "../../../features/todo/utils/activityEntries.ts";
+@source "../../../features/todo/utils/listMembership.ts";
 @source "../../../features/todo/utils/priorityColors.ts";
 @source "../../../features/use-cases/components/UseCaseSection.tsx";
 @source "../../../features/use-cases/hooks/useScrollContainer.ts";
@@ -987,6 +1025,7 @@
 @source "../../../features/workflows/components/WorkflowModal.tsx";
 @source "../../../features/workflows/components/WorkflowPage.tsx";
 @source "../../../features/workflows/components/WorkflowSkeletons.tsx";
+@source "../../../features/workflows/constants/drafts.ts";
 @source "../../../features/workflows/constants/explore.ts";
 @source "../../../features/workflows/constants/gates.ts";
 @source "../../../features/workflows/constants/regeneration.ts";
@@ -1004,6 +1043,7 @@
 @source "../../../features/workflows/triggers/utils.ts";
 @source "../../../features/workflows/utils/creator.ts";
 @source "../../../features/workflows/utils/cronUtils.ts";
+@source "../../../features/workflows/utils/draftedWorkflow.ts";
 @source "../../../features/workflows/utils/gateEdit.ts";
 @source "../../../features/workflows/utils/integrationMentions.ts";
 @source "../../[locale]/(desktop)/desktop-popup/layout.tsx";
@@ -1177,6 +1217,7 @@
 @source "../../../features/todo/components/fields/RecurrenceFieldChip.tsx";
 @source "../../../features/todo/components/fields/ScheduledFieldChip.tsx";
 @source "../../../features/todo/components/shared/SubtaskManager.tsx";
+@source "../../../features/todo/components/shared/TodoCheckbox.tsx";
 @source "../../../features/todo/components/shared/TodoFieldsRow.tsx";
 @source "../../../features/workflows/components/shared/CatalogWorkflowIcons.tsx";
 @source "../../../features/workflows/components/shared/UnifiedWorkflowCard.tsx";
@@ -1190,8 +1231,10 @@
 @source "../../../features/workflows/components/shared/WorkflowSteps.tsx";
 @source "../../../features/workflows/components/workflow-modal/modalState.ts";
 @source "../../../features/workflows/components/workflow-modal/PanelHeader.tsx";
+@source "../../../features/workflows/components/workflow-modal/useDraftApproval.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowModalActions.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowSaveGate.ts";
+@source "../../../features/workflows/components/workflow-modal/WorkflowChannelField.tsx";
 @source "../../../features/workflows/components/workflow-modal/WorkflowDeliveryField.tsx";
 @source "../../../features/workflows/components/workflow-modal/WorkflowDescriptionField.tsx";
 @source "../../../features/workflows/components/workflow-modal/WorkflowFooter.tsx";
@@ -1239,11 +1282,13 @@
 @source "../../[locale]/(brief)/brief/[id]/page.tsx";
 @source "../../[locale]/(desktop)/desktop-popup/feed/page.tsx";
 @source "../../[locale]/(live)/live/[code]/page.tsx";
+@source "../../[locale]/(live)/recap/[code]/page.tsx";
 @source "../../[locale]/(main)/auth/link-platform/client.tsx";
 @source "../../[locale]/(main)/auth/link-platform/LinkCard.tsx";
 @source "../../[locale]/(main)/auth/link-platform/LinkPlatformStates.tsx";
 @source "../../[locale]/(main)/auth/link-platform/page.tsx";
 @source "../../[locale]/(main)/c/[id]/page.tsx";
+@source "../../[locale]/(main)/connected-apps/consent/page.tsx";
 @source "../../[locale]/(main)/settings/[section]/page.tsx";
 @source "../../[locale]/(main)/settings/[section]/SettingsSectionClient.tsx";
 @source "../../[locale]/(main)/todos/completed/page.tsx";
@@ -1266,6 +1311,8 @@
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestGroup.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalReviewSheet.tsx";
+@source "../../../features/chat/components/bubbles/bot/bashPrograms.ts";
+@source "../../../features/chat/components/bubbles/bot/BashProgramTile.tsx";
 @source "../../../features/chat/components/bubbles/bot/BotBubbleChrome.tsx";
 @source "../../../features/chat/components/bubbles/bot/botBubbleContent.ts";
 @source "../../../features/chat/components/bubbles/bot/BriefMessageCard.tsx";
@@ -1286,6 +1333,7 @@
 @source "../../../features/chat/components/bubbles/bot/DeepResearchResultsTabs.tsx";
 @source "../../../features/chat/components/bubbles/bot/DeviceApprovalPrompt.tsx";
 @source "../../../features/chat/components/bubbles/bot/DeviceOnboardingPrompt.tsx";
+@source "../../../features/chat/components/bubbles/bot/DraftedWorkflowApproval.tsx";
 @source "../../../features/chat/components/bubbles/bot/EmailComposeSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/EmailSentSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/EmailThreadCard.tsx";
@@ -1293,6 +1341,7 @@
 @source "../../../features/chat/components/bubbles/bot/FollowUpActions.tsx";
 @source "../../../features/chat/components/bubbles/bot/GoogleDocsSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/HandoffPrompt.tsx";
+@source "../../../features/chat/components/bubbles/bot/HttpRequestTile.tsx";
 @source "../../../features/chat/components/bubbles/bot/ImageBubble.tsx";
 @source "../../../features/chat/components/bubbles/bot/IntegrationConnectionPrompt.tsx";
 @source "../../../features/chat/components/bubbles/bot/LiveKeyboard.tsx";
@@ -1343,6 +1392,7 @@
 @source "../../../features/chat/components/interface/layouts/NewChatLayout.tsx";
 @source "../../../features/chat/components/interface/rows/DayDivider.tsx";
 @source "../../../features/chat/components/interface/rows/GaiaRow.tsx";
+@source "../../../features/chat/components/interface/rows/NoticeLinks.tsx";
 @source "../../../features/chat/components/interface/rows/rows.ts";
 @source "../../../features/chat/components/interface/rows/UserRow.tsx";
 @source "../../../features/chat/components/interface/sections/ChatSection.tsx";

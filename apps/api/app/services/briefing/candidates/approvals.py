@@ -1,6 +1,7 @@
 """Approvals waiting on the user as candidates, read from the approval ledger.
 
-An approval a tracked todo parked on is that todo's, already a candidate.
+An approval a tracked todo parked on is that todo's, already a candidate. Several waiting on
+the same action in one conversation are one candidate that says how many, never one item per copy.
 """
 
 import asyncio
@@ -20,6 +21,7 @@ from app.models.brief_candidate_models import (
 )
 from app.models.brief_item_models import ItemState
 from app.models.hil_models import ApprovalLedgerDocument
+from app.services.hil.describe import describe_action
 from app.services.hil.tool_key import ConnectorCommand, parse_hil_tool_key
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
@@ -66,8 +68,7 @@ class _Pending:
 
     approval_id: str
     conversation_id: str
-    tool_name: str
-    summary: str
+    title: str
 
 
 def _candidate(source: str, app: str, pending: _Pending) -> BriefCandidate:
@@ -78,7 +79,7 @@ def _candidate(source: str, app: str, pending: _Pending) -> BriefCandidate:
         app=app,
         seen_as=GaiaRef(kind=GaiaRefKind.APPROVAL, id=pending.approval_id),
         state=ItemState.YOU,
-        title=pending.summary.strip() or f"Approve {pending.tool_name}",
+        title=pending.title,
         detail="waiting for your approval",
         action=BriefAction.APPROVE,
         url=settings.FRONTEND_URL
@@ -86,24 +87,39 @@ def _candidate(source: str, app: str, pending: _Pending) -> BriefCandidate:
     )
 
 
+def _grouped(source: str, app: str, rows: list[ApprovalLedgerDocument]) -> BriefCandidate:
+    """Return copies of one action as one candidate named by the newest, so a new copy reads as new."""
+    newest = max(rows, key=lambda row: row.created_at)
+    pending = _Pending(
+        newest.approval_id, newest.conversation_id, describe_action(newest.tool_name, app)
+    )
+    return _candidate(source, app, pending).model_copy(
+        update={"detail": f"{len(rows)} of these wait for your approval"}
+    )
+
+
 async def approval_candidates(
     user_id: str, covered_todo_ids: Collection[str]
 ) -> list[BriefCandidate]:
-    """Return every approval still waiting on the user that no tracked todo already stands for."""
-    candidates: list[BriefCandidate] = []
+    """Return the approvals still waiting on the user that no tracked todo already stands for."""
     rows = [
         row
         for row in await approval_ledger_repository.list_pending_for_user(user_id)
         if not (row.owner_id and row.owner_id in covered_todo_ids)
     ]
     resolved = await _resolve_apps(rows)
+    by_action: dict[tuple[str, str, str, str], list[ApprovalLedgerDocument]] = {}
     for row in rows:
         source, app = _ledger_app(row, resolved)
-        candidates.append(
-            _candidate(
-                source,
-                app,
-                _Pending(row.approval_id, row.conversation_id, row.tool_name, row.summary),
-            )
-        )
+        key = (source, app, row.tool_name, row.conversation_id)
+        by_action.setdefault(key, []).append(row)
+    candidates: list[BriefCandidate] = []
+    for (source, app, _, _), grouped in by_action.items():
+        if len(grouped) > 1:
+            candidates.append(_grouped(source, app, grouped))
+            continue
+        [row] = grouped
+        title = row.summary.strip() or describe_action(row.tool_name, app)
+        pending = _Pending(row.approval_id, row.conversation_id, title)
+        candidates.append(_candidate(source, app, pending))
     return candidates

@@ -19,7 +19,6 @@ from app.services.hil.gate import decide_tool_call
 from app.services.hil.policy import (
     GatingPolicy,
     asks_every_time,
-    gated_tool_key,
     resolve_policy,
 )
 from app.services.hil.utils import unpack_tool_call
@@ -114,9 +113,9 @@ async def test_the_remembered_key_names_the_connector_and_command_type() -> None
     connector = await read_connector_call(
         USER_ID, RUN_CONNECTOR_TOOL, unpack_tool_call(request).args
     )
-    key = await gated_tool_key(request, USER_ID, RUN_CONNECTOR_TOOL, connector)
 
-    assert key == f"connector:{CONNECTOR_ID}:pr create"
+    assert connector is not None
+    assert connector.key == f"connector:{CONNECTOR_ID}:pr create"
 
 
 @pytest.mark.parametrize(

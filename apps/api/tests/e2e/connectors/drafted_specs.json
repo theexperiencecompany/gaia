@@ -1,8 +1,6 @@
 {
   "dodo": {
-    "auth_type": "bearer",
     "category": "developer",
-    "clone_count": 0,
     "connector_config": {
       "allowed_hosts": [
         "account.dodopayments.com",
@@ -47,7 +45,7 @@
         "write_flags": []
       },
       "usage": {
-        "guidance": "GET /products lists products (query: page_size up to 100, page_number from 0, archived, recurring, brand_id). Each item has product_id, name, price (integer in minor units \u2014 divide by 100 for the major amount), price_detail.currency, price_detail.type, is_recurring, tax_category, created_at, updated_at. GET /products/{id} returns one product. GET /brands lists brands. GET /payments, /customers, /discounts, /refunds, /subscriptions, /addons, /license_keys list the other resources. Archived products are excluded unless archived=true is passed.",
+        "guidance": "GET /products lists products (query: page_size up to 100, page_number from 0, archived, recurring, brand_id). Each item has product_id, name, price (integer in minor units — divide by 100 for the major amount), price_detail.currency, price_detail.type, is_recurring, tax_category, created_at, updated_at. GET /products/{id} returns one product. GET /brands lists brands. GET /payments, /customers, /discounts, /refunds, /subscriptions, /addons, /license_keys list the other resources. Archived products are excluded unless archived=true is passed.",
         "help_args": [
           "--help"
         ]
@@ -70,7 +68,6 @@
     "is_public": false,
     "managed_by": "connector",
     "name": "Dodo Payments",
-    "requires_auth": true,
     "source": "custom",
     "tools": [
       {
@@ -80,9 +77,7 @@
     ]
   },
   "firecrawl": {
-    "auth_type": "bearer",
     "category": "developer",
-    "clone_count": 0,
     "connector_config": {
       "allowed_hosts": [
         "api.firecrawl.dev"
@@ -142,7 +137,6 @@
     "is_public": false,
     "managed_by": "connector",
     "name": "Firecrawl",
-    "requires_auth": true,
     "source": "custom",
     "tools": [
       {
@@ -152,9 +146,7 @@
     ]
   },
   "gitlab-hosted": {
-    "auth_type": "bearer",
     "category": "developer",
-    "clone_count": 0,
     "connector_config": {
       "allowed_hosts": [
         "gitlab.com"
@@ -205,7 +197,6 @@
     "is_public": false,
     "managed_by": "connector",
     "name": "GitLab (self-hosted)",
-    "requires_auth": true,
     "source": "custom",
     "tools": [
       {
@@ -215,9 +206,7 @@
     ]
   },
   "kapso": {
-    "auth_type": "bearer",
     "category": "developer",
-    "clone_count": 0,
     "connector_config": {
       "allowed_hosts": [
         "api.kapso.ai",
@@ -310,7 +299,6 @@
     "is_public": false,
     "managed_by": "connector",
     "name": "Kapso",
-    "requires_auth": true,
     "source": "custom",
     "tools": [
       {
@@ -320,9 +308,7 @@
     ]
   },
   "plausible": {
-    "auth_type": "bearer",
     "category": "developer",
-    "clone_count": 0,
     "connector_config": {
       "allowed_hosts": [
         "plausible.io"
@@ -382,7 +368,6 @@
     "is_public": false,
     "managed_by": "connector",
     "name": "Plausible Analytics",
-    "requires_auth": true,
     "source": "custom",
     "tools": [
       {
@@ -392,9 +377,7 @@
     ]
   },
   "plausible-script": {
-    "auth_type": "bearer",
     "category": "developer",
-    "clone_count": 0,
     "connector_config": {
       "allowed_hosts": [
         "plausible.io"
@@ -457,7 +440,6 @@
     "is_public": false,
     "managed_by": "connector",
     "name": "Plausible CLI",
-    "requires_auth": true,
     "source": "custom",
     "tools": [
       {

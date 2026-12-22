@@ -25,15 +25,12 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
     CapabilityRequirement(
         capability="every deployment",
         applies=lambda _profile: True,
-        keys=("MONGO_DB", "REDIS_URL"),
+        keys=("POSTGRES_URL", "REDIS_URL"),
     ),
     CapabilityRequirement(
         capability="fail_fast: the full infrastructure and the machine secrets",
         applies=lambda profile: profile.fail_fast,
         keys=(
-            "CHROMADB_HOST",
-            "CHROMADB_PORT",
-            "POSTGRES_URL",
             "RABBITMQ_URL",
             "AGENT_SECRET",
             "BOT_SESSION_TOKEN_SECRET",
@@ -100,9 +97,19 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
         keys=("OPENROUTER_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY"),
     ),
     CapabilityRequirement(
+        capability="hosted_embeddings: memory embeds with OpenAI",
+        applies=lambda profile: profile.hosted_embeddings,
+        keys=("OPENAI_API_KEY",),
+    ),
+    CapabilityRequirement(
         capability="catalog_composio_auth_configs: the catalog's Composio project",
         applies=lambda profile: profile.catalog_composio_auth_configs,
         keys=("COMPOSIO_KEY", "COMPOSIO_WEBHOOK_SECRET"),
+    ),
+    CapabilityRequirement(
+        capability="browser_automation: signs the live-view takeover links, runs cells in E2B",
+        applies=lambda profile: profile.browser_automation,
+        keys=("BROWSER_TAKEOVER_TOKEN_SECRET", "E2B_API_KEY", "E2B_TEMPLATE_ID", "E2B_DOMAIN"),
     ),
     CapabilityRequirement(
         capability="GAIA Cloud's own integrations, voice and operations",
@@ -123,7 +130,6 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
             "ELEVENLABS_TTS_MODEL",
             "ELEVENLABS_VOICE_ID",
             "GAIA_BACKEND_URL",
-            "BLOG_BEARER_TOKEN",
             "SENTRY_DSN",
             "VERCEL_MCP_CLIENT_ID",
             "NOTION_MCP_CLIENT_ID",

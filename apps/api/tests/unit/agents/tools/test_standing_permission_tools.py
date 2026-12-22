@@ -1,8 +1,9 @@
-"""The agent's way to grant or revoke a standing permission, each behind its own approval card."""
+"""The agent's way to grant or revoke a standing permission, on a card or in the user's own words."""
 
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.runnables.config import RunnableConfig
+from pydantic import ValidationError
 import pytest
 
 from app.agents.tools import account_tools
@@ -107,9 +108,25 @@ async def test_a_tool_grant_passes_the_tool_through_and_names_it_as_what_it_cove
         )
 
     assert grant.await_args.kwargs["tool"] == "GMAIL_SEND_DRAFT"
-    assert reply == (
-        "Standing permission sp_2 saved: GMAIL_SEND_DRAFT runs without asking everywhere in GAIA."
+    assert reply == hil_constants.STANDING_PERMISSION_SAVED.format(
+        id="sp_2", covers="GMAIL_SEND_DRAFT", where="everywhere in GAIA"
     )
+    assert "'ask me again'" in reply
+
+
+async def test_a_grant_that_names_no_scope_is_refused_so_its_ticket_carries_one() -> None:
+    """An unscoped grant redeemed outside its task would be saved for every run."""
+    grant = AsyncMock(return_value=_granted(hil_constants.PermissionScope.APP, None))
+    with (
+        patch(f"{SERVICE}.grant_permission", new=grant),
+        pytest.raises(ValidationError),
+    ):
+        await account_tools.grant_standing_permission.ainvoke(
+            {"grant": "stop asking permission for gmail drafts", "integration": "gmail"},
+            config=_config(),
+        )
+
+    grant.assert_not_awaited()
 
 
 async def test_an_integration_grant_names_the_integration_as_what_it_covers() -> None:

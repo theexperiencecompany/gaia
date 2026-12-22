@@ -17,6 +17,7 @@ from app.constants.connectors import (
     CONNECTOR_NO_SANDBOX_MESSAGE,
 )
 from app.constants.integrations import ConnectMode, IntegrationStatus
+from app.db.repositories.mcp_credentials import UNREADABLE_CREDENTIAL_MESSAGE
 from app.decorators import LangChainRateLimitError
 from app.models.connector_auth import (
     InvalidConnectorKeyError,
@@ -42,7 +43,6 @@ from app.services.mcp.credential_cipher import (
     CredentialUnreadableError,
     UnreadableReason,
 )
-from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnectorCallRan
 from tests.connector_factories import (

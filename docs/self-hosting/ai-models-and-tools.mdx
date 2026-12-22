@@ -122,7 +122,7 @@ Only the file's owner can open it (profile pictures are visible to every member)
 
 | `BLOB_STORE` | Files live in | Use it when |
 | --- | --- | --- |
-| `local` (default) | The `gaia-selfhost_files` volume | The API and worker share one machine: `gaia up`, a VPS, Coolify |
+| `local` (default) | The `gaia-selfhost_files` volume | One machine: `gaia up`, a VPS, Coolify |
 | `s3` | A bucket on any S3-compatible service | The platform gives a disk to one service only, as on Render and Railway |
 | `cloudinary` | Your Cloudinary account | As for `s3`, if you already use Cloudinary |
 
@@ -143,7 +143,7 @@ S3_REGION=auto
 
 The key needs permission to read, write and delete objects. For MinIO, also set `S3_ADDRESSING_STYLE=path`.
 
-On Railway, add a bucket to the project, then reference its variables from the API and worker services:
+On Railway, add a bucket to the project, then reference its variables from the API service:
 
 | Set | To |
 | --- | --- |
@@ -158,7 +158,7 @@ Replace `Bucket` with your bucket's name in Railway. If the bucket's **Credentia
 Moving from the volume to a bucket does not copy the files that are already stored.
 
 <Accordion title="Details">
-  With `local`, the API and worker refuse to start if the files volume isn't mounted and writable. With `s3`, they write and delete a test object at startup and refuse to start if the bucket is missing, the keys are wrong or the endpoint can't be reached. Either way, the error names the fix. The `R2_*` and `JUICEFS_META_URL_TEMPLATE` settings belong to GAIA Cloud and are ignored here.
+  With `local`, the API refuses to start if the files volume isn't mounted and writable. With `s3`, it writes and delete a test object at startup and refuses to start if the bucket is missing, the keys are wrong or the endpoint can't be reached. Either way, the error names the fix. The `R2_*` and `JUICEFS_META_URL_TEMPLATE` settings belong to GAIA Cloud and are ignored here.
 </Accordion>
 
 ### Integrations

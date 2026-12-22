@@ -11,15 +11,13 @@ import json
 import re
 
 from app.constants.hil_descriptions import (
-    HIL_DEFAULT_ASK,
-    HIL_DEFAULT_CONFIRM,
     HIL_DESCRIPTION_MAX_DETAILS,
     HIL_DESCRIPTION_VALUE_CHARS,
 )
 from app.models.connector_models import ConnectorKind
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.services.connectors.commands import CallPlan, subcommand_words
-from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, preview
+from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, whole
 from app.utils.general_utils import clip_text
 
 _METHOD_VERB = {
@@ -79,8 +77,6 @@ def describe_connector_call(plan: CallPlan, connector: str) -> ApprovalDescripti
     return ApprovalDescription(
         action=capitalise(phrase),
         headline=capitalise(phrase),
-        question=f"{HIL_DEFAULT_ASK} {phrase}?",
-        confirm=HIL_DEFAULT_CONFIRM,
         details=details,
         covers_call=bool(reading.exact),
     )
@@ -184,9 +180,9 @@ def _fact(key: str, value: str) -> list[ApprovalDetail]:
     if is_hidden_key(key):
         return []
     if key.lower() in _CONTENT_KEYS:
-        return [ApprovalDetail(label=_CONTENT_LABEL, value=preview(value), expandable=True)]
+        return [ApprovalDetail(label=_CONTENT_LABEL, value=whole(value), expandable=True)]
     if len(value) > HIL_DESCRIPTION_VALUE_CHARS:
-        return [ApprovalDetail(label=humanise_key(key), value=preview(value), expandable=True)]
+        return [ApprovalDetail(label=humanise_key(key), value=whole(value), expandable=True)]
     return [ApprovalDetail(label=humanise_key(key), value=value)]
 
 

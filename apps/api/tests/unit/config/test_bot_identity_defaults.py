@@ -4,10 +4,10 @@ from typing import Any, cast
 
 import pytest
 
-from app.config.capability_requirements import required_keys
-from app.config.deployment import DeploymentKind, baseline_profile
+from app.config.deployment import DeploymentKind
 from app.config.settings import Settings
 from shared.py import bot_identity
+from tests.helpers import required_settings_stubs
 
 _HANDLE_ENV = (
     "TELEGRAM_BOT_USERNAME",
@@ -21,10 +21,7 @@ def _boot(kind: DeploymentKind, monkeypatch: pytest.MonkeyPatch) -> Settings:
     """Build Settings from this test's kwargs only, never a developer's .env."""
     for name in _HANDLE_ENV:
         monkeypatch.delenv(name, raising=False)
-    kwargs: dict[str, Any] = {"ENV": kind}
-    for name in required_keys(baseline_profile(kind)):
-        kwargs[name] = 0 if Settings.model_fields[name].annotation == int | None else "x"
-    return Settings(**cast(Any, kwargs))
+    return Settings(**cast(Any, required_settings_stubs(kind)))
 
 
 def test_hosted_falls_back_to_the_shared_identity_file(monkeypatch: pytest.MonkeyPatch) -> None:

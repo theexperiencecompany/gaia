@@ -1,6 +1,6 @@
-"""Mongo → VFS glue for /workspace/todos/ (the USER's todo list).
+"""Postgres → VFS glue for /workspace/todos/ (the USER's todo list).
 
-The Mongo side: todos collection, NOT carrying gaia-tracked,
+The Postgres side: todos table, NOT carrying gaia-tracked,
 7-day completion window.
 
 The VFS side: :mod:app.services.storage.user_todos_vfs.
@@ -56,7 +56,7 @@ schedule_user_todos_sync = make_scheduler(sync_user_todos, log_name="user_todos_
 
 
 async def _fetch_active_projections(user_id: str) -> list[UserTodoProjection]:
-    """Pull the user's active non-gaia-tracked todos from Mongo.
+    """Pull the user's active non-gaia-tracked todos from Postgres.
 
     Filter: labels does NOT contain gaia-tracked AND (open OR
     completed within the last 7 days).

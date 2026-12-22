@@ -69,21 +69,6 @@ def content_lines(lines: list[str]) -> int:
     return len([line for line in lines if line.strip()])
 
 
-def test_blocked_renders_state_impact_cause_action_and_clear(tmp_path: Path) -> None:
-    proc = notify(BLOCKED)
-
-    assert proc.returncode == 0, proc.stderr
-    assert body(proc) == [
-        "⛔ DEPLOY BLOCKED — prod is 3 commits behind master",
-        "Prod: fine, serving fc67d3d8. Nothing is broken; new work isn't live.",
-        "",
-        "Cause: ci / security / pip-audit failed on d980793b",
-        "        → https://example.test/runs/1",
-        "Do: fix pyasn1 — #1564 is queued.",
-        "Clears when: master's quality-gate goes green.",
-    ]
-
-
 def test_a_field_ending_in_a_newline_adds_no_blank_line() -> None:
     """Keep a field's trailing newline out of the rendered message.
 

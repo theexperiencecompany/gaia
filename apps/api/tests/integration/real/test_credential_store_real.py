@@ -4,23 +4,23 @@ Only a real row proves what a database dump or a hand-edited row holds: each tes
 through the store, reads or rewrites the raw column with SQL, and reads back through the store.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import Awaitable, Callable
 import json
 from typing import Any
-from uuid import uuid4
 
 from cryptography.fernet import Fernet
 import pytest
-from sqlalchemy import text
+from sqlalchemy import insert, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.settings import settings
-from app.db.postgresql import bootstrap_schema
+from app.db.repositories.mcp_credentials import UNREADABLE_CREDENTIAL_MESSAGE
+from app.db.tables.oauth import MCPCredential
 from app.models.connector_credentials import (
     CliLoginCredential,
     KeyCredential,
 )
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import (
     CredentialColumn,
@@ -30,7 +30,6 @@ from app.services.mcp.credential_cipher import (
 )
 from app.services.mcp.credential_vault import (
     CREDENTIAL_OPENED_AUDIT,
-    UNREADABLE_CREDENTIAL_MESSAGE,
 )
 from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
@@ -44,14 +43,6 @@ AUTHORIZE = CredentialPurpose.AUTHORIZE
 CLIENT_SECRET = "dcr-real-postgres-client-secret-4242"
 
 pytestmark = pytest.mark.usefixtures("pg_engine", "credential_key")
-
-
-@pytest.fixture
-async def user_id(pg_engine: AsyncEngine) -> AsyncIterator[str]:
-    uid = f"cred-{uuid4()}"
-    yield uid
-    async with pg_engine.begin() as conn:
-        await conn.execute(text("DELETE FROM mcp_credentials WHERE user_id = :u"), {"u": uid})
 
 
 async def _raw(engine: AsyncEngine, user_id: str, integration_id: str) -> dict[str, Any]:
@@ -72,11 +63,10 @@ async def _raw(engine: AsyncEngine, user_id: str, integration_id: str) -> dict[s
 async def _set(
     engine: AsyncEngine, user_id: str, integration_id: str, column: CredentialColumn, value: str
 ) -> None:
-    table = MCPCredential.__table__
     async with engine.begin() as conn:
         await conn.execute(
-            table.update()
-            .where(table.c.user_id == user_id, table.c.integration_id == integration_id)
+            update(MCPCredential)
+            .where(MCPCredential.user_id == user_id, MCPCredential.integration_id == integration_id)
             .values({column.value: value})
         )
 
@@ -151,21 +141,17 @@ async def test_a_malformed_value_raises_and_takes_the_row_out_of_use(
 
 
 async def test_a_value_copied_into_another_users_row_does_not_open(
-    pg_engine: AsyncEngine, user_id: str
+    pg_engine: AsyncEngine, user_id: str, make_user: Callable[[], Awaitable[str]]
 ) -> None:
-    other = f"{user_id}-other"
+    other = await make_user()
     await MCPTokenStore(user_id).store_bearer_token("github", TOKEN)
     await MCPTokenStore(other).store_bearer_token("github", "ghp_the-other-users-own-token")
     victim = (await _raw(pg_engine, user_id, "github"))["access_token"]
-    try:
-        await _set(pg_engine, other, "github", CredentialColumn.ACCESS_TOKEN, victim)
+    await _set(pg_engine, other, "github", CredentialColumn.ACCESS_TOKEN, victim)
 
-        with pytest.raises(CredentialUnreadableError):
-            await MCPTokenStore(other).get_bearer_token("github", RUN)
-        assert await MCPTokenStore(user_id).get_bearer_token("github", RUN) == TOKEN
-    finally:
-        async with pg_engine.begin() as conn:
-            await conn.execute(text("DELETE FROM mcp_credentials WHERE user_id = :u"), {"u": other})
+    with pytest.raises(CredentialUnreadableError):
+        await MCPTokenStore(other).get_bearer_token("github", RUN)
+    assert await MCPTokenStore(user_id).get_bearer_token("github", RUN) == TOKEN
 
 
 async def test_an_access_token_copied_into_the_refresh_column_does_not_open(
@@ -208,7 +194,7 @@ async def test_a_legacy_fernet_row_reads_and_its_next_save_upgrades_it(
     fernet = Fernet(TEST_CREDENTIAL_KEY.encode())
     async with pg_engine.begin() as conn:
         await conn.execute(
-            MCPCredential.__table__.insert().values(
+            insert(MCPCredential).values(
                 user_id=user_id,
                 integration_id="notion",
                 auth_type=MCPAuthType.OAUTH,
@@ -232,8 +218,9 @@ async def test_a_legacy_fernet_row_reads_and_its_next_save_upgrades_it(
 
 
 async def test_a_connector_login_is_sealed_in_its_own_column_and_reads_back_whole(
-    pg_engine: AsyncEngine, user_id: str
+    pg_engine: AsyncEngine, user_id: str, make_connector_row: Callable[[str, str], Awaitable[None]]
 ) -> None:
+    await make_connector_row(user_id, "gh-cli")
     store = MCPTokenStore(user_id)
     credentials = ConnectorCredentialStore(user_id)
     login = CliLoginCredential(
@@ -252,8 +239,10 @@ async def test_a_connector_login_is_sealed_in_its_own_column_and_reads_back_whol
 
 
 async def test_a_connector_key_copied_to_another_connector_does_not_open_and_leaves_its_row(
-    pg_engine: AsyncEngine, user_id: str
+    pg_engine: AsyncEngine, user_id: str, make_connector_row: Callable[[str, str], Awaitable[None]]
 ) -> None:
+    for connector_id in ("fly", "vercel"):
+        await make_connector_row(user_id, connector_id)
     store = ConnectorCredentialStore(user_id)
     await store.store("fly", KeyCredential(values={"token": "fo1_fly"}))
     await store.store("vercel", KeyCredential(values={"token": "vc_own"}))
@@ -306,25 +295,3 @@ async def test_a_plaintext_registration_from_before_reads_and_the_next_token_sav
     assert sealed.startswith("v2.1.")
     assert CLIENT_SECRET not in sealed
     assert await store.get("notion", AUTHORIZE) == legacy
-
-
-async def test_the_schema_bootstrap_adds_the_credential_column_and_auth_type_idempotently(
-    pg_engine: AsyncEngine,
-) -> None:
-    async with pg_engine.begin() as conn:
-        await bootstrap_schema(conn)
-    async with pg_engine.connect() as conn:
-        column = (
-            await conn.execute(
-                text(
-                    "SELECT data_type FROM information_schema.columns "
-                    "WHERE table_name = 'mcp_credentials' AND column_name = 'credential'"
-                )
-            )
-        ).scalar_one()
-        labels = (
-            await conn.execute(text("SELECT unnest(enum_range(NULL::mcpauthtype))::text"))
-        ).scalars()
-
-        assert column == "text"
-        assert "connector" in set(labels)

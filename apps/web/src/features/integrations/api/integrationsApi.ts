@@ -2,9 +2,9 @@ import type {
   CliLoginCodeRequest,
   UpdateIntegrationAccountRequest,
 } from "@shared/api/generated";
+import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { api } from "@/lib/api/typed";
 import { sanitizeRedirectUrl } from "@/lib/url-safety";
-
 import type {
   AddIntegrationOutcome,
   CommunityIntegration,
@@ -240,7 +240,7 @@ export const integrationsApi = {
       };
     }
 
-    const redirectPath = `/integrations?id=${integrationId}&refresh=true`;
+    const redirectPath = integrationPagePath(integrationId, { refresh: true });
 
     const response = await api.post(
       "/api/v1/integrations/public/{integration_id}/add",

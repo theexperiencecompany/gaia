@@ -31,7 +31,6 @@ from pydantic import BaseModel, Field
 
 from app.agents.llm.client import register_llm_providers
 from app.constants.memory import MemorySourceType
-from app.db.chroma.chromadb import init_chroma
 from app.db.postgresql import init_postgresql_engine
 from app.memory.engine import memory_engine
 from app.memory.extraction import _invoke_structured
@@ -286,7 +285,7 @@ async def _print_diagnosis(item_user: str, item: dict, notes: list[str]) -> None
     print(f"    total stored: {stored.total_count} | notes: {len(notes)}", flush=True)
 
 
-async def main() -> None:
+def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run LongMemEval against the memory engine.")
     parser.add_argument("--dataset", required=True, help="Path to longmemeval_*.json")
     parser.add_argument("--num", type=int, default=50, help="Stratified sample size")
@@ -322,23 +321,11 @@ async def main() -> None:
         default=60,
         help="Questions to grade before the --min-accuracy breaker can trip.",
     )
-    args = parser.parse_args()
+    return parser.parse_args()
 
-    init_postgresql_engine()
-    init_chroma()
-    register_llm_providers()
 
-    # Hard budget guard: attach a cost meter to the memory module's silent
-    # config so every extraction/reconcile/answer/judge call counts. The run
-    # loop stops the moment projected spend reaches --max-usd.
-    import app.memory.extraction as extraction_mod
-
-    meter = CostMeter(args.max_usd)
-    extraction_mod._SILENT_CONFIG = {
-        **extraction_mod._SILENT_CONFIG,
-        "callbacks": [meter],
-    }
-
+def _stratified_sample(args: argparse.Namespace) -> tuple[list[dict], int]:
+    """Return the seeded per-type sample of the dataset and how many question types it spans."""
     # operator-run benchmark reading the dataset file the operator names; no trust boundary crossed
     data = json.loads(Path(args.dataset).read_text())  # NOSONAR pythonsecurity:S8707
     by_type: dict[str, list[dict]] = defaultdict(list)
@@ -361,7 +348,28 @@ async def main() -> None:
         rng.shuffle(items)  # NOSONAR python:S2245
         sample.extend(items[:per_type])
     rng.shuffle(sample)  # NOSONAR python:S2245
-    print(f"Running {len(sample)} questions across {len(by_type)} types...\n", flush=True)
+    return sample, len(by_type)
+
+
+async def main() -> None:
+    args = _parse_args()
+
+    init_postgresql_engine()
+    register_llm_providers()
+
+    # Hard budget guard: attach a cost meter to the memory module's silent
+    # config so every extraction/reconcile/answer/judge call counts. The run
+    # loop stops the moment projected spend reaches --max-usd.
+    import app.memory.extraction as extraction_mod
+
+    meter = CostMeter(args.max_usd)
+    extraction_mod._SILENT_CONFIG = {
+        **extraction_mod._SILENT_CONFIG,
+        "callbacks": [meter],
+    }
+
+    sample, type_count = _stratified_sample(args)
+    print(f"Running {len(sample)} questions across {type_count} types...\n", flush=True)
 
     scores: dict[str, list[bool]] = defaultdict(list)
     semaphore = asyncio.Semaphore(args.concurrency)

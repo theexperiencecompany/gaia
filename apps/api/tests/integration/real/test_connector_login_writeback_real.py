@@ -4,8 +4,7 @@ The grant lock is the only thing that orders the two, so only the real lock and 
 """
 
 import asyncio
-from collections.abc import AsyncIterator
-from uuid import uuid4
+from collections.abc import Awaitable, Callable
 
 import pytest
 from sqlalchemy import text
@@ -30,14 +29,6 @@ def _login(token: str) -> CliLoginCredential:
     return CliLoginCredential(files={HOSTS: f"oauth_token: {token}\n".encode()})
 
 
-@pytest.fixture
-async def user_id(pg_engine: AsyncEngine) -> AsyncIterator[str]:
-    uid = f"login-{uuid4()}"
-    yield uid
-    async with pg_engine.begin() as conn:
-        await conn.execute(text("DELETE FROM mcp_credentials WHERE user_id = :u"), {"u": uid})
-
-
 async def _rows(engine: AsyncEngine, user_id: str) -> int:
     async with engine.connect() as conn:
         result = await conn.execute(
@@ -47,8 +38,12 @@ async def _rows(engine: AsyncEngine, user_id: str) -> int:
 
 
 async def test_a_disconnect_during_a_write_back_waits_for_it_and_still_forgets_the_login(
-    pg_engine: AsyncEngine, user_id: str, monkeypatch: pytest.MonkeyPatch
+    pg_engine: AsyncEngine,
+    user_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+    make_connector_row: Callable[[str, str], Awaitable[None]],
 ) -> None:
+    await make_connector_row(user_id, CONNECTOR_ID)
     store = ConnectorCredentialStore(user_id)
     used = _login("old")
     await store.store(CONNECTOR_ID, used)
@@ -78,8 +73,9 @@ async def test_a_disconnect_during_a_write_back_waits_for_it_and_still_forgets_t
 
 
 async def test_a_write_back_after_a_disconnect_stores_nothing(
-    pg_engine: AsyncEngine, user_id: str
+    pg_engine: AsyncEngine, user_id: str, make_connector_row: Callable[[str, str], Awaitable[None]]
 ) -> None:
+    await make_connector_row(user_id, CONNECTOR_ID)
     store = ConnectorCredentialStore(user_id)
     used = _login("old")
     await store.store(CONNECTOR_ID, used)

@@ -105,6 +105,23 @@ async def test_each_handed_message_opens_its_own_numbered_segment_below_it() -> 
     ]
 
 
+async def test_a_settle_carries_the_files_the_model_attached_and_the_next_carries_none() -> None:
+    rt = Runtime()
+    rt.runner.script(
+        [
+            text("here"),
+            Do(arrive(rt, "u2")),
+            ModelOutput(True),
+            Close(seqs=(1,), attach=("report.pdf",)),
+            text("and"),
+            Finished(Replied("and")),
+        ]
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    assert [item.attached for item in await settles(rt)] == [("report.pdf",), ()]
+
+
 async def test_a_settled_segment_stays_committed_so_a_later_message_waits_instead_of_restarting() -> (
     None
 ):
@@ -239,15 +256,15 @@ async def test_a_turn_that_hands_its_run_a_message_spends_a_fixed_number_of_log_
     )
 
 
-async def test_a_typed_approval_answer_quotes_the_message_it_answers_and_times_its_ack() -> None:
+async def test_a_plain_answers_turn_quotes_the_message_it_answers_and_times_its_reply() -> None:
     rt = Runtime(analytics=RecordingAnalytics())
     work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("u0",))
     rt.runner.script([Do(lambda: send(rt, work)), Finished(Replied("on it"))])
     await send(rt, user("u0"))
     await run(rt)
-    rt.approvals.decision = "approve"
-    rt.runner.script([Finished(Replied("noted"))])
-    typed = UserMessage(id="u6", text="yes do it", surface=ConversationSource.TELEGRAM)
+    rt.approvals.decision = "deny"
+    rt.runner.script([Finished(Replied("okay"))], [Finished(Replied("noted"))])
+    typed = UserMessage(id="u6", text="no", surface=ConversationSource.TELEGRAM)
     later = UserMessage(id="u7", text="and then?", surface=ConversationSource.TELEGRAM)
     await send(rt, asked("ask", "t1", "ap1"), typed, later)
     rt.frames.conversations.clear()

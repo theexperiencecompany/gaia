@@ -37,6 +37,7 @@
 @source "../../../config/appConfig.tsx";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
+@source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useGitHubStars.ts";
 @source "../../../hooks/useOAuthSuccessToast.ts";
 @source "../../../i18n/config.ts";
@@ -58,6 +59,7 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/circularNeighbours.ts";
 @source "../../../lib/clipboard.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/feature-data.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
@@ -150,6 +152,7 @@
 @source "../../../lib/docs-links/automate-links.ts";
 @source "../../../lib/docs-links/index.ts";
 @source "../../../lib/electron/api.ts";
+@source "../../../lib/pageMarkdown/markdownPath.ts";
 @source "../../../../../../libs/shared/ts/src/analytics/identity.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiClient.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiError.ts";
@@ -183,6 +186,7 @@
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
 @source "../../../../../../libs/shared/ts/src/todos/store.ts";
+@source "../../../../../../libs/shared/ts/src/todos/subscriptionLifetime.ts";
 @source "../../../../../../libs/shared/ts/src/todos/tracked.ts";
 @source "../../../../../../libs/shared/ts/src/todos/workflowStatus.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/calendar-date-utils.ts";
@@ -197,6 +201,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/argsPreview.ts";
 @source "../../../../../../libs/shared/ts/src/utils/auth.ts";
 @source "../../../../../../libs/shared/ts/src/utils/botLinks.ts";
+@source "../../../../../../libs/shared/ts/src/utils/cron.ts";
 @source "../../../../../../libs/shared/ts/src/utils/dateUtils.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatters.ts";
 @source "../../../../../../libs/shared/ts/src/utils/greetingUtils.ts";

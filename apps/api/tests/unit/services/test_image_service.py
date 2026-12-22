@@ -11,14 +11,14 @@ from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.config.settings import settings
 from app.constants.files import BlobKind
 from app.services.blob_store import LocalBlobMeta
+from app.services.conversation.chat_utils import PromptResponse
 from app.services.image_service import (
     api_generate_image,
     generate_image_stream,
     generate_public_id,
     image_to_text_endpoint,
 )
-from app.utils.chat_utils import PromptResponse
-from app.utils.image_utils import (
+from app.services.image_utils import (
     IMAGE_GENERATION_NOT_CONFIGURED_MESSAGE,
     ImageGenerationNotConfiguredError,
 )
@@ -83,7 +83,7 @@ class TestApiGenerateImage:
                 "app.services.image_service.do_prompt_no_stream",
                 new_callable=AsyncMock,
                 return_value=PromptResponse(response="enhanced artistic sunset"),
-            ),
+            ) as refine,
             patch(
                 "app.services.image_service.generate_image",
                 new_callable=AsyncMock,
@@ -96,10 +96,12 @@ class TestApiGenerateImage:
         ):
             result = await api_generate_image("sunset", "user-1", improve_prompt=True)
 
+        assert "sunset" in refine.call_args.kwargs["prompt"]
+        assert refine.call_args.kwargs["user_id"] == "user-1"
         assert result.url == "https://cdn.example.com/image.png"
         assert result.prompt == "sunset"
         assert result.improved_prompt is not None
-        generate.assert_awaited_once_with(result.improved_prompt)
+        generate.assert_awaited_once_with(result.improved_prompt, user_id="user-1")
 
     async def test_an_unconfigured_generator_is_a_503_naming_the_fix(self):
         with patch(

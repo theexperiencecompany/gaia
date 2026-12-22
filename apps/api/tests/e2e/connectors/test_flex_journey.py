@@ -38,7 +38,7 @@ from app.services.mcp.credential_cipher import CredentialPurpose
 
 pytestmark = [
     pytest.mark.usefixtures(
-        "mongo_db", "real_redis", "pg_engine", "credential_key", "docker_runner", "delivery_edges"
+        "real_redis", "pg_engine", "credential_key", "docker_runner", "delivery_edges"
     ),
     pytest.mark.timeout(1800),
 ]

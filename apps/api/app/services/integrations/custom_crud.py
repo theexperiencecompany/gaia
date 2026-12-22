@@ -5,21 +5,20 @@ from datetime import UTC, datetime
 import uuid
 
 from mcp_use.client.exceptions import OAuthAuthenticationError
-from sqlalchemy import delete
 
 from app.constants.device_bridge import DEVICE_CATEGORY
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.public_pages import PublicPageDomain
-from app.db.chroma.chroma_cleanup import cleanup_integration_chroma_data
-from app.db.chroma.public_integrations_store import remove_public_integration
-from app.db.postgresql import get_db_session
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.integrations import integration_repository
+from app.db.repositories.mcp_credentials import mcp_credentials_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.unit_of_work import unit_of_work
+from app.db.vector.public_integration_store import remove_public_integration
+from app.db.vector.tool_catalog import cleanup_integration_catalog
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
-from app.models.db_oauth import MCPCredential
 from app.models.integration_models import (
     CreateCustomIntegrationRequest,
     Integration,
@@ -30,7 +29,8 @@ from app.models.mcp_config import MCPConfig, McpProbeResult
 from app.schemas.integrations.responses import CustomIntegrationConnectionResult
 from app.services.analytics_service import capture
 from app.services.device.device_service import (
-    deregister_device_server_for_integration,
+    device_server_for_integration,
+    forget_deleted_device_server,
 )
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
@@ -71,12 +71,11 @@ async def create_custom_integration(
     request: CreateCustomIntegrationRequest,
     icon_url: str | None = None,
 ) -> Integration:
-    """Create a custom MCP integration.
+    """Create a custom MCP integration and its creator's user_integrations row in one unit.
 
-    The stored server_url keeps the exact user-provided path (some servers
-    distinguish /mcp from /mcp/); dedup runs on the normalized key. Two
-    concurrent creates for the same URL both pass the caller's pre-check — the
-    per-creator unique index rejects the loser, which then returns the winner.
+    server_url keeps the exact user-provided path (servers differ on /mcp vs /mcp/); dedup
+    runs on the normalized key. Of two concurrent creates for one URL, the per-creator
+    unique index rejects the loser, which then returns the winner.
     """
     log.set(integration={"provider": request.name, "action": "create_custom_integration"})
     # uuid4 collision probability is negligible (~10^-36); no orphan check needed.
@@ -102,7 +101,6 @@ async def create_custom_integration(
         ),
         created_at=datetime.now(UTC),
         published_at=None,
-        clone_count=0,
     )
 
     try:
@@ -120,25 +118,16 @@ async def create_custom_integration(
     return integration
 
 
+@unit_of_work
 async def insert_custom_integration(user_id: str, integration: Integration) -> None:
-    """Store a new custom integration and add it to its creator's workspace, undoing the store on failure.
+    """Store a new custom integration and add it to its creator's workspace, in one transaction.
 
     Raises AlreadyExistsError when the creator already holds its dedup key (a unique index).
     """
     await integration_repository.create(integration)
-    try:
-        await add_user_integration(
-            user_id, integration.integration_id, initial_status=IntegrationStatus.CREATED
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.INTEGRATION} Failed to add user_integration, rolling back",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-        await integration_repository.delete(integration.integration_id)
-        raise
+    await add_user_integration(
+        user_id, integration.integration_id, initial_status=IntegrationStatus.CREATED
+    )
 
 
 async def _build_updated_mcp_config(
@@ -171,10 +160,10 @@ async def _build_updated_mcp_config(
 
     if request.server_url is not None:
         old_server_url = doc.mcp_config.server_url if doc.mcp_config else ""
-        # Clean up old ChromaDB namespace when server_url changes
+        # Clean up the old catalog namespace when server_url changes
         if old_server_url and old_server_url != request.server_url:
             try:
-                await cleanup_integration_chroma_data(integration_id, old_server_url)
+                await cleanup_integration_catalog(integration_id, old_server_url)
             except Exception as e:
                 log.warning(
                     f"{LogTag.INTEGRATION} Failed to clean old namespace for",
@@ -198,7 +187,7 @@ async def update_custom_integration(
     if not doc:
         return None
 
-    changes: dict[str, object] = {"updated_at": datetime.now(UTC)}
+    changes: dict[str, object] = {}
     if request.name is not None:
         changes["name"] = request.name
     if request.description is not None:
@@ -208,6 +197,8 @@ async def update_custom_integration(
     if mcp_config is not None:
         changes["mcp_config"] = mcp_config
 
+    if not changes:
+        return doc
     update = IntegrationUpdate.model_validate(changes)
     updated = await integration_repository.update(integration_id, update)
     if updated is not None and (doc.is_public or updated.is_public):
@@ -233,19 +224,20 @@ async def _adopters_keeping(doc: Integration, owner_id: str) -> set[str]:
 
 
 async def _delete_owned_integration(doc: Integration, user_id: str, integration_id: str) -> bool:
-    """Creator-side delete: drop the catalog row and cascade every cleanup."""
+    """Creator-side delete: the row goes, and every member's record, tools and credentials with it."""
     if doc.is_public:
-        try:
-            await remove_public_integration(integration_id)
-        except Exception as e:
-            log.warning(
-                f"{LogTag.INTEGRATION} Failed to remove from public integrations",
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-                integration_id=integration_id,
-            )
+        await remove_public_integration(integration_id)
 
+    affected_user_ids = await user_integration_repository.user_ids_with_integration(integration_id)
+    keepers = await _adopters_keeping(doc, user_id)
+    if keepers:
+        return await _retire_kept_connector(doc, user_id, affected_user_ids, keepers)
+    # Read before the delete: the server row cascades away with its integration.
+    device_server = (
+        await device_server_for_integration(integration_id)
+        if doc.category == DEVICE_CATEGORY
+        else None
+    )
     deleted = await integration_repository.delete_custom(integration_id, user_id)
     if not deleted:
         return False
@@ -254,54 +246,14 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
         # Only once the row is gone: a marketplace read before that would cache it again.
         await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
 
-    # A device MCP server has an authoritative Postgres row that the Mongo
-    # delete above leaves behind (and which would resurrect the doc on the
-    # daemon's next register). Drop it and tell the device to forget it.
-    if doc.category == DEVICE_CATEGORY:
-        await deregister_device_server_for_integration(integration_id, notify_device=True)
+    if device_server is not None:
+        await forget_deleted_device_server(device_server)
 
-    keepers = await _adopters_keeping(doc, user_id)
-    affected_user_ids = [
-        affected
-        for affected in await user_integration_repository.user_ids_with_integration(integration_id)
-        if affected not in keepers
-    ]
-
-    # Remove each user's link through the canonical mutator so the row
-    # delete and its cache invalidation stay coupled per user.
     for affected_user_id in affected_user_ids:
-        try:
-            await remove_user_integration(affected_user_id, integration_id)
-        except Exception as e:
-            log.debug(
-                f"{LogTag.INTEGRATION} Failed to remove integration for user",
-                affected_user_id=affected_user_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
+        await invalidate_user_integration_caches(affected_user_id)
 
     # Live sessions outlive the rows above and would keep forcing the deleted server's tool-name prefix.
     await drop_local_sessions(integration_id, affected_user_ids)
-
-    try:
-        async with get_db_session() as session:
-            await session.execute(
-                delete(MCPCredential).where(
-                    MCPCredential.integration_id == integration_id,
-                    MCPCredential.user_id.not_in(keepers),
-                )
-            )
-            await session.commit()
-    except Exception as e:
-        log.warning(
-            f"{LogTag.INTEGRATION} Failed to delete MCP credentials",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-            integration_id=integration_id,
-        )
-
-    await asyncio.gather(*(invalidate_user_integration_caches(keeper) for keeper in keepers))
 
     try:
         await invalidate_mcp_tools_cache()
@@ -315,10 +267,10 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
 
     try:
         server_url = doc.mcp_config.server_url if doc.mcp_config else ""
-        await cleanup_integration_chroma_data(integration_id, server_url)
+        await cleanup_integration_catalog(integration_id, server_url)
     except Exception as e:
         log.debug(
-            f"{LogTag.INTEGRATION} Chroma store deletion failed for",
+            f"{LogTag.INTEGRATION} Catalog deletion failed for",
             integration_id=integration_id,
             error=str(e),
             error_type=type(e).__name__,
@@ -327,26 +279,39 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
     return True
 
 
+async def _retire_kept_connector(
+    doc: Integration, user_id: str, affected_user_ids: list[str], keepers: set[str]
+) -> bool:
+    """Delete a connector others keep running: its row stays for them, everyone else is unlinked."""
+    leavers = [affected for affected in affected_user_ids if affected not in keepers]
+    if not await _retire_and_unlink(doc.integration_id, user_id, leavers):
+        return False
+    if doc.is_public:
+        await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
+    # After the commit: a read before it would cache what the unit is removing.
+    await asyncio.gather(
+        *(invalidate_user_integration_caches(affected) for affected in affected_user_ids)
+    )
+    return True
+
+
+@unit_of_work
+async def _retire_and_unlink(integration_id: str, owner_id: str, leavers: list[str]) -> bool:
+    """Retire the owner's row and unlink everyone not keeping it, in one transaction."""
+    if not await integration_repository.retire_custom(integration_id, owner_id):
+        return False
+    for leaver in leavers:
+        await _unlink_member(leaver, integration_id)
+    return True
+
+
+@unit_of_work
 async def _unlink_member(user_id: str, integration_id: str) -> bool:
-    """Non-creator delete: unlink this user and drop their per-user credentials."""
+    """Non-creator delete: drop this user's record and credential, and a retired row nobody else has."""
     if not await remove_user_integration(user_id, integration_id):
         return False
-    try:
-        async with get_db_session() as session:
-            await session.execute(
-                delete(MCPCredential).where(
-                    MCPCredential.integration_id == integration_id,
-                    MCPCredential.user_id == user_id,
-                )
-            )
-            await session.commit()
-    except Exception as e:
-        log.debug(
-            f"{LogTag.INTEGRATION} MCP credential deletion failed for",
-            integration_id=integration_id,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
+    await mcp_credentials_repository.delete_for_integration(user_id, integration_id)
+    await integration_repository.delete_abandoned(integration_id)
     return True
 
 

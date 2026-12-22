@@ -1,14 +1,12 @@
 """A published connector its publisher withdraws keeps running, for those already connected, on the copy they approved."""
 
-from collections.abc import AsyncIterator, Iterator
-from contextlib import ExitStack, asynccontextmanager, contextmanager
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import ExitStack
+from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 import pytest
-from sqlalchemy import Delete
 
 from app.constants.integrations import IntegrationStatus
 from app.db.repositories.integrations import integration_repository
@@ -25,7 +23,7 @@ from app.services.integrations.publish_service import unpublish_custom_integrati
 from app.services.integrations.user_integrations import get_user_integrations
 from tests.connector_factories import make_connector_doc, make_connector_spec
 
-pytestmark = pytest.mark.usefixtures("mongo_db", "real_redis")
+pytestmark = pytest.mark.usefixtures("real_redis")
 
 SPEC = make_connector_spec("cli")
 EDITED = make_connector_spec(
@@ -42,36 +40,16 @@ class _Runner:
         )
 
 
-@dataclass
-class _Credentials:
-    """The encrypted store as each user's credential rows, which the delete cascade prunes by SQL."""
-
-    deletes: list[str] = field(default_factory=list)
-    forget: AsyncMock = field(default_factory=AsyncMock)
-
-    @asynccontextmanager
-    async def session(self) -> AsyncIterator["_Credentials"]:
-        yield self
-
-    async def execute(self, statement: Delete) -> None:
-        self.deletes.append(str(statement.compile(compile_kwargs={"literal_binds": True})))
-
-    async def commit(self) -> None:
-        return None
-
-
-@contextmanager
-def _seams(credentials: _Credentials) -> Iterator[None]:
-    """Stand in for the runner, the encrypted store, Chroma and the live push; Mongo and Redis stay real."""
+@pytest.fixture(autouse=True)
+def _seams() -> Iterator[None]:
+    """Stand in for the runner, the encrypted store, the vector index and the live push; Postgres and Redis stay real."""
     publish = "app.services.integrations.publish_service"
     crud = "app.services.integrations.custom_crud"
     connection = "app.services.integrations.integration_connection_service"
-    store = "app.services.mcp.mcp_token_store.MCPTokenStore"
     credential_store = "app.services.mcp.connector_credential_store.ConnectorCredentialStore"
     stand_ins: dict[str, object] = {
         "app.services.connectors.service.get_connector_runner": AsyncMock(return_value=_Runner()),
         f"{credential_store}.store": AsyncMock(),
-        f"{store}.delete_credentials": credentials.forget,
         "app.services.connectors.connect.publish_connected": AsyncMock(),
         "app.services.connectors.connect.capture": MagicMock(),
         "app.services.connectors.crud.capture": MagicMock(),
@@ -79,9 +57,8 @@ def _seams(credentials: _Credentials) -> Iterator[None]:
         f"{publish}.invalidate_public_pages": AsyncMock(),
         f"{crud}.remove_public_integration": AsyncMock(),
         f"{crud}.invalidate_public_pages": AsyncMock(),
-        f"{crud}.cleanup_integration_chroma_data": AsyncMock(),
+        f"{crud}.cleanup_integration_catalog": AsyncMock(),
         f"{crud}.invalidate_mcp_tools_cache": AsyncMock(),
-        f"{crud}.get_db_session": credentials.session,
         f"{crud}.drop_local_sessions": AsyncMock(),
         f"{connection}.emit_disconnected": AsyncMock(),
         f"{connection}.schedule_user_integrations_sync": MagicMock(),
@@ -92,13 +69,6 @@ def _seams(credentials: _Credentials) -> Iterator[None]:
         yield
 
 
-@pytest.fixture
-def credentials() -> Iterator[_Credentials]:
-    store = _Credentials()
-    with _seams(store):
-        yield store
-
-
 @dataclass(frozen=True)
 class _Published:
     connector_id: str
@@ -106,8 +76,8 @@ class _Published:
     adopter: str
 
 
-async def _published_and_adopted() -> _Published:
-    publisher, adopter = str(ObjectId()), str(ObjectId())
+async def _published_and_adopted(make_user: Callable[[], Awaitable[str]]) -> _Published:
+    publisher, adopter = await make_user(), await make_user()
     doc = make_connector_doc(str(uuid4()), publisher, SPEC, name="GitHub CLI")
     await integration_repository.create(doc.model_copy(update={"is_public": True}))
     connected = await connect_connector(adopter, doc.integration_id, {"token": "ghp_adopter"})
@@ -127,9 +97,9 @@ async def _runs(user_id: str, connector_id: str) -> ConnectorSpec:
 
 
 async def test_an_unpublished_connector_keeps_running_the_copy_its_adopter_approved(
-    credentials: _Credentials,
+    make_user: Callable[[], Awaitable[str]],
 ) -> None:
-    published = await _published_and_adopted()
+    published = await _published_and_adopted(make_user)
 
     await unpublish_custom_integration(published.connector_id, published.publisher)
 
@@ -140,14 +110,14 @@ async def test_an_unpublished_connector_keeps_running_the_copy_its_adopter_appro
         "GitHub CLI",
     )
     with pytest.raises(ConnectorNotFoundError):
-        await load_connector(str(ObjectId()), published.connector_id)
+        await load_connector(await make_user(), published.connector_id)
 
 
 async def test_an_unpublished_connector_leaves_the_list_of_one_who_added_it_but_never_connected(
-    credentials: _Credentials,
+    make_user: Callable[[], Awaitable[str]],
 ) -> None:
-    published = await _published_and_adopted()
-    never_connected = str(ObjectId())
+    published = await _published_and_adopted(make_user)
+    never_connected = await make_user()
     await user_integration_repository.set_status(
         never_connected, published.connector_id, status=IntegrationStatus.CREATED
     )
@@ -163,9 +133,9 @@ async def test_an_unpublished_connector_leaves_the_list_of_one_who_added_it_but_
 
 
 async def test_a_publisher_edit_after_unpublishing_never_reaches_an_adopter(
-    credentials: _Credentials,
+    make_user: Callable[[], Awaitable[str]],
 ) -> None:
-    published = await _published_and_adopted()
+    published = await _published_and_adopted(make_user)
     await unpublish_custom_integration(published.connector_id, published.publisher)
 
     await define_connector(published.publisher, "GitHub CLI", "", EDITED)
@@ -177,9 +147,9 @@ async def test_a_publisher_edit_after_unpublishing_never_reaches_an_adopter(
 
 
 async def test_republishing_a_changed_spec_asks_the_adopter_to_approve_it_again(
-    credentials: _Credentials,
+    make_user: Callable[[], Awaitable[str]],
 ) -> None:
-    published = await _published_and_adopted()
+    published = await _published_and_adopted(make_user)
     await unpublish_custom_integration(published.connector_id, published.publisher)
     await define_connector(published.publisher, "GitHub CLI", "", EDITED)
 
@@ -191,17 +161,20 @@ async def test_republishing_a_changed_spec_asks_the_adopter_to_approve_it_again(
 
 
 async def test_a_deleted_connector_keeps_running_for_its_adopter_and_leaves_no_one_else(
-    credentials: _Credentials,
+    make_user: Callable[[], Awaitable[str]],
 ) -> None:
-    published = await _published_and_adopted()
-    never_connected = str(ObjectId())
+    published = await _published_and_adopted(make_user)
+    never_connected = await make_user()
     await user_integration_repository.set_status(
         never_connected, published.connector_id, status=IntegrationStatus.CREATED
     )
 
     assert await delete_custom_integration(published.publisher, published.connector_id)
 
-    assert await integration_repository.get_custom(published.connector_id) is None
+    retired = await integration_repository.get_custom(published.connector_id)
+    assert retired is not None and (retired.created_by, retired.is_public) == (None, False)
+    publisher_list = await get_user_integrations(published.publisher)
+    assert published.connector_id not in {ui.integration_id for ui in publisher_list.integrations}
     assert (await _runs(published.adopter, published.connector_id)) == SPEC
     assert await _listed(published.adopter, published.connector_id) == (
         IntegrationStatus.CONNECTED,
@@ -212,15 +185,13 @@ async def test_a_deleted_connector_keeps_running_for_its_adopter_and_leaves_no_o
         await user_integration_repository.get_for_user(never_connected, published.connector_id)
         is None
     )
-    [pruned] = credentials.deletes
-    assert published.adopter in pruned and "NOT IN" in pruned
 
 
 @pytest.mark.parametrize("withdrawal", ["unpublish", "delete"])
 async def test_an_adopter_disconnecting_a_withdrawn_connector_removes_it(
-    credentials: _Credentials, withdrawal: str
+    make_user: Callable[[], Awaitable[str]], withdrawal: str
 ) -> None:
-    published = await _published_and_adopted()
+    published = await _published_and_adopted(make_user)
     if withdrawal == "unpublish":
         await unpublish_custom_integration(published.connector_id, published.publisher)
     else:
@@ -232,6 +203,5 @@ async def test_an_adopter_disconnecting_a_withdrawn_connector_removes_it(
         await user_integration_repository.get_for_user(published.adopter, published.connector_id)
         is None
     )
-    credentials.forget.assert_awaited_with(published.connector_id)
     with pytest.raises(ConnectorNotFoundError):
         await load_connector(published.adopter, published.connector_id)

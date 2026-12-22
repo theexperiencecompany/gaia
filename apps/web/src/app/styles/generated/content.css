@@ -13,8 +13,10 @@
 @source "../../layout.tsx";
 @source "../../not-found.tsx";
 @source "../../../config/appConfig.tsx";
+@source "../../../config/brandLogos.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
+@source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useGitHubStars.ts";
 @source "../../../hooks/useOAuthSuccessToast.ts";
 @source "../../../i18n/config.ts";
@@ -36,6 +38,7 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/circularNeighbours.ts";
 @source "../../../lib/clipboard.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/feature-data.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubMetadata.ts";
@@ -78,11 +81,13 @@
 @source "../../../components/seo/BestHubSections.tsx";
 @source "../../../components/seo/BestHubSiblingLinks.tsx";
 @source "../../../components/seo/BestHubUseCases.tsx";
+@source "../../../components/seo/BrandIcon.tsx";
 @source "../../../components/seo/CategoryHubPage.tsx";
 @source "../../../components/seo/ComboAppIcons.tsx";
 @source "../../../components/seo/ComparisonTable.tsx";
 @source "../../../components/seo/DocsGuidesSection.tsx";
 @source "../../../components/seo/FAQAccordion.tsx";
+@source "../../../components/seo/GaiaVsTable.tsx";
 @source "../../../components/seo/GuideLanding.tsx";
 @source "../../../components/seo/GuideLandingClosing.tsx";
 @source "../../../components/seo/guideLandingMetadata.ts";
@@ -93,6 +98,7 @@
 @source "../../../components/seo/JsonLd.tsx";
 @source "../../../components/seo/LinkCard.tsx";
 @source "../../../components/seo/PageBreadcrumbs.tsx";
+@source "../../../components/seo/PickCard.tsx";
 @source "../../../components/seo/ProseParagraphs.tsx";
 @source "../../../components/seo/RelatedAutomationsGrid.tsx";
 @source "../../../components/seo/RelatedComparisonsGrid.tsx";
@@ -136,6 +142,7 @@
 @source "../../../lib/docs-links/automate-links.ts";
 @source "../../../lib/docs-links/index.ts";
 @source "../../../lib/electron/api.ts";
+@source "../../../lib/pageMarkdown/markdownPath.ts";
 @source "../../../../../../libs/shared/ts/src/analytics/identity.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiClient.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiError.ts";
@@ -188,6 +195,8 @@
 @source "../../../features/integrations/lib/serverMarketplaceApi.ts";
 @source "../../../features/landing/components/LazyMotionProvider.tsx";
 @source "../../../features/landing/components/motionFeatures.ts";
+@source "../../../features/landing/data/landingFaqs.ts";
+@source "../../../features/landing/data/openSourceContent.ts";
 @source "../../../features/personas/data/getTranslatedPersona.ts";
 @source "../../../features/personas/data/personasData.ts";
 @source "../../../features/pricing/api/pricingApi.ts";
@@ -207,11 +216,7 @@
 @source "../../../lib/docs-links/data/compare-links.ts";
 @source "../../../lib/docs-links/data/learn-links.ts";
 @source "../../../lib/docs-links/data/marketplace-links.ts";
-@source "../../[locale]/(landing)/ai-assistant-like-jarvis/page.tsx";
-@source "../../[locale]/(landing)/ai-assistant-that-can-see-your-screen/page.tsx";
-@source "../../[locale]/(landing)/ai-assistant-that-uses-your-computer/page.tsx";
-@source "../../[locale]/(landing)/ai-assistant-whatsapp-telegram-imessage/page.tsx";
-@source "../../[locale]/(landing)/ai-assistant-with-memory/page.tsx";
+@source "../../[locale]/(landing)/[guide]/page.tsx";
 @source "../../[locale]/(landing)/ai-chief-of-staff/AiChiefOfStaffClient.tsx";
 @source "../../[locale]/(landing)/ai-chief-of-staff/page.tsx";
 @source "../../[locale]/(landing)/alternative-to/page.tsx";
@@ -226,7 +231,6 @@
 @source "../../[locale]/(landing)/compare/Hub.tsx";
 @source "../../[locale]/(landing)/compare/metadata.ts";
 @source "../../[locale]/(landing)/compare/page.tsx";
-@source "../../[locale]/(landing)/how-to-use-ai-as-a-personal-assistant/page.tsx";
 @source "../../[locale]/(landing)/inbox-zero-ai/InboxZeroAiClient.tsx";
 @source "../../[locale]/(landing)/inbox-zero-ai/page.tsx";
 @source "../../[locale]/(landing)/learn/GlossaryTermGrid.tsx";
@@ -234,13 +238,17 @@
 @source "../../[locale]/(landing)/learn/metadata.ts";
 @source "../../[locale]/(landing)/learn/page.tsx";
 @source "../../[locale]/(landing)/open-source-ai-assistant/OpenSourceAIClient.tsx";
-@source "../../[locale]/(landing)/open-source-ai-assistant/openSourceContent.ts";
 @source "../../[locale]/(landing)/open-source-ai-assistant/page.tsx";
 @source "../../../features/landing/components/sections/FinalSection.tsx";
 @source "../../../features/landing/components/sections/PersonaSEOSection.tsx";
 @source "../../../features/landing/components/shared/GetStartedButton.tsx";
 @source "../../../features/landing/components/shared/NumberedSteps.tsx";
 @source "../../../features/landing/components/shared/TextSoftBlurIn.tsx";
+@source "../../../features/landing/data/bestAssistants/best-ai-assistant.tsx";
+@source "../../../features/landing/data/bestAssistants/best-ai-calendar-assistant.tsx";
+@source "../../../features/landing/data/bestAssistants/best-ai-email-assistant.tsx";
+@source "../../../features/landing/data/bestAssistants/best-ai-executive-assistant.tsx";
+@source "../../[locale]/(landing)/alternative-to/[slug]/AlternativeRelatedLinks.tsx";
 @source "../../[locale]/(landing)/alternative-to/[slug]/page.tsx";
 @source "../../[locale]/(landing)/automate/[combo]/ComboContent.tsx";
 @source "../../[locale]/(landing)/automate/[combo]/ComboHowItWorks.tsx";

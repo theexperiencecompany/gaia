@@ -5,7 +5,7 @@ here runs alongside ingress instead of after it. It must not block: each step
 only starts background work that a later stage of the turn picks up.
 """
 
-from app.memory.fast_recall import start_query_embedding
+from app.embeddings.engine import start_query_embedding
 
 
 def start_turn_prep(message: str) -> None:

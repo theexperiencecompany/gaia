@@ -24,7 +24,7 @@ from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
 
 USER_ID = make_user_id()
-USER = UserDocument(id=USER_ID, timezone="UTC")
+USER = UserDocument(email="user@example.com", id=USER_ID, timezone="UTC")
 
 
 async def test_the_job_learns_the_connected_integration_for_its_user(

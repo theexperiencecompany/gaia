@@ -11,14 +11,12 @@ import pytest
 from app.constants.conversation import (
     APPROVAL_EXPIRY_GRACE,
     APPROVAL_REGISTER_GRACE,
-    WORK_LOST_REPORT,
 )
 from app.constants.hil import DECISION_HANDOFF_LEASE
 from app.db.repositories.conversation_sweep import SweepHead
 from app.models.conversation_log_models import ApprovalRequested, LiveWork, LoggedEntry, WorkOutcome
 from app.models.hil_models import ApprovalLedgerDocument
 from app.services.conversation.sweeper import SweepReport, sweep_conversations
-from app.services.conversation.work_log import WorkReport
 from shared.py.approvals import ApprovalOutcome
 from tests.unit.services.conversation.log_helpers import EMPTY, T0, described, logged
 
@@ -35,15 +33,12 @@ def _work(task_id: str, approvals: frozenset[str] = frozenset()) -> LiveWork:
 def _head(
     name: str,
     *,
-    outbox: bool = False,
     work: tuple[LiveWork, ...] = (),
     unsettled: tuple[int, ...] = (),
 ) -> SweepHead:
     return SweepHead(
-        cursor=f"cur-{name}",
         conversation_id=f"c-{name}",
         user_id=f"u-{name}",
-        has_outbox=outbox,
         state=EMPTY.model_copy(update={"work": work, "unsettled_waking": unsettled}),
     )
 
@@ -86,7 +81,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.runtime_ports", return_value=ports),
         patch(f"{MODULE}.conversation_sweep_repository") as repo,
         patch(f"{MODULE}.run_is_lost", AsyncMock(return_value=False)) as lost,
-        patch(f"{MODULE}.record_work_finished", AsyncMock()) as finished,
+        patch(f"{MODULE}.record_work_lost", AsyncMock(return_value=WorkOutcome.LOST)) as finished,
         patch(f"{MODULE}.approval_ledger_repository") as ledger_repo,
         patch(f"{MODULE}.expire_ledger_approval", AsyncMock(return_value=False)) as expire,
         patch(f"{MODULE}.end_unledgered_approval", AsyncMock(return_value=True)) as unledgered,
@@ -94,7 +89,6 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.log") as log,
     ):
         repo.list_heads_to_sweep = AsyncMock(return_value=[])
-        repo.flush_outbox = AsyncMock()
         repo.read_log = AsyncMock(return_value=[])
         ledger_repo.get_by_approval_id = AsyncMock(return_value=None)
         ledger_repo.list_stale_deliveries = AsyncMock(return_value=[])
@@ -124,7 +118,7 @@ async def test_it_pages_through_every_due_head_until_a_short_page(seams: Seams) 
     with patch(f"{MODULE}.SWEEP_BATCH", 2):
         report = await sweep_conversations()
 
-    assert seams.repo.list_heads_to_sweep.await_args_list == [call(2, None), call(2, "cur-b")]
+    assert seams.repo.list_heads_to_sweep.await_args_list == [call(2, None), call(2, "c-b")]
     assert report == SweepReport()
 
 
@@ -134,30 +128,27 @@ async def test_a_full_last_page_asks_for_one_more(seams: Seams) -> None:
     with patch(f"{MODULE}.SWEEP_BATCH", 2):
         await sweep_conversations()
 
-    assert seams.repo.list_heads_to_sweep.await_args_list == [call(2, None), call(2, "cur-b")]
+    assert seams.repo.list_heads_to_sweep.await_args_list == [call(2, None), call(2, "c-b")]
 
 
-async def test_it_flushes_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> None:
-    head = _head("a", outbox=True, work=(_work("live"), _work("dead")), unsettled=(4,))
+async def test_it_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> None:
+    head = _head("a", work=(_work("live"), _work("dead")), unsettled=(4,))
     seams.repo.list_heads_to_sweep.side_effect = [[head]]
     seams.lost.side_effect = lambda _conversation, task_id: task_id == "dead"
 
     report = await sweep_conversations()
 
-    seams.repo.flush_outbox.assert_awaited_once_with("c-a", user_id="u-a")
     assert seams.lost.await_args_list == [call("c-a", "live"), call("c-a", "dead")]
-    seams.finished.assert_awaited_once_with(
-        "c-a", "u-a", "dead", WorkOutcome.LOST, WorkReport(WORK_LOST_REPORT)
-    )
+    seams.finished.assert_awaited_once_with("c-a", "u-a", "dead")
     # Named by task, so the line joins the run's own event, where a failed finish save is logged.
     seams.log.warning.assert_called_once_with(
-        "work with no live run ended as lost", conversation_id="c-a", task_id="dead"
+        "work with no live run ended", conversation_id="c-a", task_id="dead", outcome="lost"
     )
     seams.kick.assert_awaited_once_with("c-a", "u-a")
-    assert report == SweepReport(flushed=1, lost_work=1, kicked=1)
+    assert report == SweepReport(lost_work=1, kicked=1)
     assert _report(seams) == {
-        "flushed": 1,
         "lost_work": 1,
+        "unsaved_work": 0,
         "undecidable_approvals": 0,
         "kicked": 1,
         "handed_off": 0,
@@ -165,12 +156,19 @@ async def test_it_flushes_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams
     }
 
 
+async def test_every_piece_of_lost_work_on_a_head_is_counted(seams: Seams) -> None:
+    head = _head("a", work=(_work("dead-1"), _work("dead-2")))
+    seams.repo.list_heads_to_sweep.side_effect = [[head]]
+    seams.lost.return_value = True
+
+    assert await sweep_conversations() == SweepReport(lost_work=2)
+
+
 async def test_a_quiet_head_is_left_alone(seams: Seams) -> None:
     seams.repo.list_heads_to_sweep.side_effect = [[_head("a", work=(_work("live"),))]]
 
     report = await sweep_conversations()
 
-    seams.repo.flush_outbox.assert_not_awaited()
     seams.finished.assert_not_awaited()
     seams.kick.assert_not_awaited()
     assert report == SweepReport()
@@ -178,9 +176,9 @@ async def test_a_quiet_head_is_left_alone(seams: Seams) -> None:
 
 async def test_one_failing_conversation_is_logged_and_the_rest_still_swept(seams: Seams) -> None:
     seams.repo.list_heads_to_sweep.side_effect = [
-        [_head("bad", outbox=True), _head("good", unsettled=(2,))]
+        [_head("bad", unsettled=(1,)), _head("good", unsettled=(2,))]
     ]
-    seams.repo.flush_outbox.side_effect = RuntimeError("mongo down")
+    seams.kick.side_effect = _kick_fails_for("c-bad", error="store down")
 
     report = await sweep_conversations()
 
@@ -189,7 +187,7 @@ async def test_one_failing_conversation_is_logged_and_the_rest_still_swept(seams
         "conversation sweep failed for one conversation",
         conversation_id="c-bad",
         error_type="RuntimeError",
-        error="mongo down",
+        error="store down",
     )
     assert _report(seams)["failed"] == 1
 
@@ -341,35 +339,38 @@ async def test_an_envelope_less_approval_that_lapsed_is_expired_not_withdrawn(
     assert report == SweepReport(undecidable_approvals=1)
 
 
-def _flush_fails_for(*conversation_ids: str) -> Callable[..., Awaitable[None]]:
-    async def flush(conversation_id: str, user_id: str) -> None:
+def _kick_fails_for(*conversation_ids: str, error: str) -> Callable[..., Awaitable[None]]:
+    async def kick(conversation_id: str, user_id: str) -> None:
         if conversation_id in conversation_ids:
-            raise RuntimeError("flush failed")
+            raise RuntimeError(error)
 
-    return flush
+    return kick
 
 
 async def test_counts_add_up_across_heads_pages_and_work(seams: Seams) -> None:
     def busy(name: str) -> SweepHead:
         return _head(
             name,
-            outbox=True,
             work=(_work(f"{name}-held", frozenset({f"{name}-ap"})), _work(f"{name}-dead")),
             unsettled=(3,),
         )
 
     seams.repo.list_heads_to_sweep.side_effect = [
-        [busy("a"), _head("x", outbox=True), busy("b")],
-        [busy("c"), _head("y", outbox=True)],
+        [busy("a"), _head("x", unsettled=(1,)), busy("b")],
+        [busy("c"), _head("y", unsettled=(1,))],
     ]
-    seams.repo.flush_outbox.side_effect = _flush_fails_for("c-x", "c-y")
+    seams.kick.side_effect = _kick_fails_for("c-x", "c-y", error="kick failed")
     seams.repo.read_log.side_effect = _each_requested
     seams.lost.return_value = True
+    # The work of b and c was ended by its own process, which could not save that.
+    seams.finished.side_effect = lambda _conversation, _user, task_id: (
+        WorkOutcome.LOST if task_id == "a-dead" else WorkOutcome.FAILED
+    )
 
     with patch(f"{MODULE}.SWEEP_BATCH", 3):
         report = await sweep_conversations()
 
-    assert seams.repo.list_heads_to_sweep.await_args_list == [call(3, None), call(3, "cur-b")]
+    assert seams.repo.list_heads_to_sweep.await_args_list == [call(3, None), call(3, "c-b")]
     assert [c.args[2] for c in seams.finished.await_args_list] == ["a-dead", "b-dead", "c-dead"]
     assert [c.args[2].approval_id for c in seams.unledgered.await_args_list] == [
         "a-ap",
@@ -377,8 +378,9 @@ async def test_counts_add_up_across_heads_pages_and_work(seams: Seams) -> None:
         "c-ap",
     ]
     assert report == SweepReport(
-        flushed=3, lost_work=3, undecidable_approvals=3, kicked=3, failed=2
+        lost_work=1, unsaved_work=2, undecidable_approvals=3, kicked=3, failed=2
     )
+    assert _report(seams)["unsaved_work"] == 2
 
 
 def _handing_off(approval_id: str, since: datetime) -> ApprovalLedgerDocument:

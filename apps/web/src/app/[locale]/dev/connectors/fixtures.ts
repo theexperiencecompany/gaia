@@ -431,8 +431,6 @@ function connectorApproval(
     description: {
       action: "Send an email with Resend",
       headline: "Send an email with Resend",
-      question: "OK to send an email with Resend?",
-      confirm: "go ahead",
       details: [
         { label: "From", value: "ops@acme.dev", expandable: false },
         { label: "To", value: "team@acme.dev", expandable: false },
@@ -469,8 +467,6 @@ export const SDK_SCRIPT_APPROVAL = connectorApproval({
   description: {
     action: "Run a script with Stripe Python SDK",
     headline: "Run a script with Stripe Python SDK",
-    question: "OK to run a script with Stripe Python SDK?",
-    confirm: "go ahead",
     details: [
       { label: "Script", value: REFUND_SCRIPT, expandable: true, code: true },
     ],

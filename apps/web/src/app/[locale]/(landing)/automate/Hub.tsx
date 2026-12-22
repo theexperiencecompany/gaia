@@ -6,6 +6,7 @@ import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { getTranslatedCombos } from "@/features/integrations/data/getTranslatedCombo";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
+import { faviconUrl } from "@/lib/favicon";
 import {
   hubCardLoading,
   hubPageCount,
@@ -66,7 +67,7 @@ function ToolFavicon({
       style={{ rotate, zIndex }}
     >
       <Image
-        src={`https://www.google.com/s2/favicons?domain=${domain}&sz=128`}
+        src={faviconUrl(domain, 128)}
         alt={name}
         width={32}
         height={32}

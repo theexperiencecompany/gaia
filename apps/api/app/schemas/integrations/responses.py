@@ -4,11 +4,16 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from pydantic.alias_generators import to_camel
 
 from app.constants.connectors import MANAGED_BY_CONNECTOR
-from app.constants.integrations import IntegrationConnectionState, IntegrationStatus, ToolsSetup
+from app.constants.integrations import (
+    IntegrationConnectionState,
+    IntegrationStatus,
+    ReadIssue,
+    ToolsSetup,
+)
 from app.models.connector_cards import (
     ConnectorCardInfo,
     MethodCard,
@@ -26,16 +31,6 @@ class CamelModel(BaseModel):
         populate_by_name=True,
         alias_generator=to_camel,
     )
-
-
-class CloneCountMixin(BaseModel):
-    """Mixin to handle clone_count None -> 0 coercion."""
-
-    @field_validator("clone_count", mode="before", check_fields=False)
-    @classmethod
-    def coerce_clone_count(cls, v: object) -> object:
-        """Coerce None to 0 for clone_count."""
-        return v if v is not None else 0
 
 
 class IntegrationConfigItem(CamelModel):
@@ -117,9 +112,13 @@ class IntegrationToolApproval(IntegrationTool):
     approval_key: str = Field(
         description="Key the user's per-tool approval override is stored under; send it back unchanged."
     )
+    rule_value: str | None = Field(
+        default=None,
+        description="The value of the tool's gate-computed argument this row's rule covers (send, submit, ...); null when it covers the whole tool.",
+    )
 
 
-class IntegrationResponse(CamelModel, CloneCountMixin):
+class IntegrationResponse(CamelModel):
     """Integration details for API responses."""
 
     integration_id: str
@@ -157,7 +156,7 @@ class MarketplaceResponse(BaseModel):
 MyIntegrationStatus = IntegrationStatus | Literal["not_connected"]
 
 
-class MyIntegrationItem(CamelModel, CloneCountMixin):
+class MyIntegrationItem(CamelModel):
     """One integration as it pertains to the current user: catalog metadata plus
     their connection `status`, without the heavy per-tool schemas (only `tool_count`).
     Fetch full tools on demand from `GET /integrations/{id}/tools`.
@@ -172,6 +171,8 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     status: MyIntegrationStatus
     # When the upstream grant died, so the UI can say how long it has been broken.
     expired_at: datetime | None = None
+    # When the stored status was last confirmed against the provider.
+    last_verified_at: datetime | None = None
 
     @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
     @property
@@ -217,6 +218,8 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     tool_count: int = 0
     # Where the post-connect tool discovery stands; the UI waits only while it is running.
     tools_setup: ToolsSetup | None = None
+    # Why GAIA could not read it the last time it tried; None while it reads.
+    read_issue: ReadIssue | None = None
     # Custom-integration fields (None/0 for platform entries).
     is_public: bool | None = None
     created_by: str | None = None
@@ -300,7 +303,7 @@ class CommunityIntegrationCreator(CamelModel):
     picture: str | None = None
 
 
-class CommunityIntegrationItem(ResponseModel, CamelModel, CloneCountMixin):
+class CommunityIntegrationItem(ResponseModel, CamelModel):
     """Integration item for community marketplace listing."""
 
     integration_id: str
@@ -332,7 +335,7 @@ class MCPConfigDetail(CamelModel):
     auth_type: Literal["none", "oauth", "bearer"] | None = None
 
 
-class PublicIntegrationDetailResponse(CamelModel, CloneCountMixin):
+class PublicIntegrationDetailResponse(CamelModel):
     """Full public integration details for public pages (SEO/sharing)."""
 
     integration_id: str
@@ -381,7 +384,7 @@ class AddIntegrationResponse(ResponseModel, CamelModel):
     error: str | None = None
 
 
-class SearchIntegrationItem(CamelModel, CloneCountMixin):
+class SearchIntegrationItem(CamelModel):
     """Integration item in search results."""
 
     integration_id: str

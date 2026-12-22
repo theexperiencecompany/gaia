@@ -52,7 +52,7 @@ Then we found **LangGraph Big Tools** — a small package that flipped the entir
 
 Instead of forcing the model to remember exact tool names, it turns tool discovery into **semantic search**. Here's how:
 
-1. Every tool (name + description) gets embedded into a **vector store** (we use ChromaDB)
+1. Every tool (name + description) gets embedded into a **vector store** (we use pgvector)
 2. When the model needs a tool, it writes a natural language query: _"I need to fetch the last 10 emails from Gmail"_
 3. A `retrieve_tools` function searches the vector store and returns the most relevant matches
 4. Those tools get dynamically bound to the model at runtime
@@ -61,7 +61,7 @@ The difference was immediate. Context window usage dropped substantially. The mo
 
 And because retrieval is fast, latency actually _improved_ compared to loading everything upfront.
 
-![Flowchart of semantic tool retrieval: the ToolRegistry indexes custom and Composio tools into a ChromaDB vector store, which is searched semantically and the matches bound to the main agent](/images/blog/how-tool-calling-works/Untitled_diagram-2025-11-11-183144.png)
+![Flowchart of semantic tool retrieval: the ToolRegistry indexes custom and Composio tools into a pgvector vector store, which is searched semantically and the matches bound to the main agent](/images/blog/how-tool-calling-works/Untitled_diagram-2025-11-11-183144.png)
 
 ---
 
@@ -72,7 +72,7 @@ Solving discovery wasn't enough — we needed a way to manage real integrations 
 It handles:
 
 - Fetching tools from **Composio** (pre-built integrations for Slack, Gmail, GitHub, etc.) and custom sources
-- Embedding everything into ChromaDB for semantic retrieval
+- Embedding everything into pgvector for semantic retrieval
 - Tracking OAuth tokens, user IDs, and authentication state
 - Dynamic binding at runtime
 
@@ -188,7 +188,7 @@ When a user adds a custom MCP integration:
 
 1. Gaia connects to the MCP server and fetches all available tools
 2. Those tools get registered under a **user-specific namespace** (so your tools don't collide with another user's)
-3. They're indexed in ChromaDB so the executor can discover them semantically — the user doesn't need to remember tool names
+3. They're indexed in pgvector so the executor can discover them semantically — the user doesn't need to remember tool names
 4. A new subagent is created on-the-fly for that integration, with its own scoped context
 
 The subagent for a custom MCP gets a universal prompt — since we don't have domain-specific knowledge about arbitrary integrations, the system focuses on general execution principles: try hard, retry on failure, verify assumptions, exhaust alternatives before reporting impossibility.

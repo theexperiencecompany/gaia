@@ -6,6 +6,8 @@ waiting render carries over between tests (each runs on its own event loop).
 
 from __future__ import annotations
 
+import asyncio
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -62,6 +64,13 @@ class FakePlaywright:
         self.chromium = self
         self.stopped = False
         self.browsers: list[FakeBrowser] = []
+        #: Where the real driver's transport reports its own death, at the path Playwright keeps it.
+        self.driver_error: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._impl_obj = SimpleNamespace(
+            _connection=SimpleNamespace(
+                _transport=SimpleNamespace(on_error_future=self.driver_error)
+            )
+        )
 
     async def launch(self, **options: Any) -> FakeBrowser:
         self.fake.launches.append(options)

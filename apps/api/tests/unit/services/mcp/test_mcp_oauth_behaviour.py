@@ -1,6 +1,7 @@
 """MCP OAuth flow: exact client_id resolution errors, scope string, DCR request and callback side effects."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 import secrets
 from types import SimpleNamespace
@@ -24,7 +25,7 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
 from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.dcr_registration import DCRRegistrationStore
-from app.services.mcp.mcp_errors import DCRNotSupportedError
+from app.services.mcp.mcp_errors import DCRNotSupportedError, OAuthGrantLockUnavailableError
 from app.services.mcp.mcp_oauth import (
     _build_oauth_scope_string,
     _obtain_auth_client_id,
@@ -35,6 +36,7 @@ from app.services.mcp.mcp_oauth import (
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.utils.url_safety import CredentialsNeedHttpsError
 from shared.py.wide_events import log
+from tests.helpers import captured_wide_event
 
 AUTH = "https://auth.mcp.example"
 INTEGRATION_ID = "custom_oauth"
@@ -79,7 +81,6 @@ def _discovery(
         as_metadata=metadata or _metadata(),
         resource=RESOURCE,
         initial_scope=initial_scope,
-        discovery_method="direct",
         prm=prm,
     )
 
@@ -189,6 +190,17 @@ class TestBuildOauthScopeString:
 
         assert self._scope(discovery) == "read offline_access"
 
+    @pytest.mark.regression
+    def test_offline_access_is_added_when_only_the_auth_server_advertises_it(self) -> None:
+        # Manicule: the resource lists ["mcp"], its auth server lists offline_access.
+        # Without offline_access it issues no refresh token and the connection dies in 15 min.
+        discovery = _discovery(
+            metadata=_metadata(scopes=["openid", "profile", "offline_access", "mcp"]),
+            prm=_prm(["mcp"]),
+        )
+
+        assert self._scope(discovery) == "mcp offline_access"
+
     def test_offline_access_is_not_duplicated(self) -> None:
         discovery = _discovery(
             metadata=_metadata(scopes=["offline_access"]), initial_scope="offline_access read"
@@ -222,7 +234,7 @@ class TestBuildOauthAuthUrlNonce:
     async def test_openid_flow_stores_a_16_byte_nonce_and_sends_it(self) -> None:
         store = _token_store()
         store.create_oauth_state.return_value = "state-1"
-        resolved = SimpleNamespace(mcp_config=_config(client_id="cid"))
+        resolved = SimpleNamespace(name="Test MCP", mcp_config=_config(client_id="cid"))
         discovery = _discovery(initial_scope="openid")
 
         with (
@@ -377,7 +389,10 @@ class _Callback:
             patch.object(
                 IntegrationResolver,
                 "resolve",
-                AsyncMock(return_value=resolved or SimpleNamespace(mcp_config=self.config)),
+                AsyncMock(
+                    return_value=resolved
+                    or SimpleNamespace(name="Test MCP", mcp_config=self.config)
+                ),
             ) as resolve,
             patch.object(mcp_oauth, "discover_oauth_config", AsyncMock(return_value=discovered)),
             patch.object(mcp_oauth, "update_user_integration_status", self.status),
@@ -418,6 +433,51 @@ class TestHandleOauthCallback:
         )
         flow.status.assert_awaited_once_with("user-1", INTEGRATION_ID, "connected")
         flow.connect.assert_awaited_once_with(INTEGRATION_ID)
+
+    @pytest.mark.regression
+    @respx.mock
+    async def test_the_new_tokens_and_connected_are_written_under_the_grant_lock_a_refresh_holds(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        """A refresh that drops the old grant must finish marking it signed out before a reconnect lands."""
+        flow = _Callback()
+        events: list[str] = []
+
+        @asynccontextmanager
+        async def hold() -> AsyncIterator[bool]:
+            events.append("lock")
+            yield True
+            events.append("unlock")
+
+        flow.store.grant_lock.return_value.hold = hold
+        flow.store.store_oauth_tokens.side_effect = lambda **_: events.append("tokens")
+        flow.status.side_effect = lambda *_: events.append("connected")
+
+        await flow.run(respx_mock)
+
+        flow.store.grant_lock.assert_called_once_with(INTEGRATION_ID)
+        assert events == ["lock", "tokens", "connected", "unlock"]
+
+    @respx.mock
+    async def test_a_grant_lock_that_cannot_be_taken_stores_and_marks_nothing(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        flow = _Callback()
+
+        @asynccontextmanager
+        async def not_held() -> AsyncIterator[bool]:
+            yield False
+
+        flow.store.grant_lock.return_value.hold = not_held
+
+        with pytest.raises(OAuthGrantLockUnavailableError) as unavailable:
+            await flow.run(respx_mock)
+
+        assert INTEGRATION_ID in str(unavailable.value)
+
+        flow.store.store_oauth_tokens.assert_not_awaited()
+        flow.status.assert_not_awaited()
+        flow.connect.assert_not_awaited()
 
     @respx.mock
     async def test_invalid_state_is_rejected_with_the_csrf_message(
@@ -495,11 +555,44 @@ class TestHandleOauthCallback:
         )
 
     @respx.mock
+    async def test_a_grant_without_a_refresh_token_is_flagged_at_connect(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        # Manicule's reply: a 15-minute token, no refresh token.
+        flow = _Callback(
+            {"access_token": "opaque", "token_type": "Bearer", "expires_in": 900, "scope": "mcp"}
+        )
+
+        async with captured_wide_event() as event:
+            await flow.run(respx_mock)
+
+        assert event["oauth"] == {
+            "operation": "callback",
+            "provider": "Test MCP",
+            "integration_id": INTEGRATION_ID,
+            "scope_granted": "mcp",
+            "has_refresh_token": False,
+            "expires_in_s": 900,
+        }
+        assert [w["msg"] for w in event["warnings"]] == [
+            f"{LogTag.MCP} OAuth grant cannot be refreshed: the server issued no refresh token, "
+            "so the connection ends when this access token expires"
+        ]
+
+    @respx.mock
+    async def test_a_refreshable_grant_is_not_flagged(self, respx_mock: respx.MockRouter) -> None:
+        async with captured_wide_event() as event:
+            await _Callback().run(respx_mock)
+
+        assert event["oauth"]["has_refresh_token"] is True
+        assert "warnings" not in event
+
+    @respx.mock
     async def test_status_flip_failure_is_logged_and_the_connect_still_runs(
         self, respx_mock: respx.MockRouter
     ) -> None:
         flow = _Callback()
-        flow.status.side_effect = RuntimeError("mongo down")
+        flow.status.side_effect = RuntimeError("db down")
 
         with patch.object(log, "warning") as warning:
             await flow.run(respx_mock)
@@ -507,7 +600,7 @@ class TestHandleOauthCallback:
         warning.assert_called_once_with(
             f"{LogTag.MCP} optimistic status flip failed (will retry in background connect)",
             integration_id=INTEGRATION_ID,
-            error="mongo down",
+            error="db down",
             error_type="RuntimeError",
         )
         flow.connect.assert_awaited_once_with(INTEGRATION_ID)

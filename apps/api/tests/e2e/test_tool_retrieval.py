@@ -62,7 +62,7 @@ class TestExactBinding:
         assert run.final_text() == "Here is what I found."
 
     async def test_exact_binding_never_searches_the_vector_store(self):
-        """Binding by exact_tool_names must never hit ChromaDB, or every retrieval test becomes dependent on embeddings (plan §2.6)."""
+        """Binding by exact_tool_names must never hit pgvector, or every retrieval test becomes dependent on embeddings (plan §2.6)."""
         store = RecordingStore()
 
         async with executor_graph(

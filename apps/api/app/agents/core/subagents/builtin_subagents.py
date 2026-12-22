@@ -1,7 +1,7 @@
 """Built-in subagents that are not OAuth integrations.
 
 Intentionally NOT in OAUTH_INTEGRATIONS so they don't leak into the
-marketplace, public integrations API, ChromaDB indexing, Composio toolkit
+marketplace, public integrations API, vector indexing, Composio toolkit
 map, OAuth status checks, trigger search, or workflow generation. Lookups
 go through agents/core/subagents/registry.py, which combines these with
 OAuth-derived subagents into one canonical view. The provider field assumes
