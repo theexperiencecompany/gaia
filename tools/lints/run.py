@@ -23,7 +23,9 @@ checkout with a pyproject.toml).
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor
+import contextlib
 from dataclasses import dataclass
+import gc
 import importlib
 import multiprocessing
 import os
@@ -45,7 +47,7 @@ if sys.version_info < REQUIRED_PYTHON:
         f"{' '.join(sys.argv[1:]) or 'apps/api/app'}"
     )
 
-from _common import Violation, display, iter_python_files, report_rule
+from _common import Violation, display, iter_python_files, parse_module, report_rule
 import after_commit_effects
 import comment_slop
 import comms_graph_owner
@@ -175,6 +177,17 @@ def _chunks(module: ModuleType, scope: list[Path], workers: int) -> list[list[Pa
     return [scope[start : start + size] for start in range(0, len(scope), size)]
 
 
+def _preload(files: list[Path]) -> None:
+    """Parse every file before forking, so the workers inherit one copy of each tree."""
+    gc.disable()
+    for path in files:
+        # Not swallowed: a failed parse is not cached, so the rule that reads it crashes and reports.
+        with contextlib.suppress(OSError, SyntaxError, ValueError):
+            parse_module(path)
+    gc.freeze()
+    gc.enable()
+
+
 def _tasks(
     module: ModuleType, scope: list[Path], repo_root: Path | None, workers: int
 ) -> list[_Task]:
@@ -254,6 +267,7 @@ def main(argv: list[str]) -> int:
         tasks.extend(_tasks(module, scope, repo_root, workers))
 
     if workers > 1:
+        _preload(files_with_tests)
         with ProcessPoolExecutor(
             max_workers=workers, mp_context=multiprocessing.get_context("fork")
         ) as pool:

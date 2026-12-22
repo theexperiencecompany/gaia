@@ -20,7 +20,7 @@ from pathlib import Path
 import re
 import tokenize
 
-from _common import Violation
+from _common import Violation, parse_module
 
 RULE = "comment-content"
 WHY = (
@@ -106,7 +106,7 @@ def _statement_directly_below(lines: list[str], line: int) -> str:
 def _check_file(path: Path) -> list[Violation]:
     src = path.read_text(encoding="utf-8")
     lines = src.splitlines()
-    spans = _function_spans(ast.parse(src, filename=str(path)))
+    spans = _function_spans(parse_module(path))
     out: list[Violation] = []
 
     def flag(line: int, code: str, detail: str, fix: str) -> None:

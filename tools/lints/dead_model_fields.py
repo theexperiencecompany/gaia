@@ -13,7 +13,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation
+from _common import Violation, parse_module
 from _schema_index import (
     SchemaIndex,
     app_root_of,
@@ -92,7 +92,7 @@ def _readers(index: SchemaIndex) -> dict[str, set[Path]]:
     trees = dict(index.trees)
     for source in _OUTSIDE_APP_SOURCES:
         for path in sorted((index.root.parent / source).rglob("*.py")):
-            trees[path] = ast.parse(path.read_text(encoding="utf-8"))
+            trees[path] = parse_module(path)
     for path, tree in trees.items():
         if path in index.trees and index.app_rel(path).startswith(_TABLES_DIR):
             continue

@@ -1,7 +1,7 @@
 // The checks.mjs subcommands, documented there. checks.mjs loads this module
 // only once node_modules is installed, because its imports resolve packages
 // from it; never run directly.
-import { execFileSync, execSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, execSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { checkDocComments } from "./doc-comments.mjs";
 import { explicitFileList } from "./explicit-file-list.mjs";
 import {
@@ -594,7 +595,7 @@ const JSCPD_BIN = join(
   "../../../node_modules/.bin/jscpd",
 );
 
-function cmdDuplication() {
+async function cmdDuplication() {
   // GAIA_PR_BASE first: a stacked PR's payload names the trunk, not its parent,
   // and a merge_group's base is a commit, not a branch — `changes.sh base-rev`
   // owns turning either into a revision.
@@ -669,23 +670,50 @@ function cmdDuplication() {
     configPath,
     JSON.stringify({ ...config, ignore: [...config.ignore, ...gitIgnored] }),
   );
-  execFileSync(
-    JSCPD_BIN,
-    ["-c", configPath, "--reporters", "json", "--output", outDir, "--silent", "."],
-    {
-      cwd: repoRoot,
-      env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=${JSCPD_HEAP_MB}` },
-      stdio: ["ignore", "ignore", "inherit"],
-    },
+  // A clone never crosses languages, and python shares no format with the JS
+  // family (tsx files also report javascript and css), so the two scan in parallel.
+  const scans = [
+    config.format.filter((f) => f === "python"),
+    config.format.filter((f) => f !== "python"),
+  ].filter((formats) => formats.length);
+  const scanned = await Promise.all(
+    scans.map(async (formats, index) => {
+      const output = join(outDir, String(index));
+      const { stderr } = await promisify(execFile)(
+        JSCPD_BIN,
+        [
+          "-c",
+          configPath,
+          "--format",
+          formats.join(","),
+          "--reporters",
+          "json",
+          "--output",
+          output,
+          "--silent",
+          ".",
+        ],
+        {
+          cwd: repoRoot,
+          env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=${JSCPD_HEAP_MB}` },
+          maxBuffer: 64 * 1024 * 1024,
+        },
+      );
+      process.stderr.write(stderr);
+      // jscpd writes no report when the tree holds no file of these formats.
+      const written = join(output, "jscpd-report.json");
+      return existsSync(written) ? JSON.parse(readFileSync(written, "utf8")) : null;
+    }),
   );
-  const report = JSON.parse(
-    readFileSync(join(outDir, "jscpd-report.json"), "utf8"),
-  );
+  const reports = scanned.filter(Boolean);
+  if (!reports.length) throw new Error("jscpd wrote no report for any format");
 
   // Files jscpd analyzed — defines the denominator scope, like SonarCloud.
   const analyzed = new Set();
-  for (const fmt of Object.values(report.statistics?.formats ?? {})) {
-    for (const f of Object.keys(fmt.sources ?? {})) analyzed.add(rel(f));
+  for (const report of reports) {
+    for (const fmt of Object.values(report.statistics?.formats ?? {})) {
+      for (const f of Object.keys(fmt.sources ?? {})) analyzed.add(rel(f));
+    }
   }
 
   // Lines covered by at least one clone, per file.
@@ -695,7 +723,7 @@ function cmdDuplication() {
     if (!set) covered.set(f, (set = new Set()));
     for (let i = s; i <= e; i++) set.add(i);
   };
-  for (const d of report.duplicates ?? []) {
+  for (const d of reports.flatMap((report) => report.duplicates ?? [])) {
     cover(rel(d.firstFile.name), d.firstFile.start, d.firstFile.end);
     cover(rel(d.secondFile.name), d.secondFile.start, d.secondFile.end);
   }

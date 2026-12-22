@@ -1000,7 +1000,7 @@
     "harness-tests": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min(os.cpu_count() or 1, 8))')\" --dist loadfile"
+        "command": "NX_ISOLATE_PLUGINS=false uv run --frozen --isolated --only-group harness pytest tools/lints tools/llm-stub scripts/ci scripts/dev -q --durations=10 -n \"$(python3 -c 'import os; print(min(os.cpu_count() or 1, 8))')\" --dist loadfile"
       },
       "inputs": [
         "{workspaceRoot}/**/*",
