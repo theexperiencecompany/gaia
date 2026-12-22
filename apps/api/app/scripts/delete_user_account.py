@@ -117,7 +117,10 @@ def _bot_user_keys(platform_links: Mapping[str, PlatformLinkEntry]) -> list[str]
 def _redis_user_keys(
     client: redislib.Redis, uid: str, platform_links: Mapping[str, PlatformLinkEntry]
 ) -> list[str]:
-    named = {key.decode() for key in client.scan_iter(match=f"*{uid}*", count=1000)}
+    # pragma: no mutate start -- count is keys per round trip, never which keys
+    found = client.scan_iter(match=f"*{uid}*", count=1000)
+    # pragma: no mutate end
+    named = {key.decode() for key in found}
     return sorted(named | {key for key in _bot_user_keys(platform_links) if client.exists(key)})
 
 

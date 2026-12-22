@@ -89,7 +89,7 @@ class TestCredentials:
         )
 
         (winner,) = [change for change in changes if change is not None]
-        assert winner.token_version == 1
+        assert (winner.password_hash in ("a", "b"), winner.token_version) == (True, 1)
         assert await credentials.get_by_user_id(user_id) == winner
 
     async def test_a_users_credential_goes_with_the_user(self, make_user: MakeUser) -> None:

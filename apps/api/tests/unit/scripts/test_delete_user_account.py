@@ -374,6 +374,7 @@ class TestDeleteLocalStores:
     def test_the_inventory_names_a_cached_sign_in_only_while_it_exists(self) -> None:
         redis = fakeredis.FakeRedis()
         redis.set(f"plan:{UID}", "x")
+        redis.set("plan:someone-else", "x")
         assert _redis_user_keys(redis, UID, _TELEGRAM_LINK) == [f"plan:{UID}"]
 
         redis.set("bot_user:telegram:tg-1", "x")

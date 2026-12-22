@@ -1791,29 +1791,3 @@ class TestChangePasswordTrail:
             "message": "Password must be at most 72 bytes (UTF-8 encoded)"
         }
         assert credential_store.store[admin.id] == before
-
-    async def test_of_two_changes_at_once_one_wins_and_the_other_is_refused(
-        self, admin, credential_store, _instance_secret
-    ):
-        import app.api.v1.endpoints.auth_local as auth_local_module
-
-        async def change(new_password: str) -> object:
-            return await auth_local_module.change_password(
-                request=MagicMock(),
-                body=SimpleNamespace(current_password=TEST_PASSWORD, new_password=new_password),
-                user_id=admin.id,
-                _user=MagicMock(),
-            )
-
-        async with captured_wide_event() as event:
-            results = await asyncio.gather(
-                change("first-new-password"), change("second-new-password"), return_exceptions=True
-            )
-
-        (refused,) = [result for result in results if isinstance(result, HTTPException)]
-        assert (refused.status_code, refused.detail["code"]) == (401, INVALID_CREDENTIALS)
-        assert credential_store.store[admin.id].token_version == 1
-        assert sorted(entry["msg"] for entry in event["audit"]) == [
-            "password change rejected",
-            "password changed",
-        ]

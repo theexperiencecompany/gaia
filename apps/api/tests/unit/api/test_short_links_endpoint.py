@@ -425,16 +425,19 @@ class TestPreviewMeta:
         assert event["short_link"] == {"operation": "meta", "slug_hash": hash_short_link_slug(SLUG)}
 
 
-class TestEveryRouteThatTakesASlugCountsAGuess:
+_VIEWER_ROUTES = [
+    ("GET", "download", None),
+    ("GET", "pdf", None),
+    ("POST", "content-token", None),
+    ("POST", "report", {"reason": "phishing"}),
+]
+
+
+class TestEveryRouteThatChecksAViewer:
     @pytest.mark.regression
     @pytest.mark.parametrize(
         ("method", "route", "body"),
-        [
-            ("GET", "download", None),
-            ("GET", "pdf", None),
-            ("POST", "content-token", None),
-            ("POST", "report", {"reason": "phishing"}),
-        ],
+        _VIEWER_ROUTES,
     )
     async def test_an_unknown_slug_counts_and_a_locked_out_viewer_is_refused(
         self,
@@ -464,6 +467,27 @@ class TestEveryRouteThatTakesASlugCountsAGuess:
         miss.assert_awaited_once_with("127.0.0.1", SLUG)
         get.assert_awaited_once_with(SLUG)
 
+    @pytest.mark.parametrize(("method", "route", "body"), _VIEWER_ROUTES)
+    async def test_a_signed_in_viewer_is_checked_as_themself(
+        self,
+        client: AsyncClient,
+        test_app: FastAPI,
+        known_slug: AsyncMock,
+        method: str,
+        route: str,
+        body: dict[str, str] | None,
+    ) -> None:
+        test_app.dependency_overrides[get_optional_user] = lambda: FAKE_USER
+        denied = LinkDeniedError.for_denial(LinkDenial.FORBIDDEN)
+        try:
+            with patch(f"{_ENDPOINT}.openable_link", AsyncMock(side_effect=denied)) as openable:
+                response = await client.request(method, f"{BASE}/{SLUG}/{route}", json=body)
+        finally:
+            del test_app.dependency_overrides[get_optional_user]
+
+        assert response.status_code == 403
+        assert openable.await_args.args[1].user_id == FAKE_USER.user_id
+
 
 class TestDownload:
     async def test_a_link_with_no_saved_file_has_nothing_to_download(
@@ -473,20 +497,6 @@ class TestDownload:
             response = await unauthed_client.get(f"{BASE}/{SLUG}/download")
 
         assert (response.status_code, response.json()["code"]) == (404, "link_not_found")
-
-    async def test_a_signed_in_viewer_is_checked_as_themself(
-        self, client: AsyncClient, test_app: FastAPI, known_slug: AsyncMock
-    ) -> None:
-        test_app.dependency_overrides[get_optional_user] = lambda: FAKE_USER
-        denied = LinkDeniedError.for_denial(LinkDenial.FORBIDDEN)
-        try:
-            with patch(f"{_ENDPOINT}.openable_link", AsyncMock(side_effect=denied)) as openable:
-                response = await client.get(f"{BASE}/{SLUG}/download")
-        finally:
-            del test_app.dependency_overrides[get_optional_user]
-
-        assert response.status_code == 403
-        assert openable.await_args.args[1].user_id == FAKE_USER.user_id
 
     async def test_a_link_the_viewer_may_open_saves_its_file_as_an_attachment(
         self, unauthed_client: AsyncClient, known_slug: AsyncMock
@@ -585,20 +595,6 @@ class TestShortLinkPdf:
 
         assert (response.status_code, response.json()["code"]) == (410, "link_target_deleted")
         export.assert_not_awaited()
-
-    async def test_a_signed_in_viewer_is_checked_as_themself(
-        self, client: AsyncClient, test_app: FastAPI, known_slug: AsyncMock
-    ) -> None:
-        test_app.dependency_overrides[get_optional_user] = lambda: FAKE_USER
-        denied = LinkDeniedError.for_denial(LinkDenial.FORBIDDEN)
-        try:
-            with patch(f"{_ENDPOINT}.openable_link", AsyncMock(side_effect=denied)) as openable:
-                response = await client.get(f"{BASE}/{SLUG}/pdf")
-        finally:
-            del test_app.dependency_overrides[get_optional_user]
-
-        assert response.status_code == 403
-        assert openable.await_args.args[1].user_id == FAKE_USER.user_id
 
     async def test_a_gated_link_refuses_a_signed_out_viewer(
         self, unauthed_client: AsyncClient, known_slug: AsyncMock
