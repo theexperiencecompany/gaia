@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { safeUrl } from "@/features/chat/utils/safeUrl";
+import { faviconUrl } from "@/lib/favicon";
 import { useImageDialog } from "@/stores/uiStore";
 import type {
   ImageResult,
@@ -223,7 +224,7 @@ function SourcesButton({ web }: SourcesButtonProps) {
                 >
                   {host && (
                     <Image
-                      src={`https://www.google.com/s2/favicons?domain=${host}&sz=64`}
+                      src={faviconUrl(host, 64)}
                       alt={`${host} favicon`}
                       width={16}
                       height={16}
@@ -299,7 +300,7 @@ function WebResults({ web }: WebResultsProps) {
             className="w-full border-b-1 border-b-zinc-700 p-4 pb-3 transition-colors hover:bg-white/5"
             key={result.url + result.title}
           >
-            {url ? (
+            {url && host ? (
               <a
                 href={result.url}
                 target="_blank"
@@ -313,7 +314,7 @@ function WebResults({ web }: WebResultsProps) {
                 <div className="flex flex-wrap items-center gap-x-4 text-sm">
                   <span className="flex items-center gap-2">
                     <Image
-                      src={`https://www.google.com/s2/favicons?domain=${host}&sz=64`}
+                      src={faviconUrl(host, 64)}
                       alt={`${host} favicon`}
                       width={16}
                       height={16}

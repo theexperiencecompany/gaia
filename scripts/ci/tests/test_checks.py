@@ -118,6 +118,45 @@ def test_components_per_file_full_scan_reaches_the_repo(tmp_path: Path) -> None:
     assert "apps/web/src/features/many.tsx" in process.stderr
 
 
+@pytest.mark.parametrize(
+    ("sub", "rel"),
+    [
+        ("file-sizes", "src/gone.ts"),
+        ("components-per-file", "apps/web/src/features/gone.tsx"),
+        ("types-location", "apps/web/src/gone.ts"),
+    ],
+)
+def test_a_full_scan_skips_a_file_deleted_but_not_staged(
+    tmp_path: Path, sub: str, rel: str
+) -> None:
+    # A plain `rm` leaves the path in the index, so `git ls-files` still lists it.
+    repo = _repo(tmp_path)
+    _add(repo, rel, 10)
+    (repo / rel).unlink()
+
+    process = _run(repo, sub)
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert "ENOENT" not in process.stderr
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 directory")
+def test_a_full_scan_fails_on_a_file_it_cannot_read(tmp_path: Path) -> None:
+    # git reports a file under an unreadable directory as deleted; the gate must not skip it.
+    repo = _repo(tmp_path)
+    rel = "apps/web/src/features/locked/card.tsx"
+    _add(repo, rel, 10)
+    locked = (repo / rel).parent
+    locked.chmod(0)
+    try:
+        process = _run(repo, "components-per-file")
+    finally:
+        locked.chmod(0o755)
+
+    assert process.returncode != 0, process.stdout + process.stderr
+    assert "EACCES" in process.stderr
+
+
 def test_types_location_full_scan_reaches_the_repo(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     types = "\n".join(f"export type T{i} = {{ a: number }};" for i in range(4))

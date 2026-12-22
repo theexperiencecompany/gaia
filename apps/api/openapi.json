@@ -2987,13 +2987,14 @@
           "account_created_at": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Account creation date ISO string (null if not available)",
+            "description": "Account creation time (null if not available)",
             "title": "Account Created At"
           },
           "authenticated": {
@@ -7814,6 +7815,7 @@
           "createdAt": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -7919,6 +7921,7 @@
           "last_updated": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -7956,6 +7959,7 @@
           "createdAt": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -8159,6 +8163,7 @@
             "type": "string"
           },
           "createdAt": {
+            "format": "date-time",
             "title": "Createdat",
             "type": "string"
           },
@@ -9514,6 +9519,12 @@
             "description": "ISO 8601 publish timestamp",
             "title": "Published At"
           },
+          "status": {
+            "const": "available",
+            "default": "available",
+            "title": "Status",
+            "type": "string"
+          },
           "tag": {
             "description": "Release tag, e.g. desktop-v0.3.0",
             "title": "Tag",
@@ -9527,6 +9538,35 @@
         ],
         "title": "DesktopReleaseResponse",
         "type": "object"
+      },
+      "DesktopReleaseUnavailable": {
+        "description": "No desktop release to offer; the download page links to the GitHub releases list.",
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/DesktopReleaseUnavailableReason",
+            "description": "GitHub could not be read and nothing is cached, or no desktop release exists"
+          },
+          "status": {
+            "const": "unavailable",
+            "default": "unavailable",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DesktopReleaseUnavailable",
+        "type": "object"
+      },
+      "DesktopReleaseUnavailableReason": {
+        "description": "Why no desktop release can be offered.",
+        "enum": [
+          "github_unreachable",
+          "not_published"
+        ],
+        "title": "DesktopReleaseUnavailableReason",
+        "type": "string"
       },
       "DesktopToolResultRequest": {
         "description": "Result of a desktop-executed action, POSTed back by the Electron app.",
@@ -13474,6 +13514,37 @@
         "title": "HistoryUsagePeriod",
         "type": "object"
       },
+      "HttpRequestDescription": {
+        "description": "An HTTP request a command makes: its method and the host and path it targets, query string dropped.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "host",
+          "target"
+        ],
+        "title": "HttpRequestDescription",
+        "type": "object"
+      },
       "ImageData": {
         "description": "Generated-image metadata attached to a chat message.",
         "properties": {
@@ -15613,6 +15684,7 @@
           "createdAt": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -30732,6 +30804,70 @@
       "ToolCallsDataEntryData": {
         "description": "One tool call as its tool_calls_data card shows it; the fold adds its output once the tool returns.",
         "properties": {
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Exit Code"
+          },
+          "failed": {
+            "default": false,
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "failure_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Failure Summary"
+          },
+          "finished_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Finished Message"
+          },
+          "http": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HttpRequestDescription"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "icon_program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Icon Program"
+          },
           "icon_url": {
             "anyOf": [
               {
@@ -30793,6 +30929,18 @@
             ],
             "default": null,
             "title": "Output Original Length"
+          },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Program"
           },
           "show_category": {
             "title": "Show Category",
@@ -33257,6 +33405,7 @@
         "description": "One item in the ``GET /usage/history`` response list.",
         "properties": {
           "date": {
+            "format": "date-time",
             "title": "Date",
             "type": "string"
           },
@@ -41619,14 +41768,29 @@
     },
     "/api/v1/desktop/releases/latest": {
       "get": {
-        "description": "Return the newest published desktop release and its per-platform binaries.\n\nPublic (no auth) \u2014 the download page links straight to the correct\nplatform/arch asset instead of falling back to the GitHub releases list.",
+        "description": "Return the newest published desktop release and its per-platform binaries, or why there is none.\n\nPublic (no auth). The download page links straight to the correct\nplatform/arch asset, and to the GitHub releases list when none is available.",
         "operationId": "desktop_latest_desktop_release",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DesktopReleaseResponse"
+                  "discriminator": {
+                    "mapping": {
+                      "available": "#/components/schemas/DesktopReleaseResponse",
+                      "unavailable": "#/components/schemas/DesktopReleaseUnavailable"
+                    },
+                    "propertyName": "status"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DesktopReleaseResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DesktopReleaseUnavailable"
+                    }
+                  ],
+                  "title": "Response Desktop Latest Desktop Release"
                 }
               }
             },
@@ -53729,7 +53893,7 @@
     },
     "/api/v1/setup/providers/{provider}/test": {
       "post": {
-        "description": "Live-connectivity probe with strict credential binding.\n\nContract (H1): once a credential is stored for ``provider`` \u2014 including an\nenvironment-fallback config \u2014 the probe uses the STORED ``base_url`` and\napi_key exclusively; body values are ignored, so a caller-supplied URL can\nnever be paired with a server-held key. Body values (preset / base_url /\napi_key / model) are honored only for first-time validation before\nanything has been saved. Non-public endpoints are refused outright with a\n422 by the SSRF guard inside ``probe_provider``.",
+        "description": "Live-connectivity probe with strict credential binding.\n\nContract (H1): once a credential is stored for ``provider`` \u2014 including an\nenvironment-fallback config \u2014 the probe uses the STORED ``base_url`` and\napi_key exclusively; body values are ignored, so a caller-supplied URL can\nnever be paired with a server-held key. Body values (preset / base_url /\napi_key / model / account_id) are honored only for first-time validation before\nanything has been saved. Non-public endpoints are refused outright with a\n422 by the SSRF guard inside ``probe_provider``.",
         "operationId": "setup_test_provider",
         "parameters": [
           {

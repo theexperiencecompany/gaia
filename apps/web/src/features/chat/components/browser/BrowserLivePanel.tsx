@@ -22,6 +22,7 @@ import { useLiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 import { useLiveView } from "@/features/browser/hooks/useLiveView";
 import type { BrowserCardPhase } from "@/features/browser/types";
 import { useStopStream } from "@/features/chat/hooks/useStopStream";
+import { faviconUrl } from "@/lib/favicon";
 import type {
   BrowserHandoffDecision,
   BrowserHandoffSnapshot,
@@ -144,18 +145,16 @@ function TabStrip({
   onClose: () => void;
 }) {
   const [faviconFailed, setFaviconFailed] = useState(false);
+  // The icon the PAGE declares (what the user's own browser tab shows).
+  // The icon service is only the fallback for a page that declares none.
+  const iconSrc = favicon || (host ? faviconUrl(host, 64) : null);
   return (
     <div className="flex items-end px-4 pt-2">
       <div className="relative flex h-9 min-w-0 max-w-[60%] items-center gap-2 rounded-t-[14px] bg-zinc-800 px-4">
         <TabCove side="left" />
-        {(favicon || host) && !faviconFailed ? (
+        {iconSrc && !faviconFailed ? (
           <Image
-            // The icon the PAGE declares (what the user's own browser tab shows).
-            // The icon service is only the fallback for a page that declares none.
-            src={
-              favicon ??
-              `https://www.google.com/s2/favicons?domain=${host}&sz=64`
-            }
+            src={iconSrc}
             alt=""
             width={14}
             height={14}

@@ -153,7 +153,7 @@ class TestSweepStaleSpawnThreads:
 
 
 class TestNightlyJobComposition:
-    async def test_the_nightly_job_runs_all_three_phases(self) -> None:
+    async def test_the_nightly_job_runs_every_phase(self) -> None:
         # The cron table wires the job; this pins that the job itself still calls
         # every phase — the stale-spawn sweep has no other trigger.
         pool, checkpointer = object(), object()
@@ -176,15 +176,22 @@ class TestNightlyJobComposition:
             }
         )
 
+        strip = AsyncMock(
+            return_value={"stripped_writes": 9, "stripped_blobs": 10, "stripped_bytes": 11}
+        )
+
         with (
             patch.object(tasks, "get_checkpointer_manager", AsyncMock(return_value=manager)),
             patch.object(tasks, "sweep_orphan_threads", orphan),
             patch.object(tasks, "sweep_stale_spawn_threads", spawn),
             patch.object(tasks, "prune_thread_versions", prune),
+            patch.object(tasks, "strip_superseded_state", strip),
         ):
             summary = await prune_checkpoint_versions({})
 
         orphan.assert_awaited_once_with(pool, checkpointer)
         spawn.assert_awaited_once_with(pool, checkpointer)
         prune.assert_awaited_once_with(pool)
+        strip.assert_awaited_once_with(pool)
         assert "stale_spawns=2" in summary
+        assert "bytes_estimate=19" in summary

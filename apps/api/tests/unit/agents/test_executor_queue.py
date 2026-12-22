@@ -859,6 +859,144 @@ class TestLivenessRenewal:
             (e["conversation_id"], e["holder"], e["error_type"], e["error"]) for e in failures
         } == {(CONVERSATION, "s1:t1", "ConnectionError", "redis down")}
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize("save_fails", [False, True])
+    async def test_a_finish_under_way_ends_on_its_own_when_liveness_can_no_longer_be_proven(
+        self, redis, save_fails: bool
+    ) -> None:
+        """Regression for #1947 review: the beat's give-up cancelled the run in the middle of saving its finish."""
+        gave_up = asyncio.Event()
+        saved: list[str] = []
+        writes: list[str] = []
+
+        async def _hold(conversation_id: str, lock_value: str, ttl_seconds: int = 0) -> None:
+            writes.append(lock_value)
+            if len(writes) > 1:
+                gave_up.set()
+                raise ConnectionError("redis down")
+
+        async def _finish() -> None:
+            await gave_up.wait()
+            # Long enough for the beat's cancel to reach the run that holds it.
+            for _ in range(5):
+                await asyncio.sleep(0)
+            if save_fails:
+                raise ValueError("store refused")
+            saved.append("finish")
+
+        cancels_owed: list[int] = []
+
+        async def _run() -> None:
+            alive = await keep_alive(CONVERSATION, "s1:t1")
+            try:
+                await eq.finish_while_alive(alive, _finish())
+            finally:
+                cancels_owed.append(run.cancelling())
+
+        with (
+            patch.object(eq, "EXECUTOR_ALIVE_BEAT_SECONDS", 0),
+            patch.object(eq, "EXECUTOR_ALIVE_GIVE_UP_SECONDS", 0),
+            patch.object(eq, "hold_run_alive", _hold),
+        ):
+            run = asyncio.create_task(_run())
+            if save_fails:
+                with pytest.raises(ValueError, match="store refused"):
+                    await asyncio.wait_for(run, timeout=5)
+            else:
+                await asyncio.wait_for(run, timeout=5)
+
+        assert saved == ([] if save_fails else ["finish"])
+        assert not run.cancelled()
+        # The beat's cancel was taken, not left owed to whatever scope the run sits in.
+        assert cancels_owed == [0]
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("by", ["deadline", "cancel"])
+    async def test_a_beat_that_gave_up_before_the_finish_takes_no_later_cancel_for_it(
+        self, redis, by: str
+    ) -> None:
+        """Regression for #1947 review: a beat already stopped made the finish swallow a deadline or a shutdown."""
+        ended: list[str] = []
+
+        async def _finish() -> None:
+            try:
+                for _ in range(5):
+                    await asyncio.sleep(0)
+                ended.append("saved")
+            except asyncio.CancelledError:
+                ended.append("cancelled")
+                raise
+
+        gave_up_earlier = asyncio.ensure_future(asyncio.sleep(0))
+        await gave_up_earlier
+
+        if by == "deadline":
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(0):
+                    await eq.finish_while_alive(gave_up_earlier, _finish())
+        else:
+            run = asyncio.create_task(eq.finish_while_alive(gave_up_earlier, _finish()))
+            await asyncio.sleep(0)
+            run.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await run
+        await asyncio.sleep(0)
+
+        assert ended == ["cancelled"]
+
+    @pytest.mark.regression
+    async def test_a_cancel_beside_the_beats_give_up_still_stops_the_finish(self, redis) -> None:
+        """Regression for #1947 review: the beat's one uncancel swallowed a shutdown that landed with it."""
+        ended: list[str] = []
+        holder: list[asyncio.Task[None]] = []
+
+        async def _finish() -> None:
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                ended.append("cancelled")
+                raise
+
+        async def _beat_gives_up_as_a_shutdown_lands() -> None:
+            await asyncio.sleep(0)
+            holder[0].cancel()
+            holder[0].cancel()
+
+        async def _run() -> None:
+            alive = asyncio.ensure_future(_beat_gives_up_as_a_shutdown_lands())
+            await eq.finish_while_alive(alive, _finish())
+
+        run = asyncio.create_task(_run())
+        holder.append(run)
+
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(asyncio.shield(run), timeout=5)
+        assert ended == ["cancelled"]
+
+    async def test_a_finish_under_way_is_still_cancelled_by_anyone_but_its_own_beat(
+        self, redis
+    ) -> None:
+        started = asyncio.Event()
+        ended: list[str] = []
+
+        async def _finish() -> None:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                ended.append("cancelled")
+
+        alive = await keep_alive(CONVERSATION, "s1:t1")
+        run = asyncio.create_task(eq.finish_while_alive(alive, _finish()))
+        await started.wait()
+        run.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await run
+        await asyncio.sleep(0)
+        assert ended == ["cancelled"]
+        assert alive.cancelled() or alive.cancelling()
+
 
 class TestReadExecutorActivity:
     async def test_no_lock_reads_idle(self, redis) -> None:

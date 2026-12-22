@@ -5,7 +5,7 @@ its column cannot drift apart.
 """
 
 from collections.abc import Hashable
-from datetime import date, datetime
+from datetime import date
 from typing import Annotated, TypeVar
 
 from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints
@@ -59,16 +59,8 @@ def is_iso_day(value: str) -> str:
     return value
 
 
-def is_iso_datetime(value: str) -> str:
-    """Return value when it is an ISO date and time."""
-    datetime.fromisoformat(value)
-    return value
-
-
 #: A calendar day as an ISO string (2026-12-09), which a date column reads.
 IsoDay = Annotated[str, AfterValidator(is_iso_day)]
-#: A date and time as an ISO string, which a timestamp column reads.
-IsoDateTime = Annotated[str, AfterValidator(is_iso_datetime)]
 
 
 _IdT = TypeVar("_IdT", bound=Hashable)

@@ -37,6 +37,7 @@ from app.agents.core.background.executor_queue import (
     break_holder_lock,
     build_lock_value,
     build_run_item,
+    finish_while_alive,
     hold_run_alive,
     keep_alive,
     prepare_run_from_item,
@@ -349,8 +350,9 @@ async def _run_executor(
                 if result_type == "error":
                     lifecycle.failure_reason = error_type
             finally:
-                alive.cancel()
-                await _finalize_executor_run(run, result_text, result_type, run_ctx, cut=cut)
+                await finish_while_alive(
+                    alive, _finalize_executor_run(run, result_text, result_type, run_ctx, cut=cut)
+                )
     return cut
 
 

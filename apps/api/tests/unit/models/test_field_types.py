@@ -17,7 +17,6 @@ from app.models.field_types import (
     FiniteFloat,
     Int32,
     Int64,
-    IsoDateTime,
     IsoDay,
     MediaType,
     NonBlankStr,
@@ -41,7 +40,6 @@ class _Fields(BaseModel):
     object_id: ObjectIdStr = "6b186d3621a7b3e563cbd586"
     email: StoredEmail = "a@b.co"
     day: IsoDay = "2026-01-01"
-    moment: IsoDateTime = "2026-01-01T00:00:00+00:00"
     trigger: TriggerName = next(iter(TRIGGER_CONFIG_CLASSES))
 
 
@@ -63,7 +61,6 @@ class _Fields(BaseModel):
         ("email", "no-at-sign"),
         ("email", "a@b@c"),
         ("day", "2026-13-45"),
-        ("moment", "yesterday"),
         ("trigger", "no_such_trigger"),
     ],
 )
@@ -79,7 +76,6 @@ def test_a_shared_field_type_refuses_what_its_column_refuses(field: str, value: 
         ("int64", 2**63 - 1),
         ("finite", 1.5),
         ("day", "2026-12-09"),
-        ("moment", "2026-12-09T10:00:00+00:00"),
     ],
 )
 def test_a_shared_field_type_keeps_the_edge_of_its_range(field: str, value: object) -> None:

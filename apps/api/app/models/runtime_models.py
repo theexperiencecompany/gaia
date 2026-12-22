@@ -30,7 +30,7 @@ class InstanceSettingsDocument(Document):
 
 
 class InstanceSettingsUpdate(BaseModel):
-    """Typed ``$set`` fields for an instance setting."""
+    """Typed fields to set on an instance setting."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -50,7 +50,7 @@ class ProviderCredentialDocument(Document):
 
 
 class ProviderCredentialUpdate(BaseModel):
-    """Typed ``$set`` fields for a stored provider credential."""
+    """Typed fields to set on a stored provider credential."""
 
     model_config = ConfigDict(extra="forbid")
 

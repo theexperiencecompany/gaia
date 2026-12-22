@@ -593,7 +593,7 @@ class PlaybookDocument(PlaybookBody, Document):
 
 
 class PlaybookUpdate(BaseModel):
-    """Partial ``$set`` update for a playbook."""
+    """Partial update for a playbook."""
 
     model_config = ConfigDict(extra="forbid")
 

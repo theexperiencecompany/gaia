@@ -298,8 +298,8 @@ async def _tool_message_payloads(
     # With no stream there is no session to dedup in, and the claim is always granted.
     if stream_id is None or claim_tool_output(stream_id, chunk.tool_call_id):
         yield ToolOutputEvent(
-            tool_output=ToolOutputPayload(
-                tool_call_id=chunk.tool_call_id, output=extract_text_content(chunk.content)
+            tool_output=ToolOutputPayload.of_message(
+                chunk.tool_call_id, extract_text_content(chunk.content), chunk.artifact
             )
         )
     app_meta = pending_mcp_apps.pop(chunk.tool_call_id, None)

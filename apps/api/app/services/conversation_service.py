@@ -122,7 +122,7 @@ async def create_conversation_service(
     if not user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
 
-    created_at = datetime.now(UTC).isoformat()
+    created_at = datetime.now(UTC)
     document = ConversationDocument(
         user_id=user_id,
         conversation_id=conversation.conversation_id,
@@ -322,7 +322,7 @@ async def get_or_create_todo_conversation(user_id: str, todo_id: str, title: str
         description=title,
         todo_id=todo_id,
         source=ConversationSource.BACKGROUND,
-        createdAt=datetime.now(UTC).isoformat(),
+        createdAt=datetime.now(UTC),
     )
     if await conversation_repository.try_create(document):
         return document.conversation_id
@@ -413,7 +413,7 @@ async def log_in_system_conversation(
         system_purpose=chat.purpose,
         is_unread=True,
         source=ConversationSource.WORKFLOW_SYSTEM,
-        createdAt=datetime.now(UTC).isoformat(),
+        createdAt=datetime.now(UTC),
     )
     appended = await _open_with_first_entry(ports, document, entry, chat.workflow_id)
     capture(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import contextlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import posixpath
 import time
 from typing import Annotated
@@ -39,6 +39,7 @@ from app.constants.sandbox import (
 from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL
 from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
+from app.models.stream_events import ToolRunOutcome
 from app.models.todo_models import TodoDocument
 from app.services.agent_lab.lab_runs import (
     LAB_SEED_TIMEOUT_SECONDS,
@@ -73,8 +74,19 @@ from app.templates.docstrings.coding_tools_docs import BASH_TOOL
 from shared.py.wide_events import log
 
 
-def _emit_bash_error(run_id: str, chunk: str, return_message: str, session_id: str | None) -> str:
-    """Emit a terminal error event for a bash run and return the error string."""
+@dataclass(frozen=True)
+class _BashResult:
+    """What one bash call returns to the model, and how it ended for the client."""
+
+    text: str
+    exit_code: int | None = None
+    failed: bool = False
+
+
+def _emit_bash_error(
+    run_id: str, chunk: str, return_message: str, session_id: str | None
+) -> _BashResult:
+    """Emit a terminal error event for a bash run and return the failed result."""
     safe_emit(
         {
             "bash_data": {
@@ -87,7 +99,7 @@ def _emit_bash_error(run_id: str, chunk: str, return_message: str, session_id: s
         },
         session_id=session_id,
     )
-    return return_message
+    return _BashResult(return_message, failed=True)
 
 
 def _resolve_cwd(cwd: str, session_id: str | None) -> tuple[str, str | None]:
@@ -127,7 +139,7 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
     space is the whole registry.
     """
 
-    @tool
+    @tool(response_format="content_and_artifact")
     @with_rate_limiting("bash_execution")
     @with_doc(BASH_TOOL)
     async def bash(
@@ -149,7 +161,7 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
             "Tracked todo id: seed a sandbox run and subscribe the todo to its "
             "events before running. See SANDBOX RUNS in the description.",
         ] = None,
-    ) -> str:
+    ) -> tuple[str, ToolRunOutcome]:
         """Run a shell command in the user's persistent coding sandbox."""
         request = _BashRequest(
             command=command,
@@ -158,7 +170,8 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
             background=background,
             run_todo_id=run_todo_id,
         )
-        return await _run_bash(config=config, request=request, scoped_tools=scoped_tools)
+        result = await _run_bash(config=config, request=request, scoped_tools=scoped_tools)
+        return result.text, ToolRunOutcome(exit_code=result.exit_code, failed=result.failed)
 
     return bash
 
@@ -323,7 +336,7 @@ async def _run_sandbox_command(
     background: bool,
     lab: _LabRun | None,
     run_todo_id: str | None,
-) -> str:
+) -> _BashResult:
     """Run the command detached or in the foreground; a run that never started unsubscribes."""
     try:
         if background:
@@ -372,7 +385,7 @@ async def _prepare_invocation(
     )
 
 
-async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) -> str:
+async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) -> _BashResult:
     """Run one prepared invocation in the sandbox: env, lab setup, dispatch, artifacts."""
     try:
         async with fs_timer(FsOps.TOOL_BASH), acquire_sandbox(run.user_id) as sbx:
@@ -409,11 +422,11 @@ async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) 
                     links = await _publish_artifacts(
                         sbx, run.user_id, run.session_id, changed_since=started_at
                     )
-                result += artifact_links_note(links)
+                result = replace(result, text=result.text + artifact_links_note(links))
             # Equivalent under mutation: lab is set exactly when run_todo_id is
             # (_lab_run_and_env); the second test only narrows run_todo_id's type.
             if lab is not None and run_todo_id is not None:  # pragma: no mutate
-                result = f"{result}\n{_lab_footer(lab, run_todo_id)}"
+                result = replace(result, text=f"{result.text}\n{_lab_footer(lab, run_todo_id)}")
             return result
     except SandboxAcquisitionError as e:
         return _emit_bash_error(
@@ -435,13 +448,13 @@ async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) 
 
 async def _run_bash(
     *, config: RunnableConfig, request: _BashRequest, scoped_tools: Mapping[str, BaseTool] | None
-) -> str:
+) -> _BashResult:
     """Run one bash tool call: validate, resolve identity, execute in the sandbox."""
     log.set(tool={"name": "bash", "action": "execute"})
 
     run = await _prepare_invocation(config=config, request=request, scoped_tools=scoped_tools)
     if isinstance(run, str):
-        return run
+        return _BashResult(run, failed=True)
 
     safe_emit(
         {
@@ -509,7 +522,7 @@ async def _publish_artifacts(
 
 async def _run_foreground(
     sbx: CodingSandbox, run: _BashInvocation, envs: dict[str, str] | None = None
-) -> str:
+) -> _BashResult:
     """Run a command synchronously and stream stdout/stderr chunks."""
 
     def _on_stdout(chunk: str) -> None:
@@ -568,12 +581,14 @@ async def _run_foreground(
         parts.append("stdout:\n" + result.stdout)
     if result.stderr:
         parts.append("stderr:\n" + result.stderr)
-    return "\n\n".join(parts)
+    return _BashResult(
+        "\n\n".join(parts), exit_code=result.exit_code, failed=bool(result.exit_code)
+    )
 
 
 async def _run_background(
     sbx: CodingSandbox, run: _BashInvocation, envs: dict[str, str] | None = None
-) -> str:
+) -> _BashResult:
     """Detach a long-running command and return its pid + log path.
 
     The nohup child inherits ``envs``, so background scripts can call GAIA
@@ -607,7 +622,7 @@ async def _run_background(
         },
         session_id=run.session_id,
     )
-    return (
+    return _BashResult(
         f"Started in background. pid={pid}, log_path={log_path}\n"
         f'Tail the log via bash("tail -f {log_path}")'
     )

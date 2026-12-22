@@ -54,7 +54,7 @@ runs:
         echo "pnpm $(pnpm --version) via corepack (home: $COREPACK_HOME)"
 
     - name: Setup Node.js (cache the pnpm store)
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.1
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.0.1
       with:
         node-version-file: ".node-version"
         cache: "pnpm"
