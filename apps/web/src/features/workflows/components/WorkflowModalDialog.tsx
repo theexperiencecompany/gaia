@@ -172,7 +172,8 @@ export default function WorkflowModalDialog({
     reset: resetFormValues,
     setValue,
     watch,
-    formState: { errors },
+    // Reading dirtyFields is what makes the form track them, for keepDirtyValues below.
+    formState: { errors, dirtyFields: _dirtyFields },
   } = form;
 
   // Watch form data for change detection
@@ -256,7 +257,7 @@ export default function WorkflowModalDialog({
 
     // Handle draft data from AI-generated workflow
     if (mode === "create" && draftData) {
-      resetFormValues(buildDraftFormValues(draftData, triggerSchemas));
+      resetFormValues(buildDraftFormValues(draftData, undefined));
       dispatch({ type: "activated", value: true });
       dispatch({ type: "phase", phase: "form" });
       return;
@@ -266,7 +267,16 @@ export default function WorkflowModalDialog({
     resetFormValues(getDefaultFormValues());
     dispatch({ type: "activated", value: true });
     dispatch({ type: "phase", phase: "form" });
-  }, [mode, currentWorkflow, draftData, triggerSchemas, resetFormValues]);
+  }, [mode, currentWorkflow, draftData, resetFormValues]);
+
+  // The trigger list can load after the form opens: it completes a draft's trigger
+  // and keeps whatever was edited meanwhile. Nothing else in the form depends on it.
+  useEffect(() => {
+    if (mode !== "create" || !draftData || !triggerSchemas) return;
+    resetFormValues(buildDraftFormValues(draftData, triggerSchemas), {
+      keepDirtyValues: true,
+    });
+  }, [mode, draftData, triggerSchemas, resetFormValues]);
 
   // Save-readiness rules (change detection + disabled state)
   const { isSaveDisabled } = useWorkflowSaveGate({
