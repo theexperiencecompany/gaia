@@ -549,7 +549,7 @@ def test_a_proposed_event_is_taken_by_name_not_by_a_bare_yes() -> None:
     assert "named so the user can take it by name" in today
     assert 'say "add Arjun call" to add it' in today
     assert "reply yes to add" not in today
-    assert "for a proposal — what someone else asks for or merely suggests" in "\n".join(
+    assert "for a proposal (what someone else asks for or merely suggests)" in "\n".join(
         _step(EVENTS_STEP)
     )
 
