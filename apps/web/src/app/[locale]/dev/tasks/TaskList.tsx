@@ -1,7 +1,7 @@
 "use client";
 
-import { PlusSignIcon, RepeatIcon } from "@icons";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { PlusSignIcon } from "@icons";
+import { createContext, type ReactNode, useContext } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { appName } from "../marketplace/appModel";
 import TaskRow from "./TaskRow";
@@ -105,7 +105,6 @@ export function OwnerSection({
   /** A to-do being typed, shown above this section's rows. */
   draftRow?: ReactNode;
 }) {
-  const [showsOff, setShowsOff] = useState(false);
   const isSearching = view.query.trim() !== "";
   const open = sorted(
     tasks.filter((task) => task.state !== "done"),
@@ -119,9 +118,10 @@ export function OwnerSection({
   const running = repeating.filter((task) => task.state !== "paused");
   const turnedOff = repeating.filter((task) => task.state === "paused");
   // With nothing running, the ones switched off are the whole list, so they show.
-  const isOffListed = view.showOff || isSearching || running.length === 0;
   const shownRepeating =
-    isOffListed || showsOff ? [...running, ...turnedOff] : running;
+    view.showOff || isSearching || running.length === 0
+      ? [...running, ...turnedOff]
+      : running;
   const oneOff = open.filter((task) => !repeating.includes(task));
   // By date, a new task is typed where undated ones begin and lands there; otherwise on top.
   const dated =
@@ -176,10 +176,7 @@ export function OwnerSection({
       />
       {shownRepeating.length > 0 && (
         <>
-          <h3 className="flex items-center gap-3 px-2 pt-6 pb-1 text-[13px] font-medium text-zinc-400">
-            <span className="flex w-7 shrink-0 justify-center">
-              <RepeatIcon className="size-3.5" />
-            </span>
+          <h3 className="px-2 pt-6 pb-1 text-[13px] font-medium text-zinc-400">
             Repeating
           </h3>
           <Rows
@@ -188,20 +185,6 @@ export function OwnerSection({
             onToggleDone={onToggleDone}
             onOpen={onOpen}
           />
-          {turnedOff.length > 0 && !isOffListed && (
-            <GaiaButton
-              size="sm"
-              variant="text"
-              inset="none"
-              tone="faint"
-              hoverTone="bright"
-              aria-expanded={showsOff}
-              onPress={() => setShowsOff(!showsOff)}
-              className="ml-12 h-8 min-w-0 text-[13px]"
-            >
-              {showsOff ? "Hide disabled" : `${turnedOff.length} disabled`}
-            </GaiaButton>
-          )}
         </>
       )}
     </TaskSection>

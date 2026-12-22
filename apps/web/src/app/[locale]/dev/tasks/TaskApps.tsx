@@ -3,90 +3,75 @@
 import { Popover } from "@heroui/react";
 import { PuzzleIcon } from "@icons";
 
-import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
+import { cn } from "@/lib/utils";
 import { appName } from "../marketplace/appModel";
 import { AppIcon, MAX_LOGOS } from "./AppIcon";
 import { MenuHeading, Property } from "./Property";
-import { type Task, waitsOnApps, withApp } from "./taskModel";
+import type { Task } from "./taskModel";
 
 /**
- * The apps GAIA uses for this task (integration_ids): one by name, several as
- * their logos, all of them named in the list it opens. One that is not connected
- * turns into the action that connects it, unless it paused the task: AppTrouble says so.
+ * The apps GAIA uses for this task (integration_ids): one by name, several as their
+ * logos, all named in the list it opens. One that isn't connected is dimmed here;
+ * AppTrouble says what that stops.
  */
-export default function TaskApps({
-  task,
-  update,
-}: {
-  task: Task;
-  update: (patch: Partial<Task>) => void;
-}) {
+export default function TaskApps({ task }: { task: Task }) {
   const missing = task.disconnected ?? [];
-  const connected = task.integrations.filter((id) => !missing.includes(id));
-  if (connected.length === 0 && missing.length === 0) return null;
-  const next = waitsOnApps(task) ? undefined : missing[0];
-
+  const apps = [...new Set([...task.integrations, ...missing])];
+  if (apps.length === 0) return null;
+  const dim = (id: string) =>
+    cn("flex", missing.includes(id) && "opacity-40 grayscale");
   return (
-    <>
-      {connected.length > 0 && (
-        <Popover>
-          <Property
-            label="Apps"
-            prefix="Uses"
-            icon={<PuzzleIcon className="size-4" />}
-          >
-            {connected.slice(0, MAX_LOGOS).map((id) => (
-              <AppIcon key={id} id={id} size={16} />
+    <Popover>
+      <Property
+        label="Apps"
+        prefix="Uses"
+        icon={<PuzzleIcon className="size-4" />}
+      >
+        {apps.slice(0, MAX_LOGOS).map((id) => (
+          <span key={id} className={dim(id)}>
+            <AppIcon id={id} size={16} />
+          </span>
+        ))}
+        {apps.length === 1 && (
+          <span title={appName(apps[0])} className="truncate">
+            {appName(apps[0])}
+          </span>
+        )}
+        {apps.length > MAX_LOGOS && (
+          <span className="text-zinc-500">+{apps.length - MAX_LOGOS}</span>
+        )}
+      </Property>
+      <Popover.Content
+        placement="bottom start"
+        offset={4}
+        className={shapeVariants({
+          shape: "md",
+          className: "w-56 outline-none",
+        })}
+      >
+        <div className="w-full p-1 pb-2">
+          <MenuHeading>Apps</MenuHeading>
+          <ul>
+            {apps.map((id) => (
+              <li
+                key={id}
+                className="flex h-8 items-center gap-2 px-2 text-sm text-zinc-200"
+              >
+                <span className={dim(id)}>
+                  <AppIcon id={id} size={16} />
+                </span>
+                {appName(id)}
+                {missing.includes(id) && (
+                  <span className="ml-auto text-[13px] text-amber-400">
+                    Not connected
+                  </span>
+                )}
+              </li>
             ))}
-            {connected.length === 1 && (
-              <span title={appName(connected[0])} className="truncate">
-                {appName(connected[0])}
-              </span>
-            )}
-            {connected.length > MAX_LOGOS && (
-              <span className="text-zinc-500">
-                +{connected.length - MAX_LOGOS}
-              </span>
-            )}
-          </Property>
-          <Popover.Content
-            placement="bottom start"
-            offset={4}
-            className={shapeVariants({
-              shape: "md",
-              className: "w-56 outline-none",
-            })}
-          >
-            <div className="w-full p-1 pb-2">
-              <MenuHeading>Apps</MenuHeading>
-              <ul>
-                {connected.map((id) => (
-                  <li
-                    key={id}
-                    className="flex h-8 items-center gap-2 px-2 text-sm text-zinc-200"
-                  >
-                    <AppIcon id={id} size={16} />
-                    {appName(id)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </Popover.Content>
-        </Popover>
-      )}
-      {next && (
-        <GaiaButton
-          size="sm"
-          variant="warning-soft"
-          inset="tight"
-          onPress={() => update(withApp(task, next))}
-          className="my-1 h-8 min-w-0 gap-1.5 text-[13px]"
-        >
-          <AppIcon id={next} size={16} />
-          Connect {appName(next)}
-        </GaiaButton>
-      )}
-    </>
+          </ul>
+        </div>
+      </Popover.Content>
+    </Popover>
   );
 }

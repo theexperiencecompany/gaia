@@ -7,11 +7,13 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { toast } from "@/lib/toast";
 import { EXPLORE_PATH } from "../explore/TemplateRow";
+import { demoOffer, OFFER_MS } from "./demoOffers";
 import { NewTodoRow } from "./NewTask";
 import NewTaskModal from "./NewTaskModal";
 import { blankTask } from "./newTaskModel";
 import { PanelFocus } from "./PanelFocus";
 import type { AskAnswer } from "./TaskAsk";
+import { TaskChat } from "./TaskChat";
 import { OwnerSection, Rows, SelectedTask } from "./TaskList";
 import TaskPanel from "./TaskPanel";
 import TaskSection from "./TaskSection";
@@ -102,12 +104,37 @@ export default function TasksBoard({
     setCreating(null);
     setComposing({ assignee });
   };
+  /** The task you are talking to GAIA about, and what you said. */
+  const [chat, setChat] = useState<{ id: string; messages: string[] } | null>(
+    null,
+  );
+  const chatTask = tasks.find((task) => task.id === chat?.id);
+  const ask = (task: Task, text: string) => {
+    setChat((current) => ({
+      id: task.id,
+      messages: [...(current?.id === task.id ? current.messages : []), text],
+    }));
+    setOpenTask(null);
+  };
   const open = (task: Task) => {
     setCreating(null);
     setComposing(null);
     setOpenTask(task);
   };
-  const add = (task: Task) => setTasks((current) => [task, ...current]);
+  const add = (task: Task) => {
+    setTasks((current) => [task, ...current]);
+    const offer = task.assignee === "you" && demoOffer(task.title);
+    if (!offer) return;
+    setTimeout(
+      () =>
+        setTasks((current) =>
+          current.map((item) =>
+            item.id === task.id ? { ...item, offer } : item,
+          ),
+        ),
+      OFFER_MS,
+    );
+  };
   const remove = (gone: Task) => {
     setOpenTask(null);
     setTasks((current) =>
@@ -172,107 +199,120 @@ export default function TasksBoard({
     <SelectedTask.Provider value={opened?.id}>
       <div className="dark relative flex h-full w-full bg-primary-bg text-zinc-100 selection:bg-[#00364b] selection:text-accent">
         <main className="min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
-            <div className="flex items-center justify-between px-2">
-              <h1 className="text-xl leading-7 font-medium text-zinc-100">
-                Tasks
-              </h1>
-              <div className="flex items-center gap-1">
-                <ViewMenu view={view} apps={appsIn(tasks)} onChange={setView} />
-                <LinkButton
-                  href={EXPLORE_PATH}
-                  size="sm"
-                  variant="quiet"
-                  tone="muted"
-                  hoverTone="bright"
-                  className="text-[13px]"
-                >
-                  Explore
-                </LinkButton>
-                <GaiaButton
-                  size="sm"
-                  variant="tertiary"
-                  tone="strong"
-                  onPress={() => compose()}
-                  className="text-[13px]"
-                >
-                  <PlusSignIcon className="size-4" />
-                  New task
-                </GaiaButton>
+          {chat && chatTask ? (
+            <TaskChat
+              task={chatTask}
+              messages={chat.messages}
+              onOpen={() => open(chatTask)}
+              onBack={() => setChat(null)}
+            />
+          ) : (
+            <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
+              <div className="flex items-center justify-between px-2">
+                <h1 className="text-xl leading-7 font-medium text-zinc-100">
+                  Tasks
+                </h1>
+                <div className="flex items-center gap-1">
+                  <ViewMenu
+                    view={view}
+                    apps={appsIn(tasks)}
+                    onChange={setView}
+                  />
+                  <LinkButton
+                    href={EXPLORE_PATH}
+                    size="sm"
+                    variant="quiet"
+                    tone="muted"
+                    hoverTone="bright"
+                    className="text-[13px]"
+                  >
+                    Explore
+                  </LinkButton>
+                  <GaiaButton
+                    size="sm"
+                    variant="tertiary"
+                    tone="strong"
+                    onPress={() => compose()}
+                    className="text-[13px]"
+                  >
+                    <PlusSignIcon className="size-4" />
+                    New task
+                  </GaiaButton>
+                </div>
               </div>
+
+              {belowHeading}
+
+              {needsYou.length > 0 && (
+                <TaskSection
+                  id="needs-you"
+                  title="Needs you"
+                  count={needsYou.length}
+                  urgent
+                >
+                  <Rows
+                    tasks={needsYou}
+                    all={tasks}
+                    isNeedFirst
+                    onToggleDone={toggleDone}
+                    onOpen={open}
+                  />
+                </TaskSection>
+              )}
+
+              {view.query.trim() && needsYou.length + topLevel.length === 0 && (
+                <p className="px-2 text-sm leading-5 text-zinc-500">
+                  No task named "{view.query.trim()}".
+                </p>
+              )}
+
+              {tasks.length === 0 && !creating ? (
+                <p className="px-2 text-sm leading-5 text-zinc-500">
+                  No tasks yet. Add one for yourself, or hand one to GAIA.
+                </p>
+              ) : (
+                <>
+                  {view.owner !== "gaia" && (
+                    <OwnerSection
+                      id="mine"
+                      view={view}
+                      title="On your plate"
+                      emptyLine="Nothing on your plate."
+                      tasks={mine}
+                      all={tasks}
+                      onToggleDone={toggleDone}
+                      onOpen={open}
+                      onNew={() => startNew("you")}
+                      draftRow={
+                        creating === "you" && (
+                          <NewTodoRow
+                            onCreate={(task) => {
+                              add(task);
+                              open(task);
+                            }}
+                            onDone={() => setCreating(null)}
+                          />
+                        )
+                      }
+                    />
+                  )}
+                  {view.owner !== "you" && (
+                    <OwnerSection
+                      id="gaia"
+                      view={view}
+                      title="On GAIA's plate"
+                      emptyLine="Nothing on GAIA's plate."
+                      tasks={gaias}
+                      all={tasks}
+                      onToggleDone={toggleDone}
+                      onOpen={open}
+                      onNew={() => compose("gaia")}
+                    />
+                  )}
+                </>
+              )}
             </div>
-
-            {belowHeading}
-
-            {needsYou.length > 0 && (
-              <TaskSection
-                id="needs-you"
-                title="Needs you"
-                count={needsYou.length}
-                urgent
-              >
-                <Rows
-                  tasks={needsYou}
-                  all={tasks}
-                  isNeedFirst
-                  onToggleDone={toggleDone}
-                  onOpen={open}
-                />
-              </TaskSection>
-            )}
-
-            {view.query.trim() && needsYou.length + topLevel.length === 0 && (
-              <p className="px-2 text-sm leading-5 text-zinc-500">
-                No task named "{view.query.trim()}".
-              </p>
-            )}
-
-            {tasks.length === 0 && !creating ? (
-              <p className="px-2 text-sm leading-5 text-zinc-500">
-                No tasks yet. Add one for yourself, or hand one to GAIA.
-              </p>
-            ) : (
-              <>
-                {view.owner !== "gaia" && (
-                  <OwnerSection
-                    id="mine"
-                    view={view}
-                    title="On your plate"
-                    emptyLine="Nothing on your plate."
-                    tasks={mine}
-                    all={tasks}
-                    onToggleDone={toggleDone}
-                    onOpen={open}
-                    onNew={() => startNew("you")}
-                    draftRow={
-                      creating === "you" && (
-                        <NewTodoRow
-                          onCreate={(task) => {
-                            add(task);
-                            open(task);
-                          }}
-                          onDone={() => setCreating(null)}
-                        />
-                      )
-                    }
-                  />
-                )}
-                {view.owner !== "you" && (
-                  <OwnerSection
-                    id="gaia"
-                    view={view}
-                    title="On GAIA's plate"
-                    emptyLine="Nothing on GAIA's plate."
-                    tasks={gaias}
-                    all={tasks}
-                    onToggleDone={toggleDone}
-                    onOpen={open}
-                    onNew={() => compose("gaia")}
-                  />
-                )}
-              </>
-            )}
-          </div>
+          )}
         </main>
       </div>
 
@@ -310,6 +350,7 @@ export default function TasksBoard({
               onOpen={open}
               onToggleDone={toggleDone}
               onAcceptOffer={acceptOffer}
+              onAsk={ask}
               isPublished={published.includes(opened.id)}
               onPublish={() => publish(opened)}
               onUnpublish={() => unpublish(opened)}

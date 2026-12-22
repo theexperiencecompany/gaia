@@ -945,6 +945,7 @@
 @source "../../[locale]/dev/tasks/AppTrouble.tsx";
 @source "../../[locale]/dev/tasks/AskShell.tsx";
 @source "../../[locale]/dev/tasks/clippedTitle.ts";
+@source "../../[locale]/dev/tasks/demoOffers.ts";
 @source "../../[locale]/dev/tasks/demoTasks.ts";
 @source "../../[locale]/dev/tasks/demoTriggers.ts";
 @source "../../[locale]/dev/tasks/demoWatches.ts";
@@ -952,6 +953,7 @@
 @source "../../[locale]/dev/tasks/EventPane.tsx";
 @source "../../[locale]/dev/tasks/EventSettings.tsx";
 @source "../../[locale]/dev/tasks/layout.tsx";
+@source "../../[locale]/dev/tasks/MessageField.tsx";
 @source "../../[locale]/dev/tasks/MetaChip.tsx";
 @source "../../[locale]/dev/tasks/NewTask.tsx";
 @source "../../[locale]/dev/tasks/NewTaskModal.tsx";
@@ -969,6 +971,7 @@
 @source "../../[locale]/dev/tasks/statusModel.ts";
 @source "../../[locale]/dev/tasks/TaskApps.tsx";
 @source "../../[locale]/dev/tasks/TaskAsk.tsx";
+@source "../../[locale]/dev/tasks/TaskChat.tsx";
 @source "../../[locale]/dev/tasks/TaskCheckbox.tsx";
 @source "../../[locale]/dev/tasks/TaskFacts.tsx";
 @source "../../[locale]/dev/tasks/TaskGlyph.tsx";
@@ -980,6 +983,7 @@
 @source "../../[locale]/dev/tasks/TaskMore.tsx";
 @source "../../[locale]/dev/tasks/TaskNote.tsx";
 @source "../../[locale]/dev/tasks/TaskNow.tsx";
+@source "../../[locale]/dev/tasks/TaskOffer.tsx";
 @source "../../[locale]/dev/tasks/TaskPanel.tsx";
 @source "../../[locale]/dev/tasks/TaskRecord.tsx";
 @source "../../[locale]/dev/tasks/TaskRow.tsx";

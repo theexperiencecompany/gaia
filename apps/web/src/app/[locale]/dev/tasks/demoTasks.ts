@@ -190,6 +190,7 @@ export const DEMO_TASKS: Task[] = [
   {
     ...base,
     id: "dry-cleaning",
+    offer: "Hold 20 minutes on Thursday, when you're free after 5",
     title: "Pick up dry cleaning",
     assignee: "you",
     state: "open",
@@ -356,7 +357,8 @@ export const DEMO_TASKS: Task[] = [
     assignee: "gaia",
     state: "scheduled",
     when: inDays(2, "9:00"),
-    status: "Starts from your Notion metrics page",
+    instructions:
+      "Take November's numbers from the metrics page in Notion, write it like October's update, and email it to the investor list.",
     integrations: ["notion", "gmail"],
     disconnected: ["notion"],
   },

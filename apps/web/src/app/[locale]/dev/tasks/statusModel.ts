@@ -1,4 +1,5 @@
-import type { Task, TaskAsk } from "./taskModel";
+import { appName } from "../marketplace/appModel";
+import { type Need, needOf, type Task, type TaskAsk } from "./taskModel";
 import { watchStatus } from "./watchModel";
 import { checkDay } from "./whenModel";
 
@@ -55,6 +56,21 @@ export function nowOf(task: Task): Now | undefined {
         ? { kind: "checking", text: "Checks again", next }
         : undefined;
   }
+}
+
+const NEEDS: Record<Exclude<Need, "reconnect" | "connect">, string> = {
+  approval: "Needs approval",
+  question: "Has a question",
+  blind: "Can't check it",
+};
+
+/** What a task needs from you, in two or three words; a missing app is named. */
+export function needLabel(task: Task): string | undefined {
+  const need = needOf(task);
+  if (need !== "reconnect" && need !== "connect") return need && NEEDS[need];
+  const [app] = task.disconnected ?? [];
+  const verb = need === "reconnect" ? "Reconnect" : "Connect";
+  return app ? `${verb} ${appName(app)}` : `${verb} an app`;
 }
 
 /** What happens to an unanswered question (if_no_reply), by when it expires. */

@@ -228,7 +228,6 @@ apps/web/src/features/todo/components/fields/LabelsFieldChip.tsx:Input:hover:bg-
 apps/web/src/features/use-cases/components/UseCaseSection.tsx:Chip:bg-white/5!
 apps/web/src/features/whats-new/components/WhatsNewCard.tsx:GaiaButton:bg-zinc-900/60
 apps/web/src/features/whats-new/components/WhatsNewCard.tsx:GaiaButton:hover:bg-zinc-900
-apps/web/src/features/workflows/components/workflow-modal/WorkflowIconPicker.tsx:Input:bg-transparent
 apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.List:bg-zinc-800/80
 apps/web/src/features/workflows/components/workflow-modal/WorkflowTriggerSection.tsx:Tabs.List:bg-zinc-800/60
 apps/web/src/features/workflows/triggers/components/GateSkipList.tsx:GaiaButton:data-[hover=true]:bg-zinc-800/60

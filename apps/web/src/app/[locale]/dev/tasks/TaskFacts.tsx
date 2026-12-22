@@ -19,7 +19,10 @@ import TaskApps from "./TaskApps";
 import { WHEN_ICONS } from "./taskIcons";
 import {
   type Delivery,
+  deliveriesFor,
+  deliveryOf,
   isOnDemand,
+  isRepeating,
   type StatusFlag,
   type Task,
   type TaskWhen,
@@ -28,7 +31,7 @@ import {
 } from "./taskModel";
 import { WatchIcon } from "./WatchIcon";
 import { WhenPopover } from "./WhenField";
-import { checkDay } from "./whenModel";
+import { briefOn, checkDay } from "./whenModel";
 
 const FLAG = <Flag02Icon className="size-4" />;
 const BELL = <Notification01Icon className="size-4" />;
@@ -60,33 +63,33 @@ export const PRIORITIES: Choice<Priority>[] = [
   { key: "none", label: "No priority", inMenu: "None", icon: FLAG },
 ];
 
-/** How GAIA's word about a task reaches you, said as what it does. */
-const TELLS: Choice<Delivery>[] = [
-  {
-    key: "now",
-    label: "Tells you right away",
-    inMenu: "Right away",
-    icon: BELL,
-  },
-  { key: "brief", label: "In your daily brief", icon: PAPER },
-  {
-    key: "silent",
-    label: "Runs quietly",
-    inMenu: "Don't tell me",
-    icon: MUTED,
-  },
-];
-
-const REMINDS: Choice<Delivery>[] = [
-  { key: "now", label: "Reminds you", inMenu: "When it's due", icon: BELL },
-  { key: "brief", label: "In your daily brief", icon: PAPER },
-  {
-    key: "silent",
-    label: "No reminder",
-    inMenu: "Don't remind me",
-    icon: MUTED,
-  },
-];
+/** How word about a task reaches you, as a sentence that agrees with its date. */
+function deliveryChoice(task: Task, key: Delivery): Choice<Delivery> {
+  const isGaia = task.assignee === "gaia";
+  if (key === "brief") {
+    const brief = isGaia
+      ? `your ${isRepeating(task.when) ? "daily" : "next"} brief`
+      : briefOn(task.when);
+    return {
+      key,
+      label: isGaia ? `Tells you in ${brief}` : `In ${brief}`,
+      inMenu: `In ${brief}`,
+      icon: PAPER,
+    };
+  }
+  if (key === "now")
+    return isGaia
+      ? {
+          key,
+          label: "Tells you right away",
+          inMenu: "Right away",
+          icon: BELL,
+        }
+      : { key, label: "Reminds you", inMenu: "When it's due", icon: BELL };
+  return isGaia
+    ? { key, label: "Runs quietly", inMenu: "Don't tell me", icon: MUTED }
+    : { key, label: "No reminder", inMenu: "Don't remind me", icon: MUTED };
+}
 
 const STATUS_FLAG: Record<StatusFlag, string> = {
   action_needed: "Action needed",
@@ -138,6 +141,7 @@ export default function TaskFacts({
   const { when } = task;
   // A to-do with no date has no moment to remind you at.
   const canTell = !isYours || when.kind !== "anytime";
+  const deliveries = deliveriesFor(task.assignee, when);
   // One you haven't answered: when it went out, and when the last one comes.
   const again = task.isReminder && task.status && task.nextCheck;
   return (
@@ -198,13 +202,13 @@ export default function TaskFacts({
               </span>
             )
           }
-          choices={isYours ? REMINDS : TELLS}
-          value={task.delivery}
+          choices={deliveries.map((key) => deliveryChoice(task, key))}
+          value={deliveryOf(task)}
           unset="silent"
           onPick={(delivery) => update({ delivery })}
         />
       )}
-      {!isYours && <TaskApps task={task} update={update} />}
+      {!isYours && <TaskApps task={task} />}
       {task.source && (
         <Property
           label="Source"

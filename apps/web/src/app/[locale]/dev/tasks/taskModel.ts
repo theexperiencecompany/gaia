@@ -339,6 +339,27 @@ export function withApp(task: Task, app: string): Partial<Task> {
   };
 }
 
+/** Whether a due time gives a reminder its moment; a bare date only has a day. */
+const hasMoment = (when: TaskWhen) =>
+  when.kind === "schedule" || (when.kind === "at" && Boolean(when.time));
+
+/** The ways you can hear about a task. "Now" on your own to-do needs a time to be now at. */
+export const deliveriesFor = (
+  assignee: Assignee,
+  when: TaskWhen,
+): Delivery[] =>
+  assignee === "gaia" || hasMoment(when)
+    ? ["now", "brief", "silent"]
+    : ["brief", "silent"];
+
+/** How you will hear about it: what you chose, or that day's brief for a date without a time. */
+export const deliveryOf = ({
+  assignee,
+  when,
+  delivery,
+}: Pick<Task, "assignee" | "when" | "delivery">): Delivery =>
+  deliveriesFor(assignee, when).includes(delivery) ? delivery : "brief";
+
 /** What the task needs from you, if anything: its ask, or an app to reconnect. */
 export function needOf(task: Task): Need | undefined {
   if (task.state === "done") return undefined;
@@ -348,5 +369,6 @@ export function needOf(task: Task): Need | undefined {
   // A watch that can't see asks for a fix, unless you stopped it yourself.
   const isStopped = task.state === "paused" && !task.pauseReason;
   if (task.when.watch?.blind && !isStopped) return "blind";
+  if (task.disconnected?.length && !isStopped) return "connect";
   return undefined;
 }

@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { LinkButton } from "@/components/shared/LinkButton";
+import { toast } from "@/lib/toast";
 import TaskPanel from "../TaskPanel";
 import TasksBoard from "../TasksBoard";
 import type { Task } from "../taskModel";
@@ -46,6 +47,11 @@ function ShapePanel({ note, task: { id } }: Shape) {
             })
           }
           onAcceptOffer={() => undefined}
+          onAsk={(asked, text) =>
+            toast.info(`Sent to the chat about ${asked.title}`, {
+              description: text,
+            })
+          }
         />
       </div>
     </figure>

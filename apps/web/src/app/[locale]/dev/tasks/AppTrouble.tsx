@@ -1,29 +1,43 @@
+import { Link01Icon } from "@icons";
+
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { appName } from "../marketplace/appModel";
 import { AskShell } from "./AskShell";
-import { NEEDS } from "./taskIcons";
-import { isRepeating, type Task, waitsOnApps, withApp } from "./taskModel";
+import { MessageField } from "./MessageField";
+import { needLabel } from "./statusModel";
+import { isRepeating, needOf, type Task, withApp } from "./taskModel";
 
-/** A task paused for want of an app: which one, what that stopped, and the way to connect it. */
+/** Why the app matters here: what stopped without it, or what will. */
+function whyOf(task: Task, app: string): string {
+  const starts = isRepeating(task.when) ? "runs" : "starts";
+  if (task.pauseReason === "integration_expired")
+    return `GAIA lost access to ${app}, so this is paused. It ${starts} again once you reconnect.`;
+  if (task.pauseReason === "integration_missing")
+    return `This needs ${app}, which isn't connected yet. It ${starts} once you connect it.`;
+  const by =
+    task.when.kind === "at" && !task.when.overdue
+      ? ` before ${task.when.label}`
+      : "";
+  return `This also needs ${app}, which isn't connected yet. Connect it${by}, or GAIA can't finish.`;
+}
+
+/** An app this task needs and can't reach: which one, what that stops, and the way to connect it. */
 export default function AppTrouble({
   task,
   update,
+  onAsk,
 }: {
   task: Task;
   update: (patch: Partial<Task>) => void;
+  onAsk: (text: string) => void;
 }) {
   const app = task.disconnected?.[0];
-  if (!app || !waitsOnApps(task)) return null;
-  const wasConnected = task.pauseReason === "integration_expired";
-  const { label, Icon } = NEEDS[wasConnected ? "reconnect" : "connect"];
-  const name = appName(app);
-  const starts = isRepeating(task.when) ? "runs" : "starts";
+  const need = needOf(task);
+  if (!app || (need !== "connect" && need !== "reconnect")) return null;
   return (
-    <AskShell label={label} Icon={Icon}>
+    <AskShell label={`Needs ${appName(app)}`} Icon={Link01Icon}>
       <p className="text-sm leading-6 text-zinc-100">
-        {wasConnected
-          ? `GAIA lost access to ${name}, so this is paused. It ${starts} again once you reconnect.`
-          : `This needs ${name}, which isn't connected yet. It ${starts} once you connect it.`}
+        {whyOf(task, appName(app))}
       </p>
       <GaiaButton
         size="sm"
@@ -31,8 +45,9 @@ export default function AppTrouble({
         className="font-medium"
         onPress={() => update(withApp(task, app))}
       >
-        {wasConnected ? "Reconnect" : "Connect"} {name}
+        {needLabel(task)}
       </GaiaButton>
+      <MessageField label="Ask GAIA about this" onSend={onAsk} />
     </AskShell>
   );
 }

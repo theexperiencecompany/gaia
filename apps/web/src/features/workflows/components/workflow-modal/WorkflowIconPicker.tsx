@@ -1,12 +1,13 @@
-import { Input, Popover, Tooltip } from "@heroui/react";
+import { InputGroup, Popover, Tooltip } from "@heroui/react";
 import { PlusSignIcon, Search01Icon } from "@icons";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { type Control, useController } from "react-hook-form";
 import {
   inputVariants,
   overlayVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { toneVariants } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 import {
   searchWorkflowIcons,
@@ -26,8 +27,8 @@ import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
 interface WorkflowIconPickerProps {
   control: Control<WorkflowFormData>;
   isReadOnly?: boolean;
-  /** Until an icon is chosen, a quiet line with this text instead of a tile with a plus. */
-  emptyLabel?: string;
+  /** What the tile shows until an icon is chosen, instead of a plus. */
+  emptyIcon?: ReactNode;
 }
 
 interface IconGridProps {
@@ -61,7 +62,7 @@ function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
 export default function WorkflowIconPicker({
   control,
   isReadOnly = false,
-  emptyLabel,
+  emptyIcon,
 }: WorkflowIconPickerProps) {
   const { field: iconField } = useController({ control, name: "icon" });
   const { field: colorField } = useController({ control, name: "icon_color" });
@@ -114,52 +115,38 @@ export default function WorkflowIconPicker({
         if (!open) setQuery("");
       }}
     >
-      {!selected && emptyLabel ? (
-        <GaiaButton
-          size="sm"
-          variant="property"
-          tone="faint"
-          hoverTone="bright"
-          inset="tight"
-          className="-ml-2 h-6 min-w-0 gap-1.5 text-[13px] font-normal"
-        >
-          <PlusSignIcon className="size-3.5" />
-          {emptyLabel}
-        </GaiaButton>
-      ) : (
-        <GaiaButton
-          isIconOnly
-          variant={selected ? "default-soft" : "tertiary"}
-          shape="sm"
-          aria-label={selected ? "Change workflow icon" : "Add workflow icon"}
-          className="-mt-0.5 size-10 min-w-10 shrink-0"
-          style={selected ? tintedBg : undefined}
-        >
-          {selected ? (
-            <selected.Icon size={20} style={{ color }} />
-          ) : (
-            <PlusSignIcon className="size-5 text-zinc-500" />
-          )}
-        </GaiaButton>
-      )}
+      <GaiaButton
+        isIconOnly
+        variant={selected ? "default-soft" : "tertiary"}
+        shape="sm"
+        aria-label={selected ? "Change workflow icon" : "Add workflow icon"}
+        className="-mt-0.5 size-10 min-w-10 shrink-0"
+        style={selected ? tintedBg : undefined}
+      >
+        {selected ? (
+          <selected.Icon size={20} style={{ color }} />
+        ) : (
+          (emptyIcon ?? <PlusSignIcon className="size-5 text-zinc-500" />)
+        )}
+      </GaiaButton>
       <Popover.Content
         placement="bottom start"
         className={overlayVariants({ surface: "raised", className: "w-80" })}
       >
         <div className="flex w-full flex-col gap-3 p-3">
-          <div className="flex items-center gap-2 rounded-lg bg-zinc-900 px-2">
-            <Search01Icon className="size-4 shrink-0 text-zinc-500" />
-            <Input
+          <InputGroup className={inputVariants({ variant: "sunken" })}>
+            <InputGroup.Prefix>
+              <Search01Icon className="size-4 shrink-0 text-zinc-500" />
+            </InputGroup.Prefix>
+            <InputGroup.Input
               autoFocus
+              aria-label="Search icons"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search icons..."
-              className={inputVariants({
-                size: "sm",
-                className: "bg-transparent",
-              })}
+              className={toneVariants({ tone: "white", className: "text-sm" })}
             />
-          </div>
+          </InputGroup>
 
           <div className="flex items-center justify-between gap-1">
             {WORKFLOW_ICON_COLORS.map((swatch) => (

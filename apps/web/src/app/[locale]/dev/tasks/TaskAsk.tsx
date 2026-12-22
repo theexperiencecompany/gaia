@@ -1,13 +1,10 @@
 "use client";
 
-import { InputGroup } from "@heroui/react";
-import { ArrowUp02Icon, BubbleChatIcon, CheckmarkCircle02Icon } from "@icons";
-import { useState } from "react";
+import { BubbleChatIcon, CheckmarkCircle02Icon } from "@icons";
 
-import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { AskShell } from "./AskShell";
+import { MessageField } from "./MessageField";
 import { noReplyLine } from "./statusModel";
 import type { Task } from "./taskModel";
 
@@ -43,47 +40,6 @@ function Draft({ draft }: { draft: NonNullable<Task["ask"]>["draft"] }) {
         {draft.body}
       </p>
     </div>
-  );
-}
-
-function ReplyBox({ onSend }: { onSend: (text: string) => void }) {
-  const [text, setText] = useState("");
-  const send = () => {
-    if (text.trim()) onSend(text.trim());
-  };
-  return (
-    <InputGroup
-      className={inputVariants({
-        variant: "sunken",
-        className: "h-10 min-h-10 w-full",
-      })}
-    >
-      <InputGroup.Input
-        aria-label="Reply to GAIA"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => event.key === "Enter" && send()}
-        placeholder="Reply to GAIA"
-        className={inputVariants({
-          placeholder: "faint",
-          className: toneVariants({ tone: "white", className: "text-sm" }),
-        })}
-      />
-      <InputGroup.Suffix>
-        <GaiaButton
-          isIconOnly
-          size="sm"
-          shape="pill"
-          variant="primary"
-          aria-label="Send reply"
-          isDisabled={!text.trim()}
-          onPress={send}
-          className="size-7 min-w-7"
-        >
-          <ArrowUp02Icon className="size-4 text-black" />
-        </GaiaButton>
-      </InputGroup.Suffix>
-    </InputGroup>
   );
 }
 
@@ -131,7 +87,8 @@ export default function TaskAsk({
 
       {ask.kind === "question" && (
         <>
-          <ReplyBox
+          <MessageField
+            label="Reply to GAIA"
             onSend={(reply) => onAnswer({ kind: "reply", text: reply })}
           />
           {ask.ifNoReply && (

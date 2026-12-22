@@ -9,6 +9,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { appName } from "../marketplace/appModel";
 import { AskShell } from "./AskShell";
 import { CHECK_MS } from "./demoWatches";
+import { MessageField } from "./MessageField";
 import type { Task } from "./taskModel";
 import { ago, BLIND, BLIND_PAUSE_HOURS } from "./watchModel";
 
@@ -20,11 +21,13 @@ export default function WatchTrouble({
   task,
   update,
   onChangeWatch,
+  onAsk,
 }: {
   task: Task;
   update: (patch: Partial<Task>) => void;
   /** Opens the When editor on the watch, to say what to watch instead. */
   onChangeWatch: () => void;
+  onAsk: (text: string) => void;
 }) {
   const [isTrying, setIsTrying] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -124,6 +127,7 @@ export default function WatchTrouble({
           Stop
         </GaiaButton>
       </div>
+      <MessageField label="Ask GAIA about this" onSend={onAsk} />
     </AskShell>
   );
 }

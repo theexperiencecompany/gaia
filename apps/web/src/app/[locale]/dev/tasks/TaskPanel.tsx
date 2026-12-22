@@ -26,6 +26,7 @@ import TaskIcon from "./TaskIcon";
 import TaskMore from "./TaskMore";
 import TaskNote from "./TaskNote";
 import TaskNow from "./TaskNow";
+import { TaskOffer } from "./TaskOffer";
 import TaskRecord from "./TaskRecord";
 import TaskSubtasks from "./TaskSubtasks";
 import { isOnDemand, isRepeating, type Task } from "./taskModel";
@@ -47,6 +48,8 @@ interface TaskPanelProps {
   onToggleDone: (task: Task) => void;
   /** Turns GAIA's offer on a to-do into a subtask GAIA owns. */
   onAcceptOffer: (task: Task, title: string) => void;
+  /** Sends a message to the task's chat, with the task attached. */
+  onAsk: (task: Task, text: string) => void;
   /** Whether a copy of this task is on Explore as a template. */
   isPublished?: boolean;
   onPublish?: (input: PublishInput) => void;
@@ -115,6 +118,7 @@ export default function TaskPanel({
   onOpen,
   onToggleDone,
   onAcceptOffer,
+  onAsk,
   isPublished = false,
   onPublish,
   onUnpublish,
@@ -183,6 +187,8 @@ export default function TaskPanel({
       ],
     });
 
+  const ask = (text: string) => onAsk(task, text);
+
   const record = isYours ? null : <TaskRecord task={task} />;
   return (
     <div className="group/panel flex h-full flex-col">
@@ -203,11 +209,8 @@ export default function TaskPanel({
               {title}
             </div>
           ) : (
-            <div className={task.icon ? "space-y-3" : "space-y-1"}>
-              <TaskIcon
-                icon={task.icon}
-                onChange={(icon) => update({ icon })}
-              />
+            <div className="space-y-3">
+              <TaskIcon task={task} onChange={(icon) => update({ icon })} />
               {title}
             </div>
           )}
@@ -244,12 +247,13 @@ export default function TaskPanel({
           <TaskAsk task={task} onAnswer={(answer) => onAnswer(task, answer)} />
         )}
 
-        <AppTrouble task={task} update={update} />
+        <AppTrouble task={task} update={update} onAsk={ask} />
 
         <WatchTrouble
           task={task}
           update={update}
           onChangeWatch={() => setIsWhenOpen(true)}
+          onAsk={ask}
         />
 
         {isPublishing && onPublish && !isPublished && (
@@ -291,13 +295,20 @@ export default function TaskPanel({
               childTasks={childTasks}
               onOpen={onOpen}
               onToggleDone={onToggleDone}
-              onAcceptOffer={(title) => onAcceptOffer(task, title)}
             />
           )}
 
           {record}
         </div>
       </div>
+
+      {isYours && !isDone && task.offer && (
+        <TaskOffer
+          offer={task.offer}
+          onAccept={() => task.offer && onAcceptOffer(task, task.offer)}
+          onDismiss={() => update({ offer: undefined })}
+        />
+      )}
 
       <div className="flex items-center gap-2 p-3">
         {!isYours && !isOff && (repeats || isOnDemand(task)) && (

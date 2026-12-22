@@ -20,7 +20,7 @@ export const DEFAULT_VIEW: TaskView = {
   owner: "all",
   app: "all",
   showDone: false,
-  showOff: false,
+  showOff: true,
 };
 
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2, none: 3 } as const;

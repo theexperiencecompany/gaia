@@ -10,8 +10,8 @@ import { toneVariants } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 import type { SubTask } from "@/types/features/todoTypes";
 import { SectionTitle } from "./SectionTitle";
+import { needLabel } from "./statusModel";
 import TaskCheckbox from "./TaskCheckbox";
-import { NEEDS } from "./taskIcons";
 import { needOf, type Task } from "./taskModel";
 import { checkDay } from "./whenModel";
 
@@ -53,8 +53,8 @@ const newSubtask = (title = ""): SubTask => ({
 /** Where a subtask GAIA owns stands, in a few words: what it needs from you first. */
 function stateOf(child: Task): { text: string; needsYou: boolean } | undefined {
   if (child.state === "done") return undefined;
-  const need = needOf(child);
-  if (need) return { text: NEEDS[need].label, needsYou: true };
+  const need = needLabel(child);
+  if (need) return { text: need, needsYou: true };
   if (child.state === "running") return { text: "Working", needsYou: false };
   if (child.state === "paused") return { text: "Stopped", needsYou: false };
   // GAIA's own latest line is a note to itself, too long for a row; the row says where it stands.
@@ -242,7 +242,6 @@ export default function TaskSubtasks({
   childTasks,
   onOpen,
   onToggleDone,
-  onAcceptOffer,
 }: {
   task: Task;
   update: Update;
@@ -250,8 +249,6 @@ export default function TaskSubtasks({
   childTasks: Task[];
   onOpen: (task: Task) => void;
   onToggleDone: (task: Task) => void;
-  /** Turns GAIA's offer into a subtask GAIA owns. */
-  onAcceptOffer: (title: string) => void;
 }) {
   const subtasks = task.checklist;
   const isYours = task.assignee === "you";
@@ -324,8 +321,7 @@ export default function TaskSubtasks({
     }
   };
 
-  const hasRows = rows.length > 0 || Boolean(task.offer);
-  if (!hasRows && !isYours) return null;
+  if (rows.length === 0 && !isYours) return null;
 
   return (
     <section aria-label="Subtasks">
@@ -374,45 +370,6 @@ export default function TaskSubtasks({
           >
             Show all {rows.length}
           </GaiaButton>
-        )}
-
-        {task.offer && (
-          <div className={cn(ROW, "items-start py-2 hover:bg-transparent")}>
-            <span className={cn(LEAD, "mt-0.5")}>
-              <span
-                aria-hidden
-                className="size-4 rounded-full border border-dashed border-zinc-600"
-              />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm leading-5 text-zinc-300">{task.offer}</p>
-              <p className="pt-0.5 text-xs leading-4 text-zinc-500">
-                GAIA can do this for you
-              </p>
-              <div className="-ml-2 flex items-center">
-                <GaiaButton
-                  size="sm"
-                  variant="quiet"
-                  tone="accent"
-                  inset="tight"
-                  onPress={() => task.offer && onAcceptOffer(task.offer)}
-                  className="h-7 min-w-0 text-[13px]"
-                >
-                  Let GAIA do it
-                </GaiaButton>
-                <GaiaButton
-                  size="sm"
-                  variant="quiet"
-                  tone="faint"
-                  inset="tight"
-                  onPress={() => update({ offer: undefined })}
-                  className="h-7 min-w-0 text-[13px]"
-                >
-                  Dismiss
-                </GaiaButton>
-              </div>
-            </div>
-          </div>
         )}
 
         {isYours && (

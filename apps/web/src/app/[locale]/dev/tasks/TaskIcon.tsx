@@ -9,17 +9,18 @@ import {
   getDefaultFormValues,
   type WorkflowFormData,
 } from "@/features/workflows/schemas/workflowFormSchema";
-import { cn } from "@/lib/utils";
+import { glyphLabel, glyphOf } from "./TaskGlyph";
 import type { Task } from "./taskModel";
 
-/** A GAIA task's icon: the workflow icon picker, an offer to add one until it has one. */
+/** A GAIA task's icon, pressed to choose one. Until then it is the mark its row has in the list. */
 export default function TaskIcon({
-  icon,
+  task,
   onChange,
 }: {
-  icon: Task["icon"];
+  task: Task;
   onChange: (icon: Task["icon"]) => void;
 }) {
+  const { icon } = task;
   const { control, watch } = useForm<WorkflowFormData>({
     defaultValues: {
       ...getDefaultFormValues(),
@@ -46,13 +47,12 @@ export default function TaskIcon({
 
   return (
     <div
-      className={cn(
-        // Until one is chosen, the offer waits for the pointer or the keyboard.
-        !icon &&
-          "-mt-2 opacity-0 transition-opacity group-hover/panel:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100",
-      )}
+      title={
+        icon ? "Change icon" : `${glyphLabel(task)}. Press to choose an icon.`
+      }
+      className="w-fit"
     >
-      <WorkflowIconPicker control={control} emptyLabel="Add icon" />
+      <WorkflowIconPicker control={control} emptyIcon={glyphOf(task)} />
     </div>
   );
 }

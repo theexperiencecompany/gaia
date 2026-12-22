@@ -8,16 +8,10 @@ import type { Priority } from "@/types/features/todoTypes";
 import { IntegrationStack } from "./AppIcon";
 import { titleWhenClipped } from "./clippedTitle";
 import { type ChipTone, MetaChip } from "./MetaChip";
+import { needLabel } from "./statusModel";
 import TaskCheckbox from "./TaskCheckbox";
 import { TaskGlyph } from "./TaskGlyph";
-import { NEEDS } from "./taskIcons";
-import {
-  isRepeating,
-  type Need,
-  needOf,
-  type Task,
-  takesPriority,
-} from "./taskModel";
+import { isRepeating, type Task, takesPriority } from "./taskModel";
 import { WhenChip } from "./WhenChip";
 
 interface TaskRowProps {
@@ -42,15 +36,6 @@ const PRIORITY_TAG: Record<
   medium: { label: "Medium", tone: "warning" },
   low: { label: "Low", tone: "info" },
 };
-
-function NeedChip({ need }: { need: Need }) {
-  const { label, Icon } = NEEDS[need];
-  return (
-    <MetaChip tone="warning" icon={<Icon className="size-3.5" />}>
-      {label}
-    </MetaChip>
-  );
-}
 
 /**
  * The one rule for the leading mark: every subtask gets a checkbox, and a
@@ -85,7 +70,7 @@ export default function TaskRow(props: TaskRowProps) {
   const { task, subtasks, parentTitle, onOpen, isSelected, isNeedFirst } =
     props;
   const isDone = task.state === "done";
-  const need = needOf(task);
+  const need = needLabel(task);
   const priority =
     task.priority === "none" || !takesPriority(task.when)
       ? null
@@ -158,7 +143,11 @@ export default function TaskRow(props: TaskRowProps) {
 
         {!isDone && (
           <span className="flex h-7 shrink-0 items-center">
-            {need ? <NeedChip need={need} /> : <When task={task} />}
+            {need ? (
+              <MetaChip tone="warning">{need}</MetaChip>
+            ) : (
+              <When task={task} />
+            )}
           </span>
         )}
       </div>

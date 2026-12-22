@@ -288,3 +288,16 @@ export function checkDay(iso: string): string {
   if (away < 7) return format(date, "EEEE");
   return format(date, "MMM d");
 }
+
+/** The brief that mentions a to-do: the one on its day, or every day's for a repeat or one you missed. */
+export function briefOn(when: TaskWhen): string {
+  if (when.kind !== "at" || !when.date || when.overdue)
+    return "your daily brief";
+  const date = parseISO(when.date);
+  const away = differenceInCalendarDays(date, new Date());
+  if (away === 0) return "today's brief";
+  if (away === 1) return "tomorrow's brief";
+  return away < 7
+    ? `${format(date, "EEEE")}'s brief`
+    : `the ${format(date, "MMM d")} brief`;
+}

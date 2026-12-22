@@ -22,17 +22,22 @@ import { SentenceField } from "./SentenceField";
 import { readSentence, type SentenceReading } from "./sentenceModel";
 import { GaiaMark } from "./TaskIconTile";
 import { TemplateMatch } from "./TemplateMatch";
-import type { Assignee, Delivery, Task } from "./taskModel";
+import {
+  type Assignee,
+  type Delivery,
+  deliveriesFor,
+  deliveryOf,
+  type Task,
+} from "./taskModel";
 import WhenField from "./WhenField";
 
 /** Where GAIA's word about a task goes: straight to you, into the morning brief, or nowhere. */
-const deliveryOptions = (
-  forGaia: boolean,
-): { key: Delivery; label: string }[] => [
-  { key: "now", label: forGaia ? "Right away" : "When due" },
-  { key: "brief", label: "Daily brief" },
-  { key: "silent", label: "Never" },
-];
+const deliveryLabel = (key: Delivery, forGaia: boolean) =>
+  ({
+    now: forGaia ? "Right away" : "When due",
+    brief: "Daily brief",
+    silent: "Never",
+  })[key];
 
 const WHO: { key: Assignee; label: string; icon: React.ReactNode }[] = [
   { key: "you", label: "Me", icon: <UserIcon className="size-4" /> },
@@ -153,16 +158,23 @@ export default function NewTaskModal({
                       </span>
                     </PropertyRow>
                   )}
-                  <PropertyRow label={forGaia ? "Tell me" : "Remind me"}>
-                    <div className="-ml-1 w-72">
-                      <Segmented
-                        label={forGaia ? "Tell me" : "Remind me"}
-                        options={deliveryOptions(forGaia)}
-                        value={read.delivery}
-                        onChange={(delivery) => change({ delivery })}
-                      />
-                    </div>
-                  </PropertyRow>
+                  {(forGaia || read.when.kind !== "anytime") && (
+                    <PropertyRow label={forGaia ? "Tell me" : "Remind me"}>
+                      <div className="-ml-1 w-72">
+                        <Segmented
+                          label={forGaia ? "Tell me" : "Remind me"}
+                          options={deliveriesFor(read.assignee, read.when).map(
+                            (key) => ({
+                              key,
+                              label: deliveryLabel(key, forGaia),
+                            }),
+                          )}
+                          value={deliveryOf(read)}
+                          onChange={(delivery) => change({ delivery })}
+                        />
+                      </div>
+                    </PropertyRow>
+                  )}
                   {forGaia && read.integrations.length > 0 && (
                     <PropertyRow label="Apps">
                       <div className="flex flex-wrap gap-1.5">

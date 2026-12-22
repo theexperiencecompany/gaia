@@ -128,6 +128,7 @@ export default function TemplatePage() {
             onOpen={() => undefined}
             onToggleDone={() => undefined}
             onAcceptOffer={() => undefined}
+            onAsk={() => undefined}
             onDelete={() => {
               setTask(null);
               setIsOpen(false);

@@ -100,6 +100,8 @@ export interface Choice<Key extends string> {
   icon: ReactNode;
   /** How it reads under the menu's heading, when shorter or clearer there. */
   inMenu?: string;
+  /** A quiet word after its name: "Default". */
+  hint?: string;
   /** Its colour, when the choice has one. */
   color?: string;
 }
@@ -145,6 +147,7 @@ export function PickProperty<Key extends string>({
         <span title={text ?? current.label} className="truncate">
           {text ?? current.label}
         </span>
+        {current.hint && <span className="text-zinc-500">{current.hint}</span>}
       </Property>
       <Popover.Content
         placement="bottom start"
@@ -173,6 +176,9 @@ export function PickProperty<Key extends string>({
                 {choice.icon}
               </span>
               {choice.inMenu ?? choice.label}
+              {choice.hint && (
+                <span className="text-zinc-500">{choice.hint}</span>
+              )}
               {choice.key === value && (
                 <Tick02Icon className="ml-auto size-4 text-zinc-400" />
               )}

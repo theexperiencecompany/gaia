@@ -1,5 +1,5 @@
 import { readSentence, type SentenceReading } from "./sentenceModel";
-import { type Assignee, isRepeating, type Task } from "./taskModel";
+import { type Assignee, deliveryOf, isRepeating, type Task } from "./taskModel";
 
 /** A task with nothing set: the starting point for every way of creating one. */
 export function blankTask(assignee: Assignee): Task {
@@ -34,6 +34,7 @@ export function taskFrom(
   const task: Task = {
     ...blankTask(read.assignee),
     ...read,
+    delivery: deliveryOf(read),
     instructions: details.trim() || undefined,
   };
   return { ...task, ...firstState(task) };

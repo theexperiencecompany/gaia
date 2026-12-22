@@ -1,12 +1,7 @@
 "use client";
 
 import { Popover, Switch, Tooltip } from "@heroui/react";
-import {
-  BubbleChatIcon,
-  Link01Icon,
-  SquareLock01Icon,
-  StopCircleIcon,
-} from "@icons";
+import { Link01Icon, SquareLock01Icon, StopCircleIcon } from "@icons";
 import Image from "next/image";
 
 import { switchVariants } from "@/components/shared/controlVariants";
@@ -30,27 +25,25 @@ type Update = (patch: Partial<Task>) => void;
 
 const smallSwitch = switchVariants({ size: "sm" });
 
-const CHAT_APPS: Choice<ChatApp | "default">[] = [
-  {
-    key: "default",
-    label: "your default chat",
-    inMenu: "Default chat",
-    icon: <BubbleChatIcon className="size-4" />,
-  },
-  ...(["telegram", "whatsapp", "slack", "discord"] as const).map((app) => ({
-    key: app,
-    label: BOT_PLATFORM_LABELS[app],
-    icon: (
-      <Image
-        src={BOT_PLATFORM_ICONS[app]}
-        alt=""
-        width={16}
-        height={16}
-        className="size-4 rounded-[4px]"
-      />
-    ),
-  })),
-];
+/** The chat app updates go to unless a task says otherwise: the user's own notification setting. */
+const DEFAULT_CHAT: ChatApp = "telegram";
+
+const CHAT_APPS: Choice<ChatApp>[] = (
+  ["telegram", "whatsapp", "slack", "discord"] as const
+).map((app) => ({
+  key: app,
+  label: BOT_PLATFORM_LABELS[app],
+  hint: app === DEFAULT_CHAT ? "Default" : undefined,
+  icon: (
+    <Image
+      src={BOT_PLATFORM_ICONS[app]}
+      alt=""
+      width={16}
+      height={16}
+      className="size-4 rounded-[4px]"
+    />
+  ),
+}));
 
 /** The limit as the end of a sentence: "until Feb 22", "after 20 runs"; nothing without one. */
 function limitOf({ when, runCount }: Task): string | undefined {
@@ -205,10 +198,9 @@ export default function TaskMore({
             heading="Send updates to"
             prefix="Sends to"
             choices={CHAT_APPS}
-            value={task.channel ?? "default"}
-            unset="default"
+            value={task.channel ?? DEFAULT_CHAT}
             onPick={(key) =>
-              update({ channel: key === "default" ? undefined : key })
+              update({ channel: key === DEFAULT_CHAT ? undefined : key })
             }
           />
         )}
