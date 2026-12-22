@@ -1,29 +1,22 @@
 import { DISCORD_COMMUNITY_URL } from "@gaia/shared/constants/bots";
 import { useQuery } from "@tanstack/react-query";
 import { type Href, useRouter } from "expo-router";
-import type { SFSymbol } from "expo-symbols";
 import { Linking } from "react-native";
 import { confirmSignOut } from "@/features/auth/confirm-sign-out";
 import {
   planName,
   subscriptionStatusQuery,
 } from "@/features/settings/settings-api";
+import type { SystemMenuProps } from "@/ui/SystemMenu.types";
 
 const WHATSAPP_COMMUNITY_URL = "https://whatsapp.heygaia.io";
 const RELEASE_NOTES_URL = "https://docs.heygaia.io/release-notes";
-
-export interface ProfileMenuItem {
-  label: string;
-  symbol: SFSymbol;
-  isDanger?: boolean;
-  onPress: () => void;
-}
 
 interface ProfileMenuContent {
   /** The plan under the user's name, once known. */
   plan: string | undefined;
   openAccount: () => void;
-  sections: { id: string; items: ProfileMenuItem[] }[];
+  sections: SystemMenuProps["sections"];
 }
 
 /** What the user's picture opens: web's shortcuts, community links, settings and sign out. */

@@ -6,7 +6,7 @@ import { openDatabaseSync } from "expo-sqlite";
 import type { MobileSend } from "./chat-stores";
 
 /** Raise it when a stored shape changes: older rows are dropped and fetched again. */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 type SavedChat = SavedConversation<MobileSend>;
 

@@ -37,6 +37,7 @@ export type ChatListRow =
       withNext: boolean;
       id: string;
       text: string;
+      files: readonly FileData[];
       failed: boolean;
       at: string;
       statusText?: string;
@@ -106,6 +107,7 @@ function pendingRow(
     type: "pending",
     id: send.id,
     text: send.text,
+    files: queued?.files ?? [],
     failed: queued?.failed ?? false,
     at: queued?.sentAt ?? now.toISOString(),
   };

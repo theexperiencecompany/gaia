@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, Text, View } from "react-native";
-import { Menu01Icon, PencilEdit02Icon } from "@/components/icons";
+import { PencilEdit02Icon, SidebarLeft01Icon } from "@/components/icons";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import { colors, fonts, layout } from "@/ui/theme";
 
@@ -33,7 +33,7 @@ export function ChatHeader({
         ]}
       />
       <GlassIconButton
-        icon={Menu01Icon}
+        icon={SidebarLeft01Icon}
         accessibilityLabel="Open chats"
         testID="chat-menu-button"
         onPress={onOpenSidebar}

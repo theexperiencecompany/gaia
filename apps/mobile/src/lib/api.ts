@@ -1,5 +1,6 @@
 import { ApiError, REQUEST_ID_HEADER } from "@gaia/shared/api/apiError";
 import { getUserTimezone } from "@gaia/shared/api/timezone";
+import { File } from "expo-file-system";
 import { apiUrl, CLIENT_TYPE_HEADERS, CLOUD_API_ORIGIN } from "./constants";
 import { currentSession, useSessionStore } from "./session";
 import { deleteStoredSession } from "./session-storage";
@@ -10,11 +11,20 @@ interface Credentials {
   token?: string | null;
 }
 
+/** A file on this phone to upload. */
+export interface UploadedFile {
+  uri: string;
+  name: string;
+  type: string;
+}
+
+type FormFields = Record<string, string | UploadedFile | null | undefined>;
+
 export interface ApiRequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   /** Sent as a form instead of a JSON body; empty fields are left out. */
-  form?: Record<string, string | null | undefined>;
+  form?: FormFields;
   origin?: string;
   signal?: AbortSignal;
   /** Pass explicit credentials for unauthenticated calls (e.g. claiming a QR code). */
@@ -43,10 +53,33 @@ export function buildAuthHeaders(
   };
 }
 
-function toFormData(fields: Record<string, string | null | undefined>) {
+// Expo's fetch reads a part's bytes itself and refuses React Native's `{ uri }` files.
+const filePart = ({ uri, name, type }: UploadedFile) => ({
+  name,
+  type,
+  bytes: () => new File(uri).bytes(),
+});
+
+/**
+ * How to load a file by the address the server gave it. A self-hosted server's own
+ * files are paths on it and private, so they take the session; no other host gets it.
+ */
+export function fileSource(url: string) {
+  const origin = getApiOrigin();
+  const uri = url.startsWith("/") ? `${origin}${url}` : url;
+  return uri.startsWith(`${origin}/`)
+    ? { uri, headers: buildAuthHeaders() }
+    : { uri };
+}
+
+function toFormData(fields: FormFields) {
   const form = new FormData();
-  for (const [name, value] of Object.entries(fields))
-    if (value) form.append(name, value);
+  for (const [name, value] of Object.entries(fields)) {
+    if (!value) continue;
+    const part = typeof value === "string" ? value : filePart(value);
+    // FormData is typed for browsers, which know no part that reads itself.
+    form.append(name, part as string);
+  }
   return form;
 }
 

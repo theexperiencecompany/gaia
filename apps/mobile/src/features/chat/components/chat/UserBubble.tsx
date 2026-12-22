@@ -1,4 +1,8 @@
-import type { Reaction, ReplyToMessageData } from "@gaia/shared/api/generated";
+import type {
+  FileData,
+  Reaction,
+  ReplyToMessageData,
+} from "@gaia/shared/api/generated";
 import { REACTION_OVERHANG_TOP_PX } from "@gaia/shared/constants/reaction-badge";
 import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -7,10 +11,12 @@ import { colors, fonts } from "@/ui/theme";
 import { bigEmojiSize } from "./big-emoji";
 import { MessageBubble } from "./MessageBubble";
 import { MessageReaction } from "./MessageReaction";
+import { SentFiles } from "./SentFiles";
 
 export interface UserBubbleProps {
   testID?: string;
   text: string;
+  files?: readonly FileData[];
   pending?: boolean;
   failed?: boolean;
   onRetry?: () => void;
@@ -36,6 +42,7 @@ function timeLabel(iso?: string): string | null {
 export function UserBubble({
   testID,
   text,
+  files = [],
   pending = false,
   failed = false,
   onRetry,
@@ -69,8 +76,10 @@ export function UserBubble({
           </View>
         ) : null}
 
+        <SentFiles files={files} />
+
         <View>
-          {emojiSize ? (
+          {!text.trim() ? null : emojiSize ? (
             <Text style={{ fontSize: emojiSize, lineHeight: emojiSize + 8 }}>
               {text.trim()}
             </Text>

@@ -1,33 +1,21 @@
-import { Pressable } from "react-native";
-import { showActions } from "@/components/card-kit/show-actions";
 import { useProfileMenu } from "@/features/chat/hooks/useProfileMenu";
 import type { UserProfile } from "@/lib/session";
+import { SystemMenu } from "@/ui/SystemMenu";
 import { ProfilePicture } from "./ProfilePicture";
 
-/** The user's picture, opening its menu as an action list; iOS has the system's glass one. */
+/** The user's picture, opening web's shortcuts, community links, settings and sign out. */
 export function ProfileMenu({ user }: { user: UserProfile }) {
-  const { sections } = useProfileMenu();
+  const { plan, openAccount, sections } = useProfileMenu();
   return (
-    <Pressable
-      testID="sidebar-profile"
-      accessibilityRole="button"
+    <SystemMenu
       accessibilityLabel="Your menu"
-      hitSlop={8}
-      onPress={() =>
-        showActions(
-          sections.flatMap(({ items }) =>
-            items.map(({ label, isDanger, onPress }) => ({
-              id: label,
-              label,
-              isDestructive: isDanger,
-              onPress,
-            })),
-          ),
-          () => undefined,
-        )
-      }
-    >
-      <ProfilePicture user={user} />
-    </Pressable>
+      trigger={<ProfilePicture user={user} />}
+      header={{
+        title: user.name,
+        subtitle: plan ?? user.email,
+        onPress: openAccount,
+      }}
+      sections={sections}
+    />
   );
 }

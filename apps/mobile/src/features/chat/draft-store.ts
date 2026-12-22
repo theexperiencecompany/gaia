@@ -1,7 +1,22 @@
-import type { ReplyToMessageData } from "@gaia/shared/api/generated";
+import type { FileData, ReplyToMessageData } from "@gaia/shared/api/generated";
 import { create } from "zustand";
 
+/** A file on the message being written: uploading, then known by the id the server gave it. */
+export interface Attachment {
+  /** This device's own id for it. */
+  key: string;
+  name: string;
+  mimeType: string;
+  /** Shown in place of the type icon, for a picture. */
+  previewUri: string | null;
+  uploaded: FileData | null;
+}
+
 interface DraftState {
+  attachments: readonly Attachment[];
+  setAttachments: (
+    change: (current: readonly Attachment[]) => readonly Attachment[],
+  ) => void;
   draft: string;
   /** The message being replied to. */
   replyTo: ReplyToMessageData | null;
@@ -14,6 +29,9 @@ interface DraftState {
 export const useDraftStore = create<DraftState>((set) => ({
   draft: "",
   replyTo: null,
+  attachments: [],
+  setAttachments: (change) =>
+    set(({ attachments }) => ({ attachments: change(attachments) })),
   setReplyTo: (replyTo) => set({ replyTo }),
   setDraft: (draft) => set({ draft }),
   append: (text) =>

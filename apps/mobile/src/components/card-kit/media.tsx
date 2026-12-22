@@ -1,6 +1,7 @@
 import { Image as ExpoImage } from "expo-image";
 import { useState } from "react";
 import { useResolveClassNames } from "uniwind";
+import { fileSource } from "@/lib/api";
 import { webUrl } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { Box } from "./elements";
@@ -27,10 +28,11 @@ export function Picture({
   onError,
 }: PictureProps) {
   const style = useResolveClassNames(className ?? "");
+  const isWebAsset = src.startsWith("/") && !src.startsWith("/api/");
   const hasSize = style.width !== undefined && style.height !== undefined;
   return (
     <ExpoImage
-      source={src.startsWith("/") ? webUrl(src) : src}
+      source={isWebAsset ? webUrl(src) : fileSource(src)}
       accessibilityLabel={alt}
       contentFit={className?.includes("object-cover") ? "cover" : "contain"}
       style={[

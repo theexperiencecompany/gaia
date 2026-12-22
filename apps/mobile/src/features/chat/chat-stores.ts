@@ -1,4 +1,4 @@
-import type { SendMessageRequest } from "@gaia/shared/api/generated";
+import type { FileData, SendMessageRequest } from "@gaia/shared/api/generated";
 import {
   type ConversationListState,
   conversationListSlice,
@@ -12,6 +12,8 @@ import { chatDb } from "./chat-db";
 export interface MobileSend {
   body: SendMessageRequest;
   sentAt: string;
+  /** What the bubble shows before the server echoes the message. */
+  files: readonly FileData[];
   failed: boolean;
 }
 

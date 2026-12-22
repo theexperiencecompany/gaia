@@ -1,11 +1,15 @@
-import { SymbolView } from "expo-symbols";
-import type { RefObject } from "react";
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { toast } from "sonner-native";
+import { ArrowUp02Icon, PlusSignIcon, StopIcon } from "@/components/icons";
+import { pickFiles, pickPhotos, takePhoto } from "@/features/chat/attachments";
 import { useDraftStore } from "@/features/chat/draft-store";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts, radii } from "@/ui/theme";
+import { SystemMenu } from "@/ui/SystemMenu";
+import { colors, fonts } from "@/ui/theme";
+import { AttachmentStrip } from "./AttachmentStrip";
+import { ConnectToolsStrip } from "./ConnectToolsStrip";
 import { ReplyStrip } from "./ReplyStrip";
 
 export interface ComposerProps {
@@ -14,154 +18,155 @@ export interface ComposerProps {
   onSend: () => void;
   onStop: () => void;
   busy: boolean;
+  /** No message sent yet: the connect-your-tools strip shows over it. */
+  isNewChat: boolean;
   inputRef?: RefObject<TextInput | null>;
 }
 
-/**
- * Floating Liquid Glass composer: growing multiline input plus a round
- * send / stop control docked at the bottom of the chat.
- */
+const MIN_INPUT = 44;
+const MAX_INPUT = 160;
+const BUTTON = 36;
+
+const orSay = (pick: () => Promise<void>) => () =>
+  void pick().catch(() => toast.error("Couldn't open that"));
+
+const ATTACH = [
+  {
+    id: "attach",
+    items: [
+      {
+        label: "Photos",
+        symbol: "photo.on.rectangle",
+        onPress: orSay(pickPhotos),
+      },
+      { label: "Camera", symbol: "camera", onPress: orSay(takePhoto) },
+      { label: "Files", symbol: "folder", onPress: orSay(pickFiles) },
+    ],
+  },
+] as const;
+
+/** Web's composer in glass: the message over a row of controls. */
 export function Composer({
   value,
   onChangeText,
   onSend,
   onStop,
   busy,
+  isNewChat,
   inputRef,
 }: ComposerProps) {
-  const [inputHeight, setInputHeight] = useState(40);
+  const [inputHeight, setInputHeight] = useState(MIN_INPUT);
   const replyTo = useDraftStore((state) => state.replyTo);
   const setReplyTo = useDraftStore((state) => state.setReplyTo);
-  const canSend = value.trim().length > 0;
-  const showStop = busy && !canSend;
+  const attachments = useDraftStore((state) => state.attachments);
+  const hasContent = value.trim().length > 0 || attachments.length > 0;
+  const canSend =
+    hasContent && attachments.every(({ uploaded }) => uploaded !== null);
+  const showStop = busy && !hasContent;
 
   return (
-    <GlassSurface
-      glassStyle="regular"
-      style={styles.glass}
-      fallbackColor="rgba(39,39,42,0.9)"
-    >
-      {replyTo && (
-        <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
-      )}
-      <View style={styles.row}>
+    <View>
+      {isNewChat && <ConnectToolsStrip />}
+      <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
+        {replyTo && (
+          <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
+        )}
+        <AttachmentStrip />
         <TextInput
           ref={inputRef}
           testID="composer-input"
           accessibilityLabel="Message GAIA"
           value={value}
           onChangeText={onChangeText}
-          placeholder="Message GAIA"
+          placeholder="What can I do for you today?"
           placeholderTextColor={colors.textMuted}
           multiline
           selectionColor={colors.accent}
           cursorColor={colors.accent}
-          onContentSizeChange={(event) => {
-            const next = Math.min(
-              118,
-              Math.max(40, event.nativeEvent.contentSize.height + 4),
-            );
-            setInputHeight(next);
-          }}
+          onContentSizeChange={({ nativeEvent }) =>
+            setInputHeight(
+              Math.min(
+                MAX_INPUT,
+                Math.max(MIN_INPUT, nativeEvent.contentSize.height + 4),
+              ),
+            )
+          }
           style={[styles.input, { height: inputHeight }]}
         />
-        {showStop ? (
+        <View style={styles.controls}>
+          <SystemMenu
+            accessibilityLabel="Attach"
+            trigger={
+              <View style={styles.button}>
+                <PlusSignIcon size={20} color={colors.textSecondary} />
+              </View>
+            }
+            sections={ATTACH}
+          />
           <Pressable
-            testID="composer-stop-button"
+            testID={showStop ? "composer-stop-button" : "composer-send-button"}
             accessibilityRole="button"
-            accessibilityLabel="Stop generating"
+            accessibilityLabel={showStop ? "Stop generating" : "Send message"}
+            accessibilityState={{ disabled: !showStop && !canSend }}
+            disabled={!showStop && !canSend}
             onPress={() => {
-              haptics.medium();
-              onStop();
-            }}
-            style={({ pressed }) => [pressed && styles.pressed]}
-          >
-            <GlassSurface
-              glassStyle="clear"
-              interactive
-              style={styles.stopButton}
-              fallbackColor="rgba(255,255,255,0.14)"
-            >
-              <SymbolView name="stop.fill" size={13} tintColor={colors.text} />
-            </GlassSurface>
-          </Pressable>
-        ) : (
-          <Pressable
-            testID="composer-send-button"
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            accessibilityState={{ disabled: !canSend }}
-            disabled={!canSend}
-            onPress={() => {
-              if (!canSend) return;
+              if (showStop) {
+                haptics.medium();
+                onStop();
+                return;
+              }
               haptics.tap();
               onSend();
             }}
-            style={({ pressed }) => [pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.button,
+              !showStop && canSend && styles.ready,
+              pressed && styles.pressed,
+            ]}
           >
-            <View
-              style={[styles.sendButton, canSend && styles.sendButtonActive]}
-            >
-              <SymbolView
-                name="arrow.up"
-                size={17}
-                tintColor={canSend ? "#02060c" : colors.textMuted}
-                weight="bold"
+            {showStop ? (
+              <StopIcon size={16} color={colors.text} />
+            ) : (
+              <ArrowUp02Icon
+                size={20}
+                color={canSend ? "#000000" : colors.textMuted}
               />
-            </View>
+            )}
           </Pressable>
-        )}
-      </View>
-    </GlassSurface>
+        </View>
+      </GlassSurface>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  glass: {
-    borderRadius: 28,
-    overflow: "hidden",
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 6,
-    paddingLeft: 18,
-    paddingRight: 8,
-    paddingVertical: 8,
-  },
+  glass: { borderRadius: 28, borderCurve: "continuous", overflow: "hidden" },
   input: {
-    flex: 1,
     color: colors.text,
     fontFamily: fonts.regular,
-    fontSize: 16,
-    lineHeight: 22,
-    paddingTop: 9,
-    paddingBottom: 9,
-    paddingRight: 4,
+    fontSize: 17,
+    lineHeight: 23,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 4,
     margin: 0,
   },
-  sendButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  controls: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 10,
+    paddingTop: 4,
+    paddingBottom: 10,
+  },
+  button: {
+    width: BUTTON,
+    height: BUTTON,
+    borderRadius: BUTTON / 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
-    marginBottom: 1,
+    backgroundColor: colors.surfaceStrong,
   },
-  sendButtonActive: {
-    backgroundColor: colors.accent,
-  },
-  stopButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    marginBottom: 1,
-  },
+  ready: { backgroundColor: colors.accent },
   pressed: { opacity: 0.8, transform: [{ scale: 0.95 }] },
-  // Extra bottom margin keeps the composer off the home indicator on devices.
-  root: { borderRadius: radii.pill },
 });

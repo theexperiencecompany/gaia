@@ -2,6 +2,7 @@ import type {
   BatchSyncResponse,
   ConversationListResponse,
   ConversationSyncItem,
+  FileData,
   MessageAccepted,
   RetryMessageRequest,
   SendMessageRequest,
@@ -11,6 +12,12 @@ import { api } from "@/lib/api";
 import { EventStreamHttpError, readEventStream } from "@/lib/sse-client";
 
 const HTTP_NOT_FOUND = 404;
+
+interface UploadableFile {
+  uri: string;
+  name: string;
+  mimeType: string;
+}
 
 export class ConversationNotFoundError extends Error {
   constructor(readonly conversationId: string) {
@@ -55,6 +62,14 @@ function retryConversationMessage(
   );
 }
 
+const uploadFile = ({ uri, name, mimeType }: UploadableFile) =>
+  api.post<FileData>("/upload", undefined, {
+    form: { file: { uri, name, type: mimeType } },
+  });
+
+const deleteFile = (fileId: string) =>
+  api.delete(`/${encodeURIComponent(fileId)}`);
+
 async function stopConversation(conversationId: string): Promise<void> {
   await api.post(`/conversations/${encodeURIComponent(conversationId)}/stop`);
 }
@@ -87,6 +102,8 @@ const conversationPath = (id: string, action = "") =>
   `/conversations/${encodeURIComponent(id)}${action}`;
 
 export const chatApi = {
+  uploadFile,
+  deleteFile,
   fetchConversations,
   fetchChanged,
   sendConversationMessage,

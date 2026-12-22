@@ -82,11 +82,14 @@ export function ChatScreen() {
 
   const handleSend = useCallback(() => {
     const text = draft.trim();
-    if (!text) return;
+    const { replyTo, setReplyTo, attachments, setAttachments } =
+      useDraftStore.getState();
+    const files = attachments.flatMap(({ uploaded }) => uploaded ?? []);
+    if (!text && files.length === 0) return;
     setDraft("");
-    const { replyTo, setReplyTo } = useDraftStore.getState();
     setReplyTo(null);
-    sendMessage(activeId, text, replyTo);
+    setAttachments(() => []);
+    sendMessage(activeId, text, replyTo, files);
   }, [activeId, draft, setDraft]);
 
   const handleStop = useCallback(() => {
@@ -148,6 +151,7 @@ export function ChatScreen() {
           user={session.user}
           onSelectChat={handleSelectChat}
           onNewChat={handleNewChat}
+          onClose={() => setDrawerOpen(false)}
         />
       }
     >

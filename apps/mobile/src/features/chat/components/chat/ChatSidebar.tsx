@@ -1,4 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useMemo, useState } from "react";
 import {
@@ -10,10 +11,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RaisedButton } from "@/components/card-kit/raised-button";
+import { SidebarLeft01Icon } from "@/components/icons";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import { useConversationListSync } from "@/features/chat/conversation-sync";
 import { useConversationMenu } from "@/features/chat/hooks/useConversationMenu";
 import type { UserProfile } from "@/lib/session";
+import { GlassIconButton } from "@/ui/GlassIconButton";
 import { colors, fonts } from "@/ui/theme";
 import { ConversationRow } from "./ConversationRow";
 import { ConversationSearch } from "./ConversationSearch";
@@ -25,6 +28,7 @@ interface ChatSidebarProps {
   user: UserProfile;
   onSelectChat: (id: string) => void;
   onNewChat: () => void;
+  onClose: () => void;
 }
 
 /** Every chat by name, newest first, with search above and the user and a new chat below. */
@@ -32,6 +36,7 @@ export function ChatSidebar({
   user,
   onSelectChat,
   onNewChat,
+  onClose,
 }: ChatSidebarProps) {
   const insets = useSafeAreaInsets();
   const conversations = useConversationListStore(
@@ -58,7 +63,24 @@ export function ChatSidebar({
   return (
     <View style={[styles.root, { paddingTop: insets.top + 4 }]}>
       <View style={styles.top}>
+        {query === null && (
+          <Image
+            source={require("@/assets/icons/gaia-wordmark.png")}
+            style={styles.wordmark}
+            contentFit="contain"
+            contentPosition="left"
+            accessibilityLabel="GAIA"
+          />
+        )}
         <ConversationSearch query={query} onChange={setQuery} />
+        {query === null && (
+          <GlassIconButton
+            icon={SidebarLeft01Icon}
+            accessibilityLabel="Close chats"
+            testID="sidebar-close-button"
+            onPress={onClose}
+          />
+        )}
       </View>
       <FlashList
         data={rows}
@@ -151,7 +173,14 @@ function ListNote({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  top: { flexDirection: "row", paddingHorizontal: 16, paddingBottom: 12 },
+  top: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+  },
+  wordmark: { flex: 1, height: 30 },
   note: {
     paddingHorizontal: 20,
     paddingTop: 24,

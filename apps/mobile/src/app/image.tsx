@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, useWindowDimensions } from "react-native";
+import { fileSource } from "@/lib/api";
 
 /** One image, full screen: pinch to zoom, tap to close. */
 export default function ImageScreen() {
@@ -16,7 +17,11 @@ export default function ImageScreen() {
       contentInsetAdjustmentBehavior="never"
     >
       <Pressable accessibilityLabel="Close image" onPress={router.back}>
-        <Image source={url} style={{ width, height }} contentFit="contain" />
+        <Image
+          source={fileSource(url)}
+          style={{ width, height }}
+          contentFit="contain"
+        />
       </Pressable>
     </ScrollView>
   );

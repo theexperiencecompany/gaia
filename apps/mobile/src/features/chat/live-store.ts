@@ -1,4 +1,4 @@
-import type { ReplyToMessageData } from "@gaia/shared/api/generated";
+import type { FileData, ReplyToMessageData } from "@gaia/shared/api/generated";
 import {
   createConversationDelivery,
   createConversationFollower,
@@ -104,6 +104,7 @@ export function sendMessage(
   conversationId: string | null,
   text: string,
   replyTo: ReplyToMessageData | null,
+  files: readonly FileData[],
 ): void {
   const { conversationId: target, delivered } = delivery.send(
     conversationId,
@@ -113,9 +114,10 @@ export function sendMessage(
         text: text.trim(),
         reply_to: replyTo?.id ?? null,
         reply_to_message: replyTo,
-        file_ids: [],
+        file_ids: files.map(({ fileId }) => fileId),
       },
       sentAt: new Date().toISOString(),
+      files,
       failed: false,
     }),
     { start: startConversation, abandon: abandonConversation },

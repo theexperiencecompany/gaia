@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
 import { StyleSheet, Text, View } from "react-native";
+import { fileSource } from "@/lib/api";
 import type { UserProfile } from "@/lib/session";
 import { colors, fonts } from "@/ui/theme";
 
@@ -9,7 +10,11 @@ const SIZE = 44;
 export function ProfilePicture({ user }: { user: UserProfile }) {
   if (user.picture)
     return (
-      <Image source={user.picture} style={styles.avatar} contentFit="cover" />
+      <Image
+        source={fileSource(user.picture)}
+        style={styles.avatar}
+        contentFit="cover"
+      />
     );
   return (
     <View style={[styles.avatar, styles.initial]}>

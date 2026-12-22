@@ -186,6 +186,7 @@ const config: KnipConfig = {
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
   // package.json). Includes nx target names invoked as `nx run <target>`.
   ignoreBinaries: [
+    "tailscale", // apps/mobile start:dev: this computer's address for the phone
     // The e2e database helpers shell out to psql, which the CI test services
     // and a developer's Docker Postgres both provide.
     "psql",
@@ -422,6 +423,7 @@ const config: KnipConfig = {
         "metro-minify-terser",
         // Metro/Expo build config deps (used in metro.config.js / app.json).
         "@expo/metro-config",
+        "expo-dev-client",
         "expo-updates",
         // Expo plugins (consumed in app.json/app.config.js, not imported)
         "expo-auth-session",

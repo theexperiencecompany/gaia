@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 
+import {
+  MAX_FILES,
+  SUPPORTED_FILE_TYPES_LABEL,
+} from "@shared/constants/attachments";
 /**
  * Regression: direct uploads (PR #859) dropped the conversation id, so the
  * server never mirrored the file into the session workspace and the executor
@@ -7,11 +11,6 @@
  */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import {
-  MAX_FILES,
-  SUPPORTED_FILE_TYPES_LABEL,
-} from "@/features/chat/constants/files";
 import { useFileAttachments } from "@/features/chat/hooks/useFileAttachments";
 import { useActiveLiveLoading } from "@/features/chat/live/useLiveChat";
 import { useComposerStore } from "@/stores/composerStore";

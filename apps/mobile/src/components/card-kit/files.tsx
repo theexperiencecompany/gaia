@@ -17,13 +17,16 @@ import { apiUrl } from "@/lib/constants";
 export const useSessionFiles = (conversationId: string) =>
   useConversationListStore(selectConversationArtifacts(conversationId));
 
-const filePath = ({ session_id, path }: SessionFile) =>
-  `/sessions/${encodeURIComponent(session_id)}/artifacts/${path.split("/").map(encodeURIComponent).join("/")}`;
+const fileUrl = ({ session_id, path }: SessionFile) =>
+  apiUrl(
+    `/sessions/${encodeURIComponent(session_id)}/artifacts/${path.split("/").map(encodeURIComponent).join("/")}`,
+    getApiOrigin(),
+  );
 
 /** Fetches the file and hands it to the system's share sheet, which saves it too. */
 async function shareFile(file: SessionFile, name: string, contentType: string) {
   const copy = await File.downloadFileAsync(
-    apiUrl(filePath(file), getApiOrigin()),
+    fileUrl(file),
     new File(Paths.cache, name),
     { headers: buildAuthHeaders(), idempotent: true },
   );
@@ -72,7 +75,7 @@ export function useSessionFile({ file, name, contentType }: SessionFileView) {
     open: () =>
       router.push({
         pathname: "/file",
-        params: { path: filePath(file), name },
+        params: { url: fileUrl(file), name },
       }),
     actions,
     isPending: share.isPending || link.isPending,

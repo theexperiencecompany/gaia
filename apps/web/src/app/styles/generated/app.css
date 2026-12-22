@@ -412,6 +412,7 @@
 @source "../../../../../../libs/shared/ts/src/chat/types.ts";
 @source "../../../../../../libs/shared/ts/src/cli/command-manifest.ts";
 @source "../../../../../../libs/shared/ts/src/cli/index.ts";
+@source "../../../../../../libs/shared/ts/src/constants/attachments.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";

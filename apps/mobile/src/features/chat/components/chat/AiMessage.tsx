@@ -7,6 +7,7 @@ import { parseOpenUISegments } from "@gaia/shared/utils";
 import { Image } from "expo-image";
 import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { fileSource } from "@/lib/api";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
@@ -98,7 +99,7 @@ export function AiMessage({
       {hasImage && imageUrl ? (
         <View style={styles.imageWrap}>
           <Image
-            source={{ uri: imageUrl }}
+            source={fileSource(imageUrl)}
             style={styles.image}
             contentFit="cover"
           />
