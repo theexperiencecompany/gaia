@@ -326,7 +326,7 @@ jobs:
         if: needs.affected.outputs.api_image == 'true'
         env:
           GIT_COMMIT_SHA: ${{ github.sha }}
-        run: pnpm exec nx release --group=apps --dockerVersionScheme=${{ steps.version.outputs.scheme }} --yes --verbose
+        run: bash scripts/ci/release.sh images apps ${{ steps.version.outputs.scheme }}
 
       # Publish bot image tags when bot scope changed.
       - name: Release bots Docker images
@@ -334,7 +334,7 @@ jobs:
         if: needs.affected.outputs.bots_image == 'true'
         env:
           GIT_COMMIT_SHA: ${{ github.sha }}
-        run: pnpm exec nx release --group=bots --dockerVersionScheme=${{ steps.version.outputs.scheme }} --yes --verbose
+        run: bash scripts/ci/release.sh images bots ${{ steps.version.outputs.scheme }}
 
       # Captured right after the push steps, before Discord command sync —
       # that step can fail on an unrelated Discord API error and must never

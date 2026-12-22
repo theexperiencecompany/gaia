@@ -105,9 +105,6 @@
     },
     "clean": {
       "cache": false
-    },
-    "nx-release-publish": {
-      "parallelism": false
     }
   },
   "parallel": 3,
