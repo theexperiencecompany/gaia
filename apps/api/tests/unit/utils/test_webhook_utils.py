@@ -53,6 +53,7 @@ async def test_a_delivery_signed_with_the_secret_is_admitted(
     assert await verify_composio_webhook_signature(_delivery(_signed_with(_SECRET))) == (_BODY, _ID)
 
 
+@pytest.mark.regression
 @pytest.mark.parametrize("secret", [None, "", "   "])
 async def test_without_a_secret_no_signature_is_accepted(
     monkeypatch: pytest.MonkeyPatch, secret: str | None
@@ -64,7 +65,14 @@ async def test_without_a_secret_no_signature_is_accepted(
     assert refused.value.detail == "Invalid webhook signature"
 
 
-@pytest.mark.parametrize("signature", ["v1,forged", "v1,forg\u00e9d", _signed_with("other-secret")])
+@pytest.mark.parametrize(
+    "signature",
+    [
+        "v1,forged",
+        pytest.param("v1,forg\u00e9d", marks=pytest.mark.regression),
+        _signed_with("other-secret"),
+    ],
+)
 async def test_a_wrong_signature_is_refused(
     monkeypatch: pytest.MonkeyPatch, signature: str
 ) -> None:

@@ -249,9 +249,10 @@ async def approve_pairing(user_id: str, user_code: str) -> tuple[str, str]:
         device_id, refresh_token = await _create_device(
             user_id, name, pending.get("platform"), pending.get("daemon_version"), client=None
         )
-    except Exception:
+    except Exception as error:
         # No device came of it (the cap, say), so the code still works on a second try.
-        await set_cache(code_key, taken, ttl=PAIRING_TTL_SECONDS)
+        if not await set_cache(code_key, taken, ttl=PAIRING_TTL_SECONDS):
+            raise PairingError("Pairing could not finish. Start pairing again.") from error
         raise
 
     record: dict[str, object] = {**pending}

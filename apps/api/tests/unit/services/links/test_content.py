@@ -735,6 +735,7 @@ class TestContentTokens:
     def test_a_forged_token_opens_nothing(self, origin: None, token: str) -> None:
         assert not token_valid(LINK, CID, token, NOW)
 
+    @pytest.mark.regression
     @pytest.mark.parametrize(
         "token", ["9999999999.forg\u00e9d", "\u00b2.forged", "9" * 5000 + ".x"]
     )

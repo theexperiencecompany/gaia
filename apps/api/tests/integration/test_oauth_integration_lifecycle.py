@@ -20,6 +20,7 @@ import fakeredis
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+import time_machine
 
 from app.config.oauth_config import (
     OAUTH_INTEGRATIONS,
@@ -239,15 +240,16 @@ class TestOAuthStateCreationAndValidation:
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
         """State is stored in Redis with user_id, redirect_path, integration_id, and TTL."""
-        token = await create_oauth_state(USER_ID, "/c", "slack")
+        with time_machine.travel(datetime(2026, 12, 22, 9, tzinfo=UTC), tick=False):
+            token = await create_oauth_state(USER_ID, "/c", "slack")
+            key = f"{STATE_KEY_PREFIX}:{token}"
+            assert await fake_redis.ttl(key) == STATE_TOKEN_TTL
 
-        key = f"{STATE_KEY_PREFIX}:{token}"
         assert await cast(AsyncRedisCommands, fake_redis).hgetall(key) == {
             "user_id": USER_ID,
             "redirect_path": "/c",
             "integration_id": "slack",
         }
-        assert await fake_redis.ttl(key) == STATE_TOKEN_TTL
 
     async def test_a_created_state_is_consumed_once(self) -> None:
         token = await create_oauth_state(USER_ID, "/integrations", "gmail")

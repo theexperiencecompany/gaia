@@ -17,6 +17,7 @@ from app.services.oauth.oauth_state_service import (
     is_safe_redirect_path,
     validate_and_consume_oauth_state,
 )
+from tests.helpers import overlapping
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -281,14 +282,17 @@ class TestValidateAndConsumeOAuthState:
         assert await validate_and_consume_oauth_state(token) is not None
         assert await validate_and_consume_oauth_state(token) is None
 
+    @pytest.mark.regression
     async def test_two_callbacks_racing_on_one_token_admit_one(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
         token = await create_oauth_state("user123", "/c", "gmail")
 
-        results = await asyncio.gather(
-            validate_and_consume_oauth_state(token), validate_and_consume_oauth_state(token)
-        )
+        # A state read on its own, before its delete, would be seen by both callbacks.
+        with patch.object(fake_redis, "hgetall", overlapping(fake_redis.hgetall)):
+            results = await asyncio.gather(
+                validate_and_consume_oauth_state(token), validate_and_consume_oauth_state(token)
+            )
 
         assert sum(result is not None for result in results) == 1
 
