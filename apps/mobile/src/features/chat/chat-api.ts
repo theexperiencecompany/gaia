@@ -1,25 +1,15 @@
 import type {
-  ApprovalDecisionResponse,
-  ConversationEntriesPage,
+  BatchSyncResponse,
   ConversationListResponse,
-  ConversationSummary,
-  LoadedConversation,
+  ConversationSyncItem,
   MessageAccepted,
   RetryMessageRequest,
   SendMessageRequest,
 } from "@gaia/shared/api/generated";
-import type { ApprovalDecisionPayload } from "@gaia/shared/chat";
-import {
-  type ConversationPage,
-  ConversationPageSchema,
-  EVENTS_WIRE,
-} from "@gaia/shared/conversation";
-import { ApiError, api } from "@/lib/api";
+import { EVENTS_WIRE } from "@gaia/shared/conversation";
+import { api } from "@/lib/api";
 import { EventStreamHttpError, readEventStream } from "@/lib/sse-client";
-import type { Conversation } from "./types";
 
-const EPOCH_ISO = new Date(0).toISOString();
-const HTTP_GONE = 410;
 const HTTP_NOT_FOUND = 404;
 
 export class ConversationNotFoundError extends Error {
@@ -36,46 +26,16 @@ export class ConversationEventsRefusedError extends Error {
   }
 }
 
-function normalizeConversation(summary: ConversationSummary): Conversation {
-  return {
-    id: summary.conversation_id,
-    title: summary.description?.trim() || "New chat",
-    createdAt: summary.createdAt ?? EPOCH_ISO,
-    updatedAt: summary.updatedAt ?? summary.createdAt ?? EPOCH_ISO,
-    isUnread: summary.is_unread ?? false,
-    isStarred: summary.starred ?? false,
-    awaitingApproval: summary.awaiting_approval ?? false,
-  };
-}
-
-export async function fetchConversations(): Promise<Conversation[]> {
-  const data = await api.get<ConversationListResponse>(
-    "/conversations?page=1&limit=100",
+const fetchConversations = (page: number, limit: number) =>
+  api.get<ConversationListResponse>(
+    `/conversations?page=${page}&limit=${limit}`,
   );
-  return (data.conversations ?? []).map(normalizeConversation);
-}
 
-export async function fetchConversationPage(
-  conversationId: string,
-): Promise<ConversationPage> {
-  const data = await api.get<LoadedConversation>(
-    `/conversations/${encodeURIComponent(conversationId)}`,
-  );
-  return ConversationPageSchema.parse(data);
-}
+/** The rows newer than each item's last_updated, and the ids the server no longer has. */
+const fetchChanged = (conversations: ConversationSyncItem[]) =>
+  api.post<BatchSyncResponse>("/conversations/batch-sync", { conversations });
 
-export async function fetchEntriesBefore(
-  conversationId: string,
-  beforeSeq: number,
-  limit: number,
-): Promise<ConversationPage> {
-  const data = await api.get<ConversationEntriesPage>(
-    `/conversations/${encodeURIComponent(conversationId)}/entries?before_seq=${beforeSeq}&limit=${limit}`,
-  );
-  return ConversationPageSchema.parse(data);
-}
-
-export function sendConversationMessage(
+function sendConversationMessage(
   conversationId: string,
   body: SendMessageRequest,
 ): Promise<MessageAccepted> {
@@ -85,7 +45,7 @@ export function sendConversationMessage(
   );
 }
 
-export function retryConversationMessage(
+function retryConversationMessage(
   conversationId: string,
   body: RetryMessageRequest,
 ): Promise<MessageAccepted> {
@@ -95,7 +55,7 @@ export function retryConversationMessage(
   );
 }
 
-export async function stopConversation(conversationId: string): Promise<void> {
+async function stopConversation(conversationId: string): Promise<void> {
   await api.post(`/conversations/${encodeURIComponent(conversationId)}/stop`);
 }
 
@@ -103,7 +63,7 @@ export async function stopConversation(conversationId: string): Promise<void> {
  * Follow a conversation's events after `after`, handing each data line over raw;
  * resolves when the stream ends.
  */
-export async function subscribeToConversationEvents(
+async function subscribeToConversationEvents(
   conversationId: string,
   onData: (raw: string) => void,
   signal: AbortSignal,
@@ -123,72 +83,21 @@ export async function subscribeToConversationEvents(
   }
 }
 
-export async function markConversationAsRead(
-  conversationId: string,
-): Promise<void> {
-  try {
-    await api.patch(
-      `/conversations/${encodeURIComponent(conversationId)}/read`,
-      {},
-    );
-  } catch {
-    // Reading a conversation is best-effort.
-  }
-}
-
-export async function renameConversation(
-  conversationId: string,
-  title: string,
-): Promise<void> {
-  await api.put(
-    `/conversations/${encodeURIComponent(conversationId)}/description`,
-    { description: title },
-  );
-}
-
-export async function deleteConversation(
-  conversationId: string,
-): Promise<void> {
-  await api.delete(`/conversations/${encodeURIComponent(conversationId)}`);
-}
-
-export async function toggleStarConversation(
-  conversationId: string,
-  starred: boolean,
-): Promise<void> {
-  await api.put(`/conversations/${encodeURIComponent(conversationId)}/star`, {
-    starred,
-  });
-}
-
-export async function postApprovalDecision(
-  approvalId: string,
-  decision: ApprovalDecisionPayload,
-): Promise<ApprovalDecisionResponse> {
-  try {
-    return await api.post<ApprovalDecisionResponse>(
-      `/approvals/${encodeURIComponent(approvalId)}/decision`,
-      decision,
-    );
-  } catch (error) {
-    if (error instanceof ApiError && error.status === HTTP_GONE) {
-      return { success: false, reason: "not_found" };
-    }
-    throw error;
-  }
-}
+const conversationPath = (id: string, action = "") =>
+  `/conversations/${encodeURIComponent(id)}${action}`;
 
 export const chatApi = {
   fetchConversations,
-  fetchConversationPage,
-  fetchEntriesBefore,
+  fetchChanged,
   sendConversationMessage,
   retryConversationMessage,
   stopConversation,
   subscribeToConversationEvents,
-  markConversationAsRead,
-  renameConversation,
-  deleteConversation,
-  toggleStarConversation,
-  postApprovalDecision,
+  markRead: (id: string) => api.patch(conversationPath(id, "/read"), {}),
+  markUnread: (id: string) => api.patch(conversationPath(id, "/unread"), {}),
+  rename: (id: string, description: string) =>
+    api.put(conversationPath(id, "/description"), { description }),
+  star: (id: string, starred: boolean) =>
+    api.put(conversationPath(id, "/star"), { starred }),
+  remove: (id: string) => api.delete(conversationPath(id)),
 };

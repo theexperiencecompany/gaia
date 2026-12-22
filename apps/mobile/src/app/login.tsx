@@ -13,7 +13,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signInWithGoogle } from "@/features/auth/auth-store";
 import { useSessionStore } from "@/lib/session";
-import { LandingBackground } from "@/ui/background";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
@@ -52,7 +51,6 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.root} testID="login-screen">
-      <LandingBackground />
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
@@ -91,7 +89,7 @@ export default function LoginScreen() {
               glassStyle="regular"
               interactive
               style={styles.googleGlass}
-              fallbackColor="rgba(20,28,44,0.82)"
+              fallbackColor="rgba(39,39,42,0.82)"
             >
               <View style={styles.googleRow}>
                 {busy ? (
@@ -177,7 +175,7 @@ const styles = StyleSheet.create({
   },
   wordmark: { width: 248, height: 72 },
   subtitle: {
-    color: "rgba(244,246,251,0.86)",
+    color: "rgba(250,250,250,0.86)",
     fontFamily: fonts.regular,
     fontSize: 15,
     letterSpacing: 0.1,
@@ -234,7 +232,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.24)",
   },
   dividerText: {
-    color: "rgba(244,246,251,0.78)",
+    color: "rgba(250,250,250,0.78)",
     fontFamily: fonts.medium,
     fontSize: 12,
     letterSpacing: 0.4,

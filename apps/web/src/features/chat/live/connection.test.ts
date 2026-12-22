@@ -104,7 +104,7 @@ vi.mock("@/lib/db/chatDb", () => ({
       saved.set(log.conversationId, structuredClone(log));
     },
     putConversation: async () => "",
-    deleteConversationAndLog: async () => undefined,
+    deleteConversationsAndLogsBulk: async () => undefined,
     getAllConversations: async () => [],
     updateConversationFields: async (id: string, fields: unknown) => {
       retitled.push({ id, fields });

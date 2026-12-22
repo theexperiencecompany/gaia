@@ -1,43 +1,10 @@
-import type { ConversationSummary } from "@shared/api/generated";
-import type { SessionFile } from "@shared/chat";
 import type { ScreenItem } from "@shared/conversation";
+import type { ConversationRecord } from "@shared/conversation/live";
 import Dexie, { type IndexableType, type Table } from "dexie";
 import { EventEmitter } from "events";
 import type { LocalSend } from "@/features/chat/live/liveConversationStore";
 
-type CamelCase<S extends string> = S extends `${infer Head}_${infer Tail}`
-  ? `${Head}${Capitalize<CamelCase<Tail>>}`
-  : S;
-
-/** Conversation summary fields a stored conversation keeps unchanged, under their camelCase names. */
-type StoredSummaryFields<K extends keyof ConversationSummary & string> = {
-  [P in K as CamelCase<P>]?: NonNullable<ConversationSummary[P]>;
-};
-
-export type IConversation = StoredSummaryFields<
-  | "description"
-  | "user_id"
-  | "starred"
-  | "is_system_generated"
-  | "is_unread"
-  | "source"
-> & {
-  id: ConversationSummary["conversation_id"];
-  title: string;
-  systemPurpose?: ConversationSummary["system_purpose"];
-  // Live work here awaits the user's approval: the sidebar lists the
-  // conversation for its card, and the row lights the approval dot.
-  awaitingApproval: ConversationSummary["awaiting_approval"];
-  todoId?: string | null;
-  // False when the server's conversation list never shows it (a todo's chat, a bot DM).
-  listed?: boolean;
-  // Conversation-level artifact registry: the single source of truth for this
-  // conversation's agent-written files. Messages store path references that
-  // resolve against this (see FileArtifactSection / chatStore).
-  artifacts?: SessionFile[];
-  createdAt: Date;
-  updatedAt: Date;
-};
+export type IConversation = ConversationRecord;
 
 /** A conversation's screen and head as this device last saw them, where an older page starts, and the sends it made into it. */
 export interface IConversationLog {
@@ -222,24 +189,8 @@ class ChatDexie extends Dexie {
     return conversations.map((conversation) => conversation.id);
   }
 
-  public async deleteConversationAndLog(conversationId: string): Promise<void> {
-    await this.run(undefined, () =>
-      messageQueue.enqueue(() =>
-        (this as Dexie).transaction(
-          "rw",
-          [this.conversations, this.conversationLogs],
-          async () => {
-            await this.conversationLogs.delete(conversationId);
-            await this.conversations.delete(conversationId);
-          },
-        ),
-      ),
-    );
-  }
-
   /**
-   * Bulk delete multiple conversations and their logs.
-   * Used by sync service to clean up deleted conversations.
+   * Delete conversations and their logs.
    */
   public async deleteConversationsAndLogsBulk(
     conversationIds: string[],

@@ -1,13 +1,11 @@
 import { Image } from "expo-image";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { LandingBackground } from "@/ui/background";
 import { colors } from "@/ui/theme";
 
 /** Splash-adjacent canvas shown while the saved session is being restored. */
 export function BootScreen() {
   return (
     <View style={styles.root} testID="boot-screen">
-      <LandingBackground />
       <Image
         source={require("@/assets/icons/gaialogo-mark.png")}
         style={styles.logo}

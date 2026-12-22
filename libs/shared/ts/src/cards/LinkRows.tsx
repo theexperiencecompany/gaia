@@ -8,6 +8,7 @@ import {
 } from "@card-kit";
 import { InternetIcon } from "@icons";
 import { useState } from "react";
+import type { SearchResultItem } from "../api/generated";
 import { faviconUrl } from "./favicon";
 import { safeUrl } from "./safeUrl";
 
@@ -30,11 +31,7 @@ export function Favicon({ host }: { host: string | undefined }) {
   );
 }
 
-interface LinkRow {
-  url: string;
-  title?: string;
-  content?: string;
-}
+type LinkRow = Pick<SearchResultItem, "url" | "title" | "content">;
 
 function Row({ link: { url, title, content } }: { link: LinkRow }) {
   const host = safeUrl(url)?.hostname.replace(/^www\./, "");

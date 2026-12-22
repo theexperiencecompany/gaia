@@ -79,7 +79,7 @@ function startConversation(): {
 async function abandonConversation(conversationId: string): Promise<void> {
   useLiveConversationStore.getState().discard(conversationId);
   useChatStore.getState().removeConversation(conversationId);
-  await db.deleteConversationAndLog(conversationId);
+  await db.deleteConversationsAndLogsBulk([conversationId]);
 }
 
 /** Send a user message: its bubble shows at once, and the reply arrives on the conversation's events. */

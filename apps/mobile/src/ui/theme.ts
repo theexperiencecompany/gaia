@@ -1,14 +1,14 @@
 export const colors = {
-  bg: "#05070d",
-  bgElevated: "#0a101c",
-  panel: "rgba(9,13,22,0.72)",
+  bg: "#111111",
+  bgElevated: "#18181b",
+  panel: "rgba(24,24,27,0.72)",
   surface: "rgba(255,255,255,0.06)",
   surfaceStrong: "rgba(255,255,255,0.10)",
   hairline: "rgba(255,255,255,0.10)",
   hairlineStrong: "rgba(255,255,255,0.16)",
-  text: "#f4f6fb",
-  textSecondary: "#a8b2c5",
-  textMuted: "#737e93",
+  text: "#fafafa",
+  textSecondary: "#a1a1aa",
+  textMuted: "#71717a",
   accent: "#00bbff",
   accentSoft: "rgba(0,187,255,0.14)",
   accentBorder: "rgba(0,187,255,0.35)",
@@ -17,8 +17,8 @@ export const colors = {
   success: "#34d399",
   userBubble: "rgba(255,255,255,0.085)",
   userBubbleBorder: "rgba(255,255,255,0.09)",
-  glassTint: "rgba(12,18,30,0.55)",
-  scrim: "rgba(2,4,8,0.55)",
+  glassTint: "rgba(39,39,42,0.55)",
+  scrim: "rgba(0,0,0,0.55)",
 } as const;
 
 export const fonts = {

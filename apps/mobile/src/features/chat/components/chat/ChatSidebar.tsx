@@ -30,6 +30,7 @@ import {
   tint,
   truncationMode,
 } from "@expo/ui/swift-ui/modifiers";
+import type { ConversationRecord } from "@gaia/shared/conversation/live";
 import { Image as ExpoImage } from "expo-image";
 import { useEffect, useMemo } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -42,7 +43,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Conversation } from "@/features/chat/types";
 import type { UserProfile } from "@/lib/session";
 import { GlassSurface } from "@/ui/glass";
 import { colors, layout } from "@/ui/theme";
@@ -51,7 +51,7 @@ import { conversationTrail, groupConversations } from "./conversation-groups";
 interface ChatSidebarProps {
   open: boolean;
   onClose: () => void;
-  conversations: readonly Conversation[];
+  conversations: readonly ConversationRecord[];
   activeId: string | null;
   onSelectChat: (id: string) => void;
   onNewChat: () => void;
@@ -159,7 +159,7 @@ export function ChatSidebar({
         >
           <GlassSurface
             glassStyle="regular"
-            tintColor="rgba(9,14,24,0.55)"
+            tintColor="rgba(24,24,27,0.55)"
             style={styles.panelGlass}
           >
             <View

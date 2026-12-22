@@ -1,5 +1,6 @@
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
+import { clearChats } from "@/features/chat/chat-stores";
 import { ApiError, apiRequest } from "@/lib/api";
 import {
   AUTH_REDIRECT_URI,
@@ -137,6 +138,7 @@ export async function verifySession(): Promise<void> {
     if (error instanceof ApiError && error.status === 401) {
       await deleteStoredSession();
       queryClient.clear();
+      clearChats();
       useSessionStore.getState().setSignedOut();
     }
   }
@@ -168,5 +170,6 @@ export async function signOut(): Promise<void> {
   if (session) await logoutSession(session);
   await deleteStoredSession();
   queryClient.clear();
+  clearChats();
   useSessionStore.getState().setSignedOut();
 }

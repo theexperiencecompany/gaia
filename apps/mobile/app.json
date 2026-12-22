@@ -42,9 +42,9 @@
           "image": "./assets/icons/gaialogo-mark.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#05070d",
+          "backgroundColor": "#111111",
           "dark": {
-            "backgroundColor": "#05070d"
+            "backgroundColor": "#111111"
           }
         }
       ]

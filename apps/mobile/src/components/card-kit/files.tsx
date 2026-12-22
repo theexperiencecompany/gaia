@@ -1,42 +1,21 @@
-import type {
-  ArtifactInfo,
-  ShortLinkResponse,
-} from "@gaia/shared/api/generated";
+import type { ShortLinkResponse } from "@gaia/shared/api/generated";
 import type { MenuAction } from "@gaia/shared/cards/menu";
 import type { SessionFile } from "@gaia/shared/chat";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { selectConversationArtifacts } from "@gaia/shared/conversation/live";
+import { useMutation } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { File, Paths } from "expo-file-system";
 import { useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { toast } from "sonner-native";
 import { Link01Icon, Share08Icon } from "@/components/icons";
+import { useConversationListStore } from "@/features/chat/chat-stores";
 import { api, buildAuthHeaders, getApiOrigin } from "@/lib/api";
 import { apiUrl } from "@/lib/constants";
 
-const NO_FILES: Record<string, SessionFile> = {};
-
-/** The conversation's files by path. */
-export function useSessionFiles(
-  conversationId: string,
-): Record<string, SessionFile> {
-  const { data = NO_FILES } = useQuery({
-    queryKey: ["session-files", conversationId],
-    queryFn: async () => {
-      const files = await api.get<ArtifactInfo[]>(
-        `/sessions/${encodeURIComponent(conversationId)}/artifacts`,
-      );
-      return Object.fromEntries(
-        files.map((file) => [
-          file.path,
-          { ...file, session_id: conversationId },
-        ]),
-      );
-    },
-    enabled: conversationId !== "",
-  });
-  return data;
-}
+/** The conversation's files by path, kept by its sync. */
+export const useSessionFiles = (conversationId: string) =>
+  useConversationListStore(selectConversationArtifacts(conversationId));
 
 const filePath = ({ session_id, path }: SessionFile) =>
   `/sessions/${encodeURIComponent(session_id)}/artifacts/${path.split("/").map(encodeURIComponent).join("/")}`;

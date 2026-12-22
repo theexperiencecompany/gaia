@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { completeQrLogin } from "@/features/auth/auth-store";
 import { ApiError } from "@/lib/api";
 import { CLOUD_API_ORIGIN } from "@/lib/constants";
-import { LandingBackground } from "@/ui/background";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
@@ -94,7 +93,6 @@ export default function ScanQrScreen() {
 
   return (
     <View style={styles.root} testID="qr-scanner-screen">
-      <LandingBackground />
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <GlassIconButton
           icon="chevron.left"
@@ -207,7 +205,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
   },
   subtitle: {
-    color: "rgba(244,246,251,0.92)",
+    color: "rgba(250,250,250,0.92)",
     fontFamily: fonts.medium,
     fontSize: 14,
     textShadowColor: "rgba(0,0,0,0.5)",

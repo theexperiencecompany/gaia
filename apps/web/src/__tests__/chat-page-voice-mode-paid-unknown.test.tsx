@@ -152,6 +152,7 @@ vi.mock("@/lib/toast", () => ({
 }));
 
 vi.mock("@/services/syncService", () => ({
+  conversationActions: { open: vi.fn(async () => undefined) },
   syncSingleConversation: vi.fn().mockResolvedValue(undefined),
 }));
 

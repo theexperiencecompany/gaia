@@ -41,17 +41,8 @@ export function ConnectPhoneLanding({
   return (
     <main
       data-testid="connect-phone-landing"
-      className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#05070d] p-5 text-zinc-100"
+      className="relative flex min-h-screen items-center justify-center bg-primary-bg p-5 text-zinc-100"
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-40 left-1/2 size-[560px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(0,187,255,0.22),transparent_65%)]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -bottom-48 right-[-120px] size-[480px] rounded-full bg-[radial-gradient(circle,rgba(94,96,255,0.16),transparent_65%)]"
-      />
-
       <div className="relative w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-7 shadow-2xl backdrop-blur-xl">
         <div className="mb-6 flex items-center gap-3">
           <span className="flex size-11 items-center justify-center rounded-2xl bg-[#00bbff]/15 text-[#3cc8ff]">

@@ -33,7 +33,11 @@ export function ChatHeader({
     >
       <LinearGradient
         pointerEvents="none"
-        colors={["rgba(5,7,13,0.96)", "rgba(5,7,13,0.72)", "rgba(5,7,13,0)"]}
+        colors={[
+          "rgba(17,17,17,0.96)",
+          "rgba(17,17,17,0.72)",
+          "rgba(17,17,17,0)",
+        ]}
         locations={[0, 0.55, 1]}
         style={[styles.fade, { height: topInset + layout.headerHeight + 30 }]}
       />

@@ -60,7 +60,6 @@
 @source "../../../config/toolIconConfig.ts";
 @source "../../../hooks/useBackgroundSync.ts";
 @source "../../../hooks/useConfirmation.ts";
-@source "../../../hooks/useDeleteConversation.ts";
 @source "../../../hooks/useDesktopUpdate.ts";
 @source "../../../hooks/useDesktopUpdatedToast.ts";
 @source "../../../hooks/useElectron.ts";
@@ -306,7 +305,6 @@
 @source "../../../types/features/mailTypes.ts";
 @source "../../../types/features/notificationTypes.ts";
 @source "../../../types/features/todoTypes.ts";
-@source "../../../types/features/toolDataTypes.ts";
 @source "../../../../../../libs/shared/ts/src/analytics/identity.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiClient.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiError.ts";
@@ -420,6 +418,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/routes.ts";
 @source "../../../../../../libs/shared/ts/src/constants/starter-prompts.ts";
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/actions.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/browser-cards.types.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/copy.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/delivery.ts";
@@ -431,11 +430,13 @@
 @source "../../../../../../libs/shared/ts/src/conversation/idTaken.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/index.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/kinds.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/list.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/live.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/liveStore.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/observation.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/patch.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/selectors.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/sync.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/view.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/index.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/types.ts";

@@ -6,7 +6,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { LandingBackground } from "@/ui/background";
 import { GlassSurface } from "@/ui/glass";
 import { colors, fonts, radii } from "@/ui/theme";
 
@@ -28,7 +27,6 @@ export function AuthStatusScreen({
 }: AuthStatusScreenProps) {
   return (
     <View style={styles.root} testID={testID}>
-      <LandingBackground />
       <GlassSurface glassStyle="regular" style={styles.card}>
         <View style={styles.iconWrap}>
           {phase === "working" ? (

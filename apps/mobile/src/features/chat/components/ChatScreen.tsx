@@ -10,27 +10,33 @@ import type { TextInput } from "react-native";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signOut } from "@/features/auth/auth-store";
-import { chatApi } from "@/features/chat/chat-api";
+import { useConversationListStore } from "@/features/chat/chat-stores";
+import {
+  conversationActions,
+  useConversationListSync,
+  useOpenedConversationSync,
+} from "@/features/chat/conversation-sync";
 import { useDraftStore } from "@/features/chat/draft-store";
 import {
   retryMessage,
   sendMessage,
   stopConversation,
-  useConversationPageQuery,
   useLiveConversation,
   useOpenConversation,
 } from "@/features/chat/live-store";
-import { chatKeys, useConversationsQuery } from "@/features/chat/queries";
-import type { Conversation } from "@/features/chat/types";
-import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
-import { AuroraBackground } from "@/ui/background";
 import { haptics } from "@/ui/haptics";
 import { colors } from "@/ui/theme";
 import { ChatHeader } from "./chat/ChatHeader";
 import { ChatSidebar } from "./chat/ChatSidebar";
 import { ChatThread } from "./chat/ChatThread";
 import { composeChatRows, withLoadingStatus } from "./chat/chat-rows";
+
+function showConversation(id: string | null): void {
+  conversationActions.open(id).catch((error: unknown) => {
+    console.warn("[chat] failed to mark as read:", error);
+  });
+}
 
 /**
  * The whole chat experience: one thread at a time, a glass slide-over history
@@ -41,14 +47,19 @@ export function ChatScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const session = useSessionStore((state) => state.session);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const activeId = useConversationListStore(
+    (state) => state.activeConversationId,
+  );
+  const conversations = useConversationListStore(
+    (state) => state.conversations,
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const draft = useDraftStore((state) => state.draft);
   const setDraft = useDraftStore((state) => state.setDraft);
   const inputRef = useRef<TextInput>(null);
 
-  const { data: conversations = [] } = useConversationsQuery();
-  const pageQuery = useConversationPageQuery(activeId);
+  useConversationListSync();
+  const opened = useOpenedConversationSync(activeId);
 
   useOpenConversation(activeId);
   const { view, sends } = useLiveConversation(activeId);
@@ -79,28 +90,11 @@ export function ChatScreen() {
   );
   const title = activeId ? (activeConversation?.title ?? null) : null;
 
-  // Opening an unread conversation marks it read in the server and the list cache.
-  const unread = activeConversation?.isUnread ?? false;
-  useEffect(() => {
-    if (!activeId || !unread) return;
-    queryClient.setQueryData<Conversation[]>(
-      chatKeys.conversations(),
-      (previous) =>
-        previous?.map((conversation) =>
-          conversation.id === activeId
-            ? { ...conversation, isUnread: false }
-            : conversation,
-        ),
-    );
-    void chatApi.markConversationAsRead(activeId);
-  }, [activeId, unread]);
-
   const handleSend = useCallback(() => {
     const text = draft.trim();
     if (!text) return;
     setDraft("");
-    const target = sendMessage(activeId, text);
-    if (target !== activeId) setActiveId(target);
+    sendMessage(activeId, text);
   }, [activeId, draft, setDraft]);
 
   const handleStop = useCallback(() => {
@@ -130,7 +124,7 @@ export function ChatScreen() {
 
   const handleNewChat = useCallback(() => {
     Keyboard.dismiss();
-    setActiveId(null);
+    showConversation(null);
     setDrawerOpen(false);
     setDraft("");
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -139,7 +133,7 @@ export function ChatScreen() {
   const handleSelectChat = useCallback(
     (id: string) => {
       Keyboard.dismiss();
-      setActiveId(id);
+      showConversation(id);
       setDrawerOpen(false);
       setDraft("");
     },
@@ -155,11 +149,10 @@ export function ChatScreen() {
 
   const isNewChat = activeId === null;
   const loadingConversation =
-    !isNewChat && rows.length === 0 && pageQuery.isLoading;
+    !isNewChat && rows.length === 0 && opened.isLoading;
 
   return (
     <View style={styles.root} testID="chat-screen">
-      <AuroraBackground />
       <ChatThread
         rows={rows}
         topInset={insets.top}

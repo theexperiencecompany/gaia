@@ -23,7 +23,7 @@ import {
   WORK_STATUS,
 } from "@gaia/shared/conversation";
 import { describeTodoRunWake } from "@gaia/shared/todos";
-import type { MobileSend } from "@/features/chat/live-store";
+import type { MobileSend } from "@/features/chat/chat-stores";
 
 export type ChatListRow =
   | { type: "day"; id: string; label: string }

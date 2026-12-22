@@ -1,4 +1,5 @@
-/** The client half of the conversation runtime (web, mobile): a store, a follower and a delivery. Needs zustand. */
+/** The client half of the conversation runtime (web, mobile): its stores, sync, follower, delivery and list actions. Needs zustand. */
+export { createConversationActions } from "./actions";
 export type {
   ConversationDeliveryPorts,
   NewConversationPorts,
@@ -9,6 +10,12 @@ export type {
   ConversationFollowPorts,
 } from "./follow";
 export { createConversationFollower } from "./follow";
+export { conversationListSlice, selectConversationArtifacts } from "./list";
+export type {
+  ConversationListState,
+  ConversationRecord,
+  ConversationStorage,
+} from "./list.types";
 export type {
   LiveConversation,
   LiveConversationState,
@@ -17,3 +24,4 @@ export type {
   SavedPage,
 } from "./liveStore";
 export { createLiveConversationStore } from "./liveStore";
+export { createConversationSync } from "./sync";
