@@ -162,11 +162,13 @@ def strip_tracking_params(text: str) -> str:
 # Punctuation that commonly follows a URL in prose rather than belonging to it.
 # Closing brackets split off only when unbalanced in the match — a ")" with no
 # matching "(" belongs to surrounding markdown/prose, e.g. "[text](url)".
-_URL_TRAILING_PUNCTUATION = ".,;:!?\"'>`"
+_URL_TRAILING_PUNCTUATION = ".,;:!?"
+# A quote mark ends the URL only when the same kind opened it: a value may hold one of its own.
+_URL_QUOTES = {'"': '"', "'": "'", "`": "`", "<": ">"}
 _URL_CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
 
-def _split_trailing_text(url: str) -> tuple[str, str]:
+def _split_trailing_text(url: str, closing_quote: str | None) -> tuple[str, str]:
     """Split a URL regex match into (url, surrounding text to re-emit)."""
     trailing = ""
     while url:
@@ -174,7 +176,7 @@ def _split_trailing_text(url: str) -> tuple[str, str]:
         if last in _URL_CLOSING_BRACKETS:
             if url.count(_URL_CLOSING_BRACKETS[last]) >= url.count(last):
                 break
-        elif last not in _URL_TRAILING_PUNCTUATION:
+        elif last not in _URL_TRAILING_PUNCTUATION and last != closing_quote:
             break
         trailing = last + trailing
         url = url[:-1]
@@ -183,7 +185,8 @@ def _split_trailing_text(url: str) -> tuple[str, str]:
 
 def _clean_url(match: re.Match[str]) -> str:
     """Strip tracking params from a single URL, preserving surrounding text."""
-    url, trailing = _split_trailing_text(match.group(0))
+    before = match.string[max(match.start() - 1, 0) : match.start()]
+    url, trailing = _split_trailing_text(match.group(0), _URL_QUOTES.get(before))
     address, hash_mark, fragment = url.partition("#")
     path, _, query = address.partition("?")
     if not query:

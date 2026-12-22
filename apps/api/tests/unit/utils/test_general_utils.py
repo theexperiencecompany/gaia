@@ -602,6 +602,16 @@ class TestDecodeMessageBody:
 
         assert decode_message_body(msg) == "<p>Hi</p>"
 
+    def test_html_that_does_not_decode_leaves_the_plain_text(self) -> None:
+        plain = base64.urlsafe_b64encode(b"Hello").decode()
+        parts = [
+            {"mimeType": "text/html", "body": {"data": "_w=="}},
+            {"mimeType": "text/plain", "body": {"data": plain}},
+        ]
+        msg = GmailApiMessage.model_validate({"payload": {"parts": parts}})
+
+        assert decode_message_body(msg) == "Hello"
+
     @pytest.mark.regression
     def test_a_message_that_is_only_an_attachment_has_no_text(self) -> None:
         data = base64.urlsafe_b64encode(b"a,b").decode()

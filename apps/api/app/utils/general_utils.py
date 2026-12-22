@@ -174,8 +174,9 @@ def decode_message_body(msg: GmailApiMessage) -> str:
     texts = list(_body_parts(parts))
     for mime_type in ("text/html", "text/plain"):
         for part in texts:
-            if part.mime_type == mime_type and part.body and part.body.data:
-                return _decode_part_data(part.body.data)
+            data = part.body.data if part.mime_type == mime_type and part.body else None
+            if data and (text := _decode_part_data(data)):
+                return text
     return ""
 
 

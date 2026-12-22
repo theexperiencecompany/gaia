@@ -174,6 +174,7 @@ class TestStripTrackingParams:
             ("https://a.co/p?id=1&utm_source=x#part", "https://a.co/p?id=1#part"),
             ("https://a.co/p#part?utm_source=x", "https://a.co/p#part?utm_source=x"),
             ('See "https://a.co/p?utm_source=x" now', 'See "https://a.co/p" now'),
+            ('"https://a.co/p?utm_source=x"', '"https://a.co/p"'),
             ("See 'https://a.co/p?utm_source=x' now", "See 'https://a.co/p' now"),
             ("See <https://a.co/p?utm_source=x> now", "See <https://a.co/p> now"),
             ("See `https://a.co/p?utm_source=x` now", "See `https://a.co/p` now"),
@@ -187,6 +188,8 @@ class TestStripTrackingParams:
         [
             ("https://a.co/p?id=1&utm_source=x&q=a?b#part", "https://a.co/p?id=1&q=a?b#part"),
             ("https://a.co/p?", "https://a.co/p?"),
+            ("Go: https://a.co/p?utm_campaign='spring'", "Go: https://a.co/p"),
+            ("https://a.co/p?q='x'", "https://a.co/p?q='x'"),
         ],
     )
     def test_keeps_the_rest_of_the_query(self, text: str, cleaned: str) -> None:

@@ -125,7 +125,7 @@ SUPPORT_SENDER = f"GAIA Support <{SUPPORT_EMAIL}>"
 # Notification and brief email; a self-host sends it from this mailbox at its own web domain.
 BRIEF_SENDER_NAME = "GAIA"
 BRIEF_SENDER_MAILBOX = "brief"
-#: GAIA Cloud's own mail domain: mail from it is GAIA's, never the user's work.
+#: GAIA Cloud's own mail domain.
 GAIA_MAIL_DOMAIN = "heygaia.io"
 
 
