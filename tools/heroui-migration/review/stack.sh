@@ -61,7 +61,7 @@ cmd_api() {
   printf 'WORKOS_API_KEY=review-unused\nWORKOS_CLIENT_ID=review-unused\nWORKOS_COOKIE_PASSWORD=review-unused-cookie-password-32chars-min\n' >> "$tree/apps/api/.env"
   stop_pidfile stub; stop_pidfile api
   # The API refuses to boot on a database without its schema.
-  (cd "$tree/apps/api" && ENV=development uv run --group backend alembic upgrade head > "$RUN/migrate.log" 2>&1) \
+  (cd "$tree/apps/api" && ENV=development uv run --group backend python -m scripts.post_deploy --apply > "$RUN/migrate.log" 2>&1) \
     || { tail -20 "$RUN/migrate.log"; die "migrating the review database failed (log: $RUN/migrate.log)"; }
   # The API venv already carries the stub's two deps (fastapi, uvicorn), so no network install.
   (cd "$tree" && LLM_STUB_PORT=$STUB_PORT exec .venv/bin/python tools/llm-stub/server.py > "$RUN/stub.log" 2>&1) & echo $! > "$RUN/stub.pid"
