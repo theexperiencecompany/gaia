@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+import threading
 
 from doc_shape import mapping, sequence
 from lib import nx_affected
@@ -148,6 +149,49 @@ def test_run_reports_a_failed_task_and_still_runs_the_rest(
 def test_a_task_that_rewrites_tracked_files_runs_before_the_rest() -> None:
     _, order, _ = _run(["ci:ignore-whys", "ci:cli-config-schema"])
     assert order[0] == "ci:cli-config-schema"
+
+
+def test_checks_sharing_the_services_take_turns_beside_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gates = ["api:db-check", "api:db-lint"]
+    beside = threading.Barrier(2, timeout=10)
+    running: list[str] = []
+    overlapped: list[str] = []
+
+    def run_one(task: str, report: nx_affected.OnDone) -> bool:
+        if task in gates:
+            overlapped.extend(running)
+            running.append(task)
+        # Broken unless a gate and the static check are in here at the same moment.
+        if task in (gates[0], "ci:ignore-whys"):
+            beside.wait()
+        if task in gates:
+            running.remove(task)
+        report(task, {"status": "success", "code": 0, "output": ""})
+        return True
+
+    monkeypatch.setattr(nx_affected, "_run_one", run_one)
+
+    results, _, passed = _run([*gates, "ci:ignore-whys"])
+
+    assert passed
+    assert set(results) == {*gates, "ci:ignore-whys"}
+    assert overlapped == []
+
+
+def test_every_check_that_takes_the_test_services_shares_them() -> None:
+    """One left out would run beside the others on the same databases, or alone on the machine."""
+    takes = {
+        f"{project}:{target}"
+        for project, node in nx_affected._graph().items()
+        for target, spec in node["data"]["targets"].items()
+        if "test-services.sh exec" in (spec.get("options") or {}).get("command", "")
+    }
+    checks = {task: check for task, check in nx_affected.checks().items() if task in takes}
+
+    assert {task for task, check in checks.items() if check.shares != "test-services"} == set()
+    assert len(checks) >= 6
 
 
 def test_a_failing_nx_command_raises_with_what_nx_said() -> None:

@@ -78,8 +78,10 @@ class Check:
     cwd: str | None = None
     # The file a finding that names no file:line is pinned to.
     fallback: str | None = None
-    # `parallelism: false`: it rewrites tracked files, so nothing runs beside it.
+    # `parallelism: false` with no `shares`: it rewrites tracked files, so nothing runs beside it.
     exclusive: bool = False
+    # What it takes for itself (the test services): checks naming the same one run one at a time.
+    shares: str | None = None
     # It depends on other tasks (a build chain), so it runs in the one shared nx run.
     chained: bool = False
     # Its target runs a command (not nx:noop), so ci:local can run it where CI runs a step.
@@ -148,6 +150,7 @@ class CiMetadata(TypedDict, total=False):
     reuse: bool
     runner: str
     fallback: str
+    shares: str
     local: str
     why_not_local: str
 
@@ -204,7 +207,8 @@ def checks() -> dict[str, Check]:
                 runner=ci.get("runner", "nx"),
                 cwd=(spec.get("options") or {}).get("cwd"),
                 fallback=ci.get("fallback"),
-                exclusive=spec.get("parallelism") is False,
+                exclusive=spec.get("parallelism") is False and not ci.get("shares"),
+                shares=ci.get("shares"),
                 chained=bool(spec.get("dependsOn")),
                 command=spec.get("executor") != "nx:noop",
                 local=ci.get("local"),
@@ -282,12 +286,24 @@ def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
     A task that writes tracked files runs first, alone. Build chains share one
     nx run-many, so a dependency two of them need builds once. Every other task
     runs as its own `nx run`, `parallel` at a time, so its result is not held
-    until the slowest check ends. on_done is called under one lock.
+    until the slowest check ends; those that share a resource take one of those
+    turns together, one after another. on_done is called under one lock.
     """
     known = checks()
     exclusive = [t for t in tasks if known[t].exclusive]
     chained = [t for t in tasks if known[t].chained and not known[t].exclusive]
-    alone = [t for t in tasks if t not in exclusive and t not in chained]
+    sharing: dict[str, list[str]] = {}
+    alone: list[list[str]] = []
+    for task in tasks:
+        if task in exclusive or task in chained:
+            continue
+        shared = known[task].shares
+        if shared is None:
+            alone.append([task])
+        else:
+            sharing.setdefault(shared, []).append(task)
+    # First, because a group is the longest turn: started last, it would run on past the rest.
+    turns = [*sharing.values(), *alone]
     lock = threading.Lock()
 
     def report(task: str, result: TaskResult) -> None:
@@ -299,7 +315,8 @@ def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
     if chained:
         outcomes.append(_run_many(chained, parallel, report))
     with ThreadPoolExecutor(max_workers=max(parallel, 1)) as pool:
-        outcomes += list(pool.map(lambda t: _run_one(t, report), alone))
+        for turn in pool.map(lambda group: [_run_one(t, report) for t in group], turns):
+            outcomes += turn
     return all(outcomes)
 
 
