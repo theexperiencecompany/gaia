@@ -10,6 +10,11 @@
       "id": "GHSA-67qx-9g9r-35qr",
       "reason": "domutils 3.x getFeed() multiplies media objects for nested RSS or Atom items (CVE-2026-145164). The fix is only in 4.1.0, which cheerio 1.2.0 (the newest) cannot load, as for GHSA-42h4-gpjh-8xhf. Only getFeed() and htmlparser2's parseFeed() are affected: our code calls neither, and no installed package does (Next.js bundles a copy it never calls).",
       "expires": "2027-01-22"
+    },
+    {
+      "id": "GHSA-67qx-9g9r-35qr",
+      "reason": "domutils 3.x getFeed multiplies media objects over nested feed items until memory runs out (CVE-2026-145164). Fixed only in 4.1.0, which cheerio (1.2.0, the newest) throws on. Only htmlparser2's parseFeed calls getFeed, and neither our code nor cheerio, open-graph-scraper, critters or react-native-svg calls parseFeed. domutils 4.x is pinned to 4.1.2.",
+      "expires": "2027-01-22"
     }
   ]
 }
