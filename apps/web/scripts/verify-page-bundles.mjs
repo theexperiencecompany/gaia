@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fail the build when app-only code lands in a marketing page's eager bundle.
+ * Fail the build when a page asks a visitor to download code it should not.
  *
  * Every landing page once shipped the chat send stack (dexie + the IndexedDB
  * chat store + the stream engine) through the post-OAuth toast, the PostHog SDK
@@ -10,23 +10,32 @@
  * <script>/<link> tags and the source maps of those chunks, so it checks
  * exactly what a visitor downloads before the page is interactive.
  *
+ * The chat page once grew to 1.4 MB of JavaScript the same silent way, so every
+ * page here also has a limit on its total, gzipped.
+ *
  * Run after `next build` (needs productionBrowserSourceMaps):
- *   node scripts/verify-landing-bundle.mjs
+ *   node scripts/verify-page-bundles.mjs
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NEXT_DIR = join(root, ".next");
 const PRERENDER_DIR = join(NEXT_DIR, "server", "app");
 
+/**
+ * maxScriptKB is what the page weighed in December 2026 plus about 8%. Over it, load the new code
+ * when it is needed (next/dynamic, import()); raise the limit only for code the first view needs.
+ */
 const PAGES = [
-  "en",
-  "en/pricing",
-  "en/compare/motion",
-  "en/for/consultants",
-  "en/blog/why-open-source",
+  { page: "en", maxScriptKB: 425 },
+  { page: "en/pricing", maxScriptKB: 480 },
+  { page: "en/compare/motion", maxScriptKB: 490 },
+  { page: "en/for/consultants", maxScriptKB: 500 },
+  { page: "en/blog/why-open-source", maxScriptKB: 650 },
+  { page: "en/c", maxScriptKB: 910, app: true },
 ];
 
 /** Source-map paths that must never be in a landing page's eager scripts. */
@@ -63,7 +72,7 @@ function fail(page, label, detail) {
   if (!failures.has(key)) failures.set(key, `${key} (${detail})`);
 }
 
-for (const page of PAGES) {
+for (const { page, maxScriptKB, app } of PAGES) {
   const htmlPath = join(PRERENDER_DIR, `${page}.html`);
   if (!existsSync(htmlPath)) {
     fail(page, "no prerendered HTML", htmlPath);
@@ -80,6 +89,14 @@ for (const page of PAGES) {
     [...html.matchAll(/<link[^>]+href="(\/_next\/static\/[^"]+\.css)"/g)].map((m) => m[1]),
   );
   if (scripts.size === 0) fail(page, "no eager scripts found", htmlPath);
+
+  const scriptKB = Math.round(
+    [...scripts].reduce((sum, script) => sum + gzipSync(readFileSync(staticFile(script))).length, 0) / 1024,
+  );
+  console.log(`[verify-page-bundles] /${page}: ${scriptKB} KB of JavaScript (limit ${maxScriptKB})`);
+  if (scriptKB > maxScriptKB) fail(page, "too much JavaScript", `${scriptKB} KB, limit ${maxScriptKB} KB`);
+  // The app page is the chat stack: only its size is held.
+  if (app) continue;
 
   for (const script of scripts) {
     for (const source of chunkSources(staticFile(script))) {
@@ -98,10 +115,10 @@ for (const page of PAGES) {
 
 if (failures.size > 0) {
   console.error(
-    `[verify-landing-bundle] ${failures.size} landing bundle check(s) failed:\n${[...failures.values()].map((f) => `  - ${f}`).join("\n")}`,
+    `[verify-page-bundles] ${failures.size} page bundle check(s) failed:\n${[...failures.values()].map((f) => `  - ${f}`).join("\n")}`,
   );
   process.exit(1);
 }
 console.log(
-  `[verify-landing-bundle] ${PAGES.length} landing pages load no chat stack, PostHog SDK or OpenUI CSS eagerly.`,
+  `[verify-page-bundles] ${PAGES.length} pages are within their JavaScript limit, and no landing page loads the chat stack, PostHog SDK or OpenUI CSS eagerly.`,
 );

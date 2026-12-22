@@ -34,15 +34,19 @@ Subcommands:
                           Enforced: posts "soak over" once and disables its own
                           workflow. No CSP header at all: posts a warning, exits 1.
 
+  page-speed              Post to Slack when real visitors' pages load slower than
+                          they did before, app and website apart (lib/page_speed.py).
+                          Exits 1 then, and when no load time reached PostHog.
+
 Env contract:
   POSTHOG_PERSONAL_API_KEY  A personal API key. `check` needs the READ_SCOPES
                             below; `sync-actions --apply` also needs action:write,
                             `sync-loop-alert --apply` insight:write and alert:write,
-                            `csp-soak` query:read.
+                            `csp-soak` and `page-speed` query:read.
                             Missing, the subcommands fail and say how to make one.
   GITHUB_ACTIONS            On a runner, each failure is also an ::error annotation.
   CSP_SITE_URL              csp-soak: the page whose headers it reads (https://heygaia.io/).
-  SLACK_WEBHOOK             csp-soak: where the report goes (required).
+  SLACK_WEBHOOK             csp-soak, page-speed: where the report goes (required).
   GITHUB_REPOSITORY, GH_TOKEN or GITHUB_TOKEN
                             csp-soak, once enforced: disables CSP_SOAK_WORKFLOW
                             (needs actions:write).
@@ -70,14 +74,16 @@ import time
 from urllib.parse import urlsplit
 import urllib.request
 
-from lib import csp_soak
+from lib import csp_soak, page_speed
 from lib.github import GitHub
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WEBHOOK_SH = Path(__file__).resolve().parent / "lib" / "webhook.sh"
 CSP_SITE_URL = "https://heygaia.io/"
+PAGE_SPEED_HOST = "heygaia.io"
+APP_ROUTES = REPO_ROOT / "apps" / "web" / "src" / "app" / "[locale]" / "(main)"
 CSP_SOAK_WORKFLOW = "csp-soak.yml"
-CSP_SOAK_SCOPES = ("query:read",)
+QUERY_SCOPES = ("query:read",)
 CSP_USER_AGENT = "gaia-ci-csp-soak"
 CATALOG_JSON = (
     REPO_ROOT
@@ -1165,17 +1171,23 @@ def _post_slack(webhook: str, text: str) -> None:
         stdout=subprocess.DEVNULL,
         check=True,
     )
-    print("csp-soak: posted to Slack")
+    print("posted to Slack")
+
+
+def _slack_webhook(command: str) -> str | None:
+    """Return the webhook the command posts to, or say that it is missing."""
+    webhook = os.environ.get("SLACK_WEBHOOK", "")
+    if webhook:
+        return webhook
+    print(f"::error title={command}::SLACK_WEBHOOK is not set; nothing was posted", file=sys.stderr)
+    return None
 
 
 def cmd_csp_soak(args: list[str]) -> int:
     """Post the week's CSP soak report; 1 when the site serves no CSP or a delivery fails."""
     argparse.ArgumentParser(prog="analytics.py csp-soak").parse_args(args)
-    webhook = os.environ.get("SLACK_WEBHOOK", "")
-    if not webhook:
-        print(
-            "::error title=csp-soak::SLACK_WEBHOOK is not set; nothing was posted", file=sys.stderr
-        )
+    webhook = _slack_webhook("csp-soak")
+    if webhook is None:
         return 1
     site = os.environ.get("CSP_SITE_URL") or CSP_SITE_URL
     host = urlsplit(site).hostname or site
@@ -1194,7 +1206,7 @@ def cmd_csp_soak(args: list[str]) -> int:
         GitHub.from_env().send("PUT", f"repos/{repo}/actions/workflows/{CSP_SOAK_WORKFLOW}/disable")
         print(f"csp-soak: disabled {CSP_SOAK_WORKFLOW}; the soak is over")
         return 0
-    client = client_from_env(CSP_SOAK_SCOPES)
+    client = client_from_env(QUERY_SCOPES)
     if client is None:
         return 1
     soak = csp_soak.soak_from_rows(client.hogql(csp_soak.QUERY, {"host": host}))
@@ -1202,11 +1214,40 @@ def cmd_csp_soak(args: list[str]) -> int:
     return 0
 
 
+def cmd_page_speed(args: list[str]) -> int:
+    """Alert when real visitors' pages got slower; 1 then, and when there is nothing to compare."""
+    argparse.ArgumentParser(prog="analytics.py page-speed").parse_args(args)
+    webhook = _slack_webhook("page-speed")
+    client = client_from_env(QUERY_SCOPES)
+    if webhook is None or client is None:
+        return 1
+    folders = [entry.name for entry in APP_ROUTES.iterdir() if entry.is_dir()]
+    rows = client.hogql(
+        page_speed.QUERY,
+        page_speed.query_values(PAGE_SPEED_HOST, folders),
+    )
+    speeds = page_speed.speeds_from_rows(rows)
+    if not speeds:
+        print(
+            "::error title=page-speed::PostHog holds too few $web_vitals to compare; is it still collecting them?",
+            file=sys.stderr,
+        )
+        return 1
+    for speed in speeds:
+        print(f"page-speed: {page_speed.speed_line(speed)}")
+    slower = [speed for speed in speeds if speed.worse]
+    if not slower:
+        return 0
+    _post_slack(webhook, page_speed.slower_message(slower, PAGE_SPEED_HOST))
+    return 1
+
+
 COMMANDS = {
     "check": cmd_check,
     "sync-actions": cmd_sync_actions,
     "sync-loop-alert": cmd_sync_loop_alert,
     "csp-soak": cmd_csp_soak,
+    "page-speed": cmd_page_speed,
 }
 
 

@@ -100,12 +100,13 @@ jobs:
         # would then upload to R2 as the canonical response. Fail here instead.
         run: pnpm --filter ./apps/web verify-prerender
 
-      - name: Verify landing pages load no app-only code
+      - name: Verify pages load no code they should not
         # The chat stack, the PostHog SDK and the OpenUI stylesheet slow every
-        # marketing page without failing anything; the eager bundle is checked here.
+        # marketing page without failing anything, and so does a chat page that
+        # grows; what each page loads, and how much, is checked here.
         # It reads .next's source maps, which the step above leaves in place: it
         # cleans only .open-next, the tree that is deployed.
-        run: pnpm --filter ./apps/web verify-landing-bundle
+        run: pnpm --filter ./apps/web verify-page-bundles
 
       # The build only proves the bundle assembles. Boot it in workerd and hit
       # real routes: a Next minor can change a manifest OpenNext cannot load and
