@@ -1,17 +1,10 @@
 "use client";
 
-import { Chip } from "@heroui/react";
-import * as m from "motion/react-m";
 import FAQAccordion from "@/components/seo/FAQAccordion";
-import { chipVariants } from "@/components/shared/controlVariants";
-import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
-import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
+import { PersonaHero } from "@/features/landing/components/sections/PersonaHero";
 import PersonaSEOSection from "@/features/landing/components/sections/PersonaSEOSection";
-import GetStartedButton from "@/features/landing/components/shared/GetStartedButton";
-
-const ease = [0.22, 1, 0.36, 1] as const;
 
 const faqs = [
   {
@@ -122,67 +115,15 @@ const whoItsFor = [
 export default function AiChiefOfStaffClient() {
   return (
     <div className="w-full">
-      {/* Hero */}
-      <section className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 pb-16 pt-24 text-center">
-        <div className="absolute inset-0 -z-10">
-          <GlowBackdrop glow="bands">
-            <ProgressiveImage
-              webpSrc="/images/wallpapers/bands_gradient_1.webp"
-              alt="Gradient background"
-              className="object-cover"
-              shouldHaveInitialFade
-              priority
-            />
-          </GlowBackdrop>
-        </div>
-        <m.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease }}
-          className="relative z-10 mb-6"
-        >
-          <Chip
-            variant="soft"
-            color="accent"
-            size="md"
-            className={chipVariants({ isOnGlow: true })}
-          >
-            For founders, executives &amp; senior ICs
-          </Chip>
-        </m.div>
-        <m.h1
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
-        >
-          Your AI Chief of Staff
-          <br />
-          Runs your day before you ask.
-        </m.h1>
-        <m.p
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
-        >
-          A great chief of staff handles your operational overhead so you can
-          focus on what only you can do. GAIA does the same: for a fraction of
-          the cost, available 24/7, with no ramp-up time.
-        </m.p>
-        <m.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.3 }}
-          className="relative z-10"
-        >
-          <GetStartedButton
-            text="See it in action"
-            btnColor="#000000"
-            classname="text-base h-12 rounded-2xl"
-          />
-        </m.div>
-      </section>
+      <PersonaHero
+        audience="For founders, executives &amp; senior ICs"
+        title="Your AI Chief of Staff"
+        titleSecondLine="Runs your day before you ask."
+      >
+        A great chief of staff handles your operational overhead so you can
+        focus on what only you can do. GAIA does the same: for a fraction of the
+        cost, available 24/7, with no ramp-up time.
+      </PersonaHero>
 
       {/* Capabilities — How GAIA fills the role */}
       <section className="flex flex-col items-center px-6 py-20 text-center sm:py-28">

@@ -1,13 +1,29 @@
 import { Chip } from "@heroui/react";
 import * as m from "motion/react-m";
+import type { ReactNode } from "react";
 import { chipVariants } from "@/components/shared/controlVariants";
 import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
-import GetStartedButton from "../../shared/GetStartedButton";
+import GetStartedButton from "../shared/GetStartedButton";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-export default function Hero() {
+interface PersonaHeroProps {
+  /** Who the page is for, on the chip above the title. */
+  readonly audience: string;
+  readonly title: string;
+  readonly titleSecondLine: string;
+  /** The paragraph under the title. */
+  readonly children: ReactNode;
+}
+
+/** The full-screen opening of every "for <persona>" page. */
+export function PersonaHero({
+  audience,
+  title,
+  titleSecondLine,
+  children,
+}: PersonaHeroProps) {
   return (
     <section className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 pb-16 pt-24 text-center">
       <div className="absolute inset-0 -z-10">
@@ -34,7 +50,7 @@ export default function Hero() {
           size="md"
           className={chipVariants({ isOnGlow: true })}
         >
-          For Founders
+          {audience}
         </Chip>
       </m.div>
       <m.h1
@@ -43,9 +59,9 @@ export default function Hero() {
         transition={{ duration: 0.7, ease, delay: 0.1 }}
         className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
       >
-        Your startup runs on 20 tools.
+        {title}
         <br />
-        Now it runs on one.
+        {titleSecondLine}
       </m.h1>
       <m.p
         initial={{ opacity: 0, y: 24 }}
@@ -53,8 +69,7 @@ export default function Hero() {
         transition={{ duration: 0.7, ease, delay: 0.2 }}
         className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
       >
-        GAIA connects to your inbox, Slack, calendar, CRM, and the rest of your
-        tools, then does the grunt work for you, automatically.
+        {children}
       </m.p>
       <m.div
         initial={{ opacity: 0, y: 16 }}

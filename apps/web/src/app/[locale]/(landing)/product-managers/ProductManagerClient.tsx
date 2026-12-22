@@ -1,12 +1,7 @@
 "use client";
 
-import { Chip } from "@heroui/react";
-import * as m from "motion/react-m";
 import Image from "next/image";
 import FAQAccordion from "@/components/seo/FAQAccordion";
-import { chipVariants } from "@/components/shared/controlVariants";
-import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
-import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import ChatDemo from "@/features/landing/components/demo/founders-demo/ChatDemo";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import { PMSlackDemo } from "@/features/landing/components/demo/pm-demo/PMSlackDemo";
@@ -18,10 +13,8 @@ import {
   STAKEHOLDER_MESSAGES,
 } from "@/features/landing/components/demo/pm-demo/pmDemoConstants";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
-import GetStartedButton from "@/features/landing/components/shared/GetStartedButton";
+import { PersonaHero } from "@/features/landing/components/sections/PersonaHero";
 import { PM_FAQS } from "@/features/landing/data/personaFaqs";
-
-const ease = [0.22, 1, 0.36, 1] as const;
 
 const SlackIcon = () => (
   <Image
@@ -36,67 +29,14 @@ const SlackIcon = () => (
 export default function ProductManagerClient() {
   return (
     <div className="w-full">
-      {/* Hero */}
-      <section className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 pb-16 pt-24 text-center">
-        <div className="absolute inset-0 -z-10">
-          <GlowBackdrop glow="bands">
-            <ProgressiveImage
-              webpSrc="/images/wallpapers/bands_gradient_1.webp"
-              alt="Gradient background"
-              className="object-cover"
-              shouldHaveInitialFade
-              priority
-            />
-          </GlowBackdrop>
-        </div>
-
-        <m.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease }}
-          className="relative z-10 mb-6"
-        >
-          <Chip
-            variant="soft"
-            color="accent"
-            size="md"
-            className={chipVariants({ isOnGlow: true })}
-          >
-            For Product Managers
-          </Chip>
-        </m.div>
-        <m.h1
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
-        >
-          Stop managing tools.
-          <br />
-          Start managing your product.
-        </m.h1>
-        <m.p
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
-        >
-          GAIA handles the status updates, meeting prep, and feature triage, so
-          you can spend your time on the decisions that actually matter.
-        </m.p>
-        <m.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.3 }}
-          className="relative z-10"
-        >
-          <GetStartedButton
-            text="See it in action"
-            btnColor="#000000"
-            classname="text-base h-12 rounded-2xl"
-          />
-        </m.div>
-      </section>
+      <PersonaHero
+        audience="For Product Managers"
+        title="Stop managing tools."
+        titleSecondLine="Start managing your product."
+      >
+        GAIA handles the status updates, meeting prep, and feature triage, so
+        you can spend your time on the decisions that actually matter.
+      </PersonaHero>
 
       {/* Section 1 — Proactive AI */}
       <section className="flex flex-col items-center px-6 py-20 text-center sm:py-28">

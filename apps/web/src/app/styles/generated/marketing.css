@@ -476,6 +476,7 @@
 @source "../../../features/landing/components/sections/FinalSection.tsx";
 @source "../../../features/landing/components/sections/MemorySection.tsx";
 @source "../../../features/landing/components/sections/OpenSource.tsx";
+@source "../../../features/landing/components/sections/PersonaHero.tsx";
 @source "../../../features/landing/components/sections/PricingSection.tsx";
 @source "../../../features/landing/components/sections/Productivity.tsx";
 @source "../../../features/landing/components/sections/RunsYourDaySection.tsx";
@@ -545,7 +546,6 @@
 @source "../../../features/landing/components/demo/em-demo/TeamHealthCard.tsx";
 @source "../../../features/landing/components/demo/founders-demo/ChatDemo.tsx";
 @source "../../../features/landing/components/demo/founders-demo/foundersDemoConstants.tsx";
-@source "../../../features/landing/components/demo/founders-demo/Hero.tsx";
 @source "../../../features/landing/components/demo/founders-demo/IntegrationStrip.tsx";
 @source "../../../features/landing/components/demo/founders-demo/InvestorMetricsCard.tsx";
 @source "../../../features/landing/components/demo/founders-demo/MorningBriefingCard.tsx";

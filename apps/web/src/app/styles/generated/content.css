@@ -245,6 +245,7 @@
 @source "../../[locale]/(landing)/open-source-ai-assistant/OpenSourceAIClient.tsx";
 @source "../../[locale]/(landing)/open-source-ai-assistant/page.tsx";
 @source "../../../features/landing/components/sections/FinalSection.tsx";
+@source "../../../features/landing/components/sections/PersonaHero.tsx";
 @source "../../../features/landing/components/sections/PersonaSEOSection.tsx";
 @source "../../../features/landing/components/shared/GetStartedButton.tsx";
 @source "../../../features/landing/components/shared/NumberedSteps.tsx";
