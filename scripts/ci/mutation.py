@@ -197,9 +197,10 @@ LOCAL_LOG_DIR = Path("verify-logs/mutation")
 LOCAL_WORKERS_PER_LANE = 2
 # Measured: a lane's mutmut process holds ~0.5 GB and each forked worker ~0.15 GB more.
 LOCAL_LANE_MEMORY_BYTES = 2 * 1024**3
-# Services lanes at once: each holds its own test databases, and test-services.sh makes 16
+# Worker ids the services lanes share out, one per mutant child: test-services.sh makes 16
 # RabbitMQ vhosts, gw0 being the unit lanes'.
-LOCAL_MAX_SERVICES_LANES = 8
+LOCAL_SERVICES_WORKERS = 15
+LOCAL_MAX_SERVICES_LANES = 7
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
 LOCAL_LOCK = Path("verify-logs/mutation.lock")
 SHARD_LOG_TAIL_BYTES = 200_000
@@ -1341,12 +1342,17 @@ def local_lanes(modules: list[ModuleWork], services_lanes: int = 1) -> list[list
     return shared + [[m] for m in modules if not m.needs_services]
 
 
-def local_services_worker(lane_index: int) -> str:
-    """Return the xdist worker id services lane lane_index runs its contract tests as.
+def local_services_children(services_lanes: int, workers: int) -> int:
+    """Return how many mutant children each services lane may run, every one on its own worker id."""
+    return max(min(workers, LOCAL_SERVICES_WORKERS // services_lanes), 1)
+
+
+def local_services_worker(lane_index: int, children: int) -> str:
+    """Return the first worker id of services lane lane_index; its mutant children count up from it.
 
     gw0 stays with the unit lanes, which share it as they always have.
     """
-    return f"gw{lane_index + 1}"
+    return f"gw{1 + lane_index * children}"
 
 
 def local_parallelism(lanes: int, budget: int, ram_bytes: int) -> tuple[int, int]:
@@ -1386,6 +1392,8 @@ def _run_local(args: list[str]) -> int:
     jobs, workers = local_parallelism(len(lanes), budget, ram)
     jobs = int(os.environ.get("MUTATION_JOBS") or jobs)
     children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), workers)
+    services_lanes = sum(lane[0].needs_services for lane in lanes)
+    services_children = local_services_children(max(services_lanes, 1), int(children))
     print(
         f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
         f"{jobs} in parallel x {children} mutant worker(s)",
@@ -1425,7 +1433,12 @@ def _run_local(args: list[str]) -> int:
 
     def run_lane(index: int, lane: list[ModuleWork]) -> list[tuple[ModuleWork, str]]:
         lane_env = (
-            {"PYTEST_XDIST_WORKER": local_services_worker(index)} if lane[0].needs_services else {}
+            {
+                "PYTEST_XDIST_WORKER": local_services_worker(index, services_children),
+                "MUTMUT_MAX_CHILDREN": str(services_children),
+            }
+            if lane[0].needs_services
+            else {}
         )
         return [run_one(work, lane_env) for work in lane]
 
