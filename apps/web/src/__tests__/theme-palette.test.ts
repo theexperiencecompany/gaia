@@ -82,6 +82,18 @@ describe("the palette never changes dark", () => {
     );
   });
 
+  it("keeps solid white as paper, inside a light area and on its own edge", () => {
+    // The PDF export's page is one element with both classes; it once printed black.
+    const paper = new Map<string, string>();
+    sheet("base").walkRules(/bg-white/, (rule) => {
+      rule.walkDecls("background-color", (decl) => {
+        for (const selector of rule.selectors) paper.set(selector, decl.value);
+      });
+    });
+    expect(paper.get(".light .bg-white")).toBe("#ffffff");
+    expect(paper.get(".light.bg-white")).toBe("#ffffff");
+  });
+
   it("gives every split colour both a dark and a light value", () => {
     const scopes = new Map<string, Set<string>>();
     sheet("base").walkRules(/^\.(dark|light)\b/, (rule) => {
