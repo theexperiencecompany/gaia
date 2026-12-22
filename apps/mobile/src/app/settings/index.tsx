@@ -6,6 +6,7 @@ import { Text } from "@/components/card-kit/elements";
 import { Skeleton } from "@/components/card-kit/loading";
 import { Avatar } from "@/components/card-kit/media";
 import {
+  ChartRingIcon,
   ConnectIcon,
   CreditCardIcon,
   CustomerSupportIcon,
@@ -91,6 +92,12 @@ export default function SettingsRoute() {
 
       <SettingsGroup>
         <PlanRow />
+        <SettingsRow
+          label="Usage"
+          icon={<ChartRingIcon {...ICON} />}
+          pushes
+          onPress={() => router.push("/settings/usage")}
+        />
       </SettingsGroup>
 
       <View className="gap-3">

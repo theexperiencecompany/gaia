@@ -1,5 +1,6 @@
-import { USAGE_WARN_THRESHOLD } from "@shared/constants/usage";
-import { formatDate, formatTime } from "@shared/utils";
+import { USAGE_WARN_THRESHOLD } from "../constants/usage";
+import type { FeatureUsage, UsageSummary } from "../types";
+import { formatDate, formatTime } from "../utils";
 
 export type Period = "day" | "month";
 
@@ -59,4 +60,47 @@ export function heroStatus(
     };
   }
   return { headline: `of your ${allowance} used`, detail: `Resets ${when}` };
+}
+
+/**
+ * How full a window is, by the rolling cost budget: the one wall every plan is
+ * measured against. Free has only a daily budget.
+ */
+export function allowanceWindow(
+  { budget }: UsageSummary,
+  win: Period,
+): { percent: number; resetIso: string | undefined } {
+  const window = win === "day" ? budget?.daily : budget?.monthly;
+  return { percent: window?.percentage ?? 0, resetIso: window?.reset_time };
+}
+
+export interface ToolUsageRow {
+  key: string;
+  feature: FeatureUsage;
+  usage: NonNullable<FeatureUsage["periods"][Period]>;
+}
+
+const fullest = ({ periods }: FeatureUsage) =>
+  Math.max(periods.day?.percentage ?? 0, periods.month?.percentage ?? 0);
+
+/**
+ * Every tool with a limit in the window, the fullest first by either window, so
+ * switching between them moves the bars and never the rows. Chat leads the page.
+ */
+export function toolUsageRows(
+  { features, primary_feature }: UsageSummary,
+  win: Period,
+): ToolUsageRow[] {
+  return Object.entries(features)
+    .flatMap(([key, feature]) => {
+      const usage = feature.periods[win];
+      return key !== primary_feature && usage && usage.limit > 0
+        ? [{ key, feature, usage }]
+        : [];
+    })
+    .sort(
+      (a, b) =>
+        fullest(b.feature) - fullest(a.feature) ||
+        a.feature.title.localeCompare(b.feature.title),
+    );
 }

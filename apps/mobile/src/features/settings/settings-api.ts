@@ -23,6 +23,7 @@ import type {
   PreferencesApi,
   SkillsApi,
 } from "@gaia/shared/settings";
+import type { UsageActivity, UsageSummary } from "@gaia/shared/types";
 import { api } from "@/lib/api";
 
 const CHANNELS_PATH = "/notifications/preferences/channels";
@@ -70,6 +71,19 @@ export const profileApi = {
   updatePreferences: (preferences: OnboardingPreferences) =>
     api.patch("/onboarding/preferences", preferences),
   unlinkPhone: (id: string) => api.delete(`/mobile-auth/devices/${id}`),
+};
+
+export const usageQuery = {
+  queryKey: ["usage", "summary"],
+  queryFn: () => api.get<UsageSummary>("/usage/summary"),
+};
+
+const ACTIVITY_DAYS = 365;
+
+export const activityQuery = {
+  queryKey: ["usage", "activity"],
+  queryFn: () =>
+    api.get<UsageActivity>(`/usage/activity?days=${ACTIVITY_DAYS}`),
 };
 
 export const accountQuery = {

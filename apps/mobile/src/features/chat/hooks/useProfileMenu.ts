@@ -39,6 +39,11 @@ export function useProfileMenu(): ProfileMenuContent {
             onPress: goTo("/settings/memories"),
           },
           {
+            label: "Usage",
+            icon: "ChartRingIcon",
+            onPress: goTo("/settings/usage"),
+          },
+          {
             label: "Notifications",
             icon: "NotificationIcon",
             onPress: goTo("/settings/notifications"),

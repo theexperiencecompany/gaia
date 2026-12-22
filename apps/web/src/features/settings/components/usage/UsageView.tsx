@@ -4,6 +4,12 @@ import { Chip, Tabs, Tooltip } from "@heroui/react";
 import { Fire02Icon, SparklesIcon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import { USAGE_WARN_THRESHOLD } from "@shared/constants/usage";
+import {
+  allowanceWindow,
+  heroStatus,
+  type Period,
+  toolUsageRows,
+} from "@shared/settings";
 import type { FeatureUsage, UsageActivity, UsageSummary } from "@shared/types";
 import { formatCompactNumber, formatDateUTC } from "@shared/utils";
 import { useMemo, useState } from "react";
@@ -16,7 +22,6 @@ import { useRecharts } from "@/components/ui/chart-loader";
 import { cn } from "@/lib/utils";
 import type { UsageHistoryEntry } from "../../api/usageApi";
 import { DayByDay } from "./DayByDay";
-import { heroStatus, type Period } from "./heroStatus";
 import { severityColor } from "./severityColor";
 import { ActivityBadge, UsageHeatmap } from "./UsageHeatmap";
 import { CARD, HEALTHY, InfoTip, NEAR } from "./usageChrome";
@@ -87,32 +92,12 @@ export function UsageView({
         {activity && <ActivityBadge tier={activity.tier} activity={activity} />}
       </div>
       {activity && <UsageHeatmap activity={activity} />}
-      <Tools
-        summary={summary}
-        primary={primary}
-        period={period}
-        onPeriod={setPeriod}
-      />
+      <Tools summary={summary} period={period} onPeriod={setPeriod} />
     </div>
   );
 }
 
 // --- Hero: the one big number + the one big bar ----------------------------
-
-// One percentage per window, driven by the rolling cost budget — the single
-// wall every plan is measured against now that chat is priced by usage. Free
-// has only a daily budget; pro adds a monthly allowance, so only pro shows month.
-function heroWindow(
-  summary: UsageSummary,
-  win: Period,
-): { percent: number; resetIso: string | undefined } {
-  const window =
-    win === "day" ? summary.budget?.daily : summary.budget?.monthly;
-  return {
-    percent: window?.percentage ?? 0,
-    resetIso: window?.reset_time,
-  };
-}
 
 interface HeroGaugeState {
   used: number;
@@ -210,7 +195,7 @@ function HeroGauge({
 function Hero({ summary, isPro }: { summary: UsageSummary; isPro: boolean }) {
   // Free has no monthly allowance to show, so its hero is daily-only.
   const [win, setWin] = useState<Period>(isPro ? "month" : "day");
-  const { percent, resetIso } = heroWindow(summary, win);
+  const { percent, resetIso } = allowanceWindow(summary, win);
   const isDay = win === "day";
   const status = heroStatus(win, percent, resetIso);
 
@@ -691,38 +676,15 @@ function Trend({
 
 function Tools({
   summary,
-  primary,
   period,
   onPeriod,
 }: {
   summary: UsageSummary;
-  /** The primary feature key, excluded here — it leads the hero, not this list. */
-  primary: string;
   period: Period;
   onPeriod: (p: Period) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const rows = useMemo(() => {
-    // Order by the WORST severity across both periods (title tiebreak) so the
-    // list keeps a stable order when toggling Today/Month — only bars change.
-    const severity = (f: FeatureUsage) =>
-      Math.max(
-        f.periods.day?.percentage ?? 0,
-        f.periods.month?.percentage ?? 0,
-      );
-    // Single pass: skip the primary feature and unusable rows while building.
-    const rows: { key: string; f: FeatureUsage; p: PeriodData }[] = [];
-    for (const [key, f] of Object.entries(summary.features)) {
-      if (key === primary) continue;
-      const p = f.periods[period];
-      if (!p || p.limit <= 0) continue;
-      rows.push({ key, f, p });
-    }
-    return rows.sort(
-      (a, b) =>
-        severity(b.f) - severity(a.f) || a.f.title.localeCompare(b.f.title),
-    );
-  }, [summary.features, primary, period]);
+  const rows = useMemo(() => toolUsageRows(summary, period), [summary, period]);
 
   const COLLAPSED = 8;
   const canCollapse = rows.length > COLLAPSED;
@@ -757,11 +719,11 @@ function Tools({
             {visible.map((r) => (
               <FeatureRow
                 key={r.key}
-                feature={r.f}
-                p={r.p}
+                feature={r.feature}
+                p={r.usage}
                 proLimit={
                   summary.plan_type !== "pro"
-                    ? r.f.upgrade?.[period]
+                    ? r.feature.upgrade?.[period]
                     : undefined
                 }
               />
