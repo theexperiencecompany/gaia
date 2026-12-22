@@ -12,7 +12,7 @@ from langchain_core.runnables.config import RunnableConfig
 from pydantic import BaseModel, Field, ValidationError
 import pytest
 
-from app.agents.tools.core.mutations import define_mutation_tool, user_id_from_config
+from app.agents.tools.core.mutations import AfterSuccess, define_mutation_tool, user_id_from_config
 from app.constants.log_tags import LogTag
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
@@ -140,13 +140,15 @@ async def test_event_captures_only_after_success_on_the_run_owner(
     async def failing(user_id: str, *, value: int) -> str:
         raise RuntimeError("no")
 
-    await make_probe(failing, event=EVENT).ainvoke({"value": 1}, config=CONFIG)
+    await make_probe(failing, after=AfterSuccess(event=EVENT)).ainvoke({"value": 1}, config=CONFIG)
     assert posthog_events == []
 
     async def succeeding(user_id: str, *, value: int) -> str:
         return "ok"
 
-    await make_probe(succeeding, event=EVENT).ainvoke({"value": 1}, config=CONFIG)
+    await make_probe(succeeding, after=AfterSuccess(event=EVENT)).ainvoke(
+        {"value": 1}, config=CONFIG
+    )
 
     [event] = posthog_events
     assert event["event"] == "account:setting_changed"
@@ -169,7 +171,7 @@ async def test_resync_schedules_after_success_only() -> None:
         description="p",
         args_model=ProbeArgs,
         apply=failing,
-        resync=track,
+        after=AfterSuccess(resync=track),
     )
     await probe.ainvoke({"value": 1}, config=CONFIG)
     assert resync.calls == []
@@ -183,7 +185,7 @@ async def test_resync_schedules_after_success_only() -> None:
         description="p",
         args_model=ProbeArgs,
         apply=succeeding,
-        resync=track,
+        after=AfterSuccess(resync=track),
     )
     await probe.ainvoke({"value": 1}, config=CONFIG)
     assert resync.calls == [USER_ID]
@@ -271,8 +273,7 @@ async def test_event_and_resync_fire_together_exactly_once_on_success() -> None:
             description="p",
             args_model=ProbeArgs,
             apply=apply,
-            event=EVENT,
-            resync=resync_calls.append,
+            after=AfterSuccess(resync=resync_calls.append, event=EVENT),
         )
         await probe.ainvoke({"value": 1}, config=CONFIG)
 

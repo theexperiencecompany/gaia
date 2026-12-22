@@ -61,12 +61,12 @@ class ProxyRequest:
 class ProxyResponse(TypedDict):
     """A proxy call's full result: provider status, payload and headers.
 
-    data is the provider's parsed JSON body, so it stays Any — every
-    provider answers a different shape and this is the boundary where it lands.
+    data is the provider's parsed JSON body, so it is an object: every
+    provider answers a different shape, and the caller validates its own.
     """
 
     status: int
-    data: Any
+    data: object
     headers: dict[str, Any]
 
 
@@ -223,13 +223,12 @@ def _proxy_call(request: ProxyRequest) -> ProxyResponse:
     )
 
 
-def proxy_request_sync(request: ProxyRequest) -> Any:
+def proxy_request_sync(request: ProxyRequest) -> object:
     """Send an authenticated request to a provider via Composio's proxy.
 
     Returns the parsed data field; raises AppError on a non-2xx response or
-    no active connection. Return stays Any: one function fronts every
-    provider's differently-shaped JSON, and annotating it -> object measured
-    47 new type errors across 16 files (mostly "object has no attribute get").
+    no active connection. An object, because one function fronts every
+    provider's JSON: the caller validates the shape it asked for.
     """
     response: ProxyResponse = _proxy_call(request)
     return response["data"]
@@ -244,7 +243,7 @@ def proxy_request_full_sync(request: ProxyRequest) -> ProxyResponse:
     return _proxy_call(request)
 
 
-async def proxy_request(request: ProxyRequest) -> Any:
+async def proxy_request(request: ProxyRequest) -> object:
     """Async variant of proxy_request_sync. Runs the SDK call in a worker thread."""
     return await asyncio.to_thread(proxy_request_sync, request)
 

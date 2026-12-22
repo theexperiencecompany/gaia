@@ -7,7 +7,7 @@ enters model context uses the compact notation instead — a raw provider schema
 can run to hundreds of thousands of characters (GOOGLEDOCS_GET_DOCUMENT_BY_ID: 306K).
 """
 
-from typing import Any, cast
+from typing import cast
 
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, JsonValue
@@ -18,6 +18,7 @@ from app.constants.execute import RESPONSE_SCHEMA_METADATA_KEYS
 from app.constants.log_tags import LogTag
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.tool_shapes import tool_shapes_repository
+from app.models.field_types import WireJsonObject
 from app.models.json_schema_models import JsonSchemaNode
 from app.models.tool_shape_models import ToolOutputShapeDocument
 from shared.py.wide_events import log
@@ -36,9 +37,9 @@ class ToolContract(BaseModel):
 
     tool_name: str
     description: str
-    input_schema: dict[str, Any]
-    provider_output_schema: dict[str, Any] | None = None
-    observed_output_schema: dict[str, Any] | None = None
+    input_schema: WireJsonObject
+    provider_output_schema: WireJsonObject | None = None
+    observed_output_schema: WireJsonObject | None = None
     # Confidence signal: how many real responses the observed schema merges.
     observed_call_count: int = 0
     # The effective return shape (provider, else observed) as terse type
@@ -48,10 +49,7 @@ class ToolContract(BaseModel):
     @property
     def effective_output_schema(self) -> dict[str, JsonValue] | None:
         """The provider's return shape, else the one observed from real calls."""
-        return cast(
-            "dict[str, JsonValue] | None",
-            self.provider_output_schema or self.observed_output_schema,
-        )
+        return self.provider_output_schema or self.observed_output_schema
 
 
 async def full_tool_info(user_id: str | None, tool_name: str) -> ToolContract | None:

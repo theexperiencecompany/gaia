@@ -648,7 +648,7 @@ class AuthenticatedUserResponse(BaseModel):
     created_at: datetime | None = None
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
-    hil_preferences: dict[str, Any] | None = None
+    hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None

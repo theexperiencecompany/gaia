@@ -307,7 +307,7 @@ async def clean_bridge_tables(live_api_server: LiveApiServer) -> AsyncIterator[N
 
     yield
 
-    engine = await providers.aget("postgresql_engine")
+    engine = cast("AsyncEngine | None", await providers.aget("postgresql_engine"))
     if engine is None:
         return
     try:

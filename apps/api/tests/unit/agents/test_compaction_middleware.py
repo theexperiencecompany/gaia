@@ -26,8 +26,13 @@ import pytest
 from app.agents.middleware import compaction as cm
 from app.agents.middleware.compaction import (
     COMPACTION_TRUNCATED_MARKER,
+    CompactionPolicy,
     OffloadFmt,
+    ToolOutput,
+    ToolRules,
+    Workspace,
     WorkspaceCompactionMiddleware,
+    _CompactionTarget,
     _offload_kwargs,
     _stub_spill_message,
     _summarize_output,
@@ -104,16 +109,21 @@ def _decide(
         str(msg.content),
         tool_name,
         usage,
-        max_output_chars=mw.max_output_chars,
-        compaction_threshold=mw.compaction_threshold,
-        always_persist=tool_name in mw.always_persist_tools,
-        excluded=tool_name in mw.excluded_tools,
+        CompactionPolicy(
+            max_output_chars=mw.max_output_chars,
+            compaction_threshold=mw.compaction_threshold,
+            always_persist=tool_name in mw.always_persist_tools,
+            excluded=tool_name in mw.excluded_tools,
+        ),
     )
 
 
 class TestShouldCompact:
     def test_excluded_tool_never_compacts_even_when_huge(self) -> None:
-        mw = WorkspaceCompactionMiddleware(max_output_chars=100, excluded_tools={"bash"})
+        mw = WorkspaceCompactionMiddleware(
+            max_output_chars=100,
+            tool_rules=ToolRules(excluded={"bash"}),
+        )
         ok, reason = _decide(mw, _tool_msg("x" * 50_000, "bash"), "bash", 0.99)
         assert ok is False and reason == ""
 
@@ -136,7 +146,9 @@ class TestShouldCompact:
         assert "context_threshold" in reason
 
     def test_always_persist_tool_compacts_even_when_tiny(self) -> None:
-        mw = WorkspaceCompactionMiddleware(always_persist_tools=["search"])
+        mw = WorkspaceCompactionMiddleware(
+            tool_rules=ToolRules(always_persist=["search"]),
+        )
         ok, reason = _decide(mw, _tool_msg("tiny"), "search", 0.0)
         assert ok is True and reason == "always_persist_tool"
 
@@ -154,11 +166,13 @@ class TestShouldCompact:
             content,
             "t",
             0.0,
-            max_output_chars=10_000,
-            compaction_threshold=1.0,
-            always_persist=False,
-            excluded=False,
-            max_records=3,
+            CompactionPolicy(
+                max_output_chars=10_000,
+                compaction_threshold=1.0,
+                always_persist=False,
+                excluded=False,
+                max_records=3,
+            ),
         )
 
         assert decision == expected
@@ -166,7 +180,7 @@ class TestShouldCompact:
     def test_excluded_beats_always_persist(self) -> None:
         # excluded is checked first; a tool in both lists must NOT compact
         mw = WorkspaceCompactionMiddleware(
-            always_persist_tools=["search"], excluded_tools={"search"}
+            tool_rules=ToolRules(always_persist=["search"], excluded={"search"}),
         )
         ok, reason = _decide(mw, _tool_msg("x" * 9999), "search", 0.99)
         assert ok is False and reason == ""
@@ -754,14 +768,16 @@ class TestDigestComposition:
     def _build(self, *, fmt="json", spilled=True, status="success", extra=None):
         path = WROTE[1]
         msg = _summarized_compact_message(
+            _CompactionTarget(
+                content_str="z" * 9000,
+                tool_name="search",
+                tool_call_id="call_1",
+                reason="large_output (9000 chars)",
+                status=status,
+                existing_additional_kwargs=extra or {},
+            ),
             summary="the digest",
-            tool_name="search",
-            tool_call_id="call_1",
-            reason="large_output (9000 chars)",
-            status=status,
-            content_str="z" * 9000,
             spilled=(fmt, path) if spilled else None,
-            existing_additional_kwargs=extra or {},
         )
         return msg
 
@@ -844,28 +860,32 @@ class TestDigestComposition:
         """Capping happens in _llm_summarize_output; the builder renders as-is."""
 
         msg = _summarized_compact_message(
+            _CompactionTarget(
+                content_str="x",
+                tool_name="t",
+                tool_call_id="c",
+                reason="r",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             summary="a" * 500,
-            tool_name="t",
-            tool_call_id="c",
-            reason="r",
-            status="success",
-            content_str="x",
             spilled=None,
-            existing_additional_kwargs={},
         )
         assert "a" * 500 in msg.content
 
     def test_summarized_pointer_lists_record_fields(self) -> None:
         content = json.dumps({"data": [{"from": "a@x.com", "subject": "hi"}]})
         msg = _summarized_compact_message(
+            _CompactionTarget(
+                content_str=content,
+                tool_name="t",
+                tool_call_id="c",
+                reason="r",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             summary="the digest",
-            tool_name="t",
-            tool_call_id="c",
-            reason="r",
-            status="success",
-            content_str=content,
             spilled=("jsonl", "/w/t.jsonl"),
-            existing_additional_kwargs={},
         )
         assert str(msg.content).split("saved at /w/t.jsonl.", 1)[1].split("If the digest")[0] == (
             " Record fields: from, subject. "
@@ -879,14 +899,16 @@ class TestDigestComposition:
         )
 
         msg = _summarized_compact_message(
+            _CompactionTarget(
+                content_str=content,
+                tool_name="t",
+                tool_call_id="c",
+                reason="r",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             summary="the digest",
-            tool_name="t",
-            tool_call_id="c",
-            reason="r",
-            status="success",
-            content_str=content,
             spilled=("jsonl", "/w/t.jsonl"),
-            existing_additional_kwargs={},
         )
 
         assert msg.text.startswith(
@@ -915,14 +937,16 @@ class TestStubSpillBody:
     def test_stub_body_pieces(self, monkeypatch: pytest.MonkeyPatch) -> None:
         content = json.dumps([{"i": i} for i in range(40)])
         msg = _stub_spill_message(
-            content_str=content,
+            _CompactionTarget(
+                content_str=content,
+                tool_name="search",
+                tool_call_id="call_1",
+                reason="large_output",
+                status="error",
+                existing_additional_kwargs={"pre": 1},
+            ),
             fmt="json",
             sandbox_path=WROTE[1],
-            tool_name="search",
-            tool_call_id="call_1",
-            reason="large_output",
-            status="error",
-            existing_additional_kwargs={"pre": 1},
         )
         assert "Returned 40 items" in msg.content
         assert f"{len(content) / 1024:.1f} KB" in msg.content
@@ -947,14 +971,16 @@ class TestStubSpillBody:
 
     def test_stub_text_body_suggests_grep_only(self) -> None:
         msg = _stub_spill_message(
-            content_str="log line\n" * 300,
+            _CompactionTarget(
+                content_str="log line\n" * 300,
+                tool_name="run",
+                tool_call_id="1",
+                reason="r",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             fmt="text",
             sandbox_path="/w/x.txt",
-            tool_name="run",
-            tool_call_id="1",
-            reason="r",
-            status="success",
-            existing_additional_kwargs={},
         )
         assert "grep" in msg.content
         assert "query_json" not in msg.content
@@ -964,14 +990,16 @@ class TestStubSpillBody:
 
     def test_stub_jsonl_body_offers_query_json_bulk_mining(self) -> None:
         msg = _stub_spill_message(
-            content_str=json.dumps([{"i": i} for i in range(40)]),
+            _CompactionTarget(
+                content_str=json.dumps([{"i": i} for i in range(40)]),
+                tool_name="search",
+                tool_call_id="call_1",
+                reason="large_output",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             fmt="jsonl",
             sandbox_path=WROTE[1],
-            tool_name="search",
-            tool_call_id="call_1",
-            reason="large_output",
-            status="success",
-            existing_additional_kwargs={},
         )
         assert (
             "mine it with `query_json` (filter/group_count_by/count_only) or `grep`"
@@ -981,14 +1009,16 @@ class TestStubSpillBody:
     def test_stub_fields_are_budgeted_in_first_seen_order(self) -> None:
         record = {"a" * 300: 1, "b" * 196: 1, "c" * 10: 1}
         msg = _stub_spill_message(
-            content_str=json.dumps([record]),
+            _CompactionTarget(
+                content_str=json.dumps([record]),
+                tool_name="search",
+                tool_call_id="1",
+                reason="r",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             fmt="json",
             sandbox_path="/w/x.json",
-            tool_name="search",
-            tool_call_id="1",
-            reason="r",
-            status="success",
-            existing_additional_kwargs={},
         )
         (fields_line,) = [
             line for line in str(msg.content).splitlines() if "Record fields:" in line
@@ -1003,14 +1033,16 @@ class TestStubSpillBody:
             {"from": "b@x.com", "isRead": True, "x" * 600: 1, "threadId": "t1"},
         ]
         msg = _stub_spill_message(
-            content_str=json.dumps(records),
+            _CompactionTarget(
+                content_str=json.dumps(records),
+                tool_name="search",
+                tool_call_id="1",
+                reason="r",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             fmt="json",
             sandbox_path="/w/x.json",
-            tool_name="search",
-            tool_call_id="1",
-            reason="r",
-            status="success",
-            existing_additional_kwargs={},
         )
         (fields_line,) = [
             line for line in str(msg.content).splitlines() if "Record fields:" in line
@@ -1020,14 +1052,16 @@ class TestStubSpillBody:
     @pytest.mark.parametrize("fmt", ["json", "text"])
     def test_stub_leads_with_the_one_script_path(self, fmt: OffloadFmt) -> None:
         msg = _stub_spill_message(
-            content_str=json.dumps([{"i": i} for i in range(40)]),
+            _CompactionTarget(
+                content_str=json.dumps([{"i": i} for i in range(40)]),
+                tool_name="search",
+                tool_call_id="1",
+                reason="r",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             fmt=fmt,
             sandbox_path="/w/x.json",
-            tool_name="search",
-            tool_call_id="1",
-            reason="r",
-            status="success",
-            existing_additional_kwargs={},
         )
         assert "ONE `bash` script" in msg.text
         assert "/w/x.json" in str(msg.content).split("ONE `bash` script")[1]
@@ -1447,7 +1481,8 @@ class TestTruncateTierKwargs:
     async def test_truncate_tier_receives_full_context(self) -> None:
         seen: dict = {}
 
-        def fake_truncate(**kwargs):
+        def fake_truncate(output):
+            kwargs = vars(output)
             seen.update(kwargs)
             return ToolMessage(
                 content="[Compacted in context]",
@@ -1508,14 +1543,10 @@ class TestNoSpillWarningPayload:
         monkeypatch.setattr(cm, "_llm_summarize_output", no_digest)
         try:
             await cm.compact_tool_output(
-                content="x" * 5000,
-                tool_name="run_query",
-                tool_call_id="c9",
-                user_id="u1",
-                conversation_id="conv1",
                 context_usage=0.5,
-                max_output_chars=1000,
-                compaction_threshold=0.4,
+                output=ToolOutput(content="x" * 5000, tool_name="run_query", tool_call_id="c9"),
+                workspace=Workspace(user_id="u1", conversation_id="conv1"),
+                policy=CompactionPolicy(max_output_chars=1000, compaction_threshold=0.4),
             )
         finally:
             monkeypatch.undo()
@@ -1531,14 +1562,16 @@ class TestStubSpillKwargsExact:
 
         content = json.dumps([{"i": 1}])
         msg = _stub_spill_message(
-            content_str=content,
+            _CompactionTarget(
+                content_str=content,
+                tool_name="search",
+                tool_call_id="call_1",
+                reason="large_output",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             fmt="json",
             sandbox_path=WROTE[1],
-            tool_name="search",
-            tool_call_id="call_1",
-            reason="large_output",
-            status="success",
-            existing_additional_kwargs={},
         )
         # exact dict: a renamed or dropped key cannot hide
         assert msg.additional_kwargs["compaction_reason"] == "large_output"
@@ -1551,14 +1584,16 @@ class TestDigestKBFigure:
         from app.agents.middleware.compaction import _summarized_compact_message
 
         msg = _summarized_compact_message(
+            _CompactionTarget(
+                content_str="z" * 100_000,
+                tool_name="t",
+                tool_call_id="c",
+                reason="r",
+                status="success",
+                existing_additional_kwargs={},
+            ),
             summary="s",
-            tool_name="t",
-            tool_call_id="c",
-            reason="r",
-            status="success",
-            content_str="z" * 100_000,
             spilled=("json", "/w/x.json"),
-            existing_additional_kwargs={},
         )
         assert "97.7 KB" in msg.content
 
@@ -1570,14 +1605,10 @@ class TestSignatureDefaultsAndBranches:
         """Without always_persist, a small output must stay inline."""
         result = asyncio.run(
             cm.compact_tool_output(
-                content="small",
-                tool_name="search",
-                tool_call_id="c1",
-                user_id="u1",
-                conversation_id="c1",
                 context_usage=0.0,
-                max_output_chars=100_000,
-                compaction_threshold=0.4,
+                output=ToolOutput(content="small", tool_name="search", tool_call_id="c1"),
+                workspace=Workspace(user_id="u1", conversation_id="c1"),
+                policy=CompactionPolicy(max_output_chars=100_000, compaction_threshold=0.4),
             )
         )
         assert result is None
@@ -1586,14 +1617,10 @@ class TestSignatureDefaultsAndBranches:
         """The default always_persist=False must leave small outputs inline."""
         result = asyncio.run(
             cm.compact_tool_output(
-                content="small output",
-                tool_name="search",
-                tool_call_id="c1",
-                user_id="u1",
-                conversation_id="c1",
                 context_usage=0.0,
-                max_output_chars=100_000,
-                compaction_threshold=0.4,
+                output=ToolOutput(content="small output", tool_name="search", tool_call_id="c1"),
+                workspace=Workspace(user_id="u1", conversation_id="c1"),
+                policy=CompactionPolicy(max_output_chars=100_000, compaction_threshold=0.4),
             )
         )
         assert result is None
@@ -1610,15 +1637,11 @@ class TestNoWorkspaceIdentityWarningPayload:
         monkeypatch.setattr(cm, "log", log)
         try:
             await cm.compact_tool_output(
-                content="x" * 5000,
-                tool_name="search",
-                tool_call_id="c1",
-                user_id=None,
-                conversation_id=None,
                 context_usage=0.5,
-                max_output_chars=100_000,
-                compaction_threshold=0.4,
                 summary_llm=_RecordingDigestModel(),
+                output=ToolOutput(content="x" * 5000, tool_name="search", tool_call_id="c1"),
+                workspace=Workspace(user_id=None, conversation_id=None),
+                policy=CompactionPolicy(max_output_chars=100_000, compaction_threshold=0.4),
             )
         finally:
             monkeypatch.undo()
@@ -1639,15 +1662,11 @@ class TestNoWorkspaceIdentityWarningPayload:
         monkeypatch.setattr(cm, "log", log)
         try:
             await cm.compact_tool_output(
-                content="x" * 5000,
-                tool_name="search",
-                tool_call_id="c1",
-                user_id="u1",
-                conversation_id=None,
                 context_usage=0.5,
-                max_output_chars=100_000,
-                compaction_threshold=0.4,
                 summary_llm=_RecordingDigestModel(),
+                output=ToolOutput(content="x" * 5000, tool_name="search", tool_call_id="c1"),
+                workspace=Workspace(user_id="u1", conversation_id=None),
+                policy=CompactionPolicy(max_output_chars=100_000, compaction_threshold=0.4),
             )
         finally:
             monkeypatch.undo()
@@ -1681,7 +1700,8 @@ class TestFullKwargsCapture:
 
         captured_msg = {}
 
-        def fake_summarized(**kw):
+        def fake_summarized(output, **rest):
+            kw = {**vars(output), **rest}
             calls["summarized"] = dict(kw)
             msg = ToolMessage(
                 content=f"[{kw['tool_name']}] {kw['summary']}",
@@ -1746,7 +1766,8 @@ class TestFullKwargsCapture:
         async def fake_no_digest(llm, content_str, tool_name):
             return None
 
-        def fake_truncate(**kw):
+        def fake_truncate(output):
+            kw = vars(output)
             calls.update(kw)
             return ToolMessage(
                 content="[Compacted in context]",
@@ -1791,7 +1812,8 @@ class TestFullKwargsCapture:
         async def fake_write(**kw):
             return ("json", "/workspace/sessions/c/x.json")
 
-        def fake_stub(**kw):
+        def fake_stub(output, **rest):
+            kw = {**vars(output), **rest}
             calls.update(kw)
             return ToolMessage(
                 content=f"[{kw['tool_name']}] {kw['sandbox_path']}",
@@ -1865,15 +1887,11 @@ class TestUnusablePayloadKwargs:
         monkeypatch.setattr(cm, "log", log)
         try:
             await cm.compact_tool_output(
-                content="x" * 5000,
-                tool_name="search",
-                tool_call_id="c1",
-                user_id=None,
-                conversation_id=None,
                 context_usage=0.5,
-                max_output_chars=100_000,
-                compaction_threshold=0.4,
                 summary_llm=None,
+                output=ToolOutput(content="x" * 5000, tool_name="search", tool_call_id="c1"),
+                workspace=Workspace(user_id=None, conversation_id=None),
+                policy=CompactionPolicy(max_output_chars=100_000, compaction_threshold=0.4),
             )
         finally:
             monkeypatch.undo()
@@ -1928,15 +1946,11 @@ class TestWritePathAndIdentityKwargs:
         monkeypatch.setattr(cm, "log", log)
         try:
             await cm.compact_tool_output(
-                content="x" * 5000,
-                tool_name="search",
-                tool_call_id="c1",
-                user_id="u1",
-                conversation_id=None,
                 context_usage=0.5,
-                max_output_chars=100_000,
-                compaction_threshold=0.4,
                 summary_llm=None,
+                output=ToolOutput(content="x" * 5000, tool_name="search", tool_call_id="c1"),
+                workspace=Workspace(user_id="u1", conversation_id=None),
+                policy=CompactionPolicy(max_output_chars=100_000, compaction_threshold=0.4),
             )
         finally:
             monkeypatch.undo()
@@ -1987,7 +2001,8 @@ class TestWritePathAndIdentityKwargs:
         async def fake_write(**kw):
             return ("json", "/workspace/sessions/c/x.json")
 
-        def fake_stub(**kw):
+        def fake_stub(output, **rest):
+            kw = {**vars(output), **rest}
             calls.update(kw)
             return ToolMessage(content="stub", tool_call_id="call_1", name="search")
 

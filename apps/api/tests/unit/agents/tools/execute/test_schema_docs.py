@@ -202,7 +202,7 @@ class TestRenderToolDoc:
             "properties": {"at": {"type": "string", "default": datetime(2026, 1, 1, tzinfo=UTC)}},
         }
         doc = await _doc(_tool(args_schema=schema))
-        assert 'at?: str  # [default: "2026-01-01 00:00:00+00:00"]' in doc
+        assert 'at?: str  # [default: "2026-01-01T00:00:00Z"]' in doc
 
 
 def _calendar_like_args() -> dict[str, JsonValue]:

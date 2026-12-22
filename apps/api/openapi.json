@@ -44,7 +44,9 @@
           "data": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
                 "type": "object"
               },
               {
@@ -379,7 +381,9 @@
           "payload": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
                 "type": "object"
               },
               {
@@ -1692,14 +1696,12 @@
           "hil_preferences": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/HILPreferences"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Hil Preferences"
+            ]
           },
           "impersonated": {
             "anyOf": [
@@ -5944,7 +5946,9 @@
             "title": "Channel Type"
           },
           "config": {
-            "additionalProperties": true,
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
             "title": "Config",
             "type": "object"
           },
@@ -12095,13 +12099,17 @@
             "anyOf": [
               {
                 "items": {
-                  "additionalProperties": true,
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  },
                   "type": "object"
                 },
                 "type": "array"
               },
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
                 "type": "object"
               },
               {
@@ -13224,6 +13232,44 @@
           }
         },
         "title": "GoogleSheetsNewSheetConfig",
+        "type": "object"
+      },
+      "HILPreferences": {
+        "description": "Stored on the user document under ``hil_preferences``.",
+        "properties": {
+          "mode": {
+            "default": "auto",
+            "enum": [
+              "always_allow",
+              "always_ask",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "never_auto_tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Never Auto Tools",
+            "type": "array"
+          },
+          "standing_permissions": {
+            "items": {
+              "$ref": "#/components/schemas/StandingPermission"
+            },
+            "title": "Standing Permissions",
+            "type": "array"
+          },
+          "tool_overrides": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Tool Overrides",
+            "type": "object"
+          }
+        },
+        "title": "HILPreferences",
         "type": "object"
       },
       "HILPreferencesResponse": {
@@ -15964,7 +16010,9 @@
           },
           "prompts": {
             "items": {
-              "additionalProperties": true,
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
               "type": "object"
             },
             "title": "Prompts",
@@ -16001,7 +16049,9 @@
         "properties": {
           "contents": {
             "items": {
-              "additionalProperties": true,
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
               "type": "object"
             },
             "title": "Contents",
@@ -16055,7 +16105,9 @@
           },
           "resource_templates": {
             "items": {
-              "additionalProperties": true,
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
               "type": "object"
             },
             "title": "Resource Templates",
@@ -16109,7 +16161,9 @@
           },
           "resources": {
             "items": {
-              "additionalProperties": true,
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
               "type": "object"
             },
             "title": "Resources",
@@ -16153,7 +16207,9 @@
         "properties": {
           "content": {
             "items": {
-              "additionalProperties": true,
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
               "type": "object"
             },
             "title": "Content",
@@ -18054,7 +18110,9 @@
             "type": "string"
           },
           "props": {
-            "additionalProperties": true,
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
             "title": "Props",
             "type": "object"
           }
@@ -18845,7 +18903,9 @@
           "rich_content": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
                 "type": "object"
               },
               {
@@ -24985,7 +25045,7 @@
             "type": "boolean"
           },
           "output": {
-            "title": "Output"
+            "$ref": "#/components/schemas/JsonValue"
           },
           "resolved_name": {
             "title": "Resolved Name",
@@ -31007,7 +31067,9 @@
             "type": "string"
           },
           "input_schema": {
-            "additionalProperties": true,
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
             "title": "Input Schema",
             "type": "object"
           },
@@ -31019,7 +31081,9 @@
           "observed_output_schema": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
                 "type": "object"
               },
               {
@@ -31031,7 +31095,9 @@
           "provider_output_schema": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
                 "type": "object"
               },
               {
@@ -31942,7 +32008,9 @@
             "default": "active"
           },
           "trigger_data": {
-            "additionalProperties": true,
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
             "description": "Registration-time knobs the payload cannot express (a calendar's minutes_before_start). Persisted so a resync rebuilds the trigger with the user's original config instead of resetting to defaults.",
             "title": "Trigger Data",
             "type": "object"

@@ -23,6 +23,7 @@ from app.models.files_models import (
     DocumentSummaryModel,
     FileDocument,
     FileUpdate,
+    PageWiseSummary,
 )
 from app.schemas.file import UpdateFileRequest
 from app.services.blob_store import LocalBlobMeta
@@ -44,7 +45,7 @@ from app.utils.upload_validation import MAX_UPLOAD_BYTES
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import ChatFileUploaded
 from shared.py.wide_events import FileContext
-from tests.helpers import last_await
+from tests.helpers import at, last_await
 
 pytestmark = pytest.mark.usefixtures("cloudinary_configured")
 
@@ -602,14 +603,14 @@ class TestProcessSummary:
         assert isinstance(page_wise, list)
         assert len(page_wise) == 2
         assert page_wise[0]["summary"] == "Summary of page 1. "
-        assert page_wise[0]["data"]["page_number"] == 1
+        assert at(page_wise, 0, "data", "page_number") == 1
 
     def test_document_summary_model_input(self, sample_document_summary_model):
         description, page_wise = process_summary(sample_document_summary_model)
         assert description == "Summary of page 1"
         assert isinstance(page_wise, dict)
         assert page_wise["summary"] == "Summary of page 1"
-        assert page_wise["data"]["page_number"] == 1
+        assert at(page_wise, "data", "page_number") == 1
 
     def test_invalid_type_raises_400(self):
         with pytest.raises(HTTPException) as exc_info:
@@ -1749,7 +1750,7 @@ class TestStoredSummary:
 
 class TestRenderSummaryMarkdown:
     def test_a_page_wise_summary_renders_each_page_in_order(self) -> None:
-        pages = [
+        pages: PageWiseSummary = [
             {"summary": " first gist ", "data": {"page_number": 1, "content": " first body "}},
             {"summary": "second gist", "data": {"page_number": 2, "content": "second body"}},
         ]

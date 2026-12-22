@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
 import json
@@ -84,6 +85,58 @@ class _ToolBindingState(TypedDict, total=False):
     selected_tool_ids: list[str]
 
 
+@dataclass(frozen=True)
+class ToolOutput:
+    """One tool result as the compaction path receives it."""
+
+    content: MessageContent
+    tool_name: str
+    tool_call_id: str
+    status: str = "success"
+    existing_additional_kwargs: dict[str, object] | None = None
+
+
+@dataclass(frozen=True)
+class Workspace:
+    """Where a spill lands; both ids are needed to write one."""
+
+    user_id: str | None
+    conversation_id: str | None
+
+
+@dataclass(frozen=True)
+class CompactionPolicy:
+    """The limits one tool's output is judged against."""
+
+    max_output_chars: int
+    compaction_threshold: float
+    always_persist: bool = False
+    excluded: bool = False
+    max_records: int | None = None
+
+
+@dataclass(frozen=True)
+class ToolRules:
+    """Per-tool overrides of the size rule."""
+
+    always_persist: list[str] | None = None
+    excluded: set[str] | None = None
+    # Spill once the output carries more records than this, whatever its size.
+    max_records: Mapping[str, int] | None = None
+
+
+@dataclass(frozen=True)
+class _CompactionTarget:
+    """An output already judged too big, with what its replacement message must carry."""
+
+    content_str: str
+    tool_name: str
+    tool_call_id: str
+    reason: str
+    status: str
+    existing_additional_kwargs: dict[str, object]
+
+
 def estimate_context_usage(messages: Sequence[AnyMessage], context_window: int) -> float:
     """Estimate the fraction of the context window consumed by messages.
 
@@ -97,37 +150,29 @@ def estimate_context_usage(messages: Sequence[AnyMessage], context_window: int) 
 
 
 def should_compact_output(
-    content_str: str,
-    tool_name: str,
-    context_usage: float,
-    *,
-    max_output_chars: int,
-    compaction_threshold: float,
-    always_persist: bool,
-    excluded: bool,
-    max_records: int | None = None,
+    content_str: str, tool_name: str, context_usage: float, policy: CompactionPolicy
 ) -> tuple[bool, str]:
     """Decide whether a tool output should be spilled to the workspace.
 
     tool_name is intentionally unused — callers already resolve it into
-    always_persist/excluded/max_records, kept for call-site readability.
+    the policy, kept for call-site readability.
     Returns (should_compact, reason); reason is empty when not compacting.
     """
     del tool_name
-    if excluded:
+    if policy.excluded:
         return False, ""
     size = len(content_str)
-    if always_persist:
+    if policy.always_persist:
         return True, "always_persist_tool"
-    if max_records is not None:
+    if policy.max_records is not None:
         extracted = extract_offload_records(content_str)
-        if extracted is not None and len(extracted.records) > max_records:
+        if extracted is not None and len(extracted.records) > policy.max_records:
             return True, f"record_limit ({len(extracted.records)} records)"
     if size < MIN_COMPACTION_SIZE:
         return False, ""
-    if size > max_output_chars:
+    if size > policy.max_output_chars:
         return True, f"large_output ({size} chars)"
-    if context_usage >= compaction_threshold:
+    if context_usage >= policy.compaction_threshold:
         return True, f"context_threshold ({context_usage:.1%} used)"
     return False, ""
 
@@ -320,15 +365,7 @@ def _record_fields(content_str: str) -> str:
 
 
 def _stub_spill_message(
-    *,
-    content_str: str,
-    fmt: OffloadFmt,
-    sandbox_path: str,
-    tool_name: str,
-    tool_call_id: str,
-    reason: str,
-    status: str,
-    existing_additional_kwargs: dict[str, object],
+    output: _CompactionTarget, *, fmt: OffloadFmt, sandbox_path: str
 ) -> ToolMessage:
     """Build the deterministic-preview spill message for an already-written file.
 
@@ -336,8 +373,8 @@ def _stub_spill_message(
     heuristic preview plus the file pointer. _write_raw_output wrote the
     file; this only renders the in-context replacement.
     """
-    summary = _summarize_output(content_str, tool_name)
-    size_kb = len(content_str) / 1024
+    summary = _summarize_output(output.content_str, output.tool_name)
+    size_kb = len(output.content_str) / 1024
     mine = (
         "prefer `query_json` (structured records) or `grep` (text)"
         if fmt in ("json", "jsonl")
@@ -348,11 +385,11 @@ def _stub_spill_message(
         if fmt in ("json", "jsonl")
         else "`grep`"
     )
-    fields = _record_fields(content_str)
+    fields = _record_fields(output.content_str)
     fields_line = f"[Record fields: {fields}]\n" if fields else ""
     body = (
         f"{summary}\n\n"
-        f"[Full output ({size_kb:.1f} KB / {len(content_str)} chars) "
+        f"[Full output ({size_kb:.1f} KB / {len(output.content_str)} chars) "
         f"stored at: {sandbox_path}]\n"
         f"{fields_line}"
         f"[Mine only the matching slice into context with the tools below; "
@@ -361,31 +398,34 @@ def _stub_spill_message(
     )
 
     offload: OffloadInfo = _offload_kwargs(
-        sandbox_path=sandbox_path, fmt=fmt, content_str=content_str, tool_name=tool_name
+        sandbox_path=sandbox_path,
+        fmt=fmt,
+        content_str=output.content_str,
+        tool_name=output.tool_name,
     )
 
     log.info(
         f"{LogTag.AGENT} Compacted tool output",
-        tool_name=tool_name,
-        content_chars=len(content_str),
+        tool_name=output.tool_name,
+        content_chars=len(output.content_str),
         sandbox_path=sandbox_path,
-        reason=reason,
+        reason=output.reason,
     )
     return ToolMessage(
         content=body,
-        tool_call_id=tool_call_id,
-        name=tool_name,
+        tool_call_id=output.tool_call_id,
+        name=output.tool_name,
         # Preserve the source status so an error result stays an error after
         # compaction — otherwise downstream `status == "error"` checks (loop
         # guard, error handling) would treat the spilled output as a success.
-        status=status,
+        status=output.status,
         additional_kwargs=mark_offload(
             {
-                **existing_additional_kwargs,
+                **output.existing_additional_kwargs,
                 "workspace_path": sandbox_path,
-                "original_length": len(content_str),
+                "original_length": len(output.content_str),
                 "compacted": True,
-                "compaction_reason": reason,
+                "compaction_reason": output.reason,
                 "compaction_strategy": "workspace_spill",
             },
             offload,
@@ -394,15 +434,7 @@ def _stub_spill_message(
 
 
 def _summarized_compact_message(
-    *,
-    summary: str,
-    tool_name: str,
-    tool_call_id: str,
-    reason: str,
-    status: str,
-    content_str: str,
-    spilled: tuple[OffloadFmt, str] | None,
-    existing_additional_kwargs: dict[str, object],
+    output: _CompactionTarget, *, summary: str, spilled: tuple[OffloadFmt, str] | None
 ) -> ToolMessage:
     """Build the LLM-summary compaction message, with an optional spill pointer.
 
@@ -410,16 +442,16 @@ def _summarized_compact_message(
     one-line pointer rides along for lossless recovery; otherwise the
     summary stands alone. spilled is (fmt, sandbox_path) from _write_raw_output.
     """
-    body = f"[{tool_name} compacted: {reason}] {summary}"
-    extracted = extract_offload_records(content_str)
+    body = f"[{output.tool_name} compacted: {output.reason}] {summary}"
+    extracted = extract_offload_records(output.content_str)
     if extracted is not None and extracted.metadata:
         # The spilled file holds only the records, and the digest may drop these fields.
         body += f"\n\n[Envelope fields: {json.dumps(extracted.metadata)}]"
     additional: dict[str, object] = {
-        **existing_additional_kwargs,
-        "original_length": len(content_str),
+        **output.existing_additional_kwargs,
+        "original_length": len(output.content_str),
         "compacted": True,
-        "compaction_reason": reason,
+        "compaction_reason": output.reason,
         "compaction_strategy": "llm_summary",
     }
     if spilled:
@@ -430,8 +462,8 @@ def _summarized_compact_message(
             if fmt in ("json", "jsonl")
             else "`grep`"
         )
-        size_kb = len(content_str) / 1024
-        fields = _record_fields(content_str)
+        size_kb = len(output.content_str) / 1024
+        fields = _record_fields(output.content_str)
         fields_part = f" Record fields: {fields}." if fields else ""
         body += (
             f"\n\n[Full raw output ({size_kb:.1f} KB) saved at {sandbox_path}.{fields_part} If the "
@@ -445,27 +477,27 @@ def _summarized_compact_message(
 
     log.info(
         f"{LogTag.AGENT} Compacted tool output into an LLM summary",
-        tool_name=tool_name,
-        content_chars=len(content_str),
+        tool_name=output.tool_name,
+        content_chars=len(output.content_str),
         summary_chars=len(summary),
         workspace_spill=bool(spilled),
-        reason=reason,
+        reason=output.reason,
     )
     return ToolMessage(
         content=body,
-        tool_call_id=tool_call_id,
-        name=tool_name,
+        tool_call_id=output.tool_call_id,
+        name=output.tool_name,
         # Preserve the source status so an error result stays an error after
         # compaction — same contract as the other tiers.
-        status=status,
+        status=output.status,
         additional_kwargs=(
             mark_offload(
                 additional,
                 _offload_kwargs(
                     sandbox_path=spilled[1],
                     fmt=spilled[0],
-                    content_str=content_str,
-                    tool_name=tool_name,
+                    content_str=output.content_str,
+                    tool_name=output.tool_name,
                 ),
             )
             if spilled
@@ -474,78 +506,99 @@ def _summarized_compact_message(
     )
 
 
-def _truncate_in_context(
-    *,
-    content_str: str,
-    tool_name: str,
-    tool_call_id: str,
-    reason: str,
-    status: str,
-    existing_additional_kwargs: dict[str, object],
-) -> ToolMessage | None:
-    """Compact content_str in place, keeping its head and tail plus a loud marker.
+def _truncate_in_context(output: _CompactionTarget) -> ToolMessage | None:
+    """Compact the output in place, keeping its head and tail plus a loud marker.
 
     The fallback tier, used when no workspace file can be written. Unlike a
     spill this is LOSSY and unrecoverable, so the marker says so explicitly.
     Returns None when the output already fits the budget.
     """
     kept = COMPACTION_FALLBACK_HEAD_CHARS + COMPACTION_FALLBACK_TAIL_CHARS
-    dropped = len(content_str) - kept
+    dropped = len(output.content_str) - kept
     if dropped <= 0:
         return None
 
     body = (
-        f"{COMPACTION_TRUNCATED_MARKER} {tool_name} returned {len(content_str)} chars "
-        f"({reason}). The full output could NOT be saved for later and the middle "
+        f"{COMPACTION_TRUNCATED_MARKER} {output.tool_name} returned {len(output.content_str)} chars "
+        f"({output.reason}). The full output could NOT be saved for later and the middle "
         f"{dropped} chars are gone for good. The first "
         f"{COMPACTION_FALLBACK_HEAD_CHARS} and last {COMPACTION_FALLBACK_TAIL_CHARS} "
         f"chars are below. If you need what was dropped, call the tool again with a "
         f"narrower query rather than assuming this is the complete result.\n\n"
-        f"{content_str[:COMPACTION_FALLBACK_HEAD_CHARS]}\n\n"
+        f"{output.content_str[:COMPACTION_FALLBACK_HEAD_CHARS]}\n\n"
         f"[... {dropped} chars dropped ...]\n\n"
-        f"{content_str[-COMPACTION_FALLBACK_TAIL_CHARS:]}"
+        f"{output.content_str[-COMPACTION_FALLBACK_TAIL_CHARS:]}"
     )
 
     log.warning(
         f"{LogTag.AGENT} Compacted tool output in context because the workspace was unavailable",
-        tool_name=tool_name,
-        chars_before=len(content_str),
+        tool_name=output.tool_name,
+        chars_before=len(output.content_str),
         chars_after=len(body),
         dropped=dropped,
         lossy=True,
-        reason=reason,
+        reason=output.reason,
     )
     return ToolMessage(
         content=body,
-        tool_call_id=tool_call_id,
-        name=tool_name,
-        status=status,
+        tool_call_id=output.tool_call_id,
+        name=output.tool_name,
+        status=output.status,
         additional_kwargs={
-            **existing_additional_kwargs,
-            "original_length": len(content_str),
+            **output.existing_additional_kwargs,
+            "original_length": len(output.content_str),
             "compacted": True,
-            "compaction_reason": reason,
+            "compaction_reason": output.reason,
             "compaction_strategy": "in_context_truncation",
             "compaction_lossy": True,
         },
     )
 
 
+async def _spill_if_possible(
+    content_str: str, tool_name: str, workspace: Workspace
+) -> tuple[OffloadFmt, str] | None:
+    """Write the raw output to the workspace when one exists; None means compact without it."""
+    # Missing here is never fatal: every later tier works without a spilled file
+    # (issue #916: JuiceFS is an add-on to compaction, not its foundation).
+    user_id, conversation_id = workspace.user_id, workspace.conversation_id
+    if not user_id or not conversation_id:
+        log.warning(
+            f"{LogTag.AGENT} Compaction has no workspace identity; compacting without a spill",
+            tool_name=tool_name,
+            user_id=("set" if user_id else "missing"),
+            conversation_id=("set" if conversation_id else "missing"),
+        )
+        return None
+    try:
+        return await _write_raw_output(
+            content_str=content_str,
+            tool_name=tool_name,
+            user_id=user_id,
+            conversation_id=conversation_id,
+        )
+    except JuiceFSUnavailable as e:
+        log.warning(
+            f"{LogTag.AGENT} Workspace unavailable, compacting without a spill",
+            tool_name=tool_name,
+            error_type=type(e).__name__,
+        )
+    except Exception as e:
+        log.error(
+            f"{LogTag.AGENT} Workspace spill failed, compacting without a spill",
+            tool_name=tool_name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+    return None
+
+
 async def compact_tool_output(
+    output: ToolOutput,
+    workspace: Workspace,
+    policy: CompactionPolicy,
     *,
-    content: MessageContent,
-    tool_name: str,
-    tool_call_id: str,
-    user_id: str | None,
-    conversation_id: str | None,
     context_usage: float,
-    max_output_chars: int,
-    compaction_threshold: float,
-    status: str = "success",
-    always_persist: bool = False,
-    excluded: bool = False,
-    max_records: int | None = None,
-    existing_additional_kwargs: dict[str, object] | None = None,
     summary_llm: LanguageModelLike | None = None,
 ) -> ToolMessage | None:
     """Decide-and-compact a tool output. The one canonical compaction path.
@@ -558,97 +611,41 @@ async def compact_tool_output(
     # Inline media can't be spilled and re-read — the block IS the payload;
     # each is already bounded at its producer (ImageCodec) and the request
     # boundary (MediaAdapter).
-    if has_media_blocks(content):
+    if has_media_blocks(output.content):
         return None
     # Text-extract rather than str(): a media-free block list would otherwise
     # be sized/previewed as its Python repr.
-    content_str = extract_text_content(content)
-    should, reason = should_compact_output(
-        content_str,
-        tool_name,
-        context_usage,
-        max_output_chars=max_output_chars,
-        compaction_threshold=compaction_threshold,
-        always_persist=always_persist,
-        excluded=excluded,
-        max_records=max_records,
-    )
+    content_str = extract_text_content(output.content)
+    tool_name = output.tool_name
+    should, reason = should_compact_output(content_str, tool_name, context_usage, policy)
     if not should:
         return None
 
-    # Optional lossless tier — raw bytes preserved whenever a spill target exists.
-    # Missing here is never fatal: every later tier works without a spilled file
-    # (issue #916: JuiceFS is an add-on to compaction, not its foundation).
-    spilled: tuple[OffloadFmt, str] | None = None
-    if not user_id or not conversation_id:
-        log.warning(
-            f"{LogTag.AGENT} Compaction has no workspace identity; compacting without a spill",
-            tool_name=tool_name,
-            user_id=("set" if user_id else "missing"),
-            conversation_id=("set" if conversation_id else "missing"),
-        )
-    else:
-        try:
-            spilled = await _write_raw_output(
-                content_str=content_str,
-                tool_name=tool_name,
-                user_id=user_id,
-                conversation_id=conversation_id,
-            )
-        except JuiceFSUnavailable as e:
-            log.warning(
-                f"{LogTag.AGENT} Workspace unavailable, compacting without a spill",
-                tool_name=tool_name,
-                error_type=type(e).__name__,
-            )
-        except Exception as e:
-            log.error(
-                f"{LogTag.AGENT} Workspace spill failed, compacting without a spill",
-                tool_name=tool_name,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
+    spilled = await _spill_if_possible(content_str, tool_name, workspace)
+    target = _CompactionTarget(
+        content_str=content_str,
+        tool_name=tool_name,
+        tool_call_id=output.tool_call_id,
+        reason=reason,
+        status=output.status,
+        existing_additional_kwargs=output.existing_additional_kwargs or {},
+    )
 
     # Primary payload — the LLM digest. On failure this degrades to the
     # deterministic tiers below rather than failing the tool call.
     if summary_llm is not None:
         summary = await _llm_summarize_output(summary_llm, content_str, tool_name)
         if summary is not None:
-            return _summarized_compact_message(
-                summary=summary,
-                tool_name=tool_name,
-                tool_call_id=tool_call_id,
-                reason=reason,
-                status=status,
-                content_str=content_str,
-                spilled=spilled,
-                existing_additional_kwargs=existing_additional_kwargs or {},
-            )
+            return _summarized_compact_message(target, summary=summary, spilled=spilled)
 
     if spilled is not None:
-        return _stub_spill_message(
-            content_str=content_str,
-            fmt=spilled[0],
-            sandbox_path=spilled[1],
-            tool_name=tool_name,
-            tool_call_id=tool_call_id,
-            reason=reason,
-            status=status,
-            existing_additional_kwargs=existing_additional_kwargs or {},
-        )
+        return _stub_spill_message(target, fmt=spilled[0], sandbox_path=spilled[1])
 
     log.warning(
         f"{LogTag.AGENT} No spill and no LLM digest available; truncating in context",
         tool_name=tool_name,
     )
-    return _truncate_in_context(
-        content_str=content_str,
-        tool_name=tool_name,
-        tool_call_id=tool_call_id,
-        reason=reason,
-        status=status,
-        existing_additional_kwargs=existing_additional_kwargs or {},
-    )
+    return _truncate_in_context(target)
 
 
 def as_tool_message_command(result: object) -> tuple[Command[str], ToolMessage] | None:
@@ -705,20 +702,18 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
         self,
         compaction_threshold: float = 0.65,
         max_output_chars: int = 20000,
-        always_persist_tools: list[str] | None = None,
         context_window: int = DEFAULT_MAX_TOKENS,
-        excluded_tools: set[str] | None = None,
         summary_llm: LanguageModelLike | None = None,
-        max_output_records: Mapping[str, int] | None = None,
+        tool_rules: ToolRules | None = None,
     ) -> None:
         super().__init__()
         self.compaction_threshold = compaction_threshold
         self.max_output_chars = max_output_chars
-        self.always_persist_tools = always_persist_tools or []
+        rules = tool_rules or ToolRules()
+        self.always_persist_tools = rules.always_persist or []
         self.context_window = context_window
-        self.excluded_tools = excluded_tools or set()
-        # Per tool: spill once its output carries more records than this, whatever its size.
-        self.max_output_records: Mapping[str, int] = max_output_records or {}
+        self.excluded_tools = rules.excluded or set()
+        self.max_output_records: Mapping[str, int] = rules.max_records or {}
         # The graph's chat LLM. Invoked with the request's configurable bound
         # (same as the model node), so digests ride the conversation's model.
         self.summary_llm = summary_llm
@@ -754,19 +749,25 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
             summary_llm = summary_llm.with_config(configurable=configurable)
 
         compacted = await compact_tool_output(
-            content=message.content,
-            tool_name=tool_name,
-            tool_call_id=message.tool_call_id,
-            user_id=configurable.get("user_id"),
-            conversation_id=configurable.get("vfs_session_id") or thread_id,
+            output=ToolOutput(
+                content=message.content,
+                tool_name=tool_name,
+                tool_call_id=message.tool_call_id,
+                status=message.status,
+                existing_additional_kwargs=message.additional_kwargs,
+            ),
+            workspace=Workspace(
+                user_id=configurable.get("user_id"),
+                conversation_id=configurable.get("vfs_session_id") or thread_id,
+            ),
+            policy=CompactionPolicy(
+                max_output_chars=self.max_output_chars,
+                compaction_threshold=self.compaction_threshold,
+                always_persist=tool_name in self.always_persist_tools,
+                excluded=tool_name in self.excluded_tools,
+                max_records=self.max_output_records.get(tool_name),
+            ),
             context_usage=self._get_context_usage(request),
-            max_output_chars=self.max_output_chars,
-            compaction_threshold=self.compaction_threshold,
-            status=message.status,
-            always_persist=tool_name in self.always_persist_tools,
-            excluded=tool_name in self.excluded_tools,
-            max_records=self.max_output_records.get(tool_name),
-            existing_additional_kwargs=message.additional_kwargs,
             summary_llm=summary_llm,
         )
         if compacted is not None:

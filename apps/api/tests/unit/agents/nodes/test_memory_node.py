@@ -13,6 +13,7 @@ from app.agents.context.slots import (
 )
 from app.agents.core.nodes.memory_node import (
     MAX_TOOL_OUTPUT_SIZE,
+    IngestTurn,
     _check_worth_learning,
     _format_messages_for_user_memory,
     _mark_ingested,
@@ -294,11 +295,11 @@ class TestMemoryNode:
         mock_background.assert_called_once()
 
         call_kwargs = mock_background.call_args.kwargs
-        assert call_kwargs["user_id"] == "u1"
+        assert call_kwargs["turn"].user_id == "u1"
         assert call_kwargs["messages"] == state["messages"]
-        assert call_kwargs["session_id"] == "t1"
-        assert call_kwargs["extraction_prompt"] is None or isinstance(
-            call_kwargs["extraction_prompt"], str
+        assert call_kwargs["turn"].session_id == "t1"
+        assert call_kwargs["turn"].extraction_prompt is None or isinstance(
+            call_kwargs["turn"].extraction_prompt, str
         )
         assert result is state
 
@@ -326,11 +327,13 @@ class TestMemoryNode:
                     ToolMessage(content="r1", tool_call_id="tc1"),
                     ToolMessage(content="r2", tool_call_id="tc2"),
                 ],
-                user_id="u1",
-                session_id="s1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name=None,
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="s1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
             )
 
         # If we reach here, the exception was swallowed correctly
@@ -419,11 +422,13 @@ class TestDeltaIngestion:
             engine.retain = AsyncMock(side_effect=RuntimeError("pg down"))
             await _store_user_memory_background(
                 messages=messages,
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name="Sam",
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name="Sam",
+                ),
             )
 
         fake_redis.client.set.assert_not_awaited()
@@ -447,12 +452,14 @@ class TestSystemGeneratedConversations:
         ):
             await _store_user_memory_background(
                 messages=[HumanMessage(content="Run the daily digest workflow now", id="m1")],
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name="Sam",
-                conversation_id="c1",
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name="Sam",
+                    conversation_id="c1",
+                ),
             )
         return engine.retain
 
@@ -479,7 +486,7 @@ class TestSystemGeneratedConversations:
         ):
             await memory_node(state, config, MagicMock())
 
-        assert background.call_args.kwargs["conversation_id"] == "c1"
+        assert background.call_args.kwargs["turn"].conversation_id == "c1"
 
 
 @pytest.mark.unit
@@ -740,11 +747,13 @@ class TestTheIngestionHandoff:
         ):
             await _store_user_memory_background(
                 messages=self._thread() if messages is None else messages,
-                user_id=user_id,
-                session_id=session_id,
-                extraction_prompt=extraction_prompt,
-                subagent_id=subagent_id,
-                user_name=user_name,
+                turn=IngestTurn(
+                    user_id=user_id,
+                    session_id=session_id,
+                    extraction_prompt=extraction_prompt,
+                    subagent_id=subagent_id,
+                    user_name=user_name,
+                ),
             )
         return {"retain": engine.retain, "redis": fake.client}
 
@@ -796,11 +805,13 @@ class TestTheIngestionHandoff:
         ):
             await _store_user_memory_background(
                 messages=messages,
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name=None,
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
             )
 
         transcript = last_await(engine.retain).args[1]
@@ -825,12 +836,14 @@ class TestTheIngestionHandoff:
         ):
             await _store_user_memory_background(
                 messages=self._thread(),
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name=None,
-                conversation_id="c1",
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                    conversation_id="c1",
+                ),
             )
 
         is_system.assert_awaited_once_with("c1")
@@ -852,12 +865,14 @@ class TestTheIngestionHandoff:
             with patch("shared.py.wide_events._loguru", recorder):
                 await _store_user_memory_background(
                     messages=self._thread(),
-                    user_id="u1",
-                    session_id="t1",
-                    extraction_prompt=None,
-                    subagent_id=None,
-                    user_name=None,
-                    conversation_id="c1",
+                    turn=IngestTurn(
+                        user_id="u1",
+                        session_id="t1",
+                        extraction_prompt=None,
+                        subagent_id=None,
+                        user_name=None,
+                        conversation_id="c1",
+                    ),
                 )
 
         assert recorder.event("memory_retain")["memory_ingest"] == {
@@ -878,11 +893,13 @@ class TestTheIngestionHandoff:
             with patch("shared.py.wide_events._loguru", recorder):
                 await _store_user_memory_background(
                     messages=messages,
-                    user_id="u1",
-                    session_id="t1",
-                    extraction_prompt=None,
-                    subagent_id=None,
-                    user_name=None,
+                    turn=IngestTurn(
+                        user_id="u1",
+                        session_id="t1",
+                        extraction_prompt=None,
+                        subagent_id=None,
+                        user_name=None,
+                    ),
                 )
 
         assert recorder.event("memory_retain")["memory_ingest"] == {
@@ -925,11 +942,13 @@ class TestTrivialDeltaGate:
         ):
             await _store_user_memory_background(
                 messages=messages,
-                user_id="u1",
-                session_id="t1",
-                extraction_prompt=None,
-                subagent_id=None,
-                user_name=None,
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
             )
         return {"retain": engine.retain, "set": fake.client.set}
 
@@ -959,11 +978,13 @@ class TestTrivialDeltaGate:
             with patch("shared.py.wide_events._loguru", recorder):
                 await _store_user_memory_background(
                     messages=self._thread(),
-                    user_id="u1",
-                    session_id="t1",
-                    extraction_prompt=None,
-                    subagent_id=None,
-                    user_name=None,
+                    turn=IngestTurn(
+                        user_id="u1",
+                        session_id="t1",
+                        extraction_prompt=None,
+                        subagent_id=None,
+                        user_name=None,
+                    ),
                 )
 
         assert recorder.event("memory_retain")["memory_ingest"] == {
@@ -1066,8 +1087,8 @@ class TestWhatTheNodeSpawns:
         ):
             await memory_node(state, config, store)
 
-        assert background.call_args.kwargs["extraction_prompt"] == "slack hints"
-        assert background.call_args.kwargs["subagent_id"] == "slack"
+        assert background.call_args.kwargs["turn"].extraction_prompt == "slack hints"
+        assert background.call_args.kwargs["turn"].subagent_id == "slack"
 
     async def test_the_user_name_reaches_the_task(self) -> None:
         """Retain uses it to attribute first-person facts to a named person."""
@@ -1083,7 +1104,7 @@ class TestWhatTheNodeSpawns:
         ):
             await memory_node(state, config, store)
 
-        assert background.call_args.kwargs["user_name"] == "Sam"
+        assert background.call_args.kwargs["turn"].user_name == "Sam"
 
 
 class TestConversationSummaryIsNotUserSpeech:

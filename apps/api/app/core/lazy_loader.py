@@ -620,10 +620,10 @@ class ProviderRegistry:
             failed = ", ".join(name for name, _ in errors)
             raise RuntimeError(f"Provider warmup failed for: {failed}")
 
-    def get(self, name: str) -> Any | None:  # noqa: ANN401 -- framework contract
+    def get(self, name: str) -> object:
         """Get a provider instance by name synchronously - only works for sync providers.
 
-        Returns Any because the registry is keyed by name, not by type: the
+        Returns object because the registry is keyed by name, not by type: the
         concrete provider type is only knowable at the call site. Callers narrow
         with cast(TheProvider, ...) rather than isinstance (Type Safety
         item 12) — the registered value is correct by construction.
@@ -642,10 +642,10 @@ class ProviderRegistry:
                     self.get(dep)
         return loader.get()
 
-    async def aget(self, name: str) -> Any | None:  # noqa: ANN401 -- framework contract
+    async def aget(self, name: str) -> object:
         """Get a provider instance by name asynchronously - works for both sync and async providers.
 
-        Returns Any for the same reason as get(); narrow with cast.
+        Returns object for the same reason as get(); narrow with cast.
         """
         if name not in self._providers:
             raise KeyError(f"Provider '{name}' not found in registry")

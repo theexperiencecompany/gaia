@@ -12,6 +12,7 @@ re-derive it without persisting anything.
 
 import os
 import threading
+from typing import cast
 from weakref import WeakValueDictionary
 
 from langfuse import Langfuse
@@ -185,7 +186,7 @@ def emit_finish_observation(
     if not _langfuse_configured():
         return
     try:
-        client = providers.get(LANGFUSE_PROVIDER_NAME)
+        client = cast("Langfuse | None", providers.get(LANGFUSE_PROVIDER_NAME))
         if client is None:
             return
         span = client.start_observation(

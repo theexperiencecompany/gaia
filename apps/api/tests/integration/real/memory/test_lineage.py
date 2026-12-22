@@ -22,7 +22,7 @@ from app.memory import pg_store
 from app.memory.engine import memory_engine
 from app.memory.schemas import EpisodeSummary, ExtractedMemoryBatch
 from tests.helpers import present
-from tests.integration.real.memory.llm import FakeMemoryLLM, make_batch, make_fact
+from tests.integration.real.memory.llm import FactGraph, FakeMemoryLLM, make_batch, make_fact
 from tests.integration.real.memory.store import (
     count_entity_links,
     episode_vector_dates,
@@ -129,8 +129,10 @@ async def test_delete_all_leaves_zero_rows_and_zero_vectors(
                 make_fact(
                     "Arjun is dating Nadia.",
                     category="relationships",
-                    entities=[("Arjun", "person"), ("Nadia", "person")],
-                    edges=[("Arjun", "is dating", "Nadia")],
+                    graph=FactGraph(
+                        entities=[("Arjun", "person"), ("Nadia", "person")],
+                        edges=[("Arjun", "is dating", "Nadia")],
+                    ),
                 )
             ],
             entries=["Talked about weekend plans with Nadia"],

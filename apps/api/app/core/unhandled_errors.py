@@ -4,6 +4,8 @@ Shared by the pure-ASGI catch-all inside CORS and by the last-resort handler in
 ServerErrorMiddleware, so the two cannot report the same crash differently.
 """
 
+from typing import Protocol, cast
+
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 
@@ -13,6 +15,14 @@ from app.schemas.errors import ErrorEnvelope, error_response
 
 INTERNAL_ERROR_MESSAGE = "Internal server error"
 INTERNAL_ERROR_CODE = "internal_server_error"
+
+
+class ExceptionSink(Protocol):
+    """The one PostHog client method used here; the SDK itself stays out of this module."""
+
+    def capture_exception(
+        self, exception: Exception, *, distinct_id: str | None = None
+    ) -> object: ...
 
 
 def internal_error_response() -> JSONResponse:
@@ -35,7 +45,7 @@ def capture_unhandled_exception(request: Request, exc: Exception) -> None:
     # without the production lifespan (tests, scripts), where the provider is
     # never registered and providers.get would raise KeyError.
     posthog_client = (
-        providers.get(POSTHOG_PROVIDER_KEY)
+        cast(ExceptionSink | None, providers.get(POSTHOG_PROVIDER_KEY))
         if providers.is_available(POSTHOG_PROVIDER_KEY)
         else None
     )

@@ -7,7 +7,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validat
 
 from app.constants.notifications import DeliveryChannelType, ProactiveMessageClass
 from app.models.document_models import OwnedDocument
-from app.models.field_types import NonBlankStr
+from app.models.field_types import NonBlankStr, WireJsonObject
 from app.models.notification.details_models import NotificationDetails
 from app.schemas.common import ResponseModel
 
@@ -80,7 +80,7 @@ class ApiCallConfig(BaseModel):
 
     endpoint: str
     method: Literal["GET", "POST", "PUT", "DELETE"] = "POST"
-    payload: dict[str, Any] | None = None
+    payload: WireJsonObject | None = None
     headers: dict[str, str] | None = None
     success_message: str | None = None
     error_message: str | None = None
@@ -91,7 +91,7 @@ class ModalConfig(BaseModel):
     """Configuration for an action that opens a frontend modal component."""
 
     component: str
-    props: dict[str, Any] = Field(default_factory=dict)
+    props: WireJsonObject = Field(default_factory=dict)
 
 
 class ActionConfig(BaseModel):
@@ -151,7 +151,7 @@ class NotificationContent(BaseModel):
     #: The email's subject when it is not the title.
     email_subject: str | None = None
     actions: list[NotificationAction] | None = None
-    rich_content: dict[str, Any] | None = None
+    rich_content: WireJsonObject | None = None
 
 
 class ChannelConfig(BaseModel):
@@ -161,7 +161,7 @@ class ChannelConfig(BaseModel):
     enabled: bool = True
     priority: int = 1  # 1 highest
     template: str | None = None
-    config: dict[str, Any] = Field(default_factory=dict)
+    config: WireJsonObject = Field(default_factory=dict)
 
 
 def notification_id(user_id: str, kind: str, subject_id: str, occurrence: str = "") -> str:

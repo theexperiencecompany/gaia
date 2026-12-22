@@ -17,7 +17,7 @@ from langchain_core.tools import BaseTool
 from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
 from app.agents.middleware.browser_stop import BrowserStopMiddleware
-from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
+from app.agents.middleware.compaction import ToolRules, WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.hil_approval import HILApprovalMiddleware
 from app.agents.middleware.interrupted_lookups import InterruptedLookupsMiddleware
@@ -198,8 +198,9 @@ def create_middleware_stack(
             compaction_threshold=context.compaction_threshold,
             max_output_chars=context.max_output_chars,
             context_window=DEFAULT_MAX_TOKENS,
-            excluded_tools=context.compaction_excluded_tools,
-            max_output_records=RECORD_LIMITED_TOOLS,
+            tool_rules=ToolRules(
+                excluded=context.compaction_excluded_tools, max_records=RECORD_LIMITED_TOOLS
+            ),
             summary_llm=chat_llm,
         )
         middleware.append(compaction)
