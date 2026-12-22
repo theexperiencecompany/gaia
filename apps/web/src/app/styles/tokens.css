@@ -177,7 +177,7 @@ html {
   --gaia-field-subtle: color-mix(in oklab, var(--background-color-zinc-800) 30%, transparent);
   --gaia-field-subtle-hover: color-mix(in oklab, var(--background-color-zinc-800) 50%, transparent);
   --gaia-overlay-raised: var(--background-color-zinc-800);
-  --gaia-overlay-secondary: var(--color-secondary-bg);
+  --gaia-overlay-secondary: var(--background-color-secondary-bg);
   /* v2 backdrop="opaque": bg-overlay/50 */
   --gaia-overlay-scrim: rgb(0 0 0 / 0.5);
   --gaia-soft-tint-light: 15%;

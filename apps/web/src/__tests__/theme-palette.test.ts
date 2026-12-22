@@ -1,3 +1,5 @@
+import { globSync, readFileSync } from "node:fs";
+import path from "node:path";
 import postcss, { type Root } from "postcss";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
@@ -130,6 +132,28 @@ describe("no grey is forgotten", () => {
     },
     COMPILE_TIMEOUT_MS,
   );
+
+  it("reads a colour that has a light value only through its themed variable", () => {
+    const themed = new Set(themeTokens(LIGHT_PALETTE).map((t) => t.color));
+    // The accent is one blue on fills and rings in both themes; only its text differs.
+    themed.delete("accent");
+    // So do the coloured fills: the hue shades only change as text and as deep wells.
+    const isHueFill = (color: string) =>
+      /-(300|400|500)$/.test(color) && !/^(zinc|gray)-/.test(color);
+    const web = path.resolve(__dirname, "../..");
+    const direct = globSync("src/**/*.{css,ts,tsx}", { cwd: web })
+      .filter((file) => !/generated\/|__tests__/.test(file))
+      .flatMap((file) =>
+        [
+          ...readFileSync(path.join(web, file), "utf8").matchAll(
+            /var\(--color-([\w-]+)\)/g,
+          ),
+        ]
+          .filter(([, color]) => themed.has(color) && !isHueFill(color))
+          .map(([read]) => `${file}: ${read}`),
+      );
+    expect(direct).toEqual([]);
+  });
 
   it("names a grey that has none", () => {
     const css = ".text-zinc-650 { color: var(--color-zinc-650); }";
