@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { News01Icon, Notification01Icon } from "@/components/icons";
+import { MapsIcon, News01Icon, Notification01Icon } from "@/components/icons";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -17,6 +17,13 @@ export default function AlertsRoute() {
           icon={<News01Icon {...ICON} />}
           pushes
           onPress={() => router.push("/settings/briefings")}
+        />
+        <SettingsRow
+          label="Postmarks"
+          detail="The city stamps your briefs came with"
+          icon={<MapsIcon {...ICON} />}
+          pushes
+          onPress={() => router.push("/settings/postmarks")}
         />
         <SettingsRow
           label="Notifications"

@@ -172,6 +172,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
 @source "../../../../../../libs/shared/ts/src/settings/skills.ts";
+@source "../../../../../../libs/shared/ts/src/settings/stampSheet.ts";
 @source "../../../../../../libs/shared/ts/src/settings/usage.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";
 @source "../../../../../../libs/shared/ts/src/types/todo.ts";

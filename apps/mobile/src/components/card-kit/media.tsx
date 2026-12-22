@@ -66,7 +66,7 @@ export function Avatar({ src, name, className }: AvatarProps) {
       {!isLoaded && (name[0]?.toUpperCase() || "?")}
       {src ? (
         <ExpoImage
-          source={src}
+          source={fileSource(src)}
           accessibilityLabel={name}
           contentFit="cover"
           style={{ position: "absolute", inset: 0 }}

@@ -9,12 +9,14 @@ import type {
   MemoryListResponse,
   MemorySearchResult,
   OnboardingPreferences,
+  PostmarksResponse,
   QrDevicesResponse,
   QuietHours,
   SkillListResponse,
   SkillTargetsResponse,
   UpdateInstructionsRequest,
   UserSubscriptionStatus,
+  UserUpdateResponse,
 } from "@gaia/shared/api/generated";
 import type {
   BriefingScheduleApi,
@@ -24,7 +26,7 @@ import type {
   SkillsApi,
 } from "@gaia/shared/settings";
 import type { UsageActivity, UsageSummary } from "@gaia/shared/types";
-import { api } from "@/lib/api";
+import { api, type UploadedFile } from "@/lib/api";
 
 const CHANNELS_PATH = "/notifications/preferences/channels";
 
@@ -35,6 +37,11 @@ export const preferencesApi: PreferencesApi = {
   fetchQuietHours: () => api.get<QuietHours>("/user/quiet-hours"),
   updateQuietHours: (hours) =>
     api.patch<QuietHours>("/user/quiet-hours", hours),
+};
+
+export const postmarksQuery = {
+  queryKey: ["briefings", "postmarks"],
+  queryFn: () => api.get<PostmarksResponse>("/briefings/postmarks"),
 };
 
 export const briefingApi: BriefingScheduleApi = {
@@ -66,6 +73,10 @@ export const planName = ({ current_plan, plan_type }: UserSubscriptionStatus) =>
 export const profileApi = {
   updateName: (name: string) =>
     api.patch("/user/me", undefined, { form: { name } }),
+  updatePicture: (picture: UploadedFile) =>
+    api.patch<UserUpdateResponse>("/user/me", undefined, {
+      form: { picture },
+    }),
   updateTimezone: (timezone: string) =>
     api.patch("/user/timezone", undefined, { form: { timezone } }),
   updatePreferences: (preferences: OnboardingPreferences) =>
