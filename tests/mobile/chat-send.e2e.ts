@@ -18,7 +18,7 @@ describe("Sending a chat message", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-screen")).toBeVisible();
+    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
 
     const code = await createQrCode(request, account);
     await device.openLink(qrDeepLink(code));
@@ -43,14 +43,14 @@ describe("Sending a chat message", () => {
 
     // Open the history drawer and close it by tapping the dimmed strip to the right of the panel.
     await screen.getByTestId("chat-menu-button").tap();
-    await expect(screen.getByTestId("sidebar-panel")).toBeVisible();
+    await expect(screen.getByTestId("sidebar-chats")).toBeVisible();
     const { width, height } = await device.viewport();
     await screen.tapAt({ x: width - 10, y: height / 2 });
     await expect(screen.getByText("Added that to your tasks.")).toBeVisible();
 
     // The conversation is now in the account's history.
     await screen.getByTestId("chat-menu-button").tap();
-    await expect(screen.getByTestId("sidebar-panel")).toBeVisible();
+    await expect(screen.getByTestId("sidebar-chats")).toBeVisible();
     await expect(
       screen.getByText("Sample conversation 1", { exact: false }),
     ).toBeVisible();
