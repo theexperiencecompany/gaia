@@ -8,11 +8,11 @@ import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
 
 const ICONS = 6;
-const HEIGHT = 36;
-const INSET = 22;
-const RADIUS = 18;
+// Web's measures: a full pill this tall, of which this much shows over the composer.
+const PILL = 82;
+const RISE = 36;
 
-/** Web's "Connect your tools" arch: a tab a little narrower than the composer, growing out of its top. */
+/** Web's "Connect your tools" arch: a pill a little narrower than the composer, rising from behind it. */
 export function ConnectToolsStrip() {
   const router = useRouter();
   const { integrations } = useIntegrations();
@@ -34,38 +34,39 @@ export function ConnectToolsStrip() {
     >
       <GlassSurface
         interactive
-        style={styles.tab}
+        style={styles.pill}
         fallbackColor="rgba(39,39,42,0.9)"
       >
-        <Text style={styles.label}>Connect your tools</Text>
-        <View style={styles.icons}>
-          {unconnected.slice(0, ICONS).map(({ id, iconUrl, category }) => (
-            <IntegrationIcon
-              key={id}
-              integrationId={id}
-              iconUrl={iconUrl}
-              category={category}
-              size={15}
-            />
-          ))}
-          {more > 0 && <Text style={styles.label}>{`+${more}`}</Text>}
+        <View style={styles.row}>
+          <Text style={styles.label}>Connect your tools</Text>
+          <View style={styles.icons}>
+            {unconnected.slice(0, ICONS).map(({ id, iconUrl, category }) => (
+              <IntegrationIcon
+                key={id}
+                integrationId={id}
+                iconUrl={iconUrl}
+                category={category}
+                size={15}
+              />
+            ))}
+            {more > 0 && <Text style={styles.label}>{`+${more}`}</Text>}
+          </View>
+          <ChevronRight width={14} height={14} color={colors.textMuted} />
         </View>
-        <ChevronRight width={14} height={14} color={colors.textMuted} />
       </GlassSurface>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { marginHorizontal: INSET },
-  tab: {
-    height: HEIGHT,
+  root: { width: "90%", alignSelf: "center", marginBottom: RISE - PILL },
+  pill: { height: PILL, borderRadius: PILL / 2 },
+  row: {
+    height: RISE,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 16,
-    borderTopLeftRadius: RADIUS,
-    borderTopRightRadius: RADIUS,
+    paddingHorizontal: 26,
   },
   label: {
     color: colors.textSecondary,
