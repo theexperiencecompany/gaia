@@ -41,6 +41,12 @@ def steps(pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> dict[str, 
     return fakes
 
 
+@pytest.fixture(autouse=True)
+def _release_lock_on_this_workers_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the per-database lock off the one database every xdist worker shares."""
+    monkeypatch.setattr(settings, "POSTGRES_MIGRATION_URL", worker_database_url("pgrepo"))
+
+
 async def _recorded(engine: AsyncEngine) -> list[str]:
     async with engine.connect() as connection:
         return list((await connection.scalars(select(DeployStepRow.name))).all())
@@ -292,8 +298,7 @@ async def test_the_release_gives_each_role_its_timeouts_and_a_repeat_changes_not
 
     with psycopg.connect(_sync_url(worker_database_url("pgrepo"))) as conn:
         assert role_timeout_violations(conn, expected) == []
-    async with pg_engine.connect() as connection:
-        assert await connection.scalar(text("SHOW statement_timeout")) == "1h"
+        assert conn.execute("SHOW statement_timeout").fetchone() == ("1h",)
 
 
 async def test_the_schema_check_names_a_role_timeout_that_drifted(

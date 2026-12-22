@@ -443,8 +443,8 @@ class WorkflowService:
     ) -> Workflow | None:
         """Update an existing workflow with timezone awareness.
 
-        Uses Saga pattern for trigger updates: if new trigger registration fails,
-        attempts to restore the old triggers (compensation). A rewritten schedule's
+        New triggers are registered before the row is written and the ones it stops naming are
+        removed after, so the stored ids are live however the update ends. A rewritten schedule's
         next run is the first occurrence after next_run_base (default: now).
         """
         # Track state for potential rollback. registered_trigger_ids is declared
@@ -585,12 +585,6 @@ class WorkflowService:
                         trigger_config=new_trigger_config,
                     )
 
-                    # Only unregister old triggers AFTER new ones are confirmed registered
-                    if old_trigger_ids:
-                        await TriggerService.unregister_triggers(
-                            user_id, old_trigger_name, old_trigger_ids, workflow_id
-                        )
-
                 # Add new trigger IDs if triggers were registered
                 if registered_trigger_ids is not None:
                     new_trigger_config.composio_trigger_ids = registered_trigger_ids
@@ -609,12 +603,14 @@ class WorkflowService:
             try:
                 updated = await workflow_repository.update_for_user(workflow_id, user_id, update)
             except Exception as db_err:
-                # Compensate: unregister newly created triggers so they don't become orphaned
-                if registered_trigger_ids is not None:
+                # Remove what this update created. An unchanged config registers as the same
+                # id the row still names, so that one stays.
+                created = [i for i in registered_trigger_ids or [] if i not in old_trigger_ids]
+                if created:
                     log.error(
                         f"{LogTag.WORKFLOW} Database update failed for workflow ; unregistering newly registered triggers",
                         workflow_id=workflow_id,
-                        registered_trigger_ids_count=len(registered_trigger_ids),
+                        registered_trigger_ids_count=len(created),
                         error=str(db_err),
                         error_type=type(db_err).__name__,
                         user_id=user_id,
@@ -622,13 +618,17 @@ class WorkflowService:
                     await TriggerService.unregister_triggers(
                         user_id,
                         new_trigger_config.trigger_name or "",
-                        registered_trigger_ids,
+                        created,
                         workflow_id,
                     )
                 raise
 
             if updated is None:
                 return None
+            if replaced := [i for i in old_trigger_ids if i not in (registered_trigger_ids or [])]:
+                await TriggerService.unregister_triggers(
+                    user_id, old_trigger_name, replaced, workflow_id
+                )
             # A publish can land between the read above and this write, so both ends count.
             if current_workflow.is_public or updated.is_public:
                 await invalidate_public_pages(PublicPageDomain.WORKFLOWS)

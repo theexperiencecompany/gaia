@@ -9027,7 +9027,7 @@
                 "type": "null"
               }
             ],
-            "description": "Stop executing after this date (optional); defaults to 180 days after creation",
+            "description": "Stop executing after this date (optional); without one it never stops on its own",
             "title": "Stop After"
           },
           "timezone": {

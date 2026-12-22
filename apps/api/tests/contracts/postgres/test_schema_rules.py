@@ -60,22 +60,26 @@ def _rule_violations(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
     return [v for v in violations(conn) if not any(rule in v for rule in TRIGGER_RULES)]
 
 
-async def test_the_migrated_schema_breaks_no_rule() -> None:
-    url = worker_database_url("pgrepo")
+@pytest.fixture
+async def migrated_url() -> str:
+    """Return a database only the migrations wrote: the deploy tests add LangGraph's tables to pgrepo."""
+    url = worker_database_url("schemamigrated")
     await ensure_migrated_database(url)
-    engine = create_postgres_engine(url, poolclass=NullPool)
+    return url
+
+
+async def test_the_migrated_schema_breaks_no_rule(migrated_url: str) -> None:
+    engine = create_postgres_engine(migrated_url, poolclass=NullPool)
     async with engine.begin() as connection:
         await connection.run_sync(validate_constraints)
     await engine.dispose()
-    with psycopg.connect(_sync_url(url)) as conn:
+    with psycopg.connect(_sync_url(migrated_url)) as conn:
         assert violations(conn) == []
         assert splinter(conn) == []
 
 
-async def test_every_migrated_plpgsql_function_passes_plpgsql_check() -> None:
-    url = worker_database_url("pgrepo")
-    await ensure_migrated_database(url)
-    with psycopg.connect(_sync_url(url), autocommit=True) as conn:
+async def test_every_migrated_plpgsql_function_passes_plpgsql_check(migrated_url: str) -> None:
+    with psycopg.connect(_sync_url(migrated_url), autocommit=True) as conn:
         assert plpgsql_check(conn) == []
 
 

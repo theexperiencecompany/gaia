@@ -120,6 +120,18 @@ class WorkflowTurnFailed(WorkflowRunFailed):
     when it did not, so the fire is closed out, and the user told, as a failure.
     """
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        conversation_id: str,
+        trace: list[RecordedCall],
+        stopped: bool = False,
+    ) -> None:
+        super().__init__(message, conversation_id=conversation_id, trace=trace)
+        #: The user's Stop ended it, so nothing may run it again.
+        self.stopped = stopped
+
 
 _EXECUTION_ID_PREFIX = "exec_"
 _EXECUTION_ID_HEX = 12

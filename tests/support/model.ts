@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { opencodeConsole } from "e2e/oauth/opencode-console";
+import { budgetedFetch, spendExtractor } from "./model-budget";
 
 const BASE_URL =
   process.env.OPENCODE_GO_BASE_URL ||
@@ -16,37 +16,33 @@ const DEFAULT_MODEL = process.env.OPENCODE_MODEL || "deepseek-v4.1-flash";
 const SESSION = `gaia-e2e_${randomUUID()}`;
 
 /**
- * CI's mode: agent steps replay committed recordings and never reach a model.
- * Read at call time, after e2e.config.ts loads .env.e2e.local, so the file can set it too.
- * A stale recording fails as REPLAY_STALE (strict cache); a step with no
- * recording reaches the model below, which refuses with the fix.
+ * Off unless E2E_LIVE_MODEL=1: agent steps replay committed recordings and never
+ * reach a model, in CI and locally. Read at call time, after e2e.config.ts loads
+ * .env.e2e.local.
  */
-export function replayOnly(): boolean {
-  return process.env.E2E_REPLAY_ONLY === "1";
+export function liveModel(): boolean {
+  return process.env.E2E_LIVE_MODEL === "1";
 }
 
-const RE_RECORD =
-  "E2E_REPLAY_ONLY: this agent step has no replayable recording, and CI never calls the model. " +
-  "Re-record it locally: boot the sim stack (mise dev --sim), run `pnpm exec e2e run <file>:<line>` " +
-  "with E2E_REPLAY_ONLY unset, and commit the changed .e2e/cache files.";
+const RECORD =
+  "this agent step has no replayable recording, and e2e never calls the model by default. " +
+  "Record this one test against a running `mise dev --sim` with `mise e2e:record <file>:<line>`, " +
+  "and commit the changed .e2e/cache files.";
 
 function replayOnlyModel(modelId: string) {
   return createOpenAICompatible({
     name: "replay-only",
     baseURL: "http://replay-only.invalid",
-    fetch: () => Promise.reject(new Error(RE_RECORD)),
+    fetch: () => Promise.reject(new Error(RECORD)),
   }).chatModel(modelId);
 }
 
 export function agentModel(modelId: string = DEFAULT_MODEL) {
-  if (replayOnly()) return replayOnlyModel(modelId);
+  if (!liveModel()) return replayOnlyModel(modelId);
 
   const apiKey = process.env.OPENCODE_API_KEY;
-
   if (apiKey === undefined || apiKey === "") {
-    return opencodeConsole(
-      modelId.startsWith("go/") ? modelId : `go/${modelId}`,
-    );
+    throw new Error("E2E_LIVE_MODEL=1 needs OPENCODE_API_KEY");
   }
 
   const provider = createOpenAICompatible({
@@ -54,6 +50,10 @@ export function agentModel(modelId: string = DEFAULT_MODEL) {
     baseURL: BASE_URL,
     apiKey,
     includeUsage: true,
+    // Without it a screenshot is sent as base64 text: 60k tokens the model cannot see, resent every turn.
+    supportsMultiPartToolContent: true,
+    fetch: budgetedFetch,
+    metadataExtractor: spendExtractor,
     headers: {
       "User-Agent": "gaia-e2e/1.0",
       "x-opencode-session": SESSION,

@@ -16,7 +16,7 @@ work behind a runner's setup.
 - **Tiers.** A PR push runs the fast tier: `detect`,
   `lint-node` (with the repo-wide policy checks), `lint-python` (with the Postgres schema gates), `lint-mixed`, `quality-gate`.
   The merge queue (`merge_group`), master and dispatch run the full tier on top: the
-  `unit-a` and `unit-b` slices, the TS tests,
+  `unit-*` slices, the TS tests,
   `test-mutation` on the changed modules (a survivor ejects the PR from its batch), the
   integration, bridge and browser slices (the regression-proof of a test that
   needs services rides integration, so it stays queue-only; a test only the
@@ -50,7 +50,7 @@ work behind a runner's setup.
   on a verified push: a merge-queue run's caches are scoped to its
   `gh-readonly-queue` ref and no PR can restore them.
 - **Grouped jobs.** Every check inside `lint-node`, `lint-python`,
-  `lint-mixed`, `scan` and `ts-build-test` is an
+  `verify-python`, `lint-mixed`, `scan`, `ts-build-test` and `web-test` is an
   nx target whose `metadata.ci` names its job, its status (`check`, `area`) and
   any `events`/`branch` it is limited to: `tools/ci/project.json` for the
   repo-wide checks, the code projects' own targets for `api:type-check`,

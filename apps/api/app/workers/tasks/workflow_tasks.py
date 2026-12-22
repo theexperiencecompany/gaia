@@ -189,6 +189,11 @@ from app.services.workflow.playbook.runner import (
 from app.services.workflow.playbook.workflow_hash import workflow_hash
 from app.services.workflow.scheduler import WorkflowScheduler, workflow_scheduler
 from app.services.workflow.service import WorkflowService
+from app.services.workflow.unhandled_events import (
+    TakenBatch,
+    give_back_unhandled_events,
+    note_events_handled,
+)
 from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.errors import create_error
 from app.utils.integration_links import integration_connect_path
@@ -1435,28 +1440,28 @@ async def _give_back_admission(admission: _Admission | None) -> None:
 
 async def _drain_trigger_events(
     batch_key: str | None, context: dict[str, object] | None, workflow_id: str
-) -> tuple[dict[str, object] | None, str | None]:
-    """Take the coalesced batch; returns (context, skip_reason).
+) -> tuple[dict[str, object] | None, str | None, TakenBatch]:
+    """Take the coalesced batch; returns (context, skip_reason, the events taken).
 
     An empty take means another run already drained the events. A Redis
     outage leaves the buffer intact and returns a skip reason so the caller
     doesn't claim the events drained; a refill retries once Redis returns.
     """
     if not batch_key:
-        return context, None
+        return context, None, TakenBatch()
     events = await drain_trigger_batch(str(batch_key))
     if events is None:
         log.set_ns("workflow", outcome="trigger_batch_unavailable")
-        return context, f"Workflow {workflow_id} skipped — trigger batch unavailable"
+        return context, f"Workflow {workflow_id} skipped — trigger batch unavailable", TakenBatch()
     log.set_ns("workflow", trigger_batch_size=len(events))
     if not events:
         log.set_ns("workflow", outcome="trigger_batch_empty")
-        return context, f"Workflow {workflow_id} skipped — trigger batch empty"
+        return context, f"Workflow {workflow_id} skipped — trigger batch empty", TakenBatch()
     merged: dict[str, object] = {
         **(context or {}),
         "trigger_data": {"events": events, "count": len(events)},
     }
-    return merged, None
+    return merged, None, TakenBatch(key=str(batch_key), events=events)
 
 
 async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: str) -> str:
@@ -1492,6 +1497,8 @@ async def _run_and_record_success(fire: _Fire, trigger_type: str, execution_id: 
             conversation_id, trace, _with_quiet_hours(close.summary, fire.quiet_hours), close
         ),
     )
+
+    await note_events_handled(_FireStamp.model_validate(fire.context).trigger_batch_key)
 
     # Arm the next occurrence (scheduled recurring workflows only). A re-arm
     # failure must not turn a successful execution into a reported failure.
@@ -1986,15 +1993,10 @@ async def _execute_workflow_fire(
     workflow_id: str, context: dict[str, object] | None, fire_execution_id: str | None
 ) -> str:
     """Execute a workflow by ID with proper execution count tracking."""
-    log.set(workflow_id=workflow_id)
     actual_fire_utc = datetime.now(UTC)
-    log.set(actual_fire_utc=actual_fire_utc.isoformat())
+    log.set(workflow_id=workflow_id, actual_fire_utc=actual_fire_utc.isoformat())
     log.info(f"{LogTag.WORKER} Processing workflow execution", workflow_id=workflow_id)
 
-    # Process-wide singleton, initialized once by init_workflow_service(). A
-    # per-job instance opened its own ARQ Redis pool each execution and closed
-    # it in `finally` — thousands of churns an hour drove the worker into OOM kills.
-    scheduler = workflow_scheduler
     workflow = None
     execution_id = None
     # Resolved before the try so the finally's refill check can see it on
@@ -2007,11 +2009,16 @@ async def _execute_workflow_fire(
     attempt = FireAttempt(
         workflow_id, fire_execution_id, parse_occurrence_stamp(stamp.scheduled_for, workflow_id)
     )
+    # The events this fire took from its batch, owed back if it fails.
+    taken = TakenBatch()
     # This fire's admission to its conversation, given back on every exit path; None until taken.
     admission: _Admission | None = None
 
     try:
-        workflow = await scheduler.get_task(workflow_id)
+        # Process-wide singleton, initialized once by init_workflow_service(). A
+        # per-job instance opened its own ARQ Redis pool each execution and closed
+        # it in `finally` — thousands of churns an hour drove the worker into OOM kills.
+        workflow = await workflow_scheduler.get_task(workflow_id)
 
         if not workflow:
             return f"Workflow {workflow_id} not found"
@@ -2044,8 +2051,8 @@ async def _execute_workflow_fire(
         # The paid and dormant-owner gates run first and short-circuit admission, so a
         # withheld fire never claims its scheduled occurrence.
         refusal = (
-            await _skip_unpaid_fire(scheduler, workflow, workflow_id)
-            or await _skip_dormant_owner_fire(scheduler, workflow, workflow_id)
+            await _skip_unpaid_fire(workflow_scheduler, workflow, workflow_id)
+            or await _skip_dormant_owner_fire(workflow_scheduler, workflow, workflow_id)
             or await _admit_fire(
                 workflow, workflow_id, trigger_type, attempt.scheduled_for, actual_fire_utc
             )
@@ -2062,7 +2069,7 @@ async def _execute_workflow_fire(
         await _charge_fire(workflow)
 
         # Every gate passed — take the batch.
-        context, skip_reason = await _drain_trigger_events(batch_key, context, workflow_id)
+        context, skip_reason, taken = await _drain_trigger_events(batch_key, context, workflow_id)
         if skip_reason:
             return skip_reason
         # Past every gate, so a refused fire leaves the question for a later one to answer. A
@@ -2107,6 +2114,8 @@ async def _execute_workflow_fire(
         raise
     except Exception as e:
         await _note_failed_fire(e, workflow, trigger_type, attempt, ran=execution_id is not None)
+        if workflow is not None:
+            await give_back_unhandled_events(workflow, taken, execution_id, e)
         return await _record_run_failure(e, workflow, workflow_id, execution_id, stamp.trigger_type)
     finally:
         await _give_back_admission(admission)
@@ -2306,6 +2315,7 @@ async def execute_workflow_as_chat(
             BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
         )
     except TimeoutError:
+        stamp = _FireStamp.model_validate(context)
         # Never a Stop: the run pauses at its time slot and resumes in a fresh job, so the wait does too.
         await _hand_fire_wait_to_job(
             FireWait(
@@ -2315,8 +2325,9 @@ async def execute_workflow_as_chat(
                 conversation_id=conversation_id,
                 fired=fired.appended.logged,
                 run=run,
-                trigger_type=_derive_trigger_type(_FireStamp.model_validate(context)),
+                trigger_type=_derive_trigger_type(stamp),
                 close=close,
+                trigger_batch_key=stamp.trigger_batch_key,
             )
         )
         raise WorkflowRunContinues(f"execution {execution_id} continues in a later job") from None
@@ -2339,6 +2350,7 @@ async def _finish_chat_fire(
             f"the workflow's run did not complete: {outcome.failure}",
             conversation_id=conversation_id,
             trace=trace,
+            stopped=outcome.stopped,
         )
     if outcome.text:
         await _notify_run_finished(
@@ -2364,6 +2376,8 @@ class FireWait(BaseModel):
     trigger_type: str
     #: How the fire closes its execution once its run finishes.
     close: FireClose = AGENT_CLOSE
+    #: The batch the fire's events came from, owed them back if its run fails.
+    trigger_batch_key: str | None = None
 
 
 async def _hand_fire_wait_to_job(wait: FireWait) -> None:
@@ -2413,6 +2427,15 @@ async def continue_workflow_fire(
         await _record_execution_failure(
             failed, workflow, wait.workflow_id, wait.execution_id, record=failed
         )
+        if batch_key := wait.trigger_batch_key:
+            taken = TakenBatch.model_validate({**wait.run.trigger.trigger_data, "key": batch_key})
+            await give_back_unhandled_events(workflow, taken, wait.execution_id, failed)
+            await _reschedule_refill_safe(
+                workflow,
+                wait.workflow_id,
+                batch_key,
+                {"trigger_type": wait.trigger_type, "trigger_batch_key": batch_key},
+            )
         return f"Workflow {wait.workflow_id} failed after continuing"
     await _record_success(
         workflow,
@@ -2426,6 +2449,7 @@ async def continue_workflow_fire(
             wait.close,
         ),
     )
+    await note_events_handled(wait.trigger_batch_key)
     return f"Workflow {wait.workflow_id} executed successfully after continuing"
 
 

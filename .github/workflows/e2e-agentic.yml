@@ -5,7 +5,7 @@ name: e2e agentic
 # (scripts/ci/sim-stack.sh) and the dev auth bypass, one fresh account per test.
 #
 # Agent steps replay from the committed cache (.e2e/cache, read-only in CI)
-# and never call a model (E2E_REPLAY_ONLY): a step whose recording no longer
+# and never call a model (E2E_LIVE_MODEL is unset): a step whose recording no longer
 # matches fails as REPLAY_STALE, and a step with no recording fails with the
 # re-record command. Re-record locally and commit the cache. The 32-test
 # screen family is tagged `screen` and runs in its own sharded merge-queue lane
@@ -29,9 +29,6 @@ jobs:
     env:
       CI: "true"
       E2E_TELEMETRY_DISABLED: "1"
-      # Replay committed recordings only; tests/support/model.ts and
-      # e2e.config.ts read it.
-      E2E_REPLAY_ONLY: "1"
       # The screen family drives the scripted LLM. Without this it skips every
       # chat flow, which is most of the suite.
       E2E_SIM: "1"
@@ -133,7 +130,8 @@ jobs:
           --changed-since HEAD^1 --max-steps 3 --timeout 420000
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          E2E_REPLAY_ONLY: "0"
+          E2E_LIVE_MODEL: "1"
+          E2E_DAILY_BUDGET_USD: "0.10"
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
 
       - name: Upload the report
