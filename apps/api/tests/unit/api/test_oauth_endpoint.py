@@ -1263,8 +1263,10 @@ class TestOAuthStateHelpers:
 
         token.assert_called_once_with(32)
         mock_redis.client.setex.assert_awaited_once()
-        assert mock_redis.client.setex.await_args.args[0] == (
-            "oauth_login_state:desktop:fixedstate"
+        assert mock_redis.client.setex.await_args.args == (
+            "oauth_login_state:desktop:fixedstate",
+            LOGIN_STATE_TTL,
+            "",
         )
         assert (
             mock_workos.return_value.user_management.get_authorization_url.call_args.kwargs["state"]
@@ -1375,14 +1377,16 @@ class TestOAuthStateHelpers:
         )
         mock_store.return_value = (USER_ID, False)
 
-        await client.get(f"{OAUTH_BASE}/login/workos/desktop?nonce=n%261", follow_redirects=False)
+        await client.get(
+            f"{OAUTH_BASE}/login/workos/desktop?nonce=n%26%201", follow_redirects=False
+        )
         state = user_management.get_authorization_url.call_args.kwargs["state"]
         response = await client.get(
             f"{OAUTH_BASE}/workos/desktop/callback?code=abc&state={state}",
             follow_redirects=False,
         )
 
-        assert response.headers["location"] == "gaia://auth/callback?token=sealed&nonce=n%261"
+        assert response.headers["location"] == "gaia://auth/callback?token=sealed&nonce=n%26%201"
 
     async def test_an_oversized_desktop_nonce_is_refused(self, client: AsyncClient):
         response = await client.get(f"{OAUTH_BASE}/login/workos/desktop?nonce={'n' * 65}")

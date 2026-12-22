@@ -419,9 +419,7 @@ async def workos_desktop_callback(
         token = auth_response.sealed_session or auth_response.access_token
         observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.OK)
         answer = {"token": token, "nonce": nonce} if nonce else {"token": token}
-        return RedirectResponse(
-            url=f"{DESKTOP_DEEP_LINK}?{urlencode(answer, quote_via=quote, safe='')}"
-        )
+        return RedirectResponse(url=f"{DESKTOP_DEEP_LINK}?{urlencode(answer, quote_via=quote)}")
 
     except HTTPException as e:
         log.error(
