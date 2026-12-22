@@ -153,7 +153,10 @@ export default function TaskFacts({
           color={whenColor(when)}
           after={
             when.condition && (
-              <span title={when.condition} className="flex shrink-0">
+              <span
+                title={`Only when: ${when.condition}`}
+                className="flex shrink-0"
+              >
                 <FilterHorizontalIcon
                   aria-label={`Only when: ${when.condition}`}
                   className="size-3.5 text-zinc-500"

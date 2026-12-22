@@ -18,12 +18,12 @@ export default function TasksMovedBanner() {
       className="flex items-start gap-3 rounded-xl bg-zinc-900 py-2.5 pl-4 pr-2.5"
     >
       <div className="min-w-0 flex-1 py-1">
-        <p className="text-[15px] font-medium leading-6 text-zinc-100">
+        <p className="text-sm font-medium leading-5 text-zinc-100">
           Todos and Workflows are now Tasks
         </p>
         <p className="text-[13px] leading-5 text-zinc-400">
-          Everything you had is here. To-dos are on your plate; workflows and
-          todos GAIA tracks are on GAIA's.
+          Everything you had is here. Your to-dos are on your plate; workflows,
+          and anything GAIA was tracking, are on GAIA's.
         </p>
       </div>
       <GaiaButton

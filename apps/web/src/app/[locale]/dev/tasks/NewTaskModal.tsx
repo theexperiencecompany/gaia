@@ -40,10 +40,12 @@ function firstState(task: Task): Pick<Task, "state" | "status"> {
 }
 
 /** Where GAIA's word about a task goes: straight to you, into the morning brief, or nowhere. */
-const DELIVERY_OPTIONS: { key: Delivery; label: string }[] = [
-  { key: "now", label: "Now" },
-  { key: "brief", label: "Brief" },
-  { key: "silent", label: "Off" },
+const deliveryOptions = (
+  forGaia: boolean,
+): { key: Delivery; label: string }[] => [
+  { key: "now", label: forGaia ? "Right away" : "When due" },
+  { key: "brief", label: "Daily brief" },
+  { key: "silent", label: "Never" },
 ];
 
 const WHO: { key: Assignee; label: string; icon: React.ReactNode }[] = [
@@ -153,7 +155,7 @@ export default function NewTaskModal({
                 <div>
                   <PropertyRow
                     label="Who"
-                    hint="Me: it goes on your list and GAIA reminds you. GAIA: GAIA does it and tells you when it's done."
+                    hint="Me: it goes on your plate and GAIA reminds you. GAIA: GAIA does it and tells you when it's done."
                   >
                     <div className="-ml-1">
                       <Segmented
@@ -177,10 +179,10 @@ export default function NewTaskModal({
                     </PropertyRow>
                   )}
                   <PropertyRow label={forGaia ? "Tell me" : "Remind me"}>
-                    <div className="-ml-1">
+                    <div className="-ml-1 w-72">
                       <Segmented
                         label={forGaia ? "Tell me" : "Remind me"}
-                        options={DELIVERY_OPTIONS}
+                        options={deliveryOptions(forGaia)}
                         value={read.delivery}
                         onChange={(delivery) => change({ delivery })}
                       />
@@ -253,7 +255,7 @@ export default function NewTaskModal({
             <div className="flex items-center justify-between gap-3 bg-zinc-950/40 px-5 py-3">
               <span className="flex items-center gap-2 text-[13px] text-zinc-500">
                 <Kbd className="text-[13px]">Enter</Kbd>
-                Write it how you'd say it. Who, when and apps fill in.
+                adds it. Who and when fill in as you type.
               </span>
               <GaiaButton
                 variant="primary"

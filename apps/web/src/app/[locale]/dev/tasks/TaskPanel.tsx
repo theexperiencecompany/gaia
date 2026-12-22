@@ -161,7 +161,7 @@ export default function TaskPanel({
       }
     : {
         key: "publish",
-        label: "Publish to the community",
+        label: "Publish to Explore",
         Icon: Share01Icon,
         onPress: () => setIsPublishing(true),
       };
@@ -344,7 +344,7 @@ export default function TaskPanel({
             size="sm"
             variant="quiet"
             tone="muted"
-            aria-label="More"
+            aria-label="Task actions"
             className="ml-auto"
           >
             <MoreHorizontalIcon className="size-4" />

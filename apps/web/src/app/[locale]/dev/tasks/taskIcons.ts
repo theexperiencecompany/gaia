@@ -29,5 +29,5 @@ export const NEEDS: Record<Need, { label: string; Icon: IconComponent }> = {
   question: { label: "Has a question", Icon: BubbleChatIcon },
   reconnect: { label: "Needs reconnecting", Icon: Link01Icon },
   connect: { label: "Needs an app", Icon: Link01Icon },
-  blind: { label: "Can't see it", Icon: ViewOffIcon },
+  blind: { label: "Can't check it", Icon: ViewOffIcon },
 };

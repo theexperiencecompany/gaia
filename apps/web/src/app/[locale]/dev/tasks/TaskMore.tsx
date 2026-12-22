@@ -191,7 +191,7 @@ export default function TaskMore({
         after={
           count > 0 && (
             <span
-              title={`${count} set`}
+              title={`${count} of these settings in use`}
               className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent/20 px-1.5 text-xs font-medium tabular-nums text-accent"
             >
               {count}

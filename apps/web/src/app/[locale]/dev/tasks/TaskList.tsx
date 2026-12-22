@@ -3,6 +3,7 @@
 import { PlusSignIcon, RepeatIcon } from "@icons";
 import { createContext, type ReactNode, useContext } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { appName } from "../marketplace/appModel";
 import TaskRow from "./TaskRow";
 import TaskSection from "./TaskSection";
 import { isRepeating, type Task } from "./taskModel";
@@ -148,7 +149,11 @@ export function OwnerSection({
       }
     >
       {isEmpty && (
-        <p className="px-2 py-2 text-sm leading-5 text-zinc-500">{emptyLine}</p>
+        <p className="px-2 py-2 text-sm leading-5 text-zinc-500">
+          {view.app === "all"
+            ? emptyLine
+            : `Nothing here uses ${appName(view.app)}.`}
+        </p>
       )}
       <Rows
         tasks={dated}

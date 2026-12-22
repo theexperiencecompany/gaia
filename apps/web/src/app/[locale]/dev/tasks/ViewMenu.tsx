@@ -148,12 +148,12 @@ export default function ViewMenu({
             })}
           />
           <ToggleRow
-            label="Completed"
+            label="Show completed"
             isOn={view.showDone}
             onChange={(showDone) => set({ showDone })}
           />
           <ToggleRow
-            label="Disabled"
+            label="Show disabled"
             isOn={view.showOff}
             onChange={(showOff) => set({ showOff })}
           />
