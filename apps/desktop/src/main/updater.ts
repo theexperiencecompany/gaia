@@ -13,6 +13,7 @@ import type { DesktopUpdateState } from "@gaia/shared/desktop-tools";
 import { app, BrowserWindow, ipcMain } from "electron";
 import pkg from "electron-updater";
 import { IPC } from "../ipc-channels";
+import { isTrustedIpcSender, refuse } from "./ipc-trust";
 import { clearResumeRoute, saveResumeRoute } from "./resume-route";
 import { getMainWindow } from "./windows/main";
 
@@ -67,8 +68,12 @@ export function restartToUpdate(): void {
 
 /** Start background checks and register the update IPC. Packaged builds only. */
 export function setupUpdater(): void {
-  ipcMain.handle(IPC.updateGetState, () => state);
-  ipcMain.handle(IPC.updateRestart, restartToUpdate);
+  ipcMain.handle(IPC.updateGetState, (event) =>
+    isTrustedIpcSender(event) ? state : refuse(),
+  );
+  ipcMain.handle(IPC.updateRestart, (event) =>
+    isTrustedIpcSender(event) ? restartToUpdate() : refuse(),
+  );
   if (!app.isPackaged) return;
 
   autoUpdater.autoDownload = true;
