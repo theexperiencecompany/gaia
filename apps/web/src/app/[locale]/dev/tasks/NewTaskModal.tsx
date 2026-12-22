@@ -226,7 +226,9 @@ export default function NewTaskModal({
                 </div>
               ) : (
                 <div className="-mx-2">
-                  <p className="px-2 pb-1 text-xs text-zinc-500">Try</p>
+                  <p className="px-2 pb-1 text-[13px] font-medium text-zinc-400">
+                    Try
+                  </p>
                   <ul>
                     {EXAMPLES.map((example) => (
                       <li key={example}>
@@ -249,8 +251,8 @@ export default function NewTaskModal({
             </div>
 
             <div className="flex items-center justify-between gap-3 bg-zinc-950/40 px-5 py-3">
-              <span className="flex items-center gap-2 text-xs text-zinc-500">
-                <Kbd>Enter</Kbd>
+              <span className="flex items-center gap-2 text-[13px] text-zinc-500">
+                <Kbd className="text-[13px]">Enter</Kbd>
                 Write it how you'd say it. Who, when and apps fill in.
               </span>
               <GaiaButton
@@ -258,7 +260,7 @@ export default function NewTaskModal({
                 size="sm"
                 isDisabled={!read.title}
                 onPress={create}
-                className="shrink-0 gap-2 font-medium"
+                className="shrink-0 gap-2 text-[13px] font-medium"
               >
                 {forGaia ? "Hand to GAIA" : "Add task"}
               </GaiaButton>

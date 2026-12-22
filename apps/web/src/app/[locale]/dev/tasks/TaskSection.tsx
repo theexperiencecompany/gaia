@@ -31,17 +31,17 @@ export default function TaskSection({
         <div className="flex h-7 items-center gap-2">
           <h2
             id={`section-${id}`}
-            className="text-[17px] font-semibold tracking-[-0.015em] text-zinc-50"
+            className="text-[13px] font-medium text-zinc-400"
           >
             {title}
           </h2>
           {count !== undefined && (
             <span
               className={cn(
-                "tabular-nums",
+                "text-[13px] tabular-nums",
                 urgent
-                  ? "rounded-full bg-amber-400/15 px-1.5 py-px text-xs font-semibold text-amber-400"
-                  : "text-[15px] text-zinc-600",
+                  ? "rounded-full bg-amber-400/15 px-1.5 font-medium text-amber-400"
+                  : "text-zinc-500",
               )}
             >
               {count}

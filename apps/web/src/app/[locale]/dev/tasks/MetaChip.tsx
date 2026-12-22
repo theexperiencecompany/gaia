@@ -28,7 +28,7 @@ export function MetaChip({
       })}
     >
       {icon}
-      <Chip.Label className="text-xs leading-4 font-medium tabular-nums">
+      <Chip.Label className="text-[13px] leading-4 font-medium tabular-nums">
         {children}
       </Chip.Label>
     </Chip>

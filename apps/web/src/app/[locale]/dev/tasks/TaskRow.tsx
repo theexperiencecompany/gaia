@@ -117,7 +117,7 @@ export default function TaskRow(props: TaskRowProps) {
             dir="auto"
             data-full={task.title}
             className={cn(
-              "truncate text-[15px] leading-6",
+              "truncate text-sm leading-5",
               isDone
                 ? "text-zinc-400 line-through decoration-zinc-600"
                 : "text-zinc-100",

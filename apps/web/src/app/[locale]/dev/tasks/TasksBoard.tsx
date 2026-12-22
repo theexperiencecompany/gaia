@@ -172,7 +172,7 @@ export default function TasksBoard({
         <main className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
             <div className="flex items-center justify-between px-2">
-              <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] text-white">
+              <h1 className="text-xl leading-7 font-medium text-zinc-100">
                 Tasks
               </h1>
               <div className="flex items-center gap-1">
@@ -183,6 +183,7 @@ export default function TasksBoard({
                   variant="quiet"
                   tone="muted"
                   hoverTone="bright"
+                  className="text-[13px]"
                 >
                   Explore
                 </LinkButton>
@@ -191,6 +192,7 @@ export default function TasksBoard({
                   variant="tertiary"
                   tone="strong"
                   onPress={() => compose()}
+                  className="text-[13px]"
                 >
                   <PlusSignIcon className="size-4" />
                   New task
@@ -218,7 +220,7 @@ export default function TasksBoard({
             )}
 
             {tasks.length === 0 && !creating ? (
-              <p className="px-2 text-[15px] leading-6 text-zinc-500">
+              <p className="px-2 text-sm leading-5 text-zinc-500">
                 No tasks yet. Add one for yourself, or hand one to GAIA.
               </p>
             ) : (

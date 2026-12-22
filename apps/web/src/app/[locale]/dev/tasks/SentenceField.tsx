@@ -16,7 +16,7 @@ const MARK_TINT: Record<MarkKind, string> = {
 };
 
 /** Same box, font and wrapping for the text and the tint behind it, so every mark sits under its word. */
-const TYPE = "text-xl leading-8 font-medium whitespace-pre-wrap break-words";
+const TYPE = "text-xl leading-7 font-medium whitespace-pre-wrap break-words";
 
 /** The sentence with its marked spans wrapped; the text itself is invisible, only the tints show. */
 function Tints({ text, marks }: { text: string; marks: Mark[] }) {
