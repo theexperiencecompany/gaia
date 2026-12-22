@@ -26,6 +26,13 @@
         "NSLocalNetworkUsageDescription": "Gaia connects to your local development server while testing on this network."
       }
     },
+    "android": {
+      "package": "io.heygaia.gaiamobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icons/gaialogo-mark.png",
+        "backgroundColor": "#111111"
+      }
+    },
     "plugins": [
       [
         "expo-build-properties",
