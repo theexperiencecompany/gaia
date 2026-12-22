@@ -101,7 +101,7 @@ export default function WorkflowDraftCard({
                   <span className="line-clamp-2 text-base font-medium leading-tight">
                     {draft.title}
                   </span>
-                  <span className="text-xs text-warning/80">
+                  <span className="text-xs text-warning/80 light:text-warning">
                     Review to create workflow
                   </span>
                 </div>

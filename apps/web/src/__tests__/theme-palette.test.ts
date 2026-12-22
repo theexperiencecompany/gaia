@@ -205,7 +205,7 @@ describe("the light palette", () => {
       t.light.startsWith("var("),
   );
 
-  const TAILWIND = new Map(
+  const TAILWIND = new Map<string, string>(
     Object.entries(colors).flatMap(([hue, scale]) =>
       typeof scale === "string"
         ? []
