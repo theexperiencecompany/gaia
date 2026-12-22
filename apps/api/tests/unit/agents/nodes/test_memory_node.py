@@ -339,6 +339,25 @@ class TestMemoryNode:
         # If we reach here, the exception was swallowed correctly
         mock_engine.retain.assert_awaited_once()
 
+    async def test_the_background_event_names_the_user(self) -> None:
+        recorder = WideEventRecorder()
+        with (
+            patch("shared.py.wide_events._loguru", recorder),
+            patch(f"{NODE}.redis_cache", _fake_redis(None)),
+        ):
+            await _store_user_memory_background(
+                messages=[],
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="s1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name=None,
+                ),
+            )
+
+        assert recorder.event("memory_retain")["user"] == {"id": "u1"}
+
 
 @pytest.mark.unit
 class TestExtractorInput:

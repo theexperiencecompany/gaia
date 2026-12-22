@@ -813,6 +813,29 @@ class TestGetCalendarEvents:
             USER_ID, None, ["c1", "c2"]
         )
 
+    @pytest.mark.parametrize(("fetch_all", "announced"), [(True, True), (False, False)])
+    async def test_only_an_unpaged_read_announces_that_it_fetches_everything(
+        self, mock_proxy, mock_calendar_repo, fetch_all: bool, announced: bool
+    ):
+        mock_proxy.return_value = {"items": [{"id": "c1"}]}
+        mock_calendar_repo.get_for_user.return_value = _prefs(["c1"])
+        with (
+            patch(
+                "app.services.calendar_service.fetch_calendar_events", new_callable=AsyncMock
+            ) as mock_page,
+            patch(
+                "app.services.calendar_service.fetch_all_calendar_events", new_callable=AsyncMock
+            ) as mock_all,
+            patch("app.services.calendar_service.log") as mock_log,
+        ):
+            mock_page.return_value = GoogleCalendarEventsPage()
+            mock_all.return_value.items = []
+            mock_all.return_value.truncated = False
+            await get_calendar_events(USER_ID, fetch_all=fetch_all)
+
+        messages = [call.args[0] for call in mock_log.info.call_args_list]
+        assert ("Fetching ALL events for calendars in date range" in messages) is announced
+
 
 class TestGetCalendarEventsById:
     async def test_returns_filtered_events(self, mock_proxy):

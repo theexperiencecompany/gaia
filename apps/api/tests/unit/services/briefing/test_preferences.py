@@ -108,7 +108,7 @@ def test_the_learn_follows_its_apps_rules_and_the_composer_reads_them_all() -> N
 
 
 @pytest.fixture
-def apps(monkeypatch: pytest.MonkeyPatch) -> tuple[AsyncMock, AsyncMock]:
+def apps(monkeypatch: pytest.MonkeyPatch, fake_redis: object) -> tuple[AsyncMock, AsyncMock]:
     connected = [ScoutIntegration("slack", "Slack"), ScoutIntegration("linear", "Linear")]
     monkeypatch.setattr(preferences, "scout_integrations", AsyncMock(return_value=connected))
     created = AsyncMock(side_effect=lambda doc: doc.model_copy(update={"id": "a" * 24}))
@@ -169,7 +169,7 @@ async def test_a_user_with_no_apps_is_told_they_have_none(
 
 
 async def test_a_reading_rule_drops_the_results_refreshed_before_it(
-    apps: tuple[AsyncMock, AsyncMock], fake_redis: object
+    apps: tuple[AsyncMock, AsyncMock],
 ) -> None:
     """#2354 review: a hide rule saved after the hourly refresh missed the brief that refresh fed."""
     key = SCOUTS_REFRESHED_KEY.format(user_id=USER_ID)

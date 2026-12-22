@@ -5,7 +5,6 @@ by issuing tokens only after legitimate platform messages.
 """
 
 from datetime import UTC, datetime, timedelta
-from typing import cast
 
 import jwt
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -96,7 +95,7 @@ def _get_bot_session_secret() -> str:
 
     Raises ValueError if unset or too short.
     """
-    secret = cast("str | None", getattr(settings, "BOT_SESSION_TOKEN_SECRET", None))
+    secret = settings.BOT_SESSION_TOKEN_SECRET
 
     if not secret:
         raise ValueError(

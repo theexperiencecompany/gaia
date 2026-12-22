@@ -1011,3 +1011,12 @@ class TestSchedulerMetrics:
         await service.process_task_execution("naive")
 
         assert 90 <= present(REGISTRY.get_sample_value(name, labels)) - before < 120
+
+
+async def test_an_unsaved_task_is_not_rescheduled(
+    service: ConcreteSchedulerService, recurring_task: _Task
+) -> None:
+    recurring_task.id = None
+
+    with pytest.raises(ValueError, match="^only a stored task can be rescheduled$"):
+        await service._reschedule_recurring_task(recurring_task, 1, datetime.now(UTC))

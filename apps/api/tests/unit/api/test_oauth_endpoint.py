@@ -1357,3 +1357,31 @@ class TestOAuthStateHelpers:
             follow_redirects=False,
         )
         assert response.headers["location"] == ("gaia://auth/callback?token=sealed%2Ftoken%2Bx")
+
+
+@pytest.mark.parametrize("flow", ["mobile", "desktop", "web"])
+@pytest.mark.parametrize("password", ["cookie-secret", None])
+async def test_a_login_callback_seals_the_session_with_the_cookie_password_or_names_it(
+    flow: str, password: str | None, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "WORKOS_COOKIE_PASSWORD", password)
+    path = "workos/callback" if flow == "web" else f"workos/{flow}/callback"
+    with (
+        patch("app.api.v1.endpoints.oauth.redis_cache") as redis,
+        patch("app.api.v1.endpoints.oauth.get_workos_client") as workos,
+        patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock) as store,
+        patch("app.api.v1.endpoints.oauth.log") as log,
+    ):
+        redis.client = AsyncMock()
+        redis.client.getdel.return_value = "gaiamobile://auth/callback"
+        authenticate = workos.return_value.user_management.authenticate_with_code
+        authenticate.return_value = _mock_auth_response()
+        store.return_value = (USER_ID, False)
+        await client.get(f"{OAUTH_BASE}/{path}?code=abc&state=xyz", follow_redirects=False)
+
+    if password is None:
+        assert log.error.call_args.kwargs["error"] == "WORKOS_COOKIE_PASSWORD is not set"
+    else:
+        authenticate.assert_called_once_with(
+            code="abc", session={"seal_session": True, "cookie_password": password}
+        )

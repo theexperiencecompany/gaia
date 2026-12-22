@@ -156,6 +156,14 @@ class TestAnswerOpenItem:
         said.assert_not_awaited()
         assert "no message from the user" in reply
 
+    async def test_a_message_missing_from_the_log_answers_nothing(self, said: AsyncMock) -> None:
+        said.return_value = None
+        with patch(f"{MODULE}.answer_item", AsyncMock()) as answer:
+            reply = await _call(_args())
+
+        answer.assert_not_awaited()
+        assert "no message from the user" in reply
+
     async def test_a_run_with_no_chat_answers_nothing(self) -> None:
         with patch(f"{MODULE}.answer_item", AsyncMock()) as answer:
             reply = await _call(_args(), config=_config())

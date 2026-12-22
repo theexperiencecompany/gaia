@@ -41,12 +41,10 @@ def read_offload(message: ToolMessage) -> OffloadInfo | None:
     if not isinstance(kwargs, dict):
         return None
     info: object = kwargs.get(OFFLOAD_KEY)
-    match info:
-        # Read off the wire, so the declared shape is only trusted once path checks out.
-        case {"path": str()}:
-            return cast("OffloadInfo", info)
-        case _:
-            return None
+    # Read off the wire, so the declared shape is only trusted once path checks out.
+    if not is_json_object(info) or not isinstance(info.get("path"), str):
+        return None
+    return cast("OffloadInfo", info)
 
 
 def _is_json_object(line: str) -> bool:

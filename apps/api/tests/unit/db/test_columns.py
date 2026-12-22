@@ -5,6 +5,7 @@ from datetime import datetime
 from enum import Enum, StrEnum
 from typing import Literal, TypeVar, cast
 
+from pgvector.sqlalchemy import Vector
 from pydantic import BaseModel
 import pytest
 from sqlalchemy import CheckConstraint, Column, DateTime, DefaultClause, MetaData, Table, Text
@@ -18,11 +19,13 @@ from app.db.tables.columns import (
     ClosedSet,
     EnumText,
     OnDelete,
+    array_of,
     canonical_email,
     closed_sets,
     created_at_column,
     each_one_of,
     iso_currency,
+    jsonb,
     literal_members,
     media_type,
     members,
@@ -34,6 +37,7 @@ from app.db.tables.columns import (
     system_owned_user_id_column,
     updated_at_column,
     user_id_column,
+    vector,
 )
 from app.models.field_types import CURRENCY_SHAPE, EMAIL_SHAPE, MEDIA_TYPE_SHAPE
 from shared.py.ids import OBJECT_ID_PATTERN
@@ -205,3 +209,11 @@ def test_an_enum_text_column_stores_the_value_and_loads_the_member() -> None:
 def test_an_enum_text_column_refuses_a_value_outside_its_enum() -> None:
     with pytest.raises(ValueError, match="green"):
         EnumText(Colour).process_bind_param("green", DIALECT)
+
+
+def test_the_column_type_factories_build_their_postgres_types() -> None:
+    array = array_of(Text)
+
+    assert isinstance(jsonb(), postgresql.JSONB)
+    assert isinstance(array, postgresql.ARRAY) and isinstance(array.item_type, Text)
+    assert isinstance(vector(), Vector)

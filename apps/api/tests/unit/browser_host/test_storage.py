@@ -8,9 +8,11 @@ and a saved value can never break out of the literal it is embedded in.
 from __future__ import annotations
 
 import json
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.browser_host import storage
 from app.browser_host.storage import (
     _cdp_cookie_to_storage_state,
     _storage_state_cookie_to_cdp,
@@ -118,3 +120,18 @@ def test_an_engine_cookie_is_saved_in_storage_state_shape() -> None:
         "secure": True,
     }
     assert _cdp_cookie_to_storage_state({**cookie, "sameSite": "None"})["sameSite"] == "None"
+
+
+@pytest.mark.parametrize(
+    ("entries", "kept"),
+    [([{"name": "k", "value": "v"}], [{"name": "k", "value": "v"}]), ("junk", [])],
+)
+async def test_a_pages_local_storage_is_kept_only_when_it_is_a_list(
+    entries: object, kept: list[dict[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    read = AsyncMock(return_value={"origin": _ORIGIN, "localStorage": entries})
+    monkeypatch.setattr(storage, "_read_page_storage", read)
+
+    state = await storage._page_origin(MagicMock(), "target", ("target", "session"))
+
+    assert state == {"origin": _ORIGIN, "localStorage": kept}

@@ -160,10 +160,8 @@ def _limit_hit_exception(
         error_type=type(e).__name__,
     )
     detail: RateLimitDetail = {}
-    # HTTPException.detail is typed `str` by Starlette, but
-    # RateLimitExceededException always sets it to a dict at runtime — held as
-    # object (via getattr) so the isinstance checks below narrow a genuinely open value.
-    raw_detail: object = getattr(e, "detail", None)
+    # Starlette types detail as str, but RateLimitExceededException sets a dict, so it is read as object.
+    raw_detail = cast(object, e.detail)
     if isinstance(raw_detail, dict):
         detail = _RATE_LIMIT_DETAIL.validate_python(raw_detail)
     elif isinstance(raw_detail, str):

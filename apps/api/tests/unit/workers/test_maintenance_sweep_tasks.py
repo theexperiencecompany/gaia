@@ -1446,3 +1446,12 @@ def _thread(todo_id: str, **fields: object) -> TodoDocument:
     """Return an open mail-thread todo GAIA tracks, quiet unless fields say otherwise."""
     ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id=f"t-{todo_id}")
     return _doc(**{"id": todo_id, "labels": [ACTION_NEEDED_LABEL], "external_ref": ref, **fields})
+
+
+async def test_the_strike_count_is_read_from_the_todos_own_key() -> None:
+    stored = {"gaia_maintenance_strikes:t1": "1"}
+    pool = _pool(get=AsyncMock(side_effect=stored.get))
+
+    await _register_notification(pool, "t1")
+
+    assert pool.set.await_args_list[0].args == ("gaia_maintenance_strikes:t1", "2")

@@ -5,7 +5,9 @@ reconnect-retry, declare-or-not, and dead-letter topology code.
 """
 
 import asyncio
+from collections.abc import Awaitable
 import time
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aio_pika
@@ -412,3 +414,42 @@ class TestTopologyArgumentsMatchTheConsumer:
         await pub.connect()
 
         assert last_await(connect_robust).args == ("amqp://broker.example/vhost",)
+
+
+async def _load_publisher() -> RabbitMQPublisher:
+    return await cast(
+        "Awaitable[RabbitMQPublisher]", rabbitmq.init_rabbitmq_publisher().loader_func()
+    )
+
+
+async def test_the_publisher_connects_to_the_configured_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rabbitmq.settings, "RABBITMQ_URL", "amqp://configured")
+    with patch.object(RabbitMQPublisher, "connect", new=AsyncMock()) as connect:
+        publisher = await _load_publisher()
+
+    connect.assert_awaited_once()
+    assert publisher.amqp_url == "amqp://configured"
+
+
+async def test_an_unset_url_is_named_instead_of_connecting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rabbitmq.settings, "RABBITMQ_URL", None)
+
+    with pytest.raises(RuntimeError, match="^RABBITMQ_URL is not set$"):
+        await _load_publisher()
+
+
+async def test_the_publisher_comes_from_its_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    publisher = RabbitMQPublisher("amqp://test")
+    aget = AsyncMock(return_value=publisher)
+    monkeypatch.setattr(rabbitmq.providers, "aget", aget)
+
+    assert await rabbitmq.get_rabbitmq_publisher() is publisher
+    aget.assert_awaited_once_with("rabbitmq_publisher")
+
+    aget.return_value = None
+    with pytest.raises(RuntimeError, match="^RabbitMQ publisher not available$"):
+        await rabbitmq.get_rabbitmq_publisher()

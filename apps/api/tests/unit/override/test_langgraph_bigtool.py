@@ -3011,3 +3011,23 @@ class TestAfterTools:
             "configurable": {"conversation_source": ConversationSource.TELEGRAM.value}
         }
         assert self.route(self._reacted("🔎", "success"), telegram) == "agent"
+
+
+@pytest.mark.parametrize("configurable", [{"thread_id": "t-1"}, None], ids=["set", "absent"])
+@pytest.mark.parametrize("is_async", [False, True], ids=["sync", "async"])
+async def test_the_model_is_configured_with_the_runs_configurable(
+    configurable: dict[str, str] | None, is_async: bool
+) -> None:
+    llm = _make_llm()
+    builder = create_agent(llm, _make_tool_registry(dummy_tool_a), tools_config=_BINDS_TOOL_A)
+    node = _agent_runnable(builder)
+    config: RunnableConfig = {"recursion_limit": _RECURSION_LIMIT}
+    if configurable is not None:
+        config["configurable"] = configurable
+
+    if is_async:
+        await node.afunc(_make_state(), config, store=MagicMock())
+    else:
+        node.func(_make_state(), config, store=MagicMock())
+
+    llm.with_config.assert_called_once_with(configurable=configurable or {})

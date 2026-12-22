@@ -1,5 +1,6 @@
 """Unit tests for app.api.v1.middleware.agent_auth — the agent JWT round trip."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 import time
 
@@ -96,3 +97,15 @@ class TestCreateAgentToken:
         assert claims["role"] == "agent"
         assert claims["exp"] - claims["iat"] == 7 * 60
         assert claims["iat"] >= int(before.timestamp())
+
+
+@pytest.mark.parametrize(
+    "call", [lambda: create_agent_token("u-1"), lambda: verify_agent_token("token")]
+)
+def test_agent_tokens_without_a_secret_fail_naming_it(
+    call: Callable[[], object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(agent_auth, "AGENT_SECRET", None)
+
+    with pytest.raises(RuntimeError, match=r"^AGENT_SECRET is not set$"):
+        call()

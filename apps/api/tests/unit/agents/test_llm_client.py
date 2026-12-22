@@ -4891,3 +4891,21 @@ class TestInvokeContextCauseSeq:
         )
 
         assert context.cause_seq is None
+
+
+def test_openrouter_without_a_key_fails_naming_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client_module.settings, "GAIA_SIM_MODE", False)
+    config = MagicMock(base_url=None, model="a-model", api_key=None)
+    monkeypatch.setattr(client_module, "_require_provider_config", MagicMock(return_value=config))
+
+    with pytest.raises(RuntimeError, match=r"^OPENROUTER_API_KEY is not set$"):
+        client_module.init_openrouter_llm().loader_func()
+
+
+def test_a_provider_with_no_chat_model_says_so() -> None:
+    with pytest.raises(RuntimeError, match=r"^this provider has no chat model$"):
+        client_module._named(None)
+
+
+def test_a_silent_metered_call_still_names_who_pays() -> None:
+    assert client_module.silent_metered_config("u-1")["configurable"] == {"user_id": "u-1"}

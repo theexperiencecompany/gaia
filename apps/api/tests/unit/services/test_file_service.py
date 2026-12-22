@@ -8,7 +8,7 @@ production code uses.
 
 from collections.abc import Generator, Iterator
 import contextlib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import UUID
@@ -600,6 +600,7 @@ class TestProcessSummary:
         description, page_wise = process_summary(sample_document_summary_list)
         assert "Summary of page 1" in description
         assert "Summary of page 2" in description
+        assert description == "Summary of page 1. Summary of page 2. "
         assert isinstance(page_wise, list)
         assert len(page_wise) == 2
         assert page_wise[0]["summary"] == "Summary of page 1. "
@@ -611,6 +612,21 @@ class TestProcessSummary:
         assert isinstance(page_wise, dict)
         assert page_wise["summary"] == "Summary of page 1"
         assert at(page_wise, "data", "page_number") == 1
+
+    @pytest.mark.parametrize("as_list", [True, False], ids=["pages", "single"])
+    def test_stored_pages_hold_only_json_values(self, as_list: bool) -> None:
+        class _DatedSummary(DocumentSummaryModel):
+            read_on: date
+
+        dated = _DatedSummary(
+            data=DocumentPageModel(page_number=1, content="c"),
+            summary="s",
+            read_on=date(2026, 1, 2),
+        )
+
+        _, page_wise = process_summary([dated] if as_list else dated)
+
+        assert at(page_wise, *([0] if as_list else []), "read_on") == "2026-01-02"
 
     def test_invalid_type_raises_400(self):
         with pytest.raises(HTTPException) as exc_info:

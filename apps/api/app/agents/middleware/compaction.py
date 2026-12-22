@@ -150,15 +150,12 @@ def estimate_context_usage(messages: Sequence[AnyMessage], context_window: int) 
 
 
 def should_compact_output(
-    content_str: str, tool_name: str, context_usage: float, policy: CompactionPolicy
+    content_str: str, context_usage: float, policy: CompactionPolicy
 ) -> tuple[bool, str]:
     """Decide whether a tool output should be spilled to the workspace.
 
-    tool_name is intentionally unused — callers already resolve it into
-    the policy, kept for call-site readability.
     Returns (should_compact, reason); reason is empty when not compacting.
     """
-    del tool_name
     if policy.excluded:
         return False, ""
     size = len(content_str)
@@ -617,7 +614,7 @@ async def compact_tool_output(
     # be sized/previewed as its Python repr.
     content_str = extract_text_content(output.content)
     tool_name = output.tool_name
-    should, reason = should_compact_output(content_str, tool_name, context_usage, policy)
+    should, reason = should_compact_output(content_str, context_usage, policy)
     if not should:
         return None
 

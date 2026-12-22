@@ -356,3 +356,35 @@ async def test_grep_tool_alternation_also_works_case_sensitively(tmp_path: Path)
     with _mock_resolve(f):
         out = await grep.ainvoke({"pattern": "job|recruit", "path": "mail.jsonl"}, config=CONFIG)
     assert out.splitlines() == ['1:{"subject": "New job"}', '3:{"subject": "recruit now"}']
+
+
+async def test_grep_tool_reports_no_matches_for_a_miss(tmp_path: Path) -> None:
+    """Grep exits 1 on a miss, which must read as an answer and not as an error."""
+    with _mock_resolve(_log(tmp_path)):
+        out = await grep.ainvoke({"pattern": "zzz", "path": "run.log"}, config=CONFIG)
+
+    assert out == "(no matches)"
+
+
+async def test_a_failed_filter_run_is_logged_under_its_tool(tmp_path: Path) -> None:
+    with (
+        _mock_resolve(_log(tmp_path)),
+        patch.object(_filter, "_run", AsyncMock(side_effect=RuntimeError("boom"))),
+        patch.object(_filter, "log") as log,
+    ):
+        await grep.ainvoke({"pattern": "x", "path": "run.log"}, config=CONFIG)
+
+    assert log.error.call_args.kwargs["tool_name"] == "grep"
+
+
+async def test_run_file_filter_hands_the_spec_to_the_run(tmp_path: Path) -> None:
+    spec = FilterSpec(binary=PY, ok_returncodes=(0,), empty_message="nothing", error_label="py")
+
+    with _mock_resolve(tmp_path / "f"):
+        empty = await run_file_filter(config=CONFIG, args=["-c", "pass"], path="f", spec=spec)
+        failed = await run_file_filter(
+            config=CONFIG, args=["-c", "raise SystemExit(2)"], path="f", spec=spec
+        )
+
+    assert empty == "nothing"
+    assert failed == "py exited with code 2"

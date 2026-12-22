@@ -296,3 +296,11 @@ class TestPublishedFrameOnTheWideEvent:
         assert result is None
         assert event["browser"]["screenshot_backend"] == "redis_fallback"
         assert event["browser"]["screenshot_published"] is False
+
+
+def test_a_frame_cannot_be_put_without_a_bucket(r2: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "R2_BUCKET", None)
+    monkeypatch.setattr(shots, "_r2_client", MagicMock())
+
+    with pytest.raises(RuntimeError, match=r"^R2_BUCKET is not set$"):
+        shots._put(b"jpeg", "browser_steps/c1/step_1.jpg")

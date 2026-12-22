@@ -307,10 +307,9 @@ def top_labels(user_id: str, limit: int) -> ColumnElement[object]:
 
 def watch_values(todo_id: str, subscription: TriggerSubscription) -> dict[str, object]:
     """Return the todo_trigger_subscriptions row values of subscription on todo_id."""
-    # no mutate: gate and the json fields are overwritten right after
-    values = typing_cast(
-        "dict[str, object]", subscription.model_dump(exclude={*WATCH_JSON_FIELDS, "gate"})
-    )  # pragma: no mutate
+    # Unmutated: gate and the json fields are overwritten right after.
+    plain = subscription.model_dump(exclude={*WATCH_JSON_FIELDS, "gate"})  # pragma: no mutate
+    values = typing_cast("dict[str, object]", plain)
     as_json = subscription.model_dump(mode="json", include=set(WATCH_JSON_FIELDS))
     values.update({name: null() if value is None else value for name, value in as_json.items()})
     gate = subscription.gate

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from unittest.mock import call
+from unittest.mock import AsyncMock, MagicMock, call
 
 from playwright._impl._errors import TargetClosedError
 import pytest
@@ -52,6 +52,7 @@ from app.constants.notifications import (
     NotificationKind,
     ProactiveMessageClass,
 )
+from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import (
     BriefDelivery,
     DeliveryStep,
@@ -71,6 +72,7 @@ from app.services.briefing import delivery, errors
 from app.services.briefing.kinds import KIND_SPECS
 from app.services.briefing.message import brief_message
 from app.services.briefing.pipeline import run_brief
+from app.services.briefing.publish import finish_started_delivery
 from app.services.briefing.wind_down import ladder_state
 from app.services.conversation.fixed_text import fixed_message
 from app.services.outbound_delivery import OutboundResult
@@ -513,3 +515,16 @@ class TestHowARunEnds:
         finally:
             run.cancel()
         world.nothing_sent()
+
+
+async def test_a_stored_brief_with_no_plan_has_no_delivery_to_finish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stored = stored_brief(DATE, BriefForm.EDITION, message="Gym").model_copy(
+        update={"delivery": None}
+    )
+    monkeypatch.setattr(briefing_repository, "find_for_date", AsyncMock(return_value=stored))
+    user = UserDocument(email="user@example.com", id=USER, timezone=TZ)
+    clock = MagicMock(today=DATE)
+
+    assert await finish_started_delivery(user, clock, BriefingKind.DAILY) is False

@@ -1141,3 +1141,35 @@ class TestTieredRateLimitStepTiming:
             await decorated()
 
         assert list(timings.steps) == [(TurnPhase.INGRESS, TurnStep.RATE_LIMIT)]
+
+
+class TestLimitHitNamesItsCallerAndTool:
+    async def test_the_refusal_is_logged_against_the_caller(self) -> None:
+        with patch("app.decorators.rate_limiting.log") as log:
+            with pytest.raises(rl.LangChainRateLimitError):
+                await _call_blocked_tool(RateLimitExceededException(feature="generate_image"))
+
+        assert log.warning.call_args.kwargs["user_id"] == USER_ID
+
+    async def test_a_tool_with_no_feature_key_is_metered_under_its_name(self) -> None:
+        decorated = rl.with_rate_limiting()(_limited_tool)
+        with (
+            patch(
+                "app.decorators.rate_limiting.payment_service.get_cached_plan_type",
+                new=AsyncMock(return_value=PlanType.PRO),
+            ),
+            patch(
+                "app.decorators.rate_limiting.tiered_limiter.check_and_increment",
+                new=AsyncMock(return_value={}),
+            ) as check,
+        ):
+            await decorated(config={"metadata": {"user_id": USER_ID}})
+
+        assert last_await(check).kwargs["feature_key"] == "_limited_tool"
+
+    def test_decorating_a_tool_without_config_names_it(self) -> None:
+        async def configless() -> None:
+            return None
+
+        with pytest.raises(RuntimeError, match="applied to 'configless'"):
+            rl.with_rate_limiting()(configless)

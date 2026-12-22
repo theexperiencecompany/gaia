@@ -1083,3 +1083,15 @@ class TestDevBriefingRun:
 
         assert caught.value.meta == {"user_id": "u-brief"}
         assert caught.value.__cause__ is failure
+
+
+async def test_a_dev_attachment_carries_its_declared_length_to_the_upload() -> None:
+    document = SimpleNamespace(file_id="f1", type="text/plain", page_wise_summary=None)
+    user = SimpleNamespace(id="u1")
+    with (
+        patch.object(dev_service, "require_dev_user", AsyncMock(return_value=user)),
+        patch.object(dev_service.FileService, "upload", AsyncMock(return_value=document)) as upload,
+    ):
+        await dev_service.attach_dev_file("a@b.c", "c1", MagicMock(), 12)
+
+    assert last_await(upload).kwargs["content_length"] == 12

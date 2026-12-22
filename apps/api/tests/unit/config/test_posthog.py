@@ -20,3 +20,15 @@ def test_the_client_uses_the_configured_project_and_reports_exceptions(
     client.assert_called_once_with(
         "phc_test", host="https://eu.posthog.example", enable_exception_autocapture=True
     )
+
+
+def test_building_the_client_without_a_project_token_names_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(posthog, "Posthog", MagicMock())
+    monkeypatch.setattr(posthog.settings, "POSTHOG_PROJECT_TOKEN", "phc_test")
+    provider = posthog.init_posthog()
+    monkeypatch.setattr(posthog.settings, "POSTHOG_PROJECT_TOKEN", None)
+
+    with pytest.raises(RuntimeError, match=r"^POSTHOG_PROJECT_TOKEN is not set$"):
+        provider.loader_func()

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import json
+from unittest.mock import patch
 
 import httpx
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 import pytest
 
@@ -435,3 +437,11 @@ async def test_a_thinking_lane_replays_its_reasoning_as_completed_not_as_first_s
     )
     assert "whole-reasoning" in str(replay["input"])
     assert "partial" not in str(replay["input"])
+
+
+def test_stop_sequences_are_handed_to_the_request_builder() -> None:
+    client = _client(None)
+    with patch.object(ChatOpenAI, "_get_request_payload", autospec=True, return_value={}) as build:
+        client._get_request_payload([HumanMessage("hi")], stop=["END"])
+
+    assert build.call_args.kwargs["stop"] == ["END"]

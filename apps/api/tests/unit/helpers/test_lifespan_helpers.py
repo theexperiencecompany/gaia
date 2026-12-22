@@ -262,6 +262,7 @@ class TestCloseCheckpointerManager:
             mock_providers.aget = AsyncMock(return_value=mock_mgr)
             await close_checkpointer_manager()
             mock_mgr.close.assert_awaited_once()
+            mock_providers.aget.assert_awaited_once_with("checkpointer_manager")
 
     @pytest.mark.asyncio
     async def test_manager_is_none(self) -> None:
@@ -339,6 +340,7 @@ class TestCloseMcpClientPool:
             mock_providers.aget = AsyncMock(return_value=mock_pool)
             await close_mcp_client_pool()
             mock_pool.shutdown.assert_awaited_once()
+            mock_providers.aget.assert_awaited_once_with("mcp_client_pool")
 
     @pytest.mark.asyncio
     async def test_pool_is_none(self) -> None:

@@ -345,3 +345,8 @@ async def test_httpx_fetcher_replaces_invalid_utf8_bytes() -> None:
         markdown = await HttpxFetcher().fetch("https://example.com/invalid-utf8")
 
     assert "bad \ufffd byte" in markdown
+
+
+async def test_a_firecrawl_scrape_without_a_key_names_it() -> None:
+    with pytest.raises(RuntimeError, match=r"^FIRECRAWL_API_KEY is not set$"):
+        await FirecrawlFetcher(None).fetch("https://example.com")

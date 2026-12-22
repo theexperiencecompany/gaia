@@ -818,3 +818,18 @@ class TestLogout:
         client.cookies.set("wos_session", "sealed_token")
         response = await client.post(f"{USER_BASE}/logout")
         assert response.status_code == 500
+
+
+async def test_logout_without_a_cookie_password_fails_naming_it(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "WORKOS_COOKIE_PASSWORD", None)
+    client.cookies.set("wos_session", "sealed_token")
+    with (
+        patch("app.api.v1.endpoints.user.get_workos_client"),
+        patch("app.api.v1.endpoints.user.log") as log,
+    ):
+        response = await client.post(f"{USER_BASE}/logout")
+
+    assert response.status_code == 500
+    assert log.error.call_args.kwargs["error"] == "WORKOS_COOKIE_PASSWORD is not set"

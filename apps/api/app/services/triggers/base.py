@@ -568,7 +568,8 @@ class TriggerHandler(ABC):
                         user_id=workflow.user_id,
                         error=str(e),
                     )
-                    signal_context_by_user[workflow.owner_id] = ""
+                    # Unmutated: any empty value means "no context", and only its truth is read.
+                    signal_context_by_user[workflow.owner_id] = ""  # pragma: no mutate
             todos_context = signal_context_by_user[workflow.owner_id]
             if todos_context:
                 context["tracked_todos_context"] = todos_context

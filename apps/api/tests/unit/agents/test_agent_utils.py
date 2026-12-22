@@ -12,6 +12,8 @@ from app.agents.core.agent_utils import (
     _general_tool_category,
     _registry_mcp_ui_metadata,
     _resolve_mcp_ui_metadata,
+    format_subagent_end_event,
+    format_subagent_start_event,
     format_tool_call_entry,
 )
 from app.agents.tools.core.registry import CategoryOptions, CategoryRisk, ToolRegistry
@@ -637,3 +639,12 @@ class TestWrapAgentPayload:
             "<platform_delivery>\na card is up\n</platform_delivery>\n"
             "<last_run>\n3 unread\n</last_run>\n"
         )
+
+
+def test_subagent_events_are_stamped_in_utc_and_carry_their_token_count() -> None:
+    start = format_subagent_start_event("researcher", "spawned", "sa-1")
+    end = format_subagent_end_event("sa-1", 12, token_count=345)
+
+    assert str(start["started_at"]).endswith("+00:00")
+    assert None not in start.values()
+    assert end["token_count"] == 345

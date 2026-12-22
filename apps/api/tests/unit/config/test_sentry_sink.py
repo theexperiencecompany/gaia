@@ -906,3 +906,11 @@ def test_a_span_without_a_query_keeps_its_data() -> None:
     raw = cast(Event, {"spans": [{"op": "db", "data": {"db.system": "postgresql"}}]})
 
     assert scrub_request(raw)["spans"] == [{"op": "db", "data": {"db.system": "postgresql"}}]
+
+
+def test_scrubbing_keeps_every_other_field_and_drops_identifiers_at_any_depth() -> None:
+    scrubbed = sentry_config._scrub_pii(
+        {"status": 500, "user": {"email": "a@example.com", "plan": "pro"}}
+    )
+
+    assert scrubbed == {"status": 500, "user": {"plan": "pro"}}

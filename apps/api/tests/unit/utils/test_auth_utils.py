@@ -4,7 +4,7 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
 from starlette.requests import Request
@@ -1245,3 +1245,20 @@ class TestCarriesInternalToken:
 
         assert carries_internal_token(_presenting("")) is False
         assert carries_internal_token(_presenting("current-token")) is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("passwords", [[None], ["cookie-secret", None]], ids=["load", "refresh"])
+async def test_a_session_without_a_cookie_password_is_refused_naming_it(
+    passwords: list[str | None],
+) -> None:
+    session = _make_session(_make_auth_response(authenticated=False, reason="expired"))
+
+    with patch(_PATCH_LOG) as log, patch(_PATCH_SETTINGS) as mock_settings:
+        type(mock_settings).WORKOS_COOKIE_PASSWORD = PropertyMock(side_effect=passwords)
+        result = await authenticate_workos_session(
+            session_token="tok", workos_client=_make_workos_client(session)
+        )
+
+    assert result == (None, None)
+    assert log.error.call_args.kwargs["error"] == "WORKOS_COOKIE_PASSWORD is not set"

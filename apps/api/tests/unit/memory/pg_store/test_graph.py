@@ -15,6 +15,7 @@ import pytest
 from app.memory.pg_store.graph import (
     _collapse_batch_aliases,
     get_entities_by_type,
+    get_graph,
     upsert_entities,
 )
 from tests.unit.memory.pg_store.test_memories import (
@@ -66,6 +67,19 @@ class TestGetEntitiesByType:
         assert sql.rstrip().endswith("ORDER BY memory_entities.name")
         assert params["user_id_1"] == USER
         assert params["entity_type_1"] == "person"
+
+
+class TestGetGraph:
+    async def test_each_entity_comes_with_its_live_memory_count(self) -> None:
+        entity = MagicMock()
+        edges = MagicMock()
+        edges.scalars.return_value.all.return_value = []
+        session = MagicMock()
+        session.execute = AsyncMock(side_effect=[_all_result([(entity, 3)]), edges])
+        with _patched_graph_session(session):
+            result = await get_graph(USER)
+
+        assert result == ([(entity, 3)], [])
 
 
 class TestCollapseBatchAliases:

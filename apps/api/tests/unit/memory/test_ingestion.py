@@ -493,6 +493,23 @@ class TestStoreConversationChunks:
             1,
         ]
 
+    async def test_a_chunk_after_a_flush_starts_counting_from_empty(
+        self, boundaries: Boundaries
+    ) -> None:
+        first: list[TranscriptTurn] = [
+            {"role": "user", "content": "hi"} for _ in range(TRANSCRIPT_CHUNK_TURNS)
+        ]
+        # "user: " plus this content is one character short of the chunk limit.
+        long_turn = "x" * (TRANSCRIPT_CHUNK_MAX_CHARS - len("user: ") - 1)
+        await ingestion._store_conversation_chunks(
+            USER,
+            [*first, {"role": "user", "content": long_turn}, {"role": "user", "content": "ok"}],
+            conversation_id="c",
+            local_now=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+
+        assert boundaries.chunk_documents[1:] == [f"user: {long_turn}\nuser: ok"]
+
     async def test_message_without_a_role_defaults_to_user(self, boundaries: Boundaries) -> None:
         # retain() takes loose dicts and casts them to TranscriptTurn, so a
         # role-less turn reaches the chunker exactly this way.

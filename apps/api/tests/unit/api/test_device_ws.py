@@ -378,3 +378,29 @@ async def test_the_down_relay_forgets_a_session_it_closes_and_forwards_the_frame
 
     assert sessions == {}
     ws.send_text.assert_awaited_once_with(raw)
+
+
+@pytest.mark.asyncio
+async def test_the_relay_polls_for_real_messages_with_a_one_second_wait() -> None:
+    polled = asyncio.Event()
+
+    async def poll(**_kwargs: object) -> None:
+        polled.set()
+        await asyncio.sleep(0.01)
+
+    pubsub = MagicMock()
+    pubsub.get_message = AsyncMock(side_effect=poll)
+    pubsub.subscribe = AsyncMock()
+    pubsub.unsubscribe = AsyncMock()
+    pubsub.aclose = AsyncMock()
+    redis = MagicMock()
+    redis.pubsub = MagicMock(return_value=pubsub)
+
+    with patch.object(ws_module.redis_cache, "redis", redis):
+        task = asyncio.create_task(ws_module._down_relay(_socket(), "d1", {}, asyncio.Event()))
+        await asyncio.wait_for(polled.wait(), 5)
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    pubsub.get_message.assert_awaited_with(ignore_subscribe_messages=True, timeout=1.0)

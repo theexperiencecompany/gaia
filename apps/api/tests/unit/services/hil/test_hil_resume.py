@@ -77,6 +77,12 @@ class TestResumeAfterApproval:
         ):
             await resume_owner_after_approval(_row(owner_run_type="cron", owner_id="x"), _YES)
 
+    async def test_an_approved_row_with_no_owner_id_raises(self) -> None:
+        with pytest.raises(
+            UnknownResumeOwnerError, match=r"^approval ap_bg1 names unknown owner 'todo'$"
+        ):
+            await resume_owner_after_approval(_row(owner_run_type="todo"), _YES)
+
     async def test_a_resume_failure_raises_to_the_tap(self) -> None:
         with patch(
             f"{MODULE}._resume_workflow",

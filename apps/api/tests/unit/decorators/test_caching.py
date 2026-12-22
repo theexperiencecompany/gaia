@@ -589,3 +589,15 @@ class TestServeStale:
             return _Recall(answer=answer, degraded=degraded)
 
         assert await recall("second", degraded=True) == _Recall(answer="second", degraded=True)
+
+
+async def test_a_cache_miss_calls_the_function_with_its_keyword_arguments() -> None:
+    @Cacheable(key_pattern="greet:{name}")
+    async def greet(name: str, punctuation: str = ".") -> str:
+        return f"hi {name}{punctuation}"
+
+    with (
+        patch("app.decorators.caching.get_cache", new_callable=AsyncMock, return_value=None),
+        patch("app.decorators.caching.set_cache", new_callable=AsyncMock),
+    ):
+        assert await greet("ada", punctuation="!") == "hi ada!"

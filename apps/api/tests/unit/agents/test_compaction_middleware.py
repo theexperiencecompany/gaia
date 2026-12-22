@@ -107,7 +107,6 @@ def _decide(
     """
     return should_compact_output(
         str(msg.content),
-        tool_name,
         usage,
         CompactionPolicy(
             max_output_chars=mw.max_output_chars,
@@ -164,7 +163,6 @@ class TestShouldCompact:
 
         decision = should_compact_output(
             content,
-            "t",
             0.0,
             CompactionPolicy(
                 max_output_chars=10_000,
@@ -2133,3 +2131,79 @@ class TestDigestNeverStreamsAsReply:
         ]
 
         assert silent_flags and all(silent_flags)
+
+
+def test_an_output_exactly_at_the_size_limit_stays_inline_and_at_the_context_threshold_spills() -> (
+    None
+):
+    content = "a" * (MIN_COMPACTION_SIZE + 1)
+    policy = CompactionPolicy(max_output_chars=len(content), compaction_threshold=0.5)
+
+    assert should_compact_output(content, 0.0, policy) == (False, "")
+    assert should_compact_output(content, 0.5, policy)[0] is True
+
+
+def test_the_spill_stub_names_the_tool_and_sizes_the_file_in_kilobytes() -> None:
+    content = json.dumps(list(range(30000))).ljust(204800)
+    msg = _stub_spill_message(
+        _CompactionTarget(
+            content_str=content,
+            tool_name="search",
+            tool_call_id="call_1",
+            reason="large_output",
+            status="success",
+            existing_additional_kwargs={},
+        ),
+        fmt="json",
+        sandbox_path=WROTE[1],
+    )
+
+    assert "[search] Returned 30000 items" in msg.content
+    assert f"Full output (200.0 KB / {len(content)} chars)" in msg.content
+
+
+def test_an_in_context_truncation_records_why_it_compacted() -> None:
+    kept = COMPACTION_FALLBACK_HEAD_CHARS + COMPACTION_FALLBACK_TAIL_CHARS
+    msg = present(
+        cm._truncate_in_context(
+            _CompactionTarget(
+                content_str="a" * (kept + 1),
+                tool_name="search",
+                tool_call_id="call_1",
+                reason="large_output",
+                status="success",
+                existing_additional_kwargs={},
+            )
+        )
+    )
+
+    assert msg.additional_kwargs["compaction_reason"] == "large_output"
+
+
+async def test_an_output_carrying_inline_media_is_never_compacted() -> None:
+    content: list[str | dict[str, object]] = [
+        {"type": "text", "text": "a" * 5000},
+        {"type": "image", "base64": "aGk=", "mime_type": "image/png"},
+    ]
+
+    result = await cm.compact_tool_output(
+        ToolOutput(content=content, tool_name="search", tool_call_id="call_1"),
+        Workspace(user_id=None, conversation_id=None),
+        CompactionPolicy(max_output_chars=1000, compaction_threshold=0.9),
+        context_usage=0.0,
+    )
+
+    assert result is None
+
+
+async def test_an_always_persist_tool_is_spilled_however_small_its_output() -> None:
+    mw = WorkspaceCompactionMiddleware(tool_rules=ToolRules(always_persist=["search"]))
+
+    async def handler(_req: ToolCallRequest) -> ToolMessage:
+        return _tool_msg("tiny")
+
+    with patch.object(cm, "write_session_file", new_callable=AsyncMock, return_value=WROTE):
+        result = await mw.awrap_tool_call(_request(), handler)
+
+    assert isinstance(result, Command)
+    assert result.update["messages"][0].additional_kwargs["compacted"] is True

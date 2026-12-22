@@ -6,8 +6,13 @@ type, HTML responses are rejected, and every error path returns an "Error:"
 string for the LLM instead of raising.
 """
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
 
 from app.agents.tools.download_tool import download
 from app.constants.download import DOWNLOAD_HTML_REJECTED
@@ -15,6 +20,7 @@ from app.utils.url_download import (
     DownloadedFile,
     DownloadError,
     download_filename,
+    download_public_url,
     extension_from_url,
 )
 from tests.helpers import last_await
@@ -125,3 +131,21 @@ class TestDownload:
             result = await tool_coroutine(download)(config=_no_session_config(), url=URL)
 
         assert result == "Error: download requires a conversation-scoped run"
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [({"content-type": " Application/PDF ; a=1; b=2"}, "application/pdf"), ({}, None)],
+    ids=["with-parameters", "no-header"],
+)
+async def test_a_download_reports_the_bare_media_type(
+    headers: dict[str, str], expected: str | None
+) -> None:
+    @asynccontextmanager
+    async def _open(url: str, send: object) -> AsyncGenerator[httpx.Response]:
+        yield httpx.Response(200, headers=headers, content=b"x", request=httpx.Request("GET", url))
+
+    with patch("app.utils.url_download.open_public_http_url", _open):
+        downloaded = await download_public_url(URL)
+
+    assert downloaded.content_type == expected

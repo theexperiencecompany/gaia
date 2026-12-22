@@ -864,3 +864,10 @@ class TestGoogleCalendarEventResource:
             "Sam",
             1,
         )
+
+
+def test_a_timed_event_without_an_end_is_refused_in_these_words() -> None:
+    with pytest.raises(ValidationError) as refused:
+        EventCreateRequest(summary="Meeting", start="2026-01-01T10:00:00")
+
+    assert refused.value.errors()[0]["msg"] == "Value error, A timed event needs a start and an end"

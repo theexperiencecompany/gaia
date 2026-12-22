@@ -2880,6 +2880,34 @@ class TestADiscardedShortcutLeavesARecordOnTheWorkflow:
             "suspect_reason": "the mail body was empty",
         }
 
+    async def test_a_replay_that_spends_the_last_heal_attempt_drops_the_shortcut(self) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        playbook = _playbook(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=playbook)
+        harness.playbook_run = AsyncMock(return_value=_stopped_replay())
+        harness.record_run_outcome = AsyncMock(
+            return_value=playbook.model_copy(
+                update={
+                    "last_run_status": PlaybookRunStatus.FAILED,
+                    "heal_attempts": PLAYBOOK_HEAL_ATTEMPT_LIMIT,
+                }
+            )
+        )
+
+        await _fire(harness)
+
+        harness.delete_revision.assert_awaited_once_with(
+            "wf_1", USER_ID, playbook_id="pb_1", revision=0
+        )
+        assert last_await(harness.update_workflow).args[:2] == ("wf_1", USER_ID)
+        discard = harness.discard_record()
+        assert discard.reason == "heal_attempts_exhausted"
+        assert discard.details == {
+            "heal_attempts": str(PLAYBOOK_HEAL_ATTEMPT_LIMIT),
+            "failure": "Playbook stopped at step 2 (send_email): boom.",
+        }
+
     async def test_a_record_that_fails_keeps_the_shortcut_and_never_fails_the_fire(self) -> None:
         """The delete and its record land together, so a failed record leaves the shortcut on file; the run goes on."""
         workflow = _workflow()

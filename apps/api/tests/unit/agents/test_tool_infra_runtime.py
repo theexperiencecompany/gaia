@@ -1602,3 +1602,16 @@ async def test_a_namespace_with_hits_is_not_reported_as_dead():
     _result, log = await _query(store)
 
     assert _zero_hit_warnings(log) == []
+
+
+async def test_a_spawn_graph_is_compiled_with_the_durable_checkpointer() -> None:
+    compiled_with: dict[str, Any] = {}
+
+    await _spawn_graph_agent_kwargs(
+        registry={"normal_tool": normal_tool},
+        excluded=set(),
+        runtime=ToolRuntimeConfig(initial_tool_names=[]),
+        compile_kwargs=compiled_with,
+    )
+
+    assert compiled_with["checkpointer"] is not None

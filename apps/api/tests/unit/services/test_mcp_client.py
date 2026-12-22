@@ -74,7 +74,14 @@ from app.models.mcp_config import (
     OidcTokenResponse,
 )
 from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
-from app.services.mcp import mcp_client, mcp_oauth, mcp_token_store, server_routing, tool_naming
+from app.services.mcp import (
+    mcp_client,
+    mcp_oauth,
+    mcp_token_store,
+    resilient_adapter,
+    server_routing,
+    tool_naming,
+)
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
 from app.services.mcp.mcp_client import (
@@ -8025,3 +8032,21 @@ class TestBuildOauthAuthUrlRedirectSafety:
         assert parse_qs(urlparse(url).query)["state"] == [
             f"state_abc:{INTEGRATION_ID}:/integrations"
         ]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{}, {"x-unserializable": {1, 2}}],
+    ids=["cached by its JSON", "not JSON-serializable"],
+)
+def test_the_memoized_schema_converter_builds_the_schemas_model(extra: dict[str, object]) -> None:
+    schema: dict[str, object] = {
+        "type": "object",
+        "properties": {"memo_probe": {"type": "string"}},
+        "required": ["memo_probe"],
+        **extra,
+    }
+
+    model = resilient_adapter._memoized_jsonschema_to_pydantic(schema)
+
+    assert list(model.model_fields) == ["memo_probe"]

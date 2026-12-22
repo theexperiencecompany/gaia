@@ -146,6 +146,9 @@ class TestRegistryAgreesWithReality:
 
         assert empty == [], f"toolkits that registered no custom tools: {empty}"
 
+    def test_a_registry_nobody_initialized_says_so(self):
+        assert CustomToolsRegistry().is_initialized is False
+
     def test_initialization_is_idempotent(self, registered):
         """Re-registering on repeat initialization would collide slugs with themselves and drift the count upward."""
         tools, registry = registered

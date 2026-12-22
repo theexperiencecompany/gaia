@@ -1051,3 +1051,17 @@ class TestIsAuthConfigNotFound:
         assert str(error) == (
             "Gmail is not set up for this Composio project: auth config ac_1 does not exist there"
         )
+
+
+@pytest.mark.asyncio
+async def test_a_link_without_its_connect_url_is_an_error() -> None:
+    svc = _make_service()
+    svc.composio.connected_accounts.link.return_value = MagicMock(redirect_url=None)
+
+    with (
+        patch.object(settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {"gmail": GMAIL_AC}),
+        pytest.raises(
+            RuntimeError, match=r"^Composio minted a connection without its Connect Link$"
+        ),
+    ):
+        await svc.connect_account("gmail", "user1", state_token="tok")
