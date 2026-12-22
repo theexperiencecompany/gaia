@@ -40,7 +40,7 @@ export function NavbarActions({
           });
         }}
       >
-        <Button className="group rounded-xl border-0! bg-black/60 hover:bg-black/40 text-white">
+        <Button className="on-media group rounded-xl border-0! bg-black/60 hover:bg-black/40 text-white">
           <div className="flex items-center">
             <Github className="mr-1 size-4 fill-white" />
             <span className="ml-1 lg:hidden">Star</span>

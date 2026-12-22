@@ -105,7 +105,7 @@ function EditionCard({
           alt=""
           fill
           sizes="(min-width: 640px) 220px, 45vw"
-          className="object-cover object-top"
+          className="rounded-2xl object-cover object-top outline-1 -outline-offset-1 outline-(--image-edge)"
         />
       </button>
       <GaiaButton

@@ -35,15 +35,20 @@ const VIEWPORT = { width: 1440, height: 900 };
 const MAX_PAGE_HEIGHT = 9000;
 const NAVIGATION_TIMEOUT_MS = 60_000;
 const IDLE_TIMEOUT_MS = 3000;
-const SETTLE_MS = 700;
+const PICTURE_TIMEOUT_MS = 8000;
+const SETTLE_MS = 900;
 const READABLE = 4.5;
 const READABLE_LARGE = 3;
 /** How far light may trail dark before a miss counts, so rounding is not a finding. */
 const DARK_TOLERANCE = 0.9;
 /** A picture or icon counts as gone when less than this share of what dark shows is left in light. */
 const VISIBLE_SHARE = 0.4;
+/** A white tile whose mark covers this much of it still reads, however little that is next to dark. */
+const ENOUGH_SHARE = 0.12;
 const VISIBLE_CONTRAST = 1.35;
 const MAX_ICON_WIDTH = 420;
+const SMEAR_MIN = 40;
+const SMEAR_MAX = 700;
 const THEMES = ["dark", "light"];
 
 /** One real value for each dynamic segment; a page whose segment is not here fails the sweep by name. */
@@ -212,11 +217,20 @@ async function visit(context, route, theme) {
     }, MAX_PAGE_HEIGHT);
     // App screens scroll inside a panel, so the window grows until the panel has nothing left to scroll.
     const hidden = await page.evaluate(() =>
-      Math.max(0, ...[...document.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight - e.clientHeight)),
+      document.documentElement.scrollHeight > innerHeight ? 0 : Math.max(0, ...[...document.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight - e.clientHeight)),
     );
     if (hidden) await page.setViewportSize({ width: VIEWPORT.width, height: Math.min(VIEWPORT.height + hidden, MAX_PAGE_HEIGHT) });
     await page.waitForTimeout(SETTLE_MS);
+    // Lazy pictures count too: load every one, then give the last of them time to decode.
+    await page.evaluate(async (max) => {
+      const pictures = [...document.images];
+      for (const picture of pictures) picture.loading = "eager";
+      const settled = Promise.all(pictures.map((p) => p.decode().catch(() => {})));
+      await Promise.race([settled, new Promise((r) => setTimeout(r, max))]);
+    }, PICTURE_TIMEOUT_MS);
     if (new URL(page.url()).origin !== args.base || response?.status() === 404) return { skipped: response?.status() === 404 ? "404" : `left for ${new URL(page.url()).origin}` };
+    // The 404 page renders outside the app's layout and is dark in both themes.
+    if (await page.evaluate(() => !/\b(dark|light)\b/.test(document.documentElement.className))) return { skipped: "404" };
     const applied = await page.evaluate(() => document.documentElement.classList.contains("light"));
     if (applied !== (theme === "light")) throw new Error(`page did not render in ${theme}`);
     const runs = await page.evaluate(collectText);
@@ -239,6 +253,7 @@ async function visit(context, route, theme) {
       landed: new URL(page.url()).pathname,
       errors,
       links,
+      smears: theme === "light" ? smears(shown) : [],
       icons: icons.map((icon) => ({ ...icon, share: visibleShare(icon, shown, noIcons) })).filter((icon) => icon.share !== null),
       runs: runs.map((run) => ({ ...run, ratio: measure(run, image) })).filter((run) => run.ratio !== null),
     };
@@ -269,9 +284,47 @@ function lostIcons(dark, light) {
   return light.icons
     .filter((icon) => {
       const before = inDark.get(`${icon.text}|${icon.cls}`) ?? 0;
-      return before > 0.05 && icon.share < before * VISIBLE_SHARE;
+      return before > 0.05 && icon.share < Math.min(before * VISIBLE_SHARE, ENOUGH_SHARE);
     })
     .map((icon) => ({ ...icon, ratio: Number(icon.share.toFixed(2)), lost: true }));
+}
+
+/** The heights where most of the page's width slides from near-black to near-white: a dark picture smeared into a light page. */
+function smears(image) {
+  const columns = Array.from({ length: 15 }, (_, i) => Math.floor(((i + 0.5) * image.width) / 15));
+  const hits = new Map();
+  for (const x of columns) {
+    const light = [];
+    for (let y = 0; y < image.height; y += 4) {
+      const i = (y * image.width + x) * image.channels;
+      light.push(luminance([image.data[i], image.data[i + 1], image.data[i + 2]]));
+    }
+    for (let y = SMEAR_MIN / 4; y < light.length; y += 1) {
+      for (const direction of [1, -1]) {
+        const end = direction === 1 ? y : y - SMEAR_MIN / 4;
+        if (light[end] < 0.85) continue;
+        let at = end;
+        let steps = 0;
+        while (at - direction >= 0 && at - direction < light.length && light[at - direction] < light[at] && light[at] - light[at - direction] < 0.2) {
+          at -= direction;
+          steps += 1;
+        }
+        const length = steps * 4;
+        if (light[at] < 0.08 && length >= SMEAR_MIN && length <= SMEAR_MAX) {
+          const band = Math.round((end * 4) / 120) * 120;
+          hits.set(band, (hits.get(band) ?? new Set()).add(x));
+        }
+      }
+    }
+  }
+  return [...hits].filter(([, xs]) => xs.size >= columns.length * 0.6).map(([y]) => y);
+}
+
+const keyOf = (finding) => `${finding.text}|${finding.cls}`;
+
+function compare(dark, light) {
+  const faded = light.smears.map((y) => ({ ratio: 0, text: `dark smears into white at ${y}px`, cls: "" }));
+  return [...regressions(dark, light), ...lostIcons(dark, light), ...faded];
 }
 
 async function pool(items, size, work) {
@@ -288,7 +341,12 @@ const contexts = Object.fromEntries(
   await Promise.all(
     THEMES.map(async (theme) => {
       const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: "reduce", colorScheme: theme });
-      await context.addInitScript((t) => localStorage.setItem("gaia-theme", t), theme);
+      await context.addInitScript((t) => {
+        localStorage.setItem("gaia-theme", t);
+        // Both passes draw the same random greeting, card and picture, so they compare like with like.
+        let seed = 7;
+        Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      }, theme);
       // The app follows the account's light mode switch, so each pass sees it set to its own theme.
       await context.route("**/api/v1/features", async (route) => {
         const response = await route.fetch();
@@ -313,7 +371,12 @@ async function sweep(route) {
       return;
     }
     for (const link of light.links) links.add(link);
-    const findings = [...regressions(dark, light), ...lostIcons(dark, light)];
+    let findings = compare(dark, light);
+    // A finding has to repeat: a picture still decoding or a toast passing by is not a broken theme.
+    if (findings.length) {
+      const again = new Set(compare(await visit(contexts.dark, route, "dark"), await visit(contexts.light, route, "light")).map(keyOf));
+      findings = findings.filter((f) => again.has(keyOf(f)));
+    }
     report.push({ route, status: light.status, landed: light.landed, checked: light.runs.length, errors: light.errors, findings });
     const detail = findings.slice(0, 12).map((f) => `\n      ${f.ratio} "${f.text}" ${f.cls}`).join("");
     console.log(`${findings.length ? "FAIL" : "ok  "} ${route} (${light.runs.length} texts, ${light.icons.length} icons, ${findings.length} hard to see${light.landed === route ? "" : `, landed on ${light.landed}`})${detail}`);

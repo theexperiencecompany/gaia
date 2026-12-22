@@ -51,7 +51,7 @@ export function BlogCard({
                 size="sm"
                 className={chipVariants({
                   hue: "brand",
-                  className: "absolute top-3 right-3",
+                  className: "on-media absolute top-3 right-3",
                 })}
               >
                 Featured

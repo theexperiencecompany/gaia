@@ -44,7 +44,7 @@ export default function Footer() {
           height is set by its own content; the glow wallpaper fills behind it
           and is anchored to the bottom so the brightest part of the glow sits
           under the wordmark on every viewport. */}
-      <footer className="on-media relative z-20 w-full overflow-hidden">
+      <footer className="on-media relative z-20 bg-black w-full overflow-hidden">
         <Image
           src="/images/wallpapers/subtle_glow_deep_blues.webp"
           alt=""
@@ -63,7 +63,7 @@ export default function Footer() {
             same paint step as the wallpaper, above it by DOM order but below
             the content below — otherwise its lower half washes over the link
             column headings, which sit inside the fade's 12rem band. */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-48 bg-linear-to-b from-background via-background/50 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 hidden h-48 bg-linear-to-b from-background dark:block via-background/50 to-transparent" />
 
         {/* Film-grain over the wallpaper — breaks up gradient banding in the
             glow and gives the footer a tactile, printed feel. */}

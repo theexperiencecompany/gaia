@@ -1,6 +1,10 @@
 import postcss, { type Root } from "postcss";
 import { beforeAll, describe, expect, it } from "vitest";
-import { LIGHT_PALETTE, themeTokens } from "@/config/theme/palette";
+import {
+  LIGHT_PALETTE,
+  SAME_IN_BOTH_THEMES,
+  themeTokens,
+} from "@/config/theme/palette";
 import { contrastRatio } from "@/lib/theme/contrast";
 import {
   compileSheet,
@@ -86,6 +90,50 @@ describe("the palette never changes dark", () => {
     });
     const oneSided = [...TOKENS].filter((t) => scopes.get(t)?.size !== 2);
     expect(oneSided).toEqual([]);
+  });
+});
+
+/** The grey a utility paints with no theme value: `color: var(--color-zinc-700)` is text-color zinc-700. */
+const PAINTED_BY: Record<string, string> = {
+  "background-color": "background-color",
+  color: "text-color",
+  "caret-color": "caret-color",
+  "text-decoration-color": "text-decoration-color",
+  "outline-color": "outline-color",
+  "--tw-ring-color": "ring-color",
+  fill: "fill",
+  stroke: "stroke",
+};
+
+function unthemedGreys(root: Root): string[] {
+  const found = new Set<string>();
+  root.walkDecls((decl) => {
+    const namespace = decl.prop.startsWith("border")
+      ? "border-color"
+      : PAINTED_BY[decl.prop];
+    if (!namespace) return;
+    for (const [, color] of decl.value.matchAll(
+      /var\(--color-((?:zinc|gray)-\d+|white)\b/g,
+    )) {
+      if (!SAME_IN_BOTH_THEMES[namespace]?.includes(color))
+        found.add(`${namespace} ${color}`);
+    }
+  });
+  return [...found].sort();
+}
+
+describe("no grey is forgotten", () => {
+  it.each(SHEETS)(
+    "%s.css paints only greys with a light value",
+    async (name) => {
+      expect(unthemedGreys(await compileSheet(name))).toEqual([]);
+    },
+    COMPILE_TIMEOUT_MS,
+  );
+
+  it("names a grey that has none", () => {
+    const css = ".text-zinc-650 { color: var(--color-zinc-650); }";
+    expect(unthemedGreys(postcss.parse(css))).toEqual(["text-color zinc-650"]);
   });
 });
 

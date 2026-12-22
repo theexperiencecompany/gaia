@@ -899,7 +899,7 @@
   }
   .gaia-overlay-danger {
     --overlay: var(--danger);
-    color: var(--color-white);
+    color: #ffffff;
   }
   /* v2's popover content: 4px by 10px around its body (v3: 16px). */
   .popover__dialog {

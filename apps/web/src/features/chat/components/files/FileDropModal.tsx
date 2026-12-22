@@ -26,7 +26,7 @@ export function FileDropModal({
           transition={{ duration: 0.2 }}
         >
           <m.div
-            className="w-full max-w-md rounded-2xl border-2 border-dashed border-accent/70 bg-linear-to-b from-accent-deep to-black p-8 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border-2 border-dashed border-accent/70 bg-linear-to-b from-accent-deep to-background p-8 shadow-2xl"
             initial={{ scale: 0.9, y: 10 }}
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.9, y: 10 }}

@@ -94,12 +94,6 @@
   --default-soft-hover: color-mix(in oklab, #3f3f46 60%, transparent);
 }
 
-/* What HeroUI's own text reads, for controls on a photo or a coloured fill in either theme. */
-.on-media {
-  --foreground: #ecedee;
-  --muted: #a1a1aa;
-}
-
 /* Light: the readable ink of each status, on its own soft tint. */
 .light {
   --muted: var(--text-color-zinc-500);

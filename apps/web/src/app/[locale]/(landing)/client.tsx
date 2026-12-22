@@ -112,7 +112,7 @@ export default function LandingPageClient({
               over the bright sky */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[20vh] bg-linear-to-b from-black/70 to-transparent" />
           {/* Bottom fade into the demo section below */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[20vh] bg-linear-to-t from-background to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0 hidden h-[20vh] bg-linear-to-t from-background dark:block to-transparent" />
 
           <HeroSection isDark latestRelease={latestRelease} />
         </section>
@@ -120,7 +120,7 @@ export default function LandingPageClient({
         {/* Live demo — its own section over the bands-gradient wallpaper */}
         <HydrateOnVisible>
           <section className="relative z-20 w-full py-16 sm:py-12 mb-12 sm:mb-16">
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[10vh] bg-linear-to-b from-black to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-[10vh] bg-linear-to-b from-background dark:block to-transparent" />
             <Image
               src="/images/wallpapers/bands_gradient_1.webp"
               alt=""

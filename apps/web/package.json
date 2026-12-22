@@ -22,8 +22,8 @@
     "extract-blog": "node scripts/extract-blog-data.mjs",
     "image-dimensions": "node scripts/generate-image-dimensions.mjs",
     "test": "vitest run",
-    "prebuild": "npm run extract-icons && npm run extract-blog && npm run sync-wake-word-runtime && npm run image-dimensions && npm run area-css -- --check && npm run palette -- --check",
-    "predev": "bash ../../scripts/dev/require-worktree-env.sh && npm run sync-wake-word-runtime && npm run area-css && npm run palette && node scripts/clean-corrupt-dev-manifest.mjs",
+    "prebuild": "npm run extract-icons && npm run extract-blog && npm run sync-wake-word-runtime && npm run image-dimensions && npm run area-css -- --check && npm run palette -- --check && npm run image-tones -- --check",
+    "predev": "bash ../../scripts/dev/require-worktree-env.sh && npm run sync-wake-word-runtime && npm run area-css && npm run palette && npm run image-tones && node scripts/clean-corrupt-dev-manifest.mjs",
     "dev": "nx next:dev --turbopack --port=${WEB_PORT:-3000}",
     "build": "npm run type-check && nx next:build",
     "start": "nx next:start",
@@ -46,6 +46,7 @@
     "doctor": "npx react-doctor@0.9.12",
     "audit:css": "node scripts/audit-tailwind-classes.mjs",
     "area-css": "node scripts/generate-area-css.mjs",
+    "image-tones": "node scripts/generate-image-tones.mjs",
     "palette": "node scripts/generate-palette.mjs",
     "theme:sweep": "node scripts/theme-sweep.mjs"
   },

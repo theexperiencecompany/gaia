@@ -18,6 +18,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
   const elementRef = useRef<HTMLAnchorElement>(null);
   const [imageError, setImageError] = useState(false);
   const [isDarkFavicon, setIsDarkFavicon] = useState(false);
+  const [isLightFavicon, setIsLightFavicon] = useState(false);
   const [faviconError, setFaviconError] = useState(false);
 
   const checkImageBrightness = (imgElement: HTMLImageElement) => {
@@ -35,6 +36,8 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
       const imageData = ctx.getImageData(0, 0, size, size);
       const data = imageData.data;
 
+      let opaque = 0;
+      let white = 0;
       let r = 0;
       let g = 0;
       let b = 0;
@@ -42,6 +45,10 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
       const pixelCount = dataLength / 4;
 
       for (let i = 0; i < dataLength; i += 4) {
+        if (data[i + 3] > 128) {
+          opaque += 1;
+          if (Math.min(data[i], data[i + 1], data[i + 2]) > 200) white += 1;
+        }
         r += data[i];
         g += data[i + 1];
         b += data[i + 2];
@@ -54,6 +61,8 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
       });
 
       setIsDarkFavicon(avgColor.getBrightness() < 30);
+      // A white mark on transparency; a white tile is opaque to its corners.
+      setIsLightFavicon(white > opaque * 0.9 && opaque < pixelCount * 0.8);
     } catch {
       // CORS or other errors - skip brightness check
       setIsDarkFavicon(false);
@@ -87,7 +96,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
                 width={100}
                 height={100}
                 alt={`${tool.name} favicon`}
-                className={`h-6 w-6 object-contain ${isDarkFavicon ? "invert" : ""}`}
+                className={`h-6 w-6 object-contain ${isDarkFavicon ? "flip-on-dark" : isLightFavicon ? "flip-on-light" : ""}`}
                 src={favicon}
                 unoptimized
                 onLoad={(e) => checkImageBrightness(e.currentTarget)}
@@ -130,7 +139,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
                   width={20}
                   height={20}
                   alt={`${tool.name} favicon`}
-                  className={`h-5 w-5 rounded-sm ${isDarkFavicon ? "invert" : ""}`}
+                  className={`h-5 w-5 rounded-sm ${isDarkFavicon ? "flip-on-dark" : isLightFavicon ? "flip-on-light" : ""}`}
                   src={favicon}
                   unoptimized
                   onLoad={(e) => checkImageBrightness(e.currentTarget)}

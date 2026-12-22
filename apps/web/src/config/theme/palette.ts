@@ -40,6 +40,7 @@ export const LIGHT_PALETTE: LightPalette = {
     "zinc-400": "#52525b",
     "zinc-500": "#63636c",
     "zinc-600": "#6b6b74",
+    "zinc-700": "#9a9aa3",
     accent: "#00628c",
     success: "#0a6b33",
     warning: "#7a4f00",
@@ -60,6 +61,32 @@ export const LIGHT_PALETTE: LightPalette = {
     "zinc-500": "#a1a1aa",
   },
 };
+
+/**
+ * Greys that keep one value in both themes, on purpose: dark ink and pale fills belong to
+ * things that are light everywhere, like a receipt or a white button. A grey used in the
+ * app that is neither here nor above fails theme-palette.test.ts, so none is forgotten.
+ */
+export const SAME_IN_BOTH_THEMES: Readonly<Record<string, readonly string[]>> =
+  {
+    "background-color": [
+      "zinc-50",
+      "zinc-100",
+      "zinc-200",
+      "zinc-300",
+      "zinc-400",
+      "gray-300",
+    ],
+    "text-color": ["zinc-800", "zinc-900", "zinc-950"],
+    "border-color": [
+      "zinc-100",
+      "zinc-300",
+      "zinc-400",
+      "gray-200",
+      "gray-300",
+    ],
+    fill: ["zinc-800"],
+  };
 
 const HUES = [
   "red",
@@ -89,7 +116,7 @@ const HUE_INK_STEPS: Shades = {
 };
 /** The pale hues need one step more to be readable. */
 const PALE_HUES = new Set(["orange", "amber", "yellow", "lime"]);
-/** Deep tinted wells (`bg-red-950/40`) become pale ones. */
+/** Deep tinted wells (red-950) become pale ones. */
 const HUE_SURFACE_STEPS: Shades = { 900: "200", 950: "100" };
 
 const hueSteps = (steps: Shades, hues: Iterable<string> = HUES): Shades =>
@@ -133,7 +160,10 @@ export function themeTokens({
   };
   const line = withGray(lines);
   const namespaces: Record<string, Shades> = {
-    "background-color": { ...surfaces, ...hueSteps(HUE_SURFACE_STEPS) },
+    "background-color": {
+      ...withGray(surfaces),
+      ...hueSteps(HUE_SURFACE_STEPS),
+    },
     "text-color": text,
     "placeholder-color": withGray(ink),
     fill: text,
@@ -141,6 +171,9 @@ export function themeTokens({
     "border-color": line,
     "divide-color": line,
     "ring-color": line,
+    "outline-color": line,
+    "text-decoration-color": text,
+    "caret-color": withGray(ink),
   };
   return Object.entries(namespaces).flatMap(([namespace, shades]) =>
     Object.entries(shades).map(([color, light]) => ({

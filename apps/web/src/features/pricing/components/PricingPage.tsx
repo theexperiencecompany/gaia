@@ -36,7 +36,7 @@ export default function PricingPage({
 
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center justify-center pt-24 sm:pt-[30vh] lg:pt-[35vh]">
-      <div className="absolute inset-0 top-0 z-0 h-[90vh] w-full">
+      <div className="absolute inset-0 top-0 z-0 h-[90vh] w-full bg-black">
         <Image
           src={wallpapers.pricing.webp}
           alt="GAIA Pricing page Wallpaper"
@@ -51,7 +51,7 @@ export default function PricingPage({
             than the shared default — this wallpaper is bright and soft-focus,
             so it swallows grain the darker blog artwork shows readily. */}
         <GrainOverlay className="opacity-[0.34]" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[40vh] bg-linear-to-t from-background via-background to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-[40vh] bg-linear-to-t from-background via-background to-transparent dark:block" />
       </div>
 
       <div className="relative z-1 flex w-full flex-col items-center gap-2 px-4 sm:px-6 lg:px-8">

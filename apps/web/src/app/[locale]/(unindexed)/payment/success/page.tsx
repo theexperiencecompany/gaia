@@ -144,7 +144,10 @@ export default function PaymentSuccessPage() {
   const receipt = buildReceiptDetails(subscriptionStatus, previewPlan);
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center px-4 pt-24 pb-16">
+    <div
+      data-photo-hero
+      className="on-media relative flex min-h-screen items-center justify-center px-4 pt-24 pb-16"
+    >
       <PaymentBackdrop />
 
       {status !== "error" && (

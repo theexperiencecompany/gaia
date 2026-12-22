@@ -11,6 +11,7 @@
 @import "./theme.css";
 @import "./tokens.css";
 @import "./generated/palette-scopes.css";
+@import "./generated/image-tones.css";
 @import "./gaia.css";
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";

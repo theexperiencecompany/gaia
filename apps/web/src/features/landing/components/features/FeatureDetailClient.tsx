@@ -68,7 +68,7 @@ export function FeatureDetailClient({ feature }: Props) {
           priority
         />
         {/* Fade into page bg at the bottom */}
-        <div className="pointer-events-none absolute bottom-0 inset-x-0 h-40 bg-gradient-to-b from-transparent to-background" />
+        <div className="pointer-events-none absolute bottom-0 inset-x-0 hidden h-40 bg-gradient-to-b dark:block from-transparent to-background" />
 
         {/* Back link */}
         <div className="relative z-10 px-6">
