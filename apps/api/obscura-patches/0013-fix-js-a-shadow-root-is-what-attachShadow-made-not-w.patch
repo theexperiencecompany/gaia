@@ -1,0 +1,198 @@
+From ea2ebb5f68ce79648412b0a07e51b1b2843c268b Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Tue, 22 Dec 2026 23:55:44 +0530
+Subject: [PATCH 13/19] fix(js): a shadow root is what attachShadow made, not
+ what has its prototype
+
+---
+ crates/obscura-js/js/bootstrap.js | 38 +++++++++++++++++++------------
+ crates/obscura-js/src/runtime.rs  | 22 ++++++++++++++++++
+ 2 files changed, 45 insertions(+), 15 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index affeb878..dc16d38f 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -2114,6 +2114,13 @@ function _shallowCloneNode(node) {
+   return el;
+ }
+ 
++// What makes a node a shadow root is that attachShadow created it, not its
++// prototype: ShadyDOM (YouTube) sets ShadowRoot.prototype on a plain fragment
++// and appends it to its host.
++const _shadowRoots = new WeakSet();
++const _shadowRootAdd = _shadowRoots.add.bind(_shadowRoots);
++const _isShadowRoot = _shadowRoots.has.bind(_shadowRoots);
++
+ // EventTarget listener state belongs to the JS wrapper rather than the backing
+ // DOM node.  This is also what makes `new EventTarget()` and subclasses used by
+ // framework schedulers work: those targets deliberately have no native node id.
+@@ -2332,7 +2339,7 @@ function _domEventDispatch(target, event, authorDispatch = false) {
+   while (ancestor) {
+     path.push(ancestor);
+     if (retargets) retargets.push(retarget);
+-    if (ancestor instanceof ShadowRoot) {
++    if (_isShadowRoot(ancestor)) {
+       lastShadowIndex = path.length - 1;
+       if (event.composed) {
+         if (!retargets) retargets = Array(path.length).fill(target);
+@@ -2709,7 +2716,7 @@ function _nodeDocumentOf(node) {
+   let root = node;
+   for (let parent = root.parentNode; parent; parent = parent.parentNode) root = parent;
+   if (root.nodeType === 9 && root._detached) return root;
+-  if (root instanceof ShadowRoot && root.host) return _nodeDocumentOf(root.host);
++  if (_isShadowRoot(root) && root.host) return _nodeDocumentOf(root.host);
+   return root._nodeDocument || globalThis.document;
+ }
+ function _stampNodeDocument(node, doc) {
+@@ -2816,7 +2823,7 @@ function _ensureInsertionValidity(parent, node, child, method, replacing) {
+   }
+   const nodeType = node.nodeType;
+   if ((nodeType !== 1 && nodeType !== 3 && nodeType !== 4 && nodeType !== 7
+-      && nodeType !== 8 && nodeType !== 10 && nodeType !== 11) || node instanceof ShadowRoot) {
++      && nodeType !== 8 && nodeType !== 10 && nodeType !== 11) || _isShadowRoot(node)) {
+     throw _mutationError(
+       method,
+       `Nodes of type '${node.nodeName}' may not be inserted inside nodes of type '${parent.nodeName}'.`,
+@@ -2897,7 +2904,7 @@ function _convertNodesIntoNode(nodes, context) {
+ function _preInsertConverted(parent, args, context, reference, method) {
+   if (args.length === 1 && _isDomNode(args[0])) return _preInsertNode(parent, args[0], reference(), method);
+   const parentType = parent.nodeType;
+-  if (args.length > 1 && (parentType === 1 || parentType === 11) && !(parent instanceof ShadowRoot)) {
++  if (args.length > 1 && (parentType === 1 || parentType === 11) && !_isShadowRoot(parent)) {
+     const nodes = _plainInsertionNodes(parent, args, context);
+     const child = nodes && reference();
+     if (nodes && (child === null || (!nodes.includes(child) && child.parentNode === parent))) {
+@@ -3338,7 +3345,7 @@ class Node extends EventTarget {
+   }
+   getRootNode(options) {
+     const root = _wrap(+_dom("node_root", this._nid));
+-    if (options?.composed && root instanceof ShadowRoot) {
++    if (options?.composed && _isShadowRoot(root)) {
+       return root.host.getRootNode(options);
+     }
+     return root;
+@@ -11674,6 +11681,7 @@ globalThis.__notifyMutation = function(type, target_nid, addedNodes, removedNode
+ globalThis.ShadowRoot = class ShadowRoot extends DocumentFragment {
+   constructor(nid, host, options) {
+     super(nid);
++    _shadowRootAdd(this);
+     this._host = host;
+     this._mode = options.mode;
+     this._delegatesFocus = !!options.delegatesFocus;
+@@ -11688,7 +11696,7 @@ globalThis.ShadowRoot = class ShadowRoot extends DocumentFragment {
+   get clonable() { return this._clonable; }
+   get serializable() { return this._serializable; }
+   _assertInsertable(node, operation) {
+-    const createsComposedCycle = node instanceof ShadowRoot
++    const createsComposedCycle = _isShadowRoot(node)
+       || node === this._host
+       || !!(node?.contains && node.contains(this._host));
+     if (createsComposedCycle) {
+@@ -12455,7 +12463,7 @@ globalThis.Event = class Event {
+       let start = 0;
+       for (let i = 0; i < composedPath.length; i++) {
+         const node = composedPath[i];
+-        if (node instanceof ShadowRoot && node.mode === 'closed' &&
++        if (_isShadowRoot(node) && node.mode === 'closed' &&
+             !composedPath.slice(0, i + 1).includes(this.currentTarget)) start = i + 1;
+       }
+       return composedPath.slice(start);
+@@ -15209,7 +15217,7 @@ function _slotDirectAssigned(slot) {
+   const ids = _domParse("assigned_nodes", slot._nid);
+   if (ids === null || ids === undefined) return null; // not an HTML slot in a shadow tree
+   const root = slot.getRootNode();
+-  if (root instanceof ShadowRoot && root.slotAssignment === 'manual') return [];
++  if (_isShadowRoot(root) && root.slotAssignment === 'manual') return [];
+   return ids.map(_wrap).filter(Boolean);
+ }
+ function _slotFallbackChildren(slot) {
+@@ -18697,7 +18705,7 @@ function _shadowRootForHost(host, includeClosed) {
+   if (!includeClosed && parts[1] !== 'open') return null;
+   const rootNid = +parts[0];
+   let root = _cache.get(rootNid);
+-  if (!(root instanceof ShadowRoot)) {
++  if (!_isShadowRoot(root)) {
+     root = new ShadowRoot(rootNid, host, { mode: parts[1] });
+     _cache.set(rootNid, root);
+   }
+@@ -20894,7 +20902,7 @@ if (typeof Document !== 'undefined' && !Document.prototype.importNode) {
+   Document.prototype.importNode = function(node) {
+     const deep = arguments[1];
+     _requireNodeArgument(node, "importNode", 1, "Document");
+-    if (node.nodeType === 9 || node instanceof ShadowRoot) {
++    if (node.nodeType === 9 || _isShadowRoot(node)) {
+       throw new DOMException("Failed to execute 'importNode' on 'Document': The node provided is a document, which may not be imported.", "NotSupportedError");
+     }
+     const clone = _stampNodeDocument(node.cloneNode(!!deep), this);
+@@ -20921,7 +20929,7 @@ if (typeof Document !== 'undefined' && !Document.prototype.adoptNode) {
+     if (node.nodeType === 9) {
+       throw new DOMException("Failed to execute 'adoptNode' on 'Document': The node provided is a document, which may not be adopted.", "NotSupportedError");
+     }
+-    if (node instanceof ShadowRoot) {
++    if (_isShadowRoot(node)) {
+       throw new DOMException("Failed to execute 'adoptNode' on 'Document': The node provided is a shadow root, which may not be adopted.", "HierarchyRequestError");
+     }
+     const parent = node.parentNode;
+@@ -20949,7 +20957,7 @@ function _retargetPointHit(hit, root) {
+   while (hit) {
+     const hitRoot = hit.getRootNode();
+     if (hitRoot === root) return hit;
+-    if (!(hitRoot instanceof ShadowRoot)) return null;
++    if (!_isShadowRoot(hitRoot)) return null;
+     hit = hitRoot.host;
+   }
+   return null;
+@@ -21169,13 +21177,13 @@ const _installCaretGeometry = (function _installCaretGeometry() {
+     }
+     const roots = shadowRoots === undefined ? [] : Array.from(shadowRoots);
+     for (const root of roots) {
+-      if (!(root instanceof ShadowRoot)) throw new TypeError('Expected a ShadowRoot');
++      if (!_isShadowRoot(root)) throw new TypeError('Expected a ShadowRoot');
+     }
+     const state = nativeCaret(this, x, y);
+     if (!state) return null;
+     let root = state.node.getRootNode();
+-    while (root instanceof ShadowRoot && !roots.some(allowed => {
+-      for (let current = allowed; current instanceof ShadowRoot; current = current.host.getRootNode()) {
++    while (_isShadowRoot(root) && !roots.some(allowed => {
++      for (let current = allowed; _isShadowRoot(current); current = current.host.getRootNode()) {
+         if (current === root) return true;
+       }
+       return false;
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 106828cb..1db780a5 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -30649,6 +30649,28 @@ mod tests {
+         assert_eq!(result, serde_json::json!([true, true, "patched", true, false, false, false]));
+     }
+ 
++    // ShadyDOM (YouTube) gives a plain fragment ShadowRoot's prototype and appends it.
++    #[test]
++    fn a_fragment_with_shadow_roots_prototype_is_still_a_fragment() {
++        let mut rt = setup_runtime("<html><body><div id='host'></div></body></html>");
++        let result = rt
++            .evaluate(
++                r#"
++                const host = document.getElementById('host');
++                const fragment = document.createDocumentFragment();
++                fragment.appendChild(document.createElement('p'));
++                Object.setPrototypeOf(fragment, ShadowRoot.prototype);
++                Node.prototype.appendChild.call(host, fragment);
++                let refused = '';
++                try { document.body.appendChild(host.attachShadow({ mode: 'open' })); }
++                catch (error) { refused = error.name; }
++                return [host.innerHTML, refused];
++                "#,
++            )
++            .unwrap();
++        assert_eq!(result, serde_json::json!(["<p></p>", "HierarchyRequestError"]));
++    }
++
+     /// Framework schedulers commonly subclass EventTarget for their own
+     /// lifecycle events. These targets have no backing DOM node, but must
+     /// still deliver callbacks (including object, once, and signal listeners).
+-- 
+2.54.0 (Apple Git-157)
+

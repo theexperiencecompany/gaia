@@ -1,0 +1,64 @@
+From a7da04eca608418d420c250afba328396af206b7 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Tue, 22 Dec 2026 23:14:30 +0530
+Subject: [PATCH 09/19] fix(js): upgrade custom elements on importNode, and let
+ token lists be assigned
+
+---
+ crates/obscura-js/js/bootstrap.js | 26 ++++++++++++++++++++++++--
+ 1 file changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index ba3e0bbf..7d1a5a4f 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -4461,6 +4461,14 @@ function _offsetReference(element, horizontal) {
+   return document.body || null;
+ }
+ 
++// On an element whose interface lacks the property, the name is a plain expando.
++function _putForwardTokenList(el, prop, attr, value) {
++  if (el[prop] !== undefined) {
++    el.setAttribute(attr, String(value));
++    return;
++  }
++  Object.defineProperty(el, prop, { value, writable: true, enumerable: true, configurable: true });
++}
+ class Element extends Node {
+   get assignedSlot() { return _assignedSlot(this, 'element', 'elementAssignedSlot'); }
+   constructor(nid) {
+@@ -4639,6 +4647,12 @@ class Element extends Node {
+     if (!this._classList) this._classList = new DOMTokenList(this, "class");
+     return this._classList;
+   }
++  // [PutForwards=value]: assigning a string sets the attribute. Without a
++  // setter it throws in strict code, which every module is.
++  set classList(v) { this.setAttribute("class", String(v)); }
++  set relList(v) { _putForwardTokenList(this, "relList", "rel", v); }
++  set sandbox(v) { _putForwardTokenList(this, "sandbox", "sandbox", v); }
++  set sizes(v) { _putForwardTokenList(this, "sizes", "sizes", v); }
+   get relList() {
+     const ns = this.namespaceURI, ln = this.localName;
+     const ok = (ns === "http://www.w3.org/2000/svg" && ln === "a") ||
+@@ -20877,8 +20891,16 @@ if (typeof Document !== 'undefined' && !Document.prototype.importNode) {
+     if (node.nodeType === 9 || node instanceof ShadowRoot) {
+       throw new DOMException("Failed to execute 'importNode' on 'Document': The node provided is a document, which may not be imported.", "NotSupportedError");
+     }
+-    const clone = node.cloneNode(!!deep);
+-    return _stampNodeDocument(clone, this);
++    const clone = _stampNodeDocument(node.cloneNode(!!deep), this);
++    // The copy is created in this document, so defined elements in it are
++    // upgraded at once, before anything inserts them (Lit relies on it).
++    if (this === globalThis.document) {
++      const registry = globalThis.customElements;
++      for (const el of _definedCustomElementsIn(clone, true) || []) {
++        registry._upgradeElement(el, registry._registry.get(el.localName));
++      }
++    }
++    return clone;
+   };
+ }
+ 
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,178 @@
+From 980947d843653ba4ccfe6d495ba352be24762a69 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 00:24:08 +0530
+Subject: [PATCH 16/19] fix(layout): text links beside images and controls have
+ a box; display takes list-item and two keywords
+
+---
+ crates/obscura-js/src/ops.rs       |  2 +-
+ crates/obscura-js/src/runtime.rs   |  3 ++-
+ crates/obscura-render/src/dom.rs   | 40 ++++++++++++++++++++++++++++++
+ crates/obscura-render/src/style.rs | 31 ++++++++++++++++++++---
+ 4 files changed, 71 insertions(+), 5 deletions(-)
+
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index f714d2f4..27a70899 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -5204,7 +5204,7 @@ async fn fetch_url_inner(
+         } else {
+             None
+         };
+-        let document_url = (resource_type == ResourceType::Script)
++        let document_url = (resource_type != ResourceType::Document)
+             .then(|| script_document_url(&gs.url, gs.about_base_url.as_deref())).flatten();
+         (
+             jar,
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 1db780a5..ae6040e0 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -30633,7 +30633,8 @@ mod tests {
+         let result = rt
+             .evaluate(
+                 r#"
+-                HTMLDocument.prototype.marker = () => 'patched';
++                const marker = () => 'patched';
++                HTMLDocument.prototype.marker = marker;
+                 return [
+                     document instanceof HTMLDocument,
+                     document.constructor === HTMLDocument,
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 75eb5184..f39fa19e 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -8278,6 +8278,20 @@ fn layout_dom_once(
+     // block-in-inline split, CSS2 §9.2.1.1) from the geometry their
+     // descendants now have. This runs after the clip tree is resolved: an
+     // inline box never clips its descendants, so it does not affect it.
++    // A plain inline kept in a run that could not fold to shaped text (the run
++    // holds an image, a control or an inline-block) is in the same position:
++    // it was laid out box by box and has no box of its own.
++    ifc_items.split_inlines.extend(styles.iter().filter_map(|(&id, style)| {
++        let plain_inline = style.display == crate::Display::Inline
++            && !style.is_inline_block
++            && !style.is_replaced_box
++            && !style.display_contents
++            && style.float.is_none()
++            && !matches!(style.position, Some(taffy::Position::Absolute));
++        let boxless = rects.get(&id).is_none_or(|rect| rect.width <= 0.0 && rect.height <= 0.0)
++            && inline_fragments.get(&id).is_none_or(Vec::is_empty);
++        (plain_inline && boxless).then_some(id)
++    }));
+     synthesize_split_inline_fragments(
+         tree,
+         &ifc_items.split_inlines,
+@@ -16753,6 +16767,32 @@ mod tests {
+         assert!(shaped.width > 0.0, "{shaped:?}");
+     }
+ 
++    #[test]
++    fn a_text_link_beside_an_image_or_control_has_its_texts_box() {
++        let tree = parse_html(
++            r#"<style>html,body{margin:0;font:16px/20px sans-serif}</style><div><a id="image" href="/">One</a><img width="5" height="5"></div><div><a id="icon" href="/"><span>Two</span></a> <i style="display:inline-block;width:4px;height:4px"></i></div><div><input><a id="break" href="/">three<br></a></div><div><img width="5" height="5"><a id="empty" href="/"></a></div>"#,
++        );
++        let laid = layout_dom(&tree, (1280.0, 720.0));
++        let rect = |id: &str| laid.rects.get(&tree.get_element_by_id(id).unwrap()).copied();
++        for id in ["image", "icon", "break"] {
++            let link = rect(id).unwrap_or_else(|| panic!("{id} has a box"));
++            assert!(link.width > 15.0 && link.height > 10.0, "{id}: {link:?}");
++        }
++        assert!(rect("empty").is_none_or(|link| link.width == 0.0), "{:?}", rect("empty"));
++    }
++
++    #[test]
++    fn list_item_and_two_keyword_displays_replace_none() {
++        let tree = parse_html(
++            r#"<style>.hidden{display:none}.li{display:list-item}.bf{display:block flex}.ifr{display:inline flow-root;width:10px}</style><ul><li id="li" class="hidden li">x</li></ul><div id="bf" class="hidden bf"><p>a</p><p>b</p></div><b id="ifr" class="hidden ifr">y</b>"#,
++        );
++        let laid = layout_dom(&tree, (1280.0, 720.0));
++        let rect = |id: &str| laid.rects[&tree.get_element_by_id(id).unwrap()];
++        assert!(rect("li").height > 0.0, "{:?}", rect("li"));
++        assert!(rect("bf").height > 0.0, "{:?}", rect("bf"));
++        assert!((rect("ifr").width - 10.0).abs() < 0.5, "{:?}", rect("ifr"));
++    }
++
+     #[test]
+     fn a_link_around_an_image_has_the_images_box() {
+         let tree = parse_html(
+diff --git a/crates/obscura-render/src/style.rs b/crates/obscura-render/src/style.rs
+index 630f4364..f633ad14 100644
+--- a/crates/obscura-render/src/style.rs
++++ b/crates/obscura-render/src/style.rs
+@@ -861,6 +861,24 @@ fn unitless_math_tokens<'i, 't>(
+     Ok(())
+ }
+ 
++/// A `display` value in its single-keyword form: CSS Display 3 also writes it
++/// as an outer and an inner type (`block flex`, `inline flow-root`).
++fn legacy_display(value: &str) -> String {
++    let value = value.trim().to_ascii_lowercase();
++    let words: Vec<&str> = value.split_ascii_whitespace().collect();
++    let single = match words.as_slice() {
++        ["block", "flow"] | ["flow", "block"] | ["flow"] => "block",
++        ["inline", "flow"] | ["flow", "inline"] => "inline",
++        ["block", inner] | [inner, "block"] if *inner != "inline" => inner,
++        ["inline", "flow-root"] | ["flow-root", "inline"] => "inline-block",
++        ["inline", "flex"] | ["flex", "inline"] => "inline-flex",
++        ["inline", "grid"] | ["grid", "inline"] => "inline-grid",
++        ["inline", "table"] | ["table", "inline"] => "inline-table",
++        _ => return value.clone(),
++    };
++    single.to_string()
++}
++
+ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+     match name {
+         "direction" => {
+@@ -875,7 +893,7 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+             resolve_logical_borders(style);
+         }
+         "display" => {
+-            let value = value.trim().to_ascii_lowercase();
++            let value = legacy_display(value);
+             if matches!(
+                 value.as_str(),
+                 "none"
+@@ -886,6 +904,8 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+                     | "grid"
+                     | "inline-grid"
+                     | "block"
++                    | "list-item"
++                    | "table-caption"
+                     | "flow-root"
+                     | "table"
+                     | "inline-table"
+@@ -932,7 +952,9 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+                     style.display = crate::Display::Grid;
+                     style.is_inline_block = true;
+                 }
+-                "block" => style.display = crate::Display::Block,
++                // The marker is painted from the element and its list-style, so
++                // the box itself is a block.
++                "block" | "list-item" | "table-caption" => style.display = crate::Display::Block,
+                 "flow-root" => {
+                     style.display = crate::Display::Block;
+                     style.flow_root = true;
+@@ -2355,7 +2377,7 @@ pub fn supports_declaration(name: &str, value: &str) -> bool {
+     }
+     match name.as_str() {
+         "display" => matches!(
+-            value.to_ascii_lowercase().as_str(),
++            legacy_display(value).as_str(),
+             "none"
+                 | "flex"
+                 | "inline-flex"
+@@ -2364,6 +2386,9 @@ pub fn supports_declaration(name: &str, value: &str) -> bool {
+                 | "grid"
+                 | "inline-grid"
+                 | "block"
++                | "list-item"
++                | "table-caption"
++                | "table-cell"
+                 | "flow-root"
+                 | "table"
+                 | "inline-table"
+-- 
+2.54.0 (Apple Git-157)
+

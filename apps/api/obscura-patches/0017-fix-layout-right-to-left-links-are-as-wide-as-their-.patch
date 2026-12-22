@@ -1,0 +1,86 @@
+From f1fcd1b1fe1b2fcfd600a6d1b61741ac02d37604 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 00:26:55 +0530
+Subject: [PATCH 17/19] fix(layout): right-to-left links are as wide as their
+ text
+
+---
+ crates/obscura-render/src/dom.rs    | 19 +++++++++++++++++++
+ crates/obscura-render/src/inline.rs | 24 ++++++++++++++++++++++++
+ 2 files changed, 43 insertions(+)
+
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index f39fa19e..ce49afc2 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -16767,6 +16767,25 @@ mod tests {
+         assert!(shaped.width > 0.0, "{shaped:?}");
+     }
+ 
++    #[cfg(feature = "paint")]
++    #[test]
++    fn right_to_left_links_have_their_texts_width() {
++        let tree = parse_html(
++            r#"<style>html,body{margin:0;font:16px/20px sans-serif}</style><p><a id="first" href="/">انجمن</a> | <a id="second" href="/">سلام</a></p><p dir="rtl">سلام <a id="mixed" href="/">انجمن link</a></p>"#,
++        );
++        let laid = layout_dom(&tree, (1280.0, 720.0));
++        let rect = |id: &str| laid.rects[&tree.get_element_by_id(id).unwrap()];
++        for id in ["first", "second", "mixed"] {
++            assert!(rect(id).width > 15.0, "{id}: {:?}", rect(id));
++            assert!(rect(id).x >= 0.0 && rect(id).x + rect(id).width <= 1280.5, "{id}: {:?}", rect(id));
++        }
++        let (first, second) = (rect("first"), rect("second"));
++        assert!(
++            second.x + second.width <= first.x + 0.5 || first.x + first.width <= second.x + 0.5,
++            "links must not overlap: {first:?} {second:?}"
++        );
++    }
++
+     #[test]
+     fn a_text_link_beside_an_image_or_control_has_its_texts_box() {
+         let tree = parse_html(
+diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
+index b58a8709..4f53e217 100644
+--- a/crates/obscura-render/src/inline.rs
++++ b/crates/obscura-render/src/inline.rs
+@@ -2477,6 +2477,17 @@ impl TextEngine {
+                     } else {
+                         run.line_w + line_edge_advance(item, line_start, line_end)
+                     };
++                    // Right-to-left text runs from its start cursor leftwards, so
++                    // the two cursors are not its left and right edges.
++                    let (raw_left, raw_right) = rtl_glyph_extent(
++                        &run,
++                        owner.start.saturating_sub(paragraph_start),
++                        owner.end.saturating_sub(paragraph_start),
++                    )
++                    .map_or((raw_left, raw_right), |(left, right)| {
++                        let edges = owner.start_edge.border_padding() + owner.end_edge.border_padding();
++                        (left, right + edges)
++                    });
+                     let x = item.origin.0 + first_line_offset + alignment_shift + raw_left;
+                     let width = (raw_right - raw_left).max(0.0);
+                     let baseline_y = item.origin.1 + run.line_y;
+@@ -3434,6 +3445,19 @@ fn run_cursor_x(run: &cosmic_text::LayoutRun<'_>, byte: usize) -> f32 {
+     }
+ }
+ 
++/// Leftmost and rightmost edge of a source range's glyphs on one line, when any
++/// of them is right-to-left; None for left-to-right text.
++fn rtl_glyph_extent(run: &cosmic_text::LayoutRun<'_>, start: usize, end: usize) -> Option<(f32, f32)> {
++    let mut extent: Option<(f32, f32)> = None;
++    let mut rtl = false;
++    for glyph in run.glyphs.iter().filter(|glyph| glyph.start < end && glyph.end > start) {
++        rtl |= glyph.level.is_rtl();
++        let right = glyph.x + glyph.w;
++        extent = Some(extent.map_or((glyph.x, right), |(l, r)| (l.min(glyph.x), r.max(right))));
++    }
++    extent.filter(|_| rtl)
++}
++
+ fn visual_line_source_bounds(item: &InlineItem, run: &cosmic_text::LayoutRun<'_>,
+     paragraph_start: usize) -> (usize, usize)
+ {
+-- 
+2.54.0 (Apple Git-157)
+

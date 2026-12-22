@@ -1,0 +1,215 @@
+From fc8171b565346b5504505269fbcaaff5f8ed7629 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Tue, 22 Dec 2026 23:57:05 +0530
+Subject: [PATCH 14/19] fix(net): a fetch() declares itself as one, not as a
+ page navigation
+
+---
+ crates/obscura-js/src/ops.rs                  | 57 ++++++++++---------
+ .../tests/dynamic_script_headers.rs           | 37 ++++--------
+ 2 files changed, 43 insertions(+), 51 deletions(-)
+
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index d3dff37e..c290a038 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -5052,7 +5052,7 @@ fn script_document_url(url: &str, about_base_url: Option<&str>) -> Option<url::U
+ 
+ /// `Sec-Fetch-Site` keeps the least trusted site relationship seen across a
+ /// script request's redirect chain.
+-fn script_fetch_site(
++fn subresource_fetch_site(
+     document: &url::Url,
+     target: &url::Url,
+     prior_site: &'static str,
+@@ -5072,7 +5072,7 @@ fn script_fetch_site(
+ /// the policy withholds it (a non-HTTP document, or an https document
+ /// requesting an http script). Mirrors the rule obscura-net already applies to
+ /// the subresources the page scheduler fetches.
+-fn script_referer(document: &url::Url, target: &url::Url, prior_site: &'static str) -> Option<String> {
++fn subresource_referer(document: &url::Url, target: &url::Url, prior_site: &'static str) -> Option<String> {
+     if !matches!(document.scheme(), "http" | "https")
+         || !matches!(target.scheme(), "http" | "https")
+         || (document.scheme() == "https" && target.scheme() == "http")
+@@ -5090,25 +5090,33 @@ fn script_referer(document: &url::Url, target: &url::Url, prior_site: &'static s
+     }
+ }
+ 
+-/// The request headers a browser sends for a script subresource (issue #40):
+-/// several CDNs answer HTTP 403 to a script request that carries no `Accept`,
+-/// no `Referer` and no `Sec-Fetch-*` metadata. The `User-Agent` is not here:
+-/// the caller already sends the one the main navigation uses.
+-fn script_subresource_headers(
++/// The request headers a browser sends for a subresource (issue #40): several
++/// CDNs answer HTTP 403 to a script request that carries no `Accept`, no
++/// `Referer` and no `Sec-Fetch-*` metadata, and the stealth transport's own
++/// defaults describe a page navigation, which a `fetch()` is not. The
++/// `User-Agent` is not here: the caller already sends the navigation's.
++fn subresource_headers(
++    resource_type: ResourceType,
++    mode: &str,
+     document: &url::Url,
+     target: &url::Url,
+     prior_site: &'static str,
+ ) -> Vec<(&'static str, String)> {
++    let (accept, destination, mode) = match resource_type {
++        ResourceType::Script => ("*/*", "script", "no-cors"),
++        ResourceType::Stylesheet => ("text/css,*/*;q=0.1", "style", "no-cors"),
++        _ => ("*/*", "empty", mode),
++    };
+     let mut headers = vec![
+-        ("Accept", "*/*".to_string()),
+-        ("Sec-Fetch-Dest", "script".to_string()),
+-        ("Sec-Fetch-Mode", "no-cors".to_string()),
++        ("Accept", accept.to_string()),
++        ("Sec-Fetch-Dest", destination.to_string()),
++        ("Sec-Fetch-Mode", mode.to_string()),
+         (
+             "Sec-Fetch-Site",
+-            script_fetch_site(document, target, prior_site).to_string(),
++            subresource_fetch_site(document, target, prior_site).to_string(),
+         ),
+     ];
+-    if let Some(referer) = script_referer(document, target, prior_site) {
++    if let Some(referer) = subresource_referer(document, target, prior_site) {
+         headers.push(("Referer", referer));
+     }
+     headers
+@@ -5574,7 +5582,7 @@ async fn fetch_url_inner(
+     let mut redirected_from = Vec::new();
+     let mut crossed_origin = is_cross_origin;
+     let cookie_initiator = url::Url::parse(&page_origin).ok();
+-    let mut script_redirect_site = "same-origin";
++    let mut redirect_site = "same-origin";
+     let response = loop {
+         let mut req = client
+             .request(current_method.clone(), &current_url)
+@@ -5588,16 +5596,14 @@ async fn fetch_url_inner(
+             req = req.header("Origin", &page_origin);
+         }
+ 
+-        // A script destination is fetched with the headers a browser sends for
+-        // a script subresource (issue #40). Every other destination keeps
+-        // sending exactly what it sent before, and a header the caller set
+-        // explicitly always wins.
+-        if resource_type == ResourceType::Script {
++        // A header the caller set explicitly always wins. A frame's document is
++        // a navigation and keeps the headers of one.
++        if resource_type != ResourceType::Document {
+             if let (Some(document), Ok(target)) =
+                 (document_url.as_ref(), url::Url::parse(&current_url))
+             {
+                 for (name, value) in
+-                    script_subresource_headers(document, &target, script_redirect_site)
++                    subresource_headers(resource_type, &mode, document, &target, redirect_site)
+                 {
+                     if !current_headers
+                         .keys()
+@@ -5793,7 +5799,7 @@ async fn fetch_url_inner(
+             current_body = body;
+         }
+         if let Some(document) = document_url.as_ref() {
+-            script_redirect_site = script_fetch_site(document, &base, script_redirect_site);
++            redirect_site = subresource_fetch_site(document, &base, redirect_site);
+         }
+         redirected_from.push(base);
+     };
+@@ -5957,7 +5963,7 @@ async fn stealth_fetch_all(
+         .map(|request_origin| request_origin != page_origin)
+         .unwrap_or(false);
+     let cookie_initiator = url::Url::parse(&page_origin).ok();
+-    let mut script_redirect_site = "same-origin";
++    let mut redirect_site = "same-origin";
+ 
+     let response = loop {
+         let parsed_current = match url::Url::parse(&current_url) {
+@@ -5979,12 +5985,11 @@ async fn stealth_fetch_all(
+         for (k, v) in &current_headers {
+             req_headers.insert(k.to_lowercase(), v.clone());
+         }
+-        // A script destination is fetched with the headers a browser sends for
+-        // a script subresource (issue #40); other destinations are untouched.
+-        if resource_type == ResourceType::Script {
++        // A frame's document is a navigation and keeps the headers of one.
++        if resource_type != ResourceType::Document {
+             if let Some(document) = document_url.as_ref() {
+                 for (name, value) in
+-                    script_subresource_headers(document, &parsed_current, script_redirect_site)
++                    subresource_headers(resource_type, &mode, document, &parsed_current, redirect_site)
+                 {
+                     let key = name.to_ascii_lowercase();
+                     if !req_headers.contains_key(&key) {
+@@ -6117,7 +6122,7 @@ async fn stealth_fetch_all(
+             current_body = body;
+         }
+         if let Some(document) = document_url.as_ref() {
+-            script_redirect_site = script_fetch_site(document, &parsed_current, script_redirect_site);
++            redirect_site = subresource_fetch_site(document, &parsed_current, redirect_site);
+         }
+         redirected_from.push(parsed_current);
+     };
+diff --git a/crates/obscura-js/tests/dynamic_script_headers.rs b/crates/obscura-js/tests/dynamic_script_headers.rs
+index 8fb0ad05..ff3856b7 100644
+--- a/crates/obscura-js/tests/dynamic_script_headers.rs
++++ b/crates/obscura-js/tests/dynamic_script_headers.rs
+@@ -350,17 +350,17 @@ async fn a_cross_site_redirect_back_to_the_document_keeps_its_site_and_referrer(
+     assert_script_redirect_back_to_document("localhost", "cross-site").await;
+ }
+ 
+-/// A destination that is not a script keeps sending exactly what it sent
+-/// before: the script subresource headers belong to script requests only.
++/// A `fetch()` says it is one: an empty destination in the request's own mode,
++/// never a script or a navigation. A header the page set wins.
+ #[tokio::test(flavor = "current_thread")]
+-async fn a_plain_fetch_does_not_gain_script_headers() {
++async fn a_plain_fetch_sends_fetch_headers() {
+     let (origin, requests) = spawn_recording_server(script_response);
+     let document_url = format!("{origin}/page");
+     let mut runtime = runtime_for(&document_url).await;
+ 
+     let value = runtime
+         .evaluate_for_cdp(
+-            r#"(async () => (await fetch("/data.js")).text())()"#,
++            r#"(async () => (await fetch("/data.js", { headers: { Accept: "application/json" } })).text())()"#,
+             true,
+             true,
+         )
+@@ -371,27 +371,14 @@ async fn a_plain_fetch_does_not_gain_script_headers() {
+     assert_eq!(value, serde_json::json!(SCRIPT_BODY));
+ 
+     let request = only_request(&requests);
+-    for name in [
+-        "referer",
+-        "sec-fetch-dest",
+-        "sec-fetch-mode",
+-        "sec-fetch-site",
++    for (name, expected) in [
++        ("accept", "application/json"),
++        ("sec-fetch-dest", "empty"),
++        ("sec-fetch-mode", "cors"),
++        ("sec-fetch-site", "same-origin"),
++        ("referer", document_url.as_str()),
+     ] {
+-        assert!(
+-            !header_names(&request).iter().any(|sent| sent == name),
+-            "a non-script destination must not send `{name}`: {request}"
+-        );
++        assert_eq!(header_count(&request, name), 1, "`{name}` is sent once: {request}");
++        assert_eq!(header_value(&request, name).as_deref(), Some(expected), "{request}");
+     }
+-    // The transport already sends its own `Accept: */*` for every request;
+-    // a non-script destination must keep exactly that one header.
+-    assert_eq!(
+-        header_count(&request, "accept"),
+-        1,
+-        "a non-script destination must keep the single transport `Accept`: {request}"
+-    );
+-    assert_eq!(
+-        header_value(&request, "accept").as_deref(),
+-        Some("*/*"),
+-        "a non-script destination must not change the transport `Accept`: {request}"
+-    );
+ }
+-- 
+2.54.0 (Apple Git-157)
+

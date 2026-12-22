@@ -208,7 +208,7 @@ Fortress release the gaia-fortress image pins (`FORTRESS_BIN`), which only Fortr
 identity test launches. In CI the engine
 slices run as their own job, `test-python-engines` (test-python's steps by YAML
 alias), which needs `obscura-bin`: that job builds Obscura through
-`.github/actions/build-obscura` (the composite obscura-compat uses, one GHA cache
+`.github/actions/build-obscura` (one GHA cache
 scope) under a 60-minute cap, so a cold build never spends the slice's 15. The
 slice finds both engines through `scripts/ci/browser.sh locate` and fails, never
 skips, when either is missing. Both jobs are advisory (the founder, 2026-12-20:

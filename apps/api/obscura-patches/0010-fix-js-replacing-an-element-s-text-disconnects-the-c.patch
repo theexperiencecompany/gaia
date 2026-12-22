@@ -1,0 +1,33 @@
+From f28b302139b55c1d0a33271310def9eacd43667e Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Tue, 22 Dec 2026 23:41:55 +0530
+Subject: [PATCH 10/19] fix(js): replacing an element's text disconnects the
+ custom elements it held
+
+---
+ crates/obscura-js/js/bootstrap.js | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 7d1a5a4f..659b0bdb 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -3144,6 +3144,7 @@ class Node extends EventTarget {
+     const observed = _hasMutationObservers();
+     const removedNodes = observed ? oldChildren.map(_wrap).filter(Boolean) : null;
+     const doc = _foreignDocumentCount ? _nodeDocumentForInsertion(this) : null;
++    const leavingCustomElements = _connectedCustomElementsIn(this, false);
+     for (const c of oldChildren) {
+       const child = _wrap(c);
+       if (child) _detachStyleSheetsInSubtree(child);
+@@ -3163,6 +3164,7 @@ class Node extends EventTarget {
+     if (observed && (addedNodes.length || removedNodes.length)) {
+       _queueTreeMutationRecord(this, addedNodes, removedNodes, null, null);
+     }
++    _disconnectCustomElements(leavingCustomElements);
+   }
+   get nodeValue() {
+     const t = this.nodeType;
+-- 
+2.54.0 (Apple Git-157)
+

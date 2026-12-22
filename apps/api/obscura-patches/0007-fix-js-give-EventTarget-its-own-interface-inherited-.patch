@@ -1,0 +1,392 @@
+From ed295b2d3e1f4a515a03b983fb9b24126fc48c78 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Tue, 22 Dec 2026 22:32:10 +0530
+Subject: [PATCH 07/19] fix(js): give EventTarget its own interface, inherited
+ by window and every node
+
+---
+ crates/obscura-js/js/bootstrap.js |  86 +++++---------
+ crates/obscura-js/src/runtime.rs  | 191 ++++++++++++++++++++++++++++++
+ 2 files changed, 218 insertions(+), 59 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 3d6957c8..ba3e0bbf 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -68,6 +68,7 @@ const __obscuraCore = globalThis.Deno.core;
+     //   Object.getOwnPropertyDescriptor(window, 'Node').enumerable
+     // Pre-declaring them non-enumerable here is enough -- per the note above,
+     // the later `globalThis.X = X` assignments only update the value.
++    'EventTarget', 'Window',
+     'Node', 'Element', 'Document', 'DocumentFragment', 'DocumentType',
+     'DOMImplementation', 'Navigator', 'PluginArray', 'Plugin', 'MimeType', 'MimeTypeArray',
+     'Animation', 'KeyframeEffect', 'DocumentTimeline',
+@@ -133,21 +134,34 @@ Object.defineProperty(globalThis, "__obscura_binding_called", {
+ 
+ globalThis.__obscura_errors = [];
+ 
+-globalThis.addEventListener = globalThis.addEventListener || function(){};
+ globalThis.onunhandledrejection = function(e) { if (e?.preventDefault) e.preventDefault(); };
+ 
+ globalThis.onerror = function(msg, src, line, col, error) {
+   globalThis.__obscura_errors.push({msg: String(msg), src: String(src||""), line, error: String(error||"")});
+ };
+-globalThis.addEventListener = function(type, fn, options) {
+-  _eventTargetAdd(globalThis, type, fn, options);
+-};
+-globalThis.removeEventListener = function(type, fn, options) {
+-  _eventTargetRemove(globalThis, type, fn, options);
+-};
+-globalThis.dispatchEvent = function(event) {
+-  return _eventTargetDispatch(globalThis, event, true);
+-};
++// Window and every node inherit these three from EventTarget.prototype and own
++// no copy. ShadyDOM (YouTube) saves the descriptors it finds there and calls
++// them on window and on elements. A bare call has no receiver: per WebIDL that
++// is the global object.
++class EventTarget {
++  addEventListener(type, callback, options) {
++    _eventTargetAdd(this ?? globalThis, type, callback, options);
++  }
++  removeEventListener(type, callback, options) {
++    _eventTargetRemove(this ?? globalThis, type, callback, options);
++  }
++  dispatchEvent(event) {
++    const target = this ?? globalThis;
++    return target instanceof Element || target instanceof Document
++      ? _domEventDispatch(target, event, true)
++      : _eventTargetDispatch(target, event, true);
++  }
++}
++globalThis.EventTarget = EventTarget;
++globalThis.Window = function Window() { throw new TypeError("Illegal constructor"); };
++Object.setPrototypeOf(globalThis.Window, EventTarget);
++Object.setPrototypeOf(globalThis.Window.prototype, EventTarget.prototype);
++Object.setPrototypeOf(globalThis, globalThis.Window.prototype);
+ 
+ let _domMutationEpoch = 0;
+ let _treeMutationEpoch = 0;
+@@ -3077,7 +3091,7 @@ function _attributePositionKey(node) {
+   return _attributePositionOrder.get(node);
+ }
+ 
+-class Node {
++class Node extends EventTarget {
+   static ELEMENT_NODE = 1;
+   static ATTRIBUTE_NODE = 2;
+   static TEXT_NODE = 3;
+@@ -3098,7 +3112,7 @@ class Node {
+   static DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC = 32;
+ 
+   #childList;
+-  constructor(nid) { this._nid = nid; }
++  constructor(nid) { super(); this._nid = nid; }
+   get nodeType() { return +_dom("node_type", this._nid); }
+   get nodeName() { return _domParse("node_name", this._nid) || ""; }
+   get ownerDocument() { return _nodeDocumentOf(this); }
+@@ -3386,15 +3400,6 @@ class Node {
+     return true;
+   }
+   isSameNode(other) { return !!other && this._nid === other._nid; }
+-  addEventListener(type, callback, options) {
+-    _eventTargetAdd(this, type, callback, options);
+-  }
+-  removeEventListener(type, callback, options) {
+-    _eventTargetRemove(this, type, callback, options);
+-  }
+-  dispatchEvent(event) {
+-    return _eventTargetDispatch(this, event, true);
+-  }
+ }
+ class CharacterData extends Node {
+   get data() {
+@@ -4932,15 +4937,6 @@ class Element extends Node {
+     }
+     return null;
+   }
+-  addEventListener(type, handler, opts) {
+-    _eventTargetAdd(this, type, handler, opts);
+-  }
+-  removeEventListener(type, handler, opts) {
+-    _eventTargetRemove(this, type, handler, opts);
+-  }
+-  dispatchEvent(event) {
+-    return _domEventDispatch(this, event, true);
+-  }
+   _resolveInlineHandler(name) {
+     if (!_scriptingEnabled) return null;
+     // name = 'onclick' / 'onsubmit' / etc. Compile the content attribute
+@@ -7179,15 +7175,6 @@ class Document extends Node {
+     if (this !== globalThis.document) { range._sc = this; range._ec = this; }
+     return range;
+   }
+-  addEventListener(type, fn, opts) {
+-    _eventTargetAdd(this, type, fn, opts);
+-  }
+-  removeEventListener(type, fn, opts) {
+-    _eventTargetRemove(this, type, fn, opts);
+-  }
+-  dispatchEvent(event) {
+-    return _domEventDispatch(this, event, true);
+-  }
+   createTreeWalker(root, whatToShow, filter) {
+     // whatToShow is unsigned long; default SHOW_ALL only when the arg is omitted.
+     // An explicit 0 (show nothing) must stay 0, not become SHOW_ALL.
+@@ -8555,24 +8542,10 @@ function _isWindowReflectingBodyElement(element) {
+   return (name === 'body' || name === 'frameset') && element === _windowReflectingBodyElement();
+ }
+ 
+-globalThis.Window = globalThis.Window || function Window() {};
+ Object.defineProperty(globalThis.Window, Symbol.hasInstance, {
+   value(obj) { return obj === globalThis || (obj && obj.window === obj); },
+   configurable: true,
+ });
+-// A browser global is a Window object, not merely an object accepted by
+-// `Window[Symbol.hasInstance]`. Framework environment gates (including Ember's)
+-// also require the direct identity `self.constructor === Window`; leaving the
+-// inherited Object constructor makes them enter their server-rendering path
+-// and hand string selectors to DOM render operations.
+-Object.defineProperty(globalThis, 'constructor', {
+-  value: globalThis.Window,
+-  writable: true,
+-  configurable: true,
+-  enumerable: false,
+-});
+-
+-
+ // Remove the static _iframeRegistry and replace with dynamic getters.
+ Object.defineProperty(globalThis, 'length', {
+   get() {
+@@ -15971,7 +15944,6 @@ for (const _proto of [Document.prototype, DocumentFragment.prototype]) {
+   _proto.prepend = Element.prototype.prepend;
+   _proto.replaceChildren = Element.prototype.replaceChildren;
+ }
+-globalThis.EventTarget = Node;
+ globalThis.HTMLCollection = class HTMLCollection extends Array {
+   item(i) {
+     i = i >>> 0;
+@@ -20028,9 +20000,7 @@ if (typeof FileReader === 'undefined') {
+ // forever otherwise. Fire `open` after a microtask so the consumer at least
+ // proceeds; subsequent messages never arrive, which is no worse than the
+ // current "no signal whatsoever" behaviour.
+-// Minimal EventTarget shared by socket-like classes. Real `EventTarget` is
+-// currently aliased to `Node`, which would drag DOM-tree assumptions into a
+-// `WebSocket`. Defining a private shim avoids that.
++// Minimal EventTarget shared by socket-like classes.
+ function _makeListenerBox(self) {
+   const map = new Map();
+   self.addEventListener = function (type, fn) {
+@@ -20235,8 +20205,6 @@ if (typeof BroadcastChannel === 'undefined') {
+     }
+     get [Symbol.toStringTag]() { return 'BroadcastChannel'; }
+   };
+-  // EventTarget is currently Node-backed in this runtime; link the prototype
+-  // without invoking Node's DOM-node constructor or exposing a fake `_nid`.
+   Object.setPrototypeOf(globalThis.BroadcastChannel.prototype, globalThis.EventTarget.prototype);
+ }
+ 
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 5e3e84e6..20aa9736 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -30334,6 +30334,197 @@ mod tests {
+         assert_eq!(result, serde_json::json!(["menu", "true"]));
+     }
+ 
++    // ShadyDOM (Polymer, YouTube) saves the descriptors it finds on
++    // EventTarget.prototype as `__shady_native_*` and calls them on window and
++    // on nodes. That needs the browser shape: one EventTarget.prototype that
++    // window (through Window.prototype) and every node inherit from, and no own
++    // copies anywhere below it.
++    #[test]
++    fn window_and_nodes_share_one_event_target_prototype() {
++        let mut rt = setup_runtime("<html><body><div id='a'></div></body></html>");
++        let result = rt
++            .evaluate(
++                r#"
++                const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
++                const ET = EventTarget.prototype;
++                const owners = [window, Window.prototype, Node.prototype, Element.prototype, Document.prototype]
++                    .filter(o => ['addEventListener', 'removeEventListener', 'dispatchEvent'].some(k => has(o, k)));
++                return [
++                    Object.getPrototypeOf(window) === Window.prototype,
++                    Object.getPrototypeOf(Window.prototype) === ET,
++                    Object.getPrototypeOf(Node.prototype) === ET,
++                    EventTarget !== Node,
++                    window instanceof EventTarget,
++                    window.constructor === Window,
++                    owners.length,
++                    new EventTarget() instanceof Node,
++                ];
++                "#,
++            )
++            .unwrap();
++        assert_eq!(
++            result,
++            serde_json::json!([true, true, true, true, true, true, 0, false])
++        );
++    }
++
++    #[test]
++    fn shadydom_native_event_capture_reaches_window_elements_and_document() {
++        let mut rt = setup_runtime("<html><body><div id='a'></div></body></html>");
++        // The first half is what ShadyDOM's addNativePrefixedProperties does.
++        let result = rt
++            .evaluate(
++                r#"
++                const props = ['dispatchEvent', 'addEventListener', 'removeEventListener'];
++                const copy = (proto) => {
++                    for (const name of props) {
++                        const d = Object.getOwnPropertyDescriptor(proto, name);
++                        if (d) Object.defineProperty(proto, '__shady_native_' + name, d);
++                    }
++                };
++                copy(window.EventTarget.prototype);
++                if (window.__shady_native_addEventListener === undefined) copy(Window.prototype);
++                const seen = [];
++                window.__shady_native_addEventListener('w', (e) => seen.push('window:' + (e.target === window)));
++                window.__shady_native_dispatchEvent(new Event('w'));
++                const el = document.getElementById('a');
++                const onEl = () => seen.push('element');
++                el.__shady_native_addEventListener('e', onEl);
++                document.__shady_native_addEventListener('e', () => seen.push('document'));
++                el.__shady_native_dispatchEvent(new Event('e', { bubbles: true }));
++                el.__shady_native_removeEventListener('e', onEl);
++                el.dispatchEvent(new Event('e'));
++                // The methods are strict, so a bare call has an undefined
++                // receiver, which WebIDL treats as the global.
++                const add = window.addEventListener;
++                add('bare', () => seen.push('bare'));
++                window.dispatchEvent(new Event('bare'));
++                return seen;
++                "#,
++            )
++            .unwrap();
++        assert_eq!(
++            result,
++            serde_json::json!(["window:true", "element", "document", "bare"])
++        );
++    }
++
++    // Polymer's and ShadyDOM's microtask queues flip the textContent of a
++    // detached text node under a characterData MutationObserver.
++    #[test]
++    fn text_node_text_content_replaces_data_and_queues_character_data() {
++        let mut rt = setup_runtime("<html><body></body></html>");
++        let result = rt
++            .evaluate(
++                r#"
++                const node = document.createTextNode('');
++                const observer = new MutationObserver(() => {});
++                observer.observe(node, { characterData: true });
++                node.textContent = 1;
++                const afterText = [node.data, node.childNodes.length];
++                node.nodeValue = 'two';
++                const records = observer.takeRecords();
++                const comment = document.createComment('x');
++                comment.textContent = null;
++                return [afterText, node.data, records.map(r => r.type), comment.data];
++                "#,
++            )
++            .unwrap();
++        assert_eq!(
++            result,
++            serde_json::json!([["1", 0], "two", ["characterData", "characterData"], ""])
++        );
++    }
++
++    #[test]
++    fn custom_element_reactions_follow_dom_changes() {
++        let mut rt = setup_runtime(
++            "<html><body><template id='t'><p><x-item a='1'></x-item></p></template><div id='host'></div></body></html>",
++        );
++        let result = rt
++            .evaluate(
++                r#"
++                const log = [];
++                class Item extends HTMLElement {
++                    static get observedAttributes() { return ['a']; }
++                    constructor() { super(); log.push('construct'); }
++                    connectedCallback() { log.push('connected'); }
++                    disconnectedCallback() { log.push('disconnected'); }
++                    attributeChangedCallback(name, oldValue, value) {
++                        log.push(`attr ${name} ${oldValue} ${value}`);
++                    }
++                }
++                customElements.define('x-item', Item);
++                const host = document.getElementById('host');
++                // importNode creates the elements in this document: upgraded,
++                // with their observed attributes, but not connected.
++                const fragment = document.importNode(document.getElementById('t').content, true);
++                log.push('imported ' + (fragment.querySelector('x-item') instanceof Item));
++                host.appendChild(fragment);
++                const item = host.querySelector('x-item');
++                item.setAttribute('a', '2');
++                item.setAttribute('b', '3');
++                item.removeAttribute('a');
++                item.remove();
++                host.innerHTML = '<x-item></x-item>';
++                log.push('parsed ' + (host.firstChild instanceof Item));
++                host.textContent = '';
++                const shadowHost = document.createElement('div');
++                document.body.appendChild(shadowHost);
++                shadowHost.attachShadow({ mode: 'open' }).innerHTML = '<x-item></x-item>';
++                return log;
++                "#,
++            )
++            .unwrap();
++        assert_eq!(
++            result,
++            serde_json::json!([
++                "construct",
++                "attr a null 1",
++                "imported true",
++                "connected",
++                "attr a 1 2",
++                "attr a 2 null",
++                "disconnected",
++                "construct",
++                "connected",
++                "parsed true",
++                "disconnected",
++                "construct",
++                "connected"
++            ])
++        );
++    }
++
++    // classList, relList, sandbox and sizes are [PutForwards=value].
++    #[test]
++    fn token_list_assignment_sets_the_attribute() {
++        let mut rt = setup_runtime("<html><body></body></html>");
++        let result = rt
++            .evaluate(
++                r#"
++                return (function () {
++                "use strict";
++                const frame = document.createElement('iframe');
++                frame.sandbox = 'allow-scripts allow-forms';
++                const link = document.createElement('link');
++                link.relList = 'preload';
++                const div = document.createElement('div');
++                div.classList = 'a b';
++                div.sandbox = 'expando';
++                return [frame.getAttribute('sandbox'), frame.sandbox.length,
++                        link.getAttribute('rel'), div.className, div.sandbox,
++                        div.hasAttribute('sandbox')];
++                })();
++                "#,
++            )
++            .unwrap();
++        assert_eq!(
++            result,
++            serde_json::json!(["allow-scripts allow-forms", 2, "preload", "a b", "expando", false])
++        );
++    }
++
+     /// Framework schedulers commonly subclass EventTarget for their own
+     /// lifecycle events. These targets have no backing DOM node, but must
+     /// still deliver callbacks (including object, once, and signal listeners).
+-- 
+2.54.0 (Apple Git-157)
+
