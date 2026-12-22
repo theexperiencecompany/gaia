@@ -10171,7 +10171,7 @@ export interface components {
             source_conversation_id?: string | null;
             /**
              * Stop After
-             * @description Stop executing after this date (optional); defaults to 180 days after creation
+             * @description Stop executing after this date (optional); without one it never stops on its own
              */
             stop_after?: string | null;
             /**

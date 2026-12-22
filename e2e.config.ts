@@ -5,7 +5,7 @@ import { htmlReporter } from "@e2e-dev/html-reporter";
 import { web } from "@e2e-dev/web";
 import type { E2EConfig } from "e2e";
 import { liveStepWarnings } from "./tests/support/live-steps";
-import { agentModel, replayOnly } from "./tests/support/model";
+import { agentModel, liveModel } from "./tests/support/model";
 
 /**
  * e2e config: runs against an already-running dev stack on this worktree's
@@ -42,11 +42,14 @@ export default {
         "Main routes: /c is chat (composer placeholder 'What can I do for you today?'), /todos, /calendar, /workflows, /integrations, /settings.",
         "Name controls as the UI labels them, and confirm each mutation on screen before you finish the goal.",
       ].join(" "),
+      // The longest goal (onboarding) takes 9 model calls; a step past this is lost, not slow.
+      maxSteps: 15,
+      maxModelCalls: 15,
     },
   },
-  // CI never writes the cache; under E2E_REPLAY_ONLY a stale recording fails
-  // with REPLAY_STALE instead of handing the step to the model.
-  cache: { strict: replayOnly() },
+  // Unless E2E_LIVE_MODEL=1, a stale recording fails with REPLAY_STALE instead
+  // of handing the step to the model.
+  cache: { strict: !liveModel() },
   timeout: 180_000,
   // Next dev compiles routes on first visit; a cold page can spend several
   // seconds before the shell renders, so give locators more than the 5s default.

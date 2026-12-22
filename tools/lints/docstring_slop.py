@@ -46,7 +46,7 @@ from pathlib import Path
 import re
 from typing import NamedTuple, TypedDict, TypeGuard
 
-from _common import Violation, find_repo_root, ruff_exempt_files
+from _common import Violation, find_repo_root, parse_module, ruff_exempt_files
 
 Documented = ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -201,17 +201,11 @@ def _module_name(path: Path) -> str:
     return ".".join(parts[start:])
 
 
-@cache
-def _parse(path: Path) -> ast.Module:
-    """Parse a file once per run; the base resolver and the structured-output scan both read it."""
-    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-
-
 def _scan(path: Path) -> _Module:
     classes: dict[str, list[str]] = {}
     imports: dict[str, tuple[str, str]] = {}
     module_aliases: dict[str, str] = {}
-    for node in ast.walk(_parse(path)):
+    for node in ast.walk(parse_module(path)):
         if isinstance(node, ast.ClassDef):
             classes[node.name] = [_base_ref(base) for base in node.bases]
         elif isinstance(node, ast.ImportFrom) and node.module:
@@ -419,7 +413,9 @@ def _app_index(app_root: Path) -> dict[str, _AppFile]:
                 "classes": scanned.classes,
                 "imports": {name: list(source) for name, source in scanned.imports.items()},
                 "module_aliases": scanned.module_aliases,
-                "structured_refs": sorted(_module_signals(_parse(path)).structured_output_refs),
+                "structured_refs": sorted(
+                    _module_signals(parse_module(path)).structured_output_refs
+                ),
             }
         current[key] = entry
         module = _Module(
@@ -577,7 +573,7 @@ def check(files: list[Path]) -> list[Violation]:
     # Each file is parsed and walked for its runtime signals once, then reused
     # for the node walk below — the base resolver still re-scans ``files``
     # itself (it also needs each class's bases/imports, not just its tree).
-    trees = {path: _parse(path) for path in files}
+    trees = {path: parse_module(path) for path in files}
     signals: dict[Path, _ModuleSignals] = {}
     documents: dict[Path, list[Documented]] = {}
     for path, tree in trees.items():

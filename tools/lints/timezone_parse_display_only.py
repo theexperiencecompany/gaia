@@ -16,7 +16,7 @@ import ast
 from pathlib import Path
 from typing import TypeGuard
 
-from _common import Violation
+from _common import Violation, parse_module
 
 RULE = "timezone-parse-display-only"
 WHY = (
@@ -62,7 +62,7 @@ def check(files: list[Path]) -> list[Violation]:
     for path in files:
         if "/app/" not in path.as_posix():
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_module(path)
         violations.extend(
             Violation(
                 path=path,

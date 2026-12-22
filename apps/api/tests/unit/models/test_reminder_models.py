@@ -5,7 +5,6 @@ from typing import Any
 
 from pydantic import ValidationError
 import pytest
-import time_machine
 
 from app.models.reminder_models import (
     CreateReminderRequest,
@@ -291,13 +290,10 @@ class TestCreateReminderToolRequestConversion:
         return data
 
     def test_basic_conversion_no_schedule(self):
-        """The agent's path passes stop_after=None explicitly; it still gets the six-month cutoff."""
-        now = datetime.now(UTC)
-        with time_machine.travel(now, tick=False):
-            result = CreateReminderToolRequest(**self._base_data()).to_create_reminder_request()
+        result = CreateReminderToolRequest(**self._base_data()).to_create_reminder_request()
         assert isinstance(result, CreateReminderRequest)
         assert result.scheduled_at is None
-        assert result.stop_after == now + timedelta(days=180)
+        assert result.stop_after is None
 
     def test_source_conversation_id_is_threaded_through(self):
         # The originating chat captured at the tool boundary must survive the

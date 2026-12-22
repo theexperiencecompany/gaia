@@ -586,6 +586,15 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 continue
+            if not touches_function(
+                Path(module).read_text(encoding="utf-8"), _changed_line_ranges(module, merge_base)
+            ):
+                print(
+                    f"::notice::mutation gate: {rel}'s diff vs {merge_base[:12]} changes no "
+                    "line inside a function (mutmut mutates nothing else) — skipping",
+                    file=sys.stderr,
+                )
+                continue
             matrix.append(entry)
             continue
         unit_mirror = f"tests/unit/{Path(rel_py).parent}/test_{Path(rel_py).stem}.py"
@@ -622,6 +631,16 @@ def _entry(module_rel: str, testfiles: list[str], merge_base: str) -> dict[str, 
         "mutants": sum(by_line.values()),
         "mutant_lines": sorted([line, count] for line, count in by_line.items()),
     }
+
+
+def touches_function(source: str, ranges: Sequence[Sequence[int]]) -> bool:
+    """Whether a changed line falls inside a function, from its def line to its last."""
+    return any(
+        start <= (function.end_lineno or function.lineno) and end >= function.lineno
+        for function in ast.walk(ast.parse(source))
+        if isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef)
+        for start, end in ranges
+    )
 
 
 def estimate_mutants(source: str, ranges: Sequence[Sequence[int]]) -> dict[int, int]:

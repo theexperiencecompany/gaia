@@ -1888,6 +1888,21 @@ def test_a_watch_does_not_settle_until_every_required_check_has_reported(
     assert "gate: quality-gate passed" in capsys.readouterr().out
 
 
+def test_a_watch_settles_on_a_green_pr_the_merge_queue_has_not_taken(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: watches of green PRs ran to their hour cap on gitea-mq, which reports once queued."""
+    fake = wire(SequencedGh([REQUIRED_GREEN]))
+    checks = fake.rules["master"][1]["parameters"]["required_status_checks"]
+    monkeypatch.setitem(
+        fake.rules["master"][1]["parameters"],
+        "required_status_checks",
+        [*checks, {"context": "gitea-mq", "integration_id": None}],
+    )
+    assert run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"]) == 0
+    assert fake.check_polls == 1
+
+
 def test_a_head_whose_lanes_finished_before_the_gate_exists_is_not_nothing_blocking(
     wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

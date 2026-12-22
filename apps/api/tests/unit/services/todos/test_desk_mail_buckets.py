@@ -477,3 +477,36 @@ async def test_an_automated_security_alert_naming_no_deadline_is_a_briefing_line
     (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, "Radar: suspicious sign-in")])
 
     assert view.bucket is DeskBucket.FYI
+
+
+async def test_hints_scan_subject_and_snippet_too_not_only_body(
+    seams: SimpleNamespace,
+) -> None:
+    seams.jev.mock(return_value=_verdict("fyi"))
+    subject_view = _view(0, "New lead from website form").model_copy(
+        update={"snippet": "", "body": "Nothing matches here."}
+    )
+    snippet_view = _view(1, "Weekly note").model_copy(
+        update={"snippet": "Payment due on your bill", "body": "Nothing matches here."}
+    )
+
+    hinted = await desk_bucketed_views(USER_ID, DESK_ID, [subject_view, snippet_view])
+
+    assert hinted[0].hints is not None and "crm:lead" in hinted[0].hints
+    assert hinted[1].hints is not None and "money:payment" in hinted[1].hints
+
+
+async def test_a_fetched_message_comes_back_with_its_deterministic_hints(
+    seams: SimpleNamespace,
+) -> None:
+    seams.jev.mock(return_value=_verdict("fyi"))
+    view = _view(0, "Invoice overdue").model_copy(
+        update={"body": "Payment due on 2026-04-01. Your tracking number is 1Z999."}
+    )
+
+    (hinted,) = await desk_bucketed_views(USER_ID, DESK_ID, [view])
+
+    assert hinted.hints is not None
+    assert "money:payment" in hinted.hints
+    assert "shipping:package" in hinted.hints
+    assert "crm:lead" not in hinted.hints

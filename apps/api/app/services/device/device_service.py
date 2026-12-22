@@ -235,13 +235,25 @@ async def approve_pairing(user_id: str, user_code: str) -> tuple[str, str]:
     if not pending:
         raise PairingError("Pairing code is invalid or expired")
 
+    # Taking the code is what admits this approval: of two racing on it, one gets it.
+    code_key = _user_code_key(normalized)
+    taken = await get_and_delete_cache(code_key)
+    if taken is None:
+        raise PairingError("Pairing code is invalid or expired")
+
     device_code = pending["device_code"]
     name = pending.get("name") or "Device"
-    # CLI-paired devices keep client NULL for now (client-aware tooling is a
-    # later task); only the desktop self-pair path stamps a client.
-    device_id, refresh_token = await _create_device(
-        user_id, name, pending.get("platform"), pending.get("daemon_version"), client=None
-    )
+    try:
+        # CLI-paired devices keep client NULL for now (client-aware tooling is a
+        # later task); only the desktop self-pair path stamps a client.
+        device_id, refresh_token = await _create_device(
+            user_id, name, pending.get("platform"), pending.get("daemon_version"), client=None
+        )
+    except Exception as error:
+        # No device came of it (the cap, say), so the code still works on a second try.
+        if not await set_cache(code_key, taken, ttl=PAIRING_TTL_SECONDS):
+            raise PairingError("Pairing could not finish. Start pairing again.") from error
+        raise
 
     record: dict[str, object] = {**pending}
     record.pop("device_code", None)
@@ -249,8 +261,6 @@ async def approve_pairing(user_id: str, user_code: str) -> tuple[str, str]:
     record["device_id"] = device_id
     record["refresh_token"] = refresh_token
     await set_cache(_pairing_key(device_code), record, ttl=PAIRING_TTL_SECONDS)
-    # The user_code is spent — drop the reverse lookup so it can't be reused.
-    await get_and_delete_cache(_user_code_key(normalized))
 
     log.set(device={"operation": "approve_pairing", "device_id": device_id}, user={"id": user_id})
     return device_id, name
@@ -279,17 +289,18 @@ async def self_pair_device(
 
 async def poll_pairing(device_code: str) -> PollPairingResponse:
     """Daemon poll. On approved the pairing is consumed and won't poll again."""
-    raw_record = await get_cache(_pairing_key(device_code))
-    if not isinstance(raw_record, dict):
+    key = _pairing_key(device_code)
+    seen = await get_cache(key)
+    if not isinstance(seen, dict):
         return PollPairingResponse(status="expired")
-
-    record: PairingRecord = cast(PairingRecord, raw_record)
+    record: PairingRecord = cast(PairingRecord, seen)
     status = record.get("status")
     if status != "approved":
         return PollPairingResponse(status="pending")
 
-    # Consume the pairing so the refresh token is handed out exactly once.
-    await redis_cache.delete(_pairing_key(device_code))
+    # Of two polls racing on an approved pairing, only the one that takes it gets the token.
+    if await get_and_delete_cache(key) is None:
+        return PollPairingResponse(status="expired")
     return PollPairingResponse(
         status="approved",
         device_id=record.get("device_id"),
@@ -331,6 +342,7 @@ async def rotate_refresh_token(refresh_token: str) -> tuple[str, str, str]:
 
 
 async def get_active_device(device_id: str) -> Device | None:
+    """Return the device, or None when it is unknown or revoked."""
     async with get_db_session() as session:
         device = (
             await session.execute(select(Device).where(Device.id == device_id))
@@ -593,6 +605,7 @@ async def _invalidate_device_manifest(user_id: str) -> None:
 
 
 async def list_devices(user_id: str) -> list[Device]:
+    """Return the user's active devices, newest first; revoked ones are left out."""
     async with get_db_session() as session:
         result = await session.execute(
             select(Device)
@@ -603,6 +616,7 @@ async def list_devices(user_id: str) -> list[Device]:
 
 
 async def list_device_servers(device_ids: list[str]) -> dict[str, list[DeviceMCPServer]]:
+    """Group MCP servers by device id; a device with none has no entry."""
     if not device_ids:
         return {}
     async with get_db_session() as session:
