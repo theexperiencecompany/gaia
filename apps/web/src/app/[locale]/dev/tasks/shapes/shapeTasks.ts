@@ -156,8 +156,7 @@ export const SHAPE_GROUPS: ShapeGroup[] = [
           assignee: "you",
           state: "open",
           when: onSchedule("0 9 1 * *", HOME),
-          status:
-            "Reminded you at 9 AM. GAIA asks once more this afternoon if you haven't said it's done.",
+          status: "Reminded at 9 AM, asks once more today",
           isReminder: true,
         },
       },
@@ -188,6 +187,17 @@ export const SHAPE_GROUPS: ShapeGroup[] = [
           runs: [
             run("c1", "Mon, 4:12 PM", "Sent the final copy to Omar"),
             run("c2", "Fri, 9:00 AM", "Nudged Omar, no reply yet"),
+          ],
+          canvas: [
+            {
+              heading: "Current state",
+              body: "Final copy sent Monday. Omar said he'd read it this week.",
+            },
+            {
+              heading: "Key details",
+              body: "11 months from January 1. He wants the painting done before you move in.",
+            },
+            { heading: "Done when", body: "Omar returns the signed lease." },
           ],
         },
       },

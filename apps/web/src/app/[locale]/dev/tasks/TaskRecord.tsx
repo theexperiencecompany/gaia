@@ -1,26 +1,37 @@
 "use client";
 
-import { Comment01Icon } from "@icons";
+import { Spinner, Tabs } from "@heroui/react";
+import { AlertCircleIcon, NextIcon, Tick02Icon } from "@icons";
 import { type ReactNode, useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { tabsVariants } from "@/components/shared/tabsVariants";
 import { cn } from "@/lib/utils";
 import { AppIcon } from "./AppIcon";
-import { isRepeating, type Task, type TaskRun } from "./taskModel";
+import type { Task, TaskRun } from "./taskModel";
 
 /** The latest runs shown before the record offers the rest. */
 const RECENT_RUNS = 3;
 
-/** A run's outcome in one word; colour is kept for the one that needs attention. */
-const RUN_OUTCOME: Record<TaskRun["outcome"], string> = {
-  success: "Done",
-  failed: "Failed",
-  skipped: "Skipped",
-  running: "Running",
-  history: "Logged",
+/** A run's outcome as an icon, named on hover; colour is kept for the one that needs attention. */
+const RUN_OUTCOME: Record<
+  Exclude<TaskRun["outcome"], "history">,
+  { label: string; icon: ReactNode }
+> = {
+  success: {
+    label: "Done",
+    icon: <Tick02Icon className="size-4 text-zinc-500" />,
+  },
+  failed: {
+    label: "Failed",
+    icon: <AlertCircleIcon className="size-4 text-red-400" />,
+  },
+  skipped: {
+    label: "Skipped",
+    icon: <NextIcon className="size-3.5 text-zinc-600" />,
+  },
+  running: { label: "Running", icon: <Spinner size="sm" /> },
 };
-
-const EMPTY = "text-sm leading-6 text-zinc-500";
 
 /** When a run happened, in the fewest words: today's time, otherwise its day. */
 function shortWhen(at: string): string {
@@ -31,12 +42,9 @@ function shortWhen(at: string): string {
 }
 
 function Notes({ task }: { task: Task }) {
-  if (!task.canvas?.length) {
-    return <p className={EMPTY}>GAIA keeps its notes here once it starts.</p>;
-  }
   return (
     <div className="space-y-3">
-      {task.canvas.map((section) => (
+      {task.canvas?.map((section) => (
         <section key={section.heading}>
           <h4 className="text-[13px] font-medium text-zinc-400">
             {section.heading}
@@ -61,6 +69,8 @@ function RunLine({
   onToggle: () => void;
 }) {
   const [showLog, setShowLog] = useState(false);
+  const outcome =
+    run.outcome === "history" ? undefined : RUN_OUTCOME[run.outcome];
   const isLongLog =
     (run.log?.split("\n").length ?? 0) > 4 || (run.log?.length ?? 0) > 240;
   return (
@@ -77,29 +87,29 @@ function RunLine({
         />
         <div className="pointer-events-none relative flex h-9 items-center gap-3 px-2">
           <span
-            title={run.at}
-            className="w-16 shrink-0 truncate text-xs tabular-nums text-zinc-500"
+            role="img"
+            aria-label={outcome?.label}
+            title={outcome?.label}
+            className="flex size-4 shrink-0 items-center justify-center"
           >
-            {shortWhen(run.at)}
+            {outcome?.icon}
           </span>
           <p
             title={run.summary}
-            className="min-w-0 flex-1 truncate text-sm leading-5 text-zinc-200"
+            className="min-w-0 flex-1 truncate text-sm leading-5 text-zinc-300"
           >
             {run.summary}
           </p>
           <span
-            className={cn(
-              "shrink-0 text-xs leading-5",
-              run.outcome === "failed" ? "text-red-400" : "text-zinc-500",
-            )}
+            title={run.at}
+            className="shrink-0 text-xs tabular-nums text-zinc-600"
           >
-            {RUN_OUTCOME[run.outcome]}
+            {shortWhen(run.at)}
           </span>
         </div>
       </div>
       {isOpen && (
-        <div className="space-y-2 pr-2 pb-2">
+        <div className="space-y-2 pr-2 pb-2 pl-7">
           <p className="text-[13px] leading-5 text-zinc-300">{run.summary}</p>
           {run.error && (
             <p className="text-[13px] leading-5 text-red-400">{run.error}</p>
@@ -154,10 +164,7 @@ function RunLine({
 function Runs({ runs }: { runs: TaskRun[] }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  // A history row is imported activity, not a run; the record shows only runs.
-  const listed = runs.filter((run) => run.outcome !== "history");
-  if (listed.length === 0) return <p className={EMPTY}>It hasn't run yet.</p>;
-  const visible = showAll ? listed : listed.slice(0, RECENT_RUNS);
+  const visible = showAll ? runs : runs.slice(0, RECENT_RUNS);
   return (
     <div className="space-y-0.5">
       <ul className="space-y-0.5">
@@ -170,7 +177,7 @@ function Runs({ runs }: { runs: TaskRun[] }) {
           />
         ))}
       </ul>
-      {listed.length > RECENT_RUNS && (
+      {runs.length > RECENT_RUNS && (
         <div className="pt-1">
           <GaiaButton
             size="sm"
@@ -182,7 +189,7 @@ function Runs({ runs }: { runs: TaskRun[] }) {
             onPress={() => setShowAll((all) => !all)}
             className="h-7 min-w-0 text-[13px]"
           >
-            {showAll ? "Show fewer" : `Show all ${listed.length} runs`}
+            {showAll ? "Show fewer" : `Show all ${runs.length}`}
           </GaiaButton>
         </div>
       )}
@@ -190,64 +197,56 @@ function Runs({ runs }: { runs: TaskRun[] }) {
   );
 }
 
-type SectionKey = "runs" | "notes";
+const tabs = tabsVariants({ variant: "solid", panel: "flush" });
 
 /**
- * GAIA's side of a task: its runs (task_runs) and its notes (canvas), as two
- * plain text toggles with the chat one quiet action beside them.
+ * GAIA's side of a task: its runs (task_runs) and its notes (canvas). Tabs only
+ * when there are both; one alone gets a heading, and none leaves no trace.
  */
 export default function TaskRecord({ task }: { task: Task }) {
-  const runs = {
-    key: "runs" as const,
-    title: "Runs",
-    body: <Runs runs={task.runs} />,
-  };
-  const notes = {
-    key: "notes" as const,
-    title: "Notes",
-    body: <Notes task={task} />,
-  };
-  const sections: {
-    key: SectionKey;
-    title: string;
-    body: ReactNode;
-  }[] =
-    // Each time a watch tells you is a run, so a watch leads with them as a repeat does.
-    isRepeating(task.when) || task.when.watch ? [runs, notes] : [notes, runs];
-  const [active, setActive] = useState<SectionKey>(sections[0].key);
-  const current =
-    sections.find((section) => section.key === active) ?? sections[0];
+  // A history row is imported activity, not a run; the record shows only runs.
+  const runs = task.runs.filter((run) => run.outcome !== "history");
+  const sections = [
+    { id: "runs", title: "Runs", body: <Runs runs={runs} />, has: runs.length },
+    {
+      id: "notes",
+      title: "Notes",
+      body: <Notes task={task} />,
+      has: task.canvas?.length,
+    },
+  ].filter((section) => section.has);
+  if (sections.length === 0) return null;
+  if (sections.length === 1)
+    return (
+      <section className="space-y-1">
+        <h3 className="text-[13px] font-medium text-zinc-500">
+          {sections[0].title}
+        </h3>
+        {sections[0].body}
+      </section>
+    );
   return (
-    <section className="space-y-1">
-      <div className="-mx-2 flex h-7 items-center gap-1">
+    <Tabs defaultSelectedKey="runs" className={tabs.base()}>
+      <Tabs.List
+        aria-label="Runs and notes"
+        className={tabs.tabList({ className: "w-full" })}
+      >
         {sections.map((section) => (
-          <GaiaButton
-            key={section.key}
-            size="sm"
-            variant="text"
-            inset="tight"
-            tone={active === section.key ? "strong" : "faint"}
-            hoverTone="bright"
-            aria-pressed={active === section.key}
-            onPress={() => setActive(section.key)}
-            className="h-7 min-w-0 text-[13px]"
-          >
+          <Tabs.Tab key={section.id} id={section.id} className={tabs.tab()}>
             {section.title}
-          </GaiaButton>
+            <Tabs.Indicator className={tabs.tabIndicator()} />
+          </Tabs.Tab>
         ))}
-        <GaiaButton
-          size="sm"
-          variant="text"
-          inset="tight"
-          tone="faint"
-          hoverTone="bright"
-          className="ml-auto h-7 min-w-0 gap-1.5 text-[13px]"
+      </Tabs.List>
+      {sections.map((section) => (
+        <Tabs.Panel
+          key={section.id}
+          id={section.id}
+          className={tabs.tabPanel({ className: "mt-2" })}
         >
-          <Comment01Icon className="size-3.5" />
-          Open chat
-        </GaiaButton>
-      </div>
-      {current.body}
-    </section>
+          {section.body}
+        </Tabs.Panel>
+      ))}
+    </Tabs>
   );
 }

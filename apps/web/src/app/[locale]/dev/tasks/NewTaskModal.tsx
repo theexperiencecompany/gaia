@@ -21,9 +21,13 @@ import Segmented from "./Segmented";
 import { SentenceField } from "./SentenceField";
 import { readSentence, type SentenceReading } from "./sentenceModel";
 import { GaiaMark } from "./TaskIconTile";
-import { DELIVERY_OPTIONS } from "./TaskProperties";
 import { TemplateMatch } from "./TemplateMatch";
-import { type Assignee, isRepeating, type Task } from "./taskModel";
+import {
+  type Assignee,
+  type Delivery,
+  isRepeating,
+  type Task,
+} from "./taskModel";
 import WhenField from "./WhenField";
 
 /** Where a new GAIA task starts: repeating, watching, waiting for its date, or at work now. */
@@ -34,6 +38,13 @@ function firstState(task: Task): Pick<Task, "state" | "status"> {
   if (task.when.kind === "at") return { state: "scheduled" };
   return { state: "running", status: "Getting started" };
 }
+
+/** Where GAIA's word about a task goes: straight to you, into the morning brief, or nowhere. */
+const DELIVERY_OPTIONS: { key: Delivery; label: string }[] = [
+  { key: "now", label: "Now" },
+  { key: "brief", label: "Brief" },
+  { key: "silent", label: "Off" },
+];
 
 const WHO: { key: Assignee; label: string; icon: React.ReactNode }[] = [
   { key: "you", label: "Me", icon: <UserIcon className="size-4" /> },

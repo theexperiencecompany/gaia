@@ -56,9 +56,11 @@ export default function EventSettings({
                 isSelected={data[setting.key] === true}
                 onChange={(on) => set(setting.key, on)}
               >
-                <Switch.Control className={settingSwitch.control()}>
-                  <Switch.Thumb className={settingSwitch.thumb()} />
-                </Switch.Control>
+                <Switch.Content>
+                  <Switch.Control className={settingSwitch.control()}>
+                    <Switch.Thumb className={settingSwitch.thumb()} />
+                  </Switch.Control>
+                </Switch.Content>
               </Switch>
             </Field>
           );

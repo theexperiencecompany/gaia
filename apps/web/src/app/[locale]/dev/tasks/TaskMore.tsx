@@ -5,10 +5,8 @@ import {
   ArrowDown01Icon,
   BubbleChatIcon,
   DiscordIcon,
-  Flag02Icon,
   SlackIcon,
   TelegramIcon,
-  Tick02Icon,
   WhatsappIcon,
 } from "@icons";
 import { type ReactNode, useState } from "react";
@@ -17,8 +15,9 @@ import { switchVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { cn } from "@/lib/utils";
-import type { Priority } from "@/types/features/todoTypes";
 import { PropertyRow } from "./PropertyRow";
+import { type Choice, Choices, PRIORITIES } from "./TaskFacts";
+import TaskIcon from "./TaskIcon";
 import {
   type ChatApp,
   isRepeating,
@@ -33,98 +32,78 @@ type Update = (patch: Partial<Task>) => void;
 
 const smallSwitch = switchVariants({ size: "sm" });
 
-const CHAT_APPS: Choice<ChatApp>[] = [
+const CHAT_APPS: Choice<ChatApp | "default">[] = [
+  {
+    key: "default",
+    label: "My default chat app",
+    icon: <BubbleChatIcon className="size-4 text-zinc-500" />,
+  },
   { key: "telegram", label: "Telegram", icon: <TelegramIcon size={16} /> },
   { key: "whatsapp", label: "WhatsApp", icon: <WhatsappIcon size={16} /> },
   { key: "slack", label: "Slack", icon: <SlackIcon size={16} /> },
   { key: "discord", label: "Discord", icon: <DiscordIcon size={16} /> },
 ];
 
-const DEFAULT_APP = "My default chat app";
-
-const PRIORITY: { key: Priority; label: string; color: string }[] = [
-  { key: "high", label: "High", color: "text-red-500" },
-  { key: "medium", label: "Medium", color: "text-yellow-500" },
-  { key: "low", label: "Low", color: "text-blue-500" },
-  { key: "none", label: "None", color: "text-zinc-600" },
-];
-
-interface Choice<Key extends string> {
-  key: Key;
+/** The value on a row in here: what opens its choices. */
+function Value({
+  label,
+  isUnset,
+  children,
+}: {
   label: string;
-  icon: ReactNode;
+  /** Nothing chosen: it reads quieter than one you set. */
+  isUnset: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <GaiaButton
+      size="sm"
+      variant="property"
+      tone={isUnset ? "faint" : "bright"}
+      inset="tight"
+      aria-label={label}
+      className="-ml-2 h-8 min-w-0 flex-1 justify-start gap-1.5 text-sm tabular-nums"
+    >
+      {children}
+    </GaiaButton>
+  );
 }
 
-/** A property whose value opens a short list of choices. */
 function PickRow<Key extends string>({
   label,
   hint,
   choices,
   value,
-  isUnset,
+  unset,
   onPick,
 }: {
   label: string;
   hint?: string;
   choices: Choice<Key>[];
   value: Key;
-  /** Nothing chosen: the value reads quieter than one you set. */
-  isUnset: boolean;
+  /** The choice that means nothing was chosen. */
+  unset: Key;
   onPick: (key: Key) => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
   const current = choices.find((choice) => choice.key === value);
   return (
     <PropertyRow label={label} hint={hint}>
-      <Popover isOpen={isOpen} onOpenChange={setIsOpen}>
-        <GaiaButton
-          size="sm"
-          variant="property"
-          tone={isUnset ? "faint" : "bright"}
-          inset="tight"
-          aria-label={label}
-          className="-ml-2 h-8 min-w-0 flex-1 justify-start gap-1.5 text-sm"
-        >
-          {current?.icon}
-          <span className="truncate">{current?.label}</span>
-        </GaiaButton>
-        <Popover.Content
-          placement="bottom start"
-          offset={6}
-          className={shapeVariants({
-            shape: "md",
-            className: "w-56 outline-none",
-          })}
-        >
-          <div className="w-full p-1">
-            {choices.map((choice) => (
-              <GaiaButton
-                key={choice.key}
-                size="sm"
-                variant="property"
-                tone="bright"
-                inset="tight"
-                onPress={() => {
-                  onPick(choice.key);
-                  setIsOpen(false);
-                }}
-                className="h-8 w-full justify-start gap-2 text-sm"
-              >
-                {choice.icon}
-                {choice.label}
-                {choice.key === value && (
-                  <Tick02Icon className="ml-auto size-4 text-zinc-400" />
-                )}
-              </GaiaButton>
-            ))}
-          </div>
-        </Popover.Content>
-      </Popover>
+      <Choices
+        choices={choices}
+        value={value}
+        onPick={onPick}
+        trigger={
+          <Value label={label} isUnset={value === unset}>
+            {current?.icon}
+            <span className="truncate">{current?.label}</span>
+          </Value>
+        }
+      />
     </PropertyRow>
   );
 }
 
-/** When a repeating task or a watch stops by itself; the value opens the same editor When uses. */
+/** When a repeating task or a watch stops by itself. */
 function StopsRow({ task, update }: { task: Task; update: Update }) {
   const { when } = task;
   const label = when.watch
@@ -133,16 +112,9 @@ function StopsRow({ task, update }: { task: Task; update: Update }) {
   return (
     <PropertyRow label="Stops">
       <Popover>
-        <GaiaButton
-          size="sm"
-          variant="property"
-          tone={label ? "bright" : "faint"}
-          inset="tight"
-          aria-label="Stops"
-          className="-ml-2 h-8 min-w-0 flex-1 justify-start text-sm tabular-nums"
-        >
+        <Value label="Stops" isUnset={!label}>
           {label ?? "Never"}
-        </GaiaButton>
+        </Value>
         <Popover.Content
           placement="bottom end"
           offset={6}
@@ -164,39 +136,9 @@ function StopsRow({ task, update }: { task: Task; update: Update }) {
   );
 }
 
-/** Which settings a task can have; one that can't apply is never offered. */
-function settingsOf(task: Task) {
-  const isGaia = task.assignee === "gaia";
-  return {
-    sendTo: isGaia && task.delivery === "now",
-    readOnly: isGaia && task.integrations.length > 0,
-    stops: isGaia && (isRepeating(task.when) || task.when.kind === "watch"),
-    // A to-do's priority is up with its facts; on GAIA's task it is a detail.
-    priority: isGaia && takesPriority(task.when),
-  };
-}
-
-/** What is set in here, in a few words, so a closed More never hides a fact that matters. */
-function summaryOf(task: Task): string {
-  const has = settingsOf(task);
-  const chat = CHAT_APPS.find((app) => app.key === task.channel);
-  const priority = PRIORITY.find((item) => item.key === task.priority);
-  return [
-    has.readOnly && task.isReadOnly && "Read only",
-    has.sendTo && chat?.label,
-    has.stops &&
-      !task.when.watch &&
-      task.when.ends &&
-      endsLabel(task.when.ends, task.runCount),
-    has.priority && task.priority !== "none" && `${priority?.label} priority`,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
 /**
- * The settings most tasks never need, behind one line. Closed, the line says
- * whatever is set; open, each is a row like the ones above it.
+ * The settings most tasks never need, behind one button that counts how many are
+ * set. Only GAIA's tasks have any; one that can't apply is never offered.
  */
 export default function TaskMore({
   task,
@@ -210,61 +152,65 @@ export default function TaskMore({
   onOpen: (task: Task) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const has = settingsOf(task);
-  if (!Object.values(has).some(Boolean) && related.length === 0) return null;
-  const summary = summaryOf(task);
+  if (task.assignee === "you") return null;
+  const canSend = task.delivery === "now";
+  const canReadOnly = task.integrations.length > 0;
+  const canStop = isRepeating(task.when) || task.when.kind === "watch";
+  const canPrioritise = takesPriority(task.when);
+  const count = [
+    canSend && task.channel,
+    canReadOnly && task.isReadOnly,
+    canStop && !task.when.watch && task.when.ends,
+    canPrioritise && task.priority !== "none",
+    related.length > 0,
+  ].filter(Boolean).length;
   return (
-    <div>
+    <div
+      className={cn(
+        "rounded-xl bg-white/[0.04] transition-colors duration-200",
+        isOpen && "bg-white/[0.03]",
+      )}
+    >
       <GaiaButton
         size="sm"
-        variant="quiet"
-        tone="faint"
+        variant="row"
+        shape="md"
+        tone="dim"
         hoverTone="bright"
-        inset="tight"
         aria-expanded={isOpen}
         onPress={() => setIsOpen(!isOpen)}
-        className="-mx-2 h-9 w-[calc(100%+1rem)] min-w-0 justify-start gap-0 text-[13px] font-normal"
+        className="h-10 w-full min-w-0 justify-start gap-2 text-sm"
       >
-        <span className="flex w-[6.5rem] shrink-0 items-center gap-1">
-          More
-          <ArrowDown01Icon
-            className={cn(
-              "size-3.5 transition-transform duration-200 ease-out motion-reduce:transition-none",
-              isOpen && "rotate-180",
-            )}
-          />
-        </span>
-        {!isOpen && summary && (
+        More
+        {count > 0 && (
           <span
-            title={summary}
-            className="min-w-0 truncate text-sm text-zinc-400"
+            title={`${count} set`}
+            className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent/20 px-1.5 text-xs font-medium tabular-nums text-accent"
           >
-            {summary}
+            {count}
           </span>
         )}
+        <ArrowDown01Icon
+          className={cn(
+            "ml-auto size-4 text-zinc-500 transition-transform duration-200 ease-out motion-reduce:transition-none",
+            isOpen && "rotate-180",
+          )}
+        />
       </GaiaButton>
       {isOpen && (
-        <div className="fade-in slide-in-from-top-1 animate-in duration-200 motion-reduce:animate-none">
-          {has.sendTo && (
+        <div className="fade-in animate-in px-3 pb-2 duration-200 motion-reduce:animate-none">
+          {canSend && (
             <PickRow
               label="Send to"
-              hint="The chat app the result goes to. Your default one is set in Settings."
-              choices={[
-                {
-                  key: "default",
-                  label: DEFAULT_APP,
-                  icon: <BubbleChatIcon className="size-4 text-zinc-500" />,
-                },
-                ...CHAT_APPS,
-              ]}
+              choices={CHAT_APPS}
               value={task.channel ?? "default"}
-              isUnset={!task.channel}
+              unset="default"
               onPick={(key) =>
                 update({ channel: key === "default" ? undefined : key })
               }
             />
           )}
-          {has.readOnly && (
+          {canReadOnly && (
             <PropertyRow
               label="Read only"
               hint="GAIA can look in your apps for this task but can't send, edit or delete anything in them."
@@ -274,16 +220,21 @@ export default function TaskMore({
                 isSelected={task.isReadOnly ?? false}
                 onChange={(isReadOnly) => update({ isReadOnly })}
               >
-                <Switch.Control className={smallSwitch.control()}>
-                  <Switch.Thumb className={smallSwitch.thumb()} />
-                </Switch.Control>
+                <Switch.Content>
+                  <Switch.Control className={smallSwitch.control()}>
+                    <Switch.Thumb className={smallSwitch.thumb()} />
+                  </Switch.Control>
+                </Switch.Content>
               </Switch>
             </PropertyRow>
           )}
-          {has.stops && <StopsRow task={task} update={update} />}
-          {has.priority && (
-            <PriorityRow
+          {canStop && <StopsRow task={task} update={update} />}
+          {canPrioritise && (
+            <PickRow
+              label="Priority"
+              choices={PRIORITIES}
               value={task.priority}
+              unset="none"
               onPick={(priority) => update({ priority })}
             />
           )}
@@ -308,30 +259,11 @@ export default function TaskMore({
               </div>
             </PropertyRow>
           )}
+          <PropertyRow label="Icon">
+            <TaskIcon icon={task.icon} onChange={(icon) => update({ icon })} />
+          </PropertyRow>
         </div>
       )}
     </div>
-  );
-}
-
-/** How much it matters; up with the facts on a to-do, under More on GAIA's task. */
-export function PriorityRow({
-  value,
-  onPick,
-}: {
-  value: Priority;
-  onPick: (priority: Priority) => void;
-}) {
-  return (
-    <PickRow
-      label="Priority"
-      choices={PRIORITY.map(({ color, ...item }) => ({
-        ...item,
-        icon: <Flag02Icon className={cn("size-4", color)} />,
-      }))}
-      value={value}
-      isUnset={value === "none"}
-      onPick={onPick}
-    />
   );
 }

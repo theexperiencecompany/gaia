@@ -536,45 +536,82 @@ function WhenEditor({
   );
 }
 
-/**
- * The one "when" every task has: nothing, a date, a repeat, or (for GAIA) an app
- * event, a webhook or a watch. The row shows it in a line; the editor opens
- * under it, inside the sidebar.
- */
-export default function WhenField({
+/** The When editor under whatever opens it: a row's value, or a fact in the panel. */
+export function WhenPopover({
   when,
   onChange,
   forGaia,
-  runCount,
-  hidesEnds = false,
-  isOpen: openFromOutside,
+  isOpen,
   onOpenChange,
+  children,
 }: {
   when: TaskWhen;
   onChange: Change;
   forGaia: boolean;
-  /** occurrence_count, read against the limit on the Ends row. */
-  runCount?: number;
-  /** The panel lists the limit under More, so its row is left out here. */
-  hidesEnds?: boolean;
-  /** Set when something outside the row opens the editor, as a watch's fix does. */
-  isOpen?: boolean;
-  onOpenChange?: (isOpen: boolean) => void;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  children: ReactNode;
 }) {
-  const [isOwnOpen, setIsOwnOpen] = useState(false);
-  const isOpen = openFromOutside ?? isOwnOpen;
-  const setIsOpen = onOpenChange ?? setIsOwnOpen;
   // React Aria formats dates and times in the app's locale, not the browser's.
   const locale = useLocale();
+  return (
+    <Popover isOpen={isOpen} onOpenChange={onOpenChange}>
+      {children}
+      <Popover.Content
+        placement="bottom start"
+        offset={6}
+        className={overlayVariants({
+          surface: "raised",
+          className: shapeVariants({
+            shape: "xl",
+            className: "w-[19rem] overflow-y-auto shadow-xl outline-none",
+          }),
+        })}
+      >
+        <I18nProvider locale={locale}>
+          <div className="p-3 leading-5">
+            <WhenEditor
+              when={when}
+              onChange={onChange}
+              forGaia={forGaia}
+              onClear={() => {
+                onChange(NO_WHEN);
+                onOpenChange(false);
+              }}
+            />
+          </div>
+        </I18nProvider>
+      </Popover.Content>
+    </Popover>
+  );
+}
+
+/** The When row of a form: its value in a line, and the limit it carries. */
+export default function WhenField({
+  when,
+  onChange,
+  forGaia,
+}: {
+  when: TaskWhen;
+  onChange: Change;
+  forGaia: boolean;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
   const ends = when.watch
     ? watchEndsLabel(when)
     : forGaia && isRepeating(when) && when.ends
-      ? endsLabel(when.ends, runCount)
+      ? endsLabel(when.ends)
       : undefined;
   return (
     <>
       <PropertyRow label="When">
-        <Popover isOpen={isOpen} onOpenChange={setIsOpen}>
+        <WhenPopover
+          when={when}
+          onChange={onChange}
+          forGaia={forGaia}
+          isOpen={isOpen}
+          onOpenChange={setIsOpen}
+        >
           <GaiaButton
             size="sm"
             variant="property"
@@ -584,34 +621,9 @@ export default function WhenField({
           >
             <WhenValue when={when} />
           </GaiaButton>
-          <Popover.Content
-            placement="bottom end"
-            offset={6}
-            className={overlayVariants({
-              surface: "raised",
-              className: shapeVariants({
-                shape: "xl",
-                className: "w-[19rem] overflow-y-auto shadow-xl outline-none",
-              }),
-            })}
-          >
-            <I18nProvider locale={locale}>
-              <div className="p-3 leading-5">
-                <WhenEditor
-                  when={when}
-                  onChange={onChange}
-                  forGaia={forGaia}
-                  onClear={() => {
-                    onChange(NO_WHEN);
-                    setIsOpen(false);
-                  }}
-                />
-              </div>
-            </I18nProvider>
-          </Popover.Content>
-        </Popover>
+        </WhenPopover>
       </PropertyRow>
-      {ends && !hidesEnds && (
+      {ends && (
         <PropertyRow label="Ends">
           {/* The limit is set in the When editor, so its row opens that editor. */}
           <GaiaButton

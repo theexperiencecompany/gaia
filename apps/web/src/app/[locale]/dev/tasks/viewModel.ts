@@ -1,0 +1,55 @@
+import type { Assignee, Task } from "./taskModel";
+
+export type SortKey = "due" | "priority" | "newest" | "name";
+
+/** How the Tasks page is ordered and what it leaves out. */
+export interface TaskView {
+  sort: SortKey;
+  owner: Assignee | "all";
+  /** An app's id, or every app. */
+  app: string;
+  showDone: boolean;
+  showOff: boolean;
+}
+
+export const DEFAULT_VIEW: TaskView = {
+  sort: "due",
+  owner: "all",
+  app: "all",
+  showDone: false,
+  showOff: false,
+};
+
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2, none: 3 } as const;
+
+/** Soonest first: overdue, today, upcoming, then tasks with no date. */
+const byDate = (a: Task, b: Task) =>
+  (a.when.order ?? Number.POSITIVE_INFINITY) -
+    (b.when.order ?? Number.POSITIVE_INFINITY) || 0;
+
+/** Tasks in the chosen order; "newest" is the order they already come in. */
+export function sorted(tasks: Task[], sort: SortKey): Task[] {
+  if (sort === "newest") return tasks;
+  return [...tasks].sort((a, b) => {
+    if (sort === "name") return a.title.localeCompare(b.title);
+    if (sort === "priority")
+      return (
+        PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || byDate(a, b)
+      );
+    return byDate(a, b);
+  });
+}
+
+export const matchesView = (task: Task, view: TaskView) =>
+  (view.owner === "all" || task.assignee === view.owner) &&
+  (view.app === "all" ||
+    task.integrations.includes(view.app) ||
+    task.when.app === view.app);
+
+export const appsIn = (tasks: Task[]) =>
+  [...new Set(tasks.flatMap((task) => task.integrations))].sort();
+
+export const isDefaultView = (view: TaskView) =>
+  (Object.keys(DEFAULT_VIEW) as (keyof TaskView)[]).every(
+    (key) => view[key] === DEFAULT_VIEW[key],
+  );

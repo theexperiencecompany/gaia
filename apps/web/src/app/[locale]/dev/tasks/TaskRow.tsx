@@ -8,7 +8,7 @@ import type { Priority } from "@/types/features/todoTypes";
 import { IntegrationStack } from "./AppIcon";
 import { type ChipTone, MetaChip } from "./MetaChip";
 import TaskCheckbox from "./TaskCheckbox";
-import { TaskIconTile } from "./TaskIconTile";
+import { TaskGlyph } from "./TaskGlyph";
 import { NEEDS } from "./taskIcons";
 import {
   isRepeating,
@@ -53,11 +53,11 @@ function NeedChip({ need }: { need: Need }) {
 
 /**
  * The one rule for the leading mark: every subtask gets a checkbox, and a
- * top-level task GAIA owns gets its tile.
+ * top-level task GAIA owns shows what it is doing.
  */
 function Leading({ task, onToggleDone }: TaskRowProps) {
   if (task.assignee === "gaia" && !task.parentId)
-    return <TaskIconTile icon={task.icon} size={28} />;
+    return <TaskGlyph task={task} />;
   const isDone = task.state === "done";
   return (
     <TaskCheckbox

@@ -4,12 +4,19 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { LinkButton } from "@/components/shared/LinkButton";
+import Segmented from "../Segmented";
+import { type FactLayout, FactLayoutContext } from "../TaskFacts";
 import TaskPanel from "../TaskPanel";
 import TasksBoard from "../TasksBoard";
 import type { Task } from "../taskModel";
 import { SHAPE_GROUPS, SHAPE_TASKS, type ShapeGroup } from "./shapeTasks";
 
 const PATH = "/dev/tasks/shapes";
+
+const LAYOUTS: { key: FactLayout; label: string }[] = [
+  { key: "lines", label: "Lines" },
+  { key: "chips", label: "Pills" },
+];
 
 /** One group's panels at the sidebar's real width, side by side and editable. */
 function PanelRow({
@@ -75,6 +82,7 @@ function PanelRow({
 
 function AllPanels() {
   const [tasks, setTasks] = useState(SHAPE_TASKS);
+  const [layout, setLayout] = useState<FactLayout>("lines");
   return (
     <div className="dark h-full w-full overflow-y-auto bg-primary-bg px-8 pt-14 pb-24 text-zinc-100">
       <div className="mb-10 flex items-center gap-4">
@@ -84,21 +92,31 @@ function AllPanels() {
         <LinkButton href={`${PATH}?view=list`} size="sm" variant="default-soft">
           See them in the list
         </LinkButton>
-      </div>
-      <div className="space-y-14">
-        {SHAPE_GROUPS.map((group) => (
-          <PanelRow
-            key={group.id}
-            group={group}
-            tasks={tasks}
-            onChange={(next) =>
-              setTasks((current) =>
-                current.map((item) => (item.id === next.id ? next : item)),
-              )
-            }
+        <div className="w-48">
+          <Segmented
+            label="Layout"
+            options={LAYOUTS}
+            value={layout}
+            onChange={setLayout}
           />
-        ))}
+        </div>
       </div>
+      <FactLayoutContext.Provider value={layout}>
+        <div className="space-y-14">
+          {SHAPE_GROUPS.map((group) => (
+            <PanelRow
+              key={group.id}
+              group={group}
+              tasks={tasks}
+              onChange={(next) =>
+                setTasks((current) =>
+                  current.map((item) => (item.id === next.id ? next : item)),
+                )
+              }
+            />
+          ))}
+        </div>
+      </FactLayoutContext.Provider>
     </div>
   );
 }

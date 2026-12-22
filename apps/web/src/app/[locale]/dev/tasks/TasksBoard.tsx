@@ -14,6 +14,14 @@ import { OwnerSection, Rows, SelectedTask } from "./TaskList";
 import TaskPanel from "./TaskPanel";
 import TaskSection from "./TaskSection";
 import { type Assignee, needOf, type Task } from "./taskModel";
+import ViewMenu from "./ViewMenu";
+import {
+  appsIn,
+  DEFAULT_VIEW,
+  matchesView,
+  sorted,
+  type TaskView,
+} from "./viewModel";
 
 /** The run an answer wakes, as its record reads. */
 const ANSWERED: {
@@ -146,8 +154,13 @@ export default function TasksBoard({
       },
     ]);
 
-  const needsYou = tasks.filter((task) => needOf(task));
-  const topLevel = tasks.filter((task) => !task.parentId);
+  const [view, setView] = useState<TaskView>(DEFAULT_VIEW);
+  const shown = tasks.filter((task) => matchesView(task, view));
+  const needsYou = sorted(
+    shown.filter((task) => needOf(task)),
+    view.sort,
+  );
+  const topLevel = shown.filter((task) => !task.parentId);
   const mine = topLevel.filter((task) => task.assignee === "you");
   const gaias = topLevel.filter(
     (task) => task.assignee === "gaia" && !needsYou.includes(task),
@@ -163,6 +176,7 @@ export default function TasksBoard({
                 Tasks
               </h1>
               <div className="flex items-center gap-1">
+                <ViewMenu view={view} apps={appsIn(tasks)} onChange={setView} />
                 <LinkButton
                   href={EXPLORE_PATH}
                   size="sm"
@@ -209,39 +223,44 @@ export default function TasksBoard({
               </p>
             ) : (
               <>
-                <OwnerSection
-                  id="mine"
-                  title="On your plate"
-                  emptyLine="Nothing on your plate."
-                  tasks={mine}
-                  all={tasks}
-                  onToggleDone={toggleDone}
-                  onOpen={open}
-                  onNew={() => startNew("you")}
-                  draftRow={
-                    creating === "you" && (
-                      <NewTodoRow
-                        onCreate={(title) => {
-                          const task = { ...blankTask("you"), title };
-                          add(task);
-                          open(task);
-                        }}
-                        onDone={() => setCreating(null)}
-                      />
-                    )
-                  }
-                />
-                <OwnerSection
-                  id="gaia"
-                  title="On GAIA's plate"
-                  emptyLine="Nothing on GAIA's plate."
-                  tasks={gaias}
-                  all={tasks}
-                  splitRepeating
-                  onToggleDone={toggleDone}
-                  onOpen={open}
-                  onNew={() => compose("gaia")}
-                />
+                {view.owner !== "gaia" && (
+                  <OwnerSection
+                    id="mine"
+                    view={view}
+                    title="On your plate"
+                    emptyLine="Nothing on your plate."
+                    tasks={mine}
+                    all={tasks}
+                    onToggleDone={toggleDone}
+                    onOpen={open}
+                    onNew={() => startNew("you")}
+                    draftRow={
+                      creating === "you" && (
+                        <NewTodoRow
+                          onCreate={(title) => {
+                            const task = { ...blankTask("you"), title };
+                            add(task);
+                            open(task);
+                          }}
+                          onDone={() => setCreating(null)}
+                        />
+                      )
+                    }
+                  />
+                )}
+                {view.owner !== "you" && (
+                  <OwnerSection
+                    id="gaia"
+                    view={view}
+                    title="On GAIA's plate"
+                    emptyLine="Nothing on GAIA's plate."
+                    tasks={gaias}
+                    all={tasks}
+                    onToggleDone={toggleDone}
+                    onOpen={open}
+                    onNew={() => compose("gaia")}
+                  />
+                )}
               </>
             )}
           </div>

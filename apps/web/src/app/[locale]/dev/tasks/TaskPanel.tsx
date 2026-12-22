@@ -2,6 +2,7 @@
 
 import { Dropdown, TextArea } from "@heroui/react";
 import {
+  Comment01Icon,
   Delete02Icon,
   MoreHorizontalIcon,
   PauseIcon,
@@ -19,8 +20,10 @@ import { cn } from "@/lib/utils";
 import { type PublishInput, PublishStep } from "../explore/PublishStep";
 import TaskAsk, { type AskAnswer } from "./TaskAsk";
 import TaskCheckbox from "./TaskCheckbox";
+import TaskFacts from "./TaskFacts";
 import TaskIcon from "./TaskIcon";
-import TaskProperties from "./TaskProperties";
+import TaskMore from "./TaskMore";
+import TaskNow from "./TaskNow";
 import TaskRecord from "./TaskRecord";
 import TaskSubtasks from "./TaskSubtasks";
 import { isRepeating, type Task } from "./taskModel";
@@ -197,10 +200,12 @@ export default function TaskPanel({
             </div>
           ) : (
             <div className="space-y-3">
-              <TaskIcon
-                icon={task.icon}
-                onChange={(icon) => update({ icon })}
-              />
+              {task.icon && (
+                <TaskIcon
+                  icon={task.icon}
+                  onChange={(icon) => update({ icon })}
+                />
+              )}
               {title}
             </div>
           )}
@@ -216,9 +221,7 @@ export default function TaskPanel({
                     : { instructions: event.target.value },
                 )
               }
-              placeholder={
-                isYours ? "Add a description" : "What should GAIA do?"
-              }
+              placeholder={isYours ? "Add a note" : "Add details for GAIA"}
               rows={1}
               className={inputVariants({
                 variant: "inline",
@@ -234,11 +237,9 @@ export default function TaskPanel({
         </div>
 
         {isSwitchedOff && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-800 py-2.5 pr-2.5 pl-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.05] py-1.5 pr-1.5 pl-3">
             <p className="text-sm text-zinc-300">
-              {repeats
-                ? "Disabled, so it won't run."
-                : "Stopped, so it won't run."}
+              {repeats ? "Disabled" : "Stopped"}
             </p>
             <GaiaButton
               size="sm"
@@ -272,14 +273,22 @@ export default function TaskPanel({
           />
         )}
 
-        <TaskProperties
+        <TaskNow task={task} />
+
+        <TaskFacts
           task={task}
           update={update}
           parent={parent}
-          related={related}
           onOpen={onOpen}
           isWhenOpen={isWhenOpen}
           onWhenOpenChange={setIsWhenOpen}
+        />
+
+        <TaskMore
+          task={task}
+          update={update}
+          related={related}
+          onOpen={onOpen}
         />
 
         {!task.isReminder && (
@@ -301,6 +310,12 @@ export default function TaskPanel({
           <GaiaButton size="sm" variant="default-soft" onPress={runNow}>
             <PlayIcon className="size-4" />
             Run now
+          </GaiaButton>
+        )}
+        {!isYours && (
+          <GaiaButton size="sm" variant="quiet" tone="muted" hoverTone="bright">
+            <Comment01Icon className="size-4" />
+            Open chat
           </GaiaButton>
         )}
         <Dropdown>

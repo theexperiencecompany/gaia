@@ -962,14 +962,16 @@
 @source "../../[locale]/dev/tasks/TaskApps.tsx";
 @source "../../[locale]/dev/tasks/TaskAsk.tsx";
 @source "../../[locale]/dev/tasks/TaskCheckbox.tsx";
+@source "../../[locale]/dev/tasks/TaskFacts.tsx";
+@source "../../[locale]/dev/tasks/TaskGlyph.tsx";
 @source "../../[locale]/dev/tasks/TaskIcon.tsx";
 @source "../../[locale]/dev/tasks/taskIcons.ts";
 @source "../../[locale]/dev/tasks/TaskIconTile.tsx";
 @source "../../[locale]/dev/tasks/TaskList.tsx";
 @source "../../[locale]/dev/tasks/taskModel.ts";
 @source "../../[locale]/dev/tasks/TaskMore.tsx";
+@source "../../[locale]/dev/tasks/TaskNow.tsx";
 @source "../../[locale]/dev/tasks/TaskPanel.tsx";
-@source "../../[locale]/dev/tasks/TaskProperties.tsx";
 @source "../../[locale]/dev/tasks/TaskRecord.tsx";
 @source "../../[locale]/dev/tasks/TaskRow.tsx";
 @source "../../[locale]/dev/tasks/TasksBoard.tsx";
@@ -978,6 +980,8 @@
 @source "../../[locale]/dev/tasks/TaskSubtasks.tsx";
 @source "../../[locale]/dev/tasks/TemplateMatch.tsx";
 @source "../../[locale]/dev/tasks/useFocusAfterMenu.ts";
+@source "../../[locale]/dev/tasks/ViewMenu.tsx";
+@source "../../[locale]/dev/tasks/viewModel.ts";
 @source "../../[locale]/dev/tasks/WatchIcon.tsx";
 @source "../../[locale]/dev/tasks/watchModel.ts";
 @source "../../[locale]/dev/tasks/WatchPane.tsx";
