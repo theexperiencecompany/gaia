@@ -6,7 +6,7 @@ name: Browser Parity
 on:
   workflow_dispatch:
   push:
-    branches: [aryanranderiya/2m1g1]
+    branches: [aryanranderiya/website-loading-speed-benchmarks]
     paths: [.github/workflows/browser-parity.yml, apps/api/scripts/browser_parity/**]
 
 concurrency:
