@@ -12,8 +12,9 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.browser import BrowserEngine
+from app.constants.cache import CRAWL_NEEDS_CHROME_PREFIX, CRAWL_NEEDS_CHROME_TTL
 from app.constants.log_tags import LogTag
-from app.utils import crawl4ai_utils
+from app.utils import crawl4ai_utils, crawl_chrome_hosts
 from app.utils.crawl4ai_utils import (
     CrawlBatchParams,
     _browser_config,
@@ -30,6 +31,24 @@ def _stub_egress_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
         return None
 
     monkeypatch.setattr(crawl4ai_utils, "crawl_egress_proxy_url", _none)
+
+
+@pytest.fixture(autouse=True)
+def chrome_hosts(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+    """Back the needs-Chrome memory with a dict: what Redis would hold, key to value."""
+    stored: dict[str, object] = {}
+
+    async def get(key: str) -> object:
+        return stored.get(key)
+
+    async def put(key: str, value: object, ttl: int) -> bool:
+        assert ttl == CRAWL_NEEDS_CHROME_TTL
+        stored[key] = value
+        return True
+
+    monkeypatch.setattr(crawl_chrome_hosts.redis_cache, "get", get)
+    monkeypatch.setattr(crawl_chrome_hosts.redis_cache, "set", put)
+    return stored
 
 
 def _pin_engine(monkeypatch: pytest.MonkeyPatch, engine: BrowserEngine) -> None:
@@ -616,6 +635,155 @@ def _obscura_params(**overrides: Any) -> Any:
     return CrawlBatchParams(**{**defaults, **overrides})
 
 
+FULL_PAGE = "word " * 100
+A_SITE = "https://a.example/page"
+
+
+def _stub_engines(
+    mock_crawler_cls: MagicMock, *, obscura: Any, chrome: Any
+) -> tuple[AsyncMock, AsyncMock]:
+    """Give each engine its own arun; crawl4ai reaches Obscura over CDP and launches Chrome."""
+    crawls = {True: AsyncMock(side_effect=obscura), False: AsyncMock(side_effect=chrome)}
+
+    def build(config: BrowserConfig) -> AsyncMock:
+        crawler = AsyncMock()
+        crawler.arun = crawls[config.cdp_url is not None]
+        return crawler
+
+    mock_crawler_cls.side_effect = build
+    return crawls[True], crawls[False]
+
+
+@_patch_obscura_engine
+@patch("app.utils.crawl4ai_utils.AsyncWebCrawler")
+class TestChromeReadsWhatObscuraMisses:
+    """A page Obscura fails is read on Chrome in the same call, and its site is remembered."""
+
+    @pytest.fixture(autouse=True)
+    def _obscura(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _pin_engine(monkeypatch, BrowserEngine.OBSCURA)
+
+    @pytest.mark.parametrize(
+        "broken",
+        [
+            pytest.param(_make_result("", success=False, error="crashed"), id="error"),
+            pytest.param(_make_result(""), id="blank"),
+            pytest.param(_make_result("Loading"), id="shell"),
+            pytest.param(RuntimeError("engine died"), id="crash"),
+        ],
+    )
+    async def test_a_page_obscura_misses_comes_from_chrome(
+        self,
+        mock_crawler_cls: MagicMock,
+        mock_ensure: MagicMock,
+        broken: object,
+        chrome_hosts: dict[str, object],
+    ) -> None:
+        _stub_engines(mock_crawler_cls, obscura=[broken], chrome=[_make_result(FULL_PAGE)])
+
+        contents, errors = await batch_fetch_with_crawl4ai([A_SITE], _obscura_params())
+
+        assert contents == {A_SITE: FULL_PAGE}
+        assert errors == {}
+        assert chrome_hosts == {f"{CRAWL_NEEDS_CHROME_PREFIX}a.example": True}
+
+    async def test_a_page_obscura_reads_never_starts_chrome(
+        self, mock_crawler_cls: MagicMock, mock_ensure: MagicMock, chrome_hosts: dict[str, object]
+    ) -> None:
+        _, chrome = _stub_engines(mock_crawler_cls, obscura=[_make_result(FULL_PAGE)], chrome=[])
+
+        contents, _ = await batch_fetch_with_crawl4ai([A_SITE], _obscura_params())
+
+        assert contents == {A_SITE: FULL_PAGE}
+        chrome.assert_not_awaited()
+        assert chrome_hosts == {}
+
+    async def test_a_short_page_chrome_reads_the_same_stays_on_obscura(
+        self, mock_crawler_cls: MagicMock, mock_ensure: MagicMock, chrome_hosts: dict[str, object]
+    ) -> None:
+        _stub_engines(
+            mock_crawler_cls,
+            obscura=[_make_result("Example Domain")],
+            chrome=[_make_result("Example Domain.")],
+        )
+
+        contents, errors = await batch_fetch_with_crawl4ai([A_SITE], _obscura_params())
+
+        assert contents == {A_SITE: "Example Domain"}
+        assert errors == {}
+        assert chrome_hosts == {}
+
+    async def test_a_remembered_site_goes_straight_to_chrome(
+        self, mock_crawler_cls: MagicMock, mock_ensure: MagicMock, chrome_hosts: dict[str, object]
+    ) -> None:
+        chrome_hosts[f"{CRAWL_NEEDS_CHROME_PREFIX}a.example"] = True
+        obscura, _ = _stub_engines(mock_crawler_cls, obscura=[], chrome=[_make_result(FULL_PAGE)])
+
+        contents, _ = await batch_fetch_with_crawl4ai([A_SITE], _obscura_params())
+
+        assert contents == {A_SITE: FULL_PAGE}
+        obscura.assert_not_awaited()
+
+    async def test_reading_a_remembered_site_on_chrome_does_not_renew_its_entry(
+        self,
+        mock_crawler_cls: MagicMock,
+        mock_ensure: MagicMock,
+        chrome_hosts: dict[str, object],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        chrome_hosts[f"{CRAWL_NEEDS_CHROME_PREFIX}a.example"] = True
+        renew = AsyncMock()
+        monkeypatch.setattr(crawl_chrome_hosts.redis_cache, "set", renew)
+        _stub_engines(mock_crawler_cls, obscura=[], chrome=[_make_result(FULL_PAGE)])
+
+        await batch_fetch_with_crawl4ai([A_SITE], _obscura_params())
+
+        renew.assert_not_awaited()
+
+    async def test_a_page_both_engines_fail_reports_chromes_error_and_is_not_remembered(
+        self, mock_crawler_cls: MagicMock, mock_ensure: MagicMock, chrome_hosts: dict[str, object]
+    ) -> None:
+        _stub_engines(
+            mock_crawler_cls,
+            obscura=[_make_result("", success=False, error="obscura says no")],
+            chrome=[_make_result("", success=False, error="chrome says no")],
+        )
+
+        contents, errors = await batch_fetch_with_crawl4ai([A_SITE], _obscura_params())
+
+        assert contents == {}
+        assert errors == {A_SITE: "chrome says no"}
+        assert chrome_hosts == {}
+
+    async def test_a_hung_obscura_leaves_chrome_time_to_read_the_page(
+        self, mock_crawler_cls: MagicMock, mock_ensure: MagicMock
+    ) -> None:
+        async def hang(**_: object) -> None:
+            await asyncio.Event().wait()
+
+        _stub_engines(mock_crawler_cls, obscura=hang, chrome=[_make_result(FULL_PAGE)])
+
+        contents, _ = await batch_fetch_with_crawl4ai(
+            [A_SITE], _obscura_params(total_timeout_seconds=1.0)
+        )
+
+        assert contents == {A_SITE: FULL_PAGE}
+
+    async def test_a_query_that_filters_a_full_page_down_is_not_a_miss(
+        self, mock_crawler_cls: MagicMock, mock_ensure: MagicMock
+    ) -> None:
+        page = _make_result()
+        page.markdown = SimpleNamespace(fit_markdown="one line", raw_markdown=FULL_PAGE)
+        _, chrome = _stub_engines(mock_crawler_cls, obscura=[page], chrome=[])
+
+        contents, _ = await batch_fetch_with_crawl4ai(
+            [A_SITE], _obscura_params(content_query="line")
+        )
+
+        assert contents == {A_SITE: "one line"}
+        chrome.assert_not_awaited()
+
+
 class TestObscuraPerUrlFanout:
     """What each per-URL crawl is handed, and what comes back when one goes wrong."""
 
@@ -660,10 +828,10 @@ class TestObscuraPerUrlFanout:
 
         assert contents == {}
         assert errors == {"https://a.example": "deep_research error: boom"}
-        assert _warning_kwargs(mock_log, "per-URL fetch failed") == {
-            "context_name": "deep_research",
-            "error_type": "ValueError",
-        }
+        # Once for each engine that tried the page.
+        assert [call.kwargs for call in mock_log.warning.call_args_list] == [
+            {"context_name": "deep_research", "error_type": "ValueError"}
+        ] * 2
 
     @_patch_obscura_engine
     @patch("app.utils.crawl4ai_utils.AsyncWebCrawler")
@@ -738,9 +906,9 @@ class TestObscuraPerUrlFanout:
         )
 
         # The per-URL crawl is bounded by page timeout + processing margin; the
-        # whole batch by the caller's total budget.
+        # whole batch by Obscura's half of the caller's total budget.
         assert 65.0 in recorded
-        assert 1_000.0 in recorded
+        assert 500.0 in recorded
 
     @_patch_obscura_engine
     @patch("app.utils.crawl4ai_utils.AsyncWebCrawler")
@@ -761,7 +929,7 @@ class TestObscuraPerUrlFanout:
 
         contents, errors = await batch_fetch_with_crawl4ai(
             ["https://fast.example", "https://slow.example"],
-            _obscura_params(total_timeout_seconds=0.05),
+            _obscura_params(total_timeout_seconds=0.1),
         )
 
         # Never all-or-nothing: what finished is kept, only the stragglers fail.
@@ -780,7 +948,7 @@ class TestObscuraPerUrlFanout:
     ) -> None:
         _pin_engine(monkeypatch, BrowserEngine.OBSCURA)
         crawler_inst = _stub_crawler(mock_crawler_cls)
-        crawler_inst.arun = AsyncMock(return_value=_make_result())
+        crawler_inst.arun = AsyncMock(return_value=_make_result(FULL_PAGE))
         crawler_inst.close = AsyncMock(side_effect=RuntimeError("driver gone"))
 
         await batch_fetch_with_crawl4ai(
