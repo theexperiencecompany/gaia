@@ -189,18 +189,35 @@ def _all_day_bounds(
     )
 
 
-def _stamp_user_timezone(start_dt: datetime, end_dt: datetime) -> tuple[datetime, datetime]:
-    """Stamp naive datetimes with the user's home zone; raises ValueError when no zone is known."""
-    if start_dt.tzinfo is not None and end_dt.tzinfo is not None:
-        return start_dt, end_dt
+def _home_zone_for(field: str) -> tzinfo:
+    """Return the zone a time without an offset is read in; raises ValueError naming field when none is known."""
     user_tz = _run_config_home_timezone()
     if user_tz is None:
         # Google 400s a naked wall time, and that failure used to land after
         # the user approved. Fail fast so the model adds an explicit offset.
         raise ValueError(
-            "start_datetime has no UTC offset and no home timezone is "
+            f"{field} has no UTC offset and no home timezone is "
             "configured: pass an explicit offset (e.g. 2026-09-21T11:00:00+05:30)."
         )
+    return user_tz
+
+
+def _with_offset(value: str, field: str) -> str:
+    """Return an ISO time that names its offset; a wall time without one is the user's own."""
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError as e:
+        raise ValueError(f"Invalid {field} format: {e}") from e
+    if moment.tzinfo is not None:
+        return value
+    return moment.replace(tzinfo=_home_zone_for(field)).isoformat()
+
+
+def _stamp_user_timezone(start_dt: datetime, end_dt: datetime) -> tuple[datetime, datetime]:
+    """Stamp naive datetimes with the user's home zone; raises ValueError when no zone is known."""
+    if start_dt.tzinfo is not None and end_dt.tzinfo is not None:
+        return start_dt, end_dt
+    user_tz = _home_zone_for("start_datetime")
     if start_dt.tzinfo is None:
         start_dt = start_dt.replace(tzinfo=user_tz)
     if end_dt.tzinfo is None:
@@ -378,14 +395,18 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         log.set(tool={"integration": "google_calendar", "action": "fetch_events"})
         user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
 
-        time_min = request.time_min or datetime.now(UTC).isoformat()
+        time_min = (
+            _with_offset(request.time_min, "time_min")
+            if request.time_min
+            else datetime.now(UTC).isoformat()
+        )
 
         result = _run_sync(
             calendar_service.get_calendar_events(
                 user_id=user_id,
                 selected_calendars=request.calendar_ids or None,
                 time_min=time_min,
-                time_max=request.time_max,
+                time_max=_with_offset(request.time_max, "time_max") if request.time_max else None,
                 max_results=request.max_results,
             )
         )
@@ -418,8 +439,8 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
             calendar_service.search_calendar_events_native(
                 query=request.query,
                 user_id=user_id,
-                time_min=request.time_min,
-                time_max=request.time_max,
+                time_min=_with_offset(request.time_min, "time_min") if request.time_min else None,
+                time_max=_with_offset(request.time_max, "time_max") if request.time_max else None,
             )
         )
 
@@ -582,12 +603,16 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
             description=request.description,
             location=request.location,
             start=(
-                GoogleCalendarEventDateTime(dateTime=request.start_datetime)
+                GoogleCalendarEventDateTime(
+                    dateTime=_with_offset(request.start_datetime, "start_datetime")
+                )
                 if request.start_datetime is not None
                 else None
             ),
             end=(
-                GoogleCalendarEventDateTime(dateTime=request.end_datetime)
+                GoogleCalendarEventDateTime(
+                    dateTime=_with_offset(request.end_datetime, "end_datetime")
+                )
                 if request.end_datetime is not None
                 else None
             ),

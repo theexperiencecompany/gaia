@@ -162,7 +162,7 @@ def strip_tracking_params(text: str) -> str:
 # Punctuation that commonly follows a URL in prose rather than belonging to it.
 # Closing brackets split off only when unbalanced in the match — a ")" with no
 # matching "(" belongs to surrounding markdown/prose, e.g. "[text](url)".
-_URL_TRAILING_PUNCTUATION = ".,;:!?"
+_URL_TRAILING_PUNCTUATION = ".,;:!?\"'>`"
 _URL_CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
 
@@ -184,10 +184,11 @@ def _split_trailing_text(url: str) -> tuple[str, str]:
 def _clean_url(match: re.Match[str]) -> str:
     """Strip tracking params from a single URL, preserving surrounding text."""
     url, trailing = _split_trailing_text(match.group(0))
-    # Split path and query.
-    if "?" not in url:
+    address, hash_mark, fragment = url.partition("#")
+    path, _, query = address.partition("?")
+    if not query:
         return url + trailing
-    path, query = url.split("?", 1)
+    suffix = hash_mark + fragment + trailing
     # Parse query into (key, value) pairs, drop tracking keys.
     pairs = [pair for pair in query.split("&") if pair]
     kept = []
@@ -200,8 +201,8 @@ def _clean_url(match: re.Match[str]) -> str:
             continue
         kept.append(pair)
     if not kept:
-        return path + trailing
-    return f"{path}?{'&'.join(kept)}{trailing}"
+        return path + suffix
+    return f"{path}?{'&'.join(kept)}{suffix}"
 
 
 def collapse_whitespace(body: str) -> str:
@@ -257,6 +258,9 @@ def normalize_email_body(body: str) -> str:
     if _HTML_TAG_RE.search(body):
         body = html_to_text(body)
 
+    # First, so every rule below sees one line ending and no invisible characters: each one
+    # looks for a bare "--" line or a blank line, which CRLF mail (RFC 5322) hides from it.
+    body = collapse_whitespace(body.replace("\r\n", "\n"))
     body = strip_signature(body)
     body = strip_disclaimers(body)
     body = strip_unsubscribe_footers(body)

@@ -110,7 +110,11 @@ def about_the_user(core_context: str) -> str:
     if not core_context.startswith(f"{ABOUT_USER_HEADING}\n"):
         return ""
     body = core_context[len(ABOUT_USER_HEADING) + 1 :]
-    return body.split("\n\n## ", 1)[0].strip()  # pragma: no mutate — only [0] is read
+    # user.md has headings of its own (work, places, routines), so only a known section ends it.
+    later = [heading for _, heading in _DOC_SECTIONS if heading != ABOUT_USER_HEADING]
+    for heading in (*later, RECENT_ACTIVITY_HEADING):
+        body = body.partition(f"\n\n{heading}\n")[0]
+    return body.strip()
 
 
 async def invalidate_core_context(user_id: str) -> None:
