@@ -206,8 +206,9 @@ class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
     async def clear_cutoffs_set_at_creation(
         self, lifetime: timedelta, slack: timedelta, *, apply: bool
     ) -> int:
-        """Clear stop_after on unfinished reminders where it lies lifetime after creation, give or take slack.
+        """Clear stop_after on unfinished reminders where it is lifetime after creation, give or take slack.
 
+        A computed moment carries microseconds; one a person chose is a whole second, and is kept.
         Returns how many match; without apply nothing is written.
         """
         where = (
@@ -215,6 +216,7 @@ class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
             (ReminderRow.stop_after - ReminderRow.created_at).between(
                 lifetime - slack, lifetime + slack
             ),
+            func.date_trunc("second", ReminderRow.stop_after) != ReminderRow.stop_after,
         )
         if not apply:
             return await self._count(*where)

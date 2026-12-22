@@ -124,19 +124,23 @@ async def _save(minutes: int, *, write_fails: bool = False) -> list[str]:
     return row.trigger_config.composio_trigger_ids or []
 
 
+@pytest.mark.regression
 @pytest.mark.parametrize(
     ("minutes", "write_fails"),
-    [
-        pytest.param(10, False, marks=pytest.mark.regression, id="same trigger"),
-        pytest.param(10, True, marks=pytest.mark.regression, id="same trigger, save fails"),
-        pytest.param(30, False, id="changed trigger"),
-        pytest.param(30, True, marks=pytest.mark.regression, id="changed trigger, save fails"),
-    ],
+    [(10, False), (10, True), (30, True)],
+    ids=["same trigger", "same trigger, save fails", "changed trigger, save fails"],
 )
-async def test_the_triggers_a_saved_row_names_are_the_ones_live(
+async def test_the_triggers_a_row_names_are_the_ones_live(
     composio: _Composio, minutes: int, write_fails: bool
 ) -> None:
     stored = await _save(minutes, write_fails=write_fails)
+
+    assert stored
+    assert set(stored) == composio.live
+
+
+async def test_a_changed_trigger_replaces_the_old_one(composio: _Composio) -> None:
+    stored = await _save(30)
 
     assert stored
     assert set(stored) == composio.live

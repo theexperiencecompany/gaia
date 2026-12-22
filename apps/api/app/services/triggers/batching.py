@@ -29,7 +29,7 @@ from app.constants.log_tags import LogTag
 from app.constants.trigger_gates import QUIET_HOURS_CONTEXT_KEY
 from app.constants.triggers import PER_EMAIL_TRIGGER_NAMES
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK
-from app.db.redis import redis_cache
+from app.db.redis import AsyncRedisCommands, redis_cache
 from app.models.trigger_configs import GmailPollInboxConfig
 from app.models.trigger_gate_models import QuietHoursHold
 from app.models.workflow_models import TriggerConfig
@@ -99,6 +99,13 @@ def coalesce_window_seconds(trigger_config: TriggerConfig) -> int:
 
 def _batch_ttl_seconds(window_seconds: int) -> int:
     return max(window_seconds * TRIGGER_BATCH_TTL_MULTIPLIER, TRIGGER_BATCH_TTL_FLOOR_SECONDS)
+
+
+async def _keep_batch(client: AsyncRedisCommands, batch_key: str, window_seconds: int) -> None:
+    """Renew a batch for another window, with its count of failed runs, which must not lapse first."""
+    ttl = _batch_ttl_seconds(window_seconds)
+    await client.expire(batch_key, ttl)
+    await client.expire(TRIGGER_BATCH_RETURNS_KEY.format(batch_key=batch_key), ttl)
 
 
 async def buffer_batch_event(
@@ -259,9 +266,7 @@ async def hold_trigger_batch(
         )
         return False
     defer_seconds = _seconds_until(until)
-    await client.expire(
-        TRIGGER_BATCH_KEY.format(workflow_id=workflow_id), _batch_ttl_seconds(defer_seconds)
-    )
+    await _keep_batch(client, TRIGGER_BATCH_KEY.format(workflow_id=workflow_id), defer_seconds)
     drain = _held_drain(workflow_id, until, context)
     pool = await RedisPoolManager.get_pool()
     await enqueue_worker_job(
@@ -350,7 +355,7 @@ async def schedule_drain_if_refilled(
     # Renew the buffer's TTL alongside the new job: an owner rescheduled over and
     # over (budget wall all day on a short window) would otherwise see the buffer's
     # original TTL expire mid-cycle, silently dropping the events it exists to drain.
-    await client.expire(batch_key, _batch_ttl_seconds(window_seconds))
+    await _keep_batch(client, batch_key, window_seconds)
 
     pool = await RedisPoolManager.get_pool()
     await enqueue_worker_job(

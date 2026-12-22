@@ -541,9 +541,10 @@ async def test_scheduled_for_user_is_every_armed_reminder_of_that_user(repo):
 async def test_only_cutoffs_the_retired_default_set_are_cleared(
     repo: RemindersRepository, pg_engine: AsyncEngine
 ) -> None:
-    created = datetime.now(UTC) - timedelta(days=30)
+    created = datetime(2026, 11, 22, 9, 30, 15, 250_000, tzinfo=UTC)
     cutoffs = {
         "default": created + timedelta(days=180) - timedelta(seconds=8),
+        "chosen that very day": (created + timedelta(days=180)).replace(microsecond=0),
         "chosen": created + timedelta(days=179),
         "chosen later": created + timedelta(days=181),
         "none": None,

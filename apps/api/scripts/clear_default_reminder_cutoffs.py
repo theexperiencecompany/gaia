@@ -3,8 +3,9 @@
 
 A reminder created without an end date used to get one 180 days out, so a yearly reminder
 fired once and every other one went silent after six months. New reminders have no cutoff;
-this one-off clears the ones already stored. Only a cutoff within a minute of exactly 180
-days after creation is cleared, so a date the user chose survives.
+this one-off clears the ones already stored. Only a cutoff within a minute of 180 days
+after creation that carries microseconds, as a computed one does, is cleared, so a date the
+user chose survives.
 
 The post-deploy step (scripts.post_deploy) runs it once with --apply:
 

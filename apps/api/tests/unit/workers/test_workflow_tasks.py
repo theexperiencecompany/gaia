@@ -2860,6 +2860,7 @@ class TestAFireWhoseRunOutlivedItsJob:
             }
         )
 
+    @pytest.mark.regression
     async def test_a_failed_batched_fire_gives_its_events_back_and_schedules_their_run(
         self, seams: dict[str, Any], fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
@@ -2905,6 +2906,7 @@ class TestAFireWhoseRunOutlivedItsJob:
 
         assert await fake_redis.exists("trigger_batch:wf_morning") == 0
 
+    @pytest.mark.regression
     async def test_a_batched_fire_that_succeeds_restarts_its_failure_count(
         self, seams: dict[str, Any], fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
