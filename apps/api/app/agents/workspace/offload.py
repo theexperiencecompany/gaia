@@ -44,9 +44,10 @@ def read_offload(message: ToolMessage) -> OffloadInfo | None:
     match info:
         # Read off the wire, so the declared shape is only trusted once path checks out.
         case {"path": str()}:
-            return cast("OffloadInfo", info)
-        case _:  # pragma: no mutate — without it the function returns the same None
-            return None
+            offload = cast("OffloadInfo", info)
+        case _:
+            offload = None
+    return offload
 
 
 def _is_json_object(line: str) -> bool:

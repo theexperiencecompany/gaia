@@ -215,9 +215,10 @@ def _declared_nodes(schema: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
     for alternative in _alternatives(schema):
         match alternative:
             case {"properties": dict() as properties}:
-                declared.append(properties)
-            case _:  # pragma: no mutate — it does nothing
-                pass
+                node = properties
+            case _:
+                continue
+        declared.append(node)
     return declared
 
 
