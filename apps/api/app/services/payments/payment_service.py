@@ -482,6 +482,9 @@ class DodoPaymentService:
         payment_id = checkout_status.payment_id
         if not payment_id or checkout_status.payment_status != "succeeded":
             return None
+        return await self.retrieve_payment(payment_id)
+
+    async def retrieve_payment(self, payment_id: str) -> Payment:
         return await asyncio.to_thread(self.client.payments.retrieve, payment_id)
 
     async def subscription_behind_checkout(self, session_id: str) -> Subscription | None:

@@ -59,9 +59,8 @@ export function useOnboardingPersistence(
       return;
     }
     if (state === initialState) return;
-    savePersisted(userId, state);
-    // The wizard's own copy now holds whatever the demo carried in.
-    clearDemoAnswers();
+    // Once stored, the wizard's own copy holds whatever the demo carried in.
+    if (savePersisted(userId, state)) clearDemoAnswers();
   }, [userId, hydratedFor, state]);
 
   return hydratedFor === userId && userId !== "";

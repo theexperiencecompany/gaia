@@ -34,6 +34,7 @@ import {
   CURRENT_USER_QUERY_KEY,
   SessionHintGateProvider,
   useCurrentUser,
+  useIsGuest,
 } from "@/features/auth/hooks/useCurrentUser";
 import useFetchUser from "@/features/auth/hooks/useFetchUser";
 
@@ -78,6 +79,18 @@ function renderPage({
   return { queryClient, ...renderHook(useMarketingPage, { wrapper }) };
 }
 
+/** What useIsGuest answered on each render of a marketing page. */
+function renderIsGuest() {
+  const answers: boolean[] = [];
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionHintGateProvider value>{children}</SessionHintGateProvider>
+    </QueryClientProvider>
+  );
+  renderHook(() => answers.push(useIsGuest()), { wrapper });
+  return answers;
+}
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 beforeEach(() => {
@@ -95,6 +108,29 @@ describe("marketing pages", () => {
     await settle();
 
     expect(fetchUserInfo).not.toHaveBeenCalled();
+  });
+
+  it("know a visitor without the hint is a guest", () => {
+    expect(renderIsGuest().at(-1)).toBe(true);
+  });
+
+  it("never call a signed-in browser a guest while /me is still answering", async () => {
+    setHint();
+
+    const answers = renderIsGuest();
+    await waitFor(() => expect(fetchUserInfo).toHaveBeenCalled());
+    await settle();
+
+    expect(answers).not.toContain(true);
+  });
+
+  it("know a browser whose session expired is a guest", async () => {
+    setHint();
+    fetchUserInfo.mockRejectedValue(new ApiError("Unauthorized", 401));
+
+    const answers = renderIsGuest();
+
+    await waitFor(() => expect(answers.at(-1)).toBe(true));
   });
 
   it("ask /me once for a browser carrying the hint and show its user", async () => {

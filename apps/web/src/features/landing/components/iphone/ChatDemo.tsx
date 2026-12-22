@@ -1055,7 +1055,7 @@ function TelegramDemo({
           value={composerValue}
           onChange={onComposerChange}
           onKeyDown={composerKeyHandler(onComposerSend)}
-          placeholder={"Message"}
+          placeholder={composerPlaceholder}
         />
       )}
     </div>

@@ -22,6 +22,7 @@ from app.models.webhook_models import (
 from app.services.payments.payment_webhook_service import payment_webhook_service
 
 MODULE = "app.services.payments.payment_webhook_service"
+ANALYTICS_MODULE = "app.services.payments.payment_analytics"
 WEBHOOK_ID = "wh_race"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 PAYLOAD: DodoWebhookPayload = {
@@ -83,7 +84,7 @@ async def replay(behaviour: Behaviour) -> None:
 
     async with gated_postgres(scheduler) as db:
         with ExitStack() as stack:
-            stack.enter_context(patch(f"{MODULE}.capture", captured))
+            stack.enter_context(patch(f"{ANALYTICS_MODULE}.capture", captured))
             stack.enter_context(patch(f"{MODULE}.schedule_account_sync"))
             try:
                 await follow(behaviour, take, lambda state: _check(state, db, scheduler, captured))

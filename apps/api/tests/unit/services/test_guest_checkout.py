@@ -4,17 +4,20 @@ Dodo is a small stateful fake (it copies checkout metadata onto the subscription
 real one does); the ownership rule and the shared activation path run for real.
 """
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from hashlib import sha256
 from secrets import token_urlsafe
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import HTTPException
 import pytest
 
+from app.config.settings import settings
 from app.models.payment_models import (
     CheckoutSource,
     GuestCheckoutResponse,
@@ -24,7 +27,7 @@ from app.models.payment_models import (
     SubscriptionStatus,
 )
 from app.models.webhook_models import DodoSubscriptionData
-from app.services.payments import guest_checkout
+from app.services.payments import guest_checkout, guest_claim_link
 from app.services.payments.payment_service import payment_service
 from app.services.payments.subscription_events import resolve_subscription_owner
 from shared.py.analytics import UserId
@@ -78,6 +81,8 @@ class _RemotePayment:
         self.subscription_id = subscription_id
 
     def model_dump(self, *, mode: str = "python") -> dict[str, Any]:
+        # The SDK dumps datetimes as datetimes in python mode; the webhook model wants JSON.
+        assert mode == "json"
         return {
             "payment_id": PAYMENT_ID,
             "subscription_id": self.subscription_id,
@@ -107,9 +112,7 @@ class _FakeDodo:
         self.payments = SimpleNamespace(
             retrieve={PAYMENT_ID: _RemotePayment(SUBSCRIPTION_ID)}.__getitem__
         )
-        self.subscriptions = SimpleNamespace(
-            retrieve=lambda _id: self.subscription, update=self._update
-        )
+        self.subscriptions = SimpleNamespace(retrieve=self._subscription, update=self._update)
 
     def _create(self, **params: Any) -> SimpleNamespace:
         self.created = params
@@ -122,6 +125,10 @@ class _FakeDodo:
             payment_id=PAYMENT_ID if self.paid else None,
             payment_status="succeeded" if self.paid else None,
         )
+
+    def _subscription(self, subscription_id: str) -> _RemoteSubscription:
+        assert subscription_id == SUBSCRIPTION_ID
+        return self.subscription
 
     def _update(self, subscription_id: str, *, metadata: dict[str, str]) -> _RemoteSubscription:
         assert subscription_id == SUBSCRIPTION_ID
@@ -142,6 +149,45 @@ def dodo() -> Iterator[_FakeDodo]:
         patch(f"{GUEST_MODULE}.settings.PAYWALL_DISCOUNT_CODE", DISCOUNT),
     ):
         yield fake
+
+
+class _ClaimLock:
+    """The cross-replica lock, as the claim uses it: what was locked for how long, and whether it was won."""
+
+    def __init__(self) -> None:
+        self.taken: list[tuple[str, dict[str, float]]] = []
+        self.won = True
+
+    def __call__(self, key: str, **timing: float) -> "_ClaimLock":
+        self.taken.append((key, timing))
+        return self
+
+    @asynccontextmanager
+    async def hold(self) -> AsyncIterator[bool]:
+        yield self.won
+
+
+@pytest.fixture(autouse=True)
+def claim_lock() -> Iterator[_ClaimLock]:
+    lock = _ClaimLock()
+    with patch(f"{GUEST_MODULE}.DistributedLock", lock):
+        yield lock
+
+
+@pytest.fixture
+def audited() -> Iterator[MagicMock]:
+    with patch(f"{GUEST_MODULE}.log.audit") as audit:
+        yield audit
+
+
+@pytest.fixture(autouse=True)
+def link_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", "test-link-secret")
+
+
+def _emailed_token() -> str:
+    [token] = parse_qs(urlsplit(guest_claim_link.build_guest_claim_url(PAYMENT_ID)).query)["claim"]
+    return token
 
 
 @pytest.fixture(autouse=True)
@@ -330,7 +376,7 @@ class TestGuestCheckout:
         plan_cache_drop.assert_not_awaited()
 
     async def test_a_wrong_token_claims_nothing(
-        self, dodo: _FakeDodo, rows: list[SubscriptionDocument]
+        self, dodo: _FakeDodo, rows: list[SubscriptionDocument], audited: MagicMock
     ) -> None:
         checkout = await _checkout()
 
@@ -342,6 +388,9 @@ class TestGuestCheckout:
         assert (refused.value.status_code, refused.value.detail) == (
             403,
             "This checkout cannot be claimed with that token",
+        )
+        audited.assert_called_once_with(
+            "guest checkout claim refused", actor=USER_ID, reason="claim_token_mismatch"
         )
         assert rows == []
         assert "user_id" not in dodo.subscription.metadata
@@ -364,6 +413,74 @@ class TestGuestCheckout:
             "This checkout was already claimed by another account",
         )
         assert dodo.subscription.metadata["user_id"] == USER_ID
+
+    async def test_the_emailed_link_claims_without_the_browser_that_paid(
+        self, dodo: _FakeDodo, rows: list[SubscriptionDocument], captured: MagicMock
+    ) -> None:
+        await _checkout()
+
+        result = await guest_checkout.claim_guest_checkout(USER_ID, None, _emailed_token())
+
+        assert result.payment_completed
+        assert [row.user_id for row in rows] == [USER_ID]
+        assert dodo.subscription.metadata["user_id"] == USER_ID
+        captured.assert_called_once()
+
+    async def test_a_forged_or_browser_token_is_no_emailed_link(
+        self, dodo: _FakeDodo, rows: list[SubscriptionDocument], audited: MagicMock
+    ) -> None:
+        checkout = await _checkout()
+
+        for token in (checkout.claim_token, _emailed_token() + "x"):
+            with pytest.raises(HTTPException) as refused:
+                await guest_checkout.claim_guest_checkout(USER_ID, None, token)
+            assert (refused.value.status_code, refused.value.detail) == (
+                403,
+                "This checkout cannot be claimed with that token",
+            )
+            audited.assert_called_with(
+                "guest checkout claim refused", actor=USER_ID, reason="claim_link_invalid"
+            )
+        assert rows == []
+
+    async def test_the_emailed_link_cannot_take_a_claimed_subscription(
+        self, dodo: _FakeDodo, rows: list[SubscriptionDocument]
+    ) -> None:
+        checkout = await _checkout()
+        await guest_checkout.claim_guest_checkout(
+            USER_ID, checkout.checkout_session_id, checkout.claim_token
+        )
+
+        with pytest.raises(HTTPException) as refused:
+            await guest_checkout.claim_guest_checkout(OTHER_USER_ID, None, _emailed_token())
+
+        assert refused.value.status_code == 409
+        assert dodo.subscription.metadata["user_id"] == USER_ID
+
+    async def test_a_claim_already_running_elsewhere_changes_nothing(
+        self, dodo: _FakeDodo, rows: list[SubscriptionDocument], claim_lock: _ClaimLock
+    ) -> None:
+        checkout = await _checkout()
+        claim_lock.won = False
+
+        with pytest.raises(HTTPException) as refused:
+            await guest_checkout.claim_guest_checkout(
+                USER_ID, checkout.checkout_session_id, checkout.claim_token
+            )
+
+        assert (refused.value.status_code, refused.value.detail) == (
+            503,
+            "This checkout is being claimed, try again in a moment",
+        )
+        timing = {
+            "lease_seconds": 20,
+            "acquire_timeout_seconds": 15,
+            "renew_seconds": 5,
+            "max_hold_seconds": 60,
+        }
+        assert claim_lock.taken == [(f"guest_claim:{SUBSCRIPTION_ID}", timing)]
+        assert rows == []
+        assert "user_id" not in dodo.subscription.metadata
 
     async def test_a_subscriber_cannot_claim_a_second_subscription(
         self, dodo: _FakeDodo, rows: list[SubscriptionDocument]

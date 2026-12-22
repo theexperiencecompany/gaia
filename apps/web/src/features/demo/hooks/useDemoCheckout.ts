@@ -1,12 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import {
+  useCurrentUser,
+  useIsGuest,
+} from "@/features/auth/hooks/useCurrentUser";
 import { ADVERTISED_PRO_MONTHLY } from "@/features/pricing/advertisedPrice";
+import { GUEST_WELCOME_PATH } from "@/features/pricing/constants";
 import { useGuestCheckout } from "@/features/pricing/hooks/useGuestCheckout";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import { usePricingCardCta } from "@/features/pricing/hooks/usePricingCardCta";
 import { useProMonthlyPlan } from "@/features/pricing/hooks/useProMonthlyPlan";
+import { readGuestCheckout } from "@/features/pricing/lib/guestCheckout";
 import { getPlanViewerState } from "@/features/pricing/types";
 import { formatWholeOrCents } from "@/features/pricing/utils/money";
 import { getDailyPrice } from "@/features/pricing/utils/priceDisplay";
@@ -30,6 +35,7 @@ const APP_HOME = "/c";
 /** The demo's one call to action: the pricing card's checkout when signed in, guest checkout when not. */
 export function useDemoCheckout(): DemoCheckout {
   const user = useCurrentUser();
+  const isGuest = useIsGuest();
   const { plan } = useProMonthlyPlan();
   const router = useRouter();
   const { isPaid, isUnknown } = useIsPaid();
@@ -54,7 +60,8 @@ export function useDemoCheckout(): DemoCheckout {
   if (!user?.user_id) {
     return {
       dailyPrice,
-      isDisabled: guest.isStarting,
+      // Until /me answers, this may be a subscriber: never sell to them twice.
+      isDisabled: !isGuest || guest.isStarting,
       isSubscribed: false,
       start: () => guest.start("demo"),
     };
@@ -71,6 +78,11 @@ export function useDemoCheckout(): DemoCheckout {
     dailyPrice,
     isDisabled: cta.isCtaDisabled || !plan,
     isSubscribed: false,
-    start: cta.onGetStarted,
+    start: async () => {
+      // Paid as a guest and not claimed yet: finish that, never charge twice.
+      if (readGuestCheckout()?.status === "paid")
+        router.push(GUEST_WELCOME_PATH);
+      else await cta.onGetStarted();
+    },
   };
 }

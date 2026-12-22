@@ -10,11 +10,15 @@ export const DODO_RETURN_PARAM = {
   email: "email",
 } as const;
 
-/** The return params that identify the customer or their payment; analytics masks them. */
+/** Carries the signed token of an emailed claim link. Mirrors build_guest_claim_url in apps/api. */
+export const GUEST_CLAIM_PARAM = "claim";
+
+/** The return params that identify the customer or their payment, or claim it; analytics masks them. */
 export const DODO_RETURN_IDENTIFYING_PARAMS = [
   DODO_RETURN_PARAM.subscriptionId,
   DODO_RETURN_PARAM.paymentId,
   DODO_RETURN_PARAM.email,
+  GUEST_CLAIM_PARAM,
 ] as const;
 
 /**

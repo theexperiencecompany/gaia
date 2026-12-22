@@ -20,7 +20,9 @@ export const useOnboardingGuard = () => {
   if (!user?.email || user.onboarding === undefined) return;
 
   // Paid before signing up: claim it first, or the wizard would ask them to pay again.
-  if (readGuestCheckout()) redirect(GUEST_WELCOME_PATH, RedirectType.replace);
+  const guestCheckout = readGuestCheckout();
+  if (guestCheckout && guestCheckout.status !== "setAside")
+    redirect(GUEST_WELCOME_PATH, RedirectType.replace);
 
   // Resolved during render, not an effect, so a guarded page never paints
   // before redirecting. Replaces (not pushes), like every guard — a pushed

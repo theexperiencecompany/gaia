@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
 import { type CheckoutSource, pricingApi } from "../api/pricingApi";
 import { GUEST_WELCOME_PATH } from "../constants";
-import { readGuestCheckout, writeGuestCheckout } from "../lib/guestCheckout";
+import { addGuestCheckoutProof, readGuestCheckout } from "../lib/guestCheckout";
 
 interface GuestCheckoutStart {
   isStarting: boolean;
@@ -17,10 +17,19 @@ export function useGuestCheckout(): GuestCheckoutStart {
   const router = useRouter();
   const [isStarting, setIsStarting] = useState(false);
 
+  // Back from Dodo can restore this page exactly as it was left: still starting.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setIsStarting(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
   const start = useCallback(
     async (source: CheckoutSource) => {
       // Already paid and not yet claimed: finish that one, never charge twice.
-      if (readGuestCheckout()?.returnedPaid) {
+      if (readGuestCheckout()?.status === "paid") {
         router.push(GUEST_WELCOME_PATH);
         return;
       }
@@ -30,11 +39,13 @@ export function useGuestCheckout(): GuestCheckoutStart {
           billing_cycle: "monthly",
           source,
         });
-        writeGuestCheckout({
-          sessionId: checkout.checkout_session_id,
-          claimToken: checkout.claim_token,
-          returnedPaid: false,
-        });
+        addGuestCheckoutProof(
+          {
+            sessionId: checkout.checkout_session_id,
+            claimToken: checkout.claim_token,
+          },
+          "open",
+        );
         window.location.assign(checkout.checkout_url);
       } catch (error) {
         console.error("Failed to start guest checkout:", error);

@@ -9223,12 +9223,12 @@ export interface components {
         ClaimGuestCheckoutRequest: {
             /**
              * Checkout Session Id
-             * @description Dodo checkout session ID
+             * @description Dodo checkout session ID; absent when claiming from the emailed link
              */
-            checkout_session_id: string;
+            checkout_session_id?: string | null;
             /**
              * Claim Token
-             * @description The token guest checkout returned
+             * @description The token guest checkout returned, or the emailed link's
              */
             claim_token: string;
         };

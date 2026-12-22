@@ -6,7 +6,7 @@
  */
 import { renderHook } from "@testing-library/react";
 import { useReducer } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { OnboardingData } from "@/features/auth/api/authApi";
 import { FIELD_NAMES, questions } from "@/features/onboarding/constants";
@@ -86,6 +86,42 @@ describe("onboarding resumes from the /demo answers", () => {
     expect(result.current.questionIndex).toBe(0);
     expect(result.current.responses[FIELD_NAMES.PROFESSION]).toBeUndefined();
     expect(result.current.selectedNeeds).toEqual(["inbox"]);
+  });
+
+  it("does not ask for the source again once an Other role is typed in", () => {
+    saveDemoAnswers({
+      profession: "other",
+      needs: ["inbox"],
+      platform: "whatsapp",
+      heardFrom: "linkedin",
+    });
+    const { result } = renderWizard();
+
+    const answered = reducer(result.current, {
+      type: "answer",
+      field: FIELD_NAMES.PROFESSION,
+      value: "beekeeper",
+    });
+    const finished = reducer(answered, { type: "submitNeeds" });
+
+    expect(questions[answered.questionIndex].fieldName).toBe(FIELD_NAMES.NEEDS);
+    expect(finished.questionIndex).toBe(questions.length);
+    expect(finished.responses[FIELD_NAMES.HEARD_FROM]).toBe("linkedin");
+  });
+
+  it("keeps the demo's answers when the wizard cannot store its own copy", () => {
+    saveDemoAnswers(founderDemo);
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+
+    const { rerender } = renderWizard();
+    rerender();
+    setItem.mockRestore();
+
+    expect(localStorage.getItem("gaia.demo.answers.v1")).not.toBeNull();
   });
 
   it("never overrides answers the account already stored", () => {

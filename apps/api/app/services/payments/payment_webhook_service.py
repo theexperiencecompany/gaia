@@ -23,12 +23,14 @@ from app.models.webhook_models import (
     WebhookProcessingStatus,
 )
 from app.services.account_fs import schedule_account_sync
+from app.services.payments.guest_claim_link import enqueue_guest_claim_emails
 from app.services.payments.payment_analytics import capture_payment, capture_payment_succeeded
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
     SubscriptionEventKind,
     SubscriptionEventOutcome,
     apply_subscription_event,
+    is_unclaimed_guest,
 )
 from shared.py.analytics.catalog.billing import PaymentFailed
 from shared.py.wide_events import log
@@ -328,7 +330,7 @@ class PaymentWebhookService:
     async def _handle_payment_succeeded(
         self, event: DodoWebhookEvent
     ) -> DodoWebhookProcessingResult:
-        """Handle successful payment - just log, subscription activation handles the rest."""
+        """Count the charge, and email a payer with no account; activation is a separate event."""
         payment_data = event.get_payment_data()
         if not payment_data:
             raise ValueError("Invalid payment data")
@@ -336,6 +338,9 @@ class PaymentWebhookService:
         log.info(f"{LogTag.PAYMENT} Payment succeeded", payment_id=payment_data.payment_id)
 
         current_unit().after_commit(partial(capture_payment_succeeded, payment_data))
+        if payment_data.subscription_id and is_unclaimed_guest(payment_data.metadata):
+            # Before the commit: if the queue is down, Dodo redelivers instead of the email being lost.
+            await enqueue_guest_claim_emails(payment_data.payment_id, payment_data.subscription_id)
 
         return DodoWebhookProcessingResult(
             event_type=event.type,

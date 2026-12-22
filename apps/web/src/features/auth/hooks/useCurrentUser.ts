@@ -96,6 +96,18 @@ export const useIsSignedOut = (): boolean =>
   isUnauthorized(useCurrentUserQuery().error);
 
 /**
+ * True once this visitor is known to have no session: /me answered 401, or a
+ * marketing page has no reason to ask it. False while the answer is unknown.
+ */
+export const useIsGuest = (): boolean => {
+  const gated = useContext(SessionHintGateContext);
+  const hydrated = useIsHydrated();
+  const { data, error } = useCurrentUserQuery();
+  const neverAsked = gated && data === undefined && !hasSessionHint();
+  return hydrated && (isUnauthorized(error) || neverAsked);
+};
+
+/**
  * Whether `dataUpdatedAt` comes from a fetch made in this page session. The
  * `["current-user"]` entry is replayed from the persisted cache on reload so
  * the shell paints signed-in immediately, and that replay keeps its original

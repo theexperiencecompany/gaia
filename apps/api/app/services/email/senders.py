@@ -9,6 +9,7 @@ from app.constants.email import (
     DISCORD_URL,
     FOUNDER_MEETING_URL,
     FOUNDER_SENDER,
+    GUEST_CLAIM_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     SUPPORT_SENDER,
     TWITTER_URL,
@@ -130,6 +131,27 @@ async def send_pro_subscription_email(
             error_type=type(e).__name__,
         )
         raise
+
+
+async def send_guest_claim_email(
+    user_name: str, user_email: str, *, claim_url: str, payment_id: str, attempt: int
+) -> None:
+    """Ask someone who paid without an account to make one; repeats of an attempt are dropped."""
+    await send_email(
+        EmailMessage(
+            sender=FOUNDER_SENDER,
+            to=[user_email],
+            subject="Your GAIA Pro is ready, just create your account",
+            html=render_email_template(
+                "guest_claim.html", user_name=user_name, claim_url=claim_url
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=GUEST_CLAIM_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
+                payment_id=payment_id, attempt=attempt
+            ),
+        )
+    )
+    log.info(f"{LogTag.MAIL} Guest claim email sent", payment_id=payment_id, attempt=attempt)
 
 
 async def send_welcome_email(

@@ -6243,20 +6243,26 @@
         "description": "Proof that the signed-in user is the visitor who paid for this checkout.",
         "properties": {
           "checkout_session_id": {
-            "description": "Dodo checkout session ID",
-            "minLength": 1,
-            "title": "Checkout Session Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dodo checkout session ID; absent when claiming from the emailed link",
+            "title": "Checkout Session Id"
           },
           "claim_token": {
-            "description": "The token guest checkout returned",
+            "description": "The token guest checkout returned, or the emailed link's",
             "minLength": 1,
             "title": "Claim Token",
             "type": "string"
           }
         },
         "required": [
-          "checkout_session_id",
           "claim_token"
         ],
         "title": "ClaimGuestCheckoutRequest",

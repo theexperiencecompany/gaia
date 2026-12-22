@@ -2,7 +2,8 @@
 
 The claim token never leaves the visitor's browser except to claim; Dodo keeps only its
 hash, in the checkout metadata it copies onto the subscription, so Dodo stays the one
-record of what was paid and nothing local exists until the claim.
+record of what was paid and nothing local exists until the claim. A payer who lost that
+browser claims from the link emailed to them (guest_claim_link).
 """
 
 import asyncio
@@ -10,11 +11,19 @@ import hashlib
 import hmac
 import secrets
 
+from dodopayments.types import Payment, Subscription
 from fastapi import HTTPException
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
-from app.constants.payments import GUEST_CLAIM_TOKEN_BYTES
+from app.constants.payments import (
+    GUEST_CLAIM_LOCK_ACQUIRE_TIMEOUT_SECONDS,
+    GUEST_CLAIM_LOCK_LEASE_SECONDS,
+    GUEST_CLAIM_LOCK_MAX_HOLD_SECONDS,
+    GUEST_CLAIM_LOCK_PREFIX,
+    GUEST_CLAIM_LOCK_RENEW_SECONDS,
+    GUEST_CLAIM_TOKEN_BYTES,
+)
 from app.db.repositories.subscriptions import subscription_repository
 from app.models.payment_models import (
     GUEST_CHECKOUT_RETURN_PATH,
@@ -24,10 +33,14 @@ from app.models.payment_models import (
     PlanDuration,
 )
 from app.models.webhook_models import DodoPaymentData, DodoSubscriptionMetadata
+from app.services.payments.guest_claim_link import payment_id_from_claim_token
 from app.services.payments.payment_analytics import capture_payment_succeeded
 from app.services.payments.payment_service import payment_service
 from app.services.payments.plan_cache import invalidate_plan_cache
+from app.utils.redis_lock import DistributedLock
 from shared.py.wide_events import log
+
+CLAIM_REFUSED = "This checkout cannot be claimed with that token"
 
 
 def _claim_hash(token: str) -> str:
@@ -69,25 +82,60 @@ async def create_guest_checkout(
 
 
 async def claim_guest_checkout(
-    user_id: str, checkout_session_id: str, claim_token: str
+    user_id: str, checkout_session_id: str | None, claim_token: str
 ) -> PaymentVerificationResponse:
     """Attach a paid guest checkout to user_id once the token proves it is theirs.
 
-    Not paid yet answers payment_completed=False so the client can retry. The owner is
-    written into Dodo's metadata before activating, so renewals and cancels resolve it
-    like any other subscription, and activation goes through the webhook's own path.
+    The paying browser sends its checkout session and token; the emailed link sends a
+    signed token alone. Not paid yet answers payment_completed=False.
     """
-    payment = await payment_service.settled_payment(checkout_session_id)
+    if checkout_session_id is None:
+        payment = await _emailed_payment(user_id, claim_token)
+    else:
+        payment = await payment_service.settled_payment(checkout_session_id)
     if payment is None or not payment.subscription_id:
         return PaymentVerificationResponse(payment_completed=False, message="Checkout not paid yet")
 
-    remote = await payment_service.retrieve_subscription(payment.subscription_id)
-    metadata = DodoSubscriptionMetadata.model_validate(remote.metadata or {})
-    if not metadata.guest_claim_hash or not hmac.compare_digest(
-        metadata.guest_claim_hash, _claim_hash(claim_token)
-    ):
+    lock = DistributedLock(
+        f"{GUEST_CLAIM_LOCK_PREFIX}{payment.subscription_id}",
+        lease_seconds=GUEST_CLAIM_LOCK_LEASE_SECONDS,
+        acquire_timeout_seconds=GUEST_CLAIM_LOCK_ACQUIRE_TIMEOUT_SECONDS,
+        renew_seconds=GUEST_CLAIM_LOCK_RENEW_SECONDS,
+        max_hold_seconds=GUEST_CLAIM_LOCK_MAX_HOLD_SECONDS,
+    )
+    async with lock.hold() as held:
+        if not held:
+            raise HTTPException(503, "This checkout is being claimed, try again in a moment")
+        remote = await payment_service.retrieve_subscription(payment.subscription_id)
+        if checkout_session_id is not None:
+            _require_browser_token(user_id, remote, claim_token)
+        return await _claim_subscription(user_id, payment, remote)
+
+
+async def _emailed_payment(user_id: str, claim_token: str) -> Payment:
+    payment_id = payment_id_from_claim_token(claim_token)
+    if payment_id is None:
+        log.audit("guest checkout claim refused", actor=user_id, reason="claim_link_invalid")
+        raise HTTPException(403, CLAIM_REFUSED)
+    return await payment_service.retrieve_payment(payment_id)
+
+
+def _require_browser_token(user_id: str, remote: Subscription, claim_token: str) -> None:
+    expected = DodoSubscriptionMetadata.model_validate(remote.metadata or {}).guest_claim_hash
+    if not expected or not hmac.compare_digest(expected, _claim_hash(claim_token)):
         log.audit("guest checkout claim refused", actor=user_id, reason="claim_token_mismatch")
-        raise HTTPException(403, "This checkout cannot be claimed with that token")
+        raise HTTPException(403, CLAIM_REFUSED)
+
+
+async def _claim_subscription(
+    user_id: str, payment: Payment, remote: Subscription
+) -> PaymentVerificationResponse:
+    """Give a proven subscription its owner and activate it; the caller holds its claim lock.
+
+    The owner is written into Dodo's metadata before activating, so renewals and cancels
+    resolve it like any other subscription, and activation goes through the webhook's path.
+    """
+    metadata = DodoSubscriptionMetadata.model_validate(remote.metadata or {})
     if metadata.user_id and metadata.user_id != user_id:
         log.audit("guest checkout claim refused", actor=user_id, reason="already_claimed")
         raise HTTPException(409, "This checkout was already claimed by another account")

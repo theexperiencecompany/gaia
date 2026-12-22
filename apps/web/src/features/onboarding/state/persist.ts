@@ -78,12 +78,15 @@ export function loadPersisted(userId: string): Partial<OnboardingState> | null {
   }
 }
 
-export function savePersisted(userId: string, state: OnboardingState): void {
-  if (typeof window === "undefined") return;
+/** Returns whether the draft was stored: persistence is best-effort, and callers may hold the only other copy. */
+export function savePersisted(userId: string, state: OnboardingState): boolean {
+  if (typeof window === "undefined") return false;
   try {
     localStorage.setItem(storageKey(userId), JSON.stringify(pick(state)));
+    return true;
   } catch {
-    // localStorage unavailable (private mode, quota, etc.) — persistence is best-effort.
+    // localStorage unavailable (private mode, quota, etc.)
+    return false;
   }
 }
 

@@ -395,8 +395,14 @@ class GuestCheckoutResponse(ResponseModel):
 class ClaimGuestCheckoutRequest(BaseModel):
     """Proof that the signed-in user is the visitor who paid for this checkout."""
 
-    checkout_session_id: str = Field(..., min_length=1, description="Dodo checkout session ID")
-    claim_token: str = Field(..., min_length=1, description="The token guest checkout returned")
+    checkout_session_id: str | None = Field(
+        None,
+        min_length=1,
+        description="Dodo checkout session ID; absent when claiming from the emailed link",
+    )
+    claim_token: str = Field(
+        ..., min_length=1, description="The token guest checkout returned, or the emailed link's"
+    )
 
 
 class PaymentVerificationResponse(BaseModel):
