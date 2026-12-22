@@ -1,7 +1,7 @@
 From a7da04eca608418d420c250afba328396af206b7 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Tue, 22 Dec 2026 23:14:30 +0530
-Subject: [PATCH 9/9] fix(js): upgrade custom elements on importNode, and let
+Subject: [PATCH 09/15] fix(js): upgrade custom elements on importNode, and let
  token lists be assigned
 
 ---
@@ -9,7 +9,7 @@ Subject: [PATCH 9/9] fix(js): upgrade custom elements on importNode, and let
  1 file changed, 24 insertions(+), 2 deletions(-)
 
 diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
-index ba3e0bb..7d1a5a4 100644
+index ba3e0bbf..7d1a5a4f 100644
 --- a/crates/obscura-js/js/bootstrap.js
 +++ b/crates/obscura-js/js/bootstrap.js
 @@ -4461,6 +4461,14 @@ function _offsetReference(element, horizontal) {

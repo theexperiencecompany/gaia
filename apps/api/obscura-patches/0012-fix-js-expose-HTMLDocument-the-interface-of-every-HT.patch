@@ -1,0 +1,123 @@
+From 968ff063cbfcbf325678c1d2ab808f509dbf11fa Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Tue, 22 Dec 2026 23:43:40 +0530
+Subject: [PATCH 12/15] fix(js): expose HTMLDocument, the interface of every
+ HTML document
+
+---
+ crates/obscura-js/js/bootstrap.js | 12 ++++++++----
+ crates/obscura-js/src/runtime.rs  | 22 ++++++++++++++++++++++
+ crates/obscura-render/src/dom.rs  | 13 +++++++++++++
+ 3 files changed, 43 insertions(+), 4 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 659b0bdb..affeb878 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -82,7 +82,7 @@ const __obscuraCore = globalThis.Deno.core;
+     'HTMLAudioElement', 'WebGL2RenderingContext',
+     'SVGElement', 'SVGGraphicsElement', 'SVGGeometryElement', 'SVGPathElement',
+     'MutationRecord', 'CSSConditionRule', 'CSSMediaRule', 'CSSSupportsRule',
+-    'IntersectionObserverEntry', 'XMLDocument',
++    'IntersectionObserverEntry', 'XMLDocument', 'HTMLDocument',
+     'SVGSVGElement', 'SVGGElement', 'SVGDefsElement', 'SVGSymbolElement',
+     'SVGUseElement', 'SVGMarkerElement', 'SVGAElement', 'SVGSwitchElement',
+     'SVGImageElement', 'SVGForeignObjectElement', 'SVGRectElement',
+@@ -2720,7 +2720,7 @@ function _registerForeignDocument() { _foreignDocumentCount++; }
+ // A Document without a browsing context, backed by its own native tree root.
+ function _createDetachedDocument(contentType, xml) {
+   const nid = +_dom("create_document_fragment");
+-  const DocumentClass = xml ? _nativeXMLDocument : Document;
++  const DocumentClass = xml ? _nativeXMLDocument : HTMLDocument;
+   const doc = new DocumentClass(nid);
+   doc._detached = true;
+   doc._contentType = contentType;
+@@ -7554,6 +7554,10 @@ function _documentRealmMember(receiver, name) {
+     : __obscuraCore.ops.op_document_realm_member(receiver, name, _realmFrameId);
+ }
+ 
++// Pages test for this interface and patch its prototype before creating elements.
++class HTMLDocument extends Document {}
++globalThis.HTMLDocument = HTMLDocument;
++
+ class DocumentFragment extends Node {
+   constructor(nid) {
+     const created = nid === undefined;
+@@ -8262,7 +8266,7 @@ const _wrap = (function _wrap(nid) {
+   if (t === 1) { const C = _elementClassFor(nid); n = new C(nid, _htmlInterfaceToken); }
+   else if (t === 3) n = new Text(nid, _textNodeKey);
+   else if (t === 8) n = new Comment(nid);
+-  else if (t === 9) n = new Document(nid);
++  else if (t === 9) n = new HTMLDocument(nid);
+   else if (t === 10) {
+     n = new DocumentType(nid, _domParse("doctype_name", nid) ?? "", _domParse("doctype_public_id", nid) ?? "", "");
+   }
+@@ -21286,7 +21290,7 @@ globalThis.__obscura_init = (function(skipFrames, onWrittenLoad) {
+   _installWasmStreamingFallback();
+ 
+   const documentNid = +_dom("document_node_id");
+-  const document = new Document(documentNid);
++  const document = new HTMLDocument(documentNid);
+   _document = document;
+   _activeFontDemandSet = null;
+   if (onWrittenLoad) _documentRootState(_documentInstances, document).onWrittenLoad = onWrittenLoad;
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index ecac6e89..106828cb 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -30627,6 +30627,28 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn html_documents_are_html_document_instances() {
++        let mut rt = setup_runtime("<html><body></body></html>");
++        let result = rt
++            .evaluate(
++                r#"
++                HTMLDocument.prototype.marker = () => 'patched';
++                return [
++                    document instanceof HTMLDocument,
++                    document.constructor === HTMLDocument,
++                    document.marker(),
++                    document.implementation.createHTMLDocument('x') instanceof HTMLDocument,
++                    new DOMParser().parseFromString('<a/>', 'text/xml') instanceof HTMLDocument,
++                    new Document() instanceof HTMLDocument,
++                    Object.getOwnPropertyDescriptor(window, 'HTMLDocument').enumerable,
++                ];
++                "#,
++            )
++            .unwrap();
++        assert_eq!(result, serde_json::json!([true, true, "patched", true, false, false, false]));
++    }
++
+     /// Framework schedulers commonly subclass EventTarget for their own
+     /// lifecycle events. These targets have no backing DOM node, but must
+     /// still deliver callbacks (including object, once, and signal listeners).
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 0670a5e3..75eb5184 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -16753,6 +16753,19 @@ mod tests {
+         assert!(shaped.width > 0.0, "{shaped:?}");
+     }
+ 
++    #[test]
++    fn a_link_around_an_image_has_the_images_box() {
++        let tree = parse_html(
++            r#"<style>html,body{margin:0}</style><div><a id="logo" href="/"><img id="img" width="40" height="30"></a></div><a id="wrapped" href="/"><span><img width="20" height="20"></span></a><p>x</p>"#,
++        );
++        let laid = layout_dom(&tree, (1280.0, 720.0));
++        let rect = |id: &str| laid.rects.get(&tree.get_element_by_id(id).unwrap()).copied();
++        let logo = rect("logo").expect("a link around an image must have a box");
++        assert!(logo.width >= 40.0 && logo.height > 0.0, "{logo:?}");
++        let wrapped = rect("wrapped").expect("a nested image still gives the link a box");
++        assert!(wrapped.width >= 20.0 && wrapped.height > 0.0, "{wrapped:?}");
++    }
++
+     #[test]
+     fn shadow_rendered_children_distribute_named_and_default_slots() {
+         let tree = parse_html(
+-- 
+2.54.0 (Apple Git-157)
+

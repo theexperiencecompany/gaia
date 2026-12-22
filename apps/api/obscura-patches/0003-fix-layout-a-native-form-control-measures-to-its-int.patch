@@ -1,7 +1,7 @@
 From 4c74cabf154b5b2c1f16f34eaad8fcda29a19d57 Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 04:23:45 +0530
-Subject: [PATCH 3/9] fix(layout): a native form control measures to its
+Subject: [PATCH 03/15] fix(layout): a native form control measures to its
  intrinsic size instead of flooring min-height
 
 Patch 0004 kept a stretched grid-item control from collapsing to 0px by
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
  3 files changed, 61 insertions(+), 33 deletions(-)
 
 diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
-index a818e00..5bf75ec 100644
+index a818e008..5bf75ec7 100644
 --- a/crates/obscura-render/src/dom.rs
 +++ b/crates/obscura-render/src/dom.rs
 @@ -12696,6 +12696,12 @@ fn assign_native_control_size(
@@ -123,7 +123,7 @@ index a818e00..5bf75ec 100644
      }
  }
 diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
-index b306886..2099a3c 100644
+index b306886f..2099a3cb 100644
 --- a/crates/obscura-render/src/inline.rs
 +++ b/crates/obscura-render/src/inline.rs
 @@ -864,7 +864,7 @@ impl taffy::tree::LeafMeasure<usize> for &mut TextMeasure<'_> {
@@ -203,7 +203,7 @@ index b306886..2099a3c 100644
              let replaced = self.replaced[idx & !REPLACED_CONTEXT_BIT];
              let stretch_width = (replaced.ratio_only
 diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
-index 3256bde..33999af 100644
+index 3256bdef..33999afc 100644
 --- a/crates/obscura-render/src/lib.rs
 +++ b/crates/obscura-render/src/lib.rs
 @@ -224,6 +224,10 @@ pub mod inline {

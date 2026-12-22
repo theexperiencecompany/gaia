@@ -1,7 +1,7 @@
 From 72cda83a726d335c081e9b68607d136f6770f70b Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 04:43:14 +0530
-Subject: [PATCH 4/9] test: isolate the tests that change process-wide state,
+Subject: [PATCH 04/15] test: isolate the tests that change process-wide state,
  and keep a data URL's fragment out of its HTML
 
 Three groups failed on every run, upstream included, so the suites could not
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
  create mode 100644 crates/obscura/tests/child_frame_cap.rs
 
 diff --git a/crates/obscura-cdp/src/domains/page.rs b/crates/obscura-cdp/src/domains/page.rs
-index bafdf30..4200c1f 100644
+index bafdf307..4200c1f8 100644
 --- a/crates/obscura-cdp/src/domains/page.rs
 +++ b/crates/obscura-cdp/src/domains/page.rs
 @@ -3311,7 +3311,7 @@ mod tests {
@@ -41,7 +41,7 @@ index bafdf30..4200c1f 100644
              }),
              &mut ctx,
 diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
-index 2099a3c..a95378a 100644
+index 2099a3cb..a95378a3 100644
 --- a/crates/obscura-render/src/inline.rs
 +++ b/crates/obscura-render/src/inline.rs
 @@ -4652,6 +4652,23 @@ mod tests {
@@ -70,7 +70,7 @@ index 2099a3c..a95378a 100644
              std::process::id()
 diff --git a/crates/obscura/tests/child_frame_cap.rs b/crates/obscura/tests/child_frame_cap.rs
 new file mode 100644
-index 0000000..828e538
+index 00000000..828e5383
 --- /dev/null
 +++ b/crates/obscura/tests/child_frame_cap.rs
 @@ -0,0 +1,73 @@
@@ -148,7 +148,7 @@ index 0000000..828e538
 +    }
 +}
 diff --git a/crates/obscura/tests/child_frame_scripts.rs b/crates/obscura/tests/child_frame_scripts.rs
-index a2922b3..9b72126 100644
+index a2922b33..9b72126f 100644
 --- a/crates/obscura/tests/child_frame_scripts.rs
 +++ b/crates/obscura/tests/child_frame_scripts.rs
 @@ -318,32 +318,6 @@ async fn a_static_child_frame_runs_its_own_script() {

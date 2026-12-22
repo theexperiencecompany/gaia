@@ -1,7 +1,7 @@
 From a5e59b2bb054b76baff9b573b4a92837f6ae5e32 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <aryan.k.randeriya@gmail.com>
 Date: Wed, 23 Sep 2026 19:44:13 +0530
-Subject: [PATCH 8/9] fix(layout): give an inline split around block children
+Subject: [PATCH 08/15] fix(layout): give an inline split around block children
  real geometry
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -47,7 +47,7 @@ Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
  4 files changed, 568 insertions(+), 9 deletions(-)
 
 diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
-index 20aa973..ecac6e8 100644
+index 20aa9736..ecac6e89 100644
 --- a/crates/obscura-js/src/runtime.rs
 +++ b/crates/obscura-js/src/runtime.rs
 @@ -12645,6 +12645,108 @@ mod tests {
@@ -160,7 +160,7 @@ index 20aa973..ecac6e8 100644
      #[tokio::test(flavor = "current_thread")]
      async fn ordinary_inline_keeps_computed_sizes_but_uses_content_geometry() {
 diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
-index 5bf75ec..4ad9f13 100644
+index 5bf75ec7..4ad9f13a 100644
 --- a/crates/obscura-render/src/dom.rs
 +++ b/crates/obscura-render/src/dom.rs
 @@ -342,6 +342,11 @@ pub struct DomLayout {
@@ -603,7 +603,7 @@ index 5bf75ec..4ad9f13 100644
 +    }
  }
 diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
-index a95378a..b58a870 100644
+index a95378a3..b58a8709 100644
 --- a/crates/obscura-render/src/inline.rs
 +++ b/crates/obscura-render/src/inline.rs
 @@ -1735,7 +1735,27 @@ impl TextEngine {
@@ -759,7 +759,7 @@ index a95378a..b58a870 100644
      tree: &DomTree,
      id: NodeId,
 diff --git a/crates/obscura-render/src/paint.rs b/crates/obscura-render/src/paint.rs
-index ccc091a..e0343d0 100644
+index ccc091a1..e0343d0e 100644
 --- a/crates/obscura-render/src/paint.rs
 +++ b/crates/obscura-render/src/paint.rs
 @@ -4969,6 +4969,12 @@ fn paint_laid_dom_scrolled(

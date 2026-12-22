@@ -1,0 +1,62 @@
+From 3cc84844f1d789d572e158a655f83d18e1cdcd1f Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Tue, 22 Dec 2026 23:58:39 +0530
+Subject: [PATCH 15/15] fix(js): innerText keeps no line breaks from the HTML
+ source
+
+---
+ crates/obscura-js/js/bootstrap.js         |  4 +++-
+ crates/obscura-js/src/inner_text_tests.rs | 10 ++++++++++
+ crates/obscura-js/src/ops.rs              |  3 ++-
+ 3 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index dc16d38f..424c5400 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -4366,7 +4366,9 @@ const _innerTextBlockDisplays = new Set([
+ 
+ function _collectInnerText(node, items, inheritedVisibility = 'visible', styleOf = getComputedStyle) {
+   if (node.nodeType === 3) {
+-    if (inheritedVisibility === 'visible') items.push(node.data ?? '');
++    // A line break in the source is a space; only an element's is kept.
++    const data = node.data ?? '';
++    if (inheritedVisibility === 'visible') items.push(data === '\n' || data === '\t' ? ' ' : data);
+     return;
+   }
+   if (node.nodeType !== 1) return;
+diff --git a/crates/obscura-js/src/inner_text_tests.rs b/crates/obscura-js/src/inner_text_tests.rs
+index fb7cdaa5..ba0d911c 100644
+--- a/crates/obscura-js/src/inner_text_tests.rs
++++ b/crates/obscura-js/src/inner_text_tests.rs
+@@ -101,3 +101,13 @@ fn inner_text_applies_rendering_rules() {
+     assert!(result["table"].as_str().unwrap().contains("a1"));
+     assert!(result["list"].as_str().unwrap().starts_with("one\ntwo"));
+ }
++
++#[test]
++fn source_line_breaks_between_elements_are_not_text() {
++    let mut rt = runtime();
++    let result = evaluate(&mut rt, r#"(() => {
++        document.body.innerHTML = '<ul><li>one</li>\n<li>two</li>\n</ul><p><b>a</b>\n<b>b</b><br>c</p>';
++        return document.body.innerText;
++    })()"#);
++    assert_eq!(result, json!("one\ntwo\n\na b\nc"));
++}
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index c290a038..f714d2f4 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -11719,7 +11719,8 @@ fn inner_text_impl(state: &OpState, nid: u32, frame_id: u32) -> Option<String> {
+             let tag = dom.with_node(id, |node| match &node.data {
+                 NodeData::Text { contents } => {
+                     if parents_visible.last().copied().unwrap_or(true) {
+-                        text.push(contents);
++                        // A line break in the source is a space; only an element's is kept.
++                        text.push(if contents == "\n" || contents == "\t" { " " } else { contents });
+                     }
+                     None
+                 }
+-- 
+2.54.0 (Apple Git-157)
+

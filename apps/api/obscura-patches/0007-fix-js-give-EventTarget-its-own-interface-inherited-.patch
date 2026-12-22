@@ -1,8 +1,8 @@
 From ed295b2d3e1f4a515a03b983fb9b24126fc48c78 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Tue, 22 Dec 2026 22:32:10 +0530
-Subject: [PATCH 7/9] fix(js): give EventTarget its own interface, inherited by
- window and every node
+Subject: [PATCH 07/15] fix(js): give EventTarget its own interface, inherited
+ by window and every node
 
 ---
  crates/obscura-js/js/bootstrap.js |  86 +++++---------
@@ -10,7 +10,7 @@ Subject: [PATCH 7/9] fix(js): give EventTarget its own interface, inherited by
  2 files changed, 218 insertions(+), 59 deletions(-)
 
 diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
-index 3d6957c..ba3e0bb 100644
+index 3d6957c8..ba3e0bbf 100644
 --- a/crates/obscura-js/js/bootstrap.js
 +++ b/crates/obscura-js/js/bootstrap.js
 @@ -68,6 +68,7 @@ const __obscuraCore = globalThis.Deno.core;
@@ -186,7 +186,7 @@ index 3d6957c..ba3e0bb 100644
  }
  
 diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
-index 5e3e84e..20aa973 100644
+index 5e3e84e6..20aa9736 100644
 --- a/crates/obscura-js/src/runtime.rs
 +++ b/crates/obscura-js/src/runtime.rs
 @@ -30334,6 +30334,197 @@ mod tests {

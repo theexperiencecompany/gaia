@@ -1,7 +1,8 @@
 From d42b8eb34512717819fff3fdca2b46c73cbdbefc Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <aryan.k.randeriya@gmail.com>
 Date: Thu, 24 Sep 2026 19:47:30 +0530
-Subject: [PATCH 2/9] fix(cdp): DOMSnapshot reports what a form field holds now
+Subject: [PATCH 02/15] fix(cdp): DOMSnapshot reports what a form field holds
+ now
 
 DOMSnapshot.captureSnapshot had no inputValue, inputChecked or
 optionSelected column, so a CDP agent reading live form state saw every
@@ -22,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
  1 file changed, 130 insertions(+)
 
 diff --git a/crates/obscura-cdp/src/domains/domsnapshot.rs b/crates/obscura-cdp/src/domains/domsnapshot.rs
-index a02409e..3c59b54 100644
+index a02409e1..3c59b541 100644
 --- a/crates/obscura-cdp/src/domains/domsnapshot.rs
 +++ b/crates/obscura-cdp/src/domains/domsnapshot.rs
 @@ -129,6 +129,12 @@ fn build_capture_snapshot(dom: &DomTree, url: &str, title: &str) -> Value {

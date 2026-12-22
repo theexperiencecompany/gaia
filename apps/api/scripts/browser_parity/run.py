@@ -31,8 +31,6 @@ from scripts.obscura_compat_probe import CdpBrowser, _await_endpoint, _errors
 HERE = Path(__file__).parent
 CHROME = "chrome"
 CHROME_AGAIN = "chrome-again"
-#: An engine named with this suffix runs with its tracker blocklist off.
-TRACKERS_ALLOWED = "+trackers"
 VIEWPORT = "1280,720"
 SETTLE_SECONDS = 6.0
 RECORD_SETTLE_SECONDS = 10.0
@@ -117,7 +115,6 @@ async def _engine(
             "OBSCURA_PROXY": f"http://127.0.0.1:{proxy}",
             "SSL_CERT_FILE": str(ca),
             "OBSCURA_SCRIPT_DEADLINE_MS": "60000",
-            "OBSCURA_BLOCK_TRACKERS": "0" if name.endswith(TRACKERS_ALLOWED) else "1",
         }
     process = await asyncio.create_subprocess_exec(
         *argv, env=env, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL

@@ -104,7 +104,7 @@ jobs:
           fi
           rustup update stable --no-self-update
           curl -LsSf https://get.nexte.st/0.9.146/linux | tar zxf - -C "$HOME/.cargo/bin"
-          cargo nextest run --locked --workspace --no-fail-fast \
+          cargo nextest run --locked --release --workspace --no-fail-fast \
             --features obscura-cli/render,obscura-cli/stealth,obscura/render,obscura/stealth
 
   compare:
@@ -141,8 +141,7 @@ jobs:
           uv sync -q --project apps/api --frozen --group backend
           cd apps/api
           uv run --frozen python -m scripts.browser_parity.run --sites ../../sites.txt --shard "$SHARD" --jobs 2 \
-            --engine base=../../engines/engine-base/obscura --engine candidate+trackers=../../engines/engine-candidate/obscura \
-            --engine candidate=../../engines/engine-candidate/obscura \
+            --engine base=../../engines/engine-base/obscura --engine candidate=../../engines/engine-candidate/obscura \
             --out "../../results-${{ matrix.shard }}.jsonl"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

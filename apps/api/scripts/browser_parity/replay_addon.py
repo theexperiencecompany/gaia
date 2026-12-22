@@ -48,6 +48,11 @@ class Replay:
         turn = self.served[exact]
         self.served[exact] += 1
         flow.response = found[min(turn, len(found) - 1)].copy()
+        # Chrome asked for this recording; an engine that accepts fewer encodings
+        # would have been sent one it reads.
+        encoding = flow.response.headers.get("content-encoding", "")
+        if encoding and encoding not in flow.request.headers.get("accept-encoding", ""):
+            flow.response.decode()
 
 
 addons = [Replay()]

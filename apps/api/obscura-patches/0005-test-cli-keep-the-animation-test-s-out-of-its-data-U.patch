@@ -1,7 +1,7 @@
 From efcbd2bfde57e131f745ac230bc0187bf68a45b7 Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 06:12:51 +0530
-Subject: [PATCH 5/9] test(cli): keep the animation test's # out of its data
+Subject: [PATCH 05/15] test(cli): keep the animation test's # out of its data
  URL fragment
 
 The live-animation screenshot test wrote #cover inside a data: URL, so
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/crates/obscura-cli/tests/screenshot_after_eval.rs b/crates/obscura-cli/tests/screenshot_after_eval.rs
-index 6c62e82..c053c4b 100644
+index 6c62e822..c053c4bc 100644
 --- a/crates/obscura-cli/tests/screenshot_after_eval.rs
 +++ b/crates/obscura-cli/tests/screenshot_after_eval.rs
 @@ -81,7 +81,7 @@ fn screenshots_use_live_animation_time_unless_harness_pins_a_sample() {
