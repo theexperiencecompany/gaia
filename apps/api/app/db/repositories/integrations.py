@@ -326,11 +326,8 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         self, created_by: str, provider_domain: str
     ) -> Integration | None:
         """Return the user's own connector for a provider; one exists per creator and domain."""
-        # pragma: no mutate start — only a custom connector holds a spec; this lets the partial index serve it
-        in_the_index = (_is_custom(), IntegrationRow.managed_by == MANAGED_BY_CONNECTOR)
-        # pragma: no mutate end
         return await self._find_one(
-            *in_the_index,
+            # Only a custom connector holds a spec, so the domain alone names one.
             IntegrationRow.created_by == created_by,
             IntegrationRow.connector_config.op("->>")("provider_domain") == provider_domain,
         )
