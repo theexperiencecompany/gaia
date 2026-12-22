@@ -194,6 +194,30 @@ def test_every_check_that_takes_the_test_services_shares_them() -> None:
     assert len(checks) >= 6
 
 
+def test_a_one_command_check_starts_in_its_directory_without_nx() -> None:
+    argv, cwd, env = nx_affected._launch("cli:test")
+
+    assert argv == ["sh", "-c", "pnpm vitest run --config vitest.config.ts"]
+    assert cwd == REPO_ROOT / "packages/cli"
+    assert env["NX_WORKSPACE_ROOT"] == str(REPO_ROOT)
+    assert env["PATH"].split(":")[:3] == [
+        str(REPO_ROOT / "packages/cli/node_modules/.bin"),
+        str(REPO_ROOT / "packages/node_modules/.bin"),
+        str(REPO_ROOT / "node_modules/.bin"),
+    ]
+
+
+def test_a_checks_own_environment_reaches_its_command() -> None:
+    _, _, env = nx_affected._launch("api:db-check")
+    assert env["LOG_LEVEL"] == "ERROR"
+
+
+@pytest.mark.parametrize("task", ["gaia-connect:check", "cli:type-check"])
+def test_a_target_nx_does_more_for_still_goes_through_nx(task: str) -> None:
+    argv, _, _ = nx_affected._launch(task)
+    assert argv[:5] == ["pnpm", "exec", "nx", "run", task]
+
+
 def test_a_failing_nx_command_raises_with_what_nx_said() -> None:
     with pytest.raises(
         nx_affected.NxFailedError, match=r"`nx show project no-such-project` exited [1-9]"

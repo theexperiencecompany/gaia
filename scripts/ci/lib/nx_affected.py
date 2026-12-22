@@ -159,9 +159,19 @@ class TargetMetadata(TypedDict, total=False):
     ci: CiMetadata
 
 
+# The run-commands options _launch reproduces; a target with any other still goes through nx.
+DIRECT_OPTIONS = frozenset({"command", "cwd", "env"})
+
+
+class Options(TypedDict, total=False):
+    command: str
+    cwd: str
+    env: dict[str, str]
+
+
 class Target(TypedDict, total=False):
     executor: str
-    options: dict[str, str]
+    options: Options
     metadata: TargetMetadata
     parallelism: bool
     dependsOn: list[object]
@@ -285,7 +295,7 @@ def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
 
     A task that writes tracked files runs first, alone. Build chains share one
     nx run-many, so a dependency two of them need builds once. Every other task
-    runs as its own `nx run`, `parallel` at a time, so its result is not held
+    runs on its own, `parallel` at a time, so its result is not held
     until the slowest check ends; those that share a resource take one of those
     turns together, one after another. on_done is called under one lock.
     """
@@ -320,11 +330,37 @@ def run(tasks: list[str], parallel: int, on_done: OnDone) -> bool:
     return all(outcomes)
 
 
+def _launch(task: str) -> tuple[list[str], Path, dict[str, str]]:
+    """Return the argv, directory and environment that run one task.
+
+    A target that is one shell command starts without nx, whose own start is ~3 s of CPU for a
+    check that takes 0.2 s. It gets what nx's run-commands gives it: the repo root's name, and
+    the node_modules/.bin of its directory and every one above it on PATH.
+    """
+    project, target = task.split(":", 1)
+    spec = _graph()[project]["data"]["targets"][target]
+    options = spec.get("options") or {}
+    if spec.get("executor") != "nx:run-commands" or not options.keys() <= DIRECT_OPTIONS:
+        argv = ["pnpm", "exec", "nx", "run", task, "--output-style=stream-without-prefixes"]
+        return argv, REPO_ROOT, {**os.environ, "NX_NO_CLOUD": "true"}
+    cwd = REPO_ROOT / options.get("cwd", "")
+    above = [cwd, *cwd.parents]
+    bins = [str(d / "node_modules/.bin") for d in above[: above.index(REPO_ROOT) + 1]]
+    env = {
+        **os.environ,
+        "NX_WORKSPACE_ROOT": str(REPO_ROOT),
+        "PATH": os.pathsep.join([*bins, os.environ["PATH"]]),
+        **options.get("env", {}),
+    }
+    return ["sh", "-c", options["command"]], cwd, env
+
+
 def _run_one(task: str, report: OnDone) -> bool:
+    argv, cwd, env = _launch(task)
     proc = subprocess.run(
-        ["pnpm", "exec", "nx", "run", task, "--output-style=stream-without-prefixes"],
-        cwd=REPO_ROOT,
-        env={**os.environ, "NX_NO_CLOUD": "true"},
+        argv,
+        cwd=cwd,
+        env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
