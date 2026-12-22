@@ -1,9 +1,6 @@
-import type {
-  RetryMessageRequest,
-  SendMessageRequest,
-} from "@gaia/shared/api/generated";
-import { isConversationIdTaken, retryTarget } from "@gaia/shared/conversation";
+import type { SendMessageRequest } from "@gaia/shared/api/generated";
 import {
+  createConversationDelivery,
   createConversationFollower,
   createLiveConversationStore,
 } from "@gaia/shared/conversation/live";
@@ -72,37 +69,15 @@ const follower = createConversationFollower({
 /** Follow a conversation's events while anything holds it open; the returned release closes it. */
 export const openConversation = follower.open;
 
-/** POST a queued send; a failure marks its bubble failed, and retry resends the same request. */
-async function deliverSend(
-  conversationId: string,
-  messageId: string,
-): Promise<void> {
-  const send = liveConversation(conversationId).sends[messageId];
-  if (!send)
-    throw new Error(`No queued send ${messageId} in ${conversationId}`);
-  const store = useLiveConversationStore.getState();
-  store.setSendFailed(conversationId, messageId, false);
-  try {
-    await chatApi.sendConversationMessage(conversationId, send.body);
-  } catch (error) {
-    store.setSendFailed(conversationId, messageId, true);
-    throw error;
-  }
-  follower.wake(conversationId);
-}
-
-/** Ask the server to answer one user message again, in that message's place. */
-async function deliverRetry(
-  conversationId: string,
-  target: string,
-): Promise<void> {
-  const body: RetryMessageRequest = {
-    message_id: randomUUID(),
-    target,
-  };
-  await chatApi.retryConversationMessage(conversationId, body);
-  follower.wake(conversationId);
-}
+const delivery = createConversationDelivery<MobileSend>({
+  store,
+  postSend: chatApi.sendConversationMessage,
+  postRetry: chatApi.retryConversationMessage,
+  newId: randomUUID,
+  wake: follower.wake,
+  // The phone keeps its sends in memory only.
+  onSendsChanged: () => undefined,
+});
 
 function optimisticConversation(id: string): Conversation {
   const now = new Date().toISOString();
@@ -118,14 +93,14 @@ function optimisticConversation(id: string): Conversation {
 }
 
 /** Mint a conversation id and show it in the sidebar before its first message is accepted. */
-function startConversation(): string {
+function startConversation() {
   const id = randomUUID();
   const conversation = optimisticConversation(id);
   queryClient.setQueryData<Conversation[]>(
     chatKeys.conversations(),
     (previous) => (previous ? [conversation, ...previous] : [conversation]),
   );
-  return id;
+  return { conversationId: id, saved: Promise.resolve() };
 }
 
 /** Drop a conversation whose first message was refused, from the live store and the sidebar. */
@@ -138,40 +113,6 @@ function abandonConversation(conversationId: string): void {
   );
 }
 
-function queueAndDeliver(
-  target: string,
-  text: string,
-  restartOnTaken: boolean,
-): void {
-  const messageId = randomUUID();
-  const send: MobileSend = {
-    body: {
-      message_id: messageId,
-      text,
-      reply_to_message: null,
-      file_ids: [],
-    },
-    sentAt: new Date().toISOString(),
-    failed: false,
-  };
-  useLiveConversationStore.getState().queueSend(target, send);
-  void (async () => {
-    try {
-      await deliverSend(target, messageId);
-      void queryClient.invalidateQueries({
-        queryKey: chatKeys.conversations(),
-      });
-    } catch (error) {
-      if (restartOnTaken && isConversationIdTaken(error)) {
-        abandonConversation(target);
-        queueAndDeliver(startConversation(), text, false);
-        return;
-      }
-      console.warn("[chat] send failed:", error);
-    }
-  })();
-}
-
 /**
  * Send a user message into a conversation, or a new one when it is null.
  * The bubble shows at once; the reply arrives on the conversation's events.
@@ -180,25 +121,29 @@ export function sendMessage(
   conversationId: string | null,
   text: string,
 ): string {
-  const target = conversationId ?? startConversation();
-  queueAndDeliver(target, text.trim(), conversationId === null);
+  const { conversationId: target, delivered } = delivery.send(
+    conversationId,
+    () => ({
+      body: {
+        message_id: randomUUID(),
+        text: text.trim(),
+        reply_to_message: null,
+        file_ids: [],
+      },
+      sentAt: new Date().toISOString(),
+      failed: false,
+    }),
+    { start: startConversation, abandon: abandonConversation },
+  );
+  delivered.then(
+    () => queryClient.invalidateQueries({ queryKey: chatKeys.conversations() }),
+    (error: unknown) => console.warn("[chat] send failed:", error),
+  );
   return target;
 }
 
 /** Resend a failed send as-is, or ask the server to answer a settled message again. */
-export async function retryMessage(
-  conversationId: string,
-  messageId: string,
-): Promise<void> {
-  const live = liveConversation(conversationId);
-  if (live.sends[messageId]?.failed) {
-    await deliverSend(conversationId, messageId);
-    return;
-  }
-  const target = retryTarget(live.view, messageId);
-  if (!target) return;
-  await deliverRetry(conversationId, target);
-}
+export const retryMessage = delivery.retry;
 
 export async function stopConversation(conversationId: string): Promise<void> {
   await chatApi.stopConversation(conversationId);

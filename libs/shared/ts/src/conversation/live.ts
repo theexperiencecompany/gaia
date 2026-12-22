@@ -1,4 +1,9 @@
-/** The client half of the conversation runtime (web, mobile): a store and a follower. Needs zustand. */
+/** The client half of the conversation runtime (web, mobile): a store, a follower and a delivery. Needs zustand. */
+export type {
+  ConversationDeliveryPorts,
+  NewConversationPorts,
+} from "./delivery";
+export { createConversationDelivery } from "./delivery";
 export type {
   ConversationFollower,
   ConversationFollowPorts,

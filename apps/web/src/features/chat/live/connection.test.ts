@@ -112,11 +112,7 @@ vi.mock("@/lib/db/chatDb", () => ({
   },
 }));
 
-import {
-  deliverSend,
-  openConversation,
-  persistConversation,
-} from "./connection";
+import { delivery, openConversation, persistConversation } from "./connection";
 import {
   liveConversation,
   useLiveConversationStore,
@@ -378,7 +374,7 @@ describe("sending", () => {
     expect(liveConversation(CONVERSATION).sends[id].failed).toBe(true);
 
     sendResult.fail = null;
-    await deliverSend(CONVERSATION, id);
+    await delivery.retry(CONVERSATION, id);
 
     expect(liveConversation(CONVERSATION).sends[id].failed).toBe(false);
     const bodies = sendResult.calls.map(

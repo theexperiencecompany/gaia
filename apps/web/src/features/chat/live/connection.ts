@@ -1,5 +1,6 @@
 import type { ConversationPage } from "@shared/conversation";
 import {
+  createConversationDelivery,
   createConversationFollower,
   type SavedConversation,
 } from "@shared/conversation/live";
@@ -113,7 +114,9 @@ const follower = createConversationFollower({
   retitle,
   prepare: async (conversationId) => {
     await restore(conversationId);
-    deliverOutstandingSends(conversationId);
+    delivery.resendOutstanding(conversationId).catch((error: unknown) => {
+      console.error("[sendMessage] resend failed:", error);
+    });
   },
   onInvalidFrame: (conversationId, error) => {
     streamLogError("sse", "conversation-frame-invalid", {
@@ -139,85 +142,13 @@ const follower = createConversationFollower({
 /** Follow a conversation's events while anything holds it open; the returned release closes it. */
 export const openConversation = follower.open;
 
-/** Each conversation's newest delivery: the server orders messages as they arrive, so the next waits on it. */
-const deliveries = new Map<string, Promise<void>>();
-
-/** The message ids this tab has a delivery queued or in flight for; a chat opening mid-send must not post them again. */
-const delivering = new Set<string>();
-
-/** POST a queued send after the conversation's earlier sends were answered; a failure marks its bubble failed, and the retry resends the same request. */
-export function deliverSend(
-  conversationId: string,
-  messageId: string,
-): Promise<void> {
-  delivering.add(messageId);
-  const delivery = afterEarlierDeliveries(conversationId, () =>
-    postSend(conversationId, messageId),
-  );
-  const settle = () => delivering.delete(messageId);
-  delivery.then(settle, settle);
-  return delivery;
-}
-
-/** Ask the server to answer the user message target again, in order with this device's sends; it keeps the message's one bubble. */
-export function deliverRetry(
-  conversationId: string,
-  target: string,
-): Promise<void> {
-  return afterEarlierDeliveries(conversationId, async () => {
-    await chatApi.retryConversationMessage(conversationId, {
-      message_id: uuidv4(),
-      target,
-    });
-    follower.wake(conversationId);
-  });
-}
-
-function afterEarlierDeliveries(
-  conversationId: string,
-  post: () => Promise<void>,
-): Promise<void> {
-  // An earlier send's failure is its own caller's to handle; this one goes out regardless.
-  const delivery = (deliveries.get(conversationId) ?? Promise.resolve()).then(
-    post,
-    post,
-  );
-  deliveries.set(conversationId, delivery);
-  const forget = () => {
-    if (deliveries.get(conversationId) === delivery)
-      deliveries.delete(conversationId);
-  };
-  delivery.then(forget, forget);
-  return delivery;
-}
-
-async function postSend(
-  conversationId: string,
-  messageId: string,
-): Promise<void> {
-  const send = liveConversation(conversationId).sends[messageId];
-  if (!send)
-    throw new Error(`No queued send ${messageId} in ${conversationId}`);
-  const store = useLiveConversationStore.getState();
-  store.setSendFailed(conversationId, messageId, false);
-  try {
-    await chatApi.sendConversationMessage(conversationId, send.body);
-  } catch (error) {
-    store.setSendFailed(conversationId, messageId, true);
-    persistConversation(conversationId, { immediately: true });
-    throw error;
-  }
-  follower.wake(conversationId);
-}
-
-/** Resend what this device queued and never saw accepted, as a reload finds it; failed sends wait for their retry, and sends this tab is delivering keep that one delivery. */
-function deliverOutstandingSends(conversationId: string): void {
-  const { view, sends } = liveConversation(conversationId);
-  for (const pending of view.pending) {
-    if (sends[pending.id]?.failed !== false || delivering.has(pending.id))
-      continue;
-    deliverSend(conversationId, pending.id).catch((error: unknown) => {
-      console.error("[sendMessage] resend failed:", error);
-    });
-  }
-}
+/** Puts this device's messages on the server in the order they were sent, saved so a reload can resend them. */
+export const delivery = createConversationDelivery<LocalSend>({
+  store: { useLiveConversationStore, liveConversation },
+  postSend: chatApi.sendConversationMessage,
+  postRetry: chatApi.retryConversationMessage,
+  newId: uuidv4,
+  wake: follower.wake,
+  onSendsChanged: (conversationId) =>
+    persistConversation(conversationId, { immediately: true }),
+});

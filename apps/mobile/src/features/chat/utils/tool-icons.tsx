@@ -1,160 +1,51 @@
-import { getToolIconConfig, type ToolIconConfig } from "@gaia/shared/icons";
-import { getGaiaIcon, ToolsIcon } from "@icons";
+import { resolveToolIcon } from "@gaia/shared/icons";
+import { getGaiaIcon, PackageOpenIcon, ToolsIcon } from "@icons";
 import { Image } from "expo-image";
-import type React from "react";
-import { useEffect, useRef } from "react";
-import { Animated, View } from "react-native";
-import { INTEGRATION_LOGOS } from "@/features/integrations/constants/logos";
+import { useState } from "react";
+import { View } from "react-native";
 
-export type { ToolIconConfig };
+/** Logos are files on the live website, whichever server the app talks to. */
+const LOGO_ORIGIN = "https://heygaia.io";
 
-function PulsatingBackground({
-  bgColorRaw,
-  pulsating,
-}: {
-  bgColorRaw: string;
-  pulsating: boolean;
-}) {
-  const opacity = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    if (!pulsating) {
-      opacity.setValue(1);
-      return;
-    }
-
-    const animation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, {
-          toValue: 0.4,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0.8,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [pulsating, opacity]);
-
+function Logo({ src, size }: { src: string; size: number }) {
+  const [hasFailed, setHasFailed] = useState(false);
+  if (hasFailed)
+    return <PackageOpenIcon size={size} className="text-zinc-400" />;
   return (
-    <Animated.View
-      style={{
-        ...absoluteFill,
-        backgroundColor: bgColorRaw,
-        borderRadius: 8,
-        opacity,
-      }}
+    <Image
+      source={{ uri: src.startsWith("/") ? `${LOGO_ORIGIN}${src}` : src }}
+      style={{ width: size, height: size, borderRadius: size * 0.18 }}
+      contentFit="contain"
+      onError={() => setHasFailed(true)}
     />
   );
 }
 
-const absoluteFill = {
-  position: "absolute" as const,
-  top: 0,
-  left: 0,
-  right: 0,
-  bottom: 0,
-};
-
-export interface ToolIconProps {
+interface ToolIconProps {
   size?: number;
   showBackground?: boolean;
-  pulsating?: boolean;
-  iconUrl?: string | null;
 }
 
+/** The phone's drawing of a tool's icon; which one it is comes from the shared resolveToolIcon. */
 export function getToolCategoryIcon(
   category: string,
-  iconProps: ToolIconProps = {},
+  { size = 16, showBackground = true }: ToolIconProps = {},
   iconUrl?: string | null,
-): React.ReactElement | null {
-  const { size = 16, showBackground = true, pulsating = false } = iconProps;
-
-  const config = getToolIconConfig(category);
-
-  // For image-based icons (integrations), fall back to INTEGRATION_LOGOS when the
-  // API doesn't return an icon URL — mirrors web's getIconPath() so registry
-  // tools (icon_url=null) still render the correct logo.
-  const integrationLogoFallback =
-    config?.isImage && config.icon ? INTEGRATION_LOGOS[config.icon] : undefined;
-
-  const resolvedIconUrl =
-    iconProps.iconUrl ?? iconUrl ?? integrationLogoFallback;
-
-  if (!config) {
-    if (resolvedIconUrl) {
-      const iconElement = (
-        <Image
-          source={{ uri: resolvedIconUrl }}
-          style={{ width: size, height: size }}
-          contentFit="contain"
-        />
-      );
-      if (!showBackground) return iconElement;
-      return (
-        <View style={{ padding: 4, position: "relative" }}>
-          <PulsatingBackground bgColorRaw="#3f3f46" pulsating={pulsating} />
-          <View style={{ position: "relative" }}>{iconElement}</View>
-        </View>
-      );
-    }
-    return null;
-  }
-
-  if (config.isImage) {
-    if (resolvedIconUrl) {
-      const iconElement = (
-        <Image
-          source={{ uri: resolvedIconUrl }}
-          style={{ width: size, height: size }}
-          contentFit="contain"
-        />
-      );
-      if (!showBackground) return iconElement;
-      return (
-        <View style={{ padding: 4, position: "relative" }}>
-          <PulsatingBackground
-            bgColorRaw={config.bgColorRaw}
-            pulsating={pulsating}
-          />
-          <View style={{ position: "relative" }}>{iconElement}</View>
-        </View>
-      );
-    }
-
-    const FallbackIcon = ToolsIcon;
-    const fallbackElement = (
-      <FallbackIcon size={size} color={config.iconColorRaw} />
-    );
-    if (!showBackground) return fallbackElement;
-    return (
-      <View style={{ padding: 4, position: "relative" }}>
-        <PulsatingBackground
-          bgColorRaw={config.bgColorRaw}
-          pulsating={pulsating}
-        />
-        <View style={{ position: "relative" }}>{fallbackElement}</View>
-      </View>
-    );
-  }
-
-  const IconComponent = getGaiaIcon(config.icon) || ToolsIcon;
-  const iconElement = <IconComponent size={size} color={config.iconColorRaw} />;
-
-  if (!showBackground) return iconElement;
-
+) {
+  const icon = resolveToolIcon(category, iconUrl);
+  if (!icon) return null;
+  const Glyph = getGaiaIcon(icon.glyph) ?? ToolsIcon;
+  const drawn = icon.src ? (
+    <Logo src={icon.src} size={size} />
+  ) : (
+    <Glyph size={size} color={icon.iconColorRaw} />
+  );
+  if (!showBackground) return drawn;
   return (
-    <View style={{ padding: 4, position: "relative" }}>
-      <PulsatingBackground
-        bgColorRaw={config.bgColorRaw}
-        pulsating={pulsating}
-      />
-      <View style={{ position: "relative" }}>{iconElement}</View>
+    <View
+      style={{ padding: 4, borderRadius: 8, backgroundColor: icon.bgColorRaw }}
+    >
+      {drawn}
     </View>
   );
 }

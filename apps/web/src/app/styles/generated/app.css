@@ -422,6 +422,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/browser-cards.types.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/copy.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/delivery.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/draft.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/entries.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/follow.ts";
@@ -445,6 +446,7 @@
 @source "../../../../../../libs/shared/ts/src/hooks/useWorkflowsBase.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
+@source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
