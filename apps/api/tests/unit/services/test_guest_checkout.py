@@ -10,7 +10,7 @@ from hashlib import sha256
 from secrets import token_urlsafe
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
 import pytest
@@ -27,9 +27,12 @@ from app.models.webhook_models import DodoSubscriptionData
 from app.services.payments import guest_checkout
 from app.services.payments.payment_service import payment_service
 from app.services.payments.subscription_events import resolve_subscription_owner
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.billing import PaymentSucceeded
 
 SERVICE_MODULE = "app.services.payments.payment_service"
 GUEST_MODULE = "app.services.payments.guest_checkout"
+ANALYTICS_MODULE = "app.services.payments.payment_analytics"
 EVENTS_MODULE = "app.services.payments.subscription_events"
 
 USER_ID = "507f1f77bcf86cd799439011"
@@ -68,6 +71,29 @@ class _RemoteSubscription:
         }
 
 
+class _RemotePayment:
+    """The SDK's Payment for the first charge; its metadata still names no user."""
+
+    def __init__(self, subscription_id: str) -> None:
+        self.subscription_id = subscription_id
+
+    def model_dump(self, *, mode: str = "python") -> dict[str, Any]:
+        return {
+            "payment_id": PAYMENT_ID,
+            "subscription_id": self.subscription_id,
+            "business_id": "biz",
+            "brand_id": "brand",
+            "customer": {"customer_id": "cus_1", "email": "payer@example.com", "name": "Payer"},
+            "billing": {"country": "US"},
+            "currency": "USD",
+            "total_amount": 3000,
+            "settlement_amount": 3000,
+            "settlement_currency": "USD",
+            "created_at": "2026-12-01T00:00:00Z",
+            "metadata": {"guest_claim_hash": "abc"},
+        }
+
+
 class _FakeDodo:
     """One checkout session: created, maybe paid, its metadata carried to the subscription."""
 
@@ -79,7 +105,7 @@ class _FakeDodo:
         self.subscription = _RemoteSubscription({})
         self.checkout_sessions = SimpleNamespace(create=self._create, retrieve=self._session)
         self.payments = SimpleNamespace(
-            retrieve={PAYMENT_ID: SimpleNamespace(subscription_id=SUBSCRIPTION_ID)}.__getitem__
+            retrieve={PAYMENT_ID: _RemotePayment(SUBSCRIPTION_ID)}.__getitem__
         )
         self.subscriptions = SimpleNamespace(
             retrieve=lambda _id: self.subscription, update=self._update
@@ -122,6 +148,12 @@ def dodo() -> Iterator[_FakeDodo]:
 def plan_cache_drop() -> Iterator[AsyncMock]:
     with patch(f"{GUEST_MODULE}.invalidate_plan_cache", AsyncMock()) as drop:
         yield drop
+
+
+@pytest.fixture(autouse=True)
+def captured() -> Iterator[MagicMock]:
+    with patch(f"{ANALYTICS_MODULE}.capture") as capture:
+        yield capture
 
 
 @pytest.fixture
@@ -220,6 +252,7 @@ class TestGuestCheckout:
         dodo: _FakeDodo,
         rows: list[SubscriptionDocument],
         plan_cache_drop: AsyncMock,
+        captured: MagicMock,
     ) -> None:
         checkout = await _checkout()
 
@@ -227,6 +260,18 @@ class TestGuestCheckout:
             USER_ID, checkout.checkout_session_id, checkout.claim_token
         )
 
+        # The webhook had no user to count this charge for, so the claim does.
+        captured.assert_called_once_with(
+            UserId(USER_ID),
+            PaymentSucceeded(
+                payment_id=PAYMENT_ID,
+                amount=30.0,
+                currency="USD",
+                amount_charged_pre_tax=30.0,
+                currency_charged="USD",
+                amount_usd_pre_tax=30.0,
+            ),
+        )
         assert result == PaymentVerificationResponse(
             payment_completed=True,
             subscription_id=SUBSCRIPTION_ID,
@@ -238,7 +283,7 @@ class TestGuestCheckout:
         assert dodo.subscription.metadata["user_id"] == USER_ID
 
     async def test_claiming_again_is_harmless(
-        self, dodo: _FakeDodo, rows: list[SubscriptionDocument]
+        self, dodo: _FakeDodo, rows: list[SubscriptionDocument], captured: MagicMock
     ) -> None:
         checkout = await _checkout()
         claim = (USER_ID, checkout.checkout_session_id, checkout.claim_token)
@@ -247,6 +292,7 @@ class TestGuestCheckout:
         again = await guest_checkout.claim_guest_checkout(*claim)
 
         assert again.payment_completed
+        captured.assert_called_once()
         assert dodo.subscription.metadata["user_id"] == USER_ID
 
     async def test_an_unpaid_checkout_is_not_complete(

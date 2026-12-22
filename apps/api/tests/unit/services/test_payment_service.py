@@ -1745,7 +1745,7 @@ class TestVerifyPaymentCompletion:
         # getattr default makes that the quiet "no subscription" path, not an
         # AttributeError swallowed into the Dodo-failure warning.
         mock_dodo_client.payments = SimpleNamespace(
-            retrieve=self._exact_retrieve("pay_123", SimpleNamespace())
+            retrieve=self._exact_retrieve("pay_123", SimpleNamespace(subscription_id=None))
         )
 
         with patch("app.services.payments.payment_service.log") as mock_log:

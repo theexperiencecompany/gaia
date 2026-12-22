@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Any, Literal, TypedDict, cast
 
 from dodopayments import DodoPayments, NotFoundError
-from dodopayments.types import CheckoutSessionResponse, Subscription
+from dodopayments.types import CheckoutSessionResponse, Payment, Subscription
 from fastapi import HTTPException
 from pydantic import BaseModel
 
@@ -474,6 +474,16 @@ class DodoPaymentService:
         )
         return await subscription_repository.get_latest_active_for_user(user_id)
 
+    async def settled_payment(self, session_id: str) -> Payment | None:
+        """Return the payment that settled this checkout session, or None if nobody paid it."""
+        checkout_status = await asyncio.to_thread(
+            self.client.checkout_sessions.retrieve, session_id
+        )
+        payment_id = checkout_status.payment_id
+        if not payment_id or checkout_status.payment_status != "succeeded":
+            return None
+        return await asyncio.to_thread(self.client.payments.retrieve, payment_id)
+
     async def subscription_behind_checkout(self, session_id: str) -> Subscription | None:
         """Return the Dodo subscription this checkout session was paid for, if it was.
 
@@ -482,19 +492,12 @@ class DodoPaymentService:
         failure propagates: the scan decides what one unanswerable session
         means for the rest.
         """
-        checkout_status = await asyncio.to_thread(
-            self.client.checkout_sessions.retrieve, session_id
-        )
-        payment_id = checkout_status.payment_id
-        if not payment_id or checkout_status.payment_status != "succeeded":
+        payment = await self.settled_payment(session_id)
+        if payment is None or not payment.subscription_id:
             return None
+        return await self.retrieve_subscription(payment.subscription_id)
 
-        payment = await asyncio.to_thread(self.client.payments.retrieve, payment_id)
-        subscription_id: str | None = getattr(payment, "subscription_id", None)
-        if not subscription_id:
-            # Payment settled but has no subscription behind it.
-            return None
-
+    async def retrieve_subscription(self, subscription_id: str) -> Subscription:
         return await asyncio.to_thread(self.client.subscriptions.retrieve, subscription_id)
 
     async def _materialize_subscription_from_dodo(

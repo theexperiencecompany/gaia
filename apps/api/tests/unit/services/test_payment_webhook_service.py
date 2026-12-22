@@ -255,8 +255,10 @@ class TestProcessWebhookIdempotency:
         assert second.status == "ignored"
         assert owed.payloads.count(OWED_PAUSE) == 1
 
+    @pytest.mark.parametrize("event_type", ["subscription.active", "subscription.renewed"])
     async def test_a_guest_payment_waiting_for_its_claim_is_acknowledged_quietly(
         self,
+        event_type: str,
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
@@ -265,7 +267,7 @@ class TestProcessWebhookIdempotency:
         """Dodo announces a guest's subscription before they have signed up: no row, no error, no email match."""
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
         event_data = _make_webhook_event(
-            "subscription.active",
+            event_type,
             {**SUBSCRIPTION_DATA_PAYLOAD, "metadata": {"guest_claim_hash": "abc"}},
         )
 
@@ -280,6 +282,21 @@ class TestProcessWebhookIdempotency:
         mock_webhook_user_repository.get_by_email.assert_not_awaited()
         assert not wide.get("errors")
         assert wide["payment"]["subscription_outcome"] == "unclaimed"
+
+    async def test_an_unclaimed_guests_charge_is_left_for_the_claim_to_count(
+        self, webhook_service, mock_processed_webhook_repository, mock_payment_capture
+    ):
+        event_data = _make_webhook_event(
+            "payment.succeeded",
+            {**PAYMENT_DATA_PAYLOAD, "metadata": {"guest_claim_hash": "abc"}},
+        )
+
+        async with captured_wide_event() as wide:
+            result = await webhook_service.process_webhook(event_data, "wh_guest_payment")
+
+        assert result.status == WebhookProcessingStatus.PROCESSED
+        mock_payment_capture.assert_not_called()
+        assert not wide.get("warnings")
 
     async def test_unknown_event_type_is_ignored_and_recorded(
         self,

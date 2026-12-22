@@ -23,7 +23,8 @@ from app.models.payment_models import (
     PaymentVerificationResponse,
     PlanDuration,
 )
-from app.models.webhook_models import DodoSubscriptionMetadata
+from app.models.webhook_models import DodoPaymentData, DodoSubscriptionMetadata
+from app.services.payments.payment_analytics import capture_payment_succeeded
 from app.services.payments.payment_service import payment_service
 from app.services.payments.plan_cache import invalidate_plan_cache
 from shared.py.wide_events import log
@@ -76,10 +77,11 @@ async def claim_guest_checkout(
     written into Dodo's metadata before activating, so renewals and cancels resolve it
     like any other subscription, and activation goes through the webhook's own path.
     """
-    remote = await payment_service.subscription_behind_checkout(checkout_session_id)
-    if remote is None:
+    payment = await payment_service.settled_payment(checkout_session_id)
+    if payment is None or not payment.subscription_id:
         return PaymentVerificationResponse(payment_completed=False, message="Checkout not paid yet")
 
+    remote = await payment_service.retrieve_subscription(payment.subscription_id)
     metadata = DodoSubscriptionMetadata.model_validate(remote.metadata or {})
     if not metadata.guest_claim_hash or not hmac.compare_digest(
         metadata.guest_claim_hash, _claim_hash(claim_token)
@@ -113,6 +115,11 @@ async def claim_guest_checkout(
             payment_completed=False, message="Subscription not active yet"
         )
     await invalidate_plan_cache(user_id)
+    if current is None:
+        # The webhook announced this charge before it had a user to count it for.
+        paid = DodoPaymentData.model_validate(payment.model_dump(mode="json"))
+        owner = DodoSubscriptionMetadata(user_id=user_id)
+        await capture_payment_succeeded(paid.model_copy(update={"metadata": owner}))
     return PaymentVerificationResponse(
         payment_completed=True,
         subscription_id=activated.dodo_subscription_id,

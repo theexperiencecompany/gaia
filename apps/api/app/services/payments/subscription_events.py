@@ -39,7 +39,7 @@ from app.models.payment_models import (
     SubscriptionStatus,
     SubscriptionUpdate,
 )
-from app.models.webhook_models import DodoSubscriptionData
+from app.models.webhook_models import DodoSubscriptionData, DodoSubscriptionMetadata
 from app.services.analytics_service import identify_user, track_subscription_event
 from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.payments.revenue_properties import subscription_revenue_properties
@@ -112,6 +112,11 @@ class SubscriptionEventResult:
     user_id: str | None
 
 
+def is_unclaimed_guest(metadata: DodoSubscriptionMetadata) -> bool:
+    """Whether a visitor paid for this without an account and has not claimed it yet."""
+    return metadata.user_id is None and metadata.guest_claim_hash is not None
+
+
 async def resolve_subscription_owner(sub_data: DodoSubscriptionData) -> str | None:
     """Return the GAIA user this subscription belongs to.
 
@@ -122,8 +127,8 @@ async def resolve_subscription_owner(sub_data: DodoSubscriptionData) -> str | No
     """
     if sub_data.metadata.user_id:
         return sub_data.metadata.user_id
-    if sub_data.metadata.guest_claim_hash:
-        # Unclaimed guest checkout: only the claim may name the owner.
+    if is_unclaimed_guest(sub_data.metadata):
+        # Only the claim may name the owner.
         return None
 
     user = await user_repository.get_by_email(sub_data.customer.email)
@@ -328,10 +333,6 @@ async def sync_paid_person_properties(request: PaidPersonSync) -> None:
 async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
     data = event.data
     user_id = await resolve_subscription_owner(data)
-    if not user_id and data.metadata.guest_claim_hash:
-        # Paid before signing up: the claim writes the row, so there is nothing to do yet.
-        log.set_ns("payment", subscription_outcome=SubscriptionEventOutcome.UNCLAIMED.value)
-        return SubscriptionEventResult(SubscriptionEventOutcome.UNCLAIMED, None)
     if not user_id:
         log.error(
             f"{LogTag.PAYMENT} User not found for subscription",
@@ -474,6 +475,10 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
     """
     data = event.data
     row = await subscription_repository.get_by_dodo_id(data.subscription_id)
+    if row is None and is_unclaimed_guest(data.metadata):
+        # Paid before signing up: the claim reads Dodo's current state and writes the row.
+        log.set_ns("payment", subscription_outcome=SubscriptionEventOutcome.UNCLAIMED.value)
+        return SubscriptionEventResult(SubscriptionEventOutcome.UNCLAIMED, None)
     if row is None:
         if event.kind is SubscriptionEventKind.ACTIVATED:
             return await _create_row(event)
