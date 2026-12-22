@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip, Spinner } from "@heroui/react";
+import { chipVariants } from "@/components/shared/controlVariants";
 import type { BrowserCardPhase } from "../types";
 import { BROWSER_STATUS_META } from "../utils";
 
@@ -20,7 +21,11 @@ export function BrowserStatusChip({
         color={
           phase.working || meta.color === "primary" ? "accent" : meta.color
         }
-        className={phase.working ? "!bg-accent/15 !text-accent" : undefined}
+        className={
+          phase.working
+            ? chipVariants({ hue: "brand", tint: "light" })
+            : undefined
+        }
       >
         {meta.label}
       </Chip>

@@ -46,12 +46,14 @@ function ShadeRow({
       value={value}
       onChange={(color) => onChange(color.toString("hex").toLowerCase())}
     >
-      <ColorPicker.Trigger className="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left hover:bg-white/5">
-        <ColorSwatch size="sm" />
-        <span className="flex-1 text-xs text-zinc-200">{name}</span>
-        <span className="font-mono text-xs text-zinc-400">{value}</span>
+      <ColorPicker.Trigger className="w-full">
+        <span className="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left hover:bg-white/5">
+          <ColorSwatch size="sm" />
+          <span className="flex-1 text-xs text-zinc-200">{name}</span>
+          <span className="font-mono text-xs text-zinc-400">{value}</span>
+        </span>
       </ColorPicker.Trigger>
-      <ColorPicker.Popover className="z-1001 space-y-3 p-3">
+      <ColorPicker.Popover className="z-1001 space-y-3">
         <ColorArea
           colorSpace="hsb"
           xChannel="saturation"

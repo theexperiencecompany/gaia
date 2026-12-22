@@ -6,7 +6,7 @@ import { THEME_STORAGE_KEY } from "@/lib/theme/bootScript";
 export type Theme = "dark" | "light";
 
 const DEFAULT_THEME: Theme = "dark";
-export function getTheme(): Theme {
+function getTheme(): Theme {
   return document.documentElement.classList.contains("light")
     ? "light"
     : DEFAULT_THEME;

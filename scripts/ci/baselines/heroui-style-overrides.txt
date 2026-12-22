@@ -14,7 +14,6 @@
 # runtime colour from user data (style prop)
 apps/web/src/features/landing/components/demo/DemoSettingsDropdown.tsx:Dropdown.Item:style.color
 apps/web/src/features/landing/components/demo/todos-demo/DemoTodosView.tsx:Chip:style.color
-apps/web/src/features/todo/components/TodoItemMeta.tsx:Chip:style.color
 apps/web/src/features/workflows/components/workflow-modal/WorkflowIconPicker.tsx:GaiaButton:style.backgroundColor
 
 # media overlay on photos and full-bleed dialogs
@@ -25,8 +24,6 @@ apps/web/src/features/chat/components/bubbles/bot/SearchResultsTabs.tsx:Popover.
 
 # raw status colour outside the semantic tokens (red-500, emerald, blue, orange, yellow, gray, #00bbff)
 apps/web/src/app/[locale]/(landing)/privacy/page.tsx:Link:text-blue-500
-apps/web/src/features/browser/components/BrowserStatusChip.tsx:Chip:!bg-[#00bbff]/15
-apps/web/src/features/browser/components/BrowserStatusChip.tsx:Chip:!text-[#00bbff]
 apps/web/src/features/chat/components/bubbles/bot/CodeExecutionSection.tsx:Accordion.Trigger:text-gray-300
 apps/web/src/features/chat/components/bubbles/bot/NotificationListSection.tsx:Chip:bg-blue-900/30
 apps/web/src/features/chat/components/bubbles/bot/NotificationListSection.tsx:Chip:text-blue-400
