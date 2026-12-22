@@ -44,19 +44,14 @@ SetDatabaseSetting = Callable[[str, str], Awaitable[None]]
 
 
 @pytest.fixture
-def pooled_connections() -> bool:
-    """Whether pg_engine reuses connections; a module overrides it to True when none of its tests change a login-time setting."""
-    return False
-
-
-@pytest.fixture
 async def pg_engine(
-    monkeypatch: pytest.MonkeyPatch, pooled_connections: bool
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> AsyncIterator[AsyncEngine]:
     """Return this worker's migrated database with every table emptied, wired into the app's engine accessor."""
     url = worker_database_url("pgrepo")
     await ensure_migrated_database(url)
-    engine = create_test_engine(url, pooled=pooled_connections)
+    # A database_setting is read at login, so only its tests log in for every operation.
+    engine = create_test_engine(url, pooled="database_setting" not in request.fixturenames)
     tables = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
     async with engine.begin() as connection:
         await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
