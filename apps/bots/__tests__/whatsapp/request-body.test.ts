@@ -1,23 +1,22 @@
 /**
  * Tests for the bounded webhook body reader (memory-exhaustion DoS guard).
  *
- * Covered behaviors of readBodyBounded:
- * 1.  Returns the decoded string for a body under the cap
+ * Covered behaviors of readBodyBytesBounded:
+ * 1.  Returns the bytes of a body under the cap
  * 2.  Accepts a body whose size is exactly the cap
  * 3.  Returns BODY_TOO_LARGE for a body one byte over the cap
  * 4.  Returns BODY_TOO_LARGE when the overflow spans multiple chunks, and
  *     cancels the stream instead of buffering the rest
  * 5.  Concatenates multiple chunks in order
- * 6.  Decodes UTF-8 byte-for-byte even when a multi-byte char is split across
- *     chunks (required so the raw body re-encodes identically for the HMAC check)
- * 7.  Returns "" when there is no body
+ * 6.  Returns the bytes exactly as received (the HMAC is computed over them)
+ * 7.  Returns no bytes when there is no body
  * 8.  Returns BODY_READ_TIMEOUT when a stalled stream blows the read deadline
  */
 
 import {
   BODY_READ_TIMEOUT,
   BODY_TOO_LARGE,
-  readBodyBounded,
+  readBodyBytesBounded,
 } from "@gaia/shared/bots";
 import { describe, expect, it, vi } from "vitest";
 
@@ -34,20 +33,23 @@ function requestOf(...chunks: Uint8Array[]): Request {
   return { body: stream } as unknown as Request;
 }
 
-describe("readBodyBounded", () => {
-  it("returns the decoded string for a body under the cap", async () => {
-    const result = await readBodyBounded(requestOf(enc.encode("hello")), 100);
-    expect(result).toBe("hello");
+describe("readBodyBytesBounded", () => {
+  it("returns the bytes of a body under the cap", async () => {
+    const result = await readBodyBytesBounded(
+      requestOf(enc.encode("hello")),
+      100,
+    );
+    expect(result).toEqual(enc.encode("hello"));
   });
 
   it("accepts a body exactly at the cap", async () => {
     const body = "0123456789"; // 10 bytes
-    const result = await readBodyBounded(requestOf(enc.encode(body)), 10);
-    expect(result).toBe(body);
+    const result = await readBodyBytesBounded(requestOf(enc.encode(body)), 10);
+    expect(result).toEqual(enc.encode(body));
   });
 
   it("rejects a body one byte over the cap", async () => {
-    const result = await readBodyBounded(
+    const result = await readBodyBytesBounded(
       requestOf(enc.encode("01234567890")),
       10,
     );
@@ -66,42 +68,37 @@ describe("readBodyBounded", () => {
     });
     const request = { body: stream } as unknown as Request;
 
-    const result = await readBodyBounded(request, 10);
+    const result = await readBodyBytesBounded(request, 10);
 
     expect(result).toBe(BODY_TOO_LARGE);
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
   it("concatenates multiple chunks in order", async () => {
-    const result = await readBodyBounded(
+    const result = await readBodyBytesBounded(
       requestOf(enc.encode("ab"), enc.encode("cd"), enc.encode("ef")),
       100,
     );
-    expect(result).toBe("abcdef");
+    expect(result).toEqual(enc.encode("abcdef"));
   });
 
-  it("decodes a multi-byte char split across chunks byte-for-byte", async () => {
-    // "€" is E2 82 AC. Splitting it across chunks must still decode correctly,
-    // because bytes are accumulated and decoded once — not per chunk.
-    const euro = enc.encode("€");
-    expect(euro).toEqual(new Uint8Array([0xe2, 0x82, 0xac]));
+  it("returns bytes that are not valid UTF-8 untouched", async () => {
+    const bytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x7b, 0x7d, 0xff]);
 
-    const result = await readBodyBounded(
-      requestOf(euro.slice(0, 2), euro.slice(2)),
+    const result = await readBodyBytesBounded(
+      requestOf(bytes.slice(0, 2), bytes.slice(2)),
       100,
     );
 
-    expect(result).toBe("€");
-    // Round-trips to the identical bytes — what the HMAC signature is computed over.
-    expect(enc.encode(result as string)).toEqual(euro);
+    expect(result).toEqual(bytes);
   });
 
-  it("returns an empty string when there is no body", async () => {
-    const result = await readBodyBounded(
+  it("returns no bytes when there is no body", async () => {
+    const result = await readBodyBytesBounded(
       { body: null } as unknown as Request,
       100,
     );
-    expect(result).toBe("");
+    expect(result).toEqual(new Uint8Array(0));
   });
 
   it("returns BODY_READ_TIMEOUT when the stream stalls past the deadline", async () => {
@@ -110,7 +107,7 @@ describe("readBodyBounded", () => {
     const stream = new ReadableStream<Uint8Array>();
     const request = { body: stream } as unknown as Request;
 
-    const result = await readBodyBounded(request, 1000, 50);
+    const result = await readBodyBytesBounded(request, 1000, 50);
 
     expect(result).toBe(BODY_READ_TIMEOUT);
   });

@@ -233,7 +233,6 @@ export {
   parseTextArgs,
   processBotMedia,
   REACTION_OUTCOME,
-  readBodyBounded,
   readBodyBytesBounded,
   readResponseBytesCapped,
   readStreamBytesCapped,
