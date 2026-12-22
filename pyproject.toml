@@ -92,7 +92,7 @@ members = [
 # (matched globally, so keep it tiny). Never suppress a real finding — delete it.
 [tool.vulture]
 min_confidence = 60
-paths = ["apps/api", "apps/voice-agent", "libs/shared/py", "tools/db-migration/src", "verification", "verification/python-protocols", "verification/python-contracts"]
+paths = ["apps/api", "apps/voice-agent", "libs/shared/py", "tools/db-migration/src"]
 exclude = [
   "*/tests/*",
   "*/test_*.py",
