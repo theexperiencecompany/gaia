@@ -165,12 +165,14 @@ export default function WorkflowModalFormView({
                 activeTab={formData.activeTab}
                 selectedTrigger={formData.selectedTrigger}
                 triggerConfig={formData.trigger_config}
-                onActiveTabChange={(tab) => setValue("activeTab", tab)}
+                onActiveTabChange={(tab) =>
+                  setValue("activeTab", tab, { shouldDirty: true })
+                }
                 onSelectedTriggerChange={(trigger) =>
-                  setValue("selectedTrigger", trigger)
+                  setValue("selectedTrigger", trigger, { shouldDirty: true })
                 }
                 onTriggerConfigChange={(config) =>
-                  setValue("trigger_config", config)
+                  setValue("trigger_config", config, { shouldDirty: true })
                 }
                 gate={formData.gate}
                 savedGate={currentWorkflow?.gate ?? null}
