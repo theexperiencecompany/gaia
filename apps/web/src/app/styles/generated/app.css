@@ -80,6 +80,7 @@
 @source "../../../layouts/QueryProvider.tsx";
 @source "../../../layouts/RootProviders.tsx";
 @source "../../../layouts/SidebarLayout.tsx";
+@source "../../../layouts/SidebarSkeleton.tsx";
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
@@ -962,6 +963,7 @@
 @source "../../../features/todo/components/TodoLinkPreview.tsx";
 @source "../../../features/todo/components/TodoList.tsx";
 @source "../../../features/todo/components/TodoListPage.tsx";
+@source "../../../features/todo/components/TodoListSkeleton.tsx";
 @source "../../../features/todo/components/TodoModal.tsx";
 @source "../../../features/todo/components/TodoSidebarEditors.tsx";
 @source "../../../features/todo/components/TodoTitle.tsx";
@@ -1039,6 +1041,8 @@
 @source "../../[locale]/(desktop)/desktop-popup/page.tsx";
 @source "../../[locale]/(desktop)/wake-listener/page.tsx";
 @source "../../[locale]/(main)/briefings/page.tsx";
+@source "../../[locale]/(main)/c/layout.tsx";
+@source "../../[locale]/(main)/c/loading.tsx";
 @source "../../[locale]/(main)/c/page.tsx";
 @source "../../[locale]/(main)/calendar/page.tsx";
 @source "../../[locale]/(main)/dashboard/page.tsx";
@@ -1047,6 +1051,7 @@
 @source "../../[locale]/(main)/pins/page.tsx";
 @source "../../[locale]/(main)/redirect/page.tsx";
 @source "../../[locale]/(main)/setup/page.tsx";
+@source "../../[locale]/(main)/todos/loading.tsx";
 @source "../../[locale]/(main)/todos/page.tsx";
 @source "../../[locale]/(main)/workflows/page.tsx";
 @source "../../[locale]/dev/tool-gallery/layout.tsx";
@@ -1121,6 +1126,7 @@
 @source "../../../features/chat/components/interface/BaseCardView.tsx";
 @source "../../../features/chat/components/interface/ChatPage.tsx";
 @source "../../../features/chat/components/interface/ChatRenderer.tsx";
+@source "../../../features/chat/components/interface/ChatRoute.tsx";
 @source "../../../features/chat/components/interface/LoadingIndicator.tsx";
 @source "../../../features/chat/components/interface/MarkdownRenderer.tsx";
 @source "../../../features/chat/components/interface/OpenUIRenderer.tsx";

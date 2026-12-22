@@ -1,30 +1,29 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useMemo } from "react";
+
 import TodoListPage from "@/features/todo/components/TodoListPage";
 import { Priority, type TodoFilters } from "@/types/features/todoTypes";
 
-interface TodosPageProps {
-  searchParams: Promise<{
-    project?: string;
-    priority?: string;
-    completed?: string;
-  }>;
+function isPriority(value: string | null): value is Priority {
+  return (Object.values(Priority) as (string | null)[]).includes(value);
 }
 
-export default async function TodosPage({
-  searchParams,
-}: Readonly<TodosPageProps>) {
-  const { project, priority, completed } = await searchParams;
+export default function TodosPage() {
+  const searchParams = useSearchParams();
+  const project = searchParams.get("project");
+  const priority = searchParams.get("priority");
+  const completed = searchParams.get("completed") === "true";
 
-  const filters: TodoFilters = {};
-
-  if (project) {
-    filters.project_id = project;
-  }
-
-  if (priority && Object.values(Priority).includes(priority as Priority)) {
-    filters.priority = priority as Priority;
-  }
-
-  filters.completed = completed === "true";
+  const filters = useMemo<TodoFilters>(
+    () => ({
+      ...(project ? { project_id: project } : {}),
+      ...(isPriority(priority) ? { priority } : {}),
+      completed,
+    }),
+    [project, priority, completed],
+  );
 
   return <TodoListPage filters={filters} />;
 }
