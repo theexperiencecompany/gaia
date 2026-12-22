@@ -10,9 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.helpers import ensure_postgres_conversation
 
 from app.constants.payments import CLAIMED_STATUS, PROCESSED_WEBHOOK_RETENTION, ClaimedStatus
+from app.db import retention
 from app.db.repositories.bot_sessions import BotSessionsRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
-from app.db.retention import RETENTIONS, purge_expired
+from app.db.retention import RETENTIONS, Retention, purge_expired
+from app.db.tables.billing import ProcessedWebhookRow
+from app.db.tables.conversations import BotSessionRow
 from app.models.payment_models import ProcessedWebhookDocument
 from app.models.webhook_models import WebhookProcessingStatus
 
@@ -55,6 +58,30 @@ async def test_a_record_exactly_as_old_as_its_retention_is_kept() -> None:
 
     assert (await purge_expired(NOW))["processed_webhooks"] == 0
     assert await webhooks.get("edge") is not None
+
+
+@pytest.mark.regression
+async def test_a_table_that_cannot_be_purged_stops_no_other(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _webhook("old", age=timedelta(days=31), status=WebhookProcessingStatus.PROCESSED)
+    broken = Retention(BotSessionRow, "updated_at", timedelta(0))
+    works = Retention(ProcessedWebhookRow, "processed_at", PROCESSED_WEBHOOK_RETENTION)
+    monkeypatch.setattr(retention, "RETENTIONS", (broken, works))
+    purge = retention._purge
+
+    async def lock_timeout_on_the_first(rule: Retention, now: datetime) -> int:
+        if rule is broken:
+            raise TimeoutError("lock timeout")
+        return await purge(rule, now)
+
+    monkeypatch.setattr(retention, "_purge", lock_timeout_on_the_first)
+
+    with pytest.raises(ExceptionGroup, match="1 retention rules failed") as failed:
+        await purge_expired(NOW)
+
+    assert failed.value.exceptions[0].__notes__ == ["while purging bot_sessions by updated_at"]
+    assert await webhooks.get("old") is None
 
 
 async def test_a_bot_session_quiet_past_its_retention_is_purged(pg_engine: AsyncEngine) -> None:

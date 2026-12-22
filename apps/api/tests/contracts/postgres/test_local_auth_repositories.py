@@ -78,6 +78,20 @@ class TestCredentials:
 
         assert sum(o is not None for o in outcomes) == 1
 
+    async def test_racing_password_changes_from_one_version_admit_one(
+        self, make_user: MakeUser
+    ) -> None:
+        (user_id,) = await _users(make_user, 1)
+        await credentials.create(_credential(user_id))
+
+        changes = await asyncio.gather(
+            *(credentials.rotate_password(user_id, new, from_version=0) for new in ("a", "b"))
+        )
+
+        (winner,) = [change for change in changes if change is not None]
+        assert winner.token_version == 1
+        assert await credentials.get_by_user_id(user_id) == winner
+
     async def test_a_users_credential_goes_with_the_user(self, make_user: MakeUser) -> None:
         [user] = await _users(make_user, 1)
         await credentials.create(_credential(user))

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
+import fakeredis
 import pytest
 
 from app.config.settings import settings
@@ -28,6 +29,7 @@ from app.scripts.delete_user_account import (
     _delete_workos_identity,
     _failures,
     _Footprint,
+    _redis_user_keys,
     _remove_resend_contact,
     _revoke_external_access,
     _run,
@@ -70,6 +72,17 @@ def resolved_users():
 # ---------------------------------------------------------------------------
 # Teardown helpers (the execute-mode phases)
 # ---------------------------------------------------------------------------
+
+
+_TELEGRAM_LINK = {
+    "telegram": PlatformLinkEntry(
+        platform="telegram",
+        platformUserId="tg-1",
+        username=None,
+        displayName=None,
+        connectedAt=None,
+    )
+}
 
 
 def _footprint(**overrides: Any) -> Any:
@@ -339,6 +352,36 @@ class TestDeleteLocalStores:
         rmtree.assert_called_once_with(ws)
         d.redis_client.unlink.assert_called_once_with("k1", "k2")
 
+    @pytest.mark.regression
+    def test_a_linked_chat_accounts_cached_sign_in_goes_too(self) -> None:
+        """Its key holds the platform's id, not the uid, so the sweep by uid never saw it."""
+        jfs = MagicMock()
+        jfs.exists.return_value = False
+        redis = fakeredis.FakeRedis()
+        for key in ("bot_user:telegram:tg-1", "bot_user:telegram:tg-2", f"plan:{UID}"):
+            redis.set(key, "x")
+        d = _footprint(
+            jfs_path=jfs,
+            redis_client=redis,
+            redis_keys=[f"plan:{UID}"],
+            platform_links=_TELEGRAM_LINK,
+        )
+
+        _delete_local_stores(d)
+
+        assert redis.keys("*") == [b"bot_user:telegram:tg-2"]
+
+    def test_the_inventory_names_a_cached_sign_in_only_while_it_exists(self) -> None:
+        redis = fakeredis.FakeRedis()
+        redis.set(f"plan:{UID}", "x")
+        assert _redis_user_keys(redis, UID, _TELEGRAM_LINK) == [f"plan:{UID}"]
+
+        redis.set("bot_user:telegram:tg-1", "x")
+        assert _redis_user_keys(redis, UID, _TELEGRAM_LINK) == [
+            "bot_user:telegram:tg-1",
+            f"plan:{UID}",
+        ]
+
     def test_a_missing_juicefs_path_is_not_rmtree_d(self) -> None:
         jfs = MagicMock()
         jfs.exists.return_value = False
@@ -540,7 +583,7 @@ class TestVerifyRemoval:
         # The sweep re-inventories the SAME stores the footprint opened, scoped
         # to this user — a drifted argument would verify someone else.
         pg_inv.assert_awaited_once_with(d.uid)
-        redis_inv.assert_called_once_with(d.redis_client, d.uid)
+        redis_inv.assert_called_once_with(d.redis_client, d.uid, d.platform_links)
         return rc
 
     async def test_every_store_clean_with_no_failures_returns_zero(self, capsys: Any) -> None:
@@ -767,7 +810,7 @@ class TestBuildFootprint:
         assert d.uid == UID
         # ...the inventory, scoped to this user and the normalized email...
         mocks["pg_inv"].assert_awaited_once_with(UID)
-        mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID)
+        mocks["redis_inv"].assert_called_once_with(mocks["redis_client"], UID, d.platform_links)
         assert d.redis_keys == ["cache:k1"]
         # ...and every field the teardown and verification phases need.
         # The email is normalized exactly like the resolve step normalizes it.

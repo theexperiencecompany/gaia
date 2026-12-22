@@ -40,6 +40,7 @@ from app.models.short_link_models import (
 )
 from app.services.links.errors import LinkDeniedError
 from app.services.storage import JuiceFSUnavailable
+from app.utils.errors import AppError
 from app.utils.log_identifiers import hash_short_link_slug
 from tests.conftest import FAKE_USER
 from tests.helpers import captured_wide_event
@@ -67,7 +68,10 @@ _SHARED_JSON = {
 
 @pytest.fixture
 def known_slug():
-    with patch(f"{_ENDPOINT}.get_link", AsyncMock(return_value=_LINK)) as get:
+    with (
+        patch(f"{_ENDPOINT}.get_link", AsyncMock(return_value=_LINK)) as get,
+        patch(f"{_ENDPOINT}.abuse.refuse_when_locked_out", AsyncMock()),
+    ):
         yield get
 
 
@@ -419,6 +423,46 @@ class TestPreviewMeta:
         assert response.headers["cache-control"] == cache_control
         preview.assert_awaited_once_with(_LINK)
         assert event["short_link"] == {"operation": "meta", "slug_hash": hash_short_link_slug(SLUG)}
+
+
+class TestEveryRouteThatTakesASlugCountsAGuess:
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("method", "route", "body"),
+        [
+            ("GET", "download", None),
+            ("GET", "pdf", None),
+            ("POST", "content-token", None),
+            ("POST", "report", {"reason": "phishing"}),
+        ],
+    )
+    async def test_an_unknown_slug_counts_and_a_locked_out_viewer_is_refused(
+        self,
+        client: AsyncClient,
+        test_app: FastAPI,
+        method: str,
+        route: str,
+        body: dict[str, str] | None,
+    ) -> None:
+        test_app.dependency_overrides[get_optional_user] = lambda: FAKE_USER
+        locked = AppError(message="Too many tries", status_code=429)
+        try:
+            with (
+                patch(f"{_ENDPOINT}.get_link", AsyncMock(return_value=None)) as get,
+                patch(f"{_ENDPOINT}.abuse.record_miss", AsyncMock()) as miss,
+                patch(
+                    f"{_ENDPOINT}.abuse.refuse_when_locked_out",
+                    AsyncMock(side_effect=[None, locked]),
+                ),
+            ):
+                unknown = await client.request(method, f"{BASE}/{SLUG}/{route}", json=body)
+                refused = await client.request(method, f"{BASE}/{SLUG}/{route}", json=body)
+        finally:
+            del test_app.dependency_overrides[get_optional_user]
+
+        assert (unknown.status_code, refused.status_code) == (404, 429)
+        miss.assert_awaited_once_with("127.0.0.1", SLUG)
+        get.assert_awaited_once_with(SLUG)
 
 
 class TestDownload:
