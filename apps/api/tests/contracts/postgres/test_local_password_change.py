@@ -128,15 +128,20 @@ async def test_of_two_changes_at_once_one_wins_and_the_other_is_refused(
 
     with monkeypatch.context() as patched:
         patched.setattr(local_credentials_repository, "get_by_user_id", read_together)
-        first, second = await asyncio.gather(
-            _change(client, OLD, "the first new password"),
-            _change(client, OLD, "the second new password"),
-        )
+        async with captured_wide_event() as event:
+            first, second = await asyncio.gather(
+                _change(client, OLD, "the first new password"),
+                _change(client, OLD, "the second new password"),
+            )
 
     winner, loser = (first, second) if first.status_code == 200 else (second, first)
     assert winner.status_code == 200
     _assert_refused(loser)
     stored = await _stored()
     assert stored.token_version == 1
+    assert {(entry["msg"], entry["actor"]) for entry in event["audit"]} == {
+        ("password changed", stored.user_id),
+        ("password change rejected", stored.user_id),
+    }
     kept = "the first new password" if winner is first else "the second new password"
     assert verify_password(kept, stored.password_hash)
