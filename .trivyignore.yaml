@@ -2,6 +2,14 @@
 # release and a reason it cannot reach us (the same reasons as
 # config/pip-audit-allowlist.json); drop the entry once a fix exists.
 vulnerabilities:
+  - id: CVE-2026-145165
+    paths: ["pnpm-lock.yaml"]
+    expired_at: 2027-01-06
+    statement: >-
+      domutils removeSubsets CPU exhaustion (GHSA-42h4-gpjh-8xhf); fixed only in 4.1.0, which cheerio 1.2.0
+      (the latest) and css-select 5 break on. Only css-select calls it, through open-graph-scraper, which
+      spectrum-ts installs and never imports. Mirrors config/pnpm-audit-allowlist.json; drop both once
+      cheerio takes domutils 4.
   - id: CVE-2026-112366
     paths: ["pnpm-lock.yaml"]
     expired_at: 2027-01-02

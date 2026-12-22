@@ -1,4 +1,10 @@
 {
-  "_comment": "Advisories scripts/ci/audit.sh pnpm may ignore. Every entry needs id (CVE or GHSA), reason and expires (YYYY-MM-DD); an expired entry fails the lane. Only an advisory with no fixed release reachable from our consumers belongs here \u2014 anything with a fix is pinned through pnpm.overrides in the root package.json instead (CLAUDE.md \u00a79).",
-  "allow": []
+  "_comment": "Advisories scripts/ci/audit.sh pnpm may ignore. Every entry needs id (CVE or GHSA), reason and expires (YYYY-MM-DD); an expired entry fails the lane. Only an advisory with no fixed release reachable from our consumers belongs here — anything with a fix is pinned through pnpm.overrides in the root package.json instead (CLAUDE.md §9).",
+  "allow": [
+    {
+      "id": "GHSA-42h4-gpjh-8xhf",
+      "reason": "domutils removeSubsets() spends excessive CPU on a deep or wide document (CVE-2026-145165). The fix is only in 4.1.0; cheerio 1.2.0 (the latest) and css-select 5 need 3.x and break on 4 (adapter.isTag is not a function). Only css-select calls it, under cheerio, under open-graph-scraper, which spectrum-ts (the iMessage bot) installs and none of its shipped code imports. Every 4.x copy is pinned to the fixed 4.1.2.",
+      "expires": "2027-01-06"
+    }
+  ]
 }
