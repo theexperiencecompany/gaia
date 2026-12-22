@@ -205,14 +205,23 @@ describe("the light palette", () => {
       t.light.startsWith("var("),
   );
 
+  const TAILWIND = new Map(
+    Object.entries(colors).flatMap(([hue, scale]) =>
+      typeof scale === "string"
+        ? []
+        : Object.entries(scale).map(
+            ([step, value]) => [`${hue}-${step}`, value] as const,
+          ),
+    ),
+  );
+
   it("knows the hue of every status text", () => {
     expect(HUE_INKS.length).toBeGreaterThan(40);
   });
 
   it.each(HUE_INKS)("$token is readable on every card", ({ light }) => {
-    const [, hue, step] = light.match(/^var\(--color-(\w+)-(\d+)\)$/) ?? [];
-    const scale = Object.entries(colors).find(([name]) => name === hue)?.[1];
-    const text = oklchToHex(scale[step]);
+    const name = light.slice("var(--color-".length, -1);
+    const text = oklchToHex(TAILWIND.get(name) ?? name);
     for (const card of CARDS)
       expect(contrastRatio(text, surfaces[card])).toBeGreaterThanOrEqual(
         READABLE,
