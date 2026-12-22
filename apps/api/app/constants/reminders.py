@@ -1,10 +1,5 @@
 """Reminder scheduling constants."""
 
-from datetime import timedelta
-
-# A reminder created without an explicit stop_after stops recurring this long after creation.
-REMINDER_DEFAULT_LIFETIME = timedelta(days=180)
-
 # What the agent is told when the reminder it asked for was already set, so it
 # tells the user that instead of claiming a second one.
 REMINDER_ALREADY_EXISTS_RESULT = (
