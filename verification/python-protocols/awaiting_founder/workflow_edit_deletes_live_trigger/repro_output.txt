@@ -1,9 +1,0 @@
-1. title-only edit (trigger_config sent unchanged), write succeeds
-  created: stored trigger ids ['ti_af3e1d70']; live on Composio ['ti_af3e1d70']
-  after the edit: row names ['ti_af3e1d70']; live on Composio []
-  REPRODUCED: the row's trigger is not live on Composio
-2. edit that changes the trigger (minutes_before_start 10 -> 30), write fails
-  created: stored trigger ids ['ti_af3e1d70']; live on Composio ['ti_af3e1d70']
-  the save raised (db blip)
-  after the edit: row names ['ti_af3e1d70']; live on Composio []
-  REPRODUCED: the row's trigger is not live on Composio

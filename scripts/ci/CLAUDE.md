@@ -161,7 +161,9 @@ the changed lines (rank correlation 0.92 with mutmut's real count on PR #1799).
 A module's `cost` is `20 s + mutants x 0.30 s` in the unit pool. In services it is
 `20 s + 2 x pass + mutants x 0.07 x pass`, where `pass = 30 s + 6 s x test files`
 is one run of the module's whole mapped suite: mutmut runs it twice before any
-mutant (stats, then clean), and each mutant re-runs a slice of it. The flat unit
+mutant (stats, then clean), and each mutant re-runs a slice of it. The clean
+run and the forced fail after it take only the tests the stats run saw reach a mutant
+(`scripts/test/mutmut_covering_tests.py`), so two passes is the upper bound. The flat unit
 formula had under-estimated services modules 4-7x (batch 55, run 50710729247:
 shards 8/9 and 9/9 took 25 min against a 420 s budget; `repositories/todos.py`
 took 689 s, estimated 34). The services fit sits at 0.65-1.2x the five
@@ -420,10 +422,13 @@ Every check is an nx target whose `metadata.ci` names its ci.yml job, its status
 (tools/ci/project.json for the repo-wide checks, the code projects' targets for
 `api:type-check`, `web:build`, …). detect publishes each job's affected tasks
 (`job_tasks`); `runner.py run-job <job>` runs them through `nx_affected.run`: a
-`parallelism: false` target (it rewrites tracked files) first and alone, the
+`parallelism: false` target (it rewrites tracked files) first and alone, targets whose
+`metadata.ci` names the same `shares` (the database gates all take the job's one
+test-services lane) one after another beside everything else, the
 build chains (a target with `dependsOn`) in one `nx run-many` so a shared
-dependency builds once, and every other check as its own `nx run`, in
-parallel. A failed check's status is posted (`post-statuses --check`) the
+dependency builds once, and every other check on its own, in parallel: its
+command straight from the project graph when it is one shell command (starting nx
+costs ~3 s of CPU), else `nx run`. A failed check's status is posted (`post-statuses --check`) the
 moment its last task ends, so a red lint check shows while mypy is still running,
 and its output prints in its own log group; a pass posts nothing.
 `verdict.py post-statuses --job <job>` at the end posts every failure run-job did

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-06T11:01:54.994Z",
+  "createdAt": "2026-12-22T13:02:47.900Z",
   "payload": {
     "actions": [
       {
@@ -20,6 +20,11 @@
           "role": "button",
           "name": "Save"
         }
+      },
+      {
+        "name": "navigate",
+        "summary": "navigate to \"/settings/instructions\"",
+        "url": "/settings/instructions"
       }
     ],
     "executor": {
@@ -38,17 +43,10 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Typed \"Always answer in British English.\" into the Custom instructions textbox and pressed Save; the app showed the \"Instructions saved\" confirmation toast and the Save button returned to disabled, and the textbox retains the text.",
+    "summary": "Typed \"Always answer in British English.\" into Custom instructions, pressed Save; toast \"Instructions saved\" appeared and Save became disabled. After reloading /settings/instructions the textbox still holds the instruction (33 / 8000).",
     "startPath": "/settings/instructions",
     "endPath": "/settings/instructions",
     "endAnchors": [
-      {
-        "role": "image",
-        "name": "Check"
-      },
-      {
-        "text": "Instructions saved"
-      },
       {
         "role": "textbox",
         "name": "Custom instructions",
@@ -58,19 +56,6 @@
       },
       {
         "text": "33 / 8000"
-      },
-      {
-        "text": "v3.0.2"
-      },
-      {
-        "text": "Standard"
-      },
-      {
-        "text": "Marker Color"
-      },
-      {
-        "role": "button",
-        "name": "Indigo"
       }
     ],
     "goneAnchors": [
@@ -83,7 +68,7 @@
         "text": "0 / 8000"
       }
     ],
-    "endWaitMs": 13610,
+    "endWaitMs": 12610,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",

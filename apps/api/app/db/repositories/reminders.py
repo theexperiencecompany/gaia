@@ -9,7 +9,7 @@ occurrence-count advance, re-arm), and the hot read is the due-scan across users
 neither benefits from an id-keyed entity cache.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, func
@@ -29,6 +29,8 @@ from app.utils.occurrence import occurrence_bounds
 #: Insertion order.
 _OLDEST_FIRST = [("created_at", 1), ("id", 1)]
 _FINISHED = (ReminderStatus.COMPLETED.value, ReminderStatus.CANCELLED.value)
+#: Named, not "not finished", so the status index serves the filter.
+_UNFINISHED = tuple(status.value for status in ReminderStatus if status.value not in _FINISHED)
 
 
 class _StatusWrite(BaseModel):
@@ -43,6 +45,7 @@ class _StatusWrite(BaseModel):
 
 
 _STATUS = "status"
+_SECOND = "second"  # pragma: no mutate — Postgres reads the unit in any case
 
 
 class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
@@ -200,6 +203,25 @@ class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
         if user_id:
             where.append(ReminderRow.user_id == user_id)
         return await self._update_one(write, *where) is not None
+
+    async def clear_cutoffs_set_at_creation(
+        self, lifetime: timedelta, slack: timedelta, *, apply: bool
+    ) -> int:
+        """Clear stop_after on unfinished reminders where it is lifetime after creation, give or take slack.
+
+        A computed moment carries microseconds; one a person chose is a whole second, and is kept.
+        Returns how many match; without apply nothing is written.
+        """
+        where = (
+            ReminderRow.status.in_(_UNFINISHED),
+            (ReminderRow.stop_after - ReminderRow.created_at).between(
+                lifetime - slack, lifetime + slack
+            ),
+            func.date_trunc(_SECOND, ReminderRow.stop_after) != ReminderRow.stop_after,
+        )
+        if not apply:
+            return await self._count(*where)
+        return await self._rowcount(self._update_statement(ReminderUpdate(stop_after=None), *where))
 
     async def delete_finished_before(self, cutoff: datetime) -> int:
         """Delete completed/cancelled reminders last updated before cutoff, returning the count deleted."""

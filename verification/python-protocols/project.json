@@ -33,6 +33,7 @@
         "ci": {
           "job": "verify-python",
           "check": "protocol-models",
+          "shares": "test-services",
           "area": "python"
         }
       }

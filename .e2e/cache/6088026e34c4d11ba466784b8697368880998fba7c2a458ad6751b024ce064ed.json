@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-06T11:04:47.188Z",
+  "createdAt": "2026-12-22T13:14:12.090Z",
   "payload": {
     "actions": [
       {
@@ -29,7 +29,7 @@
     "recordedFor": {
       "testId": "tests/flows/settings.e2e.ts::settings::keeps%20a%20changed%20profession%20after%20a%20reload",
       "targetId": "web",
-      "instructionDigest": "cb64159c34171d01474e36bfb5c44d0c0bf81ae68d36c7d1988b34349a34d576",
+      "instructionDigest": "0bcbddbda0c4870f89ede5777d0cb8d1631a8e25868a06eb3f0b3e48490fc65a",
       "paramsDigest": "b66c8d4e473ba0d58ff7e65ca96c3ad65898c480ae27b99ee6f1793bb93e02f0",
       "callIndex": 0,
       "agent": "default"
@@ -38,37 +38,27 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Changed the Profession setting to Finance via the profession selector; the control now shows \"Finance\" and the page status reads \"All changes saved.\"",
+    "summary": "Opened the Profession picker from \"Select your profession\", selected \"Finance\"; the button now reads \"Finance\", and the page auto-saved showing \"Preferences saved\" and \"All changes saved\" without any reload.",
     "startPath": "/settings/preferences",
     "endPath": "/settings/preferences",
     "endAnchors": [
       {
+        "role": "image",
+        "name": "Check"
+      },
+      {
+        "text": "Preferences saved"
+      },
+      {
         "text": "Finance"
       },
       {
-        "text": "v3.0.2"
-      },
-      {
-        "text": "Standard"
-      },
-      {
-        "text": "Marker Color"
+        "role": "button",
+        "name": "Check Preferences saved Dismiss"
       },
       {
         "role": "button",
-        "name": "Indigo"
-      },
-      {
-        "role": "button",
-        "name": "Blue"
-      },
-      {
-        "role": "button",
-        "name": "Cyan"
-      },
-      {
-        "role": "button",
-        "name": "Green"
+        "name": "Finance"
       }
     ],
     "goneAnchors": [
@@ -80,7 +70,7 @@
         "name": "Select your profession"
       }
     ],
-    "endWaitMs": 23263,
+    "endWaitMs": 13926,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",
