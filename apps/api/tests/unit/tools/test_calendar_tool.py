@@ -747,7 +747,7 @@ class TestFetchEvents:
     @pytest.mark.parametrize("field", ["time_min", "time_max"])
     def test_a_bound_that_is_no_time_is_refused_by_name(self, tools, writer, field: str) -> None:
         with pytest.raises(ValueError, match=f"^Invalid {field} format: "):
-            self._run(tools, FetchEventsInput(**{field: "soon"}), events=[])
+            self._run(tools, FetchEventsInput.model_validate({field: "soon"}), events=[])
 
     def test_empty_calendar_ids_means_all_selected_calendars(self, tools, writer) -> None:
         _, mock_events = self._run(tools, FetchEventsInput(calendar_ids=[]), events=[])
@@ -849,7 +849,11 @@ class TestFindEvent:
     @pytest.mark.parametrize("field", ["time_min", "time_max"])
     def test_a_bound_that_is_no_time_is_refused_by_name(self, tools, writer, field: str) -> None:
         with pytest.raises(ValueError, match=f"^Invalid {field} format: "):
-            self._run(tools, FindEventInput(query="x", **{field: "soon"}), matching_events=[])
+            self._run(
+                tools,
+                FindEventInput.model_validate({"query": "x", field: "soon"}),
+                matching_events=[],
+            )
 
     def test_returns_raw_events_and_formatted_search_data(self, tools, writer) -> None:
         events = [_timed_event("2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z", "Dentist", "cal-1")]
@@ -1280,7 +1284,9 @@ class TestPatchEvent:
             pytest.raises(ValueError, match=f"^{re.escape(message.format(field))}"),
         ):
             tools["CUSTOM_PATCH_EVENT"](
-                PatchEventInput(event_id="e1", **{field: value}), EXECUTE_REQUEST, AUTH
+                PatchEventInput.model_validate({"event_id": "e1", field: value}),
+                EXECUTE_REQUEST,
+                AUTH,
             )
         proxy.assert_not_called()
 
