@@ -1,11 +1,13 @@
 """One connector call: the credential is bound where the spec says, and never comes back in the output."""
 
 import base64
-from unittest.mock import AsyncMock, patch
+import json
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.config.deployment import DeploymentKind
+from app.config.oauth_config import get_integration_by_id
 from app.config.settings import settings
 from app.constants.connectors import (
     CONNECTOR_CALL_TIMEOUT_SECONDS,
@@ -25,8 +27,9 @@ from app.models.connector_credentials import (
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration
 from app.services.connectors.binding import bind
-from app.services.connectors.rest_call import RestAuth
+from app.services.connectors.rest_call import RUNNER_ARGV, RestAuth
 from app.services.connectors.runner import RunnerFile, RunnerKind, RunOutcome, RunRequest, RunResult
+from app.services.connectors.scripts.send_request import REQUEST_ENV
 from app.services.connectors.service import (
     CallFailure,
     ConnectorCallResult,
@@ -51,6 +54,12 @@ MODULE = "app.services.connectors.service"
 OWNER = "507f1f77bcf86cd799439011"
 OTHER_USER = "507f1f77bcf86cd799439012"
 CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000009"
+
+
+def _shipped(connector_id: str) -> ConnectorSpec:
+    integration = get_integration_by_id(connector_id)
+    assert integration is not None and integration.connector_config is not None
+    return integration.connector_config
 
 
 class _RecordingRunner:
@@ -408,24 +417,58 @@ async def test_long_output_keeps_its_head_and_tail_within_each_stream_budget() -
     assert "M" not in out.stderr
 
 
-@pytest.mark.parametrize(
-    ("outcome", "warned"),
-    [
-        (RunOutcome.INSTALL_FAILED, True),
-        (RunOutcome.RUNNER_UNAVAILABLE, True),
-        (RunOutcome.OK, False),
-    ],
-)
-async def test_a_call_that_never_ran_raises_a_warning(outcome: RunOutcome, warned: bool) -> None:
-    runner = _RecordingRunner(RunResult(outcome, None, "", ""))
+async def _logged(spec: ConnectorSpec, outcome: RunOutcome) -> MagicMock:
+    """Return the log a call that ended this way wrote to."""
+    runner = _RecordingRunner(RunResult(outcome, None, "", f"why it failed {SECRET}"))
     with (
         patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
         patch(f"{MODULE}.log") as log,
     ):
-        spec = make_connector_spec("cli")
         await run_with_credential(spec, ["api", "user"], key_of(spec, SECRET))
+    assert isinstance(log, MagicMock)
+    return log
 
-    assert log.warning.called is warned
+
+@pytest.mark.parametrize(
+    ("spec", "outcome", "level"),
+    [
+        (_shipped("github-cli"), RunOutcome.RUNNER_UNAVAILABLE, "error"),
+        (make_connector_spec("cli"), RunOutcome.RUNNER_UNAVAILABLE, "error"),
+        # Our own pin broke, so it is ours to fix; a drafted connector's is its author's.
+        (_shipped("github-cli"), RunOutcome.INSTALL_FAILED, "error"),
+        (make_connector_spec("cli"), RunOutcome.INSTALL_FAILED, "warning"),
+        (_shipped("github-cli"), RunOutcome.EXIT_NONZERO, None),
+        (_shipped("github-cli"), RunOutcome.OK, None),
+    ],
+)
+async def test_a_failure_only_gaia_can_fix_is_an_error_with_its_scrubbed_reason(
+    spec: ConnectorSpec, outcome: RunOutcome, level: str | None
+) -> None:
+    log = await _logged(spec, outcome)
+
+    assert (log.error.called, log.warning.called) == (level == "error", level == "warning")
+    if level is not None:
+        fields = getattr(log, level).call_args.kwargs
+        assert fields["provider"] == "github.com"
+        assert fields["error"] == f"why it failed {CONNECTOR_REDACTION}"
+
+
+async def test_a_rest_calls_event_names_its_host_status_and_where_it_ran() -> None:
+    spec = _shipped("resend-api")
+    answered = RunResult(RunOutcome.EXIT_NONZERO, 22, "{}", "HTTP 429\n")
+    with (
+        patch(f"{MODULE}.call_rest", AsyncMock(return_value=answered)),
+        patch(f"{MODULE}.log") as log,
+    ):
+        await run_with_credential(spec, ["GET", "/domains"], key_of(spec, SECRET))
+
+    event = {k: v for call in log.set_ns.call_args_list for k, v in call.kwargs.items()}
+    assert (event["host"], event["http_status"], event["runner"], event["shipped"]) == (
+        "api.resend.com",
+        429,
+        RunnerKind.SERVER,
+        True,
+    )
 
 
 def _private_doc() -> Integration:
@@ -525,21 +568,24 @@ async def test_a_rest_call_on_the_users_host_sends_the_key_to_that_host() -> Non
             "rest_hosted", ["GET", "/user"], _ok("{}"), KeyCredential(values=_HOSTED)
         )
 
-    argv, auth, timeout = runner.call_rest.await_args.args
-    assert (argv, timeout) == (("GET", "/user"), CONNECTOR_CALL_TIMEOUT_SECONDS)
-    assert auth.base_url == "https://gitlab.mycompany.com/api/v4"
-    assert auth.headers == {"PRIVATE-TOKEN": SECRET}
+    [request] = runner.requests
+    sent = json.loads(request.env[REQUEST_ENV])
+    assert (sent["host"], sent["target"]) == ("gitlab.mycompany.com", "/api/v4/user")
+    assert sent["headers"]["PRIVATE-TOKEN"] == SECRET
+    assert (request.argv, request.call_hosts) == (
+        RUNNER_ARGV,
+        ("gitlab.com", "gitlab.mycompany.com"),
+    )
 
 
-async def test_a_rest_call_starts_no_runner_and_is_charged_no_runner_time() -> None:
+async def test_a_call_to_a_host_gaia_ships_starts_no_runner_and_is_charged_no_time() -> None:
     get_runner, metered = AsyncMock(), AsyncMock()
     with (
         patch(f"{MODULE}.get_connector_runner", get_runner),
         patch(f"{MODULE}.metered_run", metered),
         patch(f"{MODULE}.call_rest", AsyncMock(return_value=_ok("{}", "HTTP 200"))),
-        patch(f"{MODULE}.log"),
     ):
-        spec = make_connector_spec("rest")
+        spec = _shipped("resend-api")
         out = await run_with_credential(
             spec, ["GET", "/domains"], key_of(spec, SECRET), user_id=OWNER
         )
@@ -547,6 +593,35 @@ async def test_a_rest_call_starts_no_runner_and_is_charged_no_runner_time() -> N
     assert (out.outcome, out.runner) == (RunOutcome.OK, RunnerKind.SERVER)
     get_runner.assert_not_awaited()
     metered.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("spec", "values"),
+    [
+        # Drafted: the agent or a user wrote its host.
+        (make_connector_spec("rest"), {"api_key": SECRET}),
+        # Shipped, but the user types the host.
+        (
+            _shipped("datadog-api"),
+            {"host": "api.datadoghq.com", "api_key": SECRET, "application_key": SECRET},
+        ),
+    ],
+)
+async def test_a_host_gaia_did_not_choose_is_never_dialed_from_this_process(
+    spec: ConnectorSpec, values: dict[str, str]
+) -> None:
+    with _resolves_to("203.0.114.7"):
+        runner, out = await _run(spec, ["GET", "/v1/x"], _ok("{}"), KeyCredential(values=values))
+
+    runner.call_rest.assert_not_awaited()
+    assert (len(runner.requests), out.runner) == (1, RunnerKind.E2B)
+
+
+async def test_a_malformed_rest_call_is_refused_before_a_runner_starts() -> None:
+    runner, out = await _run("rest", ["GET", "//evil.example.org"], _ok("{}"))
+
+    assert runner.requests == []
+    assert (out.exit_code, out.stderr) == (2, "path must start with a single /\n")
 
 
 async def test_a_cli_call_is_pointed_at_the_users_host_through_its_env() -> None:
@@ -648,7 +723,7 @@ async def test_a_host_re_pointed_at_a_private_address_after_connect_is_refused_a
     credential = KeyCredential(values=_HOSTED)
     runner = _RecordingRunner(_ok("{}"))
     with (
-        patch(f"{MODULE}.call_rest", runner.call_rest),
+        patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
         patch(f"{MODULE}.log"),
     ):
         with _resolves_to("203.0.114.7"):
@@ -656,7 +731,7 @@ async def test_a_host_re_pointed_at_a_private_address_after_connect_is_refused_a
         with _resolves_to("10.0.0.5"), pytest.raises(InvalidConnectorKeyError):
             await run_with_credential(spec, ["GET", "/user"], credential)
 
-    runner.call_rest.assert_awaited_once()
+    assert len(runner.requests) == 1
 
 
 async def test_a_connector_with_no_user_host_resolves_nothing() -> None:

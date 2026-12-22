@@ -76,7 +76,7 @@ class RunnerKind(StrEnum):
 
     E2B = "e2b"
     DOCKER = "docker"
-    # GAIA's own process: a REST call starts no runner and is charged no runner time.
+    # GAIA's own process: a REST call to a host GAIA ships starts no runner and is charged no time.
     SERVER = "server"
 
 

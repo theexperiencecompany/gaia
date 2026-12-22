@@ -12,13 +12,18 @@ from app.config.oauth_config import (
     integrations_for_provider,
 )
 from app.models.connector_auth import CliLoginAuth
-from app.models.connector_models import SdkConnectorSpec
+from app.models.connector_models import ConnectorSpec, SdkConnectorSpec
 from app.models.oauth_models import OAuthIntegration
 
 
 def catalog_connectors_for_provider(provider_key: str) -> list[OAuthIntegration]:
     """Return the connectors GAIA ships for one provider."""
     return [i for i in integrations_for_provider(provider_key) if i.connector_config]
+
+
+def is_shipped(spec: ConnectorSpec) -> bool:
+    """Say whether GAIA wrote this exact spec, so every host in it is one GAIA chose."""
+    return any(i.connector_config == spec for i in all_integrations())
 
 
 def sibling_surfaces(integration_id: str) -> list[OAuthIntegration]:

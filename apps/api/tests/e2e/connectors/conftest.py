@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.e2e.connectors.cases import CASES, DRAFTS
 from tests.e2e.connectors.provider_sim import ProviderSim, build_runner_image, running_sim
@@ -18,6 +19,7 @@ from tests.integration.real.ledger_fixtures import edges
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.db.repositories.conversations import conversation_repository
+from app.db.tables.integrations import IntegrationRow
 from app.models.conversation_models import ConversationDocument
 from app.models.integration_models import Integration
 from app.services.connectors.docker_runner import DockerConnectorRunner
@@ -81,11 +83,20 @@ async def journey_sim(
 
 
 @pytest.fixture
-async def seeded_draft(request: pytest.FixtureRequest, user_id: str) -> None:
-    """Put the user's drafted connector in the database for the journey; deleting the user takes it out."""
+async def seeded_draft(
+    request: pytest.FixtureRequest, user_id: str, pg_engine: AsyncEngine
+) -> None:
+    """Put the user's drafted connector in the database for the journey.
+
+    A connector outlives its deleted author, so an earlier journey's copy is taken out first.
+    """
     params = request.node.callspec.params if hasattr(request.node, "callspec") else {}
     case = CASES.get(params.get("connector_id", ""))
     if case is not None and case.draft is not None:
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                delete(IntegrationRow).where(IntegrationRow.integration_id == case.connector_id)
+            )
         await insert_custom_integration(
             user_id, Integration.model_validate({**DRAFTS[case.draft], "created_by": user_id})
         )

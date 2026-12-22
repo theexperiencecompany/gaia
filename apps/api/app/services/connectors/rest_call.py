@@ -1,17 +1,21 @@
-"""A REST connector's call, sent from this process: there is no third-party code to contain, so no runner.
+"""A REST connector's call: from this process to a host GAIA ships, else from a throwaway runner.
 
-The key only reaches base_url's host. The host is resolved here, every address is held to the
-deployment's policy (public only on Cloud; never metadata or link-local), and the connection dials
-the address that was checked, so a name re-pointed in between changes nothing. No redirect is followed.
+A shipped connector names a host nobody can change, and there is no third-party code to contain, so
+its call needs no runner. A host a user or the agent named is dialed from a runner, which on Cloud is
+a machine outside GAIA's network (RUNNER_ARGV). Either way the request is built and checked here,
+and no redirect is followed. From this process every resolved address is held to the deployment's
+policy and the checked address is the one dialed, so a name re-pointed in between changes nothing.
 """
 
 import argparse
 import asyncio
+import base64
 import codecs
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 import json
+from pathlib import Path
 import ssl
 import time
 from typing import NoReturn
@@ -28,12 +32,24 @@ from app.services.connectors.runner import (
     capped,
     run_result,
 )
+from app.services.connectors.scripts import send_request
+from app.services.connectors.scripts.send_request import (
+    EXIT_HTTP_ERROR,
+    EXIT_NO_RESPONSE,
+    EXIT_OK,
+    REQUEST_ENV,
+    SentRequest,
+)
 from app.utils.url_safety import resolve_endpoint_addresses
 
-EXIT_OK = 0
-EXIT_NO_RESPONSE = 1
 EXIT_USAGE = 2
-EXIT_HTTP_ERROR = 22
+# Passed whole on the command line, so a runner needs nothing of GAIA's installed.
+RUNNER_ARGV = (
+    "python3",
+    "-I",
+    "-c",
+    Path(send_request.__file__).read_text(encoding="utf-8"),
+)
 
 # Headers that would change where or as whom the request goes, or how its reply is read.
 RESERVED_HEADERS = frozenset(
@@ -239,19 +255,38 @@ async def _read(response: httpx.Response, stdout: CappedOutput) -> None:
     stdout.add(text.decode(b"", final=True))
 
 
-async def call_rest(argv: Sequence[str], auth: RestAuth, timeout_seconds: int) -> RunResult:
+def usage_refused(error: RestUsageError) -> RunResult:
+    """Return the result of a request GAIA refused to send, with why on stderr for the agent."""
+    return run_result(
+        RunOutcome.EXIT_NONZERO,
+        EXIT_USAGE,
+        CappedOutput(),
+        capped(f"{error}\n"),
+        time.monotonic(),
+    )
+
+
+def runner_env(request: PreparedRequest) -> dict[str, str]:
+    """Return the env RUNNER_ARGV reads the prepared request from."""
+    body = None if request.body is None else base64.b64encode(request.body).decode()
+    sent = SentRequest(
+        method=request.method,
+        host=request.host,
+        port=request.port,
+        target=request.target,
+        headers=dict(request.headers),
+        body=body,
+    )
+    return {REQUEST_ENV: json.dumps(sent)}
+
+
+async def call_rest(request: PreparedRequest, timeout_seconds: int) -> RunResult:
     """Send one call and return its body as stdout and its status as stderr, like any connector's run.
 
-    Exits 0 on 2xx, 22 on any other status, 1 when it got no response, 2 when GAIA refused to send it.
+    Exits 0 on 2xx, 22 on any other status, 1 when it got no response.
     """
     started = time.monotonic()
     stdout = CappedOutput()
-    try:
-        request = build_request(argv, auth)
-    except RestUsageError as error:
-        return run_result(
-            RunOutcome.EXIT_NONZERO, EXIT_USAGE, stdout, capped(f"{error}\n"), started
-        )
     try:
         async with asyncio.timeout(timeout_seconds):
             async with httpx.AsyncClient(

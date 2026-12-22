@@ -68,7 +68,8 @@ _NEVER_RAN = (
 
 
 def _never_ran(error: Exception) -> str:
-    """Say why a call never ran, in the words the model passes on."""
+    """Record why a call never ran, and say it in the words the model passes on."""
+    log.set_ns("connector", never_ran=type(error).__name__)
     match error:
         case InvalidConnectorCallError():
             return f"Invalid call: {error}"
@@ -145,6 +146,7 @@ async def run_connector(
     try:
         doc, spec = await load_connector(user_id, connector_id)
     except ConnectorNotFoundError:
+        log.set_ns("connector", never_ran="unknown_connector")
         return f"Unknown connector '{connector_id}'.", None
     try:
         credential = await approved_credential(user_id, connector_id, spec)
@@ -154,6 +156,7 @@ async def run_connector(
             None,
         )
     if credential is None:
+        log.set_ns("connector", never_ran="not_connected")
         return await request_integration_connection(connector_id, doc.name, user_id), None
     try:
         result = await run_with_credential(

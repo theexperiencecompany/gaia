@@ -1,6 +1,6 @@
 """Run one call against a user's connector: credential in, scrubbed and bounded output out."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 import re
 import shlex
@@ -22,13 +22,20 @@ from app.models.connector_credentials import (
     CliLoginCredential,
     ConnectorCredential,
 )
-from app.models.connector_models import CliConnectorSpec, ConnectorSpec
+from app.models.connector_models import CliConnectorSpec, ConnectorKind, ConnectorSpec
 from app.models.connector_terminal import ConnectorTerminal
 from app.services.connectors.binding import Binding, bind, refreshed_login, secrets_in_file
-from app.services.connectors.commands import PlanOptions, plan_call
+from app.services.connectors.commands import CallPlan, PlanOptions, plan_call
 from app.services.connectors.install import install_hosts, install_is_open
 from app.services.connectors.limits import metered_run
-from app.services.connectors.rest_call import call_rest
+from app.services.connectors.rest_call import (
+    RUNNER_ARGV,
+    RestUsageError,
+    build_request,
+    call_rest,
+    runner_env,
+    usage_refused,
+)
 from app.services.connectors.runner import (
     ConnectorRunner,
     RunnerKind,
@@ -38,6 +45,7 @@ from app.services.connectors.runner import (
 )
 from app.services.connectors.scrub import scrub, secret_pattern
 from app.services.connectors.selection import get_connector_runner
+from app.services.integrations.catalog_lookup import is_shipped
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
     ResolvedIntegration,
@@ -61,6 +69,10 @@ _AUTH_FAILURE_RE = re.compile(
     r"|incorrect username and/or password|authentication_malformed",
     re.IGNORECASE,
 )
+
+# What a REST call writes to stderr once the provider answered.
+_HTTP_STATUS_RE = re.compile(r"HTTP (\d{3})$", re.MULTILINE)
+_LOGGED_ERROR_CHARS = 500
 
 
 class ConnectorNotFoundError(LookupError):
@@ -188,6 +200,76 @@ async def assert_reachable_hosts(hosts: tuple[str, ...]) -> None:
             ) from error
 
 
+async def _run(
+    spec: ConnectorSpec,
+    plan: CallPlan,
+    binding: Binding,
+    user_id: str | None,
+    runner: ConnectorRunner | None,
+) -> tuple[RunResult, RunnerKind]:
+    """Run a planned call where it belongs: here for a REST host GAIA ships, else in a runner."""
+    argv = plan.argv
+    if binding.rest is not None:
+        try:
+            prepared = build_request(plan.argv, binding.rest)
+        except RestUsageError as error:
+            return usage_refused(error), RunnerKind.SERVER
+        log.set_ns("connector", host=prepared.host)
+        if is_shipped(spec) and not binding.user_hosts:
+            return await call_rest(prepared, plan.timeout_seconds), RunnerKind.SERVER
+        argv, binding = RUNNER_ARGV, replace(binding, env=runner_env(prepared))
+    chosen = runner or await get_connector_runner()
+    request = build_run_request(spec, argv, binding, plan.timeout_seconds)
+    if user_id is None:
+        return await chosen.run(request), chosen.kind
+    return await metered_run(user_id, chosen, spec.kind, request), chosen.kind
+
+
+def _log_result(
+    spec: ConnectorSpec,
+    result: RunResult,
+    stderr: str,
+    ran_on: RunnerKind,
+    failure: CallFailure | None,
+) -> None:
+    """Record the call on its wide event, and log as an error what only GAIA can fix; stderr is scrubbed."""
+    status = _HTTP_STATUS_RE.match(result.stderr) if spec.kind is ConnectorKind.REST else None
+    log.set_ns(
+        "connector",
+        kind=spec.kind,
+        runner=ran_on,
+        shipped=is_shipped(spec),
+        outcome=result.outcome,
+        exit_code=result.exit_code,
+        http_status=int(status[1]) if status else None,
+        failure=failure,
+        duration_ms=result.duration_ms,
+        output_capped=result.output_capped,
+        stdout_bytes=len(result.stdout),
+    )
+    match failure:
+        case CallFailure.RUNNER:
+            log.error(
+                f"{LogTag.INTEGRATION} Connector runner failed",
+                provider=spec.provider_domain,
+                runner=ran_on,
+                error=stderr[-_LOGGED_ERROR_CHARS:],
+            )
+        case CallFailure.INSTALL if is_shipped(spec):
+            log.error(
+                f"{LogTag.INTEGRATION} Shipped connector's tools did not install",
+                provider=spec.provider_domain,
+                runner=ran_on,
+                error=stderr[-_LOGGED_ERROR_CHARS:],
+            )
+        case CallFailure.INSTALL:
+            log.warning(
+                f"{LogTag.INTEGRATION} Drafted connector's tools did not install",
+                provider=spec.provider_domain,
+                error=stderr[-_LOGGED_ERROR_CHARS:],
+            )
+
+
 async def run_with_credential(
     spec: ConnectorSpec,
     args: list[str],
@@ -197,7 +279,7 @@ async def run_with_credential(
     runner: ConnectorRunner | None = None,
     **options: Unpack[PlanOptions],
 ) -> ConnectorCallResult:
-    """Run one call with the credential scrubbed out: a REST call from here, a CLI or SDK in a fresh runner.
+    """Run one call with the credential scrubbed out: see _run for where it runs.
 
     The runner is this deployment's unless one is named. With a user_id the run takes one of that user's runner slots and its seconds are charged
     to them; raises ConnectorLimitError when their slots are full or their runner time is spent. Without one (the catalog's
@@ -206,17 +288,7 @@ async def run_with_credential(
     plan = plan_call(spec, args, **options)
     binding = bind(spec, credential)
     await assert_reachable_hosts(binding.user_hosts)
-    if binding.rest is not None:
-        ran_on = RunnerKind.SERVER
-        result = await call_rest(plan.argv, binding.rest, plan.timeout_seconds)
-    else:
-        chosen = runner or await get_connector_runner()
-        ran_on = chosen.kind
-        request = build_run_request(spec, plan.argv, binding, plan.timeout_seconds)
-        if user_id is None:
-            result = await chosen.run(request)
-        else:
-            result = await metered_run(user_id, chosen, spec.kind, request)
+    result, ran_on = await _run(spec, plan, binding, user_id, runner)
     refreshed = refreshed_login(credential, result.captured)
     # A token the CLI wrote during this call is as secret as the one it started with.
     rewritten = [
@@ -229,18 +301,7 @@ async def run_with_credential(
     shown = plan.argv if isinstance(spec, CliConnectorSpec) else plan.args
     command = scrub(shlex.join(shown), pattern)
     failure = classify_failure(result)
-    log.set_ns(
-        "connector",
-        kind=spec.kind,
-        outcome=result.outcome,
-        exit_code=result.exit_code,
-        failure=failure,
-        duration_ms=result.duration_ms,
-        output_capped=result.output_capped,
-        stdout_bytes=len(result.stdout),
-    )
-    if failure in (CallFailure.INSTALL, CallFailure.RUNNER):
-        log.warning(f"{LogTag.INTEGRATION} Connector call never ran", failure=failure)
+    _log_result(spec, result, stderr, ran_on, failure)
     return ConnectorCallResult(
         outcome=result.outcome,
         is_write=plan.is_write,

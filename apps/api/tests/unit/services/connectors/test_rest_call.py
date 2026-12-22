@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 import datetime
+from functools import partial
 import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
@@ -13,6 +14,8 @@ import json
 from pathlib import Path
 import socket
 import ssl
+import subprocess
+import sys
 import threading
 from typing import Any
 import zlib
@@ -30,7 +33,15 @@ from app.models.connector_credentials import (
 )
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.binding import bind
-from app.services.connectors.rest_call import call_rest
+from app.services.connectors.rest_call import (
+    RUNNER_ARGV,
+    PreparedRequest,
+    RestUsageError,
+    build_request,
+    call_rest,
+    runner_env,
+    usage_refused,
+)
 from app.services.connectors.runner import RunOutcome, RunResult
 from tests.connector_factories import make_connector_spec
 
@@ -155,29 +166,58 @@ Run = Callable[..., RunResult]
 
 @pytest.fixture
 def run(monkeypatch: pytest.MonkeyPatch, server: _Server) -> Run:
-    """Send one call to the local server, on a deployment that may dial its own network."""
+    """Send one call to the local server from this process, on a deployment that may dial its own network."""
     monkeypatch.setattr(settings, "CONNECTOR_SIM_CA_PATH", str(server.cert_file))
     monkeypatch.setattr(settings, "ENV", "development")
+    return partial(_run, server, _here)
 
-    def _run(
-        *args: str,
-        spec: ConnectorSpec = _RESEND,
-        values: dict[str, str] | None = None,
-        base_url: str | None = None,
-        timeout: int = 10,
-    ) -> RunResult:
-        auth = bind(spec, KeyCredential(values=values or {"api_key": _SECRET})).rest
-        assert auth is not None
-        target = replace(auth, base_url=server.base_url if base_url is None else base_url)
-        return asyncio.run(call_rest(args, target, timeout))
 
-    return _run
+def _run(
+    server: _Server,
+    send: Callable[[PreparedRequest, int], RunResult],
+    *args: str,
+    spec: ConnectorSpec = _RESEND,
+    values: dict[str, str] | None = None,
+    base_url: str | None = None,
+    timeout: int = 10,
+) -> RunResult:
+    auth = bind(spec, KeyCredential(values=values or {"api_key": _SECRET})).rest
+    assert auth is not None
+    target = replace(auth, base_url=server.base_url if base_url is None else base_url)
+    try:
+        return send(build_request(args, target), timeout)
+    except RestUsageError as error:
+        return usage_refused(error)
+
+
+def _here(request: PreparedRequest, timeout: int) -> RunResult:
+    return asyncio.run(call_rest(request, timeout))
+
+
+@pytest.fixture(params=["here", "runner"])
+def either(request: pytest.FixtureRequest, run: Run, server: _Server) -> Run:
+    """Send one call each way a REST call travels: from this process, and as a runner runs it."""
+
+    def in_runner(prepared: PreparedRequest, timeout: int) -> RunResult:
+        env = {**runner_env(prepared), "SSL_CERT_FILE": str(server.cert_file)}
+        ran = subprocess.run(
+            [sys.executable, *RUNNER_ARGV[1:]],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        outcome = RunOutcome.OK if ran.returncode == 0 else RunOutcome.EXIT_NONZERO
+        return RunResult(outcome, ran.returncode, ran.stdout, ran.stderr)
+
+    return run if request.param == "here" else partial(_run, server, in_runner)
 
 
 def test_a_get_sends_the_key_in_the_auth_header_and_prints_the_body(
-    run: Run, server: _Server
+    either: Run, server: _Server
 ) -> None:
-    ran = run("GET", "/user", "--query", "per_page=5")
+    ran = either("GET", "/user", "--query", "per_page=5")
 
     assert ran.exit_code == 0, ran.stderr
     assert json.loads(ran.stdout) == {"path": "/v1/user?per_page=5"}
@@ -233,8 +273,10 @@ def test_an_auth_header_cannot_be_set_by_the_call(run: Run, server: _Server) -> 
     assert server.seen == []
 
 
-def test_query_auth_puts_the_key_in_its_parameter_not_a_header(run: Run, server: _Server) -> None:
-    ran = run("GET", "/user", spec=_QUERY_AUTH)
+def test_query_auth_puts_the_key_in_its_parameter_not_a_header(
+    either: Run, server: _Server
+) -> None:
+    ran = either("GET", "/user", spec=_QUERY_AUTH)
 
     assert ran.exit_code == 0, ran.stderr
     (seen,) = server.seen
@@ -242,8 +284,8 @@ def test_query_auth_puts_the_key_in_its_parameter_not_a_header(run: Run, server:
     assert "Authorization" not in seen.headers
 
 
-def test_a_json_body_is_sent_with_its_content_type(run: Run, server: _Server) -> None:
-    ran = run("post", "/items", "--json", '{"name": "x"}')
+def test_a_json_body_is_sent_with_its_content_type(either: Run, server: _Server) -> None:
+    ran = either("POST", "/items", "--json", '{"name": "x"}')
 
     assert ran.exit_code == 0, ran.stderr
     (seen,) = server.seen
@@ -260,8 +302,8 @@ def test_a_call_may_name_its_own_json_content_type(run: Run, server: _Server) ->
     assert sent == ["application/vnd.api+json"]
 
 
-def test_form_fields_are_sent_url_encoded_and_repeat(run: Run, server: _Server) -> None:
-    ran = run("POST", "/items", "--form", "To=+1 555", "--form", "Body=a=b&c", "--form", "To=x")
+def test_form_fields_are_sent_url_encoded_and_repeat(either: Run, server: _Server) -> None:
+    ran = either("POST", "/items", "--form", "To=+1 555", "--form", "Body=a=b&c", "--form", "To=x")
 
     assert ran.exit_code == 0, ran.stderr
     (seen,) = server.seen
@@ -271,22 +313,22 @@ def test_form_fields_are_sent_url_encoded_and_repeat(run: Run, server: _Server) 
 
 # Mailchimp gzips every reply, whatever Accept-Encoding asked for.
 @pytest.mark.parametrize("encoding", ["gzip", "deflate"])
-def test_a_reply_compressed_unasked_is_printed_decoded(run: Run, encoding: str) -> None:
-    ran = run("GET", f"/encoded/{encoding}")
+def test_a_reply_compressed_unasked_is_printed_decoded(either: Run, encoding: str) -> None:
+    ran = either("GET", f"/encoded/{encoding}")
 
     assert ran.exit_code == 0, ran.stderr
     assert json.loads(ran.stdout) == {"path": f"/v1/encoded/{encoding}"}
 
 
-def test_a_reply_in_an_encoding_the_helper_cannot_read_says_so(run: Run) -> None:
-    ran = run("GET", "/encoded/br")
+def test_a_reply_in_an_encoding_the_helper_cannot_read_says_so(either: Run) -> None:
+    ran = either("GET", "/encoded/br")
 
     assert (ran.exit_code, ran.stdout) == (1, "")
     assert ran.stderr == "request failed: the reply is br-encoded, which GAIA cannot read\n"
 
 
-def test_an_http_error_exits_22_with_its_body_and_status(run: Run, server: _Server) -> None:
-    ran = run("GET", "/missing")
+def test_an_http_error_exits_22_with_its_body_and_status(either: Run, server: _Server) -> None:
+    ran = either("GET", "/missing")
 
     assert ran.exit_code == 22
     assert json.loads(ran.stdout) == {"path": "/v1/missing"}
@@ -294,9 +336,9 @@ def test_an_http_error_exits_22_with_its_body_and_status(run: Run, server: _Serv
 
 
 def test_a_redirect_is_never_followed_so_the_key_cannot_follow_it(
-    run: Run, server: _Server
+    either: Run, server: _Server
 ) -> None:
-    ran = run("GET", "/redirect")
+    ran = either("GET", "/redirect")
 
     assert ran.exit_code == 22
     assert ran.stderr == "HTTP 302\n"
@@ -396,10 +438,10 @@ def test_a_base_url_that_is_not_plain_https_is_refused(
     assert server.seen == []
 
 
-def test_an_unreachable_host_exits_1(run: Run, server: _Server) -> None:
+def test_an_unreachable_host_exits_1(either: Run, server: _Server) -> None:
     server.base_url = "https://127.0.0.1:9/v1"
 
-    ran = run("GET", "/user")
+    ran = either("GET", "/user")
 
     assert ran.exit_code == 1
     assert ran.stderr.startswith("request failed: ")
@@ -482,8 +524,8 @@ def test_a_base_url_with_a_user_no_host_or_a_fragment_is_refused(run: Run, base_
     assert run("GET", "/u", base_url=base_url).exit_code == 2
 
 
-def test_a_get_sends_the_helpers_own_headers_and_no_body(run: Run, server: _Server) -> None:
-    assert run("GET", "/user").exit_code == 0
+def test_a_get_sends_the_helpers_own_headers_and_no_body(either: Run, server: _Server) -> None:
+    assert either("GET", "/user").exit_code == 0
 
     (seen,) = server.seen
     assert (seen.headers["Accept"], seen.headers["User-Agent"]) == (
@@ -494,9 +536,9 @@ def test_a_get_sends_the_helpers_own_headers_and_no_body(run: Run, server: _Serv
 
 
 def test_every_custom_header_is_sent_with_its_value_after_the_first_colon(
-    run: Run, server: _Server
+    either: Run, server: _Server
 ) -> None:
-    ran = run("GET", "/user", "--header", "X-One: a b", "--header", "X-Two: t:1")
+    ran = either("GET", "/user", "--header", "X-One: a b", "--header", "X-Two: t:1")
 
     assert ran.exit_code == 0, ran.stderr
     (seen,) = server.seen
@@ -555,8 +597,8 @@ def test_a_path_that_only_starts_like_the_base_prefix_is_joined(run: Run, server
     assert server.seen[0].path == "/v1/v1beta/user"
 
 
-def test_a_300_is_an_http_error(run: Run) -> None:
-    ran = run("GET", "/choices")
+def test_a_300_is_an_http_error(either: Run) -> None:
+    ran = either("GET", "/choices")
 
     assert (ran.exit_code, ran.stderr) == (22, "HTTP 300\n")
 
@@ -654,9 +696,9 @@ def test_the_next_address_is_tried_when_the_first_refuses_the_connection(
 
 
 def test_the_host_header_names_the_provider_and_a_nonstandard_port(
-    run: Run, server: _Server
+    either: Run, server: _Server
 ) -> None:
-    assert run("GET", "/user").exit_code == 0
+    assert either("GET", "/user").exit_code == 0
 
     assert server.seen[0].headers["Host"] == server.base_url.split("/")[2]
 

@@ -135,6 +135,7 @@ async def connect_connector(
         credential = KeyCredential(values=spec.key.values_from(fields or {}))
         return await verify_and_store(user_id, doc, spec, credential)
     except InvalidConnectorKeyError as e:
+        log.set_ns("connector", id=connector_id, verify="refused_fields")
         return connect_error(connector_id, doc.name, str(e))
 
 
@@ -147,9 +148,11 @@ async def verify_and_store(
     try:
         result = await run_with_credential(spec, spec.verify.args, credential, user_id=user_id)
     except ConnectorRunnerUnavailableError as e:
+        log.set_ns("connector", verify="no_runner")
         log.warning(f"{LogTag.INTEGRATION} No sandbox to verify a connector", user_id=user_id)
         return connect_error(connector_id, doc.name, str(e))
     except ConnectorLimitError as e:
+        log.set_ns("connector", verify="limited")
         return connect_error(connector_id, doc.name, str(e))
     if result.failure is not None:
         log.set_ns("connector", verify="failed", failure=result.failure)
