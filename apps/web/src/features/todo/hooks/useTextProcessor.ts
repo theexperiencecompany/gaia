@@ -35,12 +35,11 @@ function extractProject(
   let result = cleanText;
   projectMatches.forEach((match) => {
     const projectName = match.slice(1, -1).toLowerCase(); // Remove @ and trailing space
-    const project = projects.find(
-      (p) =>
-        p.name.toLowerCase() === projectName ||
-        p.name.toLowerCase().includes(projectName) ||
-        projectName.includes(p.name.toLowerCase()),
-    );
+    const named = (matches: (name: string) => boolean) =>
+      projects.find((p) => matches(p.name.toLowerCase()));
+    const project =
+      named((name) => name === projectName) ??
+      named((name) => name.includes(projectName));
 
     if (project) {
       commands.project = { name: project.name, id: project.id };
