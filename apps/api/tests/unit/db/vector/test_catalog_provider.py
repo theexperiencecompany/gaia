@@ -1,13 +1,13 @@
-"""The catalog store provider: builds the store, then seeds every catalog into it."""
+"""The catalog store provider: returns the store at once and seeds every catalog into it beside."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-
 from app.db.vector.catalog_provider import initialize_catalog_store
 from app.db.vector.catalog_store import CatalogStore
+from shared.py.wide_events import spawn_logged_task
 
 _MOD = "app.db.vector.catalog_provider"
 
@@ -17,46 +17,39 @@ async def _load_store() -> CatalogStore:
     return await loader()
 
 
-async def test_the_store_is_seeded_with_tools_triggers_and_knowledge_in_that_order() -> None:
-    calls: list[str] = []
-    registry = object()
-    store = MagicMock()
+async def test_the_store_is_ready_while_all_three_seeds_are_still_running() -> None:
+    registry, store = object(), MagicMock()
+    all_started, release, seeded = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    started: list[tuple[str, tuple[object, ...]]] = []
 
-    async def _seed_tools(seeded_store: object, seeded_registry: object) -> None:
-        assert (seeded_store, seeded_registry) == (store, registry)
-        calls.append("tools")
+    def seed(name: str) -> Callable[..., Awaitable[None]]:
+        async def run(*args: object) -> None:
+            started.append((name, args))
+            if len(started) == 3:
+                all_started.set()
+            await release.wait()
+            seeded.set()
 
-    async def _seed_triggers(seeded_store: object) -> None:
-        assert seeded_store is store
-        calls.append("triggers")
-
-    async def _seed_knowledge(seeded_store: object) -> None:
-        assert seeded_store is store
-        calls.append("knowledge")
+        return run
 
     with (
         patch(f"{_MOD}.CatalogStore", return_value=store),
         patch(f"{_MOD}.get_tool_registry", AsyncMock(return_value=registry)),
-        patch(f"{_MOD}.seed_tool_catalog", _seed_tools),
-        patch(f"{_MOD}.seed_trigger_catalog", _seed_triggers),
-        patch(f"{_MOD}.seed_knowledge_catalog", _seed_knowledge),
+        patch(f"{_MOD}.seed_tool_catalog", seed("tools")),
+        patch(f"{_MOD}.seed_trigger_catalog", seed("triggers")),
+        patch(f"{_MOD}.seed_knowledge_catalog", seed("knowledge")),
+        patch(f"{_MOD}.spawn_logged_task", wraps=spawn_logged_task) as spawned,
     ):
-        built = await _load_store()
+        built = await asyncio.wait_for(_load_store(), timeout=5)
+        await asyncio.wait_for(all_started.wait(), timeout=5)
 
-    assert built is store
-    assert calls == ["tools", "triggers", "knowledge"]
-
-
-async def test_a_failing_seed_stops_the_provider_instead_of_returning_a_half_seeded_store() -> None:
-    with (
-        patch(f"{_MOD}.CatalogStore", return_value=MagicMock()),
-        patch(f"{_MOD}.get_tool_registry", AsyncMock(return_value=object())),
-        patch(f"{_MOD}.seed_tool_catalog", AsyncMock(side_effect=RuntimeError("embed down"))),
-        patch(f"{_MOD}.seed_trigger_catalog", AsyncMock()) as triggers,
-        patch(f"{_MOD}.seed_knowledge_catalog", AsyncMock()) as knowledge,
-    ):
-        with pytest.raises(RuntimeError, match="embed down"):
-            await _load_store()
-
-    triggers.assert_not_awaited()
-    knowledge.assert_not_awaited()
+        assert built is store
+        assert spawned.call_args.args[0] == "catalog_seed"
+        assert not seeded.is_set()
+        assert started == [
+            ("tools", (store, registry)),
+            ("triggers", (store,)),
+            ("knowledge", (store,)),
+        ]
+        release.set()
+        await asyncio.wait_for(seeded.wait(), timeout=5)
