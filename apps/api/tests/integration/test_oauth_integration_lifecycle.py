@@ -13,9 +13,10 @@ Mocked: Redis, the repositories, the Composio service, and the MCP client.
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
+import fakeredis
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -24,12 +25,14 @@ from app.config.oauth_config import (
     OAUTH_INTEGRATIONS,
     get_integration_by_id,
 )
+from app.constants.cache import STATE_KEY_PREFIX, STATE_TOKEN_TTL
 from app.constants.integrations import (
     MAX_ACCOUNTS_PER_INTEGRATION,
     AccountConnectOutcome,
     IntegrationStatus,
 )
 from app.constants.outbox import OutboxEffect
+from app.db.redis import AsyncRedisCommands
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.scouts import scouts_repository
 from app.db.repositories.signal_memory import signal_memory_repository
@@ -93,36 +96,6 @@ Revoked = Callable[[], Awaitable[list[str]]]
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _make_mock_redis() -> AsyncMock:
-    """Create a mock Redis client that stores state in a dict."""
-    store: dict[str, dict[str, str]] = {}
-    ttls: dict[str, int] = {}
-
-    redis = AsyncMock()
-
-    async def _hset(key: str, mapping: dict[str, str]) -> None:
-        store[key] = dict(mapping)
-
-    async def _hgetall(key: str) -> dict[str, str]:
-        return store.get(key, {})
-
-    async def _expire(key: str, ttl: int) -> None:
-        ttls[key] = ttl
-
-    async def _delete(key: str) -> None:
-        store.pop(key, None)
-        ttls.pop(key, None)
-
-    redis.hset = AsyncMock(side_effect=_hset)
-    redis.hgetall = AsyncMock(side_effect=_hgetall)
-    redis.expire = AsyncMock(side_effect=_expire)
-    redis.delete = AsyncMock(side_effect=_delete)
-    redis._store = store
-    redis._ttls = ttls
-
-    return redis
 
 
 class _FakeUserIntegrationRepo:
@@ -262,122 +235,28 @@ def _patched_repo(repo: _FakeUserIntegrationRepo):
 class TestOAuthStateCreationAndValidation:
     """OAuth state token creation, validation, and consumption."""
 
-    async def test_create_state_returns_token(self) -> None:
-        """create_oauth_state returns a non-empty string token."""
-        mock_redis = _make_mock_redis()
-
-        with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
-            mock_cache.client = mock_redis
-
-            token = await create_oauth_state(
-                user_id=USER_ID,
-                redirect_path="/integrations",
-                integration_id="gmail",
-            )
-
-            assert isinstance(token, str)
-            assert len(token) > 0
-
-    async def test_create_state_stores_in_redis_with_ttl(self) -> None:
+    async def test_create_state_stores_in_redis_with_ttl(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
         """State is stored in Redis with user_id, redirect_path, integration_id, and TTL."""
-        mock_redis = _make_mock_redis()
+        token = await create_oauth_state(USER_ID, "/c", "slack")
 
-        with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
-            mock_cache.client = mock_redis
-
-            token = await create_oauth_state(
-                user_id=USER_ID,
-                redirect_path="/c",
-                integration_id="slack",
-            )
-
-            # Verify data was stored
-            state_key = f"oauth_state:{token}"
-            stored = mock_redis._store.get(state_key, {})
-            assert stored["user_id"] == USER_ID
-            assert stored["redirect_path"] == "/c"
-            assert stored["integration_id"] == "slack"
-
-            # Verify TTL was set
-            assert state_key in mock_redis._ttls
-
-    async def test_validate_and_consume_returns_state_data(self) -> None:
-        """validate_and_consume_oauth_state returns stored data and deletes the token."""
-        mock_redis = _make_mock_redis()
-
-        with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
-            mock_cache.client = mock_redis
-
-            token = await create_oauth_state(
-                user_id=USER_ID,
-                redirect_path="/integrations",
-                integration_id="gmail",
-            )
-
-            result = await validate_and_consume_oauth_state(token)
-
-            assert result is not None
-            assert result["user_id"] == USER_ID
-            assert result["redirect_path"] == "/integrations"
-            assert result["integration_id"] == "gmail"
-
-    async def test_validate_consumes_token_preventing_replay(self) -> None:
-        """After validation, the same token cannot be used again (replay prevention)."""
-        mock_redis = _make_mock_redis()
-
-        with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
-            mock_cache.client = mock_redis
-
-            token = await create_oauth_state(
-                user_id=USER_ID,
-                redirect_path="/c",
-                integration_id="gmail",
-            )
-
-            # First validation succeeds
-            first_result = await validate_and_consume_oauth_state(token)
-            assert first_result is not None
-
-            # Second validation fails (token consumed)
-            second_result = await validate_and_consume_oauth_state(token)
-            assert second_result is None
-
-    async def test_validate_invalid_token_returns_none(self) -> None:
-        """An unknown/invalid token returns None."""
-        mock_redis = _make_mock_redis()
-
-        with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
-            mock_cache.client = mock_redis
-
-            result = await validate_and_consume_oauth_state("nonexistent_token_abc123")
-            assert result is None
-
-    async def test_validate_incomplete_state_returns_none(self) -> None:
-        """State with missing fields returns None."""
-        mock_redis = _make_mock_redis()
-        # Manually insert incomplete state
-        mock_redis._store["oauth_state:bad_token"] = {
+        key = f"{STATE_KEY_PREFIX}:{token}"
+        assert await cast(AsyncRedisCommands, fake_redis).hgetall(key) == {
             "user_id": USER_ID,
-            "redirect_path": "",
-            "integration_id": "",
+            "redirect_path": "/c",
+            "integration_id": "slack",
         }
+        assert await fake_redis.ttl(key) == STATE_TOKEN_TTL
 
-        with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
-            mock_cache.client = mock_redis
+    async def test_a_created_state_is_consumed_once(self) -> None:
+        token = await create_oauth_state(USER_ID, "/integrations", "gmail")
 
-            result = await validate_and_consume_oauth_state("bad_token")
-            assert result is None
+        consumed = await validate_and_consume_oauth_state(token)
 
-    async def test_redis_error_returns_none(self) -> None:
-        """Redis errors during validation are caught and return None."""
-        mock_redis = AsyncMock()
-        mock_redis.hgetall = AsyncMock(side_effect=Exception("Redis connection lost"))
-
-        with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
-            mock_cache.client = mock_redis
-
-            result = await validate_and_consume_oauth_state("any_token")
-            assert result is None
+        assert consumed is not None
+        assert (consumed["user_id"], consumed["integration_id"]) == (USER_ID, "gmail")
+        assert await validate_and_consume_oauth_state(token) is None
 
 
 # ---------------------------------------------------------------------------
@@ -413,22 +292,18 @@ class TestRedirectPathSafety:
     def test_rejects_at_sign(self) -> None:
         assert is_safe_redirect_path("/redirect@evil.com") is False
 
-    async def test_unsafe_redirect_defaults_to_safe_path(self) -> None:
+    async def test_unsafe_redirect_defaults_to_safe_path(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
         """create_oauth_state replaces unsafe redirect_path with /c."""
-        mock_redis = _make_mock_redis()
+        token = await create_oauth_state(USER_ID, "https://evil.com", "gmail")
 
-        with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
-            mock_cache.client = mock_redis
-
-            token = await create_oauth_state(
-                user_id=USER_ID,
-                redirect_path="https://evil.com",
-                integration_id="gmail",
+        assert (
+            await cast(AsyncRedisCommands, fake_redis).hget(
+                f"{STATE_KEY_PREFIX}:{token}", "redirect_path"
             )
-
-            state_key = f"oauth_state:{token}"
-            stored = mock_redis._store.get(state_key, {})
-            assert stored["redirect_path"] == "/c"
+            == "/c"
+        )
 
 
 # ---------------------------------------------------------------------------

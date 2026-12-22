@@ -6,13 +6,15 @@ client NULL while self-pair stamps it. The Postgres session and Redis are the
 only fakes — the real service logic runs.
 """
 
+import asyncio
 import contextlib
 from unittest.mock import AsyncMock, patch
 import uuid
 
 import pytest
 
-from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
+from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER, PAIRING_TTL_SECONDS
+from app.db.redis import redis_cache
 from app.db.tables.devices import Device
 from app.models.device_models import DeviceStatus
 from app.services.device import device_service
@@ -125,7 +127,7 @@ class TestApprovePairingSharedCap:
             "daemon_version": "0.1",
         }
         mock_set_cache = AsyncMock(return_value=True)
-        mock_delete = AsyncMock(return_value=None)
+        mock_delete = AsyncMock(return_value={"device_code": "dc"})
         mock_lookup = AsyncMock(return_value=pending)
         with (
             patch(_DB_SESSION, _fake_session_factory(session)),
@@ -171,10 +173,63 @@ class TestApprovePairingSharedCap:
                 device_service, "lookup_pending_by_user_code", AsyncMock(return_value=pending)
             ),
             patch.object(device_service, "set_cache", AsyncMock(return_value=True)),
-            patch.object(device_service, "get_and_delete_cache", AsyncMock(return_value=None)),
+            patch.object(
+                device_service,
+                "get_and_delete_cache",
+                AsyncMock(return_value={"device_code": "dc"}),
+            ),
         ):
             with pytest.raises(AppError) as exc:
                 await device_service.approve_pairing(_USER, "GAIA-7F3K")
 
         assert exc.value.status_code == 409
         assert session.added == []
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestPairingCodesAreSingleUse:
+    async def test_two_approvals_racing_on_one_code_create_one_device(self) -> None:
+        started = await device_service.start_pairing("CLI box", "linux", "0.1")
+        session = _FakeSession(active_count=0)
+
+        with patch(_DB_SESSION, _fake_session_factory(session)):
+            results = await asyncio.gather(
+                device_service.approve_pairing(_USER, started.user_code),
+                device_service.approve_pairing(_USER, started.user_code),
+                return_exceptions=True,
+            )
+
+        refused = [result for result in results if isinstance(result, BaseException)]
+        assert [str(error) for error in refused] == ["Pairing code is invalid or expired"]
+        assert isinstance(refused[0], device_service.PairingError)
+        assert len(session.added) == 1
+
+    async def test_a_code_refused_at_the_device_cap_still_works_once_there_is_room(self) -> None:
+        started = await device_service.start_pairing("CLI box", "linux", "0.1")
+        full = _FakeSession(active_count=MAX_ACTIVE_DEVICES_PER_USER)
+        with patch(_DB_SESSION, _fake_session_factory(full)), pytest.raises(AppError):
+            await device_service.approve_pairing(_USER, started.user_code)
+        assert (await device_service.poll_pairing(started.device_code)).status == "pending"
+        code_key = device_service._user_code_key(started.user_code)
+        # A minute's slack: the clock runs between the restore and this read.
+        ttl = await redis_cache.client.ttl(code_key)
+        assert PAIRING_TTL_SECONDS - 60 < ttl <= PAIRING_TTL_SECONDS
+
+        with patch(_DB_SESSION, _fake_session_factory(_FakeSession(active_count=0))):
+            device_id, _ = await device_service.approve_pairing(_USER, started.user_code)
+
+        polled = await device_service.poll_pairing(started.device_code)
+        assert (polled.status, polled.device_id) == ("approved", device_id)
+
+    async def test_two_polls_racing_on_an_approved_pairing_hand_out_one_token(self) -> None:
+        started = await device_service.start_pairing("CLI box", "linux", "0.1")
+        with patch(_DB_SESSION, _fake_session_factory(_FakeSession(active_count=0))):
+            await device_service.approve_pairing(_USER, started.user_code)
+
+        polls = await asyncio.gather(
+            device_service.poll_pairing(started.device_code),
+            device_service.poll_pairing(started.device_code),
+        )
+
+        assert sorted(poll.status for poll in polls) == ["approved", "expired"]
+        assert sum(poll.refresh_token is not None for poll in polls) == 1

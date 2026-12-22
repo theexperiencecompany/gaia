@@ -5,8 +5,7 @@ Why: a double-fired provider redirect or a replayed callback URL would otherwise
 
 Code, one atomic step per await (apps/api/app/services/oauth/oauth_state_service.py):
   start    validate_and_consume_oauth_state, two callbacks of one token
-  read     :103 HGETALL the token's hash; empty -> refused
-  delete   :124 DEL the hash, then the callback is admitted (:126-133)
+  consume  MULTI: HGETALL the token's hash, DEL it, EXEC; a hash -> admitted, empty -> refused
 """
 
 from typing import Literal
@@ -17,28 +16,21 @@ stored = True
 admitted = 0
 
 phase: dict[str, str] = {"a": "idle", "b": "idle"}
-saw_state: dict[str, bool] = {"a": False, "b": False}
 
 
 def start(tap: Tap) -> None:
     if phase[tap] != "idle":
         return
-    phase[tap] = "read"
+    phase[tap] = "consume"
 
 
-def read(tap: Tap) -> None:
-    if phase[tap] != "read":
-        return
-    saw_state[tap] = stored
-    phase[tap] = "delete" if stored else "done"
-
-
-def delete(tap: Tap) -> None:
+def consume(tap: Tap) -> None:
     global stored, admitted
-    if phase[tap] != "delete":
+    if phase[tap] != "consume":
         return
-    stored = False
-    admitted += 1
+    if stored:
+        stored = False
+        admitted += 1
     phase[tap] = "done"
 
 

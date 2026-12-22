@@ -77,6 +77,12 @@ class TestExecuteToken:
             "Re-run the bash command; each run mints a fresh short-lived token",
         )
 
+    @pytest.mark.parametrize("token", ["cGF5bG9hZA.s\u00efgnature", "p\u00e4yload.signature"])
+    def test_a_token_with_a_non_ascii_character_is_rejected(self, token: str) -> None:
+        with pytest.raises(AppError) as err:
+            verify_sandbox_token(token, SandboxExecuteClaims)
+        assert err.value.status_code == 401
+
     def test_tampered_payload_is_rejected(self) -> None:
         token = mint_execute_token(
             ExecuteGrant(

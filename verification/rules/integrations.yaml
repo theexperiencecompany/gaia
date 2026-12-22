@@ -101,7 +101,7 @@
   kind: permission
   tool: tla-py real-code
   harm: 'high - login CSRF connecting an attacker''s account to the victim'
-  status: 'unchecked'
+  status: 'covered-by:verification/python-protocols/auth_oauth_state_consume'
 
 - id: 'integrations.oauth_redirect_safe'
   rule: 'An OAuth flow redirects only to a relative path on GAIA''s own frontend, never to a URL the caller supplied.'
