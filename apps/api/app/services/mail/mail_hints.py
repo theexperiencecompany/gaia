@@ -153,7 +153,8 @@ _HINT_PATTERNS: tuple[tuple[str, str, tuple[tuple[str, re.Pattern[str]], ...]], 
 
 def mail_hints(*, subject: str, snippet: str = "", body: str | None = None) -> tuple[str, ...]:
     """Return area:tag hints for one mail in a stable order; empty when nothing matched."""
-    text = " ".join(part for part in (subject, snippet, body or "") if part).lower()
+    body_text = body or ""  # pragma: no mutate — an empty body adds nothing a hint can match
+    text = " ".join(part for part in (subject, snippet, body_text) if part).lower()
     found: list[str] = []
     for area, tag, patterns in _HINT_PATTERNS:
         if any(pattern.search(text) for _, pattern in patterns):

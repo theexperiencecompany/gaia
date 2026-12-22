@@ -31,6 +31,12 @@ def test_a_hint_is_a_string_tag_and_does_not_duplicate():
     assert hints.count("shipping:package") == 1
 
 
+def test_hints_match_across_field_boundaries_and_ignore_none_body():
+    # Joined with real whitespace: one phrase split between subject and snippet still matches.
+    assert "money:payment" in mail_hints(subject="Payment", snippet="due now")
+    assert "crm:lead" in mail_hints(subject="New lead", snippet="", body=None)
+
+
 def test_a_lead_or_deal_mail_hints_the_crm_area_not_a_specific_app():
     hints = mail_hints(
         subject="New lead from website form",

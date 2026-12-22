@@ -260,7 +260,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
             inherited,
             preloaded.messages,
             integration_ids,
-            apps_read_only,
+            apps_read_only=apps_read_only,
         )
         # The task names the row, so the UI shows what is running rather than
         # three identical "Subagent" rows.

@@ -533,6 +533,41 @@ class TestBuildDelegation:
 
         assert h.turn is not None and h.turn.apps_read_only is True
 
+    async def test_a_regular_spawn_is_not_apps_read_only_by_default(self):
+        mw = _ready_middleware()
+        parent = _make_spawn_config()["configurable"]
+        with _context_harness() as h:
+            await mw.build_delegation(
+                task="handle records",
+                context="",
+                parent_configurable=parent,
+                tool_call_id="call_abc",
+                inherited_tool_names=None,
+            )
+
+        assert h.turn is not None and h.turn.apps_read_only is False
+
+    async def test_the_spawn_tool_defaults_to_writable_apps(self):
+        mw = _ready_middleware()
+        with _context_harness() as h, _spawn_harness(outcomes=[_done("ok")]):
+            await mw.tools[0].coroutine(
+                task="handle records",
+                tool_call_id="call_abc",
+                selected_tool_ids=[],
+                config=_make_spawn_config(),
+            )
+
+        assert h.turn is not None and h.turn.apps_read_only is False
+
+    async def test_build_context_defaults_to_writable_apps(self):
+        mw = _ready_middleware()
+        with _context_harness() as h:
+            await mw._build_context(
+                "handle records", "", _make_spawn_config()["configurable"], "call_abc", []
+            )
+
+        assert h.turn is not None and h.turn.apps_read_only is False
+
     async def test_listed_integrations_are_active_before_the_spawn_starts(self):
         """A spawn given integration_ids opens with each one activated, as if it had called it."""
         from app.agents.core.subagents import integration_activation
