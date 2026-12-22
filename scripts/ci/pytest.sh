@@ -178,7 +178,10 @@ cmd_slice() {
   # map. A PR run is report-only by design (selection makes the total
   # meaningless), and tracing costs ~35 CPU-points per lane — pure waste there.
   if [ -n "${COVERAGE:-}" ]; then
-    EXTRA+=(-p pytest_cov --cov=app --cov-report= --cov-fail-under=0)
+    # The libraries load before the tracer starts, or it slows every one of their imports.
+    # A plugin named here loads before pytest puts apps/api on sys.path.
+    export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PWD"
+    EXTRA+=(-p tests.preload_libraries -p pytest_cov --cov=app --cov-report= --cov-fail-under=0)
     if [ -n "${COV_CONTEXT:-}" ]; then
       EXTRA+=(--cov-context="${COV_CONTEXT}")
     fi
