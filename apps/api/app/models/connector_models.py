@@ -219,9 +219,7 @@ class _ConnectorSpecBase(BaseModel):
     def trust_fingerprint(self) -> str:
         """Hash everything a user's connect covers: what runs with the credential, where it goes, what steers the model."""
         # Sorted: jsonb hands a stored spec back with its keys in another order.
-        canonical = json.dumps(
-            self.model_dump(mode="json", exclude=_COSMETIC_FIELDS), sort_keys=True
-        )
+        canonical = json.dumps(self.model_dump(exclude=_COSMETIC_FIELDS), sort_keys=True)
         return hashlib.sha256(canonical.encode()).hexdigest()
 
 

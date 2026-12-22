@@ -176,9 +176,11 @@ async def verify_and_store(
         )
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT
     before = await user_integration_repository.get_for_user(user_id, connector_id)
+    account_id = new_account_id()
     account = IntegrationAccount(
-        id=new_account_id(),
-        connected_account_id=connector_id,
+        id=account_id,
+        # No provider hands out an account handle here, and handles are unique across users.
+        connected_account_id=account_id,
         identity={"account": identity},
         label=identity,
     )

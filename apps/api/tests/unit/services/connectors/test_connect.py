@@ -180,6 +180,7 @@ async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_th
     assert patched.stored_for == [USER_ID]
     [account] = patched.save_accounts.await_args.args[2]
     assert (account.label, account.identity) == ("octocat", {"account": "octocat"})
+    assert account.connected_account_id == account.id
     patched.save_accounts.assert_awaited_once_with(USER_ID, CONNECTOR_ID, [account], account.id)
     patched.integrations.update.assert_awaited_once_with(
         CONNECTOR_ID, IntegrationUpdate(connector_verified_at=VERIFIED_AT)

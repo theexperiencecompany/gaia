@@ -32,6 +32,18 @@ pytestmark = pytest.mark.usefixtures("real_redis", "credential_key")
 SPEC = make_connector_spec("cli")
 CONNECT = "app.services.connectors.connect"
 MakeUser = Callable[[], Awaitable[str]]
+VERIFIED = ConnectorCallResult(
+    outcome=RunOutcome.OK,
+    is_write=False,
+    exit_code=0,
+    stdout="octocat",
+    stderr="",
+    failure=None,
+    output_capped=False,
+    duration_ms=10,
+    command="gh",
+    runner=RunnerKind.DOCKER,
+)
 
 
 async def _connector(owner: str) -> str:
@@ -81,21 +93,8 @@ async def test_a_connect_that_fails_part_way_leaves_what_was_there_before(
     if already_connected:
         await _connect(owner, connector_id, owner)
     doc, spec = await load_connector(owner, connector_id)
-    verified = ConnectorCallResult(
-        outcome=RunOutcome.OK,
-        is_write=False,
-        exit_code=0,
-        stdout="octocat",
-        stderr="",
-        failure=None,
-        output_capped=False,
-        duration_ms=10,
-        command="gh",
-        runner=RunnerKind.DOCKER,
-    )
-
     with (
-        patch(f"{CONNECT}.run_with_credential", AsyncMock(return_value=verified)),
+        patch(f"{CONNECT}.run_with_credential", AsyncMock(return_value=VERIFIED)),
         patch(f"{CONNECT}.save_accounts", AsyncMock(side_effect=RuntimeError("pod died"))),
         pytest.raises(RuntimeError, match="pod died"),
     ):
@@ -103,6 +102,25 @@ async def test_a_connect_that_fails_part_way_leaves_what_was_there_before(
 
     stored = await mcp_credentials_repository.get_for_integration(owner, connector_id)
     assert (stored.credential if stored else None) == ("sealed" if already_connected else None)
+
+
+async def test_every_user_can_connect_the_same_connector(make_user: MakeUser) -> None:
+    """Regression: each connect stored the connector's id as its account handle, unique across users."""
+    users = [await make_user(), await make_user()]
+
+    with (
+        patch(f"{CONNECT}.run_with_credential", AsyncMock(return_value=VERIFIED)),
+        patch(f"{CONNECT}.publish_connected", AsyncMock()),
+        patch(f"{CONNECT}.capture"),
+    ):
+        for user_id in users:
+            doc, spec = await load_connector(user_id, "resend-api")
+            await verify_and_store(user_id, doc, spec, KeyCredential(values={"api_key": "k"}))
+
+    for user_id in users:
+        record = await user_integration_repository.get_for_user(user_id, "resend-api")
+        assert record is not None and record.status == IntegrationStatus.CONNECTED
+        assert len(record.accounts) == 1
 
 
 async def test_a_disconnect_forgets_the_credential_and_leaves_the_connector_to_reconnect(
