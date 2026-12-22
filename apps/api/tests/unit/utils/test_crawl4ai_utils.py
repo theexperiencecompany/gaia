@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable
 from contextlib import asynccontextmanager, suppress
+import re
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -358,6 +359,20 @@ class TestBuildRunConfig:
 
         assert config.markdown_generator.content_filter.user_query == "quantum error correction"
 
+    @pytest.mark.parametrize("thorough", [True, False])
+    def test_the_overlay_remover_never_runs(self, thorough: bool) -> None:
+        """It deleted Wikipedia's article as an overlay, so the page read as empty."""
+        config = _build_run_config(
+            CrawlBatchParams(
+                page_timeout_ms=1_000,
+                total_timeout_seconds=1.0,
+                semaphore_count=1,
+                thorough=thorough,
+            )
+        )
+
+        assert config.remove_overlay_elements is False
+
     def test_no_content_query_keeps_the_full_raw_markdown(self) -> None:
         config = _build_run_config(
             CrawlBatchParams(page_timeout_ms=30_000, total_timeout_seconds=60.0, semaphore_count=3)
@@ -583,30 +598,31 @@ class TestPerUrlTimeout:
     """The Obscura path's per-URL deadline, as reported to the caller."""
 
     @pytest.mark.parametrize(
-        ("page_timeout_ms", "total_timeout_seconds", "expected_message"),
+        ("page_timeout_ms", "total_timeout_seconds", "expected_deadline"),
         [
-            # Floor: a total budget under 10s still gives each URL 10s.
-            (1_000, 5.0, "test timed out after 10s"),
-            # Page-derived: page timeout + the processing margin, under the total.
-            (600_000, 1_000.0, "test timed out after 645s"),
-            # Capped by the total budget when the page timeout exceeds it.
-            (600_000, 100.0, "test timed out after 100s"),
+            # Floor: a budget under 10s still gives each URL 10s.
+            (1_000, 5.0, 10.0),
+            # Page-derived: page timeout + the processing margin, under Obscura's half.
+            (600_000, 2_000.0, 645.0),
+            # Capped by Obscura's half of the budget when the page timeout exceeds it.
+            (600_000, 100.0, 50.0),
         ],
     )
     @patch("app.utils.crawl4ai_utils.crawl_obscura", side_effect=_held_engine)
     @patch("app.utils.crawl4ai_utils.AsyncWebCrawler")
-    async def test_per_url_timeout_is_reported_in_the_error(
+    async def test_per_url_timeout_bounds_the_crawl_and_is_reported(
         self,
         mock_crawler_cls: MagicMock,
         mock_ensure: MagicMock,
         page_timeout_ms: int,
         total_timeout_seconds: float,
-        expected_message: str,
+        expected_deadline: float,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         _pin_engine(monkeypatch, BrowserEngine.OBSCURA)
         crawler_inst = _stub_crawler(mock_crawler_cls)
         crawler_inst.arun = AsyncMock(side_effect=TimeoutError())
+        recorded = _record_wait_for_timeouts(monkeypatch)
 
         contents, errors = await batch_fetch_with_crawl4ai(
             ["https://slow.example"],
@@ -619,7 +635,9 @@ class TestPerUrlTimeout:
         )
 
         assert contents == {}
-        assert errors == {"https://slow.example": expected_message}
+        assert expected_deadline in recorded
+        # Chrome tried last, on what was left of the budget.
+        assert re.fullmatch(r"test timed out after \d+s", errors["https://slow.example"])
 
 
 _patch_obscura_engine = patch("app.utils.crawl4ai_utils.crawl_obscura", side_effect=_held_engine)

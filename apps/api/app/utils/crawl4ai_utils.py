@@ -108,7 +108,7 @@ def _build_markdown_generator(content_query: str | None = None) -> DefaultMarkdo
 def _build_run_config(params: CrawlBatchParams) -> CrawlerRunConfig:
     """Build a crawl run config.
 
-    thorough scrolls the whole page, waits for late JS/animations, and enables magic (overlay handling + light stealth) to capture lazy-loaded content — several times slower, so batch crawls (deep research) leave it off. networkidle is deliberately not used: it hangs on SPAs with persistent connections.
+    thorough scrolls the whole page, waits for late JS/animations, and enables magic (light stealth) to capture lazy-loaded content — several times slower, so batch crawls (deep research) leave it off. networkidle is deliberately not used: it hangs on SPAs with persistent connections.
     """
     kwargs: dict[str, Any] = {
         "page_timeout": params.page_timeout_ms,
@@ -117,7 +117,9 @@ def _build_run_config(params: CrawlBatchParams) -> CrawlerRunConfig:
         "markdown_generator": _build_markdown_generator(params.content_query),
         "excluded_tags": _EXCLUDED_TAGS,
         "word_count_threshold": 10,
-        "remove_overlay_elements": True,
+        # crawl4ai's overlay remover deletes any large absolutely positioned element,
+        # which on Wikipedia is the article itself.
+        "remove_overlay_elements": False,
         "verbose": False,
     }
     if params.thorough:
