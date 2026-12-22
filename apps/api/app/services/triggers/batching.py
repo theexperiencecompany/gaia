@@ -15,7 +15,7 @@ triggers with a declared poll interval coalesce — a meeting reminder delayed
 by its window is a missed meeting.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import json
@@ -40,6 +40,10 @@ from shared.py.wide_events import log
 
 # One list per workflow holding the JSON payloads awaiting their batched run.
 TRIGGER_BATCH_KEY = "trigger_batch:{workflow_id}"
+# How many runs in a row have failed and given this batch's events back.
+TRIGGER_BATCH_RETURNS_KEY = "{batch_key}:returns"
+# Each retry costs the user a run, and a run that failed three times will fail again.
+MAX_TRIGGER_BATCH_RETURNS = 2
 # The drain at the end of one night's quiet hours, so every path that defers to it is one job.
 TRIGGER_BATCH_HELD_JOB_ID = "trigger_batch:{workflow_id}:held:{until}"
 
@@ -298,6 +302,33 @@ async def drain_trigger_batch(batch_key: str) -> list[dict[str, object]] | None:
                 batch_key=batch_key,
             )
     return events
+
+
+async def give_back_trigger_batch(
+    batch_key: str, events: Sequence[Mapping[str, object]], window_seconds: int
+) -> bool:
+    """Put a failed run's events back ahead of newer ones, for the next run to carry.
+
+    Returns False, dropping them, once MAX_TRIGGER_BATCH_RETURNS runs in a row have failed.
+    """
+    returns_key = TRIGGER_BATCH_RETURNS_KEY.format(batch_key=batch_key)
+    client = redis_cache.client
+    ttl = _batch_ttl_seconds(window_seconds)
+    if await client.incr(returns_key) > MAX_TRIGGER_BATCH_RETURNS:
+        await client.delete(returns_key)
+        return False
+    async with client.pipeline(transaction=True) as pipe:  # pragma: no mutate
+        pipe.lpush(batch_key, *(json.dumps(event) for event in reversed(events)))
+        pipe.ltrim(batch_key, -MAX_TRIGGER_BATCH_EVENTS, -1)
+        pipe.expire(batch_key, ttl)
+        pipe.expire(returns_key, ttl)
+        await pipe.execute()
+    return True
+
+
+async def forget_trigger_batch_returns(batch_key: str) -> None:
+    """Restart the count of failed runs in a row, after one that dealt with its events."""
+    await redis_cache.client.delete(TRIGGER_BATCH_RETURNS_KEY.format(batch_key=batch_key))
 
 
 async def schedule_drain_if_refilled(
