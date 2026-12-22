@@ -204,7 +204,7 @@ PNPM_STUB = """\
 #!/usr/bin/env bash
 echo "$*" >> "$PNPM_CALLS"
 if [ "$(wc -l < "$PNPM_CALLS")" -le "$PNPM_FAILURES" ]; then
-  echo "E: Failed to fetch libasound2t64 404 Not Found (call $(wc -l < "$PNPM_CALLS" | tr -d ' '))" >&2
+  echo "Download failed: 404 Not Found (call $(wc -l < "$PNPM_CALLS" | tr -d ' '))" >&2
   exit 100
 fi
 """
@@ -238,11 +238,10 @@ def _install_chromium(
 
 
 def test_a_chromium_install_that_fails_once_is_run_again(tmp_path: Path) -> None:
-    # The Ubuntu mirror 404ed a package its index still named (run 139875169011).
     result, calls = _install_chromium(tmp_path, failures=1)
 
     assert result.returncode == 0, result.stderr
-    assert calls == ["exec e2e-web install chromium --with-deps"] * 2
+    assert calls == ["exec e2e-web install chromium"] * 2
     assert "::warning::" in result.stderr
 
 

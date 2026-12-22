@@ -25,9 +25,11 @@ test.describe("settings", () => {
       method: "PATCH",
       url: /\/api\/v1\/onboarding\/preferences$/,
     });
-    await agent.act("Change the profession to {profession}.", {
-      params: { profession: PROFESSION.label },
-    });
+    // A recorded reload replays faster than the autosave, so the test does its own.
+    await agent.act(
+      "Change the profession to {profession}. Do not reload the page.",
+      { params: { profession: PROFESSION.label } },
+    );
     // The profession select's trigger is a button named for its current value.
     await screen.getByRole("button", PROFESSION.label).waitFor();
     expect((await saved).status).toBeLessThan(400);

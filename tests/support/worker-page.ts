@@ -144,7 +144,7 @@ export async function waitForStyledContent(browser: Browser): Promise<void> {
         last = count;
         return settled;
       },
-      { timeout: 5_000, intervals: [500] },
+      { intervals: [500] },
     )
     .toBe(true);
 }
