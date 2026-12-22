@@ -20,6 +20,12 @@ const END_MODES: { key: EndMode; label: string }[] = [
   { key: "date", label: "On" },
 ];
 
+const HEADED_END_MODES: { key: EndMode; label: string }[] = [
+  { key: "never", label: "Never" },
+  { key: "runs", label: "After runs" },
+  { key: "date", label: "On a date" },
+];
+
 /** A watch's ends in its own words: it usually ends the first time it tells you. */
 type WatchEndMode = "told" | "several" | "date" | "never";
 
@@ -65,10 +71,13 @@ export default function WhenEnds({
   ends,
   onChange,
   unit = "runs",
+  isHeaded = false,
 }: {
   ends?: TaskEnds;
   onChange: (ends?: TaskEnds) => void;
   unit?: Unit;
+  /** Something above it already says what it sets, so the choice takes the full width. */
+  isHeaded?: boolean;
 }) {
   const mode = modeOf(ends);
   const counted = COUNTED[unit];
@@ -90,33 +99,44 @@ export default function WhenEnds({
 
   return (
     <div className="space-y-2">
-      <Field label="Ends">
-        {isWatch ? (
-          <PickMenu
-            label="Ends"
-            summary={
-              WATCH_END_MODES.find((option) => option.id === watchMode)
-                ?.label ?? ""
-            }
-            options={WATCH_END_MODES}
-            selected={[watchMode]}
-            isMultiple={false}
-            onPick={(id) => {
-              const picked = WATCH_END_MODES.find((option) => option.id === id);
-              if (picked) chooseForWatch(picked.id);
-            }}
-          />
-        ) : (
-          <div className="w-44">
-            <Segmented
+      {isHeaded && !isWatch ? (
+        <Segmented
+          label="Ends"
+          options={HEADED_END_MODES}
+          value={mode}
+          onChange={choose}
+        />
+      ) : (
+        <Field label="Ends">
+          {isWatch ? (
+            <PickMenu
               label="Ends"
-              options={END_MODES}
-              value={mode}
-              onChange={choose}
+              summary={
+                WATCH_END_MODES.find((option) => option.id === watchMode)
+                  ?.label ?? ""
+              }
+              options={WATCH_END_MODES}
+              selected={[watchMode]}
+              isMultiple={false}
+              onPick={(id) => {
+                const picked = WATCH_END_MODES.find(
+                  (option) => option.id === id,
+                );
+                if (picked) chooseForWatch(picked.id);
+              }}
             />
-          </div>
-        )}
-      </Field>
+          ) : (
+            <div className="w-44">
+              <Segmented
+                label="Ends"
+                options={END_MODES}
+                value={mode}
+                onChange={choose}
+              />
+            </div>
+          )}
+        </Field>
+      )}
       {showsCount && (
         <Field label={counted.label}>
           <InputGroup

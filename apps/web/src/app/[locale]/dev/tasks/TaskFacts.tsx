@@ -26,6 +26,7 @@ import {
 } from "./taskModel";
 import { WatchIcon } from "./WatchIcon";
 import { WhenPopover } from "./WhenField";
+import { checkDay } from "./whenModel";
 
 const FLAG = <Flag02Icon className="size-4" />;
 const BELL = <Notification01Icon className="size-4" />;
@@ -36,25 +37,25 @@ export const PRIORITIES: Choice<Priority>[] = [
   {
     key: "high",
     label: "High priority",
-    short: "High",
+    inMenu: "High",
     icon: FLAG,
     color: "text-red-400",
   },
   {
     key: "medium",
     label: "Medium priority",
-    short: "Medium",
+    inMenu: "Medium",
     icon: FLAG,
     color: "text-amber-400",
   },
   {
     key: "low",
     label: "Low priority",
-    short: "Low",
+    inMenu: "Low",
     icon: FLAG,
     color: "text-blue-400",
   },
-  { key: "none", label: "No priority", short: "None", icon: FLAG },
+  { key: "none", label: "No priority", inMenu: "None", icon: FLAG },
 ];
 
 /** How GAIA's word about a task reaches you, said as what it does. */
@@ -62,17 +63,27 @@ const TELLS: Choice<Delivery>[] = [
   {
     key: "now",
     label: "Tells you right away",
-    short: "Right away",
+    inMenu: "Right away",
     icon: BELL,
   },
-  { key: "brief", label: "In your brief", icon: PAPER },
-  { key: "silent", label: "Runs quietly", short: "Never", icon: MUTED },
+  { key: "brief", label: "In your daily brief", icon: PAPER },
+  {
+    key: "silent",
+    label: "Runs quietly",
+    inMenu: "Don't tell me",
+    icon: MUTED,
+  },
 ];
 
 const REMINDS: Choice<Delivery>[] = [
-  { key: "now", label: "Reminds you", short: "On time", icon: BELL },
-  { key: "brief", label: "In your brief", icon: PAPER },
-  { key: "silent", label: "No reminder", short: "None", icon: MUTED },
+  { key: "now", label: "Reminds you", inMenu: "When it's due", icon: BELL },
+  { key: "brief", label: "In your daily brief", icon: PAPER },
+  {
+    key: "silent",
+    label: "No reminder",
+    inMenu: "Don't remind me",
+    icon: MUTED,
+  },
 ];
 
 const STATUS_FLAG: Record<StatusFlag, string> = {
@@ -122,7 +133,9 @@ export default function TaskFacts({
   const isYours = task.assignee === "you";
   const { when } = task;
   // A to-do with no date has no moment to remind you at.
-  const canTell = !task.isReminder && (!isYours || when.kind !== "anytime");
+  const canTell = !isYours || when.kind !== "anytime";
+  // One you haven't answered: when it went out, and when the last one comes.
+  const again = task.isReminder && task.status && task.nextCheck;
   return (
     <>
       <WhenPopover
@@ -135,7 +148,7 @@ export default function TaskFacts({
       >
         <Property
           label="When"
-          icon={task.isReminder ? BELL : <WhenGlyph when={when} />}
+          icon={<WhenGlyph when={when} />}
           isUnset={!when.label}
           color={whenColor(when)}
           after={
@@ -164,6 +177,18 @@ export default function TaskFacts({
       {canTell && (
         <PickProperty
           label={isYours ? "Reminder" : "Updates"}
+          heading={isYours ? "Remind me" : "Tell me"}
+          text={task.isReminder ? task.status : undefined}
+          after={
+            again && (
+              <span
+                title="You haven't ticked it off, so GAIA reminds you once more"
+                className="ml-auto shrink-0 text-[13px] font-normal text-zinc-500"
+              >
+                Again {checkDay(again).replace("today ", "")}
+              </span>
+            )
+          }
           choices={isYours ? REMINDS : TELLS}
           value={task.delivery}
           unset="silent"

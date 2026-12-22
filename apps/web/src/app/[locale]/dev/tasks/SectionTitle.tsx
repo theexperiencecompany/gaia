@@ -9,7 +9,7 @@ export function SectionTitle({
   count?: string;
 }) {
   return (
-    <h3 className="flex items-baseline justify-between gap-2 pb-1 text-[13px] font-medium text-zinc-400">
+    <h3 className="flex h-8 items-center justify-between gap-2 text-[13px] font-medium text-zinc-400">
       {children}
       {count && (
         <span className="font-normal tabular-nums text-zinc-500">{count}</span>

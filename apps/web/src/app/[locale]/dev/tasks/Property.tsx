@@ -2,22 +2,18 @@
 
 import { Popover } from "@heroui/react";
 import { Tick02Icon } from "@icons";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { cn } from "@/lib/utils";
 
-/** Whether a property's name shows beside it, or only in what it opens. */
-export type PropertyNames = "hidden" | "shown";
-export const PropertyNamesContext = createContext<PropertyNames>("hidden");
-
 interface PropertyProps {
-  /** Its name: the column when names show, otherwise for hover and screen readers. */
+  /** Its name, for screen readers; the menu it opens says it to everyone else. */
   label: string;
   icon: ReactNode;
   children: ReactNode;
-  /** The word that makes the value a phrase while its name is hidden: "Uses", "Sends to". */
+  /** The word that makes the value a phrase: "Uses", "Sends to". */
   prefix?: string;
   /** Nothing is set, so it reads quieter than a value. */
   isUnset?: boolean;
@@ -29,7 +25,6 @@ interface PropertyProps {
 const ROW = "-mx-2 w-[calc(100%+1rem)] min-w-0 gap-3 text-sm leading-5";
 
 function Contents({
-  label,
   icon,
   children,
   prefix,
@@ -37,7 +32,6 @@ function Contents({
   color,
   after,
 }: PropertyProps) {
-  const hasNames = useContext(PropertyNamesContext) === "shown";
   const value = color ?? (isUnset ? "text-zinc-500" : "text-zinc-200");
   return (
     <>
@@ -49,20 +43,13 @@ function Contents({
       >
         {icon}
       </span>
-      {hasNames && (
-        <span className="w-16 shrink-0 text-left font-normal text-zinc-500">
-          {label}
-        </span>
-      )}
       <span
         className={cn(
           "flex min-w-0 items-center gap-1.5 text-left font-normal",
           value,
         )}
       >
-        {prefix && !hasNames && (
-          <span className="shrink-0 text-zinc-500">{prefix}</span>
-        )}
+        {prefix && <span className="shrink-0 text-zinc-500">{prefix}</span>}
         {children}
       </span>
       {after}
@@ -70,7 +57,7 @@ function Contents({
   );
 }
 
-/** One property as a row you can press: icon, value, and its name if names show. */
+/** One property as a row you can press: its icon says what it is, its words say the value. */
 export function Property({
   onPress,
   ...props
@@ -89,7 +76,7 @@ export function Property({
   );
 }
 
-/** The same row where there is nothing to press, or the control is its value. */
+/** The same row where there is nothing to press. */
 export function StaticProperty(props: PropertyProps) {
   return (
     <div className={cn(ROW, "flex min-h-8 items-start px-2 py-1.5")}>
@@ -111,8 +98,8 @@ export interface Choice<Key extends string> {
   key: Key;
   label: string;
   icon: ReactNode;
-  /** The label where its property is already named beside it. */
-  short?: string;
+  /** How it reads under the menu's heading, when shorter or clearer there. */
+  inMenu?: string;
   /** Its colour, when the choice has one. */
   color?: string;
 }
@@ -120,22 +107,29 @@ export interface Choice<Key extends string> {
 /** A property set from a short list. */
 export function PickProperty<Key extends string>({
   label,
+  heading = label,
   prefix,
   choices,
   value,
   unset,
+  text,
+  after,
   onPick,
 }: {
   label: string;
+  /** What the menu asks. */
+  heading?: string;
   prefix?: string;
   choices: Choice<Key>[];
   value: Key;
   /** The choice that means nothing is set. */
   unset?: Key;
+  /** Said instead of the choice, when what happened matters more than the setting. */
+  text?: string;
+  after?: ReactNode;
   onPick: (key: Key) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const hasNames = useContext(PropertyNamesContext) === "shown";
   const current = choices.find((choice) => choice.key === value);
   if (!current) return null;
   return (
@@ -146,10 +140,9 @@ export function PickProperty<Key extends string>({
         prefix={prefix}
         color={current.color}
         isUnset={value === unset}
+        after={after}
       >
-        <span className="truncate">
-          {hasNames ? (current.short ?? current.label) : current.label}
-        </span>
+        <span className="truncate">{text ?? current.label}</span>
       </Property>
       <Popover.Content
         placement="bottom start"
@@ -160,7 +153,7 @@ export function PickProperty<Key extends string>({
         })}
       >
         <div className="w-full p-1">
-          <MenuHeading>{label}</MenuHeading>
+          <MenuHeading>{heading}</MenuHeading>
           {choices.map((choice) => (
             <GaiaButton
               key={choice.key}
@@ -177,7 +170,7 @@ export function PickProperty<Key extends string>({
               <span className={cn("flex", choice.color ?? "text-zinc-500")}>
                 {choice.icon}
               </span>
-              {choice.short ?? choice.label}
+              {choice.inMenu ?? choice.label}
               {choice.key === value && (
                 <Tick02Icon className="ml-auto size-4 text-zinc-400" />
               )}

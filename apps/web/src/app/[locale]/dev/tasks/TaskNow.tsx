@@ -1,13 +1,7 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
-import {
-  Clock01Icon,
-  HourglassIcon,
-  Notification01Icon,
-  PauseIcon,
-  ViewIcon,
-} from "@icons";
+import { Clock01Icon, HourglassIcon, PauseIcon, ViewIcon } from "@icons";
 import type { ReactNode } from "react";
 
 import { StaticProperty } from "./Property";
@@ -19,7 +13,6 @@ const ICONS: Record<Now["kind"], ReactNode> = {
   waiting: <HourglassIcon className="size-4" />,
   checking: <Clock01Icon className="size-4" />,
   watching: <ViewIcon className="size-4" />,
-  reminded: <Notification01Icon className="size-4" />,
   paused: <PauseIcon className="size-4" />,
 };
 

@@ -16,6 +16,7 @@
 @import "@heroui/styles/components/date-field.css" layer(components);
 @import "@heroui/styles/components/date-input-group.css" layer(components);
 @import "@heroui/styles/components/description.css" layer(components);
+@import "@heroui/styles/components/disclosure.css" layer(components);
 @import "@heroui/styles/components/dropdown.css" layer(components);
 @import "@heroui/styles/components/empty-state.css" layer(components);
 @import "@heroui/styles/components/field-error.css" layer(components);
@@ -953,9 +954,11 @@
 @source "../../[locale]/dev/tasks/NewTask.tsx";
 @source "../../[locale]/dev/tasks/NewTaskModal.tsx";
 @source "../../[locale]/dev/tasks/page.dev.tsx";
+@source "../../[locale]/dev/tasks/panelStyle.ts";
 @source "../../[locale]/dev/tasks/PickMenu.tsx";
 @source "../../[locale]/dev/tasks/Property.tsx";
 @source "../../[locale]/dev/tasks/PropertyRow.tsx";
+@source "../../[locale]/dev/tasks/Section.tsx";
 @source "../../[locale]/dev/tasks/SectionTitle.tsx";
 @source "../../[locale]/dev/tasks/Segmented.tsx";
 @source "../../[locale]/dev/tasks/SentenceField.tsx";

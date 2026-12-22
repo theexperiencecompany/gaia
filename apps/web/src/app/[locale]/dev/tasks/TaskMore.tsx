@@ -1,31 +1,20 @@
 "use client";
 
-import { Popover, Switch } from "@heroui/react";
+import { Popover, Switch, Tooltip } from "@heroui/react";
 import {
-  ArrowDown01Icon,
   BubbleChatIcon,
-  DiscordIcon,
   Link01Icon,
-  SlackIcon,
+  SquareLock01Icon,
   StopCircleIcon,
-  TelegramIcon,
-  ViewIcon,
-  WhatsappIcon,
 } from "@icons";
-import { useContext, useState } from "react";
+import Image from "next/image";
 
 import { switchVariants } from "@/components/shared/controlVariants";
-import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
-import { cn } from "@/lib/utils";
-import {
-  type Choice,
-  MenuHeading,
-  PickProperty,
-  Property,
-  PropertyNamesContext,
-  StaticProperty,
-} from "./Property";
+import { BOT_PLATFORM_ICONS, BOT_PLATFORM_LABELS } from "@/config/botPlatforms";
+import { appName } from "../marketplace/appModel";
+import { type Choice, MenuHeading, PickProperty, Property } from "./Property";
+import { Section } from "./Section";
 import { PRIORITIES } from "./TaskFacts";
 import {
   type ChatApp,
@@ -41,40 +30,53 @@ type Update = (patch: Partial<Task>) => void;
 
 const smallSwitch = switchVariants({ size: "sm" });
 
-const lowerCase = (word: string) => word.toLowerCase();
-
 const CHAT_APPS: Choice<ChatApp | "default">[] = [
   {
     key: "default",
     label: "your default chat",
-    short: "Default chat",
+    inMenu: "Default chat",
     icon: <BubbleChatIcon className="size-4" />,
   },
-  { key: "telegram", label: "Telegram", icon: <TelegramIcon size={16} /> },
-  { key: "whatsapp", label: "WhatsApp", icon: <WhatsappIcon size={16} /> },
-  { key: "slack", label: "Slack", icon: <SlackIcon size={16} /> },
-  { key: "discord", label: "Discord", icon: <DiscordIcon size={16} /> },
+  ...(["telegram", "whatsapp", "slack", "discord"] as const).map((app) => ({
+    key: app,
+    label: BOT_PLATFORM_LABELS[app],
+    icon: (
+      <Image
+        src={BOT_PLATFORM_ICONS[app]}
+        alt=""
+        width={16}
+        height={16}
+        className="size-4 rounded-[4px]"
+      />
+    ),
+  })),
 ];
+
+/** The limit as the end of a sentence: "until Feb 22", "after 20 runs"; nothing without one. */
+function limitOf({ when, runCount }: Task): string | undefined {
+  const count = when.ends?.afterRuns;
+  if (count && count > 1)
+    return `after ${count} ${when.watch ? "alerts" : "runs"}`;
+  const label = when.watch
+    ? watchEndsLabel(when)
+    : when.ends && endsLabel(when.ends, runCount);
+  return label && label.charAt(0).toLowerCase() + label.slice(1);
+}
 
 /** When a repeating task or a watch stops by itself. */
 function StopsRow({ task, update }: { task: Task; update: Update }) {
   const { when } = task;
-  const hasNames = useContext(PropertyNamesContext) === "shown";
-  const label = when.watch
-    ? watchEndsLabel(when)
-    : when.ends && endsLabel(when.ends, task.runCount);
-  const text = label ?? "Never";
+  const limit = limitOf(task);
+  const goesOn = when.watch ? "Watches" : "Runs";
   return (
     <Popover>
       <Property
         label="Stops"
-        prefix="Stops"
-        isUnset={!label}
+        prefix={limit && (limit.startsWith("until") ? goesOn : "Stops")}
+        isUnset={!limit}
         icon={<StopCircleIcon className="size-4" />}
       >
-        <span className="truncate">
-          {hasNames ? text : text.replace(/^(Until|After|Never)/, lowerCase)}
-        </span>
+        <span className="truncate">{limit ?? "Never stops"}</span>
       </Property>
       <Popover.Content
         placement="bottom start"
@@ -85,9 +87,12 @@ function StopsRow({ task, update }: { task: Task; update: Update }) {
         })}
       >
         <div className="p-1 pb-3 leading-5">
-          <MenuHeading>Stops</MenuHeading>
+          <MenuHeading>
+            {when.watch ? "Stop watching" : "Stop repeating"}
+          </MenuHeading>
           <div className="px-2">
             <WhenEnds
+              isHeaded
               ends={when.ends}
               unit={when.watch ? "alerts" : "runs"}
               onChange={(ends) => update({ when: { ...when, ends } })}
@@ -99,8 +104,55 @@ function StopsRow({ task, update }: { task: Task; update: Update }) {
   );
 }
 
+/** Whether GAIA may change anything in the apps; the whole row switches it. */
+function ReadOnlyRow({ task, update }: { task: Task; update: Update }) {
+  const isOn = task.isReadOnly ?? false;
+  const names = new Intl.ListFormat("en").format(
+    task.integrations.map(appName),
+  );
+  return (
+    <Tooltip delay={300}>
+      <Tooltip.Trigger
+        render={(props) => (
+          <div
+            {...props}
+            className="-mx-2 rounded-lg transition-colors hover:bg-zinc-800"
+          />
+        )}
+      >
+        <Switch
+          aria-label="Only read from apps"
+          isSelected={isOn}
+          onChange={(isReadOnly) => update({ isReadOnly })}
+          className="w-full"
+        >
+          <Switch.Content className="w-full">
+            <span className="flex h-8 w-full items-center gap-3 px-2 text-sm font-normal">
+              <span className="flex size-5 shrink-0 items-center justify-center text-zinc-500">
+                <SquareLock01Icon className="size-4" />
+              </span>
+              <span className={isOn ? "text-zinc-200" : "text-zinc-500"}>
+                Only read from apps
+              </span>
+              <span className="ml-auto flex">
+                <Switch.Control className={smallSwitch.control()}>
+                  <Switch.Thumb className={smallSwitch.thumb()} />
+                </Switch.Control>
+              </span>
+            </span>
+          </Switch.Content>
+        </Switch>
+      </Tooltip.Trigger>
+      <Tooltip.Content placement="top" className="max-w-64">
+        GAIA can look things up in {names} for this task, but can't send, edit
+        or delete anything there.
+      </Tooltip.Content>
+    </Tooltip>
+  );
+}
+
 /**
- * The settings most tasks never need, behind one button that counts how many are
+ * The settings most tasks never need, behind one line that counts how many are
  * set. Only GAIA's tasks have any; one that can't apply is never offered.
  */
 export default function TaskMore({
@@ -114,7 +166,6 @@ export default function TaskMore({
   related: Task[];
   onOpen: (task: Task) => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
   const canSend = task.delivery === "now";
   const canReadOnly = task.integrations.length > 0;
   const canStop = isRepeating(task.when) || task.when.kind === "watch";
@@ -132,99 +183,58 @@ export default function TaskMore({
     related.length > 0,
   ].filter(Boolean).length;
   return (
-    <div className="pt-2">
-      <GaiaButton
-        size="sm"
-        variant="default-soft"
-        shape="md"
-        inset="tight"
-        tone="dim"
-        hoverTone="bright"
-        aria-expanded={isOpen}
-        onPress={() => setIsOpen(!isOpen)}
-        className="-mx-2 h-9 w-[calc(100%+1rem)] min-w-0 justify-start gap-3 text-sm"
+    <div className="pt-3">
+      <Section
+        title="More"
+        after={
+          count > 0 && (
+            <span
+              title={`${count} set`}
+              className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent/20 px-1.5 text-xs font-medium tabular-nums text-accent"
+            >
+              {count}
+            </span>
+          )
+        }
       >
-        <span className="flex size-5 shrink-0 items-center justify-center">
-          <ArrowDown01Icon
-            className={cn(
-              "size-4 text-zinc-500 transition-transform duration-200 ease-out motion-reduce:transition-none",
-              !isOpen && "-rotate-90",
-            )}
+        {canSend && (
+          <PickProperty
+            label="Send to"
+            heading="Send updates to"
+            prefix="Sends to"
+            choices={CHAT_APPS}
+            value={task.channel ?? "default"}
+            unset="default"
+            onPick={(key) =>
+              update({ channel: key === "default" ? undefined : key })
+            }
           />
-        </span>
-        More
-        {count > 0 && (
-          <span
-            title={`${count} set`}
-            className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-accent/20 px-1.5 text-xs font-medium tabular-nums text-accent"
-          >
-            {count}
-          </span>
         )}
-      </GaiaButton>
-      {isOpen && (
-        <div className="fade-in animate-in pt-1 duration-200 motion-reduce:animate-none">
-          {canSend && (
-            <PickProperty
-              label="Send to"
-              prefix="Sends to"
-              choices={CHAT_APPS}
-              value={task.channel ?? "default"}
-              unset="default"
-              onPick={(key) =>
-                update({ channel: key === "default" ? undefined : key })
-              }
-            />
-          )}
-          {canReadOnly && (
-            <StaticProperty
-              label="Access"
-              icon={<ViewIcon className="size-4" />}
-              isUnset={!task.isReadOnly}
-              after={
-                <Switch
-                  aria-label="Read only"
-                  isSelected={task.isReadOnly ?? false}
-                  onChange={(isReadOnly) => update({ isReadOnly })}
-                  className="ml-auto"
-                >
-                  <Switch.Content>
-                    <Switch.Control className={smallSwitch.control()}>
-                      <Switch.Thumb className={smallSwitch.thumb()} />
-                    </Switch.Control>
-                  </Switch.Content>
-                </Switch>
-              }
-            >
-              <span title="GAIA can look in your apps for this task but can't send, edit or delete anything in them.">
-                Read only
-              </span>
-            </StaticProperty>
-          )}
-          {canStop && <StopsRow task={task} update={update} />}
-          {canPrioritise && (
-            <PickProperty
-              label="Priority"
-              choices={PRIORITIES}
-              value={task.priority}
-              unset="none"
-              onPick={(priority) => update({ priority })}
-            />
-          )}
-          {related.map((other) => (
-            <Property
-              key={other.id}
-              label="Related"
-              icon={<Link01Icon className="size-4" />}
-              onPress={() => onOpen(other)}
-            >
-              <span title={other.title} className="truncate">
-                {other.title}
-              </span>
-            </Property>
-          ))}
-        </div>
-      )}
+        {canReadOnly && <ReadOnlyRow task={task} update={update} />}
+        {canStop && <StopsRow task={task} update={update} />}
+        {canPrioritise && (
+          <PickProperty
+            label="Priority"
+            choices={PRIORITIES}
+            value={task.priority}
+            unset="none"
+            onPick={(priority) => update({ priority })}
+          />
+        )}
+        {related.map((other) => (
+          <Property
+            key={other.id}
+            label={`Open ${other.title}`}
+            prefix="Related to"
+            icon={<Link01Icon className="size-4" />}
+            onPress={() => onOpen(other)}
+          >
+            <span title={other.title} className="truncate">
+              {other.title}
+            </span>
+          </Property>
+        ))}
+      </Section>
     </div>
   );
 }

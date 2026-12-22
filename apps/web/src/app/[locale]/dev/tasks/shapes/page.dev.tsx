@@ -4,119 +4,120 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { LinkButton } from "@/components/shared/LinkButton";
-import { type PropertyNames, PropertyNamesContext } from "../Property";
+import {
+  DEFAULT_PANEL_STYLE,
+  type PanelStyle,
+  PanelStyleContext,
+} from "../panelStyle";
 import Segmented from "../Segmented";
 import TaskPanel from "../TaskPanel";
 import TasksBoard from "../TasksBoard";
 import type { Task } from "../taskModel";
-import { SHAPE_GROUPS, SHAPE_TASKS, type ShapeGroup } from "./shapeTasks";
+import { SHAPE_GROUPS, SHAPE_TASKS, type Shape } from "./shapeTasks";
 
 const PATH = "/dev/tasks/shapes";
 
-const NAMES: { key: PropertyNames; label: string }[] = [
-  { key: "hidden", label: "No names" },
-  { key: "shown", label: "Names" },
+const NOTES: { key: PanelStyle["note"]; label: string }[] = [
+  { key: "edge", label: "Note at the edge" },
+  { key: "title", label: "Note under title" },
+];
+const RECORDS: { key: PanelStyle["record"]; label: string }[] = [
+  { key: "folded", label: "Runs folded" },
+  { key: "open", label: "Runs open" },
 ];
 
-/** One group's panels at the sidebar's real width, side by side and editable. */
-function PanelRow({
-  group,
-  tasks,
-  onChange,
-}: {
-  group: ShapeGroup;
-  tasks: Task[];
-  onChange: (task: Task) => void;
-}) {
+/** One panel at the sidebar's real width. It holds its own copy, so an edit redraws only itself. */
+function ShapePanel({ note, task: { id } }: Shape) {
+  const [tasks, setTasks] = useState(SHAPE_TASKS);
+  const task = tasks.find((item) => item.id === id);
+  const change = (next: Task) =>
+    setTasks((current) =>
+      current.map((item) => (item.id === next.id ? next : item)),
+    );
+  if (!task) return null;
   return (
-    <section aria-labelledby={`shapes-${group.id}`} className="space-y-4">
-      <h2
-        id={`shapes-${group.id}`}
-        className="text-[17px] font-semibold text-zinc-50"
-      >
-        {group.title}
-      </h2>
-      <div className="flex flex-wrap items-start gap-5">
-        {group.shapes.map(({ note, task: { id } }) => {
-          const task = tasks.find((item) => item.id === id);
-          if (!task) return null;
-          return (
-            <figure key={id} className="w-[350px] space-y-2">
-              <figcaption className="px-1 text-[13px] text-zinc-500">
-                {note}
-              </figcaption>
-              <div className="max-h-[46rem] overflow-hidden rounded-2xl bg-secondary-bg pt-4 [&>div]:h-auto [&>div]:max-h-[45rem]">
-                <TaskPanel
-                  task={task}
-                  childTasks={tasks.filter((item) => item.parentId === id)}
-                  related={tasks.filter((item) =>
-                    task.related?.includes(item.id),
-                  )}
-                  onChange={onChange}
-                  onAnswer={(answered) =>
-                    onChange({
-                      ...answered,
-                      ask: undefined,
-                      waitingOn: undefined,
-                      state: "running",
-                    })
-                  }
-                  onDelete={() => undefined}
-                  onOpen={() => undefined}
-                  onToggleDone={(child) =>
-                    onChange({
-                      ...child,
-                      state: child.state === "done" ? "open" : "done",
-                    })
-                  }
-                  onAcceptOffer={() => undefined}
-                />
-              </div>
-            </figure>
-          );
-        })}
+    <figure className="w-[350px] space-y-2">
+      <figcaption className="px-1 text-[13px] text-zinc-500">{note}</figcaption>
+      <div className="max-h-[46rem] overflow-hidden rounded-2xl bg-secondary-bg pt-4 [&>div]:h-auto [&>div]:max-h-[45rem]">
+        <TaskPanel
+          task={task}
+          childTasks={tasks.filter((item) => item.parentId === id)}
+          related={tasks.filter((item) => task.related?.includes(item.id))}
+          onChange={change}
+          onAnswer={(answered) =>
+            change({
+              ...answered,
+              ask: undefined,
+              waitingOn: undefined,
+              state: "running",
+            })
+          }
+          onDelete={() => undefined}
+          onOpen={() => undefined}
+          onToggleDone={(child) =>
+            change({
+              ...child,
+              state: child.state === "done" ? "open" : "done",
+            })
+          }
+          onAcceptOffer={() => undefined}
+        />
       </div>
-    </section>
+    </figure>
   );
 }
 
 function AllPanels() {
-  const [tasks, setTasks] = useState(SHAPE_TASKS);
-  const [names, setNames] = useState<PropertyNames>("hidden");
+  const [style, setStyle] = useState(DEFAULT_PANEL_STYLE);
   return (
     <div className="dark h-full w-full overflow-y-auto bg-primary-bg px-8 pt-14 pb-24 text-zinc-100">
-      <div className="mb-10 flex items-center gap-4">
+      <div className="mb-10 flex flex-wrap items-center gap-4">
         <h1 className="text-2xl font-semibold tracking-[-0.02em] text-white">
           Every kind of task
         </h1>
         <LinkButton href={`${PATH}?view=list`} size="sm" variant="default-soft">
           See them in the list
         </LinkButton>
-        <div className="w-48">
+        <div className="w-72">
           <Segmented
-            label="Property names"
-            options={NAMES}
-            value={names}
-            onChange={setNames}
+            label="Note"
+            options={NOTES}
+            value={style.note}
+            onChange={(note) => setStyle({ ...style, note })}
+          />
+        </div>
+        <div className="w-56">
+          <Segmented
+            label="Runs"
+            options={RECORDS}
+            value={style.record}
+            onChange={(record) => setStyle({ ...style, record })}
           />
         </div>
       </div>
-      <PropertyNamesContext.Provider value={names}>
+      <PanelStyleContext.Provider value={style}>
         <div className="space-y-14">
           {SHAPE_GROUPS.map((group) => (
-            <PanelRow
+            <section
               key={group.id}
-              group={group}
-              tasks={tasks}
-              onChange={(next) =>
-                setTasks((current) =>
-                  current.map((item) => (item.id === next.id ? next : item)),
-                )
-              }
-            />
+              aria-labelledby={`shapes-${group.id}`}
+              className="space-y-4"
+            >
+              <h2
+                id={`shapes-${group.id}`}
+                className="text-[17px] font-semibold text-zinc-50"
+              >
+                {group.title}
+              </h2>
+              <div className="flex flex-wrap items-start gap-5">
+                {group.shapes.map((shape) => (
+                  <ShapePanel key={shape.task.id} {...shape} />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
-      </PropertyNamesContext.Provider>
+      </PanelStyleContext.Provider>
     </div>
   );
 }

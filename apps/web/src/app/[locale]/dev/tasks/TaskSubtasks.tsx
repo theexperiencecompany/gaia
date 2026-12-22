@@ -24,7 +24,7 @@ const MIN_HIDDEN = 3;
 
 /** Every subtask row: one height, one inset, one hover, whoever owns it. */
 const ROW =
-  "group -mx-2 flex min-h-9 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-white/[0.04] focus-within:bg-white/[0.04]";
+  "group -mx-2 flex min-h-8 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-white/[0.04] focus-within:bg-white/[0.04]";
 
 const LEAD = "flex size-5 shrink-0 items-center justify-center";
 
@@ -110,7 +110,7 @@ function GaiaRow({
         onPress={() => onOpen(child)}
         className={cn(
           "flex min-w-0 flex-1 flex-col items-start justify-center gap-0.5",
-          hasSecondLine ? "h-auto min-h-0" : "h-9",
+          hasSecondLine ? "h-auto min-h-0" : "h-8",
         )}
       >
         <span
@@ -333,7 +333,7 @@ export default function TaskSubtasks({
         </SectionTitle>
       )}
 
-      <div className="space-y-0.5">
+      <div>
         {visible.map((row) =>
           row.kind === "own" ? (
             <OwnRow
@@ -368,7 +368,7 @@ export default function TaskSubtasks({
             hoverTone="bright"
             inset="none"
             onPress={() => setShowAll(true)}
-            className="h-9 min-w-0 justify-start text-[13px]"
+            className="h-8 min-w-0 justify-start text-[13px]"
           >
             Show all {rows.length}
           </GaiaButton>

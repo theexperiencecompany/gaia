@@ -2,12 +2,14 @@
 
 import { Spinner, Tabs } from "@heroui/react";
 import { AlertCircleIcon, NextIcon, Tick02Icon } from "@icons";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { cn } from "@/lib/utils";
 import { AppIcon } from "./AppIcon";
+import { PanelStyleContext } from "./panelStyle";
+import { Section } from "./Section";
 import { SectionTitle } from "./SectionTitle";
 import type { Task, TaskRun } from "./taskModel";
 
@@ -86,7 +88,7 @@ function RunLine({
           onPress={onToggle}
           className="absolute inset-0 h-full w-full min-w-0"
         />
-        <div className="pointer-events-none relative flex h-9 items-center gap-3 px-2">
+        <div className="pointer-events-none relative flex h-8 items-center gap-3 px-2">
           <span
             role="img"
             aria-label={outcome?.label}
@@ -167,8 +169,8 @@ function Runs({ runs }: { runs: TaskRun[] }) {
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? runs : runs.slice(0, RECENT_RUNS);
   return (
-    <div className="space-y-0.5">
-      <ul className="space-y-0.5">
+    <div>
+      <ul>
         {visible.map((run) => (
           <RunLine
             key={run.id}
@@ -205,6 +207,7 @@ const tabs = tabsVariants({ variant: "solid", panel: "flush" });
  * when there are both; one alone gets a heading, and none leaves no trace.
  */
 export default function TaskRecord({ task }: { task: Task }) {
+  const { record } = useContext(PanelStyleContext);
   // A history row is imported activity, not a run; the record shows only runs.
   const runs = task.runs.filter((run) => run.outcome !== "history");
   const sections = [
@@ -217,6 +220,31 @@ export default function TaskRecord({ task }: { task: Task }) {
     },
   ].filter((section) => section.has);
   if (sections.length === 0) return null;
+  // Folded away, a run that failed still shows.
+  const hasFailed = runs[0]?.outcome === "failed";
+  if (record === "folded")
+    return (
+      <div className="space-y-1">
+        {sections.map((section) => (
+          <Section
+            key={section.id}
+            title={section.title}
+            after={
+              section.id === "runs" && (
+                <>
+                  {hasFailed && RUN_OUTCOME.failed.icon}
+                  <span className="font-normal tabular-nums text-zinc-500">
+                    {runs.length}
+                  </span>
+                </>
+              )
+            }
+          >
+            {section.body}
+          </Section>
+        ))}
+      </div>
+    );
   if (sections.length === 1)
     return (
       <section>

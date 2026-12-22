@@ -9,7 +9,7 @@ const uncapitalised = (text: string) =>
 
 /** Where a task stands right now, in one short line. */
 export interface Now {
-  kind: "working" | "waiting" | "checking" | "watching" | "reminded" | "paused";
+  kind: "working" | "waiting" | "checking" | "watching" | "paused";
   text: string;
   /** The day GAIA looks at it again by itself. */
   next?: string;
@@ -28,8 +28,7 @@ export function nowOf(task: Task): Now | undefined {
   if (paused) return { kind: "paused", text: paused };
   if (task.state === "paused" || task.state === "done" || task.ask)
     return undefined;
-  if (task.isReminder)
-    return task.status ? { kind: "reminded", text: task.status } : undefined;
+  if (task.isReminder) return undefined;
   if (task.when.watch) {
     const text = task.when.watch.blind ? undefined : watchStatus(task);
     return text ? { kind: "watching", text } : undefined;

@@ -49,7 +49,7 @@ export default function TaskIcon({
       className={cn(
         // Until one is chosen, the offer waits for the pointer or the keyboard.
         !icon &&
-          "opacity-0 transition-opacity group-hover/panel:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:opacity-100",
+          "-mt-2 opacity-0 transition-opacity group-hover/panel:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100",
       )}
     >
       <WorkflowIconPicker control={control} emptyLabel="Add icon" />

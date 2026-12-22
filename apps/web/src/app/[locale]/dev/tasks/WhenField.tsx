@@ -20,7 +20,11 @@ import { TimezoneAutocomplete } from "@/features/workflows/components/TimezoneAu
 import { describeCron } from "@/features/workflows/utils/cronUtils";
 import { getUserHomeTimezone } from "@/lib/timezone";
 import { cn } from "@/lib/utils";
-import { getTimezoneList, normalizeTimezone } from "@/utils/timezoneUtils";
+import {
+  getTimezoneInfo,
+  getTimezoneList,
+  normalizeTimezone,
+} from "@/utils/timezoneUtils";
 import { AppIcon } from "./AppIcon";
 import EventPane from "./EventPane";
 import { PropertyRow } from "./PropertyRow";
@@ -278,6 +282,19 @@ const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 /** The last day every month has; a later one is skipped in shorter months. */
 const LAST_COMMON_DAY = 28;
 
+type Zone = { value: string; label: string; offset: string };
+
+/** Every zone, worked out once: about 400 of them, each formatted for its offset. */
+let everyZone: Zone[] | undefined;
+const allZones = (): Zone[] => {
+  everyZone ??= getTimezoneList(true).map(({ value, label, offset }) => ({
+    value,
+    label,
+    offset,
+  }));
+  return everyZone;
+};
+
 function TimezoneField({
   timezone,
   onChange,
@@ -286,23 +303,25 @@ function TimezoneField({
   onChange: (timezone: string) => void;
 }) {
   const current = normalizeTimezone(timezone);
+  // Opening the editor needs only your own zone; the list waits until you go to change it.
+  const [isChoosing, setIsChoosing] = useState(false);
   const options = useMemo(() => {
-    const all = getTimezoneList(true).map(({ value, label, offset }) => ({
-      value,
-      label,
-      offset,
-    }));
-    return all.some((zone) => zone.value === current)
-      ? all
-      : [{ value: current, label: current, offset: "" }, ...all];
-  }, [current]);
+    const own = getTimezoneInfo(current);
+    const all = isChoosing ? allZones() : [];
+    return all.some((zone) => zone.value === current) ? all : [own, ...all];
+  }, [current, isChoosing]);
   return (
-    <TimezoneAutocomplete
-      timezone={current}
-      options={options}
-      onChange={onChange}
-      className={inputVariants({ variant: "sunken", className: "w-44" })}
-    />
+    <div
+      onFocusCapture={() => setIsChoosing(true)}
+      onPointerEnter={() => setIsChoosing(true)}
+    >
+      <TimezoneAutocomplete
+        timezone={current}
+        options={options}
+        onChange={onChange}
+        className={inputVariants({ variant: "sunken", className: "w-44" })}
+      />
+    </div>
   );
 }
 

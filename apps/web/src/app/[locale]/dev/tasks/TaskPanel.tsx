@@ -10,7 +10,7 @@ import {
   Share01Icon,
   StopCircleIcon,
 } from "@icons";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useContext, useState } from "react";
 
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -18,6 +18,7 @@ import { shapeVariants } from "@/components/shared/shape";
 import { toneVariants } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 import { type PublishInput, PublishStep } from "../explore/PublishStep";
+import { PanelStyleContext } from "./panelStyle";
 import TaskAsk, { type AskAnswer } from "./TaskAsk";
 import TaskCheckbox from "./TaskCheckbox";
 import TaskFacts from "./TaskFacts";
@@ -118,6 +119,7 @@ export default function TaskPanel({
   onUnpublish,
 }: TaskPanelProps) {
   const [isPublishing, setIsPublishing] = useState(false);
+  const { note } = useContext(PanelStyleContext);
   const isYours = task.assignee === "you";
   const isDone = task.state === "done";
   const isOff = task.state === "paused";
@@ -139,7 +141,7 @@ export default function TaskPanel({
         className: toneVariants({
           tone: isDone ? "faint" : "strong",
           className: cn(
-            "field-sizing-content block w-full min-w-0 flex-1 resize-none text-2xl leading-8 font-medium",
+            "field-sizing-content block w-full min-w-0 flex-1 resize-none text-xl leading-7 font-medium",
             isDone && "line-through decoration-zinc-600",
           ),
         }),
@@ -182,11 +184,11 @@ export default function TaskPanel({
   const record = isYours ? null : <TaskRecord task={task} />;
   return (
     <div className="group/panel flex h-full flex-col">
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pt-2 pb-6">
-        <div className="space-y-2.5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pt-2 pb-6">
+        <div className="space-y-1.5">
           {isYours ? (
             <div className="flex items-start gap-3">
-              <span className="flex h-8 shrink-0 items-center">
+              <span className="flex h-7 shrink-0 items-center">
                 <TaskCheckbox
                   label={isDone ? "Reopen" : "Mark done"}
                   isSelected={isDone}
@@ -225,11 +227,10 @@ export default function TaskPanel({
                 variant: "inline",
                 placeholder: "subtle",
                 className: toneVariants({
-                  tone: "muted",
+                  tone: "faint",
                   className: cn(
                     "field-sizing-content block w-full resize-none text-sm leading-relaxed",
-                    // Under the name, not under its checkbox.
-                    isYours && "ml-8 w-[calc(100%-2rem)]",
+                    isYours && note === "title" && "ml-8 w-[calc(100%-2rem)]",
                   ),
                 }),
               })}
@@ -294,7 +295,7 @@ export default function TaskPanel({
           />
         </div>
 
-        <div className="space-y-6 border-t border-white/[0.06] pt-5 empty:hidden">
+        <div className="space-y-3 border-t border-white/[0.06] pt-3 empty:hidden">
           {!task.isReminder && (
             <TaskSubtasks
               task={task}
@@ -312,13 +313,24 @@ export default function TaskPanel({
 
       <div className="flex items-center gap-2 p-3">
         {!isYours && repeats && !isOff && (
-          <GaiaButton size="sm" variant="default-soft" onPress={runNow}>
+          <GaiaButton
+            size="sm"
+            variant="default-soft"
+            onPress={runNow}
+            className="text-[13px]"
+          >
             <PlayIcon className="size-4" />
             Run now
           </GaiaButton>
         )}
         {!isYours && (
-          <GaiaButton size="sm" variant="quiet" tone="muted" hoverTone="bright">
+          <GaiaButton
+            size="sm"
+            variant="quiet"
+            tone="muted"
+            hoverTone="bright"
+            className="text-[13px]"
+          >
             <Comment01Icon className="size-4" />
             Open chat
           </GaiaButton>
