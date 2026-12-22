@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, closeContext, finishAnimations, load, networkQuiet, newContext, resolveStep, shootFullPage } from "./browser.mjs";
+import { chromium, closeContext, within, finishAnimations, load, networkQuiet, newContext, resolveStep, shootFullPage } from "./browser.mjs";
 import { measureWindow } from "./theme.mjs";
 import { DEFAULT_OUT, fileOf, MAX_PAGE_HEIGHT, stateId, VIEWPORTS, WEB_BASE } from "./config.mjs";
 
@@ -123,7 +123,7 @@ async function worker() {
 try {
   await Promise.all(Array.from({ length: WORKERS }, worker));
 } finally {
-  await browser.close();
+  await within(10_000, browser.close());
 }
 // A partial capture (--only / --areas) replaces its own targets' entries in the run's manifest.
 const manifestPath = join(DIR, "manifest.json");
@@ -145,3 +145,5 @@ writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
 const errors = results.filter((r) => r.error);
 console.log(`\n  ${results.filter((r) => r.file).length} shots, ${errors.length} errors, ${results.filter((r) => r.missing).length} missing triggers -> ${DIR}`);
 for (const e of errors.slice(0, 15)) console.log(`    ${e.key} [${e.vp}] ${e.state}: ${e.error}`);
+// A browser that hung on close still holds the process open.
+process.exit(0);

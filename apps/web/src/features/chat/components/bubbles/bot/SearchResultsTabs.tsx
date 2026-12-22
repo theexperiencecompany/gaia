@@ -129,7 +129,7 @@ function ImageResults({ images }: ImageResultsProps) {
       {validImages.length > MAX_VISIBLE && (
         <GaiaButton
           onPress={cycleNext}
-          className="relative z-10 flex h-32 w-32 shrink-0 flex-col items-center justify-center gap-1.5 bg-zinc-800/80 shadow-sm backdrop-blur-sm transition-colors hover:bg-zinc-700/80"
+          className="relative z-10 flex h-32 w-32 shrink-0 flex-col items-center justify-center gap-1.5 bg-zinc-800/80 backdrop-blur-sm transition-colors hover:bg-zinc-700/80"
           variant="tertiary"
           shape="xl"
           tone="dim"
@@ -175,7 +175,7 @@ function ImageItem({
   return (
     <m.div
       onClick={onImageClick}
-      className="relative h-32 w-32 shrink-0 cursor-pointer overflow-hidden rounded-2xl shadow-zinc-950 transition-transform duration-200 hover:scale-105 hover:z-10"
+      className="relative h-32 w-32 shrink-0 cursor-pointer overflow-hidden rounded-2xl transition-transform duration-200 hover:scale-105 hover:z-10"
       style={{ rotate: rotation, zIndex: index }}
       initial={{ scale: 0.6, filter: "blur(10px)" }}
       animate={{ scale: 1, filter: "blur(0px)" }}
@@ -259,7 +259,7 @@ function NewsResults({ news }: NewsResultsProps) {
       {news.map((article) => (
         <div
           key={article.url + article.title}
-          className="max-w-(--breakpoint-sm) overflow-hidden rounded-lg bg-zinc-800 p-4 shadow-md transition-shadow hover:shadow-lg"
+          className="max-w-(--breakpoint-sm) overflow-hidden rounded-lg bg-zinc-800 p-4"
         >
           <div className="flex flex-row items-center gap-2 text-accent transition-colors hover:text-white">
             <NewsIcon

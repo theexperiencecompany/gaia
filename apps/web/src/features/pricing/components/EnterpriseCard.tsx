@@ -23,7 +23,7 @@ export function EnterpriseCard({ plan, ctaHref }: EnterpriseCardProps) {
   const router = useRouter();
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-zinc-800/50 backdrop-blur-lg">
+    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-zinc-800/50 backdrop-blur-lg light:bg-zinc-800/95">
       <PricingCardHeader
         title={plan.name}
         description={plan.description ?? undefined}

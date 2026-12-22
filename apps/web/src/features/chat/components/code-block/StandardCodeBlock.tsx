@@ -2,11 +2,18 @@ import { Copy01Icon, Tick02Icon } from "@icons";
 import type React from "react";
 import { useEffect } from "react";
 import { PrismAsyncLight } from "react-syntax-highlighter";
-import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
+import {
+  oneLight,
+  vscDarkPlus,
+} from "react-syntax-highlighter/dist/esm/styles/prism";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { useTheme } from "@/lib/theme/theme";
 
 import DownloadButton from "./DownloadButton";
 import { ensureDeviconStylesheet, getLanguageIcon } from "./languageIcons";
+
+/** The toolbar above the code is a card, and the code continues it. */
+const LIGHT_CODE_STYLE = { background: "var(--background-color-zinc-900)" };
 
 interface StandardCodeBlockProps {
   className?: string;
@@ -23,6 +30,7 @@ const StandardCodeBlock: React.FC<StandardCodeBlockProps> = ({
   onCopy,
   hideToolbar,
 }) => {
+  const theme = useTheme();
   const match = /language-(\w+)/.exec(className || "");
   const language = match ? match[1] : undefined;
   const iconClass = getLanguageIcon(language);
@@ -66,7 +74,8 @@ const StandardCodeBlock: React.FC<StandardCodeBlockProps> = ({
         showLineNumbers
         className={`overflow-x-auto ${hideToolbar ? "rounded-xl" : "rounded-b-xl"}`}
         language={match ? match[1] : undefined}
-        style={vscDarkPlus}
+        style={theme === "light" ? oneLight : vscDarkPlus}
+        customStyle={theme === "light" ? LIGHT_CODE_STYLE : undefined}
       >
         {String(children).replace(/\n$/, "")}
       </PrismAsyncLight>

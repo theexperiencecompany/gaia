@@ -9,4 +9,5 @@
 @reference "@heroui/styles/variants";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant light (&:is(.light *));
 @plugin "tailwindcss-animate";

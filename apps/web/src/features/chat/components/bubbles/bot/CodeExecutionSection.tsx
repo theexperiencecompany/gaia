@@ -9,7 +9,7 @@ import { copyWithFeedback } from "@/lib/clipboard";
 import type { CodeData } from "@/types/features/toolDataTypes";
 import CodeExecutionOutput from "./CodeExecutionOutput";
 
-const accordionStyles = accordionVariants({ variant: "shadow" });
+const accordionStyles = accordionVariants({ variant: "card" });
 
 // recharts (~100 KB gz) is only needed when a code-execution result actually
 // contains charts, which is rare. Lazy-load it so it stays out of the chat

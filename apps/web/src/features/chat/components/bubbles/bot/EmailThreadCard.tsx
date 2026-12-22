@@ -53,7 +53,7 @@ function EmailBodyRenderer({
   }
 
   return (
-    <div className="relative w-full overflow-auto shadow-md">
+    <div className="relative w-full overflow-auto">
       <div
         ref={attachShadowContent}
         className="w-full rounded-lg bg-white p-4 text-black"

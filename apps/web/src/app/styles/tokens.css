@@ -42,12 +42,15 @@
   --separator: rgb(255 255 255 / 0.15);
 }
 
-/* v2 semantic colours and its `flat` tint: v2 painted a flat chip or button as
+/* on-media and bg-black: see generated/palette-scopes.css. A control on a photo keeps its dark look too.
+   v2 semantic colours and its `flat` tint: v2 painted a flat chip or button as
    the colour at 20% behind the colour itself, where v3's soft step is 12-15%
    with the text mixed toward --foreground. --default-soft is v2's flat default,
    its zinc-700 default at 40%. */
 :root,
-.dark {
+.dark,
+.on-media,
+.bg-black {
   --success: #17c964;
   --warning: #f5a524;
   --danger: #f31260;
@@ -73,14 +76,18 @@
   --field-placeholder: #71717a;
 }
 
-.dark {
+.dark,
+.on-media,
+.bg-black {
   /* v2 placeholder: foreground-500, zinc-400 in dark */
   --field-placeholder: #a1a1aa;
   /* v2 flat field: default-100 (zinc-800) */
   --field-background: var(--gaia-field-background);
 }
 
-.dark {
+.dark,
+.on-media,
+.bg-black {
   --accent-soft-foreground: #66aaf9;
   /* v2 flat danger text: danger-400 in dark, lighter than the solid #f31260 */
   --danger-soft-foreground: #f54180;

@@ -108,10 +108,15 @@ export function OnboardingShell({
     <div className="fixed inset-0 z-50 flex flex-col bg-primary-bg backdrop-blur-2xl">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-0 bg-center bg-cover opacity-40"
+        className="pointer-events-none absolute inset-0 z-0 bg-center bg-cover opacity-40 light:hidden"
         style={{
           backgroundImage: "url('/images/wallpapers/bands_gradient_black.png')",
         }}
+      />
+      {/* The black wallpaper greys a light page, so light gets the same blue glow on its own. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-0 hidden h-1/2 bg-linear-to-t from-accent/15 to-transparent light:block"
       />
       <OnboardingProgress
         currentStep={progressStep}

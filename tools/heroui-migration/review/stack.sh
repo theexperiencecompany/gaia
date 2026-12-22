@@ -72,8 +72,13 @@ cmd_api() {
       HOST="http://localhost:$API_PORT" FRONTEND_URL="http://localhost:$(web_port before)"
     # The rate limiter keys on the client address; browser.mjs gives every page load its own (X-Forwarded-For),
     # so ten parallel review browsers on 127.0.0.1 are ten visitors, not one visitor drawing 429 toasts.
-    exec uv run --group backend uvicorn app.main:app --host 127.0.0.1 --port $API_PORT --log-level warning \
-      --proxy-headers --forwarded-allow-ips 127.0.0.1
+    # A signed-in user is limited by account, and every review browser is the same account: that ceiling is lifted here.
+    exec uv run --group backend python -c "
+import app.constants.request_limits as limits
+limits.SIGNED_IN_USER_PER_MINUTE = 1_000_000
+import uvicorn
+uvicorn.run('app.main:app', host='127.0.0.1', port=$API_PORT, log_level='warning', proxy_headers=True, forwarded_allow_ips='127.0.0.1')
+"
   ) > "$RUN/api.log" 2>&1 & echo $! > "$RUN/api.pid"
   wait_http "http://127.0.0.1:$API_PORT/health" "$(cat "$RUN/api.pid")" api 600
   echo "api up on :$API_PORT (bypass user $REVIEW_USER, sim LLM on :$STUB_PORT)"

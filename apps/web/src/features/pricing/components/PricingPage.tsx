@@ -36,7 +36,7 @@ export default function PricingPage({
 
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center justify-center pt-24 sm:pt-[30vh] lg:pt-[35vh]">
-      <div className="absolute inset-0 top-0 z-0 h-[90vh] w-full bg-black">
+      <div className="absolute inset-0 top-0 z-0 h-[90vh] w-full bg-black light:max-sm:h-[62vh]">
         <Image
           src={wallpapers.pricing.webp}
           alt="GAIA Pricing page Wallpaper"
@@ -44,7 +44,7 @@ export default function PricingPage({
           priority
           width={PRICING_WALLPAPER.width}
           height={PRICING_WALLPAPER.height}
-          className="absolute inset-0 aspect-video h-full w-full object-cover object-bottom opacity-80"
+          className="absolute inset-0 aspect-video h-full w-full object-cover object-bottom opacity-80 light:opacity-70"
         />
         {/* Above the photo but below the fade, so the grain stops where the
             wallpaper does instead of speckling the solid background. Heavier

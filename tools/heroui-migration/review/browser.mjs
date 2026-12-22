@@ -131,8 +131,16 @@ export async function newContext(browser, { vp, user, seed, cacheDir, log, theme
 
 /** Close a context without waiting on route handlers still in flight, which would otherwise wedge the close and the run. */
 export async function closeContext(ctx) {
-  await ctx.unrouteAll({ behavior: "ignoreErrors" });
-  await ctx.close();
+  await within(CLOSE_TIMEOUT_MS, ctx.unrouteAll({ behavior: "ignoreErrors" }).then(() => ctx.close()));
+}
+
+const CLOSE_TIMEOUT_MS = 10_000;
+
+/** Chromium can hang on its way out with every shot already on disk; the run goes on without waiting for it. */
+export async function within(ms, closing) {
+  let timer;
+  await Promise.race([closing, new Promise((resolve) => { timer = setTimeout(resolve, ms); })]);
+  clearTimeout(timer);
 }
 
 /** Third-party GETs are fetched once and replayed from disk, so both builds and both runs see the same bytes. */

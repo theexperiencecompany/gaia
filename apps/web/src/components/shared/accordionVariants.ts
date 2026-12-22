@@ -17,9 +17,7 @@ export const accordionVariants = tv({
   variants: {
     variant: {
       light: { base: "px-2" },
-      shadow: {
-        base: "rounded-xl bg-zinc-900 px-4 shadow-[0_0_15px_0_rgb(0_0_0/0.06),0_2px_30px_0_rgb(0_0_0/0.22),inset_0_0_1px_0_rgb(255_255_255/0.15)]",
-      },
+      card: { base: "rounded-xl bg-zinc-900 px-4" },
     },
     density: {
       default: { trigger: "py-4", content: "py-2" },

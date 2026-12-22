@@ -124,10 +124,7 @@ function EnhancedWebResults({ results }: EnhancedWebResultsProps) {
   return (
     <div className="space-y-4">
       {results.map((result) => (
-        <div
-          key={result.url}
-          className="rounded-2xl bg-zinc-800 p-4 shadow-md transition-shadow hover:shadow-lg"
-        >
+        <div key={result.url} className="rounded-2xl bg-zinc-800 p-4">
           <h2 className="truncate text-sm font-medium text-accent">
             <a
               href={result.url}

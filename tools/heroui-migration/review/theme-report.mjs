@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_OUT } from "./config.mjs";
-import { lostInLight } from "./theme.mjs";
+import { idOf, lostInLight } from "./theme.mjs";
 
 const at = process.argv.indexOf("--out");
 const OUT = resolve(at === -1 ? DEFAULT_OUT : process.argv[at + 1]);
@@ -20,13 +20,23 @@ const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 const manifest = (label) => readJson(join(dir(label), "manifest.json")).shots;
 
 const darkShots = new Map(manifest("after").map((s) => [`${s.key}|${s.vp}|${s.state}`, s]));
+/** What reads on the plain light page: under an opened menu's dimming it is out of focus, not broken. */
+const readsOnPage = new Map();
 const report = [];
-for (const light of manifest("light")) {
+for (const light of manifest("light").sort((a, b) => Number(b.state === "base") - Number(a.state === "base"))) {
   const dark = darkShots.get(`${light.key}|${light.vp}|${light.state}`);
   const shot = { key: light.key, vp: light.vp, state: light.stateLabel, file: light.file ?? null };
   const measures = [join(dir("after"), `${dark?.file}.json`), join(dir("light"), `${light.file}.json`)];
   if (dark?.file && light.file && measures.every(existsSync)) {
-    report.push({ ...shot, findings: lostInLight(...measures.map(readJson)) });
+    const findings = lostInLight(...measures.map(readJson));
+    const page = `${light.key}|${light.vp}`;
+    if (light.state === "base") {
+      const lost = new Set(findings.map(idOf));
+      const shown = readJson(measures[1]);
+      readsOnPage.set(page, new Set([...shown.texts, ...shown.icons].map(idOf).filter((id) => !lost.has(id))));
+    }
+    const behind = light.state === "base" ? null : readsOnPage.get(page);
+    report.push({ ...shot, findings: findings.filter((f) => !behind?.has(idOf(f))) });
   } else if (dark?.file || light.error) {
     report.push({ ...shot, failed: light.error ?? "shown in dark, missing in light", findings: [] });
   }

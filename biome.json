@@ -324,6 +324,15 @@
     },
     {
       "includes": [
+        "apps/web/src/features/chat/components/bubbles/**",
+        "apps/web/src/features/weather/**",
+        "apps/web/src/features/reddit/**",
+        "apps/web/src/features/mail/**"
+      ],
+      "plugins": ["./config/biome-rules/no-card-shadow.grit"]
+    },
+    {
+      "includes": [
         "**/*.test.ts",
         "**/*.test.tsx",
         "**/*.spec.ts",

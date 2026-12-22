@@ -51,7 +51,7 @@ function collect(maxIconWidth) {
   while (walker.nextNode()) {
     const node = walker.currentNode;
     const el = node.parentElement;
-    if (!node.textContent.trim() || !el || el.closest("script,style,noscript,[aria-hidden=true]") || !seen(el)) continue;
+    if (!node.textContent.trim() || !el || el.closest("script,style,noscript,[aria-hidden=true],[data-sileo-viewport]") || !seen(el)) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const box = [...range.getClientRects()].find((r) => r.width > 3 && r.height > 5 && inWindow(r));
@@ -78,7 +78,7 @@ function collect(maxIconWidth) {
 
   const icons = [];
   for (const el of document.querySelectorAll("img,svg")) {
-    if (el.parentElement?.closest("svg") || el.closest("[data-one-tone]") || !seen(el)) continue;
+    if (el.parentElement?.closest("svg") || el.closest("[data-one-tone],[data-sileo-viewport]") || !seen(el)) continue;
     const box = el.getBoundingClientRect();
     if (box.width < 8 || box.height < 8 || box.width > maxIconWidth || !inWindow(box) || !onTop(el, box)) continue;
     const label = el.getAttribute("alt") || el.closest("[aria-label]")?.getAttribute("aria-label") || el.closest("a,button,li")?.textContent?.trim().slice(0, 30) || "";
@@ -181,7 +181,7 @@ export const mergeMeasures = (list) => ({
   smears: list.flatMap((m, i) => m.smears.map((y) => `window ${i + 1}, ${y}px`)),
 });
 
-const idOf = ({ text, cls }) => `${text}|${cls}`;
+export const idOf = ({ text, cls }) => `${text}|${cls}`;
 /** The worst a piece of text or an icon does on the dark side, which is all light has to match. */
 function worst(items, field) {
   const out = new Map();

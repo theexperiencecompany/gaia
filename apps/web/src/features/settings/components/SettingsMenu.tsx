@@ -289,7 +289,7 @@ export default function SettingsMenu({
           offset={21}
           className={overlayVariants({
             surface: "secondary",
-            className: "dark shadow-xl",
+            className: "shadow-xl",
           })}
         >
           <Dropdown.Menu aria-label="Settings Menu">
