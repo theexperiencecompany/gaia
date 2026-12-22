@@ -28,6 +28,11 @@ const DEFAULT_API_PORT = "8000";
 /** How long a restart turn waits for the reply to reach its restartAfterSends-th message. */
 const RESTART_TRIGGER_TIMEOUT_MS = 60_000;
 
+/** How long a settling turn must stay silent once its expectations hold, unless it sets quietMs. */
+const DEFAULT_QUIET_MS = 5_000;
+
+type SettleOutcome = "ended" | "event" | "quiet";
+
 /**
  * Resolves the API base URL: explicit arg → `GAIA_API_URL` → `API_PORT` on
  * localhost. The `API_PORT` step is what makes a worktree work unattended —
@@ -216,6 +221,52 @@ function settle(settleMs: number, cutShort: Promise<void>): Promise<void> {
 }
 
 /**
+ * Settles a scenario turn: ends once every expectation holds on the turn's events
+ * (those from `before` on) and quietMs passes with no new event, or at settleMs,
+ * after which the assertions that still fail report it. SIGTERM ends it early.
+ */
+export async function settleScenarioTurn(
+  transcript: TranscriptRecorder,
+  before: number,
+  turn: ScenarioTurn,
+  settleMs: number,
+  cutShort: Promise<void>,
+): Promise<void> {
+  if (settleMs <= 0) return;
+  const quietMs = Math.min(turn.quietMs ?? DEFAULT_QUIET_MS, settleMs);
+  const holds = () => {
+    const events = transcript.getEvents().slice(before);
+    return (turn.expect ?? []).every(
+      (assertion) => evaluateAssertion(events, assertion).length === 0,
+    );
+  };
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const after = (ms: number, outcome: SettleOutcome) =>
+    new Promise<SettleOutcome>((resolve) => {
+      timers.push(setTimeout(() => resolve(outcome), ms));
+    });
+  const ended = Promise.race([
+    after(settleMs, "ended"),
+    cutShort.then((): SettleOutcome => "ended"),
+  ]);
+  try {
+    for (;;) {
+      const seen = transcript.getEvents().length;
+      const waits = [
+        ended,
+        transcript
+          .until((events) => events.length > seen)
+          .then((): SettleOutcome => "event"),
+      ];
+      if (holds()) waits.push(after(quietMs, "quiet"));
+      if ((await Promise.race(waits)) !== "event") return;
+    }
+  } finally {
+    for (const timer of timers) clearTimeout(timer);
+  }
+}
+
+/**
  * Resolves on the first SIGTERM. A driver that can see the run finish (its job
  * state, its final delivery) sends it to end the send early with the transcript
  * still written, whether the turn is still streaming or already settling.
@@ -375,7 +426,10 @@ export async function runScenario(
       }
       // Settle BEFORE slicing: a late outbound delivery belongs to the turn
       // that caused it, and its assertions must be able to see it.
-      await settle(
+      await settleScenarioTurn(
+        transcript,
+        before,
+        turn,
         turn.settleMs ?? settleMsOverride ?? scenario.settleMs ?? 0,
         cutShort,
       );

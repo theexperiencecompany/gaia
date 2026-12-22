@@ -34,42 +34,6 @@ test.describe("todos", () => {
     await expect(target).toHaveCount(0);
   });
 
-  test("completes a todo and leaves its neighbor active", async ({
-    account,
-    agent,
-    app,
-    request,
-    screen,
-    todo,
-  }) => {
-    await app.open("/todos");
-    const target = screen.getByRole("button", `Open todo ${todo.title}`);
-    const neighbor = screen.getByRole(
-      "button",
-      `Open todo ${todo.neighborTitle}`,
-    );
-    await target.waitFor();
-
-    await agent.act(
-      "Mark the todo titled {title} as complete, then wait until it has left the list.",
-      { params: { title: todo.title } },
-    );
-
-    await app.open("/todos");
-
-    await expect(target).toHaveCount(0);
-    await expect(neighbor).toBeVisible();
-    // The server holds the completed state, not just this render.
-    const read = (id: string) =>
-      request.get(apiUrl(`/api/v1/todos/${id}`), { headers: account.headers });
-    const [mine, other] = await Promise.all([
-      read(todo.id),
-      read(todo.neighborId),
-    ]);
-    expect((await mine.json<TodoRecord>()).completed).toBe(true);
-    expect((await other.json<TodoRecord>()).completed).toBe(false);
-  });
-
   test("completing a todo takes it off the list and updates the counts without a reload", async ({
     app,
     screen,

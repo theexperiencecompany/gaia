@@ -38,6 +38,8 @@ turns:
       - bubbles: ["Add “fast-yes” to your todos"]
   - send: "yes"
     settleMs: 20000
+    # A stale ask would come from the held run's last step, so the silence outlasts its 12 s hold.
+    quietMs: 15000
     expect:
       - excludes: ["Approve fast-yes first."]
       - bubbles: ["Added fast-yes."]

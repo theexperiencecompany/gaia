@@ -26,12 +26,6 @@ export {
   SCREEN_ITEM_KIND,
   WORK_STATUS,
 } from "./kinds";
-export type { ConversationSample } from "./observation";
-export {
-  firstShownAt,
-  loadingGaps,
-  longestBlindWorkMs,
-} from "./observation";
 export type { LoadingRow, ScreenRow } from "./selectors";
 export {
   cardData,

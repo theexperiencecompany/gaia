@@ -7,9 +7,11 @@ name: reminder delivery
 emulate: telegram
 user: bot-reminder-scenario@gaia.local
 turns:
-  - send: 'remind me to stretch in 20 seconds [[tool:create_reminder_tool {"payload":{"title":"Stretch","body":"Time to stretch."},"delay_seconds":20}]] [[say:I will remind you.]]'
-    # The reminder fires 20 s after it is set; the outbound consumer waits for it.
+  - send: 'remind me to stretch in 10 seconds [[tool:create_reminder_tool {"payload":{"title":"Stretch","body":"Time to stretch."},"delay_seconds":10}]] [[say:I will remind you.]]'
+    # The reminder fires 10 s after it is set; the turn ends 15 s after its delivery
+    # with nothing more, the window in which a second delivery would land.
     settleMs: 60000
+    quietMs: 15000
     expect:
       # Once, as its own message, in the user's own words (no bold title), never twice.
       - delivered: ["I will remind you.", "Stretch\nTime to stretch."]

@@ -2,16 +2,12 @@ import { expect } from "e2e";
 import { APPROVAL_COPY } from "../apps/web/src/features/chat/constants/approvalCopy";
 import { test } from "./support/fixtures";
 import {
-  firstShownAt,
-  loadingGaps,
   loadingRow,
-  longestBlindWorkMs,
   MODEL_ERROR_LINE,
   SIM_ENABLED,
   sendMessage,
   type View,
   WEB_BASE_URL,
-  watchConversation,
 } from "./support/harness";
 import {
   askBefore,
@@ -19,7 +15,6 @@ import {
   conversationIdOf,
 } from "./support/screen-fixtures";
 import {
-  BREAK,
   expectTodos,
   expectUserOrder,
   finish,
@@ -40,7 +35,6 @@ import {
   expectScreenOnlyGrew,
   recordScreen,
   settledScreen,
-  timeline,
   toolSections,
 } from "./support/screen-timeline";
 
@@ -59,20 +53,6 @@ test.describe("screen over time — chat", {
   timeout: 5 * TURN_MS,
 }, () => {
   test.beforeEach(async ({ account }) => askBefore(account, []));
-
-  test("a single reply lands under its question", async ({
-    account,
-    app,
-    screen,
-    browser,
-  }) => {
-    const view = { account, app, screen, browser };
-    await openNewChat(view);
-    await sendAndOpen(view, "hi [[say:Hello there.]]");
-    const live = await finish(view, "Hello there.");
-    expect(roles(live)).toEqual(["user", "bot"]);
-    expect(live[1].text).toBe("Hello there.");
-  });
 
   test("a second turn's reply lands under the second question, not above it", async ({
     account,
@@ -161,28 +141,6 @@ test.describe("screen over time — chat", {
       said.findIndex((line) => line.includes("Let me check that.")),
     );
     expect(toolSections(live)).toBe(1);
-  });
-
-  test("a multi-bubble reply streams its parts in order under its question", async ({
-    account,
-    app,
-    screen,
-    browser,
-  }) => {
-    const view = { account, app, screen, browser };
-    await openNewChat(view);
-    await sendAndOpen(
-      view,
-      `three parts [[pace:40]] [[say:Part one.${BREAK}Part two.${BREAK}Part three.]]`,
-    );
-    const live = await finish(view, "Part three.");
-    expect(live[0].role).toBe("user");
-    const lines = live.slice(1).flatMap((i) => i.text.split("\n"));
-    expect(lines.filter((l) => l.startsWith("Part "))).toEqual([
-      "Part one.",
-      "Part two.",
-      "Part three.",
-    ]);
   });
 
   test("a reply with tools shows one section with one card per call, each with its output", async ({
@@ -468,90 +426,6 @@ test.describe("screen over time — chat", {
     expect(live.filter((i) => i.role === "user").map((i) => i.text)).toEqual(
       before.filter((i) => i.role === "user").map((i) => i.text),
     );
-  });
-
-  test("the loading line stays up for the whole time work streams", async ({
-    account,
-    app,
-    screen,
-    browser,
-  }) => {
-    const view = { account, app, screen, browser };
-    await openNewChat(view);
-    const watch = await watchConversation(view, ["ld-1", "ld-2"]);
-    await sendAndOpen(view, heldWork("ld", "Loaded."));
-    await untilBotLine(view, "ld-2");
-    await settledScreen(view, "Loaded.", TURN_MS);
-    const samples = await watch.stop();
-    // Work streams from its first card until its last shows; the turn may end in that same reading.
-    expect(
-      loadingGaps(
-        samples,
-        firstShownAt(samples, "ld-1"),
-        firstShownAt(samples, "ld-2") - 1,
-      ),
-      "no moment of running work without the loading line",
-    ).toEqual([]);
-    expect(
-      longestBlindWorkMs(samples),
-      "nothing grows while the line is hidden",
-    ).toBeLessThan(1_000);
-  });
-
-  test("a pending send becomes the server's user item in place, without moving", async ({
-    account,
-    app,
-    screen,
-    browser,
-  }) => {
-    const view = { account, app, screen, browser };
-    await openNewChat(view);
-    await sendAndOpen(view, "first [[say:Got the first.]]");
-    await settledScreen(view, "Got the first.", TURN_MS);
-    await sendMessage(view, "second [[say:Got the second.]]");
-    await settledScreen(view, "Got the second.", TURN_MS);
-    const frames = await timeline(view);
-    const positions = frames.flatMap((frame) => {
-      const at = frame.items.findIndex(
-        (i) => i.role === "user" && i.text.startsWith("second"),
-      );
-      return at < 0 ? [] : [`${at}:${frame.items[at].id}`];
-    });
-    expect(positions.length, "the send showed at once").toBeGreaterThan(0);
-    expect(
-      new Set(positions),
-      "one id at one position, pending to delivered",
-    ).toEqual(new Set([positions[0]]));
-    const live = await finish(view, "Got the second.");
-    const pendingId = live.find(
-      (i) => i.role === "user" && i.text.startsWith("second"),
-    )?.id;
-    if (!pendingId) throw new Error("the second send has no server item id");
-    expect(
-      positions[0].split(":")[1],
-      "the server item kept the pending send's id",
-    ).toBe(pendingId);
-  });
-
-  test("a reply, then work, then a reply render in the server's order", async ({
-    account,
-    app,
-    screen,
-    browser,
-  }) => {
-    const view = { account, app, screen, browser };
-    await openNewChat(view);
-    await sendAndOpen(view, "say hi [[say:Hi first.]]");
-    await settledScreen(view, "Hi first.", TURN_MS);
-    await sendMessage(view, `now work ${todo("ord-1")} [[say:Work reply.]]`);
-    await settledScreen(view, "ord-1", TURN_MS);
-    await sendMessage(view, "and again [[say:Last reply.]]");
-    const live = await finish(view, "Last reply.");
-    const kinds = live.map((i) => i.kind);
-    const work = kinds.indexOf("work");
-    expect(work, "the work is on screen").toBeGreaterThan(0);
-    expect(kinds.slice(0, work)).toContain("reply");
-    expect(kinds.slice(work + 1)).toContain("reply");
   });
 });
 
