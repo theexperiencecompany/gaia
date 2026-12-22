@@ -73,7 +73,7 @@ function TwitterCard({ tweet }: { tweet: TwitterTweetData }) {
               {author.name}
             </span>
             {profile?.verified && (
-              <CheckmarkBadge02Icon className="h-4 w-4 text-[#1d9bf0] shrink-0" />
+              <CheckmarkBadge02Icon className="h-4 w-4 text-twitter shrink-0" />
             )}
           </div>
           <div className="flex items-center gap-1 text-xs text-zinc-400">
@@ -99,7 +99,7 @@ function TwitterCard({ tweet }: { tweet: TwitterTweetData }) {
           <FavouriteIcon className="h-4 w-4" />
           <span>{formatNumber(metrics.like_count)}</span>
         </div>
-        <div className="flex items-center gap-1.5 text-xs hover:text-[#1d9bf0] transition-colors">
+        <div className="flex items-center gap-1.5 text-xs hover:text-twitter transition-colors">
           <MessageIcon className="h-4 w-4" />
           <span>{formatNumber(metrics.reply_count)}</span>
         </div>
@@ -108,7 +108,7 @@ function TwitterCard({ tweet }: { tweet: TwitterTweetData }) {
           <span>{formatNumber(metrics.retweet_count)}</span>
         </div>
 
-        <div className="flex items-center gap-1.5 text-xs hover:text-[#1d9bf0] transition-colors">
+        <div className="flex items-center gap-1.5 text-xs hover:text-twitter transition-colors">
           <ShareIcon className="h-4 w-4" />
         </div>
       </div>

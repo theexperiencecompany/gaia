@@ -23,13 +23,14 @@ import { usePathname } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import { Priority } from "@/types/features/todoTypes";
+import { inkFromColor } from "@/utils/colorUtils";
 import { accordionItemStyles } from "../constants";
 
 const HighPriorityIcon = () => (
   <Flag02Icon
     width={18}
     height={18}
-    style={{ color: priorityTextColors[Priority.HIGH] }}
+    style={{ color: inkFromColor(priorityTextColors[Priority.HIGH]) }}
   />
 );
 
@@ -37,7 +38,7 @@ const MediumPriorityIcon = () => (
   <Flag02Icon
     width={18}
     height={18}
-    style={{ color: priorityTextColors[Priority.MEDIUM] }}
+    style={{ color: inkFromColor(priorityTextColors[Priority.MEDIUM]) }}
   />
 );
 
@@ -45,7 +46,7 @@ const LowPriorityIcon = () => (
   <Flag02Icon
     width={18}
     height={18}
-    style={{ color: priorityTextColors[Priority.LOW] }}
+    style={{ color: inkFromColor(priorityTextColors[Priority.LOW]) }}
   />
 );
 

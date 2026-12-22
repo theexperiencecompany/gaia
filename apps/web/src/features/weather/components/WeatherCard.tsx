@@ -319,7 +319,7 @@ export const WeatherCard: React.FC<WeatherCardProps> = ({ weatherData }) => {
 
   return (
     <div
-      className={`w-full rounded-3xl sm:w-screen sm:max-w-md ${weatherTheme.gradient} relative overflow-hidden p-6 shadow-lg backdrop-blur-xs`}
+      className={`on-media w-full rounded-3xl sm:w-screen sm:max-w-md ${weatherTheme.gradient} relative overflow-hidden p-6 shadow-lg backdrop-blur-xs`}
     >
       <WeatherLocationHeader
         weatherData={weatherData}
@@ -410,50 +410,6 @@ export const WeatherCard: React.FC<WeatherCardProps> = ({ weatherData }) => {
           </Accordion.Panel>
         </Accordion.Item>
       </Accordion>
-      {/*
-      <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2 text-[10px] text-white/80">
-        <div>
-          <span>Data sources: </span>
-          <a
-            href="https://openweathermap.org/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center transition-colors hover:text-white/80"
-          >
-            OpenWeatherMap
-            <ExternalLinkIcon
-              className="ml-0.5 h-2.5 w-2.5"
-              color={weatherTheme.colorCode}
-            />
-          </a>
-          <span>, </span>
-          <a
-            href="https://nominatim.openstreetmap.org/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center transition-colors hover:text-white/80"
-          >
-            OpenStreetMap
-            <ExternalLinkIcon
-              className="ml-0.5 h-2.5 w-2.5"
-              color={weatherTheme.colorCode}
-            />
-          </a>
-          <span> & </span>
-          <a
-            href="https://ip-api.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center transition-colors hover:text-white/80"
-          >
-            IP-API
-            <ExternalLinkIcon
-              className="ml-0.5 h-2.5 w-2.5"
-              color={weatherTheme.colorCode}
-            />
-          </a>
-        </div>
-      </div> */}
     </div>
   );
 };

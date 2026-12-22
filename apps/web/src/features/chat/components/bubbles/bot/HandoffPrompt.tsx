@@ -114,7 +114,7 @@ export function HandoffPrompt({
   return (
     <div className="rounded-2xl bg-zinc-900 p-3.5">
       <div className="flex items-center gap-2">
-        <Icon className="size-4 shrink-0 text-[#00bbff]" />
+        <Icon className="size-4 shrink-0 text-accent" />
         <p className="text-sm font-semibold text-zinc-100">{title}</p>
       </div>
       <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-zinc-400">

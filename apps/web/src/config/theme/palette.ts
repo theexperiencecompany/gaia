@@ -28,6 +28,8 @@ export const LIGHT_PALETTE: LightPalette = {
     "zinc-600": "#cfcfd6",
     "zinc-500": "#a1a1aa",
     white: "#18181b",
+    "accent-deep": "#d6f2fd",
+    selection: "#b8e9ff",
   },
   ink: {
     white: "#18181b",
@@ -37,11 +39,17 @@ export const LIGHT_PALETTE: LightPalette = {
     "zinc-300": "#3f3f46",
     "zinc-400": "#52525b",
     "zinc-500": "#63636c",
-    "zinc-600": "#73737c",
-    accent: "#00709f",
-    success: "#0d7a3c",
-    warning: "#8a5a00",
-    danger: "#c20e4d",
+    "zinc-600": "#6b6b74",
+    accent: "#00628c",
+    success: "#0a6b33",
+    warning: "#7a4f00",
+    danger: "#a80b42",
+    "warning-300": "#8a5a00",
+    "warning-400": "#8a5a00",
+    "warning-500": "#a86d00",
+    reddit: "#c23400",
+    twitter: "#0b6bab",
+    "over-limit": "#c4231a",
   },
   lines: {
     white: "#18181b",
@@ -79,12 +87,14 @@ const HUE_INK_STEPS: Shades = {
   400: "700",
   500: "700",
 };
+/** The pale hues need one step more to be readable. */
+const PALE_HUES = new Set(["orange", "amber", "yellow", "lime"]);
 /** Deep tinted wells (`bg-red-950/40`) become pale ones. */
 const HUE_SURFACE_STEPS: Shades = { 900: "200", 950: "100" };
 
-const hueSteps = (steps: Shades): Shades =>
+const hueSteps = (steps: Shades, hues: Iterable<string> = HUES): Shades =>
   Object.fromEntries(
-    HUES.flatMap((hue) =>
+    [...hues].flatMap((hue) =>
       Object.entries(steps).map(([from, to]) => [
         `${hue}-${from}`,
         `var(--color-${hue}-${to})`,
@@ -116,7 +126,11 @@ export function themeTokens({
   ink,
   lines,
 }: LightPalette): ThemeToken[] {
-  const text = { ...withGray(ink), ...hueSteps(HUE_INK_STEPS) };
+  const text = {
+    ...withGray(ink),
+    ...hueSteps(HUE_INK_STEPS),
+    ...hueSteps({ 400: "800", 500: "800" }, PALE_HUES),
+  };
   const line = withGray(lines);
   const namespaces: Record<string, Shades> = {
     "background-color": { ...surfaces, ...hueSteps(HUE_SURFACE_STEPS) },

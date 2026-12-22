@@ -55,15 +55,6 @@
   animation: sheet-fade-out 0.2s ease forwards;
 }
 
-[data-sonner-toaster][data-sonner-theme="dark"] {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override */
-  --info-bg: #00161e !important;
-  /* biome-ignore lint/complexity/noImportantStyles: need to override */
-  --info-border: #173945 !important;
-  /* biome-ignore lint/complexity/noImportantStyles: need to override */
-  --info-text: var(--color-accent) !important;
-}
-
 /* Toast action button colors */
 [data-sonner-toast][data-type="error"] [data-button] {
   /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
@@ -136,16 +127,6 @@
   }
 }
 
-@keyframes orbit {
-  0% {
-    transform: rotate(0deg) translateY(calc(var(--radius) * 1px)) rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg) translateY(calc(var(--radius) * 1px))
-      rotate(-360deg);
-  }
-}
-
 @keyframes grid {
   0% {
     transform: translateY(-50%);
@@ -182,15 +163,6 @@
   }
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes icon-sway {
   0%,
   100% {
@@ -200,26 +172,6 @@
   50% {
     transform: rotate(var(--sway-deg));
     opacity: 0.55;
-  }
-}
-
-@keyframes shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  10%,
-  30%,
-  50%,
-  70%,
-  90% {
-    transform: translateX(-4px);
-  }
-  20%,
-  40%,
-  60%,
-  80% {
-    transform: translateX(4px);
   }
 }
 
@@ -246,20 +198,6 @@
   }
 }
 
-@keyframes scale-in-blur {
-  0% {
-    transform: scale(0.8);
-    filter: blur(20px);
-  }
-  50% {
-    transform: scale(1.05);
-  }
-  100% {
-    transform: scale(1);
-    filter: blur(0);
-  }
-}
-
 /* Hero animations — CSS-only replacements for motion/react so the LCP element
    paints without waiting on JS hydration.
    Only transform + opacity are animated so Chrome promotes the animation to the
@@ -267,16 +205,6 @@
    feel but disqualified the animation from hardware acceleration. A subtle
    scale(0.985→1) approximates the same "soften-in" effect while staying
    compositor-only. */
-@keyframes hero-word-in {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 2px, 0) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
 
 @keyframes hero-fade-in {
   from {
@@ -291,18 +219,6 @@
    waiting for React hydration (used by TextSoftBlurIn/SoftBlurInBlock in their
    `immediate` / above-the-fold mode). Blur amount and Y offset are passed via
    custom properties so callers keep their existing values. */
-@keyframes gaia-soft-blur-in {
-  from {
-    opacity: 0;
-    filter: blur(var(--sbi-blur, 12px));
-    transform: translateY(var(--sbi-y, 16px));
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateY(0);
-  }
-}
 
 /* LCP-safe variant: starts at full opacity. Starting a headline at opacity:0
    makes it non-contentful, so the browser never picks it as the Largest
@@ -322,20 +238,12 @@
   }
 }
 
-.hero-split-word {
-  display: inline-block;
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: hero-word-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
 .hero-fade-in {
   opacity: 0;
   animation: hero-fade-in 0.4s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-split-word,
   .hero-fade-in {
     animation: none;
     opacity: 1;
@@ -412,23 +320,13 @@
   }
   :root {
     --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
     --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
     --sidebar-width: 260px;
   }
   .dark {
     --sidebar-width: 260px;
     --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
     --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
   }
 
   /* shadcn's focus ring (components/ui), read through --color-ring in theme.css. */
@@ -442,8 +340,8 @@
   /* --- Critical global styles (from globals.css) --- */
 
   ::selection {
-    background: #00364b;
-    color: #0bf;
+    background: var(--background-color-selection);
+    color: var(--text-color-accent);
   }
 
   body,
@@ -484,12 +382,12 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--color-zinc-700);
+    background: var(--background-color-zinc-700);
     border-radius: 100px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-zinc-500);
+    background: var(--background-color-zinc-500);
     border-radius: 100px;
   }
 
@@ -504,7 +402,7 @@
 
   .scrollbar-faint {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    scrollbar-color: color-mix(in srgb, var(--background-color-white) 15%, transparent) transparent;
   }
 
   .scrollbar-faint::-webkit-scrollbar {
@@ -517,12 +415,12 @@
   }
 
   .scrollbar-faint::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.15);
+    background: color-mix(in srgb, var(--background-color-white) 15%, transparent);
     border-radius: 100px;
   }
 
   .scrollbar-faint::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.25);
+    background: color-mix(in srgb, var(--background-color-white) 25%, transparent);
   }
 
   /* Reserves the scrollbar gutter so content never shifts, but keeps the thumb
@@ -549,19 +447,15 @@
   }
 
   .scrollbar-hover:hover {
-    scrollbar-color: var(--color-zinc-700) transparent;
+    scrollbar-color: var(--background-color-zinc-700) transparent;
   }
 
   .scrollbar-hover:hover::-webkit-scrollbar-thumb {
-    background: var(--color-zinc-700);
+    background: var(--background-color-zinc-700);
   }
 
   .scrollbar-hover:hover::-webkit-scrollbar-thumb:hover {
-    background: var(--color-zinc-500);
-  }
-
-  .heroimage {
-    image-rendering: crisp-edges;
+    background: var(--background-color-zinc-500);
   }
   .maplibregl-popup-content {
     @apply bg-transparent! shadow-none! p-0! rounded-none!;
@@ -582,31 +476,6 @@
 
 /* --- Non-critical component styles (from globals.css) --- */
 @layer components {
-  .bg-custom-gradient {
-    background: linear-gradient(0deg, #0000 31%, #0bf3 100%);
-  }
-
-  .mcp-app-surface {
-    height: 100%;
-    width: 100%;
-  }
-
-  .mcp-app-surface > div {
-    /* biome-ignore lint/complexity/noImportantStyles: override third-party MCP app styles */
-    display: block !important;
-    /* biome-ignore lint/complexity/noImportantStyles: override third-party MCP app styles */
-    height: 100% !important;
-    /* biome-ignore lint/complexity/noImportantStyles: override third-party MCP app styles */
-    width: 100% !important;
-  }
-
-  .mcp-app-surface iframe {
-    display: block;
-    /* biome-ignore lint/complexity/noImportantStyles: override third-party MCP app styles */
-    height: 100% !important;
-    /* biome-ignore lint/complexity/noImportantStyles: override third-party MCP app styles */
-    width: 100% !important;
-  }
 
   .chat_bubble {
     border-radius: 25px 25px 25px 0;
@@ -709,13 +578,13 @@
   }
 
   .imessage-from-them {
-    background: #27272a;
+    background: var(--background-color-zinc-800);
     align-self: flex-start;
   }
 
   .imessage-from-them::before {
     left: -7px;
-    background-color: #27272a;
+    background-color: var(--background-color-zinc-800);
     clip-path: path(
       "M 20 0 L 20 2 A 16 16 0 0 1 4 18 L 0 18 L 0 17.54 A 10 10 0 0 0 7 8 L 7 0 Z"
     );
@@ -750,26 +619,6 @@
     padding: 2rem 0 2rem -0.5rem;
   }
 
-  /* content-visibility: skip rendering off-screen items in long lists */
-  .cv-auto {
-    content-visibility: auto;
-  }
-
-  .cv-chat-message {
-    content-visibility: auto;
-    contain-intrinsic-size: 0 120px;
-  }
-
-  .cv-notification-card {
-    content-visibility: auto;
-    contain-intrinsic-size: 0 100px;
-  }
-
-  .cv-todo-item {
-    content-visibility: auto;
-    contain-intrinsic-size: 0 60px;
-  }
-
   .navbar {
     -webkit-backdrop-filter: blur(16px) saturate(180%);
     align-items: center;
@@ -789,15 +638,6 @@
   .navbar:hover {
     background-color: #18181b;
     border-radius: 8px 8px 0 0;
-  }
-
-  .pdf_container {
-    border-radius: 10px;
-    max-height: 150px;
-    max-width: 330px;
-    min-height: 150px;
-    min-width: 330px;
-    overflow: hidden;
   }
 
   .searchbar {
@@ -856,28 +696,8 @@
     outline-offset: 2px;
   }
 
-  /* Mail reply editor — overflow only; height is capped by the parent max-h-[250px] wrapper */
-  .mail-editor .tiptap {
-    overflow: auto;
-  }
-
-  .user_container_inner {
-    align-items: center;
-    display: flex;
-    flex-direction: row;
-    height: fit-content;
-    justify-content: space-between;
-    min-height: 50px;
-    overflow: hidden;
-    width: 100%;
-  }
-
   .animate-scale-in {
     animation: scale-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-
-  .animate-scale-in-blur {
-    animation: scale-in-blur 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
   }
 }
 
@@ -895,15 +715,6 @@
   .chat_bubble,
   .chat_bubble.user div {
     max-width: 90vw;
-  }
-  .landing_img_container img:hover {
-    transform: scale(2.2) translateY(10%);
-  }
-  .main_chat {
-    height: 100%;
-    left: 0;
-    min-width: 100vw;
-    position: fixed;
   }
   .navbar_content {
     width: 100%;
@@ -928,32 +739,9 @@
 }
 
 @theme inline {
-  --animate-marquee: marquee var(--duration) infinite linear;
-  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
-  --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  @keyframes marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(calc(-100% - var(--gap)));
-    }
-  }
-  @keyframes marquee-vertical {
-    from {
-      transform: translateY(0);
-    }
-    to {
-      transform: translateY(calc(-100% - var(--gap)));
-    }
-  }
+  --color-sidebar: var(--sidebar)
 }
 @keyframes waveDiagTLAnimation {
   0%,
@@ -963,162 +751,6 @@
   50% {
     opacity: 0;
   }
-}
-
-/* ── WhatsNew changelog body ────────────────────────────────────── */
-.whats-new-content {
-  font-size: 0.875rem;
-  line-height: 1.6;
-  color: rgb(161 161 170); /* zinc-400 */
-}
-.whats-new-content > *:first-child {
-  margin-top: 0;
-}
-.whats-new-content > *:last-child {
-  margin-bottom: 0;
-}
-
-/* Paragraphs */
-.whats-new-content p {
-  margin-top: 0.625rem;
-  margin-bottom: 0.625rem;
-  color: rgb(161 161 170);
-  line-height: 1.65;
-}
-
-/* h2 = version link heading, e.g. "API v0.16.0" (always contains <a>) */
-.whats-new-content h2 {
-  margin-top: 1.5rem;
-  margin-bottom: 0.375rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: rgb(113 113 122); /* zinc-500 */
-}
-.whats-new-content h2 a {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  text-transform: none;
-  letter-spacing: normal;
-  color: rgb(228 228 231); /* zinc-200 */
-  text-decoration: underline;
-  text-decoration-color: rgb(82 82 91); /* zinc-600 */
-  text-underline-offset: 3px;
-  transition:
-    color 0.15s,
-    text-decoration-color 0.15s;
-}
-.whats-new-content h2 a:hover {
-  color: #fff;
-  text-decoration-color: rgb(161 161 170);
-}
-
-/* h3 = category label: Features / Bug Fixes / Improvements */
-.whats-new-content h3 {
-  margin-top: 1rem;
-  margin-bottom: 0.375rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: rgb(82 82 91); /* zinc-600 */
-}
-
-/* Bullet lists */
-.whats-new-content ul {
-  margin-top: 0.5rem;
-  margin-bottom: 0.5rem;
-  padding-left: 1.125rem;
-  list-style-type: disc;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.whats-new-content ol {
-  margin-top: 0.5rem;
-  margin-bottom: 0.5rem;
-  padding-left: 1.125rem;
-  list-style-type: decimal;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.whats-new-content li {
-  list-style-type: inherit;
-  color: rgb(161 161 170);
-  line-height: 1.6;
-  padding-left: 0.125rem;
-}
-.whats-new-content li::marker {
-  color: rgb(82 82 91); /* zinc-600 */
-}
-
-/* Bold feature name at start of li */
-.whats-new-content strong,
-.whats-new-content li strong {
-  font-weight: 600;
-  color: rgb(228 228 231); /* zinc-200 */
-}
-.whats-new-content em {
-  font-style: italic;
-  color: rgb(212 212 216); /* zinc-300 */
-}
-
-/* Links outside h2 */
-.whats-new-content a {
-  color: var(--color-accent, #3b82f6);
-  text-decoration: underline;
-  text-decoration-color: color-mix(
-    in srgb,
-    var(--color-accent, #3b82f6) 35%,
-    transparent
-  );
-  text-underline-offset: 3px;
-  transition: text-decoration-color 0.15s;
-}
-/* biome-ignore lint/style/noDescendingSpecificity: hover for non-h2 links, intentionally less specific than .whats-new-content h2 a:hover above */
-.whats-new-content a:hover {
-  text-decoration-color: var(--color-accent, #3b82f6);
-}
-
-/* Inline code */
-.whats-new-content code {
-  border-radius: 0.25rem;
-  background: rgb(39 39 42); /* zinc-800 */
-  padding: 0.125rem 0.375rem;
-  font-family: ui-monospace, monospace;
-  font-size: 0.75rem;
-  color: rgb(228 228 231);
-}
-
-/* Code blocks */
-.whats-new-content pre {
-  margin-top: 0.75rem;
-  margin-bottom: 0.75rem;
-  overflow-x: auto;
-  border-radius: 0.5rem;
-  border: 1px solid rgb(39 39 42);
-  background: rgb(9 9 11); /* zinc-950 */
-  padding: 0.75rem;
-  font-family: ui-monospace, monospace;
-  font-size: 0.75rem;
-  color: rgb(212 212 216);
-}
-.whats-new-content pre code {
-  background: transparent;
-  padding: 0;
-  border-radius: 0;
-  font-size: inherit;
-  color: inherit;
-}
-
-/* Horizontal rule — separates package sections */
-.whats-new-content hr {
-  margin-top: 1.25rem;
-  margin-bottom: 1.25rem;
-  border: none;
-  border-top: 1px solid rgb(39 39 42 / 0.7); /* zinc-800/70 */
 }
 
 /* Landing bots-showcase chat bubble pop-in */

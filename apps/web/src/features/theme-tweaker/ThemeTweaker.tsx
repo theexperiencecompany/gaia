@@ -16,6 +16,7 @@ import {
 } from "@/config/theme/palette";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { setTheme, useTheme } from "@/lib/theme/theme";
+import "./theme-tweaker.css";
 
 type Group = keyof LightPalette;
 

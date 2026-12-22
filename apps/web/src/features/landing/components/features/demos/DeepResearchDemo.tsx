@@ -259,7 +259,7 @@ export default function DeepResearchDemo() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease }}
-            className="rounded-xl border border-[#00bbff]/20 bg-[#00bbff]/10 p-3 text-xs text-[#00bbff]"
+            className="rounded-xl border border-accent/20 bg-accent/10 p-3 text-xs text-accent"
           >
             3 sources analyzed · 12 citations extracted · Synthesis ready
           </m.div>

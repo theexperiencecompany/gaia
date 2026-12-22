@@ -11,7 +11,7 @@ import { routing } from "@/i18n/routing";
 import AnalyticsLayout from "@/layouts/AnalyticsLayout";
 import RootProviders from "@/layouts/RootProviders";
 import { siteConfig } from "@/lib/seo";
-import { THEME_BOOT_SCRIPT } from "@/lib/theme/theme";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme/bootScript";
 
 const OG_LOCALE_MAP: Record<string, string> = {
   en: "en_US",

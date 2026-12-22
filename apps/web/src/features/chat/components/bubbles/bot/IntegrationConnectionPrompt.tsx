@@ -86,9 +86,7 @@ function InlineConnectAction({
             className="mt-0.5 shrink-0 text-warning-500"
             size={16}
           />
-          <p className="text-xs text-warning-700 dark:text-warning-400">
-            {error}
-          </p>
+          <p className="text-xs text-warning-400">{error}</p>
         </div>
       )}
 

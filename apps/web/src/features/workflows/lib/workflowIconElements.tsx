@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { inkFromColor } from "@/utils/colorUtils";
 import type { WorkflowIconElements } from "../components/shared/WorkflowIconElements";
 import { WORKFLOW_ICON_MAP } from "../constants/workflowIconCatalog";
 import {
@@ -17,7 +18,7 @@ export function workflowIconElement(
   return (
     <def.Icon
       size={size}
-      style={iconColor ? { color: iconColor } : undefined}
+      style={iconColor ? { color: inkFromColor(iconColor) } : undefined}
     />
   );
 }

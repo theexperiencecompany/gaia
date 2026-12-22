@@ -383,11 +383,11 @@
   /* hue secondary (chipVariants): v2's dark secondary, #9353d3 at 20% behind its #ae7ede text. */
   /* hue brand (chipVariants): v2's flat primary chip whose label was text-primary, the brand #00bbff. */
   .gaia-hue-brand {
-    --accent-soft-foreground: var(--accent);
+    --accent-soft-foreground: var(--text-color-accent);
   }
   .gaia-hue-secondary {
     --accent-soft: color-mix(in oklab, #9353d3 20%, transparent);
-    --accent-soft-foreground: #ae7ede;
+    --accent-soft-foreground: var(--gaia-hue-secondary-ink);
   }
 
   /* ComboBoxInput (components/shared/ComboBoxInput.tsx): start/end content sits
@@ -497,7 +497,7 @@
   }
   .avatar.gaia-avatar-tile {
     border-radius: var(--gaia-radius-md);
-    background-color: var(--color-zinc-900);
+    background-color: var(--background-color-zinc-900);
   }
   /* v3's optional ListContainer paints the track and is a block, so in a column
      (a modal body) the track spans the row; v2's track hugged its tabs. */
@@ -712,7 +712,7 @@
   .table-root.gaia-table-card {
     padding: var(--gaia-table-card-padding);
     border-radius: var(--gaia-radius-lg);
-    background-color: var(--color-zinc-900);
+    background-color: var(--background-color-zinc-900);
     box-shadow: var(--gaia-table-card-shadow);
   }
   .table-root.gaia-table-plain {
@@ -786,7 +786,7 @@
   /* checkboxVariants({ ring }): an unchecked control as a dashed ring in its colour. */
   .checkbox.gaia-checkbox-ring:not([data-selected="true"]) .checkbox__control {
     border: 1px dashed var(--gaia-checkbox-ring-color);
-    background-color: var(--color-zinc-900);
+    background-color: var(--background-color-zinc-900);
   }
   .gaia-checkbox-ring-danger {
     --gaia-checkbox-ring-color: var(--color-red-500);
@@ -798,7 +798,7 @@
     --gaia-checkbox-ring-color: var(--color-blue-500);
   }
   .gaia-checkbox-ring-muted {
-    --gaia-checkbox-ring-color: var(--color-zinc-500);
+    --gaia-checkbox-ring-color: var(--border-color-zinc-500);
   }
   /* shape sharp/sm/md/xl: a fixed radius whatever the control's size (v2's radius prop). */
   :is(.textfield, .select, .combo-box, .search-field, .number-field, .input, .textarea, .input-group).gaia-sharp {

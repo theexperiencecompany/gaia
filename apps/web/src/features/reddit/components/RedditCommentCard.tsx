@@ -71,7 +71,7 @@ export default function RedditCommentCard({
                 </div>
 
                 {/* Score */}
-                <div className="flex items-center gap-1 text-xs text-[#FF4500]">
+                <div className="flex items-center gap-1 text-xs text-reddit">
                   <ArrowUp02Icon width={18} height={18} />
                   <span className="font-medium">
                     {formatNumber(comment.score)}
@@ -90,7 +90,7 @@ export default function RedditCommentCard({
                   href={`https://reddit.com${comment.permalink}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-block text-xs text-[#FF4500] transition-colors hover:text-orange-300"
+                  className="inline-block text-xs text-reddit transition-colors hover:text-orange-300"
                 >
                   View on Reddit →
                 </a>

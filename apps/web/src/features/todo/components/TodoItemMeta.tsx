@@ -19,6 +19,7 @@ import { memo } from "react";
 import { shapeVariants } from "@/components/shared/shape";
 import { toneVariants } from "@/components/shared/tone";
 import { Priority, type Project, type Todo } from "@/types/features/todoTypes";
+import { inkFromColor } from "@/utils/colorUtils";
 
 interface TodoItemMetaProps {
   todo: Todo;
@@ -176,7 +177,11 @@ export const TodoItemMeta = memo(function TodoItemMeta({
           className={shapeVariants({ shape: "sm" })}
           size="sm"
           variant="soft"
-          style={{ color: todoProject.color ?? undefined }}
+          style={
+            todoProject.color
+              ? { color: inkFromColor(todoProject.color) }
+              : undefined
+          }
         >
           <Folder02Icon width={15} height={15} className="mx-1" />
           <Chip.Label>{todoProject.name}</Chip.Label>

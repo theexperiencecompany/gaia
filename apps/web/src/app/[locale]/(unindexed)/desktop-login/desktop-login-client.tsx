@@ -145,7 +145,7 @@ export function DesktopLoginClient({
   };
 
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center bg-black">
+    <div className="relative flex min-h-screen w-full items-center justify-center bg-background">
       <div className="fixed inset-0 z-0 opacity-60">
         <ProgressiveImage
           webpSrc="/images/wallpapers/ethereal_alpine_valley.webp"

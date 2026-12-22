@@ -87,11 +87,26 @@
   /* v2 default-foreground: white on its zinc default and light buttons (v3: snow #fcfcfc) */
   --default-foreground: #ffffff;
   /* v2 flat field hover: default-200, zinc-700 */
-  --field-hover: var(--color-zinc-700);
+  --field-hover: var(--background-color-zinc-700);
   /* v2 flat default text: default-700, zinc-200 in dark */
-  --default-soft-foreground: var(--color-zinc-200);
+  --default-soft-foreground: var(--text-color-zinc-200);
   --default-soft: color-mix(in oklab, #3f3f46 40%, transparent);
   --default-soft-hover: color-mix(in oklab, #3f3f46 60%, transparent);
+}
+
+/* What HeroUI's own text reads, for controls on a photo or a coloured fill in either theme. */
+.on-media {
+  --foreground: #ecedee;
+  --muted: #a1a1aa;
+}
+
+/* Light: the readable ink of each status, on its own soft tint. */
+.light {
+  --muted: var(--text-color-zinc-500);
+  --accent-soft-foreground: var(--text-color-accent);
+  --success-soft-foreground: var(--text-color-success);
+  --warning-soft-foreground: var(--text-color-warning);
+  --danger-soft-foreground: var(--text-color-danger);
 }
 
 html {
@@ -119,6 +134,9 @@ html {
 /* GAIA control dimensions: v2's sizes on v3's components, which ship pill radii,
    a 36px desktop button and font-weight 500. Read only by gaia.css. */
 :root {
+  --gaia-hue-secondary-ink: #ae7ede;
+  /* inkFromColor (utils/colorUtils.ts) */
+  --picked-ink-depth: 0%;
   --gaia-radius-xs: 0.125rem;
   --gaia-radius-sm: 0.5rem;
   --gaia-radius-md: 0.75rem;
@@ -132,7 +150,7 @@ html {
   --gaia-list-gap: 0.125rem;
   --gaia-list-inset: 0.5rem;
   --gaia-list-max-height: 16.5rem;
-  --gaia-field-active: var(--color-zinc-700);
+  --gaia-field-active: var(--background-color-zinc-700);
   --gaia-combo-clear-end: 2.25rem;
   --gaia-combo-input-clear-end: 4.25rem;
   --gaia-combo-trigger-end: 0.75rem;
@@ -147,20 +165,20 @@ html {
   --gaia-shadow-medium: 0 0 15px 0 rgb(0 0 0 / 0.06), 0 2px 30px 0 rgb(0 0 0 / 0.22), inset 0 0 1px 0 rgb(255 255 255 / 0.15);
   --gaia-shadow-underline: 0 1px 0 0 rgb(0 0 0 / 0.05);
   --gaia-table-card-shadow: var(--gaia-shadow-small);
-  --gaia-table-row-selected: color-mix(in oklab, var(--color-zinc-700) 60%, transparent);
-  --gaia-table-row-hover: color-mix(in oklab, var(--color-zinc-800) 70%, transparent);
+  --gaia-table-row-selected: color-mix(in oklab, var(--background-color-zinc-700) 60%, transparent);
+  --gaia-table-row-hover: color-mix(in oklab, var(--background-color-zinc-800) 70%, transparent);
   --gaia-table-cell-padding-y: 0.5rem;
   --gaia-table-cell-padding-x: 0.75rem;
-  --gaia-field-translucent: color-mix(in oklab, var(--color-zinc-800) 50%, transparent);
-  --gaia-field-translucent-hover: color-mix(in oklab, var(--color-zinc-700) 50%, transparent);
-  --gaia-field-subtle: color-mix(in oklab, var(--color-zinc-800) 30%, transparent);
-  --gaia-field-subtle-hover: color-mix(in oklab, var(--color-zinc-800) 50%, transparent);
-  --gaia-overlay-raised: var(--color-zinc-800);
+  --gaia-field-translucent: color-mix(in oklab, var(--background-color-zinc-800) 50%, transparent);
+  --gaia-field-translucent-hover: color-mix(in oklab, var(--background-color-zinc-700) 50%, transparent);
+  --gaia-field-subtle: color-mix(in oklab, var(--background-color-zinc-800) 30%, transparent);
+  --gaia-field-subtle-hover: color-mix(in oklab, var(--background-color-zinc-800) 50%, transparent);
+  --gaia-overlay-raised: var(--background-color-zinc-800);
   --gaia-overlay-secondary: var(--color-secondary-bg);
   /* v2 backdrop="opaque": bg-overlay/50 */
   --gaia-overlay-scrim: rgb(0 0 0 / 0.5);
   --gaia-soft-tint-light: 15%;
-  --gaia-separator-raised: color-mix(in oklab, var(--color-zinc-700) 50%, transparent);
+  --gaia-separator-raised: color-mix(in oklab, var(--border-color-zinc-700) 50%, transparent);
   --gaia-button-weight: 400;
   --gaia-chip-weight: 400;
   --gaia-button-sm-height: 2rem;
@@ -189,10 +207,10 @@ html {
   --gaia-field-inside-sm-textarea-padding-top: 1.75rem;
   --gaia-field-inside-textarea-padding-top: 1.875rem;
   --gaia-field-inside-textarea-padding-bottom: 0.625rem;
-  --gaia-field-label-inside-color: var(--color-zinc-300);
+  --gaia-field-label-inside-color: var(--text-color-zinc-300);
   --gaia-avatar-ring-gap: 2px;
   --gaia-avatar-ring-width: 2px;
-  --gaia-avatar-ring-color: var(--color-zinc-700);
+  --gaia-avatar-ring-color: var(--border-color-zinc-700);
   --gaia-modal-xl: 36rem;
   --gaia-modal-2xl: 42rem;
   --gaia-modal-3xl: 48rem;
@@ -221,7 +239,7 @@ html {
   --gaia-tooltip-line-height: 1.25rem;
   --gaia-field-height: 2.5rem;
   --gaia-field-line-height: 1.25rem;
-  --gaia-field-background: var(--color-zinc-800);
+  --gaia-field-background: var(--background-color-zinc-800);
   --gaia-slider-sm-track: 0.25rem;
   --gaia-slider-sm-thumb: 1.25rem;
   --gaia-slider-sm-thumb-inner: 1rem;
@@ -230,4 +248,9 @@ html {
   /* quiet hours */
   --gaia-slider-indigo-thumb: var(--color-indigo-300);
   --gaia-slider-indigo-fill: color-mix(in oklab, var(--color-indigo-400) 70%, transparent);
+}
+
+:root.light {
+  --gaia-hue-secondary-ink: #6b34a8;
+  --picked-ink-depth: 50%;
 }

@@ -245,3 +245,8 @@ function hslToRgb(
     b: Math.round(b),
   };
 }
+
+/** Text or an icon in a colour the user picked: as picked on dark, deepened on light so it stays readable. */
+export function inkFromColor(color: string): string {
+  return `color-mix(in oklab, ${color}, black var(--picked-ink-depth))`;
+}

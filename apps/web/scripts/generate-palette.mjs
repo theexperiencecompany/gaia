@@ -21,9 +21,11 @@ const SHEETS = {
   "palette-theme.css": [HEADER, "@theme {", ...dark, "}", ""],
   "palette-scopes.css": [
     HEADER,
-    "/* on-media: content on a photo, a coloured fill or a terminal keeps its dark-theme colours in both themes. */",
+    "/* on-media: content on a photo, a coloured fill or a terminal keeps its dark-theme colours in both themes;",
+    "   a solid black surface always is one. */",
     ".dark,",
-    ".on-media {",
+    ".on-media,",
+    ".bg-black {",
     ...dark,
     "}",
     "",

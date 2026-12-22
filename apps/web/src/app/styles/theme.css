@@ -15,34 +15,31 @@
   /* For toasts */
 
   /* Colors */
-  --normal-bg: var(--color-primary-bg);
   --color-white: #ffffff;
-  --color-white-foreground: #000000;
+
+  /* Brands GAIA shows content from */
+  --color-reddit: #ff4500;
+  --color-twitter: #1d9bf0;
+
+  --color-selection: #00364b;
+  /* The file drop zone's gradient start */
+  --color-accent-deep: #092a36;
+  /* Usage past the plan's limit */
+  --color-over-limit: #ff453a;
 
   /* Command colors */
-  --color-command-bg: #1e293b;
-  --color-command-text: #f8fafc;
-  --color-command-border: #334155;
 
   /* Sidebar colors */
   --color-sidebar: hsl(var(--sidebar-background));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
-  --color-sidebar-primary: hsl(var(--sidebar-primary));
-  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
-  --color-sidebar-accent: hsl(var(--sidebar-accent));
-  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
   --color-sidebar-border: hsl(var(--sidebar-border));
-  --color-sidebar-ring: hsl(var(--sidebar-ring));
 
   /* v2's warning ramp (@heroui/theme colors.ts), the one status colour with steps. */
   --color-warning-50: #fefce8;
   --color-warning-100: #fdedd3;
-  --color-warning-200: #fbdba7;
   --color-warning-300: #f9c97c;
   --color-warning-400: #f7b750;
   --color-warning-500: #f5a524;
-  --color-warning-600: #c4841d;
-  --color-warning-700: #936316;
   --color-warning-800: #62420e;
   --color-warning-900: #312107;
 
@@ -50,19 +47,13 @@
 
   /* Border radius */
   --radius: 0.5rem;
-  --border-radius-lg: var(--radius);
-  --border-radius-md: calc(var(--radius) - 2px);
-  --border-radius-sm: calc(var(--radius) - 4px);
 
   /* Animations */
   --animate-shine: shine 1s linear infinite;
   --animate-shine-border: shine-border var(--duration, 14s) infinite linear;
-  --animate-orbit: orbit calc(var(--duration) * 1s) linear infinite;
-  --animate-grid: grid 15s linear infinite;
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
   --animate-shimmer: shimmer 2s linear infinite;
-  --animate-shake: shake 0.7s ease-in-out;
   --animate-icon-sway: icon-sway 3.2s ease-in-out infinite;
   --animate-scale-in: scale-in 0.4s ease-out forwards;
   --animate-caret-blink: caret-blink 1.25s ease-out infinite;
@@ -72,12 +63,9 @@
 .dark {
   --color-warning-50: #312107;
   --color-warning-100: #62420e;
-  --color-warning-200: #936316;
   --color-warning-300: #c4841d;
   --color-warning-400: #f5a524;
   --color-warning-500: #f7b750;
-  --color-warning-600: #f9c97c;
-  --color-warning-700: #fbdba7;
   --color-warning-800: #fdedd3;
   --color-warning-900: #fefce8;
 }

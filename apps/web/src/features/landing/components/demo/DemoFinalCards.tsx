@@ -108,7 +108,7 @@ function SocialContentCard() {
                   {p.name}
                 </span>
                 {p.verified && (
-                  <CheckmarkBadge02Icon className="h-3.5 w-3.5 shrink-0 text-[#1d9bf0]" />
+                  <CheckmarkBadge02Icon className="h-3.5 w-3.5 shrink-0 text-twitter" />
                 )}
               </div>
               <div className="flex items-center gap-1.5">
@@ -128,7 +128,7 @@ function SocialContentCard() {
           {/* Hashtags */}
           <div className="flex flex-wrap gap-1">
             {p.hashtags.map((tag) => (
-              <span key={tag} className="text-[11px] text-[#1d9bf0]">
+              <span key={tag} className="text-[11px] text-twitter">
                 {tag}
               </span>
             ))}

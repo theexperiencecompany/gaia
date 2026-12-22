@@ -887,15 +887,19 @@ const notificationFixture: Record<string, unknown> = {
   notifications: [
     {
       id: "n1",
-      title: "Deployment succeeded",
-      body: "gaia-mobile build 1042 is live.",
+      content: {
+        title: "Deployment succeeded",
+        body: "gaia-mobile build 1042 is live.",
+      },
       type: "deploy",
       created_at: "2026-04-17T10:05:00Z",
     },
     {
       id: "n2",
-      title: "New message from Sarah",
-      body: "Looking great! One small nit on the weather card…",
+      content: {
+        title: "New message from Sarah",
+        body: "Looking great! One small nit on the weather card…",
+      },
       type: "email",
       created_at: "2026-04-17T09:47:00Z",
     },

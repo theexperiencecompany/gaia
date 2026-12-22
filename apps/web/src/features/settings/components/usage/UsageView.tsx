@@ -837,7 +837,7 @@ function FeatureRow({
       <span className="min-w-16 shrink-0 text-right text-xs tabular-nums text-zinc-500">
         {/* Over-limit is legitimate (plan change, automated triggers) — mark it
             instead of letting "29/20" read like a rendering bug. */}
-        <span className={p.used > p.limit ? "text-[#ff453a]" : undefined}>
+        <span className={p.used > p.limit ? "text-over-limit" : undefined}>
           {p.used.toLocaleString()}
         </span>
         /{p.limit.toLocaleString()}

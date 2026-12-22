@@ -1,13 +1,11 @@
+"use client";
+
 import { useSyncExternalStore } from "react";
+import { THEME_STORAGE_KEY } from "@/lib/theme/bootScript";
 
 export type Theme = "dark" | "light";
 
 const DEFAULT_THEME: Theme = "dark";
-const STORAGE_KEY = "gaia-theme";
-
-/** Runs before first paint, so a light-theme reload never flashes dark; storage can throw when cookies are blocked. */
-export const THEME_BOOT_SCRIPT = `try{if(localStorage.getItem("${STORAGE_KEY}")==="light"){document.documentElement.classList.replace("dark","light")}}catch{}`;
-
 export function getTheme(): Theme {
   return document.documentElement.classList.contains("light")
     ? "light"
@@ -18,7 +16,7 @@ export function getTheme(): Theme {
 export function setTheme(theme: Theme): void {
   document.documentElement.classList.remove("dark", "light");
   document.documentElement.classList.add(theme);
-  localStorage.setItem(STORAGE_KEY, theme);
+  localStorage.setItem(THEME_STORAGE_KEY, theme);
 }
 
 function subscribe(onChange: () => void): () => void {

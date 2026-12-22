@@ -52,7 +52,7 @@ export default function RedditPostCard({ post }: RedditPostCardProps) {
           <div className="min-w-0 flex-1">
             {/* Subreddit & Author */}
             <div className="mb-1.5 flex items-center gap-2 text-xs">
-              <span className="font-semibold text-[#FF4500]">
+              <span className="font-semibold text-reddit">
                 {post.subreddit}
               </span>
               <span className="text-gray-500">•</span>
@@ -71,7 +71,7 @@ export default function RedditPostCard({ post }: RedditPostCardProps) {
                 rel="noopener noreferrer"
                 className="block cursor-pointer"
               >
-                <h3 className="text-base leading-snug font-semibold text-white transition-colors group-hover:text-[#FF4500]">
+                <h3 className="text-base leading-snug font-semibold text-white transition-colors group-hover:text-reddit">
                   {post.title}
                 </h3>
               </a>
@@ -118,8 +118,8 @@ export default function RedditPostCard({ post }: RedditPostCardProps) {
         <div className="flex items-center gap-4 pt-2">
           {/* Upvotes */}
           <div className="flex items-center gap-1.5 text-sm">
-            <ArrowUp02Icon height={18} width={18} className="text-[#FF4500]" />
-            <span className="font-medium text-[#FF4500]">
+            <ArrowUp02Icon height={18} width={18} className="text-reddit" />
+            <span className="font-medium text-reddit">
               {formatNumber(post.score)}
             </span>
             {post.upvote_ratio && (
@@ -139,7 +139,7 @@ export default function RedditPostCard({ post }: RedditPostCardProps) {
           <button
             type="button"
             onClick={handleOpenPost}
-            className="ml-auto text-xs text-gray-400 transition-colors hover:text-[#FF4500]"
+            className="ml-auto text-xs text-gray-400 transition-colors hover:text-reddit"
           >
             View on Reddit →
           </button>

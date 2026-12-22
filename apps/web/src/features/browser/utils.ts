@@ -29,8 +29,8 @@ export const BROWSER_STATUS_META: Record<
   running: {
     label: "Working",
     color: "primary",
-    dot: "bg-[#00bbff]",
-    text: "text-[#00bbff]",
+    dot: "bg-accent",
+    text: "text-accent",
   },
   awaiting_user: {
     label: "Action needed",

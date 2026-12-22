@@ -100,7 +100,7 @@ export default function ComposerLeft({
                   className={cn(
                     "cursor-pointer rounded-lg px-3 py-2",
                     currentMode === item.id
-                      ? "bg-[#00bbff50] text-accent focus:bg-[#00bbff50] focus:text-accent"
+                      ? "bg-accent/31 text-accent focus:bg-accent/31 focus:text-accent"
                       : "focus:bg-zinc-800 focus:text-white",
                   )}
                 >

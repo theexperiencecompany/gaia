@@ -1,5 +1,6 @@
 "use client";
 
+import { inkFromColor } from "@/utils/colorUtils";
 import { WORKFLOW_ICON_MAP } from "../../constants/workflowIconCatalog";
 import {
   CustomIconTile,
@@ -20,7 +21,7 @@ export default function CatalogWorkflowIcons({
       iconElement={
         <def.Icon
           size={categoryProps.iconSize}
-          style={iconColor ? { color: iconColor } : undefined}
+          style={iconColor ? { color: inkFromColor(iconColor) } : undefined}
         />
       }
       iconColor={iconColor}

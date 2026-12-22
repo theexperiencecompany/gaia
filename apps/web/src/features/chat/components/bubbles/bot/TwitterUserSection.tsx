@@ -80,7 +80,7 @@ function TwitterUserCard({
                 {user.name}
               </span>
               {user.verified && (
-                <CheckmarkBadge02Icon className="h-4 w-4 text-[#1d9bf0] shrink-0" />
+                <CheckmarkBadge02Icon className="h-4 w-4 text-twitter shrink-0" />
               )}
             </div>
             <span className="text-xs text-zinc-400">@{user.username}</span>
@@ -116,7 +116,7 @@ function TwitterUserCard({
         {user.url && (
           <div className="flex items-center gap-1">
             <LinkIcon className="h-3.5 w-3.5" />
-            <span className="text-[#1d9bf0] hover:underline truncate max-w-[150px]">
+            <span className="text-twitter hover:underline truncate max-w-[150px]">
               {user.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
             </span>
           </div>

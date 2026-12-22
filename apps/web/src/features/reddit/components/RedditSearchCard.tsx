@@ -69,7 +69,7 @@ export default function RedditSearchCard({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex items-center gap-1.5 text-xs">
-                      <span className="font-semibold text-[#FF4500]">
+                      <span className="font-semibold text-reddit">
                         {post.subreddit}
                       </span>
                       <span className="text-gray-500">•</span>
@@ -79,7 +79,7 @@ export default function RedditSearchCard({
                         {formatTime(post.created_utc)}
                       </span>
                     </div>
-                    <h4 className="line-clamp-2 text-sm leading-snug font-medium text-white group-hover:text-[#FF4500]">
+                    <h4 className="line-clamp-2 text-sm leading-snug font-medium text-white group-hover:text-reddit">
                       {post.title}
                     </h4>
                   </div>
@@ -94,7 +94,7 @@ export default function RedditSearchCard({
 
                 {/* Stats */}
                 <div className="flex items-center gap-3 text-xs">
-                  <div className="flex items-center gap-1 text-[#FF4500]">
+                  <div className="flex items-center gap-1 text-reddit">
                     <ArrowUp02Icon width={18} height={18} />
                     <span className="font-medium">
                       {formatNumber(post.score)}

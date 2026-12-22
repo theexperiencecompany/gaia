@@ -66,7 +66,7 @@ export default function RedditCreatedCard({
                 <Link
                   href={`https://reddit.com${item.data.permalink}`}
                   target="_blank"
-                  className="ml-auto flex items-center gap-1.5 text-xs text-[#FF4500] transition-colors hover:text-orange-300"
+                  className="ml-auto flex items-center gap-1.5 text-xs text-reddit transition-colors hover:text-orange-300"
                 >
                   View on Reddit
                   <LinkSquare02Icon className="h-3.5 w-3.5" />
@@ -78,7 +78,7 @@ export default function RedditCreatedCard({
                   <Link
                     href={(item.data as RedditPostCreatedData).url || ""}
                     target="_blank"
-                    className="ml-auto flex items-center gap-1.5 text-xs text-[#FF4500] transition-colors hover:text-orange-300"
+                    className="ml-auto flex items-center gap-1.5 text-xs text-reddit transition-colors hover:text-orange-300"
                   >
                     View on Reddit
                     <LinkSquare02Icon className="h-3.5 w-3.5" />

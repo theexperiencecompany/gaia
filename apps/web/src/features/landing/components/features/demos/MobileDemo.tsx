@@ -29,7 +29,7 @@ function ChatScreen() {
       <div className="flex flex-col gap-2 px-3 pt-3 flex-1">
         {/* User bubble */}
         <div className="flex justify-end">
-          <span className="text-[10px] bg-[#00bbff]/20 text-[#00bbff] rounded-xl px-2 py-1.5 max-w-[75%]">
+          <span className="text-[10px] bg-accent/20 text-accent rounded-xl px-2 py-1.5 max-w-[75%]">
             What should I focus on today?
           </span>
         </div>
@@ -62,7 +62,7 @@ function TodosScreen() {
             <div
               className={`w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center ${
                 item.done
-                  ? "bg-[#00bbff] border-[#00bbff]"
+                  ? "bg-accent border-accent"
                   : "border-zinc-600 bg-transparent"
               }`}
             >
@@ -111,7 +111,7 @@ function WorkflowScreen() {
           <div className="flex items-center gap-2">
             {/* Spinning indicator */}
             <m.div
-              className="w-3 h-3 rounded-full border-2 border-[#00bbff] border-t-transparent shrink-0"
+              className="w-3 h-3 rounded-full border-2 border-accent border-t-transparent shrink-0"
               animate={{ rotate: 360 }}
               transition={{
                 duration: 0.8,
@@ -139,8 +139,8 @@ function NotificationScreen() {
       <div className="px-3 pt-10">
         <div className="rounded-2xl bg-zinc-800 p-3">
           <div className="flex items-center gap-1.5 mb-1">
-            <div className="w-4 h-4 rounded-full bg-[#00bbff]/20 flex items-center justify-center">
-              <div className="w-2 h-2 rounded-full bg-[#00bbff]" />
+            <div className="w-4 h-4 rounded-full bg-accent/20 flex items-center justify-center">
+              <div className="w-2 h-2 rounded-full bg-accent" />
             </div>
             <span className="text-[9px] font-semibold text-zinc-300">
               GAIA · Daily Briefing Ready

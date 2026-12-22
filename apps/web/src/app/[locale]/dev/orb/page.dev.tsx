@@ -12,7 +12,7 @@ export default function OrbDevPage() {
   const [large, setLarge] = useState(false);
 
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-10 bg-[#111111]">
+    <div className="flex h-screen flex-col items-center justify-center gap-10 bg-primary-bg">
       <GaiaOrb state={state} className={large ? "size-[28rem]" : "size-48"} />
 
       <div className="flex items-center gap-2">

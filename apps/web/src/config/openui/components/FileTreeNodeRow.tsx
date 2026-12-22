@@ -36,7 +36,7 @@ function NodeTypeIcon({
     );
   }
   return node.type === "dir" ? (
-    <Folder02Icon className="w-4 h-4 shrink-0 text-[#00bbff]" />
+    <Folder02Icon className="w-4 h-4 shrink-0 text-accent" />
   ) : (
     <File01Icon className="w-4 h-4 shrink-0 text-zinc-500" />
   );
