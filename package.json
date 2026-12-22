@@ -24,6 +24,11 @@
     "quality:framework-pair": "node scripts/ci/checks.mjs framework-pair",
     "test:e2e": "e2e run"
   },
+  "manypkg": {
+    "ignoredRules": [
+      "ROOT_HAS_PROD_DEPENDENCIES"
+    ]
+  },
   "dependencies": {
     "@nx/docker": "^24.0.0",
     "nx": "^24.0.0"
