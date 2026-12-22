@@ -66,10 +66,9 @@ cmd_prepare() {
   if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
     # The API (Rust + Python) and web (Next.js) image builds outgrow the stock
     # runner's free disk; these toolchains are never used by this lane.
-    ci_group "free runner disk"
-    sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+    # In the background: deleting them took 90 s, and the build fills the disk slower.
     df -h /
-    ci_endgroup
+    nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
   fi
 
   # `gaia up` boots the recorded install; record this checkout so it never clones.

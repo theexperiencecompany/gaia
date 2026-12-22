@@ -15,7 +15,7 @@ triggers with a declared poll interval coalesce — a meeting reminder delayed
 by its window is a missed meeting.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import json
@@ -29,7 +29,7 @@ from app.constants.log_tags import LogTag
 from app.constants.trigger_gates import QUIET_HOURS_CONTEXT_KEY
 from app.constants.triggers import PER_EMAIL_TRIGGER_NAMES
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK
-from app.db.redis import redis_cache
+from app.db.redis import AsyncRedisCommands, redis_cache
 from app.models.trigger_configs import GmailPollInboxConfig
 from app.models.trigger_gate_models import QuietHoursHold
 from app.models.workflow_models import TriggerConfig
@@ -40,6 +40,10 @@ from shared.py.wide_events import log
 
 # One list per workflow holding the JSON payloads awaiting their batched run.
 TRIGGER_BATCH_KEY = "trigger_batch:{workflow_id}"
+# How many runs in a row have failed and given this batch's events back.
+TRIGGER_BATCH_RETURNS_KEY = "{batch_key}:returns"
+# Each retry costs the user a run, and a run that failed three times will fail again.
+MAX_TRIGGER_BATCH_RETURNS = 2
 # The drain at the end of one night's quiet hours, so every path that defers to it is one job.
 TRIGGER_BATCH_HELD_JOB_ID = "trigger_batch:{workflow_id}:held:{until}"
 
@@ -95,6 +99,13 @@ def coalesce_window_seconds(trigger_config: TriggerConfig) -> int:
 
 def _batch_ttl_seconds(window_seconds: int) -> int:
     return max(window_seconds * TRIGGER_BATCH_TTL_MULTIPLIER, TRIGGER_BATCH_TTL_FLOOR_SECONDS)
+
+
+async def _keep_batch(client: AsyncRedisCommands, batch_key: str, window_seconds: int) -> None:
+    """Renew a batch for another window, with its count of failed runs, which must not lapse first."""
+    ttl = _batch_ttl_seconds(window_seconds)
+    await client.expire(batch_key, ttl)
+    await client.expire(TRIGGER_BATCH_RETURNS_KEY.format(batch_key=batch_key), ttl)
 
 
 async def buffer_batch_event(
@@ -255,9 +266,7 @@ async def hold_trigger_batch(
         )
         return False
     defer_seconds = _seconds_until(until)
-    await client.expire(
-        TRIGGER_BATCH_KEY.format(workflow_id=workflow_id), _batch_ttl_seconds(defer_seconds)
-    )
+    await _keep_batch(client, TRIGGER_BATCH_KEY.format(workflow_id=workflow_id), defer_seconds)
     drain = _held_drain(workflow_id, until, context)
     pool = await RedisPoolManager.get_pool()
     await enqueue_worker_job(
@@ -300,6 +309,33 @@ async def drain_trigger_batch(batch_key: str) -> list[dict[str, object]] | None:
     return events
 
 
+async def give_back_trigger_batch(
+    batch_key: str, events: Sequence[Mapping[str, object]], window_seconds: int
+) -> bool:
+    """Put a failed run's events back ahead of newer ones, for the next run to carry.
+
+    Returns False, dropping them, once MAX_TRIGGER_BATCH_RETURNS runs in a row have failed.
+    """
+    returns_key = TRIGGER_BATCH_RETURNS_KEY.format(batch_key=batch_key)
+    client = redis_cache.client
+    ttl = _batch_ttl_seconds(window_seconds)
+    if await client.incr(returns_key) > MAX_TRIGGER_BATCH_RETURNS:
+        await client.delete(returns_key)
+        return False
+    async with client.pipeline(transaction=True) as pipe:  # pragma: no mutate
+        pipe.lpush(batch_key, *(json.dumps(event) for event in reversed(events)))
+        pipe.ltrim(batch_key, -MAX_TRIGGER_BATCH_EVENTS, -1)
+        pipe.expire(batch_key, ttl)
+        pipe.expire(returns_key, ttl)
+        await pipe.execute()
+    return True
+
+
+async def forget_trigger_batch_returns(batch_key: str) -> None:
+    """Restart the count of failed runs in a row, after one that dealt with its events."""
+    await redis_cache.client.delete(TRIGGER_BATCH_RETURNS_KEY.format(batch_key=batch_key))
+
+
 async def schedule_drain_if_refilled(
     batch_key: str,
     window_seconds: int,
@@ -319,7 +355,7 @@ async def schedule_drain_if_refilled(
     # Renew the buffer's TTL alongside the new job: an owner rescheduled over and
     # over (budget wall all day on a short window) would otherwise see the buffer's
     # original TTL expire mid-cycle, silently dropping the events it exists to drain.
-    await client.expire(batch_key, _batch_ttl_seconds(window_seconds))
+    await _keep_batch(client, batch_key, window_seconds)
 
     pool = await RedisPoolManager.get_pool()
     await enqueue_worker_job(
