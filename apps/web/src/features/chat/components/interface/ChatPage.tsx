@@ -1,6 +1,12 @@
 "use client";
 
-import React, { lazy, type ReactNode, Suspense, useCallback } from "react";
+import React, {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+} from "react";
 import {
   MessageScrollerProvider,
   useMessageScroller,
@@ -14,7 +20,6 @@ import { useActiveConversation } from "@/features/chat/components/interface/hook
 import { useChatLayout } from "@/features/chat/components/interface/hooks/useChatLayout";
 import { useVoiceModeControls } from "@/features/chat/components/interface/hooks/useVoiceModeControls";
 import { useWorkflowAutoSend } from "@/features/chat/components/interface/hooks/useWorkflowAutoSend";
-import { ChatWithMessages } from "@/features/chat/components/interface/layouts/ChatWithMessages";
 import { NewChatLayout } from "@/features/chat/components/interface/layouts/NewChatLayout";
 import { VoiceControlBarPending } from "@/features/chat/components/voice-agent/VoiceControlBarPending";
 import { VoiceModeBackground } from "@/features/chat/components/voice-agent/VoiceModeBackground";
@@ -32,11 +37,21 @@ const VoiceSession = lazy(() =>
   ),
 );
 
+// The transcript (markdown, every tool card: ~250 KB gzip) loads beside the page, so a new chat never waits for it.
+const loadTranscript = () =>
+  import("@/features/chat/components/interface/layouts/ChatWithMessages").then(
+    (module) => ({ default: module.ChatWithMessages }),
+  );
+const ChatWithMessages = lazy(loadTranscript);
+
 const MainChat = React.memo(function MainChat() {
   // Mounting useIntegrations refreshes the personalized catalog (staleTime: 0)
   // so the composer's tool lock state is current when a chat opens.
   useIntegrations();
   useWorkflowAutoSend();
+  useEffect(() => {
+    void loadTranscript();
+  }, []);
 
   const {
     hasMessages,
@@ -95,11 +110,13 @@ const MainChat = React.memo(function MainChat() {
     const renderVoiceConversation = (bottomBar: ReactNode) => (
       <>
         <VoiceModeBackground />
-        <ChatWithMessages
-          chatRef={chatRef}
-          dragHandlers={dragHandlers}
-          bottomBar={bottomBar}
-        />
+        <Suspense fallback={bottomBar}>
+          <ChatWithMessages
+            chatRef={chatRef}
+            dragHandlers={dragHandlers}
+            bottomBar={bottomBar}
+          />
+        </Suspense>
       </>
     );
     return (
@@ -122,6 +139,14 @@ const MainChat = React.memo(function MainChat() {
     );
   }
 
+  const newChat = (
+    <NewChatLayout
+      dummySectionRef={dummySectionRef}
+      dragHandlers={dragHandlers}
+      composerProps={composerProps}
+    />
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <FileDropModal isDragging={isDragging} />
@@ -129,22 +154,20 @@ const MainChat = React.memo(function MainChat() {
       <FounderLetter hidden={voiceModeActive} />
 
       {useMessagesLayout ? (
-        <ChatWithMessages
-          chatRef={chatRef}
-          dragHandlers={dragHandlers}
-          bottomBar={
-            <>
-              <PaywallNotice className="mb-10" />
-              <Composer {...composerProps} />
-            </>
-          }
-        />
+        <Suspense fallback={newChat}>
+          <ChatWithMessages
+            chatRef={chatRef}
+            dragHandlers={dragHandlers}
+            bottomBar={
+              <>
+                <PaywallNotice className="mb-10" />
+                <Composer {...composerProps} />
+              </>
+            }
+          />
+        </Suspense>
       ) : (
-        <NewChatLayout
-          dummySectionRef={dummySectionRef}
-          dragHandlers={dragHandlers}
-          composerProps={composerProps}
-        />
+        newChat
       )}
     </div>
   );

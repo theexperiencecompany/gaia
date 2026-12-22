@@ -9,14 +9,12 @@ import {
   File01Icon,
 } from "@icons";
 import { formatFileSize } from "@shared/utils";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState, type WheelEvent } from "react";
 import { usePanelDrawsClose } from "@/components/layout/sidebar/RightSidebarSlot";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
-import {
-  FileViewerBody,
-  type ViewMode,
-} from "@/features/chat/components/artifacts/FileViewerBody";
+import type { ViewMode } from "@/features/chat/components/artifacts/FileViewerBody";
 import {
   type FileViewerSource,
   fileViewerSourceUrl,
@@ -28,6 +26,13 @@ import { ShareLinkControls } from "@/features/short-links/components/ShareLinkCo
 import { copyWithFeedback } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { useCloseRightSidebar } from "@/stores/layoutStore";
+
+// Its viewers (markdown, code, tables) load when a file is opened, not with the composer.
+const FileViewerBody = dynamic(() =>
+  import("@/features/chat/components/artifacts/FileViewerBody").then(
+    (module) => module.FileViewerBody,
+  ),
+);
 
 const tabsStyles = tabsVariants({ variant: "solid", size: "sm" });
 
