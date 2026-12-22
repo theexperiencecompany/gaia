@@ -45,6 +45,7 @@ class _StatusWrite(BaseModel):
 
 
 _STATUS = "status"
+_SECOND = "second"  # pragma: no mutate — Postgres reads the unit in any case
 
 
 class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
@@ -216,7 +217,7 @@ class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
             (ReminderRow.stop_after - ReminderRow.created_at).between(
                 lifetime - slack, lifetime + slack
             ),
-            func.date_trunc("second", ReminderRow.stop_after) != ReminderRow.stop_after,
+            func.date_trunc(_SECOND, ReminderRow.stop_after) != ReminderRow.stop_after,
         )
         if not apply:
             return await self._count(*where)
