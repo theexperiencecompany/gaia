@@ -6,7 +6,9 @@ import {
 } from "@shared/conversation";
 import { useDeferredValue } from "react";
 import { BASE_MESSAGE_SCHEMA } from "@/config/registries/baseMessageRegistry";
-import ChatBubbleBot from "@/features/chat/components/bubbles/bot/ChatBubbleBot";
+import ChatBubbleBot, {
+  type BubbleAvatar,
+} from "@/features/chat/components/bubbles/bot/ChatBubbleBot";
 import type { ChatBubbleBotProps } from "@/types/features/chatBubbleTypes";
 import { NoticeLinks } from "./NoticeLinks";
 import { type RowActions, type RowLayout, STOPPED_WORK } from "./rows";
@@ -86,6 +88,12 @@ const draftContent = (draft: StreamDraft): GaiaContent => ({
   retryFrom: null,
 });
 
+/** There is one GAIA: while it works in the loading row, it is not beside its last words too. */
+function avatarOf(layout: RowLayout): BubbleAvatar {
+  if (layout.suppressForBusy) return "away";
+  return layout.isNewest ? "alive" : "still";
+}
+
 /** A GAIA row: a reply (settled or still streaming), a piece of work, or a notice. */
 export function GaiaRow({
   item,
@@ -130,6 +138,7 @@ export function GaiaRow({
         withNext: layout.isGroupedWithNext,
       }}
       hideAvatar={layout.compact}
+      avatar={avatarOf(layout)}
     >
       {shownItem?.kind === SCREEN_ITEM_KIND.NOTICE && (
         <NoticeLinks links={shownItem.links ?? []} />

@@ -25,6 +25,14 @@ const WhatsNewModal = nextDynamic(
   { ssr: false },
 );
 
+const MascotModal = nextDynamic(
+  () =>
+    import("@/features/mascot/components/MascotModal").then((m) => ({
+      default: m.MascotModal,
+    })),
+  { ssr: false },
+);
+
 /** The app shell's floating surfaces, each reading paid-only data. */
 export function PaidShellOverlays() {
   useLightModeSync();
@@ -33,6 +41,8 @@ export function PaidShellOverlays() {
   return (
     <>
       <WhatsNewModal />
+
+      <MascotModal />
 
       {/* Activation checklist; hides itself on /onboarding and /dashboard */}
       <FirstStepsWidget />

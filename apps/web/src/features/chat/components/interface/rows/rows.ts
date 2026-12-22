@@ -136,6 +136,8 @@ export interface RowActions {
 export interface RowLayout {
   isGroupedWithNext: boolean;
   isGroupedWithPrev: boolean;
+  /** The conversation's last row: GAIA is alive beside it when it is its own. */
+  isNewest: boolean;
   suppressForBusy: boolean;
   compact: boolean;
 }

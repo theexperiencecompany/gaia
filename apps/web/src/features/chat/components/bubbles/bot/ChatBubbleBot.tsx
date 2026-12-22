@@ -1,6 +1,6 @@
 // ChatBubbleBot.tsx
 import { timelineShows } from "@shared/conversation";
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { SystemPurpose } from "@/features/chat/api/chatApi";
 import MemoryIndicator from "@/features/chat/components/memory/MemoryIndicator";
@@ -19,10 +19,14 @@ import ImageBubble from "./ImageBubble";
 import TextBubble from "./TextBubble";
 import { useActionsHover } from "./useActionsHover";
 
+export type BubbleAvatar = "alive" | "still" | "away";
+
 export default function ChatBubbleBot(
   props: ChatBubbleBotProps & {
     disableActions?: boolean;
     hideAvatar?: boolean;
+    /** Where the user's GAIA is: alive beside its newest words, a picture beside older ones, or away at work in the loading row. */
+    avatar?: BubbleAvatar;
     grouping?: BubbleGrouping;
     children?: ReactNode;
     /** Per-part reveal cadence; see TextBubble. */
@@ -31,7 +35,6 @@ export default function ChatBubbleBot(
 ) {
   const {
     text,
-    bubbles,
     loading = false,
     message_id,
     pinned,
@@ -45,12 +48,17 @@ export default function ChatBubbleBot(
     error,
     disableActions = false,
     hideAvatar = false,
+    avatar = "still",
     grouping,
     children,
     onRetry,
     isRetrying,
   } = props;
   const partChoreography = resolvePartChoreography(props.partChoreography);
+
+  // GAIA glides down lines that land with it; back from the loading row, it goes straight to the last.
+  const [landsWithLines] = useState(avatar !== "away");
+  const isLanding = avatar === "alive" || !!props.partChoreography;
 
   const actionsRef = useRef<HTMLDivElement>(null);
   const { handleMouseOver, handleMouseOut } = useActionsHover(
@@ -73,15 +81,6 @@ export default function ChatBubbleBot(
     systemPurpose,
   );
 
-  const logoDelay = useMemo(
-    () =>
-      itShouldShowTextBubble
-        ? Math.max(0, (bubbles?.length ?? 0) - 1) *
-          partChoreography.staggerSeconds
-        : 0,
-    [bubbles, itShouldShowTextBubble, partChoreography.staggerSeconds],
-  );
-
   // A failed turn with no response text still shows the quiet error bubble.
   const { hasError, hasContent } = describeBotBubbleContent({
     text: text?.toString(),
@@ -102,7 +101,8 @@ export default function ChatBubbleBot(
   // The error bubble gets the same chrome as a text bubble (avatar + actions,
   // so Retry is reachable).
   const showBubbleChrome = itShouldShowTextBubble || hasError;
-  const showAvatar = !hideAvatar && !grouping?.withNext && showBubbleChrome;
+  const showAvatar =
+    !hideAvatar && avatar !== "away" && !grouping?.withNext && showBubbleChrome;
 
   return (
     <div
@@ -115,16 +115,23 @@ export default function ChatBubbleBot(
     >
       {/*
         Alignment is structural, not per-message. Every bot bubble reserves
-        the avatar lane via a constant left pad (same width as the `ml-10.75`
+        the avatar lane via a constant left pad (same width as the `ml-avatar-lane`
         actions row below), so grouped bubbles can never drift sideways. The
         logo is an absolute overlay pinned to that lane — it never affects
         layout flow — and only the last bubble of a consecutive group (i.e.
         not grouped-with-next) actually renders it.
       */}
       <div className="relative">
-        {showAvatar && <BotBubbleAvatar delaySeconds={logoDelay} />}
+        {showAvatar && (
+          <BotBubbleAvatar
+            cadence={landsWithLines && isLanding ? partChoreography : undefined}
+            isNewest={avatar === "alive"}
+          />
+        )}
 
-        <div className={`chatbubblebot_parent ${hideAvatar ? "" : "pl-10.75"}`}>
+        <div
+          className={`chatbubblebot_parent ${hideAvatar ? "" : "pl-avatar-lane"}`}
+        >
           <div className="flex w-full flex-col gap-2">
             {memory_data && onOpenMemoryModal && (
               <MemoryIndicator

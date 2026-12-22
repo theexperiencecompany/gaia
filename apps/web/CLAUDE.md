@@ -192,6 +192,8 @@ v3 has no `color` on Button (colour folds into `variant`), no `radius`, no `clas
 - Clickable rows/cards converted from `div onClick` for Sonar S1082 (click without keyboard support): landing demo rows (DemoSidebar integrations, DemoIntegrationsView, DemoTodosView, DummySlashCommandDropdown tools), the CLI install page's click-to-copy code block, and the WorkflowDraftCard body — same full-row layout constraint as above. Where the row also holds a HeroUI control, only the non-interactive part is the `<button>` and the control stays its sibling (never a button inside a button).
 - Folded briefs and files that open on press: the brief letter card (`BriefCard`), the folded letter paper (`BriefLetter`), the editions settings cards (`BriefingEditionsSettings`) and the open area of `FileCard` — each is a whole card or a 3D paper stack whose hover and press move its parts, which `<GaiaButton>`'s fixed height, padding and fill cannot hold. `FileCard` keeps focus in the composer by preventing the mousedown default.
 
+- GAIA itself and its looks (`features/mascot/`): the ball that answers a press (`MascotCanvas`) is a circle laid over a canvas and hands it the press's position, and a skin or accessory tile (`LookTile`) is a square picture; `<GaiaButton>`'s height, padding and fill fit neither.
+
 **Do not override HeroUI's look at the call site.** Colour, background, border colour, radius and padding come from the variants in `components/shared/` (DESIGN.md, "How to write frontend code"); a className or style on a HeroUI component carries layout only. A look with no variant gets one, added once, never a per-site class or a constant holding classes.
 
 Two lint checks hold this, and each names the fix when it fails:

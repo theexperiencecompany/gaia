@@ -107,7 +107,7 @@ export function Platforms({ state, dispatch, onConfirmed }: PlatformsProps) {
           <OnboardingBotBubble
             lines={[AWAITING_LINK_LINES[awaitingPlatform]]}
           />
-          <div className="flex flex-wrap items-center gap-2 sm:ml-10.75">
+          <div className="flex flex-wrap items-center gap-2 sm:ml-avatar-lane">
             <Spinner
               size="sm"
               aria-label={`Waiting for ${BOT_PLATFORM_LABELS[awaitingPlatform]}`}

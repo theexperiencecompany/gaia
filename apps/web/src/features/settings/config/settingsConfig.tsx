@@ -27,7 +27,8 @@ import {
 } from "@shared/constants/routes";
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { PostageStampIcon } from "@/components/shared/icons";
+import { GaiaIcon, PostageStampIcon } from "@/components/shared/icons";
+import { MASCOT_SETTINGS_PATH } from "@/features/mascot/config/mascot";
 import { COMPOSIO_SETUP_PATH } from "@/features/settings/api/composioSetupApi";
 import { PROVIDERS_SETTINGS_PATH } from "@/features/settings/components/providers/providerRows";
 import {
@@ -65,6 +66,13 @@ export const settingsPageItems: SettingsMenuItem[] = [
     label: "Account",
     icon: UserCircleIcon,
     href: "/settings/account",
+  },
+  {
+    key: "gaia",
+    label: "Your GAIA",
+    icon: GaiaIcon,
+    href: MASCOT_SETTINGS_PATH,
+    isNew: true,
   },
   {
     key: "linked-accounts",

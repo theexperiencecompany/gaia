@@ -12,6 +12,7 @@ import DevicesSettings from "@/features/settings/components/DevicesSettings";
 import ExperimentalFeaturesSettings from "@/features/settings/components/ExperimentalFeaturesSettings";
 import { IntegrationInstructionsSettings } from "@/features/settings/components/IntegrationInstructionsSettings";
 import LinkedAccountsSettings from "@/features/settings/components/LinkedAccountsSettings";
+import { MascotSettings } from "@/features/settings/components/MascotSettings";
 import { MembersSettings } from "@/features/settings/components/MembersSettings";
 import MemorySettings from "@/features/settings/components/MemorySettings";
 import NotificationSettings from "@/features/settings/components/NotificationSettings";
@@ -41,6 +42,7 @@ const SECTION_PANELS: Record<
   account: (setModalAction) => (
     <AccountSettings setModalAction={setModalAction} />
   ),
+  gaia: () => <MascotSettings />,
   profile: () => <ProfileCardSettings />,
   "linked-accounts": () => <LinkedAccountsSettings />,
   providers: () => <ProvidersSettings />,

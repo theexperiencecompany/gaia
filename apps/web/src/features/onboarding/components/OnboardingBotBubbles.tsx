@@ -2,7 +2,7 @@
  * GAIA's side of an onboarding turn: several lines joined with the same break
  * token chat replies use, so a stage's copy renders as chat does (one avatar,
  * a stacked group) rather than as separate messages. Given a `revealKey` the
- * lines are paced out behind a typing indicator instead of landing at once.
+ * lines are paced out instead of landing at once.
  */
 
 import { OnboardingBotBubble } from "./OnboardingBotBubble";

@@ -200,6 +200,15 @@
 @source "../../../features/landing/components/motionFeatures.ts";
 @source "../../../features/landing/data/landingFaqs.ts";
 @source "../../../features/landing/data/openSourceContent.ts";
+@source "../../../features/mascot/config/figure.ts";
+@source "../../../features/mascot/config/lookCatalog.ts";
+@source "../../../features/mascot/config/mascot.ts";
+@source "../../../features/mascot/hooks/useMascotStill.ts";
+@source "../../../features/mascot/lib/pictures.ts";
+@source "../../../features/mascot/lib/player.ts";
+@source "../../../features/mascot/lib/still.ts";
+@source "../../../features/mascot/utils/badgeName.ts";
+@source "../../../features/mascot/utils/composeLook.ts";
 @source "../../../features/personas/data/getTranslatedPersona.ts";
 @source "../../../features/personas/data/personasData.ts";
 @source "../../../features/pricing/api/pricingApi.ts";

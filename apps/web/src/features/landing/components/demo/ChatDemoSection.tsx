@@ -588,7 +588,7 @@ function ChatDemoWindow() {
                         </div>
 
                         {/* GAIA Image outside bubble */}
-                        <div className="mb-3 ml-10.75 animate-in fade-in slide-in-from-bottom-2 duration-300 delay-200">
+                        <div className="mb-3 ml-avatar-lane animate-in fade-in slide-in-from-bottom-2 duration-300 delay-200">
                           <OgImage />
                         </div>
 
@@ -695,7 +695,7 @@ function ChatDemoWindow() {
                     >
                       {/* Tool calls — above all bot content */}
                       {showTools && (
-                        <div className="mb-2 ml-10.75">
+                        <div className="mb-2 ml-avatar-lane">
                           <MemoDemoToolCalls
                             tools={uc.tools}
                             expanded={toolsExpanded}
@@ -708,7 +708,7 @@ function ChatDemoWindow() {
                       {showFinalCard && (
                         <div
                           key={`card-${uc.id}`}
-                          className="ml-10.75 mb-3 animate-in fade-in slide-in-from-bottom-2 zoom-in-95 duration-300"
+                          className="ml-avatar-lane mb-3 animate-in fade-in slide-in-from-bottom-2 zoom-in-95 duration-300"
                         >
                           <MemoDemoFinalCard type={uc.finalCard} />
                         </div>
@@ -749,7 +749,7 @@ function ChatDemoWindow() {
 
                       {/* Bot hover actions — always last, after all content */}
                       {showResponse && (
-                        <div className="bot-actions ml-10.75 invisible flex flex-col opacity-0 transition-all duration-200 group-hover:visible group-hover:opacity-100">
+                        <div className="bot-actions ml-avatar-lane invisible flex flex-col opacity-0 transition-all duration-200 group-hover:visible group-hover:opacity-100">
                           <span className="p-1 py-2 text-xs text-nowrap text-zinc-400 select-text">
                             just now
                           </span>

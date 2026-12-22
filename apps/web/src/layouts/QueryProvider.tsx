@@ -3,6 +3,7 @@
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { type ReactNode, useState } from "react";
 import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
+import { MASCOT_STILL_QUERY } from "@/features/mascot/hooks/useMascotStill";
 import { getQueryClient } from "@/lib/queryClient";
 import { createIDBPersister } from "./queryPersister";
 
@@ -21,6 +22,7 @@ const PERSISTED_QUERY_KEYS = [
   "tools",
   "unread-emails",
   "upcoming-events",
+  MASCOT_STILL_QUERY,
 ];
 
 export default function QueryProvider({ children }: { children: ReactNode }) {

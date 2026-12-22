@@ -460,6 +460,26 @@ export const RedditIcon: React.FC<IconProps> = (props) => (
   </svg>
 );
 
+/** The GAIA mascot as a one-colour silhouette: the ball, its face cut out, its eyes. */
+export const GaiaIcon = ({ size = 24, ...props }: IconProps) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="-226.6 -226.6 474.5 474.5"
+    width={size}
+    height={size}
+    fill="currentColor"
+    aria-hidden="true"
+    {...props}
+  >
+    <path
+      fillRule="evenodd"
+      d="M10.6-202.2a212.8 212.8 0 1 0 0 425.6 212.8 212.8 0 0 0 0-425.6ZM16-44C52-44 92-100 132-78 172-52 180 38 150 90 122 130 72 142 18 142-32 142-90 134-120 96-156 46-152-46-112-80-72-106-20-44 16-44Z"
+    />
+    <ellipse cx="-41" cy="37" rx="40" ry="62" transform="rotate(-14 -41 37)" />
+    <ellipse cx="78" cy="33" rx="38" ry="58" transform="rotate(14 78 33)" />
+  </svg>
+);
+
 /** Solid postage stamp — Profile Card icon in settings. */
 export const PostageStampIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg

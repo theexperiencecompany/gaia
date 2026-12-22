@@ -2,6 +2,11 @@
 
 /* Shared design tokens. Imported by base and every Tailwind entry. */
 @theme {
+  /* An avatar beside a message, a little taller than a one-line bubble, and
+   * the column it stands in, gap included. */
+  --spacing-avatar: 46px;
+  --spacing-avatar-lane: 58px;
+
   /* Font Family */
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-serif: var(--font-aeonik), system-ui, sans-serif;

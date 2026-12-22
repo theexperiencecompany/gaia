@@ -143,6 +143,11 @@ describe("ChatBubbleBot avatar", () => {
     expect(screen.getByTestId("bot-footer")).toBeDefined();
   });
 
+  it("drops the avatar while GAIA is away at work in the loading row", () => {
+    renderBubble({ text: "hi", avatar: "away" });
+    expect(screen.queryByTestId("bot-avatar")).toBeNull();
+  });
+
   it("drops the avatar when hideAvatar is set", () => {
     renderBubble({ text: "hi", hideAvatar: true });
     expect(screen.queryByTestId("bot-avatar")).toBeNull();

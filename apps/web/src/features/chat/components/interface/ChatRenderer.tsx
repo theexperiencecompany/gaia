@@ -32,6 +32,7 @@ import {
   useLiveConversation,
 } from "@/features/chat/live/liveConversationStore";
 import { useActiveLiveLoading } from "@/features/chat/live/useLiveChat";
+import { MascotActivityProvider } from "@/features/mascot/components/MascotActivityProvider";
 import { useChatStore } from "@/stores/chatStore";
 import type { SetImageDataType } from "@/types/features/chatBubbleTypes";
 import { DayDivider } from "./rows/DayDivider";
@@ -211,6 +212,7 @@ interface ChatRowItemProps {
   actions: RowActions;
   isGroupedWithNext: boolean;
   isGroupedWithPrev: boolean;
+  isNewest: boolean;
   suppressForBusy: boolean;
   compact: boolean;
 }
@@ -225,6 +227,7 @@ function sameRowItem(a: ChatRowItemProps, b: ChatRowItemProps): boolean {
     a.actions === b.actions &&
     a.isGroupedWithNext === b.isGroupedWithNext &&
     a.isGroupedWithPrev === b.isGroupedWithPrev &&
+    a.isNewest === b.isNewest &&
     a.suppressForBusy === b.suppressForBusy &&
     a.compact === b.compact
   );
@@ -242,6 +245,7 @@ const ChatRowItem = memo(function ChatRowItem({
   actions,
   isGroupedWithNext,
   isGroupedWithPrev,
+  isNewest,
   suppressForBusy,
   compact,
 }: ChatRowItemProps) {
@@ -259,6 +263,7 @@ const ChatRowItem = memo(function ChatRowItem({
         layout={{
           isGroupedWithNext,
           isGroupedWithPrev,
+          isNewest,
           suppressForBusy,
           compact,
         }}
@@ -367,7 +372,7 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
   }, [shownRows, scrollToMessage]);
 
   return (
-    <>
+    <MascotActivityProvider>
       <title id="chat_title">{`${conversation?.description || "New chat"} | GAIA`}</title>
       <GeneratedImageSheet
         imageData={imageData}
@@ -400,8 +405,8 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
           index > 0 && !day && isUserSide(shownRows[index - 1]) === userSide;
         // Only the active turn's bubble (the last one) is suppressed while
         // the conversation is busy — finished turns keep their actions.
-        const suppressForBusy =
-          index === shownRows.length - 1 && isConversationBusy;
+        const isNewest = index === shownRows.length - 1;
+        const suppressForBusy = isNewest && isConversationBusy;
 
         return (
           // The scroller virtualizes rows (content-visibility) with anchor
@@ -420,6 +425,7 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
               actions={actions}
               isGroupedWithNext={isGroupedWithNext}
               isGroupedWithPrev={isGroupedWithPrev}
+              isNewest={isNewest}
               suppressForBusy={suppressForBusy}
               compact={compact}
             />
@@ -462,6 +468,6 @@ export default function ChatRenderer({ compact = false }: ChatRendererProps) {
           />
         </AnimatePresence>
       )}
-    </>
+    </MascotActivityProvider>
   );
 }

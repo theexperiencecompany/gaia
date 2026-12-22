@@ -127,6 +127,7 @@ export type ServerEventName =
   | "settings:briefs_off_blocked"
   | "settings:briefs_off_resolved"
   | "settings:chat_channel_priority_updated"
+  | "settings:mascot_updated"
   | "settings:notifications_toggled"
   | "settings:preferences_changed"
   | "settings:quiet_hours_updated"
@@ -1424,6 +1425,17 @@ export interface EventProperties {
     "setting": "popup_shortcut" | "app_icon" | "wake_word";
     "app_icon_id"?: string;
     "enabled"?: boolean;
+  };
+  "settings:mascot_updated": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+    "is_first": boolean;
+    "is_renamed": boolean;
+    "skin": string;
+    "accessory_count": number;
+    "eye_style": "smooth" | "pixel";
+    "has_eye_colour": boolean;
   };
   "settings:notifications_toggled": {
     "actor": "user" | "staff" | "agent";

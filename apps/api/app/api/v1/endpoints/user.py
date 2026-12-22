@@ -23,6 +23,7 @@ from app.constants.auth import WOS_SESSION_COOKIE
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
 from app.models.chat_channel_models import ChannelPriorityList
+from app.models.mascot_models import Mascot
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import (
     AuthenticatedUser,
@@ -45,6 +46,7 @@ from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.services.onboarding.onboarding_service import get_user_onboarding_status
 from app.services.onboarding.profile_card import account_number, member_since
 from app.services.quiet_hours import get_quiet_hours
+from app.services.user_mascot import get_mascot, set_mascot
 from app.services.user_quiet_hours import set_quiet_hours
 from app.services.user_service import update_user_profile
 from app.services.user_timezone import set_user_timezone
@@ -99,6 +101,7 @@ async def get_me(
             **flags,
             "message": "User retrieved successfully",
             "onboarding": onboarding_status,
+            "mascot": await get_mascot(user.user_id),
         }
     )
 
@@ -483,4 +486,13 @@ async def update_quiet_hours(body: QuietHours, user_id: str = Depends(get_user_i
     log.set(user={"id": user_id}, operation="update_quiet_hours")
     saved = await set_quiet_hours(user_id, body)
     log.audit("quiet hours updated", actor=user_id, quiet_hours=saved.model_dump())
+    return saved
+
+
+@router.put("/mascot")
+async def update_mascot(body: Mascot, user_id: str = Depends(get_user_id)) -> Mascot:
+    """Store the user's own GAIA (its name and look) and echo what was saved."""
+    log.set(user={"id": user_id}, operation="update_mascot", skin=body.skin)
+    saved = await set_mascot(user_id, body)
+    log.audit("mascot updated", actor=user_id, skin=saved.skin)
     return saved

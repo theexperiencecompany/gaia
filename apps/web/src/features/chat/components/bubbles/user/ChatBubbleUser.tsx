@@ -191,9 +191,9 @@ export default function ChatBubbleUser({
           </div>
 
           {!hideAvatar && (
-            <div className="min-w-10">
+            <div className="-mb-0.75 min-w-avatar">
               {!isGroupedWithNext && (
-                <Avatar className="rounded-full bg-black">
+                <Avatar className="size-avatar rounded-full bg-black">
                   <AvatarImage
                     src={user?.picture ?? undefined}
                     alt="User Avatar"
@@ -201,8 +201,8 @@ export default function ChatBubbleUser({
                   <AvatarFallback>
                     <Image
                       src={"/images/avatars/default.webp"}
-                      width={35}
-                      height={35}
+                      width={46}
+                      height={46}
                       alt="Default profile picture"
                     />
                   </AvatarFallback>
