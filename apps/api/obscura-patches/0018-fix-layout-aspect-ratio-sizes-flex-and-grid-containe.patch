@@ -1,4 +1,4 @@
-From 005c16a4ec2daf4225dd5abfa06b2379e6b7582e Mon Sep 17 00:00:00 2001
+From 6f2fbcae6c4655ac508b271f0d0a2ff7843bab61 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Wed, 23 Dec 2026 00:32:41 +0530
 Subject: [PATCH 18/19] fix(layout): aspect-ratio sizes flex and grid
@@ -9,7 +9,8 @@ Subject: [PATCH 18/19] fix(layout): aspect-ratio sizes flex and grid
  vendor/taffy/src/compute/block.rs    |  6 +++++-
  vendor/taffy/src/compute/flexbox.rs  |  9 +++++++++
  vendor/taffy/src/compute/grid/mod.rs |  9 +++++++++
- 4 files changed, 45 insertions(+), 1 deletion(-)
+ vendor/taffy/src/compute/leaf.rs     |  8 +++++++-
+ 5 files changed, 52 insertions(+), 2 deletions(-)
 
 diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
 index ce49afc2..46b06d08 100644
@@ -101,6 +102,25 @@ index 85054f93..eaade72e 100644
      // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
      // However, the axis are switched (transposed) because a node that scrolls vertically needs
      // *horizontal* space to be reserved for a scrollbar
+diff --git a/vendor/taffy/src/compute/leaf.rs b/vendor/taffy/src/compute/leaf.rs
+index ae3c8a50..c0333e36 100644
+--- a/vendor/taffy/src/compute/leaf.rs
++++ b/vendor/taffy/src/compute/leaf.rs
+@@ -152,7 +152,13 @@ where
+         .maybe_clamp(node_min_size, node_max_size);
+     let size = Size {
+         width: clamped_size.width,
+-        height: f32_max(clamped_size.height, aspect_ratio.map(|ratio| clamped_size.width / ratio).unwrap_or(0.0)),
++        // The ratio holds between the edges `box-sizing` names.
++        height: f32_max(
++            clamped_size.height,
++            aspect_ratio.map_or(0.0, |ratio| {
++                (clamped_size.width - box_sizing_adjustment.width) / ratio + box_sizing_adjustment.height
++            }),
++        ),
+     };
+     let size = size.maybe_max(padding_border.sum_axes().map(Some));
+ 
 -- 
 2.54.0 (Apple Git-157)
 

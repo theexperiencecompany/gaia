@@ -1,4 +1,4 @@
-From 9916a87bb83a6ae661570c99cc979ff20dc8962d Mon Sep 17 00:00:00 2001
+From 4d066d81f50a781cc283c783606a62f9c103c08b Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Wed, 23 Dec 2026 00:39:35 +0530
 Subject: [PATCH 19/19] fix(scripts): parser scripts, preloads and changed
