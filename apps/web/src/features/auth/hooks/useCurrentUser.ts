@@ -133,7 +133,15 @@ export const patchCurrentUser = (
   );
 };
 
-/** Drop the cached user (logout, 401). Also drops it from the persisted cache. */
-export const clearCurrentUser = (queryClient: QueryClient): void => {
-  queryClient.removeQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+/**
+ * Drop what a session the API just ended left in the query cache, in memory and persisted, so
+ * the next account signing in here never reads it. A visitor who was never signed in has
+ * nothing of an account's to drop.
+ */
+export const clearEndedSession = (queryClient: QueryClient): void => {
+  const wasSignedIn =
+    queryClient.getQueryData(CURRENT_USER_QUERY_KEY) !== undefined;
+  queryClient.removeQueries(
+    wasSignedIn ? undefined : { queryKey: CURRENT_USER_QUERY_KEY },
+  );
 };

@@ -27,6 +27,7 @@ import { useIsMobile } from "@/hooks/ui/useMobile";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 import { useBackgroundSync } from "@/hooks/useBackgroundSync";
 import { useElectron } from "@/hooks/useElectron";
+import { useOwnDeviceChats } from "@/hooks/useOwnDeviceChats";
 import { usePathname } from "@/i18n/navigation";
 import ProvidersLayout from "@/layouts/ProvidersLayout";
 import SidebarLayout, { CustomSidebarTrigger } from "@/layouts/SidebarLayout";
@@ -119,6 +120,7 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
   const showPage = appSessionEnabled || UNPAID_APP_ROUTES.includes(pathname);
   // Check if user needs onboarding
   useOnboardingGuard();
+  useOwnDeviceChats();
   useBackgroundSync(appSessionEnabled);
 
   useChatStoreSync();
