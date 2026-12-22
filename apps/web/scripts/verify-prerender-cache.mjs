@@ -35,6 +35,18 @@ const SPOT_CHECKS = [
   { urlPath: "en/alternative-to/calendly", dataFile: "alternatives/calendly.json" },
 ];
 
+// The signed-in app's pages hold no per-user data, so they prerender: one that turns
+// dynamic (a force-dynamic, a server read of the URL) makes every click wait on the server.
+const PRERENDERED_APP_PAGES = [
+  "/en/c",
+  "/en/dashboard",
+  "/en/todos",
+  "/en/integrations",
+  "/en/workflows",
+  "/en/briefings",
+  "/en/settings/account",
+];
+
 function escapeHtml(text) {
   return text
     .replaceAll("&", "&amp;")
@@ -131,6 +143,14 @@ for (const { urlPath, dataFile } of SPOT_CHECKS) {
   if (!html.includes(marker) && !html.includes(escapeHtml(marker))) {
     failures.push(
       `${routeKey}: cached HTML does not contain its metaTitle (${JSON.stringify(marker)}) — prerender likely 404'd at build time`,
+    );
+  }
+}
+
+for (const routeKey of PRERENDERED_APP_PAGES) {
+  if (!routes[routeKey]) {
+    failures.push(
+      `${routeKey}: not prerendered, so opening it waits on the server (see src/app/[locale]/(main)/layout.tsx)`,
     );
   }
 }

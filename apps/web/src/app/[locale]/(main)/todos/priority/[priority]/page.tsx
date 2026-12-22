@@ -6,6 +6,10 @@ interface PriorityTodosPageProps {
   params: Promise<{ priority: string }>;
 }
 
+export function generateStaticParams() {
+  return Object.values(Priority).map((priority) => ({ priority }));
+}
+
 export default async function PriorityTodosPage({
   params,
 }: Readonly<PriorityTodosPageProps>) {
