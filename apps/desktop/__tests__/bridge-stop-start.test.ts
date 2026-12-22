@@ -10,6 +10,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { paths } = vi.hoisted(() => ({ paths: { userData: "" } }));
+// The tunnel's random wait before a reconnect, fixed so a stop always lands inside one.
+const RECONNECT_WAIT_MS = 300;
+vi.mock("node:crypto", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:crypto")>()),
+  randomInt: () => 300,
+}));
 vi.mock("electron", () => ({
   app: { getPath: () => paths.userData, getVersion: () => "0.0.0" },
   session: {
@@ -47,12 +53,13 @@ afterEach(() => {
 it("keeps the device paired and the new tunnel running", async () => {
   const host = new BridgeHost();
   await host.start();
-  await wait(150);
+  await wait(RECONNECT_WAIT_MS / 2);
 
   await host.stop();
   expect(host.status()).toMatchObject({ paired: true, running: false });
   await host.start();
-  await wait(1500);
+  // The stopped tunnel has woken and returned by now.
+  await wait(RECONNECT_WAIT_MS * 2);
 
   expect(host.status()).toMatchObject({ paired: true, running: true });
   await host.stop();
