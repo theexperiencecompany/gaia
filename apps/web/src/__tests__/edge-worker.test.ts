@@ -1,0 +1,245 @@
+/** The Worker in front of the app, in workerd: what the edge may cache, and what is added to a page after the cache. */
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Miniflare } from "miniflare";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const SITE_POLICY = "default-src 'self'; script-src 'self' 'unsafe-inline'";
+const PROXY_POLICY = "frame-ancestors 'self'";
+const UNLISTED_SCRIPT = "https://unlisted.example/payload.js";
+const EDGE_CACHE_CONTROL = "cloudflare-cdn-cache-control";
+const STYLESHEET = "/_next/static/chunks/site.css";
+
+const APP_PATH_ROUTES = {
+  "/[locale]/(landing)/pricing/page": "/[locale]/pricing",
+  "/[locale]/(landing)/compare/[slug]/page": "/[locale]/compare/[slug]",
+  "/[locale]/(landing)/[guide]/page": "/[locale]/[guide]",
+  "/[locale]/(main)/c/page": "/[locale]/c",
+  "/[locale]/(main)/c/[id]/page": "/[locale]/c/[id]",
+  "/[locale]/(unindexed)/login/page": "/[locale]/login",
+  "/api/public-pages/revalidate/route": "/api/public-pages/revalidate",
+};
+const PRERENDER_MANIFEST = {
+  routes: {
+    "/en/pricing": { srcRoute: "/[locale]/pricing" },
+    "/en/c": { srcRoute: "/[locale]/c" },
+    "/en/ai-email-assistant": { srcRoute: "/[locale]/[guide]" },
+  },
+  dynamicRoutes: { "/[locale]/compare/[slug]": {} },
+};
+
+// Stands in for OpenNext's worker: it echoes what reached the app, and answers each route as Next would.
+const BASE_WORKER = `
+const PAGE = '<html><head><link rel="stylesheet" href="${STYLESHEET}"/><script>self.inline = 1</script><script src="${UNLISTED_SCRIPT}"></script></head><body></body></html>';
+export default {
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/api/public-pages/revalidate")
+      return Response.json({ revalidated: [{ route: "/[locale]/(landing)/marketplace/[slug]", type: "page" }] });
+    const headers = new Headers({
+      "content-type": "text/html; charset=utf-8",
+      "x-app-cookie": request.headers.get("cookie") ?? "",
+      "x-app-language": request.headers.get("accept-language") ?? "",
+      "x-app-conditional": request.headers.get("if-none-match") ?? "",
+    });
+    if (pathname === "/mcp-sandbox-proxy.html") headers.set("content-security-policy", ${JSON.stringify(PROXY_POLICY)});
+    else headers.set("content-security-policy-report-only", ${JSON.stringify(SITE_POLICY)});
+    if (pathname === "/login" || pathname.startsWith("/c/")) headers.set("cache-control", "private, no-store");
+    else headers.set("cache-control", "public, s-maxage=60, stale-while-revalidate=86400");
+    if (pathname === "/compare/stale") headers.set("x-opennext-cache", "STALE");
+    if (pathname === "/compare/gone") return new Response("gone", { status: 404, headers });
+    if (pathname.startsWith("/compare/")) headers.append("set-cookie", "NEXT_LOCALE=en; Path=/; HttpOnly");
+    return new Response(PAGE, { headers });
+  },
+};
+`;
+
+let workDir: string;
+const workers: Record<string, Miniflare> = {};
+
+beforeAll(() => {
+  workDir = mkdtempSync(path.join(tmpdir(), "edge-worker-"));
+  const openNext = path.join(workDir, ".open-next");
+  mkdirSync(openNext);
+  mkdirSync(path.join(workDir, ".next"));
+  writeFileSync(path.join(openNext, "worker.js"), BASE_WORKER);
+  writeFileSync(
+    path.join(workDir, ".next/app-path-routes-manifest.json"),
+    JSON.stringify(APP_PATH_ROUTES),
+  );
+  writeFileSync(
+    path.join(workDir, ".next/prerender-manifest.json"),
+    JSON.stringify(PRERENDER_MANIFEST),
+  );
+  execFileSync(
+    process.execPath,
+    [path.join(process.cwd(), "scripts/wrap-edge-worker.mjs")],
+    { cwd: workDir },
+  );
+  const files = readdirSync(openNext).sort((a, b) =>
+    a === "worker.js" ? -1 : b === "worker.js" ? 1 : 0,
+  );
+  for (const mode of ["enforce", "report-only"]) {
+    workers[mode] = new Miniflare({
+      compatibilityDate: "2026-02-24",
+      modulesRoot: openNext,
+      modules: files.map((file) => ({
+        type: "ESModule" as const,
+        path: path.join(openNext, file),
+        contents: readFileSync(path.join(openNext, file), "utf8"),
+      })),
+      bindings: { CSP_MODE: mode, GAIA_LINK_HOST: "links.test" },
+      serviceBindings: {
+        ASSETS: () => new Response("body{color:red}") as never,
+      },
+    });
+  }
+});
+
+afterAll(async () => {
+  await Promise.all(Object.values(workers).map((worker) => worker.dispose()));
+  rmSync(workDir, { recursive: true, force: true });
+});
+
+const get = (pathname: string, headers: Record<string, string> = {}) =>
+  workers.enforce.dispatchFetch(`http://localhost${pathname}`, { headers });
+
+describe("edge worker CSP", () => {
+  it.each(["enforce", "report-only"])(
+    "keeps the sandbox proxy's enforced frame-ancestors untouched under CSP_MODE=%s",
+    async (mode) => {
+      const response = await workers[mode].dispatchFetch(
+        "http://localhost/mcp-sandbox-proxy.html",
+      );
+      const html = await response.text();
+
+      expect(response.headers.get("content-security-policy")).toBe(
+        PROXY_POLICY,
+      );
+      expect(response.headers.has("content-security-policy-report-only")).toBe(
+        false,
+      );
+      expect(html).not.toContain("nonce=");
+    },
+  );
+
+  it.each(["/pricing", "/login"])(
+    "nonces the inline script of %s but not an unlisted external script",
+    async (pathname) => {
+      const response = await get(pathname);
+      const html = await response.text();
+      const nonce = response.headers
+        .get("content-security-policy")
+        ?.match(/'nonce-([^']+)'/)?.[1];
+
+      expect(nonce).toBeTruthy();
+      expect(html).toContain(
+        `<script nonce="${nonce}">self.inline = 1</script>`,
+      );
+      expect(html).toContain(`<script src="${UNLISTED_SCRIPT}"></script>`);
+    },
+  );
+
+  it("never lets a browser revalidate into a 304, whose body holds the old nonce", async () => {
+    const response = await get("/pricing", { "if-none-match": '"old"' });
+    expect(response.headers.get("x-app-conditional")).toBe("");
+  });
+});
+
+describe("edge caching", () => {
+  it.each(["/pricing", "/fr/pricing", "/c", "/ai-email-assistant"])(
+    "lets the edge hold the prerendered %s and serve it stale while it refreshes",
+    async (pathname) => {
+      const { headers } = await get(pathname);
+      expect(headers.get(EDGE_CACHE_CONTROL)).toBe(
+        "public, max-age=600, stale-while-revalidate=86400",
+      );
+      // s-maxage would switch stale-while-revalidate off at the edge.
+      expect(headers.get("cache-control")).toBe(
+        "public, max-age=0, must-revalidate",
+      );
+    },
+  );
+
+  it.each(["/login", "/c/some-chat", "/compare/gone"])(
+    "leaves %s to the app's own headers",
+    async (pathname) => {
+      expect((await get(pathname)).headers.has(EDGE_CACHE_CONTROL)).toBe(false);
+    },
+  );
+
+  it("never holds a share link, whose path looks like a page's", async () => {
+    const response = await workers.enforce.dispatchFetch(
+      "http://links.test/ai-email-assistant",
+    );
+    expect(response.headers.has(EDGE_CACHE_CONTROL)).toBe(false);
+  });
+
+  it("asks again at once for a page the app is already rebuilding", async () => {
+    const { headers } = await get("/compare/stale");
+    expect(headers.get(EDGE_CACHE_CONTROL)).toMatch(/^public, max-age=1,/);
+  });
+
+  it("purges the pages a revalidation names, without failing it", async () => {
+    const response = await workers.enforce.dispatchFetch(
+      "http://localhost/api/public-pages/revalidate",
+      { method: "POST" },
+    );
+    expect(response.status).toBe(200);
+  });
+});
+
+describe("what a cached page depends on", () => {
+  it("shows the app no cookie or language on a page that reads the same for everyone", async () => {
+    const { headers } = await get("/pricing", {
+      cookie: "NEXT_LOCALE=fr; session=secret",
+      "accept-language": "fr-FR",
+    });
+    expect(headers.get("x-app-cookie")).toBe("");
+    expect(headers.get("x-app-language")).toBe("en");
+  });
+
+  it("passes only the language on to a translated page", async () => {
+    const { headers } = await get("/compare/notion", {
+      cookie: "session=secret; NEXT_LOCALE=fr",
+      "accept-language": "fr-FR,en;q=0.5",
+    });
+    expect(headers.get("x-app-cookie")).toBe("NEXT_LOCALE=fr");
+    expect(headers.get("x-app-language")).toBe("fr-FR,en;q=0.5");
+  });
+
+  it("leaves a page the app renders per request its cookies", async () => {
+    const { headers } = await get("/login", { cookie: "session=secret" });
+    expect(headers.get("x-app-cookie")).toBe("session=secret");
+  });
+
+  it("gives the language cookie only to a visitor without it", async () => {
+    const first = await get("/compare/notion");
+    const again = await get("/compare/notion", { cookie: "NEXT_LOCALE=en" });
+
+    expect(first.headers.get("set-cookie")).toMatch(/^NEXT_LOCALE=en;/);
+    expect(again.headers.has("set-cookie")).toBe(false);
+  });
+});
+
+describe("stylesheets", () => {
+  it("travels inside a marketing page", async () => {
+    const html = await (await get("/pricing")).text();
+    expect(html).toContain(`<style data-href="${STYLESHEET}">body{color:red}`);
+    expect(html).not.toContain('rel="stylesheet"');
+  });
+
+  it("stays a cacheable file for the signed-in app", async () => {
+    const html = await (await get("/c")).text();
+    expect(html).toContain(`<link rel="stylesheet" href="${STYLESHEET}"/>`);
+  });
+});

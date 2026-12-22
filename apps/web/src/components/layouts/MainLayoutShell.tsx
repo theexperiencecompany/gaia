@@ -31,6 +31,7 @@ import { usePathname } from "@/i18n/navigation";
 import ProvidersLayout from "@/layouts/ProvidersLayout";
 import SidebarLayout, { CustomSidebarTrigger } from "@/layouts/SidebarLayout";
 import { SidebarSkeleton } from "@/layouts/SidebarSkeleton";
+import { apiOrigin } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useChatStoreSync } from "@/stores/chatStore";
 import { useLayoutSidebar } from "@/stores/layoutStore";
@@ -176,6 +177,8 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
 
   return (
     <ProvidersLayout>
+      {/* Every app page starts by reading the API: open that connection while the scripts load. */}
+      <link rel="preconnect" href={apiOrigin} crossOrigin="use-credentials" />
       <TooltipProvider>
         <RightSidebarSlotProvider>
           <SidebarProvider
