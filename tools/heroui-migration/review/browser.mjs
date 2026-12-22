@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { measureWindow, mergeMeasures } from "./theme.mjs";
 import { API_BASE, CLOCK_OFFSET_MS, LOCALE, ONBOARDING_USER, TIMEZONE } from "./config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +34,8 @@ const API_FIXTURES = {
 /** Applied before any page script: every CSS animation lands on its end frame, nothing transitions. */
 const FREEZE_CSS = `*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important;scroll-behavior:auto!important}`;
 
-function initScript({ css }) {
+function initScript({ css, theme }) {
+  localStorage.setItem("gaia-theme", theme);
   // mulberry32: the app's random choices (greetings, placeholders, ids in markup) repeat run to run.
   let s = 0x5eed;
   Math.random = () => {
@@ -73,7 +75,7 @@ export function captureTime(seed) {
  * One browser context per (viewport, user). `log` collects what the guard
  * blocked and what the network cache missed, so the manifest can show it.
  */
-export async function newContext(browser, { vp, user, seed, cacheDir, log }) {
+export async function newContext(browser, { vp, user, seed, cacheDir, log, theme = "dark" }) {
   const ctx = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
     deviceScaleFactor: vp.deviceScaleFactor,
@@ -81,14 +83,14 @@ export async function newContext(browser, { vp, user, seed, cacheDir, log }) {
     hasTouch: vp.hasTouch,
     locale: LOCALE,
     timezoneId: TIMEZONE,
-    colorScheme: "dark",
+    colorScheme: theme,
     reducedMotion: "reduce",
     serviceWorkers: "block",
   });
   await ctx.clock.setFixedTime(captureTime(seed));
   // Each top-level navigation is a new visitor (see visitorAddress).
   ctx.on("page", (p) => p.on("framenavigated", (f) => f === p.mainFrame() && pageAddresses.delete(p)));
-  await ctx.addInitScript(initScript, { css: FREEZE_CSS });
+  await ctx.addInitScript(initScript, { css: FREEZE_CSS, theme });
   const devUser = user === "anon" ? ANON_USER : user === "onboarding" ? ONBOARDING_USER : null;
   mkdirSync(cacheDir, { recursive: true });
 
@@ -108,6 +110,13 @@ export async function newContext(browser, { vp, user, seed, cacheDir, log }) {
       if (method === "OPTIONS") return route.continue();
       const headers = { ...req.headers(), "x-forwarded-for": visitorAddress(req) };
       if (devUser) headers["x-dev-user"] = devUser;
+      // The app follows the account's light mode switch, so each side sees it set to its own theme.
+      if (url.pathname === "/api/v1/features") {
+        const response = await route.fetch({ headers });
+        const body = await response.json();
+        const features = body.features?.map((f) => (f.key === "LIGHT_MODE" ? { ...f, enabled: theme === "light" } : f));
+        return route.fulfill({ response, json: { ...body, features } });
+      }
       return route.continue({ headers });
     }
     if (url.hostname === "localhost" || url.hostname === "127.0.0.1") return route.continue();
@@ -229,12 +238,14 @@ async function domSettled(page, quietMs = 300, capMs = 3000) {
 /**
  * The full page as a user scrolls through it: one viewport per slice, each section in view while it
  * is shot (so in-view mounts and reveals are captured, not blank), stitched top to bottom. Fixed and
- * sticky chrome appears once, in the first slice. Returns the page height and whether it was cut.
+ * sticky chrome appears once, in the first slice. Returns the page height, whether it was cut, and
+ * what theme.mjs measured in each window when `measure` is on.
  */
-export async function shootFullPage(page, vp, file, maxHeight) {
+export async function shootFullPage(page, vp, file, maxHeight, { measure = false } = {}) {
   const total = await page.evaluate(() => document.documentElement.scrollHeight);
   const height = Math.min(total, maxHeight);
   const slices = [];
+  const measures = [];
   for (let y = 0; y < height; y += vp.height) {
     const top = Math.min(y, Math.max(0, total - vp.height));
     await page.evaluate((t) => window.scrollTo(0, t), top);
@@ -251,6 +262,7 @@ export async function shootFullPage(page, vp, file, maxHeight) {
     }
     const shot = PNG.sync.read(await page.screenshot({ animations: "disabled", caret: "hide" }));
     slices.push({ shot, offset: y - top, y, h: Math.min(vp.height, height - y) });
+    if (measure) measures.push(await measureWindow(page));
   }
   const scale = slices[0].shot.width / vp.width;
   const out = new PNG({ width: slices[0].shot.width, height: Math.round(height * scale) });
@@ -259,7 +271,36 @@ export async function shootFullPage(page, vp, file, maxHeight) {
   }
   writeFileSync(file, PNG.sync.write(out));
   await page.evaluate(() => window.scrollTo(0, 0));
-  return { height: total, truncated: total > maxHeight };
+  if (measure) measures.push(...(await measureInnerScroll(page)));
+  return { height: total, truncated: total > maxHeight, measured: measure ? mergeMeasures(measures) : undefined };
+}
+
+/** Enough to reach the end of every settings page and the seeded chat. */
+const MAX_INNER_WINDOWS = 12;
+
+/** App screens scroll inside a panel, so everything below its first window is measured window by window. */
+async function measureInnerScroll(page) {
+  const windows = await page.evaluate(() => {
+    let best = null;
+    for (const el of document.querySelectorAll("body *")) {
+      if (!/(auto|scroll)/.test(getComputedStyle(el).overflowY) || el.scrollHeight - el.clientHeight < 80) continue;
+      if (!best || el.clientHeight * el.clientWidth > best.clientHeight * best.clientWidth) best = el;
+    }
+    best?.setAttribute("data-review-scroller", "");
+    return best ? Math.ceil(best.scrollHeight / best.clientHeight) - 1 : 0;
+  });
+  const measures = [];
+  for (let i = 1; i <= Math.min(windows, MAX_INNER_WINDOWS); i += 1) {
+    await page.evaluate((n) => {
+      const el = document.querySelector("[data-review-scroller]");
+      if (el) el.scrollTop = n * el.clientHeight;
+    }, i);
+    await domSettled(page);
+    await imagesAndFonts(page);
+    await finishAnimations(page);
+    measures.push(await measureWindow(page));
+  }
+  return measures;
 }
 
 async function imagesAndFonts(page) {

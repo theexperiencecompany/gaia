@@ -895,7 +895,7 @@
   }
   .gaia-overlay-foreground {
     --overlay: var(--foreground);
-    color: var(--color-black);
+    color: var(--background);
   }
   .gaia-overlay-danger {
     --overlay: var(--danger);

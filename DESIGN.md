@@ -911,7 +911,7 @@ Every screen works in both themes. Write the dark classes as always (`bg-zinc-80
 | A canvas, a map or a third-party `theme` prop | `useTheme()` from `@/lib/theme/theme` |
 | A new colour | Name it in `styles/theme.css` with its dark value, and add its light value to the palette |
 
-What checks this: Biome rejects a raw colour in a class, `theme-palette.test.ts` proves dark is unchanged and light is readable, `css-unused.test.ts` rejects CSS nothing uses, and `pnpm theme:sweep` opens every page in both themes and measures its text on the painted pixels. Tune the palette live at `/dev/theme`.
+What checks this: Biome rejects a raw colour in a class, `theme-palette.test.ts` proves dark is unchanged and light is readable, `css-unused.test.ts` rejects CSS nothing uses, `image-tones.test.ts` gives every logo file its light treatment by measuring it, and `mise web:visual:review <base>` opens every page and UI state in both themes, on desktop and mobile, and measures text, icons and pictures on the painted pixels. Run it before merging a UI-heavy change. Tune the palette live at `/dev/theme`.
 
 ## Scrollbars
 

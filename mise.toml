@@ -243,7 +243,7 @@ echo "seeded $DEV_USER (boot with \`mise dev --agent\` or \`mise dev --sim\` —
 '''
 
 [tasks."web:visual:review"]
-description = "Whole-app before/after visual review: seed one local API, production-build and screenshot every app route and UI state at <base> and at [head] (default HEAD), then write review.html with each diff. Run it before merging a UI-heavy change. Wraps the review harness in tools/heroui-migration/review/ (run.sh before/after over stack.sh); refs must exist in GIT_SOURCE (default: this checkout)"
+description = "Whole-app before/after visual review: seed one local API, production-build and screenshot every app route and UI state at <base> and at [head] (default HEAD), then write review.html with each diff. Then capture [head] in light and fail on any text, icon or picture light makes harder to see than dark. Run it before merging a UI-heavy change. Wraps the review harness in tools/heroui-migration/review/ (run.sh before/after over stack.sh); refs must exist in GIT_SOURCE (default: this checkout)"
 usage = '''
 arg "<base>" help="The ref to capture as the before side (e.g. origin/master)"
 arg "[head]" default="HEAD" help="The ref to capture as the after side"
@@ -262,6 +262,7 @@ base=$(git -C "$GIT_SOURCE" rev-parse --verify "${usage_base}^{commit}")
 head=$(git -C "$GIT_SOURCE" rev-parse --verify "${usage_head}^{commit}")
 bash "$harness/run.sh" before "$base"
 bash "$harness/run.sh" after "$head"
+bash "$harness/run.sh" theme
 '''
 
 [tasks."e2e:web:screen"]
