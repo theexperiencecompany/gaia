@@ -1,29 +1,13 @@
-"use client";
+import { Suspense } from "react";
 
-import { useSearchParams } from "next/navigation";
-import { useMemo } from "react";
+import { TodoListFromUrl } from "@/features/todo/components/TodoListFromUrl";
+import { TodoListSkeleton } from "@/features/todo/components/TodoListSkeleton";
 
-import TodoListPage from "@/features/todo/components/TodoListPage";
-import { Priority, type TodoFilters } from "@/types/features/todoTypes";
-
-function isPriority(value: string | null): value is Priority {
-  return (Object.values(Priority) as (string | null)[]).includes(value);
-}
-
+/** The browser reads the filters from the URL, so the page itself prerenders. */
 export default function TodosPage() {
-  const searchParams = useSearchParams();
-  const project = searchParams.get("project");
-  const priority = searchParams.get("priority");
-  const completed = searchParams.get("completed") === "true";
-
-  const filters = useMemo<TodoFilters>(
-    () => ({
-      ...(project ? { project_id: project } : {}),
-      ...(isPriority(priority) ? { priority } : {}),
-      completed,
-    }),
-    [project, priority, completed],
+  return (
+    <Suspense fallback={<TodoListSkeleton />}>
+      <TodoListFromUrl />
+    </Suspense>
   );
-
-  return <TodoListPage filters={filters} />;
 }
