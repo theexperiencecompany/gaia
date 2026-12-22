@@ -171,8 +171,7 @@ class TestStripTrackingParams:
         ("text", "cleaned"),
         [
             ("https://a.co/p?utm_source=x#part", "https://a.co/p#part"),
-            ("https://a.co/p?id=1&utm_source=x&q=a?b#part", "https://a.co/p?id=1&q=a?b#part"),
-            ("https://a.co/p?", "https://a.co/p?"),
+            ("https://a.co/p?id=1&utm_source=x#part", "https://a.co/p?id=1#part"),
             ("https://a.co/p#part?utm_source=x", "https://a.co/p#part?utm_source=x"),
             ('See "https://a.co/p?utm_source=x" now', 'See "https://a.co/p" now'),
             ("See 'https://a.co/p?utm_source=x' now", "See 'https://a.co/p' now"),
@@ -181,6 +180,16 @@ class TestStripTrackingParams:
         ],
     )
     def test_keeps_the_fragment_and_the_text_around_the_url(self, text: str, cleaned: str) -> None:
+        assert strip_tracking_params(text) == cleaned
+
+    @pytest.mark.parametrize(
+        ("text", "cleaned"),
+        [
+            ("https://a.co/p?id=1&utm_source=x&q=a?b#part", "https://a.co/p?id=1&q=a?b#part"),
+            ("https://a.co/p?", "https://a.co/p?"),
+        ],
+    )
+    def test_keeps_the_rest_of_the_query(self, text: str, cleaned: str) -> None:
         assert strip_tracking_params(text) == cleaned
 
     def test_preserves_clean_url(self) -> None:
