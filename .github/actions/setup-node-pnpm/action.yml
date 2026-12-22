@@ -5,6 +5,12 @@ description: >
   GH-cache save/restore of the pnpm store is what avoids a cold install.
 
 inputs:
+  only-nx:
+    description: >
+      Install nx alone (root package.json#dependencies), for a job that asks nx what
+      to run and runs no JavaScript check: 117 packages instead of about 3,000.
+    required: false
+    default: "false"
   api-codegen:
     description: >
       Also install tools/api-codegen, the out-of-workspace compiler only the
@@ -57,7 +63,8 @@ runs:
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.0.1
       with:
         node-version-file: ".node-version"
-        cache: "pnpm"
+        # Restoring the 900 MB store takes longer than downloading nx.
+        cache: ${{ inputs.only-nx != 'true' && 'pnpm' || '' }}
         cache-dependency-path: pnpm-lock.yaml
         registry-url: ${{ inputs.registry-url }}
 
@@ -69,10 +76,13 @@ runs:
         # fresh install. No CI job runs Electron: desktop-pr-build packages
         # with electron-builder, which fetches its own distribution.
         ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        ONLY_NX: ${{ inputs.only-nx }}
       run: |
         set -euo pipefail
+        SCOPE=()
+        if [ "$ONLY_NX" = "true" ]; then SCOPE=(--prod --filter '{.}'); fi
         echo "::group::pnpm install"
-        pnpm install --frozen-lockfile --prefer-offline
+        pnpm install --frozen-lockfile --prefer-offline ${SCOPE[@]+"${SCOPE[@]}"}
         echo "::endgroup::"
 
     # tools/api-codegen needs a compiler with the JavaScript API, which
