@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Write the Workers Static Assets _headers: the checked-in cache rules (public/_headers) plus the security headers from security-headers.mjs.
- * Static assets never reach the worker, so without this the promoted landing HTML and public/ files ship with none of next.config.mjs headers().
- * Run after `opennextjs-cloudflare build` (which copies public/_headers into .open-next/assets), alongside promote-static.
+ * Static assets never reach the worker, so without this public/ files ship with none of next.config.mjs headers().
+ * Run after `opennextjs-cloudflare build` (which copies public/_headers into .open-next/assets), before `wrangler deploy`.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
