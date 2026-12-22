@@ -1,13 +1,14 @@
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import postcss, { type Root } from "postcss";
+import colors from "tailwindcss/colors";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   LIGHT_PALETTE,
   SAME_IN_BOTH_THEMES,
   themeTokens,
 } from "@/config/theme/palette";
-import { contrastRatio, lightness } from "@/lib/theme/contrast";
+import { contrastRatio, lightness, oklchToHex } from "@/lib/theme/contrast";
 import {
   compileSheet,
   resolvedDeclarations,
@@ -196,6 +197,26 @@ describe("the light palette", () => {
     expect(contrastRatio(ink[text], surfaces[card])).toBeGreaterThanOrEqual(
       READABLE,
     );
+  });
+
+  const HUE_INKS = themeTokens(LIGHT_PALETTE).filter(
+    (t) =>
+      /^--text-color-(?!zinc|gray)[a-z]+-[345]00$/.test(t.token) &&
+      t.light.startsWith("var("),
+  );
+
+  it("knows the hue of every status text", () => {
+    expect(HUE_INKS.length).toBeGreaterThan(40);
+  });
+
+  it.each(HUE_INKS)("$token is readable on every card", ({ light }) => {
+    const [, hue, step] = light.match(/^var\(--color-(\w+)-(\d+)\)$/) ?? [];
+    const scale = Object.entries(colors).find(([name]) => name === hue)?.[1];
+    const text = oklchToHex(scale[step]);
+    for (const card of CARDS)
+      expect(contrastRatio(text, surfaces[card])).toBeGreaterThanOrEqual(
+        READABLE,
+      );
   });
 
   it.each([

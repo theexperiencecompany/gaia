@@ -115,8 +115,20 @@ const HUE_INK_STEPS: Shades = {
   400: "700",
   500: "700",
 };
-/** The pale hues need one step more to be readable. */
-const PALE_HUES = new Set(["orange", "amber", "yellow", "lime"]);
+/** Hues whose 700 is still too pale to read on a light card; they go one step deeper. */
+const PALE_HUES = new Set([
+  "orange",
+  "amber",
+  "yellow",
+  "lime",
+  "green",
+  "emerald",
+  "teal",
+  "cyan",
+  "sky",
+  "pink",
+  "rose",
+]);
 /** Deep tinted wells (red-950) become pale ones. */
 const HUE_SURFACE_STEPS: Shades = { 900: "200", 950: "100" };
 

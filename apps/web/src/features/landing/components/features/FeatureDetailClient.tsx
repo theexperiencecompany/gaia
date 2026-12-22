@@ -106,7 +106,7 @@ export function FeatureDetailClient({ feature }: Props) {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease, delay: 0.2 }}
-            className="text-lg md:text-xl font-light leading-relaxed text-white/80 max-w-2xl mx-auto mb-10"
+            className="text-lg md:text-xl font-light leading-relaxed text-white/80 light:text-white max-w-2xl mx-auto mb-10"
           >
             {feature.subheadline}
           </m.p>
