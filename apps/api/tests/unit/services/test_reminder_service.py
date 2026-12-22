@@ -260,6 +260,7 @@ class TestCreateReminder:
         persisted = mock_repo.create.call_args.args[0]
         assert persisted.timezone is None
 
+    @pytest.mark.regression
     async def test_a_reminder_without_an_end_date_never_stops_on_its_own(
         self, scheduler, mock_repo, mock_scheduler_base, sample_payload
     ):
