@@ -348,18 +348,16 @@ async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sites", type=Path)
     parser.add_argument("--engine", action="append", default=[], metavar="NAME=PATH")
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=Path, help="where this shard's results go")
     parser.add_argument("--shard", default="0/1", help="this shard / number of shards")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--merge", type=Path, nargs="*", help="result files to report on together")
     args = parser.parse_args()
     if args.merge:
         merged = [json.loads(line) for f in args.merge for line in f.read_text().splitlines()]
-        text = report(merged)
-        args.out.write_text(text + "\n")
-        print(text)
+        print(report(merged))
         return int(regressed(merged))
-    engines = dict(e.split("=", 1) for e in args.engine)
+    engines = {name: path for name, path in (e.split("=", 1) for e in args.engine)}
     index, count = (int(n) for n in args.shard.split("/"))
     urls = [u for u in args.sites.read_text().split() if u][index::count]
     slots = asyncio.Semaphore(args.jobs)

@@ -15,7 +15,8 @@ from app.config.settings import settings
 from app.constants.browser import BrowserEngine
 from app.constants.cache import CRAWL_NEEDS_CHROME_PREFIX, CRAWL_NEEDS_CHROME_TTL
 from app.constants.log_tags import LogTag
-from app.utils import crawl4ai_utils, crawl_chrome_hosts
+from app.db.redis import redis_cache
+from app.utils import crawl4ai_utils
 from app.utils.crawl4ai_utils import (
     CrawlBatchParams,
     _browser_config,
@@ -47,8 +48,8 @@ def chrome_hosts(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         stored[key] = value
         return True
 
-    monkeypatch.setattr(crawl_chrome_hosts.redis_cache, "get", get)
-    monkeypatch.setattr(crawl_chrome_hosts.redis_cache, "set", put)
+    monkeypatch.setattr(redis_cache, "get", get)
+    monkeypatch.setattr(redis_cache, "set", put)
     return stored
 
 
@@ -751,7 +752,7 @@ class TestChromeReadsWhatObscuraMisses:
     ) -> None:
         chrome_hosts[f"{CRAWL_NEEDS_CHROME_PREFIX}a.example"] = True
         renew = AsyncMock()
-        monkeypatch.setattr(crawl_chrome_hosts.redis_cache, "set", renew)
+        monkeypatch.setattr(redis_cache, "set", renew)
         _stub_engines(mock_crawler_cls, obscura=[], chrome=[_make_result(FULL_PAGE)])
 
         await batch_fetch_with_crawl4ai([A_SITE], _obscura_params())

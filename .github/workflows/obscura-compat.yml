@@ -164,6 +164,6 @@ jobs:
           root="$PWD"
           cd apps/api
           uv run --no-project --with psutil --with httpx --with websockets python -m scripts.browser_parity.run \
-            --merge "$root"/results-*.jsonl --out "$root/report.md" || status=$?
+            --merge "$root"/results-*.jsonl > "$root/report.md" || status=$?
           cat "$root/report.md" >> "$GITHUB_STEP_SUMMARY"
           exit "${status:-0}"

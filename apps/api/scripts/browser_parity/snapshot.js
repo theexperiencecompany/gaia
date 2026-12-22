@@ -4,8 +4,11 @@
     return r.width > 0 && r.height > 0 && el.checkVisibility({ checkVisibilityCSS: true });
   };
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim().slice(0, 60).toLowerCase();
-  const kind = (el) =>
-    el.tagName === "A" ? "link" : /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable ? "input" : "button";
+  const kind = (el) => {
+    if (el.tagName === "A") return "link";
+    const isInput = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable;
+    return isInput ? "input" : "button";
+  };
   const selector =
     'a[href], button, [role=button], input:not([type=hidden]), textarea, select, [contenteditable=""], [contenteditable=true]';
   const controls = [];

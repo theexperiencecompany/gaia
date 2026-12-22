@@ -124,6 +124,10 @@ const config: KnipConfig = {
     // in the rendered page through Playwright, never imported.
     "apps/api/tests/integration/render/edition_reading_rules.js",
 
+    // What the browser benchmark reads off a page: browser_parity/run.py loads the file and
+    // evaluates it in each engine over CDP, never imported.
+    "apps/api/scripts/browser_parity/snapshot.js",
+
     // Agent-lab sandbox files: read by agents_home.py render_vendored() and written
     // into every lab sandbox at setup, never imported — so knip reads them as unused files.
     "apps/api/app/services/agent_lab/*.js",

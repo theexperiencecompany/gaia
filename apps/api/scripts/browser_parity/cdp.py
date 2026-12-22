@@ -62,24 +62,22 @@ class CdpBrowser:
                 events.append(reply)
 
 
+def _error_text(event: dict[str, Any]) -> str:
+    """What an uncaught exception or console error said; empty for any other event."""
+    params = event.get("params") or {}
+    if event.get("method") == "Runtime.exceptionThrown":
+        details = params.get("exceptionDetails") or {}
+        thrown = details.get("exception") or {}
+        return str(thrown.get("description") or details.get("text", ""))
+    if event.get("method") == "Runtime.consoleAPICalled" and params.get("type") == "error":
+        return " ".join(str(a.get("value") or a.get("description") or "") for a in params["args"])
+    return ""
+
+
 def page_errors(events: list[dict[str, Any]]) -> list[str]:
     """Distinct uncaught exceptions and console errors, first line each."""
-    found: list[str] = []
-    for event in events:
-        params = event.get("params") or {}
-        if event.get("method") == "Runtime.exceptionThrown":
-            details = params.get("exceptionDetails") or {}
-            text = (details.get("exception") or {}).get("description") or details.get("text", "")
-        elif event.get("method") == "Runtime.consoleAPICalled" and params.get("type") == "error":
-            text = " ".join(
-                str(a.get("value") or a.get("description") or "") for a in params.get("args", [])
-            )
-        else:
-            continue
-        line = text.strip().splitlines()[0][:220] if text.strip() else ""
-        if line and line not in found:
-            found.append(line)
-    return found
+    texts = [_error_text(event).strip() for event in events]
+    return list(dict.fromkeys(text.splitlines()[0][:220] for text in texts if text))
 
 
 async def await_endpoint(port: int) -> None:
