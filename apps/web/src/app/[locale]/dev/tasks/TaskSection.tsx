@@ -56,7 +56,7 @@ export default function TaskSection({
       <Separator
         className={separatorVariants({
           surface: "page",
-          className: "mt-2.5 mb-1",
+          className: "mt-2 mb-1",
         })}
       />
       {children}

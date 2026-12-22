@@ -155,12 +155,14 @@ export default function NewTaskModal({
                     label="Who"
                     hint="Me: it goes on your list and GAIA reminds you. GAIA: GAIA does it and tells you when it's done."
                   >
-                    <Segmented
-                      label="Who does it"
-                      options={WHO}
-                      value={read.assignee}
-                      onChange={(assignee) => change({ assignee })}
-                    />
+                    <div className="-ml-1">
+                      <Segmented
+                        label="Who does it"
+                        options={WHO}
+                        value={read.assignee}
+                        onChange={(assignee) => change({ assignee })}
+                      />
+                    </div>
                   </PropertyRow>
                   <WhenField
                     when={read.when}
@@ -175,12 +177,14 @@ export default function NewTaskModal({
                     </PropertyRow>
                   )}
                   <PropertyRow label={forGaia ? "Tell me" : "Remind me"}>
-                    <Segmented
-                      label={forGaia ? "Tell me" : "Remind me"}
-                      options={DELIVERY_OPTIONS}
-                      value={read.delivery}
-                      onChange={(delivery) => change({ delivery })}
-                    />
+                    <div className="-ml-1">
+                      <Segmented
+                        label={forGaia ? "Tell me" : "Remind me"}
+                        options={DELIVERY_OPTIONS}
+                        value={read.delivery}
+                        onChange={(delivery) => change({ delivery })}
+                      />
+                    </div>
                   </PropertyRow>
                   {forGaia && read.integrations.length > 0 && (
                     <PropertyRow label="Apps">

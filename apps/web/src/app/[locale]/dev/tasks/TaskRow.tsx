@@ -104,7 +104,7 @@ export default function TaskRow(props: TaskRowProps) {
       />
       <div
         className={cn(
-          "pointer-events-none relative flex gap-3.5 px-2 py-2",
+          "pointer-events-none relative flex gap-3 px-2 py-2",
           (isDone || (task.state === "paused" && !need)) && "opacity-45",
         )}
       >

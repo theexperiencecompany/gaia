@@ -165,8 +165,10 @@ export function OwnerSection({
       />
       {shownRepeating.length > 0 && (
         <>
-          <h3 className="flex items-center gap-1.5 px-2 pt-6 pb-1 text-[13px] font-medium text-zinc-500">
-            <RepeatIcon className="size-3.5" />
+          <h3 className="flex items-center gap-3 px-2 pt-6 pb-1 text-[13px] font-medium text-zinc-500">
+            <span className="flex w-7 shrink-0 justify-center">
+              <RepeatIcon className="size-3.5" />
+            </span>
             Repeating
           </h3>
           <Rows
