@@ -322,7 +322,8 @@ async def workos_mobile_callback(
 @router.get("/login/workos/desktop", response_class=RedirectResponse)
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_workos_desktop(
-    nonce: Annotated[str, Query(max_length=DESKTOP_NONCE_MAX_LENGTH)] = "",
+    # FastAPI reads the default from the route's own signature and always passes nonce.
+    nonce: Annotated[str, Query(max_length=DESKTOP_NONCE_MAX_LENGTH)] = "",  # pragma: no mutate
 ) -> RedirectResponse:
     """
     Start the WorkOS SSO authentication flow for desktop app.
