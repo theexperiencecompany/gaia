@@ -48,6 +48,11 @@
       "binding": "NEXT_INC_CACHE_R2_BUCKET",
       // Eastern North America, where most visitors are: a page no edge holds yet is read from here.
       "bucket_name": "gaia-next-inc-cache-enam"
+    },
+    {
+      // Every recent build's hashed files, for tabs opened before a deploy (worker/static-files.mjs).
+      "binding": "WEB_STATIC_R2_BUCKET",
+      "bucket_name": "gaia-web-static"
     }
   ],
   "durable_objects": {
