@@ -133,7 +133,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
     clang cmake libclang-dev libssl-dev llvm-dev pkg-config \
     git ca-certificates perl make libunwind-dev build-essential
-ARG OBSCURA_COMMIT=8f9c630b17d655920e13907afd8b498bbb9a2291
+ARG OBSCURA_COMMIT=0f9348591242e319a7c08f20ac55f96d58a403dc
 # Our fixes ride on the pinned upstream commit as a patch series, so taking an
 # update is a pin bump: git am fails the build loudly when a patch no longer
 # applies, and one upstream has merged is deleted from the series.

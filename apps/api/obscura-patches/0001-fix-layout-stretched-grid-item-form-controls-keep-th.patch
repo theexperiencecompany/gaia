@@ -1,7 +1,7 @@
-From dad4530340852f64076329ad64c37974eb5200c3 Mon Sep 17 00:00:00 2001
+From 2fac1185886f8cd48489a03b9a81107e793c0050 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <aryan.k.randeriya@gmail.com>
 Date: Wed, 23 Sep 2026 16:54:00 +0530
-Subject: [PATCH] fix(layout): stretched grid-item form controls keep their
+Subject: [PATCH 1/8] fix(layout): stretched grid-item form controls keep their
  intrinsic block size
 
 A native control that is a stretch-aligned grid item keeps height:auto so
@@ -14,15 +14,16 @@ an author min-height.
 
 Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
+(cherry picked from commit 6d008e567a8e5820de38f6fb177ddb9e7616560d)
 ---
  crates/obscura-render/src/dom.rs | 59 ++++++++++++++++++++++++++++++--
  1 file changed, 57 insertions(+), 2 deletions(-)
 
 diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
-index cc9da6e..896577c 100644
+index 70af68e..a818e00 100644
 --- a/crates/obscura-render/src/dom.rs
 +++ b/crates/obscura-render/src/dom.rs
-@@ -11648,13 +11648,31 @@ fn assign_native_control_size(
+@@ -12718,13 +12718,31 @@ fn assign_native_control_size(
          };
          style.width = crate::Dimension::Px(declared);
      }
@@ -56,7 +57,7 @@ index cc9da6e..896577c 100644
      }
  }
  
-@@ -20780,4 +20798,41 @@ mod tests {
+@@ -23489,4 +23507,41 @@ mod tests {
          assert_eq!(style.display, crate::Display::Inline);
          assert!(style.is_inline_block);
      }
@@ -98,3 +99,6 @@ index cc9da6e..896577c 100644
 +        assert!((rect("block1").height - 20.0).abs() < 0.5, "{:?}", rect("block1"));
 +    }
  }
+-- 
+2.54.0 (Apple Git-157)
+

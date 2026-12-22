@@ -1,8 +1,8 @@
-From 7fdf689585516daf7bb77d428de1edd3a16d1589 Mon Sep 17 00:00:00 2001
+From f5706f4d1d15dc5f1deb339daac3f308d31dceca Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 06:12:51 +0530
-Subject: [PATCH] test(cli): keep the animation test's # out of its data URL
- fragment
+Subject: [PATCH 5/8] test(cli): keep the animation test's # out of its data
+ URL fragment
 
 The live-animation screenshot test wrote #cover inside a data: URL, so
 everything from the selector on was the URL's fragment, the page had no
@@ -10,6 +10,7 @@ cover, and the live and T=0 captures matched: the test failed on every run.
 It is written %23, as the CDP animation test already is.
 
 Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
+(cherry picked from commit 6ef94c17dc7a807ceb2277eb0995963757ba2dcd)
 ---
  crates/obscura-cli/tests/screenshot_after_eval.rs | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
@@ -27,3 +28,6 @@ index 6c62e82..c053c4b 100644
          "animation:hide 50ms linear forwards}",
          "</style></head><body style=\"margin:0;background:lime\">",
          "<div id=\"cover\"></div></body></html>"
+-- 
+2.54.0 (Apple Git-157)
+

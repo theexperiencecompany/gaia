@@ -128,12 +128,13 @@ async def _engine(
 
 
 def _tree_mb(pid: int) -> float:
+    """Proportional memory of a process tree: RSS would count Chrome's shared pages once per process."""
     total = 0
     with contextlib.suppress(psutil.Error):
         root = psutil.Process(pid)
         for process in [root, *root.children(recursive=True)]:
             with contextlib.suppress(psutil.Error):
-                total += process.memory_info().rss
+                total += process.memory_full_info().pss
     return total / 1e6
 
 

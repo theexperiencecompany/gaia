@@ -1,8 +1,8 @@
-From aaa0a4e6460d56d1c412473f95cd204e84a66f2f Mon Sep 17 00:00:00 2001
+From 897291f4e117673b923d1f13d5d5849ce1770719 Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 04:23:45 +0530
-Subject: [PATCH] fix(layout): a native form control measures to its intrinsic
- size instead of flooring min-height
+Subject: [PATCH 3/8] fix(layout): a native form control measures to its
+ intrinsic size instead of flooring min-height
 
 Patch 0004 kept a stretched grid-item control from collapsing to 0px by
 overwriting its min-height with its rows/size intrinsic height. That
@@ -18,6 +18,7 @@ sizes apply as written. Its descendants (options, a textarea's text) are its
 value and were never boxes in its layout.
 
 Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
+(cherry picked from commit 36006706c0f9b8b581bb51a34b84b0cd144c74cb)
 ---
  crates/obscura-render/src/dom.rs    | 58 +++++++++++++----------------
  crates/obscura-render/src/inline.rs | 25 +++++++++++++
@@ -25,11 +26,11 @@ Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
  3 files changed, 60 insertions(+), 32 deletions(-)
 
 diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
-index 73ffc33..ac74c90 100644
+index a818e00..5bf75ec 100644
 --- a/crates/obscura-render/src/dom.rs
 +++ b/crates/obscura-render/src/dom.rs
-@@ -12598,40 +12598,18 @@ fn assign_native_control_size(
-     vertical_edges: f32,
+@@ -12696,6 +12696,12 @@ fn assign_native_control_size(
+     percentage_uses_intrinsic: bool,
  ) {
      let (stretch_inline, stretch_block) = stretched_grid_item;
 +    let content_width = (intrinsic_width - horizontal_edges).max(0.0);
@@ -39,6 +40,11 @@ index 73ffc33..ac74c90 100644
 +    // while the author's min and max sizes apply as written.
 +    style.native_control_content_size = Some((content_width, content_height));
      let content_box = style.box_sizing == crate::BoxSizing::ContentBox;
+     if stretch_inline || stretch_block
+         || (percentage_uses_intrinsic
+@@ -12711,38 +12717,10 @@ fn assign_native_control_size(
+         ));
+     }
      if style.width == crate::Dimension::Auto && !stretch_inline {
 -        let declared = if content_box {
 -            (intrinsic_width - horizontal_edges).max(0.0)
@@ -78,7 +84,7 @@ index 73ffc33..ac74c90 100644
      }
  }
  
-@@ -13305,6 +13283,16 @@ fn build(
+@@ -13528,6 +13506,16 @@ fn build(
          }
      }
  
@@ -95,7 +101,7 @@ index 73ffc33..ac74c90 100644
      // Outside a foldable inline run, BR is a zero-inline-size line
      // participant. The mixed-inline fallback adds a separate anonymous
      // full-width breaker after this mapped marker; keeping that control box
-@@ -21817,7 +21805,9 @@ mod tests {
+@@ -23530,7 +23518,9 @@ mod tests {
              <div class="ic"><textarea id="capped" rows="3" style="max-height: 22px"></textarea></div>
              <div class="ic"><textarea id="floored" rows="1" style="min-height: 50px"></textarea></div>
              <div class="ic"><textarea id="fixed" rows="3" style="height: 40px"></textarea></div>
@@ -106,7 +112,7 @@ index 73ffc33..ac74c90 100644
          );
          let laid = layout_dom(&tree, (1280.0, 720.0));
          let rect = |id: &str| laid.rects[&tree.get_element_by_id(id).unwrap()];
-@@ -21830,6 +21820,10 @@ mod tests {
+@@ -23543,5 +23533,9 @@ mod tests {
          assert!((rect("floored").height - 50.0).abs() < 0.5, "{:?}", rect("floored"));
          assert!((rect("fixed").height - 40.0).abs() < 0.5, "{:?}", rect("fixed"));
          assert!((rect("block1").height - 20.0).abs() < 0.5, "{:?}", rect("block1"));
@@ -115,21 +121,20 @@ index 73ffc33..ac74c90 100644
 +        assert!((rect("tight").height - 10.0).abs() < 0.5, "{:?}", rect("tight"));
 +        assert!((rect("unfloored").height - 30.0).abs() < 0.5, "{:?}", rect("unfloored"));
      }
- 
-     #[test]
+ }
 diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
-index 3b4757c..38aae81 100644
+index b306886..a020bcf 100644
 --- a/crates/obscura-render/src/inline.rs
 +++ b/crates/obscura-render/src/inline.rs
-@@ -874,6 +874,7 @@ pub struct TextEngine {
-     variable_swash: VariableSwashCache,
+@@ -992,6 +992,7 @@ pub struct TextEngine {
+     shape_template_hits: usize,
      items: Vec<InlineItem>,
      replaced: Vec<ReplacedItem>,
 +    intrinsic_boxes: Vec<(f32, f32)>,
  }
  
- #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-@@ -1052,6 +1053,9 @@ impl VariableSwashCache {
+ // Repeated labels, table cells, and list/card rows are common, and building
+@@ -1185,6 +1186,9 @@ impl VariableSwashCache {
  }
  
  const REPLACED_CONTEXT_BIT: usize = 1usize << (usize::BITS - 1);
@@ -139,15 +144,15 @@ index 3b4757c..38aae81 100644
  
  #[derive(Clone, Copy)]
  struct ReplacedItem {
-@@ -1303,6 +1307,7 @@ impl TextEngine {
-             variable_swash: VariableSwashCache::new(),
+@@ -1448,6 +1452,7 @@ impl TextEngine {
+             shape_template_hits: 0,
              items: Vec::new(),
              replaced: Vec::new(),
 +            intrinsic_boxes: Vec::new(),
          }
      }
  
-@@ -1770,6 +1775,10 @@ impl TextEngine {
+@@ -2090,6 +2095,10 @@ impl TextEngine {
      /// None for max-content), returning its shaped (width, height). Called by
      /// taffy's measure function during layout.
      pub fn measure(&mut self, idx: usize, width: Option<f32>) -> (f32, f32) {
@@ -158,7 +163,7 @@ index 3b4757c..38aae81 100644
          if idx & REPLACED_CONTEXT_BIT != 0 {
              let size = self.replaced[idx & !REPLACED_CONTEXT_BIT].size(taffy::Size {
                  width,
-@@ -1868,6 +1877,15 @@ impl TextEngine {
+@@ -2199,6 +2208,15 @@ impl TextEngine {
          REPLACED_CONTEXT_BIT | index
      }
  
@@ -174,7 +179,7 @@ index 3b4757c..38aae81 100644
      /// Measure either a shaped text context or an intrinsic replaced element.
      /// Replaced boxes transfer a definite axis through their intrinsic ratio;
      /// with neither axis definite they contribute their natural size.
-@@ -1877,6 +1895,13 @@ impl TextEngine {
+@@ -2208,6 +2226,13 @@ impl TextEngine {
          known: taffy::Size<Option<f32>>,
          available: taffy::Size<taffy::AvailableSpace>,
      ) -> taffy::Size<f32> {
@@ -189,10 +194,10 @@ index 3b4757c..38aae81 100644
              let replaced = self.replaced[idx & !REPLACED_CONTEXT_BIT];
              let stretch_width = (replaced.ratio_only
 diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
-index a6d635e..f771d0b 100644
+index 3256bde..33999af 100644
 --- a/crates/obscura-render/src/lib.rs
 +++ b/crates/obscura-render/src/lib.rs
-@@ -189,6 +189,10 @@ pub mod inline {
+@@ -224,6 +224,10 @@ pub mod inline {
          ) -> usize {
              0
          }
@@ -203,7 +208,7 @@ index a6d635e..f771d0b 100644
          /// Layout-only builds have no shaper, so no container is ever treated
          /// as a cosmic-text inline formatting context: the word-split path
          /// handles text geometry for `getBoundingClientRect`.
-@@ -1061,6 +1065,11 @@ pub struct LayoutStyle {
+@@ -1111,6 +1115,11 @@ pub struct LayoutStyle {
      /// SVG can expose only one dimension or a `viewBox` ratio, distinctions
      /// that the stable public `intrinsic_size` tuple cannot represent.
      pub(crate) replaced_intrinsic: Option<ReplacedIntrinsic>,
@@ -215,3 +220,6 @@ index a6d635e..f771d0b 100644
      /// Definite content-box width available to an auto/auto ratio-only
      /// replaced element in ordinary block flow. Taffy's flex-row stand-in for
      /// an inline formatting context asks atomic children for max-content first,
+-- 
+2.54.0 (Apple Git-157)
+

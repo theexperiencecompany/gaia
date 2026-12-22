@@ -1,8 +1,8 @@
-From e91f261bffb0a017bc4116c361fffde48fc2b6f0 Mon Sep 17 00:00:00 2001
+From 3d640549605d292d469c7e36a174badb2f105eb2 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <aryan.k.randeriya@gmail.com>
 Date: Wed, 23 Sep 2026 19:44:13 +0530
-Subject: [PATCH] fix(layout): give an inline split around block children real
- geometry
+Subject: [PATCH 8/8] fix(layout): give an inline split around block children
+ real geometry
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -38,19 +38,20 @@ Amazon snapshot: 57 -> 83 visible links (Chrome 83). Live: amazon
 
 Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
+(cherry picked from commit 0caba009855bbf7e81ee9e36cc3746bf9df466b5)
 ---
  crates/obscura-js/src/runtime.rs    | 102 ++++++++
- crates/obscura-render/src/dom.rs    | 363 +++++++++++++++++++++++++++-
- crates/obscura-render/src/inline.rs |  90 ++++++-
+ crates/obscura-render/src/dom.rs    | 371 +++++++++++++++++++++++++++-
+ crates/obscura-render/src/inline.rs |  98 +++++++-
  crates/obscura-render/src/paint.rs  |   6 +
- 4 files changed, 553 insertions(+), 8 deletions(-)
+ 4 files changed, 568 insertions(+), 9 deletions(-)
 
 diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
-index fbb4043..a59813d 100644
+index 20aa973..ecac6e8 100644
 --- a/crates/obscura-js/src/runtime.rs
 +++ b/crates/obscura-js/src/runtime.rs
-@@ -7559,6 +7559,108 @@ mod tests {
-         );
+@@ -12645,6 +12645,108 @@ mod tests {
+         ]));
      }
  
 +    #[cfg(feature = "render")]
@@ -156,13 +157,13 @@ index fbb4043..a59813d 100644
 +    }
 +
      #[cfg(feature = "render")]
-     #[test]
-     fn ordinary_inline_keeps_computed_sizes_but_uses_content_geometry() {
+     #[tokio::test(flavor = "current_thread")]
+     async fn ordinary_inline_keeps_computed_sizes_but_uses_content_geometry() {
 diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
-index a684b6b..bce1ece 100644
+index 5bf75ec..4ad9f13 100644
 --- a/crates/obscura-render/src/dom.rs
 +++ b/crates/obscura-render/src/dom.rs
-@@ -302,6 +302,11 @@ pub struct DomLayout {
+@@ -342,6 +342,11 @@ pub struct DomLayout {
      /// this list is the source for background/border painting and
      /// `getClientRects()` as wrapping support is extended.
      pub inline_fragments: HashMap<NodeId, Vec<Rect>>,
@@ -174,7 +175,7 @@ index a684b6b..bce1ece 100644
      pub styles: HashMap<NodeId, crate::LayoutStyle>,
      /// Computed custom properties in force for each element. Values are
      /// reference-counted because the overwhelmingly common case is inheritance
-@@ -2215,6 +2220,11 @@ struct IfcRegistry {
+@@ -2206,6 +2211,11 @@ struct IfcRegistry {
      /// post-pass then balances those already-built boxes without rebuilding
      /// or reshaping their subtrees.
      multicol: Vec<MulticolBuild>,
@@ -186,7 +187,7 @@ index a684b6b..bce1ece 100644
  }
  
  #[derive(Clone, Copy, Debug, Default)]
-@@ -7394,6 +7404,18 @@ fn layout_dom_once(
+@@ -8264,6 +8274,18 @@ fn layout_dom_once(
          }
      }
  
@@ -205,18 +206,29 @@ index a684b6b..bce1ece 100644
      let generated_boxes = ifc_items
          .generated
          .iter()
-@@ -7411,6 +7433,7 @@ fn layout_dom_once(
-         DomLayout {
+@@ -8282,6 +8304,7 @@ fn layout_dom_once(
              rects,
+             grid_overflow,
              inline_fragments,
 +            split_inlines: std::mem::take(&mut ifc_items.split_inlines),
              styles,
              custom_properties,
              clip_rects,
-@@ -7433,6 +7456,192 @@ fn layout_dom_once(
+@@ -8304,6 +8327,203 @@ fn layout_dom_once(
      )
  }
  
++/// A box that is never the containing block of its in-flow descendants: a
++/// plain inline box (not atomic, floated, or absolutely positioned) or a
++/// `display:contents` element (CSS2 §10.1).
++fn passes_through_block_containing_block(style: &crate::LayoutStyle) -> bool {
++    (style.display_contents && style.display != crate::Display::None)
++        || (style.display == crate::Display::Inline
++            && !style.is_inline_block
++            && style.float.is_none()
++            && !matches!(style.position, Some(taffy::Position::Absolute)))
++}
++
 +/// Geometry for plain inlines that the box tree spliced out.
 +///
 +/// CSS2 §9.2.1.1 splits an inline box that contains a block-level box: the
@@ -406,7 +418,7 @@ index a684b6b..bce1ece 100644
  /// Convert Taffy's ordinary-inline line surrogate into the element's actual
  /// visual fragment box.
  ///
-@@ -12748,7 +12957,13 @@ fn build(
+@@ -13831,7 +14051,13 @@ fn build(
      // containing block formatting context.
      if style.display == crate::Display::Block || style.internal_flex_container {
          let mut flattened = Vec::new();
@@ -421,16 +433,15 @@ index a684b6b..bce1ece 100644
          dom_children = flattened;
      }
      let internal_mixed_block_flow = style.internal_flex_container
-@@ -13592,11 +13807,17 @@ fn inline_wraps_only_in_flow_blocks(
- /// computed text styles, so removing these wrappers preserves shaping while
- /// exposing block-in-inline descendants early enough for anonymous block
- /// construction.
+@@ -14744,11 +14970,16 @@ fn inline_wraps_only_in_flow_blocks(
+ /// computed text styles. Preserve wrappers the text engine can fold so their
+ /// shaped runs retain element geometry; expose block-in-inline descendants
+ /// early enough for anonymous block construction.
 +///
 +/// Every spliced inline (not `display:contents`, which generates no box) is
-+/// recorded in `spliced`: it still generates CSS inline boxes, and its
-+/// geometry is rebuilt from its descendants after layout (see
-+/// `synthesize_split_inline_fragments`).
- fn flatten_boxless_inline_children(
++/// recorded in `spliced`: its geometry is rebuilt from its descendants after
++/// layout (see `synthesize_split_inline_fragments`).
+ pub(crate) fn flatten_boxless_inline_children(
      tree: &DomTree,
      children: &[NodeId],
      styles: &HashMap<NodeId, crate::LayoutStyle>,
@@ -439,22 +450,21 @@ index a684b6b..bce1ece 100644
  ) {
      for &cid in children {
          let display_contents = styles
-@@ -13607,8 +13828,11 @@ fn flatten_boxless_inline_children(
-             || is_flattenable_inline(tree, cid, styles)
-             || inline_wraps_only_in_flow_blocks(tree, cid, styles)
-         {
-+            if !display_contents {
+@@ -14766,9 +14997,10 @@ pub(crate) fn flatten_boxless_inline_children(
+                     out.push(cid);
+                     continue;
+                 }
 +                spliced.insert(cid);
-+            }
+             }
              let kids = rendered_children(tree, cid);
 -            flatten_boxless_inline_children(tree, &kids, styles, out);
 +            flatten_boxless_inline_children(tree, &kids, styles, out, spliced);
          } else {
              out.push(cid);
          }
-@@ -21040,4 +21264,139 @@ mod tests {
-         near("auto-bii-parent", 0.0);
-         assert!(wrong.is_empty(), "{wrong:#?}");
+@@ -23538,4 +23770,139 @@ mod tests {
+         assert!((rect("tight").height - 10.0).abs() < 0.5, "{:?}", rect("tight"));
+         assert!((rect("unfloored").height - 30.0).abs() < 0.5, "{:?}", rect("unfloored"));
      }
 +
 +    /// Fragments and bounding rect of an element, for split-inline tests.
@@ -593,10 +603,10 @@ index a684b6b..bce1ece 100644
 +    }
  }
 diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
-index 9684c12..3b4757c 100644
+index e41bfcd..2aba521 100644
 --- a/crates/obscura-render/src/inline.rs
 +++ b/crates/obscura-render/src/inline.rs
-@@ -1434,7 +1434,27 @@ impl TextEngine {
+@@ -1735,7 +1735,27 @@ impl TextEngine {
          let ctx = base_span_ctx(base, font, &mut collector);
          let line_height = ctx.line_height;
          let mut spans: Vec<(String, SpanAttrs)> = Vec::new();
@@ -624,34 +634,49 @@ index 9684c12..3b4757c 100644
              collect_node_spans(
                  tree,
                  cid,
-@@ -1445,6 +1465,9 @@ impl TextEngine {
+@@ -1746,6 +1766,9 @@ impl TextEngine {
                  &self.loaded_families,
              );
          }
 +        while let Some(owner) = open_splices.pop() {
 +            collector.end_owner(owner);
 +        }
-         self.push_shaped_item(
+         let index = self.push_shaped_item(
              base,
              line_height,
-@@ -2265,6 +2288,8 @@ struct Collector {
+@@ -2502,7 +2525,13 @@ impl TextEngine {
+             let mut children = crate::dom::rendered_children(tree, parent);
+             if !children.contains(&first) || !children.contains(&last) {
+                 let mut flattened = Vec::new();
+-                crate::dom::flatten_boxless_inline_children(tree, &children, styles, &mut flattened);
++                crate::dom::flatten_boxless_inline_children(
++                    tree,
++                    &children,
++                    styles,
++                    &mut flattened,
++                    &mut std::collections::HashSet::new(),
++                );
+                 children = flattened;
+             }
+             let start = children.iter().position(|id| *id == first)?;
+@@ -2788,6 +2817,8 @@ struct Collector {
      owner_ranges: Vec<OwnerTextRange>,
      owner_boxes: Vec<InlineOwnerBox>,
      boundary_events: Vec<InlineBoundaryEvent>,
 +    /// Stack of open owners opened by `begin_edgeless_owner`.
 +    edgeless_owners: Vec<NodeId>,
      text_len: usize,
+     caret_boundaries: Option<Vec<CaretBoundary>>,
  }
- 
-@@ -2277,6 +2302,7 @@ impl Collector {
+@@ -2808,6 +2839,7 @@ impl Collector {
              owner_ranges: Vec::new(),
              owner_boxes: Vec::new(),
              boundary_events: Vec::new(),
 +            edgeless_owners: Vec::new(),
              text_len: 0,
+             caret_boundaries: None,
          }
-     }
-@@ -2320,16 +2346,36 @@ impl Collector {
+@@ -2852,16 +2884,36 @@ impl Collector {
          });
      }
  
@@ -694,7 +719,7 @@ index 9684c12..3b4757c 100644
          self.owner_boxes.push(InlineOwnerBox {
              owner,
              start: active.start,
-@@ -2404,6 +2450,38 @@ fn base_span_ctx(base: &LayoutStyle, font: ResolvedFont, collector: &mut Collect
+@@ -2937,6 +2989,38 @@ fn base_span_ctx(base: &LayoutStyle, font: ResolvedFont, collector: &mut Collect
      }
  }
  
@@ -734,10 +759,10 @@ index 9684c12..3b4757c 100644
      tree: &DomTree,
      id: NodeId,
 diff --git a/crates/obscura-render/src/paint.rs b/crates/obscura-render/src/paint.rs
-index d80059d..988ae96 100644
+index ccc091a..e0343d0 100644
 --- a/crates/obscura-render/src/paint.rs
 +++ b/crates/obscura-render/src/paint.rs
-@@ -3834,6 +3834,12 @@ fn paint_laid_dom_scrolled(
+@@ -4969,6 +4969,12 @@ fn paint_laid_dom_scrolled(
              Some(r) => *r,
              None => continue,
          };
@@ -750,3 +775,6 @@ index d80059d..988ae96 100644
  
          let style = match laid.styles.get(&nid) {
              Some(s) => s,
+-- 
+2.54.0 (Apple Git-157)
+

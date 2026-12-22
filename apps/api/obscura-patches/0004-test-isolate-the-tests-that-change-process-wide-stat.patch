@@ -1,8 +1,8 @@
-From 351c9e5077c13b696160f82e74069c3c707b6cdc Mon Sep 17 00:00:00 2001
+From a34a8226665f776e88dd7e15494677cf6168962e Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 04:43:14 +0530
-Subject: [PATCH] test: isolate the tests that change process-wide state, and
- keep a data URL's fragment out of its HTML
+Subject: [PATCH 4/8] test: isolate the tests that change process-wide state,
+ and keep a data URL's fragment out of its HTML
 
 Three groups failed on every run, upstream included, so the suites could not
 gate a build:
@@ -18,6 +18,7 @@ gate a build:
   document ended before the animated element's rule. It is written %23.
 
 Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
+(cherry picked from commit 4dccfe783ef6491bbc3f1b5513135e3a08bf910e)
 ---
  crates/obscura-cdp/src/domains/page.rs      |  2 +-
  crates/obscura-render/src/inline.rs         | 17 +++++
@@ -27,10 +28,10 @@ Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
  create mode 100644 crates/obscura/tests/child_frame_cap.rs
 
 diff --git a/crates/obscura-cdp/src/domains/page.rs b/crates/obscura-cdp/src/domains/page.rs
-index ec72103..9f8f497 100644
+index bafdf30..4200c1f 100644
 --- a/crates/obscura-cdp/src/domains/page.rs
 +++ b/crates/obscura-cdp/src/domains/page.rs
-@@ -2560,7 +2560,7 @@ mod tests {
+@@ -3311,7 +3311,7 @@ mod tests {
          handle(
              "navigate",
              &json!({
@@ -40,10 +41,10 @@ index ec72103..9f8f497 100644
              }),
              &mut ctx,
 diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
-index 38aae81..00c8f72 100644
+index a020bcf..e41bfcd 100644
 --- a/crates/obscura-render/src/inline.rs
 +++ b/crates/obscura-render/src/inline.rs
-@@ -4021,6 +4021,23 @@ mod tests {
+@@ -4652,6 +4652,23 @@ mod tests {
  
      #[test]
      fn configured_font_directory_loads_nested_fonts_and_skips_symlinks() {
@@ -183,3 +184,6 @@ index a2922b3..9b72126 100644
  #[tokio::test]
  async fn navigating_blank_releases_child_realms() {
      std::env::set_var("OBSCURA_ALLOW_PRIVATE_NETWORK", "1");
+-- 
+2.54.0 (Apple Git-157)
+

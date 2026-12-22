@@ -1,13 +1,16 @@
 name: Browser Parity
 
 # Loads real sites once, replays the same bytes to Chrome and to two Obscura
-# builds, and reports how often each matches Chrome (apps/api/scripts/browser_parity).
+# builds (master's and this branch's), and reports how often each matches Chrome (apps/api/scripts/browser_parity).
 # Recordings stay on the runner that made them; only the scores are uploaded.
 on:
   workflow_dispatch:
   push:
     branches: [aryanranderiya/website-loading-speed-benchmarks]
-    paths: [.github/workflows/browser-parity.yml, apps/api/scripts/browser_parity/**]
+    paths:
+      - .github/workflows/browser-parity.yml
+      - apps/api/scripts/browser_parity/**
+      - apps/api/obscura-patches/**
 
 concurrency:
   group: browser-parity-${{ github.ref }}
@@ -18,13 +21,12 @@ permissions:
 
 env:
   SITES: 200
-  UPSTREAM: 0f9348591242e319a7c08f20ac55f96d58a403dc
 
 jobs:
   build:
     strategy:
       matrix:
-        engine: [ours, upstream]
+        engine: [base, candidate]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -37,9 +39,14 @@ jobs:
           ENGINE: ${{ matrix.engine }}
         run: |
           set -euo pipefail
-          pin="$(sed -n 's/^ARG OBSCURA_COMMIT=//p' apps/api/Dockerfile)"
-          [ "$ENGINE" = ours ] && commit="$pin" || commit="$UPSTREAM"
-          patches="$([ "$ENGINE" = ours ] && cat apps/api/obscura-patches/*.patch | sha256sum | cut -c1-12 || echo none)"
+          if [ "$ENGINE" = base ]; then
+            git fetch -q --depth=1 origin master
+            git checkout -q FETCH_HEAD -- apps/api/Dockerfile
+            git rm -rq --cached apps/api/obscura-patches && rm -rf apps/api/obscura-patches
+            git checkout -q FETCH_HEAD -- apps/api/obscura-patches
+          fi
+          commit="$(sed -n 's/^ARG OBSCURA_COMMIT=//p' apps/api/Dockerfile)"
+          patches="$(cat apps/api/obscura-patches/*.patch | sha256sum | cut -c1-12)"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "key=obscura-parity-$commit-$patches" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -50,7 +57,6 @@ jobs:
       - name: Build
         if: steps.cache.outputs.cache-hit != 'true'
         env:
-          ENGINE: ${{ matrix.engine }}
           COMMIT: ${{ steps.key.outputs.commit }}
         run: |
           set -euo pipefail
@@ -59,9 +65,7 @@ jobs:
           git clone -q https://github.com/h4ckf0r0day/obscura "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP/src"
           git checkout -q "$COMMIT"
-          if [ "$ENGINE" = ours ]; then
-            git -c user.name=gaia -c user.email=build@heygaia.io am -q "$GITHUB_WORKSPACE"/apps/api/obscura-patches/*.patch
-          fi
+          git -c user.name=gaia -c user.email=build@heygaia.io am -q "$GITHUB_WORKSPACE"/apps/api/obscura-patches/*.patch
           rustup update stable --no-self-update
           cargo build --locked --release -p obscura-cli --bins --features render,stealth
           mkdir -p "$GITHUB_WORKSPACE/engine"
@@ -72,6 +76,27 @@ jobs:
           name: engine-${{ matrix.engine }}
           path: engine
           retention-days: 3
+
+  engine-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the engine's own tests with our patches
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang cmake libclang-dev libssl-dev llvm-dev pkg-config libunwind-dev
+          git clone -q https://github.com/h4ckf0r0day/obscura "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git checkout -q "$(sed -n 's/^ARG OBSCURA_COMMIT=//p' "$GITHUB_WORKSPACE/apps/api/Dockerfile")"
+          git -c user.name=gaia -c user.email=build@heygaia.io am -q "$GITHUB_WORKSPACE"/apps/api/obscura-patches/*.patch
+          rustup update stable --no-self-update
+          curl -LsSf https://get.nexte.st/0.9.146/linux | tar zxf - -C "$HOME/.cargo/bin"
+          cargo nextest run --locked --workspace --no-fail-fast \
+            --features obscura-cli/render,obscura-cli/stealth,obscura/render,obscura/stealth
 
   compare:
     needs: build
@@ -107,7 +132,7 @@ jobs:
           uv sync -q --project apps/api --frozen --group backend
           cd apps/api
           uv run --frozen python -m scripts.browser_parity.run --sites ../../sites.txt --shard "$SHARD" --jobs 2 \
-            --engine ours=../../engines/engine-ours/obscura --engine upstream=../../engines/engine-upstream/obscura \
+            --engine base=../../engines/engine-base/obscura --engine candidate=../../engines/engine-candidate/obscura \
             --out "../../results-${{ matrix.shard }}.jsonl"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

@@ -11,6 +11,8 @@ MIN_RECALL = 0.9
 BLANK_RECALL = 0.1
 #: How far an engine's share of clickable controls may sit under Chrome's.
 MAX_HIT_DROP = 0.15
+#: How many missing controls and words to name per site.
+SAMPLE = 8
 #: Chrome showing fewer words than this got a wall or a shell, not a site.
 MIN_WORDS = 20
 
@@ -52,6 +54,9 @@ class Verdict:
     text_recall: float
     control_recall: float
     failures: list[Failure]
+    #: A few of the words and controls Chrome showed and the engine did not, and the reverse.
+    missing: list[str] = field(default_factory=list)
+    extra: list[str] = field(default_factory=list)
 
 
 def _recall(expected: Counter[str], seen: Counter[str]) -> float:
@@ -86,7 +91,20 @@ def compare(page: Page, chrome: Page) -> Verdict:
             failures.append(Failure.CLICK)
     if chrome.typed and not page.typed:
         failures.append(Failure.TYPING)
-    return Verdict(round(text, 3), round(controls, 3), failures)
+    return Verdict(
+        round(text, 3),
+        round(controls, 3),
+        failures,
+        missing=_sample(chrome, page) if failures else [],
+        extra=_sample(page, chrome) if failures else [],
+    )
+
+
+def _sample(shown: Page, other: Page) -> list[str]:
+    """Up to SAMPLE controls and SAMPLE words on shown that other lacks."""
+    controls = Counter(shown.controls) - Counter(other.controls)
+    words = _words(shown) - _words(other)
+    return [*list(controls)[:SAMPLE], *(f"word:{word}" for word in list(words)[:SAMPLE])]
 
 
 def error_shape(error: str) -> str:

@@ -1,7 +1,7 @@
-From b1ea7a8bd4ef2bd8060f6369d7739d39addbc2d1 Mon Sep 17 00:00:00 2001
+From d42b8eb34512717819fff3fdca2b46c73cbdbefc Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <aryan.k.randeriya@gmail.com>
 Date: Thu, 24 Sep 2026 19:47:30 +0530
-Subject: [PATCH] fix(cdp): DOMSnapshot reports what a form field holds now
+Subject: [PATCH 2/8] fix(cdp): DOMSnapshot reports what a form field holds now
 
 DOMSnapshot.captureSnapshot had no inputValue, inputChecked or
 optionSelected column, so a CDP agent reading live form state saw every
@@ -16,6 +16,7 @@ text when nothing set it), a checkbox or radio's live checked flag, and
 an option's selected attribute, which the selected setter keeps in step.
 
 Claude-Session: https://claude.ai/code/session_01Tm2SNEJ42hMPiZ6cFb8Vih
+(cherry picked from commit 5d6a669f8b268dc27d67bffab624a4c52a9246d4)
 ---
  crates/obscura-cdp/src/domains/domsnapshot.rs | 130 ++++++++++++++++++
  1 file changed, 130 insertions(+)
@@ -189,3 +190,6 @@ index a02409e..3c59b54 100644
      #[tokio::test]
      async fn unknown_domsnapshot_method_is_permissive_noop() {
          // Probing the domain (e.g. getSnapshot) must not abort with an
+-- 
+2.54.0 (Apple Git-157)
+
