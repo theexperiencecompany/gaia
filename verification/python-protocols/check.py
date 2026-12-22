@@ -2,7 +2,8 @@
 
 One area per folder beside this file (model.py, mutants.py, conformance.py). Folders under
 awaiting_founder hold models that fail on a known bug the founder has not decided on; they are not
-run here. Exits 1 on any failure, printing each one. A conformance that replays Postgres
+run here. Every area is replayed; --changed-for limits TLC to the areas whose verdict the change
+could move (harness/selection.py). Exits 1 on any failure, printing each one. A conformance that replays Postgres
 statements (harness/postgres.py) needs DATABASE_URL to reach one: run under
 `bash scripts/ci/test-services.sh exec --`, as the nx target does.
 """
@@ -10,9 +11,11 @@ statements (harness/postgres.py) needs DATABASE_URL to reach one: run under
 import argparse
 import asyncio
 from collections.abc import Callable, Coroutine
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 import importlib.util
+import multiprocessing
+from multiprocessing.sharedctypes import Synchronized
 import os
 from pathlib import Path
 import sys
@@ -22,15 +25,24 @@ import types
 from typing import Any
 
 from harness.mutants import Mutant
+from harness.selection import areas_to_check
 from harness.tlc import PASSED, SetupError, Verdict, check_model, require_java
 from harness.traces import Behaviour, leaf_behaviours
 from tla_py.tlc_jar import TlcJarError, find_jar
 
 HERE = Path(__file__).resolve().parent
-API = HERE.parents[1] / "apps" / "api"
+ROOT = HERE.parents[1]
+API = ROOT / "apps" / "api"
+sys.path.append(str(HERE.parent))
+from changed_files import changed_for
+
 NOT_AREAS = frozenset({"harness", "awaiting_founder", "__pycache__"})
 #: TLC jobs at once: each is one JVM; more than the runner's cores only queues them.
 MAX_PARALLEL_MODELS = 4
+#: Replay processes at once: each boots the app and has its own Postgres database and fake Redis.
+MAX_REPLAY_PROCESSES = 4
+#: bcrypt's cheapest cost: sign-up replays compare rows and steps, never a hash, and cost 12 was 70% of them.
+REPLAY_BCRYPT_ROUNDS = 4
 
 Replay = Callable[[Behaviour], Coroutine[Any, Any, None]]
 
@@ -47,6 +59,11 @@ class Failure:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--area", action="append", help="check only this area (repeatable)")
+    parser.add_argument(
+        "--changed-for",
+        metavar="TASK",
+        help="run TLC only where the files changes.sh lists for this nx task can move a verdict",
+    )
     options = parser.parse_args()
     areas = sorted(
         path.name
@@ -68,13 +85,11 @@ def main() -> None:
         sys.exit(1)
 
     started = time.monotonic()
-    # TLC runs in JVMs while the replays mostly wait on their stores, so the two overlap.
+    modelled = _scoped(areas, options.changed_for) if options.changed_for else areas
+    # TLC runs in JVMs while the replays run in their own processes, so the two overlap.
     with ThreadPoolExecutor(1) as background:
-        models = background.submit(_check_models, areas, jar)
-        # The replays import the app: boot it the way the API's tests do, hermetic and vault-free.
-        sys.path.insert(0, str(API))
-        importlib.import_module("tests.offline_env")
-        failures = [failure for area in areas for failure in _check_conformance(area)]
+        models = background.submit(_check_models, modelled, jar)
+        failures = _check_conformance(areas)
         failures = models.result() + failures
     print(f"\n{len(areas)} areas in {time.monotonic() - started:.1f}s.")
     if failures:
@@ -82,6 +97,24 @@ def main() -> None:
             print(f"\nFAILED {failure.area} / {failure.check}\n{failure.detail}")
         sys.exit(1)
     print("Every model holds, every mutant is caught, and the real code conforms.")
+
+
+def _scoped(areas: list[str], task: str) -> list[str]:
+    """Narrow TLC to the areas the change can move, saying which it skips and why."""
+    changed = changed_for(task, "py")
+    if changed is None:
+        print("TLC: every area, as the change has no file scope (a full run, config or lockfile).")
+        return areas
+    selected = areas_to_check(changed, areas, HERE)
+    modelled = [area for area in areas if area in selected]
+    skipped = [area for area in areas if area not in selected]
+    print(f"TLC: {len(modelled)} of {len(areas)} areas; every area is still replayed.")
+    if skipped:
+        print(
+            "TLC skipped, as their model.py, mutants.py, the harness and TLC are unchanged: "
+            + ", ".join(skipped)
+        )
+    return modelled
 
 
 def _check_models(areas: list[str], jar: Path) -> list[Failure]:
@@ -120,17 +153,44 @@ def _verdict(area: str, mutant: Mutant | None, scratch: Path, jar: Path) -> tupl
     return check_model(model, jar), time.monotonic() - started
 
 
-def _check_conformance(area: str) -> list[Failure]:
+def _check_conformance(areas: list[str]) -> list[Failure]:
+    """Replay every area on the real code, a few areas at a time, each process with its own stores."""
+    context = multiprocessing.get_context("spawn")
+    processes = min(MAX_REPLAY_PROCESSES, os.cpu_count() or 1, len(areas))
+    failures = []
+    with ProcessPoolExecutor(
+        processes, mp_context=context, initializer=_boot_app, initargs=(context.Value("i", 0),)
+    ) as pool:
+        for area, (behaviours, seconds, failure) in zip(
+            areas, pool.map(_replay_area, areas), strict=True
+        ):
+            print(
+                f"{'ok ' if failure is None else 'BAD'} {area} conformance: "
+                f"{behaviours} behaviours on the real code ({seconds:.1f}s)"
+            )
+            if failure is not None:
+                failures.append(Failure(area, "conformance", failure))
+    return failures
+
+
+def _boot_app(started: "Synchronized[int]") -> None:
+    """Boot the app the way the API's tests do, hermetic and vault-free, in one replay process."""
+    with started.get_lock():
+        # The tests' helpers name each worker's database after this, so no two processes share one.
+        os.environ["PYTEST_XDIST_WORKER"] = f"gw{started.value}"
+        started.value += 1
+    sys.path.insert(0, str(API))
+    importlib.import_module("tests.offline_env")
+    importlib.import_module("app.utils.password_hashing").BCRYPT_ROUNDS = REPLAY_BCRYPT_ROUNDS
+
+
+def _replay_area(area: str) -> tuple[int, float, str | None]:
     """Replay every leaf behaviour of the model on the real code; report the first that diverges."""
     replay: Replay = _load(area, "conformance").replay
     behaviours = leaf_behaviours(HERE / area / "model.py")
     started = time.monotonic()
     failure = asyncio.run(_replay_all(replay, behaviours))
-    print(
-        f"{'ok ' if failure is None else 'BAD'} {area} conformance: "
-        f"{len(behaviours)} behaviours on the real code ({time.monotonic() - started:.1f}s)"
-    )
-    return [] if failure is None else [Failure(area, "conformance", failure)]
+    return len(behaviours), time.monotonic() - started, failure
 
 
 async def _replay_all(replay: Replay, behaviours: list[Behaviour]) -> str | None:

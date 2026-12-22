@@ -14,6 +14,8 @@ PASSED = 0
 VIOLATED = 12
 #: A model has this long; the largest finishes in seconds on an idle runner.
 MODEL_TIMEOUT_SECONDS = 600
+#: These runs end before the optimising JIT pays for itself: C1 only halves the TLC CPU time.
+JVM_OPTIONS = "-XX:TieredStopAtLevel=1"
 
 
 class SetupError(Exception):
@@ -59,6 +61,6 @@ def check_model(model: Path, jar: Path) -> Verdict:
         text=True,
         check=False,
         timeout=MODEL_TIMEOUT_SECONDS,
-        env={**os.environ, "TLA2TOOLS_JAR": str(jar)},
+        env={**os.environ, "TLA2TOOLS_JAR": str(jar), "JAVA_TOOL_OPTIONS": JVM_OPTIONS},
     )
     return Verdict(run.returncode, run.stdout + run.stderr)
