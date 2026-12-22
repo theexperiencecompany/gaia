@@ -1,38 +1,26 @@
+import { parseMessage } from "@gaia/shared/markdown/parse";
 import { Image } from "expo-image";
-import * as Linking from "expo-linking";
-import { memo, type ReactNode } from "react";
-import { Text as RNText, ScrollView, type TextStyle, View } from "react-native";
+import { useRouter } from "expo-router";
+import type { List, ListItem, Paragraph, RootContent, Table } from "mdast";
+import { memo, useMemo } from "react";
 import {
-  type Block,
-  blockKey,
-  decodeEntities,
-  type InlineSegment,
-  type ListItem,
-  listItemKey,
-  parseBlocks,
-  repairStreamingMarkdown,
-  segmentKey,
-} from "@/components/ui/markdown-parser";
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  type TextStyle,
+  View,
+} from "react-native";
+import { Tick02Icon } from "@/components/icons";
 import { CodeBlock } from "@/features/chat/components/code-block/CodeBlock";
+import { fileSource } from "@/lib/api";
+import { colors, fonts } from "@/ui/theme";
+import { Inline } from "./markdown-inline";
 
-const COLORS = {
-  text: "#f1f4fa",
-  muted: "#9aa4b8",
-  blockquoteBorder: "rgba(0,187,255,0.45)",
-  hr: "rgba(255,255,255,0.10)",
-  link: "#38c6ff",
-  codeBg: "rgba(255,255,255,0.08)",
-} as const;
+const DEFAULT_SIZE = 16;
+const HEADING_SIZES = [25, 21, 19, 17, 17, 17] as const;
 
-const FONT = {
-  regular: "Inter_400Regular",
-  medium: "Inter_500Medium",
-  semibold: "Inter_600SemiBold",
-  bold: "Inter_700Bold",
-  mono: "AnonymousPro_400Regular",
-} as const;
-
-export interface MarkdownRendererProps {
+interface MarkdownRendererProps {
   content: string;
   isStreaming?: boolean;
   /** Body text color; defaults to the chat foreground. */
@@ -40,139 +28,75 @@ export interface MarkdownRendererProps {
   fontSize?: number;
 }
 
-function InlineText({
-  segments,
-  baseStyle,
-}: {
-  segments: readonly InlineSegment[];
-  baseStyle: TextStyle;
-}) {
+type BodyStyle = TextStyle & { fontSize: number };
+
+interface BlockProps<Node> {
+  node: Node;
+  textStyle: BodyStyle;
+}
+
+const nodeKey = ({ type, position }: RootContent | ListItem) =>
+  `${type}-${position?.start.offset}`;
+
+function Picture({ url, alt }: { url: string; alt?: string | null }) {
+  const router = useRouter();
   return (
-    <RNText style={baseStyle} selectable>
-      {segments.map((segment, index) => {
-        const key = segmentKey(segment, index);
-        switch (segment.type) {
-          case "text":
-            return <RNText key={key}>{decodeEntities(segment.text)}</RNText>;
-          case "bold":
-            return (
-              <RNText key={key} style={{ fontFamily: FONT.semibold }}>
-                {decodeEntities(segment.text)}
-              </RNText>
-            );
-          case "italic":
-            return (
-              <RNText key={key} style={{ fontStyle: "italic" }}>
-                {decodeEntities(segment.text)}
-              </RNText>
-            );
-          case "boldItalic":
-            return (
-              <RNText
-                key={key}
-                style={{ fontFamily: FONT.semibold, fontStyle: "italic" }}
-              >
-                {decodeEntities(segment.text)}
-              </RNText>
-            );
-          case "strikethrough":
-            return (
-              <RNText key={key} style={{ textDecorationLine: "line-through" }}>
-                {decodeEntities(segment.text)}
-              </RNText>
-            );
-          case "code":
-            return (
-              <RNText
-                key={key}
-                style={{ fontFamily: FONT.mono, color: "#dbe7ff" }}
-              >
-                {" "}
-                {segment.text}{" "}
-              </RNText>
-            );
-          case "mathInline":
-            return (
-              <RNText
-                key={key}
-                style={{ fontFamily: FONT.mono, color: "#cfe6ff" }}
-              >
-                {segment.text}
-              </RNText>
-            );
-          case "link":
-            return (
-              <RNText
-                key={key}
-                style={{ color: COLORS.link, textDecorationLine: "underline" }}
-                onPress={() => {
-                  if (segment.url) void Linking.openURL(segment.url);
-                }}
-              >
-                {decodeEntities(segment.text)}
-              </RNText>
-            );
-          case "image":
-            return (
-              <RNText
-                key={key}
-                style={{ color: COLORS.link, textDecorationLine: "underline" }}
-                onPress={() => {
-                  if (segment.url) void Linking.openURL(segment.url);
-                }}
-              >
-                {segment.alt || "image"}
-              </RNText>
-            );
-          default:
-            return null;
-        }
-      })}
-    </RNText>
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={alt || "Image"}
+      onPress={() => router.push({ pathname: "/image", params: { url } })}
+    >
+      <Image
+        source={fileSource(url)}
+        contentFit="cover"
+        style={styles.picture}
+      />
+    </Pressable>
   );
 }
 
-function TableBlock({ block }: { block: Extract<Block, { type: "table" }> }) {
+function ParagraphBlock({ node, textStyle }: BlockProps<Paragraph>) {
+  const [only, ...rest] = node.children;
+  if (only?.type === "image" && rest.length === 0)
+    return <Picture url={only.url} alt={only.alt} />;
+  return (
+    <Text style={textStyle} selectable>
+      <Inline nodes={node.children} fontSize={textStyle.fontSize} />
+    </Text>
+  );
+}
+
+function TableBlock({ node }: { node: Table }) {
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={{ marginVertical: 6 }}
+      style={styles.tableScroll}
     >
-      <View
-        style={{
-          borderWidth: 1,
-          borderColor: COLORS.hr,
-          borderRadius: 12,
-          overflow: "hidden",
-        }}
-      >
-        {block.rows.map((row, rowIndex) => (
-          <View key={rowIndex} style={{ flexDirection: "row" }}>
-            {row.map((cell, cellIndex) => (
+      <View style={styles.table}>
+        {node.children.map((row, rowIndex) => (
+          <View key={row.position?.start.offset} style={styles.tableRow}>
+            {row.children.map((cell, column) => (
               <View
-                key={cellIndex}
-                style={{
-                  minWidth: 104,
-                  maxWidth: 220,
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
-                  backgroundColor:
-                    rowIndex === 0 ? "rgba(255,255,255,0.06)" : "transparent",
-                  borderBottomWidth: rowIndex === block.rows.length - 1 ? 0 : 1,
-                  borderBottomColor: COLORS.hr,
-                }}
+                key={cell.position?.start.offset}
+                style={[
+                  styles.cell,
+                  rowIndex === 0 && styles.headCell,
+                  rowIndex < node.children.length - 1 && styles.cellDivider,
+                ]}
               >
-                <RNText
-                  style={{
-                    color: COLORS.text,
-                    fontSize: 13,
-                    fontFamily: rowIndex === 0 ? FONT.semibold : FONT.regular,
-                    textAlign: block.alignments[cellIndex] ?? "left",
-                  }}
+                <Text
+                  style={[
+                    styles.cellText,
+                    rowIndex === 0 && { fontFamily: fonts.semibold },
+                    { textAlign: node.align?.[column] ?? "left" },
+                  ]}
                 >
-                  {decodeEntities(cell)}
-                </RNText>
+                  <Inline
+                    nodes={cell.children}
+                    fontSize={styles.cellText.fontSize}
+                  />
+                </Text>
               </View>
             ))}
           </View>
@@ -182,47 +106,52 @@ function TableBlock({ block }: { block: Extract<Block, { type: "table" }> }) {
   );
 }
 
-function ListItems({
-  items,
-  ordered,
-  start,
+function ListMarker({
+  list,
+  item,
+  index,
   textStyle,
 }: {
-  items: readonly ListItem[];
-  ordered: boolean;
-  start: number;
-  textStyle: TextStyle;
+  list: List;
+  item: ListItem;
+  index: number;
+  textStyle: BodyStyle;
 }) {
+  if (typeof item.checked === "boolean")
+    return (
+      <View style={[styles.marker, { height: textStyle.lineHeight }]}>
+        <View style={[styles.checkbox, item.checked && styles.checked]}>
+          {item.checked && <Tick02Icon size={11} color="#000000" />}
+        </View>
+      </View>
+    );
+  if (list.ordered)
+    return (
+      <Text style={[textStyle, styles.number]}>
+        {`${(list.start ?? 1) + index}.`}
+      </Text>
+    );
   return (
-    <View style={{ gap: 4 }}>
-      {items.map((item, index) => (
-        <View
-          key={listItemKey(item, index)}
-          style={{ flexDirection: "row", alignItems: "flex-start" }}
-        >
-          <RNText
-            style={{
-              ...textStyle,
-              width: 22,
-              color: COLORS.muted,
-              fontFamily: FONT.medium,
-            }}
-          >
-            {item.task
-              ? item.checked
-                ? "☑"
-                : "☐"
-              : ordered
-                ? `${start + index}.`
-                : "•"}
-          </RNText>
-          <View style={{ flex: 1 }}>
-            {item.blocks.map((child, childIndex) => (
-              <BlockView
-                key={blockKey(child, childIndex)}
-                block={child}
-                textStyle={textStyle}
-              />
+    <View style={[styles.marker, { height: textStyle.lineHeight }]}>
+      <View style={styles.bullet} />
+    </View>
+  );
+}
+
+function ListBlock({ node, textStyle }: BlockProps<List>) {
+  return (
+    <View style={styles.list}>
+      {node.children.map((item, index) => (
+        <View key={nodeKey(item)} style={styles.item}>
+          <ListMarker
+            list={node}
+            item={item}
+            index={index}
+            textStyle={textStyle}
+          />
+          <View style={styles.itemBody}>
+            {item.children.map((child) => (
+              <Block key={nodeKey(child)} node={child} textStyle={textStyle} />
             ))}
           </View>
         </View>
@@ -231,168 +160,153 @@ function ListItems({
   );
 }
 
-function BlockView({
-  block,
-  textStyle,
-}: {
-  block: Block;
-  textStyle: TextStyle;
-}) {
-  switch (block.type) {
-    case "paragraph": {
-      const visible = block.segments.filter(
-        (s) => s.type !== "text" || s.text.trim().length > 0,
-      );
-      if (visible.length === 0) return null;
-      if (visible.length === 1 && visible[0].type === "image") {
-        const image = visible[0];
-        return (
-          <Image
-            source={{ uri: image.url }}
-            contentFit="cover"
-            style={{
-              width: "100%",
-              height: 190,
-              borderRadius: 14,
-              marginVertical: 6,
-              backgroundColor: "rgba(255,255,255,0.05)",
-            }}
-          />
-        );
-      }
-      return <InlineText segments={block.segments} baseStyle={textStyle} />;
-    }
+function Block({ node, textStyle }: BlockProps<RootContent>) {
+  switch (node.type) {
+    case "paragraph":
+      return <ParagraphBlock node={node} textStyle={textStyle} />;
     case "heading": {
-      const size =
-        block.level <= 1
-          ? 25
-          : block.level === 2
-            ? 21
-            : block.level === 3
-              ? 19
-              : 17;
+      const fontSize = HEADING_SIZES[node.depth - 1];
       return (
-        <RNText
-          style={{
-            color: COLORS.text,
-            fontFamily: FONT.semibold,
-            fontSize: size,
-            lineHeight: Math.round(size * 1.3),
-            marginTop: 6,
-            marginBottom: 2,
-          }}
+        <Text
+          selectable
+          style={[
+            styles.heading,
+            { fontSize, lineHeight: Math.round(fontSize * 1.3) },
+          ]}
         >
-          {block.segments.map((segment, index) => (
-            <InlineText
-              key={segmentKey(segment, index)}
-              segments={[segment]}
-              baseStyle={{
-                color: COLORS.text,
-                fontFamily: FONT.semibold,
-                fontSize: size,
-                lineHeight: Math.round(size * 1.3),
-              }}
-            />
-          ))}
-        </RNText>
+          <Inline nodes={node.children} fontSize={fontSize} />
+        </Text>
       );
     }
-    case "codeBlock":
-      return <CodeBlock language={block.language} code={block.code} />;
-    case "mathBlock":
+    case "code":
+      return <CodeBlock language={node.lang ?? ""} code={node.value} />;
+    case "math":
       return (
-        <View
-          style={{
-            backgroundColor: "rgba(255,255,255,0.05)",
-            borderRadius: 12,
-            padding: 12,
-            marginVertical: 6,
-          }}
-        >
-          <RNText
-            style={{ color: "#cfe6ff", fontFamily: FONT.mono, fontSize: 14 }}
-          >
-            {block.code}
-          </RNText>
+        <View style={styles.math}>
+          <Text style={styles.mathText}>{node.value}</Text>
         </View>
       );
     case "blockquote":
       return (
-        <View
-          style={{
-            borderLeftWidth: 3,
-            borderLeftColor: COLORS.blockquoteBorder,
-            paddingLeft: 12,
-            marginVertical: 4,
-          }}
-        >
-          <InlineText
-            segments={block.segments}
-            baseStyle={{ ...textStyle, color: COLORS.muted }}
-          />
+        <View style={styles.quote}>
+          {node.children.map((child) => (
+            <Block
+              key={nodeKey(child)}
+              node={child}
+              textStyle={{ ...textStyle, color: colors.textSecondary }}
+            />
+          ))}
         </View>
       );
     case "list":
-      return (
-        <ListItems
-          items={block.items}
-          ordered={block.ordered}
-          start={block.start}
-          textStyle={textStyle}
-        />
-      );
+      return <ListBlock node={node} textStyle={textStyle} />;
     case "table":
-      return <TableBlock block={block} />;
-    case "hr":
-      return (
-        <View
-          style={{
-            height: 1,
-            backgroundColor: COLORS.hr,
-            marginVertical: 12,
-          }}
-        />
-      );
+      return <TableBlock node={node} />;
+    case "thematicBreak":
+      return <View style={styles.rule} />;
     default:
       return null;
   }
 }
 
-function MarkdownRendererInner({
+function MessageMarkdown({
   content,
   isStreaming = false,
-  color,
-  fontSize = 16,
+  color = colors.text,
+  fontSize = DEFAULT_SIZE,
 }: MarkdownRendererProps) {
-  if (!content.trim()) return null;
-  const source = isStreaming ? repairStreamingMarkdown(content) : content;
-  const blocks = parseBlocks(source.split("\n"));
-  const textStyle: TextStyle = {
-    color: color ?? COLORS.text,
-    fontFamily: FONT.regular,
+  const { children } = useMemo(
+    () => parseMessage(content, isStreaming),
+    [content, isStreaming],
+  );
+  if (children.length === 0) return null;
+  const textStyle = {
+    color,
+    fontFamily: fonts.regular,
     fontSize,
     lineHeight: Math.round(fontSize * 1.55),
   };
   return (
-    <View style={{ gap: 8 }}>
-      {blocks.map((block, index) => (
-        <BlockView
-          key={blockKey(block, index)}
-          block={block}
-          textStyle={textStyle}
-        />
+    <View style={styles.root}>
+      {children.map((node) => (
+        <Block key={nodeKey(node)} node={node} textStyle={textStyle} />
       ))}
     </View>
   );
 }
 
+/** A message's markdown, read by the same rules as on the web and drawn natively. */
+export const MarkdownRenderer = memo(MessageMarkdown);
+
 /** Whether the content is running text, whose bubble can hug it; a list, table or code block needs the full width. */
 export const isPlainText = (content: string): boolean =>
-  parseBlocks(content.split("\n")).every(
+  parseMessage(content).children.every(
     ({ type }) => type === "paragraph" || type === "heading",
   );
 
-const MarkdownRenderer = memo(MarkdownRendererInner);
-
-export type { ReactNode };
-export { MarkdownRenderer };
+const styles = StyleSheet.create({
+  root: { gap: 8 },
+  picture: {
+    width: "100%",
+    height: 190,
+    borderRadius: 14,
+    marginVertical: 6,
+    backgroundColor: colors.surface,
+  },
+  heading: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  tableScroll: { marginVertical: 6 },
+  table: {
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  tableRow: { flexDirection: "row" },
+  // One width for every cell, so the columns line up from row to row.
+  cell: { width: 150, paddingHorizontal: 10, paddingVertical: 7 },
+  headCell: { backgroundColor: colors.surface },
+  cellDivider: { borderBottomWidth: 1, borderBottomColor: colors.hairline },
+  cellText: { color: colors.text, fontFamily: fonts.regular, fontSize: 13 },
+  list: { gap: 4 },
+  item: { flexDirection: "row", alignItems: "flex-start" },
+  itemBody: { flex: 1, gap: 4 },
+  marker: { width: 22, justifyContent: "center" },
+  number: { width: 26, color: colors.textSecondary, fontFamily: fonts.medium },
+  bullet: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    marginLeft: 4,
+    backgroundColor: colors.textSecondary,
+  },
+  checkbox: {
+    width: 15,
+    height: 15,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.textMuted,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checked: { backgroundColor: colors.accent, borderColor: colors.accent },
+  math: {
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 12,
+    marginVertical: 6,
+  },
+  mathText: { color: "#cfe6ff", fontFamily: fonts.mono, fontSize: 14 },
+  quote: {
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accentBorder,
+    paddingLeft: 12,
+    marginVertical: 4,
+    gap: 8,
+  },
+  rule: { height: 1, backgroundColor: colors.hairline, marginVertical: 12 },
+});

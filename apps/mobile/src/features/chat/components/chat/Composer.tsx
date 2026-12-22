@@ -4,7 +4,7 @@ import { toast } from "sonner-native";
 import { ArrowUp02Icon, PlusSignIcon, StopIcon } from "@/components/icons";
 import { pickFiles, pickPhotos, takePhoto } from "@/features/chat/attachments";
 import { useDraftStore } from "@/features/chat/draft-store";
-import { GlassSurface } from "@/ui/glass";
+import { GlassGroup, GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { SystemMenu } from "@/ui/SystemMenu";
 import { colors, fonts } from "@/ui/theme";
@@ -65,75 +65,77 @@ export function Composer({
   const showStop = busy && !hasContent;
 
   return (
-    <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
+    <GlassGroup>
       {isNewChat && <ConnectToolsStrip />}
-      {replyTo && (
-        <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
-      )}
-      <AttachmentStrip />
-      <TextInput
-        ref={inputRef}
-        testID="composer-input"
-        accessibilityLabel="Message GAIA"
-        value={value}
-        onChangeText={onChangeText}
-        placeholder="What can I do for you today?"
-        placeholderTextColor={colors.textMuted}
-        multiline
-        selectionColor={colors.accent}
-        cursorColor={colors.accent}
-        onContentSizeChange={({ nativeEvent }) =>
-          setInputHeight(
-            Math.min(
-              MAX_INPUT,
-              Math.max(MIN_INPUT, nativeEvent.contentSize.height + 4),
-            ),
-          )
-        }
-        style={[styles.input, { height: inputHeight }]}
-      />
-      <View style={styles.controls}>
-        <SystemMenu
-          accessibilityLabel="Attach"
-          trigger={
-            <View style={styles.button}>
-              <PlusSignIcon size={20} color={colors.textSecondary} />
-            </View>
+      <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
+        {replyTo && (
+          <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
+        )}
+        <AttachmentStrip />
+        <TextInput
+          ref={inputRef}
+          testID="composer-input"
+          accessibilityLabel="Message GAIA"
+          value={value}
+          onChangeText={onChangeText}
+          placeholder="What can I do for you today?"
+          placeholderTextColor={colors.textMuted}
+          multiline
+          selectionColor={colors.accent}
+          cursorColor={colors.accent}
+          onContentSizeChange={({ nativeEvent }) =>
+            setInputHeight(
+              Math.min(
+                MAX_INPUT,
+                Math.max(MIN_INPUT, nativeEvent.contentSize.height + 4),
+              ),
+            )
           }
-          sections={ATTACH}
+          style={[styles.input, { height: inputHeight }]}
         />
-        <Pressable
-          testID={showStop ? "composer-stop-button" : "composer-send-button"}
-          accessibilityRole="button"
-          accessibilityLabel={showStop ? "Stop generating" : "Send message"}
-          accessibilityState={{ disabled: !showStop && !canSend }}
-          disabled={!showStop && !canSend}
-          onPress={() => {
-            if (showStop) {
-              haptics.medium();
-              onStop();
-              return;
+        <View style={styles.controls}>
+          <SystemMenu
+            accessibilityLabel="Attach"
+            trigger={
+              <View style={styles.button}>
+                <PlusSignIcon size={20} color={colors.textSecondary} />
+              </View>
             }
-            haptics.tap();
-            onSend();
-          }}
-          style={({ pressed }) => [
-            styles.button,
-            !showStop && canSend && styles.ready,
-            pressed && styles.pressed,
-          ]}
-        >
-          {showStop ? (
-            <StopIcon size={16} color={colors.text} />
-          ) : (
-            <ArrowUp02Icon
-              size={20}
-              color={canSend ? "#000000" : colors.textMuted}
-            />
-          )}
-        </Pressable>
-      </View>
-    </GlassSurface>
+            sections={ATTACH}
+          />
+          <Pressable
+            testID={showStop ? "composer-stop-button" : "composer-send-button"}
+            accessibilityRole="button"
+            accessibilityLabel={showStop ? "Stop generating" : "Send message"}
+            accessibilityState={{ disabled: !showStop && !canSend }}
+            disabled={!showStop && !canSend}
+            onPress={() => {
+              if (showStop) {
+                haptics.medium();
+                onStop();
+                return;
+              }
+              haptics.tap();
+              onSend();
+            }}
+            style={({ pressed }) => [
+              styles.button,
+              !showStop && canSend && styles.ready,
+              pressed && styles.pressed,
+            ]}
+          >
+            {showStop ? (
+              <StopIcon size={16} color={colors.text} />
+            ) : (
+              <ArrowUp02Icon
+                size={20}
+                color={canSend ? "#000000" : colors.textMuted}
+              />
+            )}
+          </Pressable>
+        </View>
+      </GlassSurface>
+    </GlassGroup>
   );
 }
 

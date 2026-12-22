@@ -1,9 +1,14 @@
 import { BlurView } from "expo-blur";
-import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+import {
+  GlassContainer,
+  GlassView,
+  isLiquidGlassAvailable,
+} from "expo-glass-effect";
 import type { ReactNode } from "react";
 import {
   Platform,
   type StyleProp,
+  View,
   type ViewProps,
   type ViewStyle,
 } from "react-native";
@@ -66,5 +71,17 @@ export function GlassSurface({
     >
       {children}
     </BlurView>
+  );
+}
+
+/** How near two pieces of glass must be to flow into one shape, in points. */
+const MERGE_DISTANCE = 12;
+
+/** Glass surfaces drawn as one: where they touch there is no seam and no second layer. */
+export function GlassGroup({ children }: { children: ReactNode }) {
+  return liquidGlassAvailable ? (
+    <GlassContainer spacing={MERGE_DISTANCE}>{children}</GlassContainer>
+  ) : (
+    <View>{children}</View>
   );
 }

@@ -3,12 +3,16 @@ import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useIntegrations } from "@/components/card-kit/app";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
 
 const ICONS = 6;
+const HEIGHT = 36;
+const INSET = 22;
+const RADIUS = 18;
 
-/** Web's "Connect your tools" banner, as the composer's own first row in a chat not started yet. */
+/** Web's "Connect your tools" arch: a tab a little narrower than the composer, growing out of its top. */
 export function ConnectToolsStrip() {
   const router = useRouter();
   const { integrations } = useIntegrations();
@@ -22,41 +26,47 @@ export function ConnectToolsStrip() {
       testID="connect-tools"
       accessibilityRole="button"
       accessibilityLabel="Connect your tools to GAIA"
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={styles.root}
       onPress={() => {
         haptics.tap();
         router.push("/settings/connected-apps");
       }}
     >
-      <Text style={styles.label}>Connect your tools</Text>
-      <View style={styles.icons}>
-        {unconnected.slice(0, ICONS).map(({ id, iconUrl, category }) => (
-          <IntegrationIcon
-            key={id}
-            integrationId={id}
-            iconUrl={iconUrl}
-            category={category}
-            size={15}
-          />
-        ))}
-        {more > 0 && <Text style={styles.label}>{`+${more}`}</Text>}
-      </View>
-      <ChevronRight width={14} height={14} color={colors.textMuted} />
+      <GlassSurface
+        interactive
+        style={styles.tab}
+        fallbackColor="rgba(39,39,42,0.9)"
+      >
+        <Text style={styles.label}>Connect your tools</Text>
+        <View style={styles.icons}>
+          {unconnected.slice(0, ICONS).map(({ id, iconUrl, category }) => (
+            <IntegrationIcon
+              key={id}
+              integrationId={id}
+              iconUrl={iconUrl}
+              category={category}
+              size={15}
+            />
+          ))}
+          {more > 0 && <Text style={styles.label}>{`+${more}`}</Text>}
+        </View>
+        <ChevronRight width={14} height={14} color={colors.textMuted} />
+      </GlassSurface>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    height: 40,
+  root: { marginHorizontal: INSET },
+  tab: {
+    height: HEIGHT,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginHorizontal: 18,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    paddingHorizontal: 16,
+    borderTopLeftRadius: RADIUS,
+    borderTopRightRadius: RADIUS,
   },
-  pressed: { opacity: 0.6 },
   label: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
