@@ -36,3 +36,6 @@ export const subscriptionStatusQuery = {
   queryFn: () =>
     api.get<UserSubscriptionStatus>("/payments/subscription-status"),
 };
+
+export const planName = ({ current_plan, plan_type }: UserSubscriptionStatus) =>
+  current_plan?.name || (plan_type === "pro" ? "GAIA Pro" : "GAIA Free");

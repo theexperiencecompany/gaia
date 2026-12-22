@@ -15,6 +15,7 @@
     "@expo-google-fonts/anonymous-pro": "^0.4.1",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo/metro-runtime": "~57.0.17",
+    "@expo/ui": "~57.0.25",
     "@gaia/shared": "workspace:*",
     "@shopify/flash-list": "2.3.3",
     "@tanstack/react-query": "^5.101.2",

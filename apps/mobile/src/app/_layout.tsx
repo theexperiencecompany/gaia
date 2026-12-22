@@ -17,7 +17,6 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { PortalHost } from "heroui-native/portal";
 import { HeroUINativeProviderRaw } from "heroui-native/provider-raw";
 import { useEffect } from "react";
 import { AppState } from "react-native";
@@ -104,7 +103,6 @@ export default function RootLayout() {
               <Stack.Screen name="file" options={{ presentation: "modal" }} />
             </Stack>
             <StatusBar style="light" />
-            <PortalHost />
             <Toaster theme="dark" position="top-center" />
           </HeroUINativeProviderRaw>
         </QueryClientProvider>

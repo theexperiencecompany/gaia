@@ -18,7 +18,10 @@ import { confirmSignOut } from "@/features/auth/confirm-sign-out";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
-import { subscriptionStatusQuery } from "@/features/settings/settings-api";
+import {
+  planName,
+  subscriptionStatusQuery,
+} from "@/features/settings/settings-api";
 import { useSessionStore } from "@/lib/session";
 
 const ICON = { size: 22, className: "text-zinc-300" } as const;
@@ -37,10 +40,7 @@ function PlanRow() {
         isPending ? (
           <Skeleton className="h-4 w-20 rounded-full" />
         ) : data ? (
-          <Text className="text-zinc-400">
-            {data.current_plan?.name ||
-              (data.plan_type === "pro" ? "GAIA Pro" : "GAIA Free")}
-          </Text>
+          <Text className="text-zinc-400">{planName(data)}</Text>
         ) : null
       }
     />
