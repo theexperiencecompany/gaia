@@ -36,7 +36,7 @@ export const subtaskField = (isDone: boolean, className?: string) =>
     className: toneVariants({
       tone: isDone ? "faint" : "bright",
       className: cn(
-        "h-7 min-w-0 flex-1 text-sm",
+        "h-7 min-w-0 flex-1 truncate text-sm",
         isDone && "line-through decoration-zinc-600",
         className,
       ),
@@ -114,6 +114,7 @@ function GaiaRow({
         )}
       >
         <span
+          dir="auto"
           title={child.title}
           className={cn(
             "w-full truncate text-left text-sm leading-5",
@@ -190,6 +191,7 @@ function OwnRow({
       <Input
         ref={inputRef}
         aria-label="Subtask"
+        dir="auto"
         title={item.title}
         value={item.title}
         readOnly={!isEditable}

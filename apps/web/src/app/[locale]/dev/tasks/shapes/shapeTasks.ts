@@ -57,6 +57,238 @@ export interface ShapeGroup {
   shapes: Shape[];
 }
 
+const LONG_URL =
+  "https://files.example.com/shared/quarterly-review/2026/final-final-v7/appendix-b";
+const LONG_WORD =
+  "Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetzentwurfsfassungen";
+const SENTENCE =
+  "Check the totals against the bank statement, then tell me which lines do not match and why. ";
+
+const MANY_APPS = [
+  "gmail",
+  "googlecalendar",
+  "googlesheets",
+  "googledocs",
+  "googledrive",
+  "slack",
+  "notion",
+  "github",
+  "linear",
+  "hubspot",
+  "airtable",
+  "asana",
+  "trello",
+  "todoist",
+  "zoom",
+];
+
+const MANY_OUTCOMES = ["success", "success", "failed", "skipped"] as const;
+
+const manyRuns: TaskRun[] = Array.from({ length: 200 }, (_, index) => {
+  const outcome = index === 0 ? "running" : MANY_OUTCOMES[index % 4];
+  return run(
+    `many-${index}`,
+    `${1 + (index % 28)} Nov, 9:00 AM`,
+    index % 3 === 1 ? SENTENCE.repeat(5) : `Reconciled batch ${200 - index}`,
+    {
+      outcome,
+      error:
+        outcome === "failed"
+          ? `The sheet refused the write: ${LONG_URL} ${SENTENCE.repeat(3)}`
+          : undefined,
+      log: index === 1 ? `${LONG_URL}\n${SENTENCE.repeat(12)}` : undefined,
+      trace:
+        index === 1
+          ? [
+              { app: "googlesheets", text: SENTENCE.repeat(3) },
+              { app: "gmail", text: LONG_URL },
+            ]
+          : [],
+    },
+  );
+});
+
+/** Inputs no one plans for: the panel and the list have to hold all of them. */
+const LIMITS: ShapeGroup = {
+  id: "limits",
+  title: "At the limits",
+  shapes: [
+    {
+      note: "A 200-character title and a very long note",
+      task: {
+        ...base,
+        id: "x-title",
+        title:
+          "Go through every invoice from the last financial year, match each one to a bank entry, and write down which vendors were paid twice, which were paid late, and which still have not been paid at all now",
+        description: SENTENCE.repeat(30),
+        assignee: "you",
+        state: "open",
+        when: inDays(1, "17:00"),
+        priority: "high",
+        offer: `Draft the reminder emails. ${SENTENCE}`,
+      },
+    },
+    {
+      note: "Unbroken words in the title, note and status",
+      task: {
+        ...base,
+        id: "x-word",
+        title: LONG_WORD,
+        instructions: `${LONG_URL}\n${LONG_WORD}`,
+        assignee: "gaia",
+        state: "running",
+        when: NO_WHEN,
+        status: LONG_URL,
+        runs: [
+          run("x-w1", "Just now", LONG_URL, {
+            outcome: "failed",
+            error: LONG_WORD,
+          }),
+        ],
+        canvas: [{ heading: LONG_WORD, body: LONG_URL }],
+        ask: {
+          kind: "question",
+          prompt: `Is ${LONG_URL} the right file, or ${LONG_WORD}?`,
+          ifNoReply: { plan: "hold" },
+        },
+      },
+    },
+    {
+      note: "50 subtasks",
+      task: {
+        ...base,
+        id: "x-subs",
+        title: "Close the books for the year",
+        assignee: "you",
+        state: "open",
+        when: inDays(9),
+        checklist: items(
+          "x-sub",
+          Array.from({ length: 50 }, (_, index) =>
+            index % 7 === 0 ? SENTENCE.repeat(2) : `Check ledger ${index + 1}`,
+          ),
+          12,
+        ),
+      },
+    },
+    {
+      note: "200 runs, 15 apps, long names everywhere",
+      task: {
+        ...base,
+        id: "x-runs",
+        title: "Reconcile payments across every tool we use",
+        instructions: SENTENCE.repeat(4),
+        assignee: "gaia",
+        state: "waiting",
+        when: onEvent("gmail_new_message", SENTENCE.repeat(2)),
+        waitingOn: "event",
+        waitingFor: SENTENCE.repeat(2),
+        nextCheck: checkIn(2),
+        integrations: MANY_APPS,
+        isReadOnly: true,
+        channel: "whatsapp",
+        related: ["x-title", "x-word", "x-german", "x-hindi", "x-arabic"],
+        statusFlags: ["action_needed", "needs_reply", "waiting_for_reply"],
+        runs: manyRuns,
+        canvas: [
+          { heading: "Current state", body: SENTENCE.repeat(20) },
+          { heading: "Key details", body: SENTENCE.repeat(10) },
+        ],
+      },
+    },
+    {
+      note: "An approval with a long address, subject and draft",
+      task: {
+        ...base,
+        id: "x-approve",
+        title: "Send the renewal notice",
+        assignee: "gaia",
+        state: "waiting",
+        when: NO_WHEN,
+        waitingOn: "user",
+        integrations: ["gmail"],
+        ask: {
+          kind: "approval",
+          prompt: "Send this to the whole renewals list?",
+          draft: {
+            to: "accounts.receivable.and.renewals.team@subsidiary-holdings.example.com",
+            subject: `Renewal of the annual agreement. ${SENTENCE}`,
+            body: `${SENTENCE.repeat(8)}\n\n${LONG_URL}`,
+          },
+        },
+      },
+    },
+    {
+      note: "German",
+      task: {
+        ...base,
+        id: "x-german",
+        title:
+          "Die Nebenkostenabrechnung für das vergangene Geschäftsjahr prüfen und bei der Hausverwaltung Widerspruch einlegen",
+        description:
+          "Die Heizkostenaufstellung stimmt nicht mit den Zählerständen überein. Bitte vor Fristablauf schriftlich widersprechen.",
+        assignee: "you",
+        state: "open",
+        when: inDays(4),
+        priority: "medium",
+        checklist: items(
+          "x-de",
+          [
+            "Zählerstände fotografieren",
+            "Widerspruchsschreiben aufsetzen und per Einschreiben verschicken",
+          ],
+          1,
+        ),
+      },
+    },
+    {
+      note: "Hindi",
+      task: {
+        ...base,
+        id: "x-hindi",
+        title:
+          "अगले महीने की पारिवारिक यात्रा के लिए रेल टिकट और होटल की बुकिंग पूरी करनी है",
+        instructions:
+          "चार लोगों के लिए सीटें देखिए और स्टेशन के पास ठहरने की जगह खोजिए।",
+        assignee: "gaia",
+        state: "running",
+        when: NO_WHEN,
+        status: "रेल टिकट की उपलब्धता देखी जा रही है",
+        runs: [
+          run("x-hi1", "Just now", "रेल टिकट की उपलब्धता देखी", {
+            outcome: "running",
+          }),
+        ],
+      },
+    },
+    {
+      note: "Arabic",
+      task: {
+        ...base,
+        id: "x-arabic",
+        title: "إرسال التقرير الشهري إلى فريق المبيعات قبل نهاية الأسبوع",
+        description:
+          "يجب أن يتضمن التقرير أرقام المبيعات ومقارنة بالشهر السابق.",
+        assignee: "you",
+        state: "open",
+        when: inDays(2),
+        checklist: items("x-ar", ["جمع أرقام المبيعات", "مراجعة المسودة"], 0),
+      },
+    },
+    {
+      note: "Nothing at all: no title yet, no runs, no subtasks",
+      task: {
+        ...base,
+        id: "x-empty",
+        title: "",
+        assignee: "gaia",
+        state: "standing",
+        when: onSchedule("0 9 * * 1", HOME),
+      },
+    },
+  ],
+};
+
 export const SHAPE_GROUPS: ShapeGroup[] = [
   {
     id: "yours",
@@ -466,10 +698,23 @@ export const SHAPE_GROUPS: ShapeGroup[] = [
       },
     ],
   },
+  LIMITS,
 ];
 
 /** The offsite's own subtasks, so the shape that waits on them has some. */
 const OFFSITE_PARTS: Task[] = [
+  {
+    ...base,
+    id: "x-title-draft",
+    parentId: "x-title",
+    title:
+      "Write to every vendor who was paid twice and ask each of them for a credit note or a refund",
+    assignee: "gaia",
+    state: "waiting",
+    when: NO_WHEN,
+    waitingOn: "user",
+    ask: { kind: "question", prompt: "Refund or credit note?" },
+  },
   {
     ...base,
     id: "s-offsite-travel",

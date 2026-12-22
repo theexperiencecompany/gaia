@@ -162,7 +162,9 @@ export default function TaskFacts({
             )
           }
         >
-          <span className="truncate">{whenText(when, !isYours)}</span>
+          <span title={whenText(when, !isYours)} className="truncate">
+            {whenText(when, !isYours)}
+          </span>
         </Property>
       </WhenPopover>
       {isYours && !task.isReminder && takesPriority(when) && (
@@ -206,7 +208,10 @@ export default function TaskFacts({
       )}
       {task.statusFlags && task.statusFlags.length > 0 && (
         <Property label="Marked" icon={FLAG} color="text-amber-400">
-          <span className="truncate">
+          <span
+            title={task.statusFlags.map((item) => STATUS_FLAG[item]).join(", ")}
+            className="truncate"
+          >
             {task.statusFlags.map((item) => STATUS_FLAG[item]).join(", ")}
           </span>
         </Property>

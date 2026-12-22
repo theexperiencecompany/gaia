@@ -943,6 +943,7 @@
 @source "../../[locale]/dev/primitive-parity/ParityOverlays.tsx";
 @source "../../[locale]/dev/tasks/AppIcon.tsx";
 @source "../../[locale]/dev/tasks/AskShell.tsx";
+@source "../../[locale]/dev/tasks/clippedTitle.ts";
 @source "../../[locale]/dev/tasks/demoTasks.ts";
 @source "../../[locale]/dev/tasks/demoTriggers.ts";
 @source "../../[locale]/dev/tasks/demoWatches.ts";

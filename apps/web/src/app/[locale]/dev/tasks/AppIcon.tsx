@@ -29,6 +29,9 @@ export function AppIcon({
   );
 }
 
+/** Logos a row has room for before the rest become a count. */
+export const MAX_LOGOS = 5;
+
 export function IntegrationStack({
   ids,
   size = 16,
@@ -39,9 +42,14 @@ export function IntegrationStack({
   if (ids.length === 0) return null;
   return (
     <span className="flex items-center gap-1.5">
-      {ids.map((id) => (
+      {ids.slice(0, MAX_LOGOS).map((id) => (
         <AppIcon key={id} id={id} size={size} />
       ))}
+      {ids.length > MAX_LOGOS && (
+        <span className="text-xs tabular-nums text-zinc-500">
+          +{ids.length - MAX_LOGOS}
+        </span>
+      )}
     </span>
   );
 }

@@ -76,7 +76,9 @@ function StopsRow({ task, update }: { task: Task; update: Update }) {
         isUnset={!limit}
         icon={<StopCircleIcon className="size-4" />}
       >
-        <span className="truncate">{limit ?? "Never stops"}</span>
+        <span title={limit} className="truncate">
+          {limit ?? "Never stops"}
+        </span>
       </Property>
       <Popover.Content
         placement="bottom start"

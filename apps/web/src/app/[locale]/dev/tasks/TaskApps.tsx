@@ -6,12 +6,9 @@ import { PuzzleIcon } from "@icons";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { appName } from "../marketplace/appModel";
-import { AppIcon } from "./AppIcon";
+import { AppIcon, MAX_LOGOS } from "./AppIcon";
 import { MenuHeading, Property } from "./Property";
 import { isRepeating, type Task } from "./taskModel";
-
-/** Logos a row has room for before the rest become a count. */
-const MAX_LOGOS = 5;
 
 /**
  * The apps GAIA uses for this task (integration_ids): one by name, several as
@@ -60,7 +57,9 @@ export default function TaskApps({
               <AppIcon key={id} id={id} size={16} />
             ))}
             {connected.length === 1 && (
-              <span className="truncate">{appName(connected[0])}</span>
+              <span title={appName(connected[0])} className="truncate">
+                {appName(connected[0])}
+              </span>
             )}
             {connected.length > MAX_LOGOS && (
               <span className="text-zinc-500">

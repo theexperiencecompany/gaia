@@ -36,7 +36,9 @@ export default function TaskNow({ task }: { task: Task }) {
         )
       }
     >
-      <span>{now.text}</span>
+      <span title={now.text} className="line-clamp-3">
+        {now.text}
+      </span>
     </StaticProperty>
   );
 }

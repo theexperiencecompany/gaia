@@ -133,6 +133,8 @@ export default function TaskPanel({
   const title = (
     <TextArea
       aria-label="Title"
+      placeholder="Task name"
+      dir="auto"
       value={task.title}
       onChange={(event) => update({ title: event.target.value })}
       rows={1}
@@ -184,7 +186,7 @@ export default function TaskPanel({
   const record = isYours ? null : <TaskRecord task={task} />;
   return (
     <div className="group/panel flex h-full flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pt-2 pb-6">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pt-2 pb-6 wrap-anywhere">
         <div className="space-y-1.5">
           {isYours ? (
             <div className="flex items-start gap-3">
@@ -213,6 +215,7 @@ export default function TaskPanel({
           {!task.isReminder && (
             <TextArea
               aria-label={isYours ? "Description" : "What GAIA should do"}
+              dir="auto"
               value={(isYours ? task.description : task.instructions) ?? ""}
               onChange={(event) =>
                 update(

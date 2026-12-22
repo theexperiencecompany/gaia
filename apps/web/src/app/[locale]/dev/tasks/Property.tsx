@@ -142,7 +142,9 @@ export function PickProperty<Key extends string>({
         isUnset={value === unset}
         after={after}
       >
-        <span className="truncate">{text ?? current.label}</span>
+        <span title={text ?? current.label} className="truncate">
+          {text ?? current.label}
+        </span>
       </Property>
       <Popover.Content
         placement="bottom start"

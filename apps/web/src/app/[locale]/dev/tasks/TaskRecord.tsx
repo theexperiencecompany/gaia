@@ -78,7 +78,10 @@ function RunLine({
     (run.log?.split("\n").length ?? 0) > 4 || (run.log?.length ?? 0) > 240;
   return (
     <li>
-      <div className="relative -mx-2">
+      <div
+        title={[outcome?.label, run.summary, run.at].filter(Boolean).join("\n")}
+        className="relative -mx-2"
+      >
         <GaiaButton
           aria-label={`${run.summary}, ${run.at}`}
           aria-expanded={isOpen}
@@ -92,21 +95,17 @@ function RunLine({
           <span
             role="img"
             aria-label={outcome?.label}
-            title={outcome?.label}
             className="flex size-5 shrink-0 items-center justify-center"
           >
             {outcome?.icon}
           </span>
           <p
-            title={run.summary}
+            dir="auto"
             className="min-w-0 flex-1 truncate text-sm leading-5 text-zinc-200"
           >
             {run.summary}
           </p>
-          <span
-            title={run.at}
-            className="shrink-0 text-[13px] tabular-nums text-zinc-500"
-          >
+          <span className="shrink-0 text-[13px] tabular-nums text-zinc-500">
             {shortWhen(run.at)}
           </span>
         </div>

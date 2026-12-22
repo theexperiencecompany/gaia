@@ -6,6 +6,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { cn } from "@/lib/utils";
 import type { Priority } from "@/types/features/todoTypes";
 import { IntegrationStack } from "./AppIcon";
+import { titleWhenClipped } from "./clippedTitle";
 import { type ChipTone, MetaChip } from "./MetaChip";
 import TaskCheckbox from "./TaskCheckbox";
 import { TaskGlyph } from "./TaskGlyph";
@@ -91,7 +92,7 @@ export default function TaskRow(props: TaskRowProps) {
       : PRIORITY_TAG[task.priority];
 
   return (
-    <li className="relative">
+    <li className="relative" onPointerEnter={titleWhenClipped}>
       <GaiaButton
         aria-label={`Open ${task.title}`}
         aria-current={isSelected || undefined}
@@ -113,20 +114,22 @@ export default function TaskRow(props: TaskRowProps) {
 
         <div className="flex min-h-7 min-w-0 flex-1 items-center gap-2">
           <p
-            title={task.title}
+            dir="auto"
+            data-full={task.title}
             className={cn(
               "truncate text-[15px] leading-6",
               isDone
                 ? "text-zinc-400 line-through decoration-zinc-600"
                 : "text-zinc-100",
+              !task.title && "text-zinc-500",
             )}
           >
-            {task.title}
+            {task.title || "Untitled"}
           </p>
           {parentTitle && (
             <span
-              title={`in ${parentTitle}`}
-              className="shrink-0 text-[13px] text-zinc-500"
+              data-full={`in ${parentTitle}`}
+              className="max-w-[40%] shrink-0 truncate text-[13px] text-zinc-500"
             >
               in {parentTitle}
             </span>

@@ -30,11 +30,13 @@ function Draft({ draft }: { draft: NonNullable<Task["ask"]>["draft"] }) {
       <dl className="space-y-1 text-xs">
         <div className="flex gap-2">
           <dt className="w-12 shrink-0 text-zinc-500">To</dt>
-          <dd className="truncate text-zinc-300">{draft.to}</dd>
+          <dd className="min-w-0 text-zinc-300">{draft.to}</dd>
         </div>
         <div className="flex gap-2">
           <dt className="w-12 shrink-0 text-zinc-500">Subject</dt>
-          <dd className="truncate text-zinc-300">{draft.subject}</dd>
+          <dd dir="auto" className="min-w-0 text-zinc-300">
+            {draft.subject}
+          </dd>
         </div>
       </dl>
       <p className="whitespace-pre-line text-sm leading-6 text-zinc-200">
