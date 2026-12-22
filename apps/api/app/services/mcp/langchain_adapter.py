@@ -213,11 +213,10 @@ def _alternatives(schema: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
 def _declared_nodes(schema: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
     declared: list[dict[str, JsonValue]] = []
     for alternative in _alternatives(schema):
-        # Unmutated: dropping the empty last case changes nothing.
-        match alternative:  # pragma: no mutate
+        match alternative:
             case {"properties": dict() as properties}:
                 declared.append(properties)
-            case _:
+            case _:  # pragma: no mutate — it does nothing
                 pass
     return declared
 

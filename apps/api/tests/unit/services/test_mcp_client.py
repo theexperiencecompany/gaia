@@ -8047,6 +8047,8 @@ def test_the_memoized_schema_converter_builds_the_schemas_model(extra: dict[str,
         **extra,
     }
 
+    resilient_adapter._cached_jsonschema_to_pydantic_by_key.cache_clear()
+
     model = resilient_adapter._memoized_jsonschema_to_pydantic(schema)
 
     assert list(model.model_fields) == ["memo_probe"]

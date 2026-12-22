@@ -41,12 +41,11 @@ def read_offload(message: ToolMessage) -> OffloadInfo | None:
     if not isinstance(kwargs, dict):
         return None
     info: object = kwargs.get(OFFLOAD_KEY)
-    # Unmutated: dropping the last case returns the same None.
-    match info:  # pragma: no mutate
+    match info:
         # Read off the wire, so the declared shape is only trusted once path checks out.
         case {"path": str()}:
             return cast("OffloadInfo", info)
-        case _:
+        case _:  # pragma: no mutate — without it the function returns the same None
             return None
 
 
