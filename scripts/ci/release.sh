@@ -4,6 +4,10 @@
 # different concept and lives in deploy.sh.
 #
 # Subcommands:
+#   images GROUP SCHEME  Build and tag a release group's images with nx, then push
+#                        them, up to IMAGE_PUSH_ATTEMPTS times: GHCR answers a push
+#                        with "unknown blob" for a layer it has just taken, and only
+#                        a push from this machine again finds the layers in place.
 #   resolve-image-tags   Resolve the immutable per-commit Docker tags `nx
 #                        release` just built and guarantee they exist in GHCR.
 #                        Writes apps_tag / bots_tag to $GITHUB_OUTPUT.
@@ -94,6 +98,10 @@
 #                         checkout holding the tag; GATE_WAIT_SECONDS (1800),
 #                         GATE_POLL_SECONDS (30).
 set -euo pipefail
+
+# 8 of the 13 pushes on 22 December 2026 were refused; five tries leave under 1 in 10 failing.
+IMAGE_PUSH_ATTEMPTS=5
+IMAGE_PUSH_RETRY_SECONDS="${IMAGE_PUSH_RETRY_SECONDS:-15}"
 
 # shellcheck source=scripts/ci/lib/log.sh
 source "$(dirname "$0")/lib/log.sh"
@@ -218,6 +226,22 @@ cmd_resolve_image_tags() {
 # Backend repos are deliberately absent: their :latest is re-pointed
 # exclusively by `deploy.sh retag` after a successful deploy/rollback
 # convergence, preserving the ":latest == deployed" invariant.
+cmd_images() {
+  local group="${1:?usage: release.sh images <group> <scheme>}" scheme="${2:?scheme is required}"
+  local attempt
+  pnpm exec nx release --group="$group" --dockerVersionScheme="$scheme" --skip-publish --yes --verbose
+  for ((attempt = 1; attempt <= IMAGE_PUSH_ATTEMPTS; attempt++)); do
+    if pnpm exec nx release publish --group="$group" --verbose; then
+      ci_ok "release images: $group pushed on attempt $attempt"
+      return 0
+    fi
+    [ "$attempt" -lt "$IMAGE_PUSH_ATTEMPTS" ] || break
+    ci_warn "push of the $group images ${attempt}/${IMAGE_PUSH_ATTEMPTS} failed, retrying in ${IMAGE_PUSH_RETRY_SECONDS}s"
+    sleep "$IMAGE_PUSH_RETRY_SECONDS"
+  done
+  ci_die "the $group images were not pushed after ${IMAGE_PUSH_ATTEMPTS} attempts"
+}
+
 cmd_promote_latest() {
 
   local promoted=false
@@ -951,6 +975,7 @@ main() {
   shift || true
   case "$sub" in
     resolve-image-tags)   cmd_resolve_image_tags "$@" ;;
+    images)               cmd_images "$@" ;;
     promote-latest)       cmd_promote_latest "$@" ;;
     dispatch-cli-publish) cmd_dispatch_cli_publish "$@" ;;
     cli-release-images)   cmd_cli_release_images "$@" ;;
