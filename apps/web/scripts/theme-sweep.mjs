@@ -34,12 +34,16 @@ const APP = path.resolve(import.meta.dirname, "../src/app/[locale]");
 const VIEWPORT = { width: 1440, height: 900 };
 const MAX_PAGE_HEIGHT = 9000;
 const NAVIGATION_TIMEOUT_MS = 60_000;
-const IDLE_TIMEOUT_MS = 10_000;
+const IDLE_TIMEOUT_MS = 3000;
 const SETTLE_MS = 700;
 const READABLE = 4.5;
 const READABLE_LARGE = 3;
 /** How far light may trail dark before a miss counts, so rounding is not a finding. */
 const DARK_TOLERANCE = 0.9;
+/** A picture or icon counts as gone when less than this share of what dark shows is left in light. */
+const VISIBLE_SHARE = 0.4;
+const VISIBLE_CONTRAST = 1.35;
+const MAX_ICON_WIDTH = 420;
 const THEMES = ["dark", "light"];
 
 /** One real value for each dynamic segment; a page whose segment is not here fails the sweep by name. */
@@ -126,6 +130,38 @@ function collectText() {
   return runs;
 }
 
+/** Runs in the page: every small image and icon, which text contrast says nothing about. */
+function collectIcons(maxWidth) {
+  return [...document.querySelectorAll("img,svg")]
+    .filter((e) => !e.closest("nextjs-portal,[data-theme-tweaker],[data-agentation-root]") && !e.parentElement?.closest("svg") && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+    .map((e) => {
+      const box = e.getBoundingClientRect();
+      const label = e.getAttribute("alt") || e.getAttribute("aria-label") || e.closest("[aria-label]")?.getAttribute("aria-label") || e.closest("a,button,li")?.textContent?.trim().slice(0, 30) || "";
+      return { text: `<${e.tagName.toLowerCase()}> ${label}`, cls: String(e.className?.baseVal ?? e.className).slice(0, 140), left: box.left + scrollX, top: box.top + scrollY, width: box.width, height: box.height };
+    })
+    .filter((b) => b.width > 7 && b.height > 7 && b.width <= maxWidth);
+}
+
+/** The share of an icon's box that stands out from the page with the icon removed. */
+function visibleShare(box, shown, removed) {
+  let seen = 0;
+  let total = 0;
+  for (let y = Math.max(0, Math.floor(box.top)); y < Math.min(shown.height, box.top + box.height); y += 2) {
+    for (let x = Math.max(0, Math.floor(box.left)); x < Math.min(shown.width, box.left + box.width); x += 2) {
+      const i = (y * shown.width + x) * shown.channels;
+      const at = (image) => [image.data[i], image.data[i + 1], image.data[i + 2]];
+      total += 1;
+      if (contrast(at(shown), at(removed)) >= VISIBLE_CONTRAST) seen += 1;
+    }
+  }
+  return total ? seen / total : null;
+}
+
+async function pixels(png) {
+  const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height, channels: info.channels };
+}
+
 const channel = (v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 function contrast(a, b) {
@@ -188,17 +224,22 @@ async function visit(context, route, theme) {
     const height = await page.evaluate((max) => Math.min(document.documentElement.scrollHeight, max), MAX_PAGE_HEIGHT);
     const clip = { x: 0, y: 0, width: VIEWPORT.width, height: Math.max(height, page.viewportSize().height) };
     const name = route === "/" ? "home" : route.slice(1).replaceAll("/", "__");
-    await page.screenshot({ path: path.join(args.out, theme, `${name}.png`), fullPage: true, clip });
+    const shown = await pixels(await page.screenshot({ path: path.join(args.out, theme, `${name}.png`), fullPage: true, clip }));
+    const icons = await page.evaluate(collectIcons, MAX_ICON_WIDTH);
     await page.addStyleTag({ content: "*,*::before,*::after,::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important}" });
     const bare = await page.screenshot({ fullPage: true, clip });
-    const { data, info } = await sharp(bare).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-    const image = { data, width: info.width, height: info.height, channels: info.channels };
+    const image = await pixels(bare);
+    await page.evaluate((max) => {
+      for (const e of document.querySelectorAll("img,svg")) if (e.getBoundingClientRect().width <= max) e.style.setProperty("visibility", "hidden", "important");
+    }, MAX_ICON_WIDTH);
+    const noIcons = await pixels(await page.screenshot({ fullPage: true, clip }));
     const links = await page.evaluate(() => [...document.querySelectorAll("a[href^='/']")].map((a) => a.getAttribute("href").split(/[?#]/)[0]));
     return {
       status: response?.status() ?? 0,
       landed: new URL(page.url()).pathname,
       errors,
       links,
+      icons: icons.map((icon) => ({ ...icon, share: visibleShare(icon, shown, noIcons) })).filter((icon) => icon.share !== null),
       runs: runs.map((run) => ({ ...run, ratio: measure(run, image) })).filter((run) => run.ratio !== null),
     };
   } finally {
@@ -219,6 +260,18 @@ function regressions(dark, light) {
     const before = inDark.get(`${run.text}|${run.cls}`) ?? bar;
     return run.ratio < bar && run.ratio < Math.min(before, bar) * DARK_TOLERANCE;
   });
+}
+
+/** Icons and pictures a reader sees in dark and has lost in light. */
+function lostIcons(dark, light) {
+  const inDark = new Map();
+  for (const icon of dark.icons) inDark.set(`${icon.text}|${icon.cls}`, icon.share);
+  return light.icons
+    .filter((icon) => {
+      const before = inDark.get(`${icon.text}|${icon.cls}`) ?? 0;
+      return before > 0.05 && icon.share < before * VISIBLE_SHARE;
+    })
+    .map((icon) => ({ ...icon, ratio: Number(icon.share.toFixed(2)), lost: true }));
 }
 
 async function pool(items, size, work) {
@@ -260,9 +313,10 @@ async function sweep(route) {
       return;
     }
     for (const link of light.links) links.add(link);
-    const findings = regressions(dark, light);
+    const findings = [...regressions(dark, light), ...lostIcons(dark, light)];
     report.push({ route, status: light.status, landed: light.landed, checked: light.runs.length, errors: light.errors, findings });
-    console.log(`${findings.length ? "FAIL" : "ok  "} ${route} (${light.runs.length} texts, ${findings.length} hard to read${light.landed === route ? "" : `, landed on ${light.landed}`})`);
+    const detail = findings.slice(0, 12).map((f) => `\n      ${f.ratio} "${f.text}" ${f.cls}`).join("");
+    console.log(`${findings.length ? "FAIL" : "ok  "} ${route} (${light.runs.length} texts, ${light.icons.length} icons, ${findings.length} hard to see${light.landed === route ? "" : `, landed on ${light.landed}`})${detail}`);
   } catch (error) {
     report.push({ route, failed: error.message });
     console.log(`ERR  ${route}: ${error.message.split("\n")[0]}`);

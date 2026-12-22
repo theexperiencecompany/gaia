@@ -1,9 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import { ChevronLeft } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -65,8 +64,7 @@ export function StandalonePage({
             )}
           </div>
           <Link href="/" aria-label="GAIA home">
-            <Image
-              src="/images/logos/text_w_logo_white.webp"
+            <GaiaWordmark
               alt="GAIA"
               width={88}
               height={26}

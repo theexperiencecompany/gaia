@@ -1,7 +1,7 @@
 "use client";
 
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
-import Image from "next/image";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import { ReceiptPrinter } from "@/features/pricing/components/ReceiptPrinter";
 import type { ReceiptPrinterStage } from "@/features/pricing/components/receipt-printer.types";
 import {
@@ -115,12 +115,11 @@ export function PostPaymentReceipt({
           <ReceiptPrinter.Header>
             {/* The machine is always the dark charcoal unit, so the white
                 lockup sits top-left in both themes. */}
-            <Image
+            <GaiaWordmark
               alt="GAIA"
               className="block"
               height={30}
               priority
-              src="/images/logos/text_w_logo_white.webp"
               style={{ height: 20, width: "auto" }}
               width={100}
             />

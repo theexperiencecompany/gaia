@@ -387,6 +387,8 @@
   --ring-color-gray-700: var(--color-gray-700);
   --ring-color-gray-600: var(--color-gray-600);
   --ring-color-gray-500: var(--color-gray-500);
+  --show-on-dark: block;
+  --show-on-light: none;
 }
 
 .light {
@@ -772,6 +774,16 @@
   --ring-color-gray-700: #d4d4d8;
   --ring-color-gray-600: #c2c2c9;
   --ring-color-gray-500: #a1a1aa;
+  --show-on-dark: none;
+  --show-on-light: block;
+}
+
+.show-on-dark {
+  display: var(--show-on-dark, block);
+}
+
+.show-on-light {
+  display: var(--show-on-light, none);
 }
 
 /* Solid white is paper (an email, a document frame) in both themes; bg-white/5 is an overlay and flips. */
