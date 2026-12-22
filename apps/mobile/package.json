@@ -7,6 +7,7 @@
     "start": "expo start",
     "start:dev": "APP_VARIANT=development REACT_NATIVE_PACKAGER_HOSTNAME=$(tailscale ip -4) expo start --dev-client",
     "update": "pnpm dlx eas-cli update --channel production --environment production",
+    "android": "expo run:android",
     "ios": "expo run:ios",
     "prebuild:ios": "expo prebuild --platform ios",
     "lint": "biome check .",

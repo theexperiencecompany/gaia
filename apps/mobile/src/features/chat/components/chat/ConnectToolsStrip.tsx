@@ -7,10 +7,10 @@ import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
 
-const ICONS = 6;
-// Web's measures: a full pill this tall, of which this much shows over the composer.
-const PILL = 82;
-const RISE = 36;
+const ICONS = 4;
+// Rounder than web's 82: the taller the pill, the longer its shoulders where it shows over the composer.
+const PILL = 124;
+const RISE = 38;
 
 /** Web's "Connect your tools" arch: a pill a little narrower than the composer, rising from behind it. */
 export function ConnectToolsStrip() {
@@ -59,14 +59,14 @@ export function ConnectToolsStrip() {
 }
 
 const styles = StyleSheet.create({
-  root: { width: "90%", alignSelf: "center", marginBottom: RISE - PILL },
+  root: { width: "88%", alignSelf: "center", marginBottom: RISE - PILL },
   pill: { height: PILL, borderRadius: PILL / 2 },
   row: {
     height: RISE,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 26,
+    paddingHorizontal: 36,
   },
   label: {
     color: colors.textSecondary,

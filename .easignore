@@ -232,7 +232,6 @@ apps/api/.grimp_cache/
 /.claude/
 /.entire/
 /infra/
-/libs/wake-word/
 /apps/mobile/ios/
 /apps/mobile/android/
 /apps/mobile/dist/
