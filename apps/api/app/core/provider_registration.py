@@ -222,9 +222,8 @@ async def unified_startup() -> asyncio.Event:
             required=True,
         )
     )
-    startup_services.append(
-        StartupService(warmup_tools_cache, "tools_cache_warmup", required=False)
-    )
+    # Detached: with a local model, embedding every connected app's tools takes minutes.
+    _background_tasks.append(spawn_logged_task("tools_cache_warmup", warmup_tools_cache()))
 
     # Hot reloading disabled: start serving quickly, initialize in the background.
     if not settings.ENABLE_LAZY_LOADING:

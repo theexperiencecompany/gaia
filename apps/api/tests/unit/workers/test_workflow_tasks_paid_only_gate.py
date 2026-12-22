@@ -174,13 +174,12 @@ class TestTheBlockReachesTheFunnel:
             patch(f"{MODULE}.is_paid", AsyncMock(return_value=True)),
             patch(f"{MODULE}._admit_fire", AsyncMock(return_value=None)),
             patch(f"{MODULE}.enforce_cost_budget", new_callable=AsyncMock),
-            patch(
-                f"{MODULE}._drain_trigger_events",
-                AsyncMock(return_value=({"trigger_type": "schedule"}, "drained-for-test")),
-            ),
+            patch(f"{MODULE}.drain_trigger_batch", AsyncMock(return_value=[])),
             patch(f"{MODULE}.capture_paywall_block") as block,
         ):
-            await execute_workflow_by_id({}, workflow.id, {"trigger_type": "schedule"})
+            await execute_workflow_by_id(
+                {}, workflow.id, {"trigger_type": "schedule", "trigger_batch_key": "batch"}
+            )
 
         block.assert_not_called()
 
@@ -205,14 +204,13 @@ class TestTheGateReadsTheRowWhenTheCacheSaysFree:
             patch("app.decorators.entitlements.invalidate_plan_cache", new_callable=AsyncMock),
             patch(f"{MODULE}._admit_fire", AsyncMock(return_value=None)),
             patch(f"{MODULE}.enforce_cost_budget", new_callable=AsyncMock),
-            patch(
-                f"{MODULE}._drain_trigger_events",
-                AsyncMock(return_value=({"trigger_type": "schedule"}, "drained-for-test")),
-            ),
+            patch(f"{MODULE}.drain_trigger_batch", AsyncMock(return_value=[])),
         ):
-            result = await execute_workflow_by_id({}, workflow.id, {"trigger_type": "schedule"})
+            result = await execute_workflow_by_id(
+                {}, workflow.id, {"trigger_type": "schedule", "trigger_batch_key": "batch"}
+            )
 
-        assert result == "drained-for-test"
+        assert result == f"Workflow {workflow.id} skipped — trigger batch empty"
 
 
 class TestPaidOnlyGateLetsProUsersThrough:

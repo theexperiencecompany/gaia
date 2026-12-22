@@ -228,7 +228,7 @@ pnpm exec e2e run tests/flows/<journey>.e2e.ts
 ```
 
 - The dev user is `DEV_USER`; the CI lane mints and seeds it through the dev API. Locally, `mise dev --sim` seeds it. Do not run `mise seed` for the CI lane.
-- Chat-timeline tests are tagged `screen` and run on the merge queue, not the PR lane. User flows are `agent.act` steps that replay from the committed `.e2e/cache`; CI runs them live on OpenCode Go only when a recording no longer matches. After changing a flow's UI, run it locally and commit the re-recorded cache.
+- Chat-timeline tests are tagged `screen` and run on the merge queue, not the PR lane. User flows are `agent.act` steps that replay from the committed `.e2e/cache`; neither CI nor a local run calls the model. After changing a flow's UI, record that one test with `mise e2e:record <file>:<line>` (capped per day) and commit the cache.
 - Selfhost journeys are `tests/selfhost/` with `e2e.selfhost.config.ts`; the built-worker smoke is `e2e.worker.config.ts`. Ports honor `WEB_PORT` / `API_PORT`.
 
 ---

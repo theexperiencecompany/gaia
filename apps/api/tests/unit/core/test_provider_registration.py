@@ -279,7 +279,7 @@ class TestStartupResync:
 
         await unified_startup()
 
-        spawn.assert_not_called()
+        assert [call.args[0] for call in spawn.call_args_list] == ["tools_cache_warmup"]
         resync.assert_not_called()
 
 
@@ -311,6 +311,21 @@ class TestServicesReady:
         reminders_up.set()
         await asyncio.wait_for(services_ready.wait(), timeout=1)
 
+    async def test_a_blocking_boot_does_not_wait_for_the_app_tools_to_be_indexed(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", True)
+        monkeypatch.setattr(provider_registration, "_background_tasks", [])
+        indexed = asyncio.Event()
+        monkeypatch.setattr(provider_registration, "warmup_tools_cache", indexed.wait)
+
+        services_ready = await asyncio.wait_for(unified_startup(), timeout=5)
+
+        assert services_ready.is_set()
+        assert not indexed.is_set()
+        indexed.set()
+        await asyncio.gather(*provider_registration._background_tasks)
+
     async def test_the_background_boot_warms_providers_without_failing_the_boot(
         self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -331,7 +346,11 @@ class TestServicesReady:
 
         assert services_ready.is_set()
         warmup.assert_awaited_once_with(concurrency=PROD_PROVIDER_WARMUP_CONCURRENCY, strict=False)
-        assert operations == ["workspace_stale_resync", "startup_warmup"]
+        assert operations == [
+            "workspace_stale_resync",
+            "tools_cache_warmup",
+            "startup_warmup",
+        ]
 
     async def test_a_required_service_failing_in_the_background_stops_the_process(
         self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from scripts.clear_default_reminder_cutoffs import clear_default_reminder_cutoffs
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -64,6 +65,12 @@ async def _count(engine: AsyncEngine, user_id: str) -> int:
     )
     assert isinstance(count, int)
     return count
+
+
+async def _stop_after(repo: RemindersRepository, reminder_id: str) -> datetime | None:
+    reminder = await repo.get(reminder_id)
+    assert reminder is not None
+    return reminder.stop_after
 
 
 async def _age(engine: AsyncEngine, reminder_ids: list[str], at: datetime) -> None:
@@ -535,3 +542,36 @@ async def test_scheduled_for_user_is_every_armed_reminder_of_that_user(repo):
     found = await repo.find_scheduled_for_user(owner)
 
     assert sorted(r.id for r in found) == sorted([soon.id, overdue.id])
+
+
+async def test_only_cutoffs_the_retired_default_set_are_cleared(
+    repo: RemindersRepository, pg_engine: AsyncEngine
+) -> None:
+    created = datetime(2026, 11, 22, 9, 30, 15, 250_000, tzinfo=UTC)
+    cutoffs = {
+        "default": created + timedelta(days=180) - timedelta(seconds=8),
+        "chosen that very day": (created + timedelta(days=180)).replace(microsecond=0),
+        "chosen": created + timedelta(days=179),
+        "chosen later": created + timedelta(days=181),
+        "none": None,
+    }
+    ids = {
+        name: (await repo.create(_reminder(repeat="0 9 1 8 *", stop_after=cutoff))).id
+        for name, cutoff in cutoffs.items()
+    }
+    finished = await repo.create(
+        _reminder(status=ReminderStatus.COMPLETED, stop_after=cutoffs["default"])
+    )
+    paused = await repo.create(
+        _reminder(status=ReminderStatus.PAUSED, stop_after=cutoffs["default"])
+    )
+    await _sql(pg_engine, "UPDATE reminders SET created_at = :at", at=created)
+
+    assert await clear_default_reminder_cutoffs(apply=False) == 2
+    assert await _stop_after(repo, ids["default"]) == cutoffs["default"]
+    assert await clear_default_reminder_cutoffs(apply=True) == 2
+
+    left = {name: await _stop_after(repo, reminder_id) for name, reminder_id in ids.items()}
+    assert left == {**cutoffs, "default": None}
+    assert await _stop_after(repo, paused.id) is None
+    assert await _stop_after(repo, finished.id) == cutoffs["default"]

@@ -26,7 +26,7 @@ import socket
 import sys
 import time
 from types import ModuleType, SimpleNamespace
-from typing import Any, ClassVar, TypedDict, TypeVar, cast
+from typing import Any, ClassVar, ParamSpec, TypedDict, TypeVar, cast
 from unittest.mock import AsyncMock, MagicMock, NonCallableMock, _Call, patch
 from urllib.parse import urlsplit, urlunsplit
 import zoneinfo
@@ -1389,3 +1389,25 @@ def searched_namespaces(store: MagicMock) -> list[tuple[str, ...]]:
 def value_error_match(message: str) -> str:
     """Return the pytest.raises match for a model validator whose ValueError says exactly message."""
     return rf"Value error, {re.escape(message)} \[type=value_error"
+
+
+_Asked = ParamSpec("_Asked")
+_Read = TypeVar("_Read")
+
+
+def overlapping(
+    read: Callable[_Asked, Awaitable[_Read]], callers: int = 2
+) -> Callable[_Asked, Awaitable[_Read]]:
+    """Wrap an async read so no caller gets its result until every caller has read.
+
+    This is the order a check-then-act race needs; asyncio.gather alone may run the callers one by one.
+    """
+    barrier = asyncio.Barrier(callers)
+
+    async def meet(*args: _Asked.args, **kwargs: _Asked.kwargs) -> _Read:
+        result = await read(*args, **kwargs)
+        async with asyncio.timeout(5):
+            await barrier.wait()
+        return result
+
+    return meet

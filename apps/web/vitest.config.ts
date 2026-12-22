@@ -13,6 +13,16 @@ export default defineConfig({
     // silently drop any test placed next to its module (it never runs and
     // nothing tells you).
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    // The icon barrel is 5,000+ files, loaded again for every jsdom test file;
+    // pre-bundled it is one. Client only: bundling it for node splits next-intl.
+    deps: {
+      optimizer: {
+        client: {
+          enabled: true,
+          include: ["@theexperiencecompany/gaia-icons/solid-rounded"],
+        },
+      },
+    },
     globals: true,
     environment: "node",
     // One box, eight neighbouring lanes: tests at tens of ms idle cross 5s
@@ -40,10 +50,7 @@ export default defineConfig({
     // (which import "@icons" / "@shared/*") resolve under vitest.
     alias: {
       "@": path.resolve(__dirname, "src"),
-      "@icons": path.resolve(
-        __dirname,
-        "node_modules/@theexperiencecompany/gaia-icons/dist/solid-rounded",
-      ),
+      "@icons": "@theexperiencecompany/gaia-icons/solid-rounded",
       "@shared-assets": path.resolve(__dirname, "../../libs/shared/assets"),
       "@shared": path.resolve(__dirname, "../../libs/shared/ts/src"),
       // Tests render server modules outside Next's react-server build, where the

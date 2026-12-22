@@ -31,7 +31,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation
+from _common import Violation, parse_module
 
 RULE = "no-silent-fallback"
 WHY = (
@@ -170,7 +170,7 @@ def _handlers_by_function(tree: ast.AST) -> list[tuple[ast.ExceptHandler, str]]:
 def check(files: list[Path]) -> list[Violation]:
     violations: list[Violation] = []
     for path in files:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_module(path)
         posix = path.as_posix()
         rel = posix[posix.index("app/") :] if "app/" in posix else posix
         for node, enclosing in _handlers_by_function(tree):

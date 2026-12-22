@@ -255,6 +255,7 @@
         "ci": {
           "job": "lint-python",
           "check": "db-check",
+          "shares": "test-services",
           "area": "contracts"
         }
       }
@@ -279,6 +280,7 @@
         "ci": {
           "job": "lint-python",
           "check": "db-lint",
+          "shares": "test-services",
           "area": "contracts"
         }
       }
@@ -303,6 +305,7 @@
         "ci": {
           "job": "lint-python",
           "check": "db-schema-lint",
+          "shares": "test-services",
           "area": "contracts"
         }
       }
@@ -327,6 +330,7 @@
         "ci": {
           "job": "lint-python",
           "check": "db-splinter",
+          "shares": "test-services",
           "area": "security"
         }
       }
@@ -351,6 +355,7 @@
         "ci": {
           "job": "lint-python",
           "check": "db-plpgsql-check",
+          "shares": "test-services",
           "area": "contracts"
         }
       }

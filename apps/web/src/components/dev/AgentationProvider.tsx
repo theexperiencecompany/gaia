@@ -18,12 +18,11 @@ const AGENTATION_ENDPOINT =
 
 export function AgentationProvider() {
   if (!Agentation) return null;
-  // The annotation overlay is a browser-side dev tool — inside the
-  // Electron shell (especially the compact assistant popup) it only
-  // obstructs the UI.
+  // The annotation overlay is for a person in a browser: it covers controls in
+  // the Electron shell, and in e2e it swallowed the agent's taps.
   if (
     typeof navigator !== "undefined" &&
-    navigator.userAgent.includes("Electron")
+    (navigator.userAgent.includes("Electron") || navigator.webdriver)
   ) {
     return null;
   }

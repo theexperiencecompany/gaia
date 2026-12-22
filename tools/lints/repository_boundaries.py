@@ -28,7 +28,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, app_relative
+from _common import Violation, app_relative, parse_module
 
 RULE = "repository-boundaries"
 WHY = "services reach the database through typed repositories; rows and untyped dicts must not cross the boundary"
@@ -194,7 +194,7 @@ def check(files: list[Path]) -> list[Violation]:
         app_rel = app_relative(path)
         if app_rel is None:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_module(path)
 
         if app_rel.startswith("db/repositories/"):
             for line, detail, fix in _signature_violations(tree):

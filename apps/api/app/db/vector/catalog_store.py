@@ -10,9 +10,10 @@ is stored embeds only the documents that changed.
 import asyncio
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 import hashlib
 import json
+import re
 from typing import cast, override
 
 from langchain_core.embeddings import Embeddings
@@ -84,6 +85,26 @@ def _embedded_text(op: PutOp) -> str:
     return text
 
 
+def _words(text: str) -> set[str]:
+    """Return the text's lowercase words of three letters or more, underscores splitting them."""
+    return set(re.findall(r"[a-z0-9]{3,}", text.lower()))
+
+
+@dataclass(frozen=True)
+class _WaitingDoc:
+    """A document not embedded yet: what a search returns for it, and the words that find it."""
+
+    value: dict[str, object]
+    words: set[str]
+
+    @classmethod
+    def of(cls, op: PutOp) -> "_WaitingDoc":
+        """Read op's words; raises, like the embed would, when it names no text."""
+        text = _embedded_text(op)
+        value: dict[str, object] = dict(op.value or {})
+        return cls(value=value, words=_words(f"{op.key} {text}"))
+
+
 def content_hash(op: PutOp) -> str:
     """Hash a put's value together with the fields embedded from it."""
     payload = json.dumps({"value": op.value, "index": op.index}, sort_keys=True)
@@ -145,7 +166,14 @@ def _search_branch(
 
 
 class CatalogStore(BaseStore):
-    """BaseStore over catalog_embeddings, embedding with the catalog embedder."""
+    """BaseStore over catalog_embeddings, embedding with the catalog embedder.
+
+    A document a sync has yet to embed is found by its words, so a search never waits for a seed.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._unembedded: dict[DocKey, _WaitingDoc] = {}
 
     @override
     def batch(self, ops: Iterable[Op]) -> list[Result]:
@@ -222,7 +250,30 @@ class CatalogStore(BaseStore):
                     score=float(similarity),
                 )
             )
-        return hits
+        return [self._with_word_matches(op, hits[branch]) for branch, op in enumerate(ops)]
+
+    def _with_word_matches(self, op: SearchOp, found: list[SearchItem]) -> list[SearchItem]:
+        """Add the documents still waiting to be embedded, scored by the share of the query's words they hold."""
+        wanted = _words(cast(str, op.query))
+        embedded = {hit.key for hit in found}
+        now = datetime.now(UTC)
+        matches = [
+            SearchItem(
+                namespace=op.namespace_prefix,
+                key=key,
+                value=doc.value,
+                created_at=now,
+                updated_at=now,
+                score=len(shared) / len(wanted),
+            )
+            for (namespace, key), doc in self._unembedded.items()
+            if namespace == namespace_of(op.namespace_prefix) and key not in embedded
+            if (shared := wanted & doc.words)
+        ]
+        if not matches:
+            return found
+        ranked = sorted([*found, *matches], key=lambda hit: hit.score or 0.0, reverse=True)
+        return ranked[: op.limit]
 
     async def _get(self, op: GetOp) -> Item | None:
         namespace = namespace_of(op.namespace)
@@ -276,8 +327,11 @@ class CatalogStore(BaseStore):
         """
         wanted = {(namespace_of(op.namespace), op.key): op for op in desired}
         stored = await self.stored_hashes(namespaces)
-        upserts = [op for key, op in wanted.items() if stored.get(key) != content_hash(op)]
+        waiting = [key for key, op in wanted.items() if stored.get(key) != content_hash(op)]
+        upserts = [wanted[key] for key in waiting]
         deletes = [key for key in stored if key not in wanted and not keep(key)]
+        # Left there when the embed fails, so its words still find it until the next retry.
+        self._unembedded.update({key: _WaitingDoc.of(wanted[key]) for key in waiting})
         await self._apply(upserts=upserts, deletes=deletes)
         return SyncResult(upserted=len(upserts), deleted=len(deletes))
 
@@ -289,12 +343,16 @@ class CatalogStore(BaseStore):
                 delete(CatalogEmbedding).where(CatalogEmbedding.namespace == namespace)
             )
             await session.commit()
+        for key in [key for key in self._unembedded if key[0] == namespace]:
+            del self._unembedded[key]
         deleted = _rowcount(result)
         log.set_ns("vector", result_count=deleted)
         return deleted
 
     async def _apply(self, *, upserts: Sequence[PutOp], deletes: Sequence[DocKey]) -> None:
         """Delete the keys under every model, then embed and upsert the puts one chunk at a time."""
+        for key in deletes:
+            self._unembedded.pop(key, None)
         if deletes:
             async with get_db_session() as session:
                 await session.execute(
@@ -339,6 +397,8 @@ class CatalogStore(BaseStore):
                     )
                 )
                 await session.commit()
+            for op in chunk:
+                self._unembedded.pop((namespace_of(op.namespace), op.key), None)
             log.info(
                 f"{LogTag.VECTOR} catalog documents written",
                 written=start + len(chunk),

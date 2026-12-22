@@ -15,7 +15,6 @@ from pydantic import (
     model_validator,
 )
 
-from app.constants.reminders import REMINDER_DEFAULT_LIFETIME
 from app.constants.scheduling import ScheduleRejection
 from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, UnassignedObjectIdStr
@@ -136,7 +135,7 @@ class CreateReminderRequest(BaseModel):
     )
     stop_after: datetime | None = Field(
         default=None,
-        description="Stop executing after this date (optional); defaults to 180 days after creation",
+        description="Stop executing after this date (optional); without one it never stops on its own",
     )
     payload: StaticReminderPayload = Field(..., description="The title and body the user reads")
     timezone: ValidTimezone | None = Field(
@@ -190,13 +189,6 @@ class CreateReminderRequest(BaseModel):
             if v <= datetime.now(UTC):
                 raise ValueError("stop_after must be in the future")
         return v
-
-    @model_validator(mode="after")
-    def default_stop_after(self) -> "CreateReminderRequest":
-        """Resolve an omitted stop_after here, so the schedule and the stored reminder get one value."""
-        if self.stop_after is None:
-            self.stop_after = datetime.now(UTC) + REMINDER_DEFAULT_LIFETIME
-        return self
 
     @field_serializer("scheduled_at", "stop_after", when_used="json")
     def serialize_datetime(self, value: datetime | None) -> str | None:

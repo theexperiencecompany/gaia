@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from unittest.mock import MagicMock, patch
 
+from _common import parse_module
 import check_plr_complexity
 import comment_slop
 import comms_graph_owner
@@ -1012,7 +1013,7 @@ def test_an_edited_base_is_rescanned_not_read_from_the_index_cache(tmp_path: Pat
 
     base.write_text("class CamelModel:\n    pass\n", encoding="utf-8")
     docstring_slop._app_index.cache_clear()  # a new run: only the on-disk cache survives
-    docstring_slop._parse.cache_clear()
+    parse_module.cache_clear()
 
     assert docstring_slop.check([model]) != [], "a stale cache entry kept the old base"
 

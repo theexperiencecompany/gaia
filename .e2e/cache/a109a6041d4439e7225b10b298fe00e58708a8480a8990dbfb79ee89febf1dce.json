@@ -1,14 +1,14 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-06T11:05:14.119Z",
+  "createdAt": "2026-12-22T13:05:53.026Z",
   "payload": {
     "actions": [
       {
         "name": "tap",
-        "summary": "tap button \"Create New Workflow\"",
+        "summary": "tap button \"New Workflow\"",
         "target": {
           "role": "button",
-          "name": "Create New Workflow"
+          "name": "New Workflow"
         }
       },
       {
@@ -69,12 +69,25 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Created workflow \"Weekly status digest\" with instructions \"Reply with a short confirmation that the workflow exists.\", trigger Manual, notification \"Tell me now\". A \"Workflow created successfully!\" toast appeared and the workflow is listed as \"Activated Weekly status digest — Manual\" on /workflows.",
+    "summary": "Created workflow \"Weekly status digest\" with instructions \"Reply with a short confirmation that the workflow exists.\" and notification set to \"Tell me now\" (Manual trigger). Toast showed \"Workflow created successfully!\" and the workflow card \"Weekly status digest / Manual / Activated\" is listed on …",
     "startPath": "/workflows",
     "endPath": "/workflows",
     "endAnchors": [
       {
         "text": "Weekly status digest"
+      },
+      {
+        "role": "image",
+        "name": "Daily Briefs and Quiet Hours"
+      },
+      {
+        "text": "What's new"
+      },
+      {
+        "text": "Daily Briefs and Quiet Hours"
+      },
+      {
+        "text": "GAIA Pro"
       },
       {
         "text": "Activated"
@@ -85,34 +98,19 @@
       },
       {
         "text": "Manual"
-      },
-      {
-        "text": "v3.0.2"
-      },
-      {
-        "text": "Standard"
-      },
-      {
-        "text": "Marker Color"
-      },
-      {
-        "role": "button",
-        "name": "Indigo"
       }
     ],
     "goneAnchors": [
       {
-        "text": "No workflows yet"
+        "role": "status",
+        "name": "Loading"
       },
       {
-        "role": "heading",
-        "name": "No workflows yet"
-      },
-      {
-        "text": "Create your first workflow to get started"
+        "role": "button",
+        "name": "Default profile picture E2E"
       }
     ],
-    "endWaitMs": 22082,
+    "endWaitMs": 27087,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",

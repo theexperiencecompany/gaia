@@ -540,6 +540,8 @@ class TestRefillTtlRenewal:
         assert await reschedule_if_refilled("wf_1", key, 900, {})
 
         assert fake_redis.expires[key] == TRIGGER_BATCH_TTL_FLOOR_SECONDS
+        # The count of failed runs ends the retries, so it must not lapse before the batch does.
+        assert fake_redis.expires[f"{key}:returns"] == TRIGGER_BATCH_TTL_FLOOR_SECONDS
 
     async def test_refill_ttl_scales_with_long_windows(
         self, fake_redis: _FakeRedis, enqueue: Any

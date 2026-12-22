@@ -1405,7 +1405,9 @@ class TestUpdateWorkflow:
 
         # New triggers registered, old unregistered
         mock_register_int.assert_awaited_once()
-        mock_unregister.assert_awaited_once()
+        mock_unregister.assert_awaited_once_with(
+            USER_ID, "slack_new_message", ["old_id_1"], WORKFLOW_ID
+        )
         assert result is not None
 
 

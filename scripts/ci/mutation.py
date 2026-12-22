@@ -1637,13 +1637,15 @@ def run_mutmut(
         + os.environ.get("PYTHONPATH", ""),
     }
     # The patches load first: decorated functions become targets, generation is
-    # scoped to the changed lines, and the also_copy tree is hardlinked. The
-    # C-extension-heavy imports happen before the stats pass can unload them.
+    # scoped to the changed lines, the also_copy tree is hardlinked, and only the
+    # tests that reach a mutant are run again. The C-extension-heavy imports happen
+    # before the stats pass can unload them.
     run_args = ["run", "--max-children", children]
     child_code = (
         "import mutmut_decorated_patch; "
         "import mutmut_diff_scope; "
         "import mutmut_hardlink_copy; "
+        "import mutmut_covering_tests; "
         "import sys as _sys; "
         f"_sys.argv += {run_args!r}; "
         "from mutmut.__main__ import cli; cli()"

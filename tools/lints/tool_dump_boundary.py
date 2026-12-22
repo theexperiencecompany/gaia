@@ -22,7 +22,7 @@ import ast
 from collections import defaultdict
 from pathlib import Path
 
-from _common import Violation
+from _common import Violation, parse_module
 
 RULE = "tool-dump-boundary"
 WHY = (
@@ -92,7 +92,7 @@ def check(files: list[Path]) -> list[Violation]:
         posix = path.as_posix()
         if _SCOPE_SEGMENT not in posix:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_module(path)
         rel = posix[posix.index("app/") :]
 
         bare_by_function: dict[str, list[ast.Call]] = defaultdict(list)

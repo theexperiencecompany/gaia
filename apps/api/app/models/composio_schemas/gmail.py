@@ -335,6 +335,8 @@ class GmailMessageView(BaseModel):
     headers: list[GmailHeader] = Field(default_factory=list, exclude=True)
     # Set only on an Inbox desk run's own fetch, and kept whatever fields the fetch asked for.
     bucket: DeskBucket | None = Field(default=None, exclude_if=lambda bucket: bucket is None)
+    # Deterministic area hints for the desk's LLM; a nudge, kept whatever fields were asked for.
+    hints: list[str] | None = Field(default=None, exclude_if=lambda hints: hints is None)
 
 
 class GmailMessageRef(BaseModel):

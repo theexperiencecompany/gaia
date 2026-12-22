@@ -11,7 +11,7 @@ from typing import cast
 
 from bs4 import BeautifulSoup
 
-from app.constants.email import DESK_BUCKET_FIELD, MessageFieldLiteral
+from app.constants.email import DESK_BUCKET_FIELD, MAIL_HINT_FIELD, MessageFieldLiteral
 from app.models.composio_schemas.gmail import (
     BodyProcessingLiteral,
     GmailAttachmentMetadata,
@@ -516,6 +516,8 @@ def project_message_view(
     projected: dict[str, object] = {key: wire[key] for key in fields if key in wire}
     if view.bucket is not None:
         projected[DESK_BUCKET_FIELD] = view.bucket
+    if view.hints is not None:
+        projected[MAIL_HINT_FIELD] = list(view.hints)
     return projected
 
 
