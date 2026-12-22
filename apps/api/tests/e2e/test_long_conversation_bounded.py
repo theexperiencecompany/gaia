@@ -109,7 +109,7 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]
     monkeypatch.setattr(settings, "JUICEFS_HOST_MOUNT_PATH", str(tmp_path))
     with (
         patch("app.services.storage.juicefs._is_mounted", lambda: True),
-        patch("app.decorators.rate_limiting._enforce_feature_limit", AsyncMock()),
+        patch("app.decorators.rate_limiting.enforce_tool_limit", AsyncMock()),
     ):
         yield tmp_path
 

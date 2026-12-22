@@ -228,6 +228,15 @@ class Integration(ConnectionAuth, Document):
             raise ValueError("an integration lists each tool once, by name")
         return self
 
+    @model_validator(mode="after")
+    def _connector_carries_its_spec(self) -> "Integration":
+        is_connector = self.source == "custom" and self.managed_by == MANAGED_BY_CONNECTOR
+        if is_connector != (self.connector_config is not None):
+            raise ValueError("a custom connector carries its spec, and nothing else does")
+        if self.connector_verified_at is not None and not is_connector:
+            raise ValueError("only a connector is verified")
+        return self
+
 
 class _Shared(Protocol):
     @property

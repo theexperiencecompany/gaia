@@ -1,7 +1,6 @@
 # "Connect my Resend account" on a chat platform. A key never goes through chat: the
-# conversation gets one message with the link to its web page, where the same connect card
-# takes the key, ahead of the model's own short reply. Before this, the bot sent nothing
-# for the connect ask and the run sat waiting for a card no chat platform shows.
+# conversation gets one card linking its web page, where the same connect card takes the key,
+# ahead of the model's own short reply. It once got two messages, one with a dead link.
 #
 #   mise dev --sim
 #   nx run bot-harness:sim -- run apps/bots/harness/scenarios/connector-connect-key.yaml
@@ -12,5 +11,5 @@ settleMs: 8000
 turns:
   - send: 'connect my resend account [[tool:run_connector {"connector_id":"resend-api","argv":["emails","list"]}]] [[say:Link sent.]]'
     expect:
-      - bubbles: ["Connect Resend API", "Link sent."]
-      - excludes: ["paste", "API key:"]
+      - bubbles: ["Add your Resend API key", "Link sent."]
+      - excludes: ["paste your", "API key:", "What it made"]

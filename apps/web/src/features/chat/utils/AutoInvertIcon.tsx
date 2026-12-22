@@ -3,10 +3,7 @@
 import { PackageOpenIcon } from "@icons";
 import Image, { type ImageProps } from "next/image";
 import { useState } from "react";
-
-/** Whether a logo is a drawing on nothing, which needs a tile behind it; a raster logo is its own tile. */
-export const isSvgSrc = (src: string): boolean =>
-  src.toLowerCase().endsWith(".svg");
+import { isSvgSrc } from "./logoSrc";
 
 /** An integration logo image that falls back to the package glyph when it fails to load. */
 export const AutoInvertIcon: React.FC<{

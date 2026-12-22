@@ -46,37 +46,27 @@ async def test_a_cli_login_connector_starts_the_sign_in_job_for_this_chat() -> N
     with (
         patch(f"{_OFFER}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
         patch(f"{_OFFER}.enqueue_worker_job", AsyncMock()) as enqueue,
-        patch(f"{_OFFER}.tell_key_connect", AsyncMock()) as tell_key,
     ):
         sent = await send_connect_link(
             spec,
             user_id="u1",
             conversation_id="conv-1",
             integration_id="flyctl",
-            integration_name="Fly.io",
-            ask_id="stream-1:flyctl",
         )
 
     assert sent == "sign-in link"
     enqueue.assert_awaited_once_with(pool, CONNECTOR_CHAT_CONNECT_TASK, "u1", "conv-1", "flyctl")
-    tell_key.assert_not_awaited()
 
 
-async def test_a_key_connector_sends_the_key_page_link_once_per_ask() -> None:
+async def test_a_key_connector_leaves_its_link_to_the_runs_connect_card() -> None:
     spec = CliConnectorSpec.model_construct(auth=[_key("Token")])
-    with (
-        patch(f"{_OFFER}.enqueue_worker_job", AsyncMock()) as enqueue,
-        patch(f"{_OFFER}.tell_key_connect", AsyncMock()) as tell_key,
-    ):
+    with patch(f"{_OFFER}.enqueue_worker_job", AsyncMock()) as enqueue:
         sent = await send_connect_link(
             spec,
             user_id="u1",
             conversation_id="conv-1",
             integration_id="resend",
-            integration_name="Resend",
-            ask_id="stream-1:resend",
         )
 
     assert sent == "link where they add their key"
-    tell_key.assert_awaited_once_with("conv-1", "u1", "Resend", "stream-1:resend")
     enqueue.assert_not_awaited()

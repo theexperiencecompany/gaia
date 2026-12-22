@@ -54,7 +54,8 @@ import {
   normalizeCategoryName,
   toolIconConfigs,
 } from "@/config/toolIconConfig";
-import { AutoInvertIcon, isSvgSrc } from "./AutoInvertIcon";
+import { AutoInvertIcon } from "./AutoInvertIcon";
+import { isSvgSrc } from "./logoSrc";
 
 interface IconProps {
   size?: number;

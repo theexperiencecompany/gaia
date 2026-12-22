@@ -402,6 +402,7 @@
 @source "../../../features/chat/utils/currentConversationId.ts";
 @source "../../../features/chat/utils/emojiUtils.ts";
 @source "../../../features/chat/utils/fileExtension.ts";
+@source "../../../features/chat/utils/logoSrc.ts";
 @source "../../../features/chat/utils/messageBreakUtils.ts";
 @source "../../../features/chat/utils/messageContentUtils.ts";
 @source "../../../features/chat/utils/remarkBareListMarker.ts";

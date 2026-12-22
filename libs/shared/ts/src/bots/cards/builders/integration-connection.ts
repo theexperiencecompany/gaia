@@ -13,6 +13,8 @@ export type BotIntegrationConnectionData = IntegrationConnectionData & {
   connect_url?: string | null;
   connect_url_valid_minutes?: number | null;
   needs_api_key?: boolean;
+  /** A CLI sign-in posts its own link in the chat, so the card is not posted. */
+  connect_sent_in_chat?: boolean;
 };
 
 const INTEGRATIONS_PAGE_LABEL = "Open integrations";
@@ -58,7 +60,7 @@ export function buildIntegrationConnectionCards(
   // No live status on a bot: the payload's own flags decide the verb. The
   // headline is the fix itself ("Reconnect PostHog"); the body says why.
   const fix = data.needs_api_key
-    ? `Add your ${name} API key`
+    ? `Add your ${name.replace(/ API$/, "")} API key`
     : `${PROMPT_ACTION_LABEL[connectionPromptState(data, undefined)]} ${name}`;
   const card: Card = {
     title: fix,

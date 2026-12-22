@@ -95,7 +95,9 @@ def upgrade() -> None:
         "integrations",
         ["created_by", sa.text("(connector_config ->> 'provider_domain')")],
         unique=True,
-        postgresql_where=sa.text("source = 'custom' AND managed_by = 'connector'"),
+        postgresql_where=sa.text(
+            "source = 'custom' AND managed_by = 'connector' AND created_by IS NOT NULL"
+        ),
     )
 
 

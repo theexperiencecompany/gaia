@@ -497,7 +497,7 @@ async def _define_with(actions: list[dict[str, str]] | None) -> tuple[str, Async
 
 
 def test_the_agent_is_told_up_front_that_a_connector_must_name_its_actions() -> None:
-    definitions = define_connector.get_input_schema().model_json_schema()["$defs"]
+    definitions = define_connector.get_input_jsonschema()["$defs"]
 
     for kind in ("CliConnectorSpec", "RestConnectorSpec", "SdkConnectorSpec"):
         assert "actions" in definitions[kind]["required"]

@@ -23,6 +23,7 @@ from app.models.integration_models import Integration
 from app.models.mcp_config import MCPConfig, SubAgentConfig
 from app.models.subagent_models import Subagent
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest, index_custom_mcp_as_subagent
+from tests.connector_factories import make_connector_spec
 
 RESOLUTION = "app.agents.core.subagents.integration_resolution"
 TARGET = "app.agents.core.subagents.integration_target"
@@ -198,7 +199,12 @@ class TestGetIntegrationTarget:
         repo.find_by_id_prefix_or_name.assert_awaited_once_with("abc")
 
     async def test_a_connector_resolves_to_its_connector_target(self):
-        connector = _integration("weather-abc", "Weather", managed_by="connector")
+        connector = _integration(
+            "weather-abc",
+            "Weather",
+            managed_by="connector",
+            connector_config=make_connector_spec("rest"),
+        )
         with (
             patch(f"{TARGET}.get_subagent_by_id", return_value=None),
             patch(f"{TARGET}.integration_repository") as repo,

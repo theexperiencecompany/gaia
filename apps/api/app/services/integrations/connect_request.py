@@ -5,8 +5,6 @@ connect button "has been shown to the user", so anything that produces it must
 also produce the card.
 """
 
-from uuid import uuid4
-
 from langgraph.config import get_config
 
 from app.agents.tools.run_record import block_integration, is_integration_blocked
@@ -164,7 +162,6 @@ async def request_integration_connection(
         auth=auth,
         integrations_url=integrations_url,
         conversation_id=run.conversation_id if run else None,
-        ask_id=f"{run.stream_id}:{integration_id}" if run and run.stream_id else uuid4().hex,
     )
 
     if background:

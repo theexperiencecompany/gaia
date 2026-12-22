@@ -250,6 +250,7 @@
 @source "../../../features/chat/hooks/useWorkflowSelection.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/chatUtils.ts";
+@source "../../../features/chat/utils/logoSrc.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/comparisonsData.ts";
 @source "../../../features/integrations/api/integrationsApi.ts";

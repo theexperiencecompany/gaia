@@ -44,6 +44,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.connector_factories import make_connector_spec
 from tests.helpers import (
     create_test_engine,
     ensure_migrated_database,
@@ -54,6 +55,7 @@ from tests.helpers import (
 
 from app.agents.skills.models import Skill
 from app.config.oauth_config import OAUTH_INTEGRATIONS
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 import app.db.postgresql as postgresql_module
 from app.db.postgresql import NUL_STAND_IN, Base
 from app.db.redis import redis_cache
@@ -65,6 +67,7 @@ from app.db.repositories.postgres_base import (
     _PostgresBase,
 )
 from app.models.field_types import EMAIL_SHAPE, is_iso_day
+from app.models.integration_models import ApprovedConnector, Integration
 from app.models.workflow_models import WorkflowOrigin
 from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.ids import new_object_id
@@ -105,13 +108,19 @@ def _concrete(base: type[_PostgresBase[Any, Any]]) -> Iterator[type[_PostgresBas
 
 
 def _cases() -> list[Case]:
-    """Return one repository per table: the first, by module and class name, that maps it."""
+    """Return one repository per table: the first, by module and class name, that maps it.
+
+    A table whose id the database numbers is left out: its document carries no identity to
+    create or read by, and its repository writes it through named upserts alone.
+    """
     for module in pkgutil.iter_modules(repositories_package.__path__):
         importlib.import_module(f"{repositories_package.__name__}.{module.name}")
     by_table: dict[str, type[_PostgresBase[Any, Any]]] = {}
     for repository in sorted(_concrete(_PostgresBase), key=lambda r: (r.__module__, r.__name__)):
         table = getattr(repository, "_table", None)
-        if table is not None and table.name not in by_table:
+        if table is None or ("id" in table.c and table.c.id.identity is not None):
+            continue
+        if table.name not in by_table:
             by_table[table.name] = repository
     return [Case(repository) for repository in by_table.values()]
 
@@ -293,8 +302,20 @@ def _field_strategy(info: FieldInfo) -> st.SearchStrategy[Any]:
     return _strategy_for(Annotated[(info.annotation, *info.metadata)])
 
 
+#: A spec is a page of cross-checked fields, too large to draw field by field: these cover each kind.
+_CONNECTOR_SPECS = st.sampled_from(
+    [
+        make_connector_spec("cli"),
+        make_connector_spec("cli_login"),
+        make_connector_spec("rest_hosted"),
+        make_connector_spec("sdk"),
+    ]
+)
+
 #: What a field's own validator accepts, where Hypothesis would reject nearly every draw of its type.
 _FIELD_STRATEGIES: dict[tuple[type[BaseModel], str], st.SearchStrategy[Any]] = {
+    (ApprovedConnector, "spec"): _CONNECTOR_SPECS,
+    (Integration, "connector_config"): _CONNECTOR_SPECS,
     (Skill, "name"): st.from_regex(r"[a-z0-9]{1,8}(-[a-z0-9]{1,8}){0,3}", fullmatch=True),
     (Skill, "description"): st.from_regex(r"\S.{0,40}", fullmatch=True),
     (Skill, "integration_id"): st.sampled_from(
@@ -377,6 +398,13 @@ def _with_no_next_step_once_done(values: dict[str, Any]) -> dict[str, Any]:
     return values
 
 
+def _with_a_spec_only_on_a_connector(values: dict[str, Any]) -> dict[str, Any]:
+    """Return an integration that carries a spec, and when it was verified, only as a custom connector."""
+    if values["source"] == "custom" and values["managed_by"] == MANAGED_BY_CONNECTOR:
+        return values
+    return {**values, "connector_config": None, "connector_verified_at": None}
+
+
 def _without_a_todo_origin(values: dict[str, Any]) -> dict[str, Any]:
     """Return a workflow no todo asked for: one that did needs its todo's row, which the test does not seed."""
     origin = values["created_via"]
@@ -396,6 +424,7 @@ def _without_a_todo_origin(values: dict[str, Any]) -> dict[str, Any]:
 _PREPARE: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "bot_sessions": _pinned(delivery=None),
     "briefing_state": _pinned(wind_down=None, shuffle_bags={}),
+    "integrations": _with_a_spec_only_on_a_connector,
     "llm_calls": _pinned(conversation_id=None, workflow_id=None, workflow_execution_id=None),
     "notifications": _as_one_request,
     "todos": _with_no_next_step_once_done,

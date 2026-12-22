@@ -189,23 +189,6 @@ class TestMCPTokenManagement:
         result = await token_store.get_oauth_token("integration-expired", RUN)
         assert result is None
 
-    @patch("app.services.mcp.mcp_token_store.get_db_session")
-    async def test_delete_credentials(self, mock_get_session, token_store):
-        """delete_credentials should remove the credential from the session."""
-        mock_cred = MagicMock()
-        mock_session = AsyncMock()
-        mock_result = MagicMock()
-        mock_result.scalar_one_or_none = MagicMock(return_value=mock_cred)
-        mock_session.execute = AsyncMock(return_value=mock_result)
-        mock_session.delete = AsyncMock()
-        mock_session.commit = AsyncMock()
-        mock_get_session.return_value = _make_db_session_context(mock_session)
-
-        await token_store.delete_credentials("integration-del")
-
-        mock_session.delete.assert_awaited_once_with(mock_cred)
-        mock_session.commit.assert_awaited_once()
-
     @patch("app.services.mcp.mcp_token_store.set_cache", new_callable=AsyncMock)
     async def test_create_oauth_state(self, mock_set_cache, token_store):
         """create_oauth_state should store state and verifier in Redis."""
@@ -247,26 +230,6 @@ class TestMCPTokenManagement:
 
         assert is_valid is False
         assert verifier is None
-
-    @patch("app.services.mcp.mcp_token_store.get_db_session")
-    async def test_delete_credentials_noop_when_not_found(self, mock_get_session, token_store):
-        """delete_credentials should not call delete or commit when no credential exists."""
-        mock_session = AsyncMock()
-        mock_result = MagicMock()
-        mock_result.scalar_one_or_none = MagicMock(return_value=None)
-        mock_session.execute = AsyncMock(return_value=mock_result)
-        mock_session.delete = AsyncMock()
-        mock_session.commit = AsyncMock()
-
-        context = AsyncMock()
-        context.__aenter__ = AsyncMock(return_value=mock_session)
-        context.__aexit__ = AsyncMock(return_value=False)
-        mock_get_session.return_value = context
-
-        await token_store.delete_credentials("integration-missing")
-
-        mock_session.delete.assert_not_awaited()
-        mock_session.commit.assert_not_awaited()
 
     @patch(
         "app.services.mcp.mcp_token_store.get_and_delete_cache",

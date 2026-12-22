@@ -76,8 +76,6 @@ class ConnectPrompt(NamedTuple):
     auth: StandaloneAuth
     integrations_url: str
     conversation_id: str | None
-    # Names this run's ask, so a replayed tool call tells the user once.
-    ask_id: str
 
 
 def background_message(prompt: ConnectPrompt) -> str:
@@ -171,8 +169,6 @@ async def text_only_message(prompt: ConnectPrompt) -> str:
                 user_id=prompt.user_id,
                 conversation_id=prompt.conversation_id,
                 integration_id=prompt.integration_id,
-                integration_name=prompt.integration_name,
-                ask_id=prompt.ask_id,
             )
             return (
                 f"{ask.lead} The {sent} is being sent to the user in this chat, so "

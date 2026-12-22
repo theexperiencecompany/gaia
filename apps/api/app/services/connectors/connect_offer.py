@@ -3,7 +3,6 @@
 from app.constants.connectors import CONNECTOR_CHAT_CONNECT_TASK
 from app.models.connector_auth import AuthMethod, CliLoginAuth, KeyAuth
 from app.models.connector_models import ConnectorSpec
-from app.services.connectors.chat_notice import tell_key_connect
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 
@@ -33,13 +32,11 @@ async def send_connect_link(
     user_id: str,
     conversation_id: str,
     integration_id: str,
-    integration_name: str,
-    ask_id: str,
 ) -> str:
-    """Send a chat user their way to connect spec and name what was sent.
+    """Name what a chat user is sent to connect spec, starting a CLI sign-in's job.
 
-    The key page's link goes now, ahead of the run's end. A CLI sign-in takes seconds to
-    produce its link, so a worker job starts it and tells it as it comes.
+    A key connector's link is the run's connect card. A CLI sign-in takes seconds to produce
+    its link, so a worker job starts it and tells it as it comes.
     """
     if isinstance(spec.auth[0], CliLoginAuth):
         await enqueue_worker_job(
@@ -50,5 +47,4 @@ async def send_connect_link(
             integration_id,
         )
         return "sign-in link"
-    await tell_key_connect(conversation_id, user_id, integration_name, ask_id)
     return "link where they add their key"

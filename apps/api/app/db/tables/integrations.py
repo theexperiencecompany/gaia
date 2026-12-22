@@ -154,7 +154,9 @@ class IntegrationRow(Base):
             "created_by",
             text("(connector_config ->> 'provider_domain')"),
             unique=True,
-            postgresql_where=text("source = 'custom' AND managed_by = 'connector'"),
+            postgresql_where=text(
+                "source = 'custom' AND managed_by = 'connector' AND created_by IS NOT NULL"
+            ),
         ),
         Index(
             "ix_integrations_created_by_mcp_server_url_normalized",

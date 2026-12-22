@@ -101,8 +101,8 @@ CHAT_RUN = {"conversation_id": "conv-1", "stream_id": "stream-1"}
 
 
 @contextmanager
-def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]:
-    """Run a bot chat's ask for a catalog connector, yielding its sign-in job enqueue and key-link send."""
+def _bot_connector(integration_id: str) -> Iterator[AsyncMock]:
+    """Run a bot chat's ask for a catalog connector, yielding its sign-in job enqueue."""
     with (
         _graph_run("bot", run_ids=CHAT_RUN),
         patch(
@@ -123,9 +123,8 @@ def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]
             AsyncMock(return_value=ANY),
         ),
         patch("app.services.connectors.connect_offer.enqueue_worker_job", AsyncMock()) as enqueue,
-        patch("app.services.connectors.connect_offer.tell_key_connect", AsyncMock()) as tell_key,
     ):
-        yield enqueue, tell_key
+        yield enqueue
 
 
 @contextmanager
@@ -590,9 +589,8 @@ class TestExactCopyPerBranch:
     async def test_bot_key_connector_has_its_link_sent_in_the_chat_not_an_ask_to_paste_the_key(
         self,
     ) -> None:
-        with _bot_connector("resend-api") as (enqueue, tell_key):
+        with _bot_connector("resend-api") as enqueue:
             msg = await request_integration_connection("resend-api", "Resend", "user1")
-        tell_key.assert_awaited_once_with("conv-1", "user1", "Resend", "stream-1:resend-api")
         enqueue.assert_not_awaited()
         assert msg == (
             "Resend needs to be connected. The link where they add their key is being sent to "
@@ -604,12 +602,11 @@ class TestExactCopyPerBranch:
         )
 
     async def test_bot_signing_in_connector_has_its_sign_in_link_sent_in_the_chat(self) -> None:
-        with _bot_connector("flyctl") as (enqueue, tell_key):
+        with _bot_connector("flyctl") as enqueue:
             msg = await request_integration_connection("flyctl", "Fly.io CLI", "user1")
         enqueue.assert_awaited_once_with(
             ANY, CONNECTOR_CHAT_CONNECT_TASK, "user1", "conv-1", "flyctl"
         )
-        tell_key.assert_not_awaited()
         assert msg.startswith("Fly.io CLI needs to be connected. The sign-in link is being sent")
 
     async def test_connector_asked_for_with_no_conversation_to_tell_points_at_the_integrations_page(
