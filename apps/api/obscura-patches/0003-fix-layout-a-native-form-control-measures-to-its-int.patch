@@ -1,7 +1,7 @@
 From 4c74cabf154b5b2c1f16f34eaad8fcda29a19d57 Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 04:23:45 +0530
-Subject: [PATCH 03/15] fix(layout): a native form control measures to its
+Subject: [PATCH 03/17] fix(layout): a native form control measures to its
  intrinsic size instead of flooring min-height
 
 Patch 0004 kept a stretched grid-item control from collapsing to 0px by

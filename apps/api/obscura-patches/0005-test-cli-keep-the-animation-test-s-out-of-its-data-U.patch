@@ -1,7 +1,7 @@
 From efcbd2bfde57e131f745ac230bc0187bf68a45b7 Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 06:12:51 +0530
-Subject: [PATCH 05/15] test(cli): keep the animation test's # out of its data
+Subject: [PATCH 05/17] test(cli): keep the animation test's # out of its data
  URL fragment
 
 The live-animation screenshot test wrote #cover inside a data: URL, so

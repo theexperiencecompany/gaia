@@ -31,6 +31,17 @@ from scripts.obscura_compat_probe import CdpBrowser, _await_endpoint, _errors
 HERE = Path(__file__).parent
 CHROME = "chrome"
 CHROME_AGAIN = "chrome-again"
+#: Chrome's own downloads (extensions, models, components) would share the proxy with the page.
+CHROME_QUIET_ARGS = (
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-default-apps",
+    "--disable-extensions",
+    "--disable-sync",
+    # A desktop's locked keyring would hold every request that reads cookies.
+    "--password-store=basic",
+    "--disable-features=OptimizationHints,OptimizationGuideModelDownloading,Translate",
+)
 VIEWPORT = "1280,720"
 SETTLE_SECONDS = 6.0
 RECORD_SETTLE_SECONDS = 10.0
@@ -108,6 +119,7 @@ async def _engine(
             f"--user-data-dir={profile}", "--no-first-run", f"--window-size={VIEWPORT}",
             f"--proxy-server=http://127.0.0.1:{proxy}", "--ignore-certificate-errors",
             f"--user-agent={os.environ['PARITY_UA']}",
+            *CHROME_QUIET_ARGS,
         ]  # fmt: skip
     else:
         argv = [binary, "serve", "--port", str(port), "--stealth"]

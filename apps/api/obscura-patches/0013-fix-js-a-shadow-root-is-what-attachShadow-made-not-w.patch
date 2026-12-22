@@ -1,7 +1,7 @@
 From ea2ebb5f68ce79648412b0a07e51b1b2843c268b Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Tue, 22 Dec 2026 23:55:44 +0530
-Subject: [PATCH 13/15] fix(js): a shadow root is what attachShadow made, not
+Subject: [PATCH 13/17] fix(js): a shadow root is what attachShadow made, not
  what has its prototype
 
 ---

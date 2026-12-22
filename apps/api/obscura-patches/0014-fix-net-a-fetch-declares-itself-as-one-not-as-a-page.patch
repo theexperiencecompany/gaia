@@ -1,7 +1,7 @@
 From fc8171b565346b5504505269fbcaaff5f8ed7629 Mon Sep 17 00:00:00 2001
 From: Aryan Randeriya <build@heygaia.io>
 Date: Tue, 22 Dec 2026 23:57:05 +0530
-Subject: [PATCH 14/15] fix(net): a fetch() declares itself as one, not as a
+Subject: [PATCH 14/17] fix(net): a fetch() declares itself as one, not as a
  page navigation
 
 ---

@@ -1,7 +1,7 @@
 From 72cda83a726d335c081e9b68607d136f6770f70b Mon Sep 17 00:00:00 2001
 From: gaia <build@heygaia.io>
 Date: Fri, 2 Oct 2026 04:43:14 +0530
-Subject: [PATCH 04/15] test: isolate the tests that change process-wide state,
+Subject: [PATCH 04/17] test: isolate the tests that change process-wide state,
  and keep a data URL's fragment out of its HTML
 
 Three groups failed on every run, upstream included, so the suites could not

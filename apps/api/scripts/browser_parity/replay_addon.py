@@ -53,6 +53,10 @@ class Replay:
         encoding = flow.response.headers.get("content-encoding", "")
         if encoding and encoding not in flow.request.headers.get("accept-encoding", ""):
             flow.response.decode()
+        # HTTP/2 answers were recorded without a length; over HTTP/1.1 that ends
+        # the body by closing the connection, which strict TLS stacks refuse.
+        flow.response.headers.pop("transfer-encoding", None)
+        flow.response.headers["content-length"] = str(len(flow.response.raw_content or b""))
 
 
 addons = [Replay()]
