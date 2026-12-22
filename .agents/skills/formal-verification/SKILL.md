@@ -83,13 +83,22 @@ pnpm nx run verification-python-contracts:check
 pnpm nx run verification-typescript:check
 ```
 
+A bare `check.py` checks everything. The two Python nx targets narrow to the change
+(`--changed-for`), a local run against `origin/master` included:
+
+- `protocol-models` replays every area on the real code, and runs TLC only for areas whose
+  `model.py` or `mutants.py` changed; any other change under `verification/`, to a lockfile or
+  to config runs TLC for all.
+- `python-contracts` checks only the property files whose import closure (read from the AST)
+  holds a changed file.
+
 These are heavy: TLC starts JVMs (up to 4 at once, `-Xmx1g` each), and the replays import the
 whole app. Run them on the M4 or the home server, never on the laptop (see `remote-heavy-runs`).
 
-**Cost in the merge queue (measured 2026-12-19):**
-- `protocol-models`: 1 m 22 s.
-- `python-contracts`: 1 m 50 s.
-- `formal-ts`: 52 s.
+**Cost on 4 cores of the home server (2026-12-22, loaded machine):**
+- `protocol-models`: 1 m 30 s to 3 m for every area, 50 s to 1 m 40 s when no model changed.
+- `python-contracts`: 2 m 20 s to 2 m 40 s for every file, 35 s to 1 m 20 s narrowed.
+- `formal-ts`: 52 s in the merge queue (2026-12-19).
 
 Each runs only when nx says its inputs changed, inside a job that already runs, so it adds little wall time. One area takes about 40 s and about 600 MB of Python memory on the M4.
 
