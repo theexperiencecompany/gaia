@@ -9,6 +9,7 @@ import pytest
 
 from app.browser_host.sandbox_wire import RefusalKind
 from app.browser_host.wire import (
+    BrowserHolder,
     ConflictReason,
     CreatedSession,
     FieldValue,
@@ -18,7 +19,13 @@ from app.browser_host.wire import (
 )
 from app.constants.browser import BrowserEngine, IrreversibleKind
 from app.constants.chat import ConversationSource
-from app.services.browser import cards, live as live_mod, python_cell, session as session_mod
+from app.services.browser import (
+    cards,
+    handoff,
+    live as live_mod,
+    python_cell,
+    session as session_mod,
+)
 from app.services.browser.exceptions import BrowserHostConflict, BrowserSessionGone
 from app.services.browser.host_client import HostAddress
 from app.services.browser.live import BrowserOwner, LiveBrowser
@@ -65,6 +72,8 @@ class FakeHostClient:
         #: Each lease asked of the host: the session, its host and how many seconds it holds.
         self.renewals: list[tuple[str, str, float]] = []
         self.probes: list[tuple[str, str, float]] = []
+        #: Who each session was given to, in turn.
+        self.holders: list[tuple[str, BrowserHolder]] = []
 
     def _alive(self, host: HostAddress) -> None:
         session_id, host_url = host.session_id, host.host_url
@@ -123,6 +132,10 @@ class FakeHostClient:
         if self.loads:
             return self.loads.pop(0)
         return PageLoad(url=self.url or "", error_code="", status=200)
+
+    async def give_browser(self, host: HostAddress, holder: BrowserHolder) -> None:
+        self._alive(host)
+        self.holders.append((host.session_id, holder))
 
     async def read_fields(self, host: HostAddress) -> list[FieldValue]:
         self._alive(host)
@@ -186,7 +199,7 @@ def host_client(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
 def leases(monkeypatch: pytest.MonkeyPatch) -> FakeHostClient:
     """Answer every call the live browser makes of its host: no test here reaches a real host."""
     fake = FakeHostClient()
-    for module in (live_mod, cards, python_cell):
+    for module in (live_mod, cards, python_cell, handoff):
         monkeypatch.setattr(module, "host_client", fake)
     return fake
 

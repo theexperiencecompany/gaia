@@ -15,10 +15,15 @@ from fastapi import WebSocketDisconnect
 import pytest
 from starlette.websockets import WebSocketState
 
-from app.browser_host import screencast
+from app.browser_host import screencast, typing_fields
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
 from app.browser_host.host import HostSession
-from app.constants.browser import BROWSER_VIEWPORT_HEIGHT, BROWSER_VIEWPORT_WIDTH
+from app.constants.browser import (
+    BROWSER_FIT_MAX_PX,
+    BROWSER_FIT_MIN_PX,
+    BROWSER_VIEWPORT_HEIGHT,
+    BROWSER_VIEWPORT_WIDTH,
+)
 from shared.py.wide_events import log
 from tests.unit.browser_host.conftest import FakeMux, make_session
 
@@ -82,7 +87,7 @@ class _Host:
 
 
 def _mux() -> FakeMux:
-    return FakeMux(
+    mux = FakeMux(
         {
             "Runtime.evaluate": {
                 "result": {
@@ -91,6 +96,8 @@ def _mux() -> FakeMux:
             },
         }
     )
+    mux.evaluations[typing_fields._TYPING_FIELDS_SCRIPT] = {"result": {"value": []}}
+    return mux
 
 
 class _Run:
@@ -398,7 +405,7 @@ async def test_the_viewers_input_drives_the_page_it_sees() -> None:
     )
     run.viewer.say(type="key", event="keyDown", key="a", text="a", modifiers=0)
     run.viewer.say(type="text", text="hello wörld")
-    run.viewer.say(type="resize", width=640, height=480)
+    run.viewer.say(type="viewport", width=390, height=900)
     run.viewer.say(type="unknown")
     run.viewer.leave()
     await run.finish()
@@ -419,8 +426,8 @@ async def test_the_viewers_input_drives_the_page_it_sees() -> None:
     assert run.mux.params_for("Page.startScreencast")[-1] == {
         "format": "jpeg",
         "quality": 72,
-        "maxWidth": 640,
-        "maxHeight": 480,
+        "maxWidth": BROWSER_VIEWPORT_WIDTH,
+        "maxHeight": 900,
     }
 
 
@@ -583,7 +590,7 @@ async def test_everything_the_view_does_to_its_page_rides_its_own_page_session()
     run.frame("<jpeg>")
     run.viewer.say(type="mouse", event="mouseMoved", x=1, y=2)
     run.viewer.say(type="key", event="keyUp", key="a")
-    run.viewer.say(type="resize")
+    run.viewer.say(type="viewport", width=390, height=700)
     await _settle()
     page = run.page_session
     run.viewer.leave()
@@ -772,3 +779,140 @@ async def test_a_tab_change_does_not_send_a_delivered_press_again() -> None:
     assert [(c["x"], c["y"], c["pressed"]) for c in cursors] == [(10, 20, True)]
     run.viewer.leave()
     await run.finish()
+
+
+_PHONE = {"width": 390, "height": 700, "deviceScaleFactor": 0, "mobile": False}
+_FIT = "Emulation.setDeviceMetricsOverride"
+_UNFIT = "Emulation.clearDeviceMetricsOverride"
+_EMAIL = {
+    "x": 20,
+    "y": 100,
+    "width": 300,
+    "height": 40,
+    "type": "email",
+    "inputmode": "",
+    "autocomplete": "username",
+}
+
+
+async def test_a_phones_size_is_applied_only_once_the_user_holds_the_browser() -> None:
+    run = _Run()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+    assert _FIT not in run.mux.methods
+
+    await run.session.fit.give_to_user()
+
+    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_gaia_taking_the_browser_back_undoes_the_phones_size_while_the_phone_still_watches() -> (
+    None
+):
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+
+    await run.session.fit.give_to_agent()
+    assert run.mux.calls[-2:] == [
+        (_UNFIT, None, run.page_session),
+        ("Emulation.setScrollbarsHidden", {"hidden": False}, run.page_session),
+    ]
+
+    # The phone turning on its side must not resize the page GAIA is now clicking on.
+    run.viewer.say(type="viewport", width=700, height=390)
+    await _settle()
+    assert run.mux.methods.count(_FIT) == 1
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_phone_leaving_undoes_its_size_before_letting_go_of_the_page() -> None:
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+
+    run.viewer.leave()
+    await run.finish()
+
+    methods = run.mux.methods
+    assert methods.index(_UNFIT) < methods.index("Page.stopScreencast")
+
+
+async def test_the_page_the_phone_follows_to_takes_its_size_too() -> None:
+    run = _Run(pages=["t1", "t2"])
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+
+    run.host.move_focus("t2")
+    await run.attached(2)
+    await _settle()
+
+    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_phone_is_told_where_the_page_takes_typing_and_a_desktop_is_not() -> None:
+    run = _Run()
+    run.mux.evaluations[typing_fields._TYPING_FIELDS_SCRIPT] = {"result": {"value": [_EMAIL]}}
+    await run.start()
+    run.frame("<jpeg>")
+    await _settle()
+    assert [m for m in run.viewer.sent if m["type"] == "fields"] == []
+
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+
+    assert [m for m in run.viewer.sent if m["type"] == "fields"] == [
+        {"type": "fields", "fields": [_EMAIL]}
+    ]
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_text_that_replaces_selects_what_the_field_held_first() -> None:
+    run = _Run()
+    await run.start()
+    run.viewer.say(type="text", text="me@example.com", replace=True)
+    run.viewer.leave()
+    await run.finish()
+
+    typed = [c[:2] for c in run.mux.calls if c[0].startswith("Input.")]
+    assert typed == [
+        ("Input.dispatchKeyEvent", {"type": "rawKeyDown", "commands": ["selectAll"]}),
+        ("Input.dispatchKeyEvent", {"type": "keyUp"}),
+        ("Input.insertText", {"text": "me@example.com"}),
+    ]
+
+
+async def test_a_screen_no_page_can_be_laid_out_at_is_held_to_the_hosts_bounds() -> None:
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=1, height=99999)
+    await _settle()
+
+    fitted = run.mux.params_for(_FIT)[-1]
+    assert (fitted["width"], fitted["height"]) == (BROWSER_FIT_MIN_PX, BROWSER_FIT_MAX_PX)
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_page_whose_script_breaks_the_field_read_offers_no_fields() -> None:
+    mux = _mux()
+    mux.evaluations[typing_fields._TYPING_FIELDS_SCRIPT] = {
+        "result": {},
+        "exceptionDetails": {"text": "Uncaught"},
+    }
+
+    assert await typing_fields.read_typing_fields(cast(Any, mux), "s1") == []

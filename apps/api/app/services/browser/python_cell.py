@@ -26,7 +26,7 @@ from app.browser_host.sandbox_wire import (
     Tab,
     TypedAnswer,
 )
-from app.browser_host.wire import ConflictReason, RefusalInfo
+from app.browser_host.wire import BrowserHolder, ConflictReason, RefusalInfo
 from app.constants.browser import (
     BROWSER_APPROVAL_CARRIED,
     BROWSER_HARMLESS_KEPT,
@@ -165,6 +165,7 @@ async def _said(browser: LiveBrowser, result: CellResult) -> str:
 async def run_python(browser: LiveBrowser, code: str, goal: str) -> str | list[ContentBlock]:
     """Run code as one cell on the live browser and show its step; return what the executor reads."""
     owner = browser.owner
+    await host_client.give_browser(browser.host, BrowserHolder.AGENT)
     result = await run_cell(
         owner.user_id, owner.conversation_id, browser.host, code, partial(_answer, browser)
     )

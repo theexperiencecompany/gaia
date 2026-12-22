@@ -6,6 +6,7 @@ Endpoints (all internal; the port is never published):
   * GET    /sessions/{id}/storage-state   its storage_state now, leaving it open
   * POST   /sessions/{id}/lease           hold it {seconds} from now, its record's lifetime
   * GET    /sessions/{id}                 liveness + current page url/title
+  * POST   /sessions/{id}/holder          give it to the user or back to GAIA
   * GET    /healthz                       CDP responsiveness (503 when wedged)
   * WS     /cdp/{id}                      the per-session CDP filtering proxy
   * WS     /live/{id}                     the screencast + input live view
@@ -44,11 +45,13 @@ from app.browser_host.pumps import is_closed
 from app.browser_host.screencast import run_live_view
 from app.browser_host.typing import FieldNotForSecretError, FieldNotOnSiteError, type_into_focus
 from app.browser_host.wire import (
+    BrowserHolder,
     ConflictReason,
     CreatedSession,
     CreateSessionRequest,
     FieldValues,
     HealthResponse,
+    HolderRequest,
     LeaseRequest,
     PageLoad,
     RefusalInfo,
@@ -340,6 +343,24 @@ async def type_secret(
             status.HTTP_409_CONFLICT, detail=ConflictReason.FIELD_NOT_FOR_SECRET
         ) from exc
     return TypedSecret(host=host)
+
+
+@router.post("/sessions/{session_id}/holder", status_code=204)
+async def give_browser(request: Request, session: LiveSession, payload: HolderRequest) -> None:
+    """Give the browser to the user, whose screen may then size the page, or back to GAIA at its own size."""
+    log.set(
+        browser={
+            "session_id": session.session_id,
+            "operation": "give_browser",
+            "holder": payload.holder.value,
+        }
+    )
+    give = (
+        session.fit.give_to_user
+        if payload.holder is BrowserHolder.USER
+        else session.fit.give_to_agent
+    )
+    await _within_deadline(request, give)
 
 
 @router.get("/sessions/{session_id}/fields")

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import uuid
 
+from app.browser_host.wire import BrowserHolder
 from app.config.settings import settings
 from app.constants.browser import (
     HANDOFF_ASKED,
@@ -28,6 +29,7 @@ from app.constants.notifications import NotificationChannel
 from app.models.chat_models import SourceCategory
 from app.models.notification.notification_models import ChannelConfig
 from app.schemas.browser import BrowserHandoffSnapshot
+from app.services.browser import host_client
 from app.services.browser.cards import show_handoff
 from app.services.browser.handoff_notify import AskedIn, tell_handoff_pending
 from app.services.browser.live import BrowserOwner, LiveBrowser
@@ -61,6 +63,7 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
     )
     if mode is HandoffMode.TAKE_OVER:
         browser.record.user_step = UserStep(url=url, met_by=owner.stream_id)
+        await host_client.give_browser(browser.host, BrowserHolder.USER)
     await browser.touch()
     saves_login = category is SensitiveCategory.CREDENTIALS and settings.BROWSER_PERSIST_LOGINS
     card = BrowserHandoffSnapshot(
