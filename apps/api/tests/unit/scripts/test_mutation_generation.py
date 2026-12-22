@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-PATCHES = Path(__file__).resolve().parents[2] / "test"
+PATCHES = Path(__file__).resolve().parents[5] / "scripts" / "test"
 GENERATE = """\
 import json, sys
 import mutmut_decorated_patch
