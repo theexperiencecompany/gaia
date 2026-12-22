@@ -1226,15 +1226,21 @@ def cmd_page_speed(args: list[str]) -> int:
         page_speed.QUERY,
         page_speed.query_values(PAGE_SPEED_HOST, folders),
     )
-    speeds = page_speed.speeds_from_rows(rows)
+    loads = page_speed.loads_from_rows(rows)
+    speeds = []
+    for area, name in page_speed.AREA_NAMES.items():
+        speed = page_speed.area_speed(area, loads)
+        if speed is None:
+            print(f"page-speed: {name}: too few visitors were timed to compare")
+            continue
+        print(f"page-speed: {page_speed.speed_line(speed)}")
+        speeds.append(speed)
     if not speeds:
         print(
             "::error title=page-speed::PostHog holds too few $web_vitals to compare; is it still collecting them?",
             file=sys.stderr,
         )
         return 1
-    for speed in speeds:
-        print(f"page-speed: {page_speed.speed_line(speed)}")
     slower = [speed for speed in speeds if speed.worse]
     if not slower:
         return 0
