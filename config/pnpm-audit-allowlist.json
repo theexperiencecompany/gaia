@@ -1,4 +1,10 @@
 {
   "_comment": "Advisories scripts/ci/audit.sh pnpm may ignore. Every entry needs id (CVE or GHSA), reason and expires (YYYY-MM-DD); an expired entry fails the lane. Only an advisory with no fixed release reachable from our consumers belongs here \u2014 anything with a fix is pinned through pnpm.overrides in the root package.json instead (CLAUDE.md \u00a79).",
-  "allow": []
+  "allow": [
+    {
+      "id": "GHSA-42h4-gpjh-8xhf",
+      "reason": "domutils 3.x spends excessive CPU in removeSubsets on a long list of nodes (CVE-2026-145165). The fix is only in 4.1.0, and cheerio (1.2.0, the newest) throws on domutils 4, so no fixed release is reachable. removeSubsets is called only by css-select, on the nodes a search starts from: open-graph-scraper and critters start from the page root alone, one node. domutils 4.x is pinned to 4.1.2.",
+      "expires": "2027-01-22"
+    }
+  ]
 }

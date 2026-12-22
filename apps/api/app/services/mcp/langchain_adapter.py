@@ -213,9 +213,12 @@ def _alternatives(schema: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
 def _declared_nodes(schema: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
     declared: list[dict[str, JsonValue]] = []
     for alternative in _alternatives(schema):
-        properties = alternative.get("properties")
-        if isinstance(properties, dict):
-            declared.append(properties)
+        # Unmutated: dropping the empty last case changes nothing.
+        match alternative:  # pragma: no mutate
+            case {"properties": dict() as properties}:
+                declared.append(properties)
+            case _:
+                pass
     return declared
 
 
