@@ -63,6 +63,15 @@ export default {
 };
 `;
 
+/** The slice of the R2 binding the test seeds; miniflare's own type for it does not resolve here. */
+interface StaticBucket {
+  put(
+    key: string,
+    value: string,
+    options: { httpMetadata: { contentType: string } },
+  ): Promise<unknown>;
+}
+
 let workDir: string;
 const workers: Record<string, Miniflare> = {};
 
@@ -99,8 +108,12 @@ beforeAll(() => {
       })),
       bindings: { CSP_MODE: mode, GAIA_LINK_HOST: "links.test" },
       serviceBindings: {
-        ASSETS: () => new Response("body{color:red}") as never,
+        ASSETS: (request: { url: string }) =>
+          (new URL(request.url).pathname.includes("/old-")
+            ? new Response("not found", { status: 404 })
+            : new Response("body{color:red}")) as never,
       },
+      r2Buckets: ["WEB_STATIC_R2_BUCKET"],
     });
   }
 });
@@ -228,6 +241,30 @@ describe("what a cached page depends on", () => {
 
     expect(first.headers.get("set-cookie")).toMatch(/^NEXT_LOCALE=en;/);
     expect(again.headers.has("set-cookie")).toBe(false);
+  });
+});
+
+describe("files of an earlier build", () => {
+  it("still reach a tab opened before the deploy", async () => {
+    const kept = (await workers.enforce.getR2Bucket(
+      "WEB_STATIC_R2_BUCKET",
+    )) as unknown as StaticBucket;
+    await kept.put("_next/static/chunks/old-kept.js", "self.old = 1", {
+      httpMetadata: { contentType: "text/javascript" },
+    });
+
+    const response = await get("/_next/static/chunks/old-kept.js");
+
+    expect(await response.text()).toBe("self.old = 1");
+    expect(response.headers.get("content-type")).toBe("text/javascript");
+    expect(response.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+  });
+
+  it("answer 404 once no build that recent had them", async () => {
+    const response = await get("/_next/static/chunks/old-pruned.js");
+    expect(response.status).toBe(404);
   });
 });
 

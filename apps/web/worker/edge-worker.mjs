@@ -7,6 +7,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { edgeRoute } from "./edge-routes.mjs";
 import { inlineStylesheets, repairAria } from "./html.mjs";
+import { serveStaticFile } from "./static-files.mjs";
 import { applyLocaleCookie, localeProps, stashLocaleCookie, withLocaleProps } from "./locale.mjs";
 import { withScriptNonce } from "./nonce.mjs";
 import baseWorker from "./worker.base.js";
@@ -23,7 +24,8 @@ const EDGE_CACHE_CONTROL = "cloudflare-cdn-cache-control";
 const BROWSER_CACHE_CONTROL = "public, max-age=0, must-revalidate";
 
 const REVALIDATE_PATH = "/api/public-pages/revalidate";
-const ASSET_PREFIXES = ["/_next/static/", "/_next/image", "/images/", "/fonts/", "/.well-known/"];
+const BUILD_FILES = "/_next/static/";
+const ASSET_PREFIXES = ["/_next/image", "/images/", "/fonts/", "/.well-known/"];
 const ASSET_FILES = new Set(["/favicon.ico", "/robots.txt"]);
 
 const isHtml = (response) => (response.headers.get("content-type") ?? "").includes("text/html");
@@ -80,6 +82,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { hostname, pathname } = url;
+    if (pathname.startsWith(BUILD_FILES)) return serveStaticFile(request, env);
     if (ASSET_FILES.has(pathname) || ASSET_PREFIXES.some((prefix) => pathname.startsWith(prefix)))
       return env.ASSETS.fetch(request);
 
