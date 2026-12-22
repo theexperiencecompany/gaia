@@ -1,7 +1,7 @@
 "use client";
 
 import { PlusSignIcon, RepeatIcon } from "@icons";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { appName } from "../marketplace/appModel";
 import TaskRow from "./TaskRow";
@@ -105,19 +105,23 @@ export function OwnerSection({
   /** A to-do being typed, shown above this section's rows. */
   draftRow?: ReactNode;
 }) {
+  const [showsOff, setShowsOff] = useState(false);
+  const isSearching = view.query.trim() !== "";
   const open = sorted(
     tasks.filter((task) => task.state !== "done"),
     view.sort,
   );
   const done = tasks.filter((task) => task.state === "done");
   const doneToday = done.filter((task) => task.doneToday);
-  const earlier = view.showDone ? done.filter((task) => !task.doneToday) : [];
+  const earlier =
+    view.showDone || isSearching ? done.filter((task) => !task.doneToday) : [];
   const repeating = open.filter((task) => isRepeating(task.when));
   const running = repeating.filter((task) => task.state !== "paused");
   const turnedOff = repeating.filter((task) => task.state === "paused");
   // With nothing running, the ones switched off are the whole list, so they show.
+  const isOffListed = view.showOff || isSearching || running.length === 0;
   const shownRepeating =
-    view.showOff || running.length === 0 ? [...running, ...turnedOff] : running;
+    isOffListed || showsOff ? [...running, ...turnedOff] : running;
   const oneOff = open.filter((task) => !repeating.includes(task));
   // By date, a new task is typed where undated ones begin and lands there; otherwise on top.
   const dated =
@@ -127,6 +131,8 @@ export function OwnerSection({
   const undated = oneOff.filter((task) => !dated.includes(task));
   const isEmpty =
     open.length + doneToday.length + earlier.length === 0 && !draftRow;
+  // A search leaves out a section it finds nothing in; the page says so if that is all of them.
+  if (isEmpty && isSearching) return null;
 
   return (
     <TaskSection
@@ -182,6 +188,20 @@ export function OwnerSection({
             onToggleDone={onToggleDone}
             onOpen={onOpen}
           />
+          {turnedOff.length > 0 && !isOffListed && (
+            <GaiaButton
+              size="sm"
+              variant="text"
+              inset="none"
+              tone="faint"
+              hoverTone="bright"
+              aria-expanded={showsOff}
+              onPress={() => setShowsOff(!showsOff)}
+              className="ml-12 h-8 min-w-0 text-[13px]"
+            >
+              {showsOff ? "Hide disabled" : `${turnedOff.length} disabled`}
+            </GaiaButton>
+          )}
         </>
       )}
     </TaskSection>

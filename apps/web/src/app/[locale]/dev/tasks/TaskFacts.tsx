@@ -19,10 +19,12 @@ import TaskApps from "./TaskApps";
 import { WHEN_ICONS } from "./taskIcons";
 import {
   type Delivery,
+  isOnDemand,
   type StatusFlag,
   type Task,
   type TaskWhen,
   takesPriority,
+  withWhen,
 } from "./taskModel";
 import { WatchIcon } from "./WatchIcon";
 import { WhenPopover } from "./WhenField";
@@ -100,8 +102,10 @@ function WhenGlyph({ when }: { when: TaskWhen }) {
   return <Icon className="size-4" />;
 }
 
-function whenText(when: TaskWhen, forGaia: boolean): string {
-  if (!when.label) return forGaia ? "Any time" : "Add a date";
+function whenText(task: Task): string {
+  const { when } = task;
+  if (isOnDemand(task)) return "Only when you ask";
+  if (!when.label) return task.assignee === "gaia" ? "Any time" : "Add a date";
   return when.overdue ? `Overdue, ${when.label}` : when.label;
 }
 
@@ -141,7 +145,7 @@ export default function TaskFacts({
       <WhenPopover
         heading="When"
         when={when}
-        onChange={(next) => update({ when: next })}
+        onChange={(next) => update(withWhen(task, next))}
         forGaia={!isYours}
         isOpen={isWhenOpen}
         onOpenChange={onWhenOpenChange}
@@ -149,7 +153,7 @@ export default function TaskFacts({
         <Property
           label="When"
           icon={<WhenGlyph when={when} />}
-          isUnset={!when.label}
+          isUnset={!when.label && !isOnDemand(task)}
           color={whenColor(when)}
           after={
             when.condition && (
@@ -165,8 +169,8 @@ export default function TaskFacts({
             )
           }
         >
-          <span title={whenText(when, !isYours)} className="truncate">
-            {whenText(when, !isYours)}
+          <span title={whenText(task)} className="truncate">
+            {whenText(task)}
           </span>
         </Property>
       </WhenPopover>

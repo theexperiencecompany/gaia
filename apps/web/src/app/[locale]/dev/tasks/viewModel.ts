@@ -4,6 +4,8 @@ export type SortKey = "due" | "priority" | "newest" | "name";
 
 /** How the Tasks page is ordered and what it leaves out. */
 export interface TaskView {
+  /** Words in a task's name. Finished and disabled tasks are searched too. */
+  query: string;
   sort: SortKey;
   owner: Assignee | "all";
   /** An app's id, or every app. */
@@ -13,6 +15,7 @@ export interface TaskView {
 }
 
 export const DEFAULT_VIEW: TaskView = {
+  query: "",
   sort: "due",
   owner: "all",
   app: "all",
@@ -41,6 +44,7 @@ export function sorted(tasks: Task[], sort: SortKey): Task[] {
 }
 
 export const matchesView = (task: Task, view: TaskView) =>
+  task.title.toLowerCase().includes(view.query.trim().toLowerCase()) &&
   (view.owner === "all" || task.assignee === view.owner) &&
   (view.app === "all" ||
     task.integrations.includes(view.app) ||

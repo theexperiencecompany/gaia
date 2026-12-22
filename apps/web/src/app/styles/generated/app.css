@@ -942,6 +942,7 @@
 @source "../../[locale]/dev/primitive-parity/ParityFields.tsx";
 @source "../../[locale]/dev/primitive-parity/ParityOverlays.tsx";
 @source "../../[locale]/dev/tasks/AppIcon.tsx";
+@source "../../[locale]/dev/tasks/AppTrouble.tsx";
 @source "../../[locale]/dev/tasks/AskShell.tsx";
 @source "../../[locale]/dev/tasks/clippedTitle.ts";
 @source "../../[locale]/dev/tasks/demoTasks.ts";
@@ -954,8 +955,9 @@
 @source "../../[locale]/dev/tasks/MetaChip.tsx";
 @source "../../[locale]/dev/tasks/NewTask.tsx";
 @source "../../[locale]/dev/tasks/NewTaskModal.tsx";
+@source "../../[locale]/dev/tasks/newTaskModel.ts";
 @source "../../[locale]/dev/tasks/page.dev.tsx";
-@source "../../[locale]/dev/tasks/panelStyle.ts";
+@source "../../[locale]/dev/tasks/PanelFocus.tsx";
 @source "../../[locale]/dev/tasks/PickMenu.tsx";
 @source "../../[locale]/dev/tasks/Property.tsx";
 @source "../../[locale]/dev/tasks/PropertyRow.tsx";
@@ -976,6 +978,7 @@
 @source "../../[locale]/dev/tasks/TaskList.tsx";
 @source "../../[locale]/dev/tasks/taskModel.ts";
 @source "../../[locale]/dev/tasks/TaskMore.tsx";
+@source "../../[locale]/dev/tasks/TaskNote.tsx";
 @source "../../[locale]/dev/tasks/TaskNow.tsx";
 @source "../../[locale]/dev/tasks/TaskPanel.tsx";
 @source "../../[locale]/dev/tasks/TaskRecord.tsx";

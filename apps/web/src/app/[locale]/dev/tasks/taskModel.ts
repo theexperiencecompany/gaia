@@ -287,6 +287,29 @@ export function isRepeating(when: TaskWhen): boolean {
   return when.kind === "schedule" || when.kind === "event";
 }
 
+/** A GAIA task that runs only when you press Run now: what a repeat becomes with its schedule taken off. */
+export function isOnDemand(task: Task): boolean {
+  return (
+    task.assignee === "gaia" &&
+    task.when.kind === "anytime" &&
+    task.state === "standing"
+  );
+}
+
+/** Setting when a task runs. Taking a GAIA task's time off leaves it ready for you, not started. */
+export function withWhen(task: Task, when: TaskWhen): Partial<Task> {
+  const wasTimed =
+    isRepeating(task.when) ||
+    task.when.kind === "watch" ||
+    task.state === "scheduled";
+  const isReady =
+    task.assignee === "gaia" &&
+    when.kind === "anytime" &&
+    wasTimed &&
+    !task.pauseReason;
+  return isReady ? { when, state: "standing" } : { when };
+}
+
 /** Open items first, then done ones, each in the order it already had. */
 export function openFirst<T>(items: T[], isDone: (item: T) => boolean): T[] {
   return [
@@ -298,6 +321,22 @@ export function openFirst<T>(items: T[], isDone: (item: T) => boolean): T[] {
 /** Has a single due moment, so priority means something: not a repeat, an event or a watch. */
 export function takesPriority(when: TaskWhen): boolean {
   return !isRepeating(when) && when.kind !== "watch";
+}
+
+/** Paused for want of an app, lost or never connected: connecting the last one starts it. */
+export const waitsOnApps = (task: Task) =>
+  task.pauseReason === "integration_expired" ||
+  task.pauseReason === "integration_missing";
+
+/** Connecting an app a task is missing. */
+export function withApp(task: Task, app: string): Partial<Task> {
+  const disconnected = task.disconnected?.filter((id) => id !== app) ?? [];
+  if (disconnected.length > 0 || !waitsOnApps(task)) return { disconnected };
+  return {
+    disconnected,
+    pauseReason: undefined,
+    state: isRepeating(task.when) ? "standing" : "running",
+  };
 }
 
 /** What the task needs from you, if anything: its ask, or an app to reconnect. */

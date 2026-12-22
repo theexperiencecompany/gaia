@@ -7,8 +7,10 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { toast } from "@/lib/toast";
 import { EXPLORE_PATH } from "../explore/TemplateRow";
-import { blankTask, NewTodoRow } from "./NewTask";
+import { NewTodoRow } from "./NewTask";
 import NewTaskModal from "./NewTaskModal";
+import { blankTask } from "./newTaskModel";
+import { PanelFocus } from "./PanelFocus";
 import type { AskAnswer } from "./TaskAsk";
 import { OwnerSection, Rows, SelectedTask } from "./TaskList";
 import TaskPanel from "./TaskPanel";
@@ -219,6 +221,12 @@ export default function TasksBoard({
               </TaskSection>
             )}
 
+            {view.query.trim() && needsYou.length + topLevel.length === 0 && (
+              <p className="px-2 text-sm leading-5 text-zinc-500">
+                No task named "{view.query.trim()}".
+              </p>
+            )}
+
             {tasks.length === 0 && !creating ? (
               <p className="px-2 text-sm leading-5 text-zinc-500">
                 No tasks yet. Add one for yourself, or hand one to GAIA.
@@ -239,8 +247,7 @@ export default function TasksBoard({
                     draftRow={
                       creating === "you" && (
                         <NewTodoRow
-                          onCreate={(title) => {
-                            const task = { ...blankTask("you"), title };
+                          onCreate={(task) => {
                             add(task);
                             open(task);
                           }}
@@ -288,22 +295,26 @@ export default function TasksBoard({
             setCreating(null);
           }}
         >
-          <TaskPanel
-            key={opened.id}
-            task={opened}
-            parent={tasks.find((task) => task.id === opened.parentId)}
-            childTasks={tasks.filter((task) => task.parentId === opened.id)}
-            related={tasks.filter((task) => opened.related?.includes(task.id))}
-            onChange={replace}
-            onAnswer={answer}
-            onDelete={remove}
-            onOpen={open}
-            onToggleDone={toggleDone}
-            onAcceptOffer={acceptOffer}
-            isPublished={published.includes(opened.id)}
-            onPublish={() => publish(opened)}
-            onUnpublish={() => unpublish(opened)}
-          />
+          <PanelFocus taskId={opened.id}>
+            <TaskPanel
+              key={opened.id}
+              task={opened}
+              parent={tasks.find((task) => task.id === opened.parentId)}
+              childTasks={tasks.filter((task) => task.parentId === opened.id)}
+              related={tasks.filter((task) =>
+                opened.related?.includes(task.id),
+              )}
+              onChange={replace}
+              onAnswer={answer}
+              onDelete={remove}
+              onOpen={open}
+              onToggleDone={toggleDone}
+              onAcceptOffer={acceptOffer}
+              isPublished={published.includes(opened.id)}
+              onPublish={() => publish(opened)}
+              onUnpublish={() => unpublish(opened)}
+            />
+          </PanelFocus>
         </RightSidebarPanel>
       )}
     </SelectedTask.Provider>

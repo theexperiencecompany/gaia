@@ -10,7 +10,7 @@ import {
   Share01Icon,
   StopCircleIcon,
 } from "@icons";
-import { type ComponentType, useContext, useState } from "react";
+import { type ComponentType, useState } from "react";
 
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -18,16 +18,17 @@ import { shapeVariants } from "@/components/shared/shape";
 import { toneVariants } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 import { type PublishInput, PublishStep } from "../explore/PublishStep";
-import { PanelStyleContext } from "./panelStyle";
+import AppTrouble from "./AppTrouble";
 import TaskAsk, { type AskAnswer } from "./TaskAsk";
 import TaskCheckbox from "./TaskCheckbox";
 import TaskFacts from "./TaskFacts";
 import TaskIcon from "./TaskIcon";
 import TaskMore from "./TaskMore";
+import TaskNote from "./TaskNote";
 import TaskNow from "./TaskNow";
 import TaskRecord from "./TaskRecord";
 import TaskSubtasks from "./TaskSubtasks";
-import { isRepeating, type Task } from "./taskModel";
+import { isOnDemand, isRepeating, type Task } from "./taskModel";
 import WatchTrouble from "./WatchTrouble";
 
 interface TaskPanelProps {
@@ -74,7 +75,7 @@ function taskMenu(
   const stop = () => update({ state: "paused" });
   const actions: MenuAction[] = [];
   // Stopping leaves the task where it is; GAIA just stops working on it (active=false).
-  if (isGaia && !repeats && task.state !== "done") {
+  if (isGaia && !repeats && !isOnDemand(task) && task.state !== "done") {
     actions.push(
       isOff
         ? { key: "resume", label: "Resume", Icon: PlayIcon, onPress: resume }
@@ -119,7 +120,6 @@ export default function TaskPanel({
   onUnpublish,
 }: TaskPanelProps) {
   const [isPublishing, setIsPublishing] = useState(false);
-  const { note } = useContext(PanelStyleContext);
   const isYours = task.assignee === "you";
   const isDone = task.state === "done";
   const isOff = task.state === "paused";
@@ -213,30 +213,13 @@ export default function TaskPanel({
           )}
           {/* One body under the name: your notes on a to-do, the brief on GAIA's task. */}
           {!task.isReminder && (
-            <TextArea
-              aria-label={isYours ? "Description" : "What GAIA should do"}
-              dir="auto"
-              value={(isYours ? task.description : task.instructions) ?? ""}
-              onChange={(event) =>
-                update(
-                  isYours
-                    ? { description: event.target.value }
-                    : { instructions: event.target.value },
-                )
-              }
+            <TaskNote
+              label={isYours ? "Description" : "What GAIA should do"}
               placeholder={isYours ? "Add a note" : "Add details for GAIA"}
-              rows={1}
-              className={inputVariants({
-                variant: "inline",
-                placeholder: "subtle",
-                className: toneVariants({
-                  tone: "faint",
-                  className: cn(
-                    "field-sizing-content block w-full resize-none text-sm leading-relaxed",
-                    isYours && note === "title" && "ml-8 w-[calc(100%-2rem)]",
-                  ),
-                }),
-              })}
+              value={(isYours ? task.description : task.instructions) ?? ""}
+              onChange={(text) =>
+                update(isYours ? { description: text } : { instructions: text })
+              }
             />
           )}
         </div>
@@ -260,6 +243,8 @@ export default function TaskPanel({
         {!isDone && (
           <TaskAsk task={task} onAnswer={(answer) => onAnswer(task, answer)} />
         )}
+
+        <AppTrouble task={task} update={update} />
 
         <WatchTrouble
           task={task}
@@ -315,7 +300,7 @@ export default function TaskPanel({
       </div>
 
       <div className="flex items-center gap-2 p-3">
-        {!isYours && repeats && !isOff && (
+        {!isYours && !isOff && (repeats || isOnDemand(task)) && (
           <GaiaButton
             size="sm"
             variant="default-soft"

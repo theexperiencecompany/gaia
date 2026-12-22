@@ -15,29 +15,15 @@ import { toneVariants } from "@/components/shared/tone";
 import { matchTemplate } from "../explore/matchTemplate";
 import { appName } from "../marketplace/appModel";
 import { AppIcon } from "./AppIcon";
-import { blankTask } from "./NewTask";
+import { taskFrom } from "./newTaskModel";
 import { PropertyRow } from "./PropertyRow";
 import Segmented from "./Segmented";
 import { SentenceField } from "./SentenceField";
 import { readSentence, type SentenceReading } from "./sentenceModel";
 import { GaiaMark } from "./TaskIconTile";
 import { TemplateMatch } from "./TemplateMatch";
-import {
-  type Assignee,
-  type Delivery,
-  isRepeating,
-  type Task,
-} from "./taskModel";
+import type { Assignee, Delivery, Task } from "./taskModel";
 import WhenField from "./WhenField";
-
-/** Where a new GAIA task starts: repeating, watching, waiting for its date, or at work now. */
-function firstState(task: Task): Pick<Task, "state" | "status"> {
-  if (task.assignee === "you") return { state: "open" };
-  if (isRepeating(task.when)) return { state: "standing" };
-  if (task.when.kind === "watch") return { state: "waiting" };
-  if (task.when.kind === "at") return { state: "scheduled" };
-  return { state: "running", status: "Getting started" };
-}
 
 /** Where GAIA's word about a task goes: straight to you, into the morning brief, or nowhere. */
 const deliveryOptions = (
@@ -119,18 +105,7 @@ export default function NewTaskModal({
 
   const create = () => {
     if (!read.title) return;
-    const task: Task = {
-      ...blankTask(read.assignee),
-      title: read.title,
-      assignee: read.assignee,
-      when: read.when,
-      integrations: read.integrations,
-      priority: read.priority,
-      delivery: read.delivery,
-      // GAIA works from the brief; with none written, the sentence is the brief.
-      instructions: forGaia ? details.trim() || sentence.trim() : undefined,
-    };
-    onCreate({ ...task, ...firstState(task) });
+    onCreate(taskFrom(read, forGaia ? details : ""));
   };
 
   return (

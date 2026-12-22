@@ -8,13 +8,12 @@ import { shapeVariants } from "@/components/shared/shape";
 import { appName } from "../marketplace/appModel";
 import { AppIcon, MAX_LOGOS } from "./AppIcon";
 import { MenuHeading, Property } from "./Property";
-import { isRepeating, type Task } from "./taskModel";
+import { type Task, waitsOnApps, withApp } from "./taskModel";
 
 /**
  * The apps GAIA uses for this task (integration_ids): one by name, several as
- * their logos, all of them named in the list it opens. One that is
- * not connected turns into the action that connects it; a task the lost connection
- * paused runs again after.
+ * their logos, all of them named in the list it opens. One that is not connected
+ * turns into the action that connects it, unless it paused the task: AppTrouble says so.
  */
 export default function TaskApps({
   task,
@@ -26,23 +25,7 @@ export default function TaskApps({
   const missing = task.disconnected ?? [];
   const connected = task.integrations.filter((id) => !missing.includes(id));
   if (connected.length === 0 && missing.length === 0) return null;
-  const next = missing[0];
-  const wasConnected = task.pauseReason === "integration_expired";
-  // Paused for want of an app, lost or never connected: connecting the last one starts it.
-  const isWaitingOnApps =
-    wasConnected || task.pauseReason === "integration_missing";
-
-  const connect = () => {
-    const rest = missing.filter((id) => id !== next);
-    const isClear = rest.length === 0 && isWaitingOnApps;
-    update({
-      disconnected: rest,
-      ...(isClear && {
-        pauseReason: undefined,
-        state: isRepeating(task.when) ? "standing" : "running",
-      }),
-    });
-  };
+  const next = waitsOnApps(task) ? undefined : missing[0];
 
   return (
     <>
@@ -97,11 +80,11 @@ export default function TaskApps({
           size="sm"
           variant="warning-soft"
           inset="tight"
-          onPress={connect}
+          onPress={() => update(withApp(task, next))}
           className="my-1 h-8 min-w-0 gap-1.5 text-[13px]"
         >
           <AppIcon id={next} size={16} />
-          {wasConnected ? "Reconnect" : "Connect"} {appName(next)}
+          Connect {appName(next)}
         </GaiaButton>
       )}
     </>

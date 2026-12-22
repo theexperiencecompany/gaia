@@ -11,7 +11,7 @@ import RightSidebarSlot, {
 export default function TasksDevLayout({ children }: { children: ReactNode }) {
   return (
     <RightSidebarSlotProvider>
-      <div className="dark flex h-dvh w-full overflow-hidden bg-primary-bg">
+      <div className="dark relative flex h-dvh w-full overflow-clip bg-primary-bg">
         <div className="h-full min-w-0 flex-1 overflow-y-auto">{children}</div>
         <RightSidebarSlot />
       </div>

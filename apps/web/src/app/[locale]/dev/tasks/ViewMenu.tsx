@@ -10,6 +10,7 @@ import {
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
+import { SearchField } from "../explore/FilterFields";
 import { appName } from "../marketplace/appModel";
 import PickMenu from "./PickMenu";
 import Segmented from "./Segmented";
@@ -88,7 +89,9 @@ export default function ViewMenu({
         variant={isDefault ? "default-soft" : "accent-soft"}
         tone={isDefault ? "muted" : "default"}
         hoverTone={isDefault ? "bright" : "none"}
-        aria-label={isDefault ? "Sort and filter" : "Sort and filter, active"}
+        aria-label={
+          isDefault ? "Search and filter" : "Search and filter, active"
+        }
         className="size-8 min-w-8"
       >
         <FilterIcon className="size-4" />
@@ -101,7 +104,13 @@ export default function ViewMenu({
           className: "w-[19rem] outline-none",
         })}
       >
-        <div className="px-4 py-2">
+        <div className="px-4 pt-4 pb-2">
+          <SearchField
+            value={view.query}
+            onChange={(query) => set({ query })}
+            placeholder="Search tasks"
+            className="mb-1.5"
+          />
           <Row label="Sort by">
             <PickMenu
               label="Sort by"

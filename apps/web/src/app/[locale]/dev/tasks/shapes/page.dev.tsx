@@ -4,27 +4,12 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { LinkButton } from "@/components/shared/LinkButton";
-import {
-  DEFAULT_PANEL_STYLE,
-  type PanelStyle,
-  PanelStyleContext,
-} from "../panelStyle";
-import Segmented from "../Segmented";
 import TaskPanel from "../TaskPanel";
 import TasksBoard from "../TasksBoard";
 import type { Task } from "../taskModel";
 import { SHAPE_GROUPS, SHAPE_TASKS, type Shape } from "./shapeTasks";
 
 const PATH = "/dev/tasks/shapes";
-
-const NOTES: { key: PanelStyle["note"]; label: string }[] = [
-  { key: "edge", label: "Note at the edge" },
-  { key: "title", label: "Note under title" },
-];
-const RECORDS: { key: PanelStyle["record"]; label: string }[] = [
-  { key: "folded", label: "Runs folded" },
-  { key: "open", label: "Runs open" },
-];
 
 /** One panel at the sidebar's real width. It holds its own copy, so an edit redraws only itself. */
 function ShapePanel({ note, task: { id } }: Shape) {
@@ -68,7 +53,6 @@ function ShapePanel({ note, task: { id } }: Shape) {
 }
 
 function AllPanels() {
-  const [style, setStyle] = useState(DEFAULT_PANEL_STYLE);
   return (
     <div className="dark h-full w-full overflow-y-auto bg-primary-bg px-8 pt-14 pb-24 text-zinc-100">
       <div className="mb-10 flex flex-wrap items-center gap-4">
@@ -78,46 +62,28 @@ function AllPanels() {
         <LinkButton href={`${PATH}?view=list`} size="sm" variant="default-soft">
           See them in the list
         </LinkButton>
-        <div className="w-72">
-          <Segmented
-            label="Note"
-            options={NOTES}
-            value={style.note}
-            onChange={(note) => setStyle({ ...style, note })}
-          />
-        </div>
-        <div className="w-56">
-          <Segmented
-            label="Runs"
-            options={RECORDS}
-            value={style.record}
-            onChange={(record) => setStyle({ ...style, record })}
-          />
-        </div>
       </div>
-      <PanelStyleContext.Provider value={style}>
-        <div className="space-y-14">
-          {SHAPE_GROUPS.map((group) => (
-            <section
-              key={group.id}
-              aria-labelledby={`shapes-${group.id}`}
-              className="space-y-4"
+      <div className="space-y-14">
+        {SHAPE_GROUPS.map((group) => (
+          <section
+            key={group.id}
+            aria-labelledby={`shapes-${group.id}`}
+            className="space-y-4"
+          >
+            <h2
+              id={`shapes-${group.id}`}
+              className="text-[17px] font-semibold text-zinc-50"
             >
-              <h2
-                id={`shapes-${group.id}`}
-                className="text-[17px] font-semibold text-zinc-50"
-              >
-                {group.title}
-              </h2>
-              <div className="flex flex-wrap items-start gap-5">
-                {group.shapes.map((shape) => (
-                  <ShapePanel key={shape.task.id} {...shape} />
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      </PanelStyleContext.Provider>
+              {group.title}
+            </h2>
+            <div className="flex flex-wrap items-start gap-5">
+              {group.shapes.map((shape) => (
+                <ShapePanel key={shape.task.id} {...shape} />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

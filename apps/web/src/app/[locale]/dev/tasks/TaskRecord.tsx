@@ -1,16 +1,13 @@
 "use client";
 
-import { Spinner, Tabs } from "@heroui/react";
+import { Spinner } from "@heroui/react";
 import { AlertCircleIcon, NextIcon, Tick02Icon } from "@icons";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { tabsVariants } from "@/components/shared/tabsVariants";
 import { cn } from "@/lib/utils";
 import { AppIcon } from "./AppIcon";
-import { PanelStyleContext } from "./panelStyle";
 import { Section } from "./Section";
-import { SectionTitle } from "./SectionTitle";
 import type { Task, TaskRun } from "./taskModel";
 
 /** The latest runs shown before the record offers the rest. */
@@ -199,80 +196,38 @@ function Runs({ runs }: { runs: TaskRun[] }) {
   );
 }
 
-const tabs = tabsVariants({ variant: "solid", panel: "flush" });
-
 /**
- * GAIA's side of a task: its runs (task_runs) and its notes (canvas). Tabs only
- * when there are both; one alone gets a heading, and none leaves no trace.
+ * GAIA's side of a task: its runs (task_runs) and its notes (canvas), each
+ * folded to a line, and neither shown until there is one.
  */
 export default function TaskRecord({ task }: { task: Task }) {
-  const { record } = useContext(PanelStyleContext);
   // A history row is imported activity, not a run; the record shows only runs.
   const runs = task.runs.filter((run) => run.outcome !== "history");
-  const sections = [
-    { id: "runs", title: "Runs", body: <Runs runs={runs} />, has: runs.length },
-    {
-      id: "notes",
-      title: "Notes",
-      body: <Notes task={task} />,
-      has: task.canvas?.length,
-    },
-  ].filter((section) => section.has);
-  if (sections.length === 0) return null;
-  // Folded away, a run that failed still shows.
-  const hasFailed = runs[0]?.outcome === "failed";
-  if (record === "folded")
-    return (
-      <div className="space-y-1">
-        {sections.map((section) => (
-          <Section
-            key={section.id}
-            title={section.title}
-            after={
-              section.id === "runs" && (
-                <>
-                  {hasFailed && RUN_OUTCOME.failed.icon}
-                  <span className="font-normal tabular-nums text-zinc-500">
-                    {runs.length}
-                  </span>
-                </>
-              )
-            }
-          >
-            {section.body}
-          </Section>
-        ))}
-      </div>
-    );
-  if (sections.length === 1)
-    return (
-      <section>
-        <SectionTitle>{sections[0].title}</SectionTitle>
-        {sections[0].body}
-      </section>
-    );
+  const hasNotes = Boolean(task.canvas?.length);
+  if (runs.length === 0 && !hasNotes) return null;
   return (
-    <Tabs defaultSelectedKey="runs" className={tabs.base()}>
-      <Tabs.List
-        aria-label="Runs and notes"
-        className={tabs.tabList({ className: "w-full" })}
-      >
-        {sections.map((section) => (
-          <Tabs.Tab key={section.id} id={section.id} className={tabs.tab()}>
-            {section.title}
-            <Tabs.Indicator className={tabs.tabIndicator()} />
-          </Tabs.Tab>
-        ))}
-      </Tabs.List>
-      {sections.map((section) => (
-        <Tabs.Panel
-          key={section.id}
-          id={section.id}
-          className={tabs.tabPanel({ className: "mt-2" })}
+    <div className="space-y-1">
+      {runs.length > 0 && (
+        <Section
+          title="Runs"
+          after={
+            <>
+              {/* Folded away, a run that failed still shows. */}
+              {runs[0].outcome === "failed" && RUN_OUTCOME.failed.icon}
+              <span className="font-normal tabular-nums text-zinc-500">
+                {runs.length}
+              </span>
+            </>
+          }
         >
-          {section.body}
-        </Tabs.Panel>
-      ))}
-    </Tabs>
+          <Runs runs={runs} />
+        </Section>
+      )}
+      {hasNotes && (
+        <Section title="Notes">
+          <Notes task={task} />
+        </Section>
+      )}
+    </div>
   );
 }

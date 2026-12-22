@@ -5,39 +5,24 @@ import { useRef, useState } from "react";
 
 import { inputVariants } from "@/components/shared/controlVariants";
 import { toneVariants } from "@/components/shared/tone";
-import type { Assignee, Task } from "./taskModel";
+import { readTodo, taskFrom } from "./newTaskModel";
+import type { Task } from "./taskModel";
 import { useFocusAfterMenu } from "./useFocusAfterMenu";
+import { WhenChip } from "./WhenChip";
 
-/** A task with nothing set: the starting point for every way of creating one. */
-export function blankTask(assignee: Assignee): Task {
-  return {
-    id: crypto.randomUUID(),
-    title: "",
-    assignee,
-    state: assignee === "you" ? "open" : "running",
-    when: { kind: "anytime" },
-    priority: "none",
-    integrations: [],
-    checklist: [],
-    runs: [],
-    delivery: "now",
-  };
-}
-
-/** A to-do being typed, in the list where it will live. Enter keeps going; leaving it empty ends it. */
+/** A to-do being typed, in the list where it will live. A date you write shows as the chip it becomes. */
 export function NewTodoRow({
   onCreate,
   onDone,
 }: {
-  onCreate: (title: string) => void;
+  onCreate: (task: Task) => void;
   onDone: () => void;
 }) {
   const [title, setTitle] = useState("");
   const input = useRef<HTMLInputElement>(null);
   useFocusAfterMenu(input);
   const commit = () => {
-    const text = title.trim();
-    if (text) onCreate(text);
+    if (title.trim()) onCreate(taskFrom(readTodo(title)));
     setTitle("");
   };
 
@@ -71,6 +56,9 @@ export function NewTodoRow({
           }),
         })}
       />
+      <span className="flex h-7 shrink-0 items-center empty:hidden">
+        <WhenChip when={readTodo(title).when} />
+      </span>
     </div>
   );
 }
