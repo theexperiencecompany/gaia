@@ -19,13 +19,13 @@ export interface LightPalette {
 
 export const LIGHT_PALETTE: LightPalette = {
   surfaces: {
-    "primary-bg": "#f8f8fa",
-    "secondary-bg": "#f0f0f3",
-    "zinc-950": "#f1f1f3",
+    "primary-bg": "#f6f6f8",
+    "secondary-bg": "#efeff2",
+    "zinc-950": "#eeeef1",
     "zinc-900": "#ffffff",
-    "zinc-800": "#ededf0",
-    "zinc-700": "#dfdfe4",
-    "zinc-600": "#cfcfd6",
+    "zinc-800": "#e6e6ea",
+    "zinc-700": "#d9d9df",
+    "zinc-600": "#c9c9d1",
     "zinc-500": "#a1a1aa",
     white: "#18181b",
     "accent-deep": "#d6f2fd",

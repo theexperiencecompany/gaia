@@ -18,7 +18,7 @@ const READABLE_LARGE = 3;
 const DARK_TOLERANCE = 0.9;
 /** A picture is lost when less than this share of what dark shows is left, and less than ENOUGH_SHARE of its box. */
 const VISIBLE_SHARE = 0.4;
-const ENOUGH_SHARE = 0.12;
+const ENOUGH_SHARE = 0.04;
 const VISIBLE_CONTRAST = 1.35;
 const MAX_ICON_WIDTH = 420;
 const SMEAR_MIN_PX = 40;

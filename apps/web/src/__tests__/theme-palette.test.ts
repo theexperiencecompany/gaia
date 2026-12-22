@@ -160,6 +160,8 @@ describe("the light palette", () => {
     ["zinc-800", "zinc-700"],
     ["zinc-700", "zinc-600"],
     ["primary-bg", "secondary-bg"],
+    ["secondary-bg", "zinc-800"],
+    ["secondary-bg", "zinc-900"],
   ])("%s and %s read as two layers", (lower, upper) => {
     expect(
       contrastRatio(surfaces[lower], surfaces[upper]),

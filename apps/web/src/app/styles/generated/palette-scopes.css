@@ -544,22 +544,22 @@
 }
 
 .light {
-  --background-color-primary-bg: #f8f8fa;
-  --background-color-secondary-bg: #f0f0f3;
-  --background-color-zinc-950: #f1f1f3;
+  --background-color-primary-bg: #f6f6f8;
+  --background-color-secondary-bg: #efeff2;
+  --background-color-zinc-950: #eeeef1;
   --background-color-zinc-900: #ffffff;
-  --background-color-zinc-800: #ededf0;
-  --background-color-zinc-700: #dfdfe4;
-  --background-color-zinc-600: #cfcfd6;
+  --background-color-zinc-800: #e6e6ea;
+  --background-color-zinc-700: #d9d9df;
+  --background-color-zinc-600: #c9c9d1;
   --background-color-zinc-500: #a1a1aa;
   --background-color-white: #18181b;
   --background-color-accent-deep: #d6f2fd;
   --background-color-selection: #b8e9ff;
-  --background-color-gray-950: #f1f1f3;
+  --background-color-gray-950: #eeeef1;
   --background-color-gray-900: #ffffff;
-  --background-color-gray-800: #ededf0;
-  --background-color-gray-700: #dfdfe4;
-  --background-color-gray-600: #cfcfd6;
+  --background-color-gray-800: #e6e6ea;
+  --background-color-gray-700: #d9d9df;
+  --background-color-gray-600: #c9c9d1;
   --background-color-gray-500: #a1a1aa;
   --background-color-red-900: var(--color-red-200);
   --background-color-red-950: var(--color-red-100);

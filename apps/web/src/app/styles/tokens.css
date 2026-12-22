@@ -96,6 +96,8 @@
 
 /* Light: the readable ink of each status, on its own soft tint. */
 .light {
+  /* Off-white, so a white card on a page stands off it. */
+  --background: var(--background-color-primary-bg);
   --muted: var(--text-color-zinc-500);
   --accent-soft-foreground: var(--text-color-accent);
   --success-soft-foreground: var(--text-color-success);
