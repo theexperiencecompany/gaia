@@ -153,7 +153,7 @@ wt remove         # remove the current worktree; deletes the branch if merged
   infra (added Jul 2026 in `7f3cd4115`), so its `mise.toml` lacks the `wt:env` task,
   the `_.file = ".env.worktree"` auto-load, and the `--port=${WEB_PORT:-3000}` dev script.
   Run the port script manually (or `git merge origin/master` to bring the infra in),
-  then export the port when running the dev server: `pnpm nx run web:next:dev --port=3040`.
+  then export the port when running the dev server: `pnpm --filter ./apps/web exec next dev --turbopack --port=3040`.
 - **`this linked worktree has no .env.worktree` / `is not loaded into this process`**
   — run `mise run wt:env`, then start through mise (`mise dev`, `mise dev --sim`),
   not a bare `pnpm`/`nx`/`uv` command or another checkout's shell.
