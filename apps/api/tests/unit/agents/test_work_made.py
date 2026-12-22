@@ -171,6 +171,18 @@ class TestMadeInApps:
         expected = (MadeInApp(tool=RUN_CONNECTOR_TOOL, arguments=args, returned={}),)
         assert made == (expected if recorded else ())
 
+    async def test_a_write_after_a_connector_read_is_still_recorded(self) -> None:
+        read = {"connector_id": "conn-1", "argv": ["GET", "/domains"]}
+        doc = make_connector_doc("conn-1", USER_ID, make_connector_spec("rest"))
+
+        with stored_connectors(doc):
+            made = await _made(
+                _ran(RUN_CONNECTOR_TOOL, read, "c1", '{"ok": true}'),
+                _ran(DRAFT, {"subject": "Monday"}, "c2", SAVED),
+            )
+
+        assert [thing.tool for thing in made] == [DRAFT]
+
     async def test_every_write_is_kept_in_the_order_it_ran_past_the_reads_between(self) -> None:
         made = await _made(
             _ran(EVENT, {"summary": "Board review"}, "c1", "{}"),
