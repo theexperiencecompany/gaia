@@ -135,8 +135,9 @@ async def test_the_lock_tells_the_caller_it_is_waiting_only_while_another_runner
     waits: list[datetime] = []
     async with release_lock(on_wait=lambda: waits.append(datetime.now(UTC))):
         assert waits == []
-        inner = asyncio.create_task(_take_lock(waits))
-        await asyncio.sleep(0.2)
+        waiting = asyncio.Event()
+        inner = asyncio.create_task(_take_lock(waits, waiting))
+        await asyncio.wait_for(waiting.wait(), timeout=5)
         assert len(waits) == 1
         assert not inner.done()
     await asyncio.wait_for(inner, timeout=timedelta(seconds=5).total_seconds())
@@ -185,8 +186,13 @@ async def test_a_waiting_runner_outwaits_the_roles_lock_timeout(
     await asyncio.wait_for(inner, timeout=5)
 
 
-async def _take_lock(waits: list[datetime]) -> None:
-    async with release_lock(on_wait=lambda: waits.append(datetime.now(UTC))):
+async def _take_lock(waits: list[datetime], waiting: asyncio.Event | None = None) -> None:
+    def on_wait() -> None:
+        waits.append(datetime.now(UTC))
+        if waiting is not None:
+            waiting.set()
+
+    async with release_lock(on_wait=on_wait):
         pass
 
 

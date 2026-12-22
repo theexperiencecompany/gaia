@@ -276,6 +276,9 @@ const config: KnipConfig = {
         // Spawned by scripts/ts/type-check.mjs at runtime. knip only traces
         // imports, so a compiler invoked through spawnSync reads as unused.
         "tsrs",
+        // `nx release` loads @nx/js/src/release/version-actions by name for every
+        // project; without it the release images are never built or deployed.
+        "@nx/js",
         // Hoisted for React Native / Expo resolution
         "@react-navigation/native",
         "@react-navigation/native-stack",
