@@ -15,10 +15,16 @@ import {
   toDateTimeLocalString,
 } from "@/utils/date/dateTimeLocalUtils";
 
-interface EventDates {
+/** The form fields an event fills. */
+interface EventForm {
+  summary: string;
+  description: string;
   startDate: string;
   endDate: string;
+  isAllDay: boolean;
 }
+
+type EventDates = Pick<EventForm, "startDate" | "endDate">;
 
 const buildRecurrencePayload = (
   type: string,
@@ -73,13 +79,6 @@ const resolveEventDates = (
     end: isAllDay ? dayOf(endDate, 1) : dateTimeLocalToISO(endDate),
   }),
 });
-
-/** The form fields an event fills. */
-interface EventForm extends EventDates {
-  summary: string;
-  description: string;
-  isAllDay: boolean;
-}
 
 const formOf = (event: GoogleCalendarEvent): EventForm => {
   const start = event.start?.dateTime || event.start?.date;
