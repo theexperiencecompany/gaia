@@ -218,7 +218,7 @@ export default function ChatOptionsDropdown({
       </Dropdown>
 
       <Modal isOpen={isEditModalOpen} onOpenChange={closeEditModal}>
-        <Modal.Backdrop className="dark">
+        <Modal.Backdrop>
           <Modal.Container>
             <Modal.Dialog>
               <Modal.CloseTrigger aria-label="Close" />

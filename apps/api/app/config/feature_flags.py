@@ -24,6 +24,7 @@ class FeatureFlag(StrEnum):
     CODE_MODE = "CODE_MODE"
     TRIGGER_GATES = "TRIGGER_GATES"
     AGENT_LAB = "AGENT_LAB"
+    LIGHT_MODE = "LIGHT_MODE"
 
 
 # A separate boolean flag, not a value of the rollout flag: stored choices beat the
@@ -43,6 +44,7 @@ class FeatureStage(StrEnum):
     """How finished a user-facing feature is, shown next to its toggle."""
 
     EXPERIMENTAL = "experimental"
+    BETA = "beta"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -87,5 +89,14 @@ FEATURE_FLAGS: dict[FeatureFlag, FlagSpec] = {
             "(see ENABLE_AGENT_LAB)."
         ),
         default=lambda: settings.ENABLE_AGENT_LAB,
+    ),
+    FeatureFlag.LIGHT_MODE: FlagSpec(
+        description="The light theme in the web and desktop apps. Off by default: dark stays GAIA's look.",
+        default=lambda: False,
+        user_toggle=UserToggle(
+            label="Light mode",
+            description="Use GAIA in light colors, on every device you sign in to.",
+            stage=FeatureStage.BETA,
+        ),
     ),
 }

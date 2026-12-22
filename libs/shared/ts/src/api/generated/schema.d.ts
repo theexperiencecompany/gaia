@@ -11702,7 +11702,7 @@ export interface components {
          * @description How finished a user-facing feature is, shown next to its toggle.
          * @enum {string}
          */
-        FeatureStage: "experimental";
+        FeatureStage: "experimental" | "beta";
         /**
          * FeatureStatus
          * @description Whether one feature works and what it runs on.

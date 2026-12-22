@@ -8,8 +8,8 @@ import { createTheme } from "@openuidev/react-ui/ThemeProvider";
 /**
  * GAIA OpenUI theme.
  *
- * Maps `@openuidev/react-ui`'s `--openui-*` tokens onto GAIA's design system
- * (DESIGN.md), applied via `<ThemeProvider mode="dark" darkTheme={gaiaOpenUITheme}>`.
+ * Maps `@openuidev/react-ui`'s `--openui-*` tokens onto GAIA's palette
+ * variables, so one theme serves dark and light; applied via `<ThemeProvider mode="dark" darkTheme={gaiaOpenUITheme}>`.
  * Verified against the library CSS: `foreground`→Card "card" zinc-800
  * (#27272a), `sunk`→Card "sunk" zinc-900 (#18181b), `textNeutral*`→body/label
  * zinc-100/400/500, `radius3xl`(Card)=16px=GAIA `rounded-2xl`.
@@ -35,26 +35,30 @@ export const PIE_PALETTE = [
   "#f472b6",
 ];
 
+/** A translucent step over whatever is behind it: white in dark, ink in light. */
+const overlay = (percent: number) =>
+  `color-mix(in srgb, var(--background-color-white) ${percent}%, transparent)`;
+
 export const gaiaOpenUITheme = createTheme({
   // ── Surfaces ────────────────────────────────────────────────────────────
-  background: "#18181b", // zinc-900 base
-  foreground: "#27272a", // zinc-800 — Card "card" surface (outer)
-  popoverBackground: "#27272a",
-  sunk: "#18181b", // zinc-900 — Card "sunk" well (nested)
-  sunkLight: "rgba(255,255,255,0.02)",
-  sunkDeep: "rgba(255,255,255,0.08)",
-  elevatedLight: "rgba(255,255,255,0.04)",
-  elevated: "rgba(255,255,255,0.06)",
-  elevatedStrong: "rgba(255,255,255,0.12)",
-  elevatedIntense: "rgba(255,255,255,0.24)",
+  background: "var(--background-color-zinc-900)", // zinc-900 base
+  foreground: "var(--background-color-zinc-800)", // zinc-800 — Card "card" surface (outer)
+  popoverBackground: "var(--background-color-zinc-800)",
+  sunk: "var(--background-color-zinc-900)", // zinc-900 — Card "sunk" well (nested)
+  sunkLight: overlay(2),
+  sunkDeep: overlay(8),
+  elevatedLight: overlay(4),
+  elevated: overlay(6),
+  elevatedStrong: overlay(12),
+  elevatedIntense: overlay(24),
   overlay: "rgba(0,0,0,0.6)",
 
   // ── Text ────────────────────────────────────────────────────────────────
-  textNeutralPrimary: "#f4f4f5", // zinc-100
-  textNeutralSecondary: "#a1a1aa", // zinc-400
-  textNeutralTertiary: "#71717a", // zinc-500
-  textNeutralLink: "#00bbff",
-  textBrand: "#00bbff",
+  textNeutralPrimary: "var(--text-color-zinc-100)", // zinc-100
+  textNeutralSecondary: "var(--text-color-zinc-400)", // zinc-400
+  textNeutralTertiary: "var(--text-color-zinc-500)", // zinc-500
+  textNeutralLink: "var(--text-color-accent)",
+  textBrand: "var(--text-color-accent)",
   textAccentPrimary: "#000000", // text on a primary (#00bbff) fill
 
   // ── Brand / interactive ─────────────────────────────────────────────────
@@ -64,10 +68,10 @@ export const gaiaOpenUITheme = createTheme({
   interactiveAccentDisabled: "rgba(0,187,255,0.4)",
 
   // ── Status (text + tinted backgrounds + emphasis borders) ───────────────
-  textSuccessPrimary: "#34d399", // emerald-400
-  textAlertPrimary: "#fbbf24", // amber-400
-  textDangerPrimary: "#f87171", // red-400
-  textInfoPrimary: "#60a5fa", // blue-400
+  textSuccessPrimary: "var(--text-color-emerald-400)", // emerald-400
+  textAlertPrimary: "var(--text-color-amber-400)", // amber-400
+  textDangerPrimary: "var(--text-color-red-400)", // red-400
+  textInfoPrimary: "var(--text-color-blue-400)", // blue-400
   successBackground: "rgba(52,211,153,0.12)",
   alertBackground: "rgba(251,191,36,0.16)",
   dangerBackground: "rgba(248,113,113,0.12)",
@@ -87,8 +91,8 @@ export const gaiaOpenUITheme = createTheme({
   borderInteractiveSelected: "#00bbff",
 
   // ── Chat ────────────────────────────────────────────────────────────────
-  chatUserResponseBg: "rgba(255,255,255,0.08)",
-  chatUserResponseText: "#f4f4f5",
+  chatUserResponseBg: overlay(8),
+  chatUserResponseText: "var(--text-color-zinc-100)",
 
   // ── Typography (GAIA fonts via next/font CSS variables) ──────────────────
   fontBody: "var(--font-inter), Inter, sans-serif",

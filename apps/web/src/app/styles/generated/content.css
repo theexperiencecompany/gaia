@@ -143,6 +143,7 @@
 @source "../../../lib/docs-links/index.ts";
 @source "../../../lib/electron/api.ts";
 @source "../../../lib/pageMarkdown/markdownPath.ts";
+@source "../../../lib/theme/theme.ts";
 @source "../../../../../../libs/shared/ts/src/analytics/identity.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiClient.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiError.ts";

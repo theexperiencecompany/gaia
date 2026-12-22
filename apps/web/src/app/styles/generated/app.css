@@ -274,6 +274,7 @@
 @source "../../../lib/observability/reportToSentry.ts";
 @source "../../../lib/observability/sentryClient.ts";
 @source "../../../lib/pageMarkdown/markdownPath.ts";
+@source "../../../lib/theme/theme.ts";
 @source "../../../lib/websocket/useWebSocketConnection.ts";
 @source "../../../lib/websocket/WebSocketManager.ts";
 @source "../../../services/api/notifications.ts";
@@ -874,6 +875,7 @@
 @source "../../../features/settings/hooks/useConfigureProvider.ts";
 @source "../../../features/settings/hooks/useFeatureFlags.ts";
 @source "../../../features/settings/hooks/useHilPreferences.ts";
+@source "../../../features/settings/hooks/useLightModeSync.ts";
 @source "../../../features/settings/hooks/useMembers.ts";
 @source "../../../features/settings/hooks/useNestedMenu.ts";
 @source "../../../features/settings/hooks/useOpenPlatformChat.ts";
