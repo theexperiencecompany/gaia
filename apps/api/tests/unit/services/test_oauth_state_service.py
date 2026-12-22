@@ -289,7 +289,9 @@ class TestValidateAndConsumeOAuthState:
         token = await create_oauth_state("user123", "/c", "gmail")
 
         # A state read on its own, before its delete, would be seen by both callbacks.
-        with patch.object(fake_redis, "hgetall", overlapping(fake_redis.hgetall)):
+        with patch.object(
+            fake_redis, "hgetall", overlapping(cast(AsyncRedisCommands, fake_redis).hgetall)
+        ):
             results = await asyncio.gather(
                 validate_and_consume_oauth_state(token), validate_and_consume_oauth_state(token)
             )

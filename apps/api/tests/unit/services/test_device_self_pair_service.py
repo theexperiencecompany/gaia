@@ -16,7 +16,7 @@ import pytest
 import time_machine
 
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER, PAIRING_TTL_SECONDS
-from app.db.redis import redis_cache
+from app.db.redis import get_cache, redis_cache
 from app.db.tables.devices import Device
 from app.models.device_models import DeviceStatus
 from app.services.device import device_service
@@ -252,7 +252,7 @@ class TestPairingCodesAreSingleUse:
         with patch(_DB_SESSION, _fake_session_factory(_FakeSession(active_count=0))):
             await device_service.approve_pairing(_USER, started.user_code)
 
-        with patch.object(device_service, "get_cache", overlapping(device_service.get_cache)):
+        with patch.object(device_service, "get_cache", overlapping(get_cache)):
             polls = await asyncio.gather(
                 device_service.poll_pairing(started.device_code),
                 device_service.poll_pairing(started.device_code),
