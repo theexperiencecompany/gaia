@@ -656,6 +656,61 @@ jobs:
           status: ${{ job.status }}
           name: ts-build-test
 
+  # ── web-test: the web app's vitest run, on a machine of its own ──────────
+  # Inside ts-build-test it shared 4 vCPUs with the build and formal-ts, and ran
+  # on alone after everything else had finished.
+  web-test:
+    name: web-test
+    needs: [detect]
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-test') }}
+    runs-on: ubuntu-24.04
+    env:
+      JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
+      REUSED: ${{ needs.detect.outputs.reused || '{}' }}
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      # As in ts-build-test.
+      NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
+      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/task-files
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Run this job's checks through nx
+        continue-on-error: true
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/runner.py run-job web-test
+      - name: Post a commit status per failed check (fails if any check failed)
+        if: always()
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/verdict.py post-statuses --job web-test --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-web-test
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: web-test
+
   # ── web-build: the Cloudflare Worker bundle, built and booted in workerd ──
   # On a master push it builds under the production environment and uploads the
   # bundle deploy-web ships from this same run.
@@ -849,6 +904,9 @@ jobs:
           # fetches when depth 200 does not reach it; the merge queue's
           # regression-proof needs the group's base commit.
           fetch-depth: ${{ env.CI_EVENT != 'merge_group' && (github.event_name == 'pull_request' && 200 || 1) || 0 }}
+          # Commits and trees only; a diff or the base worktree fetches the blobs it
+          # reads. Every blob of every branch took 25-35 s here.
+          filter: blob:none
       - uses: ./.github/actions/setup-python-test-env
         with:
           node: ${{ env.SLICE_NODE }}
@@ -1030,8 +1088,8 @@ jobs:
   # (`e2e run --tag screen`).
   # Sharded, each shard on its own stack: one job ran the specs and the bot
   # scenarios back to back in ~33 min (12.7 + 12.5 of it the two suites, run
-  # 45053628480), so it alone set every PR's time to green. A shard pays ~4 min
-  # of setup and boot; two shards of each suite land near 11 min. A new
+  # 45053628480), so it alone set every PR's time to green. A shard pays ~3 min
+  # of setup and boot; the bot scenarios take four shards to land near 6 min. A new
   # shard is one more matrix value and one more `*<count>` in the gate.
   web-e2e-screen:
     name: web-e2e-screen (${{ matrix.shard }}/${{ strategy.job-total }})
@@ -1126,7 +1184,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
@@ -1481,6 +1539,7 @@ jobs:
       - lint-python
       - lint-mixed
       - ts-build-test
+      - web-test
       - scan
       - test-python
       - coverage
@@ -1534,7 +1593,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},ts-build-test=${{ needs.ts-build-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*2=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
+            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},ts-build-test=${{ needs.ts-build-test.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*4=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.

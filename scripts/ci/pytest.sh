@@ -65,8 +65,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     runtime probe sees zero neighbours and each took 16 (measured 2026-08-28).
 #   * integration's wall is flat from 6 to 16 workers (it waits on services);
 #     its share went to unit-b (~30 s fixed + ~270 CPU-s / n).
-#   * unit is two slices because xdist re-collects the whole slice per worker
-#     (20 s for 13.2k tests); services/agents/storage is ~5.2k of it.
+#   * unit is four slices of about 165 s of test time each. One slice in two parts
+#     took 370 s on a runner, 100 s of it loading the app before the first test.
 #   * render is integration's ~450 Chromium renders (tests/integration/render),
 #     split out because they are CPU-bound: 11 min serial on an M5, which
 #     doubled integration's wall. services "true" keeps their regression-proof
