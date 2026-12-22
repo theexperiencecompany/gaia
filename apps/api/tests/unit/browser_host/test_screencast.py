@@ -18,7 +18,12 @@ from starlette.websockets import WebSocketState
 from app.browser_host import screencast, typing_fields
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
 from app.browser_host.host import HostSession
-from app.constants.browser import BROWSER_VIEWPORT_HEIGHT, BROWSER_VIEWPORT_WIDTH
+from app.constants.browser import (
+    BROWSER_FIT_MAX_PX,
+    BROWSER_FIT_MIN_PX,
+    BROWSER_VIEWPORT_HEIGHT,
+    BROWSER_VIEWPORT_WIDTH,
+)
 from shared.py.wide_events import log
 from tests.unit.browser_host.conftest import FakeMux, make_session
 
@@ -888,3 +893,26 @@ async def test_text_that_replaces_selects_what_the_field_held_first() -> None:
         ("Input.dispatchKeyEvent", {"type": "keyUp"}),
         ("Input.insertText", {"text": "me@example.com"}),
     ]
+
+
+async def test_a_screen_no_page_can_be_laid_out_at_is_held_to_the_hosts_bounds() -> None:
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=1, height=99999)
+    await _settle()
+
+    fitted = run.mux.params_for(_FIT)[-1]
+    assert (fitted["width"], fitted["height"]) == (BROWSER_FIT_MIN_PX, BROWSER_FIT_MAX_PX)
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_page_whose_script_breaks_the_field_read_offers_no_fields() -> None:
+    mux = _mux()
+    mux.evaluations[typing_fields._TYPING_FIELDS_SCRIPT] = {
+        "result": {},
+        "exceptionDetails": {"text": "Uncaught"},
+    }
+
+    assert await typing_fields.read_typing_fields(cast(Any, mux), "s1") == []
