@@ -86,7 +86,7 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
             variant="soft"
             color="accent"
             size="md"
-            className={chipVariants({ hue: "brand" })}
+            className={chipVariants({ hue: "brand", isOnGlow: true })}
           >
             Features
           </Chip>

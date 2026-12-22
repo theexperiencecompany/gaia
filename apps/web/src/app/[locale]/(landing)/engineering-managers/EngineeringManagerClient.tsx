@@ -4,6 +4,7 @@ import { Chip } from "@heroui/react";
 import * as m from "motion/react-m";
 import Image from "next/image";
 import FAQAccordion from "@/components/seo/FAQAccordion";
+import { chipVariants } from "@/components/shared/controlVariants";
 import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import { EMSlackDemo } from "@/features/landing/components/demo/em-demo/EMSlackDemo";
@@ -55,7 +56,12 @@ export default function EngineeringManagerClient() {
           transition={{ duration: 0.5, ease }}
           className="relative z-10 mb-6"
         >
-          <Chip variant="soft" color="accent" size="md">
+          <Chip
+            variant="soft"
+            color="accent"
+            size="md"
+            className={chipVariants({ isOnGlow: true })}
+          >
             For Engineering Managers
           </Chip>
         </m.div>

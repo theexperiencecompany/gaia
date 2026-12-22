@@ -1,5 +1,6 @@
 import { Chip } from "@heroui/react";
 import * as m from "motion/react-m";
+import { chipVariants } from "@/components/shared/controlVariants";
 import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import GetStartedButton from "../../shared/GetStartedButton";
@@ -27,7 +28,12 @@ export default function Hero() {
         transition={{ duration: 0.5, ease }}
         className="relative z-10 mb-6"
       >
-        <Chip variant="soft" color="accent" size="md">
+        <Chip
+          variant="soft"
+          color="accent"
+          size="md"
+          className={chipVariants({ isOnGlow: true })}
+        >
           For Founders
         </Chip>
       </m.div>

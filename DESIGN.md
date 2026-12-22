@@ -904,6 +904,7 @@ Every screen works in both themes. Write the dark classes as always (`bg-zinc-80
 |---|---|
 | A card, well, control, text or border | The zinc scale, `text-white`, `bg-white/5`. No `dark:` variant |
 | Text or controls on a photo, a coloured gradient or a terminal | `on-media` on that container: its content keeps dark-theme colours in both themes |
+| Content on a glow wallpaper (blue light on black) | `GlowBackdrop` around the dark image, and no `on-media`: light shows the same glow on the page, so the text stays the page's own |
 | A page whose hero is a photo | `data-photo-hero` as well, so the clear navbar above it stays light |
 | A full page background | `bg-background` or `bg-primary-bg`. Solid `bg-black` is a black surface in both themes, solid `bg-white` is paper in both |
 | Text or an icon in a colour the user picked | `inkFromColor(color)` from `@/utils/colorUtils` |
@@ -911,7 +912,7 @@ Every screen works in both themes. Write the dark classes as always (`bg-zinc-80
 | A canvas, a map or a third-party `theme` prop | `useTheme()` from `@/lib/theme/theme` |
 | A new colour | Name it in `styles/theme.css` with its dark value, and add its light value to the palette |
 
-What checks this: Biome rejects a raw colour in a class, `theme-palette.test.ts` proves dark is unchanged and light is readable, `css-unused.test.ts` rejects CSS nothing uses, `image-tones.test.ts` gives every logo file its light treatment by measuring it, and `mise web:visual:review <base>` opens every page and UI state in both themes, on desktop and mobile, and measures text, icons and pictures on the painted pixels. Run it before merging a UI-heavy change. Tune the palette live at `/dev/theme`.
+What checks this: Biome rejects a raw colour in a class, `theme-palette.test.ts` proves dark is unchanged, light is readable and light's layers stand nearly as far apart as dark's, `css-unused.test.ts` rejects CSS nothing uses, `image-tones.test.ts` gives every logo file its light treatment by measuring it, and `mise web:visual:review <base>` opens every page and UI state in both themes, on desktop and mobile, and measures text, icons and pictures on the painted pixels. Run it before merging a UI-heavy change. Tune the palette live at `/dev/theme`.
 
 ## Scrollbars
 

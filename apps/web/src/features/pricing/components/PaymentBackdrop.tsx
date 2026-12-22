@@ -5,9 +5,8 @@ import { getImageDimensions } from "@/lib/imageDimensions";
 const BACKDROP = getImageDimensions("/images/wallpapers/bands_gradient_1.webp");
 
 /**
- * Full-bleed dark wallpaper for the payment result pages: the shared bands
- * gradient image over the page background, with a soft dark overlay so the
- * glass card stays legible. Decorative — ignores pointer events.
+ * Full-bleed wallpaper for the payment result pages: the shared bands glow
+ * over the page background, softened with the page colour so the card stays legible. Decorative — ignores pointer events.
  */
 export function PaymentBackdrop() {
   return (

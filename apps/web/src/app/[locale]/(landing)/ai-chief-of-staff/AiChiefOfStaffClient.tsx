@@ -3,6 +3,7 @@
 import { Chip } from "@heroui/react";
 import * as m from "motion/react-m";
 import FAQAccordion from "@/components/seo/FAQAccordion";
+import { chipVariants } from "@/components/shared/controlVariants";
 import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
@@ -140,7 +141,12 @@ export default function AiChiefOfStaffClient() {
           transition={{ duration: 0.5, ease }}
           className="relative z-10 mb-6"
         >
-          <Chip variant="soft" color="accent" size="md">
+          <Chip
+            variant="soft"
+            color="accent"
+            size="md"
+            className={chipVariants({ isOnGlow: true })}
+          >
             For founders, executives &amp; senior ICs
           </Chip>
         </m.div>

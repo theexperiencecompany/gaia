@@ -385,6 +385,14 @@
   .gaia-hue-brand {
     --accent-soft-foreground: var(--text-color-accent);
   }
+  /* A chip on a GlowBackdrop: light's soft accent would be blue on blue. */
+  .light .gaia-chip-on-glow {
+    --accent-soft: color-mix(
+      in oklab,
+      var(--background-color-zinc-900) 65%,
+      transparent
+    );
+  }
   .gaia-hue-secondary {
     --accent-soft: color-mix(in oklab, #9353d3 20%, transparent);
     --accent-soft-foreground: var(--gaia-hue-secondary-ink);
