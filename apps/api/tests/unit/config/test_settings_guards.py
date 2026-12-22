@@ -265,10 +265,10 @@ def test_the_web_server_is_reached_at_the_frontend_url_by_default():
 
 def test_an_explicit_web_internal_url_is_kept_without_its_trailing_slash():
     settings_obj = _prod_settings(
-        FRONTEND_URL="https://gaia.example.com", WEB_INTERNAL_URL="http://gaia-web:3000/"
+        FRONTEND_URL="https://gaia.example.com", WEB_INTERNAL_URL="http://gaia-web:3000/X/"
     )
 
-    assert settings_obj.WEB_INTERNAL_URL == "http://gaia-web:3000"
+    assert settings_obj.WEB_INTERNAL_URL == "http://gaia-web:3000/X"
 
 
 def test_production_rejects_http_dodo_base_url():

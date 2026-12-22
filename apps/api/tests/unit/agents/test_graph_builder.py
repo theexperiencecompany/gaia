@@ -168,6 +168,8 @@ class TestCheckpointerManager:
         mock_saver.setup.assert_awaited_once()
         assert mgr.pool is mock_pool
         assert mgr.checkpointer is mock_saver
+        assert mock_saver_cls.call_args_list == [call(conn=mock_pool), call(conn=self.lock_conn)]
+        self.connect.assert_awaited_once_with(_TEST_DB_URL, autocommit=True, prepare_threshold=0)
 
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
