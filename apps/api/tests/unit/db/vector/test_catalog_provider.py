@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.db.vector.catalog_provider import initialize_catalog_store
 from app.db.vector.catalog_store import CatalogStore
+from shared.py.wide_events import spawn_logged_task
 
 _MOD = "app.db.vector.catalog_provider"
 
@@ -37,11 +38,13 @@ async def test_the_store_is_ready_while_all_three_seeds_are_still_running() -> N
         patch(f"{_MOD}.seed_tool_catalog", seed("tools")),
         patch(f"{_MOD}.seed_trigger_catalog", seed("triggers")),
         patch(f"{_MOD}.seed_knowledge_catalog", seed("knowledge")),
+        patch(f"{_MOD}.spawn_logged_task", wraps=spawn_logged_task) as spawned,
     ):
         built = await asyncio.wait_for(_load_store(), timeout=5)
         await asyncio.wait_for(all_started.wait(), timeout=5)
 
         assert built is store
+        assert spawned.call_args.args[0] == "catalog_seed"
         assert not seeded.is_set()
         assert started == [
             ("tools", (store, registry)),

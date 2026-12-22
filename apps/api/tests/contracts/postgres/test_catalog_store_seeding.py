@@ -1,6 +1,7 @@
 """The catalog store answers from a document's words until the document is embedded."""
 
 import asyncio
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 from langgraph.store.base import PutOp, SearchItem
@@ -82,7 +83,10 @@ async def test_a_search_during_the_seed_finds_tools_by_their_words_then_by_vecto
     store = CatalogStore()
     seeding = await _start_sync(store, TOOLS, embeddings)
 
+    before = datetime.now(UTC)
     during = await _search(store, "search web pages")
+    assert before <= during[0].created_at <= datetime.now(UTC)
+    assert during[0].updated_at == during[0].created_at
     assert [(hit.key, hit.value) for hit in during] == [
         ("web_search", {"description": "Search the web for a page"})
     ]
@@ -98,6 +102,17 @@ async def test_a_search_during_the_seed_finds_tools_by_their_words_then_by_vecto
         ("create_reminder", pytest.approx(1.0)),
         ("web_search", pytest.approx(0.0)),
     ]
+
+
+async def test_a_tool_stops_matching_by_words_once_it_is_embedded(
+    embeddings: _HeldEmbeddings,
+) -> None:
+    store = CatalogStore()
+    embeddings.release.set()
+    await store.sync([TOOLS[1], _tool("play_music", "Play a song")], namespaces=[SPACE])
+
+    hits = await _search(store, "web song", limit=1)
+    assert [hit.score for hit in hits] == [pytest.approx(0.0)]
 
 
 async def test_an_updated_tool_is_found_once_while_its_new_text_waits(

@@ -248,7 +248,7 @@ class CatalogStore(BaseStore):
                     score=float(similarity),
                 )
             )
-        return [self._with_word_matches(op, found) for op, found in zip(ops, hits, strict=True)]
+        return [self._with_word_matches(op, hits[branch]) for branch, op in enumerate(ops)]
 
     def _with_word_matches(self, op: SearchOp, found: list[SearchItem]) -> list[SearchItem]:
         """Add the documents still waiting to be embedded, scored by the share of the query's words they hold."""
