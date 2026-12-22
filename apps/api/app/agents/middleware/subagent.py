@@ -50,7 +50,7 @@ from app.constants.agents import LARGE_TOOL_RESULT_CHARS
 from app.constants.general import SPAWN_AGENT_NAME, SPAWN_THREAD_PREFIX
 from app.constants.llm import SPAWN_SEGMENT_STEPS
 from app.constants.log_tags import LogTag
-from app.helpers.agent_helpers import AgentIdentity, AgentThread, build_agent_config
+from app.helpers.agent_helpers import AgentIdentity, AgentThread, AgentTurn, build_agent_config
 from app.models.agent_models import (
     AgentConfigurable,
     AnyAgentMiddleware,
@@ -204,6 +204,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
             context: str = "",
             background: bool = True,
             integration_ids: list[str] | None = None,
+            apps_read_only: bool = False,
         ) -> Command[str]:
             """Spawn a subagent to handle a subtask with focused execution."""
             if middleware._llm is None:
@@ -218,6 +219,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                     tool_call_id=tool_call_id,
                     inherited_tool_names=selected_tool_ids,
                     integration_ids=integration_ids or [],
+                    apps_read_only=apps_read_only,
                 )
                 result = await delegate(delegation, background=background)
                 return _tool_result(result, tool_call_id)
@@ -239,6 +241,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         tool_call_id: str,
         inherited_tool_names: list[str] | None,
         integration_ids: Sequence[str] = (),
+        apps_read_only: bool = False,
     ) -> Delegation:
         """Build the delegation one spawn_subagent call runs; a parked spawn is rebuilt the same way.
 
@@ -257,6 +260,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
             inherited,
             preloaded.messages,
             integration_ids,
+            apps_read_only=apps_read_only,
         )
         # The task names the row, so the UI shows what is running rather than
         # three identical "Subagent" rows.
@@ -287,6 +291,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         inherited_tool_names: list[str] | None,
         preloaded_messages: Sequence[AnyMessage] = (),
         integration_ids: Sequence[str] = (),
+        apps_read_only: bool = False,
     ) -> SubagentExecutionContext:
         inherited = (
             [name for name in (inherited_tool_names or []) if name not in self._excluded_tools]
@@ -345,6 +350,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                 subagent_id=SPAWN_AGENT_NAME,
                 recursion_limit=self._max_turns,
             ),
+            turn=AgentTurn(apps_read_only=apps_read_only),
         )
         new_configurable = agent_configurable(spawn_config)
 
