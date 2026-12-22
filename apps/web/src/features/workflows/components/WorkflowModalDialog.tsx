@@ -343,7 +343,12 @@ export default function WorkflowModalDialog({
                     }),
               })}
             >
-              <Modal.Body className="flex min-h-0 flex-col gap-0 p-0">
+              <Modal.Body
+                className={modalVariants({
+                  inset: "none",
+                  className: "flex min-h-0 flex-col gap-0",
+                })}
+              >
                 {ui.creationPhase === "form" ? (
                   <WorkflowModalFormView
                     mode={mode}
