@@ -10,7 +10,8 @@ from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient, Response as HttpxResponse
+from httpx import ASGITransport, AsyncClient
+from httpx2 import Response as TestClientResponse
 from posthog.contexts import get_context_distinct_id
 import pytest
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -254,7 +255,7 @@ HOSTED_HINT = session_hint_set_cookie(
 
 def _get_protected(
     session: tuple[AuthenticatedUser | None, str | None] | Exception, cookies: dict[str, str]
-) -> HttpxResponse:
+) -> TestClientResponse:
     authenticate = (
         AsyncMock(side_effect=session)
         if isinstance(session, Exception)

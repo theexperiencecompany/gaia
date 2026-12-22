@@ -66,6 +66,7 @@ overrides = [
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
     { name = "opentelemetry-exporter-otlp", specifier = ">=1.45.2" },
     { name = "opentelemetry-sdk", specifier = ">=1.45.2" },
+    { name = "pillow", specifier = ">=13.0.0" },
 ]
 excludes = [
     "patchright",
@@ -2330,6 +2331,7 @@ dev = [
     { name = "fonttools" },
     { name = "freezegun" },
     { name = "gaia-db-migration" },
+    { name = "httpx2" },
     { name = "hypothesis" },
     { name = "import-linter" },
     { name = "lxml-stubs" },
@@ -2513,6 +2515,7 @@ dev = [
     { name = "fonttools", specifier = "==4.68.0" },
     { name = "freezegun", specifier = ">=1.5.0" },
     { name = "gaia-db-migration", editable = "tools/db-migration" },
+    { name = "httpx2", specifier = ">=2.12.0" },
     { name = "hypothesis", specifier = ">=6.165.2" },
     { name = "import-linter", specifier = ">=2.6" },
     { name = "lxml-stubs", specifier = ">=0.5.1" },
