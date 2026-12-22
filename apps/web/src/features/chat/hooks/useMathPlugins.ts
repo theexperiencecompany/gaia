@@ -16,10 +16,13 @@ export function useMathPlugins(content: string): PluginConfig | undefined {
   useEffect(() => {
     if (!needed) return;
     let cancelled = false;
-    void import("@/features/chat/utils/mathPlugin").then(({ MATH_PLUGINS }) => {
+    const load = async () => {
+      const { MATH_PLUGINS } = await import("@/features/chat/utils/mathPlugin");
       loaded = MATH_PLUGINS;
       if (!cancelled) setPlugins(MATH_PLUGINS);
-    });
+    };
+    // Not caught: a missing chunk is lib/chunkErrorRecovery's, which listens for the unhandled rejection.
+    void load();
     return () => {
       cancelled = true;
     };
