@@ -1,6 +1,5 @@
 """What Postgres itself guarantees about connectors: whole rows only, and no half-finished disconnect."""
 
-from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -9,6 +8,8 @@ import pytest
 from sqlalchemy import insert, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.connector_factories import approval_of, make_connector_doc, make_connector_spec
+from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.integrations import IntegrationStatus
 from app.db.repositories.integrations import integration_repository
@@ -25,13 +26,12 @@ from app.services.integrations.custom_crud import (
     delete_custom_integration,
     insert_custom_integration,
 )
-from tests.connector_factories import approval_of, make_connector_doc, make_connector_spec
+from shared.py.ids import new_object_id
 
-pytestmark = pytest.mark.usefixtures("real_redis", "credential_key")
+pytestmark = pytest.mark.usefixtures("fake_redis", "credential_key")
 
 SPEC = make_connector_spec("cli")
 CONNECT = "app.services.connectors.connect"
-MakeUser = Callable[[], Awaitable[str]]
 VERIFIED = ConnectorCallResult(
     outcome=RunOutcome.OK,
     is_write=False,
@@ -65,7 +65,7 @@ async def _connect(user_id: str, connector_id: str, publisher: str) -> None:
 async def test_a_disconnect_that_fails_part_way_keeps_the_credential_and_the_record(
     make_user: MakeUser,
 ) -> None:
-    owner = await make_user()
+    owner = await make_user(new_object_id())
     connector_id = await _connector(owner)
     await _connect(owner, connector_id, owner)
 
@@ -88,7 +88,7 @@ async def test_a_disconnect_that_fails_part_way_keeps_the_credential_and_the_rec
 async def test_a_connect_that_fails_part_way_leaves_what_was_there_before(
     make_user: MakeUser, already_connected: bool
 ) -> None:
-    owner = await make_user()
+    owner = await make_user(new_object_id())
     connector_id = await _connector(owner)
     if already_connected:
         await _connect(owner, connector_id, owner)
@@ -106,7 +106,7 @@ async def test_a_connect_that_fails_part_way_leaves_what_was_there_before(
 
 async def test_every_user_can_connect_the_same_connector(make_user: MakeUser) -> None:
     """Regression: each connect stored the connector's id as its account handle, unique across users."""
-    users = [await make_user(), await make_user()]
+    users = [await make_user(new_object_id()), await make_user(new_object_id())]
 
     with (
         patch(f"{CONNECT}.run_with_credential", AsyncMock(return_value=VERIFIED)),
@@ -126,7 +126,7 @@ async def test_every_user_can_connect_the_same_connector(make_user: MakeUser) ->
 async def test_a_disconnect_forgets_the_credential_and_leaves_the_connector_to_reconnect(
     make_user: MakeUser,
 ) -> None:
-    owner = await make_user()
+    owner = await make_user(new_object_id())
     connector_id = await _connector(owner)
     await _connect(owner, connector_id, owner)
 
@@ -141,7 +141,11 @@ async def test_a_disconnect_forgets_the_credential_and_leaves_the_connector_to_r
 async def test_a_retired_connector_goes_when_its_last_user_leaves_and_not_before(
     make_user: MakeUser, leaves_by: str
 ) -> None:
-    owner, first, last = await make_user(), await make_user(), await make_user()
+    owner, first, last = (
+        await make_user(new_object_id()),
+        await make_user(new_object_id()),
+        await make_user(new_object_id()),
+    )
     connector_id = await _connector(owner)
     for adopter in (first, last):
         await _connect(adopter, connector_id, owner)
@@ -165,7 +169,7 @@ async def test_a_retired_connector_goes_when_its_last_user_leaves_and_not_before
 async def test_leaving_a_connector_its_owner_still_has_never_deletes_it(
     make_user: MakeUser,
 ) -> None:
-    owner, adopter = await make_user(), await make_user()
+    owner, adopter = await make_user(new_object_id()), await make_user(new_object_id())
     connector_id = await _connector(owner)
     await _connect(adopter, connector_id, owner)
 
@@ -197,7 +201,7 @@ async def test_leaving_a_connector_its_owner_still_has_never_deletes_it(
 async def test_postgres_refuses_a_half_valid_credential_row(
     pg_engine: AsyncEngine, make_user: MakeUser, row: dict[str, object]
 ) -> None:
-    owner = await make_user()
+    owner = await make_user(new_object_id())
     connector_id = await _connector(owner)
 
     with pytest.raises(IntegrityError, match="connector_credential_whole"):
@@ -218,7 +222,7 @@ async def test_postgres_refuses_a_half_valid_credential_row(
 async def test_postgres_refuses_a_half_valid_connector_row(
     pg_engine: AsyncEngine, make_user: MakeUser, change: dict[str, object], refused_by: str
 ) -> None:
-    connector_id = await _connector(await make_user())
+    connector_id = await _connector(await make_user(new_object_id()))
 
     with pytest.raises(IntegrityError, match=refused_by):
         async with pg_engine.begin() as conn:
@@ -239,3 +243,50 @@ async def test_postgres_refuses_a_verified_time_on_something_that_is_not_a_conne
                 .where(IntegrationRow.integration_id == "gmail")
                 .values(connector_verified_at=datetime.now(UTC))
             )
+
+
+async def test_users_find_only_their_own_connector_for_a_provider(make_user: MakeUser) -> None:
+    owner, other = await make_user(new_object_id()), await make_user(new_object_id())
+    connector_id = await _connector(owner)
+
+    found = await integration_repository.find_custom_connector(owner, "github.com")
+
+    assert found is not None
+    assert (found.integration_id, found.connector_config) == (connector_id, SPEC)
+    assert await integration_repository.find_custom_connector(owner, "resend.com") is None
+    assert await integration_repository.find_custom_connector(other, "github.com") is None
+
+
+@pytest.mark.parametrize("dropped", [True, False])
+async def test_a_credential_that_will_not_open_goes_out_of_use_for_its_user_alone(
+    make_user: MakeUser, dropped: bool
+) -> None:
+    owner, other = await make_user(new_object_id()), await make_user(new_object_id())
+    connector_id = await _connector(owner)
+    for user_id in (owner, other):
+        await _connect(user_id, connector_id, owner)
+
+    asked = {"drop": True} if dropped else {}
+    await mcp_credentials_repository.mark_unreadable(
+        owner, connector_id, "credential", "sealed", **asked
+    )
+
+    marked = await mcp_credentials_repository.get_for_integration(owner, connector_id)
+    spared = await mcp_credentials_repository.get_for_integration(other, connector_id)
+    assert marked is not None and spared is not None
+    assert (marked.status, marked.credential) == (
+        MCPCredentialStatus.ERROR,
+        None if dropped else "sealed",
+    )
+    assert (spared.status, spared.credential) == (MCPCredentialStatus.CONNECTED, "sealed")
+
+
+async def test_a_credential_saved_since_the_read_is_left_in_use(make_user: MakeUser) -> None:
+    owner = await make_user(new_object_id())
+    connector_id = await _connector(owner)
+    await _connect(owner, connector_id, owner)
+
+    await mcp_credentials_repository.mark_unreadable(owner, connector_id, "credential", "older")
+
+    stored = await mcp_credentials_repository.get_for_integration(owner, connector_id)
+    assert stored is not None and stored.status == MCPCredentialStatus.CONNECTED

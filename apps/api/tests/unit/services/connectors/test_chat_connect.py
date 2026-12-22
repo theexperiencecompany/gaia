@@ -72,9 +72,9 @@ class _Log:
         self.notices: dict[str, tuple[int, str]] = {}
 
     async def accept(
-        self, _ports: object, conversation_id: str, user_id: str, entry: Notice
+        self, ports: object, conversation_id: str, user_id: str, entry: Notice
     ) -> SimpleNamespace:
-        assert (conversation_id, user_id) == (CONVERSATION_ID, USER_ID)
+        assert (ports, conversation_id, user_id) == ("ports", CONVERSATION_ID, USER_ID)
         seq = self.notices.setdefault(entry.id, (len(self.notices) + 1, entry.text))[0]
         return SimpleNamespace(appended=SimpleNamespace(logged=SimpleNamespace(seq=seq)))
 
@@ -88,7 +88,7 @@ def log(fake_redis: fakeredis.aioredis.FakeRedis) -> Iterator[_Log]:
     conversation = _Log()
     with (
         patch("app.services.connectors.chat_notice.accept", conversation.accept),
-        patch("app.services.connectors.chat_notice.runtime_ports", return_value=None),
+        patch("app.services.connectors.chat_notice.runtime_ports", return_value="ports"),
         patch(f"{MODULE}._POLL_SECONDS", 0.01),
         patch(f"{MODULE}._CODE_WAIT_SECONDS", 0.5),
     ):

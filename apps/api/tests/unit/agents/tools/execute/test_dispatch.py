@@ -1954,7 +1954,7 @@ class TestSandboxConnectorWrites:
         resolved = ResolvedTool(RUN_CONNECTOR_TOOL, tool, is_integration=True)
         with (
             patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=resolved)),
-            patch(f"{MODULE}.capture"),
+            patch(f"{MODULE}.capture") as self.captured,
         ):
             result = await dispatch_tool(
                 user_id=USER_ID,
@@ -1979,6 +1979,10 @@ class TestSandboxConnectorWrites:
             hint="Make this call from the conversation with execute, where the user is asked first.",
         )
         tool.ainvoke.assert_not_awaited()
+        assert self.captured.call_args.args == (
+            UserId(USER_ID),
+            ToolExecuteFailed(tool_name=RUN_CONNECTOR_TOOL, reason="approval_required"),
+        )
 
     async def test_a_read_from_a_sandbox_script_runs(self) -> None:
         result, tool = await self._dispatch(["api", "user"], integration_only=True)

@@ -787,6 +787,10 @@ def test_a_spec_refusal_says_exactly_what_to_fix(
     [
         ("~/.config//gh", "path may not contain empty, . or .. segments"),
         ("~/.config/./gh", "path may not contain empty, . or .. segments"),
+        (
+            "~/config/.gh",
+            f"path must be in a tool's dot-directory other than {sorted(CREDENTIAL_DENIED_DIRS)}",
+        ),
         ("~/.local/bin/gh", "under ~/.local only a tool's dir in share/ or state/ may hold config"),
     ],
 )

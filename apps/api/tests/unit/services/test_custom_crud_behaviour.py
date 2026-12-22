@@ -142,6 +142,44 @@ class TestDeleteOwnedIntegration:
         assert forget.await_args_list == remove.await_args_list
         assert [c.args for c in bust.await_args_list] == [("owner",), ("adopter",), ("leaver",)]
 
+    @pytest.mark.parametrize(
+        ("retired", "public", "cleared"),
+        [
+            pytest.param(True, True, [call(PublicPageDomain.INTEGRATIONS)], id="published"),
+            pytest.param(True, False, [], id="private"),
+            pytest.param(False, True, [], id="not the caller's to retire"),
+        ],
+    )
+    async def test_retiring_a_connector_others_keep_clears_the_marketplace_only_when_it_was_listed(
+        self, retired: bool, public: bool, cleared: list[object]
+    ) -> None:
+        doc = make_connector_doc("conn-1", "owner", make_connector_spec("cli"))
+        doc.is_public = public
+        unlink, clear = AsyncMock(return_value=True), AsyncMock()
+        with (
+            _delete_seams(AsyncMock()),
+            patch(
+                f"{_MODULE}.integration_repository.retire_custom", AsyncMock(return_value=retired)
+            ),
+            patch(
+                f"{_MODULE}.user_integration_repository.user_ids_keeping_connector",
+                AsyncMock(return_value=["adopter"]),
+            ),
+            patch(
+                f"{_MODULE}.user_integration_repository.user_ids_with_integration",
+                AsyncMock(return_value=["adopter", "leaver"]),
+            ),
+            patch(f"{_MODULE}._unlink_member", unlink),
+            patch(f"{_MODULE}.remove_public_integration", AsyncMock()),
+            patch(f"{_MODULE}.invalidate_public_pages", clear),
+            patch(f"{_MODULE}.invalidate_user_integration_caches", AsyncMock()),
+        ):
+            deleted = await _delete_owned_integration(doc, "owner", "conn-1")
+
+        assert deleted is retired
+        assert clear.await_args_list == cleared
+        assert unlink.await_args_list == ([call("leaver", "conn-1")] if retired else [])
+
     async def test_a_delete_that_removed_nothing_leaves_the_marketplace_alone(self) -> None:
         doc = MagicMock(is_public=True, category="custom")
         doc.mcp_config = None

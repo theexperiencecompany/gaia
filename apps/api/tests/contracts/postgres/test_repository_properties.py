@@ -214,7 +214,10 @@ _ZONE_NAMES = sorted(
 )
 _ZONE_VALIDATOR = cast(Callable[[str], str], cast(AfterValidator, get_args(ValidTimezone)[1]).func)
 _VALIDATED_SHAPES: dict[Callable[[str], str], st.SearchStrategy[str]] = {
-    is_iso_day: st.dates().map(date.isoformat),
+    # Postgres reads the calendar's first and last days back as -infinity and infinity.
+    is_iso_day: st.dates(min_value=date(1900, 1, 1), max_value=date(2200, 1, 1)).map(
+        date.isoformat
+    ),
     _ZONE_VALIDATOR: st.sampled_from([*_ZONE_NAMES, "+05:30", "-08:00"]),
 }
 

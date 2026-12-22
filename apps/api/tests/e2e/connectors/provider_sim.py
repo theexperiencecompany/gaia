@@ -26,6 +26,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.x509.oid import NameOID
+from tests.helpers import REPO_ROOT
 
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
 from app.models.connector_models import ConnectorSpec
@@ -33,7 +34,6 @@ from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.install import install_hosts, install_is_open
 from app.services.connectors.runner import RunOutcome, RunRequest
 
-REPO_ROOT = Path(__file__).resolve().parents[5]
 SIM_DIR = REPO_ROOT / "tools" / "provider-sim"
 SIM_IMAGE = "python:3.12-alpine"
 # Who started a simulator, so a later run can tell a dead run's leftover from a live one.

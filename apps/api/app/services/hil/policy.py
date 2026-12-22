@@ -120,11 +120,7 @@ async def resolve_policy(
     """
     args = unpack_tool_call(request).args
     if connector is not None:
-        return (
-            "ask"
-            if asks_every_time(tool_name, args, connector)
-            else await _connector_policy(user_id, connector)
-        )
+        return "ask" if connector.always_asks else await _connector_policy(user_id, connector)
     if await replaces_connector(user_id, tool_name, args):
         # The connector's connected users approved the old spec; replacing it is the owner's call.
         return "ask"

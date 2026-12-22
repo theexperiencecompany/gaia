@@ -479,9 +479,9 @@ class UserIntegrationsRepository(
         self, user_id: str, integration_id: str, approved: ApprovedConnector
     ) -> None:
         """Record the connector the user's connect approved; a later spec asks again."""
-        await self._upsert(
-            user_id, integration_id, {"approved_connector": approved.model_dump(mode="json")}
-        )
+        # A spec holds only JSON's own types today, so the mode shows only once a field adds another.
+        stored = approved.model_dump(mode="json")  # pragma: no mutate
+        await self._upsert(user_id, integration_id, {"approved_connector": stored})
 
     async def set_read_issue(
         self,

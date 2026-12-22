@@ -53,7 +53,7 @@ def _config_location(value: str) -> str:
     elif parts[0] == _LOCAL_DIR:
         if len(parts) < 3 or parts[1] not in CREDENTIAL_LOCAL_DATA_DIRS:
             raise ValueError("under ~/.local only a tool's dir in share/ or state/ may hold config")
-    elif not parts[0].startswith(".") or parts[0] in CREDENTIAL_DENIED_DIRS:
+    elif not parts[0].startswith("."):
         raise ValueError(
             f"path must be in a tool's dot-directory other than {sorted(CREDENTIAL_DENIED_DIRS)}"
         )

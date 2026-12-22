@@ -3094,7 +3094,10 @@ class TestRevokeTokens:
 
             await revoke_tokens(token_store, INTEGRATION_ID, mcp_config, oauth_config)
 
-        assert mock_client.post.await_count == 2
+        assert [
+            (post.kwargs["data"]["token_type_hint"], post.kwargs["data"]["token"])
+            for post in mock_client.post.await_args_list
+        ] == [("refresh_token", "refresh_tok"), ("access_token", "access_tok")]
         token_store.get_refresh_token.assert_awaited_once_with(
             INTEGRATION_ID, CredentialPurpose.REVOKE
         )
