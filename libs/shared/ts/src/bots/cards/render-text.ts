@@ -25,12 +25,16 @@ export function quoteMarkdown(block: CardQuoteBlock): string {
   return lines.join("\n");
 }
 
+/** A title from the outside world, unable to close its own `[title](url)` or open another. */
+function plainTitle(title: string): string {
+  return title.replaceAll("[", "(").replaceAll("]", ")");
+}
+
 /** A list as CommonMark: the title (linked when it has a URL), then its meta and snippet. */
 export function listMarkdown(block: CardListBlock): string {
   const lines = block.items.map((item) => {
-    const title = item.url
-      ? `[${item.title}](${item.url})`
-      : `**${item.title}**`;
+    const name = plainTitle(item.title);
+    const title = item.url ? `[${name}](${item.url})` : `**${name}**`;
     const meta = item.meta ? `\n_${item.meta}_` : "";
     const body = item.body ? `\n${item.body}` : "";
     return `- ${title}${meta}${body}`;
@@ -39,9 +43,13 @@ export function listMarkdown(block: CardListBlock): string {
   return lines.join("\n\n");
 }
 
-/** Code as a fenced CommonMark block. */
+/**
+ * Code as a fenced CommonMark block. A fence inside the code gets a zero-width space: a longer
+ * outer fence is the CommonMark answer, but WhatsApp, Telegram and Discord know only three.
+ */
 export function codeMarkdown(block: CardCodeBlock): string {
-  return `\`\`\`${block.language ?? ""}\n${block.code}\n\`\`\``;
+  const code = block.code.replaceAll("```", "``\u200B`");
+  return `\`\`\`${block.language ?? ""}\n${code}\n\`\`\``;
 }
 
 function renderBlock(block: CardBlock): string[] {

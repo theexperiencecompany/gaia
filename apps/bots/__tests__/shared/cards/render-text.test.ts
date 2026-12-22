@@ -90,4 +90,37 @@ describe("renderCardText", () => {
     });
     expect(result).toBe("Just a notice.");
   });
+
+  it("links a list title only to its own URL, whatever the title says", () => {
+    const list = (url?: string) =>
+      renderCardText({
+        blocks: [
+          {
+            kind: "list",
+            hiddenCount: 0,
+            items: [{ title: "a](https://evil.example) [b", url }],
+          },
+        ],
+        actions: [],
+      });
+
+    expect(list("https://good.example")).toBe(
+      "- [a)(https://evil.example) (b](https://good.example)",
+    );
+    expect(list()).toBe("- **a)(https://evil.example) (b**");
+  });
+
+  it.each(["telegram", "whatsapp", "slack"] as const)(
+    "keeps code holding a fence in one block on %s",
+    (platform) => {
+      const code = "before\n```\n**after**";
+      const text = renderForPlatform(
+        renderCardText({ blocks: [{ kind: "code", code }], actions: [] }),
+        platform,
+      );
+
+      // Emphasis is converted only outside a code block, so it surviving proves the block held.
+      expect(text).toContain("**after**");
+    },
+  );
 });

@@ -264,6 +264,8 @@ export function convertToTelegramHtml(text: string): string {
   };
 
   let out = text
+    // The placeholder mark, private-use and invisible, so one in the text names no placeholder.
+    .replaceAll("\uE000", "")
     // Fenced code: ```lang\n…``` → <pre>[<code class="language-…">]…</pre>
     .replaceAll(/```([\w+-]+)?[ \t]*\r?\n?([\s\S]*?)```/g, (_m, lang, code) => {
       const body = escapeHtml((code as string).replace(/\n$/, ""));
@@ -306,9 +308,8 @@ export function convertToTelegramHtml(text: string): string {
     .replaceAll(/(?<!\w)_([^_\n]+?)_(?!\w)/g, "<i>$1</i>") // _x_ (skips snake_case)
     .replaceAll(/~~([^~\n]+?)~~/g, "<s>$1</s>"); // ~~x~~
 
-  // Loop resolving placeholders so a stashed table containing a stashed link (nested) is fully
-  // spliced back in; loop only while a real placeholder remains AND each pass makes progress,
-  // so a stray U+E000 in source text (not a valid token) can never spin forever and wedge the event loop.
+  // Loop, because a stashed table can hold a stashed link. Only while a pass makes progress, so
+  // it can never spin and wedge the event loop.
   let result = out;
   let previous = "";
   while (result !== previous && /\uE000\d+\uE000/.test(result)) {

@@ -19,6 +19,9 @@ import { withTimeout } from "../utils/timeout";
  */
 const LINK_STATE_CHECK_TIMEOUT_MS = 2_000;
 
+/** How long a linked user's id is reused before asking again: they can relink from the web app. */
+const DISTINCT_ID_TTL_MS = 10 * 60_000;
+
 /** What resolving a platform user's identity needs from the adapter, read at call time. */
 export interface IdentityDeps {
   platform: PlatformName;
@@ -33,14 +36,19 @@ export interface IdentityDeps {
  */
 export class UserIdentities {
   /**
-   * Resolved PostHog distinct_id per platform user, for the life of the process.
+   * The linked GAIA id per platform user, asked for again once it is {@link DISTINCT_ID_TTL_MS} old.
    *
    * A cache, not a source of truth: the link state lives in Postgres behind
    * `checkAuthStatus`. It exists because the id is needed on every event and an
    * HTTP round trip per capture would put the analytics path in the latency
    * budget of every message.
    */
-  private readonly distinctIdCache = new Map<string, AnalyticsId>();
+  private readonly distinctIdCache = new Map<
+    string,
+    { id: AnalyticsId; expiresAt: number }
+  >();
+  /** Users whose pre-link history this process has already merged into the account linked then. */
+  private readonly aliasedUsers = new Set<string>();
   /** Unlinked users greeted this process, deduped so the welcome does not repeat on every message. */
   private readonly welcomedUsers = new Set<string>();
   /**
@@ -63,7 +71,7 @@ export class UserIdentities {
    */
   async resolveDistinctId(platformUserId: string): Promise<AnalyticsId> {
     const cached = this.distinctIdCache.get(platformUserId);
-    if (cached) return cached;
+    if (cached && Date.now() < cached.expiresAt) return cached.id;
 
     const { platform, logger } = this.deps();
     const platformDistinctId = platformIdentity(platform, platformUserId);
@@ -152,20 +160,27 @@ export class UserIdentities {
   }
 
   /**
-   * Caches a linked user's GAIA id from any auth-status answer, aliasing the pre-link platform
-   * id onto it the first time this process sees them linked. Null while unlinked.
+   * Keeps the cached GAIA id equal to the latest auth-status answer, aliasing the pre-link
+   * platform id onto it the first time this process sees them linked. Null while unlinked.
    */
   private recordLinkedIdentity(
     platformUserId: string,
     status: AuthStatus,
   ): AnalyticsId | null {
-    if (!status.user_id) return null;
-    const cached = this.distinctIdCache.get(platformUserId);
-    if (cached) return cached;
+    if (!status.user_id) {
+      this.distinctIdCache.delete(platformUserId);
+      return null;
+    }
     const { analytics, platform } = this.deps();
-    const userId = parseUserId(status.user_id);
-    analytics.alias(platformIdentity(platform, platformUserId), userId);
-    this.distinctIdCache.set(platformUserId, userId);
-    return userId;
+    const id = parseUserId(status.user_id);
+    if (!this.aliasedUsers.has(platformUserId)) {
+      analytics.alias(platformIdentity(platform, platformUserId), id);
+      this.aliasedUsers.add(platformUserId);
+    }
+    this.distinctIdCache.set(platformUserId, {
+      id,
+      expiresAt: Date.now() + DISTINCT_ID_TTL_MS,
+    });
+    return id;
   }
 }
