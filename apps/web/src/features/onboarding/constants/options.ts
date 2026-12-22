@@ -5,20 +5,10 @@
  */
 
 import type { HeardFrom } from "@shared/api/generated";
-import type { NeedOption, ProfessionOption } from "../types";
+import { PROFESSIONS } from "@shared/constants/preferences";
+import type { NeedOption } from "../types";
 
-export const professionOptions = [
-  { label: "Founder / CEO", value: "founder" },
-  { label: "Executive", value: "executive" },
-  { label: "Sales", value: "sales" },
-  { label: "Product", value: "product" },
-  { label: "Creative", value: "creative" },
-  { label: "Engineering", value: "engineering" },
-  { label: "Marketing", value: "marketing" },
-  { label: "Finance", value: "finance" },
-  { label: "Student", value: "student" },
-  { label: "Other", value: "other" },
-] as const satisfies readonly ProfessionOption[];
+export const professionOptions = PROFESSIONS;
 
 /**
  * Q2 options everyone sees: pains in the user's words, each a different job

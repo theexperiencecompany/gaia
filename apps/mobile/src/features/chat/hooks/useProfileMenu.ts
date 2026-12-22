@@ -35,11 +35,16 @@ export function useProfileMenu(): ProfileMenuContent {
 
   return {
     plan: subscription && planName(subscription),
-    openAccount: goTo("/settings"),
+    openAccount: goTo("/settings/account"),
     sections: [
       {
         id: "shortcuts",
         items: [
+          {
+            label: "Memories",
+            symbol: "brain",
+            onPress: goTo("/settings/memories"),
+          },
           {
             label: "Notifications",
             symbol: "bell",

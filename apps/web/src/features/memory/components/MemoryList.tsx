@@ -2,6 +2,7 @@
 
 import { InputGroup, Skeleton, TextField } from "@heroui/react";
 import { AiBrain01Icon, PlusSignIcon, Search01Icon } from "@icons";
+import { useMemoryList } from "@shared/settings";
 import { useCallback, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
@@ -13,7 +14,7 @@ import { EditMemoryModal } from "@/features/memory/components/EditMemoryModal";
 import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
 import { MemoryRow } from "@/features/memory/components/MemoryRow";
 import { useMemoryActions } from "@/features/memory/hooks/useMemoryActions";
-import { useMemoryListData } from "@/features/memory/hooks/useMemoryListData";
+
 import { useConfirmation } from "@/hooks/useConfirmation";
 import { toast } from "@/lib/toast";
 
@@ -44,7 +45,7 @@ async function confirmClearAll(confirm: Confirm, total: number) {
 }
 
 export function MemoryList({ onChanged }: MemoryListProps) {
-  const list = useMemoryListData();
+  const list = useMemoryList(memoryApi);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const { confirm, confirmationProps } = useConfirmation();

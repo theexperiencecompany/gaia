@@ -1,15 +1,28 @@
-import type { MemoryEntry, MemoryListResponse } from "@shared/api/generated";
 import { useCallback, useEffect, useState } from "react";
-import { memoryApi } from "@/features/memory/api/memoryApi";
-import { MEMORY_PAGE_SIZE } from "@/features/memory/constants";
+import type {
+  MemoryEntry,
+  MemoryListResponse,
+  MemorySearchResult,
+} from "../api/generated";
+
+export const MEMORY_PAGE_SIZE = 20;
 
 const SEARCH_DEBOUNCE_MS = 250;
+
+/** The app's calls for reading memories. */
+export interface MemoryListApi {
+  listMemories: (query: {
+    page: number;
+    page_size: number;
+  }) => Promise<MemoryListResponse>;
+  searchMemories: (query: string) => Promise<MemorySearchResult>;
+}
 
 /**
  * The memory list's data: the current page, plus a debounced server-side
  * search across every memory (not just the loaded page) while a query is set.
  */
-export function useMemoryListData() {
+export function useMemoryList(memoryApi: MemoryListApi) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<MemoryListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,20 +31,23 @@ export function useMemoryListData() {
     null,
   );
 
-  const fetchPage = useCallback(async (pageToLoad: number) => {
-    setLoading(true);
-    try {
-      const response = await memoryApi.listMemories({
-        page: pageToLoad,
-        page_size: MEMORY_PAGE_SIZE,
-      });
-      setData(response);
-    } catch {
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchPage = useCallback(
+    async (pageToLoad: number) => {
+      setLoading(true);
+      try {
+        const response = await memoryApi.listMemories({
+          page: pageToLoad,
+          page_size: MEMORY_PAGE_SIZE,
+        });
+        setData(response);
+      } catch {
+        setData(null);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [memoryApi],
+  );
 
   useEffect(() => {
     fetchPage(page);
@@ -56,7 +72,7 @@ export function useMemoryListData() {
       active = false;
       clearTimeout(handle);
     };
-  }, [query]);
+  }, [memoryApi, query]);
 
   /** Re-read the page and, while searching, the search results. */
   const refresh = useCallback(() => {
@@ -67,7 +83,7 @@ export function useMemoryListData() {
         .then((result) => setSearchResults(result.memories))
         .catch(() => setSearchResults([]));
     }
-  }, [fetchPage, page, query]);
+  }, [memoryApi, fetchPage, page, query]);
 
   /** Drop one memory from whatever list currently shows it. */
   const removeLocally = useCallback((memoryId: string | null) => {
@@ -94,6 +110,8 @@ export function useMemoryListData() {
     query,
     setQuery,
     isSearching,
+    /** Nothing could be read: the list is unknown, not empty. */
+    hasFailed: !loading && data === null,
     loading: isSearching ? searchResults === null : loading,
     memories: isSearching ? (searchResults ?? []) : (data?.memories ?? []),
     totalCount,

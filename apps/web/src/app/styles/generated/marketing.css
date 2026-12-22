@@ -343,9 +343,12 @@
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
+@source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
+@source "../../../../../../libs/shared/ts/src/settings/memories.ts";
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
+@source "../../../../../../libs/shared/ts/src/settings/skills.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";

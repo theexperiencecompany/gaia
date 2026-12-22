@@ -15,11 +15,6 @@ export interface Question {
   fieldName: string;
 }
 
-export interface ProfessionOption {
-  label: string;
-  value: string;
-}
-
 /** One Q2 option. `value` must match a backend `OnboardingNeed` member, except
  * the `OTHER_NEED` catch-all, which is never sent as a need. */
 export interface NeedOption {

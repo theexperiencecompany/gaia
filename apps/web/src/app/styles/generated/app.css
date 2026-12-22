@@ -416,6 +416,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";
+@source "../../../../../../libs/shared/ts/src/constants/preferences.ts";
 @source "../../../../../../libs/shared/ts/src/constants/reaction-badge.ts";
 @source "../../../../../../libs/shared/ts/src/constants/routes.ts";
 @source "../../../../../../libs/shared/ts/src/constants/starter-prompts.ts";
@@ -457,9 +458,12 @@
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
+@source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
+@source "../../../../../../libs/shared/ts/src/settings/memories.ts";
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
+@source "../../../../../../libs/shared/ts/src/settings/skills.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
@@ -806,7 +810,6 @@
 @source "../../../features/memory/components/MemoryTimeline.tsx";
 @source "../../../features/memory/components/MemoryTree.tsx";
 @source "../../../features/memory/hooks/useMemoryActions.ts";
-@source "../../../features/memory/hooks/useMemoryListData.ts";
 @source "../../../features/memory/utils/graphAdapter.ts";
 @source "../../../features/mobile-connect/api/mobileConnectApi.ts";
 @source "../../../features/mobile-connect/components/PairingQr.tsx";
@@ -1043,7 +1046,6 @@
 @source "../../../features/skills/components/SkillsManagement.tsx";
 @source "../../../features/skills/components/SkillTargetIcon.tsx";
 @source "../../../features/skills/components/SkillTargetSelect.tsx";
-@source "../../../features/skills/hooks/useSkills.ts";
 @source "../../../features/support/api/supportApi.ts";
 @source "../../../features/support/components/ContactSupportModal.tsx";
 @source "../../../features/support/components/SelfHostedSupportNotice.tsx";

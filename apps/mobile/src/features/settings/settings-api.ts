@@ -1,12 +1,26 @@
 import type {
+  AuthenticatedUserResponse,
   ChannelPreferences,
   DisconnectPlatformResponse,
   GetPlatformLinksResponse,
   InitiatePlatformConnectResponse,
+  InstructionsResponse,
+  MemoryListResponse,
+  MemorySearchResult,
+  OnboardingPreferences,
+  QrDevicesResponse,
   QuietHours,
+  SkillListResponse,
+  SkillTargetsResponse,
+  UpdateInstructionsRequest,
   UserSubscriptionStatus,
 } from "@gaia/shared/api/generated";
-import type { PlatformLinksApi, PreferencesApi } from "@gaia/shared/settings";
+import type {
+  MemoryListApi,
+  PlatformLinksApi,
+  PreferencesApi,
+  SkillsApi,
+} from "@gaia/shared/settings";
 import { api } from "@/lib/api";
 
 const CHANNELS_PATH = "/notifications/preferences/channels";
@@ -39,3 +53,58 @@ export const subscriptionStatusQuery = {
 
 export const planName = ({ current_plan, plan_type }: UserSubscriptionStatus) =>
   current_plan?.name || (plan_type === "pro" ? "GAIA Pro" : "GAIA Free");
+
+export const profileApi = {
+  updateName: (name: string) =>
+    api.patch("/user/me", undefined, { form: { name } }),
+  updateTimezone: (timezone: string) =>
+    api.patch("/user/timezone", undefined, { form: { timezone } }),
+  updatePreferences: (preferences: OnboardingPreferences) =>
+    api.patch("/onboarding/preferences", preferences),
+  unlinkPhone: (id: string) => api.delete(`/mobile-auth/devices/${id}`),
+};
+
+export const accountQuery = {
+  queryKey: ["user", "me"],
+  queryFn: () => api.get<AuthenticatedUserResponse>("/user/me"),
+};
+
+export const linkedPhonesQuery = {
+  queryKey: ["user", "linked-phones"],
+  queryFn: async () =>
+    (await api.get<QrDevicesResponse>("/mobile-auth/devices")).devices,
+};
+
+export const instructionsApi = {
+  update: (scope: string, body: UpdateInstructionsRequest) =>
+    api.put<InstructionsResponse>(`/instructions/${scope}`, body),
+};
+
+export const instructionsQuery = (scope: string) => ({
+  queryKey: ["instructions", scope],
+  queryFn: () => api.get<InstructionsResponse>(`/instructions/${scope}`),
+});
+
+export const memoryApi: MemoryListApi & {
+  create: (content: string) => Promise<unknown>;
+  update: (id: string, content: string) => Promise<unknown>;
+  forget: (id: string) => Promise<unknown>;
+} = {
+  listMemories: ({ page, page_size }) =>
+    api.get<MemoryListResponse>(`/memory?page=${page}&page_size=${page_size}`),
+  searchMemories: (query) =>
+    api.get<MemorySearchResult>(
+      `/memory/search?limit=20&q=${encodeURIComponent(query)}`,
+    ),
+  create: (content) => api.post("/memory", { content }),
+  update: (id, content) => api.patch(`/memory/${id}`, { content }),
+  forget: (id) => api.delete(`/memory/${id}`),
+};
+
+export const skillsApi: SkillsApi = {
+  listSkills: () => api.get<SkillListResponse>("/skills"),
+  listTargets: () => api.get<SkillTargetsResponse>("/skills/targets"),
+  enableSkill: (id) => api.patch(`/skills/${id}/enable`),
+  disableSkill: (id) => api.patch(`/skills/${id}/disable`),
+  deleteSkill: (id) => api.delete(`/skills/${id}`),
+};

@@ -21,6 +21,7 @@ import {
   useLiveConversation,
   useOpenConversation,
 } from "@/features/chat/live-store";
+import { useFollowTimezone } from "@/features/settings/hooks/useFollowTimezone";
 import { useSessionStore } from "@/lib/session";
 import { colors } from "@/ui/theme";
 import { ChatDrawer } from "./chat/ChatDrawer";
@@ -39,6 +40,7 @@ function showConversation(id: string | null): void {
 export function ChatScreen() {
   const insets = useSafeAreaInsets();
   const session = useSessionStore((state) => state.session);
+  useFollowTimezone(session !== null);
   const activeId = useConversationListStore(
     (state) => state.activeConversationId,
   );

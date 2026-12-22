@@ -2,19 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { View } from "react-native";
-import { Button } from "@/components/card-kit/button";
 import { Text } from "@/components/card-kit/elements";
 import { Skeleton } from "@/components/card-kit/loading";
 import { Avatar } from "@/components/card-kit/media";
 import {
-  BubbleChatIcon,
   ConnectIcon,
   CreditCardIcon,
   CustomerSupportIcon,
-  Logout02Icon,
+  MagicWand01Icon,
   Notification01Icon,
+  Settings01Icon,
 } from "@/components/icons";
-import { confirmSignOut } from "@/features/auth/confirm-sign-out";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -54,17 +52,29 @@ export default function SettingsRoute() {
 
   return (
     <SettingsScreen title="Settings" testID="settings-screen">
-      <View className="items-center gap-1 py-2">
-        <Avatar
-          src={user.picture}
-          name={user.name}
-          className="mb-2 size-20 text-3xl"
+      <SettingsGroup>
+        <SettingsRow
+          label={user.name}
+          detail={user.email}
+          icon={
+            <Avatar
+              src={user.picture}
+              name={user.name}
+              className="size-12 text-xl"
+            />
+          }
+          pushes
+          onPress={() => router.push("/settings/account")}
         />
-        <Text className="text-xl font-semibold">{user.name}</Text>
-        <Text className="text-sm text-zinc-400">{user.email}</Text>
-      </View>
+      </SettingsGroup>
 
       <SettingsGroup>
+        <SettingsRow
+          label="Personalize"
+          icon={<MagicWand01Icon {...ICON} />}
+          pushes
+          onPress={() => router.push("/settings/personalize")}
+        />
         <SettingsRow
           label="Notifications"
           icon={<Notification01Icon {...ICON} />}
@@ -72,45 +82,30 @@ export default function SettingsRoute() {
           onPress={() => router.push("/settings/notifications")}
         />
         <SettingsRow
-          label="Connected apps"
+          label="Connections"
           icon={<ConnectIcon {...ICON} />}
           pushes
-          onPress={() => router.push("/settings/connected-apps")}
-        />
-        <SettingsRow
-          label="Chat apps"
-          icon={<BubbleChatIcon {...ICON} />}
-          pushes
-          onPress={() => router.push("/settings/chat-apps")}
+          onPress={() => router.push("/settings/connections")}
         />
       </SettingsGroup>
 
       <SettingsGroup>
         <PlanRow />
-        <SettingsRow
-          label="Help and feedback"
-          icon={<CustomerSupportIcon {...ICON} />}
-          pushes
-          onPress={() => router.push("/settings/help")}
-        />
       </SettingsGroup>
 
       <View className="gap-3">
         <SettingsGroup>
           <SettingsRow
-            label="Sign out"
-            detail="Sign out of your account on this phone"
-            trailing={
-              <Button
-                variant="danger-soft"
-                size="sm"
-                aria-label="Sign out"
-                onPress={confirmSignOut}
-              >
-                <Logout02Icon className="size-4" />
-                <Text>Sign out</Text>
-              </Button>
-            }
+            label="App"
+            icon={<Settings01Icon {...ICON} />}
+            pushes
+            onPress={() => router.push("/settings/app")}
+          />
+          <SettingsRow
+            label="Help and feedback"
+            icon={<CustomerSupportIcon {...ICON} />}
+            pushes
+            onPress={() => router.push("/settings/help")}
           />
         </SettingsGroup>
         <Text className="text-center text-xs text-zinc-500">
