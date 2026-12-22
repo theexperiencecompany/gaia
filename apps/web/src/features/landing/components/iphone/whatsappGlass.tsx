@@ -5,16 +5,14 @@
 import Image from "next/image";
 import {
   COMPOSER_CONTROL,
+  GLASS,
   GLASS_COMPOSER_CLASS,
   GLASS_HEADER_CLASS,
   GLASS_ICON,
-  GlassCircle,
-  type GlassComposerProps,
-  GlassField,
   HEADER_CONTROL,
-} from "./glassParts";
+} from "./glass";
+import { GlassCircle, type GlassComposerProps, GlassField } from "./glassParts";
 import { BackChevron, CameraIcon, MicIcon } from "./icons";
-import { GLASS } from "./ios26";
 
 /** WhatsApp: back circle, an avatar-and-name pill, and a video-and-call pill on the right. */
 export function WhatsAppGlassHeader({

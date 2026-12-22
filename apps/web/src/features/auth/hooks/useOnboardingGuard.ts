@@ -1,6 +1,8 @@
 import { RedirectType, redirect } from "next/navigation";
+import { GUEST_WELCOME_PATH } from "@/features/pricing/constants";
 import { useEntitlement } from "@/features/pricing/hooks/useEntitlement";
 import { usePendingCheckout } from "@/features/pricing/hooks/usePendingCheckout";
+import { readGuestCheckout } from "@/features/pricing/lib/guestCheckout";
 import { usePathname } from "@/i18n/navigation";
 
 import { useCurrentUser } from "./useCurrentUser";
@@ -16,6 +18,9 @@ export const useOnboardingGuard = () => {
 
   // Only proceed if user data is loaded with email and onboarding data is available
   if (!user?.email || user.onboarding === undefined) return;
+
+  // Paid before signing up: claim it first, or the wizard would ask them to pay again.
+  if (readGuestCheckout()) redirect(GUEST_WELCOME_PATH, RedirectType.replace);
 
   // Resolved during render, not an effect, so a guarded page never paints
   // before redirecting. Replaces (not pushes), like every guard — a pushed

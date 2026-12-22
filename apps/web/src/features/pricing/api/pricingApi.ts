@@ -1,9 +1,11 @@
 import type {
+  ClaimGuestCheckoutRequest,
   CreateCheckoutSessionRequest,
   CreateSubscriptionRequest,
   CreateSubscriptionResponse,
   CustomerPortalLink,
   DiscountCodesResponse,
+  GuestCheckoutResponse,
   PaymentHistoryEntry,
   PaymentVerificationResponse,
   PlanResponse,
@@ -59,6 +61,23 @@ class PricingApi {
     data: CreateCheckoutSessionRequest,
   ): Promise<CreateSubscriptionResponse> {
     return api.post("/api/v1/payments/checkout-session", { body: data });
+  }
+
+  // Mint a checkout for a visitor with no account; they sign up after paying.
+  createGuestCheckout(
+    data: CreateCheckoutSessionRequest,
+  ): Promise<GuestCheckoutResponse> {
+    return api.post("/api/v1/payments/guest-checkout", { body: data });
+  }
+
+  // Attach a paid guest checkout to the account that is signed in now.
+  claimGuestCheckout(
+    data: ClaimGuestCheckoutRequest,
+  ): Promise<PaymentVerificationResponse> {
+    return api.post("/api/v1/payments/guest-checkout/claim", {
+      body: data,
+      silent: true,
+    });
   }
 
   // Verify payment completion after redirect. `subscriptionId` (from the Dodo

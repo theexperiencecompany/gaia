@@ -222,6 +222,8 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/payments/checkout-session",
         "/api/v1/payments/customer-portal",
         "/api/v1/payments/discount-codes",
+        "/api/v1/payments/guest-checkout",
+        "/api/v1/payments/guest-checkout/claim",
         "/api/v1/payments/invoices/payment_id",
         "/api/v1/payments/payment-history",
         "/api/v1/payments/plans",

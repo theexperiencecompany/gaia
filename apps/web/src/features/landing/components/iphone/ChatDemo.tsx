@@ -15,15 +15,18 @@ import { signupCtaHref } from "@/features/auth/utils/signupCta";
 import { BOT_LINKS } from "@/features/bots/constants";
 import { cn } from "@/lib/utils";
 import { vanityTarget } from "../../../../../vanity-redirects.mjs";
-import { GLASS_COMPOSER_CLEARANCE, GLASS_HEADER_CLEARANCE } from "./glassParts";
-import { MicIcon } from "./icons";
 import {
   DROPLET_DROP,
+  GLASS_COMPOSER_CLEARANCE,
+  GLASS_HEADER_CLEARANCE,
+  IOS26_BLUE,
+  IOS26_RECEIVED,
+} from "./glass";
+import { MicIcon } from "./icons";
+import {
   DropletTail,
   IMessageGlassComposer,
   IMessageGlassHeader,
-  IOS26_BLUE,
-  IOS26_RECEIVED,
 } from "./ios26";
 import { TelegramGlassComposer, TelegramGlassHeader } from "./telegramGlass";
 import { WhatsAppGlassComposer, WhatsAppGlassHeader } from "./whatsappGlass";
@@ -201,12 +204,12 @@ function useSequencedThread(
   const [showTyping, setShowTyping] = useState(false);
 
   useEffect(() => {
-    if (enabled) onRevealed?.(count);
-  }, [enabled, count, onRevealed]);
-
-  useEffect(() => {
     if (!enabled || !play || count >= base.length) return;
     const next = base[count];
+    const reveal = () => {
+      setCount(count + 1);
+      onRevealed?.(count + 1);
+    };
     const isLast = count === base.length - 1;
     const lead = (next.divider ? 300 : 500) + (isLast ? 700 : 0);
     const timers: number[] = [];
@@ -215,14 +218,14 @@ function useSequencedThread(
       timers.push(
         window.setTimeout(() => {
           setShowTyping(false);
-          setCount((c) => c + 1);
+          reveal();
         }, lead + 750),
       );
     } else {
-      timers.push(window.setTimeout(() => setCount((c) => c + 1), lead));
+      timers.push(window.setTimeout(() => reveal(), lead));
     }
     return () => timers.forEach(clearTimeout);
-  }, [enabled, play, count, base]);
+  }, [enabled, play, count, base, onRevealed]);
 
   if (!enabled) return base;
   const visible = base.slice(0, count);

@@ -3981,6 +3981,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/guest-checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Guest Checkout Endpoint
+         * @description Mint a Pro checkout for a visitor who has no account yet; they sign up after paying.
+         *
+         *     Unauthenticated on purpose. The claim token in the reply is the only way to attach
+         *     the paid subscription to an account later.
+         */
+        post: operations["payments_create_guest_checkout_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/guest-checkout/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Guest Checkout Endpoint
+         * @description Attach a guest checkout the signed-in user paid for before signing up.
+         */
+        post: operations["payments_claim_guest_checkout_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/invoices/{payment_id}": {
         parameters: {
             query?: never;
@@ -9174,6 +9217,22 @@ export interface components {
          */
         CheckoutSource: "paywall_modal" | "pricing_card" | "payment_retry" | "checkout_resume" | "onboarding" | "demo";
         /**
+         * ClaimGuestCheckoutRequest
+         * @description Proof that the signed-in user is the visitor who paid for this checkout.
+         */
+        ClaimGuestCheckoutRequest: {
+            /**
+             * Checkout Session Id
+             * @description Dodo checkout session ID
+             */
+            checkout_session_id: string;
+            /**
+             * Claim Token
+             * @description The token guest checkout returned
+             */
+            claim_token: string;
+        };
+        /**
          * CliInstallCommands
          * @description The GAIA CLI's install command per package manager.
          */
@@ -12358,6 +12417,27 @@ export interface components {
              * @enum {string}
              */
             trigger_name: "google_sheets_new_sheet";
+        };
+        /**
+         * GuestCheckoutResponse
+         * @description A checkout minted for a visitor with no account, and the token that claims it.
+         */
+        GuestCheckoutResponse: {
+            /**
+             * Checkout Session Id
+             * @description Dodo checkout session ID
+             */
+            checkout_session_id: string;
+            /**
+             * Checkout Url
+             * @description Hosted checkout URL
+             */
+            checkout_url: string;
+            /**
+             * Claim Token
+             * @description Shown once; the browser keeps it and sends it to the claim after sign-up
+             */
+            claim_token: string;
         };
         /**
          * HandoffDecision
@@ -22748,6 +22828,7 @@ export type ChannelPriorityList = components['schemas']['ChannelPriorityList'];
 export type ChartBlock = components['schemas']['ChartBlock'];
 export type ChartKind = components['schemas']['ChartKind'];
 export type CheckoutSource = components['schemas']['CheckoutSource'];
+export type ClaimGuestCheckoutRequest = components['schemas']['ClaimGuestCheckoutRequest'];
 export type CliInstallCommands = components['schemas']['CliInstallCommands'];
 export type CommunityIntegrationCreator = components['schemas']['CommunityIntegrationCreator'];
 export type CommunityIntegrationItem = components['schemas']['CommunityIntegrationItem'];
@@ -22923,6 +23004,7 @@ export type GoogleDocsDocumentUpdatedConfig = components['schemas']['GoogleDocsD
 export type GoogleDocsNewDocumentConfig = components['schemas']['GoogleDocsNewDocumentConfig'];
 export type GoogleSheetsNewRowConfig = components['schemas']['GoogleSheetsNewRowConfig'];
 export type GoogleSheetsNewSheetConfig = components['schemas']['GoogleSheetsNewSheetConfig'];
+export type GuestCheckoutResponse = components['schemas']['GuestCheckoutResponse'];
 export type HandoffDecision = components['schemas']['HandoffDecision'];
 export type HandoffDecisionRequest = components['schemas']['HandoffDecisionRequest'];
 export type HandoffDecisionResponse = components['schemas']['HandoffDecisionResponse'];
@@ -34491,6 +34573,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscountCodesResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_create_guest_checkout_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCheckoutSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestCheckoutResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_claim_guest_checkout_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimGuestCheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentVerificationResponse"];
                 };
             };
             /** @description Unprocessable Entity */

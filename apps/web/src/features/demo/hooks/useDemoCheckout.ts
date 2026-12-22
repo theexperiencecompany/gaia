@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { ADVERTISED_PRO_MONTHLY } from "@/features/pricing/advertisedPrice";
+import { useGuestCheckout } from "@/features/pricing/hooks/useGuestCheckout";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import { usePricingCardCta } from "@/features/pricing/hooks/usePricingCardCta";
 import { useProMonthlyPlan } from "@/features/pricing/hooks/useProMonthlyPlan";
@@ -17,8 +18,8 @@ interface DemoCheckout {
   /** A Pro subscriber has nothing to buy: the button opens GAIA instead. */
   isSubscribed: boolean;
   /**
-   * Opens Pro monthly checkout: straight away when signed in, after sign-in
-   * otherwise; a subscriber goes to their chats.
+   * Opens Pro monthly checkout straight away, signed in or not (a guest makes
+   * their account after paying); a subscriber goes to their chats.
    */
   start: () => Promise<void>;
 }
@@ -26,13 +27,13 @@ interface DemoCheckout {
 /** Where a subscriber's "open GAIA" lands. */
 const APP_HOME = "/c";
 
-/** The demo's one call to action, run through the pricing card's own checkout path. */
+/** The demo's one call to action: the pricing card's checkout when signed in, guest checkout when not. */
 export function useDemoCheckout(): DemoCheckout {
   const user = useCurrentUser();
   const { plan } = useProMonthlyPlan();
   const router = useRouter();
   const { isPaid, isUnknown } = useIsPaid();
-  const isSubscribed = !!user?.user_id && isPaid;
+  const guest = useGuestCheckout();
   const cta = usePricingCardCta({
     checkoutSource: "demo",
     price: plan?.amount ?? ADVERTISED_PRO_MONTHLY.amount,
@@ -45,14 +46,31 @@ export function useDemoCheckout(): DemoCheckout {
       hasActiveSubscription: isPaid,
     }),
   });
+  const dailyPrice = formatWholeOrCents(
+    getDailyPrice(ADVERTISED_PRO_MONTHLY.amount),
+    ADVERTISED_PRO_MONTHLY.currency,
+  );
+
+  if (!user?.user_id) {
+    return {
+      dailyPrice,
+      isDisabled: guest.isStarting,
+      isSubscribed: false,
+      start: () => guest.start("demo"),
+    };
+  }
+  if (isPaid) {
+    return {
+      dailyPrice,
+      isDisabled: false,
+      isSubscribed: true,
+      start: async () => router.push(APP_HOME),
+    };
+  }
   return {
-    dailyPrice: formatWholeOrCents(
-      getDailyPrice(ADVERTISED_PRO_MONTHLY.amount),
-      ADVERTISED_PRO_MONTHLY.currency,
-    ),
-    // The pricing card disables itself for its own current plan; here that plan opens the app.
-    isDisabled: isSubscribed ? false : cta.isCtaDisabled || !plan,
-    isSubscribed,
-    start: isSubscribed ? async () => router.push(APP_HOME) : cta.onGetStarted,
+    dailyPrice,
+    isDisabled: cta.isCtaDisabled || !plan,
+    isSubscribed: false,
+    start: cta.onGetStarted,
   };
 }

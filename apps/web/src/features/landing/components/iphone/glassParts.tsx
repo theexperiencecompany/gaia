@@ -3,22 +3,8 @@
 "use client";
 
 import type React from "react";
+import { COMPOSER_CONTROL, GLASS, GLASS_ICON } from "./glass";
 import { StickerIcon } from "./icons";
-import { GLASS } from "./ios26";
-
-export const GLASS_ICON = "#1C1C1E";
-export const HEADER_CONTROL = 44;
-export const COMPOSER_CONTROL = 40;
-/** Space the thread keeps clear under the floating header and over the composer. */
-export const GLASS_HEADER_CLEARANCE = 64;
-export const GLASS_COMPOSER_CLEARANCE = 60;
-
-/** Under the status bar when the phone draws edge to edge; 0 otherwise. */
-export const GLASS_HEADER_CLASS =
-  "pointer-events-none absolute inset-x-0 top-[var(--screen-inset-top,0px)] z-10 flex items-center gap-2 px-3 pt-1";
-/** Over the home indicator when the phone draws edge to edge; 0 otherwise. */
-export const GLASS_COMPOSER_CLASS =
-  "absolute inset-x-0 bottom-[var(--screen-inset-bottom,0px)] z-10 flex items-center gap-2 px-3 pb-2";
 
 export interface GlassComposerProps {
   value: string;

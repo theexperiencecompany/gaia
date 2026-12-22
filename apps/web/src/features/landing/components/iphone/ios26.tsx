@@ -8,38 +8,13 @@
 
 import Image from "next/image";
 import type React from "react";
-
-export const IOS26_BLUE = "#0088FF";
-export const IOS26_RECEIVED = "#E9E9EB";
-const IOS26_ICON = "#404040";
-const IOS26_PLACEHOLDER = "#CCCCCC";
-
-/** The Liquid Glass fill every floating control shares. */
-export const GLASS: React.CSSProperties = {
-  background: [
-    "linear-gradient(180deg, rgba(255,255,255,0.65) 0%, rgba(255,255,255,0) 55%)",
-    "linear-gradient(180deg, rgba(252,252,254,0.62) 0%, rgba(238,239,244,0.62) 100%)",
-  ].join(", "),
-  boxShadow: [
-    "0 0 0 0.5px rgba(0,0,0,0.08)",
-    "inset 0 1px 0.5px rgba(255,255,255,0.95)",
-    "inset 0 -1px 1px rgba(255,255,255,0.6)",
-    "inset 0 0 6px rgba(255,255,255,0.45)",
-    "0 1px 2px rgba(0,0,0,0.06)",
-    "0 6px 22px rgba(0,0,0,0.08)",
-  ].join(", "),
-  // The wallpaper behind reads as a soft, brighter blur, as Liquid Glass refracts it.
-  backdropFilter: "blur(14px) saturate(180%)",
-  WebkitBackdropFilter: "blur(14px) saturate(180%)",
-};
+import { DROPLET_DROP, GLASS, IOS26_ICON, IOS26_PLACEHOLDER } from "./glass";
 
 const DROPLET_SENT =
   "M-19.163 0C-19.104 0-19.053.04-19.006.076C-13.716 4.147-11.001 6.107-7.519 5.993C-7.352 5.988-7.274 5.79-7.385 5.666C-9.634 3.156-10.376 1.884-10.157.942C-10.018.011-8.325-2.243-7.048-3.693C-7.007-3.74-6.962-3.782-6.913-3.82C-2.705-7.115 0-12.241 0-18L-19.163-18Z";
 const DROPLET_RECEIVED =
   "M18.866 0C18.808 0 18.759.039 18.713.075C13.505 4.146 10.831 6.106 7.403 5.993C7.238 5.988 7.16 5.792 7.269 5.668C9.484 3.157 10.216 1.885 10 .942C9.853-.057 7.943-2.582 6.67-4C6.636-4.037 6.601-4.071 6.562-4.102C2.555-7.404 0-12.403 0-18L18.866-18Z";
 const DROPLET_W = 20;
-/** How far the droplet hangs below its bubble; the next bubble leaves room for it. */
-export const DROPLET_DROP = 6;
 
 /** The iOS 26 tail; render it before the bubble body so the body paints over it. */
 export function DropletTail({

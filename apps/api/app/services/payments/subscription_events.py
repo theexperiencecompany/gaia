@@ -114,13 +114,16 @@ class SubscriptionEventResult:
 async def resolve_subscription_owner(sub_data: DodoSubscriptionData) -> str | None:
     """Return the GAIA user this subscription belongs to.
 
-    Checkout stamps the user id into metadata; the customer email is the
-    fallback for sessions minted before that (or created in Dodo's dashboard).
+    Checkout stamps the user id into metadata; a guest checkout has no owner until
+    claimed. The customer email is the fallback for sessions made elsewhere.
     Callers acting on a client-supplied subscription id must compare this
     against the authenticated user before activating anything.
     """
     if sub_data.metadata.user_id:
         return sub_data.metadata.user_id
+    if sub_data.metadata.guest_claim_hash:
+        # Unclaimed guest checkout: only the claim may name the owner.
+        return None
 
     user = await user_repository.get_by_email(sub_data.customer.email)
     return str(user.id) if user else None

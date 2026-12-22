@@ -362,6 +362,7 @@
 @source "../../../features/pricing/components/CheckoutConfirming.tsx";
 @source "../../../features/pricing/components/EnterpriseCard.tsx";
 @source "../../../features/pricing/components/FAQAccordion.tsx";
+@source "../../../features/pricing/components/GuestWelcome.tsx";
 @source "../../../features/pricing/components/PaymentBackdrop.tsx";
 @source "../../../features/pricing/components/PlanFeature.tsx";
 @source "../../../features/pricing/components/PostPaymentReceipt.tsx";
@@ -378,6 +379,8 @@
 @source "../../../features/pricing/hooks/useAnnualSavings.ts";
 @source "../../../features/pricing/hooks/useCheckoutResume.ts";
 @source "../../../features/pricing/hooks/useDodoPayments.ts";
+@source "../../../features/pricing/hooks/useGuestCheckout.ts";
+@source "../../../features/pricing/hooks/useGuestCheckoutClaim.ts";
 @source "../../../features/pricing/hooks/useIsPaid.ts";
 @source "../../../features/pricing/hooks/usePendingCheckout.ts";
 @source "../../../features/pricing/hooks/usePricing.ts";
@@ -387,6 +390,7 @@
 @source "../../../features/pricing/hooks/useReceiptPrinterStage.ts";
 @source "../../../features/pricing/lib/dodoOverlay.ts";
 @source "../../../features/pricing/lib/dodoReturnUrl.ts";
+@source "../../../features/pricing/lib/guestCheckout.ts";
 @source "../../../features/pricing/lib/pendingCheckout.ts";
 @source "../../../features/pricing/lib/serverPricingApi.ts";
 @source "../../../features/pricing/stores/checkoutOverlayStore.ts";
@@ -463,6 +467,7 @@
 @source "../../[locale]/(unindexed)/desktop-login/page.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/self-host-server-form.tsx";
 @source "../../[locale]/(unindexed)/login/page.tsx";
+@source "../../[locale]/(unindexed)/welcome/page.tsx";
 @source "../../../features/landing/components/demo/ChatDemoSection.tsx";
 @source "../../../features/landing/components/demo/constants.ts";
 @source "../../../features/landing/components/demo/DemoChatHeader.tsx";
@@ -490,6 +495,7 @@
 @source "../../../features/landing/components/hero/HeroImage.tsx";
 @source "../../../features/landing/components/hero/HeroSection.tsx";
 @source "../../../features/landing/components/iphone/ChatDemo.tsx";
+@source "../../../features/landing/components/iphone/glass.ts";
 @source "../../../features/landing/components/iphone/glassParts.tsx";
 @source "../../../features/landing/components/iphone/icons.tsx";
 @source "../../../features/landing/components/iphone/ios26.tsx";

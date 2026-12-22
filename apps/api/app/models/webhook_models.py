@@ -32,6 +32,9 @@ class DodoSubscriptionMetadata(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     user_id: str | None = None
+    # Set on a guest checkout: the subscription belongs to whoever proves the
+    # matching claim token after signing up, never to whoever owns the payer's email.
+    guest_claim_hash: str | None = None
 
 
 class DodoWebhookCustomerRef(BaseModel):

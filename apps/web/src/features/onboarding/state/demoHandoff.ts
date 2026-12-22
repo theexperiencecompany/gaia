@@ -76,12 +76,13 @@ export function demoDraft(): Partial<OnboardingState> | null {
       ? stored.profession
       : null;
   // A role pain only counts for its own role: the API rejects it otherwise.
-  const allowed = needOptionsFor(profession).map((option) => option.value);
+  const allowed = new Set<string>(
+    needOptionsFor(profession).map((option) => option.value),
+  );
   const needs = (Array.isArray(stored.needs) ? stored.needs : [])
     .filter(
       (need): need is OnboardingNeed =>
-        typeof need === "string" &&
-        (allowed as readonly string[]).includes(need),
+        typeof need === "string" && allowed.has(need),
     )
     .slice(0, NEEDS_MAX_SELECTION);
   const heardFrom =

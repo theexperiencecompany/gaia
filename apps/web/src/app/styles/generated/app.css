@@ -792,6 +792,7 @@
 @source "../../../features/pricing/hooks/useUpgradeModal.ts";
 @source "../../../features/pricing/lib/dodoOverlay.ts";
 @source "../../../features/pricing/lib/dodoReturnUrl.ts";
+@source "../../../features/pricing/lib/guestCheckout.ts";
 @source "../../../features/pricing/lib/pendingCheckout.ts";
 @source "../../../features/pricing/stores/checkoutOverlayStore.ts";
 @source "../../../features/pricing/utils/annualSavings.ts";
@@ -1143,6 +1144,7 @@
 @source "../../../features/landing/components/demo/DummyComposer.tsx";
 @source "../../../features/landing/components/demo/DummySlashCommandDropdown.tsx";
 @source "../../../features/landing/components/iphone/ChatDemo.tsx";
+@source "../../../features/landing/components/iphone/glass.ts";
 @source "../../../features/landing/components/iphone/glassParts.tsx";
 @source "../../../features/landing/components/iphone/icons.tsx";
 @source "../../../features/landing/components/iphone/ios26.tsx";

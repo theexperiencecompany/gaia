@@ -105,3 +105,6 @@ PROCESSED_WEBHOOK_RETENTION: Final = timedelta(days=30)
 #: How long a claim that never got an outcome is kept: Dodo's eight attempts span
 #: about 27.5h, so one still claimed at 48h is never coming back.
 CLAIMED_WEBHOOK_RETENTION: Final = timedelta(hours=48)
+
+# Guest checkout: random bytes behind the claim token a visitor's browser keeps.
+GUEST_CLAIM_TOKEN_BYTES: Final = 32
