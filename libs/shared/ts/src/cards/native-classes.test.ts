@@ -41,7 +41,17 @@ describe("nativeClasses", () => {
   });
 
   it("keeps a screen-wide card inside the chat's margins", () => {
-    expect(nativeClasses("w-screen max-w-2xl").box).toBe("w-full max-w-2xl");
+    expect(nativeClasses("w-screen max-w-2xl").box).toBe("w-full");
+  });
+
+  it("gives every full-width card the same width, whatever desktop caps it at", () => {
+    expect(nativeClasses("w-full max-w-xs p-4").box).toBe("w-full p-4");
+    expect(nativeClasses("w-full max-w-96").box).toBe("w-full");
+    expect(nativeClasses("w-full max-w-(--breakpoint-sm)").box).toBe("w-full");
+  });
+
+  it("keeps a cap on something narrower than a card", () => {
+    expect(nativeClasses("max-w-32").box).toBe("max-w-32");
   });
 
   it("turns sibling spacing into a gap", () => {

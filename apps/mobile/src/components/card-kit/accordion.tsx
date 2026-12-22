@@ -1,4 +1,5 @@
 import { ChevronDown } from "@gaia/shared/cards/brand-icons";
+import { nativeClasses } from "@gaia/shared/cards/native-classes";
 import { Accordion as Hero, useAccordionItem } from "heroui-native/accordion";
 import type { ReactNode } from "react";
 import Animated, {
@@ -35,7 +36,7 @@ function Root({
     <Hero
       selectionMode="multiple"
       hideSeparator
-      className={className}
+      className={nativeClasses(className).box}
       defaultValue={[...defaultExpandedKeys]}
       value={expandedKeys ? [...expandedKeys] : undefined}
       onValueChange={change}
@@ -52,7 +53,7 @@ interface PartProps {
 
 function Item({ id, className, children }: PartProps & { id: string }) {
   return (
-    <Hero.Item value={id} className={className}>
+    <Hero.Item value={id} className={nativeClasses(className).box}>
       {children}
     </Hero.Item>
   );

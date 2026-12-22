@@ -32,6 +32,7 @@ const LINE_CLAMP = /^line-clamp-(\d+)$/;
 const GRID_COLUMNS = /^grid-cols-(\d+)$/;
 const MIN_WIDTH_PX = /^min-w-\[(\d+)px\]$/;
 const FLEX_DIRECTION = /^flex-(?:row|col)/;
+const FULL_WIDTH = new Set(["w-full", "w-screen"]);
 const FIT_CONTENT = new Set(["w-fit", "inline-block"]);
 
 function boxClasses(classes: readonly string[]): string {
@@ -42,12 +43,15 @@ function boxClasses(classes: readonly string[]): string {
       name.startsWith("max-w-") ||
       Number(MIN_WIDTH_PX.exec(name)?.[1] ?? 0) >= PHONE_CARD_WIDTH_PX,
   );
+  // Desktop caps a card's width; on a phone every full-width card is as wide as the chat.
+  const isFullWidth = classes.some((name) => FULL_WIDTH.has(name));
   const row = isRow ? ["flex-row"] : [];
   const box = classes.flatMap((name) => {
     if (name === "flex") return ["flex", ...row];
     if (name === "inline-flex") return ["flex", "self-start", ...row];
     // A card on a phone sits inside the chat's margins, never edge to edge.
     if (name === "w-screen") return ["w-full"];
+    if (isFullWidth && name.startsWith("max-w-")) return [];
     if (FIT_CONTENT.has(name)) return fillsPhone ? [] : ["self-start"];
     if (fillsPhone && MIN_WIDTH_PX.test(name)) return ["w-full"];
     const space = SIBLING_SPACE.exec(name);
