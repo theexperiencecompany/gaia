@@ -1,0 +1,260 @@
+#!/usr/bin/env node
+/**
+ * Open every page in both themes, screenshot it, and measure whether its text can be read.
+ *
+ * Contrast is measured on pixels, not on CSS: each run of text is compared with a second
+ * screenshot taken with all text hidden, so photos, gradients, blur and overlays count as
+ * the reader sees them. A finding is text that is hard to read in light and was easier in
+ * dark; what dark already gets wrong is not this theme's regression.
+ *
+ *   node scripts/theme-sweep.mjs --base http://localhost:3000 --out <dir> [--only <substring>]
+ *
+ * Exits 1 when light has findings. The report is <dir>/report.json; shots are <dir>/<theme>/.
+ */
+import { globSync } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { chromium } from "playwright-core";
+import sharp from "sharp";
+import { VALID_SECTIONS } from "../src/features/settings/config/sectionKeys.ts";
+
+const { values: args } = parseArgs({
+  options: {
+    base: { type: "string", default: "http://localhost:3000" },
+    out: { type: "string" },
+    only: { type: "string", default: "" },
+    workers: { type: "string", default: "6" },
+    chrome: { type: "string" },
+  },
+});
+if (!args.out) throw new Error("theme-sweep: --out <dir> is required");
+
+const APP = path.resolve(import.meta.dirname, "../src/app/[locale]");
+const VIEWPORT = { width: 1440, height: 900 };
+const MAX_PAGE_HEIGHT = 9000;
+const NAVIGATION_TIMEOUT_MS = 60_000;
+const SETTLE_MS = 1200;
+const READABLE = 4.5;
+const READABLE_LARGE = 3;
+/** How far light may trail dark before a miss counts, so rounding is not a finding. */
+const DARK_TOLERANCE = 0.9;
+const THEMES = ["dark", "light"];
+
+/** One real value for each dynamic segment; a page whose segment is not here fails the sweep by name. */
+const PARAMS = {
+  section: VALID_SECTIONS,
+  priority: ["high"],
+};
+
+/** Every page.tsx as a URL. Dynamic marketing pages take their first link from the index page above them. */
+function staticRoutes() {
+  const routes = [];
+  const dynamic = [];
+  for (const file of globSync("**/page{.dev,}.tsx", { cwd: APP })) {
+    const segments = path.dirname(file).split(path.sep).filter((s) => s !== "." && !/^\(.*\)$/.test(s));
+    const open = segments.filter((s) => s.startsWith("["));
+    const url = `/${segments.join("/")}`;
+    if (!open.length) routes.push(url);
+    else if (open.length === 1 && PARAMS[open[0].slice(1, -1)]) {
+      for (const value of PARAMS[open[0].slice(1, -1)]) routes.push(url.replace(open[0], value));
+    } else dynamic.push(url);
+  }
+  return { routes, dynamic };
+}
+
+/** The first link on any visited page that fits a dynamic route, e.g. /blog/[slug] -> /blog/some-post. */
+function fillDynamic(dynamic, links, taken) {
+  const found = [];
+  const missing = [];
+  for (const route of dynamic) {
+    const pattern = new RegExp(`^${route.replace(/\[[^\]]+\]/g, "[^/?#]+")}$`);
+    const link = [...links].find((l) => pattern.test(l) && !taken.has(l));
+    if (link) found.push(link);
+    else missing.push(route);
+  }
+  return { found, missing };
+}
+
+/** Runs in the page: every visible line of text with its box, colour and size. */
+function collectText() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const rgba = (color) => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const runs = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const el = node.parentElement;
+    if (!node.textContent.trim() || !el || el.closest("script,style,noscript,nextjs-portal,[data-theme-tweaker],[data-agentation-root],[aria-hidden=true]")) continue;
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = [...range.getClientRects()].find((r) => r.width > 3 && r.height > 5);
+    if (!box) continue;
+    const style = getComputedStyle(el);
+    if (style.webkitTextFillColor === "rgba(0, 0, 0, 0)" || style.backgroundClip === "text") continue;
+    let opacity = 1;
+    let disabled = false;
+    for (let e = el; e; e = e.parentElement) {
+      opacity *= Number(getComputedStyle(e).opacity);
+      disabled ||= e.matches(":disabled,[aria-disabled=true],[data-disabled=true]");
+    }
+    // Where another element covers the text (a modal, a sticky bar), nobody reads it.
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const color = rgba(style.color);
+    const size = Number.parseFloat(style.fontSize);
+    runs.push({
+      text: node.textContent.trim().slice(0, 40),
+      cls: String(el.className?.baseVal ?? el.className).slice(0, 140),
+      where: el.closest("[data-fixture],section[id],header,footer,nav,aside,[role=dialog]")?.getAttribute("data-fixture") ?? "",
+      marked: Boolean(el.closest(".on-media")),
+      x: x + scrollX,
+      y: y + scrollY,
+      left: box.left + scrollX,
+      top: box.top + scrollY,
+      width: box.width,
+      height: box.height,
+      color: [...color.slice(0, 3), color[3] * opacity],
+      large: size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700),
+      disabled,
+    });
+  }
+  return runs;
+}
+
+const channel = (v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** The contrast most of the text's box has: the 20th percentile over the painted pixels behind it. */
+function measure(run, image) {
+  const ratios = [];
+  const step = Math.max(1, Math.floor(run.width / 24));
+  for (let y = Math.max(0, Math.floor(run.top)); y < Math.min(image.height, run.top + run.height); y += 3) {
+    for (let x = Math.max(0, Math.floor(run.left)); x < Math.min(image.width, run.left + run.width); x += step) {
+      const i = (y * image.width + x) * image.channels;
+      const back = [image.data[i], image.data[i + 1], image.data[i + 2]];
+      const ink = run.color.slice(0, 3).map((c, k) => c * run.color[3] + back[k] * (1 - run.color[3]));
+      ratios.push(contrast(ink, back));
+    }
+  }
+  if (!ratios.length) return null;
+  ratios.sort((a, b) => a - b);
+  return Number(ratios[Math.floor(ratios.length * 0.2)].toFixed(2));
+}
+
+async function visit(context, route, theme) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message.slice(0, 200)));
+  try {
+    const response = await page.goto(args.base + route, { waitUntil: "load", timeout: NAVIGATION_TIMEOUT_MS });
+    await page.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;transition:none!important;caret-color:transparent!important}nextjs-portal,[data-theme-tweaker]{display:none!important}" });
+    // Scroll through once so sections that mount or fade in on view are on the page.
+    await page.evaluate(async (max) => {
+      for (let y = 0; y < Math.min(document.documentElement.scrollHeight, max); y += 700) {
+        scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      scrollTo(0, 0);
+    }, MAX_PAGE_HEIGHT);
+    await page.waitForTimeout(SETTLE_MS);
+    const applied = await page.evaluate(() => document.documentElement.classList.contains("light"));
+    if (applied !== (theme === "light")) throw new Error(`page did not render in ${theme}`);
+    const runs = await page.evaluate(collectText);
+    const height = await page.evaluate((max) => Math.min(document.documentElement.scrollHeight, max), MAX_PAGE_HEIGHT);
+    const clip = { x: 0, y: 0, width: VIEWPORT.width, height: Math.max(height, VIEWPORT.height) };
+    const name = route === "/" ? "home" : route.slice(1).replaceAll("/", "__");
+    await page.screenshot({ path: path.join(args.out, theme, `${name}.png`), fullPage: true, clip });
+    await page.addStyleTag({ content: "*,*::before,*::after,::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important}" });
+    const bare = await page.screenshot({ fullPage: true, clip });
+    const { data, info } = await sharp(bare).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const image = { data, width: info.width, height: info.height, channels: info.channels };
+    const links = await page.evaluate(() => [...document.querySelectorAll("a[href^='/']")].map((a) => a.getAttribute("href").split(/[?#]/)[0]));
+    return {
+      status: response?.status() ?? 0,
+      landed: new URL(page.url()).pathname,
+      errors,
+      links,
+      runs: runs.map((run) => ({ ...run, ratio: measure(run, image) })).filter((run) => run.ratio !== null),
+    };
+  } finally {
+    await page.close();
+  }
+}
+
+/** Text that is below the readable bar in light and reads worse than the same text in dark. */
+function regressions(dark, light) {
+  const inDark = new Map();
+  for (const run of dark.runs) {
+    const key = `${run.text}|${run.cls}`;
+    inDark.set(key, Math.min(inDark.get(key) ?? Number.POSITIVE_INFINITY, run.ratio));
+  }
+  return light.runs.filter((run) => {
+    if (run.disabled) return false;
+    const bar = run.large ? READABLE_LARGE : READABLE;
+    const before = inDark.get(`${run.text}|${run.cls}`) ?? bar;
+    return run.ratio < bar && run.ratio < Math.min(before, bar) * DARK_TOLERANCE;
+  });
+}
+
+async function pool(items, size, work) {
+  const queue = [...items];
+  await Promise.all(
+    Array.from({ length: size }, async () => {
+      while (queue.length) await work(queue.shift());
+    }),
+  );
+}
+
+const browser = await chromium.launch({ executablePath: args.chrome });
+const contexts = Object.fromEntries(
+  await Promise.all(
+    THEMES.map(async (theme) => {
+      const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: "reduce", colorScheme: theme });
+      await context.addInitScript((t) => localStorage.setItem("gaia-theme", t), theme);
+      return [theme, context];
+    }),
+  ),
+);
+for (const theme of THEMES) await fs.mkdir(path.join(args.out, theme), { recursive: true });
+
+const report = [];
+const links = new Set();
+async function sweep(route) {
+  try {
+    const [dark, light] = [await visit(contexts.dark, route, "dark"), await visit(contexts.light, route, "light")];
+    for (const link of light.links) links.add(link);
+    const findings = regressions(dark, light);
+    report.push({ route, status: light.status, landed: light.landed, checked: light.runs.length, errors: light.errors, findings });
+    console.log(`${findings.length ? "FAIL" : "ok  "} ${route} (${light.runs.length} texts, ${findings.length} hard to read${light.landed === route ? "" : `, landed on ${light.landed}`})`);
+  } catch (error) {
+    report.push({ route, failed: error.message });
+    console.log(`ERR  ${route}: ${error.message.split("\n")[0]}`);
+  }
+}
+
+const { routes, dynamic } = staticRoutes();
+const wanted = (route) => route.includes(args.only);
+await pool(routes.filter(wanted), Number(args.workers), sweep);
+const { found, missing } = fillDynamic(dynamic.filter(wanted), links, new Set(routes));
+await pool(found, Number(args.workers), sweep);
+await browser.close();
+
+report.sort((a, b) => (b.findings?.length ?? 0) - (a.findings?.length ?? 0));
+await fs.writeFile(path.join(args.out, "report.json"), JSON.stringify({ report, missing }, null, 1));
+const bad = report.filter((r) => r.failed || r.findings.length);
+console.log(`\n${report.length} pages, ${bad.length} with problems; no link found for: ${missing.join(", ") || "none"}`);
+process.exit(bad.length ? 1 : 0);

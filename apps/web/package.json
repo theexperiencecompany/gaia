@@ -46,7 +46,8 @@
     "doctor": "npx react-doctor@0.9.12",
     "audit:css": "node scripts/audit-tailwind-classes.mjs",
     "area-css": "node scripts/generate-area-css.mjs",
-    "palette": "node scripts/generate-palette.mjs"
+    "palette": "node scripts/generate-palette.mjs",
+    "theme:sweep": "node scripts/theme-sweep.mjs"
   },
   "dependencies": {
     "@gaia/artifacts": "workspace:*",
@@ -189,6 +190,7 @@
     "miniflare": "^4.20260708.1",
     "oxc-parser": "^0.155.0",
     "oxc-resolver": "^11.24.2",
+    "playwright-core": "1.65.1",
     "schema-dts": "^1.1.5",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5",
