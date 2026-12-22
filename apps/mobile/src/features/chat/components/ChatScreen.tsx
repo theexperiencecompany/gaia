@@ -5,7 +5,6 @@ import {
 } from "@gaia/shared/conversation";
 import { getRandomThinkingMessage } from "@gaia/shared/utils";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { TextInput } from "react-native";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useConversationListStore } from "@/features/chat/chat-stores";
@@ -23,6 +22,7 @@ import {
 } from "@/features/chat/live-store";
 import { useFollowTimezone } from "@/features/settings/hooks/useFollowTimezone";
 import { useSessionStore } from "@/lib/session";
+import type { TextInputRef } from "@/ui/SearchField";
 import { colors } from "@/ui/theme";
 import { ChatDrawer } from "./chat/ChatDrawer";
 import { ChatHeader } from "./chat/ChatHeader";
@@ -47,7 +47,7 @@ export function ChatScreen() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const draft = useDraftStore((state) => state.draft);
   const setDraft = useDraftStore((state) => state.setDraft);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputRef>(null);
 
   const opened = useOpenedConversationSync(activeId);
 

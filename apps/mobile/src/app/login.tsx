@@ -1,9 +1,9 @@
 import { Image } from "expo-image";
 import { Redirect, useRouter } from "expo-router";
-import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { QrCode01Icon } from "@/components/icons";
 import type { LoginProvider } from "@/features/auth/auth-api";
 import { signInWithProvider } from "@/features/auth/auth-store";
 import { AppleLogo } from "@/features/auth/components/AppleLogo";
@@ -106,13 +106,7 @@ export default function LoginScreen() {
         <SignInButton
           testID="login-qr-scan-button"
           label="Scan from your computer"
-          icon={
-            <SymbolView
-              name="qrcode.viewfinder"
-              size={22}
-              tintColor={colors.text}
-            />
-          }
+          icon={<QrCode01Icon size={22} color={colors.text} />}
           disabled={busy !== null}
           onPress={() => router.push("/auth/scan")}
         />

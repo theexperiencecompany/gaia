@@ -1,6 +1,7 @@
 import {
   Button,
   Host,
+  Image,
   Menu,
   RNHostView,
   Section,
@@ -36,11 +37,12 @@ export function SystemMenu({
             {items.map((item) => (
               <Button
                 key={item.label}
-                label={item.label}
-                systemImage={item.symbol}
                 role={item.isDanger ? "destructive" : "default"}
                 onPress={item.onPress}
-              />
+              >
+                <Image assetName={item.icon} />
+                <Text>{item.label}</Text>
+              </Button>
             ))}
           </Section>
         ))}

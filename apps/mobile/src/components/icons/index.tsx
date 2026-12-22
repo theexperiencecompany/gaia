@@ -15,7 +15,7 @@ import type { GaiaIconComponent, IconProps } from "./types";
 export { AppIcon } from "./app-icon";
 export type { AnyIcon, GaiaIconComponent, IconProps } from "./types";
 
-type IconName = keyof typeof iconPathData;
+export type IconName = keyof typeof iconPathData;
 
 interface IconShapes {
   viewBox: string;
@@ -298,3 +298,6 @@ export const WorkflowSquare10Icon = registry.WorkflowSquare10Icon;
 export const Wrench01Icon = registry.Wrench01Icon;
 export const Xml01Icon = registry.Xml01Icon;
 export const ZapIcon = registry.ZapIcon;
+export const QrCode01Icon = registry.QrCode01Icon;
+export const SparklesIcon = registry.SparklesIcon;
+export const RefreshIcon = registry.RefreshIcon;

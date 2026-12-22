@@ -2,14 +2,15 @@ import type { MyIntegrationItem } from "@gaia/shared/api/generated";
 import {
   CONNECT_ACTION_LABEL,
   INTEGRATION_STATE_ORDER,
+  type IntegrationConnectionState,
   integrationConnectionState,
 } from "@gaia/shared/utils";
 import { useState } from "react";
-import { Linking, TextInput, View } from "react-native";
+import { Linking, View } from "react-native";
 import { toast } from "sonner-native";
 import { Text } from "@/components/card-kit/elements";
 import { Spinner } from "@/components/card-kit/loading";
-import { Search01Icon } from "@/components/icons";
+import { InternetIcon } from "@/components/icons";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
@@ -20,7 +21,16 @@ import {
   SettingsSkeleton,
 } from "@/features/settings/components/SettingsStates";
 import { webUrl } from "@/lib/constants";
-import { colors } from "@/ui/theme";
+import { cn } from "@/lib/utils";
+import { SearchField } from "@/ui/SearchField";
+
+/** Web's sidebar dots: green when connected, amber when it needs the user again. */
+const STATE_DOT: Record<IntegrationConnectionState, string | null> = {
+  connected: "bg-success",
+  pending: "bg-warning",
+  expired: "bg-warning",
+  disconnected: null,
+};
 
 const stateOrder = (item: MyIntegrationItem) =>
   INTEGRATION_STATE_ORDER[integrationConnectionState(item.status)];
@@ -76,15 +86,22 @@ function AppRow({ app }: { app: MyIntegrationItem }) {
       trailing={
         isConnecting ? (
           <Spinner size="sm" />
-        ) : isConnected || canConnect ? (
-          <Text
-            className={
-              isConnected ? "text-sm text-zinc-400" : "text-sm text-accent"
-            }
-          >
-            {CONNECT_ACTION_LABEL[state]}
-          </Text>
-        ) : null
+        ) : (
+          <View className="flex-row items-center gap-2.5">
+            {canConnect && (
+              <Text className="text-sm text-accent">
+                {CONNECT_ACTION_LABEL[state]}
+              </Text>
+            )}
+            {app.isPublic && <InternetIcon size={16} className="text-accent" />}
+            {STATE_DOT[state] && (
+              <View
+                accessibilityLabel={isConnected ? "Connected" : undefined}
+                className={cn("size-2 rounded-full", STATE_DOT[state])}
+              />
+            )}
+          </View>
+        )
       }
       onPress={canConnect && !isConnecting ? () => void connect() : undefined}
     />
@@ -118,21 +135,7 @@ export default function ConnectedAppsRoute() {
 
   return (
     <SettingsScreen title="Connected apps">
-      <View className="h-12 flex-row items-center gap-2 rounded-2xl bg-zinc-800/60 px-4">
-        <Search01Icon size={18} className="text-zinc-400" />
-        <TextInput
-          accessibilityLabel="Search apps"
-          className="flex-1 p-0 text-base text-zinc-100"
-          style={{ fontFamily: "Inter_400Regular" }}
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search apps"
-          placeholderTextColor={colors.textMuted}
-          autoCorrect={false}
-          autoCapitalize="none"
-          returnKeyType="search"
-        />
-      </View>
+      <SearchField label="Search apps" value={search} onChange={setSearch} />
       {renderApps()}
     </SettingsScreen>
   );

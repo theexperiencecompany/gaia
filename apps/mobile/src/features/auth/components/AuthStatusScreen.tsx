@@ -1,4 +1,3 @@
-import { SymbolView } from "expo-symbols";
 import {
   ActivityIndicator,
   Pressable,
@@ -6,6 +5,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Alert01Icon } from "@/components/icons";
 import { GlassSurface } from "@/ui/glass";
 import { colors, fonts, radii } from "@/ui/theme";
 
@@ -32,11 +32,7 @@ export function AuthStatusScreen({
           {phase === "working" ? (
             <ActivityIndicator size="small" color={colors.accent} />
           ) : (
-            <SymbolView
-              name="exclamationmark.triangle.fill"
-              size={24}
-              tintColor={colors.danger}
-            />
+            <Alert01Icon size={24} color={colors.danger} />
           )}
         </View>
         <Text style={styles.title}>{title}</Text>

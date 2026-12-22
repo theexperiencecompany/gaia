@@ -1,4 +1,3 @@
-import { ChevronLeft } from "@gaia/shared/cards/brand-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ExpoLinking from "expo-linking";
 import { useRouter } from "expo-router";
@@ -15,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { completeQrLogin } from "@/features/auth/auth-store";
 import { ApiError } from "@/lib/api";
 import { CLOUD_API_ORIGIN } from "@/lib/constants";
-import { GlassIconButton } from "@/ui/GlassIconButton";
+import { BackButton } from "@/ui/BackButton";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
@@ -95,12 +94,7 @@ export default function ScanQrScreen() {
   return (
     <View style={styles.root} testID="qr-scanner-screen">
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <GlassIconButton
-          icon={ChevronLeft}
-          accessibilityLabel="Back"
-          testID="qr-scanner-back"
-          onPress={() => router.back()}
-        />
+        <BackButton testID="qr-scanner-back" />
       </View>
 
       <View style={styles.content}>

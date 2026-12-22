@@ -36,11 +36,11 @@ const ATTACH = [
     items: [
       {
         label: "Photos",
-        symbol: "photo.on.rectangle",
+        icon: "Image02Icon",
         onPress: orSay(pickPhotos),
       },
-      { label: "Camera", symbol: "camera", onPress: orSay(takePhoto) },
-      { label: "Files", symbol: "folder", onPress: orSay(pickFiles) },
+      { label: "Camera", icon: "Camera01Icon", onPress: orSay(takePhoto) },
+      { label: "Files", icon: "Folder02Icon", onPress: orSay(pickFiles) },
     ],
   },
 ] as const;
@@ -65,77 +65,75 @@ export function Composer({
   const showStop = busy && !hasContent;
 
   return (
-    <View>
+    <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
       {isNewChat && <ConnectToolsStrip />}
-      <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
-        {replyTo && (
-          <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
-        )}
-        <AttachmentStrip />
-        <TextInput
-          ref={inputRef}
-          testID="composer-input"
-          accessibilityLabel="Message GAIA"
-          value={value}
-          onChangeText={onChangeText}
-          placeholder="What can I do for you today?"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          selectionColor={colors.accent}
-          cursorColor={colors.accent}
-          onContentSizeChange={({ nativeEvent }) =>
-            setInputHeight(
-              Math.min(
-                MAX_INPUT,
-                Math.max(MIN_INPUT, nativeEvent.contentSize.height + 4),
-              ),
-            )
+      {replyTo && (
+        <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
+      )}
+      <AttachmentStrip />
+      <TextInput
+        ref={inputRef}
+        testID="composer-input"
+        accessibilityLabel="Message GAIA"
+        value={value}
+        onChangeText={onChangeText}
+        placeholder="What can I do for you today?"
+        placeholderTextColor={colors.textMuted}
+        multiline
+        selectionColor={colors.accent}
+        cursorColor={colors.accent}
+        onContentSizeChange={({ nativeEvent }) =>
+          setInputHeight(
+            Math.min(
+              MAX_INPUT,
+              Math.max(MIN_INPUT, nativeEvent.contentSize.height + 4),
+            ),
+          )
+        }
+        style={[styles.input, { height: inputHeight }]}
+      />
+      <View style={styles.controls}>
+        <SystemMenu
+          accessibilityLabel="Attach"
+          trigger={
+            <View style={styles.button}>
+              <PlusSignIcon size={20} color={colors.textSecondary} />
+            </View>
           }
-          style={[styles.input, { height: inputHeight }]}
+          sections={ATTACH}
         />
-        <View style={styles.controls}>
-          <SystemMenu
-            accessibilityLabel="Attach"
-            trigger={
-              <View style={styles.button}>
-                <PlusSignIcon size={20} color={colors.textSecondary} />
-              </View>
+        <Pressable
+          testID={showStop ? "composer-stop-button" : "composer-send-button"}
+          accessibilityRole="button"
+          accessibilityLabel={showStop ? "Stop generating" : "Send message"}
+          accessibilityState={{ disabled: !showStop && !canSend }}
+          disabled={!showStop && !canSend}
+          onPress={() => {
+            if (showStop) {
+              haptics.medium();
+              onStop();
+              return;
             }
-            sections={ATTACH}
-          />
-          <Pressable
-            testID={showStop ? "composer-stop-button" : "composer-send-button"}
-            accessibilityRole="button"
-            accessibilityLabel={showStop ? "Stop generating" : "Send message"}
-            accessibilityState={{ disabled: !showStop && !canSend }}
-            disabled={!showStop && !canSend}
-            onPress={() => {
-              if (showStop) {
-                haptics.medium();
-                onStop();
-                return;
-              }
-              haptics.tap();
-              onSend();
-            }}
-            style={({ pressed }) => [
-              styles.button,
-              !showStop && canSend && styles.ready,
-              pressed && styles.pressed,
-            ]}
-          >
-            {showStop ? (
-              <StopIcon size={16} color={colors.text} />
-            ) : (
-              <ArrowUp02Icon
-                size={20}
-                color={canSend ? "#000000" : colors.textMuted}
-              />
-            )}
-          </Pressable>
-        </View>
-      </GlassSurface>
-    </View>
+            haptics.tap();
+            onSend();
+          }}
+          style={({ pressed }) => [
+            styles.button,
+            !showStop && canSend && styles.ready,
+            pressed && styles.pressed,
+          ]}
+        >
+          {showStop ? (
+            <StopIcon size={16} color={colors.text} />
+          ) : (
+            <ArrowUp02Icon
+              size={20}
+              color={canSend ? "#000000" : colors.textMuted}
+            />
+          )}
+        </Pressable>
+      </View>
+    </GlassSurface>
   );
 }
 

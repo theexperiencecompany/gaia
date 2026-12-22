@@ -4,8 +4,8 @@ import type {
   ReplyToMessageData,
 } from "@gaia/shared/api/generated";
 import { REACTION_OVERHANG_TOP_PX } from "@gaia/shared/constants/reaction-badge";
-import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AlertCircleIcon } from "@/components/icons";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
 import { bigEmojiSize } from "./big-emoji";
@@ -107,11 +107,7 @@ export function UserBubble({
               pressed && { opacity: 0.75 },
             ]}
           >
-            <SymbolView
-              name="exclamationmark.circle.fill"
-              size={13}
-              tintColor={colors.danger}
-            />
+            <AlertCircleIcon size={13} color={colors.danger} />
             <Text style={styles.failedText}>Not delivered. Tap to retry.</Text>
           </Pressable>
         ) : null}

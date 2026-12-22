@@ -2,7 +2,6 @@ import { copyText } from "@gaia/shared/conversation";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TextInput } from "react-native";
 import {
   ActivityIndicator,
   Keyboard,
@@ -17,6 +16,7 @@ import {
 import { ArrowDown02Icon } from "@/components/icons";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
 import { GlassIconButton } from "@/ui/GlassIconButton";
+import type { TextInputRef } from "@/ui/SearchField";
 import { colors, fonts, layout } from "@/ui/theme";
 import { AiMessage } from "./AiMessage";
 import { Composer } from "./Composer";
@@ -38,7 +38,7 @@ interface ChatThreadProps {
   onFollowUp: (action: string) => void;
   onSuggestion: (text: string) => void;
   busy: boolean;
-  inputRef: RefObject<TextInput | null>;
+  inputRef: RefObject<TextInputRef | null>;
 }
 
 const SCROLL_FOLLOW_GAP_MS = 70;

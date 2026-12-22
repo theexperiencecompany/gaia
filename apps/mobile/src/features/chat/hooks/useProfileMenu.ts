@@ -35,17 +35,17 @@ export function useProfileMenu(): ProfileMenuContent {
         items: [
           {
             label: "Memories",
-            symbol: "brain",
+            icon: "Brain02Icon",
             onPress: goTo("/settings/memories"),
           },
           {
             label: "Notifications",
-            symbol: "bell",
+            icon: "NotificationIcon",
             onPress: goTo("/settings/notifications"),
           },
           {
             label: "Connected apps",
-            symbol: "powerplug",
+            icon: "ConnectIcon",
             onPress: goTo("/settings/connected-apps"),
           },
         ],
@@ -55,22 +55,22 @@ export function useProfileMenu(): ProfileMenuContent {
         items: [
           {
             label: "What's new",
-            symbol: "shippingbox",
+            icon: "PackageOpenIcon",
             onPress: visit(RELEASE_NOTES_URL),
           },
           {
             label: "Support",
-            symbol: "questionmark.bubble",
+            icon: "CustomerService01Icon",
             onPress: goTo("/settings/help"),
           },
           {
             label: "Join Discord",
-            symbol: "bubble.left.and.bubble.right",
+            icon: "DiscordIcon",
             onPress: visit(DISCORD_COMMUNITY_URL),
           },
           {
             label: "Join WhatsApp",
-            symbol: "phone.bubble",
+            icon: "WhatsappIcon",
             onPress: visit(WHATSAPP_COMMUNITY_URL),
           },
         ],
@@ -80,12 +80,12 @@ export function useProfileMenu(): ProfileMenuContent {
         items: [
           {
             label: "Settings",
-            symbol: "gearshape",
+            icon: "Settings01Icon",
             onPress: goTo("/settings"),
           },
           {
             label: "Sign out",
-            symbol: "rectangle.portrait.and.arrow.right",
+            icon: "Logout02Icon",
             isDanger: true,
             onPress: confirmSignOut,
           },

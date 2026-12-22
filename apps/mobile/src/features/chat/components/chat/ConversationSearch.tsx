@@ -1,8 +1,8 @@
 import { useRef } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Cancel01Icon, Search01Icon } from "@/components/icons";
 import { GlassIconButton } from "@/ui/GlassIconButton";
-import { colors, fonts } from "@/ui/theme";
+import { SearchField, type TextInputRef } from "@/ui/SearchField";
 
 interface ConversationSearchProps {
   /** Null while the search is closed. */
@@ -15,7 +15,7 @@ export function ConversationSearch({
   query,
   onChange,
 }: ConversationSearchProps) {
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputRef>(null);
   if (query === null)
     return (
       <GlassIconButton
@@ -28,20 +28,13 @@ export function ConversationSearch({
   return (
     <View style={styles.open}>
       <View style={styles.field}>
-        <Search01Icon size={18} color={colors.textMuted} />
-        <TextInput
-          ref={input}
+        <SearchField
+          inputRef={input}
           autoFocus
           testID="sidebar-search-input"
-          accessibilityLabel="Search chats"
+          label="Search chats"
           value={query}
-          onChangeText={onChange}
-          placeholder="Search chats"
-          placeholderTextColor={colors.textMuted}
-          selectionColor={colors.accent}
-          returnKeyType="search"
-          autoCorrect={false}
-          style={styles.input}
+          onChange={onChange}
         />
       </View>
       <GlassIconButton
@@ -59,21 +52,5 @@ export function ConversationSearch({
 
 const styles = StyleSheet.create({
   open: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-  field: {
-    flex: 1,
-    height: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    backgroundColor: colors.surfaceStrong,
-  },
-  input: {
-    flex: 1,
-    height: 44,
-    color: colors.text,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-  },
+  field: { flex: 1 },
 });

@@ -1,9 +1,9 @@
-import type { SFSymbol } from "expo-symbols";
 import type { ReactElement } from "react";
+import type { IconName } from "@/components/icons";
 
 export interface SystemMenuItem {
   label: string;
-  symbol: SFSymbol;
+  icon: IconName;
   isDanger?: boolean;
   onPress: () => void;
 }

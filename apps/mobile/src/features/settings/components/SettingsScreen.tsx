@@ -1,9 +1,8 @@
-import { ChevronLeft } from "@gaia/shared/cards/brand-icons";
-import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/card-kit/elements";
+import { BackButton } from "@/ui/BackButton";
 
 interface SettingsScreenProps {
   title: string;
@@ -16,7 +15,6 @@ export function SettingsScreen({
   testID,
   children,
 }: SettingsScreenProps) {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -25,20 +23,11 @@ export function SettingsScreen({
       style={{ paddingTop: insets.top }}
     >
       <View className="h-14 flex-row items-center px-3">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          testID="settings-back"
-          onPress={() => router.back()}
-          hitSlop={8}
-          className="size-10 items-center justify-center rounded-full bg-zinc-800/60 active:opacity-70"
-        >
-          <ChevronLeft width={22} height={22} className="text-zinc-100" />
-        </Pressable>
+        <BackButton testID="settings-back" />
         <Text className="flex-1 text-center text-base font-semibold">
           {title}
         </Text>
-        <View className="size-10" />
+        <View className="size-11" />
       </View>
       <ScrollView
         automaticallyAdjustKeyboardInsets

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Cancel01Icon } from "@/components/icons";
 import { SafeAreaView } from "@/components/safe-area-view";
+import { GlassIconButton } from "@/ui/GlassIconButton";
 import { Button } from "./card-kit/button";
 import { Text } from "./card-kit/elements";
 
@@ -34,15 +35,12 @@ export function ViewerScreen({ title, onRetry, children }: ViewerScreenProps) {
         <View className="flex-1">
           <Text className="truncate font-semibold">{title}</Text>
         </View>
-        <Button
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          aria-label="Close"
+        <GlassIconButton
+          icon={Cancel01Icon}
+          iconSize={18}
+          accessibilityLabel="Close"
           onPress={router.back}
-        >
-          <Cancel01Icon size={18} />
-        </Button>
+        />
       </View>
       {onRetry ? (
         <View className="flex-1 items-center justify-center gap-4">

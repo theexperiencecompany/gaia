@@ -5,8 +5,8 @@ import type {
 import { ToolThread } from "@gaia/shared/cards/thread/ToolThread";
 import { parseOpenUISegments } from "@gaia/shared/utils";
 import { Image } from "expo-image";
-import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert01Icon, RefreshIcon, SparklesIcon } from "@/components/icons";
 import { fileSource } from "@/lib/api";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
@@ -113,11 +113,7 @@ export function AiMessage({
           if (segment.type === "openui") {
             return (
               <View key={key} style={styles.openUi}>
-                <SymbolView
-                  name="sparkles"
-                  size={14}
-                  tintColor={colors.accent}
-                />
+                <SparklesIcon size={14} color={colors.accent} />
                 <Text style={styles.openUiText}>
                   {segment.isComplete
                     ? "Interactive view is available on web."
@@ -152,11 +148,7 @@ export function AiMessage({
 
       {failureLine ? (
         <View style={styles.failure}>
-          <SymbolView
-            name="exclamationmark.triangle.fill"
-            size={14}
-            tintColor={colors.danger}
-          />
+          <Alert01Icon size={14} color={colors.danger} />
           <Text style={styles.failureText}>{failureLine}</Text>
           {canRetry && onRetry ? (
             <Pressable
@@ -172,12 +164,7 @@ export function AiMessage({
                 pressed && { opacity: 0.78 },
               ]}
             >
-              <SymbolView
-                name="arrow.clockwise"
-                size={11}
-                tintColor={colors.text}
-                weight="semibold"
-              />
+              <RefreshIcon size={11} color={colors.text} />
               <Text style={styles.retryLabel}>Retry</Text>
             </Pressable>
           ) : null}

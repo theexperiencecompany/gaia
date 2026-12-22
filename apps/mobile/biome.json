@@ -70,6 +70,29 @@
                   "ArrowUp01Icon"
                 ],
                 "message": "These are filled triangles. Use the lined ChevronDown, ChevronUp, ChevronLeft or ChevronRight: \"@/components/shared/icons\" on the web, \"@gaia/shared/cards/brand-icons\" on the phone, \"./brand-icons\" in a shared card."
+              },
+              "expo-symbols": "GAIA draws its own icons only, the same set as the web. Import from \"@/components/icons\"; in a native menu pass the icon's name to SystemMenu. A missing one is added in apps/web/scripts/extract-icon-paths.ts.",
+              "sf-symbols-typescript": "GAIA draws its own icons only, the same set as the web. Import from \"@/components/icons\"; in a native menu pass the icon's name to SystemMenu. A missing one is added in apps/web/scripts/extract-icon-paths.ts.",
+              "@expo/vector-icons": "GAIA draws its own icons only, the same set as the web. Import from \"@/components/icons\"; in a native menu pass the icon's name to SystemMenu. A missing one is added in apps/web/scripts/extract-icon-paths.ts.",
+              "react-native-vector-icons": "GAIA draws its own icons only, the same set as the web. Import from \"@/components/icons\"; in a native menu pass the icon's name to SystemMenu. A missing one is added in apps/web/scripts/extract-icon-paths.ts.",
+              "lucide-react-native": "GAIA draws its own icons only, the same set as the web. Import from \"@/components/icons\"; in a native menu pass the icon's name to SystemMenu. A missing one is added in apps/web/scripts/extract-icon-paths.ts.",
+              "@hugeicons/react-native": "GAIA draws its own icons only, the same set as the web. Import from \"@/components/icons\"; in a native menu pass the icon's name to SystemMenu. A missing one is added in apps/web/scripts/extract-icon-paths.ts.",
+              "expo-glass-effect": "Glass comes from \"@/ui/glass\", which falls back to a blur where the system has none.",
+              "expo-blur": "Glass comes from \"@/ui/glass\", which falls back to a blur where the system has none.",
+              "@expo/ui/swift-ui": "Native menus go through \"@/ui/SystemMenu\", so every one is the system's glass with GAIA's icons.",
+              "@gaia/shared/cards/brand-icons": {
+                "importNames": ["ChevronLeft"],
+                "message": "Going back is \"@/ui/BackButton\", the round glass button. Never draw another."
+              },
+              "react-native": {
+                "importNames": [
+                  "TextInput",
+                  "TouchableOpacity",
+                  "TouchableHighlight",
+                  "TouchableWithoutFeedback",
+                  "Button"
+                ],
+                "message": "Search is \"@/ui/SearchField\" (glass), a form field is \"@/components/card-kit/field\", a round icon button is \"@/ui/GlassIconButton\", anything else tapped is Pressable."
               }
             }
           }
@@ -100,6 +123,21 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "src/ui/**",
+        "src/components/card-kit/**",
+        "src/features/chat/components/chat/Composer.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
     }
-  ]
+  ],
+  "plugins": ["../../config/biome-rules/no-apple-symbols.grit"]
 }
