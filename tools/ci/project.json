@@ -1283,7 +1283,7 @@
         "ci": {
           "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "e2e-agentic",
-          "local": "mise dev --sim, then E2E_REPLAY_ONLY=1 mise e2e:agentic"
+          "local": "mise dev --sim, then mise e2e:agentic"
         }
       }
     },

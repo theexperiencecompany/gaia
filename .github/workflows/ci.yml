@@ -1245,6 +1245,7 @@ jobs:
           set -euo pipefail
           /usr/bin/time -v docker buildx build --progress=plain \
             -f apps/api/Dockerfile -t "gaia-api:pr-$GITHUB_RUN_ID" \
+            --cache-from type=registry,ref=ghcr.io/theexperiencecompany/gaia:buildcache \
             --build-arg PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.org/simple}" \
             --build-arg UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-https://pypi.org/simple}" \
             --output type=cacheonly . 2>&1 | tee "$RUNNER_TEMP/docker-build.log" | tail -n 40 | tee "$RUNNER_TEMP/docker.time"

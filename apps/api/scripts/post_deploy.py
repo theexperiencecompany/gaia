@@ -36,6 +36,7 @@ from app.memory.pg_store._session import memory_session
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
+from scripts.clear_default_reminder_cutoffs import clear_default_reminder_cutoffs
 from scripts.clear_email_derived_names import clear_email_derived_names
 from scripts.drain_browser_jobs import migrate as drain_browser_jobs
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
@@ -126,6 +127,7 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("fill_postgres_memory_vectors", fill_memory_vectors),
     ("fill_user_vectors", fill_user_vectors),
     ("drain_browser_jobs", drain_browser_jobs),
+    ("clear_default_reminder_cutoffs", clear_default_reminder_cutoffs),
 )
 
 

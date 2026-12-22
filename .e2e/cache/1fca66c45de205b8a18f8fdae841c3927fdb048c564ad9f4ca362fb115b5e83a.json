@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-06T11:08:50.770Z",
+  "createdAt": "2026-12-22T13:06:21.220Z",
   "payload": {
     "actions": [
       {
@@ -12,13 +12,12 @@
         }
       },
       {
-        "name": "press",
-        "summary": "press \"Enter\" on button \"Delete todo\"",
+        "name": "tap",
+        "summary": "tap button \"Delete todo\"",
         "target": {
           "role": "button",
           "name": "Delete todo"
-        },
-        "key": "Enter"
+        }
       }
     ],
     "executor": {
@@ -37,7 +36,7 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Opened \"Renew the passport\" and confirmed Delete was pressed; the /todos list now shows \"1 task\" with only the neighbor \"Book the dentist\" remaining, so the target todo was deleted and its neighbor left intact.",
+    "summary": "Opened the todo \"Renew the passport\" from /todos and pressed \"Delete todo\". The detail closed and the todo disappeared from the list; \"Book the dentist\" remains and the count dropped from 2 tasks to 1.",
     "startPath": "/todos",
     "endPath": "/todos",
     "endAnchors": [
@@ -45,29 +44,9 @@
         "text": "1 task"
       },
       {
-        "text": "v3.0.2"
-      },
-      {
-        "text": "Standard"
-      },
-      {
-        "text": "Marker Color"
-      },
-      {
         "role": "button",
-        "name": "Indigo"
-      },
-      {
-        "role": "button",
-        "name": "Blue"
-      },
-      {
-        "role": "button",
-        "name": "Cyan"
-      },
-      {
-        "role": "button",
-        "name": "Green"
+        "name": "Inbox 1",
+        "text": "Inbox"
       }
     ],
     "goneAnchors": [
@@ -86,11 +65,16 @@
         "text": "Renew the passport"
       },
       {
+        "role": "button",
+        "name": "Inbox 2",
+        "text": "Inbox"
+      },
+      {
         "role": "heading",
         "name": "Renew the passport"
       }
     ],
-    "endWaitMs": 10143,
+    "endWaitMs": 14036,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",

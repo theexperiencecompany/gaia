@@ -5,13 +5,15 @@ from collections.abc import Awaitable, Callable, Iterator
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import uuid4
 
+import fakeredis
 from prometheus_client import REGISTRY
 import pytest
 
+from app.agents.tools.run_record import append_call
 from app.api.v1.middleware.tiered_rate_limiter import (
     CostBudgetExceededException,
     RateLimitExceededException,
@@ -27,6 +29,7 @@ from app.constants.notifications import (
     ProactiveMessageClass,
 )
 from app.constants.workflows import WorkflowDelivery
+from app.db.redis import AsyncRedisCommands
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
@@ -1109,7 +1112,7 @@ class TestExecuteWorkflowAsChat:
             await execute_workflow_as_chat(
                 self._make_workflow(),
                 AuthenticatedUser(user_id=USER_ID, timezone="Europe/Paris"),
-                {},
+                {"trigger_type": "integration", "trigger_batch_key": "trigger_batch:wf_morning"},
                 execution_id="exec_1",
                 close=close,
             )
@@ -1129,8 +1132,9 @@ class TestExecuteWorkflowAsChat:
                 "log_in_workflow_conversation"
             ].return_value.accepted.appended.logged,
             "run": fired.run,
-            "trigger_type": "manual",
+            "trigger_type": "integration",
             "close": close,
+            "trigger_batch_key": "trigger_batch:wf_morning",
         }
         boundaries["_notify_run_finished"].assert_not_awaited()
 
@@ -2842,6 +2846,76 @@ class TestAFireWhoseRunOutlivedItsJob:
             record=failed,
         )
         seams["_record_success"].assert_not_awaited()
+
+    def _batched_wait(self) -> FireWait:
+        wait = self._wait()
+        trigger = wait.run.trigger.model_copy(
+            update={"trigger_data": {"events": [{"id": "email-1"}], "count": 1}}
+        )
+        return wait.model_copy(
+            update={
+                "run": wait.run.model_copy(update={"trigger": trigger}),
+                "trigger_type": "integration",
+                "trigger_batch_key": "trigger_batch:wf_morning",
+            }
+        )
+
+    @pytest.mark.regression
+    async def test_a_failed_batched_fire_gives_its_events_back_and_schedules_their_run(
+        self, seams: dict[str, Any], fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        seams["_finish_chat_fire"].side_effect = WorkflowTurnFailed(
+            "the run failed", conversation_id="conv_wf", trace=[]
+        )
+        with (
+            patch(
+                "app.services.workflow.unhandled_events.coalesce_window_seconds", return_value=900
+            ),
+            patch(f"{MODULE}.coalesce_window_seconds", return_value=900),
+            patch(f"{MODULE}.reschedule_if_refilled", new_callable=AsyncMock) as reschedule,
+        ):
+            await continue_workflow_fire({}, self._batched_wait())
+
+        key = "trigger_batch:wf_morning"
+        assert await cast(AsyncRedisCommands, fake_redis).lrange(key, 0, -1) == [
+            '{"id": "email-1"}'
+        ]
+        reschedule.assert_awaited_once_with(
+            "wf_morning", key, 900, {"trigger_type": "integration", "trigger_batch_key": key}
+        )
+
+    @pytest.mark.parametrize(
+        "acted", [True, False], ids=["it had sent mail", "the user stopped it"]
+    )
+    async def test_a_failed_batched_fire_that_must_not_repeat_keeps_its_events(
+        self, seams: dict[str, Any], fake_redis: fakeredis.aioredis.FakeRedis, acted: bool
+    ) -> None:
+        seams["_finish_chat_fire"].side_effect = WorkflowTurnFailed(
+            "the run failed", conversation_id="conv_wf", trace=[], stopped=not acted
+        )
+        if acted:
+            await append_call("exec_1", RecordedCall(tool_name="GMAIL_SEND_EMAIL"))
+        rule = "app.services.workflow.unhandled_events"
+        with (
+            patch(f"{rule}.coalesce_window_seconds", return_value=900),
+            patch(f"{rule}.resolve_tool", new_callable=AsyncMock),
+            patch(f"{rule}.reads_only", new_callable=AsyncMock, return_value=False),
+            patch(f"{MODULE}.coalesce_window_seconds", return_value=900),
+        ):
+            await continue_workflow_fire({}, self._batched_wait())
+
+        assert await fake_redis.exists("trigger_batch:wf_morning") == 0
+
+    @pytest.mark.regression
+    async def test_a_batched_fire_that_succeeds_restarts_its_failure_count(
+        self, seams: dict[str, Any], fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        seams["_finish_chat_fire"].return_value = []
+        await fake_redis.set("trigger_batch:wf_morning:returns", 2)
+
+        await continue_workflow_fire({}, self._batched_wait())
+
+        assert await fake_redis.keys("*") == []
 
     async def test_a_workflow_deleted_since_drops_the_fire(self, seams: dict[str, Any]) -> None:
         seams["scheduler"].get_task = AsyncMock(return_value=None)

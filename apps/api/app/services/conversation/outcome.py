@@ -40,6 +40,15 @@ class EntryOutcome:
     work: tuple[WorkFinished, ...]
 
     @property
+    def stopped(self) -> bool:
+        """Whether the user's Stop ended it: the entry itself, or the work it handed off."""
+        return (
+            self.settled is None
+            or self.settled.outcome is ReplyOutcome.STOPPED
+            or any(work.outcome is WorkOutcome.CANCELLED for work in self.work)
+        )
+
+    @property
     def failure(self) -> str | None:
         """Return why the entry was not carried out, with what its unfinished work reported; None when it was."""
         if self.settled is None or self.settled.outcome is ReplyOutcome.STOPPED:
