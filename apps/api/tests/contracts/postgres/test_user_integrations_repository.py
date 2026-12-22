@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy import text, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.connector_factories import approval_of, make_connector_spec
 from tests.contracts.postgres.conftest import MakeUser
 from tests.integration_account_factories import EXPIRED_AT
 
@@ -68,6 +69,19 @@ class TestUserIntegrationsRepository:
 
         listed = await repo.list_for_user_newest_first(U)
         assert [d.integration_id for d in listed] == ["slack", "notion"]  # created_at desc
+
+    async def test_users_keeping_a_connector_are_the_others_who_approved_it(self, repo):
+        approved = approval_of(make_connector_spec("rest"), publisher_id=OWNER_ID)
+        await repo.set_approved_connector(OWNER_ID, "slack", approved)
+        await repo.create(_ui(U, "slack", status="connected"))
+        await repo.set_approved_connector(U, "slack", approved)
+        await repo.create(_ui(V, "slack"))
+        await repo.set_approved_connector(OTHER, "notion", approved)
+
+        kept = await repo.get_for_user(U, "slack")
+        assert kept is not None
+        assert (kept.status, kept.approved_connector) == ("connected", approved)
+        assert await repo.user_ids_keeping_connector("slack", OWNER_ID) == [U]
 
     async def test_delete_for_user_is_scoped(self, repo):
         await repo.create(_ui(U, "slack"))
