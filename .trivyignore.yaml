@@ -2,6 +2,14 @@
 # release and a reason it cannot reach us (the same reasons as
 # config/pip-audit-allowlist.json); drop the entry once a fix exists.
 vulnerabilities:
+  - id: CVE-2026-145165
+    paths: ["pnpm-lock.yaml"]
+    expired_at: 2027-01-22
+    statement: >-
+      domutils 3.x excessive CPU in removeSubsets (GHSA-42h4-gpjh-8xhf); fixed only in
+      4.1.0, which cheerio 1.2.0 (the newest) cannot load. Only css-select calls it, on
+      the nodes a search starts from, and our users start from the page root alone.
+      Mirrors config/pnpm-audit-allowlist.json; drop both once cheerio takes domutils 4.
   - id: CVE-2026-112366
     paths: ["pnpm-lock.yaml"]
     expired_at: 2027-01-02

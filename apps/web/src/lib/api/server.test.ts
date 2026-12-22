@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createRequire } from "node:module";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serverFetch } from "@/lib/api/server";
@@ -18,6 +19,35 @@ function rateLimited(retryAfter: string): Response {
     status: 429,
     headers: { "Retry-After": retryAfter },
   });
+}
+
+/**
+ * Next.js's own request deduplication around network, as it runs in one page's render: it repeats a
+ * GET's first answer, and keeps a copy of the body. It needs the server build of React's cache.
+ * Its patched fetch first merges init into a Request input, so an init signal no longer opts out.
+ */
+function nextFetchWithinOneRender(network: typeof fetch): typeof fetch {
+  const require = createRequire(import.meta.url);
+  const react = require("react") as { cache: unknown };
+  const clientCache = react.cache;
+  react.cache = <T>(read: (key: string) => T) => {
+    const entries = new Map<string, T>();
+    return (key: string) => {
+      const entry = entries.get(key) ?? read(key);
+      entries.set(key, entry);
+      return entry;
+    };
+  };
+  try {
+    const { createDedupeFetch } =
+      require("next/dist/server/lib/dedupe-fetch") as {
+        createDedupeFetch: (original: typeof fetch) => typeof fetch;
+      };
+    const deduped = createDedupeFetch(network);
+    return (input, init) => deduped(new Request(input, init));
+  } finally {
+    react.cache = clientCache;
+  }
 }
 
 describe("serverFetch", () => {
@@ -137,6 +167,27 @@ describe("serverFetch", () => {
     expect((await pending).status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it.each<[string, () => Promise<Response>]>([
+    ["429", async () => rateLimited("30")],
+    ["503", async () => new Response("gateway", { status: 503 })],
+    ["timeout", () => Promise.reject(timeout())],
+  ])(
+    "reaches the API again after a build-time %s inside a Next.js render",
+    async (_failure, fail) => {
+      vi.stubEnv("NEXT_PHASE", PHASE_PRODUCTION_BUILD);
+      vi.stubGlobal("fetch", nextFetchWithinOneRender(fetchMock));
+      fetchMock
+        .mockImplementationOnce(fail)
+        .mockImplementation(async () => new Response("{}", { status: 200 }));
+
+      const pending = serverFetch(new Request(CONFIG_URL));
+      await vi.runAllTimersAsync();
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect((await pending).status).toBe(200);
+    },
+  );
 
   it("hands the build the 429 once the refusals outlast the bound", async () => {
     vi.stubEnv("NEXT_PHASE", PHASE_PRODUCTION_BUILD);
