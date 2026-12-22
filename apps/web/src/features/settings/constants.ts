@@ -44,6 +44,3 @@ export const LINKED_PLATFORM_DETAILS: Record<
     connectedDescription: "Use /gaia in Discord to chat with GAIA",
   },
 };
-
-/** The API flag key behind the light mode switch (FeatureFlag.LIGHT_MODE). */
-export const LIGHT_MODE_FLAG = "LIGHT_MODE";

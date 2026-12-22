@@ -247,7 +247,7 @@ The visual language for building any UI in this codebase. Tokens, patterns, and 
 
 GAIA is a proactive personal AI assistant. The interface should feel calm, confident, and dense without being cluttered — closer to a power tool than a consumer app. Five principles drive every decision:
 
-- **Dark-first.** The primary experience is dark mode (`primary-bg #111111`). Light mode is a beta theme derived from the same classes (see Dark / Light Mode).
+- **Dark-first.** The primary experience is dark mode (`primary-bg #111111`). Light mode follows the device setting and is derived from the same classes (see Dark / Light Mode).
 - **Flat depth.** Depth comes from layered backgrounds (`neutral-800` → `neutral-900`), never borders or outlines.
 - **Single accent.** One primary action color (`#00bbff`, brand cyan). Everything else is neutral zinc.
 - **Borderless cards.** Data cards use background-only separation — no border, ring, or outline anywhere in the card tree.
@@ -898,7 +898,7 @@ const cardVariants = tv({
 
 ## Dark / Light Mode
 
-Every screen works in both themes. Write the dark classes as always (`bg-zinc-800 text-zinc-400`) and light follows: Tailwind resolves a colour per property, so a card gets lighter while its text gets darker. The light values are one table, `apps/web/src/config/theme/palette.ts`; run `pnpm palette` after editing it. Dark is the default, light is a beta switch in Settings.
+Every screen works in both themes. Write the dark classes as always (`bg-zinc-800 text-zinc-400`) and light follows: Tailwind resolves a colour per property, so a card gets lighter while its text gets darker. The light values are one table, `apps/web/src/config/theme/palette.ts`; run `pnpm palette` after editing it. A visitor gets the theme their device is set to, on every page; Settings, Preferences overrides it for that device.
 
 | You are writing | Use |
 |---|---|

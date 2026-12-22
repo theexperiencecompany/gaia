@@ -34,8 +34,7 @@ const API_FIXTURES = {
 /** Applied before any page script: every CSS animation lands on its end frame, nothing transitions. */
 const FREEZE_CSS = `*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important;scroll-behavior:auto!important}`;
 
-function initScript({ css, theme }) {
-  localStorage.setItem("gaia-theme", theme);
+function initScript({ css }) {
   // mulberry32: the app's random choices (greetings, placeholders, ids in markup) repeat run to run.
   let s = 0x5eed;
   Math.random = () => {
@@ -90,7 +89,7 @@ export async function newContext(browser, { vp, user, seed, cacheDir, log, theme
   await ctx.clock.setFixedTime(captureTime(seed));
   // Each top-level navigation is a new visitor (see visitorAddress).
   ctx.on("page", (p) => p.on("framenavigated", (f) => f === p.mainFrame() && pageAddresses.delete(p)));
-  await ctx.addInitScript(initScript, { css: FREEZE_CSS, theme });
+  await ctx.addInitScript(initScript, { css: FREEZE_CSS });
   const devUser = user === "anon" ? ANON_USER : user === "onboarding" ? ONBOARDING_USER : null;
   mkdirSync(cacheDir, { recursive: true });
 
@@ -110,13 +109,6 @@ export async function newContext(browser, { vp, user, seed, cacheDir, log, theme
       if (method === "OPTIONS") return route.continue();
       const headers = { ...req.headers(), "x-forwarded-for": visitorAddress(req) };
       if (devUser) headers["x-dev-user"] = devUser;
-      // The app follows the account's light mode switch, so each side sees it set to its own theme.
-      if (url.pathname === "/api/v1/features") {
-        const response = await route.fetch({ headers });
-        const body = await response.json();
-        const features = body.features?.map((f) => (f.key === "LIGHT_MODE" ? { ...f, enabled: theme === "light" } : f));
-        return route.fulfill({ response, json: { ...body, features } });
-      }
       return route.continue({ headers });
     }
     if (url.hostname === "localhost" || url.hostname === "127.0.0.1") return route.continue();

@@ -11864,8 +11864,7 @@
       "FeatureStage": {
         "description": "How finished a user-facing feature is, shown next to its toggle.",
         "enum": [
-          "experimental",
-          "beta"
+          "experimental"
         ],
         "title": "FeatureStage",
         "type": "string"

@@ -2,7 +2,6 @@
 
 import nextDynamic from "next/dynamic";
 import { useState } from "react";
-import { useLightModeSync } from "@/features/settings/hooks/useLightModeSync";
 
 const CommandMenu = nextDynamic(
   () => import("@/features/search/components/CommandMenu"),
@@ -27,7 +26,6 @@ const WhatsNewModal = nextDynamic(
 
 /** The app shell's floating surfaces, each reading paid-only data. */
 export function PaidShellOverlays() {
-  useLightModeSync();
   const [commandMenuOpen, setCommandMenuOpen] = useState(false);
 
   return (

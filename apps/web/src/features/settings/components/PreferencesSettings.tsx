@@ -17,6 +17,7 @@ import {
   useCurrentUser,
 } from "@/features/auth/hooks/useCurrentUser";
 import { professionOptions } from "@/features/onboarding/constants/options";
+import { AppearanceSettings } from "@/features/settings/components/AppearanceSettings";
 import { CustomResponseStyleInput } from "@/features/settings/components/CustomResponseStyleInput";
 import { HilApprovalMode } from "@/features/settings/components/HilApprovalMode";
 import { StatusIndicator } from "@/features/settings/components/StatusIndicator";
@@ -340,6 +341,8 @@ export default function PreferencesSettings({
 
   return (
     <SettingsPage>
+      <AppearanceSettings />
+
       <IdentitySettingsSection
         preferences={preferences}
         onUpdate={updateIdentityPreferences}

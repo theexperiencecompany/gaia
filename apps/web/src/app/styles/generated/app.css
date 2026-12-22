@@ -822,6 +822,7 @@
 @source "../../../features/settings/api/usageApi.ts";
 @source "../../../features/settings/api/voiceApi.ts";
 @source "../../../features/settings/components/AccountSettings.tsx";
+@source "../../../features/settings/components/AppearanceSettings.tsx";
 @source "../../../features/settings/components/BriefChannelChips.tsx";
 @source "../../../features/settings/components/BriefingEditionsSettings.tsx";
 @source "../../../features/settings/components/BriefingScheduleSettings.tsx";
@@ -879,7 +880,6 @@
 @source "../../../features/settings/hooks/useConfigureProvider.ts";
 @source "../../../features/settings/hooks/useFeatureFlags.ts";
 @source "../../../features/settings/hooks/useHilPreferences.ts";
-@source "../../../features/settings/hooks/useLightModeSync.ts";
 @source "../../../features/settings/hooks/useMembers.ts";
 @source "../../../features/settings/hooks/useNestedMenu.ts";
 @source "../../../features/settings/hooks/useOpenPlatformChat.ts";

@@ -15,7 +15,7 @@ import {
   themeTokens,
 } from "@/config/theme/palette";
 import { copyWithFeedback } from "@/lib/clipboard";
-import { setTheme, useTheme } from "@/lib/theme/theme";
+import { setThemePreference, useTheme } from "@/lib/theme/theme";
 import "./theme-tweaker.css";
 
 type Group = keyof LightPalette;
@@ -98,7 +98,9 @@ export function ThemeTweaker() {
       <div className="flex items-center gap-2 p-3">
         <GaiaButton
           size="sm"
-          onPress={() => setTheme(theme === "light" ? "dark" : "light")}
+          onPress={() =>
+            setThemePreference(theme === "light" ? "dark" : "light")
+          }
         >
           {theme === "light" ? "Show dark" : "Show light"}
         </GaiaButton>
