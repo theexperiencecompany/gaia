@@ -26,6 +26,15 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "/collections/{id}/items/publish {itemIds}, GET /sites/{id}/forms. Publishing goes "
             "live at once."
         ),
+        actions=(
+            ("Sites", "GET /sites"),
+            ("Collections", "GET /sites/{id}/collections"),
+            ("Collection items", "GET /collections/{id}/items"),
+            ("Add a collection item", "POST /collections/{id}/items"),
+            ("Update a collection item", "PATCH /collections/{id}/items/{id}"),
+            ("Publish collection items", "POST /collections/{id}/items/publish"),
+            ("Forms", "GET /sites/{id}/forms"),
+        ),
     ),
     RestApi(
         id="typeform",
@@ -42,6 +51,12 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "page_size, since and before, GET /insights/{id}/summary, POST /forms {title, "
             "fields}. An EU workspace lives on another host this connector does not reach."
         ),
+        actions=(
+            ("Forms", "GET /forms"),
+            ("Form answers", "GET /forms/{id}/responses"),
+            ("Form statistics", "GET /insights/{id}/summary"),
+            ("Create a form", "POST /forms"),
+        ),
     ),
     RestApi(
         id="tally",
@@ -56,6 +71,12 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
         guidance=(
             "Endpoints: GET /forms, GET /forms/{id}, GET /forms/{id}/questions, GET "
             "/forms/{id}/submissions with page and filter=completed, GET /workspaces."
+        ),
+        actions=(
+            ("Forms", "GET /forms"),
+            ("Form questions", "GET /forms/{id}/questions"),
+            ("Form answers", "GET /forms/{id}/submissions"),
+            ("Workspaces", "GET /workspaces"),
         ),
     ),
     RestApi(
@@ -77,6 +98,13 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "and end_date, GET /me/time_entries/current, POST /workspaces/{id}/time_entries "
             "{workspace_id, start, duration: -1, created_with: gaia, description}, PATCH "
             "/workspaces/{id}/time_entries/{id}/stop, GET /me/projects."
+        ),
+        actions=(
+            ("Your account", "GET /me"),
+            ("Time entries", "GET /me/time_entries"),
+            ("Log time", "POST /workspaces/{id}/time_entries"),
+            ("Stop the running timer", "PATCH /workspaces/{id}/time_entries/{id}/stop"),
+            ("Projects", "GET /me/projects"),
         ),
     ),
     RestApi(
@@ -107,6 +135,15 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "task_id, spent_date, hours, notes}, GET /users/me/project_assignments, GET "
             "/projects, GET /clients, GET /invoices, GET /reports/time/projects with from and to."
         ),
+        actions=(
+            ("Time entries", "GET /time_entries"),
+            ("Log time", "POST /time_entries"),
+            ("Your projects", "GET /users/me/project_assignments"),
+            ("All projects", "GET /projects"),
+            ("Clients", "GET /clients"),
+            ("Invoices", "GET /invoices"),
+            ("Time per project", "GET /reports/time/projects"),
+        ),
     ),
     RestApi(
         id="clockify",
@@ -123,6 +160,13 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "/workspaces/{id}/user/{id}/time-entries with start and end, POST "
             "/workspaces/{id}/time-entries {start, end, description, projectId}, GET "
             "/workspaces/{id}/projects, GET /workspaces/{id}/clients. Times are UTC ISO 8601."
+        ),
+        actions=(
+            ("Your account", "GET /user"),
+            ("Time entries", "GET /workspaces/{id}/user/{id}/time-entries"),
+            ("Log time", "POST /workspaces/{id}/time-entries"),
+            ("Projects", "GET /workspaces/{id}/projects"),
+            ("Clients", "GET /workspaces/{id}/clients"),
         ),
     ),
     RestApi(
@@ -142,6 +186,14 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "/v2/highlights/, GET /v2/books/, GET /v3/list/ with location=new for Reader "
             "documents, POST /v3/save/ {url, tags}, POST /v2/highlights/ {highlights: [{text}]}."
         ),
+        actions=(
+            ("Highlights", "GET /v2/highlights/"),
+            ("Books", "GET /v2/books/"),
+            ("Saved articles", "GET /v3/list/"),
+            ("All your highlights at once", "GET /v2/export/"),
+            ("Save an article", "POST /v3/save/"),
+            ("Add a highlight", "POST /v2/highlights/"),
+        ),
     ),
     RestApi(
         id="raindrop",
@@ -159,6 +211,13 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "/collections, POST /raindrop {link, tags, collection: {$id}}, PUT /raindrop/{id}, "
             "GET /tags."
         ),
+        actions=(
+            ("Bookmarks", "GET /raindrops/0"),
+            ("Collections", "GET /collections"),
+            ("Save a bookmark", "POST /raindrop"),
+            ("Edit a bookmark", "PUT /raindrop/{id}"),
+            ("Tags", "GET /tags"),
+        ),
     ),
     RestApi(
         id="fathom",
@@ -173,6 +232,13 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "Endpoints: GET /meetings with created_after, include_action_items=true and "
             "include_summary=true, GET /recordings/{id}/summary, GET /recordings/{id}/transcript, "
             "GET /teams, GET /team_members. Lists page with cursor from next_cursor."
+        ),
+        actions=(
+            ("Meetings", "GET /meetings"),
+            ("Meeting summaries", "GET /recordings/{id}/summary"),
+            ("Meeting transcripts", "GET /recordings/{id}/transcript"),
+            ("Teams", "GET /teams"),
+            ("Team members", "GET /team_members"),
         ),
     ),
     RestApi(
@@ -195,6 +261,14 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "format=png, GET /files/{key}/comments, POST /files/{key}/comments {message}, GET "
             "/files/{key}/versions."
         ),
+        actions=(
+            ("Files", "GET /files/{key}"),
+            ("Parts of a design", "GET /files/{key}/nodes"),
+            ("Exported images", "GET /images/{key}"),
+            ("File comments", "GET /files/{key}/comments"),
+            ("Comment on a file", "POST /files/{key}/comments"),
+            ("File versions", "GET /files/{key}/versions"),
+        ),
     ),
     RestApi(
         id="coda",
@@ -211,6 +285,14 @@ CONTENT_AND_TIME_APIS: list[RestApi] = [
             "/docs/{id}/tables/{id}/columns, GET /docs/{id}/tables/{id}/rows with "
             "useColumnNames=true, POST /docs/{id}/tables/{id}/rows {rows: [{cells: [{column, "
             "value}]}]}. Lists page with limit and pageToken."
+        ),
+        actions=(
+            ("Docs", "GET /docs"),
+            ("Pages", "GET /docs/{id}/pages"),
+            ("Tables", "GET /docs/{id}/tables"),
+            ("Table columns", "GET /docs/{id}/tables/{id}/columns"),
+            ("Table rows", "GET /docs/{id}/tables/{id}/rows"),
+            ("Add rows to a table", "POST /docs/{id}/tables/{id}/rows"),
         ),
     ),
 ]
@@ -235,6 +317,15 @@ OPERATIONS_APIS: list[RestApi] = [
             "POST /stories {name, workflow_state_id}, PUT /stories/{id}, GET /workflows, GET "
             "/epics, GET /iterations, POST /stories/{id}/comments {text}."
         ),
+        actions=(
+            ("Stories", "GET /search/stories"),
+            ("Create a story", "POST /stories"),
+            ("Update a story", "PUT /stories/{id}"),
+            ("Workflows", "GET /workflows"),
+            ("Epics", "GET /epics"),
+            ("Iterations", "GET /iterations"),
+            ("Comment on a story", "POST /stories/{id}/comments"),
+        ),
     ),
     RestApi(
         id="circleci",
@@ -255,6 +346,15 @@ OPERATIONS_APIS: list[RestApi] = [
             "/insights/{slug}/flaky-tests, POST /project/{slug}/pipeline {branch}, POST "
             "/workflow/{id}/rerun {from_failed: true}."
         ),
+        actions=(
+            ("Your organizations", "GET /me/collaborations"),
+            ("Project pipelines", "GET /project/{slug}/pipeline"),
+            ("Pipeline workflows", "GET /pipeline/{id}/workflow"),
+            ("Workflow jobs", "GET /workflow/{id}/job"),
+            ("Flaky tests", "GET /insights/{slug}/flaky-tests"),
+            ("Start a pipeline", "POST /project/{slug}/pipeline"),
+            ("Re-run a workflow", "POST /workflow/{id}/rerun"),
+        ),
     ),
     RestApi(
         id="netlify",
@@ -272,6 +372,15 @@ OPERATIONS_APIS: list[RestApi] = [
             "Endpoints: GET /sites, GET /sites/{id}/deploys, GET /deploys/{id}, POST "
             "/sites/{id}/builds {}, POST /sites/{id}/deploys/{id}/restore to roll back, GET "
             "/sites/{id}/forms, GET /sites/{id}/submissions. Lists page with page and per_page."
+        ),
+        actions=(
+            ("Sites", "GET /sites"),
+            ("Deploys", "GET /sites/{id}/deploys"),
+            ("Deploy details", "GET /deploys/{id}"),
+            ("Rebuild a site", "POST /sites/{id}/builds"),
+            ("Go back to an earlier deploy", "POST /sites/{id}/deploys/{id}/restore"),
+            ("Forms", "GET /sites/{id}/forms"),
+            ("Form submissions", "GET /sites/{id}/submissions"),
         ),
     ),
     RestApi(
@@ -292,6 +401,14 @@ OPERATIONS_APIS: list[RestApi] = [
             "Endpoints: GET /incidents with statuses[]=triggered, GET /incidents/{id}/log_entries, "
             "GET /oncalls, GET /services, GET /schedules, PUT /incidents/{id} {incident: {type: "
             "incident_reference, status: acknowledged}} with --header From:<your email>."
+        ),
+        actions=(
+            ("Incidents", "GET /incidents"),
+            ("Incident log entries", "GET /incidents/{id}/log_entries"),
+            ("On-call shifts", "GET /oncalls"),
+            ("Services", "GET /services"),
+            ("Schedules", "GET /schedules"),
+            ("Acknowledge or resolve an incident", "PUT /incidents/{id}"),
         ),
     ),
     RestApi(
@@ -324,6 +441,14 @@ OPERATIONS_APIS: list[RestApi] = [
             "filter[query] and filter[from]=now-1h, GET /v1/query with from, to and query, GET "
             "/v1/dashboard, GET /v2/incidents, POST /v1/monitor/{id}/mute."
         ),
+        actions=(
+            ("Monitors", "GET /v1/monitor"),
+            ("Logs", "GET /v2/logs/events"),
+            ("Metrics", "GET /v1/query"),
+            ("Dashboards", "GET /v1/dashboard"),
+            ("Incidents", "GET /v2/incidents"),
+            ("Mute a monitor", "POST /v1/monitor/{id}/mute"),
+        ),
     ),
     RestApi(
         id="better-stack",
@@ -342,6 +467,15 @@ OPERATIONS_APIS: list[RestApi] = [
             "and to, POST /v3/incidents/{id}/acknowledge {}, POST /v2/monitors {url, "
             "monitor_type}, GET /v2/heartbeats, GET /v2/on-calls."
         ),
+        actions=(
+            ("Monitors", "GET /v2/monitors"),
+            ("Uptime", "GET /v2/monitors/{id}/sla"),
+            ("Incidents", "GET /v3/incidents"),
+            ("Acknowledge an incident", "POST /v3/incidents/{id}/acknowledge"),
+            ("Create a monitor", "POST /v2/monitors"),
+            ("Cron and heartbeat checks", "GET /v2/heartbeats"),
+            ("On-call calendar", "GET /v2/on-calls"),
+        ),
     ),
     RestApi(
         id="uptimerobot",
@@ -357,6 +491,13 @@ OPERATIONS_APIS: list[RestApi] = [
             "{friendlyName, url, type, interval}, POST /monitors/{id}/pause, POST "
             "/monitors/{id}/start."
         ),
+        actions=(
+            ("Monitors", "GET /monitors"),
+            ("Incidents", "GET /incidents"),
+            ("Create a monitor", "POST /monitors"),
+            ("Pause a monitor", "POST /monitors/{id}/pause"),
+            ("Resume a monitor", "POST /monitors/{id}/start"),
+        ),
     ),
     RestApi(
         id="tailscale",
@@ -370,6 +511,15 @@ OPERATIONS_APIS: list[RestApi] = [
             "A dash names the token's own tailnet. Endpoints: GET /tailnet/-/devices, GET "
             "/device/{id}, GET /tailnet/-/acl, GET /tailnet/-/users, GET /tailnet/-/dns/nameservers, "
             "POST /device/{id}/authorized {authorized: true}, DELETE /device/{id}."
+        ),
+        actions=(
+            ("Devices", "GET /tailnet/-/devices"),
+            ("Device details", "GET /device/{id}"),
+            ("Access rules", "GET /tailnet/-/acl"),
+            ("Users", "GET /tailnet/-/users"),
+            ("DNS nameservers", "GET /tailnet/-/dns/nameservers"),
+            ("Authorize a device", "POST /device/{id}/authorized"),
+            ("Remove a device", "DELETE /device/{id}"),
         ),
     ),
     RestApi(
@@ -387,6 +537,14 @@ OPERATIONS_APIS: list[RestApi] = [
             "POST /predictions/{id}/cancel {}, GET /deployments. A prediction costs money and "
             "runs on: poll its id until status is succeeded."
         ),
+        actions=(
+            ("Find a model", "GET /search"),
+            ("Model details", "GET /models/{owner}/{name}"),
+            ("Past runs", "GET /predictions"),
+            ("Deployments", "GET /deployments"),
+            ("Run a model", "POST /models/{owner}/{name}/predictions"),
+            ("Stop a run", "POST /predictions/{id}/cancel"),
+        ),
     ),
     RestApi(
         id="hugging-face",
@@ -401,6 +559,13 @@ OPERATIONS_APIS: list[RestApi] = [
             "Endpoints: GET /models with search, author, sort=downloads and limit, GET "
             "/models/{owner}/{name}, GET /datasets, GET /spaces, GET "
             "/models/{owner}/{name}/discussions, POST /repos/create {name, type, private}."
+        ),
+        actions=(
+            ("Models", "GET /models"),
+            ("Datasets", "GET /datasets"),
+            ("Spaces", "GET /spaces"),
+            ("Discussions", "GET /models/{owner}/{name}/discussions"),
+            ("Create a repository", "POST /repos/create"),
         ),
     ),
 ]

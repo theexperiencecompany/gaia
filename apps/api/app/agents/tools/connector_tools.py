@@ -27,7 +27,7 @@ from app.models.connector_credentials import (
 )
 from app.models.connector_models import ConnectorSpec
 from app.services.analytics_service import capture
-from app.services.connectors.commands import InvalidConnectorCallError
+from app.services.connectors.commands import InvalidConnectorCallError, plan_action
 from app.services.connectors.credentials import (
     approved_credential,
     connection_approves,
@@ -195,7 +195,10 @@ async def run_connector(
             user_id, connector_id, doc.name, spec, result.refreshed or credential
         ):
             return reconnect, None
-    return _for_model(result), result.terminal().model_dump(mode="json")
+    shown = result.terminal().model_copy(
+        update={"connector_name": doc.name, "icon_url": doc.icon_url}
+    )
+    return _for_model(result), shown.model_dump(mode="json")
 
 
 @tool(DEFINE_CONNECTOR_TOOL)
@@ -225,6 +228,11 @@ async def define_connector(
             f"GAIA already ships a connector for {spec.provider_domain}: {options}. Connect it with "
             f"{CONNECT_INTEGRATION_TOOL} instead of defining one."
         )
+    try:
+        for action in spec.actions:
+            plan_action(spec, action)
+    except InvalidConnectorCallError as error:
+        return f"Not saved: an action's call is not one this connector can run: {error}."
     try:
         problem = await verify_problem(spec, user_id)
     except ConnectorLimitError as e:

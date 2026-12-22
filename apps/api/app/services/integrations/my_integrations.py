@@ -247,7 +247,6 @@ async def get_integration_tools(integration_id: str, user_id: str) -> Integratio
         prefs = await get_hil_preferences(user_id)
         connector_tools = build_connector_tool_list(
             integration_id,
-            resolved.name,
             resolved.connector_config,
             prefs.tool_overrides,
             trusted=spec_is_trusted(resolved, user_id),

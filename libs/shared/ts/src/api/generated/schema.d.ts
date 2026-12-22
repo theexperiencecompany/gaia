@@ -9907,8 +9907,12 @@ export interface components {
         ConnectorTerminal: {
             /** Command */
             command: string;
+            /** Connector Name */
+            connector_name: string | null;
             /** Exit Code */
             exit_code: number | null;
+            /** Icon Url */
+            icon_url: string | null;
             /** Stderr */
             stderr: string;
             /** Stdout */

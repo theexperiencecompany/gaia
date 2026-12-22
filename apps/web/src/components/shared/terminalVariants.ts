@@ -2,7 +2,15 @@ import { tv } from "tailwind-variants";
 
 /** A terminal pane: black, monospace, wrapping long lines. */
 export const terminalVariants = tv({
-  base: "max-h-[60vh] overflow-auto rounded-2xl bg-black p-3 font-mono text-xs leading-relaxed",
+  base: "rounded-2xl bg-black p-3 font-mono text-xs leading-relaxed",
+  variants: {
+    /** full scrolls in a modal; preview shows the first lines inside a chat row. */
+    size: {
+      full: "max-h-[60vh] overflow-auto",
+      preview: "max-h-48 overflow-hidden",
+    },
+  },
+  defaultVariants: { size: "full" },
 });
 
 /** One terminal line by what it is: the command the user ran, what it printed, or what it printed as an error. */

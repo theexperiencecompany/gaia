@@ -53,6 +53,7 @@ ACME = RestApi(
     auth=bearer_key("Acme key", KEYS_PAGE),
     verify="/me",
     guidance="Page with cursor.",
+    actions=(("Orders", "GET /orders"),),
 )
 
 
@@ -67,6 +68,7 @@ def test_a_rest_api_becomes_a_whole_catalog_row() -> None:
         "rest": {"base_url": "https://api.acme.com/v1"},
         "auth": [bearer_key("Acme key", KEYS_PAGE)],
         "usage": {"guidance": "Page with cursor."},
+        "actions": [{"label": "Orders", "call": "GET /orders"}],
         "allowed_hosts": ["api.acme.com"],
         "verify": {
             "args": ["GET", "/me", "--query", "limit=1"],

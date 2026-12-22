@@ -28,6 +28,7 @@ import regex
 from app.constants.connectors import (
     CONNECTOR_GUIDANCE_MAX_CHARS,
     MAX_AUTH_METHODS,
+    MAX_CONNECTOR_ACTIONS,
     MAX_CONNECTOR_HOSTS,
     MAX_CONNECTOR_PACKAGES,
 )
@@ -56,7 +57,11 @@ _CARD_ONLY_METHOD_KEYS: dict[str, IncEx | bool] = {
     "token_url": True,  # nosec B105 -- excludes a field from a dump, holds no value
     "fields": {"__all__": _CARD_ONLY_FIELD_KEYS},
 }
-_COSMETIC_FIELDS: IncEx = {"auth": {"__all__": _CARD_ONLY_METHOD_KEYS}}
+# actions only names calls for the sidebar: the gate reads the call itself, never a label.
+_COSMETIC_FIELDS: dict[str, IncEx | bool] = {
+    "auth": {"__all__": _CARD_ONLY_METHOD_KEYS},
+    "actions": True,
+}
 
 
 class ConnectorKind(StrEnum):
@@ -118,6 +123,23 @@ class VerifySpec(BaseModel):
     identity: IdentityExtractor = Field(default_factory=IdentityExtractor)
 
 
+class ConnectorAction(BaseModel):
+    """One thing a user can have GAIA do here, in their words, and the call that does it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    label: str = Field(
+        min_length=2,
+        max_length=40,
+        description='Plain words, no command or path: "Pull requests" for a read, "Send an email" for a change',
+    )
+    call: str = Field(
+        min_length=1,
+        max_length=200,
+        description='What runs: "pr list", "POST /emails", or the SDK function',
+    )
+
+
 class _ConnectorSpecBase(BaseModel):
     """What every connector preset shares: the provider, the install, how to connect, the reach."""
 
@@ -135,6 +157,11 @@ class _ConnectorSpecBase(BaseModel):
     )
     usage: UsageDocs = Field(default_factory=UsageDocs)
     risk: RiskRules = Field(default_factory=RiskRules)
+    actions: list[ConnectorAction] = Field(
+        min_length=1,
+        max_length=MAX_CONNECTOR_ACTIONS,
+        description="The main things it can do, as the user sees them listed",
+    )
     allowed_hosts: list[str] = Field(min_length=1, max_length=MAX_CONNECTOR_HOSTS)
     verify: VerifySpec
 

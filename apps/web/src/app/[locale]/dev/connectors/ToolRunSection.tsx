@@ -8,6 +8,9 @@ import type {
 import { ToolCallRow } from "@/features/chat/components/bubbles/bot/ToolCallRow";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
+const GITHUB_ICON =
+  "https://www.google.com/s2/favicons?domain=github.com&sz=256";
+
 const LONG_OUTPUT = Array.from(
   { length: 600 },
   (_, line) => `{"id":${line + 1},"name":"repo-${line + 1}","private":false}`,
@@ -15,7 +18,10 @@ const LONG_OUTPUT = Array.from(
 
 function run(
   state: string,
-  terminal: ConnectorTerminal | null,
+  terminal: Pick<
+    ConnectorTerminal,
+    "command" | "stdout" | "stderr" | "exit_code"
+  > | null,
   argv: string[],
 ): { state: string; call: ToolCallsDataEntryData } {
   return {
@@ -23,14 +29,21 @@ function run(
     call: {
       tool_name: "run_connector",
       tool_category: "github-cli",
-      message: "Running the GitHub CLI",
+      message: "Using GitHub CLI",
+      finished_message: "Used GitHub CLI",
       show_category: false,
       tool_call_id: `gallery-${state}`,
       inputs: { connector_id: "github-cli", argv },
-      icon_url: null,
+      icon_url: GITHUB_ICON,
       integration_name: "GitHub CLI",
       output: "{}",
-      ...(terminal && { terminal }),
+      ...(terminal && {
+        terminal: {
+          ...terminal,
+          connector_name: "GitHub CLI",
+          icon_url: GITHUB_ICON,
+        },
+      }),
     },
   };
 }
@@ -75,7 +88,7 @@ export function ToolRunSection() {
     <GallerySection
       id="tool-run"
       title="Connector tool-call row"
-      note="A run_connector row in the 'Used N tools' group. View terminal opens the command, its scrubbed output and its exit code."
+      note="A run_connector row in the 'Used N tools' group. The command and its scrubbed output show in place; output too long for the row opens whole in a modal."
     >
       <div className="grid gap-6 md:grid-cols-2">
         {RUNS.map(({ state, call }) => (

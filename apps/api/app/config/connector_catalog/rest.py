@@ -22,6 +22,14 @@ DEVELOPER_APIS: list[RestApi] = [
             "{from, to, subject, html}. A sending-only key answers 401 "
             "restricted_api_key to anything but POST /emails."
         ),
+        actions=(
+            ("Domains", "GET /domains"),
+            ("Audiences", "GET /audiences"),
+            ("Create an audience", "POST /audiences"),
+            ("Delete an audience", "DELETE /audiences/{id}"),
+            ("Audience contacts", "GET /audiences/{id}/contacts"),
+            ("Send an email", "POST /emails"),
+        ),
     ),
     RestApi(
         id="openai",
@@ -36,6 +44,14 @@ DEVELOPER_APIS: list[RestApi] = [
             "Endpoints: GET /models, POST /responses {model, input}, POST /embeddings "
             "{model, input}, GET /files, GET /batches, GET /vector_stores. A project "
             "key only sees its own project's resources."
+        ),
+        actions=(
+            ("Your files", "GET /files"),
+            ("AI models", "GET /models"),
+            ("Bulk jobs", "GET /batches"),
+            ("Search indexes", "GET /vector_stores"),
+            ("Ask a model", "POST /responses"),
+            ("Turn text into numbers for search", "POST /embeddings"),
         ),
     ),
     RestApi(
@@ -54,6 +70,14 @@ DEVELOPER_APIS: list[RestApi] = [
             "GET /accounts/{account_id}/workers/scripts, POST "
             "/zones/{zone_id}/purge_cache {files}. Every reply wraps its data in "
             "result, with success and errors beside it."
+        ),
+        actions=(
+            ("Websites", "GET /zones"),
+            ("DNS records", "GET /zones/{zone_id}/dns_records"),
+            ("Add a DNS record", "POST /zones/{zone_id}/dns_records"),
+            ("Accounts", "GET /accounts"),
+            ("Workers", "GET /accounts/{account_id}/workers/scripts"),
+            ("Clear a site's cache", "POST /zones/{zone_id}/purge_cache"),
         ),
     ),
     RestApi(
@@ -84,6 +108,13 @@ DEVELOPER_APIS: list[RestApi] = [
             "same account's Calls.json, IncomingPhoneNumbers.json and Usage/Records.json. Writes "
             "take --form, never --json: POST .../Messages.json with To, From and Body."
         ),
+        actions=(
+            ("Text messages", "GET /2010-04-01/Accounts/{sid}/Messages.json"),
+            ("Calls", "GET /2010-04-01/Accounts/{sid}/Calls.json"),
+            ("Phone numbers", "GET /2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json"),
+            ("Usage and cost", "GET /2010-04-01/Accounts/{sid}/Usage/Records.json"),
+            ("Send a text", "POST /2010-04-01/Accounts/{sid}/Messages.json"),
+        ),
     ),
     RestApi(
         id="sendgrid",
@@ -100,6 +131,13 @@ DEVELOPER_APIS: list[RestApi] = [
             "generations=dynamic, GET /marketing/contacts, GET /suppression/bounces, "
             "GET /stats with start_date=YYYY-MM-DD. A restricted key answers 403 "
             "outside its scopes."
+        ),
+        actions=(
+            ("Email templates", "GET /templates"),
+            ("Contacts", "GET /marketing/contacts"),
+            ("Bounced emails", "GET /suppression/bounces"),
+            ("Sending statistics", "GET /stats"),
+            ("Send an email", "POST /mail/send"),
         ),
     ),
     RestApi(
@@ -121,6 +159,13 @@ DEVELOPER_APIS: list[RestApi] = [
             "HtmlBody}, GET /messages/outbound, GET /bounces, GET /templates, GET "
             "/stats/outbound. List endpoints require count and offset query values."
         ),
+        actions=(
+            ("Send an email", "POST /email"),
+            ("Sent emails", "GET /messages/outbound"),
+            ("Bounced emails", "GET /bounces"),
+            ("Email templates", "GET /templates"),
+            ("Sending statistics", "GET /stats/outbound"),
+        ),
     ),
     RestApi(
         id="digitalocean",
@@ -138,6 +183,15 @@ DEVELOPER_APIS: list[RestApi] = [
             "/apps, GET /domains, GET /domains/{name}/records, GET /databases, GET "
             "/customers/my/balance. Lists page with per_page (max 200) and page."
         ),
+        actions=(
+            ("Servers", "GET /droplets"),
+            ("Apps", "GET /apps"),
+            ("Domains", "GET /domains"),
+            ("DNS records", "GET /domains/{name}/records"),
+            ("Databases", "GET /databases"),
+            ("Your balance", "GET /customers/my/balance"),
+            ("Restart or resize a server", "POST /droplets/{id}/actions"),
+        ),
     ),
     RestApi(
         id="sentry",
@@ -154,6 +208,13 @@ DEVELOPER_APIS: list[RestApi] = [
             "with query=is:unresolved, GET /issues/{id}/events/latest/, PUT "
             "/organizations/{org}/issues/ with id={id} and {status: resolved}."
         ),
+        actions=(
+            ("Organizations", "GET /organizations"),
+            ("Projects", "GET /organizations/{org}/projects"),
+            ("Errors", "GET /projects/{org}/{project}/issues"),
+            ("Error details", "GET /issues/{id}/events/latest"),
+            ("Resolve or assign an error", "PUT /organizations/{org}/issues"),
+        ),
     ),
     RestApi(
         id="render",
@@ -168,6 +229,14 @@ DEVELOPER_APIS: list[RestApi] = [
             "Endpoints: GET /owners, GET /services, GET /services/{id}/deploys, POST "
             "/services/{id}/deploys {}, GET /logs with ownerId and resource, GET "
             "/postgres. Lists return [{cursor, <item>}] and page with cursor and limit."
+        ),
+        actions=(
+            ("Workspaces", "GET /owners"),
+            ("Services", "GET /services"),
+            ("Deploys", "GET /services/{id}/deploys"),
+            ("Deploy a service", "POST /services/{id}/deploys"),
+            ("Logs", "GET /logs"),
+            ("Postgres databases", "GET /postgres"),
         ),
     ),
     RestApi(
@@ -186,6 +255,14 @@ DEVELOPER_APIS: list[RestApi] = [
             "/servers, POST /servers/{id}/actions/reboot, GET /volumes, GET "
             "/firewalls, GET /load_balancers, GET /pricing. Lists page with page and "
             "per_page."
+        ),
+        actions=(
+            ("Servers", "GET /servers"),
+            ("Reboot a server", "POST /servers/{id}/actions/reboot"),
+            ("Volumes", "GET /volumes"),
+            ("Firewalls", "GET /firewalls"),
+            ("Load balancers", "GET /load_balancers"),
+            ("Pricing", "GET /pricing"),
         ),
     ),
 ]

@@ -580,10 +580,11 @@ async def test_a_rest_call_on_the_users_host_sends_the_key_to_that_host() -> Non
 
 async def test_a_call_to_a_host_gaia_ships_starts_no_runner_and_is_charged_no_time() -> None:
     get_runner, metered = AsyncMock(), AsyncMock()
+    call_rest = AsyncMock(return_value=_ok("{}", "HTTP 200"))
     with (
         patch(f"{MODULE}.get_connector_runner", get_runner),
         patch(f"{MODULE}.metered_run", metered),
-        patch(f"{MODULE}.call_rest", AsyncMock(return_value=_ok("{}", "HTTP 200"))),
+        patch(f"{MODULE}.call_rest", call_rest),
     ):
         spec = _shipped("resend-api")
         out = await run_with_credential(
@@ -593,6 +594,21 @@ async def test_a_call_to_a_host_gaia_ships_starts_no_runner_and_is_charged_no_ti
     assert (out.outcome, out.runner) == (RunOutcome.OK, RunnerKind.SERVER)
     get_runner.assert_not_awaited()
     metered.assert_not_awaited()
+    prepared, timeout = call_rest.await_args.args
+    assert (prepared.host, prepared.target, timeout) == (
+        "api.resend.com",
+        "/domains",
+        CONNECTOR_CALL_TIMEOUT_SECONDS,
+    )
+
+
+async def test_a_named_runner_is_the_one_a_call_uses() -> None:
+    named = _RecordingRunner(_ok("{}"))
+    spec = make_connector_spec("cli")
+    with patch(f"{MODULE}.get_connector_runner", AsyncMock(side_effect=AssertionError)):
+        await run_with_credential(spec, ["api", "user"], key_of(spec, SECRET), runner=named)
+
+    assert len(named.requests) == 1
 
 
 @pytest.mark.parametrize(

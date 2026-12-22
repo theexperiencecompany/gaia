@@ -11,7 +11,7 @@ import { useState } from "react";
 import { ChevronDown, ShieldAlertIcon } from "@/components/shared/icons";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { CompactMarkdown } from "@/components/ui/CompactMarkdown";
-import { ViewTerminalButton } from "@/features/integrations/components/ConnectorTerminal";
+import { InlineTerminal } from "@/features/integrations/components/ConnectorTerminal";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { BashProgramTile } from "./BashProgramTile";
 import { HttpMethodChip, HttpRequestTile } from "./HttpRequestTile";
@@ -119,7 +119,8 @@ function ToolCallIcon({
   return (
     <IntegrationIcon
       integrationId={call.tool_category || "general"}
-      iconUrl={call.icon_url}
+      // An approved call's row is the approval's own, so its terminal says whose command ran.
+      iconUrl={call.terminal?.icon_url ?? call.icon_url}
       size={21}
       showBackground
     />
@@ -268,10 +269,16 @@ export function ToolCallRow({
           approvalOutcome={approvalOutcome}
         />
         {call.terminal && (
-          <ViewTerminalButton
-            terminal={call.terminal}
-            title={call.integration_name ?? display.primaryLabel}
-          />
+          <div className="mt-1 mb-3">
+            <InlineTerminal
+              terminal={call.terminal}
+              title={
+                call.terminal.connector_name ??
+                call.integration_name ??
+                display.primaryLabel
+              }
+            />
+          </div>
         )}
         <ToolCallDetails call={call} display={display} expanded={expanded} />
       </div>

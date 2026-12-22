@@ -1,124 +1,144 @@
-"""The sidebar's connector tool list: spec reads and the user's stored approvals, grouped by how GAIA treats them."""
+"""The sidebar's connector list: the author's own names, grouped by what the gate does with each call."""
 
-from app.models.connector_models import ConnectorSpec
+import pytest
+
+from app.config.connector_catalog import CONNECTOR_CATALOG
+from app.models.connector_models import ConnectorSpec, RestConnectorSpec, SdkConnectorSpec
+from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.responses import ConnectorToolEntry, ConnectorToolGroup
+from app.services.connectors.commands import plan_action
 from app.services.connectors.tool_list import build_connector_tool_list
-from tests.connector_factories import make_connector_spec
+from tests.connector_factories import ConnectorPreset, make_connector_spec
 
-GH = make_connector_spec("cli")
-RESEND = make_connector_spec("rest")
-OPENAI = make_connector_spec("sdk")
+FREE = ConnectorToolGroup.RUNS_FREELY
+ASKS = ConnectorToolGroup.ASKS_FIRST
+ALLOWED = ConnectorToolGroup.ALWAYS_ALLOWED
+
+
+def _spec(kind: ConnectorPreset, *actions: tuple[str, str]) -> ConnectorSpec:
+    return make_connector_spec(
+        kind, actions=[{"label": label, "call": call} for label, call in actions]
+    )
+
+
+GH = _spec("cli", ("Open a pull request", "pr create"), ("Repositories", "repo list"))
+RESEND = _spec("rest", ("Send an email", "POST /emails"), ("Domains", "GET /domains"))
 
 
 def _build(
     spec: ConnectorSpec, overrides: dict[str, bool] | None = None, *, trusted: bool = True
 ) -> list[ConnectorToolEntry]:
-    return build_connector_tool_list("c1", "Connector", spec, overrides or {}, trusted=trusted)
+    return build_connector_tool_list("c1", spec, overrides or {}, trusted=trusted)
 
 
-def _names(entries: list[ConnectorToolEntry], group: ConnectorToolGroup) -> list[str]:
-    return [entry.name for entry in entries if entry.group == group]
-
-
-def test_a_cli_lists_its_spec_reads_as_running_freely() -> None:
-    entries = _build(GH)
-
-    assert _names(entries, ConnectorToolGroup.RUNS_FREELY) == GH.risk.read_commands
-    assert all(entry.approval_key is None for entry in entries)
-
-
-def test_a_stored_approval_lists_its_command_under_the_choice_made() -> None:
-    entries = _build(GH, {"connector:c1:pr create": False, "connector:c1:issue close": True})
-
-    allowed = [e for e in entries if e.group == ConnectorToolGroup.ALWAYS_ALLOWED]
-    asks = [e for e in entries if e.group == ConnectorToolGroup.ASKS_FIRST]
-    assert [(e.name, e.command, e.approval_key) for e in allowed] == [
-        ("Create pr", "pr create", "connector:c1:pr create")
-    ]
-    assert [(e.name, e.command, e.approval_key) for e in asks] == [
-        ("Close issue", "issue close", "connector:c1:issue close")
+@pytest.mark.parametrize(
+    ("spec", "read", "change"),
+    [
+        (GH, ("Repositories", "repo list"), ("Open a pull request", "pr create")),
+        (RESEND, ("Domains", "GET /domains"), ("Send an email", "POST /emails")),
+    ],
+)
+def test_reads_come_first_and_each_group_says_there_is_more(
+    spec: ConnectorSpec, read: tuple[str, str], change: tuple[str, str]
+) -> None:
+    assert [(e.name, e.command, e.group) for e in _build(spec)] == [
+        (*read, FREE),
+        ("Anything else it can read", None, FREE),
+        (*change, ASKS),
+        ("Anything else that makes a change", None, ASKS),
     ]
 
 
-def test_another_connectors_approvals_are_not_listed() -> None:
-    entries = _build(GH, {"connector:other:pr create": False, "mcp:c1:tool": False})
+@pytest.mark.parametrize(
+    "spec",
+    [_spec("rest", ("Just looking", "DELETE /domains")), _spec("cli", ("Just looking", "repo rm"))],
+)
+def test_a_label_never_decides_whether_a_call_asks(spec: ConnectorSpec) -> None:
+    [row] = [entry for entry in _build(spec) if entry.name == "Just looking"]
 
-    assert not _names(entries, ConnectorToolGroup.ALWAYS_ALLOWED)
+    assert row.group == ASKS
 
 
-def test_an_untrusted_spec_reads_ask_first() -> None:
+def test_a_cli_action_may_be_written_with_its_executable() -> None:
+    [row, *_] = _build(_spec("cli", ("Repositories", "gh repo list")))
+
+    assert (row.name, row.group) == ("Repositories", FREE)
+
+
+def test_a_clis_reads_someone_else_listed_ask_first() -> None:
     entries = _build(GH, trusted=False)
 
-    assert not _names(entries, ConnectorToolGroup.RUNS_FREELY)
-    assert _names(entries, ConnectorToolGroup.ASKS_FIRST) == GH.risk.read_commands
+    assert [(e.name, e.group) for e in entries] == [
+        ("Open a pull request", ASKS),
+        ("Repositories", ASKS),
+        ("Anything else that makes a change", ASKS),
+    ]
 
 
-def test_a_rest_connector_lists_reads_and_the_endpoints_approved() -> None:
+def test_an_apis_reads_run_freely_whoever_wrote_it() -> None:
+    assert _build(RESEND, trusted=False) == _build(RESEND)
+
+
+def test_a_remembered_choice_takes_the_actions_name_and_its_place() -> None:
     entries = _build(RESEND, {"connector:c1:POST /emails": False})
 
-    assert _names(entries, ConnectorToolGroup.RUNS_FREELY) == ["Read any of your data"]
-    allowed = [e for e in entries if e.group == ConnectorToolGroup.ALWAYS_ALLOWED]
-    assert [(e.name, e.command) for e in allowed] == [("Create emails", "POST /emails")]
-
-
-def test_an_sdk_is_one_row_that_always_asks_first() -> None:
-    entries = _build(OPENAI, {"connector:c1:script": False})
-
-    assert [(e.name, e.group, e.approval_key) for e in entries] == [
-        ("Runs scripts with Connector", ConnectorToolGroup.ASKS_FIRST, None)
+    assert [(e.name, e.group, e.command, e.approval_key) for e in entries if e.group != FREE] == [
+        ("Send an email", ALLOWED, "POST /emails", "connector:c1:POST /emails"),
+        ("Anything else that makes a change", ASKS, None, None),
     ]
 
 
-def test_alias_spellings_of_one_read_show_as_one_chip_with_both_in_the_tooltip() -> None:
-    spec = make_connector_spec(
-        "cli", risk={"read_commands": ["ls", "list", "project ls", "project list", "api"]}
+def test_a_choice_to_be_asked_every_time_is_listed_as_asking() -> None:
+    entries = _build(GH, {"connector:c1:pr create": True})
+
+    assert [(e.name, e.group, e.approval_key) for e in entries if e.approval_key] == [
+        ("Open a pull request", ASKS, "connector:c1:pr create")
+    ]
+
+
+def test_a_choice_covering_several_actions_or_none_shows_what_it_covers() -> None:
+    spec = _spec(
+        "rest", ("Pause a campaign", "POST /campaigns/{id}/pause"), ("Start one", "POST /campaigns")
     )
 
-    entries = _build(spec)
-
-    assert [(e.name, e.command) for e in entries] == [
-        ("list", "ls, list"),
-        ("project list", "project ls, project list"),
-        ("api", None),
-    ]
-
-
-def test_an_approval_for_a_read_command_a_flag_made_a_write_is_worded_by_its_http_verb() -> None:
     entries = _build(
-        GH,
-        {
-            "connector:c1:api -X DELETE": False,
-            "connector:c1:api --method PUT": True,
-            "connector:c1:repo api -X PATCH": True,
-        },
+        spec, {"connector:c1:POST /campaigns": False, "connector:c1:DELETE /tags": False}
     )
 
-    assert [(e.name, e.command) for e in entries if e.approval_key] == [
-        ("Delete via api", "api -X DELETE"),
-        ("Update via api", "api --method PUT"),
-        ("Update via repo api", "repo api -X PATCH"),
+    assert [e.name for e in entries if e.group == ALLOWED] == ["POST /campaigns", "DELETE /tags"]
+    assert {"Pause a campaign", "Start one"} <= {e.name for e in entries if e.group == ASKS}
+
+
+def test_another_connectors_choices_are_not_listed() -> None:
+    entries = _build(GH, {"connector:other:pr create": False, "mcp:c1:tool": False})
+
+    assert not [e for e in entries if e.approval_key]
+
+
+def test_an_sdks_actions_all_ask_first() -> None:
+    entries = _build(_spec("sdk", ("Create an image", "images.generate")))
+
+    assert [(e.name, e.group, e.command) for e in entries] == [
+        ("Create an image", ASKS, "images.generate")
     ]
 
 
-def test_an_approval_that_is_only_a_flag_is_shown_as_it_was_stored() -> None:
-    entries = _build(GH, {"connector:c1:-X": False})
-
-    assert [e.name for e in entries if e.approval_key] == ["-X"]
-
-
-def test_a_rest_approval_is_worded_from_the_first_slash_on() -> None:
-    entries = _build(RESEND, {"connector:c1:DELETE /domains /extra": True})
-
-    assert [e.name for e in entries if e.approval_key] == ["Delete domains /extra"]
+_SHIPPED = pytest.mark.parametrize(
+    "integration", CONNECTOR_CATALOG, ids=lambda integration: integration.id
+)
 
 
-def test_a_bare_http_verb_approval_is_worded_like_any_one_word_command() -> None:
-    entries = _build(RESEND, {"connector:c1:POST": False, "connector:c1:DELETE /emails/1": True})
-
-    assert [e.name for e in entries if e.approval_key] == ["Post", "Delete emails/1"]
-
-
-def test_a_read_listed_only_by_its_alias_keeps_that_spelling() -> None:
-    spec = make_connector_spec("cli", risk={"read_commands": ["ls"]})
-
-    assert [(e.name, e.command) for e in _build(spec)] == [("ls", None)]
+@_SHIPPED
+def test_every_shipped_action_is_a_call_its_connector_can_run(
+    integration: OAuthIntegration,
+) -> None:
+    spec = integration.connector_config
+    assert spec is not None
+    labels = [action.label for action in spec.actions]
+    assert len(labels) == len(set(labels)) >= 3
+    for action in spec.actions:
+        writes = plan_action(spec, action).writes
+        if isinstance(spec, SdkConnectorSpec):
+            assert writes
+        if isinstance(spec, RestConnectorSpec):
+            assert writes is not action.call.startswith("GET ")

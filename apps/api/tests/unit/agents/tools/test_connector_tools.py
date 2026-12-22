@@ -7,6 +7,7 @@ import json
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from pydantic import ValidationError
 import pytest
 
 from app.agents.tools.connector_tools import define_connector, run_connector
@@ -58,7 +59,7 @@ CREDENTIALS = "app.services.connectors.credentials"
 USER_ID = "507f1f77bcf86cd799439011"
 OTHER_USER = "507f1f77bcf86cd799439012"
 CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000003"
-RESEND = make_connector_spec("rest")
+RESEND = make_connector_spec("rest", actions=[{"label": "Send an email", "call": "POST /emails"}])
 RESEND_KEY = key_of(RESEND, "re_key")
 GH_LOGIN = make_connector_spec("cli_login")
 _HOSTS = "~/.config/gh/hosts.yml"
@@ -415,6 +416,8 @@ async def test_the_chat_gets_the_command_output_and_exit_code_the_model_was_told
         "stdout": "partial",
         "stderr": "HTTP 500",
         "exit_code": 1,
+        "connector_name": "Resend",
+        "icon_url": "https://icons.example/connector.png",
     }
 
 
@@ -469,6 +472,54 @@ async def test_a_draft_whose_verify_call_fails_its_self_check_is_not_saved() -> 
     assert defined.answer == "Not saved: The verify call succeeded with a made-up key."
     defined.verify.assert_awaited_once_with(RESEND, USER_ID)
     defined.save.assert_not_awaited()
+
+
+async def _define_with(actions: list[dict[str, str]] | None) -> tuple[str, AsyncMock]:
+    """Draft a connector for a provider GAIA does not ship, with these actions or none given at all."""
+    spec = make_connector_spec(
+        "rest",
+        provider_domain="acme.dev",
+        rest={"base_url": "https://api.acme.dev"},
+        allowed_hosts=["api.acme.dev"],
+    ).model_dump(mode="json")
+    del spec["actions"]
+    save = AsyncMock()
+    with patch(f"{MODULE}.save_connector", save):
+        answer = await define_connector.ainvoke(
+            {
+                "name": "Acme",
+                "description": "Orders. See them.",
+                "spec": spec if actions is None else {**spec, "actions": actions},
+            },
+            config={"configurable": {"user_id": USER_ID}},
+        )
+    return answer, save
+
+
+def test_the_agent_is_told_up_front_that_a_connector_must_name_its_actions() -> None:
+    definitions = define_connector.tool_call_schema.model_json_schema()["$defs"]
+
+    for kind in ("CliConnectorSpec", "RestConnectorSpec", "SdkConnectorSpec"):
+        assert "actions" in definitions[kind]["required"]
+        assert definitions[kind]["properties"]["actions"]["minItems"] == 1
+
+
+@pytest.mark.parametrize("actions", [None, []])
+async def test_a_draft_that_names_no_action_is_refused(
+    actions: list[dict[str, str]] | None,
+) -> None:
+    with pytest.raises(ValidationError, match="actions"):
+        await _define_with(actions)
+
+
+async def test_a_draft_whose_action_cannot_run_is_sent_back() -> None:
+    answer, save = await _define_with([{"label": "Send an email", "call": "SEND /emails"}])
+
+    assert answer == (
+        "Not saved: an action's call is not one this connector can run: "
+        "unsupported HTTP method 'SEND'."
+    )
+    save.assert_not_awaited()
 
 
 async def test_a_draft_that_passes_its_self_check_is_saved_and_offered_to_the_user() -> None:

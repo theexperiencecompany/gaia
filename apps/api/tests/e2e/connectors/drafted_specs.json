@@ -58,7 +58,21 @@
         "identity": {
           "json_path": "items.0.name"
         }
-      }
+      },
+      "actions": [
+        {
+          "label": "Products",
+          "call": "GET /products"
+        },
+        {
+          "label": "Payments",
+          "call": "GET /payments"
+        },
+        {
+          "label": "Create a product",
+          "call": "POST /products"
+        }
+      ]
     },
     "description": "Dodo Payments is a merchant-of-record payments platform for SaaS, AI and digital products. GAIA can list and inspect your products, payments, customers, discounts, licences and refunds.",
     "display_priority": 0,
@@ -127,7 +141,17 @@
         "identity": {
           "json_path": "data.remainingCredits"
         }
-      }
+      },
+      "actions": [
+        {
+          "label": "Your credits",
+          "call": "GET /team/credit-usage"
+        },
+        {
+          "label": "Scrape a page",
+          "call": "POST /scrape"
+        }
+      ]
     },
     "description": "Firecrawl is a web data API that scrapes, crawls, maps and searches websites, returning clean markdown or structured JSON for AI use. GAIA can scrape pages, crawl sites, map URLs, run web searches and check the account's remaining credits through it.",
     "display_priority": 0,
@@ -187,7 +211,17 @@
         "identity": {
           "json_path": "username"
         }
-      }
+      },
+      "actions": [
+        {
+          "label": "Projects",
+          "call": "GET /projects"
+        },
+        {
+          "label": "Create a project",
+          "call": "POST /projects"
+        }
+      ]
     },
     "description": "GitLab on the user's own host, over its REST API.",
     "display_priority": 0,
@@ -289,7 +323,21 @@
         "identity": {
           "json_path": "data.user.email"
         }
-      }
+      },
+      "actions": [
+        {
+          "label": "WhatsApp numbers",
+          "call": "whatsapp numbers list"
+        },
+        {
+          "label": "WhatsApp messages",
+          "call": "whatsapp messages list"
+        },
+        {
+          "label": "Send a WhatsApp message",
+          "call": "whatsapp messages send"
+        }
+      ]
     },
     "description": "Kapso is a WhatsApp Business API platform for developers. GAIA can list and inspect your WhatsApp numbers, messages, conversations, templates and webhooks through the Kapso CLI.",
     "display_priority": 0,
@@ -358,7 +406,17 @@
         "identity": {
           "json_path": "teams.0.name"
         }
-      }
+      },
+      "actions": [
+        {
+          "label": "Sites",
+          "call": "GET /api/v1/sites"
+        },
+        {
+          "label": "Visitor statistics",
+          "call": "POST /api/v2/query"
+        }
+      ]
     },
     "description": "Plausible is a privacy-friendly web analytics platform. GAIA can list your sites and query visitors, pageviews, bounce rate and other stats for any site in your account.",
     "display_priority": 0,
@@ -430,7 +488,17 @@
         "identity": {
           "json_path": "teams.0.name"
         }
-      }
+      },
+      "actions": [
+        {
+          "label": "Sites",
+          "call": "sites"
+        },
+        {
+          "label": "Teams",
+          "call": "teams"
+        }
+      ]
     },
     "description": "Plausible through a small CLI its connector installs with a script.",
     "display_priority": 0,

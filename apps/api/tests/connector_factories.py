@@ -146,7 +146,9 @@ def make_connector_spec(kind: ConnectorPreset = "cli", **overrides: Any) -> Conn
 
     The hosted presets are GitLab on the user's own host, over REST and through glab.
     """
-    return parse_connector_spec({**_CONNECTOR_PRESETS[kind], **overrides})
+    call = {"cli": "repo list", "rest": "GET /domains", "sdk": "models.list"}
+    named = [{"label": "What it lists", "call": call[_CONNECTOR_PRESETS[kind]["kind"]]}]
+    return parse_connector_spec({"actions": named, **_CONNECTOR_PRESETS[kind], **overrides})
 
 
 def key_of(spec: ConnectorSpec, value: str) -> KeyCredential:
@@ -169,7 +171,7 @@ def make_connector_doc(
         is_public=False,
         created_by=created_by,
         connector_config=spec,
-        icon_url=None,
+        icon_url="https://icons.example/connector.png",
         display_priority=0,
         is_featured=False,
         published_at=None,

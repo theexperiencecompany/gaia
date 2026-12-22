@@ -17,6 +17,7 @@ import ssl
 import subprocess
 import sys
 import threading
+import time
 from typing import Any
 import zlib
 
@@ -24,6 +25,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
+import httpx
 import pytest
 
 from app.config.settings import settings
@@ -120,6 +122,15 @@ def server(tmp_path: Path) -> Iterator[_Server]:
     seen: list[_Seen] = []
 
     class Handler(BaseHTTPRequestHandler):
+        def _drip(self) -> None:
+            """Never go quiet, and never finish within a test's deadline."""
+            self.send_response(200)
+            self.end_headers()
+            with suppress(OSError):
+                for _ in range(30):
+                    self.wfile.write(b".")
+                    time.sleep(0.1)
+
         def _answer(self) -> None:
             length = int(self.headers.get("Content-Length") or 0)
             seen.append(_Seen(self.command, self.path, dict(self.headers), self.rfile.read(length)))
@@ -131,6 +142,11 @@ def server(tmp_path: Path) -> Iterator[_Server]:
             status = 404 if self.path.startswith("/v1/missing") else 200
             status = 300 if self.path.startswith("/v1/choices") else status
             payload = json.dumps({"path": self.path}).encode()
+            if self.path == "/v1/bytes":
+                payload = b"ok \xff \xe2\x82"
+            if self.path == "/v1/drip":
+                self._drip()
+                return
             if self.path == "/v1/huge":
                 payload = b"x" * (CONNECTOR_RAW_OUTPUT_MAX_BYTES + 10)
             self.send_response(status)
@@ -453,6 +469,7 @@ def test_an_unreachable_host_exits_1(either: Run, server: _Server) -> None:
         (("GET",), _RESEND, None, "the following arguments are required: path"),
         (("GET", "/u", "-h"), _RESEND, None, "unrecognized arguments: -h"),
         (("GET", "/u", "--query", "x"), _RESEND, None, "--query takes NAME=VALUE, got 'x'"),
+        (("POST", "/u", "--form", "x"), _RESEND, None, "--form takes NAME=VALUE, got 'x'"),
         (("GET", "/u", "--header", "x"), _RESEND, None, "--header takes NAME:VALUE, got 'x'"),
         (("GET", "/u", "--header", "Host: e"), _RESEND, None, "--header may not set Host"),
         (
@@ -532,6 +549,7 @@ def test_a_get_sends_the_helpers_own_headers_and_no_body(either: Run, server: _S
         "application/json",
         "gaia-connector",
     )
+    assert seen.headers["Accept-Encoding"] == "gzip, deflate"
     assert "Content-Length" not in seen.headers
 
 
@@ -712,3 +730,70 @@ def test_a_dev_stacks_simulator_answers_for_every_host(
 
     assert ran.exit_code == 0, ran.stderr
     assert server.seen[0].headers["Host"] == _LOCALHOST
+
+
+def test_a_reply_that_trickles_past_the_deadline_is_stopped_and_keeps_what_came(run: Run) -> None:
+    ran = run("GET", "/drip", timeout=1)
+
+    assert ran.outcome is RunOutcome.TIMEOUT
+    assert ran.stdout.startswith(".")
+
+
+def test_a_reply_that_is_not_utf8_is_read_with_its_bad_bytes_marked(run: Run) -> None:
+    assert run("GET", "/bytes").stdout == "ok \ufffd \ufffd"
+
+
+@pytest.mark.parametrize(
+    ("args", "base_url", "outcome", "exit_code"),
+    [
+        (("GET", "/user"), None, RunOutcome.OK, 0),
+        (("GET", "/missing"), None, RunOutcome.EXIT_NONZERO, 22),
+        (("GET", "/user"), "https://127.0.0.1:9/v1", RunOutcome.EXIT_NONZERO, 1),
+        (("GET", "user"), None, RunOutcome.EXIT_NONZERO, 2),
+    ],
+)
+def test_each_ending_has_its_outcome_and_exit_code(
+    run: Run, args: tuple[str, ...], base_url: str | None, outcome: RunOutcome, exit_code: int
+) -> None:
+    ran = run(*args, base_url=base_url)
+
+    assert (ran.outcome, ran.exit_code) == (outcome, exit_code)
+
+
+def test_a_proxy_in_this_processs_env_never_sees_the_call(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("ALL_PROXY", "http://127.0.0.1:9")
+
+    assert run("GET", "/user").exit_code == 0
+
+
+def test_a_name_with_no_address_says_so(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.utils.url_safety._resolve", lambda *_: [])
+
+    ran = run("GET", "/user", base_url="https://api.example.org/v1")
+
+    assert ran.stderr == "request failed: api.example.org has no address\n"
+
+
+def test_the_connection_goes_to_the_resolved_address_under_the_hosts_name(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dialed: list[httpx.Request] = []
+
+    async def send(client: httpx.AsyncClient, request: httpx.Request, *, stream: bool) -> None:
+        dialed.append(request)
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    monkeypatch.setattr("app.utils.url_safety._resolve", lambda *_: ["203.0.114.7", "203.0.114.8"])
+
+    ran = run("GET", "/user", base_url="https://api.example.org/v1")
+
+    assert [str(request.url) for request in dialed] == [
+        "https://203.0.114.7",
+        "https://203.0.114.8",
+    ]
+    assert {request.extensions["sni_hostname"] for request in dialed} == {"api.example.org"}
+    assert ran.stderr == "request failed: refused\n"

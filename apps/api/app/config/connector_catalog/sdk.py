@@ -1,7 +1,7 @@
 """Catalog connectors that run a script against a provider's pinned SDK."""
 
 from app.config.connector_catalog.aws import AWS_ACCESS_KEY
-from app.config.connector_catalog.row import CatalogRow, env_key
+from app.config.connector_catalog.row import CatalogRow, actions, env_key
 
 # The stripe package verifies TLS against its own bundle and ignores SSL_CERT_FILE; a runner
 # that trusts another CA (the provider simulator) exports it there, and this keeps the bundle.
@@ -28,6 +28,13 @@ SDK_CONNECTORS: list[CatalogRow] = [
                 )
             },
             "allowed_hosts": ["api.openai.com"],
+            "actions": actions(
+                ("Ask a model", "responses.create"),
+                ("Create an image", "images.generate"),
+                ("Turn speech into text", "audio.transcriptions.create"),
+                ("Your files", "files.list"),
+                ("AI models", "models.list"),
+            ),
             "verify": {
                 "args": [
                     "-c",
@@ -59,6 +66,13 @@ SDK_CONNECTORS: list[CatalogRow] = [
                 )
             },
             "allowed_hosts": ["api.stripe.com", "files.stripe.com"],
+            "actions": actions(
+                ("Customers", "Customer.list"),
+                ("Invoices", "Invoice.list"),
+                ("Your balance", "Balance.retrieve"),
+                ("Refund a payment", "Refund.create"),
+                ("Reports across many records", "Charge.list"),
+            ),
             "verify": {
                 "args": [
                     "-c",
@@ -88,6 +102,13 @@ SDK_CONNECTORS: list[CatalogRow] = [
                 )
             },
             "allowed_hosts": ["*.amazonaws.com"],
+            "actions": actions(
+                ("Storage buckets and files", "s3.list_buckets"),
+                ("Servers", "ec2.describe_instances"),
+                ("Costs", "ce.get_cost_and_usage"),
+                ("Copy files to storage", "s3.upload_file"),
+                ("Work across many resources", "script"),
+            ),
             "verify": {
                 "args": [
                     "-c",
@@ -117,6 +138,13 @@ SDK_CONNECTORS: list[CatalogRow] = [
                 )
             },
             "allowed_hosts": ["api.resend.com"],
+            "actions": actions(
+                ("Send an email", "Emails.send"),
+                ("Send many emails at once", "Batch.send"),
+                ("Audiences", "Audiences.list"),
+                ("Contacts", "Contacts.list"),
+                ("Domains", "Domains.list"),
+            ),
             "verify": {
                 "args": [
                     "-c",

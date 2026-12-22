@@ -41,6 +41,7 @@ LOGIN_TERMINAL_MAX_CHARS: Final = 16 * 1024
 FILE_SECRET_MIN_CHARS: Final = 24
 
 CONNECTOR_GUIDANCE_MAX_CHARS: Final = 2000
+MAX_CONNECTOR_ACTIONS: Final = 24
 MAX_CONNECTOR_HOSTS: Final = 32
 MAX_CONNECTOR_PACKAGES: Final = 20
 # A script install's shell commands, each one line of bash run as root before any credential exists.

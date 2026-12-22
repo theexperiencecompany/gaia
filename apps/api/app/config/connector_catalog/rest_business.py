@@ -23,6 +23,17 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
             "{data: {values}}, GET /lists, GET /notes, POST /notes, GET /tasks, POST /tasks, GET "
             "/workspace_members. Record searches are POST, so each kind asks the user once."
         ),
+        actions=(
+            ("Record types", "GET /objects"),
+            ("Search records", "POST /objects/people/records/query"),
+            ("Create a record", "POST /objects/{object}/records"),
+            ("Lists", "GET /lists"),
+            ("Notes", "GET /notes"),
+            ("Create a note", "POST /notes"),
+            ("Tasks", "GET /tasks"),
+            ("Create a task", "POST /tasks"),
+            ("Workspace members", "GET /workspace_members"),
+        ),
     ),
     RestApi(
         id="pipedrive",
@@ -39,6 +50,16 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
             "/api/v2/deals {title}, PATCH /api/v2/deals/{id}, GET /api/v2/persons/search with "
             "term, GET /api/v2/activities, GET /api/v2/pipelines, GET /v1/notes, POST /v1/notes "
             "{content, deal_id}. v2 lists page with limit and cursor."
+        ),
+        actions=(
+            ("Deals", "GET /api/v2/deals"),
+            ("Create a deal", "POST /api/v2/deals"),
+            ("Update a deal", "PATCH /api/v2/deals/{id}"),
+            ("Persons", "GET /api/v2/persons/search"),
+            ("Activities", "GET /api/v2/activities"),
+            ("Pipelines", "GET /api/v2/pipelines"),
+            ("Notes", "GET /v1/notes"),
+            ("Create a note", "POST /v1/notes"),
         ),
     ),
     RestApi(
@@ -60,6 +81,15 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
             "/lead/ {name, contacts}, GET /contact/, GET /opportunity/, POST /opportunity/, GET "
             "/task/, POST /activity/note/ {lead_id, note}. Lists page with _limit and _skip."
         ),
+        actions=(
+            ("Leads", "GET /lead"),
+            ("Create a lead", "POST /lead"),
+            ("Contacts", "GET /contact"),
+            ("Opportunities", "GET /opportunity"),
+            ("Create an opportunity", "POST /opportunity"),
+            ("Tasks", "GET /task"),
+            ("Add a note", "POST /activity/note"),
+        ),
     ),
     RestApi(
         id="intercom",
@@ -77,6 +107,15 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
             "/conversations/{id}/reply {message_type, type: admin, admin_id, body}, POST "
             "/conversations/search {query}, GET /contacts/{id}, POST /contacts/search {query}, "
             "GET /admins, GET /articles. Lists page with per_page and starting_after."
+        ),
+        actions=(
+            ("Conversations", "GET /conversations"),
+            ("Reply to a conversation", "POST /conversations/{id}/reply"),
+            ("Search conversations", "POST /conversations/search"),
+            ("Contacts", "GET /contacts/{id}"),
+            ("Search contacts", "POST /contacts/search"),
+            ("Teammates", "GET /admins"),
+            ("Articles", "GET /articles"),
         ),
     ),
     RestApi(
@@ -114,6 +153,14 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
             "{status, comment: {body, public}}}, POST /tickets.json {ticket: {subject, comment}}, "
             "GET /users/{id}.json. A comment with public true emails the customer."
         ),
+        actions=(
+            ("Search tickets", "GET /search.json"),
+            ("Tickets", "GET /tickets/{id}.json"),
+            ("Ticket conversations", "GET /tickets/{id}/comments.json"),
+            ("Customers", "GET /users/{id}.json"),
+            ("Update or answer a ticket", "PUT /tickets/{id}.json"),
+            ("Create a ticket", "POST /tickets.json"),
+        ),
     ),
     RestApi(
         id="freshdesk",
@@ -145,6 +192,13 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
             "/tickets/{id} {status, priority}, GET /contacts, GET /search/tickets with "
             'query="status:2" in double quotes. A reply emails the customer.'
         ),
+        actions=(
+            ("Tickets", "GET /tickets"),
+            ("Reply to a ticket", "POST /tickets/{id}/reply"),
+            ("Add a private note", "POST /tickets/{id}/notes"),
+            ("Update a ticket", "PUT /tickets/{id}"),
+            ("Contacts", "GET /contacts"),
+        ),
     ),
     RestApi(
         id="hunter",
@@ -161,6 +215,14 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
             "and last_name, GET /email-verifier with email, GET /leads, POST /leads {email, "
             "first_name, company}, GET /account for credits left. Searches spend credits."
         ),
+        actions=(
+            ("Emails at a company", "GET /domain-search"),
+            ("Someone's work email", "GET /email-finder"),
+            ("Whether an email works", "GET /email-verifier"),
+            ("Leads", "GET /leads"),
+            ("Your plan and usage", "GET /account"),
+            ("Save a lead", "POST /leads"),
+        ),
     ),
     RestApi(
         id="instantly",
@@ -176,6 +238,14 @@ SALES_AND_SUPPORT_APIS: list[RestApi] = [
             "Endpoints: GET /campaigns, GET /campaigns/{id}, GET /campaigns/analytics, POST "
             "/campaigns/{id}/pause, POST /campaigns/{id}/activate, GET /accounts, GET /emails. "
             "Activating a campaign sends email. Lists page with limit and starting_after."
+        ),
+        actions=(
+            ("Campaigns", "GET /campaigns"),
+            ("Campaign analytics", "GET /campaigns/analytics"),
+            ("Pause a campaign", "POST /campaigns/{id}/pause"),
+            ("Activate a campaign", "POST /campaigns/{id}/activate"),
+            ("Sending accounts", "GET /accounts"),
+            ("Emails", "GET /emails"),
         ),
     ),
 ]
@@ -196,6 +266,12 @@ MONEY_APIS: list[RestApi] = [
             "/transactions, GET /recipients. A read-only token is enough for all of these and "
             "is the one to ask for: a read-write token can move money."
         ),
+        actions=(
+            ("Accounts", "GET /accounts"),
+            ("Transactions in an account", "GET /account/{id}/transactions"),
+            ("All transactions", "GET /transactions"),
+            ("Recipients", "GET /recipients"),
+        ),
     ),
     RestApi(
         id="brex",
@@ -213,6 +289,14 @@ MONEY_APIS: list[RestApi] = [
             "/v1/expenses/card, GET /v2/users. Money is {amount in cents, currency}. Lists page "
             "with limit and cursor."
         ),
+        actions=(
+            ("Cash accounts", "GET /v2/accounts/cash"),
+            ("Card accounts", "GET /v2/accounts/card"),
+            ("Card transactions", "GET /v2/transactions/card/primary"),
+            ("Cash transactions", "GET /v2/transactions/cash/{id}"),
+            ("Card expenses", "GET /v1/expenses/card"),
+            ("Users", "GET /v2/users"),
+        ),
     ),
     RestApi(
         id="wise",
@@ -228,6 +312,12 @@ MONEY_APIS: list[RestApi] = [
             "Start at GET /v2/profiles for the profile id. Endpoints: GET "
             "/v4/profiles/{id}/balances with types=STANDARD, GET /v1/transfers with profile={id}, "
             "GET /v1/transfers/{id}, GET /v1/rates with source=USD and target=EUR. Reads only."
+        ),
+        actions=(
+            ("Profiles", "GET /v2/profiles"),
+            ("Balances", "GET /v4/profiles/{id}/balances"),
+            ("Transfers", "GET /v1/transfers"),
+            ("Exchange rates", "GET /v1/rates"),
         ),
     ),
     RestApi(
@@ -246,6 +336,15 @@ MONEY_APIS: list[RestApi] = [
             "page with page[number]. Writes take JSON:API bodies, so add --header "
             "Content-Type:application/vnd.api+json."
         ),
+        actions=(
+            ("Stores", "GET /stores"),
+            ("Orders", "GET /orders"),
+            ("Subscriptions", "GET /subscriptions"),
+            ("Customers", "GET /customers"),
+            ("Products", "GET /products"),
+            ("Discounts", "GET /discounts"),
+            ("Create a discount", "POST /discounts"),
+        ),
     ),
     RestApi(
         id="paddle",
@@ -262,6 +361,15 @@ MONEY_APIS: list[RestApi] = [
             "/transactions, GET /customers with search, GET /products, GET /prices, POST "
             "/subscriptions/{id}/cancel {effective_from}, POST /adjustments for refunds. Lists "
             "page with per_page and after; amounts are strings in the smallest unit."
+        ),
+        actions=(
+            ("Subscriptions", "GET /subscriptions"),
+            ("Transactions", "GET /transactions"),
+            ("Customers", "GET /customers"),
+            ("Products", "GET /products"),
+            ("Prices", "GET /prices"),
+            ("Cancel a subscription", "POST /subscriptions/{id}/cancel"),
+            ("Create an adjustment", "POST /adjustments"),
         ),
     ),
     RestApi(
@@ -280,6 +388,13 @@ MONEY_APIS: list[RestApi] = [
             "/projects/{id}/customers, GET /projects/{id}/customers/{id}/subscriptions, GET "
             "/projects/{id}/products. The key must be a v2 secret key."
         ),
+        actions=(
+            ("Projects", "GET /projects"),
+            ("Revenue overview", "GET /projects/{id}/metrics/overview"),
+            ("Customers", "GET /projects/{id}/customers"),
+            ("Customer subscriptions", "GET /projects/{id}/customers/{id}/subscriptions"),
+            ("Products", "GET /projects/{id}/products"),
+        ),
     ),
     RestApi(
         id="gumroad",
@@ -296,6 +411,12 @@ MONEY_APIS: list[RestApi] = [
             "/sales/{id}, GET /products/{id}/subscribers, PUT /sales/{id}/refund. Create the "
             "token on an application in Settings, Advanced."
         ),
+        actions=(
+            ("Products", "GET /products"),
+            ("Sales", "GET /sales"),
+            ("Subscribers", "GET /products/{id}/subscribers"),
+            ("Refund a sale", "PUT /sales/{id}/refund"),
+        ),
     ),
     RestApi(
         id="ynab",
@@ -311,6 +432,14 @@ MONEY_APIS: list[RestApi] = [
             "Endpoints: GET /plans, GET /plans/{id}/accounts, GET /plans/{id}/categories, GET "
             "/plans/{id}/months/{YYYY-MM-01}, GET /plans/{id}/transactions with since_date, POST "
             "/plans/{id}/transactions {transaction}. Amounts are milliunits: 1000 is 1.00."
+        ),
+        actions=(
+            ("Budgets", "GET /plans"),
+            ("Accounts", "GET /plans/{id}/accounts"),
+            ("Categories", "GET /plans/{id}/categories"),
+            ("Monthly budgets", "GET /plans/{id}/months/{YYYY-MM-01}"),
+            ("Transactions", "GET /plans/{id}/transactions"),
+            ("Add a transaction", "POST /plans/{id}/transactions"),
         ),
     ),
 ]
@@ -346,6 +475,15 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
             "/campaigns, POST /campaigns/{id}/actions/send. Sending emails the whole audience. "
             "Lists page with count and offset."
         ),
+        actions=(
+            ("Audiences", "GET /lists"),
+            ("Subscribers", "GET /lists/{id}/members"),
+            ("Campaigns", "GET /campaigns"),
+            ("Campaign reports", "GET /reports/{campaign_id}"),
+            ("Add a subscriber", "POST /lists/{id}/members"),
+            ("Create a campaign", "POST /campaigns"),
+            ("Send a campaign", "POST /campaigns/{id}/actions/send"),
+        ),
     ),
     RestApi(
         id="kit",
@@ -366,6 +504,16 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
             "/broadcasts/{id}/stats, POST /broadcasts {subject, content, send_at: null} for a "
             "draft, GET /tags, GET /forms, GET /sequences. Lists page with per_page and after."
         ),
+        actions=(
+            ("Subscribers", "GET /subscribers"),
+            ("Add a subscriber", "POST /subscribers"),
+            ("Broadcasts", "GET /broadcasts"),
+            ("Broadcast statistics", "GET /broadcasts/{id}/stats"),
+            ("Create a broadcast", "POST /broadcasts"),
+            ("Tags", "GET /tags"),
+            ("Forms", "GET /forms"),
+            ("Sequences", "GET /sequences"),
+        ),
     ),
     RestApi(
         id="beehiiv",
@@ -383,6 +531,12 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
             "expand=stats, GET /publications/{id}/subscriptions, POST "
             "/publications/{id}/subscriptions {email}."
         ),
+        actions=(
+            ("Publications", "GET /publications"),
+            ("Posts", "GET /publications/{id}/posts"),
+            ("Subscribers", "GET /publications/{id}/subscriptions"),
+            ("Add a subscriber", "POST /publications/{id}/subscriptions"),
+        ),
     ),
     RestApi(
         id="brevo",
@@ -399,6 +553,14 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
             "/emailCampaigns with statistics=globalStats, POST /smtp/email {sender, to, subject, "
             "htmlContent}, GET /smtp/statistics/events. Lists page with limit and offset."
         ),
+        actions=(
+            ("Contacts", "GET /contacts"),
+            ("Contact lists", "GET /contacts/lists"),
+            ("Email campaigns", "GET /emailCampaigns"),
+            ("Email opens and clicks", "GET /smtp/statistics/events"),
+            ("Add a contact", "POST /contacts"),
+            ("Send an email", "POST /smtp/email"),
+        ),
     ),
     RestApi(
         id="loops",
@@ -414,6 +576,14 @@ EMAIL_MARKETING_APIS: list[RestApi] = [
             "Endpoints: GET /contacts/find with email, POST /contacts/create {email, firstName}, "
             "POST /events/send {email, eventName}, GET /lists, GET /campaigns, GET "
             "/campaigns/{id}/metrics. An event can send the user email."
+        ),
+        actions=(
+            ("Contacts", "GET /contacts/find"),
+            ("Add a contact", "POST /contacts/create"),
+            ("Trigger an automation", "POST /events/send"),
+            ("Lists", "GET /lists"),
+            ("Campaigns", "GET /campaigns"),
+            ("Campaign metrics", "GET /campaigns/{id}/metrics"),
         ),
     ),
 ]

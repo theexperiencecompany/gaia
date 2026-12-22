@@ -7705,6 +7705,17 @@
             "title": "Command",
             "type": "string"
           },
+          "connector_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connector Name"
+          },
           "exit_code": {
             "anyOf": [
               {
@@ -7715,6 +7726,17 @@
               }
             ],
             "title": "Exit Code"
+          },
+          "icon_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon Url"
           },
           "stderr": {
             "title": "Stderr",
@@ -7729,7 +7751,9 @@
           "command",
           "stdout",
           "stderr",
-          "exit_code"
+          "exit_code",
+          "connector_name",
+          "icon_url"
         ],
         "title": "ConnectorTerminal",
         "type": "object"

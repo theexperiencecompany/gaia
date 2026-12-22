@@ -238,6 +238,12 @@ def test_the_trust_fingerprint_changes_with_anything_that_runs_routes_the_key_or
     )
 
 
+def test_the_trust_fingerprint_ignores_the_names_given_to_actions() -> None:
+    named = make_connector_spec("cli", actions=[{"label": "Issues", "call": "issue list"}])
+
+    assert named.trust_fingerprint() == make_connector_spec("cli").trust_fingerprint()
+
+
 def test_the_trust_fingerprint_survives_postgres_reordering_the_specs_keys() -> None:
     """Regression: jsonb keeps no key order, so a key bound to two env vars asked to reconnect forever."""
     names = ["CLOUD_TOKEN_ID", "CLOUD_TOKEN"]

@@ -48,6 +48,25 @@ class TestExecuteProxyRendering:
         assert (data["tool_category"], data["integration_name"]) == ("gmail", "Gmail")
         assert data["inputs"] == {"recipient_email": "bob@example.com", "subject": "Re: deck"}
 
+    async def test_a_connector_call_wears_the_connectors_own_name_and_logo(self) -> None:
+        call = _execute_call(
+            args={
+                "task_description": "List your repositories",
+                "tool_name": "run_connector",
+                "data": {"connector_id": "github-cli", "argv": ["repo", "list"]},
+            }
+        )
+        with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("connectors")):
+            entry = await format_tool_call_entry(cast(ToolCall, call))
+        assert entry is not None
+        data = entry["data"]
+        assert (data["message"], data["finished_message"]) == (
+            "Using GitHub CLI",
+            "Used GitHub CLI",
+        )
+        assert data["integration_name"] == "GitHub CLI"
+        assert "github.com" in data["icon_url"]
+
     async def test_the_account_a_call_acted_as_is_on_its_card(self) -> None:
         call = _execute_call()
         call["args"]["account"] = "work@example.com"

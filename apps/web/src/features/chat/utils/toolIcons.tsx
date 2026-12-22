@@ -54,7 +54,7 @@ import {
   normalizeCategoryName,
   toolIconConfigs,
 } from "@/config/toolIconConfig";
-import { AutoInvertIcon } from "./AutoInvertIcon";
+import { AutoInvertIcon, isSvgSrc } from "./AutoInvertIcon";
 
 interface IconProps {
   size?: number;
@@ -87,6 +87,9 @@ const isRenderableIconSrc = (src: string): boolean => {
     normalizedSrc.startsWith("blob:")
   );
 };
+
+// p-1 on each side of an icon tile.
+const TILE_PADDING_PX = 4;
 
 /** Map icon component names to actual React components */
 const iconComponentMap: Record<string, React.ComponentType<IconProps>> = {
@@ -159,6 +162,48 @@ const iconConfigs: Record<string, IconConfig> = Object.fromEntries(
   }),
 );
 
+/** An integration's logo: a favicon fills its tile, and a drawing sits on a padded one. */
+function logoIcon(
+  src: string,
+  alt: string,
+  {
+    showBackground,
+    pulsating,
+    size = 0,
+    width = 0,
+    height = 0,
+    className,
+    loading,
+  }: IconProps,
+) {
+  const fillsTile = showBackground && !isSvgSrc(src);
+  const padding = fillsTile ? TILE_PADDING_PX * 2 : 0;
+  const logo = (
+    <AutoInvertIcon
+      alt={alt}
+      size={size + padding}
+      width={width + padding}
+      height={height + padding}
+      className={
+        fillsTile
+          ? `${className ?? ""} bg-zinc-700 ${pulsating ? "animate-pulse" : ""}`
+          : className
+      }
+      src={src}
+      loading={loading}
+    />
+  );
+  if (!showBackground || fillsTile) return logo;
+  return (
+    <div className="relative rounded-lg p-1">
+      <div
+        className={`absolute inset-0 rounded-lg bg-zinc-700 ${pulsating ? "animate-pulse" : ""}`}
+      />
+      <div className="relative">{logo}</div>
+    </div>
+  );
+}
+
 export const getToolCategoryIcon = (
   category: string,
   iconProps: IconProps = {},
@@ -182,27 +227,13 @@ export const getToolCategoryIcon = (
 
   // The card's own integration icon from the server wins; the category glyph is the fallback.
   if (iconUrl && isRenderableIconSrc(iconUrl)) {
-    const iconElement = (
-      <AutoInvertIcon
-        alt={`${category} Icon`}
-        size={defaultProps.size}
-        width={defaultProps.width}
-        height={defaultProps.height}
-        className={restProps.className}
-        src={iconUrl}
-        loading={loading}
-      />
-    );
-    return showBackground ? (
-      <div className="relative rounded-lg p-1">
-        <div
-          className={`absolute inset-0 rounded-lg bg-zinc-700 ${pulsating ? "animate-pulse" : ""}`}
-        />
-        <div className="relative">{iconElement}</div>
-      </div>
-    ) : (
-      iconElement
-    );
+    return logoIcon(iconUrl, `${category} Icon`, {
+      ...defaultProps,
+      className: restProps.className,
+      loading,
+      showBackground,
+      pulsating,
+    });
   }
 
   // Normalize the input category name

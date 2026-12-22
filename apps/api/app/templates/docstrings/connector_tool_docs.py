@@ -92,6 +92,11 @@ Rules:
 - risk.read_commands lists the CLI subcommands that only read ("repo list",
   "api"); risk.write_flags lists flags that turn a read into a write ("-X",
   "--method", "-f"). Anything else asks the user once per kind of change.
+- actions is what the user sees this connector can do: 5 to 12 of its main reads and changes,
+  most useful first. label is plain words a person outside software understands, with no
+  command, path or jargon: name what a read shows ("Invoices", "Website visitors") and say
+  what a change does ("Send an email", "Pause a campaign"). call is the command without the
+  executable ("pr list"), the endpoint ("POST /v2/scrape"), or the SDK function.
 - capability is one line the card shows: what you can do with it.
 - usage.guidance holds only service tips (useful endpoints or subcommands,
   pagination, JSON flags). GAIA documents how to call run_connector itself, so

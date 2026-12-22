@@ -11,6 +11,9 @@ class ConnectorTerminal(ResponseModel):
     stderr: str
     # None while the command still runs.
     exit_code: int | None = None
+    # Whose command it was, so a row about something else (an approval) can still show it.
+    connector_name: str | None = None
+    icon_url: str | None = None
 
 
 def terminal_of(artifact: object) -> ConnectorTerminal | None:

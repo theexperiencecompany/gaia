@@ -16,6 +16,11 @@ class CatalogRow(NamedTuple):
     category: str = CONNECTOR_CATEGORY
 
 
+def actions(*named: tuple[str, str]) -> list[dict[str, str]]:
+    """Return what the user sees a connector can do, from (label, call) pairs."""
+    return [{"label": label, "call": call} for label, call in named]
+
+
 def env_key(env: str, label: str, token_url: str, plain: dict[str, str] | None = None) -> KeyAuth:
     """Build a key method for a CLI or SDK that reads one token from one env var, plus plain env it runs with."""
     return KeyAuth(
@@ -69,6 +74,8 @@ class RestApi(NamedTuple):
     # A GET the provider refuses without a valid key, proven against the live API.
     verify: str
     guidance: str
+    # What the user sees it can do: (label, call) pairs.
+    actions: tuple[tuple[str, str], ...]
     # One name=value the verify needs, e.g. to page small.
     verify_query: str | None = None
     # Where the verify reply names the account; None when it names none.
@@ -92,6 +99,7 @@ class RestApi(NamedTuple):
                 "rest": {"base_url": self.base_url},
                 "auth": [self.auth],
                 "usage": {"guidance": self.guidance},
+                "actions": actions(*self.actions),
                 "allowed_hosts": [host],
                 "verify": {
                     "args": ["GET", self.verify, *query],

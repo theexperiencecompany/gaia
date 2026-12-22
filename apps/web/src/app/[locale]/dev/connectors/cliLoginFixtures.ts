@@ -38,6 +38,8 @@ export function loginTerminal(
     stdout,
     stderr,
     exit_code: exitCode,
+    connector_name: null,
+    icon_url: null,
   };
 }
 

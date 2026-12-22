@@ -65,6 +65,8 @@ RESERVED_HEADERS = frozenset(
 )
 # What httpx decodes; some providers compress every reply, whatever the request accepts.
 _READABLE_ENCODINGS = frozenset({"", "identity", "gzip", "deflate"})
+_SCHEME = "https"
+_TEXT_DECODER = codecs.getincrementaldecoder("utf-8")
 
 
 class RestUsageError(ValueError):
@@ -213,8 +215,8 @@ def _tls_context(extra_ca: str | None) -> ssl.SSLContext:
 async def _dial_addresses(request: PreparedRequest) -> list[tuple[str, int]]:
     """Return the checked addresses to dial; a dev stack's provider simulator stands in for every host."""
     if settings.CONNECTOR_SIM_ADDRESS:
-        host, _, port = settings.CONNECTOR_SIM_ADDRESS.rpartition(":")
-        return [(host, int(port))]
+        simulator = urlsplit(f"//{settings.CONNECTOR_SIM_ADDRESS}")
+        return [(simulator.hostname or "", simulator.port or 443)]
     addresses = await resolve_endpoint_addresses(
         f"https://{request.host}:{request.port}",
         allow_private=settings.deployment.private_network_endpoints,
@@ -224,12 +226,12 @@ async def _dial_addresses(request: PreparedRequest) -> list[tuple[str, int]]:
 
 async def _open(client: httpx.AsyncClient, request: PreparedRequest) -> httpx.Response:
     """Send the request to the first address that accepts a connection; nothing is sent before one does."""
-    refused: httpx.ConnectError | None = None
+    refused: httpx.ConnectError | None = None  # pragma: no mutate — only its truth is read
     named_port = "" if request.port == 443 else f":{request.port}"
     for address, port in await _dial_addresses(request):
         outgoing = httpx.Request(
             request.method,
-            httpx.URL(scheme="https", host=address, port=port),
+            httpx.URL(scheme=_SCHEME, host=address, port=port),
             headers={"Host": f"{request.host}{named_port}", **request.headers},
             content=request.body,
             # The certificate is verified for the host's name, not the address dialed.
@@ -247,7 +249,7 @@ async def _read(response: httpx.Response, stdout: CappedOutput) -> None:
     encoding = response.headers.get("Content-Encoding", "").lower()
     if encoding not in _READABLE_ENCODINGS:
         raise httpx.DecodingError(f"the reply is {encoding}-encoded, which GAIA cannot read")
-    text = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    text = _TEXT_DECODER(errors="replace")
     async for chunk in response.aiter_bytes():
         stdout.add(text.decode(chunk))
         if stdout.capped:
@@ -289,7 +291,8 @@ async def call_rest(request: PreparedRequest, timeout_seconds: int) -> RunResult
     stdout = CappedOutput()
     try:
         async with asyncio.timeout(timeout_seconds):
-            async with httpx.AsyncClient(
+            # The deadline above ends a call before httpx would, and None is as falsy as False.
+            async with httpx.AsyncClient(  # pragma: no mutate
                 verify=_tls_context(settings.CONNECTOR_SIM_CA_PATH),
                 timeout=timeout_seconds,
                 trust_env=False,

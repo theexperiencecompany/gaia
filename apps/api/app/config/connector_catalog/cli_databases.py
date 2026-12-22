@@ -1,6 +1,6 @@
 """Catalog connectors that run a database provider's own CLI."""
 
-from app.config.connector_catalog.row import CatalogRow, env_key
+from app.config.connector_catalog.row import CatalogRow, actions, env_key
 
 _PSCALE_VERSION = "0.367.0"
 # From the release's pscale_0.367.0_checksums.txt.
@@ -114,6 +114,18 @@ DATABASE_CLI_CONNECTORS: list[CatalogRow] = [
                 "write_flags": ["-X", "--method", "-F", "--field", "-I", "--input"],
             },
             "allowed_hosts": ["api.planetscale.com", "auth.planetscale.com"],
+            "actions": actions(
+                ("Databases", "database list"),
+                ("Branches", "branch list"),
+                ("Deploy requests", "deploy-request list"),
+                ("Slow queries", "insights queries"),
+                ("Backups", "backup list"),
+                ("Organizations", "org list"),
+                ("Create a database", "database create"),
+                ("Create a branch", "branch create"),
+                ("Open a deploy request", "deploy-request create"),
+                ("Deploy a schema change", "deploy-request deploy"),
+            ),
             "verify": {
                 "args": ["org", "list", "--format", "json"],
                 "identity": {"regex": r'"name":\s*"([^"]+)"'},
@@ -175,6 +187,18 @@ DATABASE_CLI_CONNECTORS: list[CatalogRow] = [
                 ],
             },
             "allowed_hosts": ["console.neon.tech"],
+            "actions": actions(
+                ("Projects", "projects list"),
+                ("Branches", "branches list"),
+                ("Databases", "databases list"),
+                ("Roles", "roles list"),
+                ("Recent operations", "operations list"),
+                ("Your account", "me"),
+                ("Create a project", "projects create"),
+                ("Create a branch", "branches create"),
+                ("Restore a branch", "branches restore"),
+                ("Create a database", "databases create"),
+            ),
             "verify": {
                 "args": ["me", "--output", "json"],
                 "identity": {"json_path": "email"},
