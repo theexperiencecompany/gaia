@@ -124,8 +124,17 @@ def _first_argument_end(text: str, i: int) -> int:
     return i
 
 
+# SQLAlchemy's cast(expression, type) takes what it computes first, so a module importing that
+# one has only typing_cast, the name such modules give typing's.
+_TYPING_CAST = re.compile(
+    r"\btyping_cast\("
+    if re.search(r"^from sqlalchemy import (?:\([^)]*|[^\n]*)\bcast\b", src, re.MULTILINE)
+    else r"\b(?:typing_)?cast\("
+)
+
+
 def _normalized(lines: list[str]) -> list[str]:
-    """Blank the TYPE argument of every ``cast()``.
+    """Blank the TYPE argument of every ``typing.cast()``.
 
     typing.cast(T, x) is documented to return x unchanged at runtime, so a mutant
     that only rewrites T is behaviorally identical. Matched across the joined body
@@ -141,11 +150,11 @@ def _normalized(lines: list[str]) -> list[str]:
     joined = "\n".join(lines)
     out: list[str] = []
     pos = 0
-    while (start := joined.find("cast(", pos)) != -1:
-        i = _first_argument_end(joined, start + len("cast("))
+    while call := _TYPING_CAST.search(joined, pos):
+        i = _first_argument_end(joined, call.end())
         if i < len(joined) and joined[i] == ",":
-            arg = joined[start + len("cast(") : i]
-            out.append(joined[pos:start] + "cast(" + "\n" * arg.count("\n") + "_")
+            arg = joined[call.end() : i]
+            out.append(joined[pos : call.end()] + "\n" * arg.count("\n") + "_")
         else:
             out.append(joined[pos:i])
         pos = i

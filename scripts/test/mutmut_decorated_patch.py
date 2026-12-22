@@ -81,16 +81,29 @@ def _decorator_name(decorator: cst.BaseExpression) -> str | None:
     return None
 
 
+def _note_sqlalchemy_cast(node: cst.CSTNode) -> None:
+    """Stop treating cast as typing's in a module that imports SQLAlchemy's cast(expression, type)."""
+    if (
+        isinstance(node, cst.ImportFrom)
+        and isinstance(node.module, cst.Name)
+        and node.module.value == "sqlalchemy"
+        and not isinstance(node.names, cst.ImportStar)
+        and any(alias.name.value == "cast" and alias.asname is None for alias in node.names)
+    ):
+        _typing_cast_names.discard("cast")
+
+
 def _is_cast(node: cst.CSTNode) -> TypeGuard[cst.Call]:
     return (
         isinstance(node, cst.Call)
         and isinstance(node.func, cst.Name)
-        and node.func.value == "cast"
+        and node.func.value in _typing_cast_names
         and len(node.args) > 1
     )
 
 
 def _skip_node_and_children(self: MutationVisitor, node: cst.CSTNode) -> bool:
+    _note_sqlalchemy_cast(node)
     if _is_cast(node):
         _cast_types.add(node.args[0])
     if _ignored_by_pragma(self, node) or _never_mutated(node) or node in _cast_types:
@@ -108,6 +121,8 @@ MutationVisitor._skip_node_and_children = _skip_node_and_children
 # cast(T, x) returns x whatever T is, so no test can catch a mutant of T, and one that nothing
 # catches runs every mapped test to the end (postgres_base.py spent its whole 720 s cap on seven).
 _cast_types: set[cst.CSTNode] = set()
+# One process mutates one module; typing_cast is what the SQLAlchemy modules import typing's as.
+_typing_cast_names = {"cast", "typing_cast"}
 _create_all_mutations = MutationVisitor._create_mutations
 
 
