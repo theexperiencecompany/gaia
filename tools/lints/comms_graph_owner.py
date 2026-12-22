@@ -21,7 +21,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, app_relative
+from _common import Violation, app_relative, parse_module
 
 RULE = "comms-graph-owner"
 WHY = "two writers on one conversation's comms thread fork it and drop messages from the model's memory"
@@ -150,6 +150,6 @@ def check(files: list[Path]) -> list[Violation]:
             continue
         violations.extend(
             Violation(path=path, line=line, detail=detail, fix=_FIX)
-            for line, detail in _module_hits(ast.parse(path.read_text(encoding="utf-8")))
+            for line, detail in _module_hits(parse_module(path))
         )
     return violations

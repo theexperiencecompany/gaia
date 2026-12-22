@@ -20,7 +20,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation
+from _common import Violation, parse_module
 
 RULE = "no-service-classes"
 WHY = "a *Service class with instance state is a hidden singleton; services should be module functions or @staticmethod-only"
@@ -99,7 +99,7 @@ def check(files: list[Path]) -> list[Violation]:
     for path in files:
         if "/app/services/" not in path.as_posix():
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_module(path)
         for node in ast.walk(tree):
             if not isinstance(node, ast.ClassDef) or not node.name.endswith("Service"):
                 continue

@@ -11,7 +11,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, app_relative
+from _common import Violation, app_relative, parse_module
 
 RULE = "table-registry"
 WHY = "a table module missing from TABLE_MODULES is missing from metadata, so Alembic and every schema gate skip it"
@@ -76,7 +76,7 @@ def check(files: list[Path]) -> list[Violation]:
         app_rel = app_relative(path)
         if app_rel is None or app_rel == REGISTRY:
             continue
-        line = _first_table_line(ast.parse(path.read_text(encoding="utf-8")))
+        line = _first_table_line(parse_module(path))
         if line is None:
             continue
         registry = Path(path.as_posix().removesuffix(app_rel)) / REGISTRY
