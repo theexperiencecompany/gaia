@@ -984,7 +984,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-mixed",
+          "job": "test-harness",
           "check": "harness-tests",
           "area": "tests"
         }

@@ -261,10 +261,6 @@ def test_the_test_and_bundle_jobs_follow_the_event_aware_job_list(workflow: Work
         ), name
     web = jobs["web-build"]["if"]
     assert "contains(fromJSON(needs.detect.outputs.jobs), 'web-build')" in web
-    assert (
-        "github.event_name != 'pull_request' && contains(fromJSON(needs.detect.outputs.tasks), 'web:build')"
-        in web
-    )
 
 
 # Zero real catches in 30 days (ci-audit, 2026-12-20) at 0.2k-2.8k check-min each:

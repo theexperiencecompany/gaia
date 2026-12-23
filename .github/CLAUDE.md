@@ -50,11 +50,11 @@ work behind a runner's setup.
   on a verified push: a merge-queue run's caches are scoped to its
   `gh-readonly-queue` ref and no PR can restore them.
 - **Grouped jobs.** Every check inside `lint-node`, `lint-python`,
-  `verify-python`, `lint-mixed`, `scan`, `ts-build-test` and `web-test` is an
+  `verify-python`, `verify-contracts`, `lint-mixed`, `test-harness`, `scan`, `ts-build-test` and `web-test` is an
   nx target whose `metadata.ci` names its job, its status (`check`, `area`) and
   any `events`/`branch` it is limited to: `tools/ci/project.json` for the
   repo-wide checks, the code projects' own targets for `api:type-check`,
-  `web:build` and the like. The job runs its checks in one
+  `cli:build` and the like. The job runs its checks in one
   `runner.py run-job <job>` step and `verdict.py post-statuses --job <job>`
   posts each check that did not pass as a `ci / <area> / <check>` commit status
   linked to the job (skipped on a dispatch, fork and Dependabot PRs, whose token
