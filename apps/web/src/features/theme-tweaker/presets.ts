@@ -21,22 +21,20 @@ export interface PalettePreset {
   note: string;
   palette: LightPalette;
   wellInCard?: string;
-  /** A dark sidebar beside the light page. */
-  darkSidebar?: string;
+  /** Cards are the page's own white, told apart by a hairline in this colour. */
+  outline?: string;
+  /** GAIA's messages, when cards have no fill of their own. */
+  bubble?: string;
+  /** Main buttons in this colour instead of GAIA's blue. */
+  solid?: string;
 }
 
-function publish(
-  name: string,
-  note: string,
-  c: Published,
-  darkSidebar?: string,
-): PalettePreset {
+function publish(name: string, note: string, c: Published): PalettePreset {
   return {
     id: name.toLowerCase().replaceAll(" ", "-"),
     name,
     note,
     wellInCard: c.well,
-    darkSidebar,
     palette: {
       surfaces: {
         ...LIGHT_PALETTE.surfaces,
@@ -73,19 +71,7 @@ function publish(
   };
 }
 
-const STRIPE: Published = {
-  page: "#f6f9fc",
-  sidebar: "#e5edf5",
-  card: "#ffffff",
-  well: "#f2f7fe",
-  control: "#d4dee9",
-  hover: "#bac8da",
-  text: "#061b31",
-  textSoft: "#273951",
-  textMuted: "#50617a",
-};
-
-/** Hexes read from each product's own stylesheet or the theme's own repository, December 2026. */
+/** Hexes read from each product's own app and site stylesheets, December 2026. */
 export const PALETTE_PRESETS: readonly PalettePreset[] = [
   {
     id: "current",
@@ -93,93 +79,55 @@ export const PALETTE_PRESETS: readonly PalettePreset[] = [
     note: "What the PR has now",
     palette: LIGHT_PALETTE,
   },
-  publish("Stripe", "Icy blue greys, navy text", STRIPE),
-  publish(
-    "Stripe Navy",
-    "The same with Stripe's navy sidebar",
-    STRIPE,
-    "#0d253d",
-  ),
-  publish("Family", "White cards floating on open sky", {
-    page: "#d8ecfc",
-    sidebar: "#ffffff",
-    card: "#ffffff",
-    well: "#f4f4f4",
-    control: "#ededed",
-    hover: "#eae6dd",
-    text: "#121212",
-    textSoft: "#2b2f43",
-    textMuted: "#2b2f43",
-  }),
-  publish(
-    "Slack",
-    "Aubergine sidebar, lilac cards",
-    {
+  {
+    ...publish("ElevenLabs", "Pure white, hairlines, black buttons", {
       page: "#ffffff",
-      sidebar: "#f5f4f5",
-      card: "#f9f0ff",
-      well: "#ffffff",
-      control: "#eadcf4",
-      hover: "#c9c9c9",
-      text: "#181818",
-      textSoft: "#481a54",
-      textMuted: "#481a54",
-    },
-    "#481a54",
-  ),
-  publish("PostHog", "Sage paper, black ink, a bit loud", {
-    page: "#eeefe9",
-    sidebar: "#e5e7e0",
-    card: "#ffffff",
-    well: "#faf8f3",
-    control: "#d0d1c9",
-    hover: "#d0d1c9",
-    text: "#151515",
-    textSoft: "#4d4f46",
-    textMuted: "#4d4f46",
-  }),
-  publish("Superhuman", "Warm linen, near-black text", {
-    page: "#f2f0eb",
-    sidebar: "#e8e5df",
-    card: "#fcfaf7",
-    well: "#f2f0eb",
-    control: "#dedbd5",
-    hover: "#bfbcb6",
-    text: "#141413",
-    textSoft: "#474543",
-    textMuted: "#73716d",
-  }),
-  publish("Flexoki", "Inky paper, like a printed book", {
-    page: "#f2f0e5",
-    sidebar: "#e6e4d9",
-    card: "#fffcf0",
-    well: "#f2f0e5",
-    control: "#dad8ce",
-    hover: "#cecdc3",
-    text: "#100f0f",
-    textSoft: "#575653",
-    textMuted: "#6f6e69",
-  }),
-  publish("Rose Pine Dawn", "Peach dawn, plum text", {
-    page: "#faf4ed",
-    sidebar: "#f2e9e1",
-    card: "#fffaf3",
-    well: "#f4ede8",
-    control: "#dfdad9",
-    hover: "#cecacd",
-    text: "#464261",
-    textSoft: "#464261",
-    textMuted: "#797593",
-  }),
-  publish("Catppuccin Latte", "Lavender grey, soft indigo text", {
-    page: "#dce0e8",
-    sidebar: "#ccd0da",
-    card: "#eff1f5",
-    well: "#e6e9ef",
-    control: "#bcc0cc",
-    hover: "#acb0be",
-    text: "#4c4f69",
-    textSoft: "#4c4f69",
-    textMuted: "#5c5f77",
-  }),
+      sidebar: "#fafafa",
+      card: "#ffffff",
+      well: "#fafafa",
+      control: "#f4f4f5",
+      hover: "#e5e5e5",
+      text: "#0f0f10",
+      textSoft: "#525252",
+      textMuted: "#696969",
+    }),
+    outline: "#e5e5e5",
+    bubble: "#f4f4f5",
+    solid: "#0f0f10",
+  },
+  {
+    ...publish(
+      "ElevenLabs Warm",
+      "Their site: off-white, stone, black buttons",
+      {
+        page: "#fdfcfc",
+        sidebar: "#f5f3f1",
+        card: "#ffffff",
+        well: "#fdfcfc",
+        control: "#ebe8e4",
+        hover: "#dedad5",
+        text: "#0f0f10",
+        textSoft: "#525252",
+        textMuted: "#696969",
+      },
+    ),
+    outline: "#ebe8e4",
+    bubble: "#f5f3f1",
+    solid: "#0f0f10",
+  },
+  {
+    ...publish("Notion", "White page, warm grey sidebar, GAIA blue buttons", {
+      page: "#ffffff",
+      sidebar: "#f9f8f7",
+      card: "#ffffff",
+      well: "#f9f8f7",
+      control: "#f0efed",
+      hover: "#e3e1dd",
+      text: "#32302c",
+      textSoft: "#5f5c55",
+      textMuted: "#6e6b64",
+    }),
+    outline: "#e8e6e3",
+    bubble: "#f0efed",
+  },
 ];

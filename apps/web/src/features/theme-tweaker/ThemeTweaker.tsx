@@ -30,45 +30,41 @@ const GROUPS: { key: Group; label: string }[] = [
   { key: "lines", label: "Borders and dividers" },
 ];
 
-const CARD = ':is([class^="bg-zinc-800"],[class*=" bg-zinc-800"])';
+const has = (shade: string) =>
+  `:is([class^="bg-${shade}"],[class*=" bg-${shade}"])`;
+const CARD = has("zinc-800");
+const PANEL = has("zinc-900");
 
 function overrideSheet(
   palette: LightPalette,
-  { wellInCard, darkSidebar }: Partial<PalettePreset>,
+  { wellInCard, outline, bubble, solid }: Partial<PalettePreset>,
 ): string {
-  const tokens = themeTokens(palette);
-  const rows = tokens.map((t) => `${t.token}:${t.light}`);
+  const rows = themeTokens(palette).map((t) => `${t.token}:${t.light}`);
   // html.light outranks the shipped .light block, so the draft wins without a rebuild.
   if (!wellInCard) return `html.light{${rows.join(";")}}`;
   // White cards leave nothing for a default button to be: it takes the next shade down.
   rows.push(
     "--default:var(--background-color-zinc-700)",
-    "--default-soft:color-mix(in oklab,var(--background-color-zinc-700) 85%,transparent)",
+    "--default-soft:var(--background-color-zinc-700)",
   );
+  if (bubble) rows.push(`--chat-bubble:${bubble}`);
   const sheet = [
     `html.light{${rows.join(";")}}`,
     `html.light ${CARD}:not(.on-media *){--background-color-zinc-900:${wellInCard}}`,
   ];
-  if (darkSidebar) {
-    const dark = tokens.map((t) => `${t.token}:var(--color-${t.color})`);
-    dark.push(
-      `--background-color-secondary-bg:${darkSidebar}`,
-      "--background-color-zinc-800:rgb(255 255 255/.12)",
-      "--default:rgb(255 255 255/.14)",
-      "--default-soft:rgb(255 255 255/.12)",
-      "--default-foreground:#fff",
-      "--default-soft-foreground:#fff",
-      "--accent-soft-foreground:#00bbff",
-      "--foreground:#fff",
-      "--muted:#c9d3df",
-      "--text-color-zinc-400:#c9d3df",
-      "--text-color-zinc-500:#a9b6c6",
-      "--text-color-zinc-600:#a9b6c6",
-      "--text-color-zinc-700:#8c9bb0",
-      "--show-on-dark:block;--show-on-light:none;--flip-on-dark:invert(1);--flip-on-light:none;color:#fff",
+  if (outline)
+    sheet.push(
+      `html.light :is(${CARD},${PANEL}):not(.on-media,.on-media *,${CARD} *,${PANEL} *,button){background-color:var(--color-white);box-shadow:inset 0 0 0 1px ${outline}}`,
+      // A field or a small button inside a white card or panel needs a fill to be seen.
+      `html.light :is(${CARD},${PANEL}):not(.on-media *){--field-background:var(--background-color-zinc-700)}`,
+      `html.light ${PANEL}:not(.on-media *){--background-color-zinc-800:var(--background-color-zinc-700)}`,
+      `html.light [data-sidebar="sidebar"]{box-shadow:inset -1px 0 0 ${outline}}`,
     );
-    sheet.push(`html.light [data-sidebar="sidebar"]{${dark.join(";")}}`);
-  }
+  if (solid)
+    sheet.push(
+      `html.light .button--primary{--button-bg:${solid};--button-bg-hover:${solid};background-color:${solid};color:var(--color-white)}`,
+      `html.light .button--primary svg{color:var(--color-white)}`,
+    );
   return sheet.join("");
 }
 
@@ -140,11 +136,7 @@ function PresetRow({
           <span
             key={shade}
             className="h-8 w-4"
-            style={{
-              backgroundColor:
-                (shade === "secondary-bg" && preset.darkSidebar) ||
-                surfaces[shade],
-            }}
+            style={{ backgroundColor: surfaces[shade] }}
           />
         ))}
       </span>
