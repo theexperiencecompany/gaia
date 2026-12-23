@@ -24,6 +24,9 @@
         "CFBundleDisplayName": "GAIA",
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Gaia connects to your local development server while testing on this network."
+      },
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
       }
     },
     "android": {
@@ -68,6 +71,14 @@
         }
       ],
       "expo-sqlite",
+      "expo-iap",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icons/android-monochrome.png",
+          "color": "#00bbff"
+        }
+      ],
       [
         "expo-image-picker",
         {
