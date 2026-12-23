@@ -520,6 +520,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # The CI pipeline's models are Go programs.
+      - name: Set up Go for the CI pipeline models
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['verify-python'], 'verification-ci-pipeline:check')
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: verification/ci-pipeline/go.mod
+          cache-dependency-path: verification/ci-pipeline/go.sum
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
@@ -1840,43 +1847,6 @@ jobs:
           path: ${{ runner.temp }}/gate-verdict
 
   # ── Master only: the docker build phase beside the checks, deploy after ──
-  # A deploy parked on an environment gate nothing can release holds
-  # build.yml's master concurrency group, and every later push's docker phase
-  # queues behind it. No needs: it must clear the slot before this run's
-  # build-images reaches the same group.
-  deploy-unwedge:
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-24.04
-    # Above unwedge's 15 min limit: it waits out a gate still inside it.
-    timeout-minutes: 20
-    permissions:
-      actions: write # force-cancel the wedged run
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-      - name: Force-cancel runs wedged on a deployment gate
-        id: unwedge
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/deploy.sh unwedge
-      # !cancelled(): a reap done before a later request failed still alerts.
-      # continue-on-error on the send only, as in build.yml's orphan alert.
-      - name: Notify — wedged deploy cancelled
-        if: ${{ !cancelled() && steps.unwedge.outputs.reaped != '' }}
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
-          COLOR: "#ffa94d"
-          MESSAGE: |
-            ⚠️ **Wedged Backend Deploy Cancelled**
-            **Run(s):** `${{ steps.unwedge.outputs.reaped }}`
-            Their production deploy sat on an environment gate with no reviewers or wait timer, so nothing could release it, and it was blocking every later deploy. They never reached a runner, so production was not touched.
-            This run (`${{ github.sha }}`) deploys everything they carried. If this keeps happening, raise it with GitHub support.
-        run: bash scripts/ci/deploy.sh notify
-
   # build-images starts right after detect and builds/publishes the docker
   # images while every check runs; trigger-build runs the deploy plan after
   # the gate, fed the build phase's outputs. The deploy decision lives in
