@@ -58,6 +58,8 @@ export function useUpgradeModal() {
 
   const handleSubscribe = () => {
     if (paymentFailed) {
+      // The wall itself refuses this, and is back on every other page.
+      closeModal();
       router.push(PLAN_PAGE_PATH);
       return;
     }

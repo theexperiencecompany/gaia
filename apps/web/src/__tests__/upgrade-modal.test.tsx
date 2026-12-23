@@ -152,6 +152,24 @@ describe("UpgradeModal", () => {
     expect(screen.getByRole("button", { name: /log out/i })).not.toBeNull();
   });
 
+  it("shows no plans to someone with a failed payment who opened it themselves", async () => {
+    hasEverSubscribed = true;
+    paymentFailed = true;
+    useUpgradeModalStore.getState().openModal(undefined, {
+      dismissible: true,
+      source: "settings_briefings",
+    });
+    render(<UpgradeModal />, { wrapper: withQueryClient });
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Your last payment didn't go through");
+    expect(dialog.textContent).not.toContain("Level Up");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fix payment" }));
+    expect(push).toHaveBeenCalledWith("/settings/subscription");
+    expect(useUpgradeModalStore.getState().open).toBe(false);
+  });
+
   it("does not cover the plan page while a payment is being fixed, and comes back elsewhere", async () => {
     hasEverSubscribed = true;
     paymentFailed = true;
