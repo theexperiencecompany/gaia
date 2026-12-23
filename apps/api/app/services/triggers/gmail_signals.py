@@ -199,7 +199,8 @@ def gmail_gate_view(data: Mapping[str, object]) -> GmailGateView | None:
         gmail_id=message.id or message.message_id or None,
         precedence=message.header("precedence"),
         auto_submitted=message.header("auto-submitted"),
-        from_gaia=sent_by_gaia(message.sender or "", message.headers or ()),
+        from_gaia=message.sender is not None
+        and sent_by_gaia(message.sender, message.headers or ()),
     )
 
 

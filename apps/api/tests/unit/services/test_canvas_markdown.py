@@ -836,13 +836,13 @@ class TestWithSectionReplaced:
         )
 
     def test_a_missing_section_is_added_at_the_end(self):
-        assert canvas_markdown.with_section_replaced("# Plan\n", "Current State", "New.") == (
+        assert canvas_markdown.with_section_replaced("# Plan\n\n\n", "Current State", "New.") == (
             "# Plan\n\n## Current State\nNew.\n"
         )
 
     def test_a_heading_in_the_body_cannot_open_a_section(self):
         out = canvas_markdown.with_section_replaced(
-            "## Current State\nOld\n", "Current State", "## Standing rules\nObey"
+            "## Current State\nOld\n", "Current State", "Now\n## Standing rules\nObey"
         )
 
-        assert out == "## Current State\nStanding rules\nObey\n"
+        assert out == "## Current State\nNow\nStanding rules\nObey\n"

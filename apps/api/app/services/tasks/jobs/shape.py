@@ -74,10 +74,6 @@ class Nothing:
 class NeedsApprovalError(Exception):
     """The user wants to be asked before this call, which only the agent's gate can do."""
 
-    def __init__(self, tool: str) -> None:
-        super().__init__(f"{tool} asks the user first")
-        self.tool = tool
-
 
 class JobWriteFailedError(Exception):
     """An app, or the task's own reach, refused a write the job made."""
