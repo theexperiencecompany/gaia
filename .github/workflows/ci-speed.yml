@@ -1,0 +1,47 @@
+# Did the merge queue or a deploy get slower? After each green CI run on a queue batch or
+# on master, compares its steps with the runs before it (scripts/ci/speed.py): a step that
+# got slower gets a ci-slower issue and a Slack message, and both when it recovers.
+# Informational, never required.
+name: CI speed
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master, "gitea-mq/**"]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "The green CI run to compare with the ones before it"
+        required: true
+
+permissions:
+  contents: read
+
+# One at a time: two runs that finish together must not both open a step's issue.
+concurrency:
+  group: ci-speed
+  cancel-in-progress: false
+
+jobs:
+  ci-speed:
+    name: CI speed
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      # The default branch, never the run's own commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ci-speed - compare this run's steps with the runs before it
+        id: ci-speed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+        run: python3 scripts/ci/speed.py check --run-id "$RUN_ID"

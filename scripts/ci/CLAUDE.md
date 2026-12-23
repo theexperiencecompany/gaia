@@ -27,6 +27,7 @@ lane without grepping the workflow first.
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
 | Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
 | What search engines see of, and are told about, the live marketing site, and whether its pages come from the edge cache | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `edge-cache`, `indexnow` |
+| Did the merge queue or a deploy get slower | `speed.py` | `check` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
 | The declared PR label set | `pr.py` | `sync-labels` |
 
@@ -82,7 +83,10 @@ through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
 convention),
 `webhook.sh` (`post_webhook`, the one Discord/Slack webhook sender: `deploy.sh
-notify` sources it and `analytics.py csp-soak` and `page-speed` run it through bash),
+notify` sources it and `lib/slack.py` runs it through bash),
+`slack.py` (`post`, how a Python entrypoint reaches `webhook.sh`), `ci_speed.py` (which steps
+got slower than their recent runs, the whole-run budgets, and the issue and Slack text behind
+`speed.py`),
 `csp_soak.py` (the CSP soak's header classification, HogQL query and Slack
 message behind `analytics.py csp-soak`, kept out of the catalog checks' file),
 `page_speed.py` (the load-time query, thresholds and Slack message behind
