@@ -23,7 +23,9 @@
       "services": "false",
       "workers": "7",
       "serial": "false",
-      "after": ["shared-suite"],
+      "after": [
+        "shared-suite"
+      ],
       "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false",
@@ -62,8 +64,8 @@
     },
     {
       "name": "integration",
-      "paths": "tests/contracts tests/e2e tests/stress",
-      "ignore": "--ignore=tests/contracts/postgres/test_todos_repository.py --ignore=tests/contracts/postgres/test_short_links_repository.py --ignore=tests/contracts/postgres/test_conversation_log_store.py --ignore=tests/contracts/postgres/test_integrations_repository.py --ignore=tests/contracts/postgres/test_log_store_parts.py --ignore=tests/contracts/postgres/test_approval_ledger_repository.py --ignore=tests/contracts/postgres/test_workflow_executions_repository.py --ignore=tests/contracts/postgres/test_repository_properties.py --ignore=tests/contracts/postgres/test_briefings_repository.py --ignore=tests/contracts/postgres/test_waits_repository.py --ignore=tests/contracts/postgres/test_users_repository.py --ignore=tests/contracts/postgres/test_conversations_repository.py --ignore=tests/contracts/postgres/test_workflows_repository.py --ignore=tests/contracts/postgres/test_user_integrations_repository.py --ignore=tests/contracts/postgres/test_notifications_repository.py --ignore=tests/contracts/postgres/test_conversation_log_repository.py",
+      "paths": "tests/e2e tests/stress",
+      "ignore": "",
       "packages": "",
       "services": "true",
       "workers": "4",
@@ -94,6 +96,21 @@
       "name": "contracts-b",
       "paths": "tests/contracts/postgres/test_repository_properties.py tests/contracts/postgres/test_briefings_repository.py tests/contracts/postgres/test_waits_repository.py tests/contracts/postgres/test_users_repository.py tests/contracts/postgres/test_conversations_repository.py tests/contracts/postgres/test_workflows_repository.py tests/contracts/postgres/test_user_integrations_repository.py tests/contracts/postgres/test_notifications_repository.py tests/contracts/postgres/test_conversation_log_repository.py",
       "ignore": "",
+      "packages": "",
+      "services": "true",
+      "workers": "4",
+      "serial": "false",
+      "after": [],
+      "timeout_minutes": "20",
+      "engines": "false",
+      "chromium": "false",
+      "models": "false",
+      "contexts": "true"
+    },
+    {
+      "name": "contracts-c",
+      "paths": "tests/contracts",
+      "ignore": "--ignore=tests/contracts/postgres/test_todos_repository.py --ignore=tests/contracts/postgres/test_short_links_repository.py --ignore=tests/contracts/postgres/test_conversation_log_store.py --ignore=tests/contracts/postgres/test_integrations_repository.py --ignore=tests/contracts/postgres/test_log_store_parts.py --ignore=tests/contracts/postgres/test_approval_ledger_repository.py --ignore=tests/contracts/postgres/test_workflow_executions_repository.py --ignore=tests/contracts/postgres/test_repository_properties.py --ignore=tests/contracts/postgres/test_briefings_repository.py --ignore=tests/contracts/postgres/test_waits_repository.py --ignore=tests/contracts/postgres/test_users_repository.py --ignore=tests/contracts/postgres/test_conversations_repository.py --ignore=tests/contracts/postgres/test_workflows_repository.py --ignore=tests/contracts/postgres/test_user_integrations_repository.py --ignore=tests/contracts/postgres/test_notifications_repository.py --ignore=tests/contracts/postgres/test_conversation_log_repository.py",
       "packages": "",
       "services": "true",
       "workers": "4",
