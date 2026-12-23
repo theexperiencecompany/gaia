@@ -18,7 +18,8 @@ function SwitchAccountButton() {
       variant="default-soft"
       size="lg"
       fullWidth
-      className="h-11 rounded-lg text-sm"
+      shape="sm"
+      className="h-11 text-sm"
       onPress={() => logout(CONNECT_LINK_PATH)}
     >
       Switch account
