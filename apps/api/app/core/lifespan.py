@@ -13,6 +13,7 @@ from app.api.v1.middleware.internal_caller_metrics import create_internal_caller
 from app.config.settings import settings
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
 from app.constants.log_tags import LogTag
+from app.constants.startup import BACKGROUND_DRAIN_GRACE_SECONDS
 from app.core.lazy_loader import providers
 from app.core.provider_registration import (
     unified_shutdown,
@@ -50,7 +51,7 @@ from app.services.payments.webhook_metrics import create_payment_webhook_series
 from app.services.render.chromium import close_chromium
 from app.services.scheduler_metrics import create_scheduled_task_series
 from app.services.workflow.playbook.metrics import create_alerted_series
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import drain_background_tasks, spawn_background_task
 from app.utils.browser_reaper import start_browser_reaper, stop_browser_reaper
 from app.utils.context_utils import _CONTEXT_EXECUTOR
 from app.utils.crawl_obscura import shutdown_crawl_obscura
@@ -179,6 +180,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await _stop_background_jobs(jobs_starter, background_jobs)
         # While Postgres and Redis are still up: running steps settle, none start.
         await drain_conversation_steps()
+        # After the steps, which leave the most behind: a memory to store, a cost record.
+        await drain_background_tasks(BACKGROUND_DRAIN_GRACE_SECONDS)
         remove_shutdown_signal()
         await stop_up_listener()
         await stop_revoke_listener()
