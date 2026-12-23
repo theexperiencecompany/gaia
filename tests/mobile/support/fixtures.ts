@@ -21,7 +21,7 @@ export interface MobileAccount {
 /** Mint a fresh dev user with onboarding complete and (by default) one seeded conversation. */
 async function createAccount(
   request: APIRequest,
-  { conversations = 1 }: { conversations?: number } = {},
+  { conversations = 1, pro = true }: { conversations?: number; pro?: boolean },
 ): Promise<MobileAccount> {
   const email = `mobile-e2e-${randomUUID()}@example.test`;
   const created = await request.post(`${API}/dev/users`, {
@@ -36,7 +36,7 @@ async function createAccount(
       email,
       conversations,
       todos: 0,
-      pro: true,
+      pro,
     },
   });
   if (seeded.status !== 200) {
@@ -81,6 +81,8 @@ interface WorkerFixtures {
 }
 
 interface TestFixtures {
+  /** Whether the test's account starts on a web-bought GAIA Pro. */
+  hasPro: boolean;
   account: MobileAccount;
 }
 
@@ -108,8 +110,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     },
     { scope: "worker", auto: true },
   ],
-  account: async ({ request }, use) => {
-    const account = await createAccount(request);
+  hasPro: [true, { option: true }],
+  account: async ({ request, hasPro }, use) => {
+    const account = await createAccount(request, { pro: hasPro });
     try {
       await use(account);
     } finally {
