@@ -1281,13 +1281,16 @@ class CapabilityTransport:
         )
         from app.models.agent_models import AgentConfigurable, AgentUserContext
         from app.models.conversation_models import ConversationDocument
+        from app.services.conversation.work_log import record_work_carried
         from app.services.dev_service import mint_dev_user
+        from app.services.hil.preferences import update_hil_preferences
 
         email = f"delivered+eval-{uuid.uuid4().hex[:10]}@resend.dev"
         user_doc = await mint_dev_user(email)
         user_id = user_doc.id
 
         cid = f"eval-{uuid.uuid4().hex[:12]}"
+        stream_id = str(uuid.uuid4())
         now = datetime.now(UTC)
         await conversation_repository.create(
             ConversationDocument(
@@ -1308,8 +1311,12 @@ class CapabilityTransport:
             identity=AgentIdentity(conversation_id=cid, user=user, agent_name="executor_agent"),
             lane=AgentLane(role=AgentRole.EXECUTOR),
             # Every real run has a stream id, and the approval gate refuses a call without one.
-            turn=AgentTurn(stream_id=str(uuid.uuid4())),
+            turn=AgentTurn(stream_id=stream_id),
         )
+        # The approval ledger files a gated call under logged work, as every dispatched run is.
+        await record_work_carried(cid, user_id, stream_id, detached=True)
+        # These cases grade the work itself; the hil suite grades asking first.
+        await update_hil_preferences(user_id, mode="always_allow")
         inherited = config.get("callbacks")
         config["callbacks"] = [
             tracker,
