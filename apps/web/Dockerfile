@@ -47,6 +47,7 @@ COPY libs/shared/ts/package.json   ./libs/shared/ts/
 COPY libs/artifacts/package.json   ./libs/artifacts/
 COPY libs/wake-word/package.json   ./libs/wake-word/
 
+# Only what web needs: the whole workspace adds Electron, Expo and the bots' packages.
 # Install BEFORE copying source. Consider the two layouts on a fresh
 # GitHub-hosted runner (BuildKit cache mounts start EMPTY every job):
 #   old: COPY . . then install -> every commit re-ran the full install;
@@ -55,7 +56,7 @@ COPY libs/wake-word/package.json   ./libs/wake-word/
 #        ghcr gaia-web:buildcache) and only
 #        re-runs when a manifest/lockfile changes.
 RUN --mount=type=cache,id=gaia-pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --store-dir /pnpm/store
+    pnpm install --frozen-lockfile --store-dir /pnpm/store --filter "./apps/web..."
 
 # Copy source (.dockerignore excludes **/node_modules, **/.next, etc.)
 COPY . .
@@ -74,7 +75,8 @@ WORKDIR /app/apps/web
 # it per build. Workers inherit NODE_OPTIONS, so one variable covers all.
 ARG NEXT_BUILD_MAX_OLD_SPACE_MB=3072
 ENV NODE_OPTIONS=--max-old-space-size=${NEXT_BUILD_MAX_OLD_SPACE_MB}
-RUN pnpm build
+# Not `pnpm build`: its type check is a CI check, and says nothing about this image.
+RUN pnpm run prebuild && pnpm exec next build
 
 # ===================================
 # Stage 2: Runner

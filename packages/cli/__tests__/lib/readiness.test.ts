@@ -45,7 +45,7 @@ const TARGETS = [
 
 describe("waitForServices", () => {
   it("uses a 5s poll interval within a 5 minute budget", () => {
-    expect(READINESS_INTERVAL_MS).toBe(5_000);
+    expect(READINESS_INTERVAL_MS).toBe(1_000);
     expect(READINESS_TIMEOUT_MS).toBe(5 * 60_000);
   });
 

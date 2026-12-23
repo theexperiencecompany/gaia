@@ -199,6 +199,9 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
+      # Without these the first check runs after a whole interval, and the proxy waits for it.
+      start_period: 60s
+      start_interval: 1s
 
   # Single public entrypoint. Without GAIA_DOMAIN it serves plain HTTP on
   # WEB_HOST_PORT; with GAIA_DOMAIN it obtains and renews a TLS certificate
@@ -237,6 +240,8 @@ services:
       interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 1s
 
 volumes:
   pgdata:
