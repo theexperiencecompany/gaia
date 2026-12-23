@@ -7,6 +7,10 @@ import { HAS_STORE, readProducts, type StoreProduct } from "./store";
 
 const MONTHS_A_YEAR = 12;
 
+/** Where the server's plans and the store's prices for them are kept. */
+export const storePlansKey = () => ["plans", getApiOrigin()];
+export const storeProductsKey = (ids: string[]) => ["store", "products", ids];
+
 /** One way to pay for Pro, priced by the store. */
 export interface PlanOption {
   cycle: PlanDuration;
@@ -29,7 +33,7 @@ function monthlyShare({ price, currency }: StoreProduct): string | null {
 function useSoldPlans() {
   const isSignedIn = useSessionStore(({ status }) => status === "signedIn");
   return useQuery({
-    queryKey: ["plans", getApiOrigin()],
+    queryKey: storePlansKey(),
     queryFn: () => api.get<PlanResponse[]>("/payments/plans"),
     enabled: HAS_STORE && isSignedIn,
     staleTime: Number.POSITIVE_INFINITY,
@@ -48,7 +52,7 @@ export function usePlanOptions() {
     ({ apple_product_id }) => apple_product_id ?? [],
   );
   const products = useQuery({
-    queryKey: ["store", "products", ids],
+    queryKey: storeProductsKey(ids),
     queryFn: async () => {
       const found = await readProducts(ids);
       if (found.length < ids.length)
