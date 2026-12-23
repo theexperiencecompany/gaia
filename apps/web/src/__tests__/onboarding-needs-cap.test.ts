@@ -3,14 +3,13 @@
  * styling, so a stale chip or a double tap can never submit one past it.
  */
 
-import { describe, expect, it } from "vitest";
-
 import {
   NEEDS_MAX_SELECTION,
   type OnboardingNeed,
-} from "@/features/onboarding/constants";
-import { initialState } from "@/features/onboarding/state/initial";
-import { reducer } from "@/features/onboarding/state/reducer";
+} from "@shared/onboarding/questions";
+import { initialState } from "@shared/onboarding/state/initial";
+import { reducer } from "@shared/onboarding/state/reducer";
+import { describe, expect, it } from "vitest";
 
 describe("Q2 pick cap", () => {
   it("ignores a pick past the cap and still allows un-picking", () => {

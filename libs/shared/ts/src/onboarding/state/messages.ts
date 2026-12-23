@@ -10,7 +10,7 @@ import {
   type OnboardingNeed,
   professionOptions,
   questions,
-} from "../constants";
+} from "../questions";
 import type { Message } from "../types";
 
 /**

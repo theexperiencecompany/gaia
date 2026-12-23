@@ -40,11 +40,11 @@ _RESPONSE_MESSAGE_DESC = "Response message"
 #: Onboarding Q2 "Something else": one short line, sent verbatim in the first message.
 OTHER_NEED_MAX_LENGTH = 120
 #: Q2 is "pick up to three": every extra pick dilutes the first thread's opener and
-#: the bot's first message down to a feature list. Mirrored in the web constants.
+#: the bot's first message down to a feature list. Mirrored in the shared TS questions.
 NEEDS_MAX_SELECTION = 3
 #: Q1 is answered in sentences, not job titles, so this is a "one line" cap,
-#: not a "job title" one. Mirrored by PROFESSION_MAX_LENGTH in the web
-#: onboarding constants — the field's maxLength must match or typing goes dead.
+#: not a "job title" one. Mirrored by PROFESSION_MAX_LENGTH in the shared
+#: TS onboarding questions — the field's maxLength must match or typing goes dead.
 PROFESSION_MAX_LENGTH = 80
 
 _KNOWN_FEATURE_FLAGS = frozenset(FeatureFlag)
@@ -170,8 +170,8 @@ class OnboardingNeed(StrEnum):
 
 
 #: The two role-specific pains each Q1 slug unlocks. Keys are the
-#: professionOptions values in apps/web onboarding constants ("other" unlocks
-#: none); mirrored one-for-one by roleNeedOptions on the web.
+#: professionOptions values in the shared onboarding options ("other" unlocks
+#: none); mirrored one-for-one by roleNeedOptions there.
 ROLE_NEEDS: dict[str, tuple[OnboardingNeed, OnboardingNeed]] = {
     "founder": (OnboardingNeed.FOUNDER_TEAM_UPDATES, OnboardingNeed.FOUNDER_COMPETITORS),
     "executive": (OnboardingNeed.EXECUTIVE_REPORTS, OnboardingNeed.EXECUTIVE_DECISIONS),

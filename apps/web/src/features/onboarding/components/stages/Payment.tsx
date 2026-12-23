@@ -11,16 +11,16 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import { paymentIntroLines } from "@shared/onboarding/copy";
+import { firstNameOf } from "@shared/utils/firstName";
 import * as m from "motion/react-m";
 import { useMemo, useState } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { firstNameOf } from "@/features/auth/utils/firstName";
 import { BillingPeriodTabs } from "@/features/pricing/components/BillingPeriodTabs";
 import { CheckoutConfirming } from "@/features/pricing/components/CheckoutConfirming";
 import { CheckoutFailed } from "@/features/pricing/components/CheckoutFailed";
 import { PricingCards } from "@/features/pricing/components/PricingCards";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
-import { paymentIntroLines } from "../../constants/messages";
 import { MOTION_FADE_UP } from "../../constants/motion";
 import { useCheckoutReturn } from "../../hooks/useCheckoutReturn";
 import { usePaceDone } from "../../hooks/useTypedLines";
