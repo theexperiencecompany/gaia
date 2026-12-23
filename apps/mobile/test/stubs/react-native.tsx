@@ -99,8 +99,11 @@ export const TextInput = (props: HostProps) => (
   <Host tag="textarea" {...props} />
 );
 export const Keyboard = keyboard;
-export const Platform = { OS: "ios" };
+export const Platform = { OS: "ios", Version: "26.0" };
 export const BackHandler = {
+  addEventListener: () => ({ remove: () => undefined }),
+};
+export const AppState = {
   addEventListener: () => ({ remove: () => undefined }),
 };
 export const AccessibilityInfo = {

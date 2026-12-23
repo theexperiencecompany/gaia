@@ -17,14 +17,17 @@ const REACT_COMPILER = fromPreset.resolve("babel-plugin-react-compiler");
 
 const here = (file: string) => path.resolve(__dirname, file);
 
-export default defineConfig({
+// `--mode server` runs the same screens against a sim stack instead of made-up answers.
+export default defineConfig(({ mode }) => ({
   plugins: [
     {
       name: "react-compiler",
       enforce: "pre",
       transform: async (code, id) => {
         if (!id.startsWith(here("src")) || /\.test\.tsx$/.test(id)) return;
-        const compiled = await babel.transformAsync(code, {
+        // Metro turns a picture into a number; here any number will do.
+        const drawn = code.replaceAll(/require\("[^"]+\.(?:png|jpg)"\)/g, "1");
+        const compiled = await babel.transformAsync(drawn, {
           filename: id,
           babelrc: false,
           configFile: false,
@@ -40,11 +43,16 @@ export default defineConfig({
   define: { __DEV__: true },
   test: {
     fsModuleCachePath: "node_modules/.vitest-cache",
-    include: ["src/**/*.test.tsx"],
+    include: [
+      mode === "server" ? "test/server/*.test.tsx" : "src/**/*.test.tsx",
+    ],
     environment: "jsdom",
     globals: true,
     testTimeout: 20_000,
-    setupFiles: ["./test/setup.ts"],
+    setupFiles: [
+      "./test/setup.ts",
+      ...(mode === "server" ? ["./test/server/setup.ts"] : []),
+    ],
   },
   resolve: {
     alias: [
@@ -73,4 +81,4 @@ export default defineConfig({
       { find: /^@\/(.*)$/, replacement: here("src/$1") },
     ],
   },
-});
+}));
