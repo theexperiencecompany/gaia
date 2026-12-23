@@ -122,6 +122,15 @@
   harm: 'medium - doubled or missing resume effects'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
 
+- id: 'external.postgres_success_means_saved'
+  rule: 'A transaction that reports success saved everything it wrote, and one that rolled back saved nothing, whatever its parallel steps go on to do.'
+  source: 'apps/api/app/db/unit_of_work.py:1'
+  code: 'apps/api/app/db/unit_of_work.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - the user is told something was saved and it was not'
+  status: 'covered-by:verification/python-protocols/unit_of_work'
+
 - id: 'external.posthog_merge_keys'
   rule: 'A re-sent fact reaches PostHog with the same uuid, event, timestamp and distinct id as the first send, the four fields PostHog merges on.'
   source: 'CLAUDE.md:214'
