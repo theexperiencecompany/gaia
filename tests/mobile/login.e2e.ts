@@ -24,7 +24,7 @@ describe("Login", () => {
     await expect(screen.getByTestId("login-wordmark")).toBeVisible();
   });
 
-  // Any app or page can open this link; it used to sign the phone in to whatever account it named.
+  // The phone only finishes a sign-in it started by itself; any other link needs a yes.
   test("a provider link nobody here is waiting for asks before it signs in", async ({
     app,
     device,
@@ -36,7 +36,7 @@ describe("Login", () => {
     await app.open();
     await expect(screen.getByTestId("login-wordmark")).toBeVisible();
 
-    await device.openLink("gaiamobile://auth/callback?token=someone-elses");
+    await device.openLink("gaiamobile://auth/callback?token=not-started-here");
     await screen
       .getByRole("button", "Open")
       .tap({ timeout: 10_000 })
