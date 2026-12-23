@@ -146,24 +146,13 @@ class _ThreadRun:
         self._thread_id = uuid.uuid4().hex[:16]
 
     async def run(self) -> ThreadResult:
-        from app.services.dev_service import _grant_dev_pro, mint_dev_user
         from app.workers.tasks.tracked_todo_tasks import execute_tracked_todo
 
-        user = await mint_dev_user(
-            f"delivered+eval-{uuid.uuid4().hex[:10]}@resend.dev", "Sam Keller"
-        )
-        await _grant_dev_pro(user.id)
-        await self._connect_gmail(user.id)
+        user = await capability.mint_paying_user("Sam Keller")
         self._fill_mailbox(user.id)
         todo_id = await self._follow(user.id)
         outcome = await execute_tracked_todo({}, todo_id, self._origin())
         return await self._read_back(user.id, todo_id, outcome)
-
-    async def _connect_gmail(self, user_id: str) -> None:
-        from app.constants.integrations import GMAIL_INTEGRATION_ID
-        from app.db.repositories.user_integrations import user_integration_repository
-
-        await user_integration_repository.mark_connected(user_id, GMAIL_INTEGRATION_ID)
 
     def _fill_mailbox(self, user_id: str) -> None:
         messages = [

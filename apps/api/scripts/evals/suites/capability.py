@@ -52,6 +52,7 @@ from shared.py.analytics.context import AnalyticsContext, analytics_context
 
 if TYPE_CHECKING:
     from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
+    from app.models.user_models import UserDocument
 
 # Every other app.* import is deliberately deferred into the function that
 # needs it: importing before _bootstrap_app runs caches settings and lazy
@@ -714,6 +715,22 @@ async def _bootstrap_app() -> None:
     _install_gmail_fakes()
 
 
+async def mint_paying_user(name: str | None = None) -> UserDocument:
+    """Create a case's user as GAIA's users are: on the paid plan, with Gmail connected.
+
+    On the free plan a case met daily reminder limits, and with no app connected the agent
+    offered to connect another mailbox instead of reading this one.
+    """
+    from app.constants.integrations import GMAIL_INTEGRATION_ID
+    from app.db.repositories.user_integrations import user_integration_repository
+    from app.services.dev_service import _grant_dev_pro, mint_dev_user
+
+    user = await mint_dev_user(f"delivered+eval-{uuid.uuid4().hex[:10]}@resend.dev", name)
+    await _grant_dev_pro(user.id)
+    await user_integration_repository.mark_connected(user.id, GMAIL_INTEGRATION_ID)
+    return user
+
+
 def _pin_lane(provider: ProviderConfig) -> None:
     """Pin every LLM lane in this process (executor, subagents, workflow runner) to the provider the harness selected for this case."""
     from app.agents.llm import client as llm_client
@@ -1106,19 +1123,22 @@ def _reminder_scheduled_at(item: object) -> str:
 async def _project_reminders(user_id: str, want: list[object]) -> list[dict[str, object]]:
     from app.services.reminder_service import reminder_scheduler
 
-    items = await reminder_scheduler.list_user_reminders(user_id, limit=100)
-
     def _is_cancelled(item: object) -> bool:
         status = item.get("status") if isinstance(item, dict) else getattr(item, "status", None)
         return status is not None and "cancelled" in str(status).lower()
 
-    active_count = len([r for r in items if not _is_cancelled(r)])
+    # A reminder moved by cancelling it and making another left the user one reminder, the new one.
+    items = [
+        reminder
+        for reminder in await reminder_scheduler.list_user_reminders(user_id, limit=100)
+        if not _is_cancelled(reminder)
+    ]
     entries: list[dict[str, object]] = []
     for item in want:
         if not isinstance(item, dict):
             raise RuntimeError(f"capability reminders end_state entry is not a mapping: {item!r}")
         if "count" in item:
-            entries.append({"count": active_count})
+            entries.append({"count": len(items)})
             continue
         title_term = str(item.get("title") or "")
         title_contains = item.get("title_contains")
@@ -1282,12 +1302,10 @@ class CapabilityTransport:
         from app.models.agent_models import AgentConfigurable, AgentUserContext
         from app.models.conversation_models import ConversationDocument
         from app.services.conversation.work_log import record_work_carried
-        from app.services.dev_service import mint_dev_user
         from app.services.hil.preferences import update_hil_preferences
 
-        email = f"delivered+eval-{uuid.uuid4().hex[:10]}@resend.dev"
-        user_doc = await mint_dev_user(email)
-        user_id = user_doc.id
+        user_doc = await mint_paying_user()
+        email, user_id = user_doc.email, user_doc.id
 
         cid = f"eval-{uuid.uuid4().hex[:12]}"
         stream_id = str(uuid.uuid4())
