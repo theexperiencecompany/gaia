@@ -65,6 +65,9 @@ class MailDecision(BaseModel):
     act_by: date | None = Field(
         description="needs_reply and action_needed: the last day to act, when one is named"
     )
+    known: str = Field(
+        description="needs_reply: the answer as far as the facts give it, worked out; empty otherwise"
+    )
     reply_needs: ReplyNeeds = Field(
         description="What a needs_reply thread's reply still lacks; nothing in any other state"
     )
