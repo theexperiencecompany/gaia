@@ -108,6 +108,7 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument("--from", dest="from_case", help="start at case id")
     run_p.add_argument("--only", help="comma list of exact case ids to run")
     run_p.add_argument("--only-failed", action="store_true", help="only re-run failed cases")
+    run_p.add_argument("--repeat", type=int, default=1, help="run each case N times (id, id#2, …)")
     run_p.add_argument("--providers", help="comma list, e.g. nous,opencode")
     run_p.add_argument("--exclude", help="comma list of providers to exclude")
     run_p.add_argument("--max-usd", type=float, help="hard run cost cap")
@@ -225,6 +226,7 @@ def _run(cfg: EvalConfig, args: argparse.Namespace) -> None:
         from_case=args.from_case,
         only=args.only.split(",") if args.only else None,
         only_failed=args.only_failed,
+        repeat=args.repeat,
         providers=args.providers.split(",") if args.providers else None,
         exclude=args.exclude.split(",") if args.exclude else None,
         max_usd=args.max_usd,

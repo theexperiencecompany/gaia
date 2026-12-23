@@ -318,24 +318,22 @@ class JobsSuite(Suite):
         self, case: Case, cfg: EvalConfig, tracker: EvalCostTracker, provider: ProviderConfig
     ) -> Awaitable[CaseRun]:
         del cfg
-        return self._run(self._cases[case.id], tracker, provider)
+        return self._run(case, tracker, provider)
 
-    async def _run(
-        self, thread: ThreadCase, tracker: EvalCostTracker, provider: ProviderConfig
-    ) -> CaseRun:
+    async def _run(self, case: Case, tracker: EvalCostTracker, provider: ProviderConfig) -> CaseRun:
         await self._app.ready(tracker, provider)
         async with asyncio.timeout(CASE_TIMEOUT_S):
             with analytics_context(worker_context(Trigger.SCHEDULE)):
-                result = await _ThreadRun(thread).run()
+                result = await _ThreadRun(self._cases[case.written_as]).run()
         return CaseRun(
-            case_id=thread.id,
+            case_id=case.id,
             end_state=result.model_dump(),
             text="\n".join(result.told) or f"[told nothing] {result.outcome}",
         )
 
     @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
-        scores = judge(self._cases[case.id], ThreadResult.model_validate(run.end_state))
+        scores = judge(self._cases[case.written_as], ThreadResult.model_validate(run.end_state))
         return {**scores, "overall": round(sum(scores.values()) / len(scores), 3)}
 
 

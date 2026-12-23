@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import os
 from pathlib import Path
@@ -94,6 +94,7 @@ class RunOptions:
     from_case: str | None = None
     only: list[str] | None = None
     only_failed: bool = False
+    repeat: int = 1
     providers: list[str] | None = None
     exclude: list[str] | None = None
     max_usd: float | None = None
@@ -142,6 +143,8 @@ def select_cases(cases: list[Case], opts: RunOptions, journal: RunJournal) -> li
             raise SystemExit(f"--only: no such case id(s): {', '.join(unknown)}")
     if opts.from_case:
         cases = [c for c in cases if c.id >= opts.from_case]
+    repeats = (replace(c, id=f"{c.id}#{n}") for n in range(2, opts.repeat + 1) for c in cases)
+    cases = [*cases, *repeats]
 
     # Journal-based selection is ONE decision, not a chain of filters: running
     # --only-failed after --resume already removed finished cases silently
