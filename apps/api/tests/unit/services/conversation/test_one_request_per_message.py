@@ -34,6 +34,7 @@ from app.models.conversation_log_models import (
     Batch,
     Entry,
     LoggedEntry,
+    TodoWoke,
     UserMessage,
     WorkflowFired,
     WorkOutcome,
@@ -42,6 +43,7 @@ from app.models.payment_models import PlanType
 from app.services import llm_metering
 from app.services.conversation import comms_turn, request_booking, work_log
 from app.services.conversation.comms_turn import build_comms_turn
+from app.services.conversation.request_booking import Booking, booking_of_work
 from app.services.conversation.work_log import (
     Continuing,
     WorkReport,
@@ -321,6 +323,33 @@ async def test_a_todos_run_and_the_turn_reporting_it_are_one_request(
 
     assert _booked(delivering) == (f"{CONVERSATION}:todo:run_1", LlmJob.EMAIL_THREAD)
     todo_job.assert_awaited_with(USER, workflow_id=None, todo_id="todo_1")
+
+
+async def test_a_run_continued_for_a_todo_is_booked_as_the_todos_job(
+    chat: Runtime, todo_job: AsyncMock
+) -> None:
+    """An approved email thread's run is built from its user alone, so nothing else names its job."""
+    todo_job.return_value = LlmJob.EMAIL_THREAD
+    woke = await _log(chat, TodoWoke(id="todo:run_1", run=todo_run()))
+    await record_work_carried(CONVERSATION, USER, "t1", woke)
+
+    booked = await booking_of_work(CONVERSATION, USER, "t1")
+
+    assert booked == Booking(f"{CONVERSATION}:todo:run_1", LlmJob.EMAIL_THREAD)
+    todo_job.assert_awaited_once_with(USER, workflow_id=None, todo_id="todo_1")
+
+
+async def test_a_message_in_a_todos_chat_is_a_chat_whatever_the_todo_is(
+    chat: Runtime, conversations: MagicMock, todo_job: AsyncMock
+) -> None:
+    conversations.get_todo_id.return_value = "todo_1"
+    todo_job.return_value = LlmJob.EMAIL_THREAD
+
+    asked = await _turn_on(chat, await _say(chat, "u1"))
+    await _start(asked, "t1")
+    delivering = await _turn_on(chat, await _finish(chat, "t1"))
+
+    assert _booked(asked) == _booked(delivering) == (_message("u1"), LlmJob.CHAT)
 
 
 async def test_a_workflows_delivery_is_the_workflows_and_not_a_chat(

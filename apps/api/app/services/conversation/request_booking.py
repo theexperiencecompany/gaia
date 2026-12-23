@@ -53,7 +53,10 @@ async def booking_of_turn(
         return Booking(
             request_id(claim.conversation_id, asked[-1].id), LlmJob.CHAT if said else None
         )
-    answers = next((work.answers for work in finished if work.task_id == newest.task_id), ())
+    # A message handed to a running task is on the finished work, not on the task's own WorkStarted.
+    answers = [
+        answer for work in finished if work.task_id == newest.task_id for answer in work.answers
+    ]
     return await booking_of_work(
         claim.conversation_id, claim.user_id, newest.task_id, answers=answers
     )
@@ -74,9 +77,7 @@ async def booking_of_work(
     if not answers:
         return Booking(request_id(conversation_id, work_entry_id(task_id)))
     asked = await _entry(conversation_id, user_id, answers[-1])
-    return Booking(
-        request_id(conversation_id, answers[-1]), await _job_of(user_id, asked) if asked else None
-    )
+    return Booking(request_id(conversation_id, answers[-1]), await _job_of(user_id, asked))
 
 
 async def _started(conversation_id: str, user_id: str, task_id: str) -> WorkStarted | None:
@@ -91,13 +92,11 @@ async def _entry(conversation_id: str, user_id: str, entry_id: str) -> Entry | N
     return logged[0].entry if logged else None
 
 
-async def _job_of(user_id: str, asked: Entry) -> LlmJob | None:
-    match asked:
-        case UserMessage():
-            return LlmJob.CHAT
-        case WorkflowFired(run=fire):
-            return await job_of_run(user_id, workflow_id=fire.workflow.id, todo_id=None)
-        case TodoWoke(run=run):
-            return await job_of_run(user_id, workflow_id=None, todo_id=run.todo_id)
-        case _:
-            return None
+async def _job_of(user_id: str, asked: Entry | None) -> LlmJob | None:
+    if isinstance(asked, UserMessage):
+        return LlmJob.CHAT
+    if isinstance(asked, WorkflowFired):
+        return await job_of_run(user_id, workflow_id=asked.run.workflow.id, todo_id=None)
+    if isinstance(asked, TodoWoke):
+        return await job_of_run(user_id, workflow_id=None, todo_id=asked.run.todo_id)
+    return None
