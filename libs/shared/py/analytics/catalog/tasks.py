@@ -87,13 +87,13 @@ class TaskDeleted(ServerEvent):
 
 
 class TaskRan(ServerEvent):
-    """One of GAIA's tasks started a run; cause says what started it."""
+    """One of GAIA's tasks started a run; trigger_type says what started it."""
 
     event: ClassVar[str] = "task:ran"
     previous_names: ClassVar[tuple[str, ...]] = ("workflow:executed", "workflows:executed")
     budget_per_user_day: ClassVar[int] = 300
 
-    cause: Identifier
+    trigger_type: Identifier
     is_system: bool
 
 

@@ -210,13 +210,9 @@ test.describe("screen over time — chat", {
     }
     await screen.getByRole("button", { name: "rt-2", exact: false }).click();
     await expect(
-      screen.getByRole("heading", {
-        level: 1,
-        name: "rt-2",
-        exact: false,
-      }),
-      "the card carries the created to-do",
-    ).toBeVisible();
+      screen.getByRole("textbox", "Title"),
+      "the card opens the created to-do",
+    ).toHaveValue("rt-2");
   });
 
   // Bugs 26 and 27: a reply naming a file showed its sandbox path, linked the wrong

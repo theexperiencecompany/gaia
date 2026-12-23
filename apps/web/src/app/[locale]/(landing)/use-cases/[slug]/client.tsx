@@ -2,7 +2,6 @@
 
 import type { TaskTemplateResponse } from "@shared/api/generated";
 import type { ReactNode } from "react";
-
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import {
@@ -11,14 +10,12 @@ import {
 } from "@/features/tasks/icons/taskIconStyle";
 import { onEvent, onSchedule } from "@/features/tasks/model/whenModel";
 import MetaInfoCard from "@/features/use-cases/components/MetaInfoCard";
-import {
-  AuthorPicture,
-  authorOf,
-} from "@/features/use-cases/components/TemplateAuthorLine";
+import { AuthorPicture } from "@/features/use-cases/components/TemplateAuthorLine";
 import ToolsList from "@/features/use-cases/components/ToolsList";
 import UseCaseDetailLayout from "@/features/use-cases/components/UseCaseDetailLayout";
 import { FEATURED_USE_CASE_CATEGORY } from "@/features/use-cases/constants";
 import { useCopyTemplate } from "@/features/use-cases/hooks/useCopyTemplate";
+import { authorOf } from "@/features/use-cases/utils/templateAuthor";
 
 interface UseCaseDetailClientProps {
   template: TaskTemplateResponse;

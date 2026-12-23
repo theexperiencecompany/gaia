@@ -238,6 +238,7 @@ export {
   readStreamBytesCapped,
   recordBotFailure,
   renderForPlatform,
+  retryTransientPlatformCall,
   sanitizeErrorForLog,
   sendChunked,
   stepDelivery,

@@ -36,13 +36,13 @@ export function generateUseCaseTitle(
   ]);
 }
 
+const NAMES = new Intl.ListFormat("en");
+
 /** Description for /use-cases/[slug]: what it does, which apps it uses, and when it runs. */
 export function generateUseCaseDescription(
   template: Pick<TaskTemplateResponse, "summary" | "apps" | "trigger">,
 ): string {
-  const apps = new Intl.ListFormat("en").format(
-    template.apps.map((app) => app.name),
-  );
+  const apps = NAMES.format(template.apps.map((app) => app.name));
   return fitDescription([
     template.summary,
     apps ? `A GAIA workflow using ${apps}.` : "",

@@ -1049,6 +1049,7 @@
 @source "../../../features/tasks/components/AskShell.tsx";
 @source "../../../features/tasks/components/clippedTitle.ts";
 @source "../../../features/tasks/components/DashboardTasks.tsx";
+@source "../../../features/tasks/components/editorField.ts";
 @source "../../../features/tasks/components/EventPane.tsx";
 @source "../../../features/tasks/components/EventSettings.tsx";
 @source "../../../features/tasks/components/MessageField.tsx";
@@ -1058,6 +1059,7 @@
 @source "../../../features/tasks/components/OwnerSection.tsx";
 @source "../../../features/tasks/components/PanelFocus.tsx";
 @source "../../../features/tasks/components/PickMenu.tsx";
+@source "../../../features/tasks/components/priorities.tsx";
 @source "../../../features/tasks/components/Property.tsx";
 @source "../../../features/tasks/components/PropertyRow.tsx";
 @source "../../../features/tasks/components/ReminderChip.tsx";
@@ -1065,6 +1067,7 @@
 @source "../../../features/tasks/components/Section.tsx";
 @source "../../../features/tasks/components/SectionTitle.tsx";
 @source "../../../features/tasks/components/Segmented.tsx";
+@source "../../../features/tasks/components/selectedTask.ts";
 @source "../../../features/tasks/components/SentenceField.tsx";
 @source "../../../features/tasks/components/TaskApps.tsx";
 @source "../../../features/tasks/components/TaskAsk.tsx";
@@ -1114,6 +1117,7 @@
 @source "../../../features/tasks/icons/taskIconCatalog.ts";
 @source "../../../features/tasks/icons/taskIconStyle.ts";
 @source "../../../features/tasks/model/checklist.ts";
+@source "../../../features/tasks/model/firstTriggerData.ts";
 @source "../../../features/tasks/model/matchTemplate.ts";
 @source "../../../features/tasks/model/newTaskModel.ts";
 @source "../../../features/tasks/model/plainText.ts";
@@ -1138,6 +1142,7 @@
 @source "../../../features/use-cases/icons/TemplateIconElements.tsx";
 @source "../../../features/use-cases/icons/TemplateIconParts.tsx";
 @source "../../../features/use-cases/icons/TemplateIcons.tsx";
+@source "../../../features/use-cases/utils/templateAuthor.ts";
 @source "../../../features/wake-word/components/WakeListenerClient.tsx";
 @source "../../../features/wake-word/components/WakeWordIndicator.tsx";
 @source "../../../features/wake-word/constants/models.ts";

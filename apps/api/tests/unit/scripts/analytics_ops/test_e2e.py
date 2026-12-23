@@ -160,7 +160,7 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
             "trigger_kinds": [],
         },
     ),
-    ("task:ran", {**WEB, "cause": "manual", "is_system": False}),
+    ("task:ran", {**WEB, "trigger_type": "manual", "is_system": False}),
     # The ARQ worker's run of that task.
     ("agent:run_started", {**AGENT_WEB, **TASK_RUN}),
     ("agent:run_completed", {**AGENT_WEB, **TASK_RUN}),
@@ -372,7 +372,7 @@ def test_questions_answered_without_where_they_heard_of_gaia_fails() -> None:
 def test_a_missing_event_fails() -> None:
     events = [event for event in CLEAN if event[0] != "task:ran"]
 
-    assert _judge(events) == ["task run: task:ran [cause=manual]: arrived 0x, expected 1x"]
+    assert _judge(events) == ["task run: task:ran [trigger_type=manual]: arrived 0x, expected 1x"]
 
 
 def test_a_browser_event_outside_the_browsers_session_fails() -> None:

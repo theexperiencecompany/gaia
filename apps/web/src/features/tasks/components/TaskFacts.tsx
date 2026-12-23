@@ -2,7 +2,6 @@
 
 import {
   FilterHorizontalIcon,
-  Flag02Icon,
   Link01Icon,
   LinkSquare02Icon,
   News01Icon,
@@ -17,6 +16,7 @@ import {
   PickProperty,
   Property,
 } from "@/features/tasks/components/Property";
+import { PRIORITIES } from "@/features/tasks/components/priorities";
 import TaskApps from "@/features/tasks/components/TaskApps";
 import { WHEN_ICONS } from "@/features/tasks/components/taskIcons";
 import { WatchIcon } from "@/features/tasks/components/WatchIcon";
@@ -30,41 +30,14 @@ import {
 } from "@/features/tasks/model/taskModel";
 import type {
   Delivery,
-  Priority,
   Task,
   TaskWhen,
 } from "@/features/tasks/model/taskModel.types";
 import { briefOn } from "@/features/tasks/model/whenModel";
 
-const FLAG = <Flag02Icon className="size-4" />;
 const BELL = <Notification01Icon className="size-4" />;
 const PAPER = <News01Icon className="size-4" />;
 const MUTED = <NotificationOff01Icon className="size-4" />;
-
-export const PRIORITIES: Choice<Priority>[] = [
-  {
-    key: "high",
-    label: "High priority",
-    inMenu: "High",
-    icon: FLAG,
-    color: "text-red-400",
-  },
-  {
-    key: "medium",
-    label: "Medium priority",
-    inMenu: "Medium",
-    icon: FLAG,
-    color: "text-amber-400",
-  },
-  {
-    key: "low",
-    label: "Low priority",
-    inMenu: "Low",
-    icon: FLAG,
-    color: "text-blue-400",
-  },
-  { key: "none", label: "No priority", inMenu: "None", icon: FLAG },
-];
 
 /** How word about a task reaches you, as a sentence that agrees with its date. */
 function deliveryChoice(task: Task, key: Delivery): Choice<Delivery> {

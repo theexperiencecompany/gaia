@@ -12,13 +12,13 @@ user: bot-approval-pair-scenario@gaia.local
 askBefore: [create_task]
 settleMs: 8000
 turns:
-  - send: 'two to-dos [[tool:create_task {"title":"pair-a"}]] [[tool:create_task {"title":"pair-b"}]] [[say:Handled both.]]'
+  - send: 'two to-dos [[tool:create_task {"who":"user","title":"pair-a"}]] [[tool:create_task {"who":"user","title":"pair-b"}]] [[say:Handled both.]]'
     expect:
-      - bubbles: ["Add “pair-a” to your list", "Add “pair-b” to your list"]
+      - bubbles: ["Add “pair-a” to your tasks", "Add “pair-b” to your tasks"]
       - excludes: ["things need your OK"]
   - send: "yes 1"
     expect:
-      - excludes: ["“pair-b” to your list?", "need your OK", "needs your OK"]
+      - excludes: ["“pair-b” to your tasks?", "need your OK", "needs your OK"]
       - noTakeBacks: true
   - send: "no 2"
     expect:

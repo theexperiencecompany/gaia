@@ -9,6 +9,9 @@ import { MenuHeading, Property } from "@/features/tasks/components/Property";
 import type { Task, TaskAppRef } from "@/features/tasks/model/taskModel.types";
 import { cn } from "@/lib/utils";
 
+const dim = (app: TaskAppRef) =>
+  cn("flex", !app.isConnected && "opacity-40 grayscale");
+
 /**
  * The apps GAIA uses for this task (integration_ids): one by name, several as their
  * logos, all named in the list it opens. One that isn't connected is dimmed here;
@@ -17,8 +20,6 @@ import { cn } from "@/lib/utils";
 export default function TaskApps({ task }: { task: Task }) {
   const { apps } = task;
   if (apps.length === 0) return null;
-  const dim = (app: TaskAppRef) =>
-    cn("flex", !app.isConnected && "opacity-40 grayscale");
   return (
     <Popover>
       <Property

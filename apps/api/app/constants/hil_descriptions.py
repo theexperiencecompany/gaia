@@ -5,7 +5,8 @@ falls back to its humanised name, a title-like argument and its short arguments
 (services/hil/describe.py), so this table only needs the tools people meet most.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from app.constants.browser import (
@@ -40,6 +41,8 @@ class DetailField:
     label: str
     keys: tuple[str, ...]
     role: DetailRole = DetailRole.OTHER
+    #: What a value is called to the person deciding, where the argument's own word is a code.
+    words: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -178,7 +181,7 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         ("add", " {title}", " to your tasks", " for {when}"),
         (
             DetailField("Title", ("title",), DetailRole.TITLE),
-            DetailField("Who does it", ("who",)),
+            DetailField("Who does it", ("who",), words={"user": "You", "gaia": "GAIA"}),
             _TASK_DUE,
             _TASK_PRIORITY,
             _TASK_DETAILS,

@@ -15,6 +15,7 @@ import {
   REACTION_OUTCOME,
   type StreamingOptions,
 } from "@gaia/shared/bots";
+import { HttpError } from "grammy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { retryTransientPlatformCall } from "../../../../../libs/shared/ts/src/bots/utils/delivery-errors";
 import {
@@ -258,6 +259,29 @@ describe("a platform outage mid-reply", () => {
     expect(tried[1] - tried[0]).toBeGreaterThanOrEqual(5_000);
     expect(sent.at(-1)).toBe("Your flight is booked.");
     expect(sent[0]).toBe("Your");
+  });
+});
+
+describe("a send whose connection to Telegram fails", () => {
+  it("is tried again, since grammY words it as its own error, not the socket's", async () => {
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new HttpError(
+          "Network request for 'sendMessage' failed!",
+          new Error("getaddrinfo EAI_AGAIN api.telegram.org"),
+        ),
+      )
+      .mockResolvedValue("sent");
+
+    await expect(
+      retryTransientPlatformCall(send, {
+        retries: 1,
+        minTimeout: 1,
+        maxTimeout: 1,
+      }),
+    ).resolves.toBe("sent");
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });
 

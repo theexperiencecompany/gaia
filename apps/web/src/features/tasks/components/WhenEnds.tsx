@@ -5,9 +5,10 @@ import { parseDate, today } from "@internationalized/date";
 import { toneVariants } from "@shared/cards/tone";
 import { addDays, format } from "date-fns";
 import { inputVariants } from "@/components/shared/controlVariants";
+import { EDITOR_FIELD } from "@/features/tasks/components/editorField";
 import PickMenu from "@/features/tasks/components/PickMenu";
 import Segmented from "@/features/tasks/components/Segmented";
-import { EDITOR_FIELD, Field } from "@/features/tasks/components/WhenParts";
+import { Field } from "@/features/tasks/components/WhenParts";
 import type { TaskEnds } from "@/features/tasks/model/taskModel.types";
 import { getUserHomeTimezone } from "@/lib/timezone";
 

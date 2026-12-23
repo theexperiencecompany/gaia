@@ -120,6 +120,20 @@ describe("a due date", () => {
     expect(due({ ...today, state: "done" }).when.overdue).toBe(false);
   });
 
+  it.each([
+    [0, true],
+    [1, false],
+  ])("a one-time start that happened %i times is late: %s", (fires, isLate) => {
+    const past = {
+      ...STORED_TRIGGER,
+      kind: "at" as const,
+      run_at: "2027-01-15T06:00:00Z",
+      fire_count: fires,
+    };
+    const task = due({ assignee: "gaia", state: "waiting", triggers: [past] });
+    expect(task.when.overdue).toBe(isLate);
+  });
+
   it("is a start when the task is GAIA's, at nine unless a time is given", () => {
     const when = { ...due({ due_on: "2027-01-20" }).when };
     expect(dueOf(when, "gaia")).toBeNull();

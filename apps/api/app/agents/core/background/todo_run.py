@@ -41,6 +41,7 @@ from app.agents.core.background.session import (
     mark_executor_spawned,
 )
 from app.agents.llm.lane import AgentRole
+from app.constants.agents import stalled_report
 from app.constants.cache import (
     BACKGROUND_EXECUTOR_WAIT_TIMEOUT,
     TODO_RUN_STOP_FINALIZE_SECONDS,
@@ -330,13 +331,17 @@ def _finished_run(request: TodoRunRequest, task_id: str, outcome: EntryOutcome) 
     work = next((item for item in outcome.work if item.task_id == task_id), None)
     if work is None or work.outcome is not WorkOutcome.DONE:
         raise TodoRunFailedError(work.report if work is not None else "its work never finished")
+    managed = stalled_report(work.report)
+    if managed == "":
+        raise TodoRunFailedError("GAIA got stuck and stopped before it had anything to show")
     return FinishedTodoRun(
         run_id=run.run_id,
         todo_id=run.todo_id,
         user_id=request.user.user_id,
         conversation_id=request.conversation_id,
         trigger_type=run.trigger_type,
-        result_text=work.report,
+        # A run that wound down early keeps its own words, never the notice its caller reads.
+        result_text=work.report if managed is None else managed,
         write_up=outcome.text,
         reply=outcome.settled.outcome,
         nothing_for_user=work.nothing_for_user,
