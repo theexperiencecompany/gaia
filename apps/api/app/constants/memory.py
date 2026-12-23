@@ -143,10 +143,8 @@ MEMORY_SEARCH_CACHE_TTL = 60
 MEMORY_SEARCH_CACHE_PATTERN = "user:{user_id}:memories:*"
 CORE_CONTEXT_CACHE_KEY = "user:{user_id}:memory:core"
 
-# Comms fast lane: hosted query embed (started at request arrival) + in-process
-# vector match, with a Postgres read of pins and OR-matched words alongside it.
-# Past the query embed's p95 (306ms from prod) with room to spare, and still under what the turn's
-# whole context takes (810ms p50): at 0.25 s, 18% of prod replies went out without their matches.
+# Comms fast lane. Past the query embed's p95 (306ms from prod) with room to spare, and under what
+# the turn's whole context takes (810ms p50): at 0.25 s, 18% of prod replies went out without matches.
 FAST_RECALL_BUDGET_SECONDS = 0.75
 # The reads left after the semantic wait: its hits by id, then their entities and
 # parents (5-45ms in prod). The word search overlaps the wait instead (65-90ms).

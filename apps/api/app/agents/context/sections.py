@@ -349,7 +349,6 @@ SECTIONS: tuple[Section, ...] = (
     # The memory core's documents, not the whole core: the agenda and the
     # activity journal are split off into their own volatile section, because
     # they are rewritten every turn and would otherwise churn the cached prefix.
-    # Both bound each of their documents (CORE_CONTEXT_SECTION_MAX_CHARS).
     Section(
         SectionId.CORE_MEMORY,
         PromptSlot.MEMORY_RECALL,
