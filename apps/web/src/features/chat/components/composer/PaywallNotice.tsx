@@ -41,7 +41,7 @@ export function PaywallNotice({ className }: PaywallNoticeProps = {}) {
             "searchbar relative flex items-center justify-between gap-3 overflow-hidden px-4 py-2.5",
         })}
       >
-        <ShineBorder borderWidth={1} shineColor={["#00bbff", "#A7F3FF"]} />
+        <ShineBorder borderWidth={1} />
         <p className="text-xs text-ink-muted">{copy.composer}</p>
         <GaiaButton
           size="sm"

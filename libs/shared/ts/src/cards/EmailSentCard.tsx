@@ -30,7 +30,7 @@ export function EmailSentCard({ emailSentData }: EmailSentCardProps) {
   const receipt = "message" in emailSentData ? emailSentData : undefined;
   const recipients = receipt?.recipients;
   return (
-    <Box className="w-full min-w-fit max-w-xs rounded-2xl bg-success-soft p-4 text-white">
+    <Box className="w-full min-w-fit max-w-xs rounded-2xl bg-success-soft p-4 text-ink-strong">
       {/* Header */}
       <Box className="mb-3 flex items-center justify-between">
         <Box className="flex items-center gap-2">

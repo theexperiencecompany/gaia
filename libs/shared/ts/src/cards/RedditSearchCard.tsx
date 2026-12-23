@@ -10,7 +10,7 @@ import { track } from "@card-kit/app";
 import { ArrowUp02Icon, BubbleChatIcon } from "@icons";
 import type { RedditCardSearchPost } from "../api/generated";
 import { formatCompactNumber } from "../utils/formatters";
-import { RedditIcon } from "./brand-icons";
+import { REDDIT_ORANGE, RedditIcon } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
 import { formatPostTime } from "./reddit-format";
 
@@ -102,7 +102,7 @@ export function RedditSearchCard({
 
   return (
     <CollapsibleList
-      icon={<RedditIcon color="#FF4500" width={20} height={20} />}
+      icon={<RedditIcon color={REDDIT_ORANGE} width={20} height={20} />}
       count={posts.length}
       label="Reddit Post"
       isCollapsible={isCollapsible}

@@ -54,7 +54,7 @@ export default function FinalSection({
           className="absolute inset-0 z-0 h-full w-full object-cover object-center"
         />
         {/* Legibility scrim over the Earth photo. */}
-        <div className="pointer-events-none absolute inset-0 z-10 bg-black/30" />
+        <div className="pointer-events-none absolute inset-0 z-10 bg-scrim/30" />
         {/* Soft outline in the design language — slightly thick, low opacity. */}
         <div className="pointer-events-none absolute inset-0 z-30 rounded-4xl border-2 border-line" />
 
@@ -63,7 +63,7 @@ export default function FinalSection({
             text="Stop doing everything yourself"
             as="h2"
             className="z-10 px-2 text-center text-display leading-display font-serif font-normal tracking-tight text-ink-strong md:text-6xl"
-            gradient="linear-gradient(to bottom, #ffffff, #dbdbdb)"
+            gradient="var(--gradient-on-dark)"
           />
 
           <p className="z-1 mb-3 max-w-sm px-4 text-base leading-6 font-light text-ink sm:mb-6 sm:max-w-(--breakpoint-md) sm:px-0 sm:text-xl sm:leading-7 md:text-2xl">

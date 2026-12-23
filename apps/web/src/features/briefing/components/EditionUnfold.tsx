@@ -71,14 +71,14 @@ function CreaseShade({
     <>
       <m.div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-black"
+        className="pointer-events-none absolute inset-0 bg-void"
         style={{ opacity: shade }}
       />
       <m.div
         aria-hidden
         className={cn(
           "pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b to-transparent",
-          isDarkPaper ? "from-white/15" : "from-black/30",
+          isDarkPaper ? "from-gleam/15" : "from-scrim/30",
         )}
         style={{ opacity: valley }}
       />

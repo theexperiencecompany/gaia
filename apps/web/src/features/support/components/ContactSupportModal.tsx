@@ -375,7 +375,7 @@ function SupportRequestModal({
                           <AttachmentPreview file={file} />
 
                           {/* Overlay with file info */}
-                          <div className="on-media absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
+                          <div className="on-media absolute inset-0 bg-gradient-to-t from-scrim/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
                             <div className="absolute right-2 bottom-2 left-2">
                               <p className="truncate text-xs font-medium text-ink-strong">
                                 {file.name}
@@ -391,7 +391,7 @@ function SupportRequestModal({
                             type="button"
                             onClick={() => removeFile(index)}
                             aria-label={`Remove ${file.name}`}
-                            className="absolute top-2 right-2 rounded-full bg-danger-solid p-1 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                            className="absolute top-2 right-2 rounded-full bg-danger-solid p-1 text-on-dark opacity-0 transition-opacity group-hover:opacity-100"
                           >
                             <Cancel01Icon className="h-3 w-3" />
                           </button>

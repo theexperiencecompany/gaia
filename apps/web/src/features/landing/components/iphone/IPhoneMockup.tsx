@@ -59,7 +59,7 @@ export function IPhoneMockup({
   return (
     <div
       className={cn(
-        "relative inline-block rounded-[56px] bg-black p-2.5",
+        "relative inline-block rounded-[56px] bg-void p-2.5",
         "shadow-[0_50px_100px_-20px_rgba(0,0,0,0.35),0_30px_60px_-30px_rgba(0,0,0,0.4),inset_0_0_0_1px_rgba(255,255,255,0.04)]",
         className,
       )}
@@ -94,7 +94,7 @@ export function IPhoneMockup({
         {/* Dynamic Island */}
         <div
           aria-hidden="true"
-          className="absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-black"
+          className="absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-void"
           style={{
             width: 96,
             height: 28,

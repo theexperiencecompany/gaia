@@ -48,18 +48,19 @@ export default function MemoryGraphDemo() {
 
     // Enhanced color mapping for different node groups
     const colorMapping: Record<string, string> = {
-      user: "#00bbff",
-      work: "#ef4444",
-      family: "#f59e0b",
-      personal: "#ec4899",
-      health: "#10b981",
-      learning: "#8b5cf6",
-      social: "#06b6d4",
-      professional: "#84cc16",
-      future: "#f97316",
+      user: "var(--color-accent)",
+      work: "var(--color-tag-red)",
+      family: "var(--color-tag-yellow)",
+      personal: "var(--color-tag-pink)",
+      health: "var(--color-tag-green)",
+      learning: "var(--color-tag-violet)",
+      social: "var(--color-tag-cyan)",
+      professional: "var(--color-tag-teal)",
+      future: "var(--color-tag-orange)",
     };
 
-    const colorScale = (group: string) => colorMapping[group] || "#6b7280";
+    const colorScale = (group: string) =>
+      colorMapping[group] || "var(--color-ink-faint)";
 
     // Center user node initially
     const userNode = nodes.find((n) => n.type === "user");
@@ -130,7 +131,7 @@ export default function MemoryGraphDemo() {
       .data(links)
       .join("line")
       .attr("class", "link")
-      .attr("stroke", "#6b7280")
+      .attr("stroke", "var(--color-ink-faint)")
       .attr("stroke-opacity", 0.4)
       .attr("strokeWidth", 1.5);
 
@@ -166,7 +167,7 @@ export default function MemoryGraphDemo() {
       .append("circle")
       .attr("r", (d: DummyNode) => d.size)
       .attr("fill", (d: DummyNode) => colorScale(d.group))
-      .attr("stroke", "#1f2937")
+      .attr("stroke", "var(--color-line-strong)")
       .attr("strokeWidth", 1.5);
 
     // Add special styling for user node
@@ -175,7 +176,7 @@ export default function MemoryGraphDemo() {
       .append("circle")
       .attr("r", (d: DummyNode) => d.size)
       .attr("fill", colorScale("user"))
-      .attr("stroke", "#ffffff")
+      .attr("stroke", "var(--color-ink-strong)")
       .attr("strokeWidth", 2);
 
     // Create node labels
@@ -186,7 +187,7 @@ export default function MemoryGraphDemo() {
       .attr("dy", ".35em")
       .attr("font-size", "9px")
       .attr("font-weight", "500")
-      .attr("fill", "#f9fafb")
+      .attr("fill", "var(--color-ink-strong)")
       .attr("pointer-events", "none")
       .text((d: DummyNode) =>
         d.label.length > 30 ? `${d.label.substring(0, 20)}...` : d.label,
@@ -218,7 +219,7 @@ export default function MemoryGraphDemo() {
         // Highlight node on hover
         d3.select(event.currentTarget)
           .select("circle")
-          .attr("stroke", "#ffffff")
+          .attr("stroke", "var(--color-ink-strong)")
           .attr("strokeWidth", 3);
       })
       .on("mouseout", (event, d) => {
@@ -227,7 +228,12 @@ export default function MemoryGraphDemo() {
         // Reset node styling
         d3.select(event.currentTarget)
           .select("circle")
-          .attr("stroke", d.type === "user" ? "#ffffff" : "#1f2937")
+          .attr(
+            "stroke",
+            d.type === "user"
+              ? "var(--color-ink-strong)"
+              : "var(--color-line-strong)",
+          )
           .attr(
             "strokeWidth",
             selectedNode?.id === d.id ? 3 : d.type === "user" ? 2 : 1.5,

@@ -4,7 +4,7 @@ import type {
   RedditCardCommentCreated,
   RedditCardPostCreated,
 } from "../api/generated";
-import { RedditIcon } from "./brand-icons";
+import { REDDIT_ORANGE, RedditIcon } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
 import { surfaceVariants } from "./surface";
 
@@ -94,7 +94,7 @@ export function RedditCreatedCard({
 
   return (
     <CollapsibleList
-      icon={<RedditIcon color="#FF4500" width={20} height={20} />}
+      icon={<RedditIcon color={REDDIT_ORANGE} width={20} height={20} />}
       count={totalCount}
       label={totalCount === 1 ? "Action Completed" : "Actions Completed"}
       isCollapsible={isCollapsible}

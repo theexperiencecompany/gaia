@@ -352,9 +352,9 @@ function DemoTodoFieldChips({ todo }: { todo: DemoTodo }) {
         color={
           todo.due_date
             ? isDueToday(todo.due_date)
-              ? "#22c55e"
+              ? "var(--color-success)"
               : isOverdue(todo.due_date)
-                ? "#ef4444"
+                ? "var(--color-danger)"
                 : undefined
             : undefined
         }

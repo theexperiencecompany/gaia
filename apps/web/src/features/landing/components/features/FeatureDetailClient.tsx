@@ -114,7 +114,7 @@ export function FeatureDetailClient({ feature }: Props) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease, delay: 0.3 }}
           >
-            <GetStartedButton text="Get started" tone="black" size="large" />
+            <GetStartedButton text="Get started" tone="void" size="large" />
           </m.div>
         </section>
 

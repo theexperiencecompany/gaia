@@ -86,7 +86,7 @@ const TypingText = memo(
       <>
         {displayText}
         {isTyping && (
-          <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-white/60 align-middle" />
+          <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-ink-muted align-middle" />
         )}
       </>
     );
@@ -106,7 +106,7 @@ const MemoDemoTodosView = memo(DemoTodosView);
 
 const UserAvatar = memo(function UserAvatar() {
   return (
-    <Avatar className="relative bottom-18 bg-black">
+    <Avatar className="relative bottom-18 bg-void">
       <AvatarImage
         src="https://avatars.githubusercontent.com/u/64796509?v=3&s=56"
         alt="User"
@@ -122,7 +122,7 @@ const UserAvatar = memo(function UserAvatar() {
 
 const AryanAvatar = memo(function AryanAvatar() {
   return (
-    <Avatar className="relative bottom-18 bg-black">
+    <Avatar className="relative bottom-18 bg-void">
       <AvatarImage
         src="https://avatars.githubusercontent.com/u/64796509?v=3&s=56"
         alt="Aryan"

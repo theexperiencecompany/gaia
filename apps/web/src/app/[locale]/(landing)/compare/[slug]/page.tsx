@@ -281,7 +281,7 @@ export default async function ComparisonPage({ params }: PageProps) {
             </p>
             <SiteLink
               href={marketplacePath}
-              className="inline-flex items-center rounded-full bg-accent px-6 py-3 text-sm font-medium text-black transition-opacity hover:opacity-90"
+              className="inline-flex items-center rounded-full bg-accent px-6 py-3 text-sm font-medium text-on-bright transition-opacity hover:opacity-90"
             >
               Connect {data.name}
             </SiteLink>

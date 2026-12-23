@@ -53,7 +53,7 @@ export function LetterOffer({
           onClick={onCopyCode}
           aria-label={`Copy the discount code ${discountCode}`}
           title={copied ? "Copied" : "Copy code"}
-          className="mx-0.5 inline-flex translate-y-[-1px] cursor-pointer items-center gap-1 rounded px-1 align-middle font-bold outline-none transition-colors hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-black/60 active:scale-95"
+          className="mx-0.5 inline-flex translate-y-[-1px] cursor-pointer items-center gap-1 rounded px-1 align-middle font-bold outline-none transition-colors hover:bg-scrim/10 focus-visible:ring-2 focus-visible:ring-scrim/60 active:scale-95"
           style={{ color: INK }}
         >
           {discountCode}
@@ -66,7 +66,7 @@ export function LetterOffer({
         at checkout.{yearlyNote && ` ${yearlyNote}`}
       </p>
       <RaisedButton
-        tone="black"
+        tone="void"
         size="sm"
         className="mt-1 font-semibold"
         onClick={onClaim}

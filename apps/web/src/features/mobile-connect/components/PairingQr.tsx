@@ -17,7 +17,7 @@ export function PairingQr({ value, label }: PairingQrProps) {
       aria-label={label}
       data-testid="connect-phone-qr"
       data-value={value ?? undefined}
-      className="flex size-64 items-center justify-center rounded-3xl bg-white"
+      className="flex size-64 items-center justify-center rounded-3xl bg-sheet"
     >
       {value ? (
         <QRCode

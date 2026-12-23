@@ -26,7 +26,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
   return (
     <div
       data-photo-hero
-      className="on-media relative flex min-h-screen w-full items-center justify-center bg-black"
+      className="on-media relative flex min-h-screen w-full items-center justify-center bg-void"
     >
       <div className="fixed inset-0 z-0 opacity-60">
         <HeroImage timeOfDay={timeOfDay} />

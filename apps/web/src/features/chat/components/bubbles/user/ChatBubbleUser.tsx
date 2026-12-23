@@ -192,7 +192,7 @@ export default function ChatBubbleUser({
           {!hideAvatar && (
             <div className="min-w-10">
               {!isGroupedWithNext && (
-                <Avatar className=" bg-black">
+                <Avatar className=" bg-void">
                   <AvatarImage
                     src={user?.picture ?? undefined}
                     alt="User Avatar"

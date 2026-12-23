@@ -186,7 +186,7 @@ export default function MobileDemo() {
         {/* Inner screen */}
         <div className="rounded-4xl bg-inset overflow-hidden h-80 relative">
           {/* Notch */}
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-10 h-3 bg-black rounded-full z-10" />
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-10 h-3 bg-void rounded-full z-10" />
 
           {/* Screens */}
           <AnimatePresence mode="wait">

@@ -18,7 +18,7 @@ export function Toaster({ position = "top-right" }: ToasterProps) {
         position={position}
         options={{
           // The pill is dark in both themes, so what sits on it is on-media.
-          fill: "#262626",
+          fill: "var(--color-toast)",
           // Sileo auto-expands the description panel by default (autopilot).
           // We want the collapsed pill until the user hovers — hover-expansion
           // is built into sileo and unaffected by this flag.

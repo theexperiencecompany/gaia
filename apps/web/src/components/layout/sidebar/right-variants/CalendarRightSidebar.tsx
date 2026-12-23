@@ -237,7 +237,7 @@ const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({
                   : [...customRecurrenceDays, day.value];
                 onCustomRecurrenceDaysChange(newDays);
               }}
-              className={`flex size-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${customRecurrenceDays.includes(day.value) ? "bg-tag-blue text-white" : "bg-panel text-ink-muted hover:bg-tint"}`}
+              className={`flex size-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${customRecurrenceDays.includes(day.value) ? "bg-tag-blue text-on-dark" : "bg-panel text-ink-muted hover:bg-tint"}`}
             >
               {day.label}
             </button>

@@ -84,7 +84,7 @@ export function FileContentRenderer({
           trust="page"
           title={filename}
           html={`${HTML_PREVIEW_STYLES}${content}`}
-          className="block h-full w-full bg-white"
+          className="block h-full w-full bg-sheet"
         />
       </div>
     );
@@ -154,7 +154,7 @@ export function FileViewerBody({
       <iframe
         title={filename}
         src={fileUrl}
-        className="h-full w-full bg-white"
+        className="h-full w-full bg-sheet"
         sandbox=""
       />
     );

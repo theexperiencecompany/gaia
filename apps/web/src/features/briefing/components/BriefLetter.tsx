@@ -167,7 +167,7 @@ export function BriefLetter({ brief, trigger }: BriefLetterProps) {
           <span
             aria-hidden
             className={cn(
-              "absolute -inset-x-5 -bottom-4 h-10 rounded-[50%] bg-black/50 blur-2xl transition-[opacity,scale] duration-300",
+              "absolute -inset-x-5 -bottom-4 h-10 rounded-[50%] bg-scrim/50 blur-2xl transition-[opacity,scale] duration-300",
               LETTER_HOVER_EASE,
               "group-hover:scale-x-105 group-hover:opacity-75",
             )}
@@ -175,7 +175,7 @@ export function BriefLetter({ brief, trigger }: BriefLetterProps) {
           <span
             aria-hidden
             className={cn(
-              "absolute inset-x-3 -bottom-1 h-3 rounded-[50%] bg-black/55 blur-md transition-opacity duration-300",
+              "absolute inset-x-3 -bottom-1 h-3 rounded-[50%] bg-scrim/55 blur-md transition-opacity duration-300",
               LETTER_HOVER_EASE,
               "group-hover:opacity-60",
             )}

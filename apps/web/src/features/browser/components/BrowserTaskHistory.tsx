@@ -59,7 +59,7 @@ function TaskThumb({
         </div>
       )}
       {hasRecap && (
-        <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100">
+        <span className="absolute inset-0 flex items-center justify-center bg-scrim/40 opacity-0 transition group-hover:opacity-100">
           <PlayIcon className="size-4 text-ink-strong" />
         </span>
       )}

@@ -275,7 +275,7 @@ function DayChart({
           <R.XAxis {...X_AXIS} />
           <R.YAxis {...yAxis} />
           <ChartTooltip
-            cursor={{ fill: "#ffffff08" }}
+            cursor={{ fill: "var(--color-tint)" }}
             content={<DayTooltip metric={metric} />}
           />
           {/* One bar per day, not a stack: the input/output split is

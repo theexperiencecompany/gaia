@@ -12,6 +12,9 @@
 
   /* Colors */
   --color-white: #ffffff;
+  --color-toast: #262626;
+  /* Holds the page colour under a photo in dark; light's fade is too short to need it. */
+  --color-page-fade: light-dark(transparent, var(--background));
 
 
   --color-ring: hsl(var(--ring));
@@ -52,4 +55,18 @@
   --animate-icon-sway: icon-sway 3.2s ease-in-out infinite;
   --animate-scale-in: scale-in 0.4s ease-out forwards;
   --animate-caret-blink: caret-blink 1.25s ease-out infinite;
+}
+
+/* A control on the navbar or a photo: a see-through black that turns solid on a light page. */
+@utility media-control {
+  background: rgb(0 0 0 / 0.6);
+  &:hover {
+    background: rgb(0 0 0 / 0.4);
+  }
+  .light & {
+    background: #000000;
+    &:hover {
+      background: rgb(0 0 0 / 0.8);
+    }
+  }
 }

@@ -281,7 +281,7 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
               <div className="pointer-events-none absolute inset-0 flex">
                 {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
                   <div
-                    key={`border-${virtualColumn.index}`}
+                    key={`column-rule-${virtualColumn.index}`}
                     className="absolute top-0 h-full flex-shrink-0 border-r border-line"
                     style={{
                       width: `${virtualColumn.size}px`,
@@ -312,7 +312,7 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
             <div className="pointer-events-none absolute inset-0 flex">
               {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
                 <div
-                  key={`border-${virtualColumn.index}`}
+                  key={`column-rule-${virtualColumn.index}`}
                   className="absolute top-0 h-full flex-shrink-0 border-r border-line"
                   style={{
                     width: `${virtualColumn.size}px`,
@@ -356,7 +356,7 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
           <div className="pointer-events-none absolute inset-0 flex">
             {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
               <div
-                key={`border-${virtualColumn.index}`}
+                key={`column-rule-${virtualColumn.index}`}
                 className="absolute top-0 h-full flex-shrink-0 border-r border-line"
                 style={{
                   width: `${virtualColumn.size}px`,

@@ -178,7 +178,7 @@ function HeroGauge({
             y1={50 - 37 * sin}
             x2={50 + 46 * cos}
             y2={50 - 46 * sin}
-            stroke={willExceed ? NEAR : "rgba(255,255,255,0.9)"}
+            stroke={willExceed ? NEAR : "var(--color-ink)"}
             strokeWidth={2.5}
             strokeLinecap="round"
           />

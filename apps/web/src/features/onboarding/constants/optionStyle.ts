@@ -68,43 +68,43 @@ export interface OptionTint {
 const TINTS = {
   red: {
     idle: "bg-tag-red-soft text-tag-red",
-    active: "bg-tag-red text-black",
+    active: "bg-tag-red text-on-bright",
   },
   yellow: {
     idle: "bg-tag-yellow-soft text-tag-yellow",
-    active: "bg-tag-yellow text-black",
+    active: "bg-tag-yellow text-on-bright",
   },
   green: {
     idle: "bg-tag-green-soft text-tag-green",
-    active: "bg-tag-green text-black",
+    active: "bg-tag-green text-on-bright",
   },
   violet: {
     idle: "bg-tag-violet-soft text-tag-violet",
-    active: "bg-tag-violet text-black",
+    active: "bg-tag-violet text-on-bright",
   },
   pink: {
     idle: "bg-tag-pink-soft text-tag-pink",
-    active: "bg-tag-pink text-black",
+    active: "bg-tag-pink text-on-bright",
   },
   blue: {
     idle: "bg-tag-blue-soft text-tag-blue",
-    active: "bg-tag-blue text-black",
+    active: "bg-tag-blue text-on-bright",
   },
   orange: {
     idle: "bg-tag-orange-soft text-tag-orange",
-    active: "bg-tag-orange text-black",
+    active: "bg-tag-orange text-on-bright",
   },
   teal: {
     idle: "bg-tag-teal-soft text-tag-teal",
-    active: "bg-tag-teal text-black",
+    active: "bg-tag-teal text-on-bright",
   },
   indigo: {
     idle: "bg-tag-indigo-soft text-tag-indigo",
-    active: "bg-tag-indigo text-black",
+    active: "bg-tag-indigo text-on-bright",
   },
   fuchsia: {
     idle: "bg-tag-fuchsia-soft text-tag-fuchsia",
-    active: "bg-tag-fuchsia text-black",
+    active: "bg-tag-fuchsia text-on-bright",
   },
 } satisfies Record<string, OptionTint>;
 

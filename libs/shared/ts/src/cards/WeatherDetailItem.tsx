@@ -15,7 +15,7 @@ export function WeatherDetailItem({
   tooltipText,
 }: WeatherDetailItemProps) {
   return (
-    <Box className="flex flex-col items-start rounded-xl bg-black/15 p-2 px-3">
+    <Box className="flex flex-col items-start rounded-xl bg-scrim/15 p-2 px-3">
       <Hint
         text={tooltipText}
         className="flex w-full flex-row items-start justify-between"

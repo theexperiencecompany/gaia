@@ -457,7 +457,7 @@ function WeatherLocationHeader({
           options={["°F", "°C"]}
           isSelected={useFahrenheit}
           onChange={onUseFahrenheitChange}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-tint p-1 text-ink-strong hover:bg-white/20"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-tint p-1 text-ink-strong hover:bg-gleam/20"
         >
           <ThermometerWarmIcon className="h-5 w-5" />
         </OptionToggle>
@@ -533,7 +533,7 @@ function WeeklyForecastRow({
     : Math.round(day.temp_min);
 
   return (
-    <Box className="flex items-center justify-start rounded-xl bg-black/15 px-2 py-1 text-white">
+    <Box className="flex items-center justify-start rounded-xl bg-scrim/15 px-2 py-1 text-on-dark">
       <Box className="flex w-full flex-1 items-center justify-start gap-2">
         <Box className="flex items-center justify-center">
           {getWeatherIcon(day.weather.main, "h-7 w-7", weatherTheme.colorCode)}

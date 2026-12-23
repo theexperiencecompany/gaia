@@ -117,7 +117,7 @@ export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
               latitude={mk.lat}
             >
               <MarkerContent>
-                <div className="relative h-3.5 w-3.5 rounded-full border-2 border-white bg-accent shadow-floating" />
+                <div className="relative h-3.5 w-3.5 rounded-full border-2 border-gleam bg-accent shadow-floating" />
                 {mk.label && (
                   <MarkerLabel className="text-ink bg-glass backdrop-blur-sm rounded px-1.5 py-0.5">
                     {mk.label}
@@ -132,7 +132,7 @@ export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
             <MapRoute
               key={JSON.stringify(rt)}
               coordinates={rt.points.map((p) => [p.lng, p.lat])}
-              color={rt.color ?? "#3b82f6"}
+              color={rt.color ?? undefined}
               width={rt.width ?? 3}
               opacity={rt.opacity ?? 0.85}
               dashArray={rt.dashArray}

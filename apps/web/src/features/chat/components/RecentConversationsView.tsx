@@ -175,7 +175,11 @@ const RecentConversationsView = memo(() => {
                           className: toneVariants({ tone: "muted" }),
                         })}
                       >
-                        <DiscordIcon width={13} height={13} color="#5865f2" />
+                        <DiscordIcon
+                          width={13}
+                          height={13}
+                          color="var(--color-discord)"
+                        />
                       </Chip>
                     </Tooltip.Trigger>
                     <Tooltip.Content placement="top" showArrow>

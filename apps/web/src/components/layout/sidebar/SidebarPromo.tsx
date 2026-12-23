@@ -83,7 +83,7 @@ export function SidebarPromo({
         size={"sm"}
         onClick={onUpgrade}
       >
-        <ZapIcon fill="black" width={17} height={17} />
+        <ZapIcon fill="currentColor" width={17} height={17} />
         {copy.cta}
       </RaisedButton>
     </div>

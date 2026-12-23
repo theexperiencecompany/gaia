@@ -23,7 +23,7 @@ import type { LinkViewProps } from "../types";
 // origin: active HTML runs only from the isolated content origin.
 const HTML_CONTENT_TYPE = "text/html";
 
-const FRAME_CLASS = "block h-[75dvh] w-full bg-white";
+const FRAME_CLASS = "block h-[75dvh] w-full bg-sheet";
 
 function FramedContent({
   slug,
@@ -93,7 +93,7 @@ function FramedContent({
         <video
           src={url}
           controls
-          className="max-h-[75dvh] w-full bg-black"
+          className="max-h-[75dvh] w-full bg-void"
           onLoadedData={onLoad}
           onError={onError}
         >

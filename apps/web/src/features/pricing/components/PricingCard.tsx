@@ -82,9 +82,7 @@ export function PricingCard({
         .filter(Boolean)
         .join(" ")}
     >
-      {isPro && (
-        <ShineBorder borderWidth={1} shineColor={["#00bbff", "#A7F3FF"]} />
-      )}
+      {isPro && <ShineBorder borderWidth={1} />}
       {hideHeader ? (
         <div className="pt-6" />
       ) : (

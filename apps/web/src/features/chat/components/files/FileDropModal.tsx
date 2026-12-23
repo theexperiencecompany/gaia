@@ -20,7 +20,7 @@ export function FileDropModal({
     <AnimatePresence>
       {isDragging && (
         <m.div
-          className="pointer-events-none fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-xs"
+          className="pointer-events-none fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 backdrop-blur-xs"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

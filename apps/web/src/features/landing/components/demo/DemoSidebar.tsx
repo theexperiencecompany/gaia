@@ -495,7 +495,7 @@ const DemoSidebar = memo(function DemoSidebar({
               className="flex w-full items-center justify-between gap-3 rounded-2xl bg-transparent px-2 py-1 transition-colors hover:bg-tint cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <Avatar className="size-7 shrink-0 bg-black">
+                <Avatar className="size-7 shrink-0 bg-void">
                   <AvatarImage
                     src="https://avatars.githubusercontent.com/u/64796509?v=3&s=56"
                     alt=""

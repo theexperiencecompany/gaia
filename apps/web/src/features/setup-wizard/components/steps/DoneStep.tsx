@@ -24,6 +24,7 @@ import {
   featureEngineLabel,
   resolveCatalogProvider,
 } from "@/features/settings/utils/providerCatalog";
+import { BRAND_CONFETTI } from "@/lib/confettiColors";
 import { WIZARD_TOOL_FEATURES } from "../../constants";
 import { DoneActions } from "./done/DoneActions";
 import { ReadyCard } from "./done/ReadyCard";
@@ -78,7 +79,7 @@ export function DoneStep({ status, catalog }: DoneStepProps) {
           gravity: 1.1,
           decay: 0.94,
           scalar: 0.9,
-          colors: ["#00bbff", "#a78bfa", "#34d399", "#f472b6"],
+          colors: BRAND_CONFETTI,
         });
       })
       .catch((error: unknown) => {

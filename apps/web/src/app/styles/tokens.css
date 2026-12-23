@@ -4,6 +4,9 @@
 
 :root {
   --sidebar-width: 260px;
+  /* Display type over a photo: silver on a dark one, graphite on a bright one. */
+  --gradient-on-dark: linear-gradient(to bottom, #ffffff, #dbdbdb);
+  --gradient-on-bright: linear-gradient(to bottom, #837e88, #000000);
 }
 
 /* HeroUI v3 token bridge.
@@ -82,7 +85,7 @@ html {
    follows color-scheme. A solid black surface always is one, and so is a navbar still clear over
    a photo hero. */
 .on-media,
-.bg-black,
+.bg-void,
 :root:has([data-photo-hero]) [data-nav-clear] {
   color-scheme: dark;
 }
@@ -94,7 +97,7 @@ html {
 /* A picture that needs another version on a light surface (generated/image-tones.css). */
 .dark,
 .on-media,
-.bg-black,
+.bg-void,
 :root,
 :root:has([data-photo-hero]) [data-nav-clear] {
   --flip-on-light: none;

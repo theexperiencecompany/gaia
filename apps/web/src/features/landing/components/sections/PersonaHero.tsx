@@ -77,7 +77,7 @@ export function PersonaHero({
         transition={{ duration: 0.7, ease, delay: 0.3 }}
         className="relative z-10"
       >
-        <GetStartedButton text="See it in action" tone="black" size="large" />
+        <GetStartedButton text="See it in action" tone="void" size="large" />
       </m.div>
     </section>
   );

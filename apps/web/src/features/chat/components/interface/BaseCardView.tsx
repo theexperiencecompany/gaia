@@ -205,7 +205,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
               ) : (
                 <>
                   <div className="mb-4 opacity-50">{icon}</div>
-                  <p className="mb-4 text-center text-sm text-foreground/60">
+                  <p className="mb-4 text-center text-sm text-ink-muted">
                     Connect your account to view {title.toLowerCase()}
                   </p>
                   {onConnect && (
@@ -223,7 +223,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
           ) : error || isEmpty ? (
             <div className="flex h-full flex-col items-center justify-center">
               <div className="mb-2 opacity-50">{icon}</div>
-              <p className="text-sm text-foreground/60">
+              <p className="text-sm text-ink-muted">
                 {error ? errorMessage : emptyMessage}
               </p>
             </div>

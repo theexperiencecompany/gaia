@@ -87,7 +87,7 @@ const GAIA_BUTTON_FILLS = {
   text: "h-auto min-h-0 min-w-0 bg-transparent px-2 py-1 hover:bg-transparent active:bg-transparent",
   // a control laid over a picture: a frosted dark disc that reads on any image
   scrim:
-    "on-media bg-black/50 text-white backdrop-blur hover:bg-black/65 active:bg-black/65",
+    "on-media bg-scrim/50 text-on-dark backdrop-blur hover:bg-scrim/65 active:bg-scrim/65",
 } as const;
 
 type GaiaButtonFill = keyof typeof GAIA_BUTTON_FILLS;

@@ -10,7 +10,7 @@ export interface ToolInsetProps {
 
 /**
  * Nested sub-block for use inside a ToolCard. Renders an additive overlay
- * (bg-white/[0.04]) so it works at any nesting depth without committing to
+ * (bg-tint) so it works at any nesting depth without committing to
  * a specific shade. Use for code blocks, diffs, embedded maps,
  * scrollable inner regions.
  *
@@ -20,7 +20,7 @@ export function ToolInset({ className, flush, children }: ToolInsetProps) {
   return (
     <div
       className={cn(
-        "rounded-2xl bg-white/[0.04] overflow-hidden",
+        "rounded-2xl bg-tint overflow-hidden",
         flush ? "" : "p-3",
         className,
       )}

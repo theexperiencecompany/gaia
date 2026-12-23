@@ -163,7 +163,7 @@ export const CalendarGrid: React.FC<MultiDayCalendarGridProps> = ({
             >
               {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
                 <div
-                  key={`border-${virtualColumn.index}`}
+                  key={`column-rule-${virtualColumn.index}`}
                   className="absolute top-0 h-full flex-shrink-0 border-r border-line"
                   style={{
                     width: `${virtualColumn.size}px`,

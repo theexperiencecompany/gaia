@@ -20,8 +20,9 @@ import { cn } from "@/lib/utils";
 // `text-accent` reads fine. The user bubble is `#00bbff` (same as
 // --color-primary), so we switch to a black-text/translucent-black chip there.
 const DARK_BUBBLE_LINK =
-  "bg-accent-soft text-accent hover:text-white hover:underline";
-const LIGHT_BUBBLE_LINK = "bg-black/10 text-black underline hover:bg-black/20";
+  "bg-accent-soft text-accent hover:text-ink-strong hover:underline";
+const LIGHT_BUBBLE_LINK =
+  "bg-scrim/10 text-on-bright underline hover:bg-scrim/20";
 
 // Global set to track failed image URLs across all instances
 const globalFailedUrls = new Set<string>();

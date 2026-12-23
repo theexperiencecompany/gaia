@@ -108,10 +108,9 @@ export default function LandingPageClient({
               sizes="100vw"
             />
           </div>
-          <div className="pointer-events-none absolute inset-0 z-0 bg-black/0" />
           {/* Top fade under the fixed navbar so nav text stays legible
               over the bright sky */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[20vh] bg-linear-to-b from-black/70 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[20vh] bg-linear-to-b from-scrim/70 to-transparent" />
           {/* Bottom fade into the demo section below */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0 hidden h-[20vh] bg-linear-to-t from-background dark:block to-transparent" />
 

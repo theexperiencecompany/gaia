@@ -39,7 +39,6 @@ export default function ChatOptionsDropdown({
   btnChildren?: ReactNode;
 }) {
   const { confirm, confirmationProps } = useConfirmation();
-  const [dangerStateHovered, setDangerStateHovered] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [newName, setNewName] = useState(chatName);
   const router = useRouter();
@@ -134,7 +133,7 @@ export default function ChatOptionsDropdown({
               onAction={handleStarToggle}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <StarIcon color="white" width={18} height={18} />
+                <StarIcon width={18} height={18} />
                 {starred ? "Unstar" : "Star"}
               </div>
             </Dropdown.Item>
@@ -144,7 +143,7 @@ export default function ChatOptionsDropdown({
               onAction={openEditModal}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <PencilEdit02Icon color="white" width={18} height={18} />
+                <PencilEdit02Icon width={18} height={18} />
                 Rename
               </div>
             </Dropdown.Item>
@@ -154,7 +153,7 @@ export default function ChatOptionsDropdown({
               onAction={handleReadToggle}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <MessageNotificationIcon color="white" width={18} height={18} />
+                <MessageNotificationIcon width={18} height={18} />
                 {isUnread ? "Mark as read" : "Mark as unread"}
               </div>
             </Dropdown.Item>
@@ -162,16 +161,10 @@ export default function ChatOptionsDropdown({
               id="delete"
               variant="danger"
               textValue="Delete"
-              onMouseOut={() => setDangerStateHovered(false)}
-              onMouseOver={() => setDangerStateHovered(true)}
               onAction={handleDelete}
             >
               <div className="flex flex-row items-center justify-start gap-2">
-                <Delete02Icon
-                  color={dangerStateHovered ? "white" : "red"}
-                  width={18}
-                  height={18}
-                />
+                <Delete02Icon width={18} height={18} />
                 Delete
               </div>
             </Dropdown.Item>

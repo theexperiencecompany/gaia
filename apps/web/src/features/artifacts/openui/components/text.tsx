@@ -70,7 +70,7 @@ function ArtifactRoot({
         >
           <GroundedText text={props.title} />
         </h1>
-        <p className={`leading-relaxed text-foreground/80 ${classes.subtitle}`}>
+        <p className={`leading-relaxed text-ink-body ${classes.subtitle}`}>
           <GroundedText text={props.subtitle} />
         </p>
         {props.details?.length ? (
@@ -137,7 +137,7 @@ export const paragraphDef = defineComponent({
   description: describeArtifactComponent("Paragraph"),
   props: paragraphSchema,
   component: ({ props }) => (
-    <p className="text-lg leading-relaxed text-foreground/90">
+    <p className="text-lg leading-relaxed text-ink">
       <GroundedText text={props.text} />
     </p>
   ),

@@ -200,7 +200,7 @@ export default async function AlternativesHubPage({ params }: PageProps) {
           </p>
           <SiteLink
             href="/compare"
-            className="inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-medium text-black transition-opacity hover:opacity-90"
+            className="inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-medium text-on-bright transition-opacity hover:opacity-90"
           >
             {tCommon("view_comparisons")}
           </SiteLink>

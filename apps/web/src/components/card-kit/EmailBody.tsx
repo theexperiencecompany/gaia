@@ -24,7 +24,7 @@ export function EmailBody({ html, isPaper = false }: EmailBodyProps) {
     <div
       ref={attach}
       className={
-        isPaper ? "w-full rounded-lg bg-white p-4 text-black" : undefined
+        isPaper ? "w-full rounded-lg bg-sheet p-4 text-on-bright" : undefined
       }
     />
   );

@@ -19,7 +19,7 @@ export default function PageNotFound() {
       className={`flex h-screen w-screen flex-col items-center justify-center gap-4 bg-linear-to-b from-panel to-sunken ${defaultFont.className}`}
     >
       <script>{THEME_BOOT_SCRIPT}</script>
-      <div className="absolute z-0 mx-auto w-full text-center text-watermark font-bold text-ink-strong/3">
+      <div className="absolute z-0 mx-auto w-full text-center text-watermark font-bold text-ink-strong opacity-3">
         404
       </div>
       <span className="relative z-1 text-6xl font-medium">Page Not Found</span>

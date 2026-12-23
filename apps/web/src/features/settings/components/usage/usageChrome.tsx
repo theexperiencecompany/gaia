@@ -4,9 +4,9 @@ import { Tooltip } from "@heroui/react";
 import { InformationCircleIcon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import { overlayVariants } from "@/components/shared/controlVariants";
-export const ACCENT = "#00bbff"; // brand blue — capacity meters
-export const HEALTHY = "#30d158"; // apple green — the activity trend
-export const NEAR = "#fbbf24"; // amber — approaching the limit
+export const ACCENT = "var(--color-accent)"; // brand blue — capacity meters
+export const HEALTHY = "var(--color-success)"; // green — the activity trend
+export const NEAR = "var(--color-warning)"; // amber — approaching the limit
 
 export const CARD = "rounded-2xl bg-panel";
 

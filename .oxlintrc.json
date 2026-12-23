@@ -141,7 +141,7 @@
               "opacity-*",
               "rounded-2xl",
               "border-0",
-              "bg-white",
+              "bg-sheet",
               "bg-transparent"
             ]
           }

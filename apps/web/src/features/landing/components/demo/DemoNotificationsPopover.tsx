@@ -58,7 +58,7 @@ export default function DemoNotificationsPopover({
                 >
                   <span className="capitalize">{tab}</span>
                   {tab === "unread" && unreadNotifications.length > 0 && (
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-3xs font-medium text-black">
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-3xs font-medium text-on-bright">
                       {unreadNotifications.length}
                     </span>
                   )}

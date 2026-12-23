@@ -42,8 +42,8 @@ export function DownloadAsset({
 
   const bgClass =
     backgroundColor === "dark"
-      ? "bg-black outline-1 outline-line-strong"
-      : "bg-white";
+      ? "bg-void outline-1 outline-line-strong"
+      : "bg-sheet";
 
   return (
     <div

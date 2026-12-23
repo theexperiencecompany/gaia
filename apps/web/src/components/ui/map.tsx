@@ -578,7 +578,7 @@ function MarkerContent({ children, className }: MarkerContentProps) {
 
 function DefaultMarkerIcon() {
   return (
-    <div className="relative h-4 w-4 rounded-full border-2 border-white bg-tag-blue shadow-floating" />
+    <div className="relative h-4 w-4 rounded-full border-2 border-gleam bg-tag-blue shadow-floating" />
   );
 }
 

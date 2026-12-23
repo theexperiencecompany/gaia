@@ -103,7 +103,10 @@ export default function DemoSettingsDropdown({
           <Dropdown.Menu aria-label="Settings">
             <Dropdown.Section>
               <Dropdown.Item id="upgrade" textValue="Subscribe to GAIA Pro">
-                <CircleArrowUp02Icon className={ic} color="#00bbff" />
+                <CircleArrowUp02Icon
+                  className={ic}
+                  color="var(--color-accent)"
+                />
                 <span className="text-accent font-medium">
                   Subscribe to GAIA Pro
                 </span>

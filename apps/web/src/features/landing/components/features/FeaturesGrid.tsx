@@ -112,7 +112,7 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
           transition={{ duration: 0.7, ease, delay: 0.3 }}
           className="relative z-10"
         >
-          <GetStartedButton text="Get started" tone="black" size="large" />
+          <GetStartedButton text="Get started" tone="void" size="large" />
         </m.div>
       </section>
 

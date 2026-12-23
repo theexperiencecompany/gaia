@@ -90,7 +90,9 @@ const ACTION_ITEMS: MenuItemConfig[] = [
   {
     id: "upgrade_to_pro",
     label: "Subscribe to GAIA Pro",
-    icon: <CircleArrowUp02Icon width={18} height={18} color="#00bbff" />,
+    icon: (
+      <CircleArrowUp02Icon width={18} height={18} color="var(--color-accent)" />
+    ),
     path: "/pricing",
     hideWhenSubscribed: true,
     hideWhenBillingDisabled: true,
@@ -108,13 +110,13 @@ const USER_ITEMS: MenuItemConfig[] = [
   {
     id: "discord",
     label: "Join Discord",
-    icon: <DiscordIcon width={18} height={18} color="#5865F2" />,
+    icon: <DiscordIcon width={18} height={18} color="var(--color-discord)" />,
     externalUrl: "discord",
   },
   {
     id: "whatsapp",
     label: "WhatsApp Community",
-    icon: <WhatsappIcon width={18} height={18} color="#25d366" />,
+    icon: <WhatsappIcon width={18} height={18} color="var(--color-whatsapp)" />,
     externalUrl: "whatsapp",
   },
   {
@@ -168,7 +170,7 @@ export const ANIMATION_CONFIG = {
 
 // Styling constants
 export const COMMAND_MENU_STYLES = {
-  backdrop: "fixed inset-0 bg-black/40 backdrop-blur-md",
+  backdrop: "fixed inset-0 bg-scrim/40 backdrop-blur-md",
   container:
     "relative w-full max-w-2xl overflow-hidden rounded-2xl border border-line bg-glass backdrop-blur-2xl shadow-modal",
   inputWrapper: "flex items-center gap-3 border-b border-line px-5 py-4 mb-2",

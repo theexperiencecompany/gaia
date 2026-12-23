@@ -48,7 +48,7 @@ export default function LandingLayoutShell({
         <SkipToContentLink />
         <div
           id="navbar-backdrop"
-          className="pointer-events-none fixed inset-0 z-40 bg-black/20 opacity-0 backdrop-blur-sm transition-opacity duration-300 ease-in-out"
+          className="pointer-events-none fixed inset-0 z-40 bg-scrim/20 opacity-0 backdrop-blur-sm transition-opacity duration-300 ease-in-out"
         />
 
         <BlurStack

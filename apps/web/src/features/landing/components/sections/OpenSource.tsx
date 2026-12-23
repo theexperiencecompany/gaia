@@ -142,7 +142,7 @@ export default function OpenSource() {
           </h3>
           {isLoading ? (
             <div className="flex items-center gap-2">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-white sm:h-8 sm:w-8"></div>
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-ink-strong sm:h-8 sm:w-8"></div>
               <span className="text-sm text-ink-muted sm:text-base">
                 Loading contributors...
               </span>

@@ -5,7 +5,7 @@ const PR_ITEMS = [
   {
     id: "pr-1",
     branch: "feat/auth-refactor",
-    number: "#214",
+    number: 214,
     author: "Sarah K.",
     age: "3d old",
     urgent: true,
@@ -14,7 +14,7 @@ const PR_ITEMS = [
   {
     id: "pr-2",
     branch: "fix/rate-limit-bypass",
-    number: "#218",
+    number: 218,
     author: "Alex M.",
     age: "1d old",
     urgent: false,
@@ -23,7 +23,7 @@ const PR_ITEMS = [
   {
     id: "pr-3",
     branch: "chore/update-deps",
-    number: "#221",
+    number: 221,
     author: "Bot",
     age: "12h old",
     urgent: false,
@@ -32,7 +32,7 @@ const PR_ITEMS = [
   {
     id: "pr-4",
     branch: "feat/settings-modal",
-    number: "#222",
+    number: 222,
     author: "Maya R.",
     age: "8h old",
     urgent: false,
@@ -66,7 +66,7 @@ export default function PRReviewCard() {
               <span className="text-sm font-medium text-accent">
                 {item.branch}{" "}
                 <span className="font-mono text-xs text-ink-faint">
-                  ({item.number})
+                  (#{item.number})
                 </span>
               </span>
               {item.urgent && (

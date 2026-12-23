@@ -11,7 +11,7 @@ export default function PublishWorkflowCTA() {
       : "https://docs.heygaia.io";
 
   return (
-    <div className="mx-auto mt-20 max-w-7xl rounded-4xl bg-black p-6 py-20 text-center relative overflow-hidden outline-line outline-2">
+    <div className="mx-auto mt-20 max-w-7xl rounded-4xl bg-void p-6 py-20 text-center relative overflow-hidden outline-line outline-2">
       <Image
         src={"/images/wallpapers/blueprint.webp"}
         alt="Blueprint image"

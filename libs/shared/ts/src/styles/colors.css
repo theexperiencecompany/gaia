@@ -39,8 +39,18 @@
   --color-ink-faint: light-dark(#66625b, #71717b);
   --color-ink-ghost: light-dark(#6e6a62, #52525c);
 
-  /* Printed paper: the same in every theme. */
+  /*
+   * The same in every theme. on-bright and on-dark are words on a fill that never changes (the
+   * accent, a photo); sheet is a document, QR code or web page; paper is printed; void is the
+   * black behind a photo or a video; scrim darkens a picture and gleam lights one, both faded.
+   */
+  --color-on-bright: #000000;
+  --color-on-dark: #ffffff;
+  --color-sheet: #ffffff;
   --color-paper: #fafafa;
+  --color-void: #000000;
+  --color-scrim: #000000;
+  --color-gleam: #ffffff;
 
   --color-line: light-dark(#e6e3de, #27272a);
   --color-line-strong: light-dark(#dad6d0, #3f3f46);

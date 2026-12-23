@@ -214,7 +214,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     <div
       className={cn(
         "max-w-none",
-        lightBackground ? "text-black" : "text-ink-strong",
+        lightBackground ? "text-on-bright" : "text-ink-strong",
         className,
       )}
     >

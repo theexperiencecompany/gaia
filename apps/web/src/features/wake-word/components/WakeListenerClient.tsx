@@ -25,7 +25,7 @@ export function WakeListenerClient() {
   }, [lastDetection, notifyWakeWord]);
 
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-1 bg-black font-mono text-xs text-ink-faint">
+    <div className="flex h-screen flex-col items-center justify-center gap-1 bg-void font-mono text-xs text-ink-faint">
       <p>wake-listener: {state}</p>
       <p data-wake-score>{lastScore?.toFixed(4) ?? "0"}</p>
       {error && <p className="px-4 text-danger">{error.message}</p>}

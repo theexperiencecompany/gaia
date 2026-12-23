@@ -70,7 +70,7 @@ export function RecapSlideshow({
             height={720}
             className="h-auto w-full"
           />
-          <Box className="pointer-events-none absolute right-2.5 top-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur-sm transition group-hover:opacity-100">
+          <Box className="pointer-events-none absolute right-2.5 top-2.5 flex size-7 items-center justify-center rounded-full bg-scrim/45 text-on-dark opacity-0 backdrop-blur-sm transition group-hover:opacity-100">
             <FullScreenIcon className="size-3.5" />
           </Box>
         </Press>
@@ -125,7 +125,7 @@ export function RecapSlideshow({
               className={`shrink-0 overflow-hidden rounded-lg transition ${
                 i === safeIdx
                   ? "opacity-100 ring-2 ring-accent"
-                  : "opacity-60 ring-1 ring-line hover:opacity-100 hover:ring-white/25"
+                  : "opacity-60 ring-1 ring-line hover:opacity-100 hover:ring-line-strong"
               }`}
             >
               <Picture

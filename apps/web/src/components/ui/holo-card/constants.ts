@@ -19,13 +19,13 @@ export const CARD_CLASSES = {
     "pointer-events-none absolute z-2 flex h-full w-full flex-col items-start justify-between gap-4 p-9 text-ink-strong",
   LOGO_BADGE: "font-serif text-xl font-light text-ink-strong",
   HOUSE_BADGE:
-    "rounded-full bg-white/20 p-1 px-4 font-serif text-xl font-light text-ink-muted backdrop-blur-md",
+    "rounded-full bg-gleam/20 p-1 px-4 font-serif text-xl font-light text-ink-muted backdrop-blur-md",
   HOUSE_BADGE_BACK:
-    "rounded-full bg-white/20 p-1 px-3 font-serif text-xl font-light text-ink-muted backdrop-blur-md",
+    "rounded-full bg-gleam/20 p-1 px-3 font-serif text-xl font-light text-ink-muted backdrop-blur-md",
   INFO_BOX:
-    "relative flex w-full flex-col gap-1 overflow-hidden rounded-2xl bg-black/20 p-3 backdrop-blur-md",
+    "relative flex w-full flex-col gap-1 overflow-hidden rounded-2xl bg-scrim/20 p-3 backdrop-blur-md",
   INFO_BOX_BACK:
-    "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-black/20 p-4 backdrop-blur-md",
+    "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-scrim/20 p-4 backdrop-blur-md",
   FOOTER_BOX:
-    "flex w-full shrink-0 items-center justify-between rounded-xl bg-black/20 p-3 backdrop-blur-md",
+    "flex w-full shrink-0 items-center justify-between rounded-xl bg-scrim/20 p-3 backdrop-blur-md",
 } as const;

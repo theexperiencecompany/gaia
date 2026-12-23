@@ -45,7 +45,7 @@ export default function WorkflowStep({
       <div
         className={`relative z-10 mt-0.5 flex ${dotSize} shrink-0 items-center justify-center rounded-full bg-accent`}
       >
-        <span className={`${dotTextSize} font-semibold text-black`}>
+        <span className={`${dotTextSize} font-semibold text-on-bright`}>
           {index + 1}
         </span>
       </div>

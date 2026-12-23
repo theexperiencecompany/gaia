@@ -46,7 +46,7 @@ export default function Footer() {
           height is set by its own content; the glow wallpaper fills behind it
           and is anchored to the bottom so the brightest part of the glow sits
           under the wordmark on every viewport. */}
-      <footer className="relative z-20 w-full overflow-hidden bg-background dark:bg-black">
+      <footer className="relative z-20 w-full overflow-hidden bg-background">
         <GlowBackdrop glow="footer" className="origin-bottom object-bottom">
           <Image
             src="/images/wallpapers/subtle_glow_deep_blues.webp"

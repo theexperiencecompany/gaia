@@ -18,21 +18,21 @@ import {
 import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
+import { MEDAL_CONFETTI } from "@/lib/confettiColors";
 import { cn } from "@/lib/utils";
 import { shareActivityCard } from "./shareActivityCard";
 import { buildTweetText, openTweetIntent } from "./shareTweet";
 
-const ACCENT = "#00bbff";
 const EMPTY = "var(--color-card)";
 
 /** Five-step activity ramp (empty → full accent). Cell coloring and the
  *  Less/More legend both read this so they can never disagree. */
 const INTENSITY_RAMP = [
   EMPTY,
-  "rgba(0,187,255,0.3)",
-  "rgba(0,187,255,0.52)",
-  "rgba(0,187,255,0.78)",
-  ACCENT,
+  "color-mix(in srgb, var(--color-accent) 30%, transparent)",
+  "color-mix(in srgb, var(--color-accent) 52%, transparent)",
+  "color-mix(in srgb, var(--color-accent) 78%, transparent)",
+  "var(--color-accent)",
 ] as const;
 
 // Rendered medal art (transparent PNGs). Gold + diamond ship as assets; silver, bronze
@@ -42,32 +42,32 @@ const TIERS = {
     label: "Top 0.1%",
     src: "/badges/diamond.png",
     filter: "",
-    confetti: ["#bfeaf5", "#5bc7e0", "#2b9fc4"],
+    confetti: MEDAL_CONFETTI.diamond,
   },
   gold: {
     label: "Top 1%",
     src: "/badges/gold.png",
     filter: "",
-    confetti: ["#ffe9a8", "#f6c863", "#e0a020"],
+    confetti: MEDAL_CONFETTI.gold,
   },
   silver: {
     label: "Top 10%",
     src: "/badges/gold.png",
     filter: "grayscale(1) brightness(1.12) contrast(0.97)",
-    confetti: ["#f2f4f7", "#c8cdd6", "#9aa1ad"],
+    confetti: MEDAL_CONFETTI.silver,
   },
   bronze: {
     label: "Top 25%",
     src: "/badges/gold.png",
     filter:
       "sepia(1) saturate(2.2) hue-rotate(-26deg) brightness(0.8) contrast(1.05)",
-    confetti: ["#f0c89a", "#c9884e", "#9a5f2c"],
+    confetti: MEDAL_CONFETTI.bronze,
   },
   locked: {
     label: "Top 25%",
     src: "/badges/gold.png",
     filter: "grayscale(1) brightness(0.5) blur(1.5px)",
-    confetti: ["#52525b", "#3f3f46", "#71717a"],
+    confetti: MEDAL_CONFETTI.locked,
   },
 } as const;
 

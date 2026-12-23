@@ -180,7 +180,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
         <div
           className={[
             "flex items-center rounded-lg overflow-hidden transition-all duration-150",
-            copied ? "bg-success-soft" : "bg-white/[0.06]",
+            copied ? "bg-success-soft" : "bg-tint",
           ].join(" ")}
         >
           {/* Main copy button — copies as markdown */}

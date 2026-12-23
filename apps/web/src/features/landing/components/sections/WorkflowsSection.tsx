@@ -95,10 +95,10 @@ export default function WorkflowsSection() {
       subtitle="Tell GAIA what to automate in plain language. Set a schedule or a trigger and it runs the steps across your tools. No code."
       rows={ROWS}
     >
-      <div ref={tileRef} className="absolute inset-0 flex flex-col bg-white">
+      <div ref={tileRef} className="absolute inset-0 flex flex-col bg-sheet">
         {/* Segmented slide control — native-looking pill on the white screen */}
         <div className="flex h-10 shrink-0 items-center justify-center">
-          <div className="flex items-center gap-0.5 rounded-full bg-black/5 p-0.5">
+          <div className="flex items-center gap-0.5 rounded-full bg-scrim/5 p-0.5">
             {(
               [
                 { id: "scheduled", label: "Scheduled" },
@@ -113,7 +113,7 @@ export default function WorkflowsSection() {
                 className={cn(
                   "cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors",
                   slide === s.id
-                    ? "bg-white text-black shadow-raised"
+                    ? "bg-sheet text-on-bright shadow-raised"
                     : "text-ink-faint hover:text-ink-ghost",
                 )}
               >

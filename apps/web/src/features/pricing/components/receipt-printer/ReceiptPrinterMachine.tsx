@@ -21,7 +21,7 @@ export function ReceiptPrinterMachine({
       {children}
       <div
         aria-hidden="true"
-        className="absolute inset-x-6 bottom-(--printer-inset) z-40 h-2 rounded-sm bg-sunken shadow-inner shadow-black"
+        className="absolute inset-x-6 bottom-(--printer-inset) z-40 h-2 rounded-sm bg-sunken shadow-inner shadow-scrim"
       />
     </div>
   );
