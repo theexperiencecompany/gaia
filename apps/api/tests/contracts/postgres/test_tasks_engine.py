@@ -19,12 +19,14 @@ from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.tables.tasks import TaskTriggerRow
 from app.models.agent_config import AgentConfigurableView
+from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import (
     RunResult,
     TaskAnswer,
     TaskDocument,
     TaskEventDocument,
+    TaskExtras,
     TaskRunDocument,
     TaskTriggerDocument,
 )
@@ -641,6 +643,25 @@ async def test_a_question_holds_the_schedule_and_the_emails_until_it_is_answered
     await finish(await _live(task), OK, now)
     assert await start_due(now) == 1
     assert await _told(task) == ["while waiting"]
+
+
+@pytest.mark.regression
+async def test_new_mail_on_a_followed_thread_is_read_while_a_question_is_open(
+    db: AsyncEngine, allowed: dict[str, object]
+) -> None:
+    """In prod half the mail that woke a thread's task was put off for days behind its own question."""
+    request = TaskCreateRequest.model_validate({"title": "Priya", "assignee": "gaia"})
+    thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t1")
+    task = (
+        await writing.create_task(ME, request, KOLKATA, extras=TaskExtras(external_ref=thread))
+    ).id
+    question = await _ask(task)
+    await receive(await _mail(db, task), "her reply", {}, NOW, Pace(is_urgent=True))
+    assert await start_due(NOW) == 1
+    assert await _told(task) == ["her reply"]
+    assert await carry_out((await _live(task)).id, _worked) == "success"
+    # The question is still there to answer.
+    assert await resume_with_answer(question, "The work one", "reply")
 
 
 async def test_answering_on_two_devices_goes_on_once(db: AsyncEngine) -> None:

@@ -251,6 +251,19 @@ class TestAReviewedIntegrationDecidesWithoutTheRegistry:
             assert await is_tool_destructive(tool, "Does a thing.") is destructive
         assert llm.await_count == 0
 
+    async def test_a_stored_verdict_never_overrules_its_curated_list(
+        self, classification_repo: MagicMock
+    ) -> None:
+        """Prod still holds a destructive row for this tool from before the list decided."""
+        classification_repo.find_classification.return_value = HILToolRiskRecord(
+            tool_name="GMAIL_DELETE_DRAFT",
+            description_hash="any",
+            is_destructive=True,
+            rationale="Permanently deletes a draft.",
+        )
+        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry_with(None))):
+            assert await is_tool_destructive("GMAIL_DELETE_DRAFT", "Deletes a draft.") is False
+
     async def test_an_uncurated_tool_still_goes_to_the_classifier(
         self, classification_repo: MagicMock
     ) -> None:
