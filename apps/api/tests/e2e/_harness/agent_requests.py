@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 from langchain_core.language_models import LanguageModelLike
 from langchain_core.messages import AnyMessage
+from langgraph.errors import GraphRecursionError
 from langgraph.store.memory import InMemoryStore
 
 from app.agents.context.tiers import AgentTier
@@ -107,6 +108,17 @@ async def _graph(tier: AgentTier, llm: LanguageModelLike) -> AsyncGenerator[Any]
         yield graph
 
 
+def _caller(asker: Asker) -> dict[str, Any]:
+    """Return who a run is for, segmented as the runner drives it: a cut pauses it, so it is never told its steps run out."""
+    user_id = asker.user.user_id
+    return {"user_id": user_id, "session_id": f"conv-{user_id}", "segmented": True}
+
+
+async def _first_state(tier: AgentTier, asker: Asker, **channels: Sequence[str]) -> dict[str, Any]:
+    seed = await seed_only(tier, user=asker.user, sources=asker.knows, query=asker.query)
+    return {"messages": seed, "todos": [], **{name: list(ids) for name, ids in channels.items()}}
+
+
 async def agent_requests(
     tier: AgentTier,
     script: Sequence[Turn],
@@ -118,15 +130,21 @@ async def agent_requests(
 ) -> list[dict[str, Any]]:
     """Return every request body one thread of tier sends: a first run, then one per follow_ups entry."""
     api = RecordedResponsesApi(script)
-    seed = await seed_only(tier, user=asker.user, sources=asker.knows, query=asker.query)
-    first: dict[str, Any] = {
-        "messages": seed,
-        "todos": [],
-        "selected_tool_ids": list(loaded),
-        "opens_with": list(opens_with),
-    }
+    first = await _first_state(tier, asker, selected_tool_ids=loaded, opens_with=opens_with)
     async with _graph(tier, api.model()) as graph:
         for state in (first, *({"messages": list(messages)} for messages in follow_ups)):
-            user_id = asker.user.user_id
-            await run_graph(graph, "", state=state, user_id=user_id, session_id=f"conv-{user_id}")
+            await run_graph(graph, "", state=state, **_caller(asker))
+    return api.bodies
+
+
+async def resumed_requests(
+    tier: AgentTier, script: Sequence[Turn], *, cut_after: int
+) -> list[dict[str, Any]]:
+    """Return every request body of a run stopped after cut_after graph steps and resumed from its checkpoint."""
+    api = RecordedResponsesApi(script)
+    first = await _first_state(tier, ADA, selected_tool_ids=())
+    async with _graph(tier, api.model()) as graph:
+        cut = await run_graph(graph, "", state=first, recursion_limit=cut_after, **_caller(ADA))
+        assert isinstance(cut.error, GraphRecursionError), "the run ended before the cut"
+        await graph.ainvoke(None, {"configurable": {"thread_id": "t-1", **_caller(ADA)}})
     return api.bodies

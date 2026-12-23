@@ -1174,7 +1174,9 @@ class TestLLMSummarizeInternals:
         """Regression: the digest called the model directly, so no ledger row ever named its cost."""
         with (
             patch.object(cm, "ainvoke_llm", AsyncMock(return_value=AIMessage("fast"))) as call,
-            set_config_context({"configurable": {"user_id": "u1"}}) as context,
+            set_config_context(
+                {"configurable": {"user_id": "u1"}, "metadata": {"source_channel": "web"}}
+            ) as context,
         ):
             await context.run(
                 asyncio.create_task, cm._llm_summarize_output(_InstantDigestModel(), "small", "t")
@@ -1184,6 +1186,7 @@ class TestLLMSummarizeInternals:
         assert sent["label"] == "tool_digest"
         assert sent["config"]["configurable"]["user_id"] == "u1"
         assert sent["config"]["metadata"]["silent"] is True
+        assert sent["config"]["metadata"]["source_channel"] == "web"
         assert sent["options"].timeout == COMPACTION_SUMMARY_TIMEOUT_SECONDS
         assert sent["options"].max_attempts == 1
 

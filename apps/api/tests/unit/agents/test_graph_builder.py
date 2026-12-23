@@ -677,6 +677,11 @@ class TestBuildExecutorGraph:
             mock_ca.assert_called_once()
             kwargs = mock_ca.call_args.kwargs
             assert kwargs["agent_config"].agent_name == "executor_agent"
+            # Its own tools (todos, steering) are not in the shared registry, and load by name too.
+            loader = deps["mocks"][f"{_MOD}.get_retrieve_tools_function"]
+            assert set(loader.call_args.kwargs["bindable_tool_names"]) == set(
+                mock_ca.call_args.args[1]
+            )
             # Exact equality, not membership: a renamed id silently drops that tool
             # from the executor's initial bind set, and membership passes as long as
             # one name survives. activate_integration leads unconditionally.
