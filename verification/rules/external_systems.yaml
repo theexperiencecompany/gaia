@@ -23,6 +23,15 @@
   harm: 'high - double activation on a slow response'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_payment_webhook_claim.py'
 
+- id: 'external.cache_holds_newest_save'
+  rule: 'Once the saves of a row are done, a cached read returns the newest one, in whatever order their cache work finished.'
+  source: 'apps/api/app/db/repositories/postgres_cached_base.py:1'
+  code: 'apps/api/app/db/repositories/cache.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a change looks undone for up to a day'
+  status: 'covered-by:verification/python-protocols/repository_cache'
+
 - id: 'external.dodo_unknown_event_ignored'
   rule: 'An event type Dodo can send that GAIA does not act on is acked and recorded, never failed, so Dodo stops resending it.'
   source: 'apps/api/app/services/payments/payment_webhook_service.py:313'
@@ -113,6 +122,15 @@
   harm: 'medium - doubled or missing resume effects'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
 
+- id: 'external.postgres_success_means_saved'
+  rule: 'A transaction that reports success saved everything it wrote, and one that rolled back saved nothing, whatever its parallel steps go on to do.'
+  source: 'apps/api/app/db/unit_of_work.py:1'
+  code: 'apps/api/app/db/unit_of_work.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - the user is told something was saved and it was not'
+  status: 'covered-by:verification/python-protocols/unit_of_work'
+
 - id: 'external.posthog_merge_keys'
   rule: 'A re-sent fact reaches PostHog with the same uuid, event, timestamp and distinct id as the first send, the four fields PostHog merges on.'
   source: 'CLAUDE.md:214'
@@ -121,3 +139,12 @@
   tool: crosshair
   harm: 'medium - retries double-counting'
   status: 'unchecked'
+
+- id: 'external.channel_listener_catches_up'
+  rule: 'A process that lost its Redis subscription applies every change made meanwhile once it is subscribed again.'
+  source: 'apps/api/app/core/channel_listener.py:1'
+  code: 'apps/api/app/core/channel_listener.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - old settings or a removed device stay in use until a restart'
+  status: 'covered-by:verification/python-protocols/channel_catch_up'

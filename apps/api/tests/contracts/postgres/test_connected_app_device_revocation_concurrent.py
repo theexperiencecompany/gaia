@@ -8,9 +8,8 @@ from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 
 from app.db.repositories.connected_app_credentials import connected_app_credential_repository
 from app.db.repositories.connected_app_grants import connected_app_grant_repository
@@ -43,23 +42,6 @@ def _credential(grant_id: str, token_hash: str) -> ConnectedAppCredentialDocumen
         refresh_token_hash=token_hash,
         last_seen_at=datetime.now(UTC),
     )
-
-
-async def _await_lock_wait(engine: AsyncEngine) -> None:
-    for _ in range(200):
-        async with engine.connect() as connection:
-            waiting = (
-                await connection.execute(
-                    text(
-                        "SELECT count(*) FROM pg_stat_activity"
-                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
-                    )
-                )
-            ).scalar()
-        if waiting:
-            return
-        await asyncio.sleep(0.01)
-    raise AssertionError("no session ever waited on a lock")
 
 
 async def test_revoking_the_only_device_while_a_second_consents_keeps_the_grant(
@@ -95,7 +77,7 @@ async def test_revoking_the_only_device_while_a_second_consents_keeps_the_grant(
     consent = asyncio.create_task(second_device_consents())
     await consenting.wait()
     revocation = asyncio.create_task(grants.revoke_credential_by_app(first.id))
-    await _await_lock_wait(pg_engine)
+    await await_lock_wait(pg_engine)
     release.set()
     await consent
 
