@@ -186,6 +186,7 @@ const config: KnipConfig = {
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
   // package.json). Includes nx target names invoked as `nx run <target>`.
   ignoreBinaries: [
+    "eas", // apps/mobile update: installed by mise at the version eas.json requires
     "tailscale", // apps/mobile start:dev: this computer's address for the phone
     // The e2e database helpers shell out to psql, which the CI test services
     // and a developer's Docker Postgres both provide.

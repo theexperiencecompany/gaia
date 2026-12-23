@@ -100,7 +100,7 @@ export function WebEmbed<V extends EmbedView>({
         ref={page}
         source={{ uri: url }}
         // An MCP app runs in an about:srcdoc frame, which the default list refuses.
-        originWhitelist={["https://*", "http://*", "about:*"]}
+        originWhitelist={["https://*", new URL(url).origin, "about:*"]}
         injectedJavaScriptBeforeContentLoaded={`${setData(firstData)} true;`}
         onMessage={(event) => void onMessage(event)}
         onShouldStartLoadWithRequest={({ url: next, isTopFrame }) => {
