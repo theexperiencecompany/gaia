@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import date
 
+from pydantic import ValidationError
 import pytest
 
 from app.constants.desk_buckets import DeskBucket
-from app.constants.task_work import DESK_FYI_MAX_LINES, InboxDeskAsk
+from app.constants.task_work import (
+    DESK_FYI_MAX_LINES,
+    DESK_LINE_MAX_WORDS,
+    DESK_SUGGEST_AFTER_DAYS,
+    InboxDeskAsk,
+)
 from app.models.composio_schemas.gmail import GmailMessageView
 from app.models.inbox_desk_models import (
     DeskReport,
@@ -56,6 +62,7 @@ def _said(n: int = 1, **said: object) -> SortedThread:
     ("threads", "problem"),
     [
         ([_said(1)], "thread 2 has no answer"),
+        ([_said(2)], "thread 1 has no answer"),
         ([_said(1), _said(2), _said(3)], "there is no thread 3"),
         ([_said(1), _said(2), _said(2)], "thread 2 is answered more than once"),
         ([_said(1), _said(2, kind="reply")], "thread 2 has no title"),
@@ -69,7 +76,11 @@ def test_a_sorting_that_does_not_hold_goes_back(threads: list[SortedThread], pro
 
 
 def test_a_sorting_of_every_thread_once_is_kept() -> None:
-    threads = [_said(2, work="Add the flight"), _said(1, kind="act", title="Bank · card")]
+    full = " ".join(["word"] * DESK_LINE_MAX_WORDS)
+    threads = [
+        _said(2, work="Add the flight", finding=full),
+        _said(1, kind="act", title="Bank · card"),
+    ]
     assert sorting_problems(SortedMail(threads=threads), 2, has_apps=True) == []
 
 
@@ -94,6 +105,11 @@ NOTE = SenderNote(address="n@github.com", treatment="count only", line="GitHub i
 def test_a_report_that_does_not_hold_goes_back(report: DeskReport, problem: str) -> None:
     (found,) = report_problems(report, [], [])
     assert problem in found
+
+
+def test_things_for_their_list_are_refused_in_plain_words_when_no_rule_wants_them() -> None:
+    report = _report(list_items=[ListItem(title="Pay", due=None)])
+    assert report_problems(report, [], []) == ["no rule asks for list_items"]
 
 
 def test_a_report_that_holds_is_kept() -> None:
@@ -130,6 +146,16 @@ def test_a_change_is_offered_for_the_busiest_sender_the_desk_is_sure_of() -> Non
     ]
     assert sender_to_suggest({each.address: each for each in senders}, TODAY) == "busy@x.co"
     assert sender_to_suggest({}, TODAY) is None
+    # Just enough days, last heard from yesterday.
+    just = _sender("just@x.co", days=DESK_SUGGEST_AFTER_DAYS, last_seen=date(2027, 1, 5))
+    assert sender_to_suggest({"just@x.co": just}, TODAY) == "just@x.co"
+
+
+def test_a_sender_is_never_seen_last_before_first() -> None:
+    with pytest.raises(
+        ValidationError, match=r"Value error, a sender cannot be seen last before they were seen"
+    ):
+        _sender("odd@x.co", first_seen=TODAY, last_seen=date(2027, 1, 5))
 
 
 def test_a_conclusion_waits_for_days_of_evidence_and_is_drawn_once() -> None:
@@ -158,7 +184,7 @@ def test_something_to_do_with_no_day_to_do_it_by_is_a_mention_not_a_task(
     said: dict[str, object], bucket: DeskBucket | None, kind: MailKind
 ) -> None:
     """Regression: one bank account added in Stripe became five tasks on a recorded morning."""
-    sorted_ = Sorted(ACCOUNT, DeskThread("t1", [], bucket, ""), _said(1, title="Stripe", **said))
+    sorted_ = Sorted(ACCOUNT, DeskThread("t1", "", bucket), _said(1, title="Stripe", **said))
     assert followable(sorted_).said.kind is kind
 
 
@@ -194,13 +220,13 @@ def test_a_thread_is_what_its_most_pressing_message_is_and_says_where_it_is() ->
 
 
 def test_the_users_rules_are_read_one_a_line_without_the_canvas_words() -> None:
-    canvas = starting_canvas("Inbox desk", ["Never bring up Ahrefs", "Archive GitHub mail"])
-    assert rules_in(canvas) == ["Never bring up Ahrefs", "Archive GitHub mail"]
+    rules = ["Never bring up Ahrefs", "Xero invoices are for my accountant"]
+    assert rules_in(starting_canvas("Inbox desk", rules)) == rules
     assert rules_in(starting_canvas("Inbox desk")) == []
     assert rules_in(None) == []
 
 
-ACCOUNT = DeskAccount("acc_1", "work", datetime(2027, 1, 6, tzinfo=UTC), [], [], Counter(), {})
+ACCOUNT = DeskAccount("acc_1", "work", [], [], Counter(), {})
 
 
 def _facts(*unread: str, asked: bool = False) -> DeskFacts:
@@ -211,7 +237,7 @@ def _facts(*unread: str, asked: bool = False) -> DeskFacts:
 def _decision(
     *said: SortedThread, report: DeskReport | None = None, suggested: str | None = None
 ) -> DeskDecision:
-    thread = DeskThread("t1", [], None, "work, Forums")
+    thread = DeskThread("t1", "work, Forums")
     return DeskDecision(
         [Sorted(ACCOUNT, thread, each) for each in said], report or _report(), suggested
     )

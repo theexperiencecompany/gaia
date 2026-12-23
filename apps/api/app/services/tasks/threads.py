@@ -57,8 +57,8 @@ class Opening(NamedTuple):
     extras: TaskExtras
     #: A look somebody wants at a time of theirs.
     step: NextStep | None = None
-    #: They read the thread, so only later mail is news; else it is looked at right away.
-    is_read: bool = True
+    #: Nobody read the thread yet, so it is looked at right away; else only later mail is news.
+    is_unread: bool = False
 
 
 async def open_thread(
@@ -77,9 +77,8 @@ async def open_thread(
         raise rule_broken("Gmail has no thread with that id. Pass the thread id, not a message id")
     if head.is_only_gaias:
         raise rule_broken("Only GAIA itself wrote on this thread, so there is nothing to follow")
-    is_read = opening.is_read
     start = _starts_as(request, timezone, opening, head.newest)
-    if not is_read:
+    if opening.is_unread:
         start = start._replace(look_at=datetime.now(UTC) + _LOOK_SOON)
     if owner is None:
         try:
@@ -90,10 +89,11 @@ async def open_thread(
             if owner is None:
                 raise
             return OpenedThread(owner, was_open=True)
-        if is_read:
+        if not opening.is_unread:
             await _keep_read_up_to(made, head.newest)
         return OpenedThread(made)
-    opened = await _open_again(owner, request, timezone, start, head.newest if is_read else None)
+    read_up_to = None if opening.is_unread else head.newest
+    opened = await _open_again(owner, request, timezone, start, read_up_to)
     return OpenedThread(opened, came_back=True)
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from importlib import import_module
+from typing import Any
 
 import pytest
 from sqlalchemy import text
@@ -12,12 +13,25 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.mail_world import Mailbox, decision
 from tests.contracts.postgres.task_world import ME
-from tests.integration_account_factories import make_integration_account, make_integration_record
+from tests.integration_account_factories import (
+    make_integration_account,
+    make_integration_record,
+    provider_account_id,
+)
 
+from app.constants.briefing import BriefItemSource
 from app.constants.desk_buckets import DeskBucket
-from app.constants.task_work import InboxDeskAsk
-from app.constants.tasks import TaskAssignee, TaskDocumentKind, TaskFlag
+from app.constants.email import FOUNDER_SENDER, GAIA_MAIL_HEADER
+from app.constants.task_work import DESK_FIRST_WINDOW, DESK_SUBJECTS_READ, InboxDeskAsk
+from app.constants.tasks import (
+    TaskAssignee,
+    TaskDelivery,
+    TaskDocumentKind,
+    TaskFlag,
+    TaskOrigin,
+)
 from app.constants.user_activity import ActivityStatus
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.mail_senders import mail_sender_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
 from app.db.repositories.task_events import task_event_repository
@@ -37,7 +51,7 @@ from app.models.task_models import (
     TaskExtras,
     TaskRunDocument,
 )
-from app.schemas.tasks import TaskCreateRequest
+from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest
 from app.services.canvas_markdown import starting_canvas
 from app.services.mail import thread_reader
 from app.services.tasks import threads, writing
@@ -46,8 +60,12 @@ from app.services.tasks.engine import checks
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
 from app.services.tasks.engine.starting import run_now, start_due
+from app.services.tasks.errors import rule_broken
 from app.services.tasks.jobs.inbox_desk import acting, reading
+from app.utils.errors import AppError, create_error
+from app.utils.timezone import Timezone
 
+SOMEONE_ELSE = "6812f0b3c9a14e2b7d5a9b02"
 UTC_ZONE = "UTC"
 NOW = datetime.now(UTC).replace(microsecond=0)
 HOUR, DAY = timedelta(hours=1), timedelta(days=1)
@@ -84,21 +102,27 @@ async def gmail(
 ) -> AsyncIterator[Mailbox]:
     await make_user(ME)
     await make_integration("gmail")
-    record = make_integration_record(make_integration_account("ca_1"), user_id=ME)
+    _connect(monkeypatch, "ca_1")
 
-    async def _record(*_: object) -> object:
-        return record
+    async def _brief_today(user_id: str) -> bool:
+        return user_id == ME
 
-    async def _brief_today(_user_id: str) -> bool:
-        return True
-
-    monkeypatch.setattr(reading, "get_account_record", _record)
-    monkeypatch.setattr(thread_reader, "get_account_record", _record)
     monkeypatch.setattr(acting, "brief_carries_today", _brief_today)
     monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
     box = Mailbox()
     with box.open():
         yield box
+
+
+def _connect(monkeypatch: pytest.MonkeyPatch, *accounts: str) -> None:
+    """Give the user these Gmail accounts, and nobody else any."""
+    record = make_integration_record(*map(make_integration_account, accounts), user_id=ME)
+
+    async def _record(user_id: str, integration_id: str) -> object:
+        return record if (user_id, integration_id) == (ME, "gmail") else None
+
+    monkeypatch.setattr(reading, "get_account_record", _record)
+    monkeypatch.setattr(thread_reader, "get_account_record", _record)
 
 
 async def _desk(*rules: str, delivery: str = "brief") -> TaskDocument:
@@ -131,6 +155,19 @@ def _sorted(*said: dict[str, object]) -> SortedMail:
 def _report(**said: object) -> DeskReport:
     plain = {"fyi": [], "senders": [], "suggestion": "", "list_items": [], "rules_left": []}
     return DeskReport.model_validate({**plain, **said})
+
+
+async def _note(task_id: str, kind: TaskDocumentKind) -> str:
+    return next(note.body for note in await task_repository.notes(task_id) if note.kind is kind)
+
+
+async def _sent(db: AsyncEngine) -> list[tuple[str, str]]:
+    """Return what is owed to a user as a message of its own, and to whom."""
+    async with db.connect() as connection:
+        rows = await connection.execute(
+            text("SELECT user_id, payload ->> 'message' FROM outbox WHERE effect = 'task_message'")
+        )
+        return [(str(user_id), str(message)) for user_id, message in rows]
 
 
 async def _held() -> list[str]:
@@ -181,6 +218,12 @@ async def test_a_morning_follows_what_needs_the_user_and_says_the_rest_once(gmai
         [TaskFlag.NEEDS_REPLY],
         desk.id,
     )
+    assert (reply.external_ref_account, reply.delivery, reply.origin) == (
+        "ca_1",
+        TaskDelivery.NOW,
+        TaskOrigin.SYSTEM,
+    )
+    assert (await _note(reply.id, TaskDocumentKind.CANVAS)).startswith("# Priya · floor plan\n")
     assert (bill.flags, bill.due_on) == ([TaskFlag.ACTION_NEEDED], due)
     assert await _held() == [
         "Card bill · by Friday · Updates",
@@ -192,7 +235,158 @@ async def test_a_morning_follows_what_needs_the_user_and_says_the_rest_once(gmai
     progress = await task_repository.desk_progress(desk.id)
     assert progress.asked == {InboxDeskAsk.TODOS: datetime.now(UTC).date()}
     (read_at,) = progress.processed_at.values()
-    assert NOW.timestamp() <= read_at <= datetime.now(UTC).timestamp()
+    assert progress.processed_at.keys() == {"ca_1"}
+    assert int(run.started_at.timestamp()) <= read_at <= datetime.now(UTC).timestamp()
+    # Everything was asked for as the user, on their own account.
+    assert gmail.asked_as == {(ME, provider_account_id("ca_1"))}
+    assert gmail.judged_for == {ME}
+    since = int((NOW - DESK_FIRST_WINDOW).timestamp())
+    assert {query.split()[0] for query in gmail.searches} <= {
+        f"after:{second}" for second in range(since, since + 600)
+    }
+    assert "quick_sort: reply" in gmail.prompts[0]
+    assert (await _note(desk.id, TaskDocumentKind.ACTIVITY)).endswith(
+        " Card bill · by Friday · Updates; 1 receipt · Shop;"
+        " Want things like this on your list? Reply yes or no."
+    )
+    (held, *_) = await pending_brief_items_repository.list_for_user(ME, sort=[("created_at", 1)])
+    chat = await conversation_repository.find_task_conversation_id(ME, desk.id)
+    assert (held.source, held.task_id, held.conversation_id) == (
+        BriefItemSource.TASK,
+        desk.id,
+        chat,
+    )
+
+
+async def test_a_morning_with_no_mail_says_so_in_the_log_and_nowhere_else(
+    pg_engine: AsyncEngine, gmail: Mailbox
+) -> None:
+    desk = await _desk(delivery="now")
+    await _morning(desk)
+    assert (await _note(desk.id, TaskDocumentKind.ACTIVITY)).endswith(" nothing to report")
+    assert (await _held(), await _sent(pg_engine)) == ([], [])
+
+
+async def test_a_desk_with_no_account_connected_reads_nothing(
+    gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _connect(monkeypatch)
+    run = await _morning(await _desk())
+    assert (run.status, run.summary) == ("success", reading.NO_ACCOUNT)
+    assert gmail.searches == []
+
+
+async def test_every_account_has_its_morning_and_says_where_a_thing_is(
+    gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _connect(monkeypatch, "ca_1", "ca_2", "ca_3")
+    home, work = provider_account_id("ca_1"), provider_account_id("ca_2")
+    gmail.account_of = {"t-home": home, "t-mine": home, "t-work": work}
+    gmail.broken = {provider_account_id("ca_3")}
+    shop = "Shop <shop@shop.in>"
+    for _ in range(2):
+        gmail.receive("t-home", NOW - HOUR, sender=shop)
+        gmail.receive("t-work", NOW - HOUR, sender=shop)
+    gmail.send("t-mine", NOW - HOUR, body="Could you quote for the roof?")
+    gmail.sorts = [
+        _sorted({"kind": "fyi", "finding": "Sale · Fri"}, {"kind": "fyi", "finding": "Roof · Mon"}),
+        _sorted({"kind": "fyi", "finding": "Sale · Sat"}),
+    ]
+    gmail.reports = [_report()]
+    desk = await _desk()
+
+    run = await _morning(desk)
+
+    assert run.summary == "Read 4 new emails in 2 inboxes, followed 0 threads"
+    assert await _held() == [
+        "ca_3@acme.com could not be read this morning; it is tried again tomorrow",
+        "Sale · Fri · ca_1@acme.com",
+        "Roof · Mon · ca_1@acme.com",
+        "Sale · Sat · ca_2@acme.com",
+    ]
+    assert "THE THREADS in ca_1@acme.com" in gmail.prompts[0]
+    assert "THE THREADS in ca_2@acme.com" in gmail.prompts[1]
+    # One sender in two inboxes is one sender, and the unread account is read from where it was.
+    assert (await mail_sender_repository.of_user(ME))["shop@shop.in"].mails == 4
+    assert (await task_repository.desk_progress(desk.id)).processed_at.keys() == {"ca_1", "ca_2"}
+
+
+async def test_the_morning_is_dated_on_the_users_clock(
+    pg_engine: AsyncEngine, gmail: Mailbox
+) -> None:
+    # A zone where it is another day than in UTC right now.
+    zone = "Pacific/Kiritimati" if datetime.now(UTC).hour >= 10 else "Pacific/Pago_Pago"
+    async with pg_engine.begin() as connection:
+        await connection.execute(text("UPDATE users SET timezone = :zone"), {"zone": zone})
+    here = datetime.now(Timezone.parse_strict(zone).tzinfo).date()
+    assert here != datetime.now(UTC).date()
+    for n in range(3):
+        gmail.receive(f"t{n}", NOW - HOUR, sender="CI <ci@build.io>")
+    gmail.buckets = {"m2": DeskBucket.JUNK, "m3": DeskBucket.JUNK}
+    # Due the very day it is there.
+    gmail.sorts = [_sorted({"kind": "act", "title": "CI · quota", "act_by": here, "finding": "x"})]
+    gmail.reports = [_report()]
+    desk = await _desk()
+
+    await _morning(desk)
+
+    assert (await task_repository.desk_progress(desk.id)).asked == {InboxDeskAsk.TODOS: here}
+    assert (await mail_sender_repository.of_user(ME))["ci@build.io"].last_seen == here
+    assert (await _followed())["t0"].due_on == here
+
+
+async def test_a_desk_finished_while_it_read_reports_and_remembers_nothing(
+    gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    receipt = gmail.receive("t-receipt", NOW - HOUR)
+    gmail.buckets = {receipt: DeskBucket.FYI}
+    gmail.reports = [_report(fyi=["1 receipt · Shop"])]
+    desk = await _desk()
+    settle = acting._settle
+
+    async def _finished_first(*settled: Any, **asked: Any) -> None:
+        await writing.update_task(ME, desk.id, TaskUpdateRequest(is_done=True), UTC_ZONE)
+        await settle(*settled, **asked)
+
+    monkeypatch.setattr(acting, "_settle", _finished_first)
+    await _morning(desk)
+
+    assert await _held() == []
+    assert await task_repository.desk_progress(desk.id) == DeskProgress()
+
+
+@pytest.mark.parametrize("delivery", ["silent", "brief"])
+async def test_a_silent_desk_keeps_its_findings_to_itself(
+    pg_engine: AsyncEngine, gmail: Mailbox, delivery: str
+) -> None:
+    receipt = gmail.receive("t-receipt", NOW - HOUR)
+    gmail.buckets = {receipt: DeskBucket.FYI}
+    gmail.reports = [_report(fyi=["1 receipt · Shop"])]
+    await _morning(await _desk(delivery=delivery))
+    told = [] if delivery == "silent" else ["1 receipt · Shop"]
+    assert (await _held(), await _sent(pg_engine)) == (told, [])
+
+
+async def test_a_thread_that_cannot_be_followed_is_passed_over_but_a_fault_is_not(
+    gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refusals = [
+        rule_broken("Gmail has no thread with that id"),
+        create_error("Down", status_code=502),
+    ]
+
+    async def _refuses(*_: object) -> None:
+        raise refusals.pop(0)
+
+    monkeypatch.setattr(acting, "open_thread", _refuses)
+    gmail.receive("t-reply", NOW - HOUR)
+    gmail.sorts = [_sorted({"kind": "reply", "title": "Priya · floor plan"})] * 2
+    desk = await _desk()
+
+    assert (await _morning(desk)).summary == "Read 1 new emails in 1 inboxes, followed 0 threads"
+    gmail.receive("t-reply", NOW)
+    with pytest.raises(AppError, match="Down"):
+        await _morning(desk)
 
 
 async def test_a_followed_thread_is_then_read_whole_and_drafted_by_its_own_job(
@@ -241,6 +435,29 @@ async def test_a_thread_the_user_started_and_nobody_answered_is_followed(gmail: 
     await _morning(await _desk())
     task = (await _followed())["t-mine"]
     assert task.flags == [TaskFlag.WAITING_FOR_REPLY]
+
+
+async def test_the_users_own_mail_starts_nothing_on_a_thread_that_is_read_or_followed(
+    gmail: Mailbox,
+) -> None:
+    gmail.receive("t-reply", NOW - HOUR)
+    gmail.send("t-reply", NOW)
+    gmail.sorts = [_sorted({"kind": "reply", "title": "Priya · floor plan"})]
+    desk = await _desk()
+    await _morning(desk)
+    # Followed now, and the user writes on it again: nothing is left to sort.
+    gmail.send("t-reply", NOW)
+    await _morning(desk)
+    assert len(gmail.prompts) == 1
+
+
+async def test_the_founders_mail_is_gaias_only_with_its_stamp(gmail: Mailbox) -> None:
+    gmail.receive("t-stamped", NOW - HOUR, sender=FOUNDER_SENDER, headers={GAIA_MAIL_HEADER: "1"})
+    gmail.receive("t-person", NOW - HOUR, sender=FOUNDER_SENDER)
+    gmail.sorts = [_sorted({"kind": "reply", "title": "Aryan · hello"})]
+    run = await _morning(await _desk())
+    assert run.summary == "Read 1 new emails in 1 inboxes, followed 1 threads"
+    assert (await _followed()).keys() == {"t-person"}
 
 
 async def test_gaias_own_mail_is_neither_sorted_nor_counted(gmail: Mailbox) -> None:
@@ -299,6 +516,7 @@ async def test_what_other_apps_need_and_rules_code_cannot_follow_go_to_the_agent
         return {"gmail", "googlecalendar"}
 
     monkeypatch.setattr(reading, "get_connected_integration_ids", _apps)
+    gmail.receive("t-hotel", NOW - HOUR, sender="Hotel <no-reply@hotel.in>")
     gmail.receive("t-flight", NOW - HOUR, sender="IndiGo <no-reply@goindigo.in>")
     gmail.sorts = [
         _sorted(
@@ -307,7 +525,8 @@ async def test_what_other_apps_need_and_rules_code_cannot_follow_go_to_the_agent
                 "title": "IndiGo · Goa",
                 "finding": "Flight to Goa · Fri 7:40am",
                 "work": "Add the flight to Goa, Fri 9 Jan 7:40, to Google Calendar",
-            }
+            },
+            {"kind": "fyi", "work": "Add the hotel to Google Calendar"},
         )
     ]
     gmail.reports = [_report(rules_left=["Count the threads under Clients"])]
@@ -320,11 +539,16 @@ async def test_what_other_apps_need_and_rules_code_cannot_follow_go_to_the_agent
     (left,) = await task_event_repository.due_answers(datetime.now(UTC), limit=5)
     brief = TaskAnswer.model_validate(left.payload)
     assert brief.is_left_over
-    assert "Add the flight to Goa, Fri 9 Jan 7:40, to Google Calendar" in brief.note
-    assert "rule for every morning: Count the threads under Clients" in brief.note
+    assert (
+        "- Add the flight to Goa, Fri 9 Jan 7:40, to Google Calendar (from IndiGo · Goa)\n"
+        "- Add the hotel to Google Calendar (from t-hotel)\n"
+        "- The user's rule for every morning: Count the threads under Clients\n"
+    ) in brief.note
 
 
-async def _knows(pg_engine: AsyncEngine, address: str, days: int, treatment: str | None) -> None:
+async def _knows(
+    pg_engine: AsyncEngine, address: str, days: int, treatment: str | None, whose: str = ME
+) -> None:
     async with pg_engine.begin() as connection:
         await connection.execute(
             text(
@@ -332,7 +556,7 @@ async def _knows(pg_engine: AsyncEngine, address: str, days: int, treatment: str
                 " treatment) VALUES (:me, :address, :first, :last, :days, 80, :treatment)"
             ),
             {
-                "me": ME,
+                "me": whose,
                 "address": address,
                 "first": (NOW - days * DAY).date(),
                 "last": (NOW - DAY).date(),
@@ -343,13 +567,19 @@ async def _knows(pg_engine: AsyncEngine, address: str, days: int, treatment: str
 
 
 async def test_senders_are_counted_by_day_and_a_conclusion_is_said_once(
-    pg_engine: AsyncEngine, gmail: Mailbox
+    pg_engine: AsyncEngine, gmail: Mailbox, make_user: MakeUser
 ) -> None:
+    for n in range(DESK_SUBJECTS_READ + 1):
+        gmail.receive(
+            f"t{n}",
+            NOW - HOUR,
+            sender="GitHub <notifications@github.com>",
+            headers={"Subject": f"Build {n}"},
+        )
     for n in range(3):
-        gmail.receive(f"t{n}", NOW - HOUR, sender="GitHub <notifications@github.com>")
         gmail.receive(f"b{n}", NOW - HOUR, sender="CI <ci@build.io>")
     gmail.receive("t-once", NOW - HOUR, sender="Once <once@x.co>")
-    gmail.buckets = {f"m{n}": DeskBucket.JUNK for n in range(1, 8)}
+    gmail.buckets = {f"m{n}": DeskBucket.JUNK for n in range(1, 11)}
     note = SenderNote(
         address="notifications@github.com",
         treatment="build notifications; count only",
@@ -357,6 +587,9 @@ async def test_senders_are_counted_by_day_and_a_conclusion_is_said_once(
     )
     gmail.reports = [_report(senders=[note])]
     await _knows(pg_engine, "notifications@github.com", 3, None)
+    # Another user hears from the same address; what is concluded here is not theirs.
+    await make_user(SOMEONE_ELSE)
+    await _knows(pg_engine, "notifications@github.com", 3, None, whose=SOMEONE_ELSE)
     desk = await _desk()
 
     await _morning(desk)
@@ -366,7 +599,8 @@ async def test_senders_are_counted_by_day_and_a_conclusion_is_said_once(
     await _morning(desk)
 
     # Only the sender with days behind them is asked about, with what they wrote about.
-    assert "notifications@github.com: Floor plan; Floor plan; Floor plan" in gmail.prompts[0]
+    newest = "; ".join(f"Build {n}" for n in range(DESK_SUBJECTS_READ, 0, -1))
+    assert f"notifications@github.com: {newest}\n" in f"{gmail.prompts[0]}\n"
     assert "ci@build.io" not in gmail.prompts[0]
     assert len(gmail.prompts) == 1
     senders = await mail_sender_repository.of_user(ME)
@@ -374,17 +608,22 @@ async def test_senders_are_counted_by_day_and_a_conclusion_is_said_once(
     github, build = senders["notifications@github.com"], senders["ci@build.io"]
     assert (github.days, github.mails, github.treatment) == (
         4,
-        86,
+        80 + 2 * (DESK_SUBJECTS_READ + 1),
         "build notifications; count only",
     )
+    theirs = (await mail_sender_repository.of_user(SOMEONE_ELSE))["notifications@github.com"]
+    assert (theirs.mails, theirs.treatment) == (80, None)
     assert (build.days, build.mails, build.treatment) == (1, 6, None)
     assert await _held() == ["GitHub notifications are low priority; reply to change"]
 
 
 async def test_a_change_for_a_sender_is_offered_once(
-    pg_engine: AsyncEngine, gmail: Mailbox
+    pg_engine: AsyncEngine, gmail: Mailbox, make_user: MakeUser
 ) -> None:
     await _knows(pg_engine, "n@github.com", 9, "build notifications")
+    await _knows(pg_engine, "quiet@x.co", 2, None)
+    await make_user(SOMEONE_ELSE)
+    await _knows(pg_engine, "n@github.com", 9, "build notifications", whose=SOMEONE_ELSE)
     offer = "Archive GitHub notifications as they come? Reply yes or no."
     gmail.reports = [_report(suggestion=offer)]
     desk = await _desk()
@@ -395,13 +634,25 @@ async def test_a_change_for_a_sender_is_offered_once(
     assert "YOU MAY SUGGEST a change for n@github.com" in gmail.prompts[0]
     assert len(gmail.prompts) == 1
     assert await _held() == [offer]
+    today = datetime.now(UTC).date()
+    mine, theirs = [await mail_sender_repository.of_user(each) for each in (ME, SOMEONE_ELSE)]
+    assert {each.address: each.suggested_on for each in mine.values()} == {
+        "n@github.com": today,
+        "quiet@x.co": None,
+    }
+    assert theirs["n@github.com"].suggested_on is None
 
 
 async def test_what_a_rule_wants_on_their_list_goes_there_once(gmail: Mailbox) -> None:
     receipt = gmail.receive("t-receipt", NOW - HOUR)
     gmail.buckets = {receipt: DeskBucket.FYI}
     item = ListItem(title="Renew the passport", due=date(2027, 3, 1))
-    gmail.reports = [_report(list_items=[item]), _report(list_items=[item])]
+    again, blank = ListItem(title="RENEW the passport", due=None), ListItem(title=" ", due=None)
+    call = ListItem(title="Call the bank", due=None)
+    gmail.reports = [
+        _report(list_items=[blank, item, again, call]),
+        _report(list_items=[item]),
+    ]
     desk = await _desk("Put what mail asks of me on my own list")
     await _morning(desk)
     await _morning(desk)
@@ -410,9 +661,11 @@ async def test_what_a_rule_wants_on_their_list_goes_there_once(gmail: Mailbox) -
         for task in await task_repository.list_open(ME, limit=50)
         if task.assignee is TaskAssignee.USER
     ]
-    assert [(task.title, task.due_on) for task in theirs] == [
-        ("Renew the passport", date(2027, 3, 1))
-    ]
+    assert {(task.title, task.due_on, task.origin) for task in theirs} == {
+        ("Renew the passport", date(2027, 3, 1), TaskOrigin.CHAT),
+        ("Call the bank", None, TaskOrigin.CHAT),
+    }
+    assert len(theirs) == 2
 
 
 async def test_a_user_with_no_brief_today_is_sent_the_findings(
@@ -427,11 +680,7 @@ async def test_a_user_with_no_brief_today_is_sent_the_findings(
     gmail.reports = [_report(fyi=["1 receipt · Shop", "1 report · Bank"])]
     await _morning(await _desk())
     assert await _held() == []
-    async with pg_engine.connect() as connection:
-        rows = await connection.execute(
-            text("SELECT payload ->> 'message' FROM outbox WHERE effect = 'task_message'")
-        )
-        assert [row[0] for row in rows] == ["1 receipt · Shop\n1 report · Bank"]
+    assert await _sent(pg_engine) == [(ME, "1 receipt · Shop\n1 report · Bank")]
 
 
 OBSERVED = """# Observations

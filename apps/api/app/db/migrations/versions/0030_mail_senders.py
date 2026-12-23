@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from datetime import date
 import re
 
-from alembic import op
+from alembic import context, op
 import sqlalchemy as sa
 
 from app.db.tables.touch import touch_trigger
@@ -66,7 +66,9 @@ def upgrade() -> None:
     )
     op.create_index("ix_mail_senders_updated_at", "mail_senders", ["updated_at"])
     op.execute(touch_trigger("mail_senders"))
-    _bring_along_what_was_learned()
+    if not context.is_offline_mode():
+        # A written script reads no rows; the senders are then learned again.
+        _bring_along_what_was_learned()
     op.execute("DELETE FROM task_documents WHERE kind = 'observations'")
     _kinds(_KINDS)
     op.execute(

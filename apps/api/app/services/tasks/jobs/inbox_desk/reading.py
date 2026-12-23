@@ -3,8 +3,8 @@
 import asyncio
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.desk_buckets import DeskBucket
@@ -51,11 +51,11 @@ class DeskThread:
     """A thread with new mail that nobody follows yet."""
 
     id: str
-    #: Everything on it when it was read whole, else only its new messages.
-    messages: list[GmailMessageView]
-    bucket: DeskBucket | None
     #: Where it is, said only when that tells the user something ("work, Forums").
     where: str
+    bucket: DeskBucket | None = None
+    #: Everything on it when it was read whole, else only its new messages.
+    messages: list[GmailMessageView] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +64,6 @@ class DeskAccount:
 
     id: str
     name: str
-    read_at: datetime
     #: What may need the user, read whole.
     threads: list[DeskThread]
     #: What is worth a mention at most.
@@ -137,7 +136,7 @@ def rules_in(canvas: str | None) -> list[str]:
     """Return the user's Standing rules, one each."""
     body = section_body(canvas, CANVAS_STANDING_RULES_SECTION) or ""
     lines = (line.strip().lstrip("-").strip() for line in body.splitlines())
-    return [line for line in lines if line and not line.startswith("<!--")]
+    return [line for line in lines if line]
 
 
 def _window(progress: DeskProgress, account: IntegrationAccount, now: datetime) -> str:
@@ -153,7 +152,6 @@ async def _read_account(
     *,
     is_only: bool,
 ) -> DeskAccount:
-    read_at = datetime.now(UTC)
     everything, worth, actions, sent = await asyncio.gather(
         find_messages(user_id, account.id, window, limit=DESK_COUNTED_MAX),
         find_messages(
@@ -197,7 +195,6 @@ async def _read_account(
     return DeskAccount(
         id=account.id,
         name=account.display_name,
-        read_at=read_at,
         threads=[
             *await _read_whole(user_id, account.id, may_need_them),
             *await _started_by_the_user(user_id, account.id, list(started), name),
@@ -216,17 +213,17 @@ def _by_thread(messages: Sequence[Judged], account_name: str) -> list[DeskThread
     return [
         DeskThread(
             id=thread_id,
-            messages=[each.message for each in reversed(group)],
-            bucket=min((each.bucket for each in group), key=_STRONGEST.index),
             where=_where(account_name, group[0].message),
+            bucket=min((each.bucket for each in group), key=_STRONGEST.index),
+            messages=[each.message for each in reversed(group)],
         )
         for thread_id, group in grouped.items()
     ]
 
 
 def _where(account_name: str, message: GmailMessageView) -> str:
-    tab = next((name for label, name in _TABS.items() if label in message.labels), "")
-    return ", ".join(part for part in (account_name, tab) if part)
+    tabs = [name for label, name in _TABS.items() if label in message.labels]
+    return ", ".join(part for part in (account_name, *tabs[:1]) if part)
 
 
 async def _read_whole(
@@ -238,7 +235,7 @@ async def _read_whole(
     async def _read(thread: DeskThread) -> DeskThread | None:
         async with at_once:
             messages = await read_whole(user_id, thread.id, account_id)
-        return DeskThread(thread.id, messages, thread.bucket, thread.where) if messages else None
+        return replace(thread, messages=messages) if messages else None
 
     read = await asyncio.gather(*(_read(thread) for thread in threads))
     return [thread for thread in read if thread is not None]
@@ -249,6 +246,6 @@ async def _started_by_the_user(
 ) -> list[DeskThread]:
     """Return the threads the user started themselves: any other they wrote in has mail of its own."""
     read = await _read_whole(
-        user_id, account_id, [DeskThread(each, [], None, account_name) for each in thread_ids]
+        user_id, account_id, [DeskThread(each, account_name) for each in thread_ids]
     )
     return [thread for thread in read if GMAIL_SENT_LABEL in thread.messages[0].labels]
