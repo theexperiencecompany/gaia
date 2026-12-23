@@ -11,6 +11,8 @@ let isPaid = false;
 let isSubscriptionStatusUnknown = false;
 let checkoutPhase = "idle";
 let hasEverSubscribed: boolean | undefined;
+let paymentFailed = false;
+const push = vi.fn();
 
 let pathname = "/c";
 vi.mock("@/features/settings/hooks/useSetupStatus", () => ({
@@ -19,6 +21,7 @@ vi.mock("@/features/settings/hooks/useSetupStatus", () => ({
 
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => pathname,
+  useRouter: () => ({ push }),
 }));
 
 vi.mock("@/lib/analytics", () => ({
@@ -44,6 +47,7 @@ vi.mock("@/features/pricing/hooks/useIsPaid", () => ({
     isPaid,
     isUnknown: isSubscriptionStatusUnknown,
     hasEverSubscribed,
+    paymentFailed,
   }),
 }));
 
@@ -103,6 +107,7 @@ describe("UpgradeModal", () => {
     isSubscriptionStatusUnknown = false;
     checkoutPhase = "idle";
     hasEverSubscribed = false;
+    paymentFailed = false;
     pathname = "/c";
     vi.clearAllMocks();
   });
@@ -124,6 +129,54 @@ describe("UpgradeModal", () => {
       screen.getByRole("button", { name: /subscribe to gaia pro/i }),
     ).not.toBeNull();
     expect(screen.getByRole("button", { name: /log out/i })).not.toBeNull();
+  });
+
+  it("sends a failed payment to the plan page, and never offers a second subscription", async () => {
+    hasEverSubscribed = true;
+    paymentFailed = true;
+    useUpgradeModalStore
+      .getState()
+      .openModal(
+        { message: "GAIA is paid only. Subscribe to keep chatting." },
+        { source: "api_402" },
+      );
+    render(<UpgradeModal />, { wrapper: withQueryClient });
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Your last payment didn't go through");
+    expect(dialog.textContent).not.toMatch(/subscribe|see all plans/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fix payment" }));
+    expect(push).toHaveBeenCalledWith("/settings/subscription");
+    expect(openCheckoutOverlay).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /log out/i })).not.toBeNull();
+  });
+
+  it("does not cover the plan page while a payment is being fixed, and comes back elsewhere", async () => {
+    hasEverSubscribed = true;
+    paymentFailed = true;
+    pathname = "/settings/subscription";
+    useUpgradeModalStore.getState().openModal(undefined, { source: "sidebar" });
+    const { rerender } = render(<UpgradeModal />, { wrapper: withQueryClient });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(track).not.toHaveBeenCalled();
+
+    pathname = "/todos";
+    rerender(<UpgradeModal />);
+    expect(await screen.findByRole("dialog")).not.toBeNull();
+  });
+
+  it("still covers the plan page for someone whose subscription ended", async () => {
+    hasEverSubscribed = true;
+    pathname = "/settings/subscription";
+    useUpgradeModalStore.getState().openModal(undefined, { source: "sidebar" });
+    render(<UpgradeModal />, { wrapper: withQueryClient });
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Your subscription ended");
+    expect(
+      screen.getByRole("button", { name: "Resubscribe to GAIA Pro" }),
+    ).not.toBeNull();
   });
 
   it("renders dismissible with a close button and no logout link when opened dismissible (voluntary upgrade entry points)", async () => {

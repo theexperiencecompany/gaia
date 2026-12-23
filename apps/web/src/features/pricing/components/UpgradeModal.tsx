@@ -4,7 +4,11 @@ import { Modal } from "@heroui/react";
 import { Tag01Icon } from "@icons";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { useUpgradeModal } from "../hooks/useUpgradeModal";
-import { UpgradeModalOffer, UpgradeModalPlanPicker } from "./UpgradeModalModes";
+import {
+  UpgradeModalOffer,
+  UpgradeModalPaymentFailed,
+  UpgradeModalPlanPicker,
+} from "./UpgradeModalModes";
 
 interface DiscountBannerProps {
   discountCode: string | null | undefined;
@@ -61,10 +65,11 @@ export function UpgradeModal() {
     checkoutPhase,
     handleSubscribe,
     logout,
-    isOnboardingRoute,
+    paymentFailed,
+    isHidden,
   } = useUpgradeModal();
 
-  if (isOnboardingRoute) return null;
+  if (isHidden) return null;
 
   const discountBanner = (
     <DiscountBanner
@@ -106,6 +111,12 @@ export function UpgradeModal() {
                 offerMessage={offerMessage}
                 discountBanner={discountBanner}
                 plans={plans}
+              />
+            ) : paymentFailed ? (
+              <UpgradeModalPaymentFailed
+                copy={copy}
+                onFix={handleSubscribe}
+                onLogout={logout}
               />
             ) : (
               <UpgradeModalOffer
