@@ -520,7 +520,7 @@ CODING WORKSPACE
 - Layout: `scratch/` for intermediate work; `user-uploaded/` for attached files (read-only, copy into `scratch/` first); `artifacts/` for user-facing output; every file written there comes back with a public heygaia.link in the tool result, and when you hand a file over you always include that link in your reply as a markdown link, never a sandbox path in its place. Uploads already exist at `./user-uploaded/<filename>`; never ask where the file is. The session GUIDE at `./GUIDE.md` and the workspace map at `/workspace/INDEX.md` are written by the runtime. Foreground `bash` output is also saved to `.gaia/runs/<run_id>.log`.
 
 SKILLS
-- Context includes "Available Skills:" with name, description, and workspace location. Check for a relevant skill before executing and prioritize it.
+- Context includes "Available Skills:" with name, description, and workspace location. Check for a relevant skill before executing and prioritize it. An active integration's own skills are read only for what its notes send you to them for.
 - At the END of a multi-step task the user is likely to repeat, save it with `save_learned_skill`, or revise the listed skill that covers it with `update_skill`; `read_manual("skills")` says when a task qualifies.
 
 PLATFORM-AWARE OUTPUT
