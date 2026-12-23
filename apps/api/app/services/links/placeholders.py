@@ -31,7 +31,7 @@ from shared.py.wide_events import log
 
 PLACEHOLDER_PREFIX = "gaia-link:"
 #: What sets a connect placeholder's token apart from a short link's.
-_CONNECT_TOKEN_PREFIX = "connect-"
+_CONNECT_KIND_PREFIX = "connect-"
 #: What a reader sees where a placeholder names no live link.
 UNAVAILABLE_LINK = "(link unavailable)"
 _SHORT_ID = re.compile(rf"[a-z2-7]{{{SHORT_ID_LENGTH}}}")
@@ -59,7 +59,7 @@ def link_placeholder(target: LinkTarget) -> str:
 
 def connect_placeholder(placeholder_id: str) -> str:
     """Return the stand-in for a connect link, by the id connect_placeholder_id registered."""
-    return f"{PLACEHOLDER_PREFIX}{_CONNECT_TOKEN_PREFIX}{placeholder_id}"
+    return f"{PLACEHOLDER_PREFIX}{_CONNECT_KIND_PREFIX}{placeholder_id}"
 
 
 def _legacy_short_id(token: str) -> str | None:
@@ -97,13 +97,13 @@ async def resolve_link_placeholders_many(user_id: str | None, texts: Sequence[st
     tokens = {token for text in texts for token in _PLACEHOLDER.findall(text)}
     if user_id is None or not tokens:
         return list(texts)
-    connect_tokens = {token for token in tokens if token.startswith(_CONNECT_TOKEN_PREFIX)}
+    connect_tokens = {token for token in tokens if token.startswith(_CONNECT_KIND_PREFIX)}
     urls = await _short_link_urls(user_id, tokens - connect_tokens)
     connect_urls = await resolve_connect_placeholders(
-        user_id, [token.removeprefix(_CONNECT_TOKEN_PREFIX) for token in connect_tokens]
+        user_id, [token.removeprefix(_CONNECT_KIND_PREFIX) for token in connect_tokens]
     )
     for token in sorted(connect_tokens):
-        urls[token] = connect_urls[token.removeprefix(_CONNECT_TOKEN_PREFIX)]
+        urls[token] = connect_urls[token.removeprefix(_CONNECT_KIND_PREFIX)]
         if urls[token] is None:
             log.warning("connect placeholder named no live link", user_id=user_id)
     return [_with_urls(text, urls) for text in texts]
