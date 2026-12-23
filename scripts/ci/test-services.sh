@@ -595,7 +595,9 @@ cmd_down() {
 # mutex, so the caller waits its turn on the bounded path. The mutex serialises
 # reapers and the owner is read again under it: a lock retaken since the caller
 # looked is live. Its critical section takes microseconds, so a mutex older than
-# a minute belongs to a reaper that died and is cleared.
+# a minute belongs to a reaper that died and is cleared. A lock in /tmp can only be
+# deleted by the account that made it, so one this account cannot delete ends the
+# run: waiting never frees it.
 reap_dead_lane() {
   local lock="$1" dead="$2"
   if ! mkdir "${lock}.reap" 2>/dev/null; then
@@ -603,16 +605,25 @@ reap_dead_lane() {
     return 1
   fi
   if [ "$(readlink "$lock" 2>/dev/null || true)" = "$dead" ]; then
-    rm -f "$lock"
+    rm -f "$lock" 2>/dev/null || true
+    if [ "$(readlink "$lock" 2>/dev/null || true)" = "$dead" ]; then
+      rmdir "${lock}.reap"
+      ci_die "lane ${RUNNER_INDEX} is blocked by a lock whose run (pid ${dead}) has ended, and only user $(lock_user "$lock") can delete it. As that user: rm ${lock}. Or take another lane: set RUNNER_INDEX to one from 0 to ${MAX_LANE}."
+    fi
   fi
   rmdir "${lock}.reap"
 }
+
+lock_user() { python3 -c 'import os, pwd, sys; print(pwd.getpwuid(os.lstat(sys.argv[1]).st_uid).pw_name)' "$1"; }
+
+# ps, not `kill -0`, which refuses another account's live process and so reads it as dead.
+is_running() { ps -p "$1" >/dev/null 2>&1; }
 
 acquire_lane() {
   local lock="$1" waited=0 owner
   until ln -s "$$" "$lock" 2>/dev/null; do
     owner="$(readlink "$lock" 2>/dev/null || true)"
-    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
+    if [ -n "$owner" ] && ! is_running "$owner"; then
       reap_dead_lane "$lock" "$owner" && continue
     fi
     ((waited < LANE_LOCK_WAIT_SECS)) || ci_die "lane ${RUNNER_INDEX} is still held by pid ${owner:-?} after ${LANE_LOCK_WAIT_SECS}s (lock ${lock})"

@@ -99,7 +99,7 @@ def effects() -> Iterator[dict[str, MagicMock]]:
 async def _crash_during_the_write(
     crash: BaseException, user_id: str
 ) -> DodoWebhookProcessingResult:
-    with patch.object(subscription_repository, "create", AsyncMock(side_effect=crash)):
+    with patch.object(subscription_repository, "create_if_absent", AsyncMock(side_effect=crash)):
         return await payment_webhook_service.process_webhook(_delivery(user_id), "wh_crash")
 
 

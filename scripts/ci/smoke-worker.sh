@@ -98,19 +98,9 @@ for entry in "${ROUTES[@]}"; do
   fail=1
 done
 
-# Three browsers at once: e2e runs one file's tests in order, and 23 page visits took 54 s.
-SHARDS=3
-browsers=()
-for ((shard = 1; shard <= SHARDS; shard++)); do
-  SMOKE_BASE_URL="$BASE_URL" pnpm exec e2e run --config e2e.worker.config.ts \
-    --shard "$shard/$SHARDS" --output ".e2e/worker/shard-$shard" &
-  browsers+=("$!")
-done
-for browser in "${browsers[@]}"; do
-  if ! wait "$browser"; then
-    echo "::error::the browser check failed on the booted worker"
-    fail=1
-  fi
-done
+if ! ( cd "$REPO_ROOT" && SMOKE_BASE_URL="$BASE_URL" pnpm exec e2e run --config e2e.worker.config.ts ); then
+  echo "::error::the browser check failed on the booted worker"
+  fail=1
+fi
 
 exit "$fail"

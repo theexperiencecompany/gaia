@@ -42,6 +42,10 @@ class DeviceConnectionManager:
     def get(self, device_id: str) -> WebSocket | None:
         return self._connections.get(device_id)
 
+    def device_ids(self) -> list[str]:
+        """Return every device this pod holds a socket for."""
+        return list(self._connections)
+
     def owns(self, device_id: str) -> bool:
         return device_id in self._connections
 
