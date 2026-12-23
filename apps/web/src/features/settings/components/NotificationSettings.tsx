@@ -97,7 +97,7 @@ export default function NotificationSettings() {
           {linkedOrder.length > 1 && (
             <SettingsRow
               label={CHAT_CHANNEL_SELECT_LABEL}
-              description="GAIA texts one chat app, never all of them: the one you chatted on lately, otherwise this one."
+              description="GAIA texts one chat app, never all of them: this one."
             >
               <ChatChannelSelect
                 linkedOrder={linkedOrder}
