@@ -243,6 +243,10 @@ DESK_THREAD_MESSAGES: Final[int] = 4
 DESK_MESSAGE_MAX_CHARS: Final[int] = 1_200
 # Messages in one day before a sender is remembered: a one-off is no pattern.
 DESK_SENDER_MIN_MAILS: Final[int] = 3
+# Days a sender was counted on before the desk concludes anything about them, and how many of
+# a morning's subjects it reads to do so.
+DESK_CONCLUDE_AFTER_DAYS: Final[int] = 3
+DESK_SUBJECTS_READ: Final[int] = 5
 # Days a sender was counted on before a conclusion about them may become a suggestion.
 DESK_SUGGEST_AFTER_DAYS: Final[int] = 7
 # A sender not heard from for this long is forgotten.

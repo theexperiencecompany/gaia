@@ -3,7 +3,7 @@
 import asyncio
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import TypeVar
 
@@ -15,17 +15,18 @@ from app.agents.prompts.inbox_desk_prompts import (
     DESK_SORT_PROMPT,
     DESK_UNREADABLE,
 )
+from app.constants.desk_buckets import DeskBucket
 from app.constants.task_work import (
+    DESK_CONCLUDE_AFTER_DAYS,
     DESK_FYI_MAX_LINES,
     DESK_LINE_MAX_WORDS,
     DESK_MESSAGE_MAX_CHARS,
-    DESK_SENDER_MIN_MAILS,
     DESK_SUGGEST_AFTER_DAYS,
     DESK_THREAD_MESSAGES,
     DESK_THREADS_A_CALL,
 )
 from app.models.composio_schemas.gmail import GmailMessageView
-from app.models.inbox_desk_models import DeskReport, MailSender, SortedMail, SortedThread
+from app.models.inbox_desk_models import DeskReport, MailKind, MailSender, SortedMail, SortedThread
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.composio.custom_tools.gmail_constants import GMAIL_SENT_LABEL
 from app.services.hil.utils import untrusted_fence
@@ -70,10 +71,21 @@ async def decide(wake: JobRun, facts: DeskFacts) -> DeskDecision:
         for account in facts.accounts
         for at in range(0, len(account.threads), DESK_THREADS_A_CALL)
     ]
-    threads = [each for answered in await asyncio.gather(*calls) for each in answered]
+    threads = [followable(each) for answers in await asyncio.gather(*calls) for each in answers]
     may_suggest = sender_to_suggest(facts.senders, wake.now.astimezone(wake.zone).date())
-    report = await _report(wake, facts, may_suggest)
+    report = await _report(wake, facts, threads, may_suggest)
     return DeskDecision(threads, report, may_suggest if report.suggestion.strip() else None)
+
+
+def followable(each: Sorted) -> Sorted:
+    """Return a thread as the desk treats it: something to do with no day to do it by is a mention, never a task.
+
+    Mail the verdict already found to press on the user stands without a day.
+    """
+    said = each.said
+    if said.kind is not MailKind.ACT or said.act_by or each.thread.bucket is DeskBucket.ACT:
+        return each
+    return replace(each, said=said.model_copy(update={"kind": MailKind.FYI}))
 
 
 def sender_to_suggest(senders: dict[str, MailSender], today: date) -> str | None:
@@ -87,6 +99,17 @@ def sender_to_suggest(senders: dict[str, MailSender], today: date) -> str | None
         and sender.last_seen >= today - timedelta(days=1)
     ]
     return max(sure, key=lambda sender: sender.mails).address if sure else None
+
+
+def senders_to_conclude(facts: DeskFacts) -> list[str]:
+    """Return who wrote today, on enough days before it, and has no conclusion yet."""
+    wrote = {address for account in facts.accounts for address in account.counts}
+    return sorted(
+        address
+        for address in wrote & facts.senders.keys()
+        if facts.senders[address].treatment is None
+        and facts.senders[address].days >= DESK_CONCLUDE_AFTER_DAYS
+    )
 
 
 async def _sort(
@@ -147,39 +170,45 @@ def sorting_problems(answer: SortedMail, asked: int, *, has_apps: bool) -> list[
     return problems
 
 
-async def _report(wake: JobRun, facts: DeskFacts, may_suggest: str | None) -> DeskReport:
+async def _report(
+    wake: JobRun, facts: DeskFacts, threads: Sequence[Sorted], may_suggest: str | None
+) -> DeskReport:
     """Ask for what is left to say; nothing is asked on a morning with nothing in it."""
-    counts: Counter[str] = Counter()
-    for account in facts.accounts:
-        counts += account.counts
     fyi = [thread for account in facts.accounts for thread in account.fyi]
-    busy = [
-        (address, n)
-        for address, n in counts.most_common()
-        if n >= DESK_SENDER_MIN_MAILS or address in facts.senders
+    # One with a finding has its line already.
+    fyi += [
+        each.thread
+        for each in threads
+        if each.said.kind is MailKind.FYI and not each.said.finding.strip()
     ]
-    if not (fyi or facts.rules or may_suggest or any(_is_new(a, facts) for a, _ in busy)):
+    to_conclude = senders_to_conclude(facts)
+    if not (fyi or facts.rules or may_suggest or to_conclude):
         return _NOTHING_MORE
     fence = untrusted_fence()
     mentions = "\n".join(
         f"- {thread.messages[-1].sender} · {thread.messages[-1].subject} · {thread.messages[-1].snippet}"
         for thread in fyi
     )
+    subjects = {
+        address: subject
+        for account in facts.accounts
+        for address, subject in account.subjects.items()
+    }
+    writers = "\n".join(f"- {each}: {'; '.join(subjects[each])}" for each in to_conclude)
     prompt = DESK_REPORT_PROMPT + _facts(
         _today(wake),
         _rules(facts),
         f"YOU MAY SUGGEST a change for {may_suggest}: {facts.senders[may_suggest].treatment}"
         if may_suggest
         else "Suggest nothing today.",
-        "SENDERS WHO WRITE OFTEN\n" + "\n".join(_counted(a, n, facts) for a, n in busy)
-        if busy
+        f"SENDERS TO CONCLUDE ABOUT, and what they wrote about today\n{fence}\n{writers}\n{fence}"
+        if to_conclude
         else "",
         f"MAIL WORTH A MENTION AT MOST\n{fence}\n{mentions}\n{fence}" if fyi else "",
     )
-    addresses = {address for address, _ in busy}
 
     async def _held(answer: DeskReport) -> DeskReport | Rejected[DeskReport]:
-        return _checked(answer, report_problems(answer, addresses, facts.rules))
+        return _checked(answer, report_problems(answer, to_conclude, facts.rules))
 
     return await checked_structured_call(
         wake.task.user_id,
@@ -197,7 +226,9 @@ async def _report(wake: JobRun, facts: DeskFacts, may_suggest: str | None) -> De
     )
 
 
-def report_problems(answer: DeskReport, addresses: set[str], rules: Sequence[str]) -> list[str]:
+def report_problems(
+    answer: DeskReport, addresses: Sequence[str], rules: Sequence[str]
+) -> list[str]:
     """List what in the report does not hold."""
     problems = [
         f'the fyi line "{line}" is over {DESK_LINE_MAX_WORDS} words'
@@ -236,11 +267,6 @@ def _is_long(line: str) -> bool:
     return len(line.split()) > DESK_LINE_MAX_WORDS
 
 
-def _is_new(address: str, facts: DeskFacts) -> bool:
-    sender = facts.senders.get(address)
-    return sender is None or sender.treatment is None
-
-
 def _facts(*parts: str) -> str:
     return "\n\n".join(part for part in parts if part)
 
@@ -254,14 +280,6 @@ def _rules(facts: DeskFacts) -> str:
     return (
         "THE USER'S RULES\n" + "\n".join(f"- {rule}" for rule in facts.rules) if facts.rules else ""
     )
-
-
-def _counted(address: str, today: int, facts: DeskFacts) -> str:
-    known = facts.senders.get(address)
-    if known is None:
-        return f"- {address}: {today} today, new"
-    concluded = f"; concluded: {known.treatment}" if known.treatment else "; nothing concluded"
-    return f"- {address}: {today} today, {known.mails} over {known.days} days{concluded}"
 
 
 def _written(n: int, thread: DeskThread) -> str:

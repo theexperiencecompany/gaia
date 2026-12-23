@@ -324,45 +324,67 @@ async def test_what_other_apps_need_and_rules_code_cannot_follow_go_to_the_agent
     assert "rule for every morning: Count the threads under Clients" in brief.note
 
 
-async def test_senders_are_counted_by_day_and_a_conclusion_is_said_once(gmail: Mailbox) -> None:
+async def _knows(pg_engine: AsyncEngine, address: str, days: int, treatment: str | None) -> None:
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO mail_senders (user_id, address, first_seen, last_seen, days, mails,"
+                " treatment) VALUES (:me, :address, :first, :last, :days, 80, :treatment)"
+            ),
+            {
+                "me": ME,
+                "address": address,
+                "first": (NOW - days * DAY).date(),
+                "last": (NOW - DAY).date(),
+                "days": days,
+                "treatment": treatment,
+            },
+        )
+
+
+async def test_senders_are_counted_by_day_and_a_conclusion_is_said_once(
+    pg_engine: AsyncEngine, gmail: Mailbox
+) -> None:
     for n in range(3):
         gmail.receive(f"t{n}", NOW - HOUR, sender="GitHub <notifications@github.com>")
+        gmail.receive(f"b{n}", NOW - HOUR, sender="CI <ci@build.io>")
     gmail.receive("t-once", NOW - HOUR, sender="Once <once@x.co>")
-    gmail.buckets = {f"m{n}": DeskBucket.JUNK for n in range(1, 5)}
+    gmail.buckets = {f"m{n}": DeskBucket.JUNK for n in range(1, 8)}
     note = SenderNote(
         address="notifications@github.com",
         treatment="build notifications; count only",
         line="GitHub notifications are low priority",
     )
     gmail.reports = [_report(senders=[note])]
+    await _knows(pg_engine, "notifications@github.com", 3, None)
     desk = await _desk()
 
     await _morning(desk)
+    # Once more the same day, with the same mail still in the window.
+    async with pg_engine.begin() as connection:
+        await connection.execute(text("DELETE FROM task_mail_cursors"))
     await _morning(desk)
 
+    # Only the sender with days behind them is asked about, with what they wrote about.
+    assert "notifications@github.com: Floor plan; Floor plan; Floor plan" in gmail.prompts[0]
+    assert "ci@build.io" not in gmail.prompts[0]
+    assert len(gmail.prompts) == 1
     senders = await mail_sender_repository.of_user(ME)
-    assert senders.keys() == {"notifications@github.com"}
-    github = senders["notifications@github.com"]
-    # Counted twice on one day: two mornings' messages, one day.
+    assert senders.keys() == {"notifications@github.com", "ci@build.io"}
+    github, build = senders["notifications@github.com"], senders["ci@build.io"]
     assert (github.days, github.mails, github.treatment) == (
-        1,
-        6,
+        4,
+        86,
         "build notifications; count only",
     )
+    assert (build.days, build.mails, build.treatment) == (1, 6, None)
     assert await _held() == ["GitHub notifications are low priority; reply to change"]
 
 
 async def test_a_change_for_a_sender_is_offered_once(
     pg_engine: AsyncEngine, gmail: Mailbox
 ) -> None:
-    async with pg_engine.begin() as connection:
-        await connection.execute(
-            text(
-                "INSERT INTO mail_senders (user_id, address, first_seen, last_seen, days, mails,"
-                " treatment) VALUES (:me, 'n@github.com', :first, :last, 9, 80, 'build notifications')"
-            ),
-            {"me": ME, "first": (NOW - 9 * DAY).date(), "last": NOW.date()},
-        )
+    await _knows(pg_engine, "n@github.com", 9, "build notifications")
     offer = "Archive GitHub notifications as they come? Reply yes or no."
     gmail.reports = [_report(suggestion=offer)]
     desk = await _desk()

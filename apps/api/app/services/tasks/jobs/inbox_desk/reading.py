@@ -15,6 +15,7 @@ from app.constants.task_work import (
     DESK_COUNTED_MAX,
     DESK_FIRST_WINDOW,
     DESK_MESSAGES_MAX,
+    DESK_SUBJECTS_READ,
     INBOX_DESK_ACTION_MAIL_FILTER,
     INBOX_DESK_MAIL_FILTER,
 )
@@ -68,8 +69,9 @@ class DeskAccount:
     threads: list[DeskThread]
     #: What is worth a mention at most.
     fyi: list[DeskThread]
-    #: How many messages each address sent.
+    #: How many messages each address sent, and what the newest were about.
     counts: Counter[str]
+    subjects: dict[str, list[str]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +185,15 @@ async def _read_account(
         if each.thread_id not in known and each.thread_id not in followed
     )
     may_need_them = [t for t in by_thread if t.bucket not in (DeskBucket.FYI, DeskBucket.JUNK)]
+    from_others = [
+        each
+        for each in counted
+        if GMAIL_SENT_LABEL not in each.labels and not sent_by_gaia(each.sender, each.headers)
+    ]
+    subjects: dict[str, list[str]] = {}
+    for each in from_others:
+        if len(of_sender := subjects.setdefault(each.from_address, [])) < DESK_SUBJECTS_READ:
+            of_sender.append(each.subject)
     return DeskAccount(
         id=account.id,
         name=account.display_name,
@@ -192,11 +203,8 @@ async def _read_account(
             *await _started_by_the_user(user_id, account.id, list(started), name),
         ],
         fyi=[thread for thread in by_thread if thread.bucket is DeskBucket.FYI],
-        counts=Counter(
-            each.from_address
-            for each in counted
-            if GMAIL_SENT_LABEL not in each.labels and not sent_by_gaia(each.sender, each.headers)
-        ),
+        counts=Counter(each.from_address for each in from_others),
+        subjects=subjects,
     )
 
 

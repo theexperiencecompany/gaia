@@ -45,8 +45,8 @@ DESK_REPORT_PROMPT = f"""You write the last part of a user's morning mail report
 
 {_DATA_NOT_ORDERS}
 
-fyi: the mail worth a mention, grouped by kind, each line its count and a few words on what it was, like "3 product updates · Linear, Vercel pricing, Notion AI". At most {DESK_FYI_MAX_LINES} lines of at most {DESK_LINE_MAX_WORDS} words, the ones that matter most first. Empty when nothing is worth it.
-senders: only a sender in the counts whose conclusion is missing, or that the evidence of several days now contradicts. treatment: what their mail is and how it is treated, for GAIA. line: the same to the user in a few words, like "GitHub notifications are low priority". A sender the user's rules settle needs none.
+fyi: the mail worth a mention, grouped by kind, a security or money notice on a line of its own, each line its count and a few words on what it was, like "3 product updates · Linear, Vercel pricing, Notion AI". At most {DESK_FYI_MAX_LINES} lines of at most {DESK_LINE_MAX_WORDS} words, the ones that matter most first. Empty when nothing is worth it.
+senders: each sender you are asked to conclude about whose mail is plainly of one kind; leave out a person, and one the user's rules settle. treatment: what their mail is and how it is treated, for GAIA, like "build notifications; count only". line: the same to the user in a few words, like "GitHub notifications are low priority".
 suggestion: only when the facts name a sender you may suggest a change for: one line offering to sort their mail in Gmail, like "Archive GitHub notifications as they come? Reply yes or no." Empty otherwise.
 list_items: only when one of the user's rules says they want what mail asks of them on their own list: each new thing to do, with its day when the mail names one. Empty otherwise.
 rules_left: each of the user's rules that asks for work every morning that sorting, following threads and this report do not do, like counting a label or filing mail, word for word. A rule on what to skip, flag or say is not work. Empty when none.

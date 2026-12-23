@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -25,8 +26,10 @@ from app.services.tasks.jobs.inbox_desk.acting import report_lines, should_ask_a
 from app.services.tasks.jobs.inbox_desk.deciding import (
     DeskDecision,
     Sorted,
+    followable,
     report_problems,
     sender_to_suggest,
+    senders_to_conclude,
     sorting_problems,
 )
 from app.services.tasks.jobs.inbox_desk.judging import Judged
@@ -89,7 +92,7 @@ NOTE = SenderNote(address="n@github.com", treatment="count only", line="GitHub i
     ],
 )
 def test_a_report_that_does_not_hold_goes_back(report: DeskReport, problem: str) -> None:
-    (found,) = report_problems(report, set(), [])
+    (found,) = report_problems(report, [], [])
     assert problem in found
 
 
@@ -100,7 +103,7 @@ def test_a_report_that_holds_is_kept() -> None:
         rules_left=["Count it"],
         list_items=[ListItem(title="Pay", due=TODAY)],
     )
-    assert report_problems(report, {"n@github.com"}, ["Count it"]) == []
+    assert report_problems(report, ["n@github.com"], ["Count it"]) == []
 
 
 def _sender(address: str, **said: object) -> MailSender:
@@ -127,6 +130,36 @@ def test_a_change_is_offered_for_the_busiest_sender_the_desk_is_sure_of() -> Non
     ]
     assert sender_to_suggest({each.address: each for each in senders}, TODAY) == "busy@x.co"
     assert sender_to_suggest({}, TODAY) is None
+
+
+def test_a_conclusion_waits_for_days_of_evidence_and_is_drawn_once() -> None:
+    wrote = replace(ACCOUNT, counts=Counter({"new@x.co": 9, "due@x.co": 1, "known@x.co": 5}))
+    unsure = {"treatment": None}
+    senders = [
+        _sender("due@x.co", days=3, **unsure),
+        _sender("early@x.co", days=2, **unsure),
+        _sender("away@x.co", days=9, **unsure),
+        _sender("known@x.co", days=9),
+    ]
+    facts = replace(_facts(), accounts=[wrote], senders={each.address: each for each in senders})
+    assert senders_to_conclude(facts) == ["due@x.co"]
+
+
+@pytest.mark.parametrize(
+    ("said", "bucket", "kind"),
+    [
+        ({"kind": "act"}, None, MailKind.FYI),
+        ({"kind": "act"}, DeskBucket.ACT, MailKind.ACT),
+        ({"kind": "act", "act_by": TODAY}, None, MailKind.ACT),
+        ({"kind": "reply"}, None, MailKind.REPLY),
+    ],
+)
+def test_something_to_do_with_no_day_to_do_it_by_is_a_mention_not_a_task(
+    said: dict[str, object], bucket: DeskBucket | None, kind: MailKind
+) -> None:
+    """Regression: one bank account added in Stripe became five tasks on a recorded morning."""
+    sorted_ = Sorted(ACCOUNT, DeskThread("t1", [], bucket, ""), _said(1, title="Stripe", **said))
+    assert followable(sorted_).said.kind is kind
 
 
 def _view(id_: str, thread: str, *labels: str) -> GmailMessageView:
@@ -167,7 +200,7 @@ def test_the_users_rules_are_read_one_a_line_without_the_canvas_words() -> None:
     assert rules_in(None) == []
 
 
-ACCOUNT = DeskAccount("acc_1", "work", datetime(2027, 1, 6, tzinfo=UTC), [], [], Counter())
+ACCOUNT = DeskAccount("acc_1", "work", datetime(2027, 1, 6, tzinfo=UTC), [], [], Counter(), {})
 
 
 def _facts(*unread: str, asked: bool = False) -> DeskFacts:
