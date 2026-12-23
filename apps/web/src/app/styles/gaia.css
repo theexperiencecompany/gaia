@@ -379,6 +379,9 @@
   }
 
   /* A soft chip or button: its icon keeps the full colour beside the darker word. */
+  .button--danger-soft > svg {
+    color: var(--color-danger);
+  }
   .chip--soft.chip--accent > svg {
     color: var(--color-accent);
   }
@@ -388,8 +391,7 @@
   .chip--soft.chip--warning > svg {
     color: var(--color-warning);
   }
-  .chip--soft.chip--danger > svg,
-  .button--danger-soft > svg {
+  .chip--soft.chip--danger > svg {
     color: var(--color-danger);
   }
   /* A chip on a GlowBackdrop: light's soft accent would be blue on blue. */
