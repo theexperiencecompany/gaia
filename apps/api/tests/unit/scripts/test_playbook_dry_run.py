@@ -17,7 +17,7 @@ from app.services.system_workflows.definitions import SYSTEM_RECIPES
 from app.services.workflow.playbook.dry_run import DryRun
 from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.services.workflow.playbook.runner import PlaybookRunResult
-from app.services.workflow.playbook.workflow_hash import workflow_hash
+from app.services.workflow.playbook.task_hash import task_hash
 from app.utils.concurrency import reset_captured_loop, run_on_captured_loop
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import (
@@ -31,14 +31,20 @@ REMINDER = "calendar:meeting_reminder"
 OWNER = "owner@example.com"
 
 
-def _patches(workflow: MagicMock | None, events: list[GoogleCalendarEventResource], run: AsyncMock):
+def _also(task: MagicMock) -> list[MagicMock]:
+    """Return the user's other calendar task, for a run over every recipe."""
+    others = [key for key in sorted(SYSTEM_RECIPES) if key != task.system_key]
+    return [MagicMock(id=task.id, system_key=key, title="t", body="p") for key in others]
+
+
+def _patches(task: MagicMock | None, events: list[GoogleCalendarEventResource], run: AsyncMock):
     user = MagicMock(email="dana@acme.com", timezone="UTC")
     user.name = "Dana"
     repo = MagicMock()
-    repo.find_system_workflow = AsyncMock(return_value=workflow)
+    repo.system_tasks = AsyncMock(return_value=[] if task is None else [task, *_also(task)])
     return (
         patch(f"{MODULE}.get_user_by_id", AsyncMock(return_value=user)),
-        patch(f"{MODULE}.workflow_repository", repo),
+        patch(f"{MODULE}.task_repository", repo),
         patch(f"{MODULE}.get_calendar_events", AsyncMock(return_value=MagicMock(events=events))),
         patch(f"{MODULE}.run_playbook", run),
     )
@@ -68,9 +74,9 @@ class TestPlaybookDryRun:
             await asyncio.to_thread(run_on_captured_loop, on_loop())
             return MagicMock(events=[GoogleCalendarEventResource(id="evt_9")])
 
-        workflow = MagicMock(id="wf_1", prompt="p", steps=[])
+        task = MagicMock(id="wf_1", system_key=REMINDER, title="t", body="p")
         run = AsyncMock(return_value=PlaybookRunResult(ok=True, text="t"))
-        first, second, _, fourth = _patches(workflow, [], run)
+        first, second, _, fourth = _patches(task, [], run)
 
         with first, second, fourth, patch(f"{MODULE}.get_calendar_events", calendar):
             await script._run(argparse.Namespace(user_id="u1", key=REMINDER))
@@ -139,10 +145,10 @@ class TestPlaybookDryRun:
         assert f"--key {{{','.join(sorted(SYSTEM_RECIPES))}}} one recipe only" in out
 
     async def test_the_recipe_replays_as_a_dry_run_on_the_users_next_event(self) -> None:
-        workflow = MagicMock(id="wf_1", prompt="p", steps=[])
+        task = MagicMock(id="wf_1", system_key=REMINDER, title="t", body="p")
         event = GoogleCalendarEventResource(id="evt_9", calendarId="dana@acme.com", summary="1:1")
         run = AsyncMock(return_value=PlaybookRunResult(ok=True, text="Heads-up."))
-        first, second, third, fourth = _patches(workflow, [event], run)
+        first, second, third, fourth = _patches(task, [event], run)
 
         with first, second, third, fourth:
             failed = await script._run(argparse.Namespace(user_id="u1", key=REMINDER))
@@ -152,7 +158,6 @@ class TestPlaybookDryRun:
         assert isinstance(kwargs["dry_run"], DryRun)
         assert kwargs["fire"].instructions == "p"
         assert kwargs["fire"].trigger == {
-            "trigger_type": "integration",
             "trigger_data": {
                 "event_id": "evt_9",
                 "calendar_id": "dana@acme.com",
@@ -165,16 +170,16 @@ class TestPlaybookDryRun:
         assert kwargs["conversation_id"] == "dry_run_wf_1"
         assert run.await_args.args[0].created_at.tzinfo is UTC
         playbook = run.await_args.args[0]
-        assert (playbook.workflow_id, playbook.user_id) == ("wf_1", "u1")
+        assert (playbook.task_id, playbook.user_id) == ("wf_1", "u1")
         assert playbook.authored_run_id is None
-        assert playbook.workflow_hash == workflow_hash("p", [])
+        assert playbook.task_hash == task_hash("t", "p")
         assert playbook.steps == SYSTEM_RECIPES[REMINDER]().steps
 
     async def test_a_stopped_replay_is_counted_as_failed(self) -> None:
-        workflow = MagicMock(id="wf_1", prompt="p", steps=[])
+        task = MagicMock(id="wf_1", system_key=REMINDER, title="t", body="p")
         event = GoogleCalendarEventResource(id="evt_9", summary="1:1")
         run = AsyncMock(return_value=PlaybookRunResult(ok=False, failure="no such event"))
-        first, second, third, fourth = _patches(workflow, [event], run)
+        first, second, third, fourth = _patches(task, [event], run)
 
         with first, second, third, fourth:
             failed = await script._run(argparse.Namespace(user_id="u1", key=REMINDER))
@@ -192,8 +197,8 @@ class TestPlaybookDryRun:
         run.assert_not_awaited()
 
     async def test_no_upcoming_event_stops_with_the_reason(self) -> None:
-        workflow = MagicMock(id="wf_1", prompt="p", steps=[])
-        first, second, third, fourth = _patches(workflow, [], AsyncMock())
+        task = MagicMock(id="wf_1", system_key=REMINDER, title="t", body="p")
+        first, second, third, fourth = _patches(task, [], AsyncMock())
 
         with (
             first,
@@ -211,14 +216,14 @@ class TestPlaybookDryRun:
     async def test_it_reads_the_users_next_events_and_prints_what_each_recipe_did(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        workflow = MagicMock(id="wf_1", prompt="p", steps=[])
+        task = MagicMock(id="wf_1", system_key=REMINDER, title="t", body="p")
         event = GoogleCalendarEventResource(id="evt_9", summary="1:1")
         run = AsyncMock(
             return_value=PlaybookRunResult(
                 ok=True, text="Heads-up.", completed=["event (get) -> x" * 200], llm_calls=1
             )
         )
-        first, second, third, fourth = _patches(workflow, [event], run)
+        first, second, third, fourth = _patches(task, [event], run)
 
         with (
             first as lookup,
@@ -238,7 +243,7 @@ class TestPlaybookDryRun:
         out = capsys.readouterr().out
         assert (
             f"== {REMINDER} (wf_1)\ntrigger: "
-            '{"trigger_type": "integration", "trigger_data": {"event_id": "evt_9", '
+            '{"trigger_data": {"event_id": "evt_9", '
             '"calendar_id": "primary", "summary": "1:1", "start_time": null, "html_link": null}}\n'
         ) in out
         assert "  step: " + ("event (get) -> x" * 200)[:400] + "\n" in out
@@ -248,7 +253,7 @@ class TestPlaybookDryRun:
     async def test_a_flagged_run_says_why_and_a_stopped_one_says_where(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        workflow = MagicMock(id="wf_1", prompt="p", steps=[])
+        task = MagicMock(id="wf_1", system_key=REMINDER, title="t", body="p")
         event = GoogleCalendarEventResource(id="evt_9")
         run = AsyncMock(
             side_effect=[
@@ -256,7 +261,7 @@ class TestPlaybookDryRun:
                 PlaybookRunResult(ok=True, text="t", suspect="came back empty"),
             ]
         )
-        first, second, third, fourth = _patches(workflow, [event], run)
+        first, second, third, fourth = _patches(task, [event], run)
 
         with first, second, third, fourth:
             failed = await script._run(argparse.Namespace(user_id="u1", key=None))
@@ -269,22 +274,17 @@ class TestPlaybookDryRun:
     async def test_a_missing_workflow_skips_only_that_recipe(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        workflow = MagicMock(id="wf_2", prompt="p", steps=[])
+        task = MagicMock(id="wf_2", system_key=sorted(SYSTEM_RECIPES)[1], title="t", body="p")
         run = AsyncMock(return_value=PlaybookRunResult(ok=True, text="t"))
-        first, second, third, fourth = _patches(
-            workflow, [GoogleCalendarEventResource(id="e")], run
-        )
+        first, second, third, fourth = _patches(task, [GoogleCalendarEventResource(id="e")], run)
 
-        with first, second, third, fourth as _, patch(f"{MODULE}.workflow_repository") as repo:
-            repo.find_system_workflow = AsyncMock(side_effect=[None, workflow])
+        with first, second, third, fourth as _, patch(f"{MODULE}.task_repository") as repo:
+            repo.system_tasks = AsyncMock(return_value=[task])
             await script._run(argparse.Namespace(user_id="u1", key=None))
 
-        assert repo.find_system_workflow.await_args_list[0].args == (
-            "u1",
-            sorted(SYSTEM_RECIPES)[0],
-        )
+        repo.system_tasks.assert_awaited_once_with("u1")
         assert run.await_count == 1
-        assert f"== {sorted(SYSTEM_RECIPES)[0]}: the user has no such workflow; skipped" in (
+        assert f"== {sorted(SYSTEM_RECIPES)[0]}: the user has no such task; skipped" in (
             capsys.readouterr().out
         )
 
@@ -298,11 +298,9 @@ class TestPlaybookDryRun:
     async def test_a_user_with_no_name_or_timezone_replays_in_utc(self) -> None:
         user = MagicMock(email=OWNER, timezone=None)
         user.name = None
-        workflow = MagicMock(id="wf_1", prompt="p", steps=[])
+        task = MagicMock(id="wf_1", system_key=REMINDER, title="t", body="p")
         run = AsyncMock(return_value=PlaybookRunResult(ok=True, text="t"))
-        first, second, third, fourth = _patches(
-            workflow, [GoogleCalendarEventResource(id="e")], run
-        )
+        first, second, third, fourth = _patches(task, [GoogleCalendarEventResource(id="e")], run)
 
         with (
             first,
@@ -316,11 +314,9 @@ class TestPlaybookDryRun:
         assert run.await_args.kwargs["user"] == PlaybookUser(email=OWNER, name="", timezone="UTC")
 
     async def test_every_stopped_recipe_is_counted(self) -> None:
-        workflow = MagicMock(id="wf_1", prompt="p", steps=[])
+        task = MagicMock(id="wf_1", system_key=REMINDER, title="t", body="p")
         run = AsyncMock(return_value=PlaybookRunResult(ok=False, failure="stopped"))
-        first, second, third, fourth = _patches(
-            workflow, [GoogleCalendarEventResource(id="e")], run
-        )
+        first, second, third, fourth = _patches(task, [GoogleCalendarEventResource(id="e")], run)
 
         with first, second, third, fourth:
             failed = await script._run(argparse.Namespace(user_id="u1", key=None))

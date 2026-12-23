@@ -36,9 +36,9 @@ interface UseBriefingScheduleSettings {
   refetch: () => void;
   saving: boolean;
   update: (change: ScheduleChange) => void;
-  /** Set while turning the last brief off waits on a new delivery for each brief workflow. */
+  /** Set while turning the last brief off waits on a new delivery for each task that reports there. */
   briefsOffBlock: BriefsOffBlock | null;
-  /** Turn both briefs off, moving each brief workflow to its chosen delivery. */
+  /** Turn both briefs off, moving each task that reports there to its chosen delivery. */
   turnOff: (deliveries: Record<string, BriefFreeDelivery>) => void;
   /** Drop the refused change and keep the schedule as stored. */
   keepBriefs: () => void;
@@ -65,9 +65,9 @@ function sameSettings(a: BriefingScheduleState, b: BriefingScheduleState) {
 
 /**
  * Owns the user's daily and weekly brief settings, saved whole on every change
- * and rolled back on failure. Turning the last brief off while workflows deliver
+ * and rolled back on failure. Turning the last brief off while tasks deliver
  * to the brief is refused by the API; the refusal is kept as briefsOffBlock
- * until those workflows get a new delivery.
+ * until those tasks get a new delivery.
  */
 export function useBriefingScheduleSettings(): UseBriefingScheduleSettings {
   const qc = useQueryClient();
@@ -81,7 +81,7 @@ export function useBriefingScheduleSettings(): UseBriefingScheduleSettings {
       briefingApi.updateSchedule({
         daily: next.daily,
         weekly: next.weekly,
-        workflow_deliveries: deliveries,
+        task_deliveries: deliveries,
       }),
     onMutate: async ({ next }) => {
       await qc.cancelQueries({ queryKey: briefingKeys.schedule });

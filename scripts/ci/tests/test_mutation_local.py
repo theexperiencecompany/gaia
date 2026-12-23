@@ -45,8 +45,8 @@ def test_a_second_local_run_leaves_the_running_ones_logs_alone() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "scripts/provision_inbox_desks.py",
-        "apps/api/scripts/provision_inbox_desks.py",
+        "scripts/provision_daily_briefings.py",
+        "apps/api/scripts/provision_daily_briefings.py",
         "app/main.py",
         "app/services/__init__.py",
     ],

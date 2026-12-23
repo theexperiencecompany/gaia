@@ -97,8 +97,8 @@ class LLMCallDocument(StoredDocument):
     lane_thread: str | None = None
     #: The agent tree this call belongs to; ``None`` for work not bounded by one.
     root_request_id: str | None = None
-    workflow_id: str | None = None
-    workflow_execution_id: str | None = None
+    task_id: str | None = None
+    task_run_id: str | None = None
     #: ARQ job identity, for calls made inside a worker task.
     job_id: str | None = None
     task_name: str | None = None

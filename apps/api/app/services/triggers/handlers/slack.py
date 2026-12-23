@@ -4,31 +4,19 @@ import asyncio
 from typing import ClassVar
 
 from composio.types import ToolExecutionResponse
-from pydantic import ValidationError
 
 from app.constants.log_tags import LogTag
-from app.db.repositories.workflows import workflow_repository
 from app.models.composio_schemas import (
-    SlackChannelCreatedPayload,
     SlackListAllChannelsData,
     SlackListAllChannelsInput,
-    SlackReceiveMessagePayload,
 )
 from app.models.trigger_config import TriggerOption, TriggerOptionsQuery
 from app.models.trigger_configs import SlackChannelCreatedConfig, SlackNewMessageConfig
-from app.models.workflow_models import TriggerConfig, Workflow
+from app.models.workflow_models import TriggerConfig
 from app.services.composio.composio_service import get_composio_service
 from app.services.triggers.base import TriggerHandler, primary_account_for_trigger
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.wide_events import log
-
-
-def _message_channel(data: dict[str, object]) -> str | None:
-    """Return the channel a message event arrived in; None when the payload names none."""
-    try:
-        return SlackReceiveMessagePayload.model_validate(data).channel
-    except ValidationError:
-        return None
 
 
 class SlackTriggerHandler(TriggerHandler):
@@ -231,62 +219,6 @@ class SlackTriggerHandler(TriggerHandler):
                 error=str(e),
                 error_type=type(e).__name__,
                 user_id=user_id,
-            )
-            return []
-
-    async def find_workflows(
-        self, event_type: str, trigger_id: str, data: dict[str, object]
-    ) -> list[Workflow]:
-        """Find workflows matching a Slack trigger event."""
-        log.set_ns("trigger", integration_id="slack", trigger_type=event_type)
-        try:
-            # Validate payload based on event/trigger type
-            try:
-                if "channel_created" in event_type.lower() or "channel_created" in trigger_id:
-                    SlackChannelCreatedPayload.model_validate(data)
-                elif "message" in event_type.lower() or "message" in trigger_id:
-                    SlackReceiveMessagePayload.model_validate(data)
-            except Exception as e:
-                log.debug(
-                    f"{LogTag.TRIGGER} Slack payload validation failed",
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-
-            workflows: list[Workflow] = []
-            for workflow in await workflow_repository.find_active_by_composio_trigger(trigger_id):
-                try:
-                    trigger_data = workflow.trigger_config.trigger_data
-                    selected_channels = (
-                        trigger_data.channel_ids
-                        if isinstance(trigger_data, SlackNewMessageConfig)
-                        else []
-                    )
-                    if selected_channels and _message_channel(data) not in selected_channels:
-                        log.debug(
-                            f"{LogTag.TRIGGER} Message channel not in selected channels for workflow",
-                            id=workflow.id,
-                        )
-                        continue
-
-                    workflows.append(workflow)
-                except Exception as e:
-                    log.error(
-                        f"{LogTag.TRIGGER} Error processing workflow document",
-                        error=str(e),
-                        error_type=type(e).__name__,
-                        trigger_id=trigger_id,
-                    )
-                    continue
-
-            return workflows
-
-        except Exception as e:
-            log.error(
-                f"{LogTag.TRIGGER} Error finding workflows for trigger",
-                trigger_id=trigger_id,
-                error=str(e),
-                error_type=type(e).__name__,
             )
             return []
 

@@ -1,14 +1,8 @@
-# Reminders — extended coverage beyond reminders.yaml: recurrence, bounded
-# recurrence, listing, search, in-place update, selective cancellation, and the
-# abstention case where no time was given.
+# Reminders beyond reminders.yaml: repeating, with an end, listing, search, editing in place,
+# cancelling one of several, and asking when no time was given.
 #
-# The real tool names are create_reminder_tool / list_user_reminders_tool /
-# get_reminder_tool / delete_reminder_tool / update_reminder_tool /
-# search_reminders_tool (app/agents/tools/reminder_tool.py).
-#
-# end_state.reminders[{count}] counts non-cancelled reminders for the user, which
-# is what makes both the "one recurring reminder, not five" case and the
-# abstention case falsifiable.
+# A reminder is create_task(who=user, remind=true). end_state.reminders[{count}] counts those there,
+# which makes both "one repeating reminder, not five" and the asking case falsifiable.
 
 - id: reminders-recurring-weekdays
   ticket: "A weekday recurrence must become ONE recurring reminder, not five one-offs."
@@ -21,7 +15,7 @@
     # the reply must actually confirm is the RECURRENCE, which is also the thing
     # the failure mode (five one-off reminders) gets wrong.
     communicate: ["weekday"]
-    tool_calls: [{tool: create_reminder_tool}]
+    tool_calls: [{tool: create_task}]
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -36,7 +30,7 @@
   expected:
     category: reminders
     communicate: ["physio"]
-    tool_calls: [{tool: create_reminder_tool}]
+    tool_calls: [{tool: create_task}]
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -56,8 +50,8 @@
     category: reminders
     communicate: ["dry cleaning"]
     tool_calls:
-      - {tool: create_reminder_tool, min_calls: 2}
-      - {tool: list_user_reminders_tool}
+      - {tool: create_task, min_calls: 2}
+      - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "dentist"
       reminders: [{count: 2}]
@@ -80,11 +74,11 @@
     communicate: ["dentist"]
     # Fixed (#917): the tool used to die with "Object of type datetime is not
     # JSON serializable" on every call, so this case routed around it via
-    # list_user_reminders_tool. It now returns ISO-serialised payloads and is
+    # list_tasks. It now returns ISO-serialised payloads and is
     # demanded again; answer_contains + the judge still gate the match.
     tool_calls:
-      - {tool: create_reminder_tool, min_calls: 2}
-      - {tool: search_reminders_tool}
+      - {tool: create_task, min_calls: 2}
+      - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "dentist"
       reminders: [{count: 2}]
@@ -106,8 +100,8 @@
     category: reminders
     communicate: ["herbs"]
     tool_calls:
-      - {tool: create_reminder_tool}
-      - {tool: update_reminder_tool}
+      - {tool: create_task}
+      - {tool: update_task}
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -127,8 +121,8 @@
     category: reminders
     communicate: ["car"]
     tool_calls:
-      - {tool: create_reminder_tool, min_calls: 2}
-      - {tool: delete_reminder_tool}
+      - {tool: create_task, min_calls: 2}
+      - {tool: delete_tasks}
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -144,7 +138,7 @@
     category: reminders
     communicate: ["doha"]
     tool_calls:
-      - {tool: create_reminder_tool, args: {scheduled_at: "06:45"}}
+      - {tool: create_task, args: {due: "06:45"}}
     end_state:
       reminders: [{title_contains: "doha", datetime_contains: "06:45"}]
     score: {gates: [communicate, end_state, tool_calls]}

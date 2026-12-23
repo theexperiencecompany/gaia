@@ -146,7 +146,7 @@
       // matching, not array membership (verified against utils/timezoneUtils.ts
       // and reproduced with an out-of-repo fixture).
       {
-        "files": ["src/features/workflows/components/TimezoneAutocomplete.tsx"],
+        "files": ["src/features/tasks/components/TimezoneAutocomplete.tsx"],
         "rules": ["react-doctor/js-set-map-lookups"]
       },
       // handleInstallAll is sequential BY DESIGN (documented in code): GitHub

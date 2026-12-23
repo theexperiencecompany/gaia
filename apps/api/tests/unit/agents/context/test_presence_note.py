@@ -68,7 +68,7 @@ class TestTheNote:
         assert note == (
             "[Surface change: the user is now writing from Telegram. Their previous message "
             "was on Web at 2026-10-24 16:55 UTC. Also last seen: WhatsApp at 2026-10-21 09:10 "
-            "UTC. Messages you send on your own (reminders, tracked todo updates, workflow "
+            "UTC. Messages you send on your own (reminders, task "
             "results) go to Telegram, first in their chat order.]"
         )
 
@@ -78,8 +78,8 @@ class TestTheNote:
 
         assert note == (
             "[User presence: the user is writing from Telegram. Also last seen: Web at "
-            "2026-10-23 11:40 UTC. Messages you send on your own (reminders, tracked todo "
-            "updates, workflow results) go to Telegram, first in their chat order.]"
+            "2026-10-23 11:40 UTC. Messages you send on your own (reminders, task "
+            "results) go to Telegram, first in their chat order.]"
         )
 
     def test_messages_go_to_the_first_chat_app_wherever_the_user_is_writing_from(self) -> None:
@@ -87,7 +87,7 @@ class TestTheNote:
 
         assert note is not None
         assert note.endswith(
-            "Messages you send on your own (reminders, tracked todo updates, workflow results) "
+            "Messages you send on your own (reminders, task results) "
             "go to WhatsApp, first in their chat order.]"
         )
 
@@ -114,7 +114,7 @@ class TestTheNote:
 
         assert switch is not None
         assert switch.endswith(
-            "Messages you send on your own (reminders, tracked todo updates, workflow results) "
+            "Messages you send on your own (reminders, task results) "
             "only show in the GAIA app (no chat app linked).]"
         )
         assert background is not None

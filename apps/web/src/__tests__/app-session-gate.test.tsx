@@ -43,9 +43,6 @@ vi.mock("@/features/notification/hooks/useNotifications", () => ({
 vi.mock("@/features/notification/hooks/useNotificationWebSocket", () => ({
   useNotificationWebSocket: () => paidSessionHook("notification_ws"),
 }));
-vi.mock("@/features/todo/hooks/useTodoWorkflowGlobalListener", () => ({
-  useTodoWorkflowGlobalListener: () => paidSessionHook("todo_listener"),
-}));
 vi.mock("@/hooks/api/useAxiosInterceptor", () => ({ default: vi.fn() }));
 vi.mock("@/hooks/providers/GlobalAuth", () => ({ default: () => null }));
 vi.mock("@/hooks/providers/GlobalInterceptor", () => ({ default: () => null }));

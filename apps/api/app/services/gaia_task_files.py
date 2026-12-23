@@ -1,36 +1,38 @@
 """Path router for /workspace/gaia-tasks/ inside the coding tools.
 
-The agent reads and edits a tracked todo's working notes with the ordinary
-read/write/edit tools at /workspace/gaia-tasks/<slug>-<shortid>/{canvas,activity,observations}.md.
-Those bodies live on the todo document (see todo_canvas_storage), and the disk
-tree is a read-only projection, so the tools route these paths here instead
-of touching the filesystem — which also makes them work in native dev, where
-the projection does not exist at all.
+The agent reads and edits its notes about a task with the ordinary read/write/edit
+tools at /workspace/gaia-tasks/<slug>-<shortid>/{canvas,activity,observations}.md.
+Those files live in Postgres and the disk tree is a read-only copy, so the tools
+route these paths here instead of touching the filesystem — which also makes them
+work in native dev, where there is no copy at all.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+import re
 
-from app.constants.todos import CANVAS_SECTIONS, GAIA_TRACKED_LABEL, OBSERVATIONS_MAX_CHARS
-from app.db.repositories.todos import todo_repository
-from app.models.todo_models import TodoDocument
+from app.constants.task_work import CANVAS_SECTIONS, OBSERVATIONS_MAX_CHARS
+from app.constants.tasks import TaskDocumentKind
+from app.db.repositories.tasks import task_repository
+from app.models.task_models import TaskDocument, TaskNote
 from app.services.canvas_markdown import (
     canvas_problems,
     standing_rules_changed,
     with_missing_sections,
 )
-from app.services.gaia_tasks_fs import fetch_active_projections, gaia_task_meta
+from app.services.gaia_tasks_fs import fetch_active_projections, task_metas
 from app.services.storage._vfs_common import INDEX_FILENAME, meta_body
 from app.services.storage.gaia_tasks_vfs import (
     GAIA_TASKS_DIRNAME,
     render_index,
 )
-from app.services.todo_activity import TIMESTAMPED_ENTRY
-from app.services.todo_canvas_storage import write_activity, write_canvas, write_observations
-from app.services.tracked_todo_service import tracked_todo_service
-from shared.py.wide_events import log
+from app.services.tasks.notes import replace_note
+from shared.py.ids import is_object_id
+
+#: A line that opens with its own date and time is one record: the same line twice is one entry twice.
+_TIMESTAMPED_ENTRY = re.compile(r"^- \d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
 
 
 class GaiaTaskFile(StrEnum):
@@ -38,14 +40,28 @@ class GaiaTaskFile(StrEnum):
     ACTIVITY = "activity.md"
     OBSERVATIONS = "observations.md"
     LOG = "log.md"
+    SOURCES = "sources.md"
     META = "meta.json"
 
 
-WRITABLE_FILES = (GaiaTaskFile.CANVAS, GaiaTaskFile.ACTIVITY, GaiaTaskFile.OBSERVATIONS)
+#: The file each name shows; meta.json is worked out from the task.
+_KINDS = {
+    GaiaTaskFile.CANVAS: TaskDocumentKind.CANVAS,
+    GaiaTaskFile.ACTIVITY: TaskDocumentKind.ACTIVITY,
+    GaiaTaskFile.OBSERVATIONS: TaskDocumentKind.OBSERVATIONS,
+    GaiaTaskFile.LOG: TaskDocumentKind.LOG,
+    GaiaTaskFile.SOURCES: TaskDocumentKind.SOURCES,
+}
+WRITABLE_FILES = (
+    GaiaTaskFile.CANVAS,
+    GaiaTaskFile.ACTIVITY,
+    GaiaTaskFile.OBSERVATIONS,
+    GaiaTaskFile.SOURCES,
+)
 # Refuses a write the router does not own, from every file tool; {rel} is the path tried.
 NOT_A_NOTES_FILE = (
     "Error: {rel} is not an editable notes file. Only "
-    f"{', '.join(WRITABLE_FILES)} under /workspace/{GAIA_TASKS_DIRNAME}/<todo>/ can be edited."
+    f"{', '.join(WRITABLE_FILES)} under /workspace/{GAIA_TASKS_DIRNAME}/<task>/ can be edited."
 )
 
 
@@ -58,22 +74,29 @@ class RootFile:
 
 @dataclass(frozen=True)
 class TaskFile:
-    todo: TodoDocument
+    """One of a task's files, as it was when the path was read."""
+
+    task: TaskDocument
     filename: GaiaTaskFile
+    note: TaskNote | None
+
+    @property
+    def body(self) -> str:
+        """Return what the file says; empty when GAIA has not written it."""
+        return self.note.body if self.note is not None else ""
 
 
 GaiaTaskPath = RootFile | TaskFile
 
 
 class GaiaTaskPathError(ValueError):
-    """A gaia-tasks path that names a todo we cannot resolve to exactly one doc."""
+    """A gaia-tasks path that names no one task."""
 
 
 class NoteConflictError(Exception):
     """A note write lost a revision race against a concurrent writer.
 
-    Raised by write_file when the todo still exists but its revision moved
-    since the caller resolved it. Callers holding a re-appliable patch should
+    Raised by write_file when the file was written since the caller resolved it. Callers holding a re-appliable patch should
     re-resolve and retry; full-body writers should report and stop.
     """
 
@@ -92,7 +115,7 @@ async def resolve(rel: str, user_id: str) -> GaiaTaskPath | None:
         if GAIA_TASKS_DIRNAME in parts[1:]:
             tail = "/".join(parts[parts.index(GAIA_TASKS_DIRNAME) :])
             raise GaiaTaskPathError(
-                f"tracked-todo files live at /workspace/{GAIA_TASKS_DIRNAME}/ (absolute path); "
+                f"task files live at /workspace/{GAIA_TASKS_DIRNAME}/ (absolute path); "
                 f"use /workspace/{tail}"
             )
         return None
@@ -100,52 +123,40 @@ async def resolve(rel: str, user_id: str) -> GaiaTaskPath | None:
         return RootFile(name=parts[1]) if parts[1] == INDEX_FILENAME else None
     if len(parts) != 3 or parts[2] not in GaiaTaskFile:
         return None
-    todo = await _resolve_folder(parts[1], user_id)
-    return TaskFile(todo=todo, filename=GaiaTaskFile(parts[2]))
+    task = await _resolve_folder(parts[1], user_id)
+    filename = GaiaTaskFile(parts[2])
+    notes = {note.kind: note for note in await task_repository.notes(task.id)}
+    kind = _KINDS.get(filename)
+    return TaskFile(task=task, filename=filename, note=notes.get(kind) if kind else None)
 
 
-async def _resolve_folder(folder: str, user_id: str) -> TodoDocument:
-    if todo_repository.is_valid_id(folder):
-        doc = await todo_repository.get(folder, user_id=user_id)
-        if doc is None:
-            raise GaiaTaskPathError(f"no tracked todo with id {folder}")
-        if GAIA_TRACKED_LABEL not in doc.labels:
-            raise GaiaTaskPathError(f"{folder} is not a tracked todo (no canvas)")
-        return doc
-    # `rpartition` splits on the last "-" with no maxsplit argument, so there is
-    # no equivalent maxsplit mutant to suppress and the `[2]` tail stays a real
-    # assertion target (the short id handed to the finder below).
-    suffix = folder.rpartition("-")[2]
-    matches = await todo_repository.find_tracked_by_short_id(user_id, short_id=suffix)
+async def _resolve_folder(folder: str, user_id: str) -> TaskDocument:
+    if is_object_id(folder):
+        task = await task_repository.get(folder, user_id=user_id)
+        if task is None:
+            raise GaiaTaskPathError(f"no task with id {folder}")
+        return task
+    matches = await task_repository.by_short_id(user_id, folder.rpartition("-")[2])
     if len(matches) == 1:
         return matches[0]
     if not matches:
         raise GaiaTaskPathError(
-            f"no tracked todo matches folder '{folder}'; ls /workspace/{GAIA_TASKS_DIRNAME}/ "
+            f"no task matches folder '{folder}'; ls /workspace/{GAIA_TASKS_DIRNAME}/ "
             "or read its index.md for the current folder names"
         )
     ids = ", ".join(sorted(m.id for m in matches))
     raise GaiaTaskPathError(
-        f"folder '{folder}' matches {len(matches)} tracked todos ({ids}); "
-        "use the full todo id as the folder name instead"
+        f"folder '{folder}' matches {len(matches)} tasks ({ids}); "
+        "use the full task id as the folder name instead"
     )
 
 
 async def read_file(ref: GaiaTaskPath, user_id: str) -> str:
     if isinstance(ref, RootFile):
         return render_index(await fetch_active_projections(user_id))
-    doc = ref.todo
-    match ref.filename:
-        case GaiaTaskFile.CANVAS:
-            return doc.canvas_content or ""
-        case GaiaTaskFile.ACTIVITY:
-            return doc.activity_content or ""
-        case GaiaTaskFile.OBSERVATIONS:
-            return doc.observations_content or ""
-        case GaiaTaskFile.LOG:
-            return doc.log_content or ""
-        case GaiaTaskFile.META:
-            return meta_body(gaia_task_meta(doc))
+    if ref.filename is GaiaTaskFile.META:
+        return meta_body((await task_metas(user_id, [ref.task]))[ref.task.id])
+    return ref.body
 
 
 @dataclass(frozen=True)
@@ -167,7 +178,7 @@ STANDING_RULES_NOT_YOURS = (
 def write_refusal(ref: GaiaTaskPath) -> str | None:
     """Why this path cannot be written, or None when it can."""
     if isinstance(ref, RootFile):
-        return f"Error: {ref.name} is generated from the todos and cannot be edited."
+        return f"Error: {ref.name} is generated from the tasks and cannot be edited."
     if ref.filename not in WRITABLE_FILES:
         return (
             f"Error: {ref.filename.value} is system-written. Only "
@@ -187,7 +198,7 @@ def _content_refusal(ref: TaskFile, content: str) -> str | None:
             "the entries seen least recently."
         )
     if ref.filename is GaiaTaskFile.ACTIVITY:
-        current = (ref.todo.activity_content or "").rstrip()
+        current = ref.body.rstrip()
         appended = content[len(current) :]
         # Text run onto the last line would change that entry, not add one.
         extends_last_entry = bool(current and appended.strip()) and not appended.startswith("\n")
@@ -213,7 +224,7 @@ def _unwritten_activity(stored: str, content: str) -> str | None:
     seen = set(current.splitlines())
     kept: list[str] = []
     for line in content[len(current) :].split("\n"):
-        if TIMESTAMPED_ENTRY.match(line):
+        if _TIMESTAMPED_ENTRY.match(line):
             if line in seen:
                 continue
             seen.add(line)
@@ -235,44 +246,22 @@ async def write_file(ref: GaiaTaskPath, writer: NoteWriter, content: str) -> str
     if (
         writer.background
         and ref.filename is GaiaTaskFile.CANVAS
-        and standing_rules_changed(ref.todo.canvas_content, content)
+        and standing_rules_changed(ref.body, content)
     ):
         return STANDING_RULES_NOT_YOURS
     if ref.filename is GaiaTaskFile.CANVAS:
         content = with_missing_sections(content)
-        store = write_canvas
     elif ref.filename is GaiaTaskFile.ACTIVITY:
-        unwritten = _unwritten_activity(ref.todo.activity_content or "", content)
+        unwritten = _unwritten_activity(ref.body, content)
         if unwritten is None:
             return None
         content = unwritten
-        store = write_activity
-    else:
-        store = write_observations
-    if not await store(
-        ref.todo.id, writer.user_id, content, expected_updated_at=ref.todo.updated_at
-    ):
-        # The guarded write matched nothing: either the todo is gone or a
-        # concurrent writer moved the revision. Re-read to tell them apart.
-        if await todo_repository.get(ref.todo.id, user_id=writer.user_id) is None:
-            return f"Error: tracked todo {ref.todo.id} no longer exists."
-        raise NoteConflictError(ref.todo.id)
-    try:
-        await tracked_todo_service.system_log(
-            todo_id=ref.todo.id,
-            user_id=writer.user_id,
-            event_type="CANVAS_UPDATED",
-            details=f"Agent wrote {ref.filename.value} ({len(content)} chars)",
-        )
-    except Exception as e:
-        log.warning(
-            "gaia task audit log failed",
-            error_type=type(e).__name__,
-            todo_id=ref.todo.id,
-            user_id=writer.user_id,
-            exc_info=True,
-        )
-    return None
+    kind = _KINDS[ref.filename]
+    if await replace_note(writer.user_id, ref.task.id, ref.note, kind, content):
+        return None
+    if await task_repository.get(ref.task.id, user_id=writer.user_id) is None:
+        return f"Error: the task {ref.task.id} no longer exists."
+    raise NoteConflictError(ref.task.id)
 
 
 __all__ = [

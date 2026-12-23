@@ -50,6 +50,7 @@ tool_fields = [
     "send_notification_data",
     "briefing_data",
     "memory_data",
+    "task_data",
     "todo_data",
     "code_data",
     "google_docs_data",

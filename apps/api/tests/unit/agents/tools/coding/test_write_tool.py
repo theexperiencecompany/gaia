@@ -274,7 +274,7 @@ async def test_write_task_file_emits_and_reports_exact_payloads() -> None:
 
     assert out == f"Wrote 5 bytes to {TASK_ABS}"
     mock_write.assert_awaited_once_with(task_ref, WRITER, "hello")
-    mock_log.set.assert_called_once_with(write_via="todo_document")
+    mock_log.set.assert_called_once_with(write_via="task_notes")
     mock_emit.assert_called_once_with(
         {"file_data": {"operation": "write", "path": TASK_ABS, "size_bytes": 5}},
         session_id=SESSION_ID,
@@ -303,7 +303,7 @@ async def test_maybe_write_task_file_refuses_unknown_task_path_exactly() -> None
 
     assert out == (
         f"Error: {rel} is not an editable notes file. Only canvas.md, activity.md, "
-        "observations.md under /workspace/gaia-tasks/<todo>/ can be edited."
+        "observations.md, sources.md under /workspace/gaia-tasks/<task>/ can be edited."
     )
 
 
@@ -329,7 +329,7 @@ async def test_maybe_write_task_file_logs_unexpected_failure_exactly() -> None:
     ):
         out = await _maybe_write_task_file(TASK_REL, WRITER, "x", TASK_ABS, 1, None)
 
-    assert out == "Error writing todo notes: database down"
+    assert out == "Error writing task notes: database down"
     mock_log.error.assert_called_once_with(
         "write task file failed", error_type="RuntimeError", exc_info=True
     )

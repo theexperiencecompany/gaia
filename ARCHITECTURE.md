@@ -21,10 +21,10 @@ GAIA's agent runtime is a **three-tier system**:
                       ▼
 ┌──────────────────────────────────────────────────────────────┐
 │  Executor Agent  (worker tier)                               │
-│  - Full tool registry: bash, read, retrieve_tools, todos,     │
-│    tracked_todos, memory, deep_research, ...                  │
+│  - Full tool registry: bash, read, retrieve_tools, tasks,     │
+│    memory, deep_research, ...                                 │
 │  - activate_integration(id) loads tools in-context, then act  │
-│  - Tracked-todo canvas, plan_tasks, update_tasks              │
+│  - Its tasks' notes, plan_steps, update_steps                 │
 └─────────────────────┬────────────────────────────────────────┘
                       │  execute(...) / direct calls (in-context)
                       ▼
@@ -37,7 +37,7 @@ GAIA's agent runtime is a **three-tier system**:
 └──────────────────────────────────────────────────────────────┘
 ```
 
-The whole thing is reachable from four surfaces: the **web/mobile UI**, the **voice agent** (LiveKit worker), the **bots** (Telegram / WhatsApp / Discord / Slack / iMessage), and **workflows** (scheduled / triggered runs).
+The whole thing is reachable from four surfaces: the **web/mobile UI**, the **voice agent** (LiveKit worker), the **bots** (Telegram / WhatsApp / Discord / Slack / iMessage), and **tasks** (runs something started: a time, an event, another task).
 
 ---
 
@@ -47,7 +47,7 @@ The **only** agent the user talks to. Owns the conversation thread, narrates pro
 
 ### Where it lives
 
-- `apps/api/app/services/conversation/` — the conversation runtime: `send.py` accepts a message (`POST /conversations/{id}/messages`), `step.py` answers it, `event_stream.py` serves `GET /conversations/{id}/events`. A workflow fire is not a chat turn: `execute_workflow_as_chat` (`apps/api/app/workers/tasks/workflow_tasks.py`) appends a `WorkflowFired` entry, the conversation step answers it, and the job reads the outcome off the log (`apps/api/app/services/conversation/outcome.py`).
+- `apps/api/app/services/conversation/` — the conversation runtime: `send.py` accepts a message (`POST /conversations/{id}/messages`), `step.py` answers it, `event_stream.py` serves `GET /conversations/{id}/events`. A task's run is not a chat turn: it runs on the executor in the task's own chat (§10).
 - `apps/api/app/agents/core/graph_builder/build_graph.py` — `build_comms_graph()` / `build_comms_agent()`. Comms is built with `disable_retrieve_tools=True` and end-graph hooks `[follow_up_actions_node, memory_node]`.
 - `apps/api/app/override/langgraph_bigtool/utils.py` — `State`, the graph state every tier runs on: `messages` (a `DeltaChannel`, not a plain snapshot channel), `todos`, `intent`, `integration_usernames`, `remaining_steps`. Per-run values like `user_id`, `active_todo_id` and `execution_mode` live in `config["configurable"]` (`AgentConfigurable`), not in state.
 - `apps/api/app/agents/core/messages.py` — `build_turn_context` builds a step turn's context (calendar, reply-to, file refs, presence, timezone); `services/conversation/comms_turn.py` wraps it into the comms attempt's config and prompt.
@@ -60,7 +60,7 @@ The **only** agent the user talks to. Owns the conversation thread, narrates pro
 - Background-work status (`apps/api/app/agents/core/nodes/executor_status.py`): a per-call frame telling comms whether its work is really running — RUNNING (live lock holder or background subagents), NOT running (the holder died), or nothing running (once this chat has dispatched). Read via `read_executor_activity` in `executor_queue.py`, never inferred from a stale "Task accepted". While the executor runs, the frame also carries what it has done so far: its latest plan per source and its last `EXECUTOR_PROGRESS_MAX_CALLS` tool calls with their inputs (never outputs), from `executor_progress.py`. That record is the busy-lock holder's own state, keyed by holder like its liveness key: the liveness beat renews it, releasing, reclaiming or cancelling the lock deletes it, so it lives exactly as long as the run. The same hook also appends the live state ("still running" / "ended without delivering a result") to the latest hand-off that no result, error or cancel record has answered, for that model call only: the hand-off sits next to the user's message, so a stale one out-voted the frame and comms answered retries with "already on it". Comms is told asking is always safe: unsure or on a retry, it calls `call_executor`, and the one-run-per-conversation lock plus the inbox mean that never starts a second copy.
 - Memory tools — `add_memory`, `search_memory`, `forget_memory`, `read_memory_document` (see §8).
 - Turn endings (`apps/api/app/agents/tools/comms_turn_tools.py`) — `react(emoji)` answers with a reaction on the user's message, `stay_silent(reason)` with nothing. Each is a schema-validated tool call, never a tag in reply text: `create_agent`'s `turn_ending` ends the graph after it, so no second model call follows, and `comms_events.py` reads it into the run's `Reacted` / `Silent` outcome.
-- Discovery tools (`apps/api/app/agents/tools/discovery_tools.py`) — `find_integration` and `search_public_workflows` are read-only catalogue lookups. The connect card is not one of them: comms hands connecting to the executor, whose `connect_integration` tool and integration checker are the one card source.
+- Discovery tools — `find_integrations` (`apps/api/app/agents/tools/integration_tool.py`) and `search_task_templates` (`apps/api/app/agents/tools/template_tools.py`) are read-only catalogue lookups. The connect card is not one of them: comms hands connecting to the executor, whose `connect_integration` tool and integration checker are the one card source.
 
 That's it. No `bash`. No `read`. No per-integration tools. The comms agent is a router + narrator, not a worker.
 
@@ -78,7 +78,7 @@ The worker tier. Has access to **everything** that does work.
 
 ### Initial tool IDs (the executor's initial bind set)
 
-`activate_integration`, `finish_task`, `ask_user`, `execute`, `get_tool_schema`, `plan_tasks`, `update_tasks`, `read`, `bash`, `deep_research`, `list_running_subagents`, `message_subagent`, `cancel_subagent`, `read_manual`, `create_tracked_todo`, `update_tracked_todo`, `complete_tracked_todo`, `search_todo_context`, `list_tracked_todos`, `list_trigger_fields`, `subscribe_todo_to_trigger`, `unsubscribe_todo_from_trigger`, `save_learned_skill`, `update_skill`, `get_user_instructions`, `update_user_instructions`, the browser tools (`browser_open` … `browser_close`), `write_playbook`, `decline_playbook`, `read_playbook`, `disable_playbook`, `add_device`, `approve_device_pairing`, `list_devices`, `run_on_device`.
+`activate_integration`, `finish_task`, `ask_user`, `execute`, `get_tool_schema`, `plan_steps`, `update_steps`, `read`, `bash`, `deep_research`, `list_running_subagents`, `message_subagent`, `cancel_subagent`, `read_manual`, the task tools (§10), `save_learned_skill`, `update_skill`, `get_user_instructions`, `update_user_instructions`, the browser tools (`browser_open` … `browser_close`), `write_playbook`, `decline_playbook`, `read_playbook`, `disable_playbook`, `add_device`, `approve_device_pairing`, `list_devices`, `run_on_device`.
 
 ### Handoff lifecycle (background, async)
 
@@ -105,7 +105,7 @@ One rule governs it:
 - `apps/api/app/agents/core/background/executor_capture.py` — per-stream collector for executor tool events so background/workflow runs render identically to live chat.
 - `apps/api/app/agents/core/background/executor_channel.py` — **the live channel.** `ExecutorInbox` (per-conversation pending messages), the `decide_drain` rule, the `<user_interjection>` / `<executor_interrupted>` framing, and `drain_inbox_hook`. See "Live channel" below.
 - `apps/api/app/agents/core/background/executor_queue.py` — the `busy` Redis lock (`try_acquire_lock` SET NX, `release_lock_if_owned`, `extend_lock_if_owned`; every holder renews its liveness with `keep_alive`, whose beat also re-arms the busy lock it holds (ownership-checked), so a run that outlives `EXECUTOR_BUSY_TTL` keeps its lock and that TTL is only the crash net, and `reclaim_dead_lock` is the one way a dead holder's lock is freed) plus `prepare_run_from_item` / `build_run_item`, which materialize a **detached** run — one that owns its own stream. `open_detached_stream` / `close_detached_stream` are the one way any detached run (executor or background subagent) mints its stream and ends it. There is no queue of pending runs.
-- `apps/api/app/agents/core/background/result_delivery.py` — `deliver_message_to_conversation()`, which reminders use. Executor results are not delivered here: a run ends by logging `WorkFinished`, and the step writes its reply.
+- `apps/api/app/agents/core/background/result_delivery.py` — `deliver_message_to_conversation()`. Executor results are not delivered here: a run ends by logging `WorkFinished`, and the step writes its reply.
 - `apps/api/app/agents/core/background/session.py` — `StreamSession`, `ExecutorRun`, `RunKind` (LIVE: dispatched by a comms attempt under the attempt's stream id, its session opened by `call_executor` and torn down when the run finalizes / QUEUED owns its own stream). **One session per `stream_id`** replaces the old module-level dict soup.
 - `apps/api/app/agents/core/background/redis_writer.py` — `make_redis_stream_writer(stream_id)` collects a run's tool events into its session (for `WorkFinished`'s cards); `WorkDeltas` republishes them as `work_delta` frames on the conversation's events stream.
 
@@ -134,7 +134,7 @@ Historical conversations can still hold `handoff` tool calls and `agent_type: "h
 
 - `apps/api/app/agents/core/subagents/delegation.py` — `Delegation` + `delegate()`: the ONE lifecycle of a delegated run. `spawn_subagent` only builds a `Delegation` (`SubagentMiddleware.build_delegation`); everything after is here: the checkpoint-thread claim in `RunningSubagents` (a held thread refuses the delegation), `subagent_start`/`subagent_end`, the drive loop, background dispatch, the inbox landing, the park and the resume.
 - **Background by default** (`background=True`): the tool returns an acknowledgement naming the subagent id (`subagent_row_id(tool_call_id)`, stable across replays) and the run continues as a detached task on **its own stream** (opened by `open_detached_stream`). Its frames are saved into that message at the end (`append_message_tool_data`), and its result lands in `ExecutorInbox` as `SUBAGENT_RESULT` through `deliver_to_executor`, waking a rested executor. Its `RunningSubagents` record names its own stream and the stream that dispatched it, so stopping a stream (`running_registry.stop_stream`, the one path behind Stop and `cancel_executor`) stops every run it dispatched, however deep, even after the dispatching run ended; `cancel_executor([])` stops every live one. A run the user stopped lands nothing, so it cannot restart the executor they just stopped. The web client no longer follows detached streams: it renders a conversation from its one events stream (`apps/web/src/features/chat/live/`), where a task's cards arrive as `work_delta` frames. `background=False` blocks inside the tool call and bubbles each HIL pause up to the executor (`resume_for_gate`).
-- **Headless runs block.** A workflow/scheduled-todo run (`execution_mode == "background"`) or one with no stream delivers once, so `runs_in_background` sends it blocking; parallel calls in one AI message still run concurrently.
+- **Headless runs block.** A task's run (`execution_mode == "background"`) or one with no stream delivers once, so `runs_in_background` sends it blocking; parallel calls in one AI message still run concurrently.
 - **Steering:** every run (blocking or background) is registered while it runs, so `message_subagent` reaches its `SubagentInbox` and `cancel_subagent` sets its `SubagentCancel` flag.
 - **HIL in a background run:** the run carries a `SubagentResumeItem` under configurable `subagent_resume`; the gate files it (and the thread) on every approval the run raises, with the normal card on the run's own stream. A gated call parks the run on its checkpointed thread (thread released, a park note lands in the inbox). The decision resumes it: `resolution._dispatch_decided` → `parked_resume.resume_parked_subagent` rebuilds the delegation by the tool's own builder (spawn: `spawner_of(executor graph)`) and claims the thread — a still-draining run's own park resumes on a decision that beat it. The sweep redispatches decided-unresumed subagent records like executor pauses. Ledger mode (`ENABLE_HIL_LEDGER`, on by default) never parks: the run gets `PENDING <id>` and finishes.
 
@@ -143,7 +143,6 @@ Historical conversations can still hold `handoff` tool calls and `agent_type: "h
 - `apps/api/app/agents/core/subagents/__init__.py`
 - `apps/api/app/agents/core/subagents/registry.py` — `all_subagents()` and `get_subagent_by_id()`. **Single source of truth** that combines OAuth-derived subagents + builtins. Cached per catalog version (`CatalogCached`), so it rebuilds when the instance admin enables a Composio toolkit.
 - `apps/api/app/agents/core/subagents/builtin_subagents.py` — `BUILTIN_SUBAGENTS` (currently `docgen`, `gaia_knowledge_guide`). Excluded from the marketplace.
-- `apps/api/app/agents/core/subagents/base_subagent.py` — `SubAgentFactory.create_provider_subagent()`. Wires a scoped worker graph: scoped tool dict, `SubagentMiddleware`, todo tools, Composio tools, no end-hooks (memory learning runs once per comms turn, not per subagent), checkpointer, and the three pre-model hooks. Reached at runtime only for spawn workers and dev direct-invocation.
 - `apps/api/app/agents/core/subagents/provider_subagents.py` — `create_subagent()` (provider graphs; kept for dev/tests). `register_subagent_providers()` registers lazy loaders.
 - `apps/api/app/agents/core/subagents/integration_target.py` — `get_integration_target()` (an integration id → its `Subagent` config or `CustomMcpSubagent`, Redis cached at `SUBAGENT_CACHE_PREFIX` with negative caching), kept free of connection and OAuth imports so `agent_utils` can use it without an import cycle.
 - `apps/api/app/agents/core/subagents/integration_resolution.py` — `check_integration_connection()` (Composio/OAuth gate), `check_mcp_connection()` (auth-required platform MCP and custom MCP gate, renders the connect card) and `is_per_user_mcp()`.
@@ -154,13 +153,13 @@ Historical conversations can still hold `handoff` tool calls and `agent_type: "h
 
 ### Context assembly (all five tiers)
 
-One module builds the per-run context for comms, the executor, spawned subagents and the workflow author. Tier differences are rows in a table, not divergent code paths.
+One module builds the per-run context for comms, the executor, and spawned subagents. Tier differences are rows in a table, not divergent code paths.
 
 - `apps/api/app/agents/context/slots.py` — `PromptSlot`, the canonical message order `[static, dynamic_stable, onboarding, memory_recall, …conversation…, time]`, plus the marker read/write helpers. The two constraints that fix this order (Gemini's leading-contiguous system block; longest-common-prefix cache matching) are documented there.
 - `apps/api/app/agents/context/tiers.py` — `AgentTier`, the closed set of tiers a section declares applicability against.
 - `apps/api/app/agents/context/section_context.py` — `SectionContext`, the closed shape every section reads from. Its own module so the fetchers can take it without importing the table that calls them.
 - `apps/api/app/agents/context/sections.py` — `Section(id, slot, applies_to, order, fetch)` and the section × tier table. A row points straight at its body in `fetchers.py`; the private functions here are only the sections that genuinely branch before rendering.
-- `apps/api/app/agents/context/fetchers.py` — the section bodies (memory recall, core memory, GAIA knowledge, tracked todos, connected-integrations manifest, run banners). Each takes the whole `SectionContext`, declines to render when the context it needs is absent, and degrades to `""` rather than raising.
+- `apps/api/app/agents/context/fetchers.py` — the section bodies (memory recall, core memory, GAIA knowledge, tasks, connected-integrations manifest, run banners). Each takes the whole `SectionContext`, declines to render when the context it needs is absent, and degrades to `""` rather than raising.
 - `apps/api/app/agents/context/assemble.py` — `assemble_context`: gathers the applicable sections concurrently and emits the stable + volatile system messages, degrading to an empty stable block if the gather itself fails.
 - `apps/api/app/agents/core/nodes/pre_model_hooks.py` — the hook chains each graph runs before every LLM call. `manage_system_prompts_node` runs LAST and places every message by `PromptSlot`.
 
@@ -186,7 +185,7 @@ Tests: `apps/api/tests/_harness/context_chain.py` produces the *effective* array
 
 - **Composio integrations** — `tool_registry.register_provider_tools(toolkit_name, space_name, specific_tools)` in `provider_subagents.py` loads their tools into the registry for activation; the executor runs them via `execute`. User OAuth token attached server-side via `@composio.tools.custom_tool`.
 - **MCP integrations (platform and custom)** — live tools read from the user's `MCPClient` (source of truth), not copied into the registry. `get_mcp_client(user_id)` in `apps/api/app/services/mcp/mcp_client.py`; `tools_for(integration_id)` returns them warm or reconnects, `resolve_tool_owner(tool_name)` finds which connected MCP exposes a name. Custom MCP definitions live in the `integrations` table. Activation preloads every tool schema when a server exposes at most `MCP_PRELOAD_ALL_MAX` (`app/constants/mcp.py`) tools; the executor runs them via `execute`.
-- **Always-on tools for every subagent** (in `base_subagent.py::_build_scoped_tool_dict`): `search_memory`, `read`, `bash`, `web_search_tool`, `fetch_webpages`, `deep_research`, `update_integration_instructions` (its own integration's scope only, never global), and optionally `finish_task`.
+- **Always-on tools for every subagent**: `search_memory`, `read`, `bash`, `web_search_tool`, `fetch_webpages`, `deep_research`, `update_integration_instructions` (its own integration's scope only, never global), and optionally `finish_task`.
 
 ### Subagent middleware
 
@@ -219,7 +218,7 @@ All five bots live in `apps/bots/`, share a unified command system in `libs/shar
 - `libs/shared/ts/src/bots/adapter/base.ts` — `BaseBotAdapter` abstract class. Lifecycle: `constructor` → `boot(commands)` → `initialize` → `registerCommands` → `registerEvents` → `start` → `stop`. Exposes `dispatchCommand`, `buildContext`, `handleStreamingChat`.
 - `libs/shared/ts/src/bots/adapter/base-server.ts` — `BotServer` (webhook server for WhatsApp).
 - `libs/shared/ts/src/bots/adapter/rich-renderer.ts` — `renderForPlatform` (platform-specific Markdown rendering: Slack/Telegram markdown, Discord embeds).
-- `libs/shared/ts/src/bots/commands/` — unified `BotCommand` implementations: `gaia.ts` (main `/gaia` chat), `help.ts`, `settings.ts`, `new.ts` (new conversation), `stop.ts` (cancel executor), `status.ts`, `workflow.ts` (`/workflow create/list/run`), `todo.ts`, `conversations.ts`, `auth.ts`, `unlink.ts`. Each command receives a `CommandContext` and the `GaiaClient`.
+- `libs/shared/ts/src/bots/commands/` — unified `BotCommand` implementations: `gaia.ts` (main `/gaia` chat), `help.ts`, `settings.ts`, `new.ts` (new conversation), `stop.ts` (cancel executor), `status.ts`, `workflow.ts` (GAIA's tasks: `/workflow create/list/run`), `todo.ts` (the user's own), `conversations.ts`, `auth.ts`, `unlink.ts`. Each command receives a `CommandContext` and the `GaiaClient`.
 - `libs/shared/ts/src/bots/consumer/outbound-consumer.ts` — outbound message delivery (RabbitMQ topology for cross-process fan-out).
 - `libs/shared/ts/src/bots/consumer/envelope.ts` — envelope types for cross-bot routing.
 - `libs/shared/ts/src/bots/consumer/topology.ts` — RabbitMQ exchange/queue setup.
@@ -375,7 +374,7 @@ Integration tools (Composio + MCP — the thousands) are **never bound** to the 
 - The shape lookup — one assembler (`apps/api/app/agents/tools/execute/tool_info.py::full_tool_info`), two transports: host-side bound tool `get_tool_schema(tool_name)` (`schema_tool.py`, bound wherever execute is; returns args JSON + type notation, never raw schema JSON — a provider schema can be 306K chars) and `POST /api/v1/sandbox/tool-schema` (token-authed, shares the execute budget) consumed by `gaia.schema("TOOL")`, cached one-file-per-tool at `/workspace/.gaia/tools/` (TTL cache of the host store, in GAIA's workspace dot-dir; when E2B<->JuiceFS is reliable the global-scope set moves to the shared `_system` overlay and is symlinked in, MCP scopes stay in the user workspace).
 - `apps/api/app/agents/tools/execute/unwrap.py` — `unwrap_execute_call`: the ONE unwrap every name-keyed seam imports (HIL gate `hil/utils.py::unpack_tool_call` + sibling scan, streaming `agent_utils.py::format_tool_call_entry`, analytics, timeout exemption). Without it a destructive tool classifies as the harmless proxy.
 - **Code mode (bash-driven)** — every `bash` invocation seeds a stdlib `gaia.execute()` client (`apps/api/app/services/sandbox/execute_client.py`) and injects a per-invocation HMAC token (`apps/api/app/services/sandbox/execute_token.py`) into that command's process env, TTL-bound to the command's own timeout. Scripts call GAIA tools via `from gaia import execute`; the sandbox's only door back is `POST /api/v1/sandbox/execute` (`apps/api/app/api/v1/endpoints/sandbox_execute.py`, token-auth, WorkOS-excluded) → the same dispatch core; credentials never enter the sandbox. **No approval gate by design** — the blast radius is bounded server-side instead: per-token call budget + per-minute rate limit + an audit entry per call (see `execute_client.py` for the threat model). Ships dark until `SANDBOX_EXECUTE_TOKEN_SECRET`/`SANDBOX_EXECUTE_CALLBACK_URL` are set.
-- Internal tools (coding, orchestration, memory, todos, webpage/research) still bind directly, as does the `use_direct_tools` subagent fast path (which binds its whole space wholesale) — the proxy covers the retrieval-based long tail, and declared `auto_bind_tools`/`extra_initial_tools` split by kind: internal names bind at startup, integration names preload as schema docs in context and run via `execute`.
+- Internal tools (coding, orchestration, memory, tasks, webpage/research) still bind directly — the proxy covers the retrieval-based long tail, and declared `auto_bind_tools`/`extra_initial_tools` split by kind: internal names bind at startup, integration names preload as schema docs in context and run via `execute`.
 
 ### 9.2 Tool discovery (`retrieve_tools`)
 
@@ -392,18 +391,15 @@ Integration tools (Composio + MCP — the thousands) are **never bound** to the 
 
 - `apps/api/app/agents/tools/executor_tool.py` — `call_executor`, `cancel_executor` (see §3).
 - `apps/api/app/agents/tools/finish_task_tool.py` — `finish_task` (subagents signal completion with the final answer; absence = normal AIMessage). The executor binds it too and declares an `outcome` (`OutcomeState`: done / schedule / subscribe).
-- `apps/api/app/agents/tools/ask_user_tool.py` — `ask_user`, the executor's other ending: one question only the user can answer (an integration, a resource to pick or share, a login, a plan choice, a yes before an irreversible action), optionally `resume_when_connected=<integration>`. It ends the run (the executor graph's `turn_ending`) with the question as its result; `WorkFinished.awaits_decision` marks it. The question is a wait (`WaitCondition.QUESTION_ANSWERED`, subject = the asking conversation, waiter = the run's chat, todo or workflow, live `QUESTION_TTL` = 3 days) in `services/wait_service.py`, told to the user on the approvals' path (`hil/notify.notify_question_pending`, only from GAIA's own chats). The next `call_executor` in that conversation takes it (`take_question`) and continues the same executor thread with the answer (`wait_prompts.question_answered_brief`); a met wait of the same waiter (connecting the integration) answers it by event: a todo runs on its parked thread, a workflow fire closes it. While it is open a todo's scheduled fires are held (`tracked_todo_tasks._asking_result`: next occurrence, or a one-time todo's check at the expiry) and a workflow's scheduled fire is skipped (`workflow_tasks._skip_asking_fire`). Expiry is quiet: the next fire runs normally.
-- `apps/api/app/agents/core/outcome_review.py` — `review_outcome` checks that declared outcome against the delegation's successful tool calls (done needs work, schedule a reminder or a scheduled/recurring tracked todo, subscribe a trigger watch). An unbacked declaration is nudged once (`create_agent._after_finish_task`), then delivered under an "unverified" note; a verified one picks the reply shape (`comms_prompts.outcome_delivery_note`, appended in `executor_runner._review_outcome_note`). `app/agents/core/delegation_window.py` owns `current_delegation` / `running_turn_start`, the slice every per-run check counts over.
+- `apps/api/app/agents/tools/ask_user_tool.py` — `ask_user`, the executor's other ending: one question only the user can answer (an integration, a resource to pick or share, a login, a plan choice, a yes before an irreversible action), optionally `resume_when_connected=<integration>`. It ends the run (the executor graph's `turn_ending`) with the question as its result; `WorkFinished.awaits_decision` marks it. The question is a wait (`WaitCondition.QUESTION_ANSWERED`, subject = the asking conversation, waiter = the run's chat or task, live `QUESTION_TTL` = 3 days) in `services/wait_service.py`, told to the user on the approvals' path (`hil/notify.notify_question_pending`, only from GAIA's own chats). The next `call_executor` in that conversation takes it (`take_question`) and continues the same executor thread with the answer (`wait_prompts.question_answered_brief`); a met wait of the same waiter (connecting the integration) answers it by event: the task goes on in the chat that asked. While it is open the task starts nothing else (`services/tasks/engine/checks.py`). Expiry is quiet: the next run goes ahead.
+- `apps/api/app/agents/core/outcome_review.py` — `review_outcome` checks that declared outcome against the delegation's successful tool calls (done needs work, schedule a reminder or a task with a time, subscribe a task that listens). An unbacked declaration is nudged once (`create_agent._after_finish_task`), then delivered under an "unverified" note; a verified one picks the reply shape (`comms_prompts.outcome_delivery_note`, appended in `executor_runner._review_outcome_note`). `app/agents/core/delegation_window.py` owns `current_delegation` / `running_turn_start`, the slice every per-run check counts over.
 - `apps/api/app/agents/tools/skill_tools.py` — see §7.
 
-### 9.5 Workflows, todos, notifications, etc.
+### 9.5 Tasks, notifications, etc.
 
-- `apps/api/app/agents/tools/workflow_tool.py` + `workflow_shared_tools.py` — see §10.
+- `apps/api/app/agents/tools/task_tools.py` + `template_tools.py` — see §10.
 - `apps/api/app/agents/tools/notification_tool.py` — see §11.
-- `apps/api/app/agents/tools/reminder_tool.py` — reminders.
-- `apps/api/app/agents/tools/todo_tool.py` — classic user-facing todos.
-- `apps/api/app/agents/tools/todo_tools.py` — `plan_tasks`, `update_tasks` (in-state todo channel).
-- `apps/api/app/agents/tools/tracked_todo_tools.py` — see §12.
+- `apps/api/app/agents/tools/step_tools.py` — `plan_steps`, `update_steps`, the run's own work list (§12).
 - `apps/api/app/agents/tools/instructions_tools.py` — `get_user_instructions` / `update_user_instructions` (executor: any scope) and `update_integration_instructions` (subagents: an integration scope, never global); see §16 Prompt layers.
 - `apps/api/app/agents/tools/integration_tool.py` — integration-agnostic tools.
 - `apps/api/app/agents/tools/research_tool.py` — `deep_research` (Tavily + multi-source synthesis).
@@ -416,35 +412,35 @@ Integration tools (Composio + MCP — the thousands) are **never bound** to the 
 
 ---
 
-## 10. Workflows
+## 10. Tasks
 
-- `apps/api/app/services/workflow/`
-  - `service.py` — `WorkflowService` CRUD.
-  - `trigger_service.py` — `TriggerService` (composio triggers: gmail, calendar, slack, github, linear, todoist, sheets, docs).
-  - `scheduler.py` — cron-based scheduled workflow execution.
-  - `queue_service.py` — workflow execution queue.
-  - `execution_service.py` — execution records and the fire's failure types.
-  - A fire runs on the conversation step: `WorkflowFired{run: WorkflowRun}` (`apps/api/app/models/conversation_log_models.py`) carries the workflow card, trigger context, execution id (the run-record key), the fire's busy-lock reservation and timezone; `comms_turn.build_comms_turn` builds the turn from it, and `await_outcome` reports the run back to the ARQ job.
-  - `generation_service.py` — AI workflow generation from natural language.
-  - `context_extractor.py` — `WorkflowContextExtractor` (extracts context from conversation).
-  - `workflow_subagent.py` — `WorkflowSubagentRunner` (subagent that generates workflows).
-  - `subagent_output.py` — parses subagent JSON responses.
-  - `trigger_search.py` — trigger search for `search_triggers` tool.
-  - `notifications.py` — workflow notification rules.
-  - `validators.py` — workflow validation.
-  - `conversation_service.py` — conversation-bound workflows.
-- `apps/api/app/agents/tools/workflow_tool.py` — `create_workflow`, `list_workflows`, `search_triggers`, `run_workflow`, etc. Uses `WorkflowSubagentRunner`. Direct creation for simple triggers; confirmation-required for integration triggers with config fields.
-- `apps/api/app/agents/tools/workflow_shared_tools.py` — `SUBAGENT_WORKFLOW_TOOLS` shared between executor and the workflow subagent.
-- `apps/api/app/models/workflow_models.py` — `Workflow`, `CreateWorkflowRequest`, `UpdateWorkflowRequest`, `WorkflowExecutionRequest`, `WorkflowExecutionResponse`, `WorkflowStatusResponse`, `TriggerConfig`, `TriggerType`, `PublicWorkflowsResponse`.
-- `apps/api/app/models/trigger_config.py` — `TriggerConfig`, `TriggerConfigFieldSchema`, `WorkflowTriggerSchema`.
-- `apps/api/app/services/system_workflows/`
-  - `provisioner.py` — auto-provisions workflows on integration connect.
-  - `definitions/` — built-in workflows: `definitions/calendar.py` (calendar-triggered workflows). Gmail gets the Inbox desk tracked todo instead (`app/services/todos/inbox_desk.py`).
-  - `behaviour.py` + `registry.py` — what each system workflow declares beside its definition (listed, pausable, notify on failure, its cron, the queue its fires run on, and the work each fire starts ahead of itself); the engine reads `behaviour_of(key)`. The briefs (`definitions/briefing.py`) run on the brief queue and refresh their scouts on the scout queue `SCOUT_REFRESH_LEAD` before the slot (`workers/tasks/scout_tasks.refresh_scouts_task`), so the brief takes the refreshed results and runs scouts itself only when none are waiting.
+One table, `tasks`, holds everything to be done: the user's own to-dos and reminders (`assignee = user`) and what GAIA does (`assignee = gaia`). A reminder is a to-do with a bell. What starts a task is a row of `task_triggers`: a time, a schedule, an app's event, a webhook, another task finishing, or a watch. Tables: `apps/api/app/db/tables/tasks.py`; models: `apps/api/app/models/task_models.py`; API: `apps/api/app/api/v1/endpoints/tasks.py`, `task_templates.py`, `webhook_tasks.py` (a task's own link).
+
+**Where a task stands is worked out, never stored** (`apps/api/app/services/tasks/state.py`): paused, waiting, needs you, running and done all come from the rows.
+
+- `apps/api/app/services/tasks/writing.py` — every change, each one transaction; `making.py` asks the app first when a trigger listens to one; `reading.py` — the list, the panel and the runs; `keeping_up.py` — what follows a commit (folder, search, open pages, counts).
+- `apps/api/app/services/tasks/engine/` — one engine for everything that starts, holds or ends a task:
+  - `starting.py` — a tick each few seconds scans `next_fire_at`; a start locks the task, checks it is still due, moves the clock, writes the run and owes the worker its job (outbox), all together. So no run starts twice, and none is lost to a crash.
+  - `arriving.py` + `hearing.py` — an event is stored once, then a burst starts one run after a quiet minute. `calling.py` is the webhook side.
+  - `running.py` + `finishing.py` — one worker takes a run, renews its lease while it works, and closes it exactly once. A run that may have acted is never tried again by itself; a harmless failure is, after 1 h and 4 h.
+  - `checks.py` — what stops a run before it spends anything: no plan, no usage left, a missing app, an open question.
+  - `agent.py` + `prompt.py` — the run itself, on the executor in the task's own chat. `shortcuts.py` — a repeating task may be done from its playbook (`apps/api/app/services/workflow/playbook/`).
+  - `delivering.py` — tell the user now, in the next brief, or only on the task. `failing.py` says a run of failures once.
+  - `reminding.py` + `telling.py` — a reminder rings once, and is asked about once more if ignored.
+  - `next_look.py` — a task of GAIA's never stays open with nothing to wake it.
+  - `pausing.py` + `circumstances.py` — switched off when a plan lapses or an app signs out, back on when that ends. One the user switched off stays off.
+- `apps/api/app/services/tasks/watching/` — "tell me when": the model plans a watch once, then plain code reads the page, feed or price.
+- `apps/api/app/services/tasks/offering.py` — the one thing GAIA offers to take off a to-do the user wrote.
+- `apps/api/app/services/triggers/` — each app's events, conditions, and the "only if" gate. `apps/api/app/services/workflow/trigger_service.py` registers them with Composio.
+- `apps/api/app/agents/tools/task_tools.py` — `create_task`, `update_task`, `start_task_when`, `stop_starting_task`, `complete_task`, `delete_tasks`, `run_task`, `list_tasks`, `get_task`, `search_tasks`, `find_events`, `event_fields`. `template_tools.py` — copying one from Explore.
+- **GAIA's notes** are files per task under `/workspace/gaia-tasks/<slug>-<shortid>/`: `canvas.md` (what to recall, with `## Done when` and `## Evidence`), `activity.md` (dated log), and more by kind. `apps/api/app/services/gaia_task_files.py` routes those paths to `task_documents`; the folder on disk is a read-only copy (`gaia_tasks_fs.py`). `canvas_markdown.py` holds the canvas to its sections.
+- `outcome_review.task_left_asleep` flags a run whose brief carries `TASK_REARM_TAG` and neither finishes the task nor says when to look next.
+- **GAIA's own tasks** (`apps/api/app/services/system_workflows/`): `provisioner.py` sets them up when an app connects, `definitions/` declares them; the Inbox desk is `apps/api/app/services/tasks/desk.py`.
+  - `behaviour.py` + `registry.py` — what each system task declares beside its definition (listed, pausable, notify on failure, its cron, the queue its runs use on, and the work each run starts ahead of itself); the engine reads `behaviour_of(key)`. The briefs (`definitions/briefing.py`) run on the brief queue and refresh their scouts on the scout queue `SCOUT_REFRESH_LEAD` before the slot (`workers/tasks/scout_tasks.refresh_scouts_task`), so the brief takes the refreshed results and runs scouts itself only when none are waiting.
 - `apps/api/app/workers/queue_workers.py` — the arq Workers serving their own queues inside the API process, each with its own concurrency (brief fires and scout refreshes: `brief_workers.py`, sized by `constants/brief_slots.py`). Started last by the API lifespan (`app/core/lifespan.py`), closed first; one that stops on its own takes the process down. There is no separate worker service: jobs run inside the API process (`gaia-backend`).
-- `apps/api/app/services/scheduler_service.py` — `ScheduledTaskStatus` model + scheduler.
-- `apps/api/app/agents/prompts/workflow_prompts.py` — `WORKFLOW_AUTO_NOTIFY_SECTION`, `WORKFLOW_SILENT_NOTIFY_SECTION`.
-- Frontend: `libs/shared/ts/src/types/workflow.ts`, `libs/shared/ts/src/api/workflowsApi.ts`, `libs/shared/ts/src/hooks/useWorkflowsBase.ts`, `libs/shared/ts/src/workflows/`.
+- Search: `apps/api/app/db/vector/task_vectors.py` (one vector per task over its words and notes). `scripts/reindex_vectors.py` re-derives them.
+- Frontend: `apps/web/src/features/tasks/`.
+- Hard cases are simulated on real Postgres in `apps/api/tests/contracts/postgres/test_tasks_*.py`; the promises are listed in `verification/rules/tasks.yaml`.
 
 ---
 
@@ -464,38 +460,9 @@ Integration tools (Composio + MCP — the thousands) are **never bound** to the 
 
 ---
 
-## 12. Todos (three parallel systems)
+## 12. The run's own work list
 
-### A) Lightweight in-conversation todos (in-state task list)
-
-- `apps/api/app/agents/tools/todo_tools.py` — `plan_tasks`, `update_tasks`. Uses `InjectedState` and `Command(update=...)` to write directly to the `todos` channel. Emits `todo_progress` events via `get_stream_writer()`.
-- `create_todo_pre_model_hook` injects task context into the latest non-memory SystemMessage before each LLM call.
-
-### B) Tracked todos (durable, file-backed notes, cross-conversation)
-
-- `apps/api/app/agents/tools/tracked_todo_tools.py` — `create_tracked_todo`, `update_tracked_todo`, `complete_tracked_todo`, `search_todo_context`, `list_tracked_todos` (lifecycle + metadata only). Backed by `apps/api/app/services/tracked_todo_service.py`, with completion and run scheduling in `apps/api/app/services/todos/tracked_lifecycle.py` (below both it and `todo_service.py`). Supports cron recurrence + timezone-aware fire times.
-- Every scheduled or triggered run (`apps/api/app/workers/tasks/tracked_todo_tasks.py`) runs on the executor directly, never through comms, from the todo's canvas, activity and references (`apps/api/app/agents/core/background/todo_run.py`). Tracked todos never get a workflow (a playbook replay would freeze the calls); classic todos (C) still auto-generate one.
-- A scheduled fire runs only if the todo's stored `scheduled_at` still names it: ARQ cannot cancel a deferred job, so that check is how a reschedule retires the old one.
-- A trigger subscription may end on its own (`apps/api/app/services/triggers/subscription_lifetime.py`): `max_fires` is spent by one atomic claim per matching event (the last fire's run is told, then the watch is deleted; a failed fire gives its claim back), and `expires_at` is an ARQ job per subscription (`apps/api/app/workers/tasks/trigger_expiry_tasks.py`) that wakes the todo with `gaia_subscription_expired` when the watch never fired and deletes it quietly when it did. A cron sweep re-arms an expiry whose job was lost.
-- The run's result is delivered once, by `apps/api/app/agents/core/background/todo_run_delivery.py`: comms decides whether it is worth a message (or calls `stay_silent`), `notify_on_run` is read at the end of the run, and activity.md records the outcome either way. A todo whose kind sets its own report form (`ExternalRefSource.owns_report_form`: the Inbox desk, an email thread) has its report sent as written, so its run says when that report holds nothing for the user: `finish_task(nothing_for_user=true)`, read by `outcome_review`, sends nothing without asking comms.
-- Working notes are two files per todo, `/workspace/gaia-tasks/<slug>-<shortid>/canvas.md` (recall doc) and `activity.md` (dated log), which the executor reads and edits with the generic `read`/`edit`/`write` tools.
-- Ownership: every tracked todo carries `## Done when` and `## Evidence` canvas sections (`create_tracked_todo(done_when=, evidence=)`), and is never left open with nothing to wake it. `outcome_review.todo_left_asleep` flags a delegation that creates one with no schedule, recurrence or watch and arms nothing after, or a run whose brief carries `TODO_REARM_TAG` (added by `todo_run_prompt` when the todo has no recurrence and no watch sure to wake it: a watch with an `expires_at` that has fired ends quietly at that deadline, `TriggerSubscription.assures_a_wake`) and neither closes nor re-arms it; both get one completion nudge, then deliver as unverified. Comms hands news about an active tracked todo to the executor bound to it, which checks Done when and closes or moves it.
-- `apps/api/app/services/gaia_task_files.py` — routes those paths inside the file tools to the todo document (`canvas_content` / `activity_content`), so the notes work in native dev with no JuiceFS and the disk tree stays a read-only projection.
-- `apps/api/app/services/todo_canvas_storage.py` — read/write/append, through the todos repository, for canvas, activity and log bodies; every write re-embeds the todo's canvas in Postgres (`canvas_embeddings`).
-- `apps/api/app/services/todo_activity.py` — the code-written half of activity.md: every lifecycle event (schedule and delivery changes with who made them, runs and their outcome, watches, trigger fires, retries, failure, completion) as `- <time> [event] detail`. The agent's own writes to activity.md are append-only, and canvas.md writes must keep the template's sections once each with no log inside (`canvas_markdown.canvas_problems`).
-- `apps/api/app/services/canvas_markdown.py` — section helpers, the canvas shape rules, and `normalize_canvas` (activity-like sections and dated blocks → activity.md, repeated sections merged, missing sections added), which creation and the maintenance sweep apply.
-- `apps/api/app/db/repositories/todos.py` — `todo_repository` over the `todos` table.
-- `apps/api/app/services/user_todos_fs.py` — VFS projection of todos.
-- `apps/api/app/services/gaia_tasks_fs.py` — VFS projection of GAIA tasks.
-- `apps/api/app/models/todo_models.py` — `TodoModel`, `TodoUpdateRequest`, `TodoResponse`, `Priority`, `ProjectCreate`, `SubTask`.
-- `apps/api/app/constants/todos.py` — `GAIA_TRACKED_LABEL`.
-- `apps/api/app/db/vector/canvas_vectors.py` — pgvector-backed `search_canvas_context` for cross-todo semantic search; `todo_vector_utils.py` does the same for todos. `scripts/reindex_vectors.py` (release step `fill_user_vectors`) re-derives todo, canvas, document and public-integration vectors from their Postgres rows.
-
-### C) Classic user-facing todos (CRUD UI)
-
-- `apps/api/app/agents/tools/todo_tool.py` — `create_todo`, `update_todo`, `delete_todo`, `bulk_complete_todos`, `bulk_move_todos`, etc.
-- `apps/api/app/services/todos/todo_service.py`, `todo_bulk_service.py`, `sync_service.py` — service layer.
-- Frontend: `libs/shared/ts/src/types/todo.ts`, `libs/shared/ts/src/api/todosApi.ts`, `libs/shared/ts/src/hooks/useTodosBase.ts`, `libs/shared/ts/src/todos/`.
+`apps/api/app/agents/tools/step_tools.py` — `plan_steps`, `update_steps`. They write the graph's `todos` channel through `InjectedState` and `Command(update=...)` and stream progress. A hook puts the open steps in front of the model before each call. They live only as long as the run: anything that must outlast it is a task (§10).
 
 ---
 
@@ -536,12 +503,11 @@ Integration tools (Composio + MCP — the thousands) are **never bound** to the 
 ## 16. Cross-Cutting Concerns
 
 - **Tracing** — LangSmith (`@traceable` decorators in `executor_runner.py`) + Langfuse (`trace_id_for_message` in `app/config/langfuse.py`).
-- **Rate limiting** — `apps/api/app/api/v1/middleware/tiered_rate_limiter.py`, `apps/api/app/decorators/rate_limiting.py`. Used by `notification_tool`, `workflow_tool`, `bash`, `read`, etc.
+- **Rate limiting** — `apps/api/app/api/v1/middleware/tiered_rate_limiter.py`, `apps/api/app/decorators/rate_limiting.py`. Used by `notification_tool`, `bash`, `read`, etc.
 - **Entitlements (paid-only gate)** — `apps/api/app/api/v1/middleware/entitlement.py` + `entitlement_allowlist.py`. Deny-by-default: **every new authenticated route 402s unless its prefix is added to `FREE_PATH_PREFIXES`**. Distinct from rate limiting — that caps how much a plan may use, this blocks a plan with none at all. Workers and the bot router are outside the middleware and gate themselves with `app/decorators/entitlements.py`. See `apps/api/CLAUDE.md` § Entitlements.
 - **WebSocket** — `apps/api/app/core/websocket_manager.py` (real-time bot/event push).
 - **Caching** — `apps/api/app/decorators/caching.py` (`Cacheable`, `CacheInvalidator`).
 - **API client (TS)** — `libs/shared/ts/src/api/apiClient.ts`, `queryBuilder.ts`, `responseNormalizer.ts`.
-- **Validation schemas (TS)** — `libs/shared/ts/src/validation/` (Zod for workflowSchemas, todoSchemas, reminderSchemas).
 - **Workspace path helpers** — `apps/api/app/agents/workspace/paths.py` (canonical `/workspace/...` paths, session_dir, runs_log_dir).
 - **Namespace derivation** — `apps/api/app/helpers/namespace_utils.py` (derives tool namespace from integration_id + server_url).
 - **Wide-event logging** — `libs/shared/py/wide_events.py` (used throughout for structured logging with `log.set(...)`).
@@ -555,10 +521,10 @@ What an agent sees, in injection order:
 | Platform rules (safety, privacy, approvals, tool and output contracts) | static prompts (`comms_prompts.py`, `subagent_prompts.py`, `agent_template.py`) | `STATIC` | engineers |
 | Product defaults (tone, format, proactivity) | same static prompts | `STATIC` | engineers |
 | Standing instructions: `global` scope for every tier, an integration's scope for that integration's work | `user_instructions` table via `app/services/user_instructions_service.py`, rendered by `app/agents/prompts/user_instructions_prompts.py` | `DYNAMIC_STABLE` (sections `global_instructions`, `integration_instructions`) | the user (`/api/v1/instructions/{scope}`, revision-guarded) and the agent (`update_user_instructions`) |
-| Task context (active tracked todo, workflow brief, memory recall, time) | `app/agents/context/fetchers.py` | `TODO_CONTEXT` / `MEMORY_RECALL` / `TIME` | nobody; injected per run |
+| Task context (the task being done, memory recall, time) | `app/agents/context/fetchers.py` | `TODO_CONTEXT` / `MEMORY_RECALL` / `TIME` | nobody; injected per run |
 | Skill instructions | `skills` collection + builtin skills, read on demand | tool results | the user and the agent (`save_learned_skill`, `update_skill`) |
 
-Precedence (`INSTRUCTION_PRECEDENCE_RULES`, in the comms, executor and base subagent static prompts): platform rules always win; among user-level sources the more specific wins (current message, then the active task's notes, then the skill for the task, then standing instructions); memories and tracked-todo notes are facts and state, never instructions.
+Precedence (`INSTRUCTION_PRECEDENCE_RULES`, in the comms, executor and base subagent static prompts): platform rules always win; among user-level sources the more specific wins (current message, then the active task's notes, then the skill for the task, then standing instructions); memories and task notes are facts and state, never instructions.
 
 Enforcement: the boundaries that matter are code, not prompt text (the HIL gate, tool permissions, integration scoping), so no instruction can switch them off. Standing instructions are fenced in a `<user_instructions scope="...">` block whose tags are escaped inside user text, so the content cannot close the fence. Routing: a lasting preference about how GAIA behaves is a standing instruction; a reusable procedure is a skill; ongoing work and its state is a tracked todo; facts about the user are memory.
 
@@ -606,7 +572,8 @@ The executor drives a real browser itself, by writing Python, inside its own run
 | Change bot command behavior | `libs/shared/ts/src/bots/commands/<command>.ts` |
 | Change voice STT/TTS/VAD | `apps/voice-agent/src/agent.py` + `apps/voice-agent/src/config.py` |
 | Change memory projection | `apps/api/app/memory/projection.py` + `apps/api/app/services/memory_fs.py` |
-| Change workflow triggers | `apps/api/app/services/workflow/trigger_service.py` + `apps/api/app/models/trigger_config.py` |
-| Change tracked-todo notes (canvas.md / activity.md) | `apps/api/app/services/gaia_task_files.py` + `apps/api/app/services/todo_canvas_storage.py` |
+| Change what a task can listen to | `apps/api/app/services/workflow/trigger_service.py` + `apps/api/app/models/trigger_config.py` |
+| Change when a task starts, stops or tries again | `apps/api/app/services/tasks/engine/` |
+| Change GAIA's notes about a task (canvas.md / activity.md) | `apps/api/app/services/gaia_task_files.py` + `apps/api/app/services/tasks/notes.py` |
 | Change sandbox behavior | `apps/api/app/services/sandbox/{pool,lifecycle,shard_router}.py` |
 | Change notification routing | `apps/api/app/services/notification/orchestrator.py` + `apps/api/app/services/outbound_delivery.py` |

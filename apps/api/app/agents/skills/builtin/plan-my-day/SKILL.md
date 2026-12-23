@@ -1,6 +1,6 @@
 ---
 name: plan-my-day
-description: "Cross-provider daily planner: gather context from calendar, todos, linear, GitHub, and more. Synthesize into a prioritized action plan."
+description: "Cross-provider daily planner: gather context from calendar, tasks, linear, GitHub, and more. Synthesize into a prioritized action plan."
 target: executor
 ---
 
@@ -15,6 +15,7 @@ This skill orchestrates across multiple providers to build a complete picture of
 
 ## Tools Used
 - **Google Calendar**: `GOOGLECALENDAR_CUSTOM_GET_DAY_SUMMARY`, `GOOGLECALENDAR_CUSTOM_FETCH_EVENTS`
+- **GAIA's Tasks page**: `list_tasks`
 - **Todoist**: `TODOIST_GET_ALL_TASKS`
 - **Linear**: `LINEAR_CUSTOM_GET_MY_TASKS`, `LINEAR_CUSTOM_GET_ACTIVE_SPRINT`
 - **GitHub**: `GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS`
@@ -42,14 +43,16 @@ GOOGLECALENDAR_CUSTOM_FETCH_EVENTS(
 
 ### Phase 1: Context Gathering
 - **Calendar**: Call `GOOGLECALENDAR_CUSTOM_GET_DAY_SUMMARY` to get the user's schedule, next event, and busy hours for today.
-- **Todos**: Call `TODOIST_GET_ALL_TASKS` with `filter="overdue | today"` to get high-priority tasks.
+- **Tasks**: Call `list_tasks(who="user", due_by=<today>)` for what is on their page, and `list_tasks(needs_user=true)` for GAIA's work stuck on them.
+- **Todoist**: If connected, call `TODOIST_GET_ALL_TASKS` with `filter="overdue | today"` to get high-priority tasks.
 - **Linear**: Call `LINEAR_CUSTOM_GET_MY_TASKS` to see active issues assigned to the user.
 - **GitHub**: Call `GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS` with `q="assignee:me state:open"` if GitHub integration is active.
 
 ## Step 2: Gather Task Context
 
-**Todoist/Todo tasks due today:**
+**Tasks due today or overdue:**
 ```
+list_tasks(who="user", due_by=<today>)
 TODOIST_GET_ALL_TASKS(filter="today | overdue")
 ```
 

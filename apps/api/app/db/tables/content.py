@@ -60,9 +60,9 @@ _LIVE: ColumnElement[bool] = not_(column("revoked", Boolean))
 _WORKSPACE_FILE = f"target_type = '{ShortLinkTargetType.WORKSPACE_FILE.value}'"
 #: The column each record target's id is stored in: a key to its kind's table.
 RECORD_TARGET_COLUMNS: dict[ShortLinkTargetType, str] = {
-    ShortLinkTargetType.TODO_DELIVERABLE: "target_todo_id",
+    ShortLinkTargetType.TODO_DELIVERABLE: "target_task_id",
     ShortLinkTargetType.BRIEFING: "target_briefing_id",
-    ShortLinkTargetType.WORKFLOW_RUN: "target_execution_id",
+    ShortLinkTargetType.WORKFLOW_RUN: "target_task_run_id",
     ShortLinkTargetType.OPENUI_ARTIFACT: "target_artifact_id",
 }
 #: The key column of every target kind; only its own kind's may be set.
@@ -165,9 +165,9 @@ class ShortLinkRow(Base):
     slug: Mapped[str] = mapped_column(Text, nullable=False)
     target_type: Mapped[str] = mapped_column(Text, nullable=False)
     # Deleting a target clears its key: the link stays, the tombstone that answers 410 for it.
-    target_todo_id: Mapped[str | None] = mapped_column(Text)
+    target_task_id: Mapped[str | None] = mapped_column(Text)
     target_briefing_id: Mapped[str | None] = mapped_column(Text)
-    target_execution_id: Mapped[str | None] = mapped_column(Text)
+    target_task_run_id: Mapped[str | None] = mapped_column(Text)
     target_artifact_id: Mapped[str | None] = mapped_column(Text)
     target_conversation_id: Mapped[str | None] = mapped_column(Text)
     #: A workspace file's path in its chat's workspace, kept when the chat goes.
@@ -204,14 +204,9 @@ class ShortLinkRow(Base):
         one_of("snapshot_rejected", members(PublishRejection)),
         one_of("snapshot_max_access", members(LinkAccess)),
         one_of("snapshot_restricted_by", members(ContentRestriction)),
-        owned_reference("target_todo_id", "todos", OnDelete.SET_NULL),
+        owned_reference("target_task_id", "tasks", OnDelete.SET_NULL),
         owned_reference("target_briefing_id", "briefings", OnDelete.SET_NULL),
-        owned_reference(
-            "target_execution_id",
-            "workflow_executions",
-            OnDelete.SET_NULL,
-            parent_key="execution_id",
-        ),
+        owned_reference("target_task_run_id", "task_runs", OnDelete.SET_NULL),
         owned_reference("target_artifact_id", "artifacts", OnDelete.SET_NULL),
         owned_reference(
             "target_conversation_id",

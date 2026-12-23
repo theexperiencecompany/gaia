@@ -46,7 +46,7 @@ _PAYLOADS: TypeAdapter[StreamPayload] = TypeAdapter(StreamPayload)
 _PAYLOAD_KEYS = frozenset(StreamPayloadType)
 #: The graph node that runs the model; only its updates announce tool calls.
 _MODEL_NODE = "agent"
-_TODO_TOOLS = frozenset({"plan_tasks", "update_tasks"})
+_TODO_TOOLS = frozenset({"plan_steps", "update_steps"})
 
 
 class _SubagentToolOutput(BaseModel):
@@ -99,7 +99,7 @@ class _McpAppEntry(BaseModel):
 
 
 class _ToolMessageKwargs(BaseModel):
-    """The additional_kwargs the todo tools stamp on their ToolMessages."""
+    """The additional_kwargs the task tools stamp on their ToolMessages."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -287,7 +287,7 @@ async def _tool_message_payloads(
     user_id: str | None,
 ) -> AsyncGenerator[StreamPayload]:
     """Yield a ToolMessage's tool output, plus any deferred mcp_app card."""
-    # Todo tools already stream todo_progress.
+    # Task tools already stream todo_progress.
     if (
         chunk.name in _TODO_TOOLS
         or chunk.name in TURN_ENDING_TOOL_NAMES

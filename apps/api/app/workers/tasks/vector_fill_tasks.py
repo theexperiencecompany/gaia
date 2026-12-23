@@ -1,4 +1,4 @@
-"""Hourly catch-up that gives every memory, episode, todo, canvas, file and published integration a vector.
+"""Hourly catch-up that gives every memory, episode, task, canvas, file and published integration a vector.
 
 A vector goes missing when the release that wrote the row predates the pgvector write path
 (the deploy window) or when an embed write failed and was left for repair. The fill is idempotent

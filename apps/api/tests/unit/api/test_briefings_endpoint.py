@@ -23,13 +23,13 @@ from app.api.v1.endpoints.briefings import (
 )
 from app.config.settings import settings
 from app.constants.briefing import (
-    DAILY_BRIEFING_WORKFLOW_KEY,
+    DAILY_BRIEFING_TASK_KEY,
     BriefingKind,
     DailyBriefDays,
     EditionChoice,
     EditionFamily,
 )
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskDelivery
 from app.models.brief_document_models import (
     BriefCardRecord,
     BriefingModel,
@@ -319,7 +319,8 @@ async def test_postmarks_tags_the_wide_event_with_the_collected_count() -> None:
 
 PAID = "app.services.briefing.schedule.is_paid"
 STATE_FOR = "app.db.repositories.briefing_state.briefing_state_repository.state_for"
-SYSTEM_WORKFLOWS = "app.services.briefing.schedule.workflow_repository.find_system_workflows"
+
+NEXT_BRIEF = "app.services.briefing.schedule.task_trigger_repository.system_task_due"
 
 
 def _state(**fields: object) -> BriefingStateDocument:
@@ -330,11 +331,10 @@ class TestBriefingScheduleEndpoints:
     async def test_an_unset_user_reads_daily_at_8_with_the_weekly_digest(
         self, client: AsyncClient
     ) -> None:
-        daily = MagicMock(system_workflow_key=DAILY_BRIEFING_WORKFLOW_KEY, activated=True)
-        daily.trigger_config.next_run = datetime(2026, 10, 15, 2, 30, tzinfo=UTC)
+        next_at = datetime(2026, 10, 15, 2, 30, tzinfo=UTC)
         with (
             patch(PAID, new_callable=AsyncMock, return_value=True),
-            patch(SYSTEM_WORKFLOWS, new_callable=AsyncMock, return_value=[daily]),
+            patch(NEXT_BRIEF, new_callable=AsyncMock, return_value=next_at) as due,
             patch(
                 "app.services.user_service.user_repository.get",
                 new_callable=AsyncMock,
@@ -345,6 +345,7 @@ class TestBriefingScheduleEndpoints:
             response = await client.get(f"{BASE}/schedule")
 
         get.assert_awaited_once_with(FAKE_USER_ID)
+        due.assert_awaited_once_with(FAKE_USER_ID, DAILY_BRIEFING_TASK_KEY)
         assert response.status_code == 200
         assert response.json() == {
             **_DEFAULT_SCHEDULE_JSON,
@@ -418,7 +419,7 @@ class TestBriefingScheduleEndpoints:
             FAKE_USER_ID,
             wanted,
             "settings",
-            workflow_deliveries={},
+            task_deliveries={},
         )
         get_user.assert_awaited_once_with(FAKE_USER_ID)
 
@@ -428,13 +429,12 @@ class TestBriefingScheduleEndpoints:
         with patch(f"{MODULE}.set_briefing_schedule", new_callable=AsyncMock) as setter:
             response = await client.put(
                 f"{BASE}/schedule",
-                json={**_DEFAULT_SCHEDULE_JSON, "workflow_deliveries": {"wf-1": "now"}},
+                json={**_DEFAULT_SCHEDULE_JSON, "task_deliveries": {"wf-1": "now"}},
             )
 
         assert response.status_code == 422
         assert (
-            "workflow_deliveries is only accepted when daily and weekly are both off"
-            in response.text
+            "task_deliveries is only accepted when daily and weekly are both off" in response.text
         )
         setter.assert_not_awaited()
 
@@ -447,11 +447,11 @@ class TestBriefingScheduleEndpoints:
             BriefingScheduleUpdate(
                 daily=schedule.daily,
                 weekly=schedule.weekly,
-                workflow_deliveries={"wf-1": WorkflowDelivery.NOW},
+                task_deliveries={"wf-1": TaskDelivery.NOW},
             )
 
         assert [error["msg"] for error in refused.value.errors()] == [
-            "Value error, workflow_deliveries is only accepted when daily and weekly are both off"
+            "Value error, task_deliveries is only accepted when daily and weekly are both off"
         ]
 
     @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 """The workflow cards' payloads: a draft the user confirms, and a workflow created without one."""
 
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskDelivery
 from app.models.trigger_gate_models import GateCondition
 from app.models.workflow_models import TriggerType
 from app.schemas.common import ResponseModel
@@ -19,11 +19,11 @@ class WorkflowDraftData(ResponseModel):
     cron_expression: str | None
     runs_only_when: GateCondition | None
     direct_create: bool
-    delivery: WorkflowDelivery
+    delivery: TaskDelivery
 
 
 class WorkflowCreatedTriggerConfig(ResponseModel):
-    """The trigger the created workflow runs on."""
+    """The trigger the created task run on."""
 
     type: TriggerType
     cron_expression: str | None

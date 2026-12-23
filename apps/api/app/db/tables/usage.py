@@ -78,8 +78,8 @@ class LLMCallRow(Base):
     conversation_id: Mapped[str | None] = mapped_column(Text)
     lane_thread: Mapped[str | None] = mapped_column(Text)
     root_request_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.HTTP_REQUEST))
-    workflow_id: Mapped[str | None] = mapped_column(Text)
-    workflow_execution_id: Mapped[str | None] = mapped_column(Text)
+    task_id: Mapped[str | None] = mapped_column(Text)
+    task_run_id: Mapped[str | None] = mapped_column(Text)
     job_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.ARQ_JOB))
     task_name: Mapped[str | None] = mapped_column(Text)
     cause_seq: Mapped[int | None] = mapped_column(Integer)
@@ -94,16 +94,11 @@ class LLMCallRow(Base):
         owned_reference(
             "conversation_id", "conversations", OnDelete.SET_NULL, parent_key="conversation_id"
         ),
-        owned_reference("workflow_id", "workflows", OnDelete.SET_NULL),
-        owned_reference(
-            "workflow_execution_id",
-            "workflow_executions",
-            OnDelete.SET_NULL,
-            parent_key="execution_id",
-        ),
+        owned_reference("task_id", "tasks", OnDelete.SET_NULL),
+        owned_reference("task_run_id", "task_runs", OnDelete.SET_NULL),
         # A key with a NULL user_id goes unchecked, and an ownerless call runs in no one's chat.
         CheckConstraint(
-            "user_id IS NOT NULL OR num_nulls(conversation_id, workflow_id, workflow_execution_id) = 3",
+            "user_id IS NOT NULL OR num_nulls(conversation_id, task_id, task_run_id) = 3",
             name="run_ids_need_owner",
         ),
         one_of("cost_source", literal_members(LLMCallDocument, "cost_source")),
@@ -130,16 +125,16 @@ class LLMCallRow(Base):
             postgresql_where=text("charge_to_budget"),
         ),
         Index(
-            "ix_llm_calls_workflow_id_user_id",
-            "workflow_id",
+            "ix_llm_calls_task_id_user_id",
+            "task_id",
             "user_id",
-            postgresql_where=text("workflow_id IS NOT NULL"),
+            postgresql_where=text("task_id IS NOT NULL"),
         ),
         Index(
-            "ix_llm_calls_workflow_execution_id_user_id",
-            "workflow_execution_id",
+            "ix_llm_calls_task_run_id_user_id",
+            "task_run_id",
             "user_id",
-            postgresql_where=text("workflow_execution_id IS NOT NULL"),
+            postgresql_where=text("task_run_id IS NOT NULL"),
         ),
         Index(
             "ix_llm_calls_backfill_key",

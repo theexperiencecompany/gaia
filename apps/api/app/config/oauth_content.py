@@ -34,7 +34,7 @@ GOOGLECALENDAR_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA manages your calendar automatically",
-            body="GAIA can monitor your calendar, send you proactive reminders before events, and trigger workflows, like sending a Slack message when a meeting is about to start.",
+            body="GAIA can monitor your calendar, send you proactive reminders before events, and start tasks, like sending a Slack message when a meeting is about to start.",
         ),
     ],
     faqs=[
@@ -76,7 +76,7 @@ GOOGLEDOCS_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA writes, edits, and organises your docs",
-            body="GAIA can create new documents with proper structure, update existing ones, search your Drive for content, and even trigger workflows when documents are created or modified.",
+            body="GAIA can create new documents with proper structure, update existing ones, search your Drive for content, and even start a task when documents are created or modified.",
         ),
     ],
     faqs=[
@@ -147,7 +147,7 @@ GMAIL_CONTENT = IntegrationContent(
         "Get a briefing every morning of what needs your reply, what you're waiting on, and today's events",
         "Search your inbox by topic, sender, or keyword instantly from chat",
         'Reply to emails with a quick instruction like "reply and say I\'ll join at 3 PM"',
-        "Trigger workflows when specific emails arrive, like logging leads from contact form submissions",
+        "Start a GAIA task when specific emails arrive, like logging leads from contact form submissions",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -173,8 +173,8 @@ GMAIL_CONTENT = IntegrationContent(
             answer="GAIA requests Gmail read access to search and summarise emails when you ask, and to read new mail once a day for your morning inbox briefing. You can change when that briefing runs, or stop it, by telling GAIA.",
         ),
         IntegrationFAQ(
-            question="Can I set up email-based triggers for workflows?",
-            answer="Yes. You can create GAIA workflows that fire when emails matching specific criteria arrive, for example from a particular sender, with a subject keyword, or containing attachments.",
+            question="Can I set up email-based triggers for tasks?",
+            answer="Yes. You can give GAIA tasks that start when emails matching specific criteria arrive, for example from a particular sender, with a subject keyword, or containing attachments.",
         ),
         IntegrationFAQ(
             question="Does GAIA store copies of my emails?",
@@ -189,7 +189,7 @@ NOTION_CONTENT = IntegrationContent(
         "Search across your entire Notion workspace and pull out specific information instantly",
         "Add meeting notes, action items, or journal entries to Notion without opening the app",
         "Query Notion databases: filter, sort, and summarise records with natural language",
-        "Trigger workflows when new Notion pages are created in a specific database",
+        "Start a GAIA task when new Notion pages are created in a specific database",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -244,7 +244,7 @@ TWITTER_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA keeps you on top of Twitter",
-            body="Set up monitoring workflows: GAIA can alert you when you get mentioned, summarise trending discussions in your niche, or help you maintain a consistent posting schedule.",
+            body="Set up monitoring tasks: GAIA can alert you when you get mentioned, summarise trending discussions in your niche, or help you maintain a consistent posting schedule.",
         ),
     ],
     faqs=[
@@ -262,7 +262,7 @@ TWITTER_CONTENT = IntegrationContent(
         ),
         IntegrationFAQ(
             question="Does GAIA support scheduling tweets?",
-            answer="GAIA can post tweets immediately on your behalf. For scheduled posting, combine it with GAIA workflows: set a trigger time and GAIA will post at the specified time.",
+            answer="GAIA can post tweets immediately on your behalf. For scheduled posting, combine it with a GAIA task: set a time and GAIA will post at the specified time.",
         ),
     ],
 )
@@ -273,7 +273,7 @@ GOOGLESHEETS_CONTENT = IntegrationContent(
         "Query spreadsheet data with plain English, like 'what's the total revenue in column D for March?'",
         "Create new spreadsheets with pre-filled data from a short description",
         "Update or overwrite cell ranges without touching a formula",
-        "Trigger workflows when new rows are added to a tracking sheet",
+        "Start a GAIA task when new rows are added to a tracking sheet",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -328,7 +328,7 @@ LINKEDIN_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA helps you build your professional presence",
-            body="Set up content workflows: GAIA can draft and post weekly thought leadership updates, research your target accounts automatically, or alert you to job openings matching your criteria.",
+            body="Set up content tasks: GAIA can draft and post weekly thought leadership updates, research your target accounts automatically, or alert you to job openings matching your criteria.",
         ),
     ],
     faqs=[
@@ -357,7 +357,7 @@ GITHUB_CONTENT = IntegrationContent(
         "Get a daily summary of open pull requests, failing CI checks, and pending reviews",
         "Search code, commits, and issues across all your repositories with plain English",
         "Automate release notes from merged PRs with a single instruction",
-        "Trigger GAIA workflows when a PR is opened, merged, or a CI check fails",
+        "Start a GAIA task when a PR is opened, merged, or a CI check fails",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -388,7 +388,7 @@ GITHUB_CONTENT = IntegrationContent(
         ),
         IntegrationFAQ(
             question="Does GAIA support GitHub Actions?",
-            answer="GAIA can trigger workflow dispatches and monitor workflow run status. For full CI/CD visibility, you can set up triggers that alert you when GitHub Actions runs complete or fail.",
+            answer="GAIA can trigger workflow dispatches and monitor task run status. For full CI/CD visibility, you can set up triggers that alert you when GitHub Actions runs complete or fail.",
         ),
     ],
 )
@@ -412,7 +412,7 @@ REDDIT_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA monitors Reddit for you",
-            body="Set up Reddit monitoring workflows: GAIA can alert you when your brand is mentioned, track competitor discussions, or surface the most upvoted posts in your niche daily.",
+            body="Set up Reddit monitoring tasks: GAIA can alert you when your brand is mentioned, track competitor discussions, or surface the most upvoted posts in your niche daily.",
         ),
     ],
     faqs=[
@@ -483,7 +483,7 @@ LINEAR_CONTENT = IntegrationContent(
         "Get a daily standup summary: open issues, blockers, and what's in progress on your team",
         "Move issues between cycles or change their status with a plain English command",
         "Search for issues by keyword, assignee, or label instantly from chat",
-        "Trigger GAIA workflows when Linear issues are created, updated, or completed",
+        "Start a GAIA task when Linear issues are created, updated, or completed",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -523,9 +523,9 @@ SLACK_CONTENT = IntegrationContent(
     use_cases=[
         "Send messages to any Slack channel or DM directly from GAIA chat",
         "Get a summary of what was discussed in a Slack channel while you were away",
-        "Set up GAIA to post automated updates to Slack, like daily briefings or workflow results",
+        "Set up GAIA to post automated updates to Slack, like daily briefings or task results",
         "Search Slack for past conversations, decisions, or files with plain English",
-        "Trigger GAIA workflows when specific messages are posted in a Slack channel",
+        "Start a GAIA task when specific messages are posted in a Slack channel",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -555,8 +555,8 @@ SLACK_CONTENT = IntegrationContent(
             answer="Yes. GAIA can read channel history and summarise discussions, decisions, or action items from any channel it has access to.",
         ),
         IntegrationFAQ(
-            question="Can I use Slack messages as triggers for GAIA workflows?",
-            answer="Yes. You can set up GAIA workflows that fire when specific messages are posted in a Slack channel, for example notifying you when someone posts in #on-call or #alerts.",
+            question="Can I use Slack messages as triggers for GAIA tasks?",
+            answer="Yes. You can give GAIA tasks that start when specific messages are posted in a Slack channel, for example notifying you when someone posts in #on-call or #alerts.",
         ),
     ],
 )
@@ -567,7 +567,7 @@ HUBSPOT_CONTENT = IntegrationContent(
         "Get a pipeline summary (open deals, stage distribution, and total value) without opening HubSpot",
         "Log calls, emails, and notes to CRM records with a quick chat message",
         "Search for contacts or deals by name, company, or deal stage instantly",
-        "Run scheduled workflows that report on your pipeline, like a Monday summary of open deals",
+        "Have repeating tasks that report on your pipeline, like a Monday summary of open deals",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -580,7 +580,7 @@ HUBSPOT_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA keeps your pipeline moving",
-            body="Pair HubSpot with workflows: a scheduled workflow can post a weekly pipeline report to Slack, and a Gmail-triggered workflow can add a contact when a new lead emails you.",
+            body="Pair HubSpot with tasks: a repeating task can post a weekly pipeline report to Slack, and a task started by new mail can add a contact when a new lead emails you.",
         ),
     ],
     faqs=[
@@ -609,7 +609,7 @@ GOOGLETASKS_CONTENT = IntegrationContent(
         "Get a list of all your due tasks for today or this week from a single question",
         "Mark tasks as complete without opening Google Tasks",
         "Organise tasks into lists by project or area of life",
-        "Set up workflows that automatically create Google Tasks from emails or calendar events",
+        "Set up tasks that automatically create Google Tasks from emails or calendar events",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -639,8 +639,8 @@ GOOGLETASKS_CONTENT = IntegrationContent(
             answer="Yes. Ask GAIA to complete a task by describing it and it will find the matching task and mark it done.",
         ),
         IntegrationFAQ(
-            question="How is Google Tasks different from GAIA's built-in Todos?",
-            answer="GAIA's built-in Todos are stored in your GAIA account. Google Tasks syncs with your existing Google Tasks lists, useful if you already manage tasks in Gmail or Google Calendar.",
+            question="How is Google Tasks different from GAIA's own tasks?",
+            answer="GAIA's own tasks are stored in your GAIA account. Google Tasks syncs with your existing Google Tasks lists, useful if you already manage tasks in Gmail or Google Calendar.",
         ),
     ],
 )
@@ -651,7 +651,7 @@ TODOIST_CONTENT = IntegrationContent(
         "Get a daily briefing of your Todoist tasks due today delivered to your chat",
         "Complete, reschedule, or reprioritise tasks with a quick plain English message",
         "Search and filter tasks across all projects without opening Todoist",
-        "Trigger GAIA workflows when high-priority tasks are overdue",
+        "Start a GAIA task when high-priority tasks are overdue",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -693,7 +693,7 @@ MICROSOFT_TEAMS_CONTENT = IntegrationContent(
         "Get a summary of what was discussed in a Teams channel while you were away",
         "Post automated updates from other tools into Teams channels",
         "Search Teams conversations for past decisions, links, or files",
-        "Run scheduled workflows that scan your Teams channels for keywords and send you a digest",
+        "Have repeating tasks that scan your Teams channels for keywords and send you a digest",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -735,7 +735,7 @@ ZOOM_CONTENT = IntegrationContent(
         "Get a list of your upcoming Zoom meetings for today or this week",
         "Generate Zoom meeting links instantly and share them in chat",
         "Access meeting recordings and get a summary of what was discussed",
-        "Run scheduled workflows that log new meeting recordings and summaries to Notion",
+        "Have repeating tasks that log new meeting recordings and summaries to Notion",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -748,7 +748,7 @@ ZOOM_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA keeps you on top of your Zoom activity",
-            body="Pair Zoom with workflows: a calendar-triggered workflow can send the meeting link to participants via Slack before a call, and a scheduled workflow can log new recordings to Notion.",
+            body="Pair Zoom with tasks: a task started by a calendar event can send the meeting link to participants via Slack before a call, and a repeating task can log new recordings to Notion.",
         ),
     ],
     faqs=[
@@ -861,7 +861,7 @@ ASANA_CONTENT = IntegrationContent(
         "Get a daily summary of tasks due today and what's overdue across all your projects",
         "Update task status, due dates, and assignees with a plain English command",
         "Search for tasks across all your Asana projects by keyword or assignee",
-        "Trigger GAIA workflows when tasks are completed or new ones are added to a project",
+        "Start a GAIA task when tasks are completed or new ones are added to a project",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -903,7 +903,7 @@ TRELLO_CONTENT = IntegrationContent(
         "Get a summary of what's in progress, blocked, or done across your Trello boards",
         "Move cards between lists with a plain English command, no drag and drop needed",
         "Add labels, due dates, and checklists to cards by describing what you want",
-        "Run scheduled workflows that summarise your boards, like a weekly digest of what moved to Done",
+        "Have repeating tasks that summarise your boards, like a weekly digest of what moved to Done",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -916,7 +916,7 @@ TRELLO_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA automates your Trello workflow",
-            body="Pair Trello with workflows: a Gmail-triggered workflow can turn incoming emails into cards, and a scheduled workflow can post a weekly board summary to Slack.",
+            body="Pair Trello with tasks: a task started by new mail can turn incoming emails into cards, and a repeating task can post a weekly board summary to Slack.",
         ),
     ],
     faqs=[
@@ -987,7 +987,7 @@ CLICKUP_CONTENT = IntegrationContent(
         "Get a daily overview of what's due, in progress, and overdue across your ClickUp workspace",
         "Update task status, priority, and assignees with a quick plain English message",
         "Search tasks across all your ClickUp Spaces by keyword, tag, or assignee",
-        "Run scheduled workflows that report which ClickUp tasks changed status",
+        "Have repeating tasks that report which ClickUp tasks changed status",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -1238,7 +1238,7 @@ AGENTMAIL_CONTENT = IntegrationContent(
         "Give GAIA its own email inbox to send and receive emails on your behalf",
         "Set up GAIA as an email agent that handles inbound requests automatically",
         "Send emails from a dedicated GAIA address without using your personal Gmail",
-        "Build automated email workflows where GAIA receives, processes, and responds to emails",
+        "Build email tasks where GAIA receives, processes, and responds to emails",
         "Use email as a trigger source for GAIA automations",
     ],
     how_it_works=[
@@ -1252,7 +1252,7 @@ AGENTMAIL_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA becomes an autonomous email agent",
-            body="Set up email handling workflows: GAIA can monitor its AgentMail inbox, classify incoming emails, trigger actions based on content, and respond autonomously to routine requests.",
+            body="Set up email handling tasks: GAIA can monitor its AgentMail inbox, classify incoming emails, trigger actions based on content, and respond autonomously to routine requests.",
         ),
     ],
     faqs=[
@@ -1294,7 +1294,7 @@ POSTHOG_CONTENT = IntegrationContent(
         ),
         IntegrationHowItWorksStep(
             title="GAIA surfaces product insights proactively",
-            body="Set up analytics workflows: GAIA can send a weekly product metrics summary to Slack, alert you when a key event count drops, or help you investigate anomalies in user behaviour.",
+            body="Set up analytics tasks: GAIA can send a weekly product metrics summary to Slack, alert you when a key event count drops, or help you investigate anomalies in user behaviour.",
         ),
     ],
     faqs=[
@@ -1323,7 +1323,7 @@ CALCOM_CONTENT = IntegrationContent(
         "Book a meeting on any of your event types by saying who and roughly when, and GAIA finds an open slot",
         "Reschedule or cancel a booking in plain English without opening Cal.com",
         "Get the right booking link for the right meeting type whenever you need to share one",
-        "Run a scheduled workflow that briefs you every morning on the day's Cal.com bookings",
+        "Have a repeating task that briefs you every morning on the day's Cal.com bookings",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -1365,7 +1365,7 @@ CALENDLY_CONTENT = IntegrationContent(
         "Generate a single-use scheduling link for one person in seconds",
         "Check which times are still open on an event type before you share it",
         "Cancel a scheduled Calendly meeting with a reason, after you approve it",
-        "Get a daily briefing of new Calendly bookings through a scheduled workflow",
+        "Get a daily briefing of new Calendly bookings through a repeating task",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -1449,7 +1449,7 @@ JIRA_CONTENT = IntegrationContent(
         "Create Jira issues by describing the bug or task, and GAIA fills in the project and type",
         "Move issues through your workflow with a plain English command",
         "Turn meeting notes into Jira issues with owners and descriptions",
-        "Get a weekly summary of what your team moved to Done through a scheduled workflow",
+        "Get a weekly summary of what your team moved to Done through a repeating task",
     ],
     how_it_works=[
         IntegrationHowItWorksStep(
@@ -1527,89 +1527,6 @@ DROPBOX_CONTENT = IntegrationContent(
     ],
 )
 
-TODOS_CONTENT = IntegrationContent(
-    use_cases=[
-        "Capture a task the moment you think of it, GAIA files it with the right project and due date",
-        "See everything due today across all your projects in one morning briefing",
-        "Turn action items from emails and meetings into tracked todos automatically",
-        "Prioritise your day by asking GAIA what matters most right now",
-        "Bulk-organise tasks by project, label, or priority with a single instruction",
-    ],
-    how_it_works=[
-        IntegrationHowItWorksStep(
-            title="Todos are built into GAIA",
-            body='There is nothing to connect. Just say "remind me to call the accountant tomorrow at 10 AM" or "add renew passports to my personal project" and the todo is created instantly.',
-        ),
-        IntegrationHowItWorksStep(
-            title="Manage tasks in plain English",
-            body='Say "show me everything due this week" or "move the launch tasks to Friday". GAIA lists, updates, completes, and searches your todos conversationally.',
-        ),
-        IntegrationHowItWorksStep(
-            title="GAIA keeps them current on its own",
-            body="Todos surface in your daily briefings, renewal reminders fire on schedule, and overdue items get flagged before they slip.",
-        ),
-    ],
-    faqs=[
-        IntegrationFAQ(
-            question="Do I need to connect anything to use Todos?",
-            answer="No. Todos are GAIA's built-in task system, so they work from your first conversation with no setup or OAuth required.",
-        ),
-        IntegrationFAQ(
-            question="Can GAIA remind me about a todo at a specific time?",
-            answer="Yes. Ask GAIA to remind you about a todo at a set time and it schedules a reminder that arrives in your GAIA chat when it fires.",
-        ),
-        IntegrationFAQ(
-            question="How are Todos different from Todoist or Google Tasks?",
-            answer="Todos live inside GAIA, so the assistant itself creates, tracks, and follows up on them as part of any workflow. You can also connect Todoist or Google Tasks if you want GAIA to manage those instead.",
-        ),
-        IntegrationFAQ(
-            question="Can I organise todos into projects?",
-            answer="Yes. Todos support projects, labels, priorities, and due dates, and you can reorganise them in bulk just by asking.",
-        ),
-    ],
-)
-
-REMINDERS_CONTENT = IntegrationContent(
-    use_cases=[
-        "Get nudged about anything at the right time, without setting phone alarms",
-        "Schedule recurring reminders for weekly reports, bill payments, and check-ins",
-        "Have GAIA remind you right before a meeting with the context attached",
-        "Snooze anything you are not ready for and be reminded again later",
-        "Turn any conversation into a future reminder with one sentence",
-    ],
-    how_it_works=[
-        IntegrationHowItWorksStep(
-            title="Reminders are built into GAIA",
-            body='There is nothing to connect. Just say "remind me to water the plants every Sunday" or "remind me in 20 minutes to check the oven" and GAIA schedules it.',
-        ),
-        IntegrationHowItWorksStep(
-            title="GAIA delivers them where you already are",
-            body="Reminders arrive in your GAIA chat on time, with the context of what you asked for, so you can act on them immediately.",
-        ),
-        IntegrationHowItWorksStep(
-            title="Recurring schedules just keep working",
-            body="Daily, weekly, or custom schedules repeat automatically until you change or delete them. Say the word and GAIA adjusts the schedule.",
-        ),
-    ],
-    faqs=[
-        IntegrationFAQ(
-            question="Do I need to connect anything to use Reminders?",
-            answer="No. Reminders are GAIA's built-in scheduling system and work from your first conversation with no setup required.",
-        ),
-        IntegrationFAQ(
-            question="Can I set recurring reminders?",
-            answer="Yes. Daily standup prep, weekly reviews, monthly bills, GAIA repeats any reminder on the schedule you describe.",
-        ),
-        IntegrationFAQ(
-            question="Where do reminders get delivered?",
-            answer="Reminders arrive as GAIA chat messages at the scheduled time, with the original context attached so you know exactly what they are about.",
-        ),
-        IntegrationFAQ(
-            question="How are Reminders different from Todos with due dates?",
-            answer="Todos track work to be done; reminders are time-based nudges. Use a todo when something needs doing, and a reminder when you need to be told at a specific moment.",
-        ),
-    ],
-)
 
 SKILLS_CONTENT = IntegrationContent(
     use_cases=[
@@ -1643,8 +1560,8 @@ SKILLS_CONTENT = IntegrationContent(
             answer="Yes. GAIA can install skills directly from a GitHub repository URL, so community procedures are one sentence away.",
         ),
         IntegrationFAQ(
-            question="What is the difference between a skill and a workflow?",
-            answer="A skill is a reusable procedure GAIA follows inside a conversation; a workflow is a scheduled or triggered automation that runs on its own. Skills teach how, workflows handle when.",
+            question="What is the difference between a skill and a task?",
+            answer="A skill is a reusable procedure GAIA follows inside a conversation; a repeating task runs on its own, on a schedule or when something happens. Skills teach how, tasks handle when.",
         ),
         IntegrationFAQ(
             question="Can I limit a skill to one project?",

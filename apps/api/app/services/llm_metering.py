@@ -3,7 +3,7 @@
 Two seams produce LLM spend and neither can see the other: LLMAccountingMiddleware
 charges the user's day/month budget for everything run through an agent graph
 (also passing root_request_id for the per-request token ceiling); ainvoke_structured
-records auxiliary one-shot calls (memory, follow-ups, onboarding, workflow
+records auxiliary one-shot calls (memory, follow-ups, onboarding, task
 generation) for COGS observability only (charge_to_budget=False), since
 background work must never consume the user's allowance.
 
@@ -68,7 +68,7 @@ from app.services.cost_budget import record_model_call_usage
 from app.services.llm_usage_analytics import capture_llm_call
 from app.utils.background_tasks import spawn_background_task
 from app.utils.hot_path import after_reply_shown
-from shared.py.wide_events import current_workflow_execution_id, log
+from shared.py.wide_events import TaskRunContext, current_task_run, log
 
 # Exception types per :func:`classify_error_family`. Curated tuples rather than
 # message matching, and ordered most-specific-first at the call site.
@@ -198,9 +198,10 @@ class _WideEventAmbient(BaseModel):
 
 @dataclass(frozen=True)
 class _AmbientWorker:
-    """Worker/workflow identity of the call in flight; all None outside a boundary."""
+    """Worker and task identity of the call in flight; all None outside a boundary."""
 
-    workflow_execution_id: str | None
+    task_id: str | None
+    task_run_id: str | None
     job_id: str | None
     task_name: str | None
 
@@ -250,7 +251,6 @@ class LLMCallContext:
     conversation_id: str | None = None
     #: LangGraph's checkpoint thread, wrapper included.
     thread_id: str | None = None
-    workflow_id: str | None = None
     #: Wall time of the provider call, where the seam wraps the invocation.
     duration_ms: int | None = None
     #: Why the provider stopped generating (``extract_finish_reason``).
@@ -293,16 +293,17 @@ def _ambient_wide_event() -> _WideEventAmbient:
 
 
 def _ambient_worker_context() -> _AmbientWorker:
-    """Worker/workflow identity for the call in flight, from the wide event.
+    """Worker and task identity for the call in flight, from the wide event.
 
     job_id/task_name come from arq_task's wide_task boundary,
-    workflow_execution_id from the workflow task — the same ContextVar the
-    llm_call log line is built from, so the ledger and wide event agree by
-    construction. Empty (None) outside a boundary.
+    the task and its run from the run's boundary — the same ContextVar
+    the llm_call log line is built from, so the ledger and wide event agree. Empty (None) outside a boundary.
     """
     fields = _ambient_wide_event()
+    run: TaskRunContext = current_task_run()
     return _AmbientWorker(
-        workflow_execution_id=current_workflow_execution_id(),
+        task_id=run.get("task_id") or None,
+        task_run_id=run.get("id") or None,
         job_id=fields.job_id or None,
         task_name=fields.task or None,
     )
@@ -334,8 +335,8 @@ def _build_ledger_document(call: _PricedCall, context: LLMCallContext) -> LLMCal
         conversation_id=context.conversation_id or lane.conversation_id,
         lane_thread=lane.lane_thread,
         root_request_id=call.root_request_id,
-        workflow_id=context.workflow_id,
-        workflow_execution_id=ambient.workflow_execution_id,
+        task_id=ambient.task_id,
+        task_run_id=ambient.task_run_id,
         job_id=ambient.job_id,
         task_name=ambient.task_name,
         cause_seq=context.cause_seq,
@@ -711,7 +712,7 @@ def resolve_channel(
     """Which surface originated this call, from the run's own configurable.
 
     conversation_source comes from the entry point, inherited by every child agent. A run
-    with none books to a BackgroundCostChannel: WORKFLOW, TODO (a tracked todo's run), or
+    with none books to a BackgroundCostChannel: TODO (a task's run), or
     SYSTEM when marked background. KNOWN GAP: voice reports "web".
     """
     source = configurable.get("conversation_source")
@@ -723,9 +724,7 @@ def resolve_channel(
     ambient = _ambient_wide_event().conversation_source
     if ambient:
         return ConversationSource(ambient)
-    if configurable.get("workflow_id"):
-        return BackgroundCostChannel.WORKFLOW
-    if configurable.get("active_todo_id"):
+    if configurable.get("active_task_id"):
         return BackgroundCostChannel.TODO
     if background or configurable.get("source_category") == _BACKGROUND_SOURCE_CATEGORY:
         return BackgroundCostChannel.SYSTEM

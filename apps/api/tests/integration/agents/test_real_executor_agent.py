@@ -12,9 +12,9 @@ from langgraph.store.memory import InMemoryStore
 from langgraph.types import Command
 import pytest
 
-from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
+from app.agents.prompts.task_agent_prompts import TASKS_SYSTEM_PROMPT
 from app.agents.templates.agent_template import get_executor_prompt
-from app.agents.tools.todo_tools import create_todo_tools
+from app.agents.tools.step_tools import create_step_tools
 from app.constants.agents import AgentTag, leading_agent_tag
 from app.constants.general import ASK_USER_TOOL_NAME
 from tests.helpers import create_fake_llm_with_tool_calls
@@ -43,11 +43,11 @@ def _make_mock_tool_registry():
     added or removed) without hard-coding specific tool names.
     """
     from app.agents.core.graph_builder.build_graph import EXECUTOR_INITIAL_TOOL_IDS
-    from app.agents.tools.todo_tools import TODO_TOOL_NAMES
+    from app.agents.tools.step_tools import STEP_TOOL_NAMES
 
     # Todo tools are injected by build_executor_graph itself, so they do NOT
     # come from the ToolRegistry mock.
-    injected_by_graph = TODO_TOOL_NAMES
+    injected_by_graph = STEP_TOOL_NAMES
 
     tool_dict = {
         tid: _make_stub_tool(tid)
@@ -136,18 +136,18 @@ class TestTodoTools:
 
     def test_executor_static_prompt_carries_the_todo_instructions(self):
         """The todo instructions ride the executor's static prompt, not a per-call message."""
-        assert TODO_SYSTEM_PROMPT in get_executor_prompt()
+        assert TASKS_SYSTEM_PROMPT in get_executor_prompt()
 
-    async def test_plan_tasks_result_states_the_plan(self):
-        """plan_tasks' ToolMessage carries the rendered plan, so the thread holds the plan where it was set."""
-        plan_tasks = next(t for t in create_todo_tools(source="executor") if t.name == "plan_tasks")
-        result = await plan_tasks.ainvoke(
+    async def test_plan_steps_result_states_the_plan(self):
+        """plan_steps' ToolMessage carries the rendered plan, so the thread holds the plan where it was set."""
+        plan_steps = next(t for t in create_step_tools(source="executor") if t.name == "plan_steps")
+        result = await plan_steps.ainvoke(
             {
                 "type": "tool_call",
                 "id": "call-plan",
-                "name": "plan_tasks",
+                "name": "plan_steps",
                 "args": {
-                    "tasks": [
+                    "steps": [
                         {"content": "Step 1: complete the task"},
                         {"content": "Step 2: report back"},
                     ]
@@ -162,19 +162,19 @@ class TestTodoTools:
         assert isinstance(message, ToolMessage)
         assert message.tool_call_id == "call-plan"
         content = str(message.content)
-        assert "## Current Tasks" in content
+        assert "## Your steps" in content
         assert f"({todos[0]['id']}) Step 1: complete the task" in content
         assert f"({todos[1]['id']}) Step 2: report back" in content
 
     def test_todo_tool_names_constant_is_correct(self):
-        """TODO_TOOL_NAMES must match the actual tools returned by create_todo_tools."""
-        from app.agents.tools.todo_tools import TODO_TOOL_NAMES, create_todo_tools
+        """STEP_TOOL_NAMES must match the actual tools returned by create_step_tools."""
+        from app.agents.tools.step_tools import STEP_TOOL_NAMES, create_step_tools
 
-        tools = create_todo_tools(source="executor")
+        tools = create_step_tools(source="executor")
         actual_names = {t.name for t in tools}
-        assert actual_names == TODO_TOOL_NAMES, (
-            f"TODO_TOOL_NAMES {TODO_TOOL_NAMES} does not match "
-            f"tools from create_todo_tools: {actual_names}"
+        assert actual_names == STEP_TOOL_NAMES, (
+            f"STEP_TOOL_NAMES {STEP_TOOL_NAMES} does not match "
+            f"tools from create_step_tools: {actual_names}"
         )
-        # plan_tasks must always be present
-        assert "plan_tasks" in TODO_TOOL_NAMES
+        # plan_steps must always be present
+        assert "plan_steps" in STEP_TOOL_NAMES

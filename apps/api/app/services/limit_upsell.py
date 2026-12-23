@@ -5,8 +5,8 @@ limiter, the cost-budget gate, the mid-run budget stop, the bot burst limit).
 schedule_limit_upsell sends a FREE user at most one email a week (deduped in
 the senders). origin picks the email: an
 interactive hit (the user did something and was blocked) gets the upsell
-pitch; a background hit (a workflow run the user never initiated) gets an
-informative "your workflows are taking a break" email instead — telling a
+pitch; a background hit (a task run the user never initiated) gets an
+informative "your tasks are taking a break" email instead — telling a
 user who hasn't touched the app that *they* hit *their* limit reads as a bug.
 Never blocks or raises into the caller: losing a marketing email must not
 affect the 429 itself.
@@ -18,7 +18,7 @@ from app.models.payment_models import PlanType
 from app.services.analytics_service import capture
 from app.services.email.senders import (
     send_limit_reached_email,
-    send_workflows_paused_email,
+    send_tasks_paused_email,
 )
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import AnalyticsId
@@ -74,7 +74,7 @@ def schedule_limit_upsell(
 async def _run(user_id: str, feature_key: str, origin: LimitHitOrigin) -> None:
     try:
         if origin == LimitHitOrigin.BACKGROUND:
-            await send_workflows_paused_email(user_id)
+            await send_tasks_paused_email(user_id)
         else:
             await send_limit_reached_email(user_id, feature_key)
     except Exception as e:

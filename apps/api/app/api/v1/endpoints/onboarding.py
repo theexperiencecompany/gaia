@@ -7,10 +7,7 @@ from pydantic import BaseModel
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.log_tags import LogTag
-from app.constants.todos import ONBOARDING_TODO_LIMIT
-from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
-from app.db.repositories.workflows import workflow_repository
 from app.decorators import require_active_subscription, tiered_rate_limit
 from app.models.onboarding_models import (
     ConfirmedSocialProfile,
@@ -18,8 +15,6 @@ from app.models.onboarding_models import (
     OnboardingResetResponse,
     PersistedTriageSummary,
     PersonalizationResponse,
-    PersonalizationTodo,
-    PersonalizationWorkflow,
     PersonalizationWritingStyle,
     RegenerateWritingStyleExampleResponse,
     SaveSocialProfilesResponse,
@@ -262,30 +257,6 @@ async def update_user_preferences(
         raise HTTPException(status_code=500, detail="Failed to update preferences") from e
 
 
-async def _load_suggested_workflows(workflow_ids: list[str]) -> list[PersonalizationWorkflow]:
-    """The suggested workflows in stored order. Soft-fails to an empty list —
-    the reveal card renders without them rather than failing the whole read."""
-    if not workflow_ids:
-        return []
-    try:
-        wf_docs = {wf.id: wf for wf in await workflow_repository.find_by_ids(workflow_ids)}
-        return [
-            PersonalizationWorkflow(
-                id=wf.id, title=wf.title, description=wf.description, steps=wf.steps
-            )
-            for wf_id in workflow_ids
-            if (wf := wf_docs.get(wf_id))
-        ]
-    except Exception as e:
-        log.error(
-            f"{LogTag.ONBOARDING} Error fetching workflows",
-            error=str(e),
-            error_type=type(e).__name__,
-            exc_info=True,
-        )
-        return []
-
-
 async def _resolve_display_bio(onboarding: OnboardingSubdocument, user_id: str) -> str:
     """The bio to show now. While extraction is still pending we only promise a
     bio if there is a Gmail connection to extract one from."""
@@ -321,32 +292,12 @@ def _build_writing_style(
     )
 
 
-async def _load_onboarding_todos(user_id: str) -> list[PersonalizationTodo]:
-    try:
-        todos = await todo_repository.list_onboarding_todos(user_id, limit=ONBOARDING_TODO_LIMIT)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.ONBOARDING} Failed to fetch onboarding todos",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        return []
-    return [
-        PersonalizationTodo(
-            id=t.id,
-            title=t.title or "",
-            description=t.description,
-        )
-        for t in todos
-    ]
-
-
 @router.get("/personalization")
 async def get_onboarding_personalization(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> PersonalizationResponse:
     """
-    Get personalization data (house, phrase, bio, workflows) for current authenticated user.
+    Get personalization data (house, phrase, bio) for current authenticated user.
     Used as fallback if WebSocket fails or to refetch data.
     Returns default values if personalization hasn't completed yet.
     """
@@ -374,8 +325,6 @@ async def get_onboarding_personalization(
         )
 
         display_bio = await _resolve_display_bio(onboarding, user_id)
-        workflows = await _load_suggested_workflows(onboarding.suggested_workflows)
-        onboarding_todos = await _load_onboarding_todos(user_id)
 
         raw_social_profiles = onboarding.social_profiles
         raw_triage_summary = onboarding.triage_summary
@@ -390,7 +339,6 @@ async def get_onboarding_personalization(
             member_since=member_since(user_doc),
             overlay_color=onboarding.overlay_color,
             overlay_opacity=onboarding.overlay_opacity,
-            suggested_workflows=workflows,
             name=user_doc.name or "User",
             holo_card_id=user_doc.id,
             first_message_conversation_id=onboarding.first_message_conversation_id,
@@ -407,7 +355,6 @@ async def get_onboarding_personalization(
                 if raw_triage_summary
                 else None
             ),
-            onboarding_todos=onboarding_todos or None,
         )
 
     except HTTPException:

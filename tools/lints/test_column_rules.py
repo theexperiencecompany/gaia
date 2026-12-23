@@ -137,6 +137,21 @@ def test_a_column_the_self_host_cli_owns_needs_no_app_reader_or_writer(tmp_path:
     ]
 
 
+def test_a_generated_column_needs_a_reader_unless_its_tables_foreign_key_holds_it(
+    tmp_path: Path,
+) -> None:
+    held, loose = tmp_path / "held", tmp_path / "loose"
+    _write(held, "api/app/services/notes.py", _USES_TITLE)
+    _write(loose, "api/app/services/notes.py", _USES_TITLE)
+    generated = "    level: Mapped[int] = mapped_column(Integer, Computed('0', persisted=True))\n"
+    key = "    __table_args__ = (ForeignKeyConstraint(['parent_id', 'level'], ['a.id', 'a.level']),)\n"
+
+    assert dead_columns.check([_table(held, generated + key)]) == []
+    assert _details(dead_columns.check([_table(loose, generated)])) == [
+        "NoteRow.level is never read in app/"
+    ]
+
+
 def test_a_column_a_response_schema_carries_is_read_by_the_client(tmp_path: Path) -> None:
     table = _table(tmp_path, "    pinned: Mapped[bool] = mapped_column(Text)\n")
     _write(

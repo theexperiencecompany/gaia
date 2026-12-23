@@ -20,11 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.constants.notifications import (
-    MEMORY_SETTINGS_URL,
-    LinkPurpose,
-    NotificationKind,
-)
+from app.constants.notifications import MEMORY_SETTINGS_URL, LinkPurpose, NotificationKind
 from app.constants.onboarding import GMAIL_PERSONALIZATION_MARKER
 from app.models.notification.details_models import GmailPersonalizedNotification
 from app.models.notification.notification_models import (
@@ -521,21 +517,6 @@ class TestProcessOnboardingIntelligenceHappyPath:
 
 
 class TestProcessOnboardingIntelligenceCreatesNothingToCleanUp:
-    async def test_no_todos_and_no_workflows_are_created(self, pipeline_stack: Any) -> None:
-        """Anything the pipeline persists on the user's behalf is theirs to delete — no todos or workflows."""
-        with (
-            patch(
-                "app.services.todos.todo_service.TodoService.create_todo", AsyncMock()
-            ) as create_todo,
-            patch(
-                "app.services.workflow.service.WorkflowService.create_workflow", AsyncMock()
-            ) as create_workflow,
-        ):
-            await process_onboarding_intelligence(USER)
-
-        assert create_todo.await_count == 0
-        assert create_workflow.await_count == 0
-
     @pytest.mark.parametrize("name", REMOVED_FROM_THE_PIPELINE)
     def test_the_removed_nodes_are_gone_for_good(self, name: str) -> None:
         assert not hasattr(intelligence_service, name)

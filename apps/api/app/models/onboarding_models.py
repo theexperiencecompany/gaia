@@ -2,7 +2,6 @@ from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
-from app.models.workflow_models import WorkflowStep
 from shared.py.analytics.catalog.onboarding import OnboardingStep
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -232,8 +231,6 @@ class ProfileCardDesign(BaseModel):
 class OnboardingResetCounts(BaseModel):
     """What ``reset_onboarding`` tore down."""
 
-    workflows_deleted: int
-    todos_deleted: int
     conversation_deleted: int
     demo_conversations_deleted: int
     integrations_disconnected: int
@@ -272,28 +269,11 @@ class SaveSocialProfilesResponse(BaseModel):
     saved: int
 
 
-class PersonalizationWorkflow(BaseModel):
-    """A suggested workflow as rendered by the onboarding cards."""
-
-    id: str
-    title: str
-    description: str
-    steps: list[WorkflowStep]
-
-
 class PersonalizationWritingStyle(BaseModel):
     """The learned writing style as rendered by the onboarding cards."""
 
     style_summary: str
     example: WritingStyleExampleBlocks | None
-
-
-class PersonalizationTodo(BaseModel):
-    """A suggested todo as rendered by the onboarding cards."""
-
-    id: str
-    title: str
-    description: str | None
 
 
 class PersonalizationResponse(BaseModel):
@@ -311,7 +291,6 @@ class PersonalizationResponse(BaseModel):
     member_since: str
     overlay_color: str
     overlay_opacity: int
-    suggested_workflows: list[PersonalizationWorkflow]
     name: str
     holo_card_id: str
     first_message_conversation_id: str | None
@@ -319,4 +298,3 @@ class PersonalizationResponse(BaseModel):
     writing_style: PersonalizationWritingStyle | None
     social_profiles: list[SocialProfile] | None
     triage_summary: PersistedTriageSummary | None
-    onboarding_todos: list[PersonalizationTodo] | None

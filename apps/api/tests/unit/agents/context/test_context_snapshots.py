@@ -18,7 +18,6 @@ from tests._harness.context_snapshot import assert_snapshot
 from tests._harness.context_sources import ContextSources, knowledge, memory
 
 from app.agents.context.tiers import AgentTier
-from app.models.todo_models import TodoDocument
 
 #: One fixture across every tier, so a difference between two snapshots is a
 #: difference between the tiers rather than between their inputs.
@@ -34,28 +33,23 @@ COMMON_SOURCES = ContextSources(
     core_memory="- Prefers short answers.",
     memories=[memory("Ships on Fridays", mentioned="2026-02-01")],
     gaia_knowledge=[knowledge("GAIA can run scheduled workflows.")],
-    tracked_todos="Tracked: ship the context refactor",
+    open_tasks="Tracked: ship the context refactor",
     skills="## Available skills\n- inbox-triage",
     connected_integrations=[{"id": "gmail", "name": "Gmail"}],
     global_instructions="Reply in plain English.",
-    workflow_integrations_hint="# Connected integrations\nGmail (`gmail`)",
 )
 
-ACTIVE_TODO = TodoDocument(
-    id="24156073041e8d168ed83fd2",
-    user_id="user-alpha",
-    title="Ship the context refactor",
-)
+BOUND_TASK_ID = "24156073041e8d168ed83fd2"
 
 BOUND_RUN_SOURCES = ContextSources(
     core_memory=COMMON_SOURCES.core_memory,
     memories=COMMON_SOURCES.memories,
     gaia_knowledge=COMMON_SOURCES.gaia_knowledge,
-    tracked_todos=COMMON_SOURCES.tracked_todos,
+    open_tasks=COMMON_SOURCES.open_tasks,
     skills=COMMON_SOURCES.skills,
     connected_integrations=COMMON_SOURCES.connected_integrations,
     global_instructions=COMMON_SOURCES.global_instructions,
-    active_todo=ACTIVE_TODO,
+    bound_task="THE TASK THIS IS ABOUT\n   title: Ship the context refactor",
 )
 
 QUERY = "summarise my unread mail"
@@ -71,7 +65,7 @@ class TestTierSnapshots:
         assert_snapshot(f"tier_{tier.value}", messages)
 
     async def test_bound_background_run_shows_both_banners(self) -> None:
-        """An active todo plus a headless run — the only shape where both run-binding banners appear at once."""
+        """A bound task plus a headless run — the only shape where both run-binding banners appear at once."""
         messages = await effective_context(
             AgentTier.EXECUTOR,
             ContextSeed(
@@ -79,7 +73,7 @@ class TestTierSnapshots:
                 query=QUERY,
                 sources=BOUND_RUN_SOURCES,
                 configurable_overrides={
-                    "active_todo_id": ACTIVE_TODO.id,
+                    "active_task_id": BOUND_TASK_ID,
                     "execution_mode": "background",
                 },
             ),

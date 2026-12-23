@@ -24,30 +24,23 @@ from app.config.settings import settings
 from app.constants.execute import SANDBOX_LAB_MAX_RUN_SECONDS
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_LIFETIME_SECONDS
-from app.constants.todos import GAIA_TRACKED_LABEL, TodoActivityEvent
 from app.db.redis import redis_cache
-from app.models.todo_models import TodoDocument
-from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
-from app.models.trigger_subscription_models import (
-    SubscriptionAction,
-    SubscriptionResolution,
-    TriggerSubscription,
-)
+from app.models.task_models import TaskTriggerDocument
 from app.services.agent_lab import agents_home, lab_runs
 from app.services.agent_lab.agents_saves import save_agents_home
-from app.services.agent_lab.sandbox_events import SandboxEventKind, report_sandbox_event
+from app.services.agent_lab.sandbox_events import SandboxEventKind
 from app.services.notification_service import notification_service
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from app.services.sandbox.pool import PooledSandbox, refresh_sandbox_timeout
 from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks import sandbox_tasks
 from app.workers.tasks.sandbox_tasks import LabTickOutcome
+from tests.factories import make_run_listener
 from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit
 
 TASKS_MODULE = "app.workers.tasks.sandbox_tasks"
-EVENTS_MODULE = "app.services.agent_lab.sandbox_events"
 FROZEN_NOW = datetime(2026, 10, 1, 9, tzinfo=UTC)
 LAB_TEMPLATE = "gaia-coder-8gb"
 CAP_LOG_MESSAGE = f"{LogTag.SANDBOX} lab run hit the run cap; keep-warm stopped"
@@ -60,39 +53,6 @@ def _make_entry() -> tuple[AsyncMock, PooledSandbox]:
     sbx.set_timeout = AsyncMock()
     sbx.sandbox_id = "sbx-1"
     return sbx, PooledSandbox(sandbox=sbx, last_canary_ts="x", refcount=0)
-
-
-def _subscription(trigger_name: str, started_ago_hours: float, run_id: str) -> TriggerSubscription:
-    return TriggerSubscription(
-        trigger_name=trigger_name,
-        action=SubscriptionAction.EXECUTE,
-        resolution=SubscriptionResolution.ACCOUNT,
-        trigger_data={"run_id": run_id},
-        created_at=datetime.now(UTC) - timedelta(hours=started_ago_hours),
-    )
-
-
-def _lab_todo(
-    started_ago_hours: float,
-    *,
-    todo_id: str = "ec4e4d58ac3cd064cccd5c7e",
-    run_ids: tuple[str, ...] = ("run-1",),
-    other_watches: tuple[str, ...] = (),
-) -> TodoDocument:
-    """Build a todo whose run subscriptions started started_ago_hours ago; written to just now."""
-    now = datetime.now(UTC)
-    return TodoDocument(
-        id=todo_id,
-        user_id="lab",
-        title="Lab run",
-        labels=[GAIA_TRACKED_LABEL],
-        trigger_subscriptions=[
-            *(_subscription(name, started_ago_hours, "") for name in other_watches),
-            *(_subscription(SANDBOX_RUN_TRIGGER, started_ago_hours, run_id) for run_id in run_ids),
-        ],
-        created_at=now - timedelta(hours=started_ago_hours + 1),
-        updated_at=now,
-    )
 
 
 class TestSweep:
@@ -112,29 +72,24 @@ class TestSweep:
 
 
 class TestRunCapStatus:
-    def test_cap_counts_from_run_start_not_the_todos_last_write(self) -> None:
-        """Every run event writes to the todo; a busy run must still hit the cap."""
-        status = lab_runs.run_cap_status([_lab_todo(13)])
-        assert status == lab_runs.RunCapStatus(
-            live=False, capped_todo_ids=["ec4e4d58ac3cd064cccd5c7e"]
-        )
+    def test_the_cap_counts_from_the_start_of_the_run(self) -> None:
+        status = lab_runs.run_cap_status([make_run_listener(13)])
+        assert status == lab_runs.RunCapStatus(live=False, capped_task_ids=["task-lab"])
 
-    def test_other_watches_on_the_todo_are_not_runs(self) -> None:
-        """An cba06b5736faf67e54b07b56 email watch with no run beside it never counts as a run."""
-        status = lab_runs.run_cap_status(
-            [_lab_todo(48, run_ids=(), other_watches=("gmail_new_message",))]
-        )
-        assert status == lab_runs.RunCapStatus(live=False, capped_todo_ids=[])
+    def test_no_run_is_neither_live_nor_capped(self) -> None:
+        assert lab_runs.run_cap_status([]) == lab_runs.RunCapStatus(live=False, capped_task_ids=[])
 
     def test_one_fresh_run_keeps_the_user_live(self) -> None:
         status = lab_runs.run_cap_status(
-            [
-                _lab_todo(13, todo_id="cba06b5736faf67e54b07b56"),
-                _lab_todo(1, todo_id="d098ab5e44b9aabb755f76d8"),
-            ]
+            [make_run_listener(13, task_id="old"), make_run_listener(1, task_id="new")]
         )
-        assert status.live
-        assert status.capped_todo_ids == []
+        assert status == lab_runs.RunCapStatus(live=True, capped_task_ids=[])
+
+    def test_a_task_whose_two_runs_both_passed_the_cap_is_named_once(self) -> None:
+        status = lab_runs.run_cap_status(
+            [make_run_listener(13, run_id="a"), make_run_listener(14, run_id="b")]
+        )
+        assert status.capped_task_ids == ["task-lab"]
 
 
 class _FakeAcquire:
@@ -199,12 +154,12 @@ class _Tick:
     @contextmanager
     def world(
         self,
-        todos_by_user: dict[str, list[TodoDocument]],
+        listeners_by_user: dict[str, list[TaskTriggerDocument]],
         *,
         minutes_left: float = 50,
         broken: frozenset[str] = frozenset(),
     ) -> Iterator[None]:
-        self.lookup.return_value = list(todos_by_user)
+        self.lookup.return_value = list(listeners_by_user)
 
         def acquire(user_id: str) -> _FakeAcquire:
             if user_id in broken:
@@ -217,8 +172,8 @@ class _Tick:
             self.saved.append((user_id, sbx))
             return True
 
-        async def todos(user_id: str, _trigger: str) -> list[TodoDocument]:
-            return todos_by_user.get(user_id, [])
+        async def listeners(user_id: str) -> list[TaskTriggerDocument]:
+            return listeners_by_user.get(user_id, [])
 
         with ExitStack() as stack:
             for target, value in (
@@ -234,12 +189,7 @@ class _Tick:
                 stack.enter_context(patch(f"{TASKS_MODULE}.{target}", value))
             # On the singleton, so a notification sent through any import path is seen.
             stack.enter_context(patch.object(notification_service, "notify", self.notify))
-            stack.enter_context(
-                patch(
-                    "app.db.repositories.todos.todo_repository.find_active_by_user_and_trigger",
-                    todos,
-                )
-            )
+            stack.enter_context(patch.object(lab_runs, "run_triggers", listeners))
             yield
 
     async def run(self) -> str:
@@ -249,7 +199,7 @@ class _Tick:
 class TestKeepWarmTick:
     async def test_candidates_are_the_agent_lab_template_sandboxes(self) -> None:
         tick = _Tick()
-        with tick.world({"lab": [_lab_todo(1)]}):
+        with tick.world({"lab": [make_run_listener(1)]}):
             await tick.run()
         tick.lookup.assert_awaited_once_with(LAB_TEMPLATE)
 
@@ -260,7 +210,7 @@ class TestKeepWarmTick:
 
     async def test_a_live_run_is_kept_warm_and_saved_not_paused(self) -> None:
         tick = _Tick()
-        with tick.world({"lab": [_lab_todo(1)]}):
+        with tick.world({"lab": [make_run_listener(1)]}):
             result = await tick.run()
         assert tick.acquired == ["lab"]
         assert tick.saved == [("lab", tick.sandboxes[0])]
@@ -271,7 +221,7 @@ class TestKeepWarmTick:
         # keep-warm stopped and left it to the idle pause, which
         # skipped lab users, so the sandbox ran until E2B killed it.
         tick = _Tick()
-        with tick.world({"lab": [_lab_todo(13)]}):
+        with tick.world({"lab": [make_run_listener(13)]}):
             result = await tick.run()
         assert tick.acquired == []
         tick.pause.assert_awaited_once_with("lab")
@@ -279,7 +229,7 @@ class TestKeepWarmTick:
 
     async def test_the_tick_records_how_many_sandboxes_it_paused(self) -> None:
         tick = _Tick()
-        with tick.world({"lab": [_lab_todo(13)], "idle": []}):
+        with tick.world({"lab": [make_run_listener(13)], "idle": []}):
             async with captured_wide_event() as event:
                 await tick.run()
         assert event["sandbox"] == {"operation": "lab_refresh", "evicted_count": 2}
@@ -296,7 +246,7 @@ class TestKeepWarmTick:
         # keep-warm then froze every running coding agent.
         tick = _Tick()
         with (
-            tick.world({"lab": [_lab_todo(1)]}),
+            tick.world({"lab": [make_run_listener(1)]}),
             patch.object(settings, "ENABLE_AGENT_LAB", False),
         ):
             await tick.run()
@@ -310,14 +260,14 @@ class TestKeepWarmTick:
         # the cap used to reach the user as an infrastructure notice
         # ("stopped keeping its sandbox warm") they could do nothing with.
         tick = _Tick()
-        with tick.world({"lab": [_lab_todo(13)]}):
+        with tick.world({"lab": [make_run_listener(13)]}):
             await tick.run()
             await tick.run()
         tick.notify.assert_not_awaited()
         assert tick.cap_logs() == [
             {
                 "user_id": "lab",
-                "todo_ids": ["ec4e4d58ac3cd064cccd5c7e"],
+                "task_ids": ["task-lab"],
                 "cap_seconds": SANDBOX_LAB_MAX_RUN_SECONDS,
                 "outcome": LabTickOutcome.PAUSED.value,
             }
@@ -329,13 +279,13 @@ class TestKeepWarmTick:
     async def test_the_cap_log_records_a_sandbox_left_running_when_it_was_not_idle(self) -> None:
         tick = _Tick()
         tick.pause.return_value = False
-        with tick.world({"lab": [_lab_todo(13)]}):
+        with tick.world({"lab": [make_run_listener(13)]}):
             await tick.run()
         assert [log["outcome"] for log in tick.cap_logs()] == [LabTickOutcome.LEFT.value]
 
     async def test_a_live_run_logs_no_cap(self) -> None:
         tick = _Tick()
-        with tick.world({"lab": [_lab_todo(1)]}):
+        with tick.world({"lab": [make_run_listener(1)]}):
             await tick.run()
         assert tick.cap_logs() == []
         tick.notify.assert_not_awaited()
@@ -343,7 +293,7 @@ class TestKeepWarmTick:
     async def test_a_failed_dedup_still_logs_the_cap(self) -> None:
         tick = _Tick()
         with (
-            tick.world({"lab": [_lab_todo(13)]}),
+            tick.world({"lab": [make_run_listener(13)]}),
             patch.object(tick.pool, "set", AsyncMock(side_effect=RuntimeError("redis down"))),
         ):
             async with captured_wide_event() as event:
@@ -362,8 +312,8 @@ class TestKeepWarmTick:
 
     async def test_one_users_failure_does_not_stop_the_others(self) -> None:
         tick = _Tick()
-        todos = {"bad": [_lab_todo(1)], "lab": [_lab_todo(1)]}
-        with tick.world(todos, broken=frozenset({"bad"})):
+        listeners = {"bad": [make_run_listener(1)], "lab": [make_run_listener(1)]}
+        with tick.world(listeners, broken=frozenset({"bad"})):
             async with captured_wide_event() as event:
                 result = await tick.run()
         assert tick.acquired == ["lab"]
@@ -378,9 +328,9 @@ class TestKeepWarmTick:
         ]
 
     @time_machine.travel(FROZEN_NOW, tick=False)
-    async def test_a_sandbox_near_its_cap_is_renewed_and_the_todos_hear_it(self) -> None:
+    async def test_a_sandbox_near_its_cap_is_renewed_and_the_tasks_hear_it(self) -> None:
         tick = _Tick()
-        with tick.world({"lab": [_lab_todo(1)]}, minutes_left=12):
+        with tick.world({"lab": [make_run_listener(1)]}, minutes_left=12):
             await tick.run()
         tick.renew.assert_awaited_once_with("lab")
         tick.report.assert_awaited_once_with(
@@ -393,13 +343,13 @@ class TestKeepWarmTick:
     @time_machine.travel(FROZEN_NOW, tick=False)
     async def test_a_sandbox_exactly_at_the_renew_margin_is_renewed(self) -> None:
         tick = _Tick()
-        with tick.world({"lab": [_lab_todo(1)]}, minutes_left=20):
+        with tick.world({"lab": [make_run_listener(1)]}, minutes_left=20):
             await tick.run()
         tick.renew.assert_awaited_once_with("lab")
 
     async def test_a_sandbox_far_from_its_cap_is_not_renewed(self) -> None:
         tick = _Tick()
-        with tick.world({"lab": [_lab_todo(1)]}, minutes_left=50):
+        with tick.world({"lab": [make_run_listener(1)]}, minutes_left=50):
             await tick.run()
         tick.renew.assert_not_awaited()
 
@@ -438,8 +388,8 @@ class TestSaveAgentsHome:
         report.assert_not_awaited()
 
     async def test_a_home_whose_setup_failed_is_not_reported_as_a_failed_save(self) -> None:
-        # with setup failed there is no gaia-save, and the pause woke
-        # the todos with "saving failed" though there was nothing to save.
+        # with setup failed there is no gaia-save, and the pause started
+        # the tasks with "saving failed" though there was nothing to save.
         set_up_never = SimpleNamespace(
             exit_code=0, stdout=f"{agents_home.HOME_NOT_SET_UP}\n", stderr=""
         )
@@ -477,7 +427,7 @@ class TestSaveAgentsHome:
             }
         ]
 
-    async def test_a_failed_save_wakes_the_todos_once_until_a_save_succeeds(self) -> None:
+    async def test_a_failed_save_starts_the_tasks_once_until_a_save_succeeds(self) -> None:
         failing = AsyncMock(side_effect=RuntimeError("tar: write failed"))
         _, first = await self._save(failing)
         _, second = await self._save(failing)
@@ -505,64 +455,3 @@ class TestRefreshTimeout:
         entry.timeout_refreshed_at = time.monotonic()
         assert await refresh_sandbox_timeout(entry) is False
         sbx.set_timeout.assert_not_awaited()
-
-
-class TestReportSandboxEvent:
-    @contextmanager
-    def _world(self, todos: list[TodoDocument]) -> Iterator[tuple[AsyncMock, AsyncMock, AsyncMock]]:
-        with (
-            patch(
-                f"{EVENTS_MODULE}.todo_repository.find_active_by_user_and_trigger",
-                AsyncMock(return_value=todos),
-            ) as find,
-            patch(f"{EVENTS_MODULE}.record_todo_activity", AsyncMock()) as activity,
-            patch(f"{EVENTS_MODULE}.fire_subscription", AsyncMock()) as fire,
-        ):
-            yield activity, fire, find
-
-    async def test_a_waking_event_is_logged_and_runs_the_newest_run_once(self) -> None:
-        todo = _lab_todo(
-            1, run_ids=("run-1", "run-2", "run-3"), other_watches=("gmail_new_message",)
-        )
-        unwatched = _lab_todo(
-            1, todo_id="3750f314f49552c0e6dd0f42", run_ids=(), other_watches=("gmail_new_message",)
-        )
-        with self._world([unwatched, todo]) as (activity, fire, find):
-            seen = await report_sandbox_event("lab", SandboxEventKind.SAVE_FAILED, "tar failed")
-        find.assert_awaited_once_with("lab", SANDBOX_RUN_TRIGGER)
-        assert seen == 1
-        activity.assert_awaited_once_with(
-            "ec4e4d58ac3cd064cccd5c7e",
-            "lab",
-            TodoActivityEvent.SANDBOX_EVENT,
-            {"kind": "save_failed", "detail": "tar failed"},
-        )
-        fire.assert_awaited_once_with(
-            todo,
-            todo.trigger_subscriptions[-1],
-            {"kind": "save_failed", "event": {"detail": "tar failed"}},
-        )
-
-    async def test_a_renewal_is_logged_on_every_watching_todo_without_a_wake(self) -> None:
-        todos = [
-            _lab_todo(1, todo_id="ca978112ca1bbdcafac231b3"),
-            _lab_todo(1, todo_id="3e23e8160039594a33894f65"),
-        ]
-        with self._world(todos) as (activity, fire, _find):
-            seen = await report_sandbox_event("lab", SandboxEventKind.RENEWED, "12 min left")
-        assert seen == 2
-        assert [call.args for call in activity.await_args_list] == [
-            (
-                "ca978112ca1bbdcafac231b3",
-                "lab",
-                TodoActivityEvent.SANDBOX_EVENT,
-                {"kind": "sandbox_renewed", "detail": "12 min left"},
-            ),
-            (
-                "3e23e8160039594a33894f65",
-                "lab",
-                TodoActivityEvent.SANDBOX_EVENT,
-                {"kind": "sandbox_renewed", "detail": "12 min left"},
-            ),
-        ]
-        fire.assert_not_awaited()

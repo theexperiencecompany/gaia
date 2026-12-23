@@ -12,8 +12,6 @@ class WaitCondition(StrEnum):
 
     #: subject: the integration id.
     INTEGRATION_CONNECTED = "integration_connected"
-    #: subject: the workflow id.
-    WORKFLOW_TRIGGER_CONFIGURED = "workflow_trigger_configured"
     #: subject: the conversation the question was asked in; subject_name is the question.
     QUESTION_ANSWERED = "question_answered"
 
@@ -23,10 +21,8 @@ class WaiterKind(StrEnum):
 
     #: waiter id: the conversation id.
     CHAT = "chat"
-    #: waiter id: the tracked todo id.
-    TODO = "todo"
-    #: waiter id: the workflow id.
-    WORKFLOW = "workflow"
+    #: waiter id: the task id.
+    TASK = "task"
 
 
 class AskAnnouncement(StrEnum):
@@ -43,7 +39,7 @@ class AskAnnouncement(StrEnum):
 #: How long an ask batch holds the asks it took, before a lost one's asks go to the next batch:
 #: longer than the 30-minute job deadline, so a batch still running never has its asks taken.
 ASK_CLAIM_LEASE: Final = timedelta(minutes=35)
-#: How long an unanswered ask to do something (connect, configure) keeps its waiter.
+#: How long an unanswered ask to do something (connect an app) keeps its waiter.
 ASK_TTL: Final = timedelta(days=7)
 #: How long an unanswered question holds its owner's schedule before it expires quietly.
 QUESTION_TTL: Final = timedelta(days=3)
@@ -51,7 +47,6 @@ QUESTION_TTL: Final = timedelta(days=3)
 WAIT_TTL: Final[Mapping[WaitCondition, timedelta]] = MappingProxyType(
     {
         WaitCondition.INTEGRATION_CONNECTED: ASK_TTL,
-        WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: ASK_TTL,
         WaitCondition.QUESTION_ANSWERED: QUESTION_TTL,
     }
 )
@@ -65,9 +60,3 @@ RESUME_WAITER_MAX_TRIES: Final = 5
 RESUME_WAITER_LEASE: Final = timedelta(hours=1)
 #: First retry delay of a failed resume; each later try doubles it.
 RESUME_WAITER_RETRY_DELAY: Final = timedelta(seconds=30)
-#: The synthetic trigger name a woken tracked todo run sees as its origin.
-WAIT_MET_TRIGGER: Final = "gaia_wait_met"
-#: The trigger name of the run its question's answer continues, on the thread that asked.
-QUESTION_ANSWERED_TRIGGER: Final = "gaia_question_answered"
-#: The workflow run context key carrying why the run was started.
-WAIT_MET_CONTEXT_KEY: Final = "wait_met"

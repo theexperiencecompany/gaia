@@ -202,7 +202,7 @@ class _Contact:
 @register_schema_modifier(tools=["GMAIL_SEND_EMAIL"])
 def gmail_send_email_schema_modifier(tool: str, toolkit: str, schema: Tool) -> Tool:
     """
-    Add draft-first workflow guidance to GMAIL_SEND_EMAIL description.
+    Add draft-first task guidance to GMAIL_SEND_EMAIL description.
 
     This encourages agents to create drafts for user review before
     sending emails directly, unless explicitly instructed otherwise.

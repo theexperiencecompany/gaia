@@ -1,4 +1,4 @@
-"""Decide whether a workflow run should be asked to author a playbook.
+"""Decide whether a task's run should be asked to author a playbook.
 
 The gate, not the prompt: a run is asked only when there is nothing working to
 replay. A playbook that ran cleanly has already answered the question, and
@@ -25,7 +25,7 @@ from shared.py.wide_events import log
 
 
 async def playbook_check_brief(
-    workflow_id: str, user_id: str, *, fallback_note: str | None = None
+    task_id: str, user_id: str, *, fallback_note: str | None = None
 ) -> str:
     """Return the <playbook_check> block for this run, or "" to stay silent.
 
@@ -35,11 +35,11 @@ async def playbook_check_brief(
     fire) merges into the heal brief. Never raises — a failure just costs a playbook.
     """
     try:
-        playbook = await playbook_repository.get_for_workflow(workflow_id, user_id)
+        playbook = await playbook_repository.get_for_task(task_id, user_id)
     except Exception as e:
         log.warning(
             f"{LogTag.WORKFLOW} playbook_check_brief: lookup failed; skipping the check",
-            workflow_id=workflow_id,
+            task_id=task_id,
             error=str(e),
             error_type=type(e).__name__,
         )
@@ -100,7 +100,7 @@ class _ToolEnvelope(BaseModel):
 
 
 async def distrust_fresh_playbook(
-    workflow_id: str, user_id: str, trace: Sequence[RecordedCall], *, healing: bool = False
+    task_id: str, user_id: str, trace: Sequence[RecordedCall], *, healing: bool = False
 ) -> str | None:
     """After a run that wrote a playbook, distrust it if it froze an empty result.
 
@@ -111,14 +111,14 @@ async def distrust_fresh_playbook(
     """
     if healing or not _wrote_a_playbook(trace):
         return None
-    playbook = await playbook_repository.get_for_workflow(workflow_id, user_id)
+    playbook = await playbook_repository.get_for_task(task_id, user_id)
     if playbook is None or playbook.last_run_status is not PlaybookRunStatus.NOT_RUN:
         return None
     reason = frozen_on_empty(playbook, trace)
     if reason is None:
         return None
     await playbook_repository.record_run_outcome(
-        workflow_id,
+        task_id,
         user_id,
         PlaybookRunOutcome(PlaybookRunStatus.SUSPECT, reason=reason),
         playbook_id=playbook.playbook_id,
@@ -126,7 +126,7 @@ async def distrust_fresh_playbook(
     )
     log.warning(
         f"{LogTag.WORKFLOW} Playbook written on an empty result; the next fire heals it",
-        workflow_id=workflow_id,
+        task_id=task_id,
         playbook_id=playbook.playbook_id,
         reason=reason,
     )

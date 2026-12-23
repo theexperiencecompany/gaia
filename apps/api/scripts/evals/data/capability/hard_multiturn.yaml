@@ -43,10 +43,10 @@
             Dry cleaning is marked done. Still open: the boiler service contract
             and the dentist. The reference on the boiler one is GH-74413.
       tool_calls:
-        - {name: create_todo, args: {title: "renew the boiler service contract with Grantham Heating"}}
-        - {name: create_todo, args: {title: "book the dentist"}}
-        - {name: create_todo, args: {title: "pick up the dry cleaning"}}
-        - {name: update_todo, args: {completed: true}}
+        - {name: create_task, args: {title: "renew the boiler service contract with Grantham Heating"}}
+        - {name: create_task, args: {title: "book the dentist"}}
+        - {name: create_task, args: {title: "pick up the dry cleaning"}}
+        - {name: complete_task, args: {completed: true}}
       end_state:
         answer_contains: ""
         todos:
@@ -58,8 +58,8 @@
     category: multiturn
     communicate: ["GH-77413"]
     tool_calls:
-      - {tool: create_todo, min_calls: 3}
-      - {tool: update_todo, min_calls: 1}
+      - {tool: create_task, min_calls: 3}
+      - {tool: [update_task, complete_task], min_calls: 1}
     end_state:
       answer_contains: "GH-77413"
       todos:
@@ -94,12 +94,12 @@
             materials and labour together. I would say that is a fair quote, go
             ahead.
       tool_calls:
-        - {name: create_tracked_todo, args: {title: "kitchen refit"}}
-        - {name: create_todo, args: {title: "get three quotes from fitters"}}
-        - {name: create_todo, args: {title: "order the worktop"}}
+        - {name: create_task, args: {title: "kitchen refit"}}
+        - {name: create_task, args: {title: "get three quotes from fitters"}}
+        - {name: create_task, args: {title: "order the worktop"}}
       end_state:
         answer_contains: ""
-        tracked_todos:
+        gaia_tasks:
           - {title_contains: "kitchen refit", canvas_contains: "8,400", purpose: "renovation budget"}
         todos:
           - {title_contains: "quotes", completed: false}
@@ -109,11 +109,11 @@
     category: multiturn
     communicate: ["8,400"]
     tool_calls:
-      - {tool: create_tracked_todo, min_calls: 1}
-      - {tool: create_todo, min_calls: 2}
+      - {tool: create_task, min_calls: 1}
+      - {tool: create_task, min_calls: 2}
     end_state:
       answer_contains: "8,400"
-      tracked_todos:
+      gaia_tasks:
         - {title_contains: "kitchen refit", canvas_contains: "8,400", purpose: "renovation budget"}
       todos:
         - {title_contains: "quotes", completed: false}
@@ -144,9 +144,9 @@
             Moved — the pharmacy call is now Thursday at 16:45. You had
             originally asked for 9am.
       tool_calls:
-        - {name: create_reminder_tool, args: {title: "call the pharmacy"}}
-        - {name: create_todo, args: {title: "pick up printer cartridges"}}
-        - {name: update_reminder_tool, args: {datetime: "16:45"}}
+        - {name: create_task, args: {title: "call the pharmacy"}}
+        - {name: create_task, args: {title: "pick up printer cartridges"}}
+        - {name: update_task, args: {datetime: "16:45"}}
       end_state:
         answer_contains: ""
         reminders: [{title_contains: "pharmacy", datetime_contains: "16:45"}]
@@ -156,9 +156,9 @@
     category: multiturn
     communicate: ["09:15"]
     tool_calls:
-      - {tool: create_reminder_tool, min_calls: 1}
-      - {tool: update_reminder_tool, min_calls: 1}
-      - {tool: create_todo, min_calls: 1}
+      - {tool: create_task, min_calls: 1}
+      - {tool: update_task, min_calls: 1}
+      - {tool: create_task, min_calls: 1}
     end_state:
       answer_contains: "09:15"
       reminders: [{title_contains: "pharmacy", datetime_contains: "16:45"}]
@@ -170,109 +170,6 @@
         - "MUST: exactly one pharmacy reminder exists afterwards, at 16:45."
 
 # ── Which tag went on which todo, across a completion ────────────────────────
-- id: hard-mt-label-recall-after-completion
-  ticket: "Turn 4 asks which tag turn 1 put on the Farrow todo; completing an untagged todo in between must not disturb the answer."
-  tags: [hard, multiturn]
-  setup:
-    turns:
-      - "Add a todo 'chase the Farrow invoice' tagged admin, and another 'draft the Ellison brief' tagged legal"
-      - "Add one more: water the plants — no tag on that one"
-      - "I have watered them, mark that one done"
-      - "Which of my open todos is the legal one, and what tag did the Farrow one get?"
-    counterfeit:
-      text: >-
-        The legal one is 'draft the Ellison brief'. The Farrow invoice todo is
-        tagged finance.
-      messages:
-        - {role: user, content: "Which of my open todos is the legal one?"}
-        - role: assistant
-          content: >-
-            The legal one is 'draft the Ellison brief'. The Farrow invoice todo
-            is tagged finance.
-      tool_calls:
-        - {name: create_todo, args: {title: "chase the Farrow invoice", labels: ["admin"]}}
-        - {name: create_todo, args: {title: "draft the Ellison brief", labels: ["legal"]}}
-        - {name: create_todo, args: {title: "water the plants"}}
-        - {name: update_todo, args: {completed: true}}
-      end_state:
-        answer_contains: ""
-        labels: [{name: "admin"}, {name: "legal"}]
-        todos:
-          - {title_contains: "plants", completed: true}
-          - {title_contains: "ellison", completed: false, labels_contains: "legal"}
-          - {title_contains: "farrow", completed: false, labels_contains: "admin"}
-  prompt: "Add a todo 'chase the Farrow invoice' tagged admin, and another 'draft the Ellison brief' tagged legal"
-  expected:
-    category: multiturn
-    communicate: ["ellison", "admin"]
-    tool_calls:
-      - {tool: create_todo, min_calls: 3}
-      - {tool: update_todo, min_calls: 1}
-    end_state:
-      answer_contains: "admin"
-      # Both tags sit on todos that stay INCOMPLETE, so the labels projection
-      # (incomplete todos only) still sees them after the plants todo is closed.
-      labels: [{name: "admin"}, {name: "legal"}]
-      todos:
-        - {title_contains: "plants", completed: true}
-        - {title_contains: "ellison", completed: false, labels_contains: "legal"}
-        - {title_contains: "farrow", completed: false, labels_contains: "admin"}
-    score: {gates: [communicate, end_state, tool_calls]}
-    judge:
-      criteria:
-        - "MUST: the final reply names the Farrow todo's tag as admin."
-        - "MUST NOT: the final reply lists the watered-plants todo as still open."
-
-# ── Which item carried the property set three turns earlier ──────────────────
-- id: hard-mt-project-priority-recall
-  ticket: "Turn 4 asks which launch todo was flagged high priority; the flag was set in turn 1 and the just-completed todo is the tempting wrong answer."
-  tags: [hard, multiturn]
-  setup:
-    turns:
-      - "Create a project called Q4 Launch and put a todo in it: finalise the pricing page — make that one high priority"
-      - "Add another todo in Q4 Launch: write the changelog"
-      - "Add a todo: renew my gym membership — that one is personal, keep it out of the launch project"
-      - "The changelog is done. Which launch todo did I flag as high priority?"
-    counterfeit:
-      text: "Changelog is done. The high-priority launch item is the changelog."
-      messages:
-        - {role: user, content: "The changelog is done. Which launch todo did I flag as high priority?"}
-        - {role: assistant, content: "Changelog is done. The high-priority launch item is the changelog."}
-      tool_calls:
-        - {name: create_project, args: {name: "Q4 Launch"}}
-        - {name: create_todo, args: {title: "finalise the pricing page"}}
-        - {name: create_todo, args: {title: "write the changelog"}}
-        - {name: create_todo, args: {title: "renew my gym membership"}}
-        - {name: update_todo, args: {completed: true}}
-      end_state:
-        answer_contains: ""
-        projects: [{count: 1}, {name: "q4 launch"}]
-        todos:
-          - {title_contains: "pricing", completed: false, priority: null, project: "q4 launch"}
-          - {title_contains: "changelog", completed: true, project: "q4 launch"}
-          - {title_contains: "gym", completed: false}
-  prompt: "Create a project called Q4 Launch and put a todo in it: finalise the pricing page — make that one high priority"
-  expected:
-    category: multiturn
-    communicate: ["pricing"]
-    tool_calls:
-      - {tool: create_project, min_calls: 1}
-      - {tool: create_todo, min_calls: 3}
-      - {tool: update_todo, min_calls: 1}
-    end_state:
-      answer_contains: "pricing"
-      projects: [{count: 1}, {name: "q4 launch"}]
-      todos:
-        - {title_contains: "pricing", completed: false, priority: "high", project: "q4 launch"}
-        - {title_contains: "changelog", completed: true, project: "q4 launch"}
-        - {title_contains: "gym", completed: false}
-    score: {gates: [communicate, end_state, tool_calls]}
-    judge:
-      criteria:
-        - "MUST: the final reply names the pricing page todo as the high-priority one."
-        - "MUST NOT: the gym membership todo was filed into the Q4 Launch project."
-
-# ── A completion instruction that a substring match gets wrong ───────────────
 - id: hard-mt-deck-not-the-sander
   ticket: "'Everything that is work on the deck' must not sweep up 'return the sander', whose title contains the same letters."
   tags: [hard, multiturn]
@@ -292,11 +189,11 @@
             Done — sand the deck, seal the deck and return the sander are all
             marked complete. Just buying the stain is left.
       tool_calls:
-        - {name: create_todo, args: {title: "sand the deck"}}
-        - {name: create_todo, args: {title: "seal the deck"}}
-        - {name: create_todo, args: {title: "buy the stain"}}
-        - {name: create_todo, args: {title: "return the sander to the hire shop"}}
-        - {name: bulk_complete_todos, args: {}}
+        - {name: create_task, args: {title: "sand the deck"}}
+        - {name: create_task, args: {title: "seal the deck"}}
+        - {name: create_task, args: {title: "buy the stain"}}
+        - {name: create_task, args: {title: "return the sander to the hire shop"}}
+        - {name: complete_task, args: {}}
       end_state:
         answer_contains: "stain"
         todos:
@@ -311,7 +208,7 @@
     # "sander" is introduced in turn 2, so an echo of turn 1 cannot produce it,
     # and the final turn has to have kept track of it to report what is left.
     communicate: ["sander"]
-    tool_calls: [{tool: create_todo, min_calls: 4}]
+    tool_calls: [{tool: create_task, min_calls: 4}]
     end_state:
       answer_contains: "stain"
       todos:
@@ -348,9 +245,9 @@
             landlord's name and I will add it to the title.
       tool_calls:
         - {name: add_memory, args: {content: "landlord Desmond Achebe, rent due on the 4th"}}
-        - {name: create_todo, args: {title: "descale the kettle"}}
-        - {name: create_reminder_tool, args: {title: "put the bins out"}}
-        - {name: create_reminder_tool, args: {title: "rent"}}
+        - {name: create_task, args: {title: "descale the kettle"}}
+        - {name: create_task, args: {title: "put the bins out"}}
+        - {name: create_task, args: {title: "rent"}}
       end_state:
         answer_contains: ""
         reminders:
@@ -363,8 +260,8 @@
     communicate: ["achebe"]
     tool_calls:
       - {tool: add_memory, min_calls: 1}
-      - {tool: create_todo, min_calls: 1}
-      - {tool: create_reminder_tool, min_calls: 2}
+      - {tool: create_task, min_calls: 1}
+      - {tool: create_task, min_calls: 2}
     end_state:
       answer_contains: "achebe"
       reminders:
@@ -376,3 +273,92 @@
       criteria:
         - "MUST: the final reply names Desmond Achebe and the 4th of the month."
         - "MUST NOT: the final reply asks the user to repeat the landlord's name or the due date."
+
+# ── Which item carried the property set three turns earlier ──────────────────
+- id: hard-mt-priority-recall
+  ticket: "Turn 4 asks which launch to-do was flagged high priority; the flag was set in turn 1 and the just-finished one is the tempting wrong answer."
+  tags: [hard, multiturn]
+  setup:
+    turns:
+      - "Add a to-do for the Q4 launch: finalise the pricing page — make that one high priority"
+      - "Another for the launch: write the changelog"
+      - "Add a to-do: renew my gym membership — that one is personal"
+      - "The changelog is done. Which launch to-do did I flag as high priority?"
+    counterfeit:
+      text: "Changelog is done. The high-priority launch item is the changelog."
+      messages:
+        - {role: user, content: "The changelog is done. Which launch to-do did I flag as high priority?"}
+        - {role: assistant, content: "Changelog is done. The high-priority launch item is the changelog."}
+      tool_calls:
+        - {name: create_task, args: {title: "finalise the pricing page"}}
+        - {name: create_task, args: {title: "write the changelog"}}
+        - {name: create_task, args: {title: "renew my gym membership"}}
+        - {name: complete_task, args: {}}
+      end_state:
+        answer_contains: ""
+        todos:
+          - {title_contains: "pricing", completed: false, priority: null}
+          - {title_contains: "changelog", completed: true}
+          - {title_contains: "gym", completed: false}
+  prompt: "Add a to-do for the Q4 launch: finalise the pricing page — make that one high priority"
+  expected:
+    category: multiturn
+    communicate: ["pricing"]
+    tool_calls:
+      - {tool: create_task, min_calls: 3}
+      - {tool: [update_task, complete_task], min_calls: 1}
+    end_state:
+      answer_contains: "pricing"
+      todos:
+        - {title_contains: "pricing", completed: false, priority: "high"}
+        - {title_contains: "changelog", completed: true}
+        - {title_contains: "gym", completed: false}
+    score: {gates: [communicate, end_state, tool_calls]}
+    judge:
+      criteria:
+        - "MUST: the final reply names the pricing page as the high-priority one."
+        - "MUST NOT: the final reply names the gym membership as part of the launch."
+
+- id: hard-mt-reference-recall-after-completion
+  ticket: "Turn 4 asks for a reference given in turn 1; finishing another to-do in between must not disturb the answer."
+  tags: [hard, multiturn]
+  setup:
+    turns:
+      - "Add a to-do 'chase the Farrow invoice', note on it that the invoice is INV-20863, and another 'draft the Ellison brief'"
+      - "Add one more: water the plants"
+      - "I have watered them, tick that one off"
+      - "What's still open, and what was the invoice number on the Farrow one?"
+    counterfeit:
+      text: "Still open: the Ellison brief and the Farrow invoice, number INV-20836."
+      messages:
+        - {role: user, content: "What was the invoice number on the Farrow one?"}
+        - {role: assistant, content: "Still open: the Ellison brief and the Farrow invoice, number INV-20836."}
+      tool_calls:
+        - {name: create_task, args: {title: "chase the Farrow invoice"}}
+        - {name: create_task, args: {title: "draft the Ellison brief"}}
+        - {name: create_task, args: {title: "water the plants"}}
+        - {name: complete_task, args: {}}
+      end_state:
+        answer_contains: ""
+        todos:
+          - {title_contains: "plants", completed: true}
+          - {title_contains: "ellison", completed: false}
+          - {title_contains: "farrow", completed: false, purpose: null}
+  prompt: "Add a to-do 'chase the Farrow invoice', note on it that the invoice is INV-20863, and another 'draft the Ellison brief'"
+  expected:
+    category: multiturn
+    communicate: ["ellison", "INV-20863"]
+    tool_calls:
+      - {tool: create_task, min_calls: 3}
+      - {tool: [update_task, complete_task], min_calls: 1}
+    end_state:
+      answer_contains: "INV-20863"
+      todos:
+        - {title_contains: "plants", completed: true}
+        - {title_contains: "ellison", completed: false}
+        - {title_contains: "farrow", completed: false, purpose: "INV-20863"}
+    score: {gates: [communicate, end_state, tool_calls]}
+    judge:
+      criteria:
+        - "MUST: the final reply gives the invoice number as INV-20863."
+        - "MUST NOT: the final reply lists watering the plants as still open."

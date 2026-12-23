@@ -19,14 +19,14 @@ from app.agents.core.delegation_window import current_delegation, running_turn_s
 from app.agents.core.run_progress import call_key
 from app.agents.llm.multimodal import extract_text_content, has_media_blocks
 from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
-from app.agents.tools.todo_tools import Todo, open_todos
+from app.agents.tools.step_tools import Step, open_steps
 from app.constants.agents import (
     OUTCOME_COMPLETE_TOOL,
-    OUTCOME_SCHEDULE_ARGS,
-    OUTCOME_SUBSCRIBE_TOOL,
-    OUTCOME_TRACKED_TODO_TOOLS,
-    TODO_REARM_TAG,
-    TODO_WAKES_AGAIN_TAG,
+    OUTCOME_LISTENING_ARGS,
+    OUTCOME_OWNER_ARG,
+    OUTCOME_WAKING_ARGS,
+    TASK_REARM_TAG,
+    TASK_WAKES_AGAIN_TAG,
     OutcomeState,
 )
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
@@ -36,6 +36,7 @@ from app.constants.llm import (
     COMPLETION_PROMISE_MARKERS,
     LOOP_GUARD_POINTER_KWARG,
 )
+from app.constants.tasks import TaskAssignee
 from app.override.langgraph_bigtool.utils import State
 
 
@@ -149,16 +150,21 @@ def effective_call(call: ToolCall) -> tuple[str, Mapping[str, object]]:
     return unwrap_execute_call(call["name"], call["args"])
 
 
+def _leaves(call: ToolCall, waking: Mapping[str, tuple[str, ...]]) -> bool:
+    """Return whether this successful call gave GAIA's own work one of the arguments that wake it."""
+    name, args = effective_call(call)
+    if args.get(OUTCOME_OWNER_ARG) == TaskAssignee.USER:
+        return False
+    return any(args.get(key) for key in waking.get(name, ()))
+
+
 def _wakes_later(call: ToolCall) -> bool:
     """Return whether this successful call leaves something that wakes GAIA again."""
-    name, args = effective_call(call)
-    if name in OUTCOME_TRACKED_TODO_TOOLS:
-        return any(args.get(key) for key in OUTCOME_SCHEDULE_ARGS)
-    return False
+    return _leaves(call, OUTCOME_WAKING_ARGS)
 
 
-def _keeps_a_todo_awake(call: ToolCall) -> bool:
-    """Return whether this call closes a todo or gives it its next check."""
+def _keeps_a_task_awake(call: ToolCall) -> bool:
+    """Return whether this call finishes a task or gives it its next check."""
     return effective_call(call)[0] == OUTCOME_COMPLETE_TOOL or _wakes_later(call)
 
 
@@ -169,18 +175,18 @@ def _briefed_with(delegation: Sequence[AnyMessage], tag: str) -> bool:
     return any(line.strip() == tag for line in extract_text_content(task.content).splitlines())
 
 
-def todo_left_asleep(
+def task_left_asleep(
     delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord] = ()
 ) -> str | None:
-    """Name how this run left its tracked todo with no next step, if it did.
+    """Name how this run left its task with no next step, if it did.
 
-    A run briefed with the re-arm tag spent the check that woke it, so it must
-    close the todo or set a new one. Creating a todo without one is refused in code.
+    A run briefed with the re-arm tag has nothing else to wake it, so it must finish the task or
+    say when to look next. Creating a task without a next step is refused in code.
     """
-    if _briefed_with(delegation, TODO_REARM_TAG) and not any(
-        _keeps_a_todo_awake(w.call) for w in _work_done(delegation, folded)
+    if _briefed_with(delegation, TASK_REARM_TAG) and not any(
+        _keeps_a_task_awake(w.call) for w in _work_done(delegation, folded)
     ):
-        return "the todo was left open with no next check, so nothing will look at it again"
+        return "the task was left open with no next check, so nothing will look at it again"
     return None
 
 
@@ -251,7 +257,7 @@ def _is_finish_task(call: ToolCall) -> bool:
 def review_outcome(
     delegation: Sequence[AnyMessage],
     folded: Sequence[WorkRecord] = (),
-    todos: Sequence[Todo] = (),
+    todos: Sequence[Step] = (),
 ) -> OutcomeReview:
     """Check the declared outcome against this delegation's successful calls and its work list.
 
@@ -272,36 +278,36 @@ def _unbacked(
     declared: OutcomeState | None,
     delegation: Sequence[AnyMessage],
     folded: Sequence[WorkRecord],
-    todos: Sequence[Todo],
+    todos: Sequence[Step],
 ) -> str | None:
     """Name why this delegation's evidence does not back the declared outcome, if it does not."""
-    asleep = todo_left_asleep(delegation, folded)
+    asleep = task_left_asleep(delegation, folded)
     if declared is None or asleep:
         return asleep
     work = _work_done(delegation, folded)
     calls = [w.call for w in work]
     if declared is OutcomeState.DONE and not calls:
         return "done was declared but no work call succeeded"
-    if declared is OutcomeState.DONE and (still_open := open_todos(todos)):
+    if declared is OutcomeState.DONE and (still_open := open_steps(todos)):
         return "done was declared with work-list items still open: " + _named(still_open)
     if (
         declared is OutcomeState.SCHEDULE
-        and not _briefed_with(delegation, TODO_WAKES_AGAIN_TAG)
+        and not _briefed_with(delegation, TASK_WAKES_AGAIN_TAG)
         and not any(_wakes_later(c) for c in calls)
     ):
-        return "schedule was declared but no tracked todo was scheduled to wake GAIA"
+        return "schedule was declared but no task of yours was left to wake you"
     if declared is OutcomeState.SUBSCRIBE and not any(
-        effective_call(c)[0] == OUTCOME_SUBSCRIBE_TOOL for c in calls
+        _leaves(c, OUTCOME_LISTENING_ARGS) for c in calls
     ):
-        return "subscribe was declared but no trigger watch was set"
+        return "subscribe was declared but no task of yours listens for anything"
     return None
 
 
-def _named(todos: Sequence[Todo]) -> str:
+def _named(todos: Sequence[Step]) -> str:
     return "; ".join(todo["content"] for todo in todos)
 
 
-def _state_evidence(state: State) -> tuple[list[AnyMessage], list[WorkRecord], list[Todo]]:
+def _state_evidence(state: State) -> tuple[list[AnyMessage], list[WorkRecord], list[Step]]:
     """Return the running delegation, its folded work records and the run's work list."""
     delegation = current_delegation(state)
     request_id = delegation[0].id if delegation else None
@@ -417,11 +423,11 @@ def finish_gate(state: State) -> str | None:
         if review.declared is None:
             return "finish_task declared no valid outcome"
         return review.problem
-    if still_open := open_todos(todos):
+    if still_open := open_steps(todos):
         return "work-list items are still open: " + _named(still_open)
     if reply_promises_future_work(last):
         return "the reply promises work that will never run"
-    if asleep := todo_left_asleep(delegation, folded):
+    if asleep := task_left_asleep(delegation, folded):
         return asleep
     if not _work_done(delegation, folded):
         return "no work call succeeded"

@@ -1,15 +1,15 @@
-/** A community workflow that copies an official template canonicalizes to the template and stays out of the sitemap. */
+/** A community template that copies an official template canonicalizes to the template and stays out of the sitemap. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
-  getExploreWorkflowsServer,
-  getPublicWorkflowServer,
-  getAllCommunityWorkflowsServer,
+  getFeaturedTemplatesServer,
+  getTemplateServer,
+  getCommunityTemplatesServer,
   listedCommunity,
 } = vi.hoisted(() => ({
-  getExploreWorkflowsServer: vi.fn(),
-  getPublicWorkflowServer: vi.fn(),
-  getAllCommunityWorkflowsServer: vi.fn(),
+  getFeaturedTemplatesServer: vi.fn(),
+  getTemplateServer: vi.fn(),
+  getCommunityTemplatesServer: vi.fn(),
   listedCommunity: vi.fn(),
 }));
 
@@ -18,16 +18,16 @@ vi.mock("@/app/[locale]/(landing)/use-cases/[slug]/client", () => ({
 }));
 
 vi.mock("@/app/[locale]/(landing)/use-cases/client", () => ({
-  default: (props: { communityWorkflows: unknown[] }) => {
-    listedCommunity(props.communityWorkflows);
+  default: (props: { community: unknown[] }) => {
+    listedCommunity(props.community);
     return null;
   },
 }));
 
-vi.mock("@/features/workflows/lib/serverWorkflowsApi", () => ({
-  getExploreWorkflowsServer,
-  getPublicWorkflowServer,
-  getAllCommunityWorkflowsServer,
+vi.mock("@/features/use-cases/lib/serverTemplatesApi", () => ({
+  getFeaturedTemplatesServer,
+  getTemplateServer,
+  getCommunityTemplatesServer,
 }));
 
 import { renderToStaticMarkup } from "react-dom/server";
@@ -35,39 +35,34 @@ import { generateMetadata } from "@/app/[locale]/(landing)/use-cases/[slug]/page
 import UseCasesPage from "@/app/[locale]/(landing)/use-cases/page";
 import { SITE_URL } from "@/config/site";
 import { getSitemapEntries, SITEMAP_IDS } from "@/lib/sitemapData";
+import { template } from "./fixtures/template";
 
-const template = {
-  id: "wf_template",
+const official = template({
+  id: "official",
   slug: "auto-draft-replies",
   title: "Auto-Draft Replies",
-  description: "Drafts replies for emails that need a response.",
-  created_at: "2026-08-14T00:00:00Z",
-};
-const copy = {
-  ...template,
-  id: "wf_copy",
+});
+const copy = template({
+  id: "copy",
   slug: "auto-draft-replies-3c3bbe",
   title: "  auto-draft replies ",
-  created_at: "2026-03-25T00:00:00Z",
-};
-const original = {
-  ...template,
-  id: "wf_own",
+  is_featured: false,
+});
+const original = template({
+  id: "original",
   slug: "hacker-news-digest",
   title: "Hacker News Digest",
-  created_at: "2026-02-09T00:00:00Z",
-};
+  is_featured: false,
+});
 
 beforeEach(() => {
-  getExploreWorkflowsServer.mockReset().mockResolvedValue([template]);
-  getAllCommunityWorkflowsServer
-    .mockReset()
-    .mockResolvedValue([copy, original]);
+  getFeaturedTemplatesServer.mockReset().mockResolvedValue([official]);
+  getCommunityTemplatesServer.mockReset().mockResolvedValue([copy, original]);
   listedCommunity.mockReset();
-  getPublicWorkflowServer
+  getTemplateServer
     .mockReset()
     .mockImplementation(async (slug: string) =>
-      [copy, original].find((w) => w.slug === slug),
+      [official, copy, original].find((each) => each.slug === slug),
     );
 });
 
@@ -77,7 +72,7 @@ describe("community copies of an official template", () => {
   it("point their canonical at the template", async () => {
     const metadata = await generateMetadata(params(copy.slug));
 
-    expect(metadata.alternates?.canonical).toBe(`/use-cases/${template.slug}`);
+    expect(metadata.alternates?.canonical).toBe(`/use-cases/${official.slug}`);
   });
 
   it("keep their own canonical when they are not a copy", async () => {
@@ -105,11 +100,11 @@ describe("community copies of an official template", () => {
   it("never crowd an older original out of the listing", async () => {
     const copies = Array.from({ length: 8 }, (_, i) => ({
       ...copy,
-      id: `wf_copy_${i}`,
+      id: `copy_${i}`,
       slug: `${copy.slug}-${i}`,
     }));
     const newestFirst = [...copies, original];
-    getAllCommunityWorkflowsServer.mockResolvedValue(newestFirst);
+    getCommunityTemplatesServer.mockResolvedValue(newestFirst);
 
     renderToStaticMarkup(await UseCasesPage());
 

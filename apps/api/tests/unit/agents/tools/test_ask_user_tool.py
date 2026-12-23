@@ -23,7 +23,7 @@ CONFIG: RunnableConfig = {
         "user_id": USER,
         "conversation_id": "todo-chat",
         "execution_mode": "background",
-        "active_todo_id": "todo-1",
+        "active_task_id": "todo-1",
         "stream_id": "stream-1",
     },
     "metadata": {"user_id": USER},
@@ -35,7 +35,7 @@ KEPT = WaitDocument(
     condition=WaitCondition.QUESTION_ANSWERED,
     subject_id="todo-chat",
     subject_name="Which database? Tasks or Projects?",
-    waiter=WaiterKind.TODO,
+    waiter=WaiterKind.TASK,
     waiter_id="todo-1",
     created_at=datetime(2026, 12, 5, tzinfo=UTC),
 )
@@ -114,7 +114,7 @@ class TestAskUser:
         assert (asked.status, asked.content) == ("success", worded)
         run, user, question = seams.ask.await_args.args
         assert isinstance(run, AgentConfigurableView)
-        assert (run.active_todo_id, user, question) == ("todo-1", USER, worded)
+        assert (run.active_task_id, user, question) == ("todo-1", USER, worded)
         # What it is about and what it offered are kept with it: an answer is checked against them.
         assert seams.ask.await_args.kwargs == {
             "about": "Notion",
@@ -245,7 +245,7 @@ class TestAsksUser:
     @pytest.mark.parametrize(
         "calls",
         [
-            [{"name": "plan_tasks", "args": {}, "id": "p1"}],
+            [{"name": "plan_steps", "args": {}, "id": "p1"}],
             [{"name": "ask_user", "args": {"question": ""}, "id": "a1"}],
         ],
         ids=["no-ask", "empty-question"],

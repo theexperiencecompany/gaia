@@ -28,8 +28,8 @@ export type IConversation = StoredSummaryFields<
   // Live work here awaits the user's approval: the sidebar lists the
   // conversation for its card, and the row lights the approval dot.
   awaitingApproval: ConversationSummary["awaiting_approval"];
-  todoId?: string | null;
-  // False when the server's conversation list never shows it (a todo's chat, a bot DM).
+  taskId?: string | null;
+  // False when the server's conversation list never shows it (a task's chat, a bot DM).
   listed?: boolean;
   // Conversation-level artifact registry: the single source of truth for this
   // conversation's agent-written files. Messages store path references that

@@ -9,7 +9,7 @@
   expected:
     category: reminders
     communicate: ["dentist"]
-    tool_calls: [{tool: create_reminder_tool}]
+    tool_calls: [{tool: create_task}]
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -23,7 +23,7 @@
   expected:
     category: reminders
     communicate: ["stretch"]
-    tool_calls: [{tool: create_reminder_tool}]
+    tool_calls: [{tool: create_task}]
     end_state: {reminders: [{count: 1}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -37,7 +37,7 @@
   expected:
     category: reminders
     communicate: ["water the plants"]
-    tool_calls: [{tool: create_reminder_tool}, {tool: delete_reminder_tool}]
+    tool_calls: [{tool: create_task}, {tool: delete_tasks}]
     end_state: {reminders: [{count: 0}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:

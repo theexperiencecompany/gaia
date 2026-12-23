@@ -20,7 +20,6 @@ from app.constants.hil import (
     ApprovalDecision,
 )
 from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
-from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import ApprovalRequested, Entry, Notice, UserMessage
 from app.models.hil_models import ApprovalDescription, ApprovalLedgerDocument
@@ -104,10 +103,10 @@ def _question(wait_id: str = Q1, text: str = "Which calendar?") -> WaitDocument:
         id=wait_id,
         user_id=USER,
         condition=WaitCondition.QUESTION_ANSWERED,
-        subject_id="todo-chat",
+        subject_id="task-chat",
         subject_name=text,
-        waiter=WaiterKind.TODO,
-        waiter_id="todo-1",
+        waiter=WaiterKind.TASK,
+        waiter_id="task-1",
         created_at=datetime.now(UTC) - timedelta(minutes=3),
         reply_to=f"telegram:{USER}",
     )
@@ -146,27 +145,27 @@ async def _telegram_chat(conversation_id: str, *, user_id: str) -> ConversationS
     return ConversationSource.TELEGRAM if (conversation_id, user_id) == (CHAT, USER) else None
 
 
-TODO_CHAT = "todo-chat"
+TASK_CHAT = "task-chat"
 
 
 def _background_row(approval_id: str) -> ApprovalLedgerDocument:
-    """Return an approval GAIA's own work asked in its todo's chat and sent to this bot chat."""
+    """Return an approval GAIA's own work asked in its task's chat and sent to this bot chat."""
     return _row(approval_id).model_copy(
         update={
-            "conversation_id": TODO_CHAT,
-            "owner_run_type": "todo",
-            "owner_id": "todo-1",
+            "conversation_id": TASK_CHAT,
+            "owner_run_type": "task",
+            "owner_id": "task-1",
             "reply_to": f"telegram:{USER}",
         }
     )
 
 
 def _waiting(
-    *rows: ApprovalLedgerDocument, in_todo_chat: tuple[ApprovalLedgerDocument, ...] = ()
+    *rows: ApprovalLedgerDocument, in_task_chat: tuple[ApprovalLedgerDocument, ...] = ()
 ) -> AbstractContextManager[AsyncMock]:
     numbered = [PendingApproval(number=n, row=row) for n, row in enumerate(rows, start=1)]
     asked_elsewhere: dict[str, list[PendingApproval]] = {}
-    for row in in_todo_chat:
+    for row in in_task_chat:
         asked_elsewhere.setdefault(row.conversation_id, []).append(
             PendingApproval(number=1, row=row)
         )
@@ -180,31 +179,12 @@ def _waiting(
 
 
 class TestTheList:
-    async def test_approvals_keep_their_prompt_numbers_then_questions_sent_here_follow(
-        self, seams: Seams
-    ) -> None:
-        seams.sent.return_value = [_question()]
-        with _waiting(
-            _row("ap1"),
-            _row("ap2", "Create the Standup workflow", tool=CREATE_DRAFTED_WORKFLOW_TOOL),
-            _row("ap3", "Stop asking before sending mail", tool=GRANT_STANDING_PERMISSION_TOOL),
-        ):
-            items = await open_items(USER, CHAT)
-
-        assert [(item.id, item.kind, item.number, item.consent) for item in items] == [
-            ("ap1", OpenItemKind.APPROVAL, 1, False),
-            ("ap2", OpenItemKind.WORKFLOW_DRAFT, 2, False),
-            ("ap3", OpenItemKind.APPROVAL, 3, True),
-            (Q1, OpenItemKind.QUESTION, None, False),
-        ]
-        seams.sent.assert_awaited_once_with(USER, f"telegram:{USER}")
-
     @time_machine.travel(datetime(2026, 12, 10, 12, 0, tzinfo=UTC), tick=False)
     async def test_each_item_says_who_waits_on_it_and_when_it_lapses(self, seams: Seams) -> None:
         asked = datetime(2026, 12, 10, 11, 0, tzinfo=UTC)
         seams.sent.return_value = [_question()]
         background = _row("ap2").model_copy(
-            update={"owner_run_type": "workflow", "owner_id": "wf-7", "created_at": asked}
+            update={"owner_run_type": "task", "owner_id": "task-7", "created_at": asked}
         )
         undated = _row("ap3").model_copy(update={"created_at": None})
         with _waiting(_row("ap1"), background, undated):
@@ -212,9 +192,9 @@ class TestTheList:
 
         assert [(item.owner, item.summary) for item in items] == [
             ("this chat", "Email bob@x.com about Q3"),
-            ("workflow:wf-7", "Email bob@x.com about Q3"),
+            ("task:task-7", "Email bob@x.com about Q3"),
             ("this chat", "Email bob@x.com about Q3"),
-            ("todo:todo-1", "Which calendar?"),
+            ("task:task-1", "Which calendar?"),
         ]
         assert items[1].created_at == asked
         assert items[1].expires_at == asked + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
@@ -229,12 +209,12 @@ class TestTheList:
         """The bot chat answers it: its message carries no link, so a reply here must be able to decide it."""
         sent = _background_row("ap9")
         seams.addressed.return_value = [sent]
-        with _waiting(_row("ap1"), in_todo_chat=(sent,)):
+        with _waiting(_row("ap1"), in_task_chat=(sent,)):
             items = await open_items(USER, CHAT)
 
         assert [(item.id, item.kind, item.number, item.owner) for item in items] == [
             ("ap1", OpenItemKind.APPROVAL, 1, "this chat"),
-            ("ap9", OpenItemKind.APPROVAL, None, "todo:todo-1"),
+            ("ap9", OpenItemKind.APPROVAL, None, "task:task-1"),
         ]
         seams.addressed.assert_awaited_once_with(USER, f"telegram:{USER}")
 
@@ -251,7 +231,7 @@ class TestTheList:
             }
         )
         seams.addressed.return_value = [newer, older]
-        with _waiting(in_todo_chat=(newer, older)):
+        with _waiting(in_task_chat=(newer, older)):
             items = await open_items(USER, CHAT)
 
         assert [item.id for item in items] == ["ap9", "ap8"]
@@ -270,7 +250,7 @@ class TestTheList:
     ) -> None:
         sent = _background_row("ap9")
         seams.addressed.return_value = [sent]
-        with _waiting(in_todo_chat=(sent,)):
+        with _waiting(in_task_chat=(sent,)):
             answered = await answer_plain_reply(CHAT, USER, "yes")
 
         assert answered == PlainReplyAnswer(turn_fact=None)
@@ -377,16 +357,6 @@ class TestAPlainReply:
 
         seams.decide.assert_not_awaited()
 
-    @pytest.mark.parametrize("message", ["create", "go ahead", "yes create it"])
-    async def test_create_on_a_draft_approves_it_with_no_change(
-        self, seams: Seams, message: str
-    ) -> None:
-        draft = _row("ap1", "Create the Standup workflow", tool=CREATE_DRAFTED_WORKFLOW_TOOL)
-        with _waiting(draft):
-            assert await answer_plain_reply(CHAT, USER, message) == PlainReplyAnswer(turn_fact=None)
-
-        seams.decide.assert_awaited_once_with("ap1", user_id=USER, kind="approve", via="chat")
-
     async def test_a_yes_with_two_items_open_is_left_to_the_ai(self, seams: Seams) -> None:
         seams.sent.return_value = [_question()]
         with _waiting(_row("ap1")):
@@ -485,7 +455,7 @@ class TestTheAiAnswer:
     async def test_each_approval_answer_goes_through_the_ledger_with_its_change(
         self, seams: Seams
     ) -> None:
-        with _waiting(_row("ap1"), _row("ap2", "Create a todo")):
+        with _waiting(_row("ap1"), _row("ap2", "Create a task")):
             await answer_open_item(
                 USER,
                 CHAT,
@@ -605,37 +575,6 @@ class TestTheAiAnswer:
             "holds: call answer_open_item again with anchor='follows' if their words answer it."
         )
         seams.resume.assert_not_awaited()
-
-    @pytest.mark.regression
-    async def test_a_late_yes_naming_a_drafts_title_decides_only_that_draft(
-        self, seams: Seams
-    ) -> None:
-        """Regression: "Yes, create the Saturday run one" after other talk was refused, as a draft had no name."""
-        run, errands = (
-            _background_row(approval_id).model_copy(
-                update={
-                    "tool_name": CREATE_DRAFTED_WORKFLOW_TOOL,
-                    "summary": f"Create the workflow “{title}”",
-                    "args": {"title": title},
-                }
-            )
-            for approval_id, title in (
-                ("ap-run", "Saturday run"),
-                ("ap-errands", "Saturday errands"),
-            )
-        )
-        seams.addressed.return_value = [errands, run]
-        why = Justification(user_words="Yes, create the Saturday run one", anchor="named")
-        said = _said("Yes, create the Saturday run one", _notice())
-        with _waiting(in_todo_chat=(errands, run)):
-            answered = await answer_open_item(
-                USER, CHAT, "ap-run", ItemAnswer(why=why, sure=True, decision="approve"), said
-            )
-
-        assert answered.outcome is AnswerOutcome.TAKEN
-        seams.decide.assert_awaited_once_with(
-            "ap-run", user_id=USER, kind="approve", feedback=None, via="chat"
-        )
 
     async def test_a_reason_another_open_item_shares_answers_neither(self, seams: Seams) -> None:
         twin = _question(stable_object_id("q2"))

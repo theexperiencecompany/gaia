@@ -166,7 +166,7 @@ class TestTheFactLines:
             "[COUNTS] [[count:needs_you]] (1) · [[count:gaia_todos]] (4)",
             "[Waiting]",
             "1. [Gmail] waiting on you: Reply to Maya | needs sign-off | due [[fact:1.time]] "
-            "(Fri Nov 13) | [[fact:1.count]] (3) todos on this one subject",
+            "(Fri Nov 13) | [[fact:1.count]] (3) tasks on this one subject",
         ]
 
     def test_the_users_own_todo_has_no_deliverable_and_reads_as_a_plain_line(self) -> None:
@@ -616,7 +616,7 @@ class TestARepeatIsSaidAsStillOpen:
     _SHOWN = SignalMemoryDocument(
         user_id=make_user_id(),
         integration_id=None,
-        external_id="todo:t1",
+        external_id="task:t1",
         first_seen=datetime(2026, 11, 8, 3, tzinfo=UTC),
         times_shown=3,
         last_shown=datetime(2026, 11, 10, 3, tzinfo=UTC),
@@ -914,7 +914,7 @@ class TestTheClosingLines:
             calendar=CalendarRead(),
             event_items={},
             span=WEEK_AHEAD,
-            todos_note="The user's own todo list is empty.",
+            todos_note="The user's own task list is empty.",
             recap=WeekRecap(series=[TestTheWeekRecap._FINISHED], goals=[]),
             unread=[UnreadSource(app="Linear", reason=ReadReason.READ_FAILED)],
         )
@@ -929,7 +929,7 @@ class TestTheClosingLines:
             "the message, in one short plain line near the end.",
             "[THE WEEK IN NUMBERS] (voice these as one grouped recap of the week, never as a list)",
             "- Tasks GAIA finished: [[series:gaia_finished.total]] (6 tasks)",
-            "The user's own todo list is empty.",
+            "The user's own task list is empty.",
             "The user's calendar has nothing in the week ahead.",
         ]
 
@@ -937,26 +937,26 @@ class TestTheClosingLines:
 class TestTheOwnTodosNote:
     def test_with_only_gaias_tracked_work_open_the_list_is_never_called_empty(self) -> None:
         assert user_todos_note(0, tracked_open=3) == (
-            "The user has no todos of their own outside GAIA's tracked work, which holds "
-            "[[count:open_tracked]] open: never call their todo list empty or clear."
+            "The user has no tasks of their own beside the ones GAIA does, of which "
+            "[[count:open_tracked]] are open: never call their task list empty or clear."
         )
 
     def test_overdue_todos_are_counted_by_their_slot_and_never_listed(self) -> None:
         assert user_todos_note(80, 70) == (
-            "The user's own open todos are counted in [COUNTS]; never voice that list as clear or"
+            "The user's own open tasks are counted in [COUNTS]; never voice that list as clear or"
             " empty. [[count:overdue_gaia_todos]] of them are past due: say that count in one"
-            " plain line that names them as the user's GAIA todos (\"[[count:overdue_gaia_todos]]"
-            " of your GAIA todos are overdue\"), never beside another app's items, and never"
+            " plain line that names them as the user's GAIA tasks (\"[[count:overdue_gaia_todos]]"
+            " of your GAIA tasks are overdue\"), never beside another app's items, and never"
             " list them."
         )
 
     def test_one_overdue_todo_is_exemplified_in_the_singular(self) -> None:
-        assert '"[[count:overdue_gaia_todos]] of your GAIA todos is overdue"' in user_todos_note(
+        assert '"[[count:overdue_gaia_todos]] of your GAIA tasks is overdue"' in user_todos_note(
             80, 1
         )
 
     def test_with_none_past_due_the_note_says_nothing_of_it(self) -> None:
         assert user_todos_note(80) == (
-            "The user's own open todos are counted in [COUNTS]; never voice that list as clear or"
+            "The user's own open tasks are counted in [COUNTS]; never voice that list as clear or"
             " empty."
         )

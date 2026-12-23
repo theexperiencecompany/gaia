@@ -52,7 +52,8 @@ class AskUserArgs(BaseModel):
         "a choice between resources you found, a login, a payment or plan choice. This ends "
         "the run; their answer continues it, with everything you did so far, so do every step "
         "you can before asking. Call it alone, never beside other calls, and never to report a "
-        "result: a finished run calls finish_task."
+        "result: a finished run calls finish_task. An app that would only add to an answer you "
+        "already have is not worth waiting for: finish with what you have and say what is left out."
     ),
 )
 async def ask_user(

@@ -8,7 +8,7 @@ name: scripted tool call
 emulate: whatsapp
 user: delivered+bot-harness@resend.dev
 turns:
-  - send: 'add a todo [[tool:create_todo {"title":"Buy milk"}]][[say:Added "Buy milk" to your todos.]]'
+  - send: 'add a to-do [[tool:create_task {"title":"Buy milk"}]][[say:Added "Buy milk" to your list.]]'
     expect:
       - minBubbles: 1
       - contains: "Buy milk"

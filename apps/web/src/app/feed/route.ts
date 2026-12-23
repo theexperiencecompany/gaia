@@ -8,9 +8,9 @@ import { getAllCommunityIntegrations } from "@/features/integrations/lib/serverM
 import { FEATURES } from "@/features/landing/data/featuresData";
 import { getAllPersonas } from "@/features/personas/data/personasData";
 import {
-  getAllCommunityWorkflowsServer,
-  getExploreWorkflowsServer,
-} from "@/features/workflows/lib/serverWorkflowsApi";
+  getCommunityTemplatesServer,
+  getFeaturedTemplatesServer,
+} from "@/features/use-cases/lib/serverTemplatesApi";
 import { getAllBlogPosts } from "@/lib/blog";
 import { MARKETING_PAGES } from "@/lib/marketingPages";
 import { siteConfig } from "@/lib/seo";
@@ -181,29 +181,20 @@ async function getBlogItems(baseUrl: string): Promise<FeedItem[]> {
   }));
 }
 
-async function getWorkflowItems(baseUrl: string): Promise<FeedItem[]> {
-  const [explore, community] = await Promise.all([
-    getExploreWorkflowsServer(1000),
-    getAllCommunityWorkflowsServer(),
+async function getTemplateItems(baseUrl: string): Promise<FeedItem[]> {
+  const [featured, community] = await Promise.all([
+    getFeaturedTemplatesServer(),
+    getCommunityTemplatesServer(),
   ]);
-  const seen = new Set<string>();
-  const items: FeedItem[] = [];
-  for (const wf of [...explore, ...community]) {
-    if (!wf.slug || seen.has(wf.slug)) continue;
-    seen.add(wf.slug);
-    items.push({
-      title: wf.title,
-      link: `${baseUrl}/use-cases/${wf.slug}`,
-      description:
-        wf.description ||
-        `AI workflow: ${wf.title}. Automate this use case with GAIA.`,
-      pubDate: new Date(wf.created_at).toUTCString(),
-      category: wf.categories?.includes("featured")
-        ? "Featured Workflows"
-        : "Community Workflows",
-    });
-  }
-  return items;
+  return [...featured, ...community].map((template) => ({
+    title: template.title,
+    link: `${baseUrl}/use-cases/${template.slug}`,
+    description: template.summary,
+    pubDate: new Date(template.published_at).toUTCString(),
+    category: template.is_featured
+      ? "Featured Workflows"
+      : "Community Workflows",
+  }));
 }
 
 export async function GET() {
@@ -215,7 +206,7 @@ export async function GET() {
 
     const [
       blogItems,
-      workflowItems,
+      templateItems,
       integrationItems,
       comparisonPages,
       alternativePages,
@@ -225,7 +216,7 @@ export async function GET() {
       guidePages,
     ] = await Promise.all([
       getBlogItems(baseUrl),
-      getWorkflowItems(baseUrl),
+      getTemplateItems(baseUrl),
       getIntegrationItems(baseUrl),
       getComparisonPages(baseUrl, buildDate),
       getAlternativePages(baseUrl, buildDate),
@@ -246,7 +237,7 @@ export async function GET() {
       ...comboPages,
       ...integrationItems,
       ...blogItems,
-      ...workflowItems,
+      ...templateItems,
     ];
 
     const rssItems = allItems.map(buildItem).join("");

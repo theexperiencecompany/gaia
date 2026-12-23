@@ -121,8 +121,8 @@ describe("marketplace page dates", () => {
         if (pathname.endsWith("/integrations/public/gmail")) {
           return Response.json(GMAIL);
         }
-        if (pathname.endsWith("/workflows")) {
-          return Response.json({ workflows: [], total: 0 });
+        if (pathname.endsWith("/task-templates")) {
+          return Response.json({ templates: [], total: 0 });
         }
         if (pathname.endsWith("/integrations/config")) {
           return Response.json({

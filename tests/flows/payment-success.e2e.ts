@@ -14,7 +14,7 @@ import {
   test,
 } from "../support/flows/payments";
 
-const TODO_SURFACE = apiUrl("/api/v1/todos");
+const TASKS_SURFACE = apiUrl("/api/v1/tasks");
 const SUBSCRIPTION_STATUS = apiUrl("/api/v1/payments/subscription-status");
 
 test.describe("payment success", { tags: ["payments"] }, () => {
@@ -25,8 +25,8 @@ test.describe("payment success", { tags: ["payments"] }, () => {
     const monthly = planFor(await readPlans(request), "monthly");
     const auth = { "X-Dev-User": freshAccount.email };
 
-    const freeTodoRead = await request.get(TODO_SURFACE, { headers: auth });
-    const freeRefusal = await freeTodoRead.json<ErrorEnvelope>();
+    const freeRead = await request.get(TASKS_SURFACE, { headers: auth });
+    const freeRefusal = await freeRead.json<ErrorEnvelope>();
 
     const checkout = await openCheckout(request, freshAccount);
     const now = new Date();
@@ -65,7 +65,7 @@ test.describe("payment success", { tags: ["payments"] }, () => {
         })
         .toBe(true);
       const status = await readStatus();
-      const proTodoRead = await request.get(TODO_SURFACE, { headers: auth });
+      const proRead = await request.get(TASKS_SURFACE, { headers: auth });
 
       const replay = await postDodoWebhook(
         request,
@@ -83,10 +83,7 @@ test.describe("payment success", { tags: ["payments"] }, () => {
       );
       const subscriptions = subscriptionsFor(freshAccount.userId);
 
-      expect(
-        freeTodoRead.status,
-        "a free account is refused the todo surface",
-      ).toBe(402);
+      expect(freeRead.status, "a free account is refused the tasks").toBe(402);
       expect(freeRefusal.code).toBe("subscription_required");
 
       expect(first.httpStatus, JSON.stringify(first.ack)).toBe(200);
@@ -107,8 +104,8 @@ test.describe("payment success", { tags: ["payments"] }, () => {
       );
 
       expect(
-        proTodoRead.status,
-        "the paying account opens the todo surface a free one could not",
+        proRead.status,
+        "the paying account opens the tasks a free one could not",
       ).toBe(200);
 
       expect(replay.httpStatus).toBe(200);

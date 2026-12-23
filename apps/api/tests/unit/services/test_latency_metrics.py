@@ -73,10 +73,10 @@ def test_tool_call_histogram_resolves_a_call_that_ran_to_the_timeout():
 
 
 def test_a_trigger_gate_decision_is_counted_under_its_labels() -> None:
-    labels = {"owner": "workflow", "outcome": "run", "reason": "jev_timeout"}
+    labels = {"outcome": "run", "reason": "jev_timeout"}
     before = REGISTRY.get_sample_value("trigger_gate_decision_total", labels) or 0.0
 
-    observe_trigger_gate_decision(owner="workflow", outcome="run", reason="jev_timeout")
+    observe_trigger_gate_decision(outcome="run", reason="jev_timeout")
 
     assert REGISTRY.get_sample_value("trigger_gate_decision_total", labels) == before + 1
 

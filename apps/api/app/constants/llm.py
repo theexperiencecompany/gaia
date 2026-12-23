@@ -46,7 +46,7 @@ class BackgroundCostChannel(StrEnum):
     """The channel a metered call books under when no user surface started it (resolve_channel)."""
 
     WORKFLOW = "workflow"
-    #: A tracked todo GAIA works on by itself, in the todo's own chat.
+    #: A task GAIA works on by itself, in the task's own chat.
     TODO = "todo"
     SYSTEM = "system"
 
@@ -187,7 +187,7 @@ FALLBACK_MODEL_METADATA_KEY = "gaia_fallback_model"
 # more storage but faster reconstruction; higher = less storage, deeper replay.
 MESSAGES_SNAPSHOT_FREQUENCY = 50
 
-# Capped tiers (comms, workflow authoring, scout learns) end at their limit; a run the
+# Capped tiers (comms, task authoring, scout learns) end at their limit; a run the
 # subagent runner drives continues past it, one segment at a time, while it makes progress.
 AGENT_RECURSION_LIMIT = 40  # Comms; a provider subagent's segment
 # The executor runs long multi-step tool loops across several integrations. Both the
@@ -195,10 +195,6 @@ AGENT_RECURSION_LIMIT = 40  # Comms; a provider subagent's segment
 EXECUTOR_SEGMENT_STEPS = 100
 # Spawned subagents run sweep slices (fetch, mine, read, report).
 SPAWN_SEGMENT_STEPS = 30
-# The workflow authoring subagent only discovers integrations/triggers then emits
-# JSON, never executes, so a handful of discovery calls is plenty. On hitting the
-# limit the runner forces a final answer instead of crashing ("stop wandering").
-WORKFLOW_SUBAGENT_RECURSION_LIMIT = 20
 # Emit a ``recursion_high_water_mark`` wide event when a run uses ≥80% of
 # its limit so we can tune the cap from real traffic.
 RECURSION_HWM_FRACTION = 0.80
@@ -228,7 +224,7 @@ FINISH_GATE_REFUSAL = (
     "tell the user you are still working or that more results are coming: do the "
     "remaining work now with tools, or mark what cannot be done cancelled, then finish "
     "with finish_task: your complete final result and its outcome, backed by this "
-    "run's tool calls (done: the work ran; schedule: a tracked todo with a schedule or "
+    "run's tool calls (done: the work ran; schedule: a task with a schedule or "
     "recurrence was set; subscribe: the trigger watch was set). Anything else is ask "
     "or blocked."
 )
@@ -569,7 +565,7 @@ PRO_PER_REQUEST_TOKEN_CEILING = 5_000_000  # TUNE
 
 # Rolling daily USD cost budget. Free: reaching it blocks ALL chat until reset.
 # Pro: an abuse-level burst guard only. Auxiliary background spend (memory,
-# onboarding, workflow generation) is metered separately and never charged here.
+# onboarding, task generation) is metered separately and never charged here.
 FREE_DAILY_COST_BUDGET_USD = 0.05  # TUNE
 PRO_DAILY_COST_BUDGET_USD = 5.00  # TUNE — abuse guard, not a usage limit
 
@@ -579,8 +575,8 @@ PRO_DAILY_COST_BUDGET_USD = 5.00  # TUNE — abuse guard, not a usage limit
 BUDGET_WRAPUP_REMAINING_FRACTION = 0.2
 
 # Rolling monthly USD cost budget for pro: the ECONOMIC guard, ~1x the
-# subscription price. Reaching it pauses chat, bots, workflow runs and tracked
-# todos until the month resets, the same wall as the daily budget.
+# subscription price. Reaching it pauses chat, bots, task run and tracked
+# tasks until the month resets, the same wall as the daily budget.
 PRO_MONTHLY_COST_BUDGET_USD = 25.00  # TUNE
 # The one-time heads-up fires here; mirrors USAGE_WARN_THRESHOLD (libs/shared/ts/src/constants/usage.ts),
 # where the usage page turns amber.

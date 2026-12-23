@@ -41,7 +41,7 @@ const toStoredConversation = (
   systemPurpose: conversation.system_purpose ?? null,
   isUnread: unreadUnlessViewed(conversation),
   awaitingApproval: conversation.awaiting_approval,
-  todoId: conversation.todo_id ?? null,
+  taskId: conversation.task_id ?? null,
   source: conversation.source ?? undefined,
   listed: conversation.listed,
   artifacts,

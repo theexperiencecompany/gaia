@@ -324,30 +324,6 @@ class TestSettle:
         assert row.decided_at is not None
 
 
-class TestAmendArgs:
-    async def test_a_pending_rows_args_become_the_edit_and_bump_version(
-        self, conversation_id: str, user_id: str
-    ) -> None:
-        approval_id = await _register(conversation_id, user_id)
-
-        assert await ledger.amend_args(approval_id, {"title": "Evening digest"}) is True
-
-        row = await ledger.get_by_approval_id(approval_id)
-        assert row is not None
-        assert (row.args, row.v, row.outcome) == ({"title": "Evening digest"}, 1, None)
-
-    async def test_a_decided_row_keeps_its_args_and_says_so(
-        self, conversation_id: str, user_id: str
-    ) -> None:
-        approval_id = await _approved(conversation_id, user_id)
-
-        assert await ledger.amend_args(approval_id, {"title": "Evening digest"}) is False
-
-        row = await ledger.get_by_approval_id(approval_id)
-        assert row is not None
-        assert (row.args, row.v) == ({"to": "a@b.c", "nested": {"n": 1}}, 1)
-
-
 class TestExecution:
     async def test_racing_claims_start_an_approved_action_once(
         self, conversation_id: str, user_id: str
@@ -636,24 +612,6 @@ class TestReads:
 
         assert await _rows(pg_engine, conversation_id) == 0
 
-    async def test_rows_by_owner_are_one_query_since_a_time_oldest_first(
-        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
-    ) -> None:
-        first = await _register(conversation_id, user_id, "a", owner_run_type="todo", owner_id="t1")
-        second = await _register(
-            conversation_id, user_id, "b", owner_run_type="todo", owner_id="t2"
-        )
-        await _register(conversation_id, user_id, "c", owner_run_type="todo", owner_id="t3")
-        await _register(conversation_id, user_id, "d", owner_run_type="workflow", owner_id="t1")
-        old = await _register(conversation_id, user_id, "e", owner_run_type="todo", owner_id="t1")
-        since = datetime.now(UTC) - timedelta(days=1)
-        await _set(pg_engine, old, created_at=since - timedelta(hours=1))
-
-        rows = await ledger.list_by_owners("todo", ["t1", "t2"], created_since=since)
-
-        assert [row.approval_id for row in rows] == [first, second]
-        assert await ledger.list_by_owners("todo", [], created_since=since) == []
-
     async def test_recent_tool_outcomes_are_decided_rows_newest_first_within_the_window(
         self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
     ) -> None:
@@ -692,19 +650,6 @@ class TestReads:
         await ledger.settle(denied, ApprovalOutcome.DENIED, feedback="no")
 
         assert await ledger.find_amended(denied, conversation_id) is None
-
-    async def test_rows_by_owner_include_one_created_exactly_at_the_cutoff(
-        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
-    ) -> None:
-        approval_id = await _register(
-            conversation_id, user_id, "a", owner_run_type="todo", owner_id="t1"
-        )
-        since = datetime.now(UTC)
-        await _set(pg_engine, approval_id, created_at=since)
-
-        rows = await ledger.list_by_owners("todo", ["t1"], created_since=since)
-
-        assert [row.approval_id for row in rows] == [approval_id]
 
     async def test_a_decision_exactly_at_the_window_edge_still_counts(
         self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
@@ -751,18 +696,6 @@ class TestListCap:
             await _register(conversation_id, user_id, fingerprint)
 
         assert len(await ledger.list_pending_for_user(user_id)) == 2
-
-    async def test_rows_by_owner_stop_at_the_cap(self, conversation_id: str, user_id: str) -> None:
-        for fingerprint in "abc":
-            await _register(
-                conversation_id, user_id, fingerprint, owner_run_type="todo", owner_id="t1"
-            )
-
-        rows = await ledger.list_by_owners(
-            "todo", ["t1"], created_since=datetime.now(UTC) - timedelta(days=1)
-        )
-
-        assert len(rows) == 2
 
 
 class TestAddressedToABotChat:

@@ -20,7 +20,7 @@ from dodopayments import NotFoundError
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.constants.payments import SubscriptionWorkflowSync
+from app.constants.payments import SubscriptionTaskSync
 from app.models.outbox_models import SubscriptionAutomationSync, SubscriptionWelcomeEmail
 from app.models.payment_models import (
     CheckoutSessionDocument,
@@ -359,10 +359,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
         # Workflows switched off when the subscription lapsed only come back
         # through this call — nothing else ever re-enables them.
         owed = [o.payload for c in outbox.add.await_args_list for o in c.args[0]]
-        assert (
-            SubscriptionAutomationSync(user_id=USER_ID, sync=SubscriptionWorkflowSync.RESUME)
-            in owed
-        )
+        assert SubscriptionAutomationSync(user_id=USER_ID, sync=SubscriptionTaskSync.RESUME) in owed
         # The row is written by the shared activation, not by a second
         # implementation living in the verification path.
         created = activation_repo.create.await_args.args[0]

@@ -14,16 +14,11 @@ from pydantic.fields import FieldInfo
 from sqlalchemy import Text
 
 from app import models
-from app.models.workflow_models import TriggerConfig
 from app.utils.timezone import ValidTimezone
 from tests.meta.schema_models import columns, repository_classes
 
 _TIMEZONE_NAME = re.compile(r"timezone|(^|_)tz$")
 _VALIDATOR = get_args(ValidTimezone)[1]
-#: A timezone column no repository document field names directly, and the model field it stores.
-_STORED_FROM: dict[str, tuple[type[BaseModel], str]] = {
-    "workflows.trigger_timezone": (TriggerConfig, "timezone"),
-}
 
 
 def _carries_validator(annotation: object) -> bool:
@@ -67,7 +62,6 @@ def test_a_text_column_named_for_a_timezone_is_written_from_a_valid_timezone() -
         for name, field in repository.document_model.model_fields.items()
         if name in repository._columns
     }
-    fields |= {column: model.model_fields[name] for column, (model, name) in _STORED_FROM.items()}
     unvalidated = sorted(
         f"{table.name}.{column.name}"
         for table, column in columns()

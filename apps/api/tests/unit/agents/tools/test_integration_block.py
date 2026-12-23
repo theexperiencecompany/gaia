@@ -29,6 +29,7 @@ from app.services.integrations.integration_checker import request_integration_co
 from app.utils import errors
 
 STREAM_ID = "stream-block"
+RUN_ID = "run-block"
 USER_ID = "user-block"
 CONFIG: RunnableConfig = {
     "configurable": {"stream_id": STREAM_ID, "user_id": USER_ID, "source_category": "ui"}
@@ -277,9 +278,9 @@ async def test_bot_and_workflow_runs_stop_calling_the_integration_too(
     assert calls == ["one"]
 
 
-async def test_a_workflow_run_records_both_blocked_calls_as_failed(fake_redis: Any) -> None:
+async def test_a_tasks_run_records_both_blocked_calls_as_failed(fake_redis: Any) -> None:
     config: RunnableConfig = {
-        "configurable": {"stream_id": STREAM_ID, "user_id": USER_ID, "workflow_id": "wf-block"}
+        "configurable": {"stream_id": STREAM_ID, "user_id": USER_ID, "task_run_id": RUN_ID}
     }
 
     with (
@@ -292,7 +293,7 @@ async def test_a_workflow_run_records_both_blocked_calls_as_failed(fake_redis: A
         with pytest.raises(invocation.IntegrationBlockedError) as refused:
             await invoke_tool(_gmail_tool([]), {"query": "two"}, config)
 
-    recorded = await read_run_record(STREAM_ID)
+    recorded = await read_run_record(RUN_ID)
     assert [(c.args, c.failed) for c in recorded] == [
         ({"query": "one"}, True),
         ({"query": "two"}, True),

@@ -1,4 +1,4 @@
-"""Gaia-tasks VFS catalog materialization for /workspace/gaia-tasks/.
+"""The user's tasks as folders under /workspace/gaia-tasks/, for reading with bash.
 
 Postgres is the source of truth; the on-disk tree is a hash-gated projection
 — steady-state syncs do zero I/O because the catalog marker
@@ -6,18 +6,13 @@ Postgres is the source of truth; the on-disk tree is a hash-gated projection
 short-circuit unchanged content.
 
 Layout under <user_root>/gaia-tasks/: GUIDE.md and index.md (mode 0644),
-plus per-doc <slug>-<shortid>/ folders holding canvas.md, activity.md,
-observations.md, log.md and meta.json (mode 0444). Folder names are a kebab-case title (up to 40 chars) plus the
-ObjectId's last 8 hex chars; a title rename removes the stale folder and
-writes a fresh one under the new slug.
-
-cleanup_legacy_todos_dir is a one-shot migration removing the prior release's
-/workspace/todos/ projection, kept for a release or two before deletion.
+plus one <slug>-<shortid>/ folder a task (mode 0555) with its meta.json and the
+files GAIA keeps about it (mode 0444). A title rename removes the stale folder
+and writes a fresh one under the new slug.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
 from typing import TypedDict
 
@@ -26,25 +21,18 @@ from app.services.storage._vfs_common import (
     INDEX_FILENAME,
     META_FILENAME,
     READONLY_DIR_MODE,
-    RW_DIR_MODE,
-    TodoProjectionMeta,
     VfsProjection,
     folder_name as common_folder_name,
-    hash_body_with_meta,
+    hash_meta,
     meta_body,
     per_doc_marker_path,
     prune_per_doc_markers,
     read_marker,
     remove_tree,
-    updated_at_key,
     write_marker,
     write_readonly_body,
     write_rw_body,
     write_rw_if_changed,
-)
-from app.services.storage.user_todos_vfs import (
-    USER_TODOS_MARKER,
-    USER_TODOS_PER_DOC_MARKER_DIR,
 )
 
 # --- Path constants ---------------------------------------------------------
@@ -52,58 +40,56 @@ from app.services.storage.user_todos_vfs import (
 GAIA_TASKS_DIRNAME = "gaia-tasks"
 GAIA_TASKS_MARKER = ".gaia/gaia-tasks.v"
 GAIA_TASKS_PER_DOC_MARKER_DIR = ".gaia/gaia-tasks"
-CANVAS_FILENAME = "canvas.md"
-ACTIVITY_FILENAME = "activity.md"
-OBSERVATIONS_FILENAME = "observations.md"
-LOG_FILENAME = "log.md"
-
-# --- Legacy paths (one-shot migration from the prior release) ---------------
-
-LEGACY_TODOS_DIRNAME = "todos"
-LEGACY_TODOS_MARKER = ".gaia/todos.v"
-LEGACY_TODOS_PER_DOC_MARKER_DIR = ".gaia/todos"
+#: The user's own to-dos once had a tree of their own; a sync takes it away.
+RETIRED_TODOS_PATHS = ("todos", ".gaia/user-todos", ".gaia/todos")
+RETIRED_TODOS_MARKERS = (".gaia/user-todos.v", ".gaia/todos.v")
 
 
-class GaiaTaskMeta(TodoProjectionMeta):
-    """A gaia-task's meta.json: the shared todo fields plus the tracking ones."""
+class GaiaTaskMeta(TypedDict):
+    """What a task's meta.json says."""
 
-    references: list[str]
-    scheduled_at: datetime | None
-    recurrence: str | None
-    expires_at: datetime | None
-
-
-class GaiaTaskBodies(TypedDict):
-    """A gaia-task's note files: read from Postgres only when its folder is stale."""
-
-    canvas: str
-    activity: str
-    observations: str
-    log: str
+    title: str
+    body: str | None
+    #: Who does it: the user or GAIA.
+    assignee: str
+    state: str
+    needs: str | None
+    priority: str
+    is_reminder: bool
+    parent_id: str | None
+    due_on: str | None
+    due_time: str | None
+    #: What starts or wakes it, each as the app lists it.
+    triggers: list[dict[str, object]]
+    waiting_for: str | None
+    flags: list[str]
+    delivery: str | None
+    checklist: list[dict[str, object]]
+    created_at: str
+    updated_at: str
+    completed_at: str | None
 
 
 class GaiaTaskProjection(VfsProjection):
-    """In-memory shape passed from the Postgres glue to the materializer.
-
-    bodies is None until a stale folder needs them.
-    """
+    """One task on its way to disk; files is None until a stale folder needs them."""
 
     meta: GaiaTaskMeta
-    bodies: GaiaTaskBodies | None
+    #: Each file GAIA keeps about the task, by its name.
+    files: dict[str, str] | None
 
 
 # ====================================================================
-# signatures (per-doc body shape is canvas + activity + observations + log + meta)
+# signatures
 # ====================================================================
 
 
 def per_doc_signature(doc: GaiaTaskProjection) -> str:
     """sha256 of meta, whose updated_at moves on every write: gates per-folder rewrite unread."""
-    return hash_body_with_meta(meta=doc["meta"])
+    return hash_meta(doc["meta"])
 
 
 def stale_task_ids(user_root: Path, docs: list[GaiaTaskProjection]) -> list[str]:
-    """Return the ids whose folder is missing or written from another version: those needing bodies."""
+    """Return the ids whose folder is missing or written from another version: those needing their files."""
     tasks_root = user_root / GAIA_TASKS_DIRNAME
     per_doc_dir = gaia_tasks_per_doc_dir(user_root)
     return [
@@ -138,50 +124,18 @@ def write_gaia_tasks_marker(user_root: Path, value: str) -> None:
 
 
 # ====================================================================
-# migration cleanup (one-shot)
-# ====================================================================
-
-
-def cleanup_legacy_todos_dir(user_root: Path) -> bool:
-    """Remove the prior release's /todos/ projection if present; idempotent.
-
-    Gated on .gaia/todos.v (the legacy marker). /todos/ is the SAME path in
-    both layouts, and a migrating user can have that marker alongside an
-    already-written user-todos projection, so the shared content dir is only
-    removed while the new projection hasn't claimed it.
-    """
-    legacy_marker = user_root / LEGACY_TODOS_MARKER
-    if not legacy_marker.exists():
-        return False
-    # Either marker means the new projection owns the dir: the service path
-    # stamps the top-level one, while `materialize_user_todos` on its own only
-    # writes per-doc markers.
-    claimed = (user_root / USER_TODOS_MARKER).exists() or (
-        user_root / USER_TODOS_PER_DOC_MARKER_DIR
-    ).exists()
-    if not claimed:
-        remove_tree(user_root / LEGACY_TODOS_DIRNAME)
-    remove_tree(user_root / LEGACY_TODOS_PER_DOC_MARKER_DIR)
-    legacy_marker.unlink(missing_ok=True)
-    return True
-
-
-# ====================================================================
 # index.md rendering
 # ====================================================================
 
 
-def _glyph(meta: GaiaTaskMeta) -> str:
-    return "DONE" if meta.get("completed") else "OPEN"
-
-
 def _folder_name(doc: GaiaTaskProjection) -> str:
     meta: GaiaTaskMeta = doc["meta"]
-    return common_folder_name(doc["id"], meta.get("title"))
+    return common_folder_name(doc["id"], meta["title"])
 
 
 def _recency(doc: GaiaTaskProjection) -> str:
-    return updated_at_key(doc["meta"])
+    meta: GaiaTaskMeta = doc["meta"]
+    return meta["updated_at"]
 
 
 def render_index(docs: list[GaiaTaskProjection]) -> str:
@@ -197,9 +151,12 @@ def render_index(docs: list[GaiaTaskProjection]) -> str:
     body = []
     for d in sorted_docs:
         meta: GaiaTaskMeta = d["meta"]
-        title = (meta.get("title") or "(untitled)").replace("\n", " ").strip()
-        updated = updated_at_key(meta) or "—"
-        body.append(f"- [{_glyph(meta)}] `{_folder_name(d)}`  {title}  _(updated {updated})_")
+        title = meta["title"].replace("\n", " ").strip()
+        due = f", due {meta['due_on']}" if meta["due_on"] else ""
+        body.append(
+            f"- [{meta['state']}] `{_folder_name(d)}`  {title}  "
+            f"_({meta['assignee']}'s{due}, updated {meta['updated_at']})_"
+        )
     return "\n".join([header, "", *body]) + "\n"
 
 
@@ -213,7 +170,7 @@ def materialize_gaia_tasks(user_root: Path, docs: list[GaiaTaskProjection], guid
 
     Returns the number of task bodies rewritten (excluding GUIDE / index).
     """
-    cleanup_legacy_todos_dir(user_root)
+    _remove_retired_todos(user_root)
 
     tasks_root = user_root / GAIA_TASKS_DIRNAME
     tasks_root.mkdir(parents=True, exist_ok=True)
@@ -224,6 +181,14 @@ def materialize_gaia_tasks(user_root: Path, docs: list[GaiaTaskProjection], guid
     prune_per_doc_markers(gaia_tasks_per_doc_dir(user_root), {d["id"] for d in docs})
     write_rw_body(tasks_root / INDEX_FILENAME, render_index(docs))
     return written
+
+
+def _remove_retired_todos(user_root: Path) -> None:
+    for path in RETIRED_TODOS_PATHS:
+        if (user_root / path).is_dir():
+            remove_tree(user_root / path)
+    for marker in RETIRED_TODOS_MARKERS:
+        (user_root / marker).unlink(missing_ok=True)
 
 
 def _write_changed_docs(
@@ -242,17 +207,14 @@ def _write_changed_docs(
         if read_marker(marker_path) == sig and folder.is_dir():
             continue
 
-        bodies: GaiaTaskBodies | None = doc["bodies"]
-        if bodies is None:
-            raise ValueError(
-                f"gaia-task {doc['id']} is stale on disk but its bodies were not loaded"
-            )
-        folder.mkdir(parents=True, exist_ok=True)
-        folder.chmod(RW_DIR_MODE)
-        write_readonly_body(folder / CANVAS_FILENAME, bodies["canvas"])
-        write_readonly_body(folder / ACTIVITY_FILENAME, bodies["activity"])
-        write_readonly_body(folder / OBSERVATIONS_FILENAME, bodies["observations"])
-        write_readonly_body(folder / LOG_FILENAME, bodies["log"])
+        files = doc["files"]
+        if files is None:
+            raise ValueError(f"task {doc['id']} is stale on disk but its files were not loaded")
+        if folder.is_dir():
+            remove_tree(folder)
+        folder.mkdir(parents=True)
+        for name, body in files.items():
+            write_readonly_body(folder / name, body)
         write_readonly_body(folder / META_FILENAME, meta_body(doc["meta"]))
         folder.chmod(READONLY_DIR_MODE)
         write_marker(marker_path, sig)
@@ -274,9 +236,7 @@ __all__ = [
     "GAIA_TASKS_DIRNAME",
     "GAIA_TASKS_MARKER",
     "GAIA_TASKS_PER_DOC_MARKER_DIR",
-    "GaiaTaskBodies",
     "GaiaTaskProjection",
-    "cleanup_legacy_todos_dir",
     "gaia_tasks_marker_path",
     "materialize_gaia_tasks",
     "per_doc_signature",

@@ -14,13 +14,12 @@ from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from pydantic import JsonValue
-from sqlalchemy import ColumnElement, or_, update as sql_update
+from sqlalchemy import ColumnElement, inspect, or_, update as sql_update
 
-from app.constants.hil import BackgroundOwner, LedgerOwner
+from app.constants.hil import LedgerOwner
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, PostgresRepository
-from app.db.tables.conversations import APPROVAL_LIVE, ApprovalLedgerRow
+from app.db.tables.conversations import APPROVAL_LIVE, ApprovalLedgerRow, ConversationRow
 from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
@@ -34,6 +33,10 @@ _BUMP_VERSION: dict[str, object] = {"v": ApprovalLedgerRow.v + 1}
 def new_approval_id() -> str:
     """Return a fresh approval id: the log asks under it before the ledger holds its row."""
     return f"ap_{uuid4().hex[:12]}"
+
+
+#: The columns rows are read by.
+_CHAT = inspect(ConversationRow).columns
 
 
 class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, ApprovalLedgerDocument]):
@@ -132,13 +135,6 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             sort=[("delivering_since", ASCENDING)],
             limit=_LIST_LIMIT,
         )
-
-    async def amend_args(self, approval_id: str, args: dict[str, JsonValue]) -> bool:
-        """Replace a pending row's args with the user's edit; False once the row is decided."""
-        amended = await self._transition(
-            approval_id, {"args": args, **_BUMP_VERSION}, ApprovalLedgerRow.outcome.is_(None)
-        )
-        return amended is not None
 
     async def settle(
         self,
@@ -249,6 +245,28 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             limit=_LIST_LIMIT,
         )
 
+    async def pending_by_task(self, user_id: str) -> dict[str, ApprovalLedgerDocument]:
+        """Return the oldest approval each of the user's tasks waits on, by the task its chat belongs to."""
+        rows = await self._rows(
+            self._document_select()
+            .add_columns(ConversationRow.task_id)
+            .join(
+                ConversationRow,
+                ConversationRow.conversation_id == ApprovalLedgerRow.conversation_id,
+            )
+            .where(
+                ApprovalLedgerRow.user_id == user_id,
+                ApprovalLedgerRow.outcome.is_(None),
+                ConversationRow.task_id.is_not(None),
+            )
+            .order_by(ApprovalLedgerRow.created_at)
+            .limit(_LIST_LIMIT)
+        )
+        oldest: dict[str, ApprovalLedgerDocument] = {}
+        for row in rows:
+            oldest.setdefault(str(row[_CHAT.task_id]), self._to_model(row))
+        return oldest
+
     async def list_for_user(self, user_id: str) -> list[ApprovalLedgerDocument]:
         """Every approval the user was asked, oldest first, whatever they answered."""
         return await self._find(ApprovalLedgerRow.user_id == user_id, sort=_OLDEST_FIRST)
@@ -297,24 +315,6 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             ApprovalLedgerRow.outcome == ApprovalOutcome.APPROVED.value,
             ApprovalLedgerRow.feedback.is_not(None),
             ApprovalLedgerRow.action.is_(None),
-        )
-
-    async def list_by_owners(
-        self, owner_run_type: BackgroundOwner, owner_ids: list[str], *, created_since: datetime
-    ) -> list[ApprovalLedgerDocument]:
-        """Rows background owners registered since created_since, oldest first.
-
-        Batch read for list views (one query per page, not per row). Whether one still waits is
-        the conversation log's to say, not the row's.
-        """
-        if not owner_ids:
-            return []
-        return await self._find(
-            ApprovalLedgerRow.owner_run_type == owner_run_type,
-            ApprovalLedgerRow.owner_id.in_(owner_ids),
-            ApprovalLedgerRow.created_at >= created_since,
-            sort=_OLDEST_FIRST,
-            limit=_LIST_LIMIT,
         )
 
     async def recent_tool_outcomes(

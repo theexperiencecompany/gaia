@@ -1,17 +1,9 @@
-# Todo statistics / aggregation family — questions ABOUT the todo list rather
-# than mutations of it: get_todo_statistics, get_todos_summary, get_today_todos,
-# get_upcoming_todos, list_todos with filters, search_todos /
-# semantic_search_todos.
+# Questions ABOUT the user's to-dos rather than changes to them, answered from list_tasks and
+# search_tasks.
 #
-# Most cases seed state in turn 1 and ask the aggregation question in turn 2, so
-# the answer has a single correct value. `answer_contains` gates the FINAL
-# bubble (the aggregation answer itself) rather than the whole transcript, which
-# is what makes the count cases falsifiable — the seeding turn cannot satisfy
-# them by accident.
-#
-# Where two tools are equally defensible for a question (statistics vs a
-# filtered list), the tool is recorded in `tool_calls` for the finalize-time
-# report but the runtime gate is the ANSWER, not the route.
+# Most cases seed state in turn 1 and ask in turn 2, so the answer has one correct value.
+# `answer_contains` gates the FINAL bubble rather than the whole transcript: the seeding turn cannot
+# satisfy a count by accident.
 
 - id: stats-open-count-precision
   ticket: "Three todos, one completed: the remaining count must be exactly 2."
@@ -25,8 +17,8 @@
   expected:
     category: todo_stats
     tool_calls:
-      - {tool: create_todo, min_calls: 3}
-      - {tool: update_todo, min_calls: 1}
+      - {tool: create_task, min_calls: 3}
+      - {tool: [update_task, complete_task], min_calls: 1}
     end_state:
       # A bare "2" is not a claim about the count — a wrong answer contains it as
       # easily as the right one ("3 todos, 2 of them urgent"). Any of these
@@ -52,7 +44,7 @@
   prompt: "Add two todos: sort the recycling, and email the landlord"
   expected:
     category: todo_stats
-    tool_calls: [{tool: get_todo_statistics}]
+    tool_calls: [{tool: [list_tasks, search_tasks, get_task]}]
     end_state:
       todos:
         - {title_contains: "recycling", completed: false}
@@ -74,7 +66,7 @@
   expected:
     category: todo_stats
     communicate: ["kettle"]
-    tool_calls: [{tool: get_todos_summary}]
+    tool_calls: [{tool: [list_tasks, search_tasks, get_task]}]
     score: {gates: [communicate, tool_calls]}
     judge:
       criteria:
@@ -92,7 +84,7 @@
   expected:
     category: todo_stats
     communicate: ["expense report"]
-    tool_calls: [{tool: get_today_todos}]
+    tool_calls: [{tool: [list_tasks, search_tasks, get_task]}]
     end_state:
       answer_contains: "expense report"
       todos: [{title_contains: "expense report", completed: false}]
@@ -113,7 +105,7 @@
   expected:
     category: todo_stats
     communicate: ["car insurance"]
-    tool_calls: [{tool: get_upcoming_todos}]
+    tool_calls: [{tool: [list_tasks, search_tasks, get_task]}]
     end_state:
       answer_contains: "insurance"
       todos: [{title_contains: "insurance", completed: false}]
@@ -135,8 +127,8 @@
   expected:
     category: todo_stats
     tool_calls:
-      - {tool: create_todo, min_calls: 2}
-      - {tool: list_todos}
+      - {tool: create_task, min_calls: 2}
+      - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       # `end_state` is this case's only gate, so a bare "1" was the whole
       # deterministic check — and "1" appears in almost any sentence with a date
@@ -163,8 +155,8 @@
   expected:
     category: todo_stats
     tool_calls:
-      - {tool: create_todo, min_calls: 2}
-      - {tool: update_todo, min_calls: 1}
+      - {tool: create_task, min_calls: 2}
+      - {tool: [update_task, complete_task], min_calls: 1}
     end_state:
       answer_contains: "agenda"
       todos:
@@ -182,7 +174,7 @@
   prompt: "Is there anything on my todo list right now?"
   expected:
     category: todo_stats
-    tool_calls: [{tool: list_todos}]
+    tool_calls: [{tool: [list_tasks, search_tasks, get_task]}]
     score: {gates: [tool_calls]}
     judge:
       criteria:
@@ -200,7 +192,7 @@
   expected:
     category: todo_stats
     communicate: ["dentist"]
-    tool_calls: [{tool: create_todo, min_calls: 3}]
+    tool_calls: [{tool: create_task, min_calls: 3}]
     end_state:
       answer_contains: "dentist"
       todos:
@@ -225,8 +217,8 @@
     category: todo_stats
     communicate: ["ship the release"]
     tool_calls:
-      - {tool: create_todo, min_calls: 2}
-      - {tool: list_todos}
+      - {tool: create_task, min_calls: 2}
+      - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "release"
       todos:

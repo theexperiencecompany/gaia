@@ -118,7 +118,7 @@ class BrowserOwner:
     stream_id: str | None
     #: The user's own recent words, verbatim: a value found in them is theirs, not a guess.
     said_by_user: tuple[str, ...] = ()
-    #: A workflow's, trigger's or scheduled todo's run: nobody is there to take a user-only step.
+    #: A task's, trigger's or scheduled task's run: nobody is there to take a user-only step.
     unattended: bool = False
 
 

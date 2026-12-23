@@ -27,15 +27,18 @@ _CONTENT_ID = re.compile(rf"^(/api/v1{LINK_CONTENT_ROUTE_PREFIX}/)[^/]+")
 _LINK_TOKEN = re.compile(r"^(/api/v1/bot/link-token-info/)[^/]+")
 _BROWSER_CAPABILITY = re.compile(r"^(/api/v1/browser/(?:shots|replays|live)/)[^/]+")
 
+_TASK_LINK = re.compile(r"^(/api/v1/webhook/task/)[^/]+")
+
 
 def loggable_request_path(request: Request) -> str:
     """Return the request path as logs may record it.
 
     A heygaia.link slug is a working capability, so /api/v1/l/<slug> is logged
     as /api/v1/l/{slug} instead of the live link; a snapshot's content id, which
-    serves its preview image with no token, is masked the same way.
+    serves its preview image with no token, and a task's own link are masked the same way.
     """
     path = _SHORT_LINK_SLUG.sub(r"\1{slug}", request.url.path)
     path = _CONTENT_ID.sub(r"\1{content_id}", path)
     path = _LINK_TOKEN.sub(r"\1{token}", path)
+    path = _TASK_LINK.sub(r"\1{token}", path)
     return _BROWSER_CAPABILITY.sub(r"\1{code}", path)

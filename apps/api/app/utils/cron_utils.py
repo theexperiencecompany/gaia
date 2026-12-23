@@ -1,5 +1,5 @@
 """
-Cron utilities for reminder and workflow scheduling.
+Cron utilities for schedules.
 
 Timezone handling is delegated entirely to app.utils.timezone.Timezone
 — this module never parses a timezone string itself.
@@ -60,51 +60,3 @@ def get_next_run_time(
         return next_local.replace(tzinfo=zone.tzinfo).astimezone(UTC)
     except Exception as e:
         raise CronError(f"Failed to calculate next run time: {e!s}") from e
-
-
-def calculate_next_occurrences(
-    cron_expr: str, count: int, base_time: datetime | None = None
-) -> list[datetime]:
-    """Calculate the next count occurrences of a cron expression, returned in UTC.
-
-    Raises CronError if cron_expr is invalid.
-    """
-    _require_parseable(cron_expr)
-
-    if count <= 0:
-        return []
-
-    if base_time is None:
-        base_time = datetime.now(UTC)
-    elif base_time.tzinfo is None:
-        base_time = base_time.replace(tzinfo=UTC)
-
-    try:
-        cron = croniter(cron_expr, base_time)
-        occurrences: list[datetime] = []
-
-        for _ in range(count):
-            next_time: datetime = cron.get_next(datetime)
-            if next_time.tzinfo is None:
-                next_time = next_time.replace(tzinfo=UTC)
-            occurrences.append(next_time.astimezone(UTC))
-
-        return occurrences
-    except Exception as e:
-        raise CronError(f"Failed to calculate next occurrences: {e!s}") from e
-
-
-# Common cron expressions for easy reference
-COMMON_CRON_EXPRESSIONS = {
-    "every_minute": "* * * * *",
-    "every_5_minutes": "*/5 * * * *",
-    "every_15_minutes": "*/15 * * * *",
-    "every_30_minutes": "*/30 * * * *",
-    "hourly": "0 * * * *",
-    "daily_8am": "0 8 * * *",
-    "daily_noon": "0 12 * * *",
-    "daily_6pm": "0 18 * * *",
-    "weekly_monday_9am": "0 9 * * 1",
-    "monthly_first_day": "0 9 1 * *",
-    "yearly_jan_1st": "0 9 1 1 *",
-}

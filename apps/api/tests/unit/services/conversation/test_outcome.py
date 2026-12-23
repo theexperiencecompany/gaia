@@ -13,7 +13,6 @@ from app.services.conversation.outcome import STOPPED, EntryOutcome, await_outco
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame, ReplyOutcome
 from tests.unit.services.conversation.log_helpers import (
     finished,
-    fired,
     fold,
     logged,
     opened,
@@ -46,14 +45,14 @@ def _outcome(entries: Sequence[Entry]) -> EntryOutcome | None:
 
 
 def test_an_entry_answered_with_no_work_is_final_with_its_reply() -> None:
-    outcome = _outcome([fired("wf"), _reply("o1", "r1", "your brief"), settled("s1", ["wf"], 1)])
+    outcome = _outcome([user("wf"), _reply("o1", "r1", "your brief"), settled("s1", ["wf"], 1)])
     assert outcome is not None
     assert (outcome.failure, outcome.text) == (None, "your brief")
 
 
 def test_an_entry_is_not_final_while_the_work_it_caused_runs() -> None:
     entries: list[Entry] = [
-        fired("wf"),
+        user("wf"),
         _work("w1", "t1", 1, ["wf"]),
         _reply("o1", "r1", "on it"),
         settled("s1", ["wf"], 1),
@@ -63,7 +62,7 @@ def test_an_entry_is_not_final_while_the_work_it_caused_runs() -> None:
 
 def test_an_entry_is_not_final_while_its_finished_work_awaits_its_reply() -> None:
     entries: list[Entry] = [
-        fired("wf"),
+        user("wf"),
         _work("w1", "t1", 1, ["wf"]),
         _reply("o1", "r1", "on it"),
         settled("s1", ["wf"], 1),
@@ -74,7 +73,7 @@ def test_an_entry_is_not_final_while_its_finished_work_awaits_its_reply() -> Non
 
 def test_the_work_reply_that_answers_it_last_is_its_outcome() -> None:
     entries: list[Entry] = [
-        fired("wf"),
+        user("wf"),
         _work("w1", "t1", 1, ["wf"]),
         _reply("o1", "r1", "on it"),
         settled("s1", ["wf"], 1),
@@ -90,7 +89,7 @@ def test_the_work_reply_that_answers_it_last_is_its_outcome() -> None:
 
 def test_failed_work_fails_the_entry_even_when_its_reply_answered() -> None:
     entries: list[Entry] = [
-        fired("wf"),
+        user("wf"),
         _work("w1", "t1", 1, ["wf"]),
         _reply("o1", "r1", "on it"),
         settled("s1", ["wf"], 1),
@@ -101,58 +100,29 @@ def test_failed_work_fails_the_entry_even_when_its_reply_answered() -> None:
     outcome = _outcome(entries)
     assert outcome is not None
     assert outcome.failure == "work failed: report"
-    assert not outcome.stopped
 
 
 def test_a_failed_reply_fails_the_entry() -> None:
     entries: list[Entry] = [
-        fired("wf"),
+        user("wf"),
         _reply("o1", "r1", ""),
         settled("s1", ["wf"], 1, outcome=ReplyOutcome.FAILED),
     ]
     outcome = _outcome(entries)
     assert outcome is not None
     assert outcome.failure == "server_restart"
-    assert not outcome.stopped
 
 
 def test_a_stop_before_any_reply_ends_the_entry_as_stopped() -> None:
-    outcome = _outcome([fired("wf"), stop("x")])
+    outcome = _outcome([user("wf"), stop("x")])
     assert outcome is not None
     assert (outcome.failure, outcome.settled) == (STOPPED, None)
-    assert outcome.stopped
-
-
-def test_a_reply_the_user_stopped_ends_the_entry_as_stopped() -> None:
-    entries: list[Entry] = [
-        fired("wf"),
-        _reply("o1", "r1", "on"),
-        settled("s1", ["wf"], 1, outcome=ReplyOutcome.STOPPED),
-    ]
-    outcome = _outcome(entries)
-    assert outcome is not None
-    assert outcome.stopped
-
-
-def test_an_entry_whose_work_the_user_cancelled_was_stopped() -> None:
-    entries: list[Entry] = [
-        fired("wf"),
-        _work("w1", "t1", 1, ["wf"]),
-        _reply("o1", "r1", "on it"),
-        settled("s1", ["wf"], 1),
-        finished("f1", "t1", WorkOutcome.CANCELLED),
-        _reply("o2", "t1", "stopped"),
-        settled("s2", ["f1", "wf"], 5, reply_id="t1"),
-    ]
-    outcome = _outcome(entries)
-    assert outcome is not None
-    assert outcome.stopped
 
 
 def test_a_reply_to_another_input_does_not_finish_the_entry() -> None:
     entries: list[Entry] = [
         user("u1"),
-        fired("wf"),
+        user("wf"),
         _reply("o1", "r1", "hi"),
         settled("s1", ["u1"], 1),
     ]
@@ -184,7 +154,7 @@ async def test_an_outcome_read_while_the_reply_settles_still_sees_the_settle() -
 def test_an_entry_stopped_after_its_work_ended_keeps_that_works_end() -> None:
     work = _work("w1", "t1", 1, ["wf"])
     done = finished("f1", "t1", WorkOutcome.FAILED)
-    outcome = _outcome([fired("wf"), work, done, stop("x")])
+    outcome = _outcome([user("wf"), work, done, stop("x")])
     assert outcome is not None
     assert (outcome.failure, outcome.work) == (STOPPED, (done,))
 

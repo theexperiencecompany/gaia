@@ -14,7 +14,6 @@ from app.constants.browser import (
     SUBMIT_STEP_ARGUMENT,
     BrowserTool,
 )
-from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 
 
 class DetailRole(StrEnum):
@@ -61,10 +60,9 @@ _EMAIL_CC = DetailField("Cc", ("cc",))
 _EMAIL_SUBJECT = DetailField("Subject", ("subject",), DetailRole.TITLE)
 _EMAIL_BODY = DetailField("Message", ("body",), DetailRole.CONTENT)
 _INSTRUCTIONS = DetailField("New instructions", ("content",), DetailRole.CONTENT)
-_TODO_DUE = DetailField("Due date", ("due_date",), DetailRole.WHEN)
-_TODO_PRIORITY = DetailField("Priority", ("priority",))
-_TODO_LABELS = DetailField("Labels", ("labels",))
-_TODO_NOTES = DetailField("Notes", ("description",), DetailRole.CONTENT)
+_TASK_DUE = DetailField("Due", ("due",), DetailRole.WHEN)
+_TASK_PRIORITY = DetailField("Priority", ("priority",))
+_TASK_DETAILS = DetailField("Details", ("details",), DetailRole.CONTENT)
 _EVENTS = "events[]."
 
 HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
@@ -144,7 +142,6 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         ("unpublish", " {title}"),
         (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
     ),
-    "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",)),
     BrowserTool.SUBMIT: ToolDescription(
         "Finish a step in the browser",
         ("finish", " {title}", " on {place}"),
@@ -176,30 +173,34 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     "GOOGLECALENDAR_DELETE_EVENT": ToolDescription(
         "Delete a calendar event", ("delete an event from your calendar",)
     ),
-    "create_todo": ToolDescription(
-        "Add a todo",
-        ("add", " {title}", " to your todos", " for {when}"),
+    "create_task": ToolDescription(
+        "Add a task",
+        ("add", " {title}", " to your tasks", " for {when}"),
         (
             DetailField("Title", ("title",), DetailRole.TITLE),
-            _TODO_DUE,
-            _TODO_PRIORITY,
-            _TODO_LABELS,
-            _TODO_NOTES,
+            DetailField("Who does it", ("who",)),
+            _TASK_DUE,
+            _TASK_PRIORITY,
+            _TASK_DETAILS,
         ),
     ),
-    "update_todo": ToolDescription(
-        "Update a todo",
-        ("update a todo",),
+    "update_task": ToolDescription(
+        "Change a task",
+        ("change a task",),
         (
             DetailField("New title", ("title",)),
-            _TODO_DUE,
-            _TODO_PRIORITY,
-            DetailField("Done", ("completed",)),
-            _TODO_LABELS,
-            _TODO_NOTES,
+            _TASK_DUE,
+            _TASK_PRIORITY,
+            _TASK_DETAILS,
         ),
     ),
-    "delete_todo": ToolDescription("Delete a todo", ("delete a todo",)),
+    "complete_task": ToolDescription("Finish a task", ("finish a task",)),
+    "delete_tasks": ToolDescription("Delete tasks", ("delete tasks",)),
+    "run_task": ToolDescription("Start a task", ("start a task",)),
+    "start_task_when": ToolDescription("Change when a task starts", ("change when a task starts",)),
+    "stop_starting_task": ToolDescription(
+        "Change when a task starts", ("change when a task starts",)
+    ),
     "TWITTER_CREATION_OF_A_POST": ToolDescription(
         "Post on X",
         ("post on X",),
@@ -223,19 +224,6 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         "Ask again before an action",
         ("ask again before the actions of permission", " {title}"),
         (DetailField("Permission", ("permission_id",), DetailRole.TITLE),),
-    ),
-    CREATE_DRAFTED_WORKFLOW_TOOL: ToolDescription(
-        "Create a workflow",
-        ("create the workflow", " {title}"),
-        (
-            DetailField("Workflow", ("title",), DetailRole.TITLE),
-            DetailField("What it does", ("description",)),
-            DetailField("Trigger", ("trigger_config.type",)),
-            DetailField("Schedule", ("trigger_config.cron_expression",)),
-            DetailField("Event", ("trigger_config.trigger_name",)),
-            DetailField("Runs only when", ("runs_only_when",)),
-            DetailField("Results", ("delivery",)),
-        ),
     ),
     "update_integration_instructions": ToolDescription(
         "Change GAIA's instructions for an integration",

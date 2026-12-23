@@ -42,11 +42,13 @@ from app.constants.hil import (
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integrations.gmail import GmailSendDraftArguments
+from app.models.outbox_models import TaskAsksWithdrawal
 from app.models.user_models import AuthenticatedUser
 from app.schemas.hil_schemas import (
     ApprovalDecisionRequest,
@@ -70,7 +72,6 @@ from app.services.conversation.work_log import (
     stopped_since_decided,
 )
 from app.services.hil.draft_send import draft_digest
-from app.services.hil.editable_args import edited_args
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -80,7 +81,10 @@ from app.services.hil.errors import (
 )
 from app.services.hil.policy import asks_every_time, resolved_tool_key
 from app.services.hil.preferences import set_tool_override
-from app.services.hil.resume import record_owner_deny, resume_owner_after_approval
+from app.services.hil.resume import (
+    resume_task_after_approval,
+    tell_task_no,
+)
 from app.services.hil.stamps import stamped
 from app.services.hil.ticket import amend_instruction, approval_ticket
 from app.services.mail.draft_reader import read_gmail_draft
@@ -150,11 +154,7 @@ async def decide_ledger(
 async def decide_ledger_card(
     approval_id: str, *, user_id: str, tap: ApprovalDecisionRequest
 ) -> LedgerDecision:
-    """Commit a card tap; an approved "always" tap also stops asking for the tool.
-
-    A tap carrying the user's edit of the call checks it with the tool's own model first, so a
-    bad edit commits nothing; the edit replaces the pending call, and the approval runs it.
-    """
+    """Commit a card tap; an approved "always" tap also stops asking for the tool."""
     row = await _owned_row(approval_id, user_id)
     if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args):
         raise ToolAlwaysAsksError()
@@ -169,10 +169,6 @@ async def decide_ledger_card(
         if stops_asking
         else None
     )
-    if tap.args is not None:
-        await approval_ledger_repository.amend_args(
-            approval_id, edited_args(row.tool_name, tap.args)
-        )
     decision = await _commit_decision(
         row, user_id=user_id, kind=tap.decision, feedback=tap.feedback, via="card"
     )
@@ -750,9 +746,11 @@ async def _hand_off(row: ApprovalLedgerDocument, stands: ApprovalDecided) -> Non
     match stands.outcome:
         case ApprovalOutcome.APPROVED if row.owner_run_type:
             # A background owner has no live run: its resume carries the ticket.
-            await resume_owner_after_approval(row, stands)
+            await resume_task_after_approval(row, stands)
         case ApprovalOutcome.APPROVED:
             await _deliver_ticket(row, stands)
+        case ApprovalOutcome.DENIED | ApprovalOutcome.EXPIRED if row.owner_run_type == "task":
+            await tell_task_no(row, stands.outcome)
         case ApprovalOutcome.DENIED:
             if stands.feedback is not None:
                 # A no that asks for something else is work: delivery starts a run when none is live.
@@ -760,8 +758,6 @@ async def _hand_off(row: ApprovalLedgerDocument, stands: ApprovalDecided) -> Non
             else:
                 # A plain no is final and its surface already said so: only a live run needs telling.
                 await _wake_agent(row, ApprovalOutcome.DENIED, None)
-            # A background todo has no other surface: leave the skip in its log.
-            await record_owner_deny(row, stands.feedback)
         case ApprovalOutcome.EXPIRED:
             await _deliver_verdict(row, ApprovalOutcome.EXPIRED, None)
 
@@ -869,7 +865,7 @@ async def withdraw_asks_of_ended_grant(grant_id: str, user_id: str) -> None:
     for row in await approval_ledger_repository.list_pending_for_owner(
         user_id, CONNECTED_APP_OWNER, grant_id
     ):
-        await _withdraw_app_ask(row, "app-access-ended")
+        await _withdraw_ask(row, "app-access-ended")
 
 
 @on_grant_narrowed
@@ -879,10 +875,21 @@ async def withdraw_write_asks_of_narrowed_grant(grant_id: str, user_id: str) -> 
         user_id, CONNECTED_APP_OWNER, grant_id
     ):
         if not await reads_only(await resolve_tool(row.user_id, row.tool_name)):
-            await _withdraw_app_ask(row, "app-access-narrowed")
+            await _withdraw_ask(row, "app-access-narrowed")
 
 
-async def _withdraw_app_ask(row: ApprovalLedgerDocument, revoker: str) -> None:
+async def withdraw_asks_of_finished_task(owed: TaskAsksWithdrawal) -> None:
+    """Take back what a finished task was waiting for; one opened again meanwhile keeps its asks."""
+    task = await task_repository.get(owed.task_id, user_id=owed.user_id)
+    if task is None or task.completed_at is None:
+        return
+    for row in await approval_ledger_repository.list_pending_for_owner(
+        owed.user_id, "task", owed.task_id
+    ):
+        await _withdraw_ask(row, "task-over")
+
+
+async def _withdraw_ask(row: ApprovalLedgerDocument, revoker: str) -> None:
     if (await _decide(row, ApprovalOutcome.WITHDRAWN, None)).taken:
         _capture_revoked(row, revoker, ApprovalOutcome.WITHDRAWN)
 

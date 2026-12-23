@@ -4,45 +4,34 @@ Faked seams: the repository reads each reading producer makes.
 """
 
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
-from tests.factories import make_todo, make_user_id, run_outcome, stable_object_id
+from tests.factories import make_brief_task, make_task_run, make_user_id, stable_object_id
 
 from app.config.settings import settings
 from app.constants.briefing import (
-    BRIEFING_RHYTHM_WORKFLOW_KEYS,
-    DUE_TODO_CANDIDATES_LIMIT,
-    UNDATED_TODO_CANDIDATES_LIMIT,
+    DUE_TASK_CANDIDATES_LIMIT,
+    UNDATED_TASK_CANDIDATES_LIMIT,
     BriefAction,
     BriefItemSource,
     BriefOutcome,
 )
-from app.constants.todos import (
-    BLOCKING_LABEL,
-    FAILED_LABEL,
-    GAIA_TRACKED_LABEL,
-    NEEDS_REPLY_LABEL,
-    WAITING_FOR_APPROVAL_LABEL,
-    WAITING_FOR_REPLY_LABEL,
-    TodoCompleter,
-    WaitingOn,
-)
-from app.constants.workflows import WorkflowDelivery
+from app.constants.task_work import TaskCompleter, WaitingOn
+from app.constants.tasks import TaskFlag, TaskNeed
 from app.db.repositories.approval_ledger import approval_ledger_repository
-from app.db.repositories.reminders import reminder_repository
-from app.db.repositories.todos import todo_repository
-from app.db.repositories.workflow_executions import workflow_executions_repository
-from app.db.repositories.workflows import workflow_repository
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.tasks import task_repository
 from app.models.brief_candidate_models import CandidateOrigin, HeldResult, OutsideRef
 from app.models.brief_item_models import ItemState
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent
 from app.models.calendar_models import CalendarResponse
+from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.scheduler_models import DeactivationReason
 from app.models.scout_models import (
     LearnQuestion,
@@ -51,9 +40,7 @@ from app.models.scout_models import (
     SignalImportance,
     SignalMemoryDocument,
 )
-from app.models.todo_models import ExternalRef, ExternalRefSource
-from app.models.workflow_execution_models import WorkflowExecutionDocument, WorkflowExecutionStatus
-from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
+from app.models.task_models import TaskRunDocument
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.candidates.app_signals import app_signal_candidates
 from app.services.briefing.candidates.approvals import approval_candidates
@@ -71,7 +58,7 @@ from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import stands_part
 from app.services.briefing.work import TrackedWork
 from app.services.hil.tool_key import MCPToolIdentity, mcp_tool_key
-from app.services.todos.inbox_desk import INBOX_DESK_REF
+from app.services.tasks.desk import INBOX_DESK_REF
 from app.utils.artifact_utils import FILE_LINKS
 
 USER_ID = make_user_id()
@@ -89,8 +76,8 @@ class TestTrackedTodos:
         due = NOW + timedelta(days=2)
         rule = "Do not make a payment without explicit approval."
         work = TrackedWork(
-            blocked=[make_todo("a9e05a2bdc20e58abff2bee7", description=rule, due_date=due)],
-            running=[make_todo("Draft the memo", description=rule)],
+            blocked=[make_brief_task("a9e05a2bdc20e58abff2bee7", description=rule, due_date=due)],
+            running=[make_brief_task("Draft the memo", description=rule)],
         )
 
         [waiting] = waiting_candidates(work)
@@ -106,15 +93,15 @@ class TestTrackedTodos:
             "## Current State\ndraft r-1"
         )
         thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1")
-        mail = make_todo("Grafana needs a review", id="mail")
-        mail = mail.model_copy(update={"external_ref": thread, "canvas_content": canvas})
+        mail = make_brief_task("Grafana needs a review", id="mail")
+        mail = mail.model_copy(update={"ref": thread, "canvas": canvas})
         other = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-2")
-        asked = make_todo("Asked", id="asked").model_copy(
-            update={"external_ref": other, "canvas_content": canvas}
+        asked = make_brief_task("Asked", id="asked").model_copy(
+            update={"ref": other, "canvas": canvas, "question": "Which day?"}
         )
-        own = make_todo("Plain todo", id="own")
-        own = own.model_copy(update={"canvas_content": canvas})
-        work = TrackedWork(blocked=[mail, asked, own], questions={asked.id or "": "Which day?"})
+        own = make_brief_task("Plain todo", id="own")
+        own = own.model_copy(update={"canvas": canvas})
+        work = TrackedWork(blocked=[mail, asked, own])
 
         details = [c.detail for c in waiting_candidates(work)]
 
@@ -127,14 +114,14 @@ class TestTrackedTodos:
     def test_what_waits_on_the_user_comes_first_then_what_failed(self) -> None:
         work = TrackedWork(
             blocked=[
-                make_todo(
+                make_brief_task(
                     "Approve the Priya reply",
-                    WAITING_FOR_APPROVAL_LABEL,
+                    "waiting-for-approval",
                     id="7dc96f776c8423e57a278548",
                 )
             ],
             failed=[
-                make_todo("Book the Lisbon flights", FAILED_LABEL, id="3f524cdc07a11d7c6220bdb0")
+                make_brief_task("Book the Lisbon flights", "failed", id="3f524cdc07a11d7c6220bdb0")
             ],
         )
 
@@ -161,15 +148,15 @@ class TestTrackedTodos:
     @pytest.mark.parametrize(
         ("label", "action"),
         [
-            (WAITING_FOR_APPROVAL_LABEL, BriefAction.APPROVE),
-            (NEEDS_REPLY_LABEL, BriefAction.REPLY),
-            (BLOCKING_LABEL, BriefAction.REVIEW),
+            ("waiting-for-approval", BriefAction.APPROVE),
+            (TaskFlag.NEEDS_REPLY, BriefAction.REPLY),
+            ("blocking", BriefAction.REVIEW),
         ],
     )
     def test_a_waiting_todo_asks_what_its_label_says(self, label: str, action: BriefAction) -> None:
         """Live brief: an approval read as "review", so "To approve" over it was refused."""
         [found] = waiting_candidates(
-            TrackedWork(blocked=[make_todo("6fc40aa047f7746158dcb6da", label)])
+            TrackedWork(blocked=[make_brief_task("6fc40aa047f7746158dcb6da", label)])
         )
 
         assert found.action is action
@@ -178,13 +165,13 @@ class TestTrackedTodos:
         thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="18c2f")
         work = TrackedWork(
             blocked=[
-                make_todo(
+                make_brief_task(
                     "Reply to Dan about the lease",
-                    NEEDS_REPLY_LABEL,
+                    TaskFlag.NEEDS_REPLY,
                     external_ref=thread,
                     id="628b49d96dcde97a430dd4f5",
                 ),
-                make_todo("Reply to Dan again", NEEDS_REPLY_LABEL, external_ref=thread),
+                make_brief_task("Reply to Dan again", TaskFlag.NEEDS_REPLY, external_ref=thread),
             ]
         )
 
@@ -202,9 +189,11 @@ class TestTrackedTodos:
         desk = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="int-9")
         work = TrackedWork(
             blocked=[
-                make_todo("Reply to Dan", external_ref=thread, id="628b49d96dcde97a430dd4f5"),
-                make_todo("Triage the mailbox", external_ref=desk, id="c44474038d459e40e4714afe"),
-                make_todo("Plain todo", id="cece8a9cecfb6c7e7ee4f334"),
+                make_brief_task("Reply to Dan", external_ref=thread, id="628b49d96dcde97a430dd4f5"),
+                make_brief_task(
+                    "Triage the mailbox", external_ref=desk, id="c44474038d459e40e4714afe"
+                ),
+                make_brief_task("Plain todo", id="cece8a9cecfb6c7e7ee4f334"),
             ]
         )
 
@@ -219,23 +208,23 @@ class TestTrackedTodos:
     def test_gaias_finished_work_then_its_running_work(self) -> None:
         work = TrackedWork(
             completed=[
-                make_todo(
-                    "ce8d04864f35ae9d92f65443", completed=True, completed_by=TodoCompleter.GAIA
+                make_brief_task(
+                    "ce8d04864f35ae9d92f65443", completed=True, completed_by=TaskCompleter.GAIA
                 ),
-                make_todo(
+                make_brief_task(
                     "Wait for Sam's yes",
                     completed=True,
-                    completed_by=TodoCompleter.TRIGGER,
+                    completed_by=TaskCompleter.TRIGGER,
                 ),
             ],
-            running=[make_todo("Vet the Q4 leads")],
+            running=[make_brief_task("Vet the Q4 leads")],
         )
 
         found = gaia_work_candidates(work)
 
         assert [(c.title, c.state, c.outcome, c.finished_by) for c in found] == [
-            ("ce8d04864f35ae9d92f65443", "lookback", BriefOutcome.FINISHED, TodoCompleter.GAIA),
-            ("Wait for Sam's yes", "lookback", BriefOutcome.FINISHED, TodoCompleter.TRIGGER),
+            ("ce8d04864f35ae9d92f65443", "lookback", BriefOutcome.FINISHED, TaskCompleter.GAIA),
+            ("Wait for Sam's yes", "lookback", BriefOutcome.FINISHED, TaskCompleter.TRIGGER),
             ("Vet the Q4 leads", "gaia", BriefOutcome.STARTED, None),
         ]
         assert all(c.action is None for c in found)
@@ -244,7 +233,7 @@ class TestTrackedTodos:
         ("fields", "stands", "outcome"),
         [
             (
-                {"labels": [GAIA_TRACKED_LABEL, WAITING_FOR_REPLY_LABEL]},
+                {"flags": {TaskFlag.WAITING_FOR_REPLY}},
                 "waiting on someone else's reply, not the user's",
                 BriefOutcome.STARTED,
             ),
@@ -279,8 +268,8 @@ class TestTrackedTodos:
                 BriefOutcome.STARTED,
             ),
             (
-                {"waiting_on": WaitingOn.SUB_TODOS},
-                "its sub-todos are doing the work",
+                {"waiting_on": WaitingOn.SUBTASKS},
+                "its subtasks are doing the work",
                 BriefOutcome.STARTED,
             ),
         ],
@@ -289,7 +278,7 @@ class TestTrackedTodos:
         self, fields: dict[str, Any], stands: str, outcome: BriefOutcome | None
     ) -> None:
         """Audit: work waiting on a reply, paused or never planned read as "in progress | started"."""
-        doc = make_todo("6510093bcebde4a26cddd81a", GAIA_TRACKED_LABEL, **fields)
+        doc = make_brief_task("6510093bcebde4a26cddd81a", "gaia-tracked", **fields)
 
         [found] = gaia_work_candidates(TrackedWork(running=[doc]))
 
@@ -306,9 +295,9 @@ class TestTrackedTodos:
     def test_work_not_waiting_on_a_time_names_no_day_gaia_is_back(
         self, fields: dict[str, Any]
     ) -> None:
-        doc = make_todo(
+        doc = make_brief_task(
             "6510093bcebde4a26cddd81a",
-            GAIA_TRACKED_LABEL,
+            "gaia-tracked",
             scheduled_at=NOW + timedelta(days=2),
             **fields,
         )
@@ -319,9 +308,9 @@ class TestTrackedTodos:
 
     def test_work_waiting_on_a_time_is_back_the_day_it_is_scheduled(self) -> None:
         back = NOW + timedelta(days=2)
-        doc = make_todo(
+        doc = make_brief_task(
             "6510093bcebde4a26cddd81a",
-            GAIA_TRACKED_LABEL,
+            "gaia-tracked",
             waiting_on=WaitingOn.TIME,
             scheduled_at=back,
         )
@@ -331,9 +320,9 @@ class TestTrackedTodos:
         assert found.back_at == back
 
     def test_what_waits_on_the_user_never_says_where_gaias_work_stands(self) -> None:
-        asked = make_todo(
+        asked = make_brief_task(
             "7594abd6742c19933e2b9a03",
-            WAITING_FOR_REPLY_LABEL,
+            TaskFlag.WAITING_FOR_REPLY,
             waiting_on=WaitingOn.TIME,
             scheduled_at=NOW + timedelta(days=2),
         )
@@ -343,11 +332,11 @@ class TestTrackedTodos:
         assert (found.standing, found.back_at) == (None, None)
 
     def test_a_question_gaia_asked_waits_on_the_user_as_a_reply(self) -> None:
-        asked = make_todo("7594abd6742c19933e2b9a03", description="Book only after the user picks.")
-
-        [found] = waiting_candidates(
-            TrackedWork(blocked=[asked], questions={asked.id: "Lisbon or Porto?"})
+        asked = make_brief_task(
+            "7594abd6742c19933e2b9a03", needs=TaskNeed.QUESTION, question="Lisbon or Porto?"
         )
+
+        [found] = waiting_candidates(TrackedWork(blocked=[asked]))
 
         assert (found.state, found.action, found.detail) == (
             "you",
@@ -357,15 +346,19 @@ class TestTrackedTodos:
 
     def test_what_the_user_finished_is_an_update_one_per_subject(self) -> None:
         done = [
-            make_todo("Send the deck to Priya", completed=True, id="bb82030dbc2bcaba32a90bf2"),
-            make_todo("send the deck to priya", completed=True, id="6ca202c88e549dff68c09bfa"),
-            make_todo("File the VAT return", completed=True, id="011e39efe22590f4a339ad19"),
+            make_brief_task(
+                "Send the deck to Priya", completed=True, id="bb82030dbc2bcaba32a90bf2"
+            ),
+            make_brief_task(
+                "send the deck to priya", completed=True, id="6ca202c88e549dff68c09bfa"
+            ),
+            make_brief_task("File the VAT return", completed=True, id="011e39efe22590f4a339ad19"),
         ]
 
         found = user_done_candidates(done)
 
         # Audit: the user's own finished todos read as GAIA's; they are the user's.
-        assert {c.finished_by for c in found} == {TodoCompleter.USER}
+        assert {c.finished_by for c in found} == {TaskCompleter.USER}
 
         assert [(c.title, c.state, c.todo_id, c.count) for c in found] == [
             ("Send the deck to Priya", "lookback", "bb82030dbc2bcaba32a90bf2", 2),
@@ -380,14 +373,14 @@ class TestOwnTodos:
     ) -> None:
         overdue = NOW - timedelta(days=3)
         open_own = [
-            make_todo("Renew the passport", due_date=NOW, id="9250b9912ee91d6b46e23299"),
-            make_todo(
+            make_brief_task("Renew the passport", due_date=NOW, id="9250b9912ee91d6b46e23299"),
+            make_brief_task(
                 "File the VAT return",
                 description="Q3",
                 due_date=overdue,
                 id="2352da7280f1decc3acf1ba8",
             ),
-            make_todo(
+            make_brief_task(
                 "Book the dentist", due_date=NOW + timedelta(days=2), id="089001a35679a33ef3db0ca3"
             ),
         ]
@@ -407,31 +400,33 @@ class TestOwnTodos:
         assert {(c.state, c.action, c.app) for c in found} == {("you", BriefAction.ATTEND, "GAIA")}
 
     def test_a_todo_due_exactly_at_the_cutoff_is_not_the_briefs(self) -> None:
-        open_own = [make_todo("File the VAT return", due_date=NOW, id="2352da7280f1decc3acf1ba8")]
+        open_own = [
+            make_brief_task("File the VAT return", due_date=NOW, id="2352da7280f1decc3acf1ba8")
+        ]
 
         assert own_todo_candidates(open_own, NOW, TrackedWork()) == []
 
     def test_only_the_most_overdue_are_offered_and_ties_keep_creation_order(self) -> None:
         open_own = [
-            make_todo(f"Errand {n}", due_date=NOW - timedelta(days=n % 3), id=f"o{n:02d}")
-            for n in reversed(range(DUE_TODO_CANDIDATES_LIMIT + 5))
+            make_brief_task(f"Errand {n}", due_date=NOW - timedelta(days=n % 3), id=f"o{n:02d}")
+            for n in reversed(range(DUE_TASK_CANDIDATES_LIMIT + 5))
         ]
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), TrackedWork())
 
-        ordered = sorted(open_own, key=lambda d: (d.due_date, d.id))[:DUE_TODO_CANDIDATES_LIMIT]
+        ordered = sorted(open_own, key=lambda d: (d.due_at, d.id))[:DUE_TASK_CANDIDATES_LIMIT]
         assert [c.todo_id for c in found] == [d.id for d in ordered]
 
     def test_the_oldest_undated_todos_follow_the_due_ones_as_backlog(self) -> None:
         open_own = [
-            make_todo(f"Someday {n}", created_at=NOW - timedelta(days=n), id=f"n{n}")
-            for n in range(UNDATED_TODO_CANDIDATES_LIMIT + 2)
-        ] + [make_todo("File the VAT return", due_date=NOW, id="2352da7280f1decc3acf1ba8")]
+            make_brief_task(f"Someday {n}", created_at=NOW - timedelta(days=n), id=f"n{n}")
+            for n in range(UNDATED_TASK_CANDIDATES_LIMIT + 2)
+        ] + [make_brief_task("File the VAT return", due_date=NOW, id="2352da7280f1decc3acf1ba8")]
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), TrackedWork())
 
         oldest = [
-            stable_object_id(f"n{n}") for n in reversed(range(2, UNDATED_TODO_CANDIDATES_LIMIT + 2))
+            stable_object_id(f"n{n}") for n in reversed(range(2, UNDATED_TASK_CANDIDATES_LIMIT + 2))
         ]
         assert [(c.todo_id, c.backlog) for c in found] == [
             ("2352da7280f1decc3acf1ba8", False),
@@ -443,21 +438,21 @@ class TestOwnTodos:
         self,
     ) -> None:
         open_own = [
-            make_todo("Approve the Priya reply", due_date=NOW, id="7dc96f776c8423e57a278548"),
-            make_todo("draft the MEMO", due_date=NOW, id="553f26abeeebe4be18603f3c"),
-            make_todo("Call the bank", due_date=NOW, id="bb82030dbc2bcaba32a90bf2"),
-            make_todo("Draft the memo", id="9d109e0c6a5ccedf2cd060f1"),
-            make_todo("Sort the garage", id="676b8bb84ce7267dd520deca"),
+            make_brief_task("Approve the Priya reply", due_date=NOW, id="7dc96f776c8423e57a278548"),
+            make_brief_task("draft the MEMO", due_date=NOW, id="553f26abeeebe4be18603f3c"),
+            make_brief_task("Call the bank", due_date=NOW, id="bb82030dbc2bcaba32a90bf2"),
+            make_brief_task("Draft the memo", id="9d109e0c6a5ccedf2cd060f1"),
+            make_brief_task("Sort the garage", id="676b8bb84ce7267dd520deca"),
         ]
         work = TrackedWork(
             blocked=[
-                make_todo(
+                make_brief_task(
                     "Approve the Priya reply",
-                    WAITING_FOR_APPROVAL_LABEL,
+                    "waiting-for-approval",
                     id="7dc96f776c8423e57a278548",
                 )
             ],
-            running=[make_todo("Draft the memo")],
+            running=[make_brief_task("Draft the memo")],
         )
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), work)
@@ -469,8 +464,8 @@ class TestOwnTodos:
 
     def test_an_undated_todo_on_a_due_ones_subject_is_counted_into_it(self) -> None:
         open_own = [
-            make_todo("call the BANK", id="676b8bb84ce7267dd520deca"),
-            make_todo("Call the bank", due_date=NOW, id="2352da7280f1decc3acf1ba8"),
+            make_brief_task("call the BANK", id="676b8bb84ce7267dd520deca"),
+            make_brief_task("Call the bank", due_date=NOW, id="2352da7280f1decc3acf1ba8"),
         ]
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), TrackedWork())
@@ -487,8 +482,7 @@ def _held(
         id=item_id,
         user_id=USER_ID,
         source=source,
-        workflow_id=source_id if source is BriefItemSource.WORKFLOW else None,
-        todo_id=source_id if source is BriefItemSource.TODO else None,
+        task_id=source_id if source is BriefItemSource.TASK else None,
         ask_wait_id=source_id if source is BriefItemSource.ASK else None,
         source_title=title,
         conversation_id=f"conv-{item_id}",
@@ -500,20 +494,20 @@ class TestHeldResults:
     async def test_the_desks_findings_are_gmail_updates_and_the_rest_gaias_work(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        desk = make_todo("Inbox desk", id=DESK_ID)
+        desk = SimpleNamespace(id=DESK_ID)
         find_desk = AsyncMock(return_value=desk)
-        monkeypatch.setattr(todo_repository, "find_latest_by_external_ref", find_desk)
+        monkeypatch.setattr(task_repository, "latest_about", find_desk)
         held = [
             _held(
                 "33112ee14ee469c3eb52fe90",
-                BriefItemSource.TODO,
+                BriefItemSource.TASK,
                 DESK_ID,
                 "Inbox desk",
                 "Stripe payout of $2,400 landed",
             ),
             _held(
                 "f998fe06afa0cfbe73e0449d",
-                BriefItemSource.WORKFLOW,
+                BriefItemSource.TASK,
                 "wf-1",
                 "Research digest",
                 "3 new papers on retrieval\nThe longest is 40 pages.",
@@ -533,7 +527,7 @@ class TestHeldResults:
                 "GAIA",
                 "Research digest: 3 new papers on retrieval",
                 HeldResult(id="f998fe06afa0cfbe73e0449d"),
-                BriefOutcome.FINISHED,
+                None,
             ),
         ]
         assert found[1].detail is None
@@ -542,9 +536,7 @@ class TestHeldResults:
     async def test_a_held_question_links_the_run_that_asked_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(
-            todo_repository, "find_latest_by_external_ref", AsyncMock(return_value=None)
-        )
+        monkeypatch.setattr(task_repository, "latest_about", AsyncMock(return_value=None))
         held = [
             _held(
                 stable_object_id("h1"),
@@ -553,7 +545,7 @@ class TestHeldResults:
                 "Book the venue",
                 "Which city?",
             ),
-            _held(stable_object_id("h2"), BriefItemSource.TODO, "t-2", "Book the venue", "Done"),
+            _held(stable_object_id("h2"), BriefItemSource.TASK, "t-2", "Book the venue", "Done"),
         ]
 
         asked, reported = await held_candidates(USER_ID, held)
@@ -564,13 +556,11 @@ class TestHeldResults:
     async def test_a_todo_runs_held_report_is_not_called_finished(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(
-            todo_repository, "find_latest_by_external_ref", AsyncMock(return_value=None)
-        )
+        monkeypatch.setattr(task_repository, "latest_about", AsyncMock(return_value=None))
         held = [
             _held(
                 "33112ee14ee469c3eb52fe90",
-                BriefItemSource.TODO,
+                BriefItemSource.TASK,
                 "t-1",
                 "Book the venue",
                 "Could not reach the venue",
@@ -581,56 +571,24 @@ class TestHeldResults:
 
         assert (found.title, found.outcome) == ("Book the venue: Could not reach the venue", None)
 
-    async def test_only_a_todo_result_of_the_desk_itself_is_a_gmail_finding(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            todo_repository,
-            "find_latest_by_external_ref",
-            AsyncMock(return_value=make_todo("Inbox desk", id=DESK_ID)),
-        )
-        held = [
-            _held(
-                "33112ee14ee469c3eb52fe90",
-                BriefItemSource.TODO,
-                "other-todo",
-                "Weekly review",
-                "Wrote the summary",
-            ),
-            _held(
-                "f998fe06afa0cfbe73e0449d",
-                BriefItemSource.WORKFLOW,
-                DESK_ID,
-                "Research digest",
-                "Three new papers",
-            ),
-        ]
-
-        found = await held_candidates(USER_ID, held)
-
-        assert [(c.app, c.title) for c in found] == [
-            ("GAIA", "Weekly review: Wrote the summary"),
-            ("GAIA", "Research digest: Three new papers"),
-        ]
-
     async def test_a_result_is_carried_by_its_first_non_blank_line_or_its_title(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            todo_repository,
-            "find_latest_by_external_ref",
-            AsyncMock(return_value=make_todo("Inbox desk", id=DESK_ID)),
+            task_repository,
+            "latest_about",
+            AsyncMock(return_value=SimpleNamespace(id=DESK_ID)),
         )
         held = [
             _held(
                 "33112ee14ee469c3eb52fe90",
-                BriefItemSource.WORKFLOW,
+                BriefItemSource.TASK,
                 "wf-1",
                 "Research digest",
                 "\n  \n  Papers  \nmore",
             ),
-            _held("f998fe06afa0cfbe73e0449d", BriefItemSource.WORKFLOW, "wf-2", "Backup", "  \n "),
-            _held("97fb5f8538b89f6c1accfd19", BriefItemSource.TODO, DESK_ID, "Inbox desk", "   "),
+            _held("f998fe06afa0cfbe73e0449d", BriefItemSource.TASK, "wf-2", "Backup", "  \n "),
+            _held("97fb5f8538b89f6c1accfd19", BriefItemSource.TASK, DESK_ID, "Inbox desk", "   "),
         ]
 
         found = await held_candidates(USER_ID, held)
@@ -639,7 +597,7 @@ class TestHeldResults:
 
     async def test_with_nothing_held_nothing_is_read(self, monkeypatch: pytest.MonkeyPatch) -> None:
         find_desk = AsyncMock()
-        monkeypatch.setattr(todo_repository, "find_latest_by_external_ref", find_desk)
+        monkeypatch.setattr(task_repository, "latest_about", find_desk)
 
         assert await held_candidates(USER_ID, []) == []
         find_desk.assert_not_awaited()
@@ -1106,85 +1064,62 @@ class TestApprovals:
 
 
 class TestReminders:
-    async def test_todays_reminders_are_read_for_the_users_local_day(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_todays_reminders_are_the_ones_that_ring_in_the_users_day_soonest_first(self) -> None:
         start, end = NOW - timedelta(hours=2), NOW + timedelta(hours=22)
-        due = ReminderDocument(
-            id="372e8b17bc19492f1db55df7",
-            user_id=USER_ID,
-            payload=StaticReminderPayload(
-                title="Call the dentist", body="Six-month cleaning appointment"
-            ),
-            scheduled_at=NOW + timedelta(hours=5),
+        dentist = make_brief_task(
+            "Call the dentist", details="Six-month cleaning", due_at=NOW + timedelta(hours=5)
         )
-        read = AsyncMock(return_value=[due])
-        monkeypatch.setattr(reminder_repository, "find_scheduled_between", read)
+        pills = make_brief_task("Take the pills", due_at=start)
+        tomorrow = make_brief_task("Pay rent", due_at=end)
 
-        [found] = await reminder_candidates(USER_ID, start, end)
+        first, second = reminder_candidates([dentist, tomorrow, pills], start, end)
 
-        assert (found.title, found.detail, found.due_at, found.action) == (
+        assert first.title == "Take the pills"
+        assert (second.title, second.detail, second.due_at, second.action) == (
             "Call the dentist",
-            "Six-month cleaning appointment",
-            due.scheduled_at,
+            "Six-month cleaning",
+            dentist.due_at,
             BriefAction.ATTEND,
         )
-        assert read.await_args.args == (USER_ID, start, end)
-        assert str(found.seen_as) == f"reminder:{due.id}"
+        assert str(second.seen_as) == f"task:{dentist.id}"
 
 
-def _run(
-    execution_id: str, workflow_id: str, hours_ago: int, error: str | None = None
-) -> WorkflowExecutionDocument:
+def _run(run_id: str, task_id: str, hours_ago: int, error: str | None = None) -> TaskRunDocument:
     """Return a run that failed with error, or succeeded without one."""
-    started_at = NOW - timedelta(hours=hours_ago)
-    status: WorkflowExecutionStatus = "success" if error is None else "failed"
-    return WorkflowExecutionDocument(
-        **run_outcome(status, started_at),
-        execution_id=execution_id,
-        workflow_id=workflow_id,
+    return make_task_run(
+        id=run_id,
+        task_id=task_id,
         user_id=USER_ID,
-        status=status,
-        started_at=started_at,
+        status="success" if error is None else "failed",
+        started_at=NOW - timedelta(hours=hours_ago),
         error_message=error,
     )
 
 
-def _workflow(workflow_id: str, title: str) -> WorkflowDocument:
-    return WorkflowDocument(
-        delivery=WorkflowDelivery.NOW,
-        id=workflow_id,
-        user_id=USER_ID,
-        title=title,
-        prompt="-",
-        steps=[],
-        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE),
-    )
-
-
 class TestFailedRuns:
-    async def test_a_workflow_that_ran_fine_after_failing_reads_as_recovered(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        runs = [
-            _run("e4", "wf-sync", 1),
-            _run("e3", "wf-sync", 2, "Rate limited"),
-            _run("e2", "wf-sync", 3, "Rate limited"),
-            _run("e1", "wf-sync", 4, "Rate limited"),
-        ]
+    @pytest.fixture
+    def runs(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        titles = {"sync": "CRM sync", "digest": "Digest"}
+        read = AsyncMock(return_value=[])
+        monkeypatch.setattr(task_run_repository, "of_user_since", read)
         monkeypatch.setattr(
-            workflow_executions_repository, "list_since", AsyncMock(return_value=runs)
+            task_repository,
+            "titles",
+            AsyncMock(side_effect=lambda _user, ids: {i: titles[i] for i in ids if i in titles}),
         )
-        monkeypatch.setattr(
-            workflow_repository, "find_system_workflows", AsyncMock(return_value=[])
-        )
-        monkeypatch.setattr(
-            workflow_repository,
-            "find_by_ids_for_user",
-            AsyncMock(return_value=[_workflow("wf-sync", "CRM sync")]),
-        )
+        return read
 
-        (found,) = await failed_run_candidates(USER_ID, NOW - timedelta(days=1))
+    async def test_a_task_that_ran_fine_after_failing_reads_as_recovered(
+        self, runs: AsyncMock
+    ) -> None:
+        runs.return_value = [
+            _run("e4", "sync", 1),
+            _run("e3", "sync", 2, "Rate limited"),
+            _run("e2", "sync", 3, "Rate limited"),
+            _run("e1", "sync", 4, "Rate limited"),
+        ]
+
+        (found,) = await failed_run_candidates(USER_ID, NOW - timedelta(days=1), ())
 
         assert (found.title, found.detail, found.state, found.action) == (
             "CRM sync recovered",
@@ -1192,27 +1127,18 @@ class TestFailedRuns:
             "note",
             None,
         )
-        assert str(found.seen_as) == "workflow:wf-sync"
+        assert str(found.seen_as) == "task:sync"
 
-    async def test_one_item_per_failed_workflow_naming_its_latest_error(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    async def test_one_item_per_failing_task_naming_its_latest_error(self, runs: AsyncMock) -> None:
         since = NOW - timedelta(days=1)
-        runs = [
-            _run("e3", "wf-sync", 1, "HubSpot token expired"),
-            _run("e2", "wf-digest", 3, "Timed out"),
-            _run("e1", "wf-sync", 6, "Rate limited"),
+        runs.return_value = [
+            _run("e3", "sync", 1, "HubSpot token expired"),
+            _run("e2", "digest", 3, "Timed out"),
+            _run("e1", "sync", 6, "Rate limited"),
+            _run("e0", "deleted", 7, "Gone"),
         ]
-        list_since = AsyncMock(return_value=runs)
-        monkeypatch.setattr(workflow_executions_repository, "list_since", list_since)
-        find_system = AsyncMock(return_value=[_workflow("wf-brief", "Daily briefing")])
-        find_titles = AsyncMock(
-            return_value=[_workflow("wf-sync", "CRM sync"), _workflow("wf-digest", "Digest")]
-        )
-        monkeypatch.setattr(workflow_repository, "find_system_workflows", find_system)
-        monkeypatch.setattr(workflow_repository, "find_by_ids_for_user", find_titles)
 
-        found = await failed_run_candidates(USER_ID, since)
+        found = await failed_run_candidates(USER_ID, since, ())
 
         assert [(c.title, c.detail, c.state, c.action) for c in found] == [
             (
@@ -1228,11 +1154,14 @@ class TestFailedRuns:
                 BriefAction.RETRY,
             ),
         ]
-        assert [str(c.seen_as) for c in found] == ["workflow:wf-sync", "workflow:wf-digest"]
-        assert list_since.await_args.kwargs == {"exclude_workflow_ids": ["wf-brief"], "limit": 200}
-        assert list_since.await_args.args == (USER_ID, since)
-        assert find_system.await_args.args == (USER_ID, BRIEFING_RHYTHM_WORKFLOW_KEYS)
-        assert find_titles.await_args.args == (["wf-sync", "wf-digest"], USER_ID)
+        assert runs.await_args.args == (USER_ID, since)
+
+    async def test_a_task_the_brief_already_says_failed_is_not_said_twice(
+        self, runs: AsyncMock
+    ) -> None:
+        runs.return_value = [_run("e1", "sync", 1, "Rate limited")]
+
+        assert await failed_run_candidates(USER_ID, NOW - timedelta(days=1), {"sync"}) == []
 
 
 def test_an_apps_figures_reach_the_line_the_brief_reads() -> None:

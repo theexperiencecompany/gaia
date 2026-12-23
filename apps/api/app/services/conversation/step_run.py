@@ -13,7 +13,6 @@ from app.models.conversation_log_models import (
     CommitReason,
     CommsPhase,
     LoggedEntry,
-    MergeGroup,
     StopRequested,
     UserMessage,
     Verdict,
@@ -40,7 +39,6 @@ from app.services.conversation.step_attempt import (
     folded_reply,
     is_visible,
     reply_deltas,
-    waking_entry,
 )
 from app.services.conversation.step_endings import end_attempt, fail_attempt, finish_run
 from app.services.conversation.step_pump import Crashed, Ending, Pump, Tick, close_pump, next_signal
@@ -52,7 +50,7 @@ from app.services.conversation.step_writes import (
     set_comms,
     settle_passed,
 )
-from app.services.conversation.verdict import merge_group, verdict
+from app.services.conversation.verdict import verdict
 from app.utils.hot_path import reply_shown
 
 
@@ -183,11 +181,7 @@ async def _look_for_joiners(ports: RuntimePorts, attempt: Attempt) -> None:
         if isinstance(logged.entry, StopRequested):
             attempt.closed = True
         elif logged.seq in state.unsettled_waking:
-            joinable = attempt.group is MergeGroup.INTERACTIVE
-            if not joinable or merge_group(waking_entry(logged)) is not attempt.group:
-                attempt.closed = True
-            else:
-                attempt.joiners = (*attempt.joiners, logged)
+            attempt.joiners = (*attempt.joiners, logged)
         if attempt.closed:
             return
 

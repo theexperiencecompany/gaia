@@ -1,5 +1,7 @@
 import asyncio
+from collections.abc import Sequence
 from datetime import UTC, datetime
+from functools import partial
 from typing import NamedTuple, cast
 from uuid import uuid4
 
@@ -307,40 +309,39 @@ async def _cleanup_conversation_storage(user_id: str, conversation_id: str) -> N
     await _cleanup_checkpoint_threads(conversation_id)
 
 
-async def get_or_create_todo_conversation(user_id: str, todo_id: str, title: str) -> str:
-    """Return the id of a tracked todo's chat, creating it on first use.
+async def get_or_create_task_conversation(user_id: str, task_id: str, title: str) -> str:
+    """Return the id of the chat a task's runs happen in, creating it on first use.
 
-    The chat is where the todo's runs execute and what its "Open chat" shows; it
-    is never listed (see the repository's _listed). A racing second create loses
-    on the unique (user_id, todo_id) index and reads the winner's chat instead.
+    A racing second create loses on the unique (task_id, user_id) index and reads the winner's.
     """
-    if existing := await conversation_repository.find_todo_conversation_id(user_id, todo_id):
+    if existing := await conversation_repository.find_task_conversation_id(user_id, task_id):
         return existing
     document = ConversationDocument(
         user_id=user_id,
         conversation_id=str(uuid4()),
         description=title,
-        todo_id=todo_id,
+        task_id=task_id,
         source=ConversationSource.BACKGROUND,
         createdAt=datetime.now(UTC),
     )
     if await conversation_repository.try_create(document):
         return document.conversation_id
-    winner = await conversation_repository.find_todo_conversation_id(user_id, todo_id)
+    winner = await conversation_repository.find_task_conversation_id(user_id, task_id)
     if winner is None:
-        raise RuntimeError(
-            f"the chat of todo {todo_id} was claimed by a concurrent create but cannot be read"
-        )
+        raise RuntimeError(f"the chat of task {task_id} was just created but cannot be read")
     return winner
 
 
-async def delete_todo_conversations(user_id: str, todo_ids: list[str]) -> None:
-    """Delete the chats of deleted tracked todos, with the storage each one left behind."""
-    for todo_id in todo_ids:
-        if chat_id := await conversation_repository.find_todo_conversation_id(user_id, todo_id):
+@unit_of_work
+async def delete_task_conversations(user_id: str, task_ids: Sequence[str]) -> None:
+    """Delete the chats reached only from these tasks, and what each stored once that commits."""
+    for task_id in task_ids:
+        if chat_id := await conversation_repository.find_task_conversation_id(user_id, task_id):
             await revoke_conversation_links(user_id, chat_id)
-    for conversation_id in await conversation_repository.delete_for_todos(user_id, todo_ids):
-        await _cleanup_conversation_storage(user_id, conversation_id)
+    for conversation_id in await conversation_repository.delete_for_tasks(user_id, task_ids):
+        current_unit().after_commit(
+            partial(_cleanup_conversation_storage, user_id, conversation_id)
+        )
 
 
 async def pin_message(
@@ -384,7 +385,6 @@ class SystemChat(NamedTuple):
     description: str
     purpose: SystemPurpose
     existing: str | None
-    workflow_id: str | None = None
 
 
 class OpenedConversation(NamedTuple):
@@ -399,8 +399,7 @@ async def log_in_system_conversation(
 ) -> OpenedConversation:
     """Log entry in the chat's conversation, or create it with entry as its first.
 
-    The head and its first entry commit together, so no system conversation is ever empty;
-    a new one is bound to the chat's workflow when it names one.
+    The head and its first entry commit together, so no system conversation is ever empty.
     """
     if chat.existing is not None:
         accepted = await accept(ports, chat.existing, chat.user_id, entry)
@@ -415,7 +414,7 @@ async def log_in_system_conversation(
         source=ConversationSource.WORKFLOW_SYSTEM,
         createdAt=datetime.now(UTC),
     )
-    appended = await _open_with_first_entry(ports, document, entry, chat.workflow_id)
+    appended = await _open_with_first_entry(ports, document, entry)
     capture(
         UserId(chat.user_id),
         ChatConversationCreated(is_system_generated=True, system_purpose=chat.purpose.value),
@@ -426,13 +425,9 @@ async def log_in_system_conversation(
 
 @unit_of_work
 async def _open_with_first_entry(
-    ports: RuntimePorts, document: ConversationDocument, first: Entry, workflow_id: str | None
+    ports: RuntimePorts, document: ConversationDocument, first: Entry
 ) -> Appended:
     await conversation_repository.create(document)
-    if workflow_id is not None:
-        await conversation_repository.set_workflow_binding(
-            document.conversation_id, user_id=document.user_id, workflow_id=workflow_id
-        )
     return await ports.log.append(document.conversation_id, document.user_id, first)
 
 
@@ -533,7 +528,7 @@ async def batch_sync_conversations(
                 cursor=screen.cursor,
                 artifacts=document.artifacts,
                 awaiting_approval=document.awaiting_approval,
-                todo_id=document.todo_id,
+                task_id=document.task_id,
                 source=document.source,
                 listed=document.listed,
             )

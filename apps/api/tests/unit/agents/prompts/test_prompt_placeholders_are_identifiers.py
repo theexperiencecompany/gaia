@@ -60,7 +60,7 @@ FORMATTED_PROMPTS = sorted(_formatted_constant_names() & set(_prompt_constants()
 
 def test_the_guard_found_the_prompts_it_is_meant_to_check() -> None:
     # If the scan ever finds nothing, the test below passes for free.
-    assert "SIGNAL_MATCHING_INSTRUCTIONS" in FORMATTED_PROMPTS
+    assert "CONVERSATION_DESCRIPTION_GENERATOR" in FORMATTED_PROMPTS
 
 
 @pytest.mark.unit

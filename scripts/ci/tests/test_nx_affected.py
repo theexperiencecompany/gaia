@@ -21,7 +21,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DETECT_TASK_GATE = re.compile(r"contains\(fromJSON\(needs\.detect\.outputs\.tasks\), '([\w:-]+)'\)")
 
-PYTHON = {"api", "db-migration", "shared-python", "voice-agent"}
+PYTHON = {"api", "shared-python", "voice-agent"}
 JS = {
     "@gaia/heroui-migration",
     "artifact-validate",
@@ -68,9 +68,9 @@ def affected(*args: str) -> set[str]:
         ("package.json", JS),
         ("uv.lock", PYTHON),
         ("libs/shared/py/__init__.py", PYTHON),
-        # shared-python's mypy runs in the API's environment; db-migration installs the API package.
-        ("apps/api/pyproject.toml", {"api", "db-migration", "shared-python"}),
-        ("apps/api/app/main.py", {"api", "db-migration"}),
+        # shared-python's mypy runs in the API's environment.
+        ("apps/api/pyproject.toml", {"api", "shared-python"}),
+        ("apps/api/app/main.py", {"api"}),
         ("apps/voice-agent/pyproject.toml", {"voice-agent"}),
     ],
 )

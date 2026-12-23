@@ -2,7 +2,7 @@
 
 GAIA writes the ask from its facts (conversation/tell.py) for every chat app. Where it is
 answered depends on the chat: a DM's reply reaches the run, a group's ask goes to the
-requester's DM and sends them back to the group, and a todo's or a workflow's run has no
+requester's DM and sends them back to the group, and a task's or a task's run has no
 follower, so its ask is queued for the user's ask batch (hil/notify.py), which tells it with
 the run's other asks, answered on the live page or in the run's chat in GAIA.
 """

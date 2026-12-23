@@ -10,7 +10,7 @@ from app.services.briefing.formats import dated
 
 @dataclass(frozen=True)
 class StatedGoal:
-    """A goal the user stated, and the names it is about, which link their todos to it."""
+    """A goal the user stated, and the names it is about, which link their tasks to it."""
 
     statement: str
     terms: tuple[str, ...] = ()

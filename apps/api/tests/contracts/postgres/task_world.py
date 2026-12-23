@@ -1,0 +1,297 @@
+"""A pretend user's life for the task engine: a clock that jumps, emails, crashes, and an agent that obeys the script."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator, Iterator, Mapping
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta, tzinfo
+from typing import Any
+from unittest.mock import patch
+
+import httpx
+from sqlalchemy import insert, text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.db.repositories.task_events import task_event_repository
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.task_triggers import task_trigger_repository
+from app.db.repositories.tasks import task_repository
+from app.db.tables.tasks import TaskTriggerRow
+from app.models.scheduler_models import DeactivationReason
+from app.models.task_models import RunResult, TaskRunDocument, TaskTriggerDocument
+from app.models.workflow_execution_models import RunEndReason
+from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest, TriggerInput
+from app.services.tasks import making, reading, writing
+from app.services.tasks.engine import arriving
+from app.services.tasks.engine.expiring import end_expired
+from app.services.tasks.engine.finishing import begin, close_lost, finish
+from app.services.tasks.engine.pausing import resume_one
+from app.services.tasks.engine.reminding import ring_due
+from app.services.tasks.engine.starting import start_due
+from app.services.tasks.watching import sources
+from app.services.tasks.watching.checking import check_due
+
+ME = "6812f0b3c9a14e2b7d5a9b01"
+MINUTE = timedelta(minutes=1)
+HOUR = timedelta(hours=1)
+DAY = timedelta(days=1)
+OK = RunResult(status="success", summary="Done")
+HARMLESS = RunResult(status="failed", end_reason=RunEndReason.AGENT_ERROR, changed_something=False)
+HARMFUL = RunResult(status="failed", end_reason=RunEndReason.AGENT_ERROR, changed_something=True)
+
+
+async def resume_paused_for(
+    user_id: str, reason: DeactivationReason, zone: str, now: datetime
+) -> int:
+    """Switch back on, at this world's time, what GAIA switched off for reason."""
+    paused = await task_repository.paused_for(user_id, reason)
+    for task in paused:
+        await resume_one(task, zone, now)
+    return len(paused)
+
+
+@dataclass
+class Web:
+    """The pages watches read: what each address says now, and every time one was asked."""
+
+    says: dict[str, tuple[int, str] | Exception] = field(default_factory=dict)
+    asked: list[str] = field(default_factory=list)
+    _opened: int = 0
+    _stand_in: Any = None
+
+    def put(self, url: str, body: str, status: int = 200) -> None:
+        self.says[url] = (status, body)
+
+    def cut(self, url: str) -> None:
+        """Make a site not answer at all."""
+        self.says[url] = httpx.ConnectError("no route")
+
+    @contextmanager
+    def open(self) -> Iterator[None]:
+        """Answer watches from here; only the network is pretend, the reading is real.
+
+        Two at once share one stand-in: patches undone in another order would leave one behind.
+        """
+
+        @asynccontextmanager
+        async def _answer(url: str, _opener: object) -> AsyncIterator[httpx.Response]:
+            self.asked.append(url)
+            said = self.says[url]
+            if isinstance(said, Exception):
+                raise said
+            yield httpx.Response(said[0], text=said[1], request=httpx.Request("GET", url))
+
+        self._opened += 1
+        if self._opened == 1:
+            self._stand_in = patch.object(sources, "open_public_http_url", _answer)
+            self._stand_in.start()
+        try:
+            yield
+        finally:
+            self._opened -= 1
+            if not self._opened:
+                self._stand_in.stop()
+
+
+@dataclass
+class World:
+    """One user, their time zone, and the time it is; every run is played by the script, not a model."""
+
+    db: AsyncEngine
+    now: datetime
+    zone: str = "Asia/Kolkata"
+    #: The events each run was given, in the order runs were played.
+    read: dict[str, list[str]] = field(default_factory=dict)
+    web: Web = field(default_factory=Web)
+    #: What each watch said, by its event.
+    changes: dict[str, tuple[str, str]] = field(default_factory=dict)
+    _in_clock: int = 0
+    _clocks: list[Any] = field(default_factory=list)
+
+    @contextmanager
+    def clock(self) -> Iterator[None]:
+        """Make the services live at this world's time, for as long as anyone here still needs it.
+
+        Two at once share one clock: patches undone in another order would leave one behind.
+        """
+        world = self
+        self._in_clock += 1
+        if self._in_clock > 1:
+            try:
+                yield
+            finally:
+                self._leave_clock()
+            return
+
+        class _Clock(datetime):
+            @classmethod
+            def now(cls, tz: tzinfo | None = None) -> datetime:  # type: ignore[override]  # stands in for datetime.now
+                return world.now.astimezone(tz or UTC)
+
+        self._clocks = [patch.object(module, "datetime", _Clock) for module in (writing, reading)]
+        for clock in self._clocks:
+            clock.start()
+        try:
+            yield
+        finally:
+            self._leave_clock()
+
+    def _leave_clock(self) -> None:
+        self._in_clock -= 1
+        if not self._in_clock:
+            for clock in self._clocks:
+                clock.stop()
+
+    async def make(self, *triggers: Mapping[str, object], **fields: object) -> str:
+        request = TaskCreateRequest.model_validate(
+            {"title": "Task", "assignee": "gaia", "triggers": list(triggers), **fields}
+        )
+        with self.clock():
+            return (await writing.create_task(ME, request, self.zone)).id
+
+    async def watch(self, **watch: object) -> str:
+        """Make a task that keeps an eye on something, reading it once as the real product does."""
+        request = TaskCreateRequest.model_validate(
+            {"title": "Watch", "assignee": "gaia", "triggers": [{"kind": "watch", **watch}]}
+        )
+        with self.clock(), self.web.open():
+            return (await making.make_task(ME, request, self.zone)).id
+
+    def told(self, task_id: str) -> list[str]:
+        """Return every change a watch told its task, oldest first."""
+        return [said for of_task, said in self.changes.values() if of_task == task_id]
+
+    async def _note_changes(self) -> None:
+        """Keep what watches said: a run that has read it lets the words go."""
+        async with self.db.connect() as connection:
+            rows = await connection.execute(
+                text(
+                    "SELECT e.id, e.task_id, coalesce(e.payload ->> 'change',"
+                    " 'cannot read: ' || (e.payload ->> 'why'), 'look') FROM task_events e"
+                    " JOIN task_triggers g ON g.id = e.trigger_id"
+                    " WHERE g.kind = 'watch' AND e.handled_at IS NULL ORDER BY e.received_at, e.id"
+                )
+            )
+            for event_id, task_id, said in rows:
+                self.changes[str(event_id)] = (str(task_id), str(said))
+
+    async def change(self, task_id: str, **fields: object) -> None:
+        with self.clock():
+            await writing.update_task(
+                ME, task_id, TaskUpdateRequest.model_validate(fields), self.zone
+            )
+
+    async def retime(self, task_id: str, trigger: TriggerInput) -> None:
+        with self.clock():
+            stored = await self.trigger(task_id)
+            await writing.replace_trigger(ME, task_id, stored.id, trigger, self.zone)
+
+    async def move_to(self, zone: str) -> None:
+        self.zone = zone
+        async with self.db.begin() as connection:
+            await connection.execute(
+                text("UPDATE users SET timezone = :zone WHERE id = :me"), {"zone": zone, "me": ME}
+            )
+
+    async def listen(self, task_id: str, name: str = "mail", **columns: object) -> str:
+        """Give a task an email listener and return its id."""
+        async with self.db.begin() as connection:
+            await connection.execute(
+                insert(TaskTriggerRow).values(
+                    {
+                        "id": f"{name}-{task_id}",
+                        "task_id": task_id,
+                        "user_id": ME,
+                        "kind": "event",
+                        "set_by": "user",
+                        "trigger_name": "gmail_new_message",
+                        "integration_id": "gmail",
+                        **columns,
+                    }
+                )
+            )
+        return f"{name}-{task_id}"
+
+    async def mail(self, listener_id: str, key: str, **pace: Any) -> bool:
+        trigger = await task_trigger_repository.get(listener_id, user_id=ME)
+        if trigger is None:
+            return False
+        return await arriving.receive(trigger, key, {"key": key}, self.now, arriving.Pace(**pace))
+
+    async def trigger(self, task_id: str) -> TaskTriggerDocument:
+        return (await task_trigger_repository.for_tasks(ME, [task_id]))[task_id][0]
+
+    async def runs(self, task_id: str) -> list[TaskRunDocument]:
+        """Return the task's runs, oldest first."""
+        return (await task_run_repository.page(ME, task_id, limit=1000))[::-1]
+
+    async def ran_at(self, task_id: str) -> list[datetime]:
+        """Return when the task really ran, leaving out runs that were skipped."""
+        return [run.started_at for run in await self.runs(task_id) if run.status != "skipped"]
+
+    async def tick(self, schedulers: int = 1) -> int:
+        """Let the schedulers look once, all at the same moment."""
+        await close_lost(self.now)
+        await end_expired(self.now)
+        await asyncio.gather(*(ring_due(self.now) for _ in range(schedulers)))
+        with self.web.open():
+            await asyncio.gather(*(check_due(self.now) for _ in range(schedulers)))
+        await self._note_changes()
+        return sum(await asyncio.gather(*(start_due(self.now) for _ in range(schedulers))))
+
+    async def live(self, task_id: str) -> TaskRunDocument:
+        run = await task_run_repository.live(task_id)
+        assert run is not None, "nothing is running"
+        return run
+
+    async def play(self, task_id: str, result: RunResult = OK) -> TaskRunDocument:
+        """Have a worker take the task's live run and end it with result."""
+        run = await self.live(task_id)
+        await begin(run.id, self.now)
+        self.read[run.id] = [e.event_key for e in await task_event_repository.of_run(run.id)]
+        await finish(run, result, self.now)
+        return run
+
+    async def live_through(
+        self, span: timedelta, *, result: RunResult = OK, schedulers: int = 1
+    ) -> None:
+        """Let time pass, jumping to each moment something is due and ending every run with result."""
+        until = self.now + span
+        while (moment := await self._next_moment()) is not None and moment <= until:
+            # Something due that did not start is looked at again a little later, as in real life.
+            self.now = max(moment, self.now)
+            started = await self.tick(schedulers)
+            for task_id in await self.running():
+                await self.play(task_id, result)
+            if not started:
+                self.now = min(self.now + timedelta(seconds=10), until)
+                if self.now == until:
+                    break
+        self.now = until
+
+    async def _next_moment(self) -> datetime | None:
+        async with self.db.connect() as connection:
+            return await connection.scalar(
+                text(
+                    "SELECT min(at) FROM (SELECT min(next_fire_at) AS at FROM task_triggers"
+                    " UNION ALL SELECT min(retry_at) FROM task_runs"
+                    " UNION ALL SELECT min(due_at) FROM tasks WHERE is_live AND reminded_at IS NULL"
+                    " AND due_time IS NOT NULL AND delivery = 'now' AND assignee = 'user'"
+                    " UNION ALL SELECT min(expires_at) FROM task_triggers WHERE status = 'active'"
+                    " AND kind <> 'schedule'"
+                    " UNION ALL SELECT min(ready_at) FROM task_events e JOIN tasks t ON t.id = e.task_id"
+                    " WHERE e.handled_at IS NULL AND e.run_id IS NULL AND t.completed_at IS NULL"
+                    " AND t.pause_reason IS NULL"
+                    " UNION ALL SELECT min(lease_expires_at) + interval '1 second' FROM task_runs) due"
+                )
+            )
+
+    async def running(self) -> list[str]:
+        """Return the tasks with a run no worker has died on."""
+        async with self.db.connect() as connection:
+            live = await connection.execute(
+                text("SELECT task_id FROM task_runs WHERE status = 'running' AND begun_at IS NULL")
+            )
+            return [str(row[0]) for row in live]

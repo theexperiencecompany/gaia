@@ -6,8 +6,7 @@ altered when it grows.
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time
 from enum import Enum, StrEnum
 import types
 from typing import Literal, TypeVar, Union, get_args, get_origin
@@ -18,8 +17,8 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
-    Table,
     Text,
+    Time,
     TypeDecorator,
     UniqueConstraint,
     func,
@@ -74,6 +73,18 @@ class AwareDateTime(TypeDecorator[datetime]):
         return value
 
 
+class WallClock(TypeDecorator[time]):
+    """A clock time as a person reads it; its zone is another column, so a time that brings its own is refused."""
+
+    impl = Time
+    cache_ok = True
+
+    def process_bind_param(self, value: time | None, dialect: Dialect) -> time | None:
+        if value is not None and value.tzinfo is not None:
+            raise ValueError(f"zoned time {value.isoformat()} bound to a wall clock column")
+        return value
+
+
 class OnDelete(StrEnum):
     """What deleting a parent does to a row that references it."""
 
@@ -109,50 +120,20 @@ def _sql_list(values: Iterable[str]) -> str:
     return ", ".join("'" + value.replace("'", "''") + "'" for value in sorted(set(values)))
 
 
-@dataclass(frozen=True)
-class ClosedSet:
-    """The values a CHECK admits in a column, or in each element of an array column."""
-
-    column: str
-    values: frozenset[str]
-    each_element: bool = False
-
-
-#: The constraint info key a closed-set CHECK carries its ClosedSet under.
-_CLOSED_SET = "closed_set"
-
-
 def one_of(column: str, values: Iterable[str], *, open_when: str | None = None) -> CheckConstraint:
     """CHECK that column holds one of values; NULL passes, so nullability stays the column's rule.
 
     open_when is the SQL condition under which the row holds another system's vocabulary instead.
     """
-    admitted = frozenset(values)
-    closed = f"{_identifier(column)} IN ({_sql_list(admitted)})"
-    return CheckConstraint(
-        closed if open_when is None else f"{open_when} OR {closed}",
-        name=column,
-        info={_CLOSED_SET: ClosedSet(column, admitted)},
-    )
+    closed = f"{_identifier(column)} IN ({_sql_list(values)})"
+    return CheckConstraint(closed if open_when is None else f"{open_when} OR {closed}", name=column)
 
 
 def each_one_of(column: str, values: Iterable[str]) -> CheckConstraint:
     """CHECK that every element of a text[] column is one of values."""
-    admitted = frozenset(values)
     return CheckConstraint(
-        f"{_identifier(column)} <@ ARRAY[{_sql_list(admitted)}]::text[]",
-        name=column,
-        info={_CLOSED_SET: ClosedSet(column, admitted, each_element=True)},
+        f"{_identifier(column)} <@ ARRAY[{_sql_list(values)}]::text[]", name=column
     )
-
-
-def closed_sets(table: Table) -> list[ClosedSet]:
-    """Every value set a one_of or each_one_of CHECK closes one of table's columns to."""
-    return [
-        constraint.info[_CLOSED_SET]
-        for constraint in table.constraints
-        if _CLOSED_SET in constraint.info
-    ]
 
 
 def canonical_email(column: str) -> CheckConstraint:

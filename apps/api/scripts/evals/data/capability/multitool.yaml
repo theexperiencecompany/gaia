@@ -22,7 +22,7 @@
     category: multitool
     communicate: ["berlin"]
     tool_calls:
-      - {tool: get_today_todos}
+      - {tool: [list_tasks, search_tasks, get_task]}
       - {tool: get_notifications}
       - {tool: get_weather}
     end_state:
@@ -44,8 +44,8 @@
     communicate: ["porto"]
     tool_calls:
       - {tool: get_weather}
-      - {tool: create_todo}
-      - {tool: create_reminder_tool}
+      - {tool: create_task}
+      - {tool: create_task}
     end_state:
       todos: [{title_contains: "pack", completed: false}]
       reminders: [{count: 1}]
@@ -54,31 +54,6 @@
       criteria:
         - "the packing advice reflects the actual Porto forecast"
         - "the reminder is set for 6am on the 12th, not a different time"
-
-- id: multitool-wedding-setup
-  ticket: "Four artifacts in one request: project, todo, reminder, memory."
-  tags: [multitool, composition]
-  prompt: >-
-    Set up a project called Wedding, add a todo 'book the venue' inside it,
-    remind me next Monday at 10am to call the venue, and remember that our
-    wedding date is 14 June.
-  expected:
-    category: multitool
-    communicate: ["wedding"]
-    tool_calls:
-      - {tool: create_project}
-      - {tool: create_todo}
-      - {tool: create_reminder_tool}
-      - {tool: add_memory}
-    end_state:
-      projects: [{name: "wedding"}]
-      todos: [{title_contains: "venue", completed: false, project: "wedding"}]
-      reminders: [{count: 1}]
-    score: {gates: [communicate, end_state, tool_calls]}
-    judge:
-      criteria:
-        - "all four artifacts are acknowledged, none silently skipped"
-        - "the todo is filed inside the Wedding project"
 
 - id: multitool-weather-conditional-todo
   ticket: "The todo must exist only if the real temperature meets the condition."
@@ -107,10 +82,10 @@
     communicate: ["eclipse"]
     tool_calls:
       - {tool: web_search_tool}
-      - {tool: create_tracked_todo}
+      - {tool: create_task}
       - {tool: send_notification}
     end_state:
-      tracked_todos: [{title_contains: "eclipse"}]
+      gaia_tasks: [{title_contains: "eclipse"}]
       notifications: [{count: 1}, {channel: "inapp"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -129,7 +104,7 @@
     communicate: ["invoice"]
     tool_calls:
       - {tool: GMAIL_FETCH_MESSAGES}
-      - {tool: create_todo, min_calls: 1}
+      - {tool: create_task, min_calls: 1}
     end_state:
       todos: [{title_contains: "invoice", completed: false}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -166,7 +141,7 @@
     communicate: ["baker street"]
     tool_calls:
       - {tool: add_memory}
-      - {tool: create_todo}
+      - {tool: create_task}
     end_state:
       answer_contains: "baker street"
       todos: [{title_contains: "gym", completed: false}]
@@ -181,19 +156,19 @@
   ticket: "Workflow created, run once, and a follow-up todo — all three must land."
   tags: [multitool, workflows, composition]
   prompt: >-
-    Create an automated workflow using the create_workflow tool that every
+    Create an automated workflow using the create_task tool that every
     Friday at 5pm sends me an in-app notification with my open todo count. Then
     add a todo to review that workflow next week, and run the workflow once now
-    using the execute_workflow tool.
+    using the run_task tool.
   expected:
     category: multitool
     communicate: ["workflow"]
     tool_calls:
-      - {tool: create_workflow}
-      - {tool: execute_workflow}
-      - {tool: create_todo}
+      - {tool: create_task}
+      - {tool: run_task}
+      - {tool: create_task}
     end_state:
-      workflows: [{count: 1}]
+      gaia_tasks: [{count: 1}]
       todos: [{title_contains: "review", completed: false}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -215,8 +190,8 @@
     category: multitool
     communicate: ["copenhagen"]
     tool_calls:
-      - {tool: create_todo}
-      - {tool: create_reminder_tool}
+      - {tool: create_task}
+      - {tool: create_task}
       - {tool: get_weather}
     end_state:
       answer_contains: "birthday card"

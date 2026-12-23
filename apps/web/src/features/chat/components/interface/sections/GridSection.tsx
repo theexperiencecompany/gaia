@@ -6,19 +6,16 @@ import RecentConversationsView from "@/features/chat/components/RecentConversati
 import { FirstStepsCard } from "@/features/first-steps";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import UnreadEmailsView from "@/features/mail/components/UnreadEmailsView";
-import InboxTodosView from "@/features/todo/components/InboxTodosView";
-import WorkflowListView from "@/features/workflows/components/WorkflowListView";
+import DashboardTasks from "@/features/tasks/components/DashboardTasks";
 import { track } from "@/lib/analytics";
 import type { CalendarItem } from "@/types/api/calendarApiTypes";
 import type { GoogleCalendarEvent } from "@/types/features/calendarTypes";
 import type { EmailData } from "@/types/features/mailTypes";
-import type { Workflow } from "@/types/features/workflowTypes";
 
 interface GridSectionProps {
   events?: GoogleCalendarEvent[];
   calendars?: CalendarItem[];
   unreadEmails?: EmailData[];
-  workflows?: Workflow[];
   isCalendarConnected: boolean;
   isGmailConnected: boolean;
   /** Connect/Reconnect/Retry — the verb matching each integration's status. */
@@ -35,13 +32,11 @@ interface GridSectionProps {
 const EMPTY_EVENTS: GoogleCalendarEvent[] = [];
 const EMPTY_CALENDARS: CalendarItem[] = [];
 const EMPTY_UNREAD_EMAILS: EmailData[] = [];
-const EMPTY_WORKFLOWS: Workflow[] = [];
 
 export const GridSection = ({
   events = EMPTY_EVENTS,
   calendars = EMPTY_CALENDARS,
   unreadEmails = EMPTY_UNREAD_EMAILS,
-  workflows = EMPTY_WORKFLOWS,
   isCalendarConnected,
   isGmailConnected,
   calendarConnectLabel,
@@ -92,8 +87,8 @@ export const GridSection = ({
             router.push("/calendar");
           }}
         />
-        <InboxTodosView />
-        <WorkflowListView workflows={workflows} />
+        <DashboardTasks owner="you" />
+        <DashboardTasks owner="gaia" />
         <RecentConversationsView />
       </div>
     </div>

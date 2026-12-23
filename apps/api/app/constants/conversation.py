@@ -135,7 +135,7 @@ WORK_UNFINISHED_NOTE = (
     "[Background work ended {outcome}. The user has not seen this yet, so tell them in your "
     "reply: {report}]"
 )
-# What a workflow turn asks, before its steps and trigger reframe it.
+# What a task turn asks, before its steps and trigger reframe it.
 WORKFLOW_RUN_REQUEST = "Execute workflow: {title}"
 WAIT_MET_NOTE = "[{entry}\nThe user did not type a message.]"
 BARGE_IN_NOTE = (

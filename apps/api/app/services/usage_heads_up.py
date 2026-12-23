@@ -13,8 +13,6 @@ from app.services.cost_budget import format_reset_date, monthly_allowance_window
 from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
-_TODOS_PAUSED_KIND = "todos_paused"
-
 
 async def notify_monthly_heads_up_once(user_id: str) -> None:
     """In-app heads-up the first time a month enters the heads-up band (Redis SET NX gate)."""
@@ -43,18 +41,17 @@ async def notify_monthly_heads_up_once(user_id: str) -> None:
         )
 
 
-async def notify_tracked_todos_paused(user_id: str, reset_at: datetime, user_tz: Timezone) -> None:
-    """Tell the user their tracked todos wait for the reset; keyed on the reset, so once per window."""
-    reset = format_reset_date(reset_at.astimezone(user_tz.tzinfo))
-    await tell_user(
-        Tell(
-            id=notification_id(user_id, _TODOS_PAUSED_KIND, str(int(reset_at.timestamp()))),
-            user_id=user_id,
-            facts=(
-                AllowanceNotice(
-                    state=AllowanceState.TODOS_PAUSED, resets_on=reset, pauses=("tracked todos",)
-                ),
+def tasks_paused_notice(user_id: str, reset_at: datetime, user_tz: Timezone) -> Tell:
+    """Write that the user's tasks wait for the reset; keyed on the reset, so said once per window."""
+    return Tell(
+        id=notification_id(user_id, "tasks_paused", str(int(reset_at.timestamp()))),
+        user_id=user_id,
+        facts=(
+            AllowanceNotice(
+                state=AllowanceState.TASKS_PAUSED,
+                resets_on=format_reset_date(reset_at.astimezone(user_tz.tzinfo)),
+                pauses=("tasks",),
             ),
-            source=NotificationSourceEnum.USAGE_LIMIT,
-        )
+        ),
+        source=NotificationSourceEnum.USAGE_LIMIT,
     )

@@ -278,7 +278,7 @@ class TestShare:
     ) -> None:
         with (
             patch(
-                "app.services.links.targets.todo_deliverable.todo_repository.get",
+                "app.services.links.targets.todo_deliverable.task_repository.get",
                 AsyncMock(return_value=None),
             ) as read,
             patch("app.services.links.service.short_link_repository") as repo,

@@ -3,23 +3,20 @@ Gmail poll trigger handler.
 
 Handles interval-based Gmail polling using the gmail_poll_inbox trigger.
 
-Unlike GmailTriggerHandler (which matches workflows by user_id), this handler
-registers a real Composio trigger ID and matches workflows by that ID —
+Unlike GmailTriggerHandler (which matches tasks by user_id), this handler
+registers a real Composio trigger ID and matches tasks by that ID —
 consistent with all other integration handlers (calendar, github, etc.).
 
-This handler is used by system workflows that should poll Gmail on a schedule
+This handler is used by built-in tasks that should poll Gmail on a schedule
 rather than fire on every single incoming email.
 """
 
 from typing import ClassVar
 
-from app.constants.log_tags import LogTag
-from app.db.repositories.workflows import workflow_repository
 from app.models.trigger_configs import GmailPollInboxConfig
-from app.models.workflow_models import TriggerConfig, Workflow
+from app.models.workflow_models import TriggerConfig
 from app.services.triggers.base import TriggerHandler
 from app.utils.exceptions import TriggerRegistrationError
-from shared.py.wide_events import log
 
 
 class GmailPollTriggerHandler(TriggerHandler):
@@ -29,7 +26,7 @@ class GmailPollTriggerHandler(TriggerHandler):
 
     Does NOT claim GMAIL_NEW_GMAIL_MESSAGE in event_types — GmailTriggerHandler
     owns that event and calls into this handler's find_workflows() for poll-based
-    workflows. This avoids overwriting the event routing in the registry.
+    tasks. This avoids overwriting the event routing in the registry.
     """
 
     SUPPORTED_TRIGGERS: ClassVar[list[str]] = ["gmail_poll_inbox"]
@@ -56,7 +53,7 @@ class GmailPollTriggerHandler(TriggerHandler):
     ) -> list[str]:
         """Register a polling Gmail trigger with the configured interval.
 
-        Returns the Composio trigger id so workflows can be matched by
+        Returns the Composio trigger id so tasks can be matched by
         trigger_id in find_workflows().
         """
         trigger_data = trigger_config.trigger_data
@@ -83,28 +80,6 @@ class GmailPollTriggerHandler(TriggerHandler):
             configs=[composio_config],
             composio_slug=composio_slug,
         )
-
-    async def find_workflows(
-        self, event_type: str, trigger_id: str, _data: dict[str, object]
-    ) -> list[Workflow]:
-        """Find workflows matching this polling trigger event.
-
-        Matches by composio trigger_id, same pattern as CalendarTriggerHandler.
-        """
-        log.set_ns("trigger", integration_id="gmail", trigger_type=event_type)
-        try:
-            workflows: list[Workflow] = []
-            workflows.extend(await workflow_repository.find_active_by_composio_trigger(trigger_id))
-            return workflows
-
-        except Exception as e:
-            log.error(
-                f"{LogTag.TRIGGER} Error finding workflows for gmail_poll trigger",
-                trigger_id=trigger_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            return []
 
 
 gmail_poll_trigger_handler = GmailPollTriggerHandler()

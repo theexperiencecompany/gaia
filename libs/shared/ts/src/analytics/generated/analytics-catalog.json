@@ -99,20 +99,21 @@
       "class": "QuestionAnswered",
       "owner": "server",
       "domain": "agent",
-      "description": "A run's open question was closed: the user's reply or the awaited event continued it, or a new run replaced it.",
+      "description": "A run's open question was closed: the user's reply or the awaited event continued it, a new run replaced it, or its task ended.",
       "previous_names": [],
       "budget_per_user_day": 50,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A run's open question was closed: the user's reply or the awaited event continued it, or a new run replaced it.",
+        "description": "A run's open question was closed: the user's reply or the awaited event continued it, a new run replaced it, or its task ended.",
         "properties": {
           "via": {
             "enum": [
               "reply",
               "event",
-              "new_run"
+              "new_run",
+              "task_over"
             ],
             "title": "Via",
             "type": "string"
@@ -857,7 +858,7 @@
             "default": null,
             "title": "Conversation Id"
           },
-          "workflow_id": {
+          "task_id": {
             "anyOf": [
               {
                 "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
@@ -868,7 +869,7 @@
               }
             ],
             "default": null,
-            "title": "Workflow Id"
+            "title": "Task Id"
           },
           "llm_call_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
@@ -2979,31 +2980,6 @@
             "default": null,
             "title": "Tool Category"
           },
-          "has_selected_workflow": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Has Selected Workflow"
-          },
-          "workflow_id": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Workflow Id"
-          },
           "has_selected_calendar_event": {
             "anyOf": [
               {
@@ -4354,14 +4330,14 @@
       "class": "HilResumed",
       "owner": "server",
       "domain": "hil",
-      "description": "A parked todo or workflow run was re-queued after its approval was granted.",
+      "description": "A parked task's run was picked back up after its approval was granted.",
       "previous_names": [],
       "budget_per_user_day": 50,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A parked todo or workflow run was re-queued after its approval was granted.",
+        "description": "A parked task's run was picked back up after its approval was granted.",
         "properties": {
           "approval_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
@@ -4369,10 +4345,7 @@
             "type": "string"
           },
           "owner_run_type": {
-            "enum": [
-              "todo",
-              "workflow"
-            ],
+            "const": "task",
             "title": "Owner Run Type",
             "type": "string"
           }
@@ -5587,9 +5560,8 @@
           "destination": {
             "enum": [
               "/dashboard",
-              "/todos",
+              "/tasks",
               "/integrations",
-              "/workflows",
               "/briefings",
               "/c"
             ],
@@ -5601,7 +5573,6 @@
               "Home",
               "Tasks",
               "Integrations",
-              "Workflows",
               "Briefings",
               "Chats"
             ],
@@ -6750,60 +6721,6 @@
       }
     },
     {
-      "event": "projects:created",
-      "class": "ProjectsCreated",
-      "owner": "server",
-      "domain": "projects",
-      "description": "A user created a todo project.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user created a todo project.",
-        "properties": {},
-        "title": "ProjectsCreated",
-        "type": "object"
-      }
-    },
-    {
-      "event": "projects:deleted",
-      "class": "ProjectsDeleted",
-      "owner": "server",
-      "domain": "projects",
-      "description": "A user deleted a todo project.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user deleted a todo project.",
-        "properties": {},
-        "title": "ProjectsDeleted",
-        "type": "object"
-      }
-    },
-    {
-      "event": "projects:updated",
-      "class": "ProjectsUpdated",
-      "owner": "server",
-      "domain": "projects",
-      "description": "A user updated a todo project.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user updated a todo project.",
-        "properties": {},
-        "title": "ProjectsUpdated",
-        "type": "object"
-      }
-    },
-    {
       "event": "rate_limit:hit",
       "class": "RateLimitHit",
       "owner": "server",
@@ -6920,163 +6837,6 @@
           "has_external_link"
         ],
         "title": "RedditPostViewed",
-        "type": "object"
-      }
-    },
-    {
-      "event": "reminder:completed",
-      "class": "ReminderCompleted",
-      "owner": "server",
-      "domain": "reminder",
-      "description": "The worker executed a reminder; destination is where it was routed, absent when that routing never ran.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "The worker executed a reminder; destination is where it was routed, absent when that routing never ran.",
-        "properties": {
-          "reminder_id": {
-            "pattern": "^[0-9a-fA-F]{24}$",
-            "title": "Reminder Id",
-            "type": "string"
-          },
-          "destination": {
-            "anyOf": [
-              {
-                "enum": [
-                  "chat_app",
-                  "in_app"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Destination"
-          },
-          "destination_basis": {
-            "anyOf": [
-              {
-                "enum": [
-                  "priority",
-                  "no_chat_app"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Destination Basis"
-          }
-        },
-        "required": [
-          "reminder_id"
-        ],
-        "title": "ReminderCompleted",
-        "type": "object"
-      }
-    },
-    {
-      "event": "reminder:created",
-      "class": "ReminderCreated",
-      "owner": "server",
-      "domain": "reminder",
-      "description": "A user created a reminder.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user created a reminder.",
-        "properties": {
-          "is_recurring": {
-            "title": "Is Recurring",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "is_recurring"
-        ],
-        "title": "ReminderCreated",
-        "type": "object"
-      }
-    },
-    {
-      "event": "reminder:deleted",
-      "class": "ReminderDeleted",
-      "owner": "server",
-      "domain": "reminder",
-      "description": "A user deleted a reminder.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user deleted a reminder.",
-        "properties": {},
-        "title": "ReminderDeleted",
-        "type": "object"
-      }
-    },
-    {
-      "event": "reminder:paused",
-      "class": "ReminderPaused",
-      "owner": "server",
-      "domain": "reminder",
-      "description": "A user paused a reminder.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user paused a reminder.",
-        "properties": {},
-        "title": "ReminderPaused",
-        "type": "object"
-      }
-    },
-    {
-      "event": "reminder:resumed",
-      "class": "ReminderResumed",
-      "owner": "server",
-      "domain": "reminder",
-      "description": "A user resumed a paused reminder.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user resumed a paused reminder.",
-        "properties": {},
-        "title": "ReminderResumed",
-        "type": "object"
-      }
-    },
-    {
-      "event": "reminder:updated",
-      "class": "ReminderUpdated",
-      "owner": "server",
-      "domain": "reminder",
-      "description": "A user updated a reminder.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user updated a reminder.",
-        "properties": {},
-        "title": "ReminderUpdated",
         "type": "object"
       }
     },
@@ -8880,210 +8640,265 @@
       }
     },
     {
-      "event": "thanks:page_viewed",
-      "class": "ThanksPageViewed",
-      "owner": "web",
-      "domain": "thanks",
-      "description": "The user opened the thanks page.",
-      "previous_names": [],
-      "budget_per_user_day": 10,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": null,
-      "properties": {
-        "additionalProperties": false,
-        "description": "The user opened the thanks page.",
-        "properties": {},
-        "title": "ThanksPageViewed",
-        "type": "object"
-      }
-    },
-    {
-      "event": "todos:app_learner_provisioned",
-      "class": "TodosAppLearnerProvisioned",
+      "event": "task:app_learner_provisioned",
+      "class": "TaskAppLearnerProvisioned",
       "owner": "server",
-      "domain": "todos",
-      "description": "The user's app learner tracked todo exists and watches for app accounts connecting.",
-      "previous_names": [],
+      "domain": "task",
+      "description": "The user's app learner exists and listens for app accounts connecting.",
+      "previous_names": [
+        "todos:app_learner_provisioned"
+      ],
       "budget_per_user_day": 2,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "The user's app learner tracked todo exists and watches for app accounts connecting.",
+        "description": "The user's app learner exists and listens for app accounts connecting.",
         "properties": {},
-        "title": "TodosAppLearnerProvisioned",
+        "title": "TaskAppLearnerProvisioned",
         "type": "object"
       }
     },
     {
-      "event": "todos:chat_opened",
-      "class": "TodosChatOpened",
+      "event": "task:created",
+      "class": "TaskCreated",
       "owner": "server",
-      "domain": "todos",
-      "description": "A user opened a tracked todo's chat from the todo.",
-      "previous_names": [],
-      "budget_per_user_day": 100,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user opened a tracked todo's chat from the todo.",
-        "properties": {
-          "todo_id": {
-            "pattern": "^[0-9a-fA-F]{24}$",
-            "title": "Todo Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "todo_id"
-        ],
-        "title": "TodosChatOpened",
-        "type": "object"
-      }
-    },
-    {
-      "event": "todos:created",
-      "class": "TodosCreated",
-      "owner": "server",
-      "domain": "todos",
-      "description": "A user created a todo.",
-      "previous_names": [],
+      "domain": "task",
+      "description": "A task was made: on the page, in chat, from a template, or by GAIA for itself.",
+      "previous_names": [
+        "todos:created",
+        "workflow:created",
+        "workflows:created",
+        "reminder:created"
+      ],
       "budget_per_user_day": 200,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user created a todo.",
+        "description": "A task was made: on the page, in chat, from a template, or by GAIA for itself.",
         "properties": {
-          "priority": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Priority",
+          "assignee": {
+            "enum": [
+              "user",
+              "gaia"
+            ],
+            "title": "Assignee",
             "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "app",
+              "chat",
+              "system",
+              "template"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "is_reminder": {
+            "title": "Is Reminder",
+            "type": "boolean"
           },
           "has_due_date": {
             "title": "Has Due Date",
             "type": "boolean"
           },
-          "has_description": {
-            "title": "Has Description",
+          "is_subtask": {
+            "title": "Is Subtask",
             "type": "boolean"
           },
-          "labels_count": {
-            "title": "Labels Count",
-            "type": "integer"
-          },
-          "subtasks_count": {
-            "title": "Subtasks Count",
-            "type": "integer"
-          },
-          "has_project": {
-            "title": "Has Project",
-            "type": "boolean"
-          },
-          "is_sub_todo": {
-            "title": "Is Sub Todo",
-            "type": "boolean"
+          "trigger_kinds": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+              "type": "string"
+            },
+            "title": "Trigger Kinds",
+            "type": "array"
           }
         },
         "required": [
-          "priority",
+          "assignee",
+          "origin",
+          "is_reminder",
           "has_due_date",
-          "has_description",
-          "labels_count",
-          "subtasks_count",
-          "has_project",
-          "is_sub_todo"
+          "is_subtask",
+          "trigger_kinds"
         ],
-        "title": "TodosCreated",
+        "title": "TaskCreated",
         "type": "object"
       }
     },
     {
-      "event": "todos:deleted",
-      "class": "TodosDeleted",
+      "event": "task:deleted",
+      "class": "TaskDeleted",
       "owner": "server",
-      "domain": "todos",
-      "description": "A user deleted one todo or several.",
-      "previous_names": [],
-      "budget_per_user_day": 10,
+      "domain": "task",
+      "description": "A task was deleted, with its subtasks.",
+      "previous_names": [
+        "todos:deleted",
+        "workflow:deleted",
+        "workflows:deleted",
+        "reminder:deleted"
+      ],
+      "budget_per_user_day": 200,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user deleted one todo or several.",
-        "properties": {
-          "todo_id": {
-            "anyOf": [
-              {
-                "pattern": "^[0-9a-fA-F]{24}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Todo Id"
-          },
-          "count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Count"
-          }
-        },
-        "title": "TodosDeleted",
+        "description": "A task was deleted, with its subtasks.",
+        "properties": {},
+        "title": "TaskDeleted",
         "type": "object"
       }
     },
     {
-      "event": "todos:inbox_desk_provisioned",
-      "class": "TodosInboxDeskProvisioned",
+      "event": "task:finished",
+      "class": "TaskFinished",
       "owner": "server",
-      "domain": "todos",
-      "description": "The user's Inbox desk tracked todo exists and its first morning run is armed.",
-      "previous_names": [],
+      "domain": "task",
+      "description": "A task was finished, or a repeating to-do ticked for the day.",
+      "previous_names": [
+        "todos:toggled"
+      ],
+      "budget_per_user_day": 500,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A task was finished, or a repeating to-do ticked for the day.",
+        "properties": {
+          "assignee": {
+            "enum": [
+              "user",
+              "gaia"
+            ],
+            "title": "Assignee",
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "user",
+              "gaia",
+              "trigger",
+              "system"
+            ],
+            "title": "By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignee",
+          "by"
+        ],
+        "title": "TaskFinished",
+        "type": "object"
+      }
+    },
+    {
+      "event": "task:inbox_desk_provisioned",
+      "class": "TaskInboxDeskProvisioned",
+      "owner": "server",
+      "domain": "task",
+      "description": "The user's Inbox desk exists and its first morning run is armed.",
+      "previous_names": [
+        "todos:inbox_desk_provisioned"
+      ],
       "budget_per_user_day": 2,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "The user's Inbox desk tracked todo exists and its first morning run is armed.",
+        "description": "The user's Inbox desk exists and its first morning run is armed.",
         "properties": {},
-        "title": "TodosInboxDeskProvisioned",
+        "title": "TaskInboxDeskProvisioned",
         "type": "object"
       }
     },
     {
-      "event": "todos:open_state_repaired",
-      "class": "TodosOpenStateRepaired",
+      "event": "task:published",
+      "class": "TaskPublished",
       "owner": "server",
-      "domain": "todos",
-      "description": "A tracked todo run ended with no next step even after being sent back, so code set one.",
-      "previous_names": [],
-      "budget_per_user_day": 20,
+      "domain": "task",
+      "description": "A user put a copy of their task on Explore.",
+      "previous_names": [
+        "workflow:published",
+        "workflows:published"
+      ],
+      "budget_per_user_day": 10,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A tracked todo run ended with no next step even after being sent back, so code set one.",
+        "description": "A user put a copy of their task on Explore.",
+        "properties": {},
+        "title": "TaskPublished",
+        "type": "object"
+      }
+    },
+    {
+      "event": "task:ran",
+      "class": "TaskRan",
+      "owner": "server",
+      "domain": "task",
+      "description": "One of GAIA's tasks started a run; cause says what started it.",
+      "previous_names": [
+        "workflow:executed",
+        "workflows:executed"
+      ],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "One of GAIA's tasks started a run; cause says what started it.",
         "properties": {
-          "todo_id": {
-            "pattern": "^[0-9a-fA-F]{24}$",
-            "title": "Todo Id",
+          "cause": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Cause",
             "type": "string"
           },
-          "waiting_on": {
+          "is_system": {
+            "title": "Is System",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cause",
+          "is_system"
+        ],
+        "title": "TaskRan",
+        "type": "object"
+      }
+    },
+    {
+      "event": "task:reminder_rang",
+      "class": "TaskReminderRang",
+      "owner": "server",
+      "domain": "task",
+      "description": "A reminder reached the user, or its one follow-up did; destination is where it was routed.",
+      "previous_names": [
+        "reminder:completed"
+      ],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A reminder reached the user, or its one follow-up did; destination is where it was routed.",
+        "properties": {
+          "task_id": {
+            "pattern": "^[0-9a-fA-F]{24}$",
+            "title": "Task Id",
+            "type": "string"
+          },
+          "destination": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "enum": [
+                  "chat_app",
+                  "in_app"
+                ],
                 "type": "string"
               },
               {
@@ -9091,68 +8906,49 @@
               }
             ],
             "default": null,
-            "title": "Waiting On"
+            "title": "Destination"
+          },
+          "destination_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "priority",
+                  "no_chat_app"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Destination Basis"
           }
         },
         "required": [
-          "todo_id"
+          "task_id"
         ],
-        "title": "TodosOpenStateRepaired",
+        "title": "TaskReminderRang",
         "type": "object"
       }
     },
     {
-      "event": "todos:ref_reopened",
-      "class": "TodosRefReopened",
+      "event": "task:result_delivered",
+      "class": "TaskResultDelivered",
       "owner": "server",
-      "domain": "todos",
-      "description": "A create for an outside object reopened the completed tracked todo it already had.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
+      "domain": "task",
+      "description": "A run's result reached, or failed to reach, the user; destination is where it was routed.",
+      "previous_names": [
+        "todos:run_result_delivered",
+        "workflow:result_delivered"
+      ],
+      "budget_per_user_day": 200,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A create for an outside object reopened the completed tracked todo it already had.",
+        "description": "A run's result reached, or failed to reach, the user; destination is where it was routed.",
         "properties": {
-          "todo_id": {
-            "pattern": "^[0-9a-fA-F]{24}$",
-            "title": "Todo Id",
-            "type": "string"
-          },
-          "ref_source": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Ref Source",
-            "type": "string"
-          }
-        },
-        "required": [
-          "todo_id",
-          "ref_source"
-        ],
-        "title": "TodosRefReopened",
-        "type": "object"
-      }
-    },
-    {
-      "event": "todos:run_result_delivered",
-      "class": "TodosRunResultDelivered",
-      "owner": "server",
-      "domain": "todos",
-      "description": "A tracked todo's run result reached, or failed to reach, the user; destination is where it was routed.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A tracked todo's run result reached, or failed to reach, the user; destination is where it was routed.",
-        "properties": {
-          "outcome": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Outcome",
-            "type": "string"
-          },
           "delivered": {
             "title": "Delivered",
             "type": "boolean"
@@ -9213,284 +9009,47 @@
           }
         },
         "required": [
-          "outcome",
           "delivered",
           "trigger_type",
           "recurring"
         ],
-        "title": "TodosRunResultDelivered",
+        "title": "TaskResultDelivered",
         "type": "object"
       }
     },
     {
-      "event": "todos:subscription_failed",
-      "class": "TodosSubscriptionFailed",
+      "event": "task:template_copied",
+      "class": "TemplateCopied",
       "owner": "server",
-      "domain": "todos",
-      "description": "A trigger subscription could not be registered on a tracked todo.",
-      "previous_names": [],
-      "budget_per_user_day": 10,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A trigger subscription could not be registered on a tracked todo.",
-        "properties": {
-          "trigger_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Trigger Name",
-            "type": "string"
-          },
-          "reason": {
-            "enum": [
-              "unknown_trigger",
-              "todo_not_found",
-              "invalid_conditions",
-              "invalid_config",
-              "invalid_subscription",
-              "expired_lifetime",
-              "registration_failed",
-              "no_trigger_instance"
-            ],
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "trigger_name",
-          "reason"
-        ],
-        "title": "TodosSubscriptionFailed",
-        "type": "object"
-      }
-    },
-    {
-      "event": "todos:subscription_registered",
-      "class": "TodosSubscriptionRegistered",
-      "owner": "server",
-      "domain": "todos",
-      "description": "A trigger subscription was stored on a tracked todo.",
-      "previous_names": [],
-      "budget_per_user_day": 10,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A trigger subscription was stored on a tracked todo.",
-        "properties": {
-          "trigger_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Trigger Name",
-            "type": "string"
-          },
-          "action": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Action",
-            "type": "string"
-          },
-          "resolution": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Resolution",
-            "type": "string"
-          },
-          "condition_count": {
-            "title": "Condition Count",
-            "type": "integer"
-          },
-          "repaired": {
-            "title": "Repaired",
-            "type": "boolean"
-          },
-          "cooldown_seconds": {
-            "title": "Cooldown Seconds",
-            "type": "integer"
-          },
-          "max_fires": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Fires"
-          },
-          "lifetime_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lifetime Seconds"
-          }
-        },
-        "required": [
-          "trigger_name",
-          "action",
-          "resolution",
-          "condition_count",
-          "repaired",
-          "cooldown_seconds",
-          "max_fires",
-          "lifetime_seconds"
-        ],
-        "title": "TodosSubscriptionRegistered",
-        "type": "object"
-      }
-    },
-    {
-      "event": "todos:toggled",
-      "class": "TodosToggled",
-      "owner": "server",
-      "domain": "todos",
-      "description": "A todo or subtask was completed or un-completed; one event for both directions.",
-      "previous_names": [],
-      "budget_per_user_day": 500,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A todo or subtask was completed or un-completed; one event for both directions.",
-        "properties": {
-          "todo_id": {
-            "anyOf": [
-              {
-                "pattern": "^[0-9a-fA-F]{24}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Todo Id"
-          },
-          "completed": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Completed"
-          },
-          "priority": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Priority"
-          },
-          "has_due_date": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Has Due Date"
-          },
-          "is_subtask": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Is Subtask"
-          },
-          "bulk_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Bulk Count"
-          }
-        },
-        "title": "TodosToggled",
-        "type": "object"
-      }
-    },
-    {
-      "event": "todos:trigger_expired",
-      "class": "TodosTriggerExpired",
-      "owner": "server",
-      "domain": "todos",
-      "description": "A trigger subscription reached its expires_at and was deleted; never-fired ones wake their todo.",
-      "previous_names": [],
-      "budget_per_user_day": 20,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A trigger subscription reached its expires_at and was deleted; never-fired ones wake their todo.",
-        "properties": {
-          "fired": {
-            "title": "Fired",
-            "type": "boolean"
-          },
-          "fire_count": {
-            "title": "Fire Count",
-            "type": "integer"
-          },
-          "max_fires": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Fires"
-          }
-        },
-        "required": [
-          "fired",
-          "fire_count",
-          "max_fires"
-        ],
-        "title": "TodosTriggerExpired",
-        "type": "object"
-      }
-    },
-    {
-      "event": "todos:trigger_fired",
-      "class": "TodosTriggerFired",
-      "owner": "server",
-      "domain": "todos",
-      "description": "A subscribed trigger passed its conditions and cooldown and ran its action.",
+      "domain": "task",
+      "description": "A user made a task of their own from a template.",
       "previous_names": [],
       "budget_per_user_day": 50,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A subscribed trigger passed its conditions and cooldown and ran its action.",
+        "description": "A user made a task of their own from a template.",
+        "properties": {},
+        "title": "TemplateCopied",
+        "type": "object"
+      }
+    },
+    {
+      "event": "task:trigger_fired",
+      "class": "TaskTriggerFired",
+      "owner": "server",
+      "domain": "task",
+      "description": "An app's event passed a trigger's conditions and gate, and did what the trigger is for.",
+      "previous_names": [
+        "todos:trigger_fired"
+      ],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "An app's event passed a trigger's conditions and gate, and did what the trigger is for.",
         "properties": {
           "trigger_name": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
@@ -9502,18 +9061,9 @@
             "title": "Action",
             "type": "string"
           },
-          "resolution": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Resolution",
-            "type": "string"
-          },
           "condition_count": {
             "title": "Condition Count",
             "type": "integer"
-          },
-          "coalesced": {
-            "title": "Coalesced",
-            "type": "boolean"
           },
           "final_fire": {
             "title": "Final Fire",
@@ -9523,170 +9073,83 @@
         "required": [
           "trigger_name",
           "action",
-          "resolution",
           "condition_count",
-          "coalesced",
           "final_fire"
         ],
-        "title": "TodosTriggerFired",
+        "title": "TaskTriggerFired",
         "type": "object"
       }
     },
     {
-      "event": "todos:updated",
-      "class": "TodosUpdated",
+      "event": "task:unpublished",
+      "class": "TaskUnpublished",
       "owner": "server",
-      "domain": "todos",
-      "description": "A user edited a todo, a subtask, or a bulk selection of todos.",
-      "previous_names": [],
-      "budget_per_user_day": 20,
+      "domain": "task",
+      "description": "A user took their task's copy off Explore.",
+      "previous_names": [
+        "workflow:unpublished",
+        "workflows:unpublished"
+      ],
+      "budget_per_user_day": 50,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user edited a todo, a subtask, or a bulk selection of todos.",
-        "properties": {
-          "todo_id": {
-            "anyOf": [
-              {
-                "pattern": "^[0-9a-fA-F]{24}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Todo Id"
-          },
-          "changed_field_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Changed Field Count"
-          },
-          "changed_fields": {
-            "anyOf": [
-              {
-                "items": {
-                  "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Changed Fields"
-          },
-          "priority": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Priority"
-          },
-          "has_due_date": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Has Due Date"
-          },
-          "has_subtasks": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Has Subtasks"
-          },
-          "bulk_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Bulk Count"
-          },
-          "is_subtask": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Is Subtask"
-          }
-        },
-        "title": "TodosUpdated",
+        "description": "A user took their task's copy off Explore.",
+        "properties": {},
+        "title": "TaskUnpublished",
         "type": "object"
       }
     },
     {
-      "event": "todos:view_changed",
-      "class": "TodosViewChanged",
+      "event": "task:updated",
+      "class": "TaskUpdated",
+      "owner": "server",
+      "domain": "task",
+      "description": "A task was edited, handed over, paused or switched back on.",
+      "previous_names": [
+        "todos:updated",
+        "workflow:updated",
+        "reminder:updated"
+      ],
+      "budget_per_user_day": 200,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A task was edited, handed over, paused or switched back on.",
+        "properties": {
+          "fields": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "TaskUpdated",
+        "type": "object"
+      }
+    },
+    {
+      "event": "thanks:page_viewed",
+      "class": "ThanksPageViewed",
       "owner": "web",
-      "domain": "todos",
-      "description": "A user switched todo views in the sidebar; pure client navigation.",
+      "domain": "thanks",
+      "description": "The user opened the thanks page.",
       "previous_names": [],
-      "budget_per_user_day": 50,
+      "budget_per_user_day": 10,
       "at_most_once_ttl_seconds": null,
       "base_properties": null,
       "properties": {
         "additionalProperties": false,
-        "description": "A user switched todo views in the sidebar; pure client navigation.",
-        "properties": {
-          "view_kind": {
-            "enum": [
-              "inbox",
-              "today",
-              "upcoming",
-              "completed",
-              "priority_high",
-              "priority_medium",
-              "priority_low",
-              "label",
-              "project"
-            ],
-            "title": "View Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "view_kind"
-        ],
-        "title": "TodosViewChanged",
+        "description": "The user opened the thanks page.",
+        "properties": {},
+        "title": "ThanksPageViewed",
         "type": "object"
       }
     },
@@ -9808,23 +9271,15 @@
       "class": "TriggerGateDecided",
       "owner": "server",
       "domain": "trigger",
-      "description": "A trigger gate decided what a fired event does to its workflow or tracked todo.\n\n    outcome is what the run did and reason is why, so a shadow gate (enforced\n    false) reports reason jev_skip with outcome run. Inside the user's quiet hours\n    an event is held for the morning or let through now; urgent_choice names why\n    a let-through one could not wait.",
+      "description": "A trigger gate decided what a fired event does to its task.\n\n    outcome is what the run did and reason is why, so a shadow gate (enforced\n    false) reports reason jev_skip with outcome run. Inside the user's quiet hours\n    an event is held for the morning or let through now; urgent_choice names why\n    a let-through one could not wait.",
       "previous_names": [],
       "budget_per_user_day": 500,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A trigger gate decided what a fired event does to its workflow or tracked todo.\n\noutcome is what the run did and reason is why, so a shadow gate (enforced\nfalse) reports reason jev_skip with outcome run. Inside the user's quiet hours\nan event is held for the morning or let through now; urgent_choice names why\na let-through one could not wait.",
+        "description": "A trigger gate decided what a fired event does to its task.\n\noutcome is what the run did and reason is why, so a shadow gate (enforced\nfalse) reports reason jev_skip with outcome run. Inside the user's quiet hours\nan event is held for the morning or let through now; urgent_choice names why\na let-through one could not wait.",
         "properties": {
-          "owner_type": {
-            "enum": [
-              "workflow",
-              "todo"
-            ],
-            "title": "Owner Type",
-            "type": "string"
-          },
           "trigger_name": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Trigger Name",
@@ -9915,7 +9370,6 @@
           }
         },
         "required": [
-          "owner_type",
           "trigger_name",
           "gate_kind",
           "outcome",
@@ -9923,57 +9377,6 @@
           "enforced"
         ],
         "title": "TriggerGateDecided",
-        "type": "object"
-      }
-    },
-    {
-      "event": "trigger:gate_edited",
-      "class": "TriggerGateEdited",
-      "owner": "server",
-      "domain": "trigger",
-      "description": "A user added, rewrote, turned on or off, or removed the gate on a workflow or tracked todo.",
-      "previous_names": [],
-      "budget_per_user_day": 20,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user added, rewrote, turned on or off, or removed the gate on a workflow or tracked todo.",
-        "properties": {
-          "owner_type": {
-            "enum": [
-              "workflow",
-              "todo"
-            ],
-            "title": "Owner Type",
-            "type": "string"
-          },
-          "action": {
-            "enum": [
-              "added",
-              "edited",
-              "disabled",
-              "enabled",
-              "removed"
-            ],
-            "title": "Action",
-            "type": "string"
-          },
-          "gate_kind": {
-            "enum": [
-              "authored",
-              "system"
-            ],
-            "title": "Gate Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "owner_type",
-          "action",
-          "gate_kind"
-        ],
-        "title": "TriggerGateEdited",
         "type": "object"
       }
     },
@@ -10064,24 +9467,6 @@
           "use_case_id"
         ],
         "title": "UseCasesClicked",
-        "type": "object"
-      }
-    },
-    {
-      "event": "use_cases:prompt_inserted",
-      "class": "UseCasesPromptInserted",
-      "owner": "web",
-      "domain": "use_cases",
-      "description": "The user inserted a use-case prompt into the composer; the title is user text, not sent.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": null,
-      "properties": {
-        "additionalProperties": false,
-        "description": "The user inserted a use-case prompt into the composer; the title is user text, not sent.",
-        "properties": {},
-        "title": "UseCasesPromptInserted",
         "type": "object"
       }
     },
@@ -10608,446 +9993,6 @@
           "index"
         ],
         "title": "WhatsNewSlideViewed",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:activated",
-      "class": "WorkflowActivated",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A user activated a workflow.",
-      "previous_names": [],
-      "budget_per_user_day": 10,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user activated a workflow.",
-        "properties": {},
-        "title": "WorkflowActivated",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:created",
-      "class": "WorkflowCreated",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A workflow was created, by the user or generated for a todo; origin says which.",
-      "previous_names": [
-        "workflows:created"
-      ],
-      "budget_per_user_day": 200,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A workflow was created, by the user or generated for a todo; origin says which.",
-        "properties": {
-          "origin": {
-            "enum": [
-              "user_created",
-              "chat_agent",
-              "todo_converted",
-              "todo_requested"
-            ],
-            "title": "Origin",
-            "type": "string"
-          },
-          "workflow_id": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Workflow Id"
-          },
-          "trigger_type": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Trigger Type"
-          },
-          "steps_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Steps Count"
-          },
-          "generated_immediately": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Generated Immediately"
-          },
-          "is_todo_workflow": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Is Todo Workflow"
-          },
-          "delivery": {
-            "enum": [
-              "now",
-              "brief",
-              "silent"
-            ],
-            "title": "Delivery",
-            "type": "string"
-          }
-        },
-        "required": [
-          "origin",
-          "delivery"
-        ],
-        "title": "WorkflowCreated",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:deactivated",
-      "class": "WorkflowDeactivated",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A user deactivated a workflow.",
-      "previous_names": [],
-      "budget_per_user_day": 10,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user deactivated a workflow.",
-        "properties": {},
-        "title": "WorkflowDeactivated",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:deleted",
-      "class": "WorkflowDeleted",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A user deleted a workflow.",
-      "previous_names": [
-        "workflows:deleted"
-      ],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user deleted a workflow.",
-        "properties": {},
-        "title": "WorkflowDeleted",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:executed",
-      "class": "WorkflowExecuted",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A workflow run was queued manually, or a background-triggered run completed.",
-      "previous_names": [
-        "workflows:executed"
-      ],
-      "budget_per_user_day": 200,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A workflow run was queued manually, or a background-triggered run completed.",
-        "properties": {
-          "workflow_id": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Workflow Id"
-          },
-          "trigger_type": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Trigger Type"
-          }
-        },
-        "title": "WorkflowExecuted",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:published",
-      "class": "WorkflowPublished",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A user published a workflow to the community.",
-      "previous_names": [
-        "workflows:published"
-      ],
-      "budget_per_user_day": 10,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user published a workflow to the community.",
-        "properties": {},
-        "title": "WorkflowPublished",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:result_delivered",
-      "class": "WorkflowResultDelivered",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A workflow run's result was routed to the user's one proactive place; platform is the chat app that got it.",
-      "previous_names": [],
-      "budget_per_user_day": 200,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A workflow run's result was routed to the user's one proactive place; platform is the chat app that got it.",
-        "properties": {
-          "workflow_id": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Workflow Id"
-          },
-          "outcome": {
-            "enum": [
-              "delivered",
-              "undelivered",
-              "lookup_failed"
-            ],
-            "title": "Outcome",
-            "type": "string"
-          },
-          "destination": {
-            "anyOf": [
-              {
-                "enum": [
-                  "chat_app",
-                  "in_app"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Destination"
-          },
-          "destination_basis": {
-            "anyOf": [
-              {
-                "enum": [
-                  "priority",
-                  "no_chat_app"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Destination Basis"
-          },
-          "platform": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Platform"
-          }
-        },
-        "required": [
-          "outcome"
-        ],
-        "title": "WorkflowResultDelivered",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:steps_regenerated",
-      "class": "WorkflowStepsRegenerated",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A user asked for a workflow's steps to be regenerated.",
-      "previous_names": [
-        "workflows:steps_regenerated"
-      ],
-      "budget_per_user_day": 25,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user asked for a workflow's steps to be regenerated.",
-        "properties": {
-          "force_different_tools": {
-            "title": "Force Different Tools",
-            "type": "boolean"
-          },
-          "steps_count": {
-            "title": "Steps Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "force_different_tools",
-          "steps_count"
-        ],
-        "title": "WorkflowStepsRegenerated",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:unpublished",
-      "class": "WorkflowUnpublished",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A user unpublished a workflow.",
-      "previous_names": [
-        "workflows:unpublished"
-      ],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user unpublished a workflow.",
-        "properties": {},
-        "title": "WorkflowUnpublished",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow:updated",
-      "class": "WorkflowUpdated",
-      "owner": "server",
-      "domain": "workflow",
-      "description": "A user edited a workflow.",
-      "previous_names": [],
-      "budget_per_user_day": 10,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user edited a workflow.",
-        "properties": {
-          "delivery": {
-            "anyOf": [
-              {
-                "enum": [
-                  "now",
-                  "brief",
-                  "silent"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Delivery"
-          }
-        },
-        "title": "WorkflowUpdated",
-        "type": "object"
-      }
-    },
-    {
-      "event": "workflow_card:navigate",
-      "class": "WorkflowCardNavigate",
-      "owner": "web",
-      "domain": "workflow_card",
-      "description": "A user opened a workflow card's use-case page; client-side routing the server never sees.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": null,
-      "properties": {
-        "additionalProperties": false,
-        "description": "A user opened a workflow card's use-case page; client-side routing the server never sees.",
-        "properties": {
-          "slug": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Slug",
-            "type": "string"
-          },
-          "variant": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Variant",
-            "type": "string"
-          }
-        },
-        "required": [
-          "slug",
-          "variant"
-        ],
-        "title": "WorkflowCardNavigate",
         "type": "object"
       }
     }

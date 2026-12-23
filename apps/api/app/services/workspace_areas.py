@@ -1,6 +1,6 @@
 """Workspace area registry — one descriptor per projected /workspace/ subtree.
 
-GAIA-as-filesystem grows one projection at a time (todos, memory, integrations,
+GAIA-as-filesystem grows one projection at a time (tasks, memory, integrations,
 account, …). Every area shares the same contract: a hash-gated sync that
 materializes truth onto JuiceFS, and a fire-and-forget schedule_sync that
 write paths call so the view never lags its source. This registry names them so

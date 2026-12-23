@@ -14,7 +14,6 @@ from app.constants.hil import (
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
     HIL_JUDGE_MAX_CONVERSATION_LINES,
     HIL_JUDGE_MAX_EARLIER_USER_CHARS,
-    HIL_JUDGE_MAX_TURN_CHARS,
     HIL_JUDGE_MAX_USER_TURNS,
 )
 from app.constants.llm import (
@@ -88,7 +87,7 @@ class _TurnScope:
     tool_category: str | None
     subagent_id: str | None
     vfs_session_id: str | None
-    active_todo_id: str | None
+    active_task_id: str | None
     conversation_source: str | None
     user_messages: list[str] | None
     recent_conversation: list[ConversationLine] | None
@@ -147,7 +146,7 @@ def _inherit_from_parent_configurable(
         tool_category=current.tool_category or parent.tool_category,
         subagent_id=current.subagent_id or parent.subagent_id,
         vfs_session_id=current.vfs_session_id or parent.vfs_session_id,
-        active_todo_id=current.active_todo_id or parent.active_todo_id,
+        active_task_id=current.active_task_id or parent.active_task_id,
         conversation_source=current.conversation_source or parent.conversation_source,
         execution_mode=current.execution_mode or parent.execution_mode,
         presence=current.presence or parent.presence,
@@ -195,40 +194,6 @@ def recent_conversation(history: list[MessageDict], current: list[str]) -> list[
             break
         kept.append(line)
     return [*reversed(kept), *window]
-
-
-def background_authorization(
-    turns: list[str],
-    *,
-    execution_mode: str,
-    workflow_title: str = "",
-    workflow_description: str = "",
-    todo_title: str = "",
-) -> list[str]:
-    """Append a background run's schedule text as standing authorization.
-
-    A scheduled workflow/todo is a standing directive, so its human-written
-    display fields (title, description ONLY) authorize like a live turn's words —
-    the judge grounds calls against them verbatim. Step lists and execution
-    prompts may be LLM-generated and never authorize; interactive runs pass through.
-    """
-    if execution_mode != "background":
-        return turns
-    extra: list[str] = []
-    title = workflow_title.strip()
-    description = workflow_description.strip()
-    if title or description:
-        extra.append(
-            "Scheduled workflow"
-            + (f": {title}" if title else "")
-            + (f". {description}" if description else "")
-        )
-    label = todo_title.strip()
-    if label and not any(label in turn for turn in turns):
-        extra.append(f"Tracked todo: {label}")
-    if not extra:
-        return turns
-    return turns + [clip_text(text, HIL_JUDGE_MAX_TURN_CHARS) for text in extra]
 
 
 # Replaces 22 flat keyword-only parameters, bundled into five groups: AgentIdentity
@@ -299,8 +264,8 @@ class AgentTurn:
     tool_category: str | None = None
     """The category comms already resolved, letting the executor skip discovery."""
 
-    active_todo_id: str | None = None
-    """The tracked todo this turn is working, when there is one."""
+    active_task_id: str | None = None
+    """The task this turn is working, when there is one."""
 
     execution_mode: ExecutionMode | None = None
     """interactive vs the background modes; inherited when omitted."""
@@ -308,9 +273,8 @@ class AgentTurn:
     source: str | None = None
     """The channel (web/mobile/whatsapp/...); falls back to "background" when unset."""
 
-    workflow_id: str | None = None
-    """The workflow this fire belongs to, on a top-level run only. Child runs
-    inherit it from the parent's configurable."""
+    task_run_id: str | None = None
+    """The task run this belongs to, on a top-level run only; child runs inherit it."""
 
     apps_read_only: bool = False
     """The run may only read from the user's apps; child runs inherit it, and none clears it."""
@@ -328,7 +292,7 @@ class AgentTurn:
     judge reads it to see what a shorthand answers, and only the user's lines authorize."""
 
     user_request: str | None = None
-    """The live turn's request exactly as typed, unclipped; a tracked todo run's is the
+    """The live turn's request exactly as typed, unclipped; a task run's is the
     todo's title. Same inheritance rule as ``user_messages``; ``call_executor`` folds it
     into the executor brief so the worker tier is never left with only the comms agent's
     paraphrase, and the executor's memory recall queries it before its brief."""
@@ -428,7 +392,7 @@ async def build_agent_config(
     (
         selected_tool,
         tool_category,
-        active_todo_id,
+        active_task_id,
         execution_mode,
         source,
         user_messages,
@@ -440,7 +404,7 @@ async def build_agent_config(
     ) = (
         turn.selected_tool,
         turn.tool_category,
-        turn.active_todo_id,
+        turn.active_task_id,
         turn.execution_mode,
         turn.source,
         turn.user_messages,
@@ -488,7 +452,7 @@ async def build_agent_config(
         tool_category=tool_category,
         subagent_id=subagent_id,
         vfs_session_id=vfs_session_id,
-        active_todo_id=active_todo_id,
+        active_task_id=active_task_id,
         conversation_source=source,
         user_messages=user_messages,
         recent_conversation=recent_conversation,
@@ -502,7 +466,7 @@ async def build_agent_config(
     resolved = _inherit_from_parent_configurable(parent, current)
 
     # Captured by the interactive turn at the tree's root and inherited from there;
-    # a root with none (a tracked todo run, a dev run) reads it here, the same
+    # a root with none (a task run, a dev run) reads it here, the same
     # seam that resolves the lane. Comms roots read it in _core_agent_logic.
     resolved_presence = resolved.presence or (
         await read_presence(acting_user.user_id) if acting_user.user_id else None
@@ -567,7 +531,7 @@ async def build_agent_config(
         "subagent_id": resolved.subagent_id,
         "vfs_session_id": resolved.vfs_session_id,
         "stream_id": resolved.stream_id,
-        "active_todo_id": resolved.active_todo_id,
+        "active_task_id": resolved.active_task_id,
         "execution_mode": resolved.execution_mode or "interactive",
         "conversation_source": resolved_source,
         "source_category": source_category,
@@ -589,13 +553,8 @@ async def build_agent_config(
     if turn.apps_read_only or inherited.apps_read_only:
         configurable["apps_read_only"] = True
 
-    # A workflow fire stamps its workflow on the comms configurable; the executor
-    # and its spawned subagents inherit it whole, the way root_request_id is.
-    if workflow_id := inherited.workflow_id:
-        configurable["workflow_id"] = workflow_id
-        configurable["workflow_title"] = inherited.workflow_title
-        configurable["workflow_delivery"] = inherited.workflow_delivery
-        configurable["workflow_message_class"] = inherited.workflow_message_class
+    if task_run_id := turn.task_run_id or inherited.task_run_id:
+        configurable["task_run_id"] = task_run_id
 
     # Inherited the same way: no run a connected app's ask starts may widen its tools.
     if grant_id := inherited.connected_app_grant_id:

@@ -27,8 +27,7 @@ from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT
-from app.db.tables.automation import WorkflowGateSkipRow
-from app.db.tables.productivity import TodoTriggerSubscriptionGateSkipRow
+from app.db.tables.tasks import TaskTriggerSkipRow
 from app.models.trigger_gate_models import GateSkipRecord, TriggerGate
 
 #: The gate members that live in the count column and the skip rows, never in the stored gate.
@@ -45,16 +44,11 @@ def stored_gate(gate: TriggerGate | None) -> object:
     # pragma: no mutate end
 
 
-def starts_fresh(gate: TriggerGate | None) -> bool:
-    """Whether writing gate leaves it no skips: it is gone, or a new gate carrying none."""
-    return gate is None or gate.skipped_count == 0
-
-
 @dataclass(frozen=True)
 class GateSkipLog:
     """One gate owner's skip rows; keys are the skip table's columns that name the owner."""
 
-    table: type[WorkflowGateSkipRow] | type[TodoTriggerSubscriptionGateSkipRow]
+    table: type[TaskTriggerSkipRow]
     keys: tuple[InstrumentedAttribute[str], ...]
 
     def _of(self, owner: Sequence[object]) -> list[ColumnElement[bool]]:
@@ -98,11 +92,6 @@ class GateSkipLog:
         named = dict(zip((key.key for key in self.keys), owner, strict=True))
         return [{**named, **skip.model_dump()} for skip in gate.recent_skips]
 
-    def insert_all(self, owner: Sequence[str], gate: TriggerGate | None) -> Insert | None:
-        """Return the INSERT of a gate's own skips, None when it carries none."""
-        rows = self.rows(owner, gate)
-        return insert(self.table).values(rows) if rows else None
-
     def insert_one(self, owner: Sequence[str], skip: GateSkipRecord) -> Insert:
         """Return the INSERT of one skip."""
         named = dict(zip((key.key for key in self.keys), owner, strict=True))
@@ -123,11 +112,4 @@ class GateSkipLog:
         return delete(self.table).where(*self._of(owner))
 
 
-WORKFLOW_SKIPS = GateSkipLog(WorkflowGateSkipRow, (WorkflowGateSkipRow.workflow_id,))
-WATCH_SKIPS = GateSkipLog(
-    TodoTriggerSubscriptionGateSkipRow,
-    (
-        TodoTriggerSubscriptionGateSkipRow.todo_id,
-        TodoTriggerSubscriptionGateSkipRow.subscription_id,
-    ),
-)
+TRIGGER_SKIPS = GateSkipLog(TaskTriggerSkipRow, (TaskTriggerSkipRow.trigger_id,))

@@ -53,7 +53,7 @@ from shared.py.conversation_wire import (
     ToolDataEntry,
 )
 from tests.helpers import captured_wide_event
-from tests.unit.services.conversation.log_helpers import barge, fired, user
+from tests.unit.services.conversation.log_helpers import barge, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     STEP_LIMIT_SECONDS,
@@ -469,16 +469,6 @@ async def test_a_message_owed_after_the_reminder_fails_loudly_with_no_invented_h
         ("u1",),
         FailureReason.MODEL_ERROR,
     )
-
-
-async def test_words_ending_a_workflow_fires_run_answer_the_fire() -> None:
-    # Only user messages are owed a closing tool: a fire is answered by the reply the run ends on.
-    rt = Runtime()
-    rt.runner.script([text("brief ready"), Finished(Replied("brief ready"))])
-    await send(rt, fired("wf1"))
-    await run(rt)
-    assert [reply.text for reply in await replies(rt)] == ["brief ready"]
-    assert await outcomes(rt) == [(ReplyOutcome.ANSWERED, ("wf1",))]
 
 
 async def test_a_run_that_fails_before_writing_anything_fails_the_message_it_was_answering() -> (

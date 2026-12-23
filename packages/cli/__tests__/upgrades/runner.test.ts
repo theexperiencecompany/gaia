@@ -41,11 +41,16 @@ let install: UpgradeInstall;
  */
 function testStep(
   id: string,
-  options: { needed?: boolean; failIn?: "run" | "verify" } = {},
+  options: {
+    needed?: boolean;
+    failIn?: "run" | "verify";
+    runsBeforeSchema?: true;
+  } = {},
 ): UpgradeStep {
   return {
     id,
     label: `Upgrading ${id}`,
+    runsBeforeSchema: options.runsBeforeSchema,
     needed: async () => {
       log.push(`${id}.needed`);
       return options.needed ?? true;
@@ -117,6 +122,23 @@ describe("the data upgrade runner", () => {
     ]);
     expect(Object.keys(database.rows)).toEqual(["first", "second", "third"]);
     expect(database.rows.second?.release).toBe("v1.4.0");
+  });
+
+  it("runs a step that needs the older tables before this release changes them", async () => {
+    const steps = [
+      testStep("later"),
+      testStep("old", { runsBeforeSchema: true }),
+    ];
+
+    const outcome = await runUpgradeSteps(install, quiet, steps);
+
+    expect(outcome.applied).toEqual(["old", "later"]);
+    expect(log.filter((line) => /run|backup/.test(line))).toEqual([
+      "old.run",
+      "docker run scripts.migrate_schema",
+      "backup",
+      "later.run",
+    ]);
   });
 
   it("skips a step its database records as applied, and one that is not needed", async () => {

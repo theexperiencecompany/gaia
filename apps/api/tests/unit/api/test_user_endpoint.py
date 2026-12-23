@@ -5,7 +5,7 @@ routing, status codes, response bodies, auth, and validation.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import get_type_hints
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -471,6 +471,12 @@ class TestUpdateUserName:
 class TestUpdateTimezone:
     """PATCH /api/v1/user/timezone."""
 
+    @pytest.fixture(autouse=True)
+    def follows(self) -> Iterator[AsyncMock]:
+        """Hold still the tasks on the user's clock; tests/contracts moves real ones."""
+        with patch("app.services.user_timezone.follow_the_user", AsyncMock()) as follow:
+            yield follow
+
     async def test_a_missing_user_is_a_404_naming_them(self, client: AsyncClient):
         with (
             patch(
@@ -503,7 +509,7 @@ class TestUpdateTimezone:
             )
 
         assert response.status_code == 200
-        resync.assert_awaited_once_with(stored)
+        resync.assert_awaited_once_with(stored, has_moved=True)
 
     @patch("app.services.user_timezone.resync_briefing_schedules", new=AsyncMock())
     @patch("app.services.user_timezone.user_repository.update", new_callable=AsyncMock)

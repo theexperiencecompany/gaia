@@ -20,7 +20,6 @@ async def title_conversation(
             {"role": "user", "content": first.text},
             user,
             first.selected_tool,
-            first.selected_workflow,
         )
     await runtime_ports().frames.publish(
         conversation_id, ConversationUpdatedFrame(description=description)

@@ -256,6 +256,7 @@ async def _read(
             held=[] if spec.recaps_week else await held_items(user.id),
             due_before=span.end,
             open_own=reads.open_own,
+            reminders=reads.reminders,
             user_done=reads.completed.since(since).user if spec.recaps_week else [],
             goal_terms=tuple(term for goal in standing.goals for term in goal.terms),
         ),

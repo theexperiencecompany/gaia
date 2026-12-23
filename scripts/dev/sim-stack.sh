@@ -179,7 +179,7 @@ cmd_up() {
   if [ -n "$seed" ]; then
     # What the CI sim lanes seed: no postmarks, whose images need a storage bucket a bare
     # checkout has no keys for.
-    SEED_TODOS=0 SEED_CONVERSATIONS=0 SEED_POSTMARKS=0 DEV_USER="$DEV_AUTH_BYPASS_EMAIL" mise run seed >/dev/null
+    SEED_TASKS=0 SEED_CONVERSATIONS=0 SEED_POSTMARKS=0 DEV_USER="$DEV_AUTH_BYPASS_EMAIL" mise run seed >/dev/null
     echo "  $DEV_AUTH_BYPASS_EMAIL minted with Pro"
   fi
   trap - EXIT INT TERM

@@ -9,7 +9,7 @@ import { explorerTools } from "./tests/support/explorer";
  * each screenshot before filing a bug.
  *
  *   pnpm exec e2e explore --config e2e.explore.config.ts --session explorer \
- *     --agent explorer 'Explore todos like a busy professional and find bugs'
+ *     --agent explorer 'Explore Tasks like a busy professional and find bugs'
  */
 export default {
   ...base,

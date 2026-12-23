@@ -10,7 +10,6 @@ import { useComposerSubmit } from "@/features/chat/hooks/useComposerSubmit";
 import { useFileAttachments } from "@/features/chat/hooks/useFileAttachments";
 import { useSlashCommandDropdownControl } from "@/features/chat/hooks/useSlashCommandDropdownControl";
 import { useSlashCommandDropdownState } from "@/features/chat/hooks/useSlashCommandDropdownState";
-import { useWorkflowSelection } from "@/features/chat/hooks/useWorkflowSelection";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import {
   useComposerFiles,
@@ -27,7 +26,6 @@ import IntegrationsBanner from "./IntegrationsBanner";
 import SelectedCalendarEventIndicator from "./SelectedCalendarEventIndicator";
 import SelectedReplyIndicator from "./SelectedReplyIndicator";
 import SelectedToolIndicator from "./SelectedToolIndicator";
-import SelectedWorkflowIndicator from "./SelectedWorkflowIndicator";
 
 interface MainSearchbarProps {
   scrollToBottom: () => void;
@@ -61,7 +59,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
     setSelectedToolCategory,
   } = useComposerModeSelection();
   const { uploadedFiles } = useComposerFiles();
-  const { selectedWorkflow, clearSelectedWorkflow } = useWorkflowSelection();
   const { selectedCalendarEvent, clearSelectedCalendarEvent } =
     useCalendarEventSelection();
   const { replyToMessage, clearReplyToMessage } = useReplyToMessage();
@@ -81,10 +78,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
   useEffect(() => {
     if (replyToMessage) inputRef.current?.focus();
   }, [replyToMessage, inputRef]);
-
-  // Workflow auto-send lives in ChatPage, not here: Composer remounts across
-  // the NewChatLayout -> ChatWithMessages switch (hasMessages toggling true),
-  // which would reset a once-only guard and fire the workflow twice.
 
   // Let the parent (drag-and-drop on the chat page) attach files directly.
   useImperativeHandle(fileUploadRef, () => ({ attachFiles }), [attachFiles]);
@@ -108,8 +101,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
     // Clear selected tool when mode changes
     setSelectedTool(null);
     setSelectedToolCategory(null);
-    // Clear selected workflow when mode changes
-    clearSelectedWorkflow();
     // Clear selected calendar event when mode changes
     clearSelectedCalendarEvent();
     // If the user selects upload_file mode, open the file selector immediately
@@ -124,8 +115,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
     setSelectedToolCategory(toolCategory);
     // Clear the current mode when a tool is selected via slash command
     setSelectedMode(new Set([null]));
-    // Clear selected workflow when tool is selected
-    clearSelectedWorkflow();
     // Clear selected calendar event when tool is selected
     clearSelectedCalendarEvent();
   };
@@ -189,10 +178,6 @@ const Composer: React.FC<MainSearchbarProps> = ({
             toolCategory={selectedToolCategory}
             onRemove={handleRemoveSelectedTool}
             isSlashCommandDropdownOpen={isSlashCommandDropdownOpen}
-          />
-          <SelectedWorkflowIndicator
-            workflow={selectedWorkflow}
-            onRemove={clearSelectedWorkflow}
           />
           <SelectedCalendarEventIndicator
             event={selectedCalendarEvent}

@@ -45,7 +45,7 @@ class HashedSyncSpec(Generic[ProjectionT]):
 
     One value groups the fetch/hash/materialize callbacks with the area's
     fs-op, guide doc, marker path, and log name — the pieces every VFS area
-    (gaia-tasks, user todos, memory) provides together. Grouping them keeps
+    (gaia-tasks, user tasks, memory) provides together. Grouping them keeps
     the sync entry point to (user_id, spec) instead of an 8-argument
     call that grows with every new area concern.
     """

@@ -25,7 +25,7 @@ from app.constants.llm import MESSAGES_SNAPSHOT_FREQUENCY
 
 
 def _replace_todos(_left: list, right: list) -> list:
-    """Last-write-wins reducer for the todos and work_log channels."""
+    """Last-write-wins reducer for the tasks and work_log channels."""
     return right
 
 
@@ -67,7 +67,7 @@ def messages_delta_reducer(state: list[AnyMessage], writes: Sequence[Messages]) 
 
 
 class State(_BigtoolState):
-    """Extended state with todos channel for agent task management."""
+    """Extended state with tasks channel for agent task management."""
 
     # DeltaChannel replaces MessagesState's full-snapshot add_messages channel:
     # a full snapshot re-serializes on every checkpoint (O(N^2) storage — one

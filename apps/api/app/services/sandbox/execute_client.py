@@ -169,7 +169,7 @@ def agent_run_grant(
     run_id: str,
     scoped_tool_names: list[str] | None,
 ) -> ExecuteGrant:
-    """Build the grant for a command an agent run starts: its stream, workflow, scope and effect.
+    """Build the grant for a command an agent run starts: its stream, task run, scope and effect.
 
     run_id correlates the route's budget and audit trail to the exact command.
     scoped_tool_names is the agent's tool space (None for the executor).
@@ -179,7 +179,7 @@ def agent_run_grant(
         user_id=user_id,
         run_id=run_id,
         stream_id=configurable.get("stream_id"),
-        workflow_id=configurable.get("workflow_id"),
+        task_run_id=configurable.get("task_run_id"),
         subagent_id=configurable.get("subagent_id"),
         scoped_tool_names=scoped_tool_names,
         effect=run_effect(configurable),

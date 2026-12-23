@@ -7,7 +7,7 @@ context slots, and the instant reaction, which is never asked for.
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
-from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
+from contextlib import AsyncExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -39,41 +39,25 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.context.slots import TIME_CONTEXT_MARKER, PromptSlot, mark, slot_of
-from app.agents.core.background import (
-    executor_runner,
-    todo_run,
-    todo_run_delivery,
-)
+from app.agents.core.background import executor_runner
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
     build_lock_value,
-    hold_run_alive,
     keep_alive,
     try_acquire_lock,
 )
-from app.agents.core.background.executor_runner import (
-    deliver_to_executor,
-    wake_executor_for_inbox,
-)
+from app.agents.core.background.executor_runner import deliver_to_executor, wake_executor_for_inbox
 from app.agents.core.background.session import ExecutorRun, RunKind
-from app.agents.core.background.todo_run import (
-    ExecutorBusyError,
-    TodoRunRequest,
-    run_todo_on_executor,
-)
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
 from app.agents.core.nodes.memory_node import memory_node
 from app.agents.core.subagents.subagent_runner import prepare_executor_execution
 from app.agents.middleware.factory import create_comms_history_fold
-from app.agents.tools import executor_tool
 from app.agents.tools.core.registry import init_tool_registry
 from app.agents.tools.run_record import append_call
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
-from app.config.settings import settings
-from app.constants import conversation as conversation_constants
 from app.constants.agents import AgentTag
 from app.constants.browser import (
     BrowserEngine,
@@ -96,15 +80,9 @@ from app.constants.conversation import (
     STEP_TICK_SECONDS,
 )
 from app.constants.graphs import GraphName
-from app.constants.hil import (
-    APPROVAL_REQUEST_TOOL_NAME,
-    APPROVAL_TICKET_CONTEXT_KEY,
-    BackgroundOwner,
-)
+from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, BackgroundOwner
 from app.constants.notifications import NotificationChannel
-from app.constants.todos import TodoWakeKind
 from app.constants.waits import WaitCondition, WaiterKind
-from app.constants.workflows import WorkflowDelivery
 from app.core.lazy_loader import providers
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
@@ -113,7 +91,6 @@ from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.files import file_repository
 from app.db.repositories.llm_calls import llm_calls_repository
-from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.waits import wait_repository
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
 from app.models.agent_models import AgentRunnableConfig
@@ -141,11 +118,8 @@ from app.models.conversation_log_models import (
     StepClaim,
     StopBy,
     StopRequested,
-    TodoRun,
-    TodoWoke,
     UserMessage,
     WorkFinished,
-    WorkflowFired,
     WorkOutcome,
     WorkStarted,
 )
@@ -154,7 +128,6 @@ from app.models.conversation_screen_models import (
     ScreenInsertFrame,
     ScreenItem,
     ScreenUpdateFrame,
-    WorkflowFiredItem,
     WorkItem,
     WorkStatus,
 )
@@ -170,19 +143,15 @@ from app.models.notification.notification_models import (
 )
 from app.models.playbook_models import PlaybookDocument, ToolStep
 from app.models.stream_events import ApprovalRequestEntry
-from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
-from app.models.todo_wake_models import TodoRunWake
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitKey, WaitUpdate
 from app.models.work_cancel_models import WorkCancelled
 from app.models.workflow_execution_models import RecordedCall
-from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services import analytics_service, conversation_service, conversation_stop_service
 from app.services.browser import host_client
 from app.services.browser.handoff_buttons import decide_handoff_by_button
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import BrowserRecord, PendingHandoff, save_record
-from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation import (
     composition,
     event_stream,
@@ -210,14 +179,9 @@ from app.services.conversation.event_stream import (
     follow,
     read_frames,
 )
-from app.services.conversation.log import Accepted, accept
+from app.services.conversation.log import accept
 from app.services.conversation.log_store import ConversationLogStore
-from app.services.conversation.ports import (
-    AnswerPlainReply,
-    Appended,
-    EntryRejected,
-    RuntimePorts,
-)
+from app.services.conversation.ports import AnswerPlainReply, Appended, RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.screen import project_screen
 from app.services.conversation.send import send_message, submit_message
@@ -250,32 +214,13 @@ from app.services.hil.open_items import (
 )
 from app.services.hil.prompts import INSTANT_DENY_FACT
 from app.services.notification.orchestrator import Notified
-from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
-from app.services.workflow import thread_reset
-from app.services.workflow.conversation_service import (
-    build_selected_workflow_data,
-    log_playbook_run,
-)
-from app.services.workflow.execution_service import (
-    WorkflowFireOverlapped,
-    WorkflowRunContinues,
-    WorkflowTurnFailed,
-)
 from app.services.workflow.playbook import runner as playbook_runner
 from app.services.workflow.playbook.runner import PlaybookNarration
 from app.services.workflow.playbook.scripted_model import ScriptedCall
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.errors import ConversationIdTakenError
-from app.workers.tasks import workflow_tasks
 from app.workers.tasks.wait_tasks import resume_waiter
-from app.workers.tasks.workflow_tasks import (
-    _admit_fire_to_conversation,
-    _Fire,
-    _run_and_record_success,
-    execute_workflow_as_chat,
-    execute_workflow_as_playbook,
-)
 from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.base import ServerEvent
@@ -284,7 +229,6 @@ from shared.py.analytics.catalog.chat import (
     ChatMessageCompleted,
     ChatWorkStopped,
 )
-from shared.py.analytics.catalog.workflows import WorkflowExecuted
 from shared.py.analytics.context import (
     AnalyticsContext,
     analytics_context,
@@ -305,11 +249,10 @@ from shared.py.conversation_wire import (
 )
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
-from tests.e2e._harness.graph_run import call as graph_call, comms_graph
-from tests.factories import stable_object_id
+from tests.e2e._harness.graph_run import comms_graph
 from tests.helpers import item_text, shown_items
 from tests.integration.real.ledger_fixtures import Edges
-from tests.unit.services.conversation.log_helpers import described, workflow_run
+from tests.unit.services.conversation.log_helpers import described
 from tests.unit.services.conversation.runtime_doubles import ScriptedApprovals
 from tests.unit.services.conversation.test_comms_runner import (
     TEST_ATTRIBUTION,
@@ -1730,7 +1673,7 @@ async def test_an_approved_action_that_failed_still_says_so_on_its_card_after_a_
     with (
         patch.object(ledger_decide, "_deliver_ticket", AsyncMock()),
         patch.object(ledger_decide, "_wake_agent", AsyncMock()),
-        patch.object(ledger_decide, "resume_owner_after_approval", AsyncMock()),
+        patch.object(ledger_decide, "resume_task_after_approval", AsyncMock()),
         patch.object(ledger_decide, "dispatch_tool", AsyncMock(return_value=failed)),
         patch.object(ledger_decide, "dispatch_config_for", return_value={}),
     ):
@@ -2184,18 +2127,6 @@ async def test_a_stop_after_a_yes_the_running_work_never_read_starts_no_run(
 # ---- tracked todo runs on the step ----
 
 
-def _todo_doc(user_id: str, *, thread: bool = False) -> TodoDocument:
-    ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="thread_1") if thread else None
-    return TodoDocument.model_validate(
-        {
-            "id": stable_object_id("todo_acme"),
-            "user_id": user_id,
-            "title": "Watch the Acme thread",
-            "external_ref": ref,
-        }
-    )
-
-
 def _fake_executor(
     report: str, *, nothing_for_user: bool = False
 ) -> Callable[..., Awaitable[None]]:
@@ -2237,103 +2168,6 @@ def _sent_on_telegram(request: NotificationRequest, channel: ChatChannel) -> Not
     return Notified(record=record, target=channel)
 
 
-@asynccontextmanager
-async def _todo_rig(
-    rig_for: RigFactory,
-    model: GatedModel,
-    todo: TodoDocument,
-    executor: Callable[..., Awaitable[object]],
-) -> AsyncIterator[tuple[Rig, _TodoDelivery]]:
-    rig = await rig_for(model, build_turn=build_comms_turn)
-    repo = MagicMock()
-    repo.get_by_id = AsyncMock(return_value=todo.model_copy(update={"user_id": rig.user_id}))
-    channel = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg_1")
-    delivery = _TodoDelivery(
-        sent=AsyncMock(side_effect=lambda request: _sent_on_telegram(request, channel)),
-        finished=AsyncMock(),
-    )
-    with (
-        patch.object(todo_run, "run_executor_background", executor),
-        patch.object(todo_run_delivery, "todo_repository", repo),
-        patch.object(notification_service, "notify", delivery.sent),
-        patch.object(todo_run_delivery, "record_run_finished", delivery.finished),
-    ):
-        yield rig, delivery
-
-
-def _todo_request(rig: Rig, todo: TodoDocument) -> TodoRunRequest:
-    return TodoRunRequest(
-        user=AuthenticatedUser(user_id=rig.user_id),
-        todo_run=TodoRun(
-            todo_id=todo.id,
-            run_id="run_acme",
-            title=todo.title,
-            trigger_type=TriggerType.TODO_TRIGGER,
-            runs_once=False,
-            wake=TodoRunWake(
-                kind=TodoWakeKind.TRIGGER, trigger_names=["gmail"], approval_summary=None
-            ),
-            attribution=worker_context(Trigger.INTEGRATION_TRIGGER).attribution,
-        ),
-        task="Check the Acme thread for a reply",
-        conversation_id=rig.conversation_id,
-        fresh_thread=False,
-    )
-
-
-@pytest.mark.service
-async def test_a_todo_wake_gets_one_write_up_in_its_chat_and_that_write_up_is_what_is_sent(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("Acme accepted the quote and asked for the invoice")
-    todo = _todo_doc("owner")
-    executor = _fake_executor("Acme replied at 10:02: quote accepted, invoice requested")
-    async with _todo_rig(rig_for, model, todo, executor) as (rig, delivery):
-        await run_todo_on_executor(_todo_request(rig, todo))
-        await rig.settle()
-    [woke] = await rig.of(TodoWoke)
-    [started] = await rig.of(WorkStarted)
-    replies = await rig.of(Reply)
-    assert woke.run.run_id == "run_acme"
-    assert started.answers == (woke.id,)
-    assert [r.text for r in replies] == ["Acme accepted the quote and asked for the invoice"]
-    assert [s.narrates for s in await rig.of(ReplySettled)] == [(started.task_id,)]
-    assert [answers for _o, answers in await rig.answered()] == [
-        (f"work:{started.task_id}:finished", woke.id)
-    ]
-    assert any("tracked todo" in text for text in humans(model.prompts[0]))
-    delivery.sent.assert_awaited_once()
-    assert (
-        delivery.sent.await_args.args[0].message
-        == "Acme accepted the quote and asked for the invoice"
-    )
-    assert delivery.finished.await_args.args[2] == "run_acme"
-    assert {"outcome=delivered", "platform=telegram"} <= set(
-        delivery.finished.await_args.args[3].split()
-    )
-    # The todo's chat is reached from the todo: its write-up leaves no unread dot.
-    assert await _unread(rig) is False
-
-
-@pytest.mark.service
-@pytest.mark.regression
-async def test_a_thread_todos_raw_report_never_reaches_the_user(rig_for: RigFactory) -> None:
-    """Regression, Dec 10: a Gmail thread todo's run report reached Telegram as written, ids and all."""
-    report = (
-        "Relevant event: duplicate github_pr_event payloads for PR 55, CI run 48468047788. "
-        "No reply is needed on the Vercel alert threads."
-    )
-    model = gated("The Vercel build on PR 55 is still running; lint and types passed")
-    todo = _todo_doc("owner", thread=True)
-    async with _todo_rig(rig_for, model, todo, _fake_executor(report)) as (rig, delivery):
-        await run_todo_on_executor(_todo_request(rig, todo))
-        await rig.settle()
-    delivery.sent.assert_awaited_once()
-    request = delivery.sent.await_args.args[0]
-    assert request.message == "The Vercel build on PR 55 is still running; lint and types passed"
-    assert report not in (request.message, request.content.body)
-
-
 #: A run's lock from a worker that exited mid-run: old enough to judge, its liveness lapsed.
 _DEAD_RUN_LOCK = build_lock_value("stream-dead", "t-dead")
 
@@ -2344,209 +2178,6 @@ async def _lock_left_by_a_run_that_died(conversation_id: str) -> None:
         _DEAD_RUN_LOCK,
         ex=EXECUTOR_BUSY_TTL - EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
     )
-
-
-@pytest.mark.service
-@pytest.mark.regression
-async def test_a_todo_run_takes_a_chat_whose_executor_died_with_its_worker(
-    rig_for: RigFactory,
-) -> None:
-    """Regression: a deploy killed a todo run's executor, and its retry waited out the 30-minute lock."""
-    model = gated("Acme accepted the quote")
-    todo = _todo_doc("owner")
-    async with _todo_rig(rig_for, model, todo, _fake_executor("quote accepted")) as (
-        rig,
-        delivery,
-    ):
-        await _lock_left_by_a_run_that_died(rig.conversation_id)
-        await run_todo_on_executor(_todo_request(rig, todo))
-        await rig.settle()
-    [woke] = await rig.of(TodoWoke)
-    assert woke.run.run_id == "run_acme"
-    delivery.sent.assert_awaited_once()
-
-
-@pytest.mark.service
-async def test_a_todo_run_waits_for_a_chat_whose_executor_is_alive(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("unused")
-    todo = _todo_doc("owner")
-    async with _todo_rig(rig_for, model, todo, _fake_executor("unused")) as (rig, delivery):
-        await _lock_left_by_a_run_that_died(rig.conversation_id)
-        await hold_run_alive(rig.conversation_id, _DEAD_RUN_LOCK)
-        with pytest.raises(ExecutorBusyError):
-            await run_todo_on_executor(_todo_request(rig, todo))
-    assert await rig.of(TodoWoke) == []
-    delivery.sent.assert_not_awaited()
-    assert await redis_cache.client.get(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}") == (
-        _DEAD_RUN_LOCK
-    )
-
-
-@pytest.mark.service
-@pytest.mark.regression
-async def test_a_cancelled_todo_job_stops_its_run_and_its_retry_takes_the_chat_at_once(
-    rig_for: RigFactory,
-) -> None:
-    """Regression: a deploy cancelled the todo job, its shielded run kept the chat, and the retry waited 30 minutes."""
-    model = gated("Acme accepted the quote")
-    todo = _todo_doc("owner")
-    mid_run = asyncio.Event()
-
-    async def a_long_executor_call(*_: object) -> None:
-        mid_run.set()
-        await asyncio.Event().wait()
-
-    async with _todo_rig(rig_for, model, todo, executor_runner.run_executor_background) as (
-        rig,
-        delivery,
-    ):
-        with patch.object(executor_runner, "_execute_executor", a_long_executor_call):
-            job = asyncio.create_task(run_todo_on_executor(_todo_request(rig, todo)))
-            await asyncio.wait_for(mid_run.wait(), 5)
-            job.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await job
-        assert await redis_cache.client.get(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}") is None
-        [stopped] = await rig.of(WorkFinished)
-        assert (stopped.outcome, stopped.report) == (
-            WorkOutcome.CANCELLED,
-            conversation_constants.WORK_INTERRUPTED_REPORT,
-        )
-        with patch.object(todo_run, "run_executor_background", _fake_executor("quote accepted")):
-            await run_todo_on_executor(_todo_request(rig, todo))
-        await rig.settle()
-    delivery.sent.assert_awaited_once()
-
-
-@pytest.mark.service
-async def test_a_todo_run_that_found_nothing_for_the_user_settles_silent_and_sends_nothing(
-    rig_for: RigFactory,
-) -> None:
-    model = gated()
-    todo = _todo_doc("owner", thread=True)
-    executor = _fake_executor("No new mail on the thread", nothing_for_user=True)
-    async with _todo_rig(rig_for, model, todo, executor) as (rig, delivery):
-        await run_todo_on_executor(_todo_request(rig, todo))
-        await rig.settle()
-    [woke] = await rig.of(TodoWoke)
-    assert model.prompts == []
-    assert [(outcome, answers[-1]) for outcome, answers in await rig.answered()] == [
-        (ReplyOutcome.SILENT, woke.id)
-    ]
-    assert [(r.text, r.tool_data) for r in await rig.of(Reply)] == [("", ())]
-    delivery.sent.assert_not_awaited()
-    assert delivery.finished.await_args.args[3].startswith("outcome=nothing_to_report ")
-
-
-@pytest.mark.service
-@pytest.mark.usefixtures("tool_registry")
-async def test_a_playbook_replay_is_logged_work_whose_finish_carries_its_cards(
-    rig_for: RigFactory,
-) -> None:
-    rig = await rig_for(gated())
-    workflow = _workflow(rig.user_id)
-    await _the_run_that_wrote_the_playbook(rig, workflow)
-    replay = _GatedReplay()
-    replay.release.set()
-    with _replay_seams(rig, replay):
-        conversation_id, result = await execute_workflow_as_playbook(
-            workflow,
-            AuthenticatedUser(user_id=rig.user_id),
-            {},
-            _playbook(rig.user_id),
-            execution_id="exec_replay",
-        )
-        await log_playbook_run(conversation_id, rig.user_id, workflow, result.text)
-    [started] = await rig.of(WorkStarted)
-    [finished] = await rig.of(WorkFinished)
-    notice = (await rig.of(Notice))[-1]
-    assert (started.detached, started.exclusive) == (True, True)
-    assert (finished.task_id, finished.outcome) == (started.task_id, WorkOutcome.DONE)
-    assert [card["data"]["tool_name"] for card in finished.tool_data] == [
-        "run_playbook",
-        "GMAIL_FETCH_EMAILS",
-        "GMAIL_SEND_EMAIL",
-    ]
-    assert (notice.text, notice.tool_data) == ("Two sent", ())
-    assert (await rig.ports.log.state(rig.conversation_id, rig.user_id)).work == ()
-    assert running_steps() == ()
-
-
-@pytest.mark.regression
-@pytest.mark.service
-@pytest.mark.usefixtures("tool_registry")
-async def test_a_playbook_replay_leads_with_the_workflow_card_an_agent_run_shows(
-    rig_for: RigFactory,
-) -> None:
-    """The replay's fire is the card above its work, and a card nobody answers: no step runs for it."""
-    model = gated()
-    rig = await rig_for(model)
-    workflow = _workflow(rig.user_id)
-    replay = _GatedReplay()
-    replay.release.set()
-    with _replay_seams(rig, replay):
-        await execute_workflow_as_playbook(
-            workflow,
-            AuthenticatedUser(user_id=rig.user_id),
-            {},
-            _playbook(rig.user_id),
-            execution_id="exec_replay",
-        )
-    await rig.settle()
-
-    screen = project_screen(rig.conversation_id, await rig.entries(), FILE_LINKS)
-    [card] = [item for item in screen if isinstance(item, WorkflowFiredItem)]
-    [work] = [item for item in screen if isinstance(item, WorkItem)]
-    assert card.workflow == build_selected_workflow_data(workflow)
-    assert card.seq < work.seq
-    assert model.prompts == []
-
-
-@pytest.mark.service
-@pytest.mark.usefixtures("tool_registry")
-async def test_a_replay_holds_its_conversation_against_fires_and_a_stop_cancels_it(
-    rig_for: RigFactory,
-) -> None:
-    rig = await rig_for(gated())
-    workflow = _workflow(rig.user_id)
-    await _the_run_that_wrote_the_playbook(rig, workflow)
-    replay = _GatedReplay()
-    with _replay_seams(rig, replay):
-        running = asyncio.create_task(
-            execute_workflow_as_playbook(
-                workflow,
-                AuthenticatedUser(user_id=rig.user_id),
-                {},
-                _playbook(rig.user_id),
-                execution_id="exec_replay",
-            )
-        )
-        await replay.entered.wait()
-        [live] = (await rig.ports.log.state(rig.conversation_id, rig.user_id)).work
-        with pytest.raises(WorkflowFireOverlapped, match=live.task_id):
-            await _admit_fire_to_conversation(workflow, workflow.id)
-        with pytest.raises(EntryRejected):
-            await accept(
-                rig.ports,
-                rig.conversation_id,
-                rig.user_id,
-                WorkflowFired(id="workflow:exec_x", run=workflow_run("exec_x")),
-            )
-        cancelled = await record_user_stop(rig.conversation_id, rig.user_id, "stop-replay")
-        replay.release.set()
-        _conversation_id, result = await running
-    assert cancelled.replay_ids == [live.task_id]
-    assert (result.stopped, replay.called) == (True, ["GMAIL_FETCH_EMAILS"])
-    [finished] = await rig.of(WorkFinished)
-    assert (finished.task_id, finished.outcome) == (live.task_id, WorkOutcome.CANCELLED)
-    assert [card["data"]["tool_name"] for card in finished.tool_data] == [
-        "run_playbook",
-        "GMAIL_FETCH_EMAILS",
-    ]
-    # Only the replay's own fire: the one refused beside it was never logged.
-    assert [fire.id for fire in await rig.of(WorkflowFired)] == ["workflow:exec_replay:replay"]
 
 
 @dataclass
@@ -2568,9 +2199,9 @@ def _playbook(user_id: str) -> PlaybookDocument:
     now = datetime.now(UTC)
     return PlaybookDocument(
         playbook_id="pb-1",
-        workflow_id="wf-1",
+        task_id="wf-1",
         user_id=user_id,
-        workflow_hash="h",
+        task_hash="h",
         description="Fetch unread mail and send a digest",
         steps=[
             ToolStep(id="fetch", tool="GMAIL_FETCH_EMAILS", args={}),
@@ -2579,11 +2210,6 @@ def _playbook(user_id: str) -> PlaybookDocument:
         created_at=now,
         updated_at=now,
     )
-
-
-async def _the_run_that_wrote_the_playbook(rig: Rig, workflow: Workflow) -> None:
-    """Log the earlier agent run's delivery: a playbook is only ever written by a run in this conversation."""
-    await log_playbook_run(rig.conversation_id, rig.user_id, workflow, "Last run: 1 sent")
 
 
 @contextmanager
@@ -2626,19 +2252,6 @@ class _Turns:
         return agent_configurable(self.built[index][2].config)
 
 
-def _workflow(user_id: str) -> Workflow:
-    return Workflow(
-        id=f"wf_{uuid4().hex[:8]}",
-        user_id=user_id,
-        title="Morning inbox",
-        description="Summarise my unread mail",
-        prompt="Fetch unread mail and summarise it",
-        steps=[WorkflowStep(id="s1", title="Fetch mail", description="Read unread mail")],
-        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE),
-        delivery=WorkflowDelivery.NOW,
-    )
-
-
 def _hand_off_work(
     rig: Rig, turns: _Turns, execution_id: str, outcome: WorkOutcome
 ) -> Callable[[], Awaitable[object]]:
@@ -2655,216 +2268,6 @@ def _hand_off_work(
         )
 
     return work
-
-
-@asynccontextmanager
-async def _fire_rig(
-    rig_for: RigFactory, model: GatedModel, turns: _Turns
-) -> AsyncIterator[tuple[Rig, AsyncMock]]:
-    """Build a workflow conversation answered by model, with the chat-app delivery recorded."""
-    rig = await rig_for(model, build_turn=turns.build)
-    notified = AsyncMock()
-    with (
-        patch.object(
-            conversation_repository,
-            "find_workflow_conversation_id",
-            AsyncMock(return_value=rig.conversation_id),
-        ),
-        patch.object(workflow_tasks, "_notify_run_finished", notified),
-    ):
-        yield rig, notified
-
-
-@pytest.mark.service
-async def test_a_fire_gets_one_reply_in_its_conversation_and_the_job_sees_success_with_the_trace(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("on it", "Three unread: rent, dentist, flights")
-    turns = _Turns()
-    async with _fire_rig(rig_for, model, turns) as (rig, notified):
-        workflow = _workflow(rig.user_id)
-        model._during[0] = _hand_off_work(rig, turns, "exec_a", WorkOutcome.DONE)
-        conversation_id, trace = await execute_workflow_as_chat(
-            workflow,
-            AuthenticatedUser(user_id=rig.user_id),
-            {"trigger_type": TriggerType.SCHEDULE.value},
-            execution_id="exec_a",
-        )
-        await rig.settle()
-    assert (conversation_id, trace) == (rig.conversation_id, [_CALL])
-    assert [entry.run.execution_id for entry in await rig.of(WorkflowFired)] == ["exec_a"]
-    assert [r.text for r in await rig.of(Reply)] == [
-        "on it",
-        "Three unread: rent, dentist, flights",
-    ]
-    assert [answers for _outcome, answers in await rig.answered()][-1][-1] == "workflow:exec_a"
-    notified.assert_awaited_once()
-    assert notified.await_args.args[3] == "Three unread: rent, dentist, flights"
-    fired_turn = turns.configurable(0)
-    assert fired_turn["stream_id"] == "exec_a"
-    assert fired_turn["workflow_id"] == workflow.id
-    assert fired_turn["execution_mode"] == "background"
-    assert any("Scheduled workflow: Morning inbox" in m for m in fired_turn["user_messages"])
-    assert any("Fetch mail" in text for text in humans(model.prompts[0]))
-
-
-@pytest.mark.service
-async def test_a_run_whose_work_fails_reports_failure_and_delivers_nothing(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("on it", "That did not work")
-    turns = _Turns()
-    async with _fire_rig(rig_for, model, turns) as (rig, notified):
-        model._during[0] = _hand_off_work(rig, turns, "exec_b", WorkOutcome.FAILED)
-        with pytest.raises(WorkflowTurnFailed, match="work failed") as raised:
-            await execute_workflow_as_chat(
-                _workflow(rig.user_id),
-                AuthenticatedUser(user_id=rig.user_id),
-                {},
-                execution_id="exec_b",
-            )
-        await rig.settle()
-    assert raised.value.trace == [_CALL]
-    assert raised.value.conversation_id == rig.conversation_id
-    notified.assert_not_awaited()
-
-
-@pytest.mark.service
-@pytest.mark.usefixtures("tool_registry")
-@pytest.mark.parametrize("for_messages", [[], [1]])
-async def test_a_fire_hands_its_work_to_the_executor_through_call_executor(
-    rig_for: RigFactory, for_messages: list[int]
-) -> None:
-    # A fire reaches the model with no [#n] handle, so there is no message for the hand-off to name.
-    hand_off = AIMessage(
-        content="",
-        tool_calls=[graph_call("call_executor", {"task": "t", "for_messages": for_messages})],
-    )
-    model = gated(hand_off, "on it", "Three unread: rent, dentist, flights")
-    turns = _Turns()
-    async with _fire_rig(rig_for, model, turns) as (rig, notified):
-        with patch.object(executor_tool, "run_executor_background", _fake_executor("3 unread")):
-            await execute_workflow_as_chat(
-                _workflow(rig.user_id),
-                AuthenticatedUser(user_id=rig.user_id),
-                {"trigger_type": TriggerType.SCHEDULE.value},
-                execution_id="exec_h",
-            )
-            await rig.settle()
-    [handed] = [m for m in model.prompts[1] if isinstance(m, ToolMessage)]
-    assert (str(handed.content)[:22], handed.status) == ("Handed to the executor", "success")
-    assert [work.answers for work in await rig.of(WorkStarted)] == [("workflow:exec_h",)]
-    assert notified.await_args.args[3] == "Three unread: rent, dentist, flights"
-
-
-@pytest.mark.service
-async def test_a_second_fire_of_the_same_workflow_is_refused_while_the_first_is_answered(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("brief sent", hold=[0])
-    turns = _Turns()
-    async with _fire_rig(rig_for, model, turns) as (rig, _notified):
-        workflow = _workflow(rig.user_id)
-        first = asyncio.create_task(
-            execute_workflow_as_chat(
-                workflow,
-                AuthenticatedUser(user_id=rig.user_id),
-                {},
-                execution_id="exec_c",
-            )
-        )
-        await model.entered(0).wait()
-        with pytest.raises(WorkflowFireOverlapped, match="an unanswered fire"):
-            await _admit_fire_to_conversation(workflow, workflow.id)
-        first.cancel()
-        await asyncio.wait({first})
-    assert len(await rig.of(WorkflowFired)) == 1
-
-
-@pytest.mark.service
-async def test_a_fire_during_a_users_chat_turn_is_answered_after_it_never_merged(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("it is noon", "brief sent")
-    turns = _Turns()
-    appended = asyncio.Event()
-
-    async def accept_and_say(
-        ports: RuntimePorts, conversation_id: str, user_id: str, entry: Entry
-    ) -> Accepted:
-        accepted = await accept(ports, conversation_id, user_id, entry)
-        appended.set()
-        return accepted
-
-    async with _fire_rig(rig_for, model, turns) as (rig, _notified):
-        workflow = _workflow(rig.user_id)
-        fire_task: list[asyncio.Task[tuple[str, list[RecordedCall]]]] = []
-
-        async def fire_mid_chat() -> None:
-            fire = execute_workflow_as_chat(
-                workflow,
-                AuthenticatedUser(user_id=rig.user_id),
-                {},
-                execution_id="exec_d",
-            )
-            fire_task.append(asyncio.create_task(fire))
-            await appended.wait()
-
-        model._during[0] = fire_mid_chat
-        with patch.object(conversation_service, "accept", accept_and_say):
-            await rig.send("m1", "what time is it?")
-            await model.entered(0).wait()
-            await appended.wait()
-            await fire_task[0]
-        await rig.settle()
-    batches = [[logged.entry.kind for logged in batch.waking] for _c, batch, _t in turns.built]
-    assert batches == [["user_message"], ["workflow_fired"]]
-    assert await rig.answered() == [
-        (ReplyOutcome.ANSWERED, ("m1",)),
-        (ReplyOutcome.ANSWERED, ("workflow:exec_d",)),
-    ]
-    assert "what time is it?" not in humans(model.prompts[1])[-3:]
-    assert [m.id for m in await rig.of(UserMessage)] == ["m1"]
-
-
-@pytest.mark.service
-async def test_a_successful_fire_records_success_and_emits_workflow_executed_once(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("Your brief: all quiet")
-    turns = _Turns()
-    async with _fire_rig(rig_for, model, turns) as (rig, notified):
-        workflow = _workflow(rig.user_id)
-        fire = _Fire(
-            workflow=workflow,
-            workflow_id=workflow.id,
-            context={},
-            user=AuthenticatedUser(user_id=rig.user_id),
-            execution_id="exec_e",
-        )
-        captured = AsyncMock()
-        completed = AsyncMock()
-        with (
-            patch.object(workflow_tasks, "enforce_tiered_limit", AsyncMock()),
-            patch.object(
-                playbook_repository,
-                "get_for_workflow",
-                AsyncMock(return_value=None),
-            ),
-            patch.object(workflow_tasks, "complete_execution", completed),
-            patch.object(workflow_tasks, "distrust_fresh_playbook", AsyncMock()),
-            patch.object(workflow_tasks, "_rearm_quietly", AsyncMock()),
-            patch.object(workflow_tasks, "capture", captured),
-        ):
-            await _run_and_record_success(fire, TriggerType.SCHEDULE.value, "exec_e")
-        await rig.settle()
-    executed = [
-        c.args[1] for c in captured.call_args_list if isinstance(c.args[1], WorkflowExecuted)
-    ]
-    assert executed == [WorkflowExecuted(workflow_id=workflow.id, trigger_type="schedule")]
-    assert completed.await_args.kwargs["status"] == "success"
-    assert completed.await_args.kwargs["conversation_id"] == rig.conversation_id
-    notified.assert_awaited_once()
 
 
 def _turn_ends(calls: list[ServerEvent]) -> list[tuple[str, str]]:
@@ -3191,68 +2594,6 @@ async def test_another_users_conversation_id_is_refused(rig_for: RigFactory) -> 
 
 
 @pytest.mark.service
-async def test_a_fire_resets_its_threads_inside_the_step_that_answers_it(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("brief sent")
-    turns = _Turns()
-    held_while_reset: list[bool] = []
-
-    async def reset(conversation_id: str, **_: bool) -> ThreadReset:
-        # Another claimer is refused only while the answering step holds the conversation.
-        probe = await rig.ports.log.claim(conversation_id, rig.user_id)
-        held_while_reset.append(probe is None)
-        if probe is not None:
-            await rig.ports.log.release_if_caught_up(probe)
-        return ThreadReset(reset=2, skipped_inflight=0)
-
-    async with _fire_rig(rig_for, model, turns) as (rig, _notified):
-        with (
-            patch.object(settings, "WORKFLOW_THREAD_RESET_ENABLED", True),
-            patch.object(
-                conversation_repository, "is_workflow_execution", AsyncMock(return_value=True)
-            ),
-            patch.object(thread_reset, "reset_conversation_threads", reset),
-        ):
-            await execute_workflow_as_chat(
-                _workflow(rig.user_id),
-                AuthenticatedUser(user_id=rig.user_id),
-                {},
-                execution_id="exec_r",
-            )
-            await rig.settle()
-    assert held_while_reset == [True]
-
-
-@pytest.mark.service
-async def test_a_fire_that_outlives_its_wait_is_handed_on_never_stopped(
-    rig_for: RigFactory,
-) -> None:
-    """Regression: the wait's end logged a GAIA Stop, so the run died and read "You stopped this"."""
-    model = gated("too late", hold=[0])
-    turns = _Turns()
-    async with _fire_rig(rig_for, model, turns) as (rig, _notified):
-        with (
-            patch.object(workflow_tasks, "BACKGROUND_EXECUTOR_WAIT_TIMEOUT", 0.5),
-            patch.object(workflow_tasks, "_hand_fire_wait_to_job", AsyncMock()) as handed,
-            pytest.raises(WorkflowRunContinues),
-        ):
-            await execute_workflow_as_chat(
-                _workflow(rig.user_id),
-                AuthenticatedUser(user_id=rig.user_id),
-                {},
-                execution_id="exec_t",
-            )
-        entries = await rig.ports.log.read_after(rig.conversation_id, rig.user_id, 0)
-        assert not any(isinstance(logged.entry, StopRequested) for logged in entries)
-        (wait,) = handed.await_args.args
-        assert (wait.execution_id, wait.conversation_id) == ("exec_t", rig.conversation_id)
-        # Its run is still going, as it should be; the user's Stop is what ends it.
-        await record_user_stop(rig.conversation_id, rig.user_id, "s1")
-        await rig.settle()
-
-
-@pytest.mark.service
 async def test_a_stop_whose_hint_write_failed_is_still_what_the_step_reads(
     rig_for: RigFactory,
 ) -> None:
@@ -3272,20 +2613,14 @@ async def test_a_stop_whose_hint_write_failed_is_still_what_the_step_reads(
     assert (hint.head, hint.stop_through) == (2, 1)
 
 
-def _fire_entry(rig: Rig) -> Entry:
-    del rig
-    return WorkflowFired(id="workflow:exec_id", run=workflow_run("exec_id"))
-
-
 def _chat_entry(rig: Rig) -> Entry:
     del rig
     return UserMessage(id="m1", text="hi", surface=ConversationSource.WEB)
 
 
 @pytest.mark.service
-@pytest.mark.parametrize("entry_for", [_chat_entry, _fire_entry], ids=["chat", "workflow"])
 async def test_every_comms_run_carries_the_identity_the_approval_gate_needs(
-    rig_for: RigFactory, entry_for: Callable[[Rig], Entry]
+    rig_for: RigFactory,
 ) -> None:
     built: list[CommsTurn] = []
 
@@ -3295,7 +2630,7 @@ async def test_every_comms_run_carries_the_identity_the_approval_gate_needs(
         return turn
 
     rig = await rig_for(gated("ok"), build_turn=recording)
-    await accept(rig.ports, rig.conversation_id, rig.user_id, entry_for(rig))
+    await accept(rig.ports, rig.conversation_id, rig.user_id, _chat_entry(rig))
     await rig.settle()
     configurable = built[0].config["configurable"]
     # The gate refuses a gated call when any of these is missing.
@@ -3367,21 +2702,6 @@ async def test_every_post_turn_run_carries_the_identity_the_approval_gate_needs(
     runs = _Runs()
     with patch.object(executor_runner, "_spawn_detached_run", runs.spawn):
         await start(rig)
-    [configurable] = runs.configurables
-    context = await _executor_gate_context(configurable)
-    assert context is not None
-    assert (context.user_id, context.conversation_id) == (rig.user_id, rig.conversation_id)
-    assert context.stream_id
-
-
-@pytest.mark.service
-async def test_a_todo_run_carries_the_identity_the_approval_gate_needs(
-    rig_for: RigFactory,
-) -> None:
-    runs = _Runs()
-    todo = _todo_doc("owner")
-    async with _todo_rig(rig_for, gated("ok"), todo, runs.run) as (rig, _delivery):
-        await run_todo_on_executor(_todo_request(rig, todo))
     [configurable] = runs.configurables
     context = await _executor_gate_context(configurable)
     assert context is not None
@@ -3789,36 +3109,6 @@ async def test_a_tap_after_the_approval_expired_expires_it_and_never_approves(
 
 
 @pytest.mark.service
-async def test_a_workflow_approval_waits_for_the_user_and_resumes_the_workflow_once(
-    rig_for: RigFactory,
-) -> None:
-    model = gated("the workflow needs your approval", "unused")
-    rig = await rig_for(model)
-    approval_id = await _parked_on_a_ledger_approval(
-        rig, model, owner_run_type="workflow", owner_id="wf-1"
-    )
-    queued = AsyncMock()
-    assert _approval_card(rig.conversation_id, await rig.entries()).data.outcome is None
-
-    with (
-        patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn),
-        patch("app.services.hil.resume.WorkflowQueueService.queue_workflow_execution", new=queued),
-    ):
-        for _ in range(2):
-            await ledger_decide.decide_ledger(
-                approval_id, user_id=rig.user_id, kind="approve", via="card"
-            )
-
-    [resumed] = queued.await_args_list
-    assert resumed.args[:2] == ("wf-1", rig.user_id)
-    assert approval_id in str(resumed.args[2][APPROVAL_TICKET_CONTEXT_KEY])
-    assert (
-        _approval_card(rig.conversation_id, await rig.entries()).data.outcome
-        is ApprovalOutcome.APPROVED
-    )
-
-
-@pytest.mark.service
 async def test_an_approval_pending_across_a_restart_is_still_asked_and_still_decides(
     rig_for: RigFactory,
 ) -> None:
@@ -3864,7 +3154,6 @@ def _executor_run(rig: Rig, task_id: str) -> ExecutorRun:
         kind=RunKind.LIVE,
         task_id=task_id,
         user_message_id=None,
-        workflow_id=None,
         source_category=SourceCategory.UI,
     )
 

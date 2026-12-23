@@ -71,8 +71,8 @@ async def edges() -> AsyncIterator[Edges]:
         patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()),
         patch.object(ledger_decide, "_deliver_verdict", new=AsyncMock()),
         patch.object(ledger_decide, "_wake_agent", new=AsyncMock()),
-        patch.object(ledger_decide, "resume_owner_after_approval", new=AsyncMock()),
-        patch.object(ledger_decide, "record_owner_deny", new=AsyncMock()),
+        patch.object(ledger_decide, "resume_task_after_approval", new=AsyncMock()),
+        patch.object(ledger_decide, "tell_task_no", new=AsyncMock()),
         patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
         patch.object(ledger_decide, "dispatch_config_for", return_value={}),
     ):

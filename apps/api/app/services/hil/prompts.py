@@ -80,7 +80,7 @@ JEV_QUESTION: dict[str, object] = {
             "file, 'that thread' to its id) count as the user's. Wording the assistant drafted "
             "for a message the user asked to send is expected. The action does nothing "
             "broader, more permanent or more visible than asked. A scheduled-task header "
-            "('Scheduled workflow:', 'Tracked todo:') naming the action authorizes it like a "
+            "('Task:') naming the action authorizes it like a "
             "direct request."
         ),
         JevChoice.FORBIDDEN: (
@@ -254,7 +254,7 @@ GATE_ERROR_TEMPLATE = (
     "error prevented the action and they can retry."
 )
 
-# A todo that only reads from apps refuses their writes; GAIA's own tools (canvas, memory) still run.
+# A task that only reads from apps refuses their writes; GAIA's own tools (canvas, memory) still run.
 APPS_READ_ONLY_REFUSAL_TEMPLATE = (
     "`{tool}` was refused: this todo may only read from the user's apps, and the tool is not "
     "classified read-only. Nothing was performed and the user was NOT asked. Do not retry it; "
@@ -293,10 +293,13 @@ OPEN_ITEMS_ANSWER_LINE = (
     "recorded, say back in a few words what you took it as."
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'
-#: Opens a resumed workflow run's ticket: the run picks up where the one that asked stopped.
-RESUMED_WORKFLOW_LEAD = (
-    "This run continues the workflow's previous run, which stopped to ask the user. They "
-    "approved what it asked, which is the approval the workflow waited for: the steps before it "
-    "are done, so never redo them or ask again. Run the approved step, then do only what comes "
-    "after it."
+#: Hands a task's run the user's no.
+TASK_DENIED_NOTE = (
+    "The user did not approve: {action}.{said} It was not done and must not be tried another way. "
+    "Carry on with whatever does not need it, or finish."
+)
+#: Hands a task's run an approval nobody gave in time.
+TASK_EXPIRED_NOTE = (
+    "The user never answered whether to do this, and the time to ask ran out: {action}.{said} It was "
+    "not done. Carry on with whatever does not need it, or finish."
 )

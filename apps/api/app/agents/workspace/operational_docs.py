@@ -18,9 +18,8 @@ from __future__ import annotations
 
 from typing import Final, Literal, NamedTuple, get_args
 
-from app.agents.prompts.todo_prompts import TODO_FEEDBACK_RULES
+from app.agents.workspace.tasks_manual import TASKS_DOC
 from app.config.settings import settings
-from app.constants.todos import PING_WITH_FOLLOW_THROUGH_RULE
 
 # Topic docs: one self-contained file per concern, faithfully merged from
 # the prior GUIDE.md + gaia-* skill content.
@@ -107,184 +106,6 @@ Typical flow:
 3. `get_user_instructions(scope="slack")`, then
    `update_user_instructions(scope="slack", content="<full instructions>", based_on_revision=<revision>)`.
 4. Tell them to approve the card. Once approved, activating slack surfaces them every future turn.
-"""
-
-
-TRACKED_TODOS_DOC: Final[str] = "".join(
-    (
-        """# Tracked todos: GAIA-managed todos with memory
-
-Tracked todos are **GAIA-managed todos**: they show on the user's todos page, but
-GAIA owns them and keeps working notes as files (a recall doc plus a dated activity
-log) so it can act on them over time. They are distinct from the user's own
-hand-created action items. Create one only when GAIA performs or schedules a real
-action on an external system it needs to remember, follow up on, or repeat; never
-for work that only reads (fetching, listing, summarizing), no matter how often it
-runs. Recurring work that also writes on the user's behalf (an inbox desk that saves
-reply drafts) qualifies even when its final message is a summary.
-When the user says "email Rahul about the contract" and months later asks "what
-happened with Rahul's contract?", the tracked todo and its canvas surface the answer.
-
-**One todo per initiative.** "Email Rahul, create a Linear issue, follow up
-Friday" = ONE tracked todo ("Contract negotiation with Rahul") whose canvas
-holds the email thread id, the Linear issue URL, and the follow-up schedule.
-
-These live at `/workspace/gaia-tasks/`:
-
-    gaia-tasks/
-        index.md                      one-line summary per task, freshest first
-        <slug>-<shortid>/
-            canvas.md                 recall doc: Standing rules / Key Details / Current State / Context / Learnings
-            activity.md               dated log, oldest first: what happened, by whom, outcome
-            observations.md           evidence behind learned patterns, when the todo keeps one (the Inbox desk does)
-            log.md                    system-written audit trail (read-only)
-            meta.json                 labels, due, priority, schedule, refs (read-only)
-
-## Tools (always available: no retrieve_tools)
-
-- `create_tracked_todo`: create a todo; the result names its folder.
-  `parent_todo_id=` makes it a sub-todo of a larger tracked job; `references=[...]`
-  links past todos whose Learnings it reads.
-- `update_tracked_todo`: labels, due_date, priority, scheduled_at,
-  recurrence, expires_at, references, parent_todo_id.
-- `complete_tracked_todo`: mark done (requires a completion summary).
-- `search_todo_context`: semantic search over all notes (includes done).
-- `list_tracked_todos`: active tracked todos (≤50) with metadata; filter with
-  `labels=[...]` (todos carrying all of them) or `gmail_thread_id=...`.
-
-The notes are ordinary files for you: `read`, `edit` and `write` work on
-`canvas.md`, `activity.md` and `observations.md` (they are stored on the todo, so this works even
-when the folder is not on disk). `log.md`, `meta.json` and `index.md` are
-generated; edits to them are refused. In `bash`, the folder is a read-only
-projection: `cat` and `grep -r "rahul" gaia-tasks/` are fine, `sed -i` is not.
-
-## Search first, create last
-
-Creating is the LAST step. Always `search_todo_context` first.
-- Active match → update its canvas; do NOT create. Same initiative, person,
-  system, or goal = update, even for follow-on steps.
-- Completed match, initiative resuming → create new ONLY if the user explicitly
-  asked GAIA to act on it again.
-- No match → create, only if a WRITE action was performed this turn.
-
-**Create when** GAIA changes something in an external system (email, calendar,
-Slack, Linear, Notion, …) and nothing relevant exists yet.
-
-**Do NOT create for:** pure lookups with no side effects; steps in your current
-orchestration (use `plan_tasks`); casual conversation; anything clearly
-continuing an existing tracked todo (update that one).
-
-Overusing tracked todos degrades search quality and clutters GAIA's memory.
-
-## Two modes
-
-- **Immediate** (finishes this conversation): create → delegate → document →
-  complete.
-- **Long-running** (spans conversations / needs follow-up): create with
-  `scheduled_at` → act → update the files → leave open → resume later via active
-  todos or search → eventually complete with learnings.
-
-## The two files
-
-`canvas.md` is what you want to recall later. Sections: `Standing rules` (the
-user's instructions for how this todo behaves, one dated line each; every run
-obeys them), `Key Details` (ids, addresses, URLs needed to act), `Current State` (true right now; rewrite it
-after every action), `Context` (decisions, open questions, signals), `Learnings`
-(written ONLY at completion: what worked, timing insights, reusable patterns).
-One section each, plus any of your own. Keep it short and current: `edit` the
-section that changed, never append to the end of the file. A write that
-repeats a section or carries a log or dated entries is refused.
-
-`activity.md` is the chronological record: one dated entry per thing that
-happened (`- 2026-09-02T10:15:00+00:00 Gmail agent: sent ... thread 18f3a2b`),
-oldest first, newest at the end. It is append-only: add entries at the end, and
-a write that changes or drops an earlier one is refused. GAIA records its own
-lifecycle entries here as `- <time> [event] detail` (runs and their outcome,
-schedule and delivery changes, watches, trigger fires, failures, completion).
-After delegation, add what each agent did (tools used, ids, outcome). Never
-write learnings here, and never write activity into canvas.md.
-
-## Scheduling & recurrence
-
-- `scheduled_at`: ISO datetime, must be future; the background worker
-  auto-executes then.
-- `recurrence`: ALWAYS in the user's stored timezone; pass cron in user-local
-  wall-clock terms, the backend converts to UTC. Shortcuts (`daily`, `weekly`,
-  `every_4h`, `every_1h`) need `scheduled_at` as anchor; cron (`0 9 * * 1-5`)
-  does not: first fire is computed from the cron. If both are passed,
-  `scheduled_at` is ignored.
-- `due_date` (set at creation or via `update_tracked_todo`, with a timezone
-  offset) = deadline; overdue still needs doing. `expires_at` = relevance
-  window; expired is skipped entirely.
-- Execution: Redis-locked (no double-run); retries 3× with 1h then 4h backoff;
-  after 3 failures a `failed` label is added and the user notified; success
-  with recurrence advances `scheduled_at` and re-enqueues.
-
-## Results & notifications
-
-When a scheduled or triggered run finishes, GAIA reads its final report and
-messages the user's chat app (WhatsApp/Telegram/Discord/Slack) only if the run
-found something they need to know or decide; a routine or no-op run sends
-nothing. So end with a factual report of what you did and what changed, and do
-NOT call `send_notification` to announce it, which sends it twice. Every run's
-outcome, sent or not, is recorded in activity.md.
-
-`delivery` (on `create_tracked_todo` / `update_tracked_todo`, default `now`)
-set to `silent` turns that delivery off entirely. It is the user's setting: change it only when
-they ask. A silent todo reaches the user only if the run deliberately calls
-`send_notification`.
-
-Unrelated to the todo being marked completed, and separate from the failure
-notification above, which always fires.
-
-## The user's feedback on a todo
-
-""",
-        TODO_FEEDBACK_RULES,
-        """
-
-## Anti-patterns
-
-- Not creating one when GAIA touched an external system (even "just" an email).
-- Multiple todos for one initiative.
-- Vague notes ("made progress") instead of ids + tool names.
-- Not collecting subagent activity reports before writing activity.md.
-- Appending activity to the end of canvas.md (it belongs in activity.md).
-- Not searching before creating.
-- Not writing learnings before completing.
-""",
-    )
-)
-
-
-USER_TODOS_DOC: Final[str] = """# Todos: the USER's own todo list
-
-The user's own action items (the ones they see in their UI) project to:
-
-    todos/
-        index.md                      one-line summary, freshest first
-        <slug>-<shortid>/meta.json    title, due, priority, labels, project,
-                                      subtasks, completion
-
-`ls todos/` shows the user's plate at a glance. "Active" = NOT a
-`gaia-tracked` doc AND open or completed within the last 7 days.
-
-- `ls todos/`: what's on the user's plate now.
-- `cat todos/index.md`: one-line summary per todo.
-- `cat todos/<slug>-<shortid>/meta.json`: title, due, priority, labels,
-  project_id, subtasks.
-
-These are read-only projections of Postgres. The user normally mutates todos via
-the UI; you can mutate them through the todo tools when explicitly asked
-("mark my dentist todo done"); the projection re-syncs after the tool commits.
-
-This is NOT GAIA's tracked todos (institutional memory). Those live at
-`/workspace/gaia-tasks/` with a canvas + log; see the `tracked-todos` doc.
-When the user asks "what are my todos / add to my todo list / show my tasks",
-they mean this list, never tracked todos and never a connected task provider:
-a todo here is GAIA's own and lives nowhere else, so never report it as Todoist,
-Google Tasks, or Notion. Only an explicit "add it to my <provider>" goes to that
-provider's integration (activate it first).
 """
 
 
@@ -402,23 +223,19 @@ the user in their app settings; there is no agent tool for that yet.
 
 ## Automatic result delivery
 
-Three things already deliver their own results, and calling `send_notification`
+Two things already deliver their own results, and calling `send_notification`
 to announce one of them sends it to the user twice:
 
 - A background task started from a **chat** delivers its result into the
   conversation it came from (the user's Telegram/WhatsApp/... chat, or the web
   app). "Keep me posted" there needs no notification on that same channel.
-- A finished **workflow** run delivers its result to the user's linked platforms
-  plus in-app, unless the workflow is silent. See the `workflows` doc.
-- A finished **tracked todo** run is reported to the user's chat app when it
-  found something that matters and cannot wait, or held for their next morning
-  brief when it can, unless that todo's `delivery` is `silent`. See the
-  `tracked-todos` doc.
+- A finished run of one of GAIA's **tasks** is reported in the user's chat app
+  when it found something that matters, or held for their next daily brief when
+  the task tells them there. See the `tasks` doc.
 
-When one of these delivers the result, do not announce it again. A silent
-workflow, or a todo whose `delivery` is `silent`, delivers nothing, so there a
-notification is the only way the user hears. Otherwise notify only for something
-genuinely separate and urgent.
+When one of these delivers the result, do not announce it again. A silent task
+delivers nothing, so there a notification is the only way the user hears.
+Otherwise notify only for something genuinely separate and urgent.
 """
 
 
@@ -465,199 +282,6 @@ something.
 """
 
 
-WORKFLOWS_DOC: Final[str] = """# Workflows: saved automations that run on a trigger
-
-A workflow is a reusable automation: a saved instruction set GAIA runs by itself
-when a **trigger** fires, on a schedule, on an external event from a connected
-integration, or on demand. It runs on the full executor with all your tools, in
-the background, exactly as if the user had asked you to do the task in chat. Use
-workflows for anything recurring or event-driven: "every morning summarize my
-unread email", "when a GitHub PR is opened, post it to Slack", "every Friday at
-5pm draft my weekly update".
-
-## Don't confuse it with your other state
-
-- **Workflow**: a recurring/triggered automation that re-runs itself. The thing
-  that *fires* on a schedule or event.
-- **Tracked todo** (`tracked-todos`): institutional memory of one initiative you
-  act on and follow up over time. Can be scheduled, but it is a record of work,
-  not a reusable automation.
-- **Reminder**: a one-off time-based nudge to the user, no agent action.
-
-## The one rule: `create_workflow` is a delegator, not a constructor
-
-`create_workflow` takes ONLY the user's request, nothing else. A
-dedicated workflow assistant does all the hard parts: understanding intent,
-searching for the right trigger, choosing the trigger type, writing the prompt,
-generating the cron expression, and producing the steps. You must NOT:
-
-- parse or convert the schedule: never write a cron expression yourself, and
-  never convert to UTC (the assistant writes cron in the user's local time),
-- pick the trigger type (manual / schedule / integration),
-- write the title, prompt, or steps,
-- call `search_triggers` yourself for normal creation.
-
-Pass the user's words through verbatim and let the assistant do the rest.
-
-## Tools
-
-- `create_workflow(user_request)`: start creation. Pass the user's request
-  EXACTLY as stated; the assistant does the rest.
-- `edit_workflow(workflow_id, user_request)`: change an existing workflow
-  (behavior, schedule, trigger). Also delegates to the assistant; pass the change
-  verbatim. Find the id with `list_workflows`/`get_workflow` first.
-- `pause_workflow(workflow_id)`: stop a workflow from firing (deactivate).
-- `resume_workflow(workflow_id)`: restart a paused workflow.
-- `list_workflows(page, page_size)`: a page of the user's workflows (title,
-  trigger type, activated, step count, run count) plus `total`/`has_more`. For
-  "what automations do I have?" and to resolve an id before editing/pausing.
-- `get_workflow(workflow_id)`: full detail of one workflow.
-- `execute_workflow(workflow_id)`: run one immediately ("run my digest now").
-- `search_triggers(query)`: find integration triggers. The workflow assistant
-  uses this internally; you rarely call it directly.
-
-Always `list_workflows` (or `get_workflow`) FIRST to get the right `workflow_id`
-before editing, pausing, or resuming. You can only act on the current user's own
-workflows; an id that isn't theirs returns `not_found`.
-
-There is NO delete tool; deleting a workflow is done by the user in the app.
-Offer to pause it instead, or point them to the app to delete.
-
-## What `create_workflow` returns: handle each status
-
-- `created`: created AND auto-activated immediately (carries `workflow_id`).
-  Confirm to the user with the title and schedule.
-- `drafted`: the workflow is drafted, not created; the `draft` field carries it.
-  Call `create_drafted_workflow` with the draft's fields: that asks the user to
-  approve it (they can edit it first), and it is created once they do. ALL
-  integration-triggered workflows take this path, because their trigger config
-  (which channels, repos, calendars) can't be guessed: ask the user for it first.
-- `clarifying`: the assistant needs more info; the `question` field carries the
-  text. Relay it, then call `create_workflow` again with the answer folded into
-  `user_request`.
-- error statuses (`missing_request`, `subagent_failed`, …): surface the issue.
-
-## Triggers
-
-- **Schedule**: cron in the user's local time ("every morning at 8" →
-  `0 8 * * *` in their timezone). Unambiguous scheduled/manual workflows are
-  created and activated immediately.
-- **Integration**: fires on an external event from a CONNECTED service: Gmail
-  (new mail), Google Calendar (event created / starting soon), GitHub
-  (commit/PR/issue/star), Linear, Notion, Slack, Google Docs/Sheets, Todoist,
-  Asana. Integration workflows always come back `drafted` and only run once
-  the underlying integration is connected.
-- **Manual**: runs only when the user (or `execute_workflow`) triggers it.
-
-## How a workflow runs
-
-- **Its own chat.** Each workflow has a dedicated conversation, created once and
-  reused for every run, so the workflow's run history reads like a chat thread.
-  Each run appears there as a turn (a workflow "card" + the result).
-- **Full executor, in the background.** A run executes silently on the same
-  executor with all the same tools you have, exactly like a user-typed task. It
-  is driven by the workflow's `prompt` (the steps are a hint/preview).
-- **It can message the user mid-run.** Because a run has the full toolset, it has
-  `send_notification`. So if the prompt says "send me the result on WhatsApp",
-  the run sends it there itself via that tool. See the `notifications` doc.
-
-## Results & notifications
-
-Every workflow has a `delivery` mode that decides what a successful run does:
-`now` posts the result as real messages into the user's preferred messaging
-platform (WhatsApp/Telegram/Discord/Slack) and raises an in-app completion
-notification; `brief` holds it for the user's next brief and pushes nothing;
-`silent` keeps it in the workflow's conversation only. A `brief` or `silent`
-workflow reaches the user mid-run only if its own prompt sends something (e.g.
-an explicit `send_notification`). A run with nothing worth reporting reaches
-nobody in any mode. Failures always notify. So do NOT add a `send_notification` to announce a result
-that completion delivery already sends, and do NOT double-send if the prompt
-already messages the user. See the `notifications` doc for channel details.
-
-## Typical flow
-
-User: "Every weekday at 8am, summarize my unread emails and text me."
-1. `create_workflow(user_request="every weekday at 8am summarize my unread emails and text me")`: verbatim; don't write the cron or steps.
-2. The assistant recognizes a schedule, writes the prompt + local-time cron, and
-   (schedule + unambiguous) direct-creates → `created` with a `workflow_id`,
-   auto-activated.
-3. Confirm: "Done. 'Morning email summary' runs every weekday at 8am and will
-   text you the result." Delivery to their phone happens via completion delivery
-   if they have a linked platform.
-
-If it returns `clarifying`, relay the question and retry with the answer. If
-`drafted`, call `create_drafted_workflow` with the draft.
-
-## Gotchas
-
-- `create_workflow` and `edit_workflow` take only the user's words. Passing a
-  title / prompt / steps / cron / trigger is wrong; the assistant owns all of it.
-- Never convert the schedule to UTC; cron stays in the user's local time.
-- Resolve the `workflow_id` with `list_workflows`/`get_workflow` before editing,
-  pausing, or resuming; don't guess it.
-- Changing an integration trigger's config (which channels/repos/calendars) is
-  done by the user in the app's workflow editor, not by `edit_workflow`.
-- Integration workflows never create instantly; expect `drafted`, and they
-  need the integration connected first.
-"""
-
-
-REMINDERS_DOC: Final[str] = f"""# Reminders: one-off and recurring time-based nudges
-
-A reminder is a scheduled ping to the USER: "remind me to call Sam at 3pm",
-"ping me in 20 minutes", "every weekday at 9am tell me to stand up". It fires at
-its time and notifies the user. It does NOT run the agent or perform any action,
-it just nudges. That is the line between a reminder and the rest:
-
-- **Reminder**: fires a notification to the user at a time. No agent work.
-- **Workflow**: runs the full agent (with tools) on a schedule/event. Use it
-  when the automation must DO something (fetch, summarize, post), not just nudge.
-- **Tracked todo**: institutional memory of an initiative GAIA acts on. Can be
-  scheduled, but it records work; it is not a bare nudge.
-
-"Remind me", "ping me", "alert me", "set a timer", "notify me in N minutes" are
-reminders. "Every morning summarize my email" is a workflow.
-{PING_WITH_FOLLOW_THROUGH_RULE}
-
-## How to use it
-
-Call the reminder tools directly: `create_reminder_tool`, `update_reminder_tool`,
-`list_user_reminders_tool`, `get_reminder_tool`, `search_reminders_tool`,
-`delete_reminder_tool`. They handle scheduling, recurrence, and timezones.
-
-- **Timezone:** times are read in the user's home timezone unless they name
-  another. Do not convert to UTC yourself.
-- **Recurrence:** one-off ("at 3pm today") or recurring ("every weekday at 9am").
-- **Deleting** a reminder is destructive and goes through the approval check.
-
-Reminders show on the user's reminders view in the app and deliver through their
-notification channels when they fire.
-"""
-
-
-GOALS_DOC: Final[str] = """# Goals: long-term objectives and roadmaps
-
-A goal is a HIGH-LEVEL, long-term objective the user wants to work toward: "learn
-Spanish", "launch my startup", "run a marathon". GAIA can break a goal into an
-actionable roadmap (phases and tasks) and track progress over time. Goals are
-distinct from todos: a todo is one concrete action ("buy a Spanish textbook"); a
-goal is the ambition those actions serve. Steer ambitions into goals, day-to-day
-actions into todos.
-
-## How to use it
-
-There is no goals subagent and no dedicated goal tools: break an ambition
-into tracked todos (create_tracked_todo, one per phase or milestone) and
-work those. Report progress as the share of its todos complete.
-
-Typical flow: create the tracked todos for the goal's phases, then mark them
-complete as the user makes progress. Deleting the last todo closes the goal;
-deleting anything goes through the approval check.
-
-Tracked todos show on the user's todos view in the app.
-"""
-
-
 SKILLS_DOC: Final[str] = """# Skills: reusable procedures that extend GAIA
 
 A skill is a reusable procedure: the steps for doing a kind of task, written so
@@ -675,7 +299,7 @@ or writes, and skills you save from a run that worked.
 - **Skill**: how to do a kind of task (`save_learned_skill`, `update_skill`).
 - **Standing instruction**: how the user wants GAIA to behave from now on,
   for every conversation or one integration (`update_user_instructions`).
-- **Tracked todo**: one piece of ongoing work and its state: dates, progress,
+- **Task**: one piece of ongoing work and its state: dates, progress,
   people waiting, what was decided (its `canvas.md`).
 - **Memory**: facts about the user, captured automatically.
 
@@ -832,14 +456,12 @@ docs come to you (injected) or via the `read_manual` tool.
   `context7_search`). Integrations are never separate agents; for isolated or
   noisy work, `spawn_subagent`.
 
-## Your memory & state (three stores, never conflate them)
+## Your memory & state (two stores, never conflate them)
 
 - **Semantic memory** (`add_memory` / `search_memory`): durable facts,
   contacts, preferences. Recall across conversations. NOT a todo list.
-- **Tracked todos** (`/workspace/gaia-tasks/`): YOUR institutional memory of
-  multi-conversation initiatives; one canvas per work thread.
-- **User todos** (`/workspace/todos/` + external providers): the user's OWN
-  action items, the ones in their UI.
+- **Tasks** (`/workspace/gaia-tasks/`): the user's Tasks page. Their own to-dos
+  and reminders, and the work GAIA comes back to, each of yours with a canvas.
 
 ## Your workspace map (`/workspace`, persists across conversations)
 
@@ -847,8 +469,7 @@ docs come to you (injected) or via the `read_manual` tool.
                           artifacts). Final user-facing output → artifacts/.
     integrations/         connected services: tools, instructions, skills.
     skills/               reusable how-to docs.
-    gaia-tasks/           your tracked-todo working memory.
-    todos/                the user's own todo list.
+    gaia-tasks/           a folder per task: what it is, and your notes on yours.
     account/              the user's account: settings + subscription/usage
                           views. Read-only; change things via the account tools.
     pinned/               cross-session files the user pinned.
@@ -871,7 +492,7 @@ these.
 | "Make replies brief / change my timezone" | `update_preferences(response_style=..., timezone=...)` | `account` |
 | "Always do X in every chat / clear my standing instructions" | `get_user_instructions(scope="global")`, then `update_user_instructions(scope="global", content=..., based_on_revision=...)` | `account` |
 | "Change your voice" | `set_selected_voice(voice=...)` | `account` |
-| "Fewer / no briefs, weekdays only, brief me at 7, weekly by email only" | `set_briefing_schedule(daily_enabled, daily_days, hour, daily_channels, weekly_enabled, weekly_channels, brief_workflows_to)`, only the values that change | `account` |
+| "Fewer / no briefs, weekdays only, brief me at 7, weekly by email only" | `set_briefing_schedule(daily_enabled, daily_days, hour, daily_channels, weekly_enabled, weekly_channels, brief_tasks_to)`, only the values that change | `account` |
 | "Stop showing X in my brief / only DMs from Slack / watch this sheet / I've handled Y" | `set_brief_rule(app, kind=hide/only/watch/dismiss, rule=<their words>)`; `list_brief_rules`, `remove_brief_rule(rule_id)` to undo | `account` |
 | "Connect / disconnect WhatsApp, Telegram, Discord, Slack, iMessage" | `manage_linked_account(platform, action=...)` | `account` |
 | "Stop asking me about <service or task> / you don't need my approval for this" | `grant_standing_permission(grant=<their words, verbatim>, scope=task in a task run unless they said everything, else app, integration=id or tool=name)`; "ask me again" is `revoke_standing_permission(permission_id, words=<their words, verbatim>)` | `approvals` |
@@ -879,14 +500,14 @@ these.
 | "Always ask before <situation>" (e.g. emailing my boss) | a standing instruction for that integration | `approvals` |
 | "Remember / correct / forget <fact>" | memory tools (`add_memory`, ...) | `memory` |
 | "What did we do on <day> / when did we last ...?" | `get_journal` / `search_journal` | `memory` |
-| "Track this / follow up later / what are you tracking?" | tracked-todo tools | `tracked-todos` |
-| "Stop showing me X" (feedback on a tracked todo) | record it on that todo | `tracked-todos` |
-| "Add to my todo list / what are my tasks?" | the user's todo provider | `user-todos` |
-| "Set a goal / make a roadmap / track progress on X" | break it into tracked todos | `tracked-todos` |
-| "Remind me / ping me / set a timer at <time>" | `create_reminder_tool(...)` | `reminders` |
+| "Add to my list / remind me / ping me at <time>" | `create_task(who="user", ...)` | `tasks` |
+| "Follow up on this / keep an eye on it / tell me when X" | `create_task(who="gaia", ...)` | `tasks` |
+| "Automate X / every morning do Y / whenever Z happens, do W" | `create_task(who="gaia", starts=[...])` | `tasks` |
+| "What are my tasks / todos / reminders / automations? What are you working on?" | `list_tasks` | `tasks` |
+| "Change / pause / resume / stop / run X now" | `update_task`, `start_task_when`, `stop_starting_task`, `run_task` (`search_tasks` first for the id) | `tasks` |
+| "Stop showing me X" (feedback on a task) | record it on that task | `tasks` |
+| "Set a goal / make a roadmap / track progress on X" | break it into tasks | `tasks` |
 | "Text / notify me on WhatsApp/Telegram/Slack" | `send_notification(channels=[...])` | `notifications` |
-| "Automate X / every morning do Y / set up a workflow" | `create_workflow(user_request)` | `workflows` |
-| "Change / pause / resume a workflow" | `edit_workflow` / `pause_workflow` / `resume_workflow` (list first for the id) | `workflows` |
 | "Install / create a skill / teach you a repeatable procedure" | `activate_integration("skills", ...)` | `skills` |
 | "Make / export a downloadable file (PDF, Word, slides, spreadsheet, CSV)" | `activate_integration("docgen", ...)` | `documents` |
 | "Am I on Pro / what am I paying / show my invoices?" | `get_subscription_details` | `billing` |
@@ -898,8 +519,8 @@ Persist a preference only when it is DURABLE, not a one-off for this turn.
 
 ## Read more (your topic docs)
 
-Before acting on a self-management task (integrations, tracked-todos, user-todos,
-sessions/artifacts, notifications, workflows, memory, billing), read that topic's doc with
+Before acting on a self-management task (integrations, tasks,
+sessions/artifacts, notifications, memory, billing), read that topic's doc with
 `read_manual("<name>")` (no sandbox needed) unless its content is already in your
 context. It is cheap and keeps you from guessing how your own machinery works.
 
@@ -908,23 +529,15 @@ context. It is cheap and keeps you from guessing how your own machinery works.
   the read-only `account/` projections and the account tools.
 - `integrations`: discover, connect, and configure integrations; per-
   integration standing instructions; the activation model.
-- `tracked-todos`: create / search / update / schedule / complete tracked
-  todos; canvas conventions; recurrence; institutional memory.
-- `user-todos`: the user's own todo list and external task providers.
-- `goals`: long-term goals and AI-generated roadmaps; tracking progress
-  (tracked todos).
-- `reminders`: one-off and recurring time-based nudges to the user; how a
-  reminder differs from a workflow and a tracked todo (executor-direct tools,
-  no subagent).
+- `tasks`: the user's to-dos and reminders, and the work GAIA does for them: what starts a
+  task, its notes, its results, goals and roadmaps.
 - `sessions-and-artifacts`: working inside a session; producing artifacts.
 - `notifications`: reading the inbox and sending the user a message on a
   channel (`send_notification`); channel linking is user-managed.
-- `workflows`: saved automations that run on a schedule or integration event;
-  what `create_workflow` does and doesn't do; result delivery.
 - `memory`: your long-term memory about the user. the `/workspace/memory/`
   layout, journal, core documents, and the memory tools.
 - `skills`: what a skill is, when to save or revise one from a run, how skills
-  relate to standing instructions and tracked todos; installing and managing.
+  relate to standing instructions and tasks; installing and managing.
 - `documents`: generate downloadable files (PDF, Word, slides, spreadsheets,
   CSV) from a request and its data (the docgen integration).
 - `billing`: the user's plan and payment history, handing them a checkout link
@@ -934,7 +547,7 @@ context. It is cheap and keeps you from guessing how your own machinery works.
 
 ## Operating rules
 
-- Projections (gaia-tasks, todos, integration instructions) are read-only, so
+- Projections (integration instructions, account, a task's meta.json) are read-only, so
   mutate via the tool, not by editing the file; direct edits won't stick.
 - Final user-facing outputs go in the current session's `artifacts/`.
 - Never claim you did something you did not actually do with a tool.
@@ -969,7 +582,7 @@ settings - plus a set of mutation tools that change the real thing.
 | Response style + home timezone | `account/preferences.json` | `update_preferences` |
 | Standing instructions (every conversation) | `account/custom-instructions.json` | `update_user_instructions(scope="global", ...)` |
 | Voice for spoken replies | `account/voices/*.json` | `set_selected_voice` |
-| Daily brief (on/off, every_day/weekdays, hour, email/chat) + weekly digest (on/off, email/chat) | - | `set_briefing_schedule(daily_enabled, daily_days, hour, daily_channels, weekly_enabled, weekly_channels, brief_workflows_to)` |
+| Daily brief (on/off, every_day/weekdays, hour, email/chat) + weekly digest (on/off, email/chat) | - | `set_briefing_schedule(daily_enabled, daily_days, hour, daily_channels, weekly_enabled, weekly_channels, brief_tasks_to)` |
 | Linked messaging platforms | `account/linked-accounts/<platform>.json` | `manage_linked_account(platform, action=...)` |
 | When GAIA asks before acting, per tool or integration | - | `set_approval_rule(rule, integration or tool)` (see the `approvals` topic) |
 
@@ -1010,7 +623,7 @@ In `auto`, a call runs without a card when either:
   short confirmation of something you just showed them ("send it" after you
   said the draft was ready) counts as their words; or
 - it is contained: its effect stays in their own account and can be undone (a
-  draft, a label, their own todo or calendar entry with no guests).
+  draft, a label, their own task or calendar entry with no guests).
 
 Either way it still asks when they set a hold ("wait for my ok", "don't send
 yet") that a plain go-ahead has not lifted, when they recently denied that
@@ -1138,37 +751,14 @@ MANUAL_DOCS: Final[dict[str, ManualDoc]] = {
             body=INTEGRATIONS_DOC,
         ),
         ManualDoc(
-            name="tracked-todos",
-            title="Tracked todos: GAIA's institutional memory",
+            name="tasks",
+            title="Tasks: what the user has to do and what GAIA does for them",
             description=(
-                "When/how to create, search, update, schedule, and complete tracked "
-                "todos; canvas conventions; recurrence; institutional memory."
+                "The one Tasks page: the user's to-dos and reminders, and the work GAIA does "
+                "for them now, later, on a schedule or when something happens; what starts a "
+                "task, its notes, its results, goals and roadmaps."
             ),
-            body=TRACKED_TODOS_DOC,
-        ),
-        ManualDoc(
-            name="user-todos",
-            title="Todos: the user's own todo list",
-            description="The user's own todo list and external task providers.",
-            body=USER_TODOS_DOC,
-        ),
-        ManualDoc(
-            name="goals",
-            title="Goals: long-term objectives and roadmaps",
-            description=(
-                "Long-term goals and AI-generated roadmaps: create, track progress, "
-                "and complete roadmap nodes (tracked todos)."
-            ),
-            body=GOALS_DOC,
-        ),
-        ManualDoc(
-            name="reminders",
-            title="Reminders: one-off and recurring time-based nudges",
-            description=(
-                "Time-based nudges to the user ('remind me', 'ping me', 'set a "
-                "timer'); how a reminder differs from a workflow and a tracked todo."
-            ),
-            body=REMINDERS_DOC,
+            body=TASKS_DOC,
         ),
         ManualDoc(
             name="sessions-and-artifacts",
@@ -1186,16 +776,6 @@ MANUAL_DOCS: Final[dict[str, ManualDoc]] = {
             body=NOTIFICATIONS_DOC,
         ),
         ManualDoc(
-            name="workflows",
-            title="Workflows: saved automations that run on a trigger",
-            description=(
-                "Create, run, and list saved automations (workflows) that fire on a "
-                "schedule or integration event; what create_workflow does and doesn't "
-                "do; result delivery."
-            ),
-            body=WORKFLOWS_DOC,
-        ),
-        ManualDoc(
             name="memory",
             title="Memory: what you know about this user",
             description=(
@@ -1211,7 +791,7 @@ MANUAL_DOCS: Final[dict[str, ManualDoc]] = {
             description=(
                 "What a skill is, when to save or revise one from a run "
                 "(save_learned_skill, update_skill), how skills relate to standing "
-                "instructions and tracked todos; installing and managing them."
+                "instructions and tasks; installing and managing them."
             ),
             body=SKILLS_DOC,
         ),
@@ -1263,13 +843,9 @@ MANUAL_DOCS: Final[dict[str, ManualDoc]] = {
 ManualTopic = Literal[
     "account",
     "integrations",
-    "tracked-todos",
-    "user-todos",
-    "goals",
-    "reminders",
+    "tasks",
     "sessions-and-artifacts",
     "notifications",
-    "workflows",
     "memory",
     "skills",
     "documents",
@@ -1322,16 +898,12 @@ __all__ = [
     "BILLING_DOC",
     "DOCUMENTS_DOC",
     "GAIA_CORE",
-    "GOALS_DOC",
     "INTEGRATIONS_DOC",
     "MEMORY_DOC",
     "NOTIFICATIONS_DOC",
-    "REMINDERS_DOC",
     "SESSIONS_ARTIFACTS_DOC",
     "SKILLS_DOC",
-    "TRACKED_TODOS_DOC",
-    "USER_TODOS_DOC",
-    "WORKFLOWS_DOC",
+    "TASKS_DOC",
     "ManualDoc",
     "ManualTopic",
     "MANUAL_DOCS",

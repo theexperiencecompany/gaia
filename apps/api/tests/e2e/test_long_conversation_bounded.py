@@ -85,7 +85,7 @@ class _LongConversationExecutor(StreamingScriptedModel):
             if isinstance(last, ToolMessage):
                 return AIMessage(content="", tool_calls=[_done("Noted.", turn)])
             return AIMessage(
-                content="", tool_calls=[call("read_manual", {"topic": "goals"}, f"m{turn}")]
+                content="", tool_calls=[call("read_manual", {"topic": "tasks"}, f"m{turn}")]
             )
         if isinstance(last, ToolMessage) and FACT in str(last.content):
             return AIMessage(content="", tool_calls=[_done(f"The code was {FACT}.", turn)])

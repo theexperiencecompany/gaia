@@ -48,7 +48,7 @@ from app.services.llm_metering import (
     resolve_channel,
 )
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
-from shared.py.wide_events import WorkflowContext, log
+from shared.py.wide_events import TaskRunContext, log
 
 CONVERSATION = "8f2a1c4e-0b3d-4a71-9c62-5d8e1f0a7b34"
 
@@ -63,7 +63,6 @@ CONTEXT = LLMCallContext(
     generation_id="gen-abc123",
     conversation_id=CONVERSATION,
     thread_id=f"executor_{CONVERSATION}",
-    workflow_id="wf-1",
     duration_ms=1843,
     finish_reason="stop",
     channel=ConversationSource.WEB,
@@ -146,8 +145,8 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "conversation_id": CONVERSATION,
         "lane_thread": f"executor_{CONVERSATION}",
         "root_request_id": "req-1",
-        "workflow_id": "wf-1",
-        "workflow_execution_id": None,
+        "task_id": None,
+        "task_run_id": None,
         "job_id": None,
         "task_name": None,
         "cause_seq": None,
@@ -278,64 +277,64 @@ async def test_the_ledger_row_records_the_upstream_that_served_the_call() -> Non
     assert doc.provider == "StreamLake"
 
 
-# workflow_execution_id, job_id and the task name exist only on the wide event's
-# ContextVar boundary (ARQ's arq_task, the workflow task), not config.configurable.
+# task_run_id, job_id and the task name exist only on the wide event's
+# ContextVar boundary (ARQ's arq_task, the job that runs a task), not config.configurable.
 
 
-async def test_a_call_made_inside_a_worker_task_is_attributed_to_its_job_and_workflow_run() -> None:
+async def test_a_call_made_inside_a_worker_task_is_attributed_to_its_job_and_task_run() -> None:
     log.reset()
     log.set(
-        task="run_workflow",
+        task="execute_task_run",
         job_id="job-9",
-        workflow=WorkflowContext(id="wf-1", execution_id="exec_wf-1_ab12cd34"),
+        task_run=TaskRunContext(id="run-1", task_id="task-1"),
     )
     try:
         doc = await _record()
     finally:
         log.reset()
 
-    assert doc.workflow_execution_id == "exec_wf-1_ab12cd34"
+    assert doc.task_run_id == "run-1"
     assert doc.job_id == "job-9"
-    assert doc.task_name == "run_workflow"
+    assert doc.task_name == "execute_task_run"
 
 
-async def test_a_workflow_boundary_with_no_execution_id_yet_records_none() -> None:
-    """A workflow event is stamped in stages; a call metered before the execution id lands must record its absence, not an empty-string id."""
+async def test_a_boundary_with_no_run_id_yet_records_none() -> None:
+    """A run's event is stamped in stages; a call metered before the run id lands must record its absence, not an empty-string id."""
     log.reset()
-    log.set(task="run_workflow", workflow=WorkflowContext(id="wf-1"))
+    log.set(task="execute_task_run", task_run=TaskRunContext(task_id="task-1"))
     try:
         doc = await _record()
     finally:
         log.reset()
 
-    assert doc.workflow_execution_id is None
-    assert doc.task_name == "run_workflow"
+    assert doc.task_run_id is None
+    assert doc.task_name == "execute_task_run"
     assert doc.job_id is None
 
 
 async def test_a_call_outside_any_boundary_invents_no_worker_identity() -> None:
-    """An HTTP request path has no ARQ job and no workflow run. The fields are absent, never a fabricated id."""
+    """An HTTP request path has no ARQ job and no task run. The fields are absent, never a fabricated id."""
     log.reset()
     try:
         doc = await _record()
     finally:
         log.reset()
 
-    assert doc.workflow_execution_id is None
+    assert doc.task_run_id is None
     assert doc.job_id is None
     assert doc.task_name is None
 
 
-async def test_a_non_mapping_workflow_field_does_not_crash_the_metered_call() -> None:
-    """log.set takes arbitrary values, and some call sites stamp workflow=<id string>. Reaching into that for execution_id would raise inside the metering path of a call that already succeeded."""
+async def test_a_non_mapping_run_field_does_not_crash_the_metered_call() -> None:
+    """log.set takes arbitrary values, and some call sites stamp task_run=<id string>. Reaching into that for its id would raise inside the metering path of a call that already succeeded."""
     log.reset()
-    log.set(workflow="wf-1")
+    log.set(task_run="run-1")
     try:
         doc = await _record()
     finally:
         log.reset()
 
-    assert doc.workflow_execution_id is None
+    assert doc.task_run_id is None
 
 
 async def test_the_ledger_write_is_detached_from_the_users_turn() -> None:
@@ -390,24 +389,15 @@ def test_the_surface_the_turn_came_from_is_recorded_verbatim(source: str) -> Non
     assert resolve_channel({"conversation_source": source}) == source
 
 
-def test_a_workflow_run_is_its_own_channel() -> None:
-    """Background runs have nobody to attribute a surface to, so they are told apart by what they do carry. A workflow is the one background lane whose cost anyone asks about by name."""
-    assert resolve_channel({"source_category": "bg", "workflow_id": "wf-1"}) == "workflow"
-
-
 @pytest.mark.regression
-def test_a_tracked_todo_run_is_its_own_channel() -> None:
-    """Regression: tracked-todo runs carry no surface, so 78% of executor spend booked as "system"."""
-    assert resolve_channel({"source_category": "bg", "active_todo_id": "todo-1"}) == "todo"
+def test_a_tasks_run_is_its_own_channel() -> None:
+    """Regression: task runs carry no surface, so 78% of executor spend booked as "system"."""
+    assert resolve_channel({"source_category": "bg", "active_task_id": "task-1"}) == "todo"
 
 
-def test_a_turn_in_a_todo_chat_keeps_its_surface() -> None:
-    """The user typing in a todo's chat came from a surface; only the run with none is todo spend."""
-    assert resolve_channel({"conversation_source": "web", "active_todo_id": "todo-1"}) == "web"
-
-
-def test_a_workflow_run_on_a_todo_stays_workflow_spend() -> None:
-    assert resolve_channel({"workflow_id": "wf-1", "active_todo_id": "todo-1"}) == "workflow"
+def test_a_turn_in_a_tasks_chat_keeps_its_surface() -> None:
+    """The user typing in a task's chat came from a surface; only the run with none is task spend."""
+    assert resolve_channel({"conversation_source": "web", "active_task_id": "task-1"}) == "web"
 
 
 def test_other_background_work_is_system() -> None:
@@ -447,8 +437,10 @@ def test_a_bag_with_no_surface_at_all_records_none() -> None:
 
 
 def test_an_explicit_surface_wins_over_the_background_derivation() -> None:
-    """A workflow that was kicked off from a real surface keeps that surface — the derivation is a fallback for runs nobody started interactively."""
-    assert resolve_channel({"conversation_source": "discord", "workflow_id": "wf-1"}) == "discord"
+    """A task that was kicked off from a real surface keeps that surface — the derivation is a fallback for runs nobody started interactively."""
+    assert (
+        resolve_channel({"conversation_source": "discord", "active_task_id": "task-1"}) == "discord"
+    )
 
 
 # --- why the provider stopped -------------------------------------------------- #

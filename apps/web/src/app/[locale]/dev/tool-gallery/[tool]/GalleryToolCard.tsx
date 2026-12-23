@@ -14,6 +14,7 @@ import FileArtifactSection from "@/features/chat/components/bubbles/bot/FileArti
 import GoogleDocsSection from "@/features/chat/components/bubbles/bot/GoogleDocsSection";
 import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
 import NotificationListSection from "@/features/chat/components/bubbles/bot/NotificationListSection";
+import PastTodosCard from "@/features/chat/components/bubbles/bot/PastTodosCard";
 import PeopleSearchSection from "@/features/chat/components/bubbles/bot/PeopleSearchSection";
 import RateLimitCard from "@/features/chat/components/bubbles/bot/RateLimitCard";
 import RedditCommentSection from "@/features/chat/components/bubbles/bot/RedditCommentSection";
@@ -22,17 +23,15 @@ import RedditSearchSection from "@/features/chat/components/bubbles/bot/RedditSe
 import SearchResultsTabs from "@/features/chat/components/bubbles/bot/SearchResultsTabs";
 import SendNotificationSection from "@/features/chat/components/bubbles/bot/SendNotificationSection";
 import SupportTicketSection from "@/features/chat/components/bubbles/bot/SupportTicketSection";
+import TasksCard from "@/features/chat/components/bubbles/bot/TasksCard";
 import TodoProgressSection from "@/features/chat/components/bubbles/bot/TodoProgressSection";
-import TodoSection from "@/features/chat/components/bubbles/bot/TodoSection";
 import TwitterSearchSection from "@/features/chat/components/bubbles/bot/TwitterSearchSection";
 import TwitterUserSection from "@/features/chat/components/bubbles/bot/TwitterUserSection";
+import { PastWorkflowCard } from "@/features/chat/components/bubbles/PastWorkflowCard";
 import { MCPAppRenderer } from "@/features/chat/components/tools/MCPAppRenderer";
 import { IntegrationListSection } from "@/features/integrations/components/IntegrationListSection";
 import EmailListCard from "@/features/mail/components/EmailListCard";
 import { WeatherCard } from "@/features/weather/components/WeatherCard";
-import WorkflowCreatedCard from "@/features/workflows/components/WorkflowCreatedCard";
-import WorkflowDraftCard from "@/features/workflows/components/WorkflowDraftCard";
-import { draftFromLegacyCard } from "@/features/workflows/utils/draftedWorkflow";
 import type { RedditData } from "@/types/features/redditTypes";
 import { GalleryToolCalls } from "./GalleryToolCalls";
 
@@ -89,7 +88,8 @@ const GALLERY_RENDERERS: GalleryRenderers = {
     <CalendarEditSection calendar_edit_options={data} />
   ),
   calendar_fetch_data: (data) => <CalendarListCard events={data} />,
-  todo_data: (data) => <TodoSection card={data} />,
+  task_data: (data) => <TasksCard card={data} />,
+  todo_data: (data) => <PastTodosCard card={data} />,
   todo_progress: (data) => <TodoProgressSection todo_progress={data} />,
   google_docs_data: (data) => <GoogleDocsSection google_docs_data={data} />,
   code_data: (data) => <CodeExecutionSection code_data={data} />,
@@ -106,9 +106,11 @@ const GALLERY_RENDERERS: GalleryRenderers = {
     <IntegrationListSection suggestedIntegrations={data.suggested ?? []} />
   ),
   workflow_draft: (data) => (
-    <WorkflowDraftCard draft={draftFromLegacyCard(data)} />
+    <PastWorkflowCard title={data.suggested_title} description={data.prompt} />
   ),
-  workflow_created: (data) => <WorkflowCreatedCard workflow={data} />,
+  workflow_created: (data) => (
+    <PastWorkflowCard title={data.title} description={data.description} />
+  ),
   support_ticket_data: (data) => (
     <SupportTicketSection support_ticket_data={data} />
   ),

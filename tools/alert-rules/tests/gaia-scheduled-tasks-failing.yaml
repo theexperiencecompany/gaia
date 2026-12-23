@@ -22,7 +22,7 @@ tests:
               kind: workflow
             exp_annotations:
               description: >-
-                Reminders did not fire or scheduled workflows did not run, and the user is told nothing. Split the outcome label: failed is the task raising, so read the worker's 'Failed to execute task' errors for what they share; reaped is a task that was still EXECUTING after the stale threshold, which means the worker died or hung mid-task.
+                Reminders could not be sent or tasks did not get done. Split the outcome label: failed is a run that broke or a message that could not be sent, so read the error_message of the latest failed task_runs for what they share; reaped is a run whose worker went quiet, which means the worker died or hung mid-run.
               runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-scheduled-tasks-failing
 
   - name: gaia-scheduled-tasks-failing stays quiet when two fires fail, under the three-failure floor

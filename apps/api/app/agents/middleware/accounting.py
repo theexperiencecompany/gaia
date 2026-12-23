@@ -6,7 +6,7 @@ at ≥80% of the recursion limit. Also the budget enforcement seam: every
 call records USD cost into the user's day/month budget windows, and
 awrap_model_call short-circuits with a stop message when the daily budget,
 the pro monthly allowance or the per-request token ceiling is exhausted — self-sufficient on every path
-(chat, workflows, bots, voice, subagents) since get_budget_stop_reason
+(chat, tasks, bots, voice, subagents) since get_budget_stop_reason
 derives plan_type from the cached tier if a path never stamped it.
 
 Runs as a LangChain AgentMiddleware via create_agent(middleware=...).
@@ -415,7 +415,6 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         # when it did not (direct Gemini, the sim lane).
         provider_cost = extract_message_cost(ai_msg)
         generation_id = extract_generation_id(ai_msg)
-        workflow_id = configurable.get("workflow_id")
         invoke_ms = self._pop_stamp(self._invoke_ms, thread_id)
         step_index = self._next_step(thread_id)
         total_cost = await record_llm_call(
@@ -440,7 +439,6 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                     else None
                 ),
                 thread_id=thread_id,
-                workflow_id=str(workflow_id) if workflow_id else None,
                 # The surface the turn came from — inherited by executor and
                 # subagent runs, so a child call reports its root's channel.
                 channel=resolve_channel(configurable),

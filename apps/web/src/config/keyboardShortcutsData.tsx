@@ -7,7 +7,6 @@ import {
   ConnectIcon,
   DashboardSquare02Icon,
   MessageMultiple02Icon,
-  ZapIcon,
 } from "@icons";
 import type { ReactNode } from "react";
 
@@ -41,18 +40,11 @@ const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
     icon: <BubbleChatAddIcon width={16} height={16} />,
   },
   {
-    id: "create_todo",
+    id: "create_task",
     keys: "c",
-    description: "New Todo (on Todos page)",
+    description: "New Task (on Tasks page)",
     category: "create",
     icon: <CheckListIcon width={16} height={16} />,
-  },
-  {
-    id: "create_workflow",
-    keys: "c",
-    description: "New Workflow (on Workflows page)",
-    category: "create",
-    icon: <ZapIcon width={16} height={16} />,
   },
   {
     id: "create_event",
@@ -87,20 +79,12 @@ const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
     icon: <Calendar03Icon width={16} height={16} />,
   },
   {
-    id: "goto_todos",
+    id: "goto_tasks",
     keys: "g>t",
-    description: "Go to Todos",
+    description: "Go to Tasks",
     category: "navigation",
-    path: "/todos",
+    path: "/tasks",
     icon: <CheckListIcon width={16} height={16} />,
-  },
-  {
-    id: "goto_workflows",
-    keys: "g>w",
-    description: "Go to Workflows",
-    category: "navigation",
-    path: "/workflows",
-    icon: <ZapIcon width={16} height={16} />,
   },
   {
     id: "goto_chats",

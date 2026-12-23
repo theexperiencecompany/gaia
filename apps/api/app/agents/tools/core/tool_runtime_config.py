@@ -56,60 +56,6 @@ def build_create_agent_tool_kwargs(
     }
 
 
-def build_provider_parent_tool_runtime_config(
-    *,
-    provider_tool_names: list[str],
-    todo_tool_names: list[str],
-    auto_bind_tool_names: list[str] | None,
-    use_direct_tools: bool,
-    disable_retrieve_tools: bool,
-    include_finish_task: bool = True,
-) -> ToolRuntimeConfig:
-    """Build parent provider-agent tool runtime config."""
-    finish = [FINISH_TASK_NAME] if include_finish_task else []
-    provider_tool_set = set(provider_tool_names)
-    if use_direct_tools:
-        # Provider tools are pre-bound; filter auto-bind list against them to
-        # keep `initial` deduplicated (auto_bind_tool_names already appear via
-        # provider_tool_names when use_direct_tools=True).
-        extra_auto_bind = [
-            name for name in (auto_bind_tool_names or []) if name not in provider_tool_set
-        ]
-        initial = [
-            *provider_tool_names,
-            *extra_auto_bind,
-            *todo_tool_names,
-            *finish,
-            "read",
-            "bash",
-            "query_json",
-            "grep",
-        ]
-    else:
-        # Dynamic mode: provider tools are NOT pre-bound (retrieved via
-        # retrieve_tools, or preloaded as schema docs for execute). Bind the
-        # caller's startup list in full; execute/get_tool_schema always bind.
-        extra_auto_bind = list(auto_bind_tool_names or [])
-        initial = [
-            "search_memory",
-            "read",
-            "bash",
-            "query_json",
-            "grep",
-            "execute",
-            "get_tool_schema",
-            *finish,
-            *todo_tool_names,
-            *extra_auto_bind,
-        ]
-
-    return ToolRuntimeConfig(
-        initial_tool_names=initial,
-        enable_retrieve_tools=not disable_retrieve_tools,
-        include_subagents_in_retrieve=False,
-    )
-
-
 def build_executor_child_tool_runtime_config() -> ToolRuntimeConfig:
     """Build child tool runtime config for executor-spawned subagents."""
     # retrieve_tools hands back integration tools as docs to run via execute, so it always binds.

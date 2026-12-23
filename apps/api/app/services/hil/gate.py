@@ -160,7 +160,7 @@ class GateContext:
     # A background run has no live client watching: its cards publish at once, not at the run's end.
     background: bool
     # Background owner parked on any approval this run registers, for the resume
-    # driver: ("workflow"|"todo", the workflow/todo id). None on live runs,
+    # driver: ("task"|"task", the workflow/todo id). None on live runs,
     # which resume through the executor inbox instead of re-enqueueing.
     owner_run_type: BackgroundOwner | None = None
     owner_id: str | None = None
@@ -391,8 +391,7 @@ async def _user_asked_for_a_rule(
 def read_gate_context(request: ToolCallRequest) -> GateContext | None:
     """Return the run's approval identity, or None when the user cannot be identified.
 
-    A background run is returned with the workflow or todo that owns it, so its decision
-    wakes that work. Only a run missing an identity field is None: without a user there is
+    A background run is returned with the task that owns it, so its decision wakes that task. Only a run missing an identity field is None: without a user there is
     no policy to resolve.
     """
     configurable: AgentConfigurable = configurable_of(request)
@@ -413,15 +412,8 @@ def read_gate_context(request: ToolCallRequest) -> GateContext | None:
     # Background owner for the resume driver: stamped on any approval this run
     # registers so the verdict can wake the right unit of work. Live runs leave
     # it unset — they resume through the executor inbox, never re-enqueueing.
-    owner_run_type: BackgroundOwner | None = None
-    owner_id: str | None = None
-    if background:
-        workflow_id = configurable.get("workflow_id") or ""
-        todo_id = configurable.get("active_todo_id") or ""
-        if workflow_id:
-            owner_run_type, owner_id = "workflow", workflow_id
-        elif todo_id:
-            owner_run_type, owner_id = "todo", todo_id
+    owner_id = (configurable.get("active_task_id") or None) if background else None
+    owner_run_type: BackgroundOwner | None = "task" if owner_id else None
     return GateContext(
         stream_id,
         user_id,
@@ -515,7 +507,7 @@ async def _judge(
                 prefs.standing_permissions,
                 tool_name=call.name,
                 integration=integration,
-                active_todo_id=configurable.get("active_todo_id"),
+                active_task_id=configurable.get("active_task_id"),
             ),
             standing_rules=tuple(
                 text

@@ -184,9 +184,6 @@ class UserOnboardingRow(Base):
         server_default="[]",
         comment="Social profiles found for the user, read whole",
     )
-    suggested_workflows: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
-    )
     house: Mapped[str | None] = mapped_column(Text)
     personality_phrase: Mapped[str | None] = mapped_column(Text)
     user_bio: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
@@ -236,7 +233,7 @@ class UserStandingPermissionRow(Base):
     user_id: Mapped[str] = user_id_column()
     id: Mapped[str] = mapped_column(Text, nullable=False)
     scope: Mapped[str] = mapped_column(Text, nullable=False)
-    todo_id: Mapped[str | None] = mapped_column(Text)
+    task_id: Mapped[str | None] = mapped_column(Text)
     integration: Mapped[str | None] = mapped_column(Text)
     tool: Mapped[str | None] = mapped_column(Text)
     grant: Mapped[str] = mapped_column(Text, nullable=False)
@@ -246,12 +243,12 @@ class UserStandingPermissionRow(Base):
     __table_args__ = (
         PrimaryKeyConstraint("user_id", "id"),
         # A task-scoped grant goes with its task.
-        owned_reference("todo_id", "todos", OnDelete.CASCADE),
-        Index("ix_user_standing_permissions_todo_id_user_id", "todo_id", "user_id"),
+        owned_reference("task_id", "tasks", OnDelete.CASCADE),
+        Index("ix_user_standing_permissions_task_id_user_id", "task_id", "user_id"),
         one_of("scope", members(PermissionScope)),
         CheckConstraint(
-            f"(scope = '{PermissionScope.TASK.value}') = (todo_id IS NOT NULL)",
-            name="task_scope_names_its_todo",
+            f"(scope = '{PermissionScope.TASK.value}') = (task_id IS NOT NULL)",
+            name="task_scope_names_its_task",
         ),
         CheckConstraint(
             "(integration IS NULL) <> (tool IS NULL)", name="names_integration_or_tool"
@@ -259,7 +256,7 @@ class UserStandingPermissionRow(Base):
         UniqueConstraint(
             "user_id",
             "scope",
-            "todo_id",
+            "task_id",
             "integration",
             "tool",
             name="user_standing_permissions_reach_key",

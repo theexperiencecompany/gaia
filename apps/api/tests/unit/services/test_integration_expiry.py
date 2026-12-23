@@ -158,7 +158,7 @@ class TestOneAccountOfSeveral:
         assert repo.save_accounts.await_args.kwargs["primary_account_id"] == "ca_1"
         assert outcome.integration_expired is False
         assert outcome.was_primary is False
-        assert outcome.stops_workflows is False
+        assert outcome.stops_tasks is False
 
     async def test_no_account_named_means_the_primary(self, repo: MagicMock) -> None:
         """The tool path runs unpinned calls as the primary, so that is what died."""
@@ -172,7 +172,7 @@ class TestOneAccountOfSeveral:
         assert _saved_accounts(repo) == {"ca_1": "connected", "ca_2": "expired"}
         assert outcome.was_primary is True
 
-    async def test_a_dead_primary_halts_workflows_even_with_another_account_alive(
+    async def test_a_dead_primary_halts_tasks_even_with_another_account_alive(
         self, repo: MagicMock
     ) -> None:
         """Workflow triggers are registered on the primary only."""
@@ -186,7 +186,7 @@ class TestOneAccountOfSeveral:
 
         assert outcome is not None
         assert outcome.integration_expired is False
-        assert outcome.stops_workflows is True
+        assert outcome.stops_tasks is True
 
     async def test_the_last_live_account_takes_the_integration_with_it(
         self, repo: MagicMock, log: MagicMock
@@ -301,7 +301,7 @@ class TestTheAnnouncement:
             integration_id=INTEGRATION_ID,
             paused_workflows=1,
         )
-        assert tell.facts == (AccountSignedOut(integration="Notion", paused_workflows=("Digest",)),)
+        assert tell.facts == (AccountSignedOut(integration="Notion", paused_tasks=("Digest",)),)
 
 
 class TestTheCauseIsReadFromAMachineTokenOnly:

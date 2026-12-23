@@ -33,9 +33,8 @@ const KeyboardShortcutsContext =
 
 // Route-based create actions config
 const ROUTE_ACTIONS = [
-  { prefix: "/todos", selector: "create-todo" },
+  { prefix: "/tasks", selector: "create-task" },
   { prefix: "/calendar", navigate: "/calendar?create=true" },
-  { prefix: "/workflows", selector: "create-workflow" },
   { prefix: "/integrations", selector: "create-integration" },
 ] as const;
 
@@ -100,8 +99,7 @@ export default function KeyboardShortcutsProvider({
 
   useHotkeys("g>d", () => routerRef.current.push("/dashboard"), HOTKEY_OPTIONS);
   useHotkeys("g>c", () => routerRef.current.push("/calendar"), HOTKEY_OPTIONS);
-  useHotkeys("g>t", () => routerRef.current.push("/todos"), HOTKEY_OPTIONS);
-  useHotkeys("g>w", () => routerRef.current.push("/workflows"), HOTKEY_OPTIONS);
+  useHotkeys("g>t", () => routerRef.current.push("/tasks"), HOTKEY_OPTIONS);
   useHotkeys(
     "g>h",
     () => {

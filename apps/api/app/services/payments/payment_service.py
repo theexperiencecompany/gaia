@@ -432,7 +432,7 @@ class DodoPaymentService:
         Both recovery routes end here, so neither can drift from the webhook:
         acted on only once Dodo reports it active and demonstrably this user's,
         then written by the same reducer the webhook goes through — which also
-        drops the cached plan tier and restores lapsed workflows.
+        drops the cached plan tier and restores lapsed tasks.
         """
         sub_data = DodoSubscriptionData.model_validate(remote.model_dump(mode="json"))
         if sub_data.status != SubscriptionStatus.ACTIVE.value:

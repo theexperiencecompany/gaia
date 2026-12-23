@@ -1,5 +1,5 @@
 ---
-title: "Workflows"
+title: "Tasks GAIA Does"
 description: "Automate repetitive tasks across your apps, no code required"
 icon: "bolt"
 ---
@@ -8,28 +8,24 @@ import { Chat } from "/snippets/chat-bubbles.jsx";
 
 Describe a task once in plain language, and GAIA runs it on a schedule, when something happens in a connected app, or when you click **Run**.
 
-<Frame>
-  <img src="/images/screenshots/workflows.webp" alt="GAIA workflows dashboard" />
-</Frame>
-
 <Chat
   messages={[
     { from: "user", text: "When a GitHub issue is labeled \"urgent\", create a task in Todoist and send me a Slack message" },
-    { from: "gaia", text: "Done, that workflow is set up and will run on its own from now on." },
+    { from: "gaia", text: "Done, that's set up and will run on its own from now on." },
   ]}
 />
 
-Each workflow is a **trigger** (Schedule, app Trigger, or Manual) plus one or more actions.
+Each one is what to do and **when** it starts: a time, an app's event, a change on a page, or another task finishing.
 
 <CardGroup cols={2}>
-  <Card title="Build Your First Workflow" icon="wand-magic-sparkles" href="/guides/building-workflows">
-    Pick a trigger, describe the steps, activate it.
+  <Card title="Give GAIA a Task" icon="wand-magic-sparkles" href="/guides/building-workflows">
+    Say what to do and when it starts.
   </Card>
   <Card title="Browse the Marketplace" icon="store" href="/guides/marketplace">
-    Install community workflows, or publish your own.
+    Copy one other people made, or publish your own.
   </Card>
 </CardGroup>
 
 <Note>
-  Connect an app before using it as a trigger. See [Connecting Integrations](/guides/connecting-integrations).
+  Connect an app before a task can start on its events. See [Connecting Integrations](/guides/connecting-integrations).
 </Note>

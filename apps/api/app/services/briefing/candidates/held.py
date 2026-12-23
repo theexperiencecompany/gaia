@@ -1,19 +1,19 @@
-"""Held results as candidates: what a workflow or todo run kept for the brief, the inbox desk's findings among them.
+"""Held results as candidates: what a task's run kept for the brief, the inbox desk's findings among them.
 
 A held report is carried by its first line alone: its body never reaches a prompt to be
 claimed from.
 """
 
-from app.constants.briefing import GAIA_APP_NAME, GAIA_SOURCE, BriefItemSource, BriefOutcome
+from app.constants.briefing import GAIA_APP_NAME, GAIA_SOURCE, BriefItemSource
 from app.constants.integrations import GMAIL_INTEGRATION_ID
-from app.db.repositories.todos import todo_repository
+from app.db.repositories.tasks import task_repository
 from app.models.brief_candidate_models import BriefCandidate, HeldResult
 from app.models.brief_item_models import ItemState
 from app.models.brief_models import PendingBriefItemDocument
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.formats import opening_line
 from app.services.briefing.held import held_text
-from app.services.todos.inbox_desk import INBOX_DESK_REF
+from app.services.tasks.desk import INBOX_DESK_REF
 from app.utils.artifact_utils import FILE_LINKS
 
 
@@ -23,11 +23,11 @@ async def held_candidates(
     """Return each held result; the inbox desk's are Gmail findings, the rest GAIA's own work."""
     if not held:
         return []
-    desk = await todo_repository.find_latest_by_external_ref(user_id, INBOX_DESK_REF)
+    desk = await task_repository.latest_about(user_id, INBOX_DESK_REF)
     candidates: list[BriefCandidate] = []
     for doc in held:
         from_desk = (
-            desk is not None and doc.source is BriefItemSource.TODO and doc.source_id == desk.id
+            desk is not None and doc.source is BriefItemSource.TASK and doc.task_id == desk.id
         )
         first = opening_line(doc.text)
         if from_desk:
@@ -53,8 +53,6 @@ async def held_candidates(
                 url=FILE_LINKS.conversation_page(doc.conversation_id)
                 if doc.source is BriefItemSource.ASK
                 else None,
-                # Only a workflow result is held from a run that succeeded; a todo run's report says itself how it went.
-                outcome=BriefOutcome.FINISHED if doc.source is BriefItemSource.WORKFLOW else None,
             )
         )
     return candidates

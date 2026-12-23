@@ -255,7 +255,7 @@ async def get_public_holo_card(card_id: str) -> PublicHoloCardResponse:
     """
     Get public holo card data by card ID (user ID).
     This endpoint is public and doesn't require authentication.
-    Returns basic profile info without sensitive data like workflows.
+    Returns basic profile info without sensitive data like tasks.
     """
     try:
         log.set(operation="get_public_holo_card", card_id=card_id)

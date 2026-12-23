@@ -3,7 +3,7 @@
 A sentence that credits GAIA ("I finished") or the user ("you finished") with done work it
 names, by slot or title, must credit whoever its lines say finished it. A sentence about exactly one fact (it links or slots that fact alone) may not call a failed item
 a success, a finished one a failure, or something still waiting on the user done, nor call
-another app's item a GAIA todo; nor may it type a figure (a date, a time, an amount) that only
+another app's item a GAIA task; nor may it type a figure (a date, a time, an amount) that only
 another fact's time or words hold. A figure in another fact's title names that fact ("the
 Mercury 2FA setup"), so it is never pinned on this one. A sentence that negates ("not yet",
 "hasn't") is left alone: it may be saying the item is not there yet.
@@ -15,7 +15,7 @@ or "it" points back at the last one's.
 import re
 
 from app.constants.briefing import GAIA_APP_NAME
-from app.constants.todos import TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.models.brief_item_models import ItemState
 from app.services.briefing.slots import (
     BriefFact,
@@ -37,12 +37,12 @@ _FINISHED = (
     r"(?:finished|completed|wrapped up|closed|did|knocked out|handled|got through|sorted)\b"
 )
 #: Who a sentence credits with finishing what it names, as the pattern that finds the credit.
-_CREDITS: dict[TodoCompleter, re.Pattern[str]] = {
-    TodoCompleter.GAIA: re.compile(rf"\b(?:I|I've|I have|{GAIA_APP_NAME}){_FINISHED}", re.I),
-    TodoCompleter.USER: re.compile(rf"\b(?:you|you've|you have){_FINISHED}", re.I),
+_CREDITS: dict[TaskCompleter, re.Pattern[str]] = {
+    TaskCompleter.GAIA: re.compile(rf"\b(?:I|I've|I have|{GAIA_APP_NAME}){_FINISHED}", re.I),
+    TaskCompleter.USER: re.compile(rf"\b(?:you|you've|you have){_FINISHED}", re.I),
 }
-_CREDITED_AS = {TodoCompleter.GAIA: "GAIA", TodoCompleter.USER: "the user"}
-_SAY_CREDITED = {TodoCompleter.GAIA: "GAIA finished them", TodoCompleter.USER: "they finished them"}
+_CREDITED_AS = {TaskCompleter.GAIA: "GAIA", TaskCompleter.USER: "the user"}
+_SAY_CREDITED = {TaskCompleter.GAIA: "GAIA finished them", TaskCompleter.USER: "they finished them"}
 _NEGATES = re.compile(r"\b(?:not|no longer|never|yet)\b|n't\b", re.IGNORECASE)
 
 #: The claims each item state cannot carry, as the pattern that finds them.

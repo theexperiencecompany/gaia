@@ -1,4 +1,4 @@
-"""Run gaia-save from GAIA's side, telling the watching todos once when saves start failing."""
+"""Run gaia-save from GAIA's side, telling the watching tasks once when saves start failing."""
 
 from typing import Protocol
 
@@ -27,12 +27,12 @@ class _SaveTarget(Protocol):
 
 
 def _save_failed_key(user_id: str) -> str:
-    """Redis flag: the last save failed and the todos were already told."""
+    """Redis flag: the last save failed and the tasks were already told."""
     return f"lab:save_failed:{user_id}"
 
 
 async def save_agents_home(user_id: str, sbx: _SaveTarget) -> bool:
-    """Run gaia-save; a failure wakes the watching todos once until a save succeeds again.
+    """Run gaia-save; a failure wakes the watching tasks once until a save succeeds again.
 
     A home whose setup failed has nothing to save; that setup failure is
     already logged and reported, so it is not reported again as a save.

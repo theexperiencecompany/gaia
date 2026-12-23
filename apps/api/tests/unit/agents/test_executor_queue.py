@@ -51,7 +51,6 @@ from app.constants.cache import (
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
 from app.constants.llm import LLMProviderName
-from app.constants.workflows import WorkflowDelivery
 from app.db.redis import redis_cache
 from app.models.agent_models import AgentConfigurable, ExecutorRunItem
 from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
@@ -350,7 +349,7 @@ class TestBuildRunItem:
                 AgentConfigurable,
                 {
                     "user_id": "u1",
-                    "workflow_id": "wf-1",
+                    "task_run_id": "wf-1",
                     # Not declared on AgentConfigurable — LangGraph's own runtime
                     # keys look like this and must never reach a stored item.
                     "not_owned": "dropped",
@@ -358,7 +357,7 @@ class TestBuildRunItem:
             ),
             identity=_identity(),
         )
-        assert item["configurable"] == {"user_id": "u1", "workflow_id": "wf-1"}
+        assert item["configurable"] == {"user_id": "u1", "task_run_id": "wf-1"}
         assert item["task_id"] == "task-7"
         assert item["user_message_id"] == "msg-1"
         assert item["conversation_id"] == CONVERSATION
@@ -556,9 +555,7 @@ class TestPrepareRunFromItem:
         assert prepared is not None
         stream_side.assert_called_once_with(prepared.run.stream_id, RunKind.QUEUED)
 
-    async def test_carries_the_user_and_workflow_context_from_the_item(
-        self, redis, stream_side
-    ) -> None:
+    async def test_carries_the_user_and_the_task_from_the_item(self, redis, stream_side) -> None:
         prepared = await prepare_run_from_item(
             CONVERSATION,
             _item(
@@ -566,9 +563,7 @@ class TestPrepareRunFromItem:
                     "user_id": "u1",
                     "email": "u1@x.com",
                     "user_name": "Uno",
-                    "workflow_id": "wf-1",
-                    "workflow_title": "Digest",
-                    "workflow_delivery": WorkflowDelivery.SILENT,
+                    "active_task_id": "task-1",
                 }
             ),
         )
@@ -579,9 +574,7 @@ class TestPrepareRunFromItem:
         assert run.conversation_id == CONVERSATION
         assert run.task_id == "task-7"
         assert run.user_message_id == "msg-1"
-        assert run.workflow_id == "wf-1"
-        assert run.workflow_title == "Digest"
-        assert run.workflow_delivery is WorkflowDelivery.SILENT
+        assert run.active_task_id == "task-1"
 
     async def test_bot_message_id_threads_into_the_resumed_run(self, redis, stream_side) -> None:
         """A HIL resume continues the ORIGINAL turn's message: the resumed run and the browser both need that id, or the client opens a second placeholder and renders its own tool accordion beside the first."""
@@ -600,54 +593,54 @@ class TestPrepareRunFromItem:
 
 
 @pytest.mark.regression
-class TestRunItemCarriesWorkflowExecution:
-    """The execution id exists only on the workflow task's wide event.
+class TestRunItemCarriesTheTasksRun:
+    """The task's run id exists only on the wide event of the job that runs it.
 
     A HIL resume rebuilds the run in some OTHER context (the approval request, the previous run's
     finalize), so the stored item has to carry it or the resumed run's calls are unattributable to
     the run.
     """
 
-    async def test_the_item_records_the_execution_in_flight(self) -> None:
-        from shared.py.wide_events import WorkflowContext, log, wide_task
+    async def test_the_item_records_the_run_in_flight(self) -> None:
+        from shared.py.wide_events import TaskRunContext, log, wide_task
 
-        async with wide_task("workflow_execution"):
-            log.set(workflow=WorkflowContext(id="wf-9", execution_id="exec-42"))
+        async with wide_task("execute_task_run"):
+            log.set(task_run=TaskRunContext(id="run-42", task_id="task-9"))
             item = build_run_item(
                 task="do it",
-                configurable={"user_id": "u1", "workflow_id": "wf-9"},
+                configurable={"user_id": "u1", "active_task_id": "task-9"},
                 identity=_identity(user_message_id=None),
             )
 
-        assert item["workflow_execution_id"] == "exec-42"
+        assert item["task_run_id"] == "run-42"
 
-    def test_a_run_supplies_its_own_execution_id_when_pausing(self) -> None:
+    def test_a_run_supplies_its_own_run_id_when_pausing(self) -> None:
         item = build_run_item(
             task="do it",
-            configurable={"user_id": "u1", "workflow_id": "wf-9"},
+            configurable={"user_id": "u1", "active_task_id": "task-9"},
             identity=_identity(user_message_id=None),
-            workflow_execution_id="exec-42",
+            task_run_id="run-42",
         )
 
-        assert item["workflow_execution_id"] == "exec-42"
+        assert item["task_run_id"] == "run-42"
 
-    async def test_a_resume_outside_any_boundary_still_knows_its_execution(
+    async def test_a_resume_outside_any_boundary_still_knows_its_run(
         self, redis, stream_side
     ) -> None:
         item = build_run_item(
             task="continue the task",
-            configurable={"user_id": "u1", "workflow_id": "wf-9"},
+            configurable={"user_id": "u1", "active_task_id": "task-9"},
             identity=_identity(user_message_id=None),
-            workflow_execution_id="exec-42",
+            task_run_id="run-42",
         )
 
         # No wide-event boundary here on purpose: this is the approval
-        # request's context, where the workflow task's stamp never existed.
+        # request's context, where the task run's stamp never existed.
         prepared = await prepare_run_from_item(CONVERSATION, item)
 
         assert prepared is not None
-        assert prepared.run.workflow_id == "wf-9"
-        assert prepared.run.workflow_execution_id == "exec-42"
+        assert prepared.run.active_task_id == "task-9"
+        assert prepared.run.task_run_id == "run-42"
 
 
 class TestReclaimDeadLock:

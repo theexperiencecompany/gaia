@@ -36,17 +36,3 @@ class TestNotesNotFound:
             response = await test_client.delete("/api/v1/notes/does-not-exist")
         assert response.status_code == 404, response.text
         assert response.json()["message"] == "Note not found"
-
-
-@pytest.mark.integration
-class TestRemindersNotFound:
-    """The reminders GET handler raises 404 for a missing id; it must not be masked."""
-
-    async def test_get_missing_reminder_returns_404(self, test_client) -> None:
-        with patch(
-            "app.api.v1.endpoints.reminders.reminder_scheduler.get_reminder",
-            new=AsyncMock(return_value=None),
-        ):
-            response = await test_client.get("/api/v1/reminders/does-not-exist")
-        assert response.status_code == 404, response.text
-        assert "not found" in response.json()["message"].lower()

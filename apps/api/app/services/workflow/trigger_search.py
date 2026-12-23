@@ -1,21 +1,18 @@
 """
-Trigger search service - semantic search over workflow triggers.
+Trigger search service - semantic search over task triggers.
 
 This module provides functionality to:
 1. Search for triggers matching natural language queries using pgvector search
-2. Get configuration schemas for specific triggers
-3. Check user connection status for integrations
+2. Check user connection status for integrations
 
 Triggers are indexed into the catalog by trigger_catalog.py at startup.
 """
 
-from app.config.oauth_config import all_integrations
 from app.constants.catalog import TRIGGERS_NAMESPACE
 from app.constants.log_tags import LogTag
 from app.db.vector.catalog_store import get_catalog_store
 from app.models.trigger_config import (
     IndexedTriggerValue,
-    TriggerSearchConfigField,
     TriggerSearchResult,
 )
 from shared.py.wide_events import log
@@ -31,7 +28,7 @@ class TriggerSearchService:
         user_id: str,
         limit: int = 15,
     ) -> list[TriggerSearchResult]:
-        """Search for triggers matching the query via semantic search, with connection status and config_fields."""
+        """Search for triggers matching the query via semantic search, with connection status."""
         from app.services.oauth.oauth_service import check_integration_status
 
         store = await get_catalog_store()
@@ -43,7 +40,7 @@ class TriggerSearchService:
             limit=limit,
         )
 
-        # Enrich with connection status and config_fields
+        # Enrich with connection status
         enriched: list[TriggerSearchResult] = []
         checked_integrations: dict[str, bool] = {}
 
@@ -68,36 +65,13 @@ class TriggerSearchService:
 
             enriched.append(
                 TriggerSearchResult(
-                    trigger_slug=value.slug,
-                    trigger_name=value.name,
+                    event=value.event,
+                    name=value.name,
                     description=value.description,
                     integration_id=integration_id,
                     integration_name=value.integration_name,
                     is_connected=checked_integrations[integration_id],
-                    config_fields=cls.config_fields(value.slug),
                 )
             )
 
         return enriched
-
-    @staticmethod
-    def config_fields(trigger_slug: str) -> dict[str, TriggerSearchConfigField]:
-        """Return the trigger's config fields by name; empty when the trigger is unknown or has none."""
-        for integration in all_integrations():
-            for trigger in integration.associated_triggers or []:
-                if trigger.slug != trigger_slug:
-                    continue
-                schema = trigger.workflow_trigger_schema
-                if schema is None:
-                    return {}
-                # Every config field carries a default, so none is required.
-                return {
-                    name: TriggerSearchConfigField(
-                        type=field.type,
-                        description=field.description,
-                        default=field.default,
-                        required=False,
-                    )
-                    for name, field in schema.config_schema.items()
-                }
-        return {}

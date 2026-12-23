@@ -1,22 +1,23 @@
 "use client";
 
+import type { TaskTemplateResponse } from "@shared/api/generated";
 import { useRef } from "react";
 
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import PublishWorkflowCTA from "@/features/use-cases/components/PublishWorkflowCTA";
+import TemplateCard from "@/features/use-cases/components/TemplateCard";
 import UseCaseSection from "@/features/use-cases/components/UseCaseSection";
-import type { CommunityWorkflow } from "@/features/workflows/api/workflowApi";
-import UnifiedWorkflowCard from "@/features/workflows/components/shared/UnifiedWorkflowCard";
 
 // The community grid's first row (lg:grid-cols-4): the server renders it in the first viewport.
 const COMMUNITY_FIRST_ROW = 4;
 
 interface UseCasesPageClientProps {
-  communityWorkflows: CommunityWorkflow[];
+  /** What people published, without copies of GAIA's own. */
+  community: TaskTemplateResponse[];
 }
 
 export default function UseCasesPageClient({
-  communityWorkflows,
+  community,
 }: UseCasesPageClientProps) {
   const contentRef = useRef(null);
 
@@ -44,7 +45,7 @@ export default function UseCasesPageClient({
               Discover what others are building with GAIA
             </p>
           </div>
-          {communityWorkflows.length === 0 ? (
+          {community.length === 0 ? (
             <div className="flex h-48 items-center justify-center">
               <div className="text-zinc-400">
                 No community workflows available yet
@@ -52,17 +53,12 @@ export default function UseCasesPageClient({
             </div>
           ) : (
             <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
-              {communityWorkflows.map((workflow, index) => (
-                <UnifiedWorkflowCard
-                  key={workflow.id}
-                  communityWorkflow={workflow}
-                  useBlurEffect={true}
-                  variant="community"
-                  showCreator={true}
+              {community.map((template, index) => (
+                <TemplateCard
+                  key={template.id}
+                  template={template}
+                  isBlurred
                   imageLoading={index < COMMUNITY_FIRST_ROW ? "eager" : "lazy"}
-                  href={
-                    workflow.slug ? `/use-cases/${workflow.slug}` : undefined
-                  }
                 />
               ))}
             </div>

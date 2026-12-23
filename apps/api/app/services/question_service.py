@@ -11,34 +11,22 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from app.agents.prompts.wait_prompts import question_answered_brief
-from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
-from app.constants.waits import (
-    QUESTION_ANSWERED_TRIGGER,
-    WAIT_MET_CONTEXT_KEY,
-    WaitCondition,
-    WaiterKind,
-)
+from app.constants.waits import WaitCondition, WaiterKind
+from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
-from app.models.trigger_subscription_models import TriggerOrigin
+from app.models.task_models import TaskAnswer
 from app.models.user_models import AuthenticatedUser
-from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitKey, WaitUpdate
+from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.services.analytics_service import capture
 from app.services.wait_service import waiter_of
-from app.services.workflow.queue_service import WorkflowQueueService
-from app.utils.redis_utils import RedisPoolManager
-from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import QuestionAnswered, QuestionAsked
 
 QUESTION = WaitCondition.QUESTION_ANSWERED
 #: What closed an open question: the user's reply, the event it waited on, or a new run of its owner.
-ClosedBy = Literal["reply", "event", "new_run"]
-
-
-class QuestionNotResumedError(RuntimeError):
-    """An answered question's run could not be queued; the answer is not lost silently."""
+ClosedBy = Literal["reply", "event", "new_run", "task_over"]
 
 
 async def ask_question(
@@ -93,12 +81,6 @@ async def questions_sent_to(user_id: str, reply_to: str) -> list[WaitDocument]:
     return await wait_repository.find_open(user_id, QUESTION, reply_to=reply_to)
 
 
-async def open_todo_questions(user_id: str) -> dict[str, str]:
-    """Return the question each of the user's tracked todos is waiting on, by todo id."""
-    asked = await wait_repository.find_open(user_id, QUESTION, waiter=WaiterKind.TODO)
-    return {wait.waiter_id: wait.subject_name for wait in asked}
-
-
 async def take_question_of(
     user_id: str, waiter: WaiterKind, waiter_id: str, via: ClosedBy
 ) -> WaitDocument | None:
@@ -130,40 +112,38 @@ async def close_question(question: WaitDocument, via: ClosedBy) -> bool:
 async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy) -> bool:
     """Close the question and continue its owner's run with the answer; False when it was already closed.
 
-    A todo runs again on the thread that asked, a workflow fires with the answer in its
-    context, a chat's executor is handed the answer in the chat that asked, whichever chat the
-    user answered in. A chat's own question answered in that chat is closed by the dispatch that
+    A task runs again on the thread that asked; a chat's executor is handed the answer in the
+    chat that asked, whichever chat the user answered in. A chat's own question answered in that chat is closed by the dispatch that
     carries its answer on (call_executor), which does not come through here.
     """
+    if question.waiter is WaiterKind.TASK:
+        return await _answer_task(question, answer, via)
     if not await close_question(question, via):
         return False
-    match question.waiter:
-        case WaiterKind.TODO:
-            origin = TriggerOrigin(
-                subscription_id=question.id,
-                trigger_name=QUESTION_ANSWERED_TRIGGER,
-                payload=QuestionAnsweredPayload(
-                    conversation_id=question.subject_id,
-                    question=question.subject_name,
-                    answer=answer,
-                ).model_dump(),
-            )
-            pool = await RedisPoolManager.get_pool()
-            await enqueue_worker_job(pool, EXECUTE_TRACKED_TODO_TASK, question.waiter_id, origin)
-        case WaiterKind.WORKFLOW:
-            brief = question_answered_brief(question.subject_name, answer)
-            if not await WorkflowQueueService.queue_workflow_execution(
-                question.waiter_id, question.user_id, context={WAIT_MET_CONTEXT_KEY: brief}
-            ):
-                raise QuestionNotResumedError(question.waiter_id)
-        case WaiterKind.CHAT:
-            from app.agents.core.background.executor_runner import (  # noqa: PLC0415 -- the executor runner reaches this module through the tracked-todo service, so a top-level import is circular
-                deliver_to_executor,
-            )
+    from app.agents.core.background.executor_runner import (  # noqa: PLC0415 -- the executor runner reaches this module through the task tools, so a top-level import is circular
+        deliver_to_executor,
+    )
 
-            await deliver_to_executor(
-                question.waiter_id,
-                AuthenticatedUser(user_id=question.user_id),
-                question_answered_brief(question.subject_name, answer),
-            )
+    await deliver_to_executor(
+        question.waiter_id,
+        AuthenticatedUser(user_id=question.user_id),
+        question_answered_brief(question.subject_name, answer),
+    )
     return True
+
+
+@unit_of_work
+async def _answer_task(question: WaitDocument, answer: str, via: ClosedBy) -> bool:
+    """Close a task's question and keep its answer for the run that goes on, both or neither."""
+    if not await close_question(question, via):
+        return False
+    return await task_event_repository.answer(
+        question.user_id,
+        question.waiter_id,
+        f"question:{question.id}:{question.created_at.isoformat()}",
+        TaskAnswer(
+            note=question_answered_brief(question.subject_name, answer),
+            conversation_id=question.subject_id,
+        ),
+        datetime.now(UTC),
+    )

@@ -24,9 +24,7 @@ import { MCPAppLoading } from "@/features/chat/components/tools/MCPAppLoading";
 import { IntegrationListSection } from "@/features/integrations/components/IntegrationListSection";
 import EmailListCard from "@/features/mail/components/EmailListCard";
 import { WeatherCard } from "@/features/weather/components/WeatherCard";
-import WorkflowCreatedCard from "@/features/workflows/components/WorkflowCreatedCard";
-import WorkflowDraftCard from "@/features/workflows/components/WorkflowDraftCard";
-import { draftFromLegacyCard } from "@/features/workflows/utils/draftedWorkflow";
+import { PastWorkflowCard } from "../../PastWorkflowCard";
 import ApprovalRequestGroup from "../ApprovalRequestGroup";
 import { BriefMessageCard } from "../BriefMessageCard";
 import BrowserTaskSection from "../BrowserTaskSection";
@@ -42,6 +40,7 @@ import FileArtifactSection from "../FileArtifactSection";
 import GoogleDocsSection from "../GoogleDocsSection";
 import MemoryCard from "../MemoryCard";
 import NotificationListSection from "../NotificationListSection";
+import PastTodosCard from "../PastTodosCard";
 import PeopleSearchSection from "../PeopleSearchSection";
 import RateLimitCard from "../RateLimitCard";
 import RedditCommentSection from "../RedditCommentSection";
@@ -51,7 +50,7 @@ import RedditSearchSection from "../RedditSearchSection";
 import ScreenshotSection from "../ScreenshotSection";
 import SendNotificationSection from "../SendNotificationSection";
 import SupportTicketSection from "../SupportTicketSection";
-import TodoSection from "../TodoSection";
+import TasksCard from "../TasksCard";
 import TwitterSearchSection from "../TwitterSearchSection";
 import TwitterUserSection from "../TwitterUserSection";
 
@@ -191,7 +190,8 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
     <ArtifactCard card={ArtifactCardDataSchema.parse(data)} />
   ),
 
-  todo_data: (data) => <TodoSection card={data} />,
+  task_data: (data) => <TasksCard card={data} />,
+  todo_data: (data) => <PastTodosCard card={data} />,
   notification_data: (data) => (
     <NotificationListSection
       notifications={data.notifications}
@@ -318,10 +318,12 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
   },
 
   workflow_draft: (data) => (
-    <WorkflowDraftCard draft={draftFromLegacyCard(data)} />
+    <PastWorkflowCard title={data.suggested_title} description={data.prompt} />
   ),
 
-  workflow_created: (data) => <WorkflowCreatedCard workflow={data} />,
+  workflow_created: (data) => (
+    <PastWorkflowCard title={data.title} description={data.description} />
+  ),
 
   mcp_app: (data) => <MCPAppRenderer data={data} />,
 

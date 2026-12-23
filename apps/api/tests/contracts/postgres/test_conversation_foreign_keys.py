@@ -31,8 +31,8 @@ async def _count(engine: AsyncEngine, sql: str, **params: object) -> object:
 
 
 async def _seed_rows_naming(engine: AsyncEngine, conversation_id: str) -> str:
-    """Seed one row of each table that names the conversation; return the todo's id."""
-    todo_id = new_object_id()
+    """Seed one row of each table that names the conversation; return the task's id."""
+    task_id = new_object_id()
     await _execute(
         engine,
         "INSERT INTO files (user_id, file_id, filename, type, size, url, created_at,"
@@ -53,7 +53,7 @@ async def _seed_rows_naming(engine: AsyncEngine, conversation_id: str) -> str:
     await _execute(
         engine,
         "INSERT INTO pending_brief_items (id, user_id, source, source_title,"
-        " conversation_id, text, created_at) VALUES (:id, :u, 'todo', 't', :c, 'x', :at)",
+        " conversation_id, text, created_at) VALUES (:id, :u, 'task', 't', :c, 'x', :at)",
         id=new_object_id(),
         u=UID,
         c=conversation_id,
@@ -61,8 +61,9 @@ async def _seed_rows_naming(engine: AsyncEngine, conversation_id: str) -> str:
     )
     await _execute(
         engine,
-        "INSERT INTO todos (id, user_id, title, source_conversation_id) VALUES (:id, :u, 't', :c)",
-        id=todo_id,
+        "INSERT INTO tasks (id, user_id, title, assignee, source_conversation_id)"
+        " VALUES (:id, :u, 't', 'gaia', :c)",
+        id=task_id,
         u=UID,
         c=conversation_id,
     )
@@ -73,7 +74,7 @@ async def _seed_rows_naming(engine: AsyncEngine, conversation_id: str) -> str:
         u=UID,
         c=conversation_id,
     )
-    return todo_id
+    return task_id
 
 
 async def test_deleting_a_conversation_takes_its_chat_rows_and_unlinks_the_rest(
@@ -82,7 +83,7 @@ async def test_deleting_a_conversation_takes_its_chat_rows_and_unlinks_the_rest(
     await ConversationLogStore(ConversationLogRepository(), FakeClock()).append(
         conversation, UID, user("u1")
     )
-    todo_id = await _seed_rows_naming(pg_engine, conversation)
+    task_id = await _seed_rows_naming(pg_engine, conversation)
 
     assert await ConversationRepository().delete(conversation, user_id=UID)
 
@@ -96,7 +97,7 @@ async def test_deleting_a_conversation_takes_its_chat_rows_and_unlinks_the_rest(
     )
     assert left == 0
     kept = await _count(
-        pg_engine, "SELECT source_conversation_id IS NULL FROM todos WHERE id = :t", t=todo_id
+        pg_engine, "SELECT source_conversation_id IS NULL FROM tasks WHERE id = :t", t=task_id
     )
     assert kept is True
     unlinked = await _count(

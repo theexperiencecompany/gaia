@@ -1,7 +1,7 @@
 """Dev-only identity + seeding service.
 
 Bootstraps users and sample data for agent-driven end-to-end testing. Every
-write reuses the real production path (store_user_info, create_todo,
+write reuses the real production path (store_user_info, create_task,
 create_conversation_service, PlatformLinkService.link_account) so seeded
 shapes can never drift from what the app actually produces. Mounted only in
 development behind the auth bypass — see create_app.
@@ -22,10 +22,10 @@ from app.constants.payments import (
     DEV_SUBSCRIPTION_PREFIX,
 )
 from app.constants.platform_links import Platform
+from app.constants.tasks import TASK_OPEN_MAX
 from app.db.repositories.conversations import conversation_repository
-from app.db.repositories.projects import project_repository
 from app.db.repositories.subscriptions import subscription_repository
-from app.db.repositories.todos import todo_repository
+from app.db.repositories.tasks import task_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.chat_models import ConversationModel, ConversationSource
@@ -38,7 +38,6 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
-from app.models.todo_models import TodoModel
 from app.models.user_models import (
     AuthenticatedUser,
     BioStatus,
@@ -52,6 +51,7 @@ from app.schemas.dev_schemas import (
     SeedDevDataRequest,
     SeedDevDataResponse,
 )
+from app.schemas.tasks import TaskCreateRequest
 from app.services.conversation_service import create_conversation_service
 from app.services.dev_postmarks_seed import seed_dev_editions, seed_dev_postmarks
 from app.services.files import FileService
@@ -64,9 +64,9 @@ from app.services.platform_link_service import (
     PlatformLinkService,
     link_conflict_error,
 )
-from app.services.todos.todo_service import TodoService
-from app.services.triggers.subscription_service import teardown_subscriptions
+from app.services.tasks.writing import create_task, delete_task
 from app.utils.errors import create_error
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 
@@ -142,6 +142,28 @@ async def attach_dev_file(
     return document
 
 
+@unit_of_work
+async def _seed_rows(user: UserDocument, request: SeedDevDataRequest) -> None:
+    """Give a dev user the plan, tasks and conversations asked for."""
+    if request.pro:
+        await _grant_dev_pro(user.id)
+    for i in range(request.tasks):
+        await create_task(
+            user.id,
+            TaskCreateRequest(title=f"Sample task {i + 1}"),
+            user.timezone or Timezone.utc().value,
+        )
+    for i in range(request.conversations):
+        await create_conversation_service(
+            ConversationModel(
+                conversation_id=f"dev-seed-{user.id}-{i + 1}",
+                description=f"Sample conversation {i + 1}",
+                source=ConversationSource.WEB,
+            ),
+            AuthenticatedUser(user_id=user.id),
+        )
+
+
 async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
     """Create deterministic sample data for an existing dev user via real services."""
     for platform in request.platform_links:
@@ -201,26 +223,7 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
     except (PlatformAccountTakenError, AccountHasDifferentPlatformError) as e:
         raise link_conflict_error(e) from e
 
-    if request.pro:
-        await _grant_dev_pro(user_id)
-
-    await asyncio.gather(
-        *(
-            TodoService.create_todo(TodoModel(title=f"Sample todo {i + 1}"), user_id)
-            for i in range(request.todos)
-        ),
-        *(
-            create_conversation_service(
-                ConversationModel(
-                    conversation_id=f"dev-seed-{user_id}-{i + 1}",
-                    description=f"Sample conversation {i + 1}",
-                    source=ConversationSource.WEB,
-                ),
-                AuthenticatedUser(user_id=user_id),
-            )
-            for i in range(request.conversations)
-        ),
-    )
+    await _seed_rows(user, request)
     await seed_dev_postmarks(user, request.postmarks)
     await seed_dev_editions(user, request.editions)
     for title in request.notifications:
@@ -230,7 +233,7 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
         f"{LogTag.DEV} seeded dev data",
         email=request.email,
         user_id=user_id,
-        todos=request.todos,
+        tasks=request.tasks,
         conversations=request.conversations,
         postmarks=request.postmarks,
         editions=request.editions,
@@ -240,7 +243,7 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
     return SeedDevDataResponse(
         email=request.email,
         user_id=user_id,
-        todos_created=request.todos,
+        tasks_created=request.tasks,
         conversations_created=request.conversations,
         postmarks_created=request.postmarks,
         editions_created=request.editions,
@@ -293,23 +296,20 @@ async def _holds_other_account(user_id: str, platform: str, platform_user_id: st
 
 
 async def delete_dev_user(email: str) -> DeleteDevUserResponse:
-    """Remove a dev user and the todos, conversations, projects and subscriptions it owns."""
+    """Remove a dev user with the tasks and conversations it owns."""
     user = await require_dev_user(email)
     user_id = user.id
 
-    # Same rule as every other delete path: unregister while the documents still
-    # name their Composio triggers. Dev accounts are exactly where orphaned
-    # triggers accumulate unnoticed, because nobody is watching that Composio org.
-    for todo in await todo_repository.list_for_user(user_id):
-        if todo.trigger_subscriptions and todo.id:
-            await teardown_subscriptions(todo.id, user_id, reason="user_deleted")
-
     @unit_of_work
     async def delete_rows() -> DevDeletedCounts:
+        # The apps behind their triggers are told while the rows still name what they send.
+        tasks = await task_repository.page_after(None, limit=TASK_OPEN_MAX, user_id=user_id)
+        for task in tasks:
+            if task.parent_id is None:
+                await delete_task(user_id, task.id)
         return DevDeletedCounts(
-            todos=await todo_repository.delete_all_for_user(user_id),
+            tasks=len(tasks),
             conversations=len(await conversation_repository.delete_all_for_user(user_id)),
-            projects=await project_repository.delete_all_for_user(user_id),
             user=int(await user_repository.delete(user_id)),
         )
 
@@ -318,8 +318,7 @@ async def delete_dev_user(email: str) -> DeleteDevUserResponse:
         f"{LogTag.DEV} deleted dev user",
         email=email,
         user_id=user_id,
-        todos=deleted.todos,
+        tasks=deleted.tasks,
         conversations=deleted.conversations,
-        projects=deleted.projects,
     )
     return DeleteDevUserResponse(email=email, user_id=user_id, deleted=deleted)

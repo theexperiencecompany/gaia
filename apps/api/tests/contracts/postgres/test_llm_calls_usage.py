@@ -13,10 +13,12 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 import time_machine
 
 from app.config.rate_limits import RateLimitPeriod
+from app.constants.chat import ConversationSource
 from app.constants.llm import BackgroundCostChannel
 from app.db.repositories.llm_calls import DailyUsage, LLMCallsRepository
 from app.db.unit_of_work import current_unit, unit_of_work
@@ -205,22 +207,6 @@ class TestDailyUsage:
         assert day.count == 1
 
 
-class TestCostSince:
-    async def test_a_user_with_no_calls_has_spent_nothing(self, repo):
-        assert await repo.cost_since(USER, NOON) == 0.0
-
-    async def test_it_sums_only_the_users_calls_from_the_instant_on(self, repo):
-        await _write(
-            repo,
-            _call(cost_usd=0.5),
-            _call(cost_usd=0.25, at=NOON + timedelta(hours=1)),
-            _call(cost_usd=0.125, at=NOON - timedelta(hours=1)),
-            _call(user=OTHER, cost_usd=4.0),
-        )
-
-        assert await repo.cost_since(USER, NOON) == 0.75
-
-
 class TestCrossUserFigures:
     @pytest.fixture(autouse=True)
     async def _three_users(self, repo: LLMCallsRepository) -> None:
@@ -288,16 +274,20 @@ class TestCrossUserFigures:
         assert latest == {USER: "2026-03-04", OTHER: "2026-03-04", THIRD: "2026-03-04"}
 
 
+@pytest.mark.usefixtures("repo")
 class TestAgainstTheBudgetWindows:
     async def test_one_metered_call_reads_the_same_in_the_ledger_the_budget_and_the_heatmap(
-        self, repo
+        self, pg_engine: AsyncEngine
     ):
         """The seam writes the Redis windows and the ledger row from one priced call; the heatmap sums the row."""
         usage = TokenUsage(
             input_tokens=1200, output_tokens=300, cached_tokens=800, reasoning_tokens=40
         )
         context = LLMCallContext(
-            agent_name="comms_agent", background=False, charge_to_budget=True, channel="web"
+            agent_name="comms_agent",
+            background=False,
+            charge_to_budget=True,
+            channel=ConversationSource.WEB,
         )
         with time_machine.travel(NOON, tick=False):
             for request in ("req-1", "req-1", "req-2"):
@@ -313,11 +303,14 @@ class TestAgainstTheBudgetWindows:
 
             activity = await get_activity(USER, 2, UTC_ZONE)
             budget_spent = await get_cost(USER, RateLimitPeriod.DAY)
-        ledger_spent = await repo.cost_since(USER, datetime(2026, 3, 4, tzinfo=UTC))
+        async with pg_engine.connect() as connection:
+            ledger_spent = await connection.scalar(
+                text("SELECT sum(cost_usd) FROM llm_calls WHERE user_id = :user"), {"user": USER}
+            )
 
         today = activity.days[-1]
         assert (today.count, activity.total) == (2, 2)
         assert (today.input_tokens, today.output_tokens) == (3600, 900)
         assert (today.cached_tokens, today.reasoning_tokens) == (2400, 120)
         assert budget_spent == pytest.approx(0.06)
-        assert ledger_spent == pytest.approx(budget_spent)
+        assert float(ledger_spent) == pytest.approx(budget_spent)

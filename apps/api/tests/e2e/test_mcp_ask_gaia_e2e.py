@@ -1,7 +1,7 @@
 """E2E: an outside app asks GAIA over MCP, and GAIA's own agent answers it, on live infra.
 
 Real: the MCP server and client, ask_gaia's send and wait, the step and the comms graph, the
-executor graph on the Postgres checkpointer, and on Postgres the HIL gate and ledger, the todo
+executor graph on the Postgres checkpointer, and on Postgres the HIL gate and ledger, the task
 store, the conversation log and the app's grant row. Substituted: both graphs' model (scripted),
 the tool store, the memory engine and the WebSocket fan-out (the e2e step stack), and the /mcp
 sign-in and the app's client record (the app's principal is injected, as tests/connected_app_mcp.py
@@ -28,7 +28,7 @@ from app.api import mcp_server
 from app.constants.connected_apps import ASK_GAIA_WAIT_SECONDS
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.connected_app_grants import connected_app_grant_repository
-from app.db.repositories.todos import todo_repository
+from app.db.repositories.tasks import task_repository
 from app.models.connected_app_models import ConnectedAppGrantDocument, ConnectedAppScope
 from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
@@ -36,13 +36,13 @@ from app.utils.artifact_utils import FILE_LINKS
 from tests.connected_app_mcp import mcp_client_session
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
-from tests.e2e._harness.step_stack import OpenStack
-from tests.e2e.test_tracked_todo_chat_e2e import (
+from tests.e2e._harness.scripts import (
     REPORT,
     ask_before,
     executor_run,
     gated_run,
 )
+from tests.e2e._harness.step_stack import OpenStack
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("app_name")]
 
@@ -207,8 +207,8 @@ class TestWhatAnAskCanReach:
                 "execute",
                 {
                     "task_description": "add the todo",
-                    "tool_name": "create_todo",
-                    "data": {"title": TODO_TITLE},
+                    "tool_name": "create_task",
+                    "data": {"title": TODO_TITLE, "who": "user"},
                 },
                 call_id="tc_todo",
             ),
@@ -237,5 +237,5 @@ class TestWhatAnAskCanReach:
         )
         assert TODO_TITLE in results["tc_todo"]
         assert TODO_TITLE in [
-            todo.title for todo in await todo_repository.list_for_user(owner.user_id)
+            task.title for task in await task_repository.list_open(owner.user_id, limit=10)
         ]

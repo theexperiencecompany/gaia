@@ -67,7 +67,7 @@ def gather_artifacts(work: TrackedWork) -> dict[str, ArtifactFact]:
         todo_id = doc.id
         if todo_id in out:
             continue
-        canvas = doc.canvas_content or ""
+        canvas = doc.canvas or ""
         out[todo_id] = ArtifactFact(
             snippet=_deliverable_snippet(canvas) if todo_id in finished_ids else "",
             chars=deliverable_size(canvas),

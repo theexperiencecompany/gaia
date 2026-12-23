@@ -124,12 +124,10 @@ def test_a_renamed_route_or_query_parameter_is_caught() -> None:
     plans = next(t for t in API_TARGETS if t.name == "plans")
     renamed = json.loads(json.dumps(spec))
     renamed["paths"]["/api/v1/payments/plans"]["get"]["parameters"][0]["name"] = "only_active"
-    renamed["paths"]["/api/v1/workflows/catalog"] = renamed["paths"].pop(
-        "/api/v1/workflows/explore"
-    )
+    renamed["paths"]["/api/v1/task-catalog"] = renamed["paths"].pop("/api/v1/task-templates")
 
     assert contract_problems(plans, renamed) == [
         "query parameter 'active_only' is not in the route"
     ]
     with pytest.raises(AssertionError, match="no such route"):
-        contract_problems(next(t for t in API_TARGETS if t.name == "workflows-explore"), renamed)
+        contract_problems(next(t for t in API_TARGETS if t.name == "task-templates"), renamed)

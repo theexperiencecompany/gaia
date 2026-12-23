@@ -10,7 +10,6 @@ import {
   PencilEdit01Icon,
   Settings01Icon,
   WhatsappIcon,
-  ZapIcon,
 } from "@icons";
 import type { ReactNode } from "react";
 import { DEFAULT_SETTINGS_PATH } from "@/features/settings/config/sectionKeys";
@@ -47,10 +46,10 @@ const PAGE_ITEMS: MenuItemConfig[] = [
     path: "/calendar",
   },
   {
-    id: "todos",
-    label: "Todos",
+    id: "tasks",
+    label: "Tasks",
     icon: <CheckmarkCircle02Icon width={18} height={18} />,
-    path: "/todos",
+    path: "/tasks",
   },
 
   {
@@ -58,12 +57,6 @@ const PAGE_ITEMS: MenuItemConfig[] = [
     label: "Integrations",
     icon: <ConnectIcon width={18} height={18} />,
     path: "/integrations",
-  },
-  {
-    id: "workflows",
-    label: "Workflows",
-    icon: <ZapIcon width={18} height={18} />,
-    path: "/workflows",
   },
   {
     id: "briefings",

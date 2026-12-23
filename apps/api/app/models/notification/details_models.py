@@ -1,6 +1,6 @@
 """What a notification is about: one model per kind, told apart by the kind every one carries.
 
-An id naming a todo, workflow, reminder, approval or conversation is None once that row is
+An id naming a task, approval or conversation is None once that row is
 deleted: the notification is history and outlives it.
 """
 
@@ -12,87 +12,17 @@ from app.constants.notifications import NotificationKind
 from app.models.brief_view_models import BriefEditionNotification, BriefNoteNotification
 
 
-class TodoNotification(BaseModel):
-    """A notification about one todo: its run's result, or what its health check found."""
+class TaskNotification(BaseModel):
+    """A notification about one task: its run's result, or what it needs."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal[NotificationKind.TODO]
-    todo_id: str | None
-
-
-class TodoFailedNotification(BaseModel):
-    """A scheduled todo that stopped after using up its attempts."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal[NotificationKind.TODO_FAILED]
-    todo_id: str | None
-    retry_count: int = Field(ge=1)
-
-
-class TodoTriggerFiredNotification(BaseModel):
-    """An event a todo's trigger subscription watches fired."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal[NotificationKind.TODO_TRIGGER_FIRED]
-    todo_id: str | None
-    subscription_id: str
-
-
-class DormantTodosNotification(BaseModel):
-    """The digest of the user's todos left idle."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal[NotificationKind.DORMANT_TODOS]
-    todo_count: int = Field(ge=1)
-
-
-class ReminderNotification(BaseModel):
-    """A reminder that came due."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal[NotificationKind.REMINDER]
-    reminder_id: str | None
-
-
-class WorkflowCompletedNotification(BaseModel):
-    """A finished workflow run; its result is in the conversation."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal[NotificationKind.WORKFLOW_COMPLETED]
-    workflow_id: str | None
-    conversation_id: str | None
-
-
-class WorkflowFailedNotification(BaseModel):
-    """A workflow run that errored or that a limit stopped."""
-
-    model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
-
-    kind: Literal[NotificationKind.WORKFLOW_FAILED]
-    workflow_id: str | None
-    error_type: str | None = Field(
-        default=None, description="The exception's class name, when the worker saw it."
-    )
-
-
-class WorkflowPausedNotification(BaseModel):
-    """A workflow paused until the integrations it needs are connected."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal[NotificationKind.WORKFLOW_PAUSED]
-    workflow_id: str | None
-    missing_integrations: list[str] = Field(min_length=1)
+    kind: Literal[NotificationKind.TASK]
+    task_id: str | None
 
 
 class IntegrationExpiredNotification(BaseModel):
-    """An integration whose connection expired, and how many workflows it paused."""
+    """An integration whose connection expired, and how many tasks it paused."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -102,7 +32,7 @@ class IntegrationExpiredNotification(BaseModel):
 
 
 class SystemWorkflowsProvisionedNotification(BaseModel):
-    """Connecting an integration set up its system workflows."""
+    """Connecting an integration set up its built-in tasks."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -149,14 +79,7 @@ class QuestionNotification(BaseModel):
 NotificationDetails = Annotated[
     BriefEditionNotification
     | BriefNoteNotification
-    | TodoNotification
-    | TodoFailedNotification
-    | TodoTriggerFiredNotification
-    | DormantTodosNotification
-    | ReminderNotification
-    | WorkflowCompletedNotification
-    | WorkflowFailedNotification
-    | WorkflowPausedNotification
+    | TaskNotification
     | IntegrationExpiredNotification
     | SystemWorkflowsProvisionedNotification
     | MemoryReadyNotification

@@ -21,7 +21,7 @@ import { CategoryHubPage } from "@/components/seo/CategoryHubPage";
 import { BlogList } from "@/features/blog/components/BlogList";
 import ContactSidebar from "@/features/contact/components/ContactSidebar";
 import type { BlogPostMeta } from "@/lib/blog";
-import type { UseCase } from "@/types/features/workflowTypes";
+import { template } from "./fixtures/template";
 
 vi.mock("next/image", () => ({ default: () => null }));
 
@@ -83,12 +83,8 @@ vi.mock("@/features/auth/hooks/useAuth", () => ({
   useAuth: () => ({ isAuthenticated: false }),
 }));
 
-vi.mock("@/features/chat/hooks/useWorkflowSelection", () => ({
-  useWorkflowSelection: () => ({ selectWorkflow: vi.fn() }),
-}));
-
-vi.mock("@/features/workflows/hooks/useWorkflowCreation", () => ({
-  useWorkflowCreation: () => ({ createWorkflow: vi.fn() }),
+vi.mock("@/features/use-cases/hooks/useCopyTemplate", () => ({
+  useCopyTemplate: () => ({ isCopying: false, copy: vi.fn() }),
 }));
 
 vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
@@ -163,19 +159,12 @@ const blog = (slug: string, featured: boolean): BlogPostMeta => ({
   featured,
 });
 
-const USE_CASE: UseCase = {
+const USE_CASE = template({
   title: "Morning briefing",
-  description: "A summary of your day",
-  action_type: "workflow",
-  integrations: ["gmail"],
-  categories: ["productivity"],
-  published_id: "wf_1",
+  summary: "A summary of your day",
   slug: "morning-briefing",
-  steps: [
-    { id: "s1", title: "Read inbox", description: "Scan", category: "gmail" },
-    { id: "s2", title: "Summarize", description: "Write", category: "gmail" },
-  ],
-};
+  apps: [{ id: "gmail", name: "Gmail" }],
+});
 
 describe("landing markup accessibility", () => {
   it("names every footer and contact social link with its visible text", () => {
@@ -248,12 +237,7 @@ describe("landing markup accessibility", () => {
 
   it("does not skip heading levels on a use-case page", () => {
     const doc = parse(
-      <UseCaseDetailClient
-        useCase={USE_CASE}
-        communityWorkflow={null}
-        slug="morning-briefing"
-        relatedUseCases={[]}
-      />,
+      <UseCaseDetailClient template={USE_CASE} relatedUseCases={[]} />,
     );
     expect(doc.querySelector("h1")?.textContent).toBe("Morning briefing");
     expect(headingSkips(doc)).toEqual([]);

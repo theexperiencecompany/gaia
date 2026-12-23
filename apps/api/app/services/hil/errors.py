@@ -61,22 +61,5 @@ class UnknownResumeOwnerError(RuntimeError):
         super().__init__(f"approval {approval_id} names unknown owner {owner_run_type!r}")
 
 
-class ResumeNotQueuedError(RuntimeError):
-    """The approved owner's continuation could not be queued, so nothing would continue it."""
-
-    def __init__(self, approval_id: str, owner_run_type: str) -> None:
-        super().__init__(f"the {owner_run_type} resume for approval {approval_id} was not queued")
-
-
 class OpenItemRefusedError(ToolException):
     """An answer to an open item that cannot be given: the chat agent reads why and answers again."""
-
-
-class ApprovalArgsNotEditableError(AppError):
-    """Raised (422) when a decision carries changed args for a call whose tool takes none."""
-
-    def __init__(self, tool_name: str) -> None:
-        super().__init__(
-            message=f"{tool_name} can't be changed before approving it",
-            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
-        )

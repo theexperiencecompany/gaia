@@ -14,8 +14,6 @@
 # runtime colour from user data (style prop)
 apps/web/src/features/landing/components/demo/DemoSettingsDropdown.tsx:Dropdown.Item:style.color
 apps/web/src/features/landing/components/demo/todos-demo/DemoTodosView.tsx:Chip:style.color
-apps/web/src/features/todo/components/TodoItemMeta.tsx:Chip:style.color
-apps/web/src/features/workflows/components/workflow-modal/WorkflowIconPicker.tsx:GaiaButton:style.backgroundColor
 
 # media overlay on photos and full-bleed dialogs
 apps/web/src/components/browser/RecapSlideshow.tsx:GaiaButton:bg-black/45
@@ -44,7 +42,6 @@ apps/web/src/features/settings/components/desktop/DesktopPermissions.tsx:Chip:te
 apps/web/src/features/settings/components/desktop/DesktopPermissions.tsx:Chip:text-red-400
 apps/web/src/features/settings/components/usage/UsageHeatmap.tsx:Chip.Label:text-orange-400
 apps/web/src/features/settings/components/usage/UsageHeatmap.tsx:Chip:bg-orange-500/15
-apps/web/src/features/todo/components/fields/ScheduledFieldChip.tsx:GaiaButton:text-red-400
 
 # padding: a one-off inset no shared size or inset step reproduces
 apps/web/src/components/common/MarkdownViewerModal.tsx:Modal.Body:py-4
@@ -104,17 +101,6 @@ apps/web/src/features/skills/components/SkillRow.tsx:Chip.Label:px-1
 apps/web/src/features/skills/components/SkillRow.tsx:Chip:pl-1.5
 apps/web/src/features/skills/components/SkillRow.tsx:Chip:pl-2
 apps/web/src/features/thanks/components/ToolCard.tsx:Tooltip.Content:p-0
-apps/web/src/features/todo/components/TodoItemMeta.tsx:Chip:px-2
-apps/web/src/features/todo/components/fields/RecurrenceFieldChip.tsx:GaiaButton:px-3
-apps/web/src/features/todo/components/fields/ScheduledFieldChip.tsx:GaiaButton:px-3
-apps/web/src/features/workflows/components/TriggerAutocomplete.tsx:Header:py-1
-apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.List:p-1
-apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.Panel:px-1
-apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.Panel:py-2
-apps/web/src/features/workflows/components/workflow-modal/WorkflowTriggerSection.tsx:Tabs.List:p-1
-apps/web/src/features/workflows/triggers/components/GateSkipList.tsx:GaiaButton:py-1.5
-apps/web/src/features/workflows/triggers/components/IntervalPicker.tsx:Tabs.List:p-1
-apps/web/src/features/workflows/triggers/handlers/GoogleSheetsSettings.tsx:Header:py-1
 
 # radius with no shape step for that control (6px, 2px Kbd, 14px tab, 24px tooltip, % icon, field and tab-list radii)
 apps/web/src/components/seo/ComparisonTable.tsx:Table:rounded-3xl
@@ -123,18 +109,11 @@ apps/web/src/features/chat/components/bubbles/actions/ChatBubble_Actions.tsx:Gai
 apps/web/src/features/integrations/components/PermissionModeDecision.tsx:Radio:rounded-xl
 apps/web/src/features/settings/components/desktop/AppIconPicker.tsx:GaiaButton:rounded-[24%]
 apps/web/src/features/settings/components/providers/ProviderFeatureList.tsx:Accordion:rounded-2xl
-apps/web/src/features/workflows/components/shared/UnifiedWorkflowCard.tsx:Tooltip.Content:rounded-3xl
-apps/web/src/features/workflows/components/workflow-modal/WorkflowTriggerSection.tsx:Tabs.List:rounded-xl
-apps/web/src/features/workflows/triggers/components/IntervalPicker.tsx:Tabs.Indicator:rounded-lg
-apps/web/src/features/workflows/triggers/components/IntervalPicker.tsx:Tabs.List:rounded-xl
 apps/web/src/layouts/SidebarLayout.tsx:Kbd:rounded-md
 
 # selected, hover or group-hover text on a control with no such tone dimension
 apps/web/src/features/chat/components/bubbles/bot/CodeExecutionSection.tsx:Accordion.Trigger:hover:text-white
 apps/web/src/features/pricing/components/UpgradeModal.tsx:Modal.CloseTrigger:hover:text-white
-apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.Tab:data-[selected]:text-black
-apps/web/src/features/workflows/components/workflow-modal/WorkflowTriggerSection.tsx:Tabs.Tab:data-[selected=true]:text-zinc-100
-apps/web/src/features/workflows/triggers/components/IntervalPicker.tsx:Tabs.Tab:data-[selected=true]:text-white
 
 # border colour: no border variant
 apps/web/src/components/common/MarkdownViewerModal.tsx:Modal.Dialog:border-zinc-800
@@ -196,17 +175,9 @@ apps/web/src/features/setup-wizard/components/steps/IntegrationsStep.tsx:GaiaBut
 apps/web/src/features/setup-wizard/components/steps/IntegrationsStep.tsx:GaiaButton:text-warning
 apps/web/src/features/setup-wizard/components/steps/done/StarterPromptsCard.tsx:GaiaButton:bg-zinc-900
 apps/web/src/features/setup-wizard/components/steps/done/StarterPromptsCard.tsx:GaiaButton:hover:bg-zinc-700
-apps/web/src/features/todo/components/fields/LabelsFieldChip.tsx:Input:focus:bg-zinc-700
-apps/web/src/features/todo/components/fields/LabelsFieldChip.tsx:Input:hover:bg-zinc-700
 apps/web/src/features/use-cases/components/UseCaseSection.tsx:Chip:bg-white/5!
 apps/web/src/features/whats-new/components/WhatsNewCard.tsx:GaiaButton:bg-zinc-900/60
 apps/web/src/features/whats-new/components/WhatsNewCard.tsx:GaiaButton:hover:bg-zinc-900
-apps/web/src/features/workflows/components/workflow-modal/WorkflowIconPicker.tsx:Input:bg-transparent
-apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.List:bg-zinc-800/80
-apps/web/src/features/workflows/components/workflow-modal/WorkflowTriggerSection.tsx:Tabs.List:bg-zinc-800/60
-apps/web/src/features/workflows/triggers/components/GateSkipList.tsx:GaiaButton:data-[hover=true]:bg-zinc-800/60
-apps/web/src/features/workflows/triggers/components/IntervalPicker.tsx:Tabs.Indicator:bg-zinc-700
-apps/web/src/features/workflows/triggers/components/IntervalPicker.tsx:Tabs.List:bg-zinc-800/60
 apps/web/src/lib/toast.tsx:GaiaButton:bg-white/5
 apps/web/src/lib/toast.tsx:GaiaButton:data-[hover=true]:bg-white/10
 apps/web/src/lib/toast.tsx:GaiaButton:text-white/70

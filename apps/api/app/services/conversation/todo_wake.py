@@ -1,4 +1,4 @@
-"""The tracked todo run that finished work reports: the TodoWoke its WorkStarted answered."""
+"""The task run that finished work reports: the TodoWoke its WorkStarted answered."""
 
 from app.models.conversation_log_models import (
     Batch,
@@ -14,7 +14,7 @@ from app.services.conversation.ports import ConversationLog
 async def reported_todo_run(
     log: ConversationLog, conversation_id: str, user_id: str, finished: FinishedWork
 ) -> TodoRun | None:
-    """Return the todo run the finished work answers; None for work no todo woke."""
+    """Return the task run the finished work answers; None for work no task woke."""
     entries = await log.read_after(conversation_id, user_id, finished.cause_through - 1)
     cause = entries[0].entry if entries else None
     return cause.run if isinstance(cause, TodoWoke) and cause.id in finished.answers else None
@@ -23,7 +23,7 @@ async def reported_todo_run(
 async def todo_runs_reported(
     log: ConversationLog, conversation_id: str, user_id: str, batch: Batch
 ) -> list[tuple[WorkFinished, TodoRun]]:
-    """Return each finished work in batch that reports a todo run, with that run."""
+    """Return each finished work in batch that reports a task run, with that run."""
     works = [logged for logged in batch.waking if isinstance(logged.entry, WorkFinished)]
     if not works:
         return []
@@ -44,7 +44,7 @@ async def nothing_to_report(
 ) -> bool:
     """Return whether batch is only work with nothing for the user yet.
 
-    That is a todo run that declared it found nothing; any other input needs a reply.
+    That is a task run that declared it found nothing; any other input needs a reply.
     """
     silent_todos = {
         work.id

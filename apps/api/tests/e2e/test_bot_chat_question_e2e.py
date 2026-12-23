@@ -1,7 +1,7 @@
 """E2E: the work in a followed Telegram chat asks to confirm a delete, and one "yes" there carries it out.
 
 Real: the chat's send step, the comms and executor graphs on the Postgres checkpointer, the
-executor's own search and delete reminder tools on the real reminders table, its ask_user wait
+executor's own list and delete task tools on the real tasks table, its ask_user wait
 on Postgres, the conversation log. Substituted: both graphs' model (scripted), the tool store,
 the memory engine and the WebSocket fan-out.
 
@@ -20,19 +20,16 @@ import pytest
 from app.agents.prompts.wait_prompts import QUESTION_ANSWERED_LEAD
 from app.constants.chat import ConversationSource
 from app.constants.waits import WaitCondition
-from app.db.repositories.reminders import reminder_repository
+from app.db.repositories.tasks import task_repository
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import Reply, WorkFinished
 from app.models.conversation_send_models import SendMessageRequest
-from app.models.reminder_models import (
-    CreateReminderRequest,
-    ReminderDocument,
-    ReminderStatus,
-    StaticReminderPayload,
-)
 from app.models.user_models import AuthenticatedUser
+from app.schemas.tasks import DueInput, TaskCreateRequest
 from app.services.bot_service import BotService
 from app.services.conversation.send import submit_message
+from app.services.hil.preferences import set_tool_override
+from app.services.tasks.making import make_task
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
 from tests.e2e._harness.step_stack import OpenStack, replayed
@@ -58,10 +55,10 @@ async def _bot_says(conversation_id: str, user_id: str) -> list[str]:
     return [e.text for e in await replayed(conversation_id, user_id) if isinstance(e, Reply)]
 
 
-def _find_reminder_tools() -> Any:
+def _find_task_tools() -> Any:
     return call(
         "retrieve_tools",
-        {"exact_tool_names": ["search_reminders_tool", "delete_reminder_tool"]},
+        {"exact_tool_names": ["list_tasks", "delete_tasks"]},
         call_id="tc_find",
     )
 
@@ -73,15 +70,17 @@ class TestAConfirmedDeleteInAFollowedBotChat:
         open_stack: OpenStack,
         owner: AuthenticatedUser,
     ) -> None:
-        created = await reminder_repository.create(
-            ReminderDocument(
-                **CreateReminderRequest(
-                    payload=StaticReminderPayload(title=REMINDER_TITLE, body="How was today?"),
-                    scheduled_at=datetime.now(UTC) + timedelta(hours=6),
-                    timezone="UTC",
-                ).model_dump(),
-                user_id=owner.user_id,
-            )
+        # The judge that reads the user's yes off the chat is a model call: say here what it would.
+        await set_tool_override(owner.user_id, "delete_tasks", False)
+        due = datetime.now(UTC) + timedelta(days=1)
+        created = await make_task(
+            owner.user_id,
+            TaskCreateRequest(
+                title=REMINDER_TITLE,
+                is_reminder=True,
+                due=DueInput(on=due.date(), time=due.time().replace(second=0, microsecond=0)),
+            ),
+            "UTC",
         )
         conversation_id = await BotService.get_or_create_session(
             platform=ConversationSource.TELEGRAM.value,
@@ -91,8 +90,8 @@ class TestAConfirmedDeleteInAFollowedBotChat:
             is_dm=True,
         )
         executor = [
-            _find_reminder_tools(),
-            call("search_reminders_tool", {"query": "WHOOP"}, call_id="tc_search"),
+            _find_task_tools(),
+            call("list_tasks", {}, call_id="tc_list"),
             call(
                 "ask_user",
                 {
@@ -102,8 +101,8 @@ class TestAConfirmedDeleteInAFollowedBotChat:
                 },
                 call_id="tc_ask",
             ),
-            _find_reminder_tools(),
-            call("delete_reminder_tool", {"reminder_id": created.id}, call_id="tc_del"),
+            _find_task_tools(),
+            call("delete_tasks", {"task_ids": [created.id]}, call_id="tc_del"),
             CANCELLED,
         ]
         comms = [
@@ -138,9 +137,7 @@ class TestAConfirmedDeleteInAFollowedBotChat:
         said = await _bot_says(conversation_id, owner.user_id)
         assert not any("Nothing is waiting" in line for line in said)
         assert said.count(CONFIRM) == 1
-        reminder = await reminder_repository.get_for_user(created.id, owner.user_id)
-        assert reminder is not None
-        assert reminder.status == ReminderStatus.CANCELLED
+        assert await task_repository.get(created.id, user_id=owner.user_id) is None
         assert await wait_repository.find_open(owner.user_id, WaitCondition.QUESTION_ANSWERED) == []
 
 
@@ -160,7 +157,7 @@ class TestALateAnswerToAQuestionAskedInTheChat:
         )
         executor = [
             call("ask_user", {"question": ASKED, "about": "AI"}, call_id="tc_ask"),
-            _find_reminder_tools(),
+            _find_task_tools(),
             STANDUP_DONE,
         ]
         comms = [

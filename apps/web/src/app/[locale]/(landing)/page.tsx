@@ -4,10 +4,9 @@ import type { Metadata } from "next";
 import LandingPageClient from "@/app/[locale]/(landing)/client";
 import JsonLd from "@/components/seo/JsonLd";
 import { getLatestRelease } from "@/features/landing/utils/getLatestRelease";
-import { WorkflowIconElementsProvider } from "@/features/workflows/components/shared/WorkflowIconElements";
-import { EXPLORE_WORKFLOWS_LIMIT } from "@/features/workflows/constants/explore";
-import { getExploreWorkflowsServer } from "@/features/workflows/lib/serverWorkflowsApi";
-import { workflowIconElements } from "@/features/workflows/lib/workflowIconElements";
+import { templateIconElements } from "@/features/use-cases/icons/renderTemplateIcons";
+import { TemplateIconElementsProvider } from "@/features/use-cases/icons/TemplateIconElements";
+import { getFeaturedTemplatesServer } from "@/features/use-cases/lib/serverTemplatesApi";
 import { homepageFAQs } from "@/lib/faq";
 import {
   generateBreadcrumbSchema,
@@ -43,12 +42,12 @@ export const metadata: Metadata = generatePageMetadata({
   ],
 });
 
-/** The explore workflows whose icons the homepage server-renders; none when the API fails, so the cards draw client icons. */
-async function getExploreWorkflowsForIcons() {
+/** The templates whose icons the homepage server-renders; none when the API fails, so the cards draw client icons. */
+async function getTemplatesForIcons() {
   try {
-    return await getExploreWorkflowsServer(EXPLORE_WORKFLOWS_LIMIT);
+    return await getFeaturedTemplatesServer();
   } catch (error) {
-    console.error("Loading explore workflows for homepage icons failed", error);
+    console.error("Loading templates for homepage icons failed", error);
     return [];
   }
 }
@@ -65,7 +64,7 @@ export default async function LandingPage() {
     { name: "Home", url: siteConfig.url },
   ]);
   const faqSchema = generateFAQSchema(homepageFAQs);
-  const exploreWorkflows = await getExploreWorkflowsForIcons();
+  const templates = await getTemplatesForIcons();
 
   return (
     <>
@@ -82,11 +81,9 @@ export default async function LandingPage() {
           generateProductSchema(),
         ]}
       />
-      <WorkflowIconElementsProvider
-        icons={workflowIconElements(exploreWorkflows)}
-      >
+      <TemplateIconElementsProvider icons={templateIconElements(templates)}>
         <LandingPageClient latestRelease={latestRelease} />
-      </WorkflowIconElementsProvider>
+      </TemplateIconElementsProvider>
     </>
   );
 }

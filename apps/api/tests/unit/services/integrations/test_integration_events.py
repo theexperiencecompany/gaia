@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.constants.triggers import DISPATCH_TODO_SUBSCRIPTIONS_TASK, INTEGRATION_CONNECTED_TRIGGER
+from app.constants.tasks import HEAR_APP_EVENT
+from app.constants.triggers import INTEGRATION_CONNECTED_TRIGGER
 from app.models.integration_models import IntegrationAccount
 from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.integration_events import (
@@ -86,11 +87,10 @@ class TestTheEvent:
 
         args = enqueue.await_args.args
         assert args[0] is pool
-        assert args[1] == DISPATCH_TODO_SUBSCRIPTIONS_TASK
-        assert args[2] == [INTEGRATION_CONNECTED_TRIGGER]
-        assert args[3] is None
-        assert args[4] == USER_ID
-        assert args[5]["integration_id"] == "gmail"
+        assert args[1] == HEAR_APP_EVENT
+        assert args[2].trigger_name == INTEGRATION_CONNECTED_TRIGGER
+        assert args[2].user_id == USER_ID
+        assert args[2].payload["integration_id"] == "gmail"
 
     async def test_a_reauth_of_a_live_connection_queues_nothing(self) -> None:
         with patch(f"{_MOD}.enqueue_worker_job", AsyncMock()) as enqueue:

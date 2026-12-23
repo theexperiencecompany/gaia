@@ -1,4 +1,4 @@
-"""Markdown section helpers for tracked-todo canvases.
+"""Markdown section helpers for task canvases.
 
 Canvases are markdown split into sections by "## Heading" lines. These helpers
 locate a section by heading, case-insensitively (a template section's heading is
@@ -6,10 +6,11 @@ written back in the template's casing), and split legacy canvases (which carried
 activity inside the canvas) into the canvas.md / activity.md pair.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 import re
 
-from app.constants.todos import (
+from app.constants.task_work import (
     CANVAS_KEY_DETAILS_SECTION,
     CANVAS_LEARNINGS_SECTION,
     CANVAS_OBSERVATIONS_SECTION,
@@ -19,6 +20,29 @@ from app.constants.todos import (
     STANDING_RULES_MAX_CHARS,
 )
 
+CANVAS_TEMPLATE = """# {title}
+
+## Standing rules
+<!-- the user's instructions for how this todo behaves, one line each with the date given; every run obeys them over its defaults; never removed unless the user retracts one -->
+
+## Done when
+<!-- the checkable conditions that make this done, one per line; every run checks them before closing -->
+
+## Evidence
+<!-- where proof of each condition will show up and how to check it (a connected service, a thread, a page, the user's word) -->
+
+## Key Details
+<!-- email addresses, thread IDs, calendar IDs, issue IDs: everything needed to take action -->
+
+## Current State
+<!-- what is true RIGHT NOW; rewrite after every action -->
+
+## Context
+<!-- accumulated context from signals, related information, decisions made, open questions -->
+
+## Learnings
+<!-- written on completion: what worked, what did not, timing insights, reusable patterns -->
+"""
 LEGACY_ACTIVITY_SECTIONS = ("Activity Log", "Timeline")
 # Activity entries the old append mode dumped into the canvas: "### 2026-08-20" blocks.
 _DATED_BLOCK_RE = re.compile(r"(?:^|\n)(### \d{4}-\d{2}-\d{2}.*?)(?=\n### |\Z)", re.DOTALL)
@@ -104,7 +128,7 @@ def with_section_appended(text: str, heading: str, addition: str) -> str:
 def remove_section(text: str | None, heading: str) -> tuple[str, str | None]:
     """Cut "## {heading}" out of text; return the rest and its stripped body, None when absent.
 
-    A todo with no canvas at all is an empty canvas, not a missing one, so a None text
+    A task with no canvas at all is an empty canvas, not a missing one, so a None text
     comes back as "" with no body: callers write the rest back and neither has to invent
     a placeholder of its own.
     """
@@ -374,3 +398,13 @@ def deliverable_size(canvas: str) -> int:
         if ln.strip() and not ln.lstrip().startswith("#")
     ]
     return len(" ".join(lines))
+
+
+def starting_canvas(title: str, standing_rules: Sequence[str] = ()) -> str:
+    """Render the template canvas with standing rules the task starts out obeying."""
+    canvas = CANVAS_TEMPLATE.format(title=title)
+    heading = f"## {CANVAS_STANDING_RULES_SECTION}\n"
+    # Rules go under the section's comment line; it is the last such heading, as a title can read like it.
+    after_comment = canvas.index("\n", canvas.rindex(heading) + len(heading)) + 1
+    rules = "".join(f"- {rule}\n" for rule in standing_rules)
+    return canvas[:after_comment] + rules + canvas[after_comment:]

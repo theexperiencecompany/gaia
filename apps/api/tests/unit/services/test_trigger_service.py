@@ -19,11 +19,8 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from redis.exceptions import RedisError
 
 from app.constants.log_tags import LogTag
-from app.constants.workflows import WorkflowDelivery
-from app.db.redis import redis_cache
 from app.models.trigger_config import TriggerOptionsQuery
 
 # Break the circular import (triggers -> handlers -> workflow.service -> workflow.trigger_service
@@ -58,9 +55,6 @@ from app.models.trigger_configs import (
 )
 from app.models.workflow_models import (
     TriggerConfig,
-    TriggerType,
-    Workflow,
-    WorkflowStep,
 )
 from app.services.triggers import base as trigger_base
 from app.services.triggers.base import TriggerHandler
@@ -94,7 +88,6 @@ from app.services.triggers.registry import (
     get_handler_by_name,
 )
 from app.utils.exceptions import TriggerRegistrationError
-from tests.helpers import captured_wide_event
 
 # ---------------------------------------------------------------------------
 # Restore real module after breaking circular import for initial loading
@@ -133,50 +126,12 @@ TRIGGER_ID = "composio_trigger_abc123"
 # ---------------------------------------------------------------------------
 
 
-def _make_workflow(
-    *,
-    user_id: str = USER_ID,
-    workflow_id: str = WORKFLOW_ID,
-    activated: bool = True,
-    trigger_name: str = "calendar_event_created",
-    trigger_type: TriggerType = TriggerType.INTEGRATION,
-    composio_trigger_ids: list[str] | None = None,
-    trigger_data: Any = None,
-) -> Workflow:
-    """Build a minimal valid Workflow for testing."""
-    return Workflow(
-        delivery=WorkflowDelivery.NOW,
-        id=workflow_id,
-        user_id=user_id,
-        title="Test Trigger Workflow",
-        prompt="Run this workflow",
-        steps=[WorkflowStep(title="Step 1", description="Do something")],
-        activated=activated,
-        trigger_config=TriggerConfig(
-            type=trigger_type,
-            trigger_name=trigger_name,
-            composio_trigger_ids=composio_trigger_ids or [],
-            trigger_data=trigger_data,
-        ),
-    )
-
-
-def _make_trigger_config(
-    trigger_name: str,
-    trigger_type: TriggerType = TriggerType.INTEGRATION,
-    trigger_data: Any = None,
-    composio_trigger_ids: list[str] | None = None,
-) -> TriggerConfig:
-    """Build a TriggerConfig for testing; a name no workflow can store reaches a handler's refusal of it."""
+def _make_trigger_config(trigger_name: str, trigger_data: Any = None) -> TriggerConfig:
+    """Build a TriggerConfig; a name no task can store reaches a handler's refusal of it."""
     build = (
         TriggerConfig if trigger_name in TRIGGER_CONFIG_CLASSES else TriggerConfig.model_construct
     )
-    return build(
-        type=trigger_type,
-        trigger_name=trigger_name,
-        trigger_data=trigger_data,
-        composio_trigger_ids=composio_trigger_ids,
-    )
+    return build(trigger_name=trigger_name, trigger_data=trigger_data)
 
 
 # ===========================================================================
@@ -212,19 +167,11 @@ class _ConcreteTriggerHandler(TriggerHandler):
     async def register(
         self,
         user_id: str,
-        workflow_id: str,
+        owner_id: str,
         trigger_name: str,
         trigger_config: TriggerConfig,
     ) -> list[str]:
         return ["trigger_id_1"]
-
-    def __init__(self, workflows: list[Workflow] | None = None) -> None:
-        self.matched = workflows or []
-
-    async def find_workflows(
-        self, event_type: str, trigger_id: str, data: dict[str, Any]
-    ) -> list[Workflow]:
-        return self.matched
 
 
 @pytest.mark.asyncio
@@ -410,125 +357,6 @@ class TestTriggerHandlerBase:
 
     # -- process_event --
 
-    @patch("app.services.triggers.base.WorkflowQueueService")
-    async def test_process_event_no_workflows(self, mock_queue_svc):
-        handler = _ConcreteTriggerHandler()
-        result = await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, {})
-        assert result["status"] == "success"
-        assert "No matching workflows" in result["message"]
-
-    @patch("app.services.triggers.base.WorkflowQueueService")
-    async def test_process_event_queues_workflows(self, mock_queue_svc):
-        workflow = _make_workflow()
-        handler = _ConcreteTriggerHandler([workflow])
-        mock_queue_svc.queue_workflow_execution = AsyncMock(return_value=True)
-
-        result = await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, {})
-        assert result["status"] == "success"
-        assert "Queued 1 workflows" in result["message"]
-        mock_queue_svc.queue_workflow_execution.assert_awaited_once()
-
-    @patch("app.services.triggers.base.get_signal_matching_context")
-    @patch("app.services.triggers.base.WorkflowQueueService")
-    async def test_process_event_queues_with_integration_trigger_context(
-        self, mock_queue_svc, mock_signal_context
-    ) -> None:
-        """The queued context carries the raw payload and the integration trigger stamp."""
-        workflow = _make_workflow()
-        handler = _ConcreteTriggerHandler([workflow])
-        mock_queue_svc.queue_workflow_execution = AsyncMock(return_value=True)
-        mock_signal_context.return_value = ""
-        payload: dict[str, object] = {"start_time": "2026-01-01T10:00:00+00:00", "id": "evt_1"}
-
-        await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, payload)
-
-        mock_queue_svc.queue_workflow_execution.assert_awaited_once_with(
-            WORKFLOW_ID,
-            USER_ID,
-            context={
-                "trigger_data": payload,
-                "trigger_type": TriggerType.INTEGRATION.value,
-            },
-            defer_until=None,
-        )
-
-    @patch("app.services.triggers.base.get_signal_matching_context")
-    @patch("app.services.triggers.base.WorkflowQueueService")
-    async def test_process_event_adds_tracked_todos_context_once_per_user(
-        self, mock_queue_svc, mock_signal_context
-    ) -> None:
-        """Signal context is attached to every workflow but fetched once per user."""
-        workflows = [_make_workflow(workflow_id="wf_1"), _make_workflow(workflow_id="wf_2")]
-        handler = _ConcreteTriggerHandler(workflows)
-        mock_queue_svc.queue_workflow_execution = AsyncMock(return_value=True)
-        mock_signal_context.return_value = "todo: buy milk"
-
-        await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, {"id": "evt_1"})
-
-        mock_signal_context.assert_awaited_once_with(USER_ID)
-        contexts = [
-            call.kwargs["context"]
-            for call in mock_queue_svc.queue_workflow_execution.await_args_list
-        ]
-        assert (
-            contexts
-            == [
-                {
-                    "trigger_data": {"id": "evt_1"},
-                    "trigger_type": TriggerType.INTEGRATION.value,
-                    "tracked_todos_context": "todo: buy milk",
-                }
-            ]
-            * 2
-        )
-
-    @patch("app.services.triggers.base.get_signal_matching_context")
-    @patch("app.services.triggers.base.WorkflowQueueService")
-    async def test_process_event_queues_without_todos_when_signal_context_fails(
-        self, mock_queue_svc, mock_signal_context
-    ) -> None:
-        """A failing signal-context fetch still queues the workflow, minus the todos key."""
-        workflow = _make_workflow()
-        handler = _ConcreteTriggerHandler([workflow])
-        mock_queue_svc.queue_workflow_execution = AsyncMock(return_value=True)
-        mock_signal_context.side_effect = Exception("db down")
-
-        result = await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, {})
-
-        assert "Queued 1 workflows" in result["message"]
-        assert mock_queue_svc.queue_workflow_execution.await_args.kwargs["context"] == {
-            "trigger_data": {},
-            "trigger_type": TriggerType.INTEGRATION.value,
-        }
-
-    @patch("app.services.triggers.base.WorkflowQueueService")
-    async def test_process_event_skips_workflow_with_no_id(self, mock_queue_svc):
-        workflow = _make_workflow()
-        workflow.id = None
-        handler = _ConcreteTriggerHandler([workflow])
-
-        result = await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, {})
-        assert "Queued 0 workflows" in result["message"]
-        mock_queue_svc.queue_workflow_execution.assert_not_called()
-
-    @patch("app.services.triggers.base.WorkflowQueueService")
-    async def test_process_event_handles_queue_failure(self, mock_queue_svc):
-        workflow = _make_workflow()
-        handler = _ConcreteTriggerHandler([workflow])
-        mock_queue_svc.queue_workflow_execution = AsyncMock(side_effect=Exception("Queue failed"))
-
-        result = await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, {})
-        assert result["status"] == "success"
-        assert "Queued 0 workflows" in result["message"]
-
-    @patch("app.services.triggers.base.WorkflowQueueService")
-    async def test_process_event_trigger_id_none_defaults_to_empty(self, mock_queue_svc):
-        handler = _ConcreteTriggerHandler()
-        handler.find_workflows = AsyncMock(return_value=[])
-
-        await handler.process_event("TEST_EVENT", None, USER_ID, {})
-        handler.find_workflows.assert_awaited_once_with("TEST_EVENT", "", {})
-
     # -- get_config_options (default implementation) --
 
     async def test_get_config_options_returns_empty_by_default(self):
@@ -670,33 +498,6 @@ class TestTriggerRegistry:
         assert registry.get_by_trigger_name("test_trigger") is handler2
         assert registry.get_by_event_type("TEST_EVENT") is handler2
 
-    def test_multiple_handlers_coexist(self):
-        """Different handlers with different names coexist in the registry."""
-
-        class _SecondHandler(TriggerHandler):
-            @property
-            def trigger_names(self) -> list[str]:
-                return ["second_trigger"]
-
-            @property
-            def event_types(self) -> set[str]:
-                return {"SECOND_EVENT"}
-
-            async def register(self, user_id, workflow_id, trigger_name, trigger_config):
-                return []
-
-            async def find_workflows(self, event_type, trigger_id, data):
-                return []
-
-        registry = TriggerRegistry()
-        h1 = _ConcreteTriggerHandler()
-        h2 = _SecondHandler()
-        registry.register(h1)
-        registry.register(h2)
-
-        assert registry.get_by_trigger_name("test_trigger") is h1
-        assert registry.get_by_trigger_name("second_trigger") is h2
-
     def test_global_helper_get_handler_by_name(self):
         """The module-level get_handler_by_name delegates to the global registry."""
         # We just verify it returns something or None without error
@@ -732,12 +533,6 @@ class TestGmailTriggerHandler:
         assert handler.trigger_names_for_event("GMAIL_NEW_GMAIL_MESSAGE") == ["gmail_new_message"]
         assert handler.trigger_names_for_event("GMAIL_EMAIL_SENT_TRIGGER") == ["gmail_email_sent"]
 
-    async def test_register_success_no_trigger_data(self):
-        handler = GmailTriggerHandler()
-        config = _make_trigger_config("gmail_new_message", trigger_data=None)
-        result = await handler.register(USER_ID, WORKFLOW_ID, "gmail_new_message", config)
-        assert result == []
-
     async def test_register_success_with_valid_trigger_data(self):
         handler = GmailTriggerHandler()
         data = GmailNewMessageConfig()
@@ -766,132 +561,6 @@ class TestGmailTriggerHandler:
 
     # find_workflows strategy 1 (account-level) -> find_active_integration_workflows, strategy 2
     # (poll, by trigger id) -> find_active_by_composio_trigger. Verifies routing and the neither-id guard.
-    @patch("app.services.triggers.handlers.gmail.workflow_repository")
-    async def test_find_workflows_no_user_id(self, mock_repo):
-        mock_repo.find_active_integration_workflows = AsyncMock(return_value=[])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        handler = GmailTriggerHandler()
-        result = await handler.find_workflows("GMAIL_NEW_GMAIL_MESSAGE", TRIGGER_ID, {})
-
-        assert result == []
-        # No user_id -> the account-level strategy is skipped.
-        mock_repo.find_active_integration_workflows.assert_not_awaited()
-        mock_repo.find_active_by_composio_trigger.assert_awaited_once_with(
-            TRIGGER_ID, trigger_name="gmail_poll_inbox"
-        )
-
-    @patch("app.services.triggers.handlers.gmail.workflow_repository")
-    async def test_find_workflows_with_user_id_matches(self, mock_repo):
-        wf = _make_workflow(trigger_name="gmail_new_message")
-        mock_repo.find_active_integration_workflows = AsyncMock(return_value=[wf])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        handler = GmailTriggerHandler()
-        result = await handler.find_workflows(
-            "GMAIL_NEW_GMAIL_MESSAGE", TRIGGER_ID, {"user_id": USER_ID}
-        )
-        assert len(result) == 1
-        assert result[0].user_id == USER_ID
-        mock_repo.find_active_integration_workflows.assert_awaited_once_with(
-            USER_ID, ["gmail_new_message"]
-        )
-
-    @patch("app.services.triggers.handlers.gmail.workflow_repository")
-    async def test_find_workflows_for_a_sent_email_matches_sent_workflows_by_user(self, mock_repo):
-        wf = _make_workflow(trigger_name="gmail_email_sent")
-        mock_repo.find_active_integration_workflows = AsyncMock(return_value=[wf])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        handler = GmailTriggerHandler()
-        result = await handler.find_workflows(
-            "GMAIL_EMAIL_SENT_TRIGGER", TRIGGER_ID, {"user_id": USER_ID, "thread_id": "t-1"}
-        )
-
-        assert [w.trigger_config.trigger_name for w in result] == ["gmail_email_sent"]
-        mock_repo.find_active_integration_workflows.assert_awaited_once_with(
-            USER_ID, ["gmail_email_sent"]
-        )
-
-    @patch("app.services.triggers.handlers.gmail.log")
-    @patch("app.services.triggers.handlers.gmail.workflow_repository")
-    async def test_a_well_formed_sent_payload_reports_no_schema_drift(self, mock_repo, mock_log):
-        mock_repo.find_active_integration_workflows = AsyncMock(return_value=[])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        await GmailTriggerHandler().find_workflows(
-            "GMAIL_EMAIL_SENT_TRIGGER", TRIGGER_ID, {"user_id": USER_ID, "thread_id": "t-1"}
-        )
-
-        mock_log.debug.assert_not_called()
-
-    @patch("app.services.triggers.handlers.gmail.log")
-    @patch("app.services.triggers.handlers.gmail.workflow_repository")
-    async def test_a_malformed_sent_payload_reports_schema_drift_and_still_matches(
-        self, mock_repo, mock_log
-    ):
-        mock_repo.find_active_integration_workflows = AsyncMock(return_value=[])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        await GmailTriggerHandler().find_workflows(
-            "GMAIL_EMAIL_SENT_TRIGGER", TRIGGER_ID, {"user_id": USER_ID, "thread_id": 42}
-        )
-
-        (drift,) = mock_log.debug.call_args_list
-        assert drift.kwargs["error_type"] == "ValidationError"
-        mock_repo.find_active_integration_workflows.assert_awaited_once_with(
-            USER_ID, ["gmail_email_sent"]
-        )
-
-    @patch("app.services.triggers.handlers.gmail.workflow_repository")
-    async def test_a_sent_email_hands_only_the_sent_trigger_to_todo_dispatch(self, mock_repo):
-        # Account-level todo watches are told apart by trigger name alone.
-        mock_repo.find_active_integration_workflows = AsyncMock(return_value=[])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-        enqueue = AsyncMock()
-        with (
-            patch("app.services.triggers.base.RedisPoolManager.get_pool", AsyncMock()),
-            patch("app.services.triggers.base.enqueue_worker_job", enqueue),
-        ):
-            await GmailTriggerHandler().process_event(
-                "GMAIL_EMAIL_SENT_TRIGGER", TRIGGER_ID, USER_ID, {"user_id": USER_ID}
-            )
-
-        enqueue.assert_awaited_once()
-        assert enqueue.await_args.args[1:3] == (
-            "dispatch_todo_subscriptions",
-            ["gmail_email_sent"],
-        )
-
-    @patch("app.services.triggers.handlers.gmail.workflow_repository")
-    async def test_find_workflows_poll_query_also_runs(self, mock_repo):
-        """Both strategies run: account-level empty, poll matches by trigger id."""
-        poll_wf = _make_workflow(
-            workflow_id="wf_poll_001",
-            trigger_name="gmail_poll_inbox",
-            composio_trigger_ids=[TRIGGER_ID],
-        )
-        mock_repo.find_active_integration_workflows = AsyncMock(return_value=[])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[poll_wf])
-
-        handler = GmailTriggerHandler()
-        result = await handler.find_workflows(
-            "GMAIL_NEW_GMAIL_MESSAGE", TRIGGER_ID, {"user_id": USER_ID}
-        )
-        assert len(result) == 1
-        assert result[0].id == "wf_poll_001"
-
-    @patch("app.services.triggers.handlers.gmail.workflow_repository")
-    async def test_find_workflows_outer_exception_returns_empty(self, mock_repo):
-        """Any top-level exception in find_workflows returns empty list."""
-        mock_repo.find_active_integration_workflows = AsyncMock(side_effect=Exception("DB error"))
-
-        handler = GmailTriggerHandler()
-        result = await handler.find_workflows(
-            "GMAIL_NEW_GMAIL_MESSAGE", TRIGGER_ID, {"user_id": USER_ID}
-        )
-        assert result == []
-
     def test_singleton_instance_exists(self):
         assert gmail_trigger_handler is not None
         assert isinstance(gmail_trigger_handler, GmailTriggerHandler)
@@ -939,13 +608,6 @@ class TestGmailPollTriggerHandler:
         with pytest.raises(TriggerRegistrationError, match="Expected GmailPollInboxConfig"):
             await handler.register(USER_ID, WORKFLOW_ID, "gmail_poll_inbox", config)
 
-    async def test_register_none_trigger_data_raises(self):
-        handler = GmailPollTriggerHandler()
-        config = _make_trigger_config("gmail_poll_inbox", trigger_data=None)
-
-        with pytest.raises(TriggerRegistrationError, match="Expected GmailPollInboxConfig"):
-            await handler.register(USER_ID, WORKFLOW_ID, "gmail_poll_inbox", config)
-
     async def test_register_unknown_trigger_name_raises(self):
         handler = GmailPollTriggerHandler()
         data = GmailPollInboxConfig(interval=15)
@@ -958,24 +620,6 @@ class TestGmailPollTriggerHandler:
                 await handler.register(USER_ID, WORKFLOW_ID, "gmail_poll_inbox", config)
         finally:
             handler.TRIGGER_TO_COMPOSIO = original
-
-    @patch("app.services.triggers.handlers.gmail_poll.workflow_repository")
-    async def test_find_workflows_by_trigger_id(self, mock_repo):
-        wf = _make_workflow(trigger_name="gmail_poll_inbox", composio_trigger_ids=[TRIGGER_ID])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = GmailPollTriggerHandler()
-        result = await handler.find_workflows("GMAIL_NEW_GMAIL_MESSAGE", TRIGGER_ID, {})
-        assert len(result) == 1
-        mock_repo.find_active_by_composio_trigger.assert_awaited_once_with(TRIGGER_ID)
-
-    @patch("app.services.triggers.handlers.gmail_poll.workflow_repository")
-    async def test_find_workflows_exception_returns_empty(self, mock_repo):
-        mock_repo.find_active_by_composio_trigger = AsyncMock(side_effect=Exception("DB error"))
-
-        handler = GmailPollTriggerHandler()
-        result = await handler.find_workflows("GMAIL_NEW_GMAIL_MESSAGE", TRIGGER_ID, {})
-        assert result == []
 
     def test_singleton_instance_exists(self):
         assert gmail_poll_trigger_handler is not None
@@ -1144,60 +788,6 @@ class TestSlackTriggerHandler:
     # find_workflows loads candidates via workflow_repository.find_active_by_composio_trigger
     # (contract-tested) then applies Slack's per-workflow channel filtering. Here we
     # feed typed workflows through the repo seam and verify that filtering.
-    @patch("app.services.triggers.handlers.slack.workflow_repository")
-    async def test_find_workflows_message_event(self, mock_repo):
-        wf = _make_workflow(
-            trigger_name="slack_new_message",
-            composio_trigger_ids=[TRIGGER_ID],
-            trigger_data=SlackNewMessageConfig(channel_ids=[]),
-        )
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = SlackTriggerHandler()
-        result = await handler.find_workflows(
-            "SLACK_RECEIVE_MESSAGE", TRIGGER_ID, {"channel": "C001", "text": "hello"}
-        )
-        assert len(result) == 1
-
-    @patch("app.services.triggers.handlers.slack.workflow_repository")
-    async def test_find_workflows_channel_created_event(self, mock_repo):
-        wf = _make_workflow(
-            trigger_name="slack_channel_created",
-            composio_trigger_ids=[TRIGGER_ID],
-            trigger_data=SlackChannelCreatedConfig(),
-        )
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = SlackTriggerHandler()
-        result = await handler.find_workflows(
-            "SLACK_CHANNEL_CREATED", TRIGGER_ID, {"name": "new-channel", "id": "C_new"}
-        )
-        assert len(result) == 1
-
-    @patch("app.services.triggers.handlers.slack.workflow_repository")
-    async def test_find_workflows_no_channel_filter_passes_all(self, mock_repo):
-        """A workflow with an empty channel_ids list matches any channel."""
-        wf = _make_workflow(
-            trigger_name="slack_new_message",
-            composio_trigger_ids=[TRIGGER_ID],
-            trigger_data=SlackNewMessageConfig(channel_ids=[]),
-        )
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = SlackTriggerHandler()
-        result = await handler.find_workflows(
-            "SLACK_RECEIVE_MESSAGE", TRIGGER_ID, {"channel": "any_channel"}
-        )
-        assert len(result) == 1
-
-    @patch("app.services.triggers.handlers.slack.workflow_repository")
-    async def test_find_workflows_exception_returns_empty(self, mock_repo):
-        mock_repo.find_active_by_composio_trigger = AsyncMock(side_effect=Exception("DB error"))
-
-        handler = SlackTriggerHandler()
-        result = await handler.find_workflows("SLACK_RECEIVE_MESSAGE", TRIGGER_ID, {})
-        assert result == []
-
     @patch("app.services.triggers.handlers.slack.get_composio_service")
     async def test_get_config_options_channels(self, mock_get_composio):
         """get_config_options returns channel list from Slack API."""
@@ -1379,86 +969,6 @@ class TestSlackRegistersOnThePrimaryAccount:
 # ===========================================================================
 
 
-@pytest.mark.asyncio
-class TestSlackChannelFilter:
-    """Which channel-filtered new-message workflows a Slack message fires."""
-
-    @pytest.mark.regression
-    @patch("app.services.triggers.handlers.slack.workflow_repository")
-    async def test_a_message_in_a_selected_channel_fires_the_workflow(self, mock_repo):
-        """channel_ids is a list; treating it as a comma string raised, and every channel-filtered workflow was skipped."""
-        wf = _make_workflow(
-            trigger_name="slack_new_message",
-            composio_trigger_ids=[TRIGGER_ID],
-            trigger_data=SlackNewMessageConfig(channel_ids=["C001", "C002"]),
-        )
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = SlackTriggerHandler()
-        result = await handler.find_workflows(
-            "SLACK_RECEIVE_MESSAGE", TRIGGER_ID, {"channel": "C002", "text": "hello"}
-        )
-        assert result == [wf]
-
-    @patch("app.services.triggers.handlers.slack.workflow_repository")
-    async def test_a_message_outside_the_selected_channels_is_skipped(self, mock_repo):
-        wf = _make_workflow(
-            trigger_name="slack_new_message",
-            composio_trigger_ids=[TRIGGER_ID],
-            trigger_data=SlackNewMessageConfig(channel_ids=["C001", "C002"]),
-        )
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = SlackTriggerHandler()
-        result = await handler.find_workflows(
-            "SLACK_RECEIVE_MESSAGE", TRIGGER_ID, {"channel": "C999", "text": "hello"}
-        )
-        assert result == []
-
-    @pytest.mark.parametrize(
-        "data",
-        [{"text": "hello"}, {"channel": 42, "text": "hello"}],
-        ids=["no-channel", "malformed-channel"],
-    )
-    @patch("app.services.triggers.handlers.slack.workflow_repository")
-    async def test_a_message_naming_no_channel_skips_channel_filtered_workflows(
-        self, mock_repo: MagicMock, data: dict[str, object]
-    ) -> None:
-        wf = _make_workflow(
-            trigger_name="slack_new_message",
-            composio_trigger_ids=[TRIGGER_ID],
-            trigger_data=SlackNewMessageConfig(channel_ids=["C001"]),
-        )
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        result = await SlackTriggerHandler().find_workflows(
-            "SLACK_RECEIVE_MESSAGE", TRIGGER_ID, data
-        )
-
-        assert result == []
-
-    @patch("app.services.triggers.handlers.slack.workflow_repository")
-    async def test_a_skipped_workflow_does_not_stop_the_ones_after_it(
-        self, mock_repo: MagicMock
-    ) -> None:
-        elsewhere, here = (
-            _make_workflow(
-                workflow_id=f"wf_{channel}",
-                trigger_name="slack_new_message",
-                composio_trigger_ids=[TRIGGER_ID],
-                trigger_data=SlackNewMessageConfig(channel_ids=[channel]),
-            )
-            for channel in ("C001", "C002")
-        )
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[elsewhere, here])
-
-        result = await SlackTriggerHandler().find_workflows(
-            "SLACK_RECEIVE_MESSAGE", TRIGGER_ID, {"channel": "C002", "text": "hello"}
-        )
-
-        assert result == [here]
-
-
 @pytest.mark.usefixtures("primary_account")
 class TestGitHubTriggerHandler:
     """Tests for GitHubTriggerHandler."""
@@ -1619,73 +1129,6 @@ class TestGitHubTriggerHandler:
     # find_workflows validates the event's payload then loads candidates via
     # workflow_repository.find_active_by_composio_trigger (contract-tested); each event
     # test exercises a distinct payload-validation branch.
-    @patch("app.services.triggers.handlers.github.workflow_repository")
-    async def test_find_workflows_commit_event(self, mock_repo):
-        wf = _make_workflow(trigger_name="github_commit_event", composio_trigger_ids=[TRIGGER_ID])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = GitHubTriggerHandler()
-        result = await handler.find_workflows(
-            "GITHUB_COMMIT_EVENT",
-            TRIGGER_ID,
-            {"author": "user", "message": "fix bug", "id": "abc123"},
-        )
-        assert len(result) == 1
-        mock_repo.find_active_by_composio_trigger.assert_awaited_once_with(TRIGGER_ID)
-
-    @patch("app.services.triggers.handlers.github.workflow_repository")
-    async def test_find_workflows_pr_event(self, mock_repo):
-        wf = _make_workflow(trigger_name="github_pr_event", composio_trigger_ids=[TRIGGER_ID])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = GitHubTriggerHandler()
-        result = await handler.find_workflows(
-            "GITHUB_PULL_REQUEST_EVENT",
-            TRIGGER_ID,
-            {"action": "opened", "title": "New Feature", "number": 42},
-        )
-        assert len(result) == 1
-
-    @patch("app.services.triggers.handlers.github.workflow_repository")
-    async def test_find_workflows_star_event(self, mock_repo):
-        wf = _make_workflow(trigger_name="github_star_added", composio_trigger_ids=[TRIGGER_ID])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = GitHubTriggerHandler()
-        result = await handler.find_workflows(
-            "GITHUB_STAR_ADDED_EVENT", TRIGGER_ID, {"action": "starred", "user": "someone"}
-        )
-        assert len(result) == 1
-
-    @patch("app.services.triggers.handlers.github.workflow_repository")
-    async def test_find_workflows_issue_event(self, mock_repo):
-        wf = _make_workflow(trigger_name="github_issue_added", composio_trigger_ids=[TRIGGER_ID])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = GitHubTriggerHandler()
-        result = await handler.find_workflows(
-            "GITHUB_ISSUE_ADDED_EVENT",
-            TRIGGER_ID,
-            {"action": "opened", "title": "Bug report", "number": 1},
-        )
-        assert len(result) == 1
-
-    @patch("app.services.triggers.handlers.github.workflow_repository")
-    async def test_find_workflows_no_match(self, mock_repo):
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        handler = GitHubTriggerHandler()
-        result = await handler.find_workflows("GITHUB_COMMIT_EVENT", "nonexistent_tid", {})
-        assert result == []
-
-    @patch("app.services.triggers.handlers.github.workflow_repository")
-    async def test_find_workflows_exception_returns_empty(self, mock_repo):
-        mock_repo.find_active_by_composio_trigger = AsyncMock(side_effect=Exception("DB error"))
-
-        handler = GitHubTriggerHandler()
-        result = await handler.find_workflows("GITHUB_COMMIT_EVENT", TRIGGER_ID, {})
-        assert result == []
-
     @patch("app.services.triggers.handlers.github.get_composio_service")
     async def test_get_config_options_repos(self, mock_get_composio):
         mock_tool = MagicMock()
@@ -1959,57 +1402,6 @@ class TestCalendarTriggerHandler:
 
     # find_workflows validates the event's payload then loads candidates via
     # workflow_repository.find_active_by_composio_trigger (contract-tested).
-    @patch("app.services.triggers.handlers.calendar.workflow_repository")
-    async def test_find_workflows_event_created(self, mock_repo):
-        wf = _make_workflow(
-            trigger_name="calendar_event_created", composio_trigger_ids=[TRIGGER_ID]
-        )
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = CalendarTriggerHandler()
-        result = await handler.find_workflows(
-            "GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER",
-            TRIGGER_ID,
-            {"calendar_id": "primary", "summary": "Meeting", "event_id": "evt_1"},
-        )
-        assert len(result) == 1
-        mock_repo.find_active_by_composio_trigger.assert_awaited_once_with(TRIGGER_ID)
-
-    @patch("app.services.triggers.handlers.calendar.workflow_repository")
-    async def test_find_workflows_event_starting_soon(self, mock_repo):
-        wf = _make_workflow(
-            trigger_name="calendar_event_starting_soon", composio_trigger_ids=[TRIGGER_ID]
-        )
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = CalendarTriggerHandler()
-        result = await handler.find_workflows(
-            "GOOGLECALENDAR_EVENT_STARTING_SOON_TRIGGER",
-            TRIGGER_ID,
-            {"calendar_id": "primary", "summary": "Stand-up", "start_time": "2024-01-01T09:00:00Z"},
-        )
-        assert len(result) == 1
-
-    @patch("app.services.triggers.handlers.calendar.workflow_repository")
-    async def test_find_workflows_no_match(self, mock_repo):
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        handler = CalendarTriggerHandler()
-        result = await handler.find_workflows(
-            "GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER", "nonexistent_tid", {}
-        )
-        assert result == []
-
-    @patch("app.services.triggers.handlers.calendar.workflow_repository")
-    async def test_find_workflows_exception_returns_empty(self, mock_repo):
-        mock_repo.find_active_by_composio_trigger = AsyncMock(side_effect=Exception("DB error"))
-
-        handler = CalendarTriggerHandler()
-        result = await handler.find_workflows(
-            "GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER", TRIGGER_ID, {}
-        )
-        assert result == []
-
     @patch("app.services.calendar_service.list_calendars")
     async def test_fetch_user_calendars_success(self, mock_list_calendars):
         from app.models.calendar_models import CalendarListResponse
@@ -2094,173 +1486,6 @@ def _starting_soon_payload(event_id: str, calendar_id: str) -> dict[str, Any]:
         "hangout_link": "https://meet.google.com/byy-owud-fbt",
         "organizer_email": "organizer@example.com",
     }
-
-
-@pytest.mark.asyncio
-@pytest.mark.usefixtures("fake_redis")
-class TestCalendarStartingSoonFanOut:
-    """One meeting on several subscribed calendars reaches each workflow once.
-
-    Regression: a user with 7 calendars got the same reminder 3 times per meeting
-    (721 reminder and 722 briefing runs in 30 days) — one webhook per calendar trigger.
-    """
-
-    @staticmethod
-    async def _fire(
-        workflows: list[Workflow], payloads: list[dict[str, Any]]
-    ) -> tuple[AsyncMock, list[str], dict[str, Any]]:
-        """Dispatch each payload from its own calendar trigger; return the queue, results and wide event."""
-        queue = AsyncMock(return_value=True)
-        with (
-            patch(
-                "app.services.triggers.handlers.calendar.workflow_repository.find_active_by_composio_trigger",
-                AsyncMock(return_value=workflows),
-            ),
-            patch(
-                "app.services.triggers.base.WorkflowQueueService.queue_workflow_execution", queue
-            ),
-            patch(
-                "app.services.triggers.base.get_signal_matching_context",
-                AsyncMock(return_value=""),
-            ),
-            patch.object(
-                calendar_trigger_handler, "_queue_todo_dispatch", AsyncMock(return_value=False)
-            ),
-        ):
-            async with captured_wide_event() as event:
-                results = [
-                    (
-                        await calendar_trigger_handler.process_event(
-                            STARTING_SOON_EVENT, f"ti_calendar_{index}", USER_ID, payload
-                        )
-                    )["message"]
-                    for index, payload in enumerate(payloads)
-                ]
-        return queue, results, event
-
-    async def test_the_same_event_on_three_calendars_runs_the_workflow_once(self) -> None:
-        reminder = _make_workflow(trigger_name="calendar_event_starting_soon")
-        payloads = [
-            _starting_soon_payload("evt_weekly_sync", calendar)
-            for calendar in ("primary", "team@group.calendar.google.com", "ba@example.com")
-        ]
-
-        queue, results, _ = await self._fire([reminder], payloads)
-
-        queue.assert_awaited_once()
-        assert queue.await_args.kwargs["context"]["trigger_data"]["event_id"] == "evt_weekly_sync"
-        assert results == ["Queued 1 workflows", "Queued 0 workflows", "Queued 0 workflows"]
-
-    async def test_distinct_events_and_distinct_workflows_each_still_run(self) -> None:
-        reminder = _make_workflow(trigger_name="calendar_event_starting_soon")
-        briefing = _make_workflow(trigger_name="calendar_event_starting_soon")
-        briefing.id = "wf_briefing"
-
-        queue, _, _ = await self._fire(
-            [reminder, briefing],
-            [
-                _starting_soon_payload("evt_standup", "primary"),
-                _starting_soon_payload("evt_standup", "team@group.calendar.google.com"),
-                _starting_soon_payload("evt_one_on_one", "primary"),
-            ],
-        )
-
-        fired = sorted(
-            (call.args[0], call.kwargs["context"]["trigger_data"]["event_id"])
-            for call in queue.await_args_list
-        )
-        assert fired == [
-            ("wf_briefing", "evt_one_on_one"),
-            ("wf_briefing", "evt_standup"),
-            (WORKFLOW_ID, "evt_one_on_one"),
-            (WORKFLOW_ID, "evt_standup"),
-        ]
-
-    async def test_a_rescheduled_event_fires_again_for_its_new_start(self) -> None:
-        reminder = _make_workflow(trigger_name="calendar_event_starting_soon")
-        moved = _starting_soon_payload("evt_weekly_sync", "primary")
-        moved["start_time"] = "2026-11-02T15:00:00Z"
-
-        queue, _, _ = await self._fire(
-            [reminder], [_starting_soon_payload("evt_weekly_sync", "primary"), moved]
-        )
-
-        assert queue.await_count == 2
-
-    async def test_a_payload_without_an_event_id_is_never_collapsed(self) -> None:
-        reminder = _make_workflow(trigger_name="calendar_event_starting_soon")
-        anonymous = _starting_soon_payload("", "primary")
-
-        queue, _, _ = await self._fire([reminder], [anonymous, anonymous])
-
-        assert queue.await_count == 2
-
-    async def test_event_created_events_are_not_collapsed(self) -> None:
-        workflow = _make_workflow(trigger_name="calendar_event_created")
-        queue = AsyncMock(return_value=True)
-        with (
-            patch(
-                "app.services.triggers.handlers.calendar.workflow_repository.find_active_by_composio_trigger",
-                AsyncMock(return_value=[workflow]),
-            ),
-            patch(
-                "app.services.triggers.base.WorkflowQueueService.queue_workflow_execution", queue
-            ),
-            patch(
-                "app.services.triggers.base.get_signal_matching_context",
-                AsyncMock(return_value=""),
-            ),
-            patch.object(
-                calendar_trigger_handler, "_queue_todo_dispatch", AsyncMock(return_value=False)
-            ),
-        ):
-            for trigger_id in ("ti_a", "ti_b"):
-                await calendar_trigger_handler.process_event(
-                    "GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER",
-                    trigger_id,
-                    USER_ID,
-                    _starting_soon_payload("evt_new", "primary"),
-                )
-
-        assert queue.await_count == 2
-
-    async def test_redis_down_fires_every_event_rather_than_dropping_one(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(redis_cache, "redis", None)
-        reminder = _make_workflow(trigger_name="calendar_event_starting_soon")
-        payload = _starting_soon_payload("evt_weekly_sync", "primary")
-
-        queue, _, event = await self._fire([reminder], [payload, payload])
-
-        assert queue.await_count == 2
-        dedupe_warnings = [w["msg"] for w in event["warnings"] if "dedupe" in w["msg"]]
-        assert (
-            dedupe_warnings
-            == [f"{LogTag.TRIGGER} Redis unavailable — occurrence dedupe skipped"] * 2
-        )
-
-    async def test_a_failing_redis_write_fires_rather_than_dropping(
-        self, fake_redis: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(fake_redis, "set", AsyncMock(side_effect=RedisError("down")))
-        reminder = _make_workflow(trigger_name="calendar_event_starting_soon")
-        payload = _starting_soon_payload("evt_weekly_sync", "primary")
-
-        queue, _, event = await self._fire([reminder], [payload, payload])
-
-        assert queue.await_count == 2
-        warning = next(w for w in event["warnings"] if "dedupe" in w["msg"])
-        assert warning["msg"] == f"{LogTag.TRIGGER} Redis write failed — occurrence dedupe skipped"
-        assert (warning["error"], warning["error_type"]) == ("down", "RedisError")
-
-    async def test_the_claim_expires_after_a_day(self, fake_redis: Any) -> None:
-        reminder = _make_workflow(trigger_name="calendar_event_starting_soon")
-
-        await self._fire([reminder], [_starting_soon_payload("evt_weekly_sync", "primary")])
-
-        key = f"trigger_occurrence:{WORKFLOW_ID}:evt_weekly_sync:2026-11-02T11:00:00Z"
-        assert 23 * 60 * 60 < await fake_redis.ttl(key) <= 24 * 60 * 60
 
 
 # ===========================================================================
@@ -2400,63 +1625,6 @@ class TestLinearTriggerHandler:
 
     # find_workflows validates the event's payload then loads candidates via
     # workflow_repository.find_active_by_composio_trigger (contract-tested).
-    @patch("app.services.triggers.handlers.linear.workflow_repository")
-    async def test_find_workflows_issue_created(self, mock_repo):
-        wf = _make_workflow(trigger_name="linear_issue_created", composio_trigger_ids=[TRIGGER_ID])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = LinearTriggerHandler()
-        result = await handler.find_workflows(
-            "LINEAR_ISSUE_CREATED_TRIGGER",
-            TRIGGER_ID,
-            {"action": "create", "type": "Issue", "data": {"title": "New Bug"}},
-        )
-        assert len(result) == 1
-        mock_repo.find_active_by_composio_trigger.assert_awaited_once_with(TRIGGER_ID)
-
-    @patch("app.services.triggers.handlers.linear.workflow_repository")
-    async def test_find_workflows_comment_added(self, mock_repo):
-        wf = _make_workflow(trigger_name="linear_comment_added", composio_trigger_ids=[TRIGGER_ID])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = LinearTriggerHandler()
-        result = await handler.find_workflows(
-            "LINEAR_COMMENT_EVENT_TRIGGER",
-            TRIGGER_ID,
-            {"action": "create", "type": "Comment", "data": {"body": "Great work!"}},
-        )
-        assert len(result) == 1
-
-    @patch("app.services.triggers.handlers.linear.workflow_repository")
-    async def test_find_workflows_issue_updated_event(self, mock_repo):
-        """Issue updated events don't have a specific payload validation but still match."""
-        wf = _make_workflow(trigger_name="linear_issue_updated", composio_trigger_ids=[TRIGGER_ID])
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[wf])
-
-        handler = LinearTriggerHandler()
-        result = await handler.find_workflows(
-            "LINEAR_ISSUE_UPDATED_TRIGGER",
-            TRIGGER_ID,
-            {"action": "update", "data": {"status": "Done"}},
-        )
-        assert len(result) == 1
-
-    @patch("app.services.triggers.handlers.linear.workflow_repository")
-    async def test_find_workflows_no_match(self, mock_repo):
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        handler = LinearTriggerHandler()
-        result = await handler.find_workflows("LINEAR_ISSUE_CREATED_TRIGGER", "nonexistent_tid", {})
-        assert result == []
-
-    @patch("app.services.triggers.handlers.linear.workflow_repository")
-    async def test_find_workflows_exception_returns_empty(self, mock_repo):
-        mock_repo.find_active_by_composio_trigger = AsyncMock(side_effect=Exception("DB error"))
-
-        handler = LinearTriggerHandler()
-        result = await handler.find_workflows("LINEAR_ISSUE_CREATED_TRIGGER", TRIGGER_ID, {})
-        assert result == []
-
     @patch("app.services.triggers.handlers.linear.get_composio_service")
     async def test_get_config_options_team_id(self, mock_get_composio):
         mock_tool = MagicMock()
@@ -2636,3 +1804,32 @@ class TestTriggerRegistrationError:
     def test_none_partial_ids_defaults_to_empty(self):
         err = TriggerRegistrationError("Fail", "trig", partial_ids=None)
         assert err.partial_ids == []
+
+
+@pytest.mark.unit
+class TestWhichEventsAreTheSame:
+    """A handler names an event by what happened, so it starts a task once however it arrives."""
+
+    @staticmethod
+    def _key(**changes: str) -> str | None:
+        meeting = {
+            "event_id": "e1",
+            "calendar_id": "me@acme.com",
+            "start_time": "2027-01-04T10:00:00+00:00",
+        } | changes
+        return CalendarTriggerHandler().occurrence_key(
+            "GOOGLECALENDAR_EVENT_STARTING_SOON_TRIGGER", meeting
+        )
+
+    def test_a_meeting_on_two_calendars_is_one_and_a_moved_one_is_another(self) -> None:
+        assert self._key() == self._key(calendar_id="team@acme.com")
+        assert self._key() != self._key(start_time="2027-01-04T11:00:00+00:00")
+        assert self._key() != self._key(event_id="e2")
+
+    def test_without_an_event_id_there_is_no_telling(self) -> None:
+        assert self._key(event_id="") is None
+
+    def test_a_sent_email_fires_only_the_sent_trigger(self) -> None:
+        assert GmailTriggerHandler().trigger_names_for_event("GMAIL_EMAIL_SENT_TRIGGER") == [
+            "gmail_email_sent"
+        ]

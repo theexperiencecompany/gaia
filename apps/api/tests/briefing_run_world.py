@@ -53,22 +53,20 @@ from app.constants.notifications import (
     NotificationChannel,
     NotificationKind,
 )
-from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL, TodoCompleter
+from app.constants.task_work import TaskCompleter
+from app.constants.tasks import TaskNeed
 from app.constants.user_activity import ActivityStatus
-from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.email_verdicts import email_verdict_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
-from app.db.repositories.reminders import reminder_repository
 from app.db.repositories.signal_memory import signal_memory_repository
-from app.db.repositories.todos import todo_repository
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.tasks import task_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
-from app.db.repositories.workflow_executions import workflow_executions_repository
-from app.db.repositories.workflows import workflow_repository
 from app.memory.engine import memory_engine
 from app.models import scout_models
 from app.models.brief_candidate_models import BriefCandidate
@@ -81,6 +79,7 @@ from app.models.brief_payload_models import (
     BriefVoice,
     QuietVoice,
 )
+from app.models.brief_task_models import BriefTask
 from app.models.briefing_state_models import BriefingStateDocument, BriefingWindDown, ShuffleBag
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
 from app.models.chat_models import ConversationSource
@@ -99,10 +98,7 @@ from app.models.scout_models import (
     SignalMemoryDocument,
 )
 from app.models.short_link_models import RecordTarget, ShortLink
-from app.models.todo_models import TodoDocument
 from app.models.user_models import UserDocument
-from app.models.workflow_execution_models import WorkflowExecutionDocument
-from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.services.briefing import (
     calendar_read,
     checked_call,
@@ -114,7 +110,6 @@ from app.services.briefing import (
     quiet_note as quiet_note_module,
     store,
     weekly,
-    work as work_module,
 )
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import resolve_clock
@@ -148,16 +143,14 @@ from tests.briefing_store_fakes import (
     InMemoryConversations,
     InMemoryEmailVerdicts,
     InMemoryPendingBriefItems,
-    InMemoryReminders,
     InMemorySignalMemory,
-    InMemoryTodos,
+    InMemoryTaskRuns,
+    InMemoryTasks,
     InMemoryUserIntegrations,
     InMemoryUsers,
-    InMemoryWorkflowExecutions,
-    InMemoryWorkflows,
     install,
 )
-from tests.factories import make_todo, make_user_id, run_outcome, stable_object_id
+from tests.factories import make_brief_task, make_task_run, make_user_id, stable_object_id
 
 USER = make_user_id()
 TZ = "Asia/Kolkata"
@@ -383,16 +376,14 @@ def _every_heading_fits(
 # ---- What the stores hold -----------------------------------------------------------------
 
 
-def tracked(todo_id: str, title: str, **fields: Any) -> TodoDocument:
+def tracked(todo_id: str, title: str, **fields: Any) -> BriefTask:
     """Return one of GAIA's tracked todos for the user."""
-    return make_todo(
-        title, GAIA_TRACKED_LABEL, id=stable_object_id(todo_id), user_id=USER, **fields
-    )
+    return make_brief_task(title, "gaia-tracked", id=stable_object_id(todo_id), **fields)
 
 
-def own(todo_id: str, title: str, **fields: Any) -> TodoDocument:
+def own(todo_id: str, title: str, **fields: Any) -> BriefTask:
     """Return one of the user's own todos."""
-    return make_todo(title, id=stable_object_id(todo_id), user_id=USER, **fields)
+    return make_brief_task(title, id=stable_object_id(todo_id), **fields)
 
 
 def brief_work() -> TrackedWork:
@@ -406,8 +397,8 @@ def held(item_id: str, title: str, text: str) -> PendingBriefItemDocument:
     return PendingBriefItemDocument(
         id=stable_object_id(item_id),
         user_id=USER,
-        source=BriefItemSource.WORKFLOW,
-        workflow_id=f"wf-{item_id}",
+        source=BriefItemSource.TASK,
+        task_id=f"wf-{item_id}",
         source_title=title,
         conversation_id=f"conv-{item_id}",
         text=text,
@@ -454,24 +445,21 @@ def skipped(app: str, reason: ScoutSkipReason = ScoutSkipReason.FAILED) -> Scout
     )
 
 
-def completions(
-    gaia: Sequence[TodoDocument] = (), user: Sequence[TodoDocument] = ()
-) -> list[TodoDocument]:
+def completions(gaia: Sequence[BriefTask] = (), user: Sequence[BriefTask] = ()) -> list[BriefTask]:
     """Return todos as the store holds them once completed: by whom, and when."""
     return [
         d.model_copy(
             update={
-                "completed": True,
                 "completed_by": by,
                 "completed_at": d.completed_at or JUST_NOW,
             }
         )
-        for docs, by in ((gaia, TodoCompleter.GAIA), (user, TodoCompleter.USER))
+        for docs, by in ((gaia, TaskCompleter.GAIA), (user, TaskCompleter.USER))
         for d in docs
     ]
 
 
-def own_open(count: int, overdue: int = 0) -> list[TodoDocument]:
+def own_open(count: int, overdue: int = 0) -> list[BriefTask]:
     """Return count open todos of the user's own, overdue of them due before today began."""
     return [
         own(
@@ -485,27 +473,16 @@ def own_open(count: int, overdue: int = 0) -> list[TodoDocument]:
 
 
 def failed_run(world: World, *, started_at: datetime = NOW - timedelta(days=1)) -> None:
-    """Have the CRM sync workflow fail."""
-    world.executions.rows.append(
-        WorkflowExecutionDocument(
-            execution_id="e1",
-            workflow_id="wf-sync",
+    """Have the CRM sync task fail."""
+    world.todos.names["wf-sync"] = "CRM sync"
+    world.runs.rows.append(
+        make_task_run(
+            id="e1",
+            task_id="wf-sync",
             user_id=USER,
             status="failed",
             started_at=started_at,
-            **run_outcome("failed", started_at),
             error_message="HubSpot token expired",
-        )
-    )
-    world.workflows.rows.append(
-        WorkflowDocument(
-            delivery=WorkflowDelivery.NOW,
-            id="wf-sync",
-            user_id=USER,
-            title="CRM sync",
-            prompt="Sync the CRM",
-            steps=[],
-            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
         )
     )
 
@@ -636,15 +613,11 @@ class World:
     states: InMemoryBriefingState = field(default_factory=InMemoryBriefingState)
     pending: InMemoryPendingBriefItems = field(default_factory=InMemoryPendingBriefItems)
     memories: InMemorySignalMemory = field(default_factory=InMemorySignalMemory)
-    todos: InMemoryTodos = field(default_factory=InMemoryTodos)
-    workflows: InMemoryWorkflows = field(default_factory=InMemoryWorkflows)
-    executions: InMemoryWorkflowExecutions = field(default_factory=InMemoryWorkflowExecutions)
+    todos: InMemoryTasks = field(default_factory=InMemoryTasks)
+    runs: InMemoryTaskRuns = field(default_factory=InMemoryTaskRuns)
     verdicts: InMemoryEmailVerdicts = field(default_factory=InMemoryEmailVerdicts)
     approvals: InMemoryApprovalLedger = field(default_factory=InMemoryApprovalLedger)
-    reminders: InMemoryReminders = field(default_factory=InMemoryReminders)
     conversations: InMemoryConversations = field(default_factory=InMemoryConversations)
-    #: The question each waiting tracked todo's run asked the user (ask_user), by todo id.
-    questions: dict[str, str] = field(default_factory=dict)
     integrations: InMemoryUserIntegrations = field(default_factory=InMemoryUserIntegrations)
     #: The rules the user set in chat for how the brief reads their apps.
     rules: InMemoryBriefRules = field(default_factory=InMemoryBriefRules)
@@ -744,18 +717,13 @@ class World:
         return self.briefings.rows
 
     def track(self, work: TrackedWork) -> None:
-        """Store GAIA's tracked work as the todos table holds it, each todo in its state."""
-        self.todos.add(*completions(work.completed))
-        self.todos.add(*(d.model_copy(update={"completed": False}) for d in work.running))
-        self.todos.add(*(d.model_copy(update={"completed": False}) for d in work.blocked))
+        """Store GAIA's tracked work as the tasks table holds it, each task in its state."""
+        self.todos.add(*completions(work.completed), *work.running)
         # Each waits on the question its run asked; these worlds never read its words.
-        self.questions.update(dict.fromkeys((d.id for d in work.blocked), ""))
         self.todos.add(
-            *(
-                d.model_copy(update={"completed": False, "labels": [*d.labels, FAILED_LABEL]})
-                for d in work.failed
-            )
+            *(d.model_copy(update={"needs": d.needs or TaskNeed.QUESTION}) for d in work.blocked)
         )
+        self.todos.add(*(d.model_copy(update={"has_failed": True}) for d in work.failed))
 
     def connect(self, *apps: str) -> None:
         """Connect the user's apps, by display name."""
@@ -872,7 +840,7 @@ def shown_before(world: World, *todo_ids: str, times: int) -> None:
         SignalMemoryDocument(
             user_id=USER,
             integration_id=None,
-            external_id=f"todo:{stable_object_id(todo_id)}",
+            external_id=f"task:{stable_object_id(todo_id)}",
             first_seen=NOW - timedelta(days=3),
             times_shown=times,
             last_shown=NOW - timedelta(days=1),
@@ -973,16 +941,15 @@ def _install_stores(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
         (briefing_state_repository, w.states),
         (pending_brief_items_repository, w.pending),
         (signal_memory_repository, w.memories),
-        (todo_repository, w.todos),
-        (workflow_repository, w.workflows),
-        (workflow_executions_repository, w.executions),
+        (task_repository, w.todos),
+        (task_run_repository, w.runs),
         (email_verdict_repository, w.verdicts),
         (approval_ledger_repository, w.approvals),
-        (reminder_repository, w.reminders),
         (conversation_repository, w.conversations),
         (user_integration_repository, w.integrations),
     ):
         install(monkeypatch, repository, fake)
+    monkeypatch.setattr(pipeline, "read_work", w.todos.read_work)
     # A base without the rules store has none to fake: the regression lane runs these tests there.
     if importlib.util.find_spec(BRIEF_PREFERENCES_REPOSITORY) is not None:
         rules_store = importlib.import_module(BRIEF_PREFERENCES_REPOSITORY)
@@ -1051,10 +1018,6 @@ def _install_seams(monkeypatch: pytest.MonkeyPatch, w: World) -> None:
     async def active(user_id: str) -> ActivityStatus:
         return ActivityStatus.ACTIVE
 
-    async def questions_of(user_id: str) -> dict[str, str]:
-        return dict(w.questions) if user_id == USER else {}
-
-    monkeypatch.setattr(work_module, "open_todo_questions", questions_of)
     w.voice.side_effect = _speaks(w)
     w.fetch_calendar.side_effect = calendar_of
     monkeypatch.setattr(memory_engine, "recall", recall)

@@ -25,7 +25,7 @@ from app.constants.outbox import (
     OutboxEffect,
     OutboxOutcome,
 )
-from app.constants.payments import SubscriptionWorkflowSync
+from app.constants.payments import SubscriptionTaskSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.unit_of_work import unit_of_work
@@ -42,7 +42,6 @@ from app.services.outbox.drain import drain_outbox
 from app.services.outbox.metrics import OUTBOX_EFFECT_TOTAL, create_outbox_series
 from app.services.payments import subscription_events
 from app.services.payments.payment_webhook_service import payment_webhook_service
-from app.services.workflow.subscription_pause import SYNC_ACTIONS
 from shared.py.analytics import UserId
 from shared.py.ids import new_object_id
 
@@ -264,9 +263,9 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
         ("inbox_desk_provision", None, user_id),
         ("paid_person_sync", None, user_id),
         ("subscription_welcome_email", None, user_id),
-        ("subscription_workflow_sync", SubscriptionWorkflowSync.PAUSE.value, user_id),
-        ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value, user_id),
-        ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME_PAUSED.value, user_id),
+        ("subscription_workflow_sync", SubscriptionTaskSync.PAUSE.value, user_id),
+        ("subscription_workflow_sync", SubscriptionTaskSync.RESUME.value, user_id),
+        ("subscription_workflow_sync", SubscriptionTaskSync.RESUME_PAUSED.value, user_id),
     ]
 
     [(pause_key,)] = await _rows(
@@ -275,25 +274,21 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
     assert str(pause_key).endswith(":2099-01-01T00:00:00Z:pause")
 
     moved = MagicMock()
-    actions = {sync: AsyncMock(return_value=0) for sync in SubscriptionWorkflowSync}
-    for sync, action in actions.items():
-        moved.attach_mock(action, sync.value)
+    moved.attach_mock(lapsed := AsyncMock(return_value=0), "lapsed")
+    moved.attach_mock(restored := AsyncMock(return_value=0), "restored")
     with (
         patch.object(effects, "send_pro_subscription_email", AsyncMock()) as mailed,
         patch.object(effects, "queue_inbox_desk_provision", AsyncMock()) as desk,
         patch.object(subscription_events, "identify_user", MagicMock()) as identified,
-        patch.dict(SYNC_ACTIONS, actions),
+        patch.object(effects, "plan_lapsed", lapsed),
+        patch.object(effects, "plan_restored", restored),
     ):
         drained = [await drain_outbox() for _ in range(4)]
 
     # The three automation moves share the user's ordering key: one per drain, in write order.
     done = OutboxOutcome.DONE
     assert drained == [{done: 4}, {done: 1}, {done: 1}, {}]
-    assert [name for name, _, _ in moved.mock_calls] == [
-        SubscriptionWorkflowSync.RESUME.value,
-        SubscriptionWorkflowSync.RESUME_PAUSED.value,
-        SubscriptionWorkflowSync.PAUSE.value,
-    ]
+    assert [name for name, _, _ in moved.mock_calls] == ["restored", "restored", "lapsed"]
 
     assert await _rows(pg_engine, "SELECT DISTINCT status FROM outbox") == [("done",)]
     assert mailed.await_args is not None
@@ -304,8 +299,8 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
     [paid] = identified.call_args_list
     assert paid.args[0] == UserId(user_id)
     assert paid.args[1]["is_subscribed"] is False
-    for action in actions.values():
-        action.assert_awaited_once_with(user_id)
+    assert [call.args for call in restored.await_args_list] == [(user_id,), (user_id,)]
+    lapsed.assert_awaited_once_with(user_id)
 
 
 async def test_a_billing_change_that_rolls_back_owes_nothing(
@@ -342,8 +337,8 @@ async def test_a_billing_change_that_loses_a_deadlock_is_re_run_whole_and_owes_e
     assert owed == [
         ("inbox_desk_provision", None),
         ("subscription_welcome_email", None),
-        ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value),
-        ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME_PAUSED.value),
+        ("subscription_workflow_sync", SubscriptionTaskSync.RESUME.value),
+        ("subscription_workflow_sync", SubscriptionTaskSync.RESUME_PAUSED.value),
     ]
 
 
@@ -351,7 +346,7 @@ async def test_a_later_row_of_one_ordering_key_waits_for_the_earlier_one_across_
     pg_engine: AsyncEngine, make_user: MakeUser
 ) -> None:
     user_id = await make_user(new_object_id())
-    pause, resume = SubscriptionWorkflowSync.PAUSE, SubscriptionWorkflowSync.RESUME
+    pause, resume = SubscriptionTaskSync.PAUSE, SubscriptionTaskSync.RESUME
     await outbox_repository.add(
         [
             Owed(payload=SubscriptionAutomationSync(user_id=user_id, sync=sync), key=sync.value)
@@ -359,20 +354,20 @@ async def test_a_later_row_of_one_ordering_key_waits_for_the_earlier_one_across_
         ],
         user_id=user_id,
     )
-    ran: list[SubscriptionWorkflowSync] = []
+    ran: list[SubscriptionTaskSync] = []
 
-    def action(sync: SubscriptionWorkflowSync, failures: int) -> AsyncMock:
+    def action(sync: SubscriptionTaskSync, failures: int) -> AsyncMock:
         async def run(_: str) -> int:
             ran.append(sync)
             if ran.count(sync) <= failures:
-                raise RuntimeError("workflow store down")
+                raise RuntimeError("task store down")
             return 0
 
         return AsyncMock(side_effect=run)
 
-    with patch.dict(
-        SYNC_ACTIONS,
-        {pause: action(pause, failures=1), resume: action(resume, failures=0)},
+    with (
+        patch.object(effects, "plan_lapsed", action(pause, failures=1)),
+        patch.object(effects, "plan_restored", action(resume, failures=0)),
     ):
         assert await drain_outbox() == {OutboxOutcome.RETRIED: 1}
         await _make_due(pg_engine)

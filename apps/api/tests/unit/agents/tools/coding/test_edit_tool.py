@@ -545,7 +545,7 @@ async def test_maybe_edit_task_file_refuses_unknown_task_path_exactly() -> None:
 
     assert out == (
         f"Error: {rel} is not an editable notes file. Only canvas.md, activity.md, "
-        "observations.md under /workspace/gaia-tasks/<todo>/ can be edited."
+        "observations.md, sources.md under /workspace/gaia-tasks/<task>/ can be edited."
     )
 
 
@@ -564,7 +564,7 @@ async def test_maybe_edit_task_file_retries_conflict_then_reports_gone() -> None
     ):
         out = await _maybe_edit_task_file(TASK_REL, target, patch_obj)
 
-    assert out == "Error: tracked todo no longer exists."
+    assert out == "Error: task no longer exists."
     assert mock_resolve.await_count == 2
     mock_resolve.assert_awaited_with(TASK_REL, USER_ID)
 
@@ -592,7 +592,7 @@ async def test_maybe_edit_task_file_logs_unexpected_failure_exactly() -> None:
     ):
         out = await _maybe_edit_task_file(TASK_REL, _target(TASK_ABS), _patch("a", "b"))
 
-    assert out == "Error editing todo notes: database down"
+    assert out == "Error editing task notes: database down"
     mock_log.error.assert_called_once_with(
         "edit task file failed", error_type="RuntimeError", exc_info=True
     )
@@ -616,7 +616,7 @@ async def test_edit_task_file_forwards_exact_args_and_emits() -> None:
     assert out == "edited"
     mock_read.assert_awaited_once_with(task_ref, USER_ID)
     mock_write.assert_awaited_once_with(task_ref, target.writer, "hello new world")
-    mock_log.set.assert_called_once_with(write_via="todo_document")
+    mock_log.set.assert_called_once_with(write_via="task_notes")
     mock_emit.assert_called_once_with(
         target.abs_path, len(b"hello new world"), 1, target.session_id
     )

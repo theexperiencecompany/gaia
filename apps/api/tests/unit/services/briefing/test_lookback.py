@@ -1,30 +1,29 @@
 """What the brief looks back on: the last brief's plan against what finished, and briefs left unread.
 
-The briefing, todo and workflow repositories and the activity read are the faked seams.
+The briefing, task and run repositories and the activity read are the faked seams.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from tests.briefing_factories import make_brief_item, make_briefing_payload
 from tests.briefing_helpers import user_clock
-from tests.factories import make_todo, make_user_id, run_outcome
+from tests.factories import make_brief_task, make_task_run, make_user_id
 
 from app.constants.briefing import WINBACK_THRESHOLD, BriefingKind
-from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.db.repositories.briefings import briefing_repository
-from app.db.repositories.todos import todo_repository
-from app.db.repositories.workflow_executions import workflow_executions_repository
-from app.db.repositories.workflows import workflow_repository
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.tasks import task_repository
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingMood
-from app.models.todo_models import TodoDocument
+from app.models.brief_task_models import BriefTask
+from app.models.task_models import TaskRunDocument
 from app.models.user_models import UserDocument
-from app.models.workflow_execution_models import WorkflowExecutionDocument, WorkflowExecutionStatus
+from app.models.workflow_execution_models import WorkflowExecutionStatus
 from app.services.briefing import wind_down
 from app.services.briefing.lookback import (
     Lookback,
@@ -32,7 +31,7 @@ from app.services.briefing.lookback import (
     format_lookback_block,
     lookback_since,
 )
-from app.services.briefing.work import read_work
+from app.services.briefing.work import BriefReads, CompletedWork
 
 USER_ID = make_user_id()
 # Tuesday 13 Oct 2026, 09:00 in Kolkata.
@@ -40,18 +39,11 @@ CLOCK = user_clock("Asia/Kolkata", date(2026, 10, 13), 9)
 _WINBACK_USER = UserDocument(email="user@example.com", id=USER_ID)
 
 
-async def _lookback(last: BriefingModel | None, since: datetime) -> str:
-    reads = await read_work(USER_ID, since)
+async def _lookback(last: BriefingModel | None, since: datetime, *done: BriefTask) -> str:
+    """Look back over what was done, each task finished right at the cutoff it was read from."""
+    finished = [task.model_copy(update={"completed_at": since}) for task in done]
+    reads = BriefReads(completed=CompletedWork.of(finished), open_tracked=[], open_own=[])
     return await format_lookback_block(USER_ID, reads, Lookback(last, since), CLOCK)
-
-
-def _finished_at_cutoff(*docs: TodoDocument) -> AsyncMock:
-    """Stand in for list_completed_since: each todo completed right at the cutoff it was read from."""
-    return AsyncMock(
-        side_effect=lambda _user_id, since: [
-            d.model_copy(update={"completed": True, "completed_at": since}) for d in docs
-        ]
-    )
 
 
 def _brief(mood: BriefingMood, *, items: list[str] | None = None) -> BriefingModel:
@@ -74,60 +66,51 @@ def _sent_days_ago(brief: BriefingModel, days: int) -> BriefingModel:
     return brief
 
 
-def _execution(status: WorkflowExecutionStatus, summary: str | None) -> WorkflowExecutionDocument:
-    started_at = datetime(2026, 10, 13, tzinfo=UTC)
-    return WorkflowExecutionDocument.model_validate(
-        {
-            "execution_id": "e1",
-            "workflow_id": "w1",
-            "user_id": USER_ID,
-            "status": status,
-            "started_at": started_at,
-            "summary": summary,
-            **run_outcome(status, started_at),
-        }
+def _run(task_id: str, status: WorkflowExecutionStatus, summary: str | None) -> TaskRunDocument:
+    return make_task_run(
+        id=f"run-{task_id}",
+        task_id=task_id,
+        user_id=USER_ID,
+        status=status,
+        started_at=datetime(2026, 10, 13, tzinfo=UTC),
+        summary=summary,
     )
 
 
 class TestFormatLookbackBlock:
     @pytest.fixture
-    def reads(self, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-        reads = SimpleNamespace(
-            completed=AsyncMock(return_value=[]),
-            executions=AsyncMock(return_value=[]),
-            briefing_workflows=AsyncMock(
-                return_value=[SimpleNamespace(id="wf-daily"), SimpleNamespace(id="wf-weekly")]
-            ),
+    def runs(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        read = AsyncMock(return_value=[])
+        monkeypatch.setattr(task_run_repository, "of_user_since", read)
+        monkeypatch.setattr(
+            task_repository,
+            "titles",
+            AsyncMock(side_effect=lambda _user, ids: {i: f"Task {i}" for i in ids}),
         )
-        monkeypatch.setattr(todo_repository, "list_completed_since", reads.completed)
-        for name in ("list_active_tracked", "list_open_user_todos"):
-            monkeypatch.setattr(todo_repository, name, AsyncMock(return_value=[]))
-        monkeypatch.setattr(workflow_executions_repository, "list_since", reads.executions)
-        monkeypatch.setattr(workflow_repository, "find_system_workflows", reads.briefing_workflows)
-        return reads
+        return read
 
-    async def test_the_whole_block_reads_plan_then_done_then_runs(
-        self, reads: SimpleNamespace
-    ) -> None:
-        reads.completed.side_effect = _finished_at_cutoff(
-            make_todo("Deck", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.GAIA),
-            make_todo("", GAIA_TRACKED_LABEL, id="9c0abe51c6e6655d81de2d04"),
-            make_todo("Gym"),
-            make_todo("", id="0012a3fa000c5dc26ee658c3"),
+    async def test_the_whole_block_reads_plan_then_done_then_runs(self, runs: AsyncMock) -> None:
+        done = [
+            make_brief_task("Deck", "gaia-tracked", completed_by=TaskCompleter.GAIA),
+            make_brief_task("", "gaia-tracked", id="9c0abe51c6e6655d81de2d04"),
+            make_brief_task("Gym"),
+            make_brief_task("", id="0012a3fa000c5dc26ee658c3"),
             # Audit: GAIA's tracked work the user closed, or an event closed, read "GAIA finished".
-            make_todo("Pay Acme", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.USER),
-            make_todo("Sam's yes", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.TRIGGER),
-            make_todo("Old lead", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.SYSTEM),
-        ).side_effect
-        reads.executions.return_value = [
-            _execution("success", "3 drafts"),
-            _execution("failed", None),
+            make_brief_task("Pay Acme", "gaia-tracked", completed_by=TaskCompleter.USER),
+            make_brief_task("Sam's yes", "gaia-tracked", completed_by=TaskCompleter.TRIGGER),
+            make_brief_task("Old lead", "gaia-tracked", completed_by=TaskCompleter.SYSTEM),
+        ]
+        # The run that finished the deck is already told as done.
+        runs.return_value = [
+            _run("mail", "success", "3 drafts"),
+            _run("sync", "failed", None),
+            _run(done[0].id, "success", "Deck is ready"),
         ]
         since = datetime(2026, 10, 13, tzinfo=UTC)
         yesterday = _brief(BriefingMood.CLEAR, items=["Finish the deck", "Book flights"])
         yesterday.created_at = since
 
-        block = await _lookback(yesterday, since)
+        block = await _lookback(yesterday, since, *done)
 
         assert block == (
             # Audit: it said the user was told GAIA would "focus on" every item, done or not.
@@ -141,21 +124,14 @@ class TestFormatLookbackBlock:
             "- The user finished: Pay Acme\n"
             "- Closed (who closed it is not recorded): untitled\n"
             "- Closed when an event it watched fired: Sam's yes\n\n"
-            "Background workflow runs since then:\n"
-            "- Workflow [success]: 3 drafts\n"
-            "- Workflow [failed]"
+            "Runs of the tasks GAIA does since then:\n"
+            "- Task mail [success]: 3 drafts\n"
+            "- Task sync [failed]"
         )
-        reads.completed.assert_awaited_once_with(USER_ID, since=since)
-        # The briefing workflows' own runs are not background work to report.
-        reads.briefing_workflows.assert_awaited_once_with(
-            USER_ID, ("daily_briefing", "weekly_digest")
-        )
-        reads.executions.assert_awaited_once_with(
-            USER_ID, since, exclude_workflow_ids=["wf-daily", "wf-weekly"], limit=20
-        )
+        assert runs.await_args.args == (USER_ID, since)
 
     async def test_a_first_look_back_with_nothing_done_says_both_plainly(
-        self, reads: SimpleNamespace
+        self, runs: AsyncMock
     ) -> None:
         block = await _lookback(None, datetime.now(UTC))
 
@@ -165,16 +141,14 @@ class TestFormatLookbackBlock:
         )
 
     async def test_only_the_users_own_completions_still_count_as_done(
-        self, reads: SimpleNamespace
+        self, runs: AsyncMock
     ) -> None:
-        reads.completed.side_effect = _finished_at_cutoff(make_todo("Gym")).side_effect
-
-        block = await _lookback(None, datetime.now(UTC))
+        block = await _lookback(None, datetime.now(UTC), make_brief_task("Gym"))
 
         assert block.endswith("Actually completed since then:\n- The user finished: Gym")
 
     async def test_a_brief_days_ago_is_named_by_its_day_not_as_yesterday(
-        self, reads: SimpleNamespace
+        self, runs: AsyncMock
     ) -> None:
         friday = _brief(BriefingMood.CLEAR, items=["Finish the deck"])
         friday.date = date(2026, 10, 9)
@@ -187,7 +161,7 @@ class TestFormatLookbackBlock:
         assert "Yesterday" not in block
 
     async def test_a_brief_older_than_the_look_back_is_named_but_not_quoted(
-        self, reads: SimpleNamespace
+        self, runs: AsyncMock
     ) -> None:
         old = _brief(BriefingMood.CLEAR, items=["Finish the deck"])
         old.date = date(2026, 9, 20)

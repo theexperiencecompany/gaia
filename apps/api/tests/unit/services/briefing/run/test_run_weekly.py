@@ -14,10 +14,8 @@ from tests.briefing_run_world import (
     LOGIN,
     NOW,
     ORCHESTRATED,
-    TODAY_START,
     TZ,
     USER,
-    WEEK_AHEAD_END,
     WEEK_START,
     World,
     a_full_week,
@@ -52,7 +50,7 @@ from app.constants.integrations import ReadReason
 from app.constants.notifications import (
     NotificationKind,
 )
-from app.constants.todos import TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.models.brief_composition_models import SectionBlock
 from app.models.brief_payload_models import (
     BriefingTallies,
@@ -144,7 +142,7 @@ class TestAWeeklyDigest:
         assert (payload.week.days[2].you, payload.week.days[2].gaia) == (1, 1)
         assert payload.week.ahead == [FRIDAY_PITCH]
         assert payload.sources_read == ["Google Calendar"]
-        assert {c.args[1] for c in world.executions.calls_to("list_since")} == {WEEK_START}
+        assert {c.args[1] for c in world.runs.calls_to("of_user_since")} == {WEEK_START}
 
     async def test_the_weekly_reads_this_users_week_ahead_once(self, world: World) -> None:
         await run_brief(USER, BriefingKind.WEEKLY)
@@ -279,10 +277,6 @@ class TestAWeeklyDigest:
         await run_brief(USER, BriefingKind.WEEKLY)
 
         assert world.voice.await_args.kwargs["config"] == metered_config(USER)
-        assert world.reminders.calls_to("find_scheduled_between") == [
-            call(USER, TODAY_START, WEEK_AHEAD_END)
-        ]
-        assert world.todos.calls_to("list_open_user_todos") == [call(USER, limit=0)]
         seen = world.memories.calls_to("record_seen")
         assert seen and all(c.args[0] == USER and c.args[2] == NOW for c in seen)
         assert world.pool is not None
@@ -332,7 +326,7 @@ class TestAWeeklyDigest:
         assert world.writing is not None
         assert world.writing.values.counts[CountName.OVERDUE_TODOS] == 70
         shown = {r.external_id: r.times_shown for r in world.memory}
-        assert (shown[f"todo:{stable_object_id('b1')}"], shown[LOGIN.external_id]) == (1, 1)
+        assert (shown[f"task:{stable_object_id('b1')}"], shown[LOGIN.external_id]) == (1, 1)
 
     async def test_the_week_is_read_for_this_user_from_monday_in_one_window(
         self, world: World
@@ -355,13 +349,13 @@ class TestAWeeklyDigest:
         assert (payload.week.days[2].you, payload.week.days[2].gaia) == (16, 16)
         assert world.pool is not None
         finished = {c.title: c.finished_by for c in world.pool.items.values()}
-        assert (finished["Deck"], finished["U15"]) == (TodoCompleter.GAIA, TodoCompleter.USER)
+        assert (finished["Deck"], finished["U15"]) == (TaskCompleter.GAIA, TaskCompleter.USER)
         # The week's series run Monday to today, the calendar's among them.
         assert (
             call(USER, WEEK_START, datetime(2026, 10, 21, 18, 30, tzinfo=UTC))
             in world.fetch_calendar.await_args_list
         )
-        assert world.todos.calls_to("list_completed_since") == [call(USER, since=WEEK_START)]
+        assert world.todos.calls_to("read_work") == [call(USER, WEEK_START)]
         assert (payload.hue, payload.generated_at) == (79, "7:05 AM")
         assert (
             event["brief_composition"]["pool_items"],
@@ -377,7 +371,7 @@ class TestAWeeklyDigest:
 
         await run_brief(USER, BriefingKind.WEEKLY)
 
-        assert {c.args for c in world.executions.calls_to("list_since")} == {(USER, WEEK_START)}
+        assert {c.args for c in world.runs.calls_to("of_user_since")} == {(USER, WEEK_START)}
         assert world.composer.await_args.kwargs["config"] == metered_config(USER)
         assert world.pool is not None
         context = world.pool.context

@@ -33,13 +33,12 @@ from app.services.conversation.ports import (
 from app.utils.liveness import keep_proving
 from shared.py.conversation_wire import ReplyOutcome
 from tests.helpers import captured_wide_event
-from tests.unit.services.conversation.log_helpers import fired, todo_run, user
+from tests.unit.services.conversation.log_helpers import todo_run, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     STEP_LIMIT_SECONDS,
     USER,
     Do,
-    EffectCall,
     Runtime,
     Started,
 )
@@ -233,37 +232,6 @@ async def test_a_todo_run_that_found_nothing_settles_silently_without_a_run() ->
     )
 
 
-async def test_a_workflow_fire_with_no_live_work_resets_its_threads() -> None:
-    rt = Runtime()
-    rt.runner.script([Finished(Replied("ran"))])
-    await send(rt, fired("wf1"))
-    await run(rt)
-    assert EffectCall("reset_workflow_threads") in rt.effects.calls
-    assert (CONVERSATION, "") in rt.effects.addressed
-
-
-async def test_only_a_workflow_fire_resets_workflow_threads() -> None:
-    rt = Runtime()
-    rt.runner.script([Finished(Replied("hi"))])
-    await send(rt, user("u1"))
-    await run(rt)
-    assert EffectCall("reset_workflow_threads") not in rt.effects.calls
-
-
-async def test_a_workflow_fire_beside_live_work_keeps_its_threads() -> None:
-    rt = Runtime()
-    work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("u0",))
-    # The fire lands first; the running attempt then hands work off before it is answered.
-    rt.runner.script(
-        [Do(lambda: send(rt, fired("wf1"), work)), Finished(Replied("on it"))],
-        [Finished(Replied("ran"))],
-    )
-    await send(rt, user("u0"))
-    await run(rt)
-    assert [item.answers for item in await settles(rt)] == [("u0",), ("wf1",)]
-    assert EffectCall("reset_workflow_threads") not in rt.effects.calls
-
-
 async def test_a_request_live_work_still_owes_rides_every_later_run() -> None:
     rt = Runtime()
     work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("u0",))
@@ -275,15 +243,6 @@ async def test_a_request_live_work_still_owes_rides_every_later_run() -> None:
     await send(rt, user("u1"))
     await run(rt)
     assert rt.runner.owed == [frozenset(), frozenset({"u0"})]
-
-
-async def test_a_fire_waiting_behind_a_message_is_neither_batched_nor_shown_to_its_run() -> None:
-    rt = Runtime()
-    rt.runner.script([Finished(Replied("hi"))], [Finished(Replied("ran"))])
-    await send(rt, user("u1"), fired("wf1"))
-    await run(rt)
-    assert rt.runner.calls[0] == Started(batch=(1,), context=())
-    assert [item.answers for item in await settles(rt)] == [("u1",), ("wf1",)]
 
 
 async def test_a_message_logged_during_an_attempt_is_found_by_the_next_serve() -> None:

@@ -55,14 +55,14 @@ class SectionContext:
     onboarding: OnboardingSubdocument | None = None
     #: What this turn is about — the retrieval query for every volatile section.
     query: str | None = None
-    #: The user's own words for this turn (a tracked todo run's title). Memory
+    #: The user's own words for this turn (a task run's title). Memory
     #: recall queries it first and falls back to query only on no confident match.
     request_query: str | None = None
     subagent_id: str | None = None
     #: Integrations a spawn plausibly touches; the skills section appends their indexes.
     skill_integration_ids: tuple[str, ...] = ()
     vfs_session_id: str | None = None
-    active_todo_id: str | None = None
+    active_task_id: str | None = None
     execution_mode: ExecutionMode = "interactive"
     #: Conversation channel. Read by the comms platform banner, which names the
     #: messaging app so replies read native to it.
@@ -97,7 +97,7 @@ class SectionContext:
             subagent_id=scope.subagent_id,
             skill_integration_ids=scope.skill_integration_ids,
             vfs_session_id=configurable.get("vfs_session_id"),
-            active_todo_id=configurable.get("active_todo_id"),
+            active_task_id=configurable.get("active_task_id"),
             execution_mode="background" if mode == "background" else "interactive",
             source=configurable.get("conversation_source"),
         )

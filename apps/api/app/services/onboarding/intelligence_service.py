@@ -10,10 +10,10 @@ progress percentages, and no false dependencies.
        ↘ memory ingest   ├→ persist → social profiles → holo card → announce
   writing_style ─────────┘
 
-The pipeline creates nothing the user has to clean up: no todos, no workflows,
+The pipeline creates nothing the user has to clean up: no tasks, no tasks,
 no generated first message. Its output is memories, a learned writing style, a
 triage summary, social profiles and the holo card — the reward for connecting
-Gmail. System workflows are provisioned by the OAuth connect handler itself.
+Gmail. System tasks are provisioned by the OAuth connect handler itself.
 """
 
 import asyncio

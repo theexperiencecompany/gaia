@@ -1,4 +1,4 @@
-"""The journeys send requests the API accepts; the workflow one waits for the worker's run and fails unless it succeeded."""
+"""The journeys send requests the API accepts; the task one waits for the worker's run and fails unless it succeeded."""
 
 from __future__ import annotations
 
@@ -14,32 +14,32 @@ from scripts.analytics_ops.e2e_journeys import (
     BRIEFING_SCHEDULE,
     JourneyError,
     Stack,
-    await_execution,
     await_reply,
+    await_run,
     briefing_schedule,
     briefs_off_guard,
     connected_app,
-    workflow,
+    task_run,
 )
 
 from app.constants.analytics import POSTHOG_SESSION_HEADER
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskDelivery
 from app.models.brief_settings_models import BriefingSchedule, BriefingScheduleUpdate
 from app.models.conversation_screen_models import ScreenInsertFrame, UserItem
 from app.models.conversation_send_models import ConversationEvent
-from app.models.workflow_models import CreateWorkflowRequest
+from app.schemas.tasks import TaskCreateRequest
 from shared.py.conversation_wire import FailureReason, ReplyItem, ReplyOutcome
 from tests.unit.evals.test_live_chat import reply, user
 
-WORKFLOW = "wf_1"
-EXECUTIONS_PATH = f"/api/v1/workflows/{WORKFLOW}/executions"
+TASK = "task_1"
+RUNS_PATH = f"/api/v1/tasks/{TASK}/runs"
 
 
-def _execution(status: str, error: str | None = None) -> dict[str, object]:
+def _run(status: str, error: str | None = None) -> dict[str, object]:
     return {
-        "execution_id": "ex_1",
-        "workflow_id": WORKFLOW,
-        "user_id": "6ac7cdb30f37f2c418eeaeeb",
+        "id": "run_1",
+        "cause": "manual",
+        "calls": [],
         "status": status,
         "started_at": "2026-10-08T17:07:08Z",
         "error_message": error,
@@ -47,23 +47,23 @@ def _execution(status: str, error: str | None = None) -> dict[str, object]:
 
 
 def _api(*pages: list[dict[str, object]]) -> httpx.Client:
-    """Answer each executions read with the next page, repeating the last one."""
+    """Answer each read of the runs with the next page, repeating the last one."""
     replies: Iterator[list[dict[str, object]]] = iter(pages)
     last: list[dict[str, object]] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
         nonlocal last
-        assert request.url.path == EXECUTIONS_PATH
+        assert request.url.path == RUNS_PATH
         last = next(replies, last)
-        return httpx.Response(200, json={"executions": last, "total": len(last), "has_more": False})
+        return httpx.Response(200, json={"runs": last})
 
     return httpx.Client(base_url="http://api.test/api/v1", transport=httpx.MockTransport(handle))
 
 
 def test_a_run_the_worker_finishes_returns() -> None:
-    await_execution(
-        _api([], [_execution("running")], [_execution("success")]),
-        WORKFLOW,
+    await_run(
+        _api([], [_run("running")], [_run("success")]),
+        TASK,
         timeout_s=5,
         poll_s=0,
     )
@@ -72,53 +72,54 @@ def test_a_run_the_worker_finishes_returns() -> None:
 @pytest.mark.parametrize("status", ["failed", "skipped"])
 def test_a_run_that_did_not_succeed_fails_the_journey(status: str) -> None:
     with pytest.raises(JourneyError, match=f"{status}: boom"):
-        await_execution(_api([_execution(status, "boom")]), WORKFLOW, timeout_s=5, poll_s=0)
+        await_run(_api([_run(status, "boom")]), TASK, timeout_s=5, poll_s=0)
 
 
 def test_a_run_no_worker_picks_up_fails_at_the_deadline() -> None:
     with pytest.raises(JourneyError, match="no ARQ worker"):
-        await_execution(_api([]), WORKFLOW, timeout_s=0, poll_s=0)
+        await_run(_api([]), TASK, timeout_s=0, poll_s=0)
 
 
 def test_a_run_still_going_at_the_deadline_fails() -> None:
     with pytest.raises(JourneyError, match="running"):
-        await_execution(_api([_execution("running")]), WORKFLOW, timeout_s=0, poll_s=0)
+        await_run(_api([_run("running")]), TASK, timeout_s=0, poll_s=0)
 
 
-def test_a_workflow_executed_once_that_ran_twice_fails_the_journey() -> None:
-    twice = [_execution("success"), _execution("success")]
+def test_a_task_run_once_that_ran_twice_fails_the_journey() -> None:
+    twice = [_run("success"), _run("success")]
     with pytest.raises(JourneyError, match="2 finished runs"):
-        await_execution(_api(twice), WORKFLOW, timeout_s=5, poll_s=0)
+        await_run(_api(twice), TASK, timeout_s=5, poll_s=0)
 
 
 class _RecordingStack(Stack):
-    """A Stack whose client answers the workflow journey in-process and records the create body."""
+    """A Stack whose client answers the task journey in-process and records the create body."""
 
     created: dict[str, object] | None = None
 
     def client(self) -> httpx.Client:
         def handle(request: httpx.Request) -> httpx.Response:
-            if request.method == "POST" and request.url.path == "/api/v1/workflows":
+            if request.method == "POST" and request.url.path == "/api/v1/tasks":
                 self.created = json.loads(request.content)
-                return httpx.Response(200, json={"workflow": {"id": WORKFLOW}})
-            if request.url.path == f"/api/v1/workflows/{WORKFLOW}/execute":
-                return httpx.Response(200, json={})
-            assert request.url.path == EXECUTIONS_PATH
-            done = [_execution("success")]
-            return httpx.Response(200, json={"executions": done, "total": 1, "has_more": False})
+                return httpx.Response(201, json={"id": TASK})
+            if request.method == "POST":
+                assert request.url.path == RUNS_PATH
+                return httpx.Response(201, json={})
+            assert request.url.path == RUNS_PATH
+            done = [_run("success")]
+            return httpx.Response(200, json={"runs": done})
 
         return httpx.Client(
             base_url="http://api.test/api/v1", transport=httpx.MockTransport(handle)
         )
 
 
-def test_the_workflow_journey_creates_a_workflow_the_api_accepts() -> None:
+def test_the_task_journey_creates_a_task_the_api_accepts() -> None:
     stack = _RecordingStack(api_url="http://api.test", email="e2e@example.com")
 
-    workflow(stack)
+    task_run(stack)
 
     assert stack.created is not None
-    assert CreateWorkflowRequest.model_validate(stack.created).delivery is WorkflowDelivery.NOW
+    assert TaskCreateRequest.model_validate(stack.created).delivery is TaskDelivery.SILENT
 
 
 class _BriefingStack(Stack):
@@ -152,7 +153,7 @@ def test_the_briefing_journey_puts_a_non_default_schedule_from_the_browser() -> 
 
 @dataclass
 class _BriefsOffStack(Stack):
-    """A Stack whose API refuses the first "off" as a brief workflow is still on the brief."""
+    """A Stack whose API refuses the first "off" as a daily task is still on the brief."""
 
     puts: list[httpx.Request] = field(default_factory=list)
     created: dict[str, object] | None = None
@@ -161,7 +162,7 @@ class _BriefsOffStack(Stack):
         def handle(request: httpx.Request) -> httpx.Response:
             if request.method == "POST":
                 self.created = json.loads(request.content)
-                return httpx.Response(200, json={"workflow": {"id": WORKFLOW}})
+                return httpx.Response(201, json={"id": TASK})
             self.puts.append(request)
             refused = len(self.puts) == 1
             return httpx.Response(409 if refused else 200, json={})
@@ -171,18 +172,18 @@ class _BriefsOffStack(Stack):
         )
 
 
-def test_the_briefs_off_journey_is_refused_then_moves_the_workflow_to_now() -> None:
+def test_the_briefs_off_journey_is_refused_then_moves_the_task_to_now() -> None:
     stack = _BriefsOffStack(api_url="http://api.test", email="e2e@example.com")
 
     briefs_off_guard(stack)
 
     assert stack.created is not None
-    assert CreateWorkflowRequest.model_validate(stack.created).delivery is WorkflowDelivery.BRIEF
+    assert TaskCreateRequest.model_validate(stack.created).delivery is TaskDelivery.BRIEF
     refused, moved = (BriefingScheduleUpdate.model_validate_json(r.content) for r in stack.puts)
     assert not refused.schedule.any_enabled
     assert not moved.schedule.any_enabled
-    assert refused.workflow_deliveries == {}
-    assert moved.workflow_deliveries == {WORKFLOW: WorkflowDelivery.NOW}
+    assert refused.task_deliveries == {}
+    assert moved.task_deliveries == {TASK: TaskDelivery.NOW}
     assert all(r.headers[POSTHOG_SESSION_HEADER] == stack.session_id for r in stack.puts)
 
 

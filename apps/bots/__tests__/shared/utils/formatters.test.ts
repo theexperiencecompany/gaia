@@ -20,7 +20,7 @@ import {
   renderForPlatform,
 } from "@gaia/shared/bots";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { serverTodo, serverWorkflow } from "../helpers/api-fixtures";
+import { serverTask, serverWorkflow } from "../helpers/api-fixtures";
 
 // ---------------------------------------------------------------------------
 // formatWorkflow
@@ -29,30 +29,23 @@ describe("formatWorkflow", () => {
   const base = serverWorkflow({
     id: "wf-1",
     title: "My Workflow",
-    description: "Does things",
   });
 
   it("shows check emoji for an activated workflow", () => {
-    const result = formatWorkflow({ ...base, activated: true });
+    const result = formatWorkflow(base);
     expect(result).toContain("\u2705");
   });
 
   it("shows pause emoji for a deactivated workflow", () => {
-    const result = formatWorkflow({ ...base, activated: false });
+    const result = formatWorkflow({ ...base, state: "paused" });
     expect(result).toContain("\u23F8");
     expect(result).not.toContain("\u2705");
   });
 
-  it("includes title, ID, and description", () => {
+  it("includes title and ID", () => {
     const result = formatWorkflow(base);
     expect(result).toContain("**My Workflow**");
     expect(result).toContain("`wf-1`");
-    expect(result).toContain("Does things");
-  });
-
-  it('shows "No description" when description is empty', () => {
-    const result = formatWorkflow({ ...base, description: "" });
-    expect(result).toContain("No description");
   });
 });
 
@@ -69,7 +62,7 @@ describe("formatWorkflowList", () => {
   it("formats multiple workflows joined by double newlines", () => {
     const result = formatWorkflowList([
       serverWorkflow({ id: "1", title: "A" }),
-      serverWorkflow({ id: "2", title: "B", activated: false }),
+      serverWorkflow({ id: "2", title: "B", state: "paused" }),
     ]);
     expect(result).toContain("**A**");
     expect(result).toContain("**B**");
@@ -81,15 +74,15 @@ describe("formatWorkflowList", () => {
 // formatTodo
 // ---------------------------------------------------------------------------
 describe("formatTodo", () => {
-  const base = serverTodo({ id: "t-1", title: "Buy milk" });
+  const base = serverTask({ id: "t-1", title: "Buy milk" });
 
   it("shows checked checkbox for completed todo", () => {
-    const result = formatTodo({ ...base, completed: true });
+    const result = formatTodo({ ...base, state: "done" });
     expect(result).toContain("\u2611");
   });
 
   it("shows empty checkbox for incomplete todo", () => {
-    const result = formatTodo({ ...base, completed: false });
+    const result = formatTodo(base);
     expect(result).toContain("\u2B1C");
   });
 
@@ -99,10 +92,10 @@ describe("formatTodo", () => {
   });
 
   it("formats due date correctly", () => {
-    const result = formatTodo({ ...base, due_date: "2026-06-15T00:00:00Z" });
+    const result = formatTodo({ ...base, due_on: "2026-06-15" });
     expect(result).toContain("Due:");
-    // The exact locale format varies, but it should contain the date
-    expect(result).toMatch(/Due:\s*\d/);
+    // The day itself whatever zone the bot runs in; only its order varies by locale.
+    expect(result).toMatch(/\b15\b/);
   });
 
   it("omits the priority tag for priority none", () => {
@@ -128,8 +121,8 @@ describe("formatTodoList", () => {
 
   it("formats multiple todos joined by double newlines", () => {
     const result = formatTodoList([
-      serverTodo({ id: "1", title: "A" }),
-      serverTodo({ id: "2", title: "B", completed: true }),
+      serverTask({ id: "1", title: "A" }),
+      serverTask({ id: "2", title: "B", completed: true }),
     ]);
     expect(result).toContain("**A**");
     expect(result).toContain("**B**");

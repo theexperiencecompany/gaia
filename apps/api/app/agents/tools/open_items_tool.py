@@ -1,4 +1,4 @@
-"""The comms agent's one way to answer what waits on the user: an approval, a workflow draft or a question."""
+"""The comms agent's one way to answer what waits on the user: an approval, a task draft or a question."""
 
 from collections.abc import Sequence
 import re

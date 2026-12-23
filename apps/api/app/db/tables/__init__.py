@@ -19,6 +19,7 @@ from app.db.tables import (
     productivity,
     release,
     rollback_log,
+    tasks,
     usage,
     vectors,
 )
@@ -33,6 +34,7 @@ TABLE_MODULES = (
     conversations,
     productivity,
     automation,
+    tasks,
     briefings,
     billing,
     usage,

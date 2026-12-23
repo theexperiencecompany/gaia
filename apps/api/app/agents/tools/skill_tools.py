@@ -119,7 +119,7 @@ async def create_skill(
     Generates a SKILL.md file from the provided components and stores it
     in the user's virtual filesystem.
 
-    Use this when the user wants to teach GAIA a new procedure, workflow,
+    Use this when the user wants to teach GAIA a new procedure,
     or set of instructions that should be reusable.
 
     Examples:
@@ -252,7 +252,7 @@ class LearnedSkillStep(BaseModel):
     goal: str = Field(
         description="What this step accomplishes (e.g. 'find the email thread', 'flag it as action-needed')"
     )
-    tool: str = Field(description="Name of the tool to call (e.g. 'gmail_search', 'create_todo')")
+    tool: str = Field(description="Name of the tool to call (e.g. 'gmail_search', 'create_task')")
     args: dict[str, Any] = Field(
         default_factory=dict,
         description="Example arguments for the tool, as a JSON object. Use template placeholders "

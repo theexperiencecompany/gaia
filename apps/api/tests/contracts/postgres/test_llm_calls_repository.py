@@ -13,7 +13,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.helpers import ensure_postgres_conversation
+from tests.helpers import (
+    ensure_postgres_conversation,
+    ensure_postgres_task,
+    ensure_postgres_task_run,
+)
 
 from app.db.repositories.llm_calls import LLMCallsRepository
 from app.models.llm_call_models import LLMCallDocument
@@ -21,8 +25,8 @@ from app.models.llm_call_models import LLMCallDocument
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
 CONVERSATION = "8f2a1c4e-0b3d-4a71-9c62-5d8e1f0a7b34"
-WORKFLOW = "6812f0b3c9a14e2b7d5a9f05"
-EXECUTION = "exec_wf-1_ab12cd34"
+TASK = "6812f0b3c9a14e2b7d5a9f05"
+RUN = "exec_wf-1_ab12cd34"
 METERED_AT = datetime(2026, 8, 29, 12, 0, tzinfo=UTC)
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
@@ -37,32 +41,19 @@ async def repo(make_user: MakeUser) -> LLMCallsRepository:
 
 @pytest.fixture
 async def run(repo: LLMCallsRepository, pg_engine: AsyncEngine) -> None:
-    """Store USER's conversation, workflow and workflow run that a call can name."""
+    """Store USER's conversation, task and task run that a call can name."""
     await ensure_postgres_conversation(pg_engine, CONVERSATION, USER)
-    await _execute(
-        pg_engine,
-        "INSERT INTO workflows (id, user_id, title, trigger_type, delivery)"
-        " VALUES (:workflow, :user, 'w', 'manual', 'silent')",
-        workflow=WORKFLOW,
-        user=USER,
-    )
-    await _execute(
-        pg_engine,
-        "INSERT INTO workflow_executions (execution_id, workflow_id, user_id, started_at)"
-        " VALUES (:execution, :workflow, :user, now())",
-        execution=EXECUTION,
-        workflow=WORKFLOW,
-        user=USER,
-    )
+    await ensure_postgres_task(pg_engine, USER, TASK)
+    await ensure_postgres_task_run(pg_engine, USER, TASK, RUN)
 
 
 def _ran(**overrides: object) -> LLMCallDocument:
-    """Return a call of USER naming its conversation, workflow and workflow run."""
+    """Return a call of USER naming its conversation, task and task run."""
     fields: dict[str, object] = {
         "user_id": USER,
         "conversation_id": CONVERSATION,
-        "workflow_id": WORKFLOW,
-        "workflow_execution_id": EXECUTION,
+        "task_id": TASK,
+        "task_run_id": RUN,
     }
     return _doc(**{**fields, **overrides})
 
@@ -92,7 +83,7 @@ async def _execute(engine: AsyncEngine, sql: str, **params: object) -> None:
         await connection.execute(text(sql), params)
 
 
-_RUN_IDS = "SELECT conversation_id, workflow_id, workflow_execution_id FROM llm_calls"
+_RUN_IDS = "SELECT conversation_id, task_id, task_run_id FROM llm_calls"
 
 
 class TestCreate:
@@ -112,7 +103,7 @@ class TestCreate:
                 lane_thread=f"executor_{CONVERSATION}",
                 root_request_id="req-1",
                 job_id="job-9",
-                task_name="run_workflow",
+                task_name="execute_task_run",
                 duration_ms=1843,
             )
         )
@@ -121,7 +112,7 @@ class TestCreate:
             pg_engine,
             "SELECT user_id, model_requested, model_served, provider, input_tokens, cached_tokens,"
             " output_tokens, reasoning_tokens, cost_usd, cost_source, generation_id,"
-            " conversation_id, lane_thread, root_request_id, workflow_id, workflow_execution_id,"
+            " conversation_id, lane_thread, root_request_id, task_id, task_run_id,"
             " job_id, task_name, duration_ms, created_at, error_family FROM llm_calls",
         )
         assert row == (
@@ -139,10 +130,10 @@ class TestCreate:
             CONVERSATION,
             f"executor_{CONVERSATION}",
             "req-1",
-            WORKFLOW,
-            EXECUTION,
+            TASK,
+            RUN,
             "job-9",
-            "run_workflow",
+            "execute_task_run",
             1843,
             METERED_AT,
             None,
@@ -158,7 +149,7 @@ class TestCreate:
 
         assert await _rows(
             pg_engine,
-            "SELECT workflow_execution_id, conversation_id, job_id, duration_ms FROM llm_calls",
+            "SELECT task_run_id, conversation_id, job_id, duration_ms FROM llm_calls",
         ) == [(None, None, None, None)]
 
     async def test_every_call_is_its_own_row_never_an_upsert(self, repo, pg_engine):
@@ -227,14 +218,14 @@ class TestRunIds:
     async def test_deleting_what_a_call_ran_in_keeps_the_call(self, repo, pg_engine):
         await repo.create(_ran(cost_usd=0.02))
 
-        await _execute(pg_engine, "DELETE FROM workflows WHERE id = :id", id=WORKFLOW)
+        await _execute(pg_engine, "DELETE FROM tasks WHERE id = :id", id=TASK)
         await _execute(
             pg_engine, "DELETE FROM conversations WHERE conversation_id = :id", id=CONVERSATION
         )
 
         assert await _rows(
             pg_engine,
-            ("SELECT conversation_id, workflow_id, workflow_execution_id, cost_usd FROM llm_calls"),
+            ("SELECT conversation_id, task_id, task_run_id, cost_usd FROM llm_calls"),
         ) == [(None, None, None, pytest.approx(0.02))]
 
     async def test_a_thread_that_is_no_conversation_is_stored_as_none(self, repo, pg_engine):
@@ -273,5 +264,5 @@ class TestRunIds:
         )
 
         assert sorted(await _rows(pg_engine, _RUN_IDS), key=str) == sorted(
-            [(CONVERSATION, WORKFLOW, EXECUTION), (None, None, None)], key=str
+            [(CONVERSATION, TASK, RUN), (None, None, None)], key=str
         )

@@ -200,7 +200,7 @@ async def get_cost(user_id: str, period: RateLimitPeriod) -> float:
 
     Fails open (0.0) when Redis is missing OR unreachable — per the module
     contract, a Redis blip must degrade enforcement, never fail the user's
-    request (a raise here would 500 the chat gate / fail a workflow run).
+    request (a raise here would 500 the chat gate / fail a task run).
     """
     client = redis_cache.redis
     if client is None:

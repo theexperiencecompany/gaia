@@ -85,13 +85,11 @@ from shared.py.conversation_wire import ReplyOutcome, ReplyToMessageData
 from tests.e2e._harness.graph_run import RecordingFakeModel, comms_graph, memory_engine_of
 from tests.unit.services.conversation.log_helpers import (
     finished,
-    fired,
     logged,
     notice,
     stop,
     user,
     wait_met,
-    workflow_run,
 )
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
@@ -693,7 +691,6 @@ async def test_a_message_absorbed_into_the_attempt_joins_what_the_approval_judge
     [
         ((finished("f1", "t1"),), False),
         ((finished("f1", "t1"), user("u2")), True),
-        ((fired("w1"),), True),
     ],
 )
 def test_only_an_attempt_answering_a_request_may_start_work(
@@ -809,14 +806,14 @@ async def test_frames_owed_at_the_end_of_the_stream_reach_the_step_before_finish
     assert events[-2:] == [owed, Finished(outcome=Replied(text="hello there"))]
 
 
-def test_a_step_ref_answers_only_what_the_user_or_a_workflow_sent() -> None:
-    waking = batch(logged(4, user("u4")), logged(5, notice("n5")), logged(6, fired("f6")))
+def test_a_step_ref_answers_only_what_the_user_sent() -> None:
+    waking = batch(logged(4, user("u4")), logged(5, notice("n5")), logged(6, user("u6")))
     ref = step_turn_ref(StepClaim(conversation_id="c1", user_id=USER, epoch=7), waking)
     assert ref == {
         "epoch": 7,
         "batch_start": 4,
         "cause_through": 6,
-        "answers": ["u4", "f6"],
+        "answers": ["u4", "u6"],
         "asked": True,
     }
 
@@ -845,12 +842,6 @@ QUOTED = ReplyToMessageData(id="m0", content="earlier", role="assistant")
             ),
         ),
         (
-            {"selected_workflow": workflow_run().workflow},
-            MessageAttachments(
-                selected_workflow=workflow_run().workflow, currently_uploaded_file_ids=[]
-            ),
-        ),
-        (
             {"selected_calendar_event": CALENDAR_EVENT},
             MessageAttachments(
                 selected_calendar_event=CALENDAR_EVENT, currently_uploaded_file_ids=[]
@@ -861,7 +852,7 @@ QUOTED = ReplyToMessageData(id="m0", content="earlier", role="assistant")
             MessageAttachments(reply_to_message=QUOTED, currently_uploaded_file_ids=[]),
         ),
     ],
-    ids=["files", "tool", "workflow", "calendar-event", "reply"],
+    ids=["files", "tool", "calendar-event", "reply"],
 )
 async def test_a_message_carrying_more_than_text_is_reframed_with_what_it_carries(
     carried: dict[str, object], attachments: MessageAttachments
@@ -874,22 +865,6 @@ async def test_a_message_carrying_more_than_text_is_reframed_with_what_it_carrie
     assert said == {"u1": "reframed"}
     framing.assert_awaited_once_with(
         MessageScope(user_id=USER, conversation_id="c1"), attachments, "text of u1"
-    )
-
-
-async def test_a_workflow_fire_reads_as_its_run_request_with_its_trigger() -> None:
-    entry = fired("f1")
-    framing = AsyncMock(return_value="run it")
-    with patch("app.services.conversation.comms_runner.human_content", framing):
-        said = await reframed_messages(claim("c1"), [logged(1, entry)])
-    assert said == {"f1": "run it"}
-    framing.assert_awaited_once_with(
-        MessageScope(user_id=USER, conversation_id="c1"),
-        MessageAttachments(
-            selected_workflow=entry.run.workflow,
-            trigger_context=entry.run.trigger.model_dump(),
-        ),
-        "Execute workflow: Morning brief",
     )
 
 

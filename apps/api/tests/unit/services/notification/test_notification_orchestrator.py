@@ -13,7 +13,7 @@ from app.constants.notifications import (
     NotificationKind,
 )
 from app.models.chat_models import ConversationSource
-from app.models.notification.details_models import TodoNotification
+from app.models.notification.details_models import TaskNotification
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionResult,
@@ -69,7 +69,7 @@ def _make_request(
             body="This is a test body",
             actions=actions,
         ),
-        details=TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1"),
+        details=TaskNotification(kind=NotificationKind.TASK, task_id="task-1"),
     )
 
 
@@ -160,7 +160,7 @@ class TestOrchestratorInit:
         rendered = PlainEmail(title="Rendered", body="by the kind's renderer")
         renderer = AsyncMock(return_value=rendered)
         orch = NotificationOrchestrator(
-            email_renderers={NotificationKind.TODO: renderer}, storage=MagicMock()
+            email_renderers={NotificationKind.TASK: renderer}, storage=MagicMock()
         )
         request = _make_request()
 
@@ -703,7 +703,7 @@ class TestSerializeNotification:
         assert data["content"]["actions"][0]["id"] == "a-1"
         assert data["source"] == NotificationSourceEnum.AI_TODO_ADDED.value
         assert data["type"] == NotificationType.INFO.value
-        assert data["details"] == {"kind": "todo", "todo_id": "todo-1"}
+        assert data["details"] == {"kind": "task", "task_id": "task-1"}
         assert len(data["channels"]) == 1
         assert data["channels"][0]["channel_type"] == "inapp"
 

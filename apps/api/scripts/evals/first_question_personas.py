@@ -49,7 +49,6 @@ from pydantic import BaseModel
 
 from app.agents.prompts.new_user_prompts import TARGET_REPLY_EXAMPLE
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
-from app.services.onboarding.first_conversation import HANDOVER_WITHOUT_JOB
 from app.services.onboarding.first_question import (
     QUESTION_TIMEOUT_SECONDS,
     compose_first_question,
@@ -68,6 +67,8 @@ DEFAULT_API_URL = os.environ.get("GAIA_API_URL", "http://localhost:8000")
 #: One minted dev user per persona. Sharing a user leaked context between them
 #: (a "the writing" turn answered with the previous persona's unconnected-Gmail
 #: thread), which made the replies unreadable as a signal about the chip.
+#: What GAIA asked right before the chip was tapped.
+OPENING_QUESTION = "What's first?"
 FOLLOW_USER_TEMPLATE = os.environ.get("GAIA_DEV_USER_TEMPLATE", "delivered+fq-{slug}@resend.dev")
 FOLLOW_PERSONA_COUNT = 5
 REPLY_PREVIEW_WORDS = 40
@@ -367,7 +368,7 @@ async def run_follow(rows: list[tuple[str, object]], api_url: str, turns: int) -
                             persona=label,
                             chip=chip,
                             turn_number=turn_number,
-                            question=HANDOVER_WITHOUT_JOB,
+                            question=OPENING_QUESTION,
                             turn=turn,
                         )
                     )

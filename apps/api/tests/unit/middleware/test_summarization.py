@@ -58,7 +58,7 @@ from app.agents.middleware.summarization import (
     SummaryUpdate,
     WorkspaceArchivingSummarizationMiddleware,
 )
-from app.agents.tools.todo_tools import Todo, format_work_list
+from app.agents.tools.step_tools import Step, format_work_list
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.llm import LANE_FIELD_ID, OPENAI_AGENT_MODEL_NAME, LLMProviderName
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
@@ -1483,7 +1483,7 @@ async def test_a_fold_keeps_the_work_it_folds_away_and_restates_the_work_list() 
         archive=None,
     )
     call: ToolCall = {"name": "fetch_thread", "args": {"id": "t1"}, "id": "c1", "type": "tool_call"}
-    todos = [Todo(id="x1", content="reply to Ana", status="pending", created_at="")]
+    todos = [Step(id="x1", content="reply to Ana", status="pending", created_at="")]
     kept = WorkRecord(request_id="request", call=call, result="an earlier fold's read")
     state = {
         "messages": [

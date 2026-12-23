@@ -22,7 +22,6 @@ from app.services.conversation.step_attempt import (
     quote_in,
     reply_deltas,
     settled_entry,
-    waking_entry,
 )
 from app.services.conversation.step_view import StepView
 from app.services.conversation.tool_timeline import tool_timeline
@@ -62,13 +61,6 @@ def _attempt(progress: Showing | None, woken_by: Entry | None = None) -> Attempt
 
 def _showing(reply: Reply) -> Attempt:
     return _attempt(Showing(reply=reply))
-
-
-def test_an_entry_that_wakes_nothing_is_refused_naming_its_seq_and_kind() -> None:
-    reply = _reply("r1", "hi")
-    with pytest.raises(TypeError) as refused:
-        waking_entry(logged(2, reply))
-    assert str(refused.value) == f"seq 2 is a {reply.kind}, not a waking entry"
 
 
 def test_streamed_follow_ups_fold_into_the_reply_and_are_sent_as_they_stand() -> None:

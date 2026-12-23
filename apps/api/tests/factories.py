@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 import hashlib
-from typing import Any, TypedDict, Unpack
+from typing import Any, TypedDict
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -14,15 +14,16 @@ import httpx
 from langchain_core.tools import BaseTool, StructuredTool
 
 from app.constants.chat import ConversationSource
+from app.constants.tasks import RunCause, TaskFlag, TaskNeed, TriggerKind, TriggerSetter
+from app.models.brief_task_models import BriefTask
 from app.models.conversation_frame_models import EntryFrame, StateFrame
 from app.models.conversation_log_models import DisplayState, Entry
 from app.models.conversation_models import StoredConversation
 from app.models.oauth_models import OAuthIntegration
-from app.models.todo_models import TodoDocument
+from app.models.task_models import TaskRunDocument, TaskTriggerDocument
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_execution_models import RunEndReason, WorkflowExecutionStatus
-from app.services.storage._vfs_common import TodoProjectionMeta
-from app.services.storage.user_todos_vfs import UserTodoProjection
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolTimeline
 from shared.py.ids import is_object_id, new_object_id
 
@@ -42,29 +43,59 @@ def stable_object_id(label: str) -> str:
     return hashlib.sha256(label.encode()).hexdigest()[: len(new_object_id())]
 
 
-def make_todo(title: str, *labels: str, user_id: str | None = None, **fields: Any) -> TodoDocument:
-    """Build a todo titled title, its id the stable id of fields' id or else the title; open unless fields say."""
-    todo_id = fields.pop("id", title)
-    return TodoDocument.model_validate(
-        closed_when_completed(
-            {
-                "id": stable_object_id(todo_id),
-                "user_id": user_id or make_user_id(),
-                "title": title,
-                "labels": list(labels),
-                **fields,
-            }
-        )
+#: What a brief test may call a field, by the name a brief's task has for it.
+_BRIEF_NAMES = {
+    "external_ref": "ref",
+    "canvas_content": "canvas",
+    "due_date": "due_at",
+    "scheduled_at": "next_at",
+    "parent_todo_id": "parent_id",
+    "updated_at": "activity_at",
+}
+_BRIEF_LABELS: dict[str, dict[str, Any]] = {
+    "gaia-tracked": {"is_gaia": True},
+    "failed": {"has_failed": True},
+    "waiting-for-approval": {"needs": TaskNeed.APPROVAL},
+}
+
+
+def make_brief_task(title: str, *labels: str, **fields: Any) -> BriefTask:
+    """Build a task as a brief reads it, its id the stable id of fields' id or else the title."""
+    task_id = fields.pop("id", title)
+    fields.pop("user_id", None)
+    made: dict[str, Any] = {"is_gaia": False}
+    for label in labels:
+        made |= _BRIEF_LABELS.get(label, {})
+    if fields.pop("completed", fields.get("completed_at") is not None):
+        fields.setdefault("completed_at", datetime.now(UTC))
+    made |= {_BRIEF_NAMES.get(name, name): value for name, value in fields.items()}
+    created_at = made.pop("created_at", None) or made.get("activity_at") or datetime.now(UTC)
+    return BriefTask.model_validate(
+        {
+            "id": stable_object_id(task_id),
+            "title": title,
+            "flags": {TaskFlag(label) for label in labels if label in TaskFlag},
+            "created_at": created_at,
+            "activity_at": created_at,
+            **made,
+        }
     )
 
 
-def closed_when_completed(fields: dict[str, Any]) -> dict[str, Any]:
-    """Return todo fields that, when they mark it completed, also say when: the two always travel together."""
-    if fields.get("completed") and fields.get("completed_at") is None:
-        return {**fields, "completed_at": datetime.now(UTC)}
-    if fields.get("completed_at") is not None:
-        return {**fields, "completed": True}
-    return fields
+def make_run_listener(
+    started_ago_hours: float, *, task_id: str = "task-lab", run_id: str = "run-1"
+) -> TaskTriggerDocument:
+    """Build what a task hears one of its sandbox runs by, as if the run started that long ago."""
+    return TaskTriggerDocument(
+        id=f"{task_id}-{run_id}",
+        user_id="u1",
+        task_id=task_id,
+        kind=TriggerKind.EVENT,
+        set_by=TriggerSetter.GAIA,
+        trigger_name=SANDBOX_RUN_TRIGGER,
+        config={"run_id": run_id},
+        created_at=datetime.now(UTC) - timedelta(hours=started_ago_hours),
+    )
 
 
 def make_authenticated_user(**overrides: Any) -> AuthenticatedUser:
@@ -308,32 +339,6 @@ def make_reply_item(
     )
 
 
-class TodoProjectionFields(TypedDict, total=False):
-    """The todo meta fields a projection test sets; the rest keep their defaults."""
-
-    completed: bool
-    priority: str
-    due_date: datetime | None
-    created_at: datetime | None
-    updated_at: datetime | None
-
-
-def todo_projection_meta(title: str, **fields: Unpack[TodoProjectionFields]) -> TodoProjectionMeta:
-    return {
-        "title": title,
-        "completed": False,
-        "completed_at": None,
-        "priority": "none",
-        "due_date": None,
-        "due_date_timezone": None,
-        "labels": [],
-        "project_id": None,
-        "created_at": None,
-        "updated_at": None,
-        **fields,
-    }
-
-
 class RunOutcome(TypedDict, total=False):
     completed_at: datetime
     end_reason: RunEndReason | None
@@ -349,19 +354,29 @@ def run_outcome(status: WorkflowExecutionStatus, started_at: datetime) -> RunOut
     return {"completed_at": started_at + timedelta(minutes=1), "end_reason": reason}
 
 
-def make_user_todo_projection(
-    doc_id: str,
-    title: str = "Buy milk",
-    *,
-    description: str | None = None,
-    **fields: Unpack[TodoProjectionFields],
-) -> UserTodoProjection:
-    return {
-        "id": doc_id,
-        "meta": {
-            **todo_projection_meta(title, **fields),
-            "description": description,
-            "subtasks": [],
-            "workflow_id": None,
-        },
-    }
+def make_task_run(**fields: object) -> TaskRunDocument:
+    """Return a run of a task with the end its status needs: a lease while it runs, a reason if it failed."""
+    status = fields.get("status", "success")
+    started_at = fields.get("started_at") or datetime(2026, 10, 14, 8, tzinfo=UTC)
+    assert isinstance(started_at, datetime)
+    end: dict[str, object] = (
+        {"lease_expires_at": started_at + timedelta(minutes=5)}
+        if status == "running"
+        else {"completed_at": started_at + timedelta(minutes=5)}
+    )
+    if status == "failed":
+        end["end_reason"] = RunEndReason.AGENT_ERROR
+    if status == "skipped":
+        end["end_reason"] = RunEndReason.QUOTA_EXHAUSTED
+    return TaskRunDocument.model_validate(
+        {
+            "id": "run-1",
+            "user_id": "u1",
+            "task_id": "task-1",
+            "cause": RunCause.SCHEDULE,
+            "status": status,
+            "started_at": started_at,
+            **end,
+            **fields,
+        }
+    )

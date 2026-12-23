@@ -14,7 +14,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.constants.payments import WEBHOOK_ROW_WAIT_MAX, SubscriptionWorkflowSync
+from app.constants.payments import WEBHOOK_ROW_WAIT_MAX, SubscriptionTaskSync
 from app.db.unit_of_work import AfterCommitError, unit_of_work
 from app.models.outbox_models import SubscriptionAutomationSync, SubscriptionWelcomeEmail
 from app.models.payment_models import ProcessedWebhookUpdate, SubscriptionDocument
@@ -62,7 +62,7 @@ def _now_iso() -> str:
 
 
 OWED_WELCOME = SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, dodo_subscription_id="sub_xyz789")
-OWED_PAUSE = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionWorkflowSync.PAUSE)
+OWED_PAUSE = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionTaskSync.PAUSE)
 
 
 def _row(**overrides: object) -> SubscriptionDocument:

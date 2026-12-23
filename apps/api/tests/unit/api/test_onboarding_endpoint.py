@@ -10,7 +10,6 @@ Tests cover:
 """
 
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from fastapi import HTTPException
@@ -19,7 +18,6 @@ import pytest
 
 from app.api.v1.endpoints.onboarding import get_onboarding_personalization
 from app.constants.log_tags import LogTag
-from app.constants.todos import ONBOARDING_TODO_LIMIT
 from app.models.onboarding_models import ConfirmedSocialProfile, OnboardingResetCounts
 from app.models.payment_models import PlanType
 from app.models.user_models import (
@@ -84,8 +82,6 @@ _SAVE_ANSWERS = "app.api.v1.endpoints.onboarding.save_onboarding_answers"
 _RECORD_STEP = "app.api.v1.endpoints.onboarding.record_onboarding_step"
 _COMPOSIO_SERVICE = "app.api.v1.endpoints.onboarding.get_composio_service"
 _REDIS_POOL_MANAGER = "app.utils.redis_utils.RedisPoolManager"
-_WF_FIND_BY_IDS = "app.api.v1.endpoints.onboarding.workflow_repository.find_by_ids"
-_TODO_LIST = "app.api.v1.endpoints.onboarding.todo_repository.list_onboarding_todos"
 
 
 def _make_onboarding_request(**overrides) -> dict:
@@ -109,7 +105,6 @@ def _make_user_doc(**overrides) -> UserDocument:
             "personality_phrase": "Curious Explorer",
             "user_bio": "A bio about the user.",
             "bio_status": "completed",
-            "suggested_workflows": [],
             "overlay_color": "rgba(0,0,0,0)",
             "overlay_opacity": 40,
         },
@@ -704,7 +699,6 @@ class TestGetPersonalization:
             "member_since": "Jan 01, 2025",
             "overlay_color": "rgba(0,0,0,0)",
             "overlay_opacity": 40,
-            "suggested_workflows": [],
             "name": "User",
             "holo_card_id": "507f1f77bcf86cd799439011",
             "first_message_conversation_id": None,
@@ -712,7 +706,6 @@ class TestGetPersonalization:
             "writing_style": None,
             "social_profiles": None,
             "triage_summary": None,
-            "onboarding_todos": None,
         }
 
     async def test_get_personalization_social_profile_defaults_missing_keys(
@@ -826,7 +819,6 @@ class TestGetPersonalizationPins:
                 "user_bio": "Stored bio.",
                 "overlay_color": "#101010",
                 "overlay_opacity": 77,
-                "suggested_workflows": ["wf-2", "wf-1"],
                 "social_profiles": [{"platform": "github", "url": "https://github.com/me"}],
                 "triage_summary": {
                     "total_scanned": 12,
@@ -841,21 +833,9 @@ class TestGetPersonalizationPins:
             },
             created_at=datetime(2024, 2, 2, tzinfo=UTC),
         )
-        wf_docs = [
-            SimpleNamespace(
-                id="wf-2",
-                title="Second workflow",
-                description="d2",
-                steps=[{"id": "step-b", "title": "Step B", "description": "do b"}],
-            ),
-            SimpleNamespace(id="wf-1", title="First workflow", description="d1", steps=[]),
-        ]
-        todos = [SimpleNamespace(id="t-1", title="Todo one", description="Do it")]
         with (
             patch("app.api.v1.endpoints.onboarding.log") as log,
             patch(_GET_USER, new_callable=AsyncMock, return_value=user_doc) as get_user,
-            patch(_WF_FIND_BY_IDS, new_callable=AsyncMock, return_value=wf_docs) as find_wf,
-            patch(_TODO_LIST, new_callable=AsyncMock, return_value=todos) as list_todos,
             patch(_COUNT_BEFORE, new_callable=AsyncMock, return_value=6) as rank,
         ):
             response = await client.get(PERSONALIZATION_URL)
@@ -871,22 +851,6 @@ class TestGetPersonalizationPins:
             "member_since": "Feb 02, 2024",
             "overlay_color": "#101010",
             "overlay_opacity": 77,
-            "suggested_workflows": [
-                {
-                    "id": "wf-2",
-                    "title": "Second workflow",
-                    "description": "d2",
-                    "steps": [
-                        {
-                            "id": "step-b",
-                            "title": "Step B",
-                            "category": "general",
-                            "description": "do b",
-                        }
-                    ],
-                },
-                {"id": "wf-1", "title": "First workflow", "description": "d1", "steps": []},
-            ],
             "name": "Test User",
             "holo_card_id": uid,
             "first_message_conversation_id": "conv-77",
@@ -900,12 +864,9 @@ class TestGetPersonalizationPins:
                 "patterns": ["newsletters"],
                 "important_emails": [],
             },
-            "onboarding_todos": [{"id": "t-1", "title": "Todo one", "description": "Do it"}],
         }
         get_user.assert_awaited_once_with(uid)
         rank.assert_awaited_once_with(datetime(2024, 2, 2, tzinfo=UTC))
-        find_wf.assert_awaited_once_with(["wf-2", "wf-1"])
-        list_todos.assert_awaited_once_with(uid, limit=ONBOARDING_TODO_LIMIT)
         log.set.assert_called_once_with(
             user={"id": uid},
             onboarding={"operation": "get_personalization"},
@@ -1111,8 +1072,6 @@ class TestOnboardingActsOnTheCaller:
 
     async def test_reset_tears_down_the_callers_onboarding(self, client: AsyncClient):
         counts = OnboardingResetCounts(
-            workflows_deleted=1,
-            todos_deleted=2,
             conversation_deleted=1,
             demo_conversations_deleted=0,
             integrations_disconnected=3,

@@ -44,7 +44,7 @@ class TestGetFirstSteps:
                 {"key": "say_hi", "done": True},
                 {"key": "connect_integration", "done": False},
                 {"key": "link_platform", "done": False},
-                {"key": "create_workflow", "done": False},
+                {"key": "hand_over_task", "done": False},
             ],
             "collapsed": False,
         }

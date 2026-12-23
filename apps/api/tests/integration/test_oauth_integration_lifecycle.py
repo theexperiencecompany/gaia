@@ -38,14 +38,9 @@ from app.db.repositories.integrations import integration_repository
 from app.db.repositories.scouts import scouts_repository
 from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.user_integrations import ConnectTransition, user_integration_repository
-from app.models.integration_models import (
-    Integration,
-    IntegrationAccount,
-    UserIntegrationDocument,
-)
+from app.models.integration_models import Integration, IntegrationAccount, UserIntegrationDocument
 from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import OAuthIntegration
-from app.models.scheduler_models import DeactivationReason
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     AccountLimitReached,
@@ -60,21 +55,13 @@ from app.services.integrations.integration_connection_service import (
     disconnect_integration,
 )
 from app.services.integrations.integration_expiry import expire_account
-from app.services.integrations.integration_resolver import (
-    IntegrationResolver,
-    ResolvedIntegration,
-)
-from app.services.integrations.user_integration_status import (
-    update_user_integration_status,
-)
+from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
+from app.services.integrations.user_integration_status import update_user_integration_status
 from app.services.integrations.user_integrations import remove_user_integration
 from app.services.oauth.oauth_state_service import (
     create_oauth_state,
     is_safe_redirect_path,
     validate_and_consume_oauth_state,
-)
-from app.services.workflow.integration_pause import (
-    resume_workflows_for_reconnected_integration,
 )
 from app.utils.errors import AppError
 from shared.py.ids import new_object_id
@@ -778,50 +765,6 @@ class TestReconnectionFlow:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.integration
-class TestWorkflowResumeOnReconnect:
-    """resume_workflows_for_reconnected_integration: which paused workflows come back."""
-
-    async def test_reconnect_leaves_workflows_waiting_on_another_integration_paused(
-        self,
-    ) -> None:
-        """Reconnecting Gmail resumes only the Gmail workflow, not the whole paused batch."""
-        notion_workflow = MagicMock(id="wf-notion", blocked_on_integrations=[])
-        gmail_workflow = MagicMock(id="wf-gmail", blocked_on_integrations=[])
-
-        with (
-            patch("app.services.workflow.integration_pause.workflow_repository") as repo,
-            patch(
-                "app.services.workflow.integration_pause.compute_required_integrations"
-            ) as required,
-            patch("app.services.workflow.integration_pause.WorkflowService") as service,
-            # Reconnect now resyncs todo subscriptions too; this test is about
-            # which workflows come back, so the todo side is stubbed.
-            patch(
-                "app.services.workflow.integration_pause.resync_subscriptions_for_trigger_names",
-                new_callable=AsyncMock,
-            ),
-        ):
-            # Notion first: a resume that stopped at the first non-match would
-            # never reach the Gmail workflow behind it.
-            # The scan asks per pause reason; only the expired batch holds these two.
-            repo.find_paused_for_reason = AsyncMock(
-                side_effect=lambda user_id, reason: [notion_workflow, gmail_workflow]
-                if reason is DeactivationReason.INTEGRATION_EXPIRED
-                else []
-            )
-            repo.update_for_user = AsyncMock()
-            required.side_effect = lambda steps, trigger: (
-                {"gmail"} if steps is gmail_workflow.steps else {"notion"}
-            )
-            service.activate_workflow = AsyncMock()
-
-            resumed = await resume_workflows_for_reconnected_integration(USER_ID, "gmail")
-
-        assert resumed == 1
-        service.activate_workflow.assert_awaited_once_with("wf-gmail", USER_ID)
-
-
 # ---------------------------------------------------------------------------
 # Tests — Multi-Provider Support
 # ---------------------------------------------------------------------------
@@ -1311,7 +1254,7 @@ class TestMultipleAccounts:
 
     @pytest.fixture
     def resync(self) -> Iterator[AsyncMock]:
-        with patch(f"{LIFECYCLE}.resync_primary_bound_triggers", AsyncMock()) as resync:
+        with patch(f"{LIFECYCLE}.primary_changed", AsyncMock()) as resync:
             yield resync
 
     @staticmethod
@@ -1498,7 +1441,7 @@ class TestMultipleAccounts:
         assert [a.connected_account_id for a in doc.accounts] == ["ca_home"]
         assert doc.primary_account_id == await self._gaia(user_id, "ca_home")
         assert await revoked() == ["ca_work"]
-        resync.assert_awaited_once_with(user_id, self._gmail())
+        resync.assert_awaited_once_with(user_id, "gmail")
 
     async def test_a_callback_for_a_working_account_already_recorded_changes_nothing(
         self, user_id: str, composio: _Composio
@@ -1538,7 +1481,7 @@ class TestMultipleAccounts:
         assert [a.connected_account_id for a in doc.accounts] == ["ca_home", "ca_0"]
         assert await revoked() == ["ca_work"]
         # Workflow triggers lived on the removed primary.
-        resync.assert_awaited_once_with(user_id, self._gmail())
+        resync.assert_awaited_once_with(user_id, "gmail")
 
     async def test_removing_a_secondary_account_leaves_triggers_alone(
         self, user_id: str, composio: _Composio, resync: AsyncMock
@@ -1580,7 +1523,7 @@ class TestMultipleAccounts:
         )
 
         assert doc.primary_account_id == await self._gaia(user_id, "ca_home")
-        resync.assert_awaited_once_with(user_id, self._gmail())
+        resync.assert_awaited_once_with(user_id, "gmail")
 
     async def test_an_expired_account_cannot_be_made_primary(
         self, user_id: str, composio: _Composio

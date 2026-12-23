@@ -203,7 +203,7 @@ class TestControlFlowPassesThrough:
         async def mutating(_request: Any) -> Command:
             return command
 
-        assert await timeout_guarded_tool_call(_request("plan_tasks"), mutating) is command
+        assert await timeout_guarded_tool_call(_request("plan_steps"), mutating) is command
 
 
 class TestErrorText:

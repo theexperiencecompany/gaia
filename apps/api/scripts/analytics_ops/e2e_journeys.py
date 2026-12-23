@@ -27,7 +27,7 @@ from standardwebhooks.webhooks import Webhook
 
 from app.constants.analytics import POSTHOG_SESSION_HEADER
 from app.constants.briefing import BriefChannel, DailyBriefDays
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskAssignee, TaskDelivery
 from app.models.brief_settings_models import (
     BriefingScheduleUpdate,
     DailyBriefSettings,
@@ -43,13 +43,7 @@ from app.models.user_models import (
     OnboardingNeed,
     OnboardingRequest,
 )
-from app.models.workflow_execution_models import WorkflowExecutionsResponse
-from app.models.workflow_models import (
-    CreateWorkflowRequest,
-    TriggerConfig,
-    TriggerType,
-    WorkflowStep,
-)
+from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest, TaskRunListResponse
 from scripts.evals.core.live_chat import TurnReader
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
@@ -67,11 +61,11 @@ HTTP_TIMEOUT_S = 120.0
 REPLY_TIMEOUT_S = 120.0
 BOT_SIM_TIMEOUT_S = 300
 SIM_REPLY = "[[say:analytics e2e]]"
-# The ARQ worker runs a manual workflow; a sim run finishes in seconds.
-WORKFLOW_RUN_TIMEOUT_S = 120.0
-WORKFLOW_POLL_INTERVAL_S = 1.0
-EXECUTION_RUNNING = "running"
-EXECUTION_SUCCEEDED = "success"
+# The ARQ worker runs a task; a sim run finishes in seconds.
+TASK_RUN_TIMEOUT_S = 120.0
+TASK_POLL_INTERVAL_S = 1.0
+RUN_GOING = "running"
+RUN_WORKED = "success"
 # A schedule other than the default, so the PUT is a real change.
 BRIEFING_SCHEDULE = BriefingScheduleUpdate(
     daily=DailyBriefSettings(
@@ -289,7 +283,7 @@ def _await_artifact_id(api: httpx.Client, conversation_id: str) -> str:
             raise JourneyError(
                 f"no stored artifact on {conversation_id} after {ARTIFACT_TIMEOUT_S:.0f}s"
             )
-        time.sleep(WORKFLOW_POLL_INTERVAL_S)
+        time.sleep(TASK_POLL_INTERVAL_S)
 
 
 def artifact(stack: Stack) -> None:
@@ -332,20 +326,20 @@ def artifact(stack: Stack) -> None:
 
 #: A chat-preview bot's user agent: its fetch builds an unfurl and never counts as an open.
 SLACKBOT_USER_AGENT = "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)"
-#: A signed-in viewer other than the shared todo's owner.
+#: A signed-in viewer other than the shared task's owner.
 LINK_STRANGER = "delivered+analytics-e2e-stranger@resend.dev"
 
 
 def link_share(stack: Stack) -> None:
-    """Share a todo, open it as a bot, a reader twice and a stranger, then narrow, rotate and revoke it."""
+    """Share a task, open it as a bot, a reader twice and a stranger, then narrow, rotate and revoke it."""
     with stack.client() as api:
-        todo = _expect(
+        task = _expect(
             api.post(
-                "/todos", json={"title": "Analytics e2e shared todo"}, headers=stack.browser()
+                "/tasks", json={"title": "Analytics e2e shared task"}, headers=stack.browser()
             ),
             HTTPStatus.CREATED,
         ).json()
-        target = {"target": {"type": "todo_deliverable", "id": todo["id"]}}
+        target = {"target": {"type": "todo_deliverable", "id": task["id"]}}
         link = _expect(api.post("/l", json=target, headers=stack.browser()), HTTPStatus.OK).json()
         slug = link["slug"]
         _expect(api.post("/dev/users", json={"email": ARTIFACT_READER}), HTTPStatus.OK)
@@ -398,33 +392,39 @@ def briefing_schedule(stack: Stack) -> None:
         )
 
 
-def briefs_off_guard(stack: Stack) -> None:
-    """Turn briefs off with a workflow on the brief: refused, then done once it moves to now."""
-    request = CreateWorkflowRequest(
-        title="analytics e2e brief",
-        prompt=SIM_REPLY,
-        trigger_config=TriggerConfig(type=TriggerType.MANUAL),
-        steps=[WorkflowStep(title="reply", description=SIM_REPLY)],
-        generate_immediately=False,
-        delivery=WorkflowDelivery.BRIEF,
+def _create_gaias_task(
+    api: httpx.Client, stack: Stack, delivery: TaskDelivery, *, is_daily: bool
+) -> str:
+    """Create a task of GAIA's whose words are the scripted model's; return its id."""
+    request = TaskCreateRequest(
+        title="analytics e2e",
+        body=SIM_REPLY,
+        assignee=TaskAssignee.GAIA,
+        delivery=delivery,
+        triggers=[ScheduleTriggerInput(cron="0 9 * * *")] if is_daily else [],
     )
+    created = _expect(
+        api.post("/tasks", json=request.model_dump(mode="json"), headers=stack.browser()),
+        HTTPStatus.CREATED,
+    )
+    return str(created.json()["id"])
+
+
+def briefs_off_guard(stack: Stack) -> None:
+    """Turn briefs off with a daily task on the brief: refused, then done once it moves to now."""
     off = BriefingScheduleUpdate(
         daily=BRIEFING_SCHEDULE.daily.model_copy(update={"enabled": False}),
         weekly=BRIEFING_SCHEDULE.weekly.model_copy(update={"enabled": False}),
     )
     with stack.client() as api:
-        created = _expect(
-            api.post("/workflows", json=request.model_dump(mode="json"), headers=stack.browser()),
-            HTTPStatus.OK,
-        )
-        workflow_id = created.json()["workflow"]["id"]
+        task_id = _create_gaias_task(api, stack, TaskDelivery.BRIEF, is_daily=True)
         _expect(
             api.put(
                 BRIEFING_SCHEDULE_PATH, json=off.model_dump(mode="json"), headers=stack.browser()
             ),
             HTTPStatus.CONFLICT,
         )
-        moved = off.model_copy(update={"workflow_deliveries": {workflow_id: WorkflowDelivery.NOW}})
+        moved = off.model_copy(update={"task_deliveries": {task_id: TaskDelivery.NOW}})
         _expect(
             api.put(
                 BRIEFING_SCHEDULE_PATH, json=moved.model_dump(mode="json"), headers=stack.browser()
@@ -433,59 +433,38 @@ def briefs_off_guard(stack: Stack) -> None:
         )
 
 
-def workflow(stack: Stack) -> None:
-    """Create a manual workflow, then run it."""
-    request = CreateWorkflowRequest(
-        title="analytics e2e",
-        prompt=SIM_REPLY,
-        trigger_config=TriggerConfig(type=TriggerType.MANUAL),
-        steps=[WorkflowStep(title="reply", description=SIM_REPLY)],
-        generate_immediately=False,
-        delivery=WorkflowDelivery.NOW,
-    )
+def task_run(stack: Stack) -> None:
+    """Create a task of GAIA's that only the user starts, then run it."""
     with stack.client() as api:
-        created = _expect(
-            api.post("/workflows", json=request.model_dump(mode="json"), headers=stack.browser()),
-            HTTPStatus.OK,
-        )
-        workflow_id = created.json()["workflow"]["id"]
-        _expect(
-            api.post(f"/workflows/{workflow_id}/execute", json={}, headers=stack.browser()),
-            HTTPStatus.OK,
-        )
-        await_execution(api, workflow_id)
+        task_id = _create_gaias_task(api, stack, TaskDelivery.SILENT, is_daily=False)
+        _expect(api.post(f"/tasks/{task_id}/runs", headers=stack.browser()), HTTPStatus.CREATED)
+        await_run(api, task_id)
 
 
-def await_execution(
+def await_run(
     api: httpx.Client,
-    workflow_id: str,
+    task_id: str,
     *,
-    timeout_s: float = WORKFLOW_RUN_TIMEOUT_S,
-    poll_s: float = WORKFLOW_POLL_INTERVAL_S,
+    timeout_s: float = TASK_RUN_TIMEOUT_S,
+    poll_s: float = TASK_POLL_INTERVAL_S,
 ) -> None:
-    """Wait for the worker to finish the workflow's run; raise unless it succeeded."""
+    """Wait for the worker to finish the task's run; raise unless it succeeded."""
     deadline = time.monotonic() + timeout_s
     while True:
-        executions = WorkflowExecutionsResponse.model_validate(
-            _expect(api.get(f"/workflows/{workflow_id}/executions"), HTTPStatus.OK).json()
-        ).executions
-        finished = [run for run in executions if run.status != EXECUTION_RUNNING]
+        runs = TaskRunListResponse.model_validate(
+            _expect(api.get(f"/tasks/{task_id}/runs"), HTTPStatus.OK).json()
+        ).runs
+        finished = [run for run in runs if run.status != RUN_GOING]
         if len(finished) > 1:
-            raise JourneyError(
-                f"workflow {workflow_id} executed once but has {len(finished)} finished runs"
-            )
+            raise JourneyError(f"task {task_id} was run once but has {len(finished)} finished runs")
         if finished:
             [run] = finished
-            if run.status != EXECUTION_SUCCEEDED:
-                raise JourneyError(
-                    f"workflow {workflow_id} run ended {run.status}: {run.error_message}"
-                )
+            if run.status != RUN_WORKED:
+                raise JourneyError(f"task {task_id} run ended {run.status}: {run.error_message}")
             return
         if time.monotonic() >= deadline:
             raise JourneyError(
-                f"workflow {workflow_id} still {EXECUTION_RUNNING} after {timeout_s:.0f}s"
-                if executions
-                else f"workflow {workflow_id} never started in {timeout_s:.0f}s: no ARQ worker took it"
+                f"task {task_id} still {RUN_GOING} after {timeout_s:.0f}s: no ARQ worker finished it"
             )
         time.sleep(poll_s)
 

@@ -16,7 +16,7 @@ from app.constants.notifications import (
 )
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import NoticeLink
-from app.models.notification.details_models import TodoNotification
+from app.models.notification.details_models import TaskNotification
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionStyle,
@@ -41,7 +41,7 @@ from app.services.notification.channels.whatsapp import WhatsAppChannelAdapter
 from app.services.outbound_delivery import OutboundResult
 
 _SENTINEL = object()
-_DETAILS = TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1")
+_DETAILS = TaskNotification(kind=NotificationKind.TASK, task_id="todo-1")
 
 
 def _make_request(

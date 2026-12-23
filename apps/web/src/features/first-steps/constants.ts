@@ -70,10 +70,10 @@ export const FIRST_STEP_DEFINITIONS: Record<FirstStepKey, FirstStepDefinition> =
       icon: SmartPhone01Icon,
       action: { kind: "navigate", href: LINKED_ACCOUNTS_SETTINGS_PATH },
     },
-    create_workflow: {
-      label: "Create a workflow",
+    hand_over_task: {
+      label: "Hand GAIA a task",
       description: "Put a weekly chore on autopilot",
       icon: WorkflowSquare05Icon,
-      action: { kind: "navigate", href: "/workflows" },
+      action: { kind: "navigate", href: "/tasks" },
     },
   };

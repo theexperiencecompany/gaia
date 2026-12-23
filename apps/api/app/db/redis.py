@@ -144,20 +144,12 @@ class AsyncRedisCommands(Protocol):
         """LRANGE — inclusive on both ends; -1 is the last element."""
         ...
 
-    async def ltrim(self, name: str, start: int, end: int) -> bool:
-        """LTRIM — keep only [start, end]; negative indexes count from the tail."""
-        ...
-
     async def lrem(self, name: str, count: int, value: str) -> int:
         """LREM — remove matching elements; count=0 removes every copy."""
         ...
 
     async def rpush(self, name: str, *values: str) -> int:
         """RPUSH — returns the list length after the push."""
-        ...
-
-    async def lmove(self, first_list: str, second_list: str) -> str | None:
-        """LMOVE LEFT RIGHT — atomically move first_list's oldest element to second_list's end; None when empty."""
         ...
 
     async def hset(self, name: str, *, mapping: Mapping[str, str]) -> int:

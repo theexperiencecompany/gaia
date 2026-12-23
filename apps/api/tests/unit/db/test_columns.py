@@ -15,11 +15,9 @@ from sqlalchemy.sql import ClauseElement
 from app.db.tables.columns import (
     USERS_ID,
     AwareDateTime,
-    ClosedSet,
     EnumText,
     OnDelete,
     canonical_email,
-    closed_sets,
     created_at_column,
     each_one_of,
     iso_currency,
@@ -92,9 +90,6 @@ def test_one_of_lists_each_value_once_sorted_and_quoted() -> None:
 
     assert _sql(check) == "status IN ('a', 'b', 'it''s')"
     assert check.name == "status"
-    assert closed_sets(Table("t", MetaData(), Column("status", Text), check)) == [
-        ClosedSet("status", frozenset({"a", "b", "it's"}))
-    ]
 
 
 def test_one_of_quotes_a_reserved_column_and_opens_under_a_condition() -> None:
@@ -108,13 +103,6 @@ def test_each_one_of_holds_every_array_element_to_the_set() -> None:
 
     assert _sql(check) == "tags <@ ARRAY['a', 'b']::text[]"
     assert check.name == "tags"
-    assert check.info["closed_set"] == ClosedSet("tags", frozenset({"a", "b"}), each_element=True)
-
-
-def test_closed_sets_skips_checks_that_close_no_set() -> None:
-    table = Table("t", MetaData(), Column("status", Text), not_blank("status"))
-
-    assert closed_sets(table) == []
 
 
 def test_the_shape_checks_name_their_column_and_rule() -> None:

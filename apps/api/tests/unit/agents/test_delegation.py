@@ -253,7 +253,7 @@ class TestABlockingRun:
                 ToolMessage(content="ok", tool_call_id="t1"),
             ),
         )
-        parent: AgentConfigurable = {**LIVE, "workflow_id": "wf-1"}
+        parent: AgentConfigurable = {**LIVE, "task_run_id": "wf-1"}
         with _blocking([outcome]):
             result = await delegate(_delegation(parent), background=False)
 
@@ -648,7 +648,7 @@ class TestWhatTheExecutorIsTold:
                 ToolMessage(content="ok", tool_call_id="t1"),
             ),
         )
-        parent: AgentConfigurable = {**LIVE, "workflow_id": "wf-1"}
+        parent: AgentConfigurable = {**LIVE, "task_run_id": "wf-1"}
         with patch(f"{MODULE}.execute_subagent_stream", new=AsyncMock(return_value=outcome)):
             await delegate(_delegation(parent), background=True)
             await _drain()

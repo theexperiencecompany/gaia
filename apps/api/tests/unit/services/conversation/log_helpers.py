@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from app.constants.chat import ConversationSource
-from app.constants.todos import TodoWakeKind
+from app.constants.task_work import TaskWakeKind
 from app.constants.waits import WaitCondition
 from app.models import conversation_log_models
 from app.models.conversation_log_models import (
@@ -35,7 +35,6 @@ from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.models.message_models import SelectedWorkflowData
 from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_models import TriggerType
-from app.models.workflow_trigger_models import WorkflowTriggerContext
 from app.services.conversation.reducer import reduce
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import worker_context
@@ -77,20 +76,16 @@ def barge(entry_id: str, reply_id: str, heard_through: int = 5) -> BargeIn:
     return BargeIn(id=entry_id, reply_id=reply_id, heard_through=heard_through)
 
 
-def workflow_run(execution_id: str = "ex_1") -> WorkflowRun:
+def workflow_run() -> WorkflowRun:
     return WorkflowRun(
         workflow=SelectedWorkflowData(
             id="wf_1", title="Morning brief", description="Brief me", steps=[]
-        ),
-        execution_id=execution_id,
-        timezone="Asia/Kolkata",
-        trigger=WorkflowTriggerContext(workflow_id="wf_1"),
-        attribution=worker_context(Trigger.SCHEDULE).attribution,
+        )
     )
 
 
-def fired(entry_id: str, execution_id: str = "ex_1") -> WorkflowFired:
-    return WorkflowFired(id=entry_id, run=workflow_run(execution_id))
+def fired(entry_id: str) -> WorkflowFired:
+    return WorkflowFired(id=entry_id, run=workflow_run())
 
 
 def todo_run() -> TodoRun:
@@ -100,7 +95,7 @@ def todo_run() -> TodoRun:
         title="Watch the Acme thread",
         trigger_type=TriggerType.SCHEDULED_TODO,
         runs_once=False,
-        wake=TodoRunWake(kind=TodoWakeKind.SCHEDULE, trigger_names=[], approval_summary=None),
+        wake=TodoRunWake(kind=TaskWakeKind.SCHEDULE, trigger_names=[], approval_summary=None),
         attribution=worker_context(Trigger.SCHEDULE).attribution,
     )
 

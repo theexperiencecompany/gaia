@@ -94,15 +94,6 @@
   harm: 'high - reading or acting on another user''s notification'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_notifications_repository.py'
 
-- id: 'notifications.retried_reminder_one_of_each'
-  rule: 'A retried reminder produces one notification, one bot notice and no push.'
-  source: 'apps/api/tests/integration/real/test_notify_pipeline_real.py:232'
-  code: 'apps/api/app/tasks/reminder_tasks.py:43'
-  kind: sequence/concurrency
-  tool: tla-py real-code
-  harm: 'high - duplicate reminders are the loudest bug'
-  status: 'covered-by:apps/api/tests/integration/real/test_notify_pipeline_real.py'
-
 - id: 'notifications.question_in_followed_chat_silent'
   rule: 'A question asked in a chat its bot already follows sends nothing more on that bot.'
   source: 'apps/api/tests/integration/real/test_notify_pipeline_real.py:509'

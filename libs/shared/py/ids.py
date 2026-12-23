@@ -5,7 +5,7 @@ new row carries the same 24 lowercase hex characters: a 4-byte big-endian creati
 followed by 8 random bytes.
 """
 
-from datetime import UTC, datetime
+from datetime import datetime
 import os
 import re
 import time
@@ -14,7 +14,6 @@ import time
 OBJECT_ID_PATTERN = re.compile(r"^[0-9a-f]{24}$")
 _TIMESTAMP_BYTES = 4
 _RANDOM_BYTES = 8
-_TIMESTAMP_HEX = _TIMESTAMP_BYTES * 2
 
 
 def new_object_id() -> str:
@@ -26,11 +25,6 @@ def new_object_id() -> str:
 def is_object_id(value: str) -> bool:
     """Return whether value is an id in ObjectId format."""
     return OBJECT_ID_PATTERN.fullmatch(value) is not None
-
-
-def object_id_time(value: str) -> datetime:
-    """Return the creation second an ObjectId-format id carries."""
-    return datetime.fromtimestamp(int(value[:_TIMESTAMP_HEX], 16), UTC)
 
 
 def object_id_floor(at: datetime) -> str:

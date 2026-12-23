@@ -18,7 +18,7 @@ from langchain_core.tools import tool
 import pytest
 
 from app.agents.core.subagents import spawn_agent
-from app.agents.prompts.todo_prompts import INBOX_DESK_MAIL_TASK
+from app.agents.prompts.inbox_desk_prompts import INBOX_DESK_MAIL_TASK
 from tests.integration.agents.spawn_run import ScriptedWorker, Turn, finish, run_spawn
 
 ACCOUNT_ID = "acct-1"

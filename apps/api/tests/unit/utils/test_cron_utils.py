@@ -7,16 +7,12 @@ workflows.
 """
 
 from datetime import UTC, datetime, timedelta, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.utils.cron_utils import (
-    CronError,
-    calculate_next_occurrences,
-    get_next_run_time,
-)
+from app.utils.cron_utils import CronError, get_next_run_time
 from app.utils.timezone import Timezone
 
 # Frozen instant reused across tests that need a deterministic "now".
@@ -203,62 +199,3 @@ class TestGetNextRunTime:
 # ---------------------------------------------------------------------------
 # calculate_next_occurrences
 # ---------------------------------------------------------------------------
-
-
-class TestCalculateNextOccurrences:
-    def test_valid_cron_returns_list(self) -> None:
-        base = datetime(2025, 1, 1, 7, 0, 0, tzinfo=UTC)
-        result = calculate_next_occurrences("0 8 * * *", count=3, base_time=base)
-        assert result == [
-            datetime(2025, 1, 1, 8, 0, 0, tzinfo=UTC),
-            datetime(2025, 1, 2, 8, 0, 0, tzinfo=UTC),
-            datetime(2025, 1, 3, 8, 0, 0, tzinfo=UTC),
-        ]
-
-    @pytest.mark.parametrize("count", [0, -5])
-    def test_non_positive_count_returns_empty(self, count: int) -> None:
-        base = datetime(2025, 1, 1, 7, 0, 0, tzinfo=UTC)
-        assert calculate_next_occurrences("0 8 * * *", count=count, base_time=base) == []
-
-    def test_invalid_cron_raises_cron_error(self) -> None:
-        with pytest.raises(CronError, match="Invalid cron expression"):
-            calculate_next_occurrences("bad cron", count=3)
-
-    def test_occurrences_are_chronological(self) -> None:
-        base = datetime(2025, 1, 1, 0, 0, 0, tzinfo=UTC)
-        result = calculate_next_occurrences("*/15 * * * *", count=5, base_time=base)
-        assert all(result[i] < result[i + 1] for i in range(len(result) - 1))
-
-    def test_none_base_time_uses_now(self) -> None:
-        with _patch_now():
-            result = calculate_next_occurrences("0 * * * *", count=2)
-        assert result == [
-            datetime(2025, 6, 15, 11, 0, 0, tzinfo=UTC),
-            datetime(2025, 6, 15, 12, 0, 0, tzinfo=UTC),
-        ]
-
-    def test_all_results_are_utc_aware(self) -> None:
-        base = datetime(2025, 1, 1, 0, 0, 0, tzinfo=UTC)
-        result = calculate_next_occurrences("0 */6 * * *", count=4, base_time=base)
-        assert all(dt.tzinfo is not None and dt.utcoffset() == timedelta(0) for dt in result)
-
-    def test_weekly_cron_occurrences(self) -> None:
-        base = datetime(2025, 1, 1, 0, 0, 0, tzinfo=UTC)  # Wednesday
-        result = calculate_next_occurrences("0 9 * * 1", count=2, base_time=base)  # Mondays
-        assert result == [
-            datetime(2025, 1, 6, 9, 0, 0, tzinfo=UTC),
-            datetime(2025, 1, 13, 9, 0, 0, tzinfo=UTC),
-        ]
-
-    def test_croniter_failure_raises_cron_error(self) -> None:
-        # A cron that validates but explodes mid-iteration is wrapped in CronError.
-        mock_cron = MagicMock()
-        mock_cron.get_next.side_effect = ValueError("iteration exploded")
-        with (
-            patch("app.utils.cron_utils.croniter", return_value=mock_cron) as mock_croniter,
-            pytest.raises(CronError, match="Failed to calculate next occurrences") as exc_info,
-        ):
-            calculate_next_occurrences("0 8 * * *", count=1, base_time=FROZEN_NOW)
-
-        mock_croniter.assert_any_call("0 8 * * *", FROZEN_NOW)
-        assert isinstance(exc_info.value.__cause__, ValueError)

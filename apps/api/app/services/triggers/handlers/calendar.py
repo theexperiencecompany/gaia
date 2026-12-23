@@ -10,10 +10,7 @@ Handles all calendar-specific trigger logic including:
 from collections.abc import Mapping
 from typing import ClassVar, Final
 
-from app.constants.log_tags import LogTag
-from app.db.repositories.workflows import workflow_repository
 from app.models.composio_schemas import (
-    GoogleCalendarEventCreatedPayload,
     GoogleCalendarEventStartingSoonPayload,
     GoogleCalendarEventStartingSoonTriggerConfig,
 )
@@ -21,7 +18,7 @@ from app.models.trigger_configs import (
     CalendarEventCreatedConfig,
     CalendarEventStartingSoonConfig,
 )
-from app.models.workflow_models import TriggerConfig, Workflow
+from app.models.workflow_models import TriggerConfig
 from app.services.triggers.base import TriggerHandler
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.wide_events import TriggerContext, log
@@ -70,6 +67,10 @@ class CalendarTriggerHandler(TriggerHandler):
         if not event.event_id:
             return None
         return f"{event.event_id}:{event.start_time or event.start_timestamp}"
+
+    def is_timed(self, event_type: str) -> bool:
+        """Say a meeting about to start waits for nothing."""
+        return event_type == STARTING_SOON_EVENT
 
     async def register(
         self,
@@ -158,46 +159,6 @@ class CalendarTriggerHandler(TriggerHandler):
         log.set(composio_trigger_ids=trigger_ids, trigger_ids_count=len(trigger_ids))
         log.set_ns("trigger", result_count=len(trigger_ids))
         return trigger_ids
-
-    async def find_workflows(
-        self, event_type: str, trigger_id: str, data: Mapping[str, object]
-    ) -> list[Workflow]:
-        """Find workflows matching a calendar trigger event."""
-        log.set_ns("trigger", integration_id="google_calendar", trigger_type=event_type)
-        try:
-            # optional: validate payload for calendar events
-            # Validate payload based on event type
-            if "event_created" in event_type.lower():
-                try:
-                    GoogleCalendarEventCreatedPayload.model_validate(data)
-                except Exception as e:
-                    log.debug(
-                        f"{LogTag.TRIGGER} Calendar event created payload validation failed",
-                        error=str(e),
-                        error_type=type(e).__name__,
-                    )
-            elif "event_starting_soon" in event_type.lower():
-                try:
-                    GoogleCalendarEventStartingSoonPayload.model_validate(data)
-                except Exception as e:
-                    log.debug(
-                        f"{LogTag.TRIGGER} Calendar event starting soon payload validation failed",
-                        error=str(e),
-                        error_type=type(e).__name__,
-                    )
-
-            workflows: list[Workflow] = []
-            workflows.extend(await workflow_repository.find_active_by_composio_trigger(trigger_id))
-            return workflows
-
-        except Exception as e:
-            log.error(
-                f"{LogTag.TRIGGER} Error finding workflows for trigger",
-                trigger_id=trigger_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            return []
 
     async def _fetch_user_calendars(self, user_id: str) -> list[str]:
         """Fetch the user's calendar IDs, for calendar_ids ["all"].

@@ -49,7 +49,7 @@ const TWO_DONE: FirstStepsResponse = {
     { key: "say_hi", done: true },
     { key: "connect_integration", done: true },
     { key: "link_platform", done: false },
-    { key: "create_workflow", done: false },
+    { key: "hand_over_task", done: false },
   ],
 };
 

@@ -31,7 +31,7 @@ from app.db import postgresql
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.openui_artifacts import openui_artifact_repository
 from app.db.repositories.short_links import short_link_repository
-from app.db.repositories.todos import todo_repository
+from app.db.repositories.tasks import task_repository
 from app.db.repositories.users import user_repository
 from app.models.brief_document_models import BriefDelivery
 from app.models.brief_payload_models import BriefingMood, BriefingPayload
@@ -48,7 +48,6 @@ from app.models.short_link_models import (
     ShortLinkTargetType,
     WorkspaceFileTarget,
 )
-from app.models.todo_models import TodoDocument
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.blob_store import LocalVolumeBlobStore
 from app.services.briefing import store as brief_store
@@ -66,6 +65,7 @@ from tests.conftest import FAKE_USER
 from tests.helpers import (
     drop_postgres_user,
     ensure_postgres_conversation,
+    ensure_postgres_task,
     ensure_postgres_user,
 )
 
@@ -213,14 +213,10 @@ async def _artifact(conversation_id: str) -> str:
     return artifact.id
 
 
-async def _todo(title: str = "Reply to Acme") -> str:
-    return await _todo_for(OWNER, title)
-
-
-async def _todo_for(owner: AuthenticatedUser, title: str = "Reply to Acme") -> str:
-    await ensure_postgres_user(await postgresql.get_postgresql_engine(), owner.user_id)
-    todo = await todo_repository.create(TodoDocument(user_id=owner.user_id, title=title))
-    return todo.id
+async def _task(owner: AuthenticatedUser = OWNER, title: str = "Reply to Acme") -> str:
+    engine = await postgresql.get_postgresql_engine()
+    await ensure_postgres_user(engine, owner.user_id)
+    return await ensure_postgres_task(engine, owner.user_id, title=title)
 
 
 def _rec(target_type: str, target_id: str) -> dict[str, str]:
@@ -254,15 +250,15 @@ async def _set_link(engine: AsyncEngine, slug: str, column: str, value: object) 
 
 
 async def _give_link_to(engine: AsyncEngine, slug: str, owner: AuthenticatedUser) -> None:
-    """Make a todo link someone else's behind the service's back: theirs, pointing at their todo."""
-    todo_id = await _todo_for(owner)
+    """Make a task link someone else's behind the service's back: theirs, pointing at their task."""
+    task_id = await _task(owner)
     async with engine.begin() as connection:
         await connection.execute(
             text(
-                "UPDATE short_links SET user_id = :user_id, target_todo_id = :todo_id"
+                "UPDATE short_links SET user_id = :user_id, target_task_id = :task_id"
                 " WHERE slug = :slug"
             ),
-            {"user_id": owner.user_id, "todo_id": todo_id, "slug": slug},
+            {"user_id": owner.user_id, "task_id": task_id, "slug": slug},
         )
 
 
@@ -276,8 +272,8 @@ class TestAccessLevels:
     async def test_owner_only_opens_for_the_owner_alone(
         self, client: AsyncClient, viewer: Viewer, captured: list
     ) -> None:
-        todo_id = await _todo()
-        link = await _share(client, _rec(TODO, todo_id), access="owner")
+        task_id = await _task()
+        link = await _share(client, _rec(TODO, task_id), access="owner")
         slug = link["slug"]
         assert link["access"] == "owner"
         assert link["url"].endswith(f"/{slug}")
@@ -291,7 +287,7 @@ class TestAccessLevels:
 
         assert owner_view.status_code == 200
         assert owner_view.json()["is_owner"] is True
-        assert owner_view.json()["owner_target"] == {"type": TODO, "id": todo_id}
+        assert owner_view.json()["owner_target"] == {"type": TODO, "id": task_id}
         assert owner_view.headers["cache-control"] == "private, no-store"
         assert (anonymous.status_code, anonymous.json()["code"]) == (401, "link_sign_in_required")
         assert (stranger.status_code, stranger.json()["code"]) == (403, "link_forbidden")
@@ -309,7 +305,7 @@ class TestAccessLevels:
     async def test_an_unlisted_link_opens_for_anyone_and_says_so(
         self, client: AsyncClient, viewer: Viewer
     ) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         opened = await _open(client, slug)
         assert opened.status_code == 200
         assert opened.json()["access"] == "unlisted"
@@ -319,7 +315,7 @@ class TestAccessLevels:
     async def test_changing_access_takes_effect_on_the_next_open(
         self, client: AsyncClient, viewer: Viewer, captured: list
     ) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         assert (await _open(client, slug)).status_code == 200
 
         changed = await client.patch(f"/api/v1/l/{slug}", json={"access": "owner"})
@@ -336,7 +332,7 @@ class TestAccessLevels:
     async def test_someone_elses_link_cannot_be_changed(
         self, client: AsyncClient, pg_engine: AsyncEngine
     ) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         await _give_link_to(pg_engine, slug, STRANGER)
 
         response = await client.patch(f"/api/v1/l/{slug}", json={"access": "public"})
@@ -349,10 +345,10 @@ class TestRevokeRotateExpire:
     async def test_stopping_kills_the_link_and_gaia_attaches_no_new_one(
         self, client: AsyncClient, viewer: Viewer
     ) -> None:
-        todo_id = await _todo()
-        slug = (await _share(client, _rec(TODO, todo_id)))["slug"]
+        task_id = await _task()
+        slug = (await _share(client, _rec(TODO, task_id)))["slug"]
 
-        stopped = await client.post("/api/v1/l/unshare", json={"target": _rec(TODO, todo_id)})
+        stopped = await client.post("/api/v1/l/unshare", json={"target": _rec(TODO, task_id)})
 
         assert stopped.json() == {"revoked": True}
         dead = await _open(client, slug)
@@ -360,7 +356,7 @@ class TestRevokeRotateExpire:
         assert (await _stored(slug)).revoked_reason is RevokeReason.OWNER
         assert (
             await attach_link(
-                OWNER.user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
+                OWNER.user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=task_id)
             )
             is None
         )
@@ -368,10 +364,10 @@ class TestRevokeRotateExpire:
     async def test_the_owner_still_opens_what_they_stopped_sharing_or_rotated_away(
         self, client: AsyncClient, viewer: Viewer
     ) -> None:
-        todo_id = await _todo()
-        old = (await _share(client, _rec(TODO, todo_id)))["slug"]
+        task_id = await _task()
+        old = (await _share(client, _rec(TODO, task_id)))["slug"]
         new = (await client.post(f"/api/v1/l/{old}/rotate")).json()["slug"]
-        await client.post("/api/v1/l/unshare", json={"target": _rec(TODO, todo_id)})
+        await client.post("/api/v1/l/unshare", json={"target": _rec(TODO, task_id)})
 
         viewer.user = OWNER
         for slug in (old, new):
@@ -402,8 +398,8 @@ class TestRevokeRotateExpire:
     async def test_rotation_moves_every_setting_to_a_new_url(
         self, client: AsyncClient, viewer: Viewer
     ) -> None:
-        todo_id = await _todo()
-        old = await _share(client, _rec(TODO, todo_id), access="owner")
+        task_id = await _task()
+        old = await _share(client, _rec(TODO, task_id), access="owner")
 
         rotated = await client.post(f"/api/v1/l/{old['slug']}/rotate")
 
@@ -420,40 +416,40 @@ class TestRevokeRotateExpire:
         assert (await _stored(old["slug"])).revoked_reason is RevokeReason.ROTATED
         # GAIA hands over the new URL, not nothing.
         attached = await attach_link(
-            OWNER.user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
+            OWNER.user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=task_id)
         )
         assert attached is not None and attached.slug == new["slug"]
 
     async def test_an_expired_link_is_dead_and_sharing_again_mints_a_fresh_one(
         self, client: AsyncClient, viewer: Viewer, pg_engine: AsyncEngine
     ) -> None:
-        todo_id = await _todo()
-        slug = (await _share(client, _rec(TODO, todo_id)))["slug"]
+        task_id = await _task()
+        slug = (await _share(client, _rec(TODO, task_id)))["slug"]
         await _set_link(pg_engine, slug, "expires_at", datetime.now(UTC) - timedelta(minutes=1))
 
         expired = await _open(client, slug)
         assert (expired.status_code, expired.json()["code"]) == (410, "link_expired")
         assert (
             await attach_link(
-                OWNER.user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
+                OWNER.user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=task_id)
             )
             is None
         )
 
-        fresh = await _share(client, _rec(TODO, todo_id))
+        fresh = await _share(client, _rec(TODO, task_id))
 
         assert fresh["slug"] != slug
         assert (await _open(client, fresh["slug"])).status_code == 200
         assert (await _stored(slug)).revoked_reason is RevokeReason.EXPIRED
 
     async def test_an_expiry_in_the_past_is_refused(self, client: AsyncClient) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         response = await client.patch(f"/api/v1/l/{slug}", json={"expires_at": past})
         assert (response.status_code, response.json()["code"]) == (422, "link_expiry_in_past")
 
     async def test_a_future_expiry_is_kept_and_reported(self, client: AsyncClient) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         later = datetime.now(UTC) + timedelta(days=7)
         response = await client.patch(f"/api/v1/l/{slug}", json={"expires_at": later.isoformat()})
         assert response.status_code == 200
@@ -462,9 +458,9 @@ class TestRevokeRotateExpire:
         assert abs((stored.expires_at - later).total_seconds()) < 1
 
     async def test_a_deleted_target_says_so(self, client: AsyncClient, viewer: Viewer) -> None:
-        todo_id = await _todo()
-        slug = (await _share(client, _rec(TODO, todo_id)))["slug"]
-        await todo_repository.delete(todo_id, user_id=OWNER.user_id)
+        task_id = await _task()
+        slug = (await _share(client, _rec(TODO, task_id)))["slug"]
+        await task_repository.delete(task_id, user_id=OWNER.user_id)
 
         response = await _open(client, slug)
 
@@ -477,28 +473,30 @@ class TestRevokeRotateExpire:
 
 class TestPreviewMeta:
     async def test_an_unlisted_link_previews_its_title(self, client: AsyncClient) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo("Q3 plan"))))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task(title="Q3 plan"))))["slug"]
         meta = await client.get(f"/api/v1/l/{slug}/meta")
         assert meta.json()["title"] == "Q3 plan"
         assert meta.json()["indexable"] is False
         assert meta.headers["cache-control"] == "public, max-age=300"
 
     async def test_a_public_link_is_indexable(self, client: AsyncClient) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo("Q3 plan")), access="public"))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task(title="Q3 plan")), access="public"))[
+            "slug"
+        ]
         assert (await client.get(f"/api/v1/l/{slug}/meta")).json()["indexable"] is True
 
     async def test_a_gated_link_previews_only_its_kind(self, client: AsyncClient) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo("Secret merger")), access="owner"))[
-            "slug"
-        ]
+        slug = (
+            await _share(client, _rec(TODO, await _task(title="Secret merger")), access="owner")
+        )["slug"]
         meta = (await client.get(f"/api/v1/l/{slug}/meta")).json()
         assert meta["title"] == "Shared from GAIA"
         assert "Secret merger" not in str(meta)
 
     async def test_a_dead_link_discloses_nothing(self, client: AsyncClient) -> None:
-        todo_id = await _todo("Secret merger")
-        slug = (await _share(client, _rec(TODO, todo_id)))["slug"]
-        await client.post("/api/v1/l/unshare", json={"target": _rec(TODO, todo_id)})
+        task_id = await _task(title="Secret merger")
+        slug = (await _share(client, _rec(TODO, task_id)))["slug"]
+        await client.post("/api/v1/l/unshare", json={"target": _rec(TODO, task_id)})
         meta = await client.get(f"/api/v1/l/{slug}/meta")
         assert meta.json() == {
             "live": False,
@@ -516,7 +514,7 @@ class TestOpens:
     async def test_only_a_recipient_counts_once_a_day(
         self, client: AsyncClient, viewer: Viewer, captured: list
     ) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         captured.clear()
 
         viewer.user = OWNER
@@ -542,7 +540,7 @@ class TestMissLockout:
     async def test_the_twenty_first_unknown_slug_locks_the_viewer_out(
         self, client: AsyncClient, viewer: Viewer
     ) -> None:
-        live = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        live = (await _share(client, _rec(TODO, await _task())))["slug"]
         statuses = [
             (await _open(client, f"miss{n:07d}")).status_code for n in range(MAX_RESOLVE_MISSES + 1)
         ]
@@ -886,7 +884,7 @@ class TestReportsAndTakedown:
             for n in range(5)
         ]
         await accounts(reporters, ESTABLISHED)
-        slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         for reporter in reporters[:4]:
             viewer.user = reporter
             await client.post(f"/api/v1/l/{slug}/report", json={"reason": "other"})
@@ -916,7 +914,7 @@ class TestReportsAndTakedown:
     async def test_restore_lifts_a_report_suspension(
         self, client: AsyncClient, viewer: Viewer, pg_engine: AsyncEngine
     ) -> None:
-        slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         await _set_link(pg_engine, slug, "suspended", True)
         assert (await _open(client, slug)).status_code == 410
 
@@ -966,9 +964,9 @@ class TestGaiaAttachedLinks:
     async def test_an_attached_link_opens_for_its_owner_alone_and_reaches_them_by_placeholder(
         self, client: AsyncClient, viewer: Viewer
     ) -> None:
-        todo_id = await _todo()
+        task_id = await _task()
         link = await attach_link(
-            OWNER.user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
+            OWNER.user_id, RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=task_id)
         )
         assert link is not None and link.access is LinkAccess.OWNER
 
@@ -989,7 +987,7 @@ class TestGaiaAttachedLinks:
         assert await resolve_link_placeholders(OWNER.user_id, placeholder) == (
             f"{settings.SHORTLINK_BASE_URL}/{rotated}"
         )
-        await client.post("/api/v1/l/unshare", json={"target": _rec(TODO, todo_id)})
+        await client.post("/api/v1/l/unshare", json={"target": _rec(TODO, task_id)})
         assert await resolve_link_placeholders(OWNER.user_id, f"[Your plan]({placeholder})") == (
             f"Your plan {UNAVAILABLE_LINK}"
         )
@@ -1006,10 +1004,10 @@ class TestRemovingTheOwner:
     ) -> None:
         file_slug = (await _share(client, workspace.write("chart.png", PNG)))["slug"]
         cid = (await _stored(file_slug)).snapshot.content_id
-        todo_slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
+        todo_slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         others = await share(
             RECIPIENT.user_id,
-            RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=await _todo_for(RECIPIENT)),
+            RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=await _task(RECIPIENT)),
             LinkSettings(),
         )
         others_slug = others.slug

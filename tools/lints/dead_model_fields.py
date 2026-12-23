@@ -5,7 +5,8 @@ schema, or of one a subclass serves, is read by the client, so it counts. A mode
 WireModel: its fields are sent to or parsed from that system whole, so no app code reads each one.
 A dumped model splatted into a model class (C(**x.model_dump())) reads the class's field names.
 A model's own methods reading a field through self count: the field drives behaviour the model owns.
-A field spelling a recorded_fact column is written for analysis and read by SQL.
+A field spelling a recorded_fact column is written for analysis and read by SQL, and one spelling
+a column some response carries is how that column is written.
 """
 
 from __future__ import annotations
@@ -136,16 +137,18 @@ def check(files: list[Path]) -> list[Violation]:
             continue
         readers = _readers(index)
         served = _served(root)
-        recorded = {c.name for c in table_columns(index) if is_recorded_fact(c)}
+        carried = frozenset().union(*served.values())
+        stored = {c.name for c in table_columns(index) if is_recorded_fact(c) or c.name in carried}
         for model, field in candidates:
             if readers.get(field.name, set()) - {field.path}:
                 continue
             if field.name in _self_reads(index.trees[field.path]):
                 continue
             descendants = (name for name in served if model in index.mro_names(name))
-            if any(
-                field.name in served.get(name, frozenset()) for name in (model, *descendants)
-            ) or (field.name in recorded):
+            if (
+                any(field.name in served.get(name, frozenset()) for name in (model, *descendants))
+                or field.name in stored
+            ):
                 continue
             violations.append(
                 Violation(

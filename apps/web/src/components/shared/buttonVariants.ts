@@ -17,10 +17,11 @@ export const BUTTON_HOVER_TONE_CLASSES = {
   accent: "hover:text-accent",
 } as const;
 
-/** Horizontal inset: tight is v2's px-2 compact button, none is a flush text action. */
+/** Horizontal inset: tight is v2's px-2 compact button, snug a text action on a 4px label inset, none is flush. */
 export const BUTTON_INSET_CLASSES = {
   default: "",
   tight: "px-2",
+  snug: "px-1",
   none: "p-0",
 } as const;
 
@@ -58,7 +59,8 @@ export const buttonOverlayVariants = tv({
  * GAIA's v2 looks HeroUI's Button lacks: default-solid (bare default, zinc-700),
  * default-soft (default flat), accent-soft (primary flat), success-soft and
  * warning-soft (their flat buttons; danger flat is HeroUI's danger-soft), text
- * (the small inline text action, 4px by 8px, no fill) and scrim (a control over a picture).
+ * (the small inline text action, 4px by 8px, no fill) and scrim (a control over a
+ * picture); the rest below.
  */
 const GAIA_BUTTON_FILLS = {
   // v2's solid and flat hover kept the fill and dimmed the whole button to 90%
@@ -76,6 +78,18 @@ const GAIA_BUTTON_FILLS = {
   // a control laid over a picture: a frosted dark disc that reads on any image
   scrim:
     "bg-black/50 text-white backdrop-blur hover:bg-black/65 active:bg-black/65",
+  // v2's light hover was its flat default fill, zinc-700 at 40%
+  quiet: "bg-transparent hover:bg-default-soft active:bg-default-soft",
+  // zinc-800 under the pointer and while its editor is open; it holds still on press, as the field it stands for
+  property:
+    "bg-transparent hover:bg-zinc-800 active:bg-zinc-800 aria-expanded:bg-zinc-800 active:transform-none data-[pressed=true]:bg-zinc-800 data-[pressed=true]:transform-none",
+  // a control set into a zinc-800 editor, and one with no fill there
+  sunken: "bg-zinc-900 hover:bg-zinc-700 active:bg-zinc-700",
+  "raised-ghost": "bg-transparent hover:bg-zinc-700 active:bg-zinc-700",
+  // a gallery card's whole-surface press target, as the marketplace's integration cards: zinc-800, lighter under the pointer, never shrinking
+  card: "bg-zinc-800 hover:bg-zinc-700/50 active:bg-zinc-700/50 active:transform-none data-[pressed=true]:transform-none",
+  // a list row's full-row press target; aria-current marks the row open in the sidebar
+  row: "bg-transparent hover:bg-white/[0.04] active:bg-white/[0.04] active:transform-none aria-[current=true]:not-hover:bg-white/[0.06] data-[pressed=true]:transform-none",
 } as const;
 
 type GaiaButtonFill = keyof typeof GAIA_BUTTON_FILLS;

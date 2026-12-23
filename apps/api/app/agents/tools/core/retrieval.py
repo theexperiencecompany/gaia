@@ -371,7 +371,7 @@ Resolves exact names so they can be run. Use this after discovery or when you al
   depth-collapsed one, learn the shape before consuming output or chaining on its
   fields: get_tool_schema("TOOL_NAME") here, or inside bash scripts
   gaia.schema("TOOL_NAME") / the cached tool-docs file. Never guess fields.
-- INTERNAL tools (snake_case names like plan_tasks): bound as callable tools; call
+- INTERNAL tools (snake_case names like plan_steps): bound as callable tools; call
   them directly.
 
 Rules:
@@ -394,7 +394,7 @@ EFFICIENCY RULES (follow these strictly)
 
 TOOL NAME FORMAT
 Tools follow ALLCAPS_SNAKE_CASE naming: "GITHUB_LIST_PULL_REQUESTS", "GMAIL_SEND_EMAIL"
-Internal tools follow snake_case: "plan_tasks", "vfs_read"
+Internal tools follow snake_case: "plan_steps", "vfs_read"
 
 ARGS
 query:
@@ -1514,7 +1514,7 @@ async def search_exposed_tools(
 ) -> list[ExposedTool]:
     """Rank the tools an outside app may call for a query, from every space the user can use.
 
-    Unlike retrieve_tools, delegated spaces (todos, connected toolkits) are searched
+    Unlike retrieve_tools, delegated spaces (tasks, connected toolkits) are searched
     directly: an outside app has no conversation to activate them in. Each space is searched
     past the tools it withholds, so they never crowd out the ones exposure_refusal admits.
     """

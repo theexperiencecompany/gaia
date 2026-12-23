@@ -55,24 +55,17 @@ apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.type
 apps/web/src/features/landing/components/features/demos/MCPSupportDemo.tsx:Tool=CalendarListCard
 apps/web/src/features/landing/components/features/demos/SkillsDemo.tsx:DemoSkill=MyIntegrationItem
 apps/web/src/features/landing/components/sections/ComparisonGrid.tsx:CompetitorInfo=ComposioCatalogEntry
-apps/web/src/features/landing/data/featuresData.types.ts:FeatureBenefit=CreateWorkflowRequest
-apps/web/src/features/memory/components/MemoryEmptyState.tsx:MemoryEmptyStateProps=CreateWorkflowRequest
 apps/web/src/features/memory/components/MemoryManagement.tsx:OverviewStat=SkillTarget
 apps/web/src/features/skills/components/SkillPreviewModal.tsx:SkillPreview=BuiltinSkillInfo
 apps/web/src/features/support/hooks/useContactSupport.ts:ContactFormData=Body_support_submit_support_request_with_attachments
 apps/web/src/features/use-cases/components/MetaInfoCard.tsx:MetaInfoCardProps=SkillTarget
-apps/web/src/features/workflows/components/shared/useWorkflowCardActions.ts:UseWorkflowCardActionsParams=SelectedWorkflowDataInput
 # Owned by the concurrent lib/api migration, which deletes ErrorBody outright.
 apps/web/src/types/features/calendarTypes.ts:GoogleCalendarEvent=GoogleCalendarEventResource
-apps/web/src/types/features/workflowTypes.ts:UseCase=PublicWorkflowCard
 libs/shared/ts/src/bots/types/index.ts:ChatRequest=BotChatRequest
 libs/shared/ts/src/chat/types.ts:CalendarEditOptions=EventDeleteRequest
 libs/shared/ts/src/chat/types.ts:SearchResults=WebSearchResult
-libs/shared/ts/src/hooks/useWorkflowsBase.ts:WorkflowFilterState=WorkflowWithIntegrations
 libs/shared/ts/src/types/integrations.ts:CommunityIntegration=CommunityIntegrationItem
 libs/shared/ts/src/types/integrations.ts:Integration=IntegrationConfigItem
 libs/shared/ts/src/types/integrations.ts:MarketplaceIntegration=CommunityIntegrationItem
 libs/shared/ts/src/types/notification.ts:InAppNotification=NotificationView
-libs/shared/ts/src/workflows/triggers.ts:TriggerFieldSchema=TriggerConfigFieldSchema
-libs/shared/ts/src/workflows/triggers.ts:TriggerSchema=WorkflowTriggerResponse
 

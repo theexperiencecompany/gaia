@@ -1,4 +1,4 @@
-"""Existing-user rollout: provision the briefing workflows, no cold starts.
+"""Existing-user rollout: provision the briefing tasks, no cold starts.
 
 Every user gets a first briefing next morning, goal or not. A user still in the
 onboarding wizard is left to it: completing onboarding provisions their briefs on the
@@ -10,7 +10,7 @@ from enum import StrEnum
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.users import user_repository
 from app.services.analytics_service import capture
-from app.services.system_workflows.provisioner import provision_briefing_workflows
+from app.services.system_workflows.provisioner import provision_briefing_tasks
 from app.utils.auth_utils import with_local_onboarding_completed
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.briefings import BriefingProvisioned
@@ -41,7 +41,7 @@ async def provision_existing_user(user_id: str) -> RolloutPath:
     if onboarding is None or not onboarding.completed:
         return RolloutPath.MID_ONBOARDING
 
-    await provision_briefing_workflows(user_id)
+    await provision_briefing_tasks(user_id)
 
     if await briefing_repository.has_daily_briefing(user_id):
         return RolloutPath.ALREADY_ROLLED_OUT

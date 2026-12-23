@@ -14,7 +14,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.briefing_factories import make_briefing_payload
 from tests.contracts.postgres.conftest import MakeUser
-from tests.helpers import ensure_postgres_conversation
+from tests.helpers import (
+    ensure_postgres_conversation,
+    ensure_postgres_task,
+    ensure_postgres_task_run,
+)
 
 from app.constants.briefing import BriefingKind
 from app.db.repositories.briefings import briefing_repository
@@ -56,16 +60,16 @@ def _slug() -> str:
     return uuid.uuid4().hex[:8]
 
 
-#: The todos each user owns, by name; a link names its own owner's todo.
-TODO_NAMES = ("todo-1", "t1", "t2", "t3", "1", "2", "3", "4", "5", "a", "b", "c1", "conv-1")
+#: The tasks each user owns, by name; a link names its own owner's task.
+TASK_NAMES = ("task-1", "t1", "t2", "t3", "1", "2", "3", "4", "5", "a", "b", "c1", "conv-1")
 
 
-def _todo_id(name: str, owner: str) -> str:
+def _task_id(name: str, owner: str) -> str:
     return hashlib.sha256(f"{owner}:{name}".encode()).hexdigest()[:24]
 
 
-def _todo(name: str, owner: str = USER) -> RecordTarget:
-    return RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=_todo_id(name, owner))
+def _task(name: str, owner: str = USER) -> RecordTarget:
+    return RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=_task_id(name, owner))
 
 
 def _file(conversation_id: str, path: str) -> WorkspaceFileTarget:
@@ -86,7 +90,6 @@ CONVERSATION_OWNERS = {
 
 
 USERS = (USER, OWNER, OWNER_A, OWNER_B, U, SOMEONE_ELSE, OTHER)
-WORKFLOW = "6812f0b3c9a14e2b7d5a9f05"
 DAY = dt.date(2026, 12, 1)
 
 
@@ -110,22 +113,9 @@ async def _brief(_engine: AsyncEngine) -> str:
 
 
 async def _run(engine: AsyncEngine) -> str:
-    """Store a run of a workflow of USER's and return its execution id."""
-    await _execute(
-        engine,
-        "INSERT INTO workflows (id, user_id, title, trigger_type, delivery)"
-        " VALUES (:workflow, :user, 'w', 'manual', 'silent')",
-        workflow=WORKFLOW,
-        user=USER,
-    )
-    await _execute(
-        engine,
-        "INSERT INTO workflow_executions (execution_id, workflow_id, user_id, started_at)"
-        " VALUES ('exec_1', :workflow, :user, now())",
-        workflow=WORKFLOW,
-        user=USER,
-    )
-    return "exec_1"
+    """Store a run of a task of USER's and return its id."""
+    task_id = await ensure_postgres_task(engine, USER)
+    return await ensure_postgres_task_run(engine, USER, task_id, "exec_1")
 
 
 async def _artifact(_engine: AsyncEngine) -> str:
@@ -143,17 +133,17 @@ async def _artifact(_engine: AsyncEngine) -> str:
     return artifact.id
 
 
-async def _seeded_todo(_engine: AsyncEngine) -> str:
-    return _todo_id("t1", USER)
+async def _seeded_task(_engine: AsyncEngine) -> str:
+    return _task_id("t1", USER)
 
 
 #: Each record kind: how to store one of USER's targets, and the statement deleting it by :id.
 RECORD_KINDS: dict[ShortLinkTargetType, tuple[Callable[[AsyncEngine], Awaitable[str]], str]] = {
-    ShortLinkTargetType.TODO_DELIVERABLE: (_seeded_todo, "DELETE FROM todos WHERE id = :id"),
+    ShortLinkTargetType.TODO_DELIVERABLE: (_seeded_task, "DELETE FROM tasks WHERE id = :id"),
     ShortLinkTargetType.BRIEFING: (_brief, "DELETE FROM briefings WHERE id = :id"),
     ShortLinkTargetType.WORKFLOW_RUN: (
         _run,
-        "DELETE FROM workflow_executions WHERE execution_id = :id",
+        "DELETE FROM task_runs WHERE id = :id",
     ),
     ShortLinkTargetType.OPENUI_ARTIFACT: (_artifact, "DELETE FROM artifacts WHERE id = :id"),
 }
@@ -167,11 +157,13 @@ async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> ShortLinksReposit
         await ensure_postgres_conversation(pg_engine, conversation_id, owner)
     async with pg_engine.begin() as connection:
         await connection.execute(
-            text("INSERT INTO todos (id, user_id, title) VALUES (:id, :user_id, 't')"),
+            text(
+                "INSERT INTO tasks (id, user_id, title, assignee) VALUES (:id, :user_id, 't', 'gaia')"
+            ),
             [
-                {"id": _todo_id(name, user), "user_id": user}
+                {"id": _task_id(name, user), "user_id": user}
                 for user in USERS
-                for name in TODO_NAMES
+                for name in TASK_NAMES
             ],
         )
     return ShortLinksRepository()
@@ -182,7 +174,7 @@ def make_doc() -> Callable[..., ShortLink]:
     def _make(**overrides: object) -> ShortLink:
         data: dict[str, object] = {"slug": _slug(), "user_id": USER}
         data.update(overrides)
-        data.setdefault("target", _todo("todo-1", str(data["user_id"])))
+        data.setdefault("target", _task("task-1", str(data["user_id"])))
         return ShortLink.model_validate(data)
 
     return _make
@@ -192,14 +184,14 @@ class TestLiveLinksByShortId:
     """A placeholder's short id finds its owner's live link in one indexed read."""
 
     async def test_it_returns_only_the_owners_live_links_named(self, repo, make_doc):
-        wanted = _todo("t1", U)
-        other = _todo("t2", U)
-        revoked = _todo("t3", U)
+        wanted = _task("t1", U)
+        other = _task("t2", U)
+        revoked = _task("t3", U)
         await repo.create(make_doc(user_id=U, target=wanted))
         await repo.create(make_doc(user_id=U, target=other))
         gone = await repo.create(make_doc(user_id=U, target=revoked))
         await repo.revoke(U, gone.slug, RevokeReason.OWNER)
-        await repo.create(make_doc(user_id=SOMEONE_ELSE, target=_todo("t1", SOMEONE_ELSE)))
+        await repo.create(make_doc(user_id=SOMEONE_ELSE, target=_task("t1", SOMEONE_ELSE)))
 
         found = await repo.live_by_short_ids(
             U, [target_short_id(wanted), target_short_id(revoked), "zzzzzzzzzz"]
@@ -213,9 +205,9 @@ class TestLiveLinksByShortId:
     async def test_a_target_deleted_after_the_link_is_minted_reads_as_gone(
         self, repo, make_doc, pg_engine
     ):
-        target = _todo("t1", U)
+        target = _task("t1", U)
         await repo.create(make_doc(user_id=U, target=target))
-        await _execute(pg_engine, "DELETE FROM todos WHERE id = :id", id=target.id)
+        await _execute(pg_engine, "DELETE FROM tasks WHERE id = :id", id=target.id)
 
         [link] = await repo.live_by_short_ids(U, [target_short_id(target)])
 
@@ -230,13 +222,13 @@ class TestShortLinksLiveTargetUniqueness:
     """
 
     async def test_a_second_live_link_for_one_target_is_rejected(self, repo, make_doc):
-        await repo.create(make_doc(user_id=U, target=_todo("t1", U)))
+        await repo.create(make_doc(user_id=U, target=_task("t1", U)))
         with pytest.raises(AlreadyExistsError):
-            await repo.create(make_doc(user_id=U, target=_todo("t1", U)))
+            await repo.create(make_doc(user_id=U, target=_task("t1", U)))
 
     async def test_a_link_never_names_another_users_target(self, repo, make_doc):
-        with pytest.raises(RepositoryError, match="target_todo_id_user_id_fkey"):
-            await repo.create(make_doc(user_id=OWNER_A, target=_todo("t1", OWNER_B)))
+        with pytest.raises(RepositoryError, match="target_task_id_user_id_fkey"):
+            await repo.create(make_doc(user_id=OWNER_A, target=_task("t1", OWNER_B)))
 
     async def test_a_second_live_link_to_one_workspace_file_is_rejected(self, repo, make_doc):
         await repo.create(make_doc(target=_file("conv-1", "r.html")))
@@ -244,7 +236,7 @@ class TestShortLinksLiveTargetUniqueness:
             await repo.create(make_doc(target=_file("conv-1", "r.html")))
 
     @pytest.mark.parametrize(
-        "other", [_file("conv-2", "r.html"), _file("conv-1", "s.html"), _todo("conv-1")]
+        "other", [_file("conv-2", "r.html"), _file("conv-1", "s.html"), _task("conv-1")]
     )
     async def test_a_file_in_another_place_or_a_record_is_a_different_target(
         self, repo, make_doc, other
@@ -256,10 +248,10 @@ class TestShortLinksLiveTargetUniqueness:
     async def test_a_revoked_link_does_not_block_a_fresh_mint(self, repo, make_doc):
         await repo.create(
             make_doc(
-                user_id=U, target=_todo("t1", U), revoked=True, revoked_reason=RevokeReason.OWNER
+                user_id=U, target=_task("t1", U), revoked=True, revoked_reason=RevokeReason.OWNER
             )
         )
-        fresh = await repo.create(make_doc(user_id=U, target=_todo("t1", U)))
+        fresh = await repo.create(make_doc(user_id=U, target=_task("t1", U)))
         assert await repo.get_by_slug(fresh.slug) is not None
 
 
@@ -275,7 +267,7 @@ class TestShortLinksCore:
         assert await repo.get(created.slug, user_id=OWNER) is not None
 
     async def test_update_partial_and_delete(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id=OWNER, target=_todo("t1", OWNER)))
+        created = await repo.create(make_doc(user_id=OWNER, target=_task("t1", OWNER)))
         updated = await repo.update(
             created.slug,
             user_id=OWNER,
@@ -283,7 +275,7 @@ class TestShortLinksCore:
         )
         assert updated is not None
         assert updated.expires_at == datetime(2030, 1, 1, tzinfo=UTC)
-        assert updated.target == _todo("t1", OWNER)  # untouched
+        assert updated.target == _task("t1", OWNER)  # untouched
         assert await repo.delete(created.slug, user_id=OWNER) is True
         assert await repo.get(created.slug, user_id=OWNER) is None
 
@@ -300,26 +292,26 @@ class TestShortLinksResolution:
 
 class TestShortLinksMintingIdempotency:
     async def test_get_live_for_target_returns_the_live_link(self, repo, make_doc):
-        created = await repo.create(make_doc(target=_todo("t1")))
-        found = await repo.get_live_for_target(USER, _todo("t1"))
+        created = await repo.create(make_doc(target=_task("t1")))
+        found = await repo.get_live_for_target(USER, _task("t1"))
         assert found is not None and found.slug == created.slug
 
     async def test_get_live_for_target_none_when_no_link(self, repo):
-        assert await repo.get_live_for_target(USER, _todo("missing")) is None
+        assert await repo.get_live_for_target(USER, _task("missing")) is None
 
     async def test_get_live_for_target_skips_revoked_link(self, repo, make_doc):
         await repo.create(
-            make_doc(target=_todo("t1"), revoked=True, revoked_reason=RevokeReason.OWNER)
+            make_doc(target=_task("t1"), revoked=True, revoked_reason=RevokeReason.OWNER)
         )
-        result = await repo.get_live_for_target(USER, _todo("t1"))
+        result = await repo.get_live_for_target(USER, _task("t1"))
         assert result is None  # revoked link is dead — caller mints a fresh one
 
     async def test_get_live_for_target_never_returns_another_owners_link(self, repo, make_doc):
-        await repo.create(make_doc(user_id=SOMEONE_ELSE, target=_todo("t1", SOMEONE_ELSE)))
-        assert await repo.get_live_for_target(USER, _todo("t1", SOMEONE_ELSE)) is None
+        await repo.create(make_doc(user_id=SOMEONE_ELSE, target=_task("t1", SOMEONE_ELSE)))
+        assert await repo.get_live_for_target(USER, _task("t1", SOMEONE_ELSE)) is None
 
     async def test_target_types_do_not_share_a_live_link(self, repo, make_doc, pg_engine):
-        await repo.create(make_doc(target=_todo("t1")))
+        await repo.create(make_doc(target=_task("t1")))
         brief = RecordTarget(type=ShortLinkTargetType.BRIEFING, id=await _brief(pg_engine))
         other = await repo.create(make_doc(target=brief))
         found = await repo.get_live_for_target(USER, brief)
@@ -330,23 +322,23 @@ class TestShortLinksLatestForTarget:
     """The newest link tells whether the owner shares a target, stopped, or never started."""
 
     async def test_none_when_never_shared(self, repo):
-        assert await repo.get_latest_for_target(USER, _todo("t1")) is None
+        assert await repo.get_latest_for_target(USER, _task("t1")) is None
 
     async def test_a_revoked_link_stays_the_newest_after_stopping(self, repo, make_doc):
-        live = await repo.create(make_doc(target=_todo("t1")))
+        live = await repo.create(make_doc(target=_task("t1")))
         await repo.revoke(USER, live.slug, RevokeReason.OWNER)
 
-        latest = await repo.get_latest_for_target(USER, _todo("t1"))
+        latest = await repo.get_latest_for_target(USER, _task("t1"))
 
         assert latest is not None and latest.slug == live.slug and latest.revoked
 
     async def test_re_sharing_makes_the_fresh_live_link_the_newest(self, repo, make_doc):
-        old = make_doc(target=_todo("t1"), revoked=True, revoked_reason=RevokeReason.OWNER)
+        old = make_doc(target=_task("t1"), revoked=True, revoked_reason=RevokeReason.OWNER)
         old.created_at = datetime(2026, 1, 1, tzinfo=UTC)
         await repo.create(old)
-        fresh = await repo.create(make_doc(target=_todo("t1")))
+        fresh = await repo.create(make_doc(target=_task("t1")))
 
-        latest = await repo.get_latest_for_target(USER, _todo("t1"))
+        latest = await repo.get_latest_for_target(USER, _task("t1"))
 
         assert latest is not None and latest.slug == fresh.slug and not latest.revoked
 
@@ -354,12 +346,12 @@ class TestShortLinksLatestForTarget:
         await repo.create(
             make_doc(
                 user_id=SOMEONE_ELSE,
-                target=_todo("t1", SOMEONE_ELSE),
+                target=_task("t1", SOMEONE_ELSE),
                 revoked=True,
                 revoked_reason=RevokeReason.OWNER,
             )
         )
-        assert await repo.get_latest_for_target(USER, _todo("t1", SOMEONE_ELSE)) is None
+        assert await repo.get_latest_for_target(USER, _task("t1", SOMEONE_ELSE)) is None
 
 
 class TestShortLinksRevoke:
@@ -390,24 +382,24 @@ class TestShortLinksDeletedTargets:
     async def test_live_links_to_the_named_targets_are_found_for_their_owner_only(
         self, repo, make_doc
     ):
-        wanted = await repo.create(make_doc(user_id=OWNER, target=_todo("t1", OWNER)))
-        await repo.create(make_doc(user_id=OWNER, target=_todo("t2", OWNER)))
-        await repo.create(make_doc(user_id=OTHER, target=_todo("t1", OTHER)))
-        dead = await repo.create(make_doc(user_id=OWNER, target=_todo("t3", OWNER)))
+        wanted = await repo.create(make_doc(user_id=OWNER, target=_task("t1", OWNER)))
+        await repo.create(make_doc(user_id=OWNER, target=_task("t2", OWNER)))
+        await repo.create(make_doc(user_id=OTHER, target=_task("t1", OTHER)))
+        dead = await repo.create(make_doc(user_id=OWNER, target=_task("t3", OWNER)))
         await repo.revoke(OWNER, dead.slug, RevokeReason.OWNER)
 
-        found = await repo.live_for_targets(OWNER, [_todo("t1", OWNER), _todo("t3", OWNER)])
+        found = await repo.live_for_targets(OWNER, [_task("t1", OWNER), _task("t3", OWNER)])
 
         assert [link.slug for link in found] == [wanted.slug]
 
     async def test_live_links_to_files_and_records_are_found_together(self, repo, make_doc):
         report = await repo.create(make_doc(user_id=OWNER, target=_file("c1", "r.html")))
-        todo = await repo.create(make_doc(user_id=OWNER, target=_todo("t1", OWNER)))
+        task = await repo.create(make_doc(user_id=OWNER, target=_task("t1", OWNER)))
         await repo.create(make_doc(user_id=OWNER, target=_file("c2", "r.html")))
 
-        found = await repo.live_for_targets(OWNER, [_file("c1", "r.html"), _todo("t1", OWNER)])
+        found = await repo.live_for_targets(OWNER, [_file("c1", "r.html"), _task("t1", OWNER)])
 
-        assert sorted(link.slug for link in found) == sorted([report.slug, todo.slug])
+        assert sorted(link.slug for link in found) == sorted([report.slug, task.slug])
 
 
 class TestATargetsDeletion:
@@ -441,12 +433,12 @@ class TestATargetsDeletion:
         assert found.target == DeletedTarget(type=ShortLinkTargetType.WORKSPACE_FILE, path="r.html")
 
     async def test_live_links_to_several_deleted_targets_all_stay(self, repo, make_doc, pg_engine):
-        links = [await repo.create(make_doc(target=_todo(name))) for name in ("t1", "t2")]
+        links = [await repo.create(make_doc(target=_task(name))) for name in ("t1", "t2")]
 
         await _execute(
             pg_engine,
-            "DELETE FROM todos WHERE id = ANY(:ids)",
-            ids=[_todo_id(name, USER) for name in ("t1", "t2")],
+            "DELETE FROM tasks WHERE id = ANY(:ids)",
+            ids=[_task_id(name, USER) for name in ("t1", "t2")],
         )
 
         gone = DeletedTarget(type=ShortLinkTargetType.TODO_DELIVERABLE)
@@ -456,10 +448,10 @@ class TestATargetsDeletion:
         with pytest.raises(IntegrityError, match="target_shape"):
             await _execute(
                 pg_engine,
-                "INSERT INTO short_links (user_id, slug, target_type, target_todo_id)"
-                " VALUES (:user, 'mixed', 'briefing', :todo)",
+                "INSERT INTO short_links (user_id, slug, target_type, target_task_id)"
+                " VALUES (:user, 'mixed', 'briefing', :task)",
                 user=USER,
-                todo=_todo_id("t1", USER),
+                task=_task_id("t1", USER),
             )
 
 
@@ -483,7 +475,7 @@ class TestShortLinksWorkspaceFilesInAConversation:
             await repo.create(make_doc(user_id=OWNER, target=_file(conversation_id, path)))
         await repo.create(make_doc(user_id=OWNER, target=_file("c10", "a.png")))
         await repo.create(make_doc(user_id=OTHER, target=_file("o1", "z.png")))
-        await repo.create(make_doc(user_id=OWNER, target=_todo("c1", OWNER)))
+        await repo.create(make_doc(user_id=OWNER, target=_task("c1", OWNER)))
         dead = await repo.create(make_doc(user_id=OWNER, target=_file("c1", "d.md")))
         await repo.revoke(OWNER, dead.slug, RevokeReason.OWNER)
 
@@ -542,9 +534,9 @@ class TestShortLinksSnapshots:
         self, repo, make_doc
     ):
         cid = "c" * 26
-        rotated = await repo.create(make_doc(snapshot=self._snapshot(cid), target=_todo("a")))
+        rotated = await repo.create(make_doc(snapshot=self._snapshot(cid), target=_task("a")))
         await repo.revoke(USER, rotated.slug, RevokeReason.ROTATED)
-        live = await repo.create(make_doc(snapshot=self._snapshot(cid), target=_todo("a")))
+        live = await repo.create(make_doc(snapshot=self._snapshot(cid), target=_task("a")))
 
         found = await repo.get_live_by_content_id(cid)
 
@@ -555,15 +547,15 @@ class TestShortLinksSnapshots:
         assert not await repo.live_pins_content(cid)
 
     async def test_stored_bytes_sum_the_owners_live_published_snapshots(self, repo, make_doc):
-        await repo.create(make_doc(snapshot=self._snapshot("a" * 26, 100), target=_todo("1")))
-        await repo.create(make_doc(snapshot=self._snapshot("b" * 26, 50), target=_todo("2")))
-        dead = await repo.create(make_doc(snapshot=self._snapshot("d" * 26, 7), target=_todo("3")))
+        await repo.create(make_doc(snapshot=self._snapshot("a" * 26, 100), target=_task("1")))
+        await repo.create(make_doc(snapshot=self._snapshot("b" * 26, 50), target=_task("2")))
+        dead = await repo.create(make_doc(snapshot=self._snapshot("d" * 26, 7), target=_task("3")))
         await repo.revoke(USER, dead.slug, RevokeReason.OWNER)
         unpublished = self._snapshot("e" * 26, 999).model_copy(update={"content_id": None})
-        await repo.create(make_doc(snapshot=unpublished, target=_todo("4")))
+        await repo.create(make_doc(snapshot=unpublished, target=_task("4")))
         await repo.create(
             make_doc(
-                user_id=OTHER, snapshot=self._snapshot("f" * 26, 1000), target=_todo("5", OTHER)
+                user_id=OTHER, snapshot=self._snapshot("f" * 26, 1000), target=_task("5", OTHER)
             )
         )
 
@@ -571,9 +563,9 @@ class TestShortLinksSnapshots:
         assert await repo.stored_snapshot_bytes(NOBODY) == 0
 
     async def test_takedowns_count_per_owner(self, repo, make_doc):
-        first = await repo.create(make_doc(target=_todo("1")))
+        first = await repo.create(make_doc(target=_task("1")))
         await repo.revoke(USER, first.slug, RevokeReason.TAKEDOWN)
-        second = await repo.create(make_doc(target=_todo("2")))
+        second = await repo.create(make_doc(target=_task("2")))
         await repo.revoke(USER, second.slug, RevokeReason.OWNER)
 
         assert await repo.count_takedowns(USER) == 1
@@ -585,9 +577,9 @@ class TestShortLinksSnapshots:
             ("3", RevokeReason.OWNER),
             ("4", RevokeReason.ROTATED),
         ):
-            link = await repo.create(make_doc(target=_todo(name)))
+            link = await repo.create(make_doc(target=_task(name)))
             await repo.revoke(USER, link.slug, reason)
-        await repo.create(make_doc(target=_todo("5")))
+        await repo.create(make_doc(target=_task("5")))
 
         assert await repo.count_takedowns(USER) == 1
 
@@ -596,16 +588,16 @@ class TestInsertUnlessTaken:
     """The mint inserts without raising, so neither conflict aborts a surrounding transaction."""
 
     async def test_a_free_slug_and_target_inserts(self, repo, make_doc):
-        inserted = await repo.insert_unless_taken(make_doc(target=_todo("t1")))
+        inserted = await repo.insert_unless_taken(make_doc(target=_task("t1")))
 
         assert inserted is not None
         assert await repo.get_by_slug(inserted.slug) == inserted
 
     async def test_a_taken_slug_inserts_nothing(self, repo, make_doc):
-        first = await repo.create(make_doc(target=_todo("t1")))
+        first = await repo.create(make_doc(target=_task("t1")))
 
-        assert await repo.insert_unless_taken(make_doc(slug=first.slug, target=_todo("t2"))) is None
-        assert await repo.get_live_for_target(USER, _todo("t2")) is None
+        assert await repo.insert_unless_taken(make_doc(slug=first.slug, target=_task("t2"))) is None
+        assert await repo.get_live_for_target(USER, _task("t2")) is None
 
     async def test_a_target_with_a_live_link_inserts_nothing(self, repo, make_doc):
         live = await repo.create(make_doc(target=_file("conv-1", "r.html")))
@@ -649,17 +641,17 @@ class TestSnapshotColumns:
     async def test_pinned_snapshots_include_revoked_links_but_not_other_owners(
         self, repo, make_doc
     ):
-        rotated = await repo.create(make_doc(snapshot=self._snapshot(), target=_todo("a")))
+        rotated = await repo.create(make_doc(snapshot=self._snapshot(), target=_task("a")))
         await repo.revoke(USER, rotated.slug, RevokeReason.ROTATED)
-        await repo.create(make_doc(target=_todo("b")))
+        await repo.create(make_doc(target=_task("b")))
         await repo.create(make_doc(user_id=OTHER, snapshot=self._snapshot()))
 
         assert await repo.pinned_snapshots(USER) == [self._snapshot()]
 
     async def test_a_snapshot_whose_bytes_were_never_published_pins_nothing(self, repo, make_doc):
         unpublished = self._snapshot().model_copy(update={"content_id": None})
-        await repo.create(make_doc(snapshot=unpublished, target=_todo("a")))
-        await repo.create(make_doc(snapshot=self._snapshot(), target=_todo("b")))
+        await repo.create(make_doc(snapshot=unpublished, target=_task("a")))
+        await repo.create(make_doc(snapshot=self._snapshot(), target=_task("b")))
         theirs = self._snapshot().model_copy(update={"content_id": "z" * 26})
         await repo.create(make_doc(user_id=OTHER, snapshot=theirs))
 

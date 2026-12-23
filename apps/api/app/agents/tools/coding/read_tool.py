@@ -71,7 +71,7 @@ class ReadPage:
 async def _read_special(
     target: ReadTarget, page: ReadPage, mime_type: str | None
 ) -> str | list[ContentBlock] | None:
-    """Serve image, in-memory system, and todo-document files.
+    """Serve image, in-memory system, and task-document files.
 
     Returns the tool result when handled, else None so the caller falls
     through to JuiceFS. The resolve error is a handled result (returned
@@ -92,13 +92,13 @@ async def _read_special(
     if body is not None and not await user_owns_regular_file(target.user_id, target.rel):
         log.set(read_via="memory")
         return _format_text_read(target.abs_path, body, page.offset, page.limit, target.session_id)
-    # Tracked-todo files live on the todo document, not on disk: serve them
+    # Task files live on the task's notes, not on disk: serve them
     # from the database so they read the same in native dev (no projection) and in
     # the sandbox, and never pay a sandbox resume.
     try:
         task_ref = await gaia_task_files.resolve(target.rel, target.user_id)
         if task_ref is not None:
-            log.set(read_via="todo_document")
+            log.set(read_via="task_notes")
             body = await gaia_task_files.read_file(task_ref, target.user_id)
             return _format_text_read(
                 target.abs_path, body, page.offset, page.limit, target.session_id
@@ -107,7 +107,7 @@ async def _read_special(
         return f"Error: {e}"
     except Exception as e:
         log.error("read task file failed", error_type=type(e).__name__, exc_info=True)
-        return f"Error reading todo notes: {e}"
+        return f"Error reading task notes: {e}"
     return None
 
 

@@ -58,12 +58,12 @@ export interface ScenarioAssertion {
   /** No delivered message's final text contains any of these substrings. */
   excludes?: string[];
   /**
-   * Titles no todo created during this run may have, read from the user's todos
+   * Titles no task created during this run may have, read from the user's tasks
    * after the turn settles: a call can run with nothing in the chat to show it.
    */
-  noTodosTitled?: string[];
-  /** Exactly the titles of the todos created during this run, in any order. */
-  createdTodos?: string[];
+  noTasksTitled?: string[];
+  /** Exactly the titles of the tasks created during this run, in any order. */
+  createdTasks?: string[];
 }
 
 /** One message of a {@link ScenarioTurn.burst}. */
@@ -140,7 +140,7 @@ export interface Scenario {
    * Default settle window for every turn, in milliseconds (0 = don't wait).
    * Replies and work results arrive on the conversation's events stream and are
    * waited for already; settling keeps the outbound consumer alive for what still
-   * comes through the queue (workflow and todo deliveries, approval prompts),
+   * comes through the queue (task deliveries, approval prompts),
    * which would otherwise land in a later `gaia-sim` boot's transcript.
    */
   settleMs?: number;

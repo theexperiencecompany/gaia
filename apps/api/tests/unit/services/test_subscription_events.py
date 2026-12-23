@@ -16,7 +16,7 @@ from dodopayments.types import Subscription
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.constants.payments import SubscriptionWorkflowSync
+from app.constants.payments import SubscriptionTaskSync
 from app.db.repositories.errors import RepositoryError
 from app.db.unit_of_work import AfterCommitError
 from app.models.outbox_models import (
@@ -62,10 +62,10 @@ pytestmark = pytest.mark.usefixtures(
 SERVICE_MODULE = "app.services.payments.payment_service"
 
 OWED_WELCOME = SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, dodo_subscription_id="sub_xyz789")
-OWED_PAUSE = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionWorkflowSync.PAUSE)
-OWED_RESUME = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionWorkflowSync.RESUME)
+OWED_PAUSE = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionTaskSync.PAUSE)
+OWED_RESUME = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionTaskSync.RESUME)
 OWED_RESUME_PAUSED = SubscriptionAutomationSync(
-    user_id=FAKE_USER_ID, sync=SubscriptionWorkflowSync.RESUME_PAUSED
+    user_id=FAKE_USER_ID, sync=SubscriptionTaskSync.RESUME_PAUSED
 )
 OWED_INBOX_DESK = InboxDeskProvision(user_id=FAKE_USER_ID)
 OWED_PAID_PERSON = PaidPersonSync(user_id=FAKE_USER_ID, dodo_subscription_id="sub_xyz789")

@@ -55,7 +55,7 @@ async def site_waiting_on_user(user_id: str, url: str | None, run: str | None) -
     Unresolved: a live browser another run met it in still waits on the user for it, or
     the user's newest browser that met one there was paused with it waiting. A step the
     user took in a live browser there, or a login they saved there since, frees the site.
-    Every unattended run (any todo, workflow or trigger) is held on it, so the user is asked once.
+    Every unattended run (any task, task or trigger) is held on it, so the user is asked once.
     """
     domain = _domain(url)
     if domain is None:

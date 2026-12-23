@@ -26,7 +26,7 @@ from shared.py.wide_events import log
 
 #: Not progress: the plan tools are shown as the plan itself, and a live run's
 #: stream also carries comms' own hand-off card.
-_NOT_PROGRESS = frozenset({"plan_tasks", "update_tasks", CALL_EXECUTOR_NAME})
+_NOT_PROGRESS = frozenset({"plan_steps", "update_steps", CALL_EXECUTOR_NAME})
 
 _MAX_VALUE_CHARS = 80
 

@@ -30,7 +30,7 @@ def _permission(**overrides: object) -> hil_models.StandingPermission:
     fields: dict[str, object] = {
         "id": "sp_1",
         "scope": TASK,
-        "todo_id": "todo-outreach",
+        "task_id": "task-outreach",
         "integration": "gmail",
         "grant": "for outreach you don't ask, just send",
         **overrides,
@@ -39,7 +39,7 @@ def _permission(**overrides: object) -> hil_models.StandingPermission:
 
 
 class TestAPermissionReachesExactlyOnePlace:
-    TODO_MESSAGE = "Value error, a task permission names its todo, and only a task permission does"
+    TASK_MESSAGE = "Value error, a task permission names its task, and only a task permission does"
     TARGET_MESSAGE = "Value error, a permission names exactly one of integration or tool"
 
     def _refusal(self, **overrides: object) -> str:
@@ -49,10 +49,10 @@ class TestAPermissionReachesExactlyOnePlace:
         return error["msg"]
 
     def test_a_task_permission_without_its_task_is_refused(self) -> None:
-        assert self._refusal(todo_id=None) == self.TODO_MESSAGE
+        assert self._refusal(task_id=None) == self.TASK_MESSAGE
 
     def test_an_app_permission_naming_a_task_is_refused(self) -> None:
-        assert self._refusal(scope=APP) == self.TODO_MESSAGE
+        assert self._refusal(scope=APP) == self.TASK_MESSAGE
 
     def test_it_names_one_tool_or_one_integration_never_both(self) -> None:
         assert self._refusal(tool="GMAIL_SEND_DRAFT") == self.TARGET_MESSAGE
@@ -63,47 +63,47 @@ class TestWhichPermissionsReachACall:
     def _reach(
         self,
         *permissions: hil_models.StandingPermission,
-        todo: str | None,
+        of_task: str | None,
         tool: str = "GMAIL_SEND_DRAFT",
     ) -> list[str]:
         found = standing_permissions.applicable_permissions(
-            list(permissions), tool_name=tool, integration="gmail", active_todo_id=todo
+            list(permissions), tool_name=tool, integration="gmail", active_task_id=of_task
         )
         return [p.id for p in found]
 
     def test_a_task_permission_reaches_only_runs_of_its_own_task(self) -> None:
         task = _permission()
 
-        assert self._reach(task, todo="todo-outreach") == ["sp_1"]
-        assert self._reach(task, todo="todo-other") == []
-        assert self._reach(task, todo=None) == []
+        assert self._reach(task, of_task="task-outreach") == ["sp_1"]
+        assert self._reach(task, of_task="task-other") == []
+        assert self._reach(task, of_task=None) == []
 
     def test_an_app_permission_reaches_every_run(self) -> None:
-        app = _permission(scope=APP, todo_id=None)
+        app = _permission(scope=APP, task_id=None)
 
-        assert self._reach(app, todo=None) == ["sp_1"]
-        assert self._reach(app, todo="todo-other") == ["sp_1"]
+        assert self._reach(app, of_task=None) == ["sp_1"]
+        assert self._reach(app, of_task="task-other") == ["sp_1"]
 
     def test_a_permission_reaches_only_its_own_tool_or_integration(self) -> None:
         one_tool = _permission(id="sp_tool", integration=None, tool="GMAIL_SEND_DRAFT")
         notion = _permission(id="sp_notion", integration="notion")
 
-        assert self._reach(one_tool, notion, todo="todo-outreach") == ["sp_tool"]
-        assert self._reach(one_tool, todo="todo-outreach", tool="GMAIL_DELETE_THREAD") == []
+        assert self._reach(one_tool, notion, of_task="task-outreach") == ["sp_tool"]
+        assert self._reach(one_tool, of_task="task-outreach", tool="GMAIL_DELETE_THREAD") == []
 
     def test_no_permission_reaches_a_tool_that_always_asks(self) -> None:
-        app = _permission(scope=APP, todo_id=None, integration=None, tool="set_approval_rule")
+        app = _permission(scope=APP, task_id=None, integration=None, tool="set_approval_rule")
 
-        assert self._reach(app, todo=None, tool="set_approval_rule") == []
+        assert self._reach(app, of_task=None, tool="set_approval_rule") == []
 
 
 class TestWhatTheJudgeReadsOfAReachingPermission:
     def test_it_reads_the_scope_and_the_words_of_each_permission_that_reaches(self) -> None:
         reaching = standing_permissions.permissions_reaching(
-            [_permission(), _permission(id="sp_2", scope=APP, todo_id=None, grant="never ask")],
+            [_permission(), _permission(id="sp_2", scope=APP, task_id=None, grant="never ask")],
             tool_name="GMAIL_SEND_DRAFT",
             integration="gmail",
-            active_todo_id="todo-outreach",
+            active_task_id="task-outreach",
         )
 
         assert [(p.scope, p.grant) for p in reaching] == [
@@ -113,15 +113,15 @@ class TestWhatTheJudgeReadsOfAReachingPermission:
 
     def test_it_matches_the_call_and_run_it_is_given(self) -> None:
         def reach(
-            *, tool: str = "GMAIL_X", integration: str = "gmail", todo: str = "todo-outreach"
+            *, tool: str = "GMAIL_X", integration: str = "gmail", of_task: str = "task-outreach"
         ) -> tuple[object, ...]:
             return standing_permissions.permissions_reaching(
-                [_permission()], tool_name=tool, integration=integration, active_todo_id=todo
+                [_permission()], tool_name=tool, integration=integration, active_task_id=of_task
             )
 
         assert reach()
         assert not reach(integration="notion")
-        assert not reach(todo="todo-other")
+        assert not reach(of_task="task-other")
         assert not reach(tool="set_approval_rule")
 
 
@@ -139,14 +139,14 @@ class TestGranting:
                 scope=TASK,
                 grant="for outreach you don't ask, just send",
                 integration="gmail",
-                active_todo_id="todo-outreach",
+                active_task_id="task-outreach",
             )
 
         stored = add.await_args.args[1]
         assert add.await_args.args[0] == USER
-        assert (stored.scope, stored.todo_id, stored.integration) == (
+        assert (stored.scope, stored.task_id, stored.integration) == (
             TASK,
-            "todo-outreach",
+            "task-outreach",
             "gmail",
         )
         assert stored.id.startswith("sp_") and stored == granted
@@ -161,7 +161,7 @@ class TestGranting:
             pytest.raises(AppError, match="inside a task"),
         ):
             await standing_permissions.grant_standing_permission(
-                USER, scope=TASK, grant="just send", integration="gmail", active_todo_id=None
+                USER, scope=TASK, grant="just send", integration="gmail", active_task_id=None
             )
         add.assert_not_awaited()
 
@@ -178,10 +178,10 @@ class TestGranting:
                 scope=APP,
                 grant="never ask me for notion",
                 integration="notion",
-                active_todo_id="todo-outreach",
+                active_task_id="task-outreach",
             )
 
-        assert add.await_args.args[1].todo_id is None
+        assert add.await_args.args[1].task_id is None
 
     async def test_a_grant_for_a_tool_that_always_asks_is_refused(self) -> None:
         with (
@@ -196,7 +196,7 @@ class TestGranting:
                 scope=APP,
                 grant="just do it",
                 tool="update_user_instructions",
-                active_todo_id=None,
+                active_task_id=None,
             )
         add.assert_not_awaited()
 
@@ -205,7 +205,7 @@ class TestRevoking:
     async def test_revoking_removes_that_permission(self) -> None:
         with patch(
             f"{MODULE}.user_repository.remove_standing_permission",
-            new=AsyncMock(return_value=_permission(scope=APP, todo_id=None)),
+            new=AsyncMock(return_value=_permission(scope=APP, task_id=None)),
         ) as remove:
             await standing_permissions.revoke_standing_permission(USER, "sp_1")
 
@@ -242,7 +242,7 @@ class TestARefusedGrantIsAnAppError:
                 grant="just send",
                 integration=integration,
                 tool=tool,
-                active_todo_id=None,
+                active_task_id=None,
             )
         add.assert_not_awaited()
 
@@ -255,7 +255,7 @@ class TestARefusedGrantIsAnAppError:
             pytest.raises(AppError, match="user's own words"),
         ):
             await standing_permissions.grant_standing_permission(
-                USER, scope=APP, grant="   ", integration="gmail", active_todo_id=None
+                USER, scope=APP, grant="   ", integration="gmail", active_task_id=None
             )
         add.assert_not_awaited()
 
@@ -275,7 +275,7 @@ class TestEveryChangeIsAudited:
                 scope=TASK,
                 grant="for outreach just send",
                 integration="gmail",
-                active_todo_id="todo-outreach",
+                active_task_id="task-outreach",
             )
 
         log.audit.assert_called_once_with(
@@ -283,7 +283,7 @@ class TestEveryChangeIsAudited:
             actor=USER,
             permission_id=granted.id,
             scope="task",
-            todo_id="todo-outreach",
+            task_id="task-outreach",
             target="gmail",
         )
 
@@ -291,7 +291,7 @@ class TestEveryChangeIsAudited:
         with (
             patch(
                 f"{MODULE}.user_repository.remove_standing_permission",
-                new=AsyncMock(return_value=_permission(scope=APP, todo_id=None)),
+                new=AsyncMock(return_value=_permission(scope=APP, task_id=None)),
             ),
             patch(f"{MODULE}.log") as log,
         ):
@@ -340,7 +340,7 @@ class TestARefusalSaysExactlyWhatToDo:
                 grant=grant,
                 integration=integration,
                 tool=tool,
-                active_todo_id=None,
+                active_task_id=None,
             )
         return refused.value
 
@@ -411,7 +411,7 @@ class TestWhatAGrantStores:
                 grant="just send",
                 integration=integration,
                 tool=tool,
-                active_todo_id=None,
+                active_task_id=None,
             )
         return granted, known
 
@@ -446,13 +446,13 @@ class TestAGrantStoresTheIntegrationIdTheGateCompares:
             patch(f"{MODULE}.get_integration_tool_list", new=tools),
         ):
             granted = await standing_permissions.grant_standing_permission(
-                USER, scope=APP, grant="just send", integration="GMAIL", active_todo_id=None
+                USER, scope=APP, grant="just send", integration="GMAIL", active_task_id=None
             )
 
         tools.assert_awaited_once_with("gmail")
         assert granted.integration == "gmail"
         reaching = standing_permissions.permissions_reaching(
-            [granted], tool_name="GMAIL_SEND_DRAFT", integration="gmail", active_todo_id=None
+            [granted], tool_name="GMAIL_SEND_DRAFT", integration="gmail", active_task_id=None
         )
         assert [p.grant for p in reaching] == ["just send"]
 
@@ -466,7 +466,7 @@ class TestAGrantStoresTheIntegrationIdTheGateCompares:
             pytest.raises(AppError, match="No tools found for integration"),
         ):
             await standing_permissions.grant_standing_permission(
-                USER, scope=APP, grant="just send", integration="NOPE", active_todo_id=None
+                USER, scope=APP, grant="just send", integration="NOPE", active_task_id=None
             )
         add.assert_not_awaited()
 
@@ -485,7 +485,7 @@ class TestAToolIsKnownToTheCatalogToo:
             patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
         ):
             return await standing_permissions.grant_standing_permission(
-                USER, scope=APP, grant="just send", tool=tool, active_todo_id=None
+                USER, scope=APP, grant="just send", tool=tool, active_task_id=None
             )
 
     async def test_a_catalogued_tool_the_registry_has_not_loaded_is_accepted(self) -> None:
@@ -505,7 +505,7 @@ class TestARefusedTargetTellsTheAgentWhatToDo:
             pytest.raises(AppError) as refused,
         ):
             await standing_permissions.grant_standing_permission(
-                USER, scope=APP, grant="just send", integration="nope", active_todo_id=None
+                USER, scope=APP, grant="just send", integration="nope", active_task_id=None
             )
 
         assert refused.value.status_code == 404
@@ -522,7 +522,7 @@ class TestARefusedTargetTellsTheAgentWhatToDo:
             pytest.raises(AppError) as refused,
         ):
             await standing_permissions.grant_standing_permission(
-                USER, scope=APP, grant="just send", tool="NOPE_DO_THING", active_todo_id=None
+                USER, scope=APP, grant="just send", tool="NOPE_DO_THING", active_task_id=None
             )
 
         assert refused.value.status_code == 404

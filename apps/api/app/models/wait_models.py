@@ -65,17 +65,3 @@ class WaitUpdate(BaseModel):
     about: str | None = None
     choices: list[str] = Field(default_factory=list)
     connects_integration: str | None = None
-
-
-class WaitMetPayload(BaseModel):
-    """The trigger payload a todo waiter is woken with: GAIA's note on what the user did."""
-
-    message: str
-
-
-class QuestionAnsweredPayload(BaseModel):
-    """The trigger payload of the run a question's answer continues: where it asked, what, and the answer."""
-
-    conversation_id: str
-    question: str
-    answer: str

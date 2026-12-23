@@ -1,7 +1,7 @@
 """What a comms attempt owes and how far its settles move the log's settled mark, from log order alone.
 
 A user message is owed until a closing tool names it; one an instant reaction already
-answered is not owed. Every other input (finished work, a workflow fire, a connection) rides
+answered is not owed. Every other input (finished work, a task run, a connection) rides
 with the attempt's last settle. Inputs settle out of order, so the settled mark only moves
 past an input once every input handed below it is answered too.
 """

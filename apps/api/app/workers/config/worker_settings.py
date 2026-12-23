@@ -11,7 +11,7 @@ from app.config.arq_redis import arq_redis_settings
 from app.config.settings import settings
 
 #: The cap on one job, enforced by the task envelope (app.workers.task_envelope)
-#: so a job that reaches it fails with reason task_timeout. A workflow fire that
+#: so a job that reaches it fails with reason task_timeout. A task run that
 #: reaches it is recorded as timed out (workflow_tasks) rather than left "running".
 WORKER_JOB_TIMEOUT_SECONDS = 1800  # 30 minutes
 #: How far past the envelope's deadline ARQ's own timeout sits. ARQ cancels at its

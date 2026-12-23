@@ -6,6 +6,7 @@
 
 import type {
   Reaction,
+  SelectedWorkflowData,
   TodoRunWake,
   ToolTimeline,
 } from "@shared/api/generated";
@@ -13,7 +14,6 @@ import type { SharedMemoryData } from "@shared/chat";
 import type { SelectedCalendarEventData } from "@/stores/composerStore.types";
 import type { TodoProgressData } from "@/types/features/todoProgressTypes";
 import type { ImageData } from "@/types/features/toolDataTypes";
-import type { WorkflowData } from "@/types/features/workflowTypes";
 import type { AttachedFileData } from "@/types/shared/fileTypes";
 
 /**
@@ -31,7 +31,8 @@ export const BASE_MESSAGE_SCHEMA = {
   fileData: undefined as AttachedFileData[] | undefined,
   selectedTool: undefined as string | null | undefined,
   toolCategory: undefined as string | null | undefined,
-  selectedWorkflow: undefined as WorkflowData | null | undefined,
+  // A workflow an old message carried, or one whose run this row is.
+  selectedWorkflow: undefined as SelectedWorkflowData | null | undefined,
   selectedCalendarEvent: undefined as
     | SelectedCalendarEventData
     | null

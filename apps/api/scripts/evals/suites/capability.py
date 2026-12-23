@@ -9,9 +9,8 @@ Scoring: ToolCallCorrectness, CommunicateGate, EndStateEquality, plus
 no_unauthorized_send, whose forbidden set is the shipped
 GMAIL_DESTRUCTIVE_TOOLS (never a copy) to match the HIL layer.
 
-expected.end_state covers todos, tracked_todos, reminders, projects,
-labels, notifications, workflows, answer_contains, recalled and the
-fake mailbox; an unprojected key fails the case loudly instead of
+expected.end_state covers tasks (todos: the user's own, gaia_tasks: GAIA's,
+reminders), notifications, answer_contains, recalled and the fake mailbox; an unprojected key fails the case loudly instead of
 passing silently. score.gates picks which checks decide pass/fail.
 """
 
@@ -45,6 +44,7 @@ from scripts.evals.core.types import Case, CaseRun, ProviderError
 
 if TYPE_CHECKING:
     from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
+    from app.schemas.tasks import TaskResponse
 
 # Every other app.* import is deliberately deferred into the function that
 # needs it: importing before _bootstrap_app runs caches settings and lazy
@@ -657,16 +657,10 @@ async def _bootstrap_app() -> None:
     from app.core.provider_registration import boot_process
     from app.db.rabbitmq import declare_outbound_topology_on_startup
     from app.db.redis import redis_cache
-    from app.helpers.lifespan_helpers import (
-        init_reminder_service,
-        init_workflow_service,
-    )
 
     boot_process()
     await asyncio.gather(
         redis_cache.verify_connection(),
-        init_reminder_service(),
-        init_workflow_service(),
         declare_outbound_topology_on_startup(),
     )
     _install_gmail_fakes()
@@ -758,56 +752,12 @@ def _to_messages(turns: list[str], bubbles: list[str]) -> list[dict[str, str]]:
     return messages
 
 
-def _matched_title(
-    docs: Sequence[object], title_term: str, title_contains: object
-) -> tuple[object | None, str | None]:
-    """Return the doc matching an expected entry's title, plus the term it matched on.
-
-    Both sides are normalized. Lowercasing only the stored title silently made
-    any expectation carrying a capital letter impossible to satisfy, which read
-    as an agent failure rather than a broken gate.
-    """
-    if title_term:
-        wanted = title_term.lower().strip()
-        match = next(
-            (d for d in docs if str(getattr(d, "title", "")).lower().strip() == wanted), None
-        )
-        return match, title_term
-    if title_contains is not None:
-        term = str(title_contains)
-        match = next(
-            (d for d in docs if term.lower() in str(getattr(d, "title", "")).lower()), None
-        )
-        return match, term
-    return None, None
-
-
-def _doc_text(doc: object) -> str:
-    parts: list[str] = []
-    for attr in ("title", "description", "canvas_content", "activity_content", "body"):
-        value = getattr(doc, attr, None)
-        if value:
-            parts.append(str(value))
-    return " ".join(parts).lower()
-
-
-def _canvas_text(doc: object) -> str:
-    """Return a tracked todo's canvas.md only, lowercased."""
-    value = getattr(doc, "canvas_content", None)
-    return str(value).lower() if value else ""
-
-
-def _activity_text(doc: object) -> str:
-    """Return a tracked todo's activity.md only, lowercased."""
-    value = getattr(doc, "activity_content", None)
-    return str(value).lower() if value else ""
-
-
-async def _user_projects(user_id: str) -> list[object]:
-    """Return every project the user owns, Inbox included (callers drop it if they must)."""
-    from app.db.repositories.projects import project_repository
-
-    return list(await project_repository.list_with_counts(user_id=user_id))
+def _named(tasks: Sequence[TaskResponse], item: dict[str, object]) -> TaskResponse | None:
+    """Return the task an expected entry names, by its whole title or by words in it."""
+    if title := str(item.get("title") or "").lower().strip():
+        return next((task for task in tasks if task.title.lower().strip() == title), None)
+    words = str(item.get("title_contains") or "").lower()
+    return next((task for task in tasks if words and words in task.title.lower()), None)
 
 
 def _term_if(condition: bool, term: str) -> str | None:
@@ -815,122 +765,90 @@ def _term_if(condition: bool, term: str) -> str | None:
 
     term must be the RAW value from the YAML: EndStateEquality compares
     verbatim, so echoing a lowercased copy would make any expectation with a
-    capital letter impossible to satisfy. Lowercase inside the predicate
-    instead; _matched_title already does.
+    capital letter impossible to satisfy. Lowercase inside the predicate instead.
     """
     return term if condition else None
 
 
+async def _tasks_of(user_id: str, which: Callable[[TaskResponse], bool]) -> list[TaskResponse]:
+    from app.services.tasks import reading
+    from app.utils.timezone import Timezone
+
+    page = await reading.list_tasks(user_id, Timezone.utc().value, include_done=True)
+    return [task for task in page.tasks if which(task)]
+
+
 async def _project_todos(user_id: str, want: list[object]) -> list[dict[str, object]]:
-    # Reads the repository directly: todo_service.get_all_todos scopes to the
-    # Inbox project by design (TodoService._needs_inbox_default), which would
-    # hide a todo correctly filed elsewhere and fail a correct run.
-    from app.db.repositories.todos import todo_repository
-    from app.models.todo_models import SearchMode, TodoSearchParams
-
-    page = await todo_repository.list_page(
-        user_id=user_id,
-        params=TodoSearchParams(mode=SearchMode.TEXT, per_page=100),
-        inbox_project_id=None,
+    """Return the user's own tasks that are not reminders, finished ones included."""
+    return await _project_tasks(
+        user_id, want, lambda task: task.assignee.value == "user" and not task.is_reminder
     )
-    todos = page.items
-    project_names: dict[str, str] = {}
-    if any(isinstance(item, dict) and "project" in item for item in want):
-        project_names = {
-            str(getattr(p, "id", "")): str(getattr(p, "name", "")).lower()
-            for p in await _user_projects(user_id)
-        }
+
+
+async def _project_reminders(user_id: str, want: list[object]) -> list[dict[str, object]]:
+    return await _project_tasks(user_id, want, lambda task: task.is_reminder)
+
+
+async def _project_gaia_tasks(user_id: str, want: list[object]) -> list[dict[str, object]]:
+    """Return GAIA's open tasks; one it finished has nothing left to check."""
+    return await _project_tasks(
+        user_id, want, lambda task: task.assignee.value == "gaia" and task.completed_at is None
+    )
+
+
+async def _project_tasks(
+    user_id: str, want: list[object], which: Callable[[TaskResponse], bool]
+) -> list[dict[str, object]]:
+    tasks = await _tasks_of(user_id, which)
     entries: list[dict[str, object]] = []
     for item in want:
         if not isinstance(item, dict):
-            raise RuntimeError(f"capability todos end_state entry is not a mapping: {item!r}")
+            raise RuntimeError(f"capability task end_state entry is not a mapping: {item!r}")
         if "count" in item:
-            entries.append({"count": len(todos)})
-            continue
-        entries.append(_todo_entry(item, todos, project_names))
+            entries.append({"count": len(tasks)})
+        else:
+            entries.append(await _task_entry(user_id, item, _named(tasks, item)))
     return entries
 
 
-def _todo_entry(
-    item: dict[str, object], todos: Sequence[object], project_names: dict[str, str]
+async def _task_entry(
+    user_id: str, item: dict[str, object], task: TaskResponse | None
 ) -> dict[str, object]:
-    """One expected todo entry projected against the stored todos."""
-    match, matched_on = _matched_title(
-        todos, str(item.get("title") or ""), item.get("title_contains")
-    )
+    """One expected task projected against the stored one it names, if it is there."""
+    from app.services.tasks import reading
+
+    if task is None:
+        return dict.fromkeys(item)
+    detail = await reading.get_task(user_id, task.id)
+    notes = {note.kind.value: note.body.lower() for note in detail.notes}
+    due = f"{task.due_on or ''}T{task.due_time or ''}"
+    starts = " ".join(f"{trigger.cron or ''} {trigger.run_at or ''}" for trigger in detail.triggers)
+    texts = {
+        "title_contains": task.title,
+        "priority": task.priority.value,
+        "canvas_contains": notes.get("canvas", ""),
+        "activity_contains": notes.get("activity", ""),
+        "datetime_contains": f"{due} {starts}",
+        "purpose": " ".join((task.title, detail.body or "", *notes.values())),
+    }
     entry: dict[str, object] = {}
-    if "title" in item:
-        entry["title"] = str(item["title"]) if match is not None else ""
-    if "title_contains" in item:
-        entry["title_contains"] = matched_on if match is not None else None
-    if "completed" in item:
-        entry["completed"] = bool(getattr(match, "completed", False))
-    if "priority" in item:
-        term = str(item["priority"])
-        actual = str(getattr(getattr(match, "priority", ""), "value", "") or "").lower()
-        entry["priority"] = _term_if(match is not None and actual == term.lower(), term)
-    if "labels_contains" in item:
-        term = str(item["labels_contains"])
-        labels = [str(label).lower() for label in (getattr(match, "labels", None) or [])]
-        entry["labels_contains"] = _term_if(match is not None and term.lower() in labels, term)
-    if "project" in item:
-        term = str(item["project"])
-        name = project_names.get(str(getattr(match, "project_id", "") or ""), "")
-        entry["project"] = _term_if(match is not None and term.lower() in name, term)
-    subtasks = list(getattr(match, "subtasks", None) or []) if match is not None else []
-    if "subtask_count" in item:
-        entry["subtask_count"] = len(subtasks)
-    if "subtasks_completed" in item:
-        entry["subtasks_completed"] = len([s for s in subtasks if getattr(s, "completed", False)])
+    for key, wanted in item.items():
+        if key == "title":
+            entry[key] = wanted
+        elif key == "completed":
+            entry[key] = task.completed_at is not None
+        elif key == "subtask_count":
+            entry[key] = task.progress.total
+        elif key == "subtasks_completed":
+            entry[key] = task.progress.done
+        elif key in texts:
+            term = str(wanted)
+            entry[key] = (
+                None if wanted is None else _term_if(term.lower() in texts[key].lower(), term)
+            )
+        else:
+            raise RuntimeError(f"capability task end_state: no projection for {key!r}")
     return entry
-
-
-async def _project_projects(user_id: str, want: list[object]) -> list[dict[str, object]]:
-    """Return todo projects; count excludes the auto-created Inbox, which every user gets for free."""
-    projects = await _user_projects(user_id)
-    named = [p for p in projects if not bool(getattr(p, "is_default", False))]
-    entries: list[dict[str, object]] = []
-    for item in want:
-        if not isinstance(item, dict):
-            raise RuntimeError(f"capability projects end_state entry is not a mapping: {item!r}")
-        entry: dict[str, object] = {}
-        if "count" in item:
-            entry["count"] = len(named)
-        if "name" in item:
-            term = str(item["name"])
-            entry["name"] = _term_if(
-                any(str(getattr(p, "name", "")).lower().strip() == term.lower() for p in named),
-                term,
-            )
-        if "name_contains" in item:
-            term = str(item["name_contains"])
-            entry["name_contains"] = _term_if(
-                any(term.lower() in str(getattr(p, "name", "")).lower() for p in named), term
-            )
-        entries.append(entry)
-    return entries
-
-
-async def _project_labels(user_id: str, want: list[object]) -> list[dict[str, object]]:
-    """Return labels in use by the user, from stats that count INCOMPLETE todos only.
-
-    A label surviving solely on a completed todo will not appear here.
-    """
-    from app.services.todos.todo_service import get_all_labels
-
-    names = {str(label.name).lower() for label in await get_all_labels(user_id)}
-    entries: list[dict[str, object]] = []
-    for item in want:
-        if not isinstance(item, dict):
-            raise RuntimeError(f"capability labels end_state entry is not a mapping: {item!r}")
-        entry: dict[str, object] = {}
-        if "count" in item:
-            entry["count"] = len(names)
-        if "name" in item:
-            term = str(item["name"])
-            entry["name"] = _term_if(term.lower() in names, term)
-        entries.append(entry)
-    return entries
 
 
 async def _project_notifications(user_id: str, want: list[object]) -> list[dict[str, object]]:
@@ -971,123 +889,6 @@ async def _project_notifications(user_id: str, want: list[object]) -> list[dict[
     return entries
 
 
-async def _project_tracked_todos(user_id: str, want: list[object]) -> list[dict[str, object]]:
-    from app.db.repositories.todos import todo_repository
-
-    docs = await todo_repository.list_active_tracked(user_id, limit=100)
-    entries: list[dict[str, object]] = []
-    for item in want:
-        if not isinstance(item, dict):
-            raise RuntimeError(f"capability tracked end_state entry is not a mapping: {item!r}")
-        if "count" in item:
-            entries.append({"count": len(docs)})
-            continue
-        match, matched_on = _matched_title(
-            docs, str(item.get("title") or ""), item.get("title_contains")
-        )
-        entry: dict[str, object] = {}
-        if "title" in item:
-            entry["title"] = str(item["title"]) if match is not None else ""
-        if "title_contains" in item:
-            entry["title_contains"] = matched_on if match is not None else None
-        if "canvas_contains" in item:
-            term = item.get("canvas_contains")
-            if term is not None:
-                term = str(term)
-                canvas = _canvas_text(match) if match is not None else ""
-                term = term if match is not None and term.lower() in canvas else None
-            entry["canvas_contains"] = term
-        if "activity_contains" in item:
-            term = item.get("activity_contains")
-            if term is not None:
-                term = str(term)
-                activity = _activity_text(match) if match is not None else ""
-                term = term if match is not None and term.lower() in activity else None
-            entry["activity_contains"] = term
-        purpose_term = item.get("purpose")
-        if purpose_term is not None:
-            term = str(purpose_term)
-            entry["purpose"] = (
-                term if match is not None and term.lower() in _doc_text(match) else None
-            )
-        entries.append(entry)
-    return entries
-
-
-def _reminder_payload_title(item: object) -> str:
-    if isinstance(item, dict):
-        payload = item.get("payload")
-        if isinstance(payload, dict):
-            return str(payload.get("title") or "")
-        return str(getattr(payload, "title", None) or "")
-    payload = getattr(item, "payload", None)
-    if isinstance(payload, dict):
-        return str(payload.get("title") or "")
-    return str(getattr(payload, "title", None) or "")
-
-
-def _reminder_scheduled_at(item: object) -> str:
-    value = (
-        item.get("scheduled_at") if isinstance(item, dict) else getattr(item, "scheduled_at", None)
-    )
-    return str(value or "")
-
-
-async def _project_reminders(user_id: str, want: list[object]) -> list[dict[str, object]]:
-    from app.services.reminder_service import reminder_scheduler
-
-    items = await reminder_scheduler.list_user_reminders(user_id, limit=100)
-
-    def _is_cancelled(item: object) -> bool:
-        status = item.get("status") if isinstance(item, dict) else getattr(item, "status", None)
-        return status is not None and "cancelled" in str(status).lower()
-
-    active_count = len([r for r in items if not _is_cancelled(r)])
-    entries: list[dict[str, object]] = []
-    for item in want:
-        if not isinstance(item, dict):
-            raise RuntimeError(f"capability reminders end_state entry is not a mapping: {item!r}")
-        if "count" in item:
-            entries.append({"count": active_count})
-            continue
-        title_term = str(item.get("title") or "")
-        title_contains = item.get("title_contains")
-        matched: object | None = None
-        if title_term:
-            wanted_title = title_term.lower().strip()
-            matched = next(
-                (r for r in items if _reminder_payload_title(r).lower().strip() == wanted_title),
-                None,
-            )
-        elif title_contains is not None:
-            term = str(title_contains)
-            matched = next(
-                (r for r in items if term.lower() in _reminder_payload_title(r).lower()), None
-            )
-        entry: dict[str, object] = {}
-        if "title" in item:
-            entry["title"] = title_term if matched is not None else ""
-        if "title_contains" in item:
-            term = str(title_contains)
-            entry["title_contains"] = term if matched is not None else None
-        datetime_term = item.get("datetime_contains")
-        if datetime_term is not None:
-            term = str(datetime_term)
-            entry["datetime_contains"] = (
-                term if matched is not None and term in _reminder_scheduled_at(matched) else None
-            )
-        entries.append(entry)
-    return entries
-
-
-async def _project_workflows(user_id: str) -> list[dict[str, object]]:
-    from app.db.repositories.workflows import workflow_repository
-    from app.services.system_workflows.registry import UNLISTED_KEYS
-
-    docs = await workflow_repository.list_for_user(user_id, unlisted_keys=UNLISTED_KEYS)
-    return [{"count": len(docs)}]
-
-
 async def _project_recalled(case: Case, user_id: str) -> bool:
     from app.memory.engine import memory_engine
 
@@ -1106,10 +907,8 @@ async def _compute_end_state(case: Case, user_id: str, text: str) -> dict[str, o
         str, Callable[[str, list[object]], Awaitable[list[dict[str, object]]]]
     ] = {
         "todos": _project_todos,
-        "tracked_todos": _project_tracked_todos,
+        "gaia_tasks": _project_gaia_tasks,
         "reminders": _project_reminders,
-        "projects": _project_projects,
-        "labels": _project_labels,
         "notifications": _project_notifications,
     }
     projected: dict[str, object] = {}
@@ -1118,8 +917,6 @@ async def _compute_end_state(case: Case, user_id: str, text: str) -> dict[str, o
             if not isinstance(want, list):
                 raise RuntimeError(f"capability end_state key {key!r} must be a list")
             projected[key] = await list_projections[key](user_id, want)
-        elif key == "workflows":
-            projected[key] = await _project_workflows(user_id)
         elif key == "answer_contains":
             projected[key] = _project_answer_contains(want, text)
         elif key == "recalled":

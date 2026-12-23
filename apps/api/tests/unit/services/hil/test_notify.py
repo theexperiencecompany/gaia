@@ -161,8 +161,8 @@ def _asked() -> WaitDocument:
         condition=WaitCondition.QUESTION_ANSWERED,
         subject_id=CONVERSATION_ID,
         subject_name="Which calendar?",
-        waiter=WaiterKind.TODO,
-        waiter_id="todo-1",
+        waiter=WaiterKind.TASK,
+        waiter_id="task-1",
         created_at=datetime(2026, 11, 14, 11, 0, tzinfo=UTC),
     )
 

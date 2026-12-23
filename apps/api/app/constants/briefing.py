@@ -1,8 +1,8 @@
 """Daily/weekly briefing constants.
 
-Single source of truth for the briefing engine: system-workflow keys, cron
-schedules, budgets the prompt is held to, and the deterministic hue rotation. Shared by the service, the system-workflow definitions, and the
-workflow-execution branch so nothing hardcodes these values.
+Single source of truth for the briefing engine: built-in task keys, cron
+schedules, budgets the prompt is held to, and the deterministic hue rotation. Shared by the service, the built-in task definitions, and the
+task-execution branch so nothing hardcodes these values.
 """
 
 from collections.abc import Mapping
@@ -16,9 +16,9 @@ from typing import Final
 # run fails loud and retries at its next run instead of hanging the worker slot.
 BRIEF_VOICE_TIMEOUT_SECONDS: Final[int] = 420
 
-# System-workflow keys; the workflow ARQ path routes these into the briefing service.
-DAILY_BRIEFING_WORKFLOW_KEY: Final[str] = "daily_briefing"
-WEEKLY_DIGEST_WORKFLOW_KEY: Final[str] = "weekly_digest"
+# System-workflow keys; the task ARQ path routes these into the briefing service.
+DAILY_BRIEFING_TASK_KEY: Final[str] = "daily_briefing"
+WEEKLY_DIGEST_TASK_KEY: Final[str] = "weekly_digest"
 
 
 class BriefingKind(StrEnum):
@@ -28,16 +28,15 @@ class BriefingKind(StrEnum):
     WEEKLY = "weekly"
 
 
-#: Which kind of brief each briefing system workflow's cron runs.
-BRIEFING_KIND_BY_WORKFLOW_KEY: Final[Mapping[str, BriefingKind]] = MappingProxyType(
+#: Which kind of brief each briefing built-in task's cron runs.
+BRIEFING_KIND_BY_TASK_KEY: Final[Mapping[str, BriefingKind]] = MappingProxyType(
     {
-        DAILY_BRIEFING_WORKFLOW_KEY: BriefingKind.DAILY,
-        WEEKLY_DIGEST_WORKFLOW_KEY: BriefingKind.WEEKLY,
+        DAILY_BRIEFING_TASK_KEY: BriefingKind.DAILY,
+        WEEKLY_DIGEST_TASK_KEY: BriefingKind.WEEKLY,
     }
 )
-# Briefing rhythm crons are product plumbing, never user automations: the
-# workflow list excludes them so briefings don't present as user workflows.
-BRIEFING_RHYTHM_WORKFLOW_KEYS: Final[tuple[str, ...]] = tuple(BRIEFING_KIND_BY_WORKFLOW_KEY)
+# The briefs run as tasks but are never shown as the user's.
+BRIEFING_RHYTHM_TASK_KEYS: Final[tuple[str, ...]] = tuple(BRIEFING_KIND_BY_TASK_KEY)
 
 # Schedules (user-local timezone; the provisioner stamps the tz onto the trigger).
 # The daily brief's default local hour; the user picks their own, and quiet hours
@@ -52,7 +51,7 @@ SUNDAY: Final[frozenset[int]] = frozenset({6})
 
 # Retention. A sent brief stays in the archive and on the postmark globe for a year, then a
 # nightly sweep deletes it with its edition image; a held result the loop neither carried nor
-# released is dropped after a month (its full run stays in its workflow's or todo's conversation).
+# released is dropped after a month (its full run stays in its task's or task's conversation).
 BRIEFING_RETENTION: Final = timedelta(days=365)
 #: How many expired briefs one page of the nightly sweep reads before deleting them.
 BRIEFING_EXPIRY_PAGE: Final[int] = 200
@@ -223,11 +222,11 @@ MAX_VOICE_ATTEMPTS: Final[int] = 3
 #: paragraph (the first line may hold its greeting besides).
 MESSAGE_LINE_MAX_SENTENCES: Final[int] = 2
 
-# The user's own todos due today or overdue the daily brief weighs as candidates.
-DUE_TODO_CANDIDATES_LIMIT: Final[int] = 20
+# The user's own tasks due today or overdue the daily brief weighs as candidates.
+DUE_TASK_CANDIDATES_LIMIT: Final[int] = 20
 
-# Their oldest open todos with no due date, offered for GAIA to show or skip.
-UNDATED_TODO_CANDIDATES_LIMIT: Final[int] = 3
+# Their oldest open tasks with no due date, offered for GAIA to show or skip.
+UNDATED_TASK_CANDIDATES_LIMIT: Final[int] = 3
 
 # Days a daily brief looks back at most, however long ago the last one went out.
 LOOKBACK_MAX_DAYS: Final[int] = 7
@@ -275,7 +274,7 @@ IDLE_WARN_DAYS: Final[int] = 2
 IDLE_DORMANT_DAYS: Final[int] = 3
 #: How long a goal question waits before a brief asks about the same goal again.
 GOAL_QUESTION_REASK: Final = timedelta(days=7)
-#: How long a goal's open todo sits untouched before the weekly calls it stuck.
+#: How long a goal's open task sits untouched before the weekly calls it stuck.
 GOAL_WORK_STALLED_AFTER: Final = timedelta(days=7)
 # A new account's first days never wind down: the brief helps them get started instead.
 FIRST_WEEK_DAYS: Final[int] = 7
@@ -354,9 +353,8 @@ POSTMARKS_PATH: Final[str] = "/settings/postmarks"
 class BriefItemSource(StrEnum):
     """What held a result for the user's next brief instead of sending it."""
 
-    WORKFLOW = "workflow"
-    TODO = "todo"
-    #: A question or sign-in a todo or workflow run needs the user for.
+    TASK = "task"
+    #: A question or sign-in a task's run needs the user for.
     ASK = "ask"
 
 
@@ -409,7 +407,7 @@ BRIEF_RUN_LOCK_MAX_HOLD_SECONDS: Final[int] = 1800
 BRIEF_RUN_ATTEMPTS: Final[int] = 3
 BRIEF_RUN_RETRY_DELAY_SECONDS: Final[int] = 180
 
-# The workflow execution's summary for each outcome, shown in the run history.
+# The task run's summary for each outcome, shown in the run history.
 BRIEFING_RUN_SUMMARIES: Final[dict[BriefingRunOutcome, str]] = {
     BriefingRunOutcome.SENT: "Briefing delivered",
     BriefingRunOutcome.ALREADY_DELIVERED: "Skipped: this briefing was already delivered today",

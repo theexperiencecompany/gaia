@@ -23,7 +23,6 @@ from app.utils.timezone import (
     Timezone,
     TimezoneSource,
     _known_zone_names,
-    format_local_time,
     is_valid_timezone,
     is_within_local_daytime,
     resolve_home_timezone,
@@ -340,24 +339,6 @@ class TestHomeTimezoneFromConfig:
 # ---------------------------------------------------------------------------
 # format_local_time / is_within_local_daytime (string-in convenience wrappers)
 # ---------------------------------------------------------------------------
-
-
-class TestFormatLocalTime:
-    def test_iana_zone(self) -> None:
-        instant = datetime(2026, 6, 13, 0, 0, tzinfo=UTC)  # 05:30 IST
-        assert "5:30 AM" in format_local_time(instant, "Asia/Kolkata")
-
-    def test_offset_zone(self) -> None:
-        instant = datetime(2026, 6, 13, 12, 0, tzinfo=UTC)  # 17:30 +05:30
-        assert "5:30 PM" in format_local_time(instant, "+05:30")
-
-    def test_invalid_zone_falls_back_to_utc(self) -> None:
-        instant = datetime(2026, 6, 13, 12, 0, tzinfo=UTC)
-        assert "12:00 PM" in format_local_time(instant, "Not/A_Zone")
-
-    def test_none_zone_is_utc(self) -> None:
-        instant = datetime(2026, 6, 13, 12, 0, tzinfo=UTC)
-        assert "12:00 PM" in format_local_time(instant, None)
 
 
 class TestIsWithinLocalDaytime:

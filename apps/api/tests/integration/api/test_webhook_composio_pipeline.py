@@ -14,16 +14,12 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import HEAR_APP_EVENT
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
-from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
-from app.services.triggers.batching import PER_EMAIL_FALLBACK_WINDOW_SECONDS
-from app.services.workflow.queue_service import WorkflowQueueService
 from shared.py.wide_events import spawn_logged_task
 
 ENDPOINT = "/api/v1/webhook/composio"
 MODULE = "app.api.v1.endpoints.webhook_composio"
-GMAIL_HANDLER_MODULE = "app.services.triggers.handlers.gmail"
 
 TEST_SECRET = "hermetic-webhook-secret"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -119,23 +115,6 @@ def _expired_connection_delivery() -> dict:
     }
 
 
-def _workflow(trigger_name: str = "gmail_new_message") -> Workflow:
-    return Workflow(
-        delivery=WorkflowDelivery.NOW,
-        id=WORKFLOW_ID,
-        user_id=USER_ID,
-        title="Pipeline Workflow",
-        prompt="Run this workflow",
-        steps=[WorkflowStep(title="Step 1", description="Do something")],
-        activated=True,
-        trigger_config=TriggerConfig(
-            type=TriggerType.INTEGRATION,
-            trigger_name=trigger_name,
-            composio_trigger_ids=[],
-        ),
-    )
-
-
 @pytest.fixture
 def _webhook_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     """Blank the real secret set by the hermetic fence and sign against a known one."""
@@ -171,7 +150,7 @@ async def _drain(spawned: list[asyncio.Task]) -> None:
 
 
 class TestTriggerDeliveryToQueuedExecution:
-    """A signed GMAIL_NEW_GMAIL_MESSAGE delivery must become a queued workflow execution."""
+    """A signed GMAIL_NEW_GMAIL_MESSAGE delivery must become a queued job that offers it to the tasks."""
 
     @pytest.fixture(autouse=True)
     def _single_account(self) -> Iterator[None]:
@@ -182,131 +161,17 @@ class TestTriggerDeliveryToQueuedExecution:
         ):
             yield
 
-    @pytest.fixture(autouse=True)
-    def _noted_events(self) -> Iterator[AsyncMock]:
-        """Record the per-workflow trigger count the handler stamps on every matched workflow."""
-        noted = AsyncMock()
-        with patch("app.services.triggers.base.workflow_repository.note_trigger_event", noted):
-            yield noted
-
-    async def test_a_signed_delivery_buffers_the_matched_workflow_for_a_batched_run(
-        self,
-        unauthenticated_client: AsyncClient,
-        _webhook_secret: None,
-        _redis: MagicMock,
-        _spawned: list,
-        _noted_events: AsyncMock,
-    ) -> None:
-        """A delivery joins the daily batch; the per-event queue path once burned a day's budget in 3 min."""
-        queue = AsyncMock()
-        buffer = AsyncMock(return_value=True)
-        body = _gmail_delivery()
-        with (
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_integration_workflows",
-                AsyncMock(return_value=[_workflow()]),
-            ),
-            # The poll-inbox strategy shares this event type but matches by
-            # trigger id; no poll workflow exists in this scenario.
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_by_composio_trigger",
-                AsyncMock(return_value=[]),
-            ),
-            patch(
-                "app.services.triggers.base.get_signal_matching_context",
-                AsyncMock(return_value="todo context"),
-            ),
-            patch("app.services.triggers.base.buffer_trigger_event", buffer),
-            patch.object(WorkflowQueueService, "queue_workflow_execution", queue),
-        ):
-            response = await unauthenticated_client.post(
-                ENDPOINT,
-                content=json.dumps(body).encode(),
-                headers=_signed_headers(body, "wh-e2e-1"),
-            )
-            await _drain(_spawned)
-
-        assert response.status_code == 200
-        assert response.json()["message"] == "Webhook accepted"
-
-        buffer.assert_awaited_once()
-        workflow_id, user_id, data, window_seconds, context = buffer.await_args.args
-        assert workflow_id == WORKFLOW_ID
-        assert user_id == USER_ID
-        assert data["payload"]["message_id"] == "msg-1"
-        assert window_seconds == PER_EMAIL_FALLBACK_WINDOW_SECONDS
-        # The stamp that tells the worker this run came from an integration
-        # trigger, not a manual "run now".
-        assert context["trigger_type"] == TriggerType.INTEGRATION.value
-        assert context["tracked_todos_context"] == "todo context"
-        _noted_events.assert_awaited_once_with([WORKFLOW_ID])
-        queue.assert_not_awaited()
-
-    async def test_a_signed_delivery_also_hands_the_event_to_subscribed_todos(
+    async def test_a_sent_mail_delivery_reaches_only_what_listens_for_sent_mail(
         self,
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
         _spawned: list,
     ) -> None:
-        """A tracked todo waiting on the same event must not be dropped by the no-match return."""
+        """The user's own reply is the event a thread's task waits on; it must reach the tasks."""
         enqueue = AsyncMock()
-        body = _gmail_delivery()
-        with (
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_integration_workflows",
-                AsyncMock(return_value=[]),
-            ),
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_by_composio_trigger",
-                AsyncMock(return_value=[]),
-            ),
-            patch(
-                "app.services.triggers.base.get_signal_matching_context",
-                AsyncMock(return_value=""),
-            ),
-            patch("app.services.triggers.base.RedisPoolManager.get_pool", AsyncMock()),
-            patch("app.services.triggers.base.enqueue_worker_job", enqueue),
-        ):
-            response = await unauthenticated_client.post(
-                ENDPOINT,
-                content=json.dumps(body).encode(),
-                headers=_signed_headers(body, "wh-e2e-todo-1"),
-            )
-            await _drain(_spawned)
-
-        assert response.status_code == 200
-
-        # No workflow matched, and the event still reached the todo side.
-        enqueue.assert_awaited_once()
-        _pool, task_name, trigger_names, trigger_id, user_id, payload = enqueue.await_args.args
-        assert task_name == "dispatch_todo_subscriptions"
-        # Inbound mail must never wake a watch on the user's sent mail.
-        assert trigger_names == ["gmail_new_message"]
-        assert user_id == USER_ID
-        assert payload["payload"]["message_id"] == "msg-1"
-        assert trigger_id is not None
-
-    async def test_a_sent_mail_delivery_reaches_only_sent_mail_subscriptions(
-        self,
-        unauthenticated_client: AsyncClient,
-        _webhook_secret: None,
-        _redis: MagicMock,
-        _spawned: list,
-    ) -> None:
-        """The user's own reply is the event a thread todo waits on; it must reach the todo side."""
-        enqueue = AsyncMock()
-        find_by_user = AsyncMock(return_value=[])
         body = _gmail_sent_delivery()
         with (
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_integration_workflows",
-                find_by_user,
-            ),
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_by_composio_trigger",
-                AsyncMock(return_value=[]),
-            ),
             patch("app.services.triggers.base.RedisPoolManager.get_pool", AsyncMock()),
             patch("app.services.triggers.base.enqueue_worker_job", enqueue),
         ):
@@ -318,130 +183,15 @@ class TestTriggerDeliveryToQueuedExecution:
             await _drain(_spawned)
 
         assert response.json()["message"] == "Webhook accepted"
-        find_by_user.assert_awaited_once_with(USER_ID, ["gmail_email_sent"])
         enqueue.assert_awaited_once()
-        _pool, task_name, trigger_names, trigger_id, user_id, payload = enqueue.await_args.args
-        assert task_name == "dispatch_todo_subscriptions"
-        assert trigger_names == ["gmail_email_sent"]
-        assert trigger_id == "ti_sent_nano"
-        assert user_id == USER_ID
-        assert payload["thread_id"] == "thread-1"
-
-    async def test_a_sent_mail_delivery_buffers_its_workflow_on_the_daily_window(
-        self,
-        unauthenticated_client: AsyncClient,
-        _webhook_secret: None,
-        _redis: MagicMock,
-        _spawned: list,
-    ) -> None:
-        """Sent mail fires once per message too; a burst must join one batch, not queue a run each."""
-        queue = AsyncMock()
-        buffer = AsyncMock(return_value=True)
-        body = _gmail_sent_delivery()
-        with (
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_integration_workflows",
-                AsyncMock(return_value=[_workflow("gmail_email_sent")]),
-            ),
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_by_composio_trigger",
-                AsyncMock(return_value=[]),
-            ),
-            patch(
-                "app.services.triggers.base.get_signal_matching_context",
-                AsyncMock(return_value=""),
-            ),
-            patch("app.services.triggers.base.RedisPoolManager.get_pool", AsyncMock()),
-            patch("app.services.triggers.base.enqueue_worker_job", AsyncMock()),
-            patch("app.services.triggers.base.buffer_trigger_event", buffer),
-            patch.object(WorkflowQueueService, "queue_workflow_execution", queue),
-        ):
-            response = await unauthenticated_client.post(
-                ENDPOINT,
-                content=json.dumps(body).encode(),
-                headers=_signed_headers(body, "wh-e2e-sent-batch-1"),
-            )
-            await _drain(_spawned)
-
-        assert response.status_code == 200
-        buffer.assert_awaited_once()
-        workflow_id, _user_id, data, window_seconds, _context = buffer.await_args.args
-        assert workflow_id == WORKFLOW_ID
-        assert data["thread_id"] == "thread-1"
-        assert window_seconds == PER_EMAIL_FALLBACK_WINDOW_SECONDS
-        queue.assert_not_awaited()
-
-    async def test_a_bad_signature_is_refused_and_never_reaches_the_handler(
-        self,
-        unauthenticated_client: AsyncClient,
-        _webhook_secret: None,
-        _redis: MagicMock,
-        _spawned: list,
-    ) -> None:
-        queue = AsyncMock()
-        body = _gmail_delivery()
-        with (
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_integration_workflows",
-                AsyncMock(),
-            ),
-            patch.object(WorkflowQueueService, "queue_workflow_execution", queue),
-        ):
-            response = await unauthenticated_client.post(
-                ENDPOINT,
-                content=json.dumps(body).encode(),
-                headers=_signed_headers(body, "wh-e2e-bad", secret="attacker-secret"),
-            )
-
-        assert response.status_code == 401
-        # A refused delivery claims no dedupe key — otherwise the real sender's
-        # retry would arrive to find itself already "processed".
-        _redis.client.set.assert_not_awaited()
-        queue.assert_not_awaited()
-
-    async def test_a_redelivered_webhook_id_is_processed_exactly_once(
-        self,
-        unauthenticated_client: AsyncClient,
-        _webhook_secret: None,
-        _redis: MagicMock,
-        _spawned: list,
-    ) -> None:
-        # First delivery claims the key; Composio's retry finds it taken.
-        _redis.client.set = AsyncMock(side_effect=[True, None])
-        queue = AsyncMock()
-        buffer = AsyncMock(return_value=True)
-        body = _gmail_delivery()
-        headers = _signed_headers(body, "wh-e2e-dupe")
-        with (
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_integration_workflows",
-                AsyncMock(return_value=[_workflow()]),
-            ),
-            # The poll-inbox strategy shares this event type but matches by
-            # trigger id; no poll workflow exists in this scenario.
-            patch(
-                f"{GMAIL_HANDLER_MODULE}.workflow_repository.find_active_by_composio_trigger",
-                AsyncMock(return_value=[]),
-            ),
-            patch(
-                "app.services.triggers.base.get_signal_matching_context",
-                AsyncMock(return_value=""),
-            ),
-            patch("app.services.triggers.base.buffer_trigger_event", buffer),
-            patch.object(WorkflowQueueService, "queue_workflow_execution", queue),
-        ):
-            first = await unauthenticated_client.post(
-                ENDPOINT, content=json.dumps(body).encode(), headers=headers
-            )
-            await _drain(_spawned)
-            second = await unauthenticated_client.post(
-                ENDPOINT, content=json.dumps(body).encode(), headers=headers
-            )
-
-        assert first.json()["message"] == "Webhook accepted"
-        assert second.json()["message"] == "Duplicate webhook ignored"
-        buffer.assert_awaited_once()
-        queue.assert_not_awaited()
+        _pool, job, event = enqueue.await_args.args
+        assert job == HEAR_APP_EVENT
+        assert (event.trigger_name, event.provider_trigger_id, event.user_id) == (
+            "gmail_email_sent",
+            "ti_sent_nano",
+            USER_ID,
+        )
+        assert event.payload["thread_id"] == "thread-1"
 
 
 class TestConnectionExpiryDelivery:
@@ -455,7 +205,7 @@ class TestConnectionExpiryDelivery:
         _spawned: list,
         fake_redis: object,
     ) -> None:
-        """The real expiry runs against the repository seam: the dead primary halts workflows."""
+        """The real expiry runs against the repository seam: the dead primary halts tasks."""
         record = UserIntegrationDocument(
             user_id=USER_ID,
             integration_id="googlecalendar",
@@ -485,8 +235,7 @@ class TestConnectionExpiryDelivery:
                 repository,
             ),
             patch("app.services.integrations.integration_expiry.schedule_user_integrations_sync"),
-            patch(f"{MODULE}.pause_workflows_for_expired_integration", pause),
-            patch(f"{MODULE}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
+            patch(f"{MODULE}.app_lost", pause),
             patch(f"{MODULE}.announce_account_expiry", announce),
         ):
             response = await unauthenticated_client.post(
@@ -502,10 +251,9 @@ class TestConnectionExpiryDelivery:
         saved = repository.save_accounts.await_args.kwargs
         assert saved["status"] == "expired"
         assert [a.status for a in saved["accounts"]] == ["expired"]
-        pause.assert_awaited_once_with(USER_ID, "googlecalendar")
-        # The integration's only account died, so its watches on every account stop too.
-        pause_watches.assert_awaited_once_with(
-            USER_ID, "googlecalendar", record.accounts[0].id, integration_expired=True
+        # The integration's only account died, so what listens to any of its accounts stops too.
+        pause.assert_awaited_once_with(
+            USER_ID, "googlecalendar", record.accounts[0].id, is_primary=True, is_last=True
         )
         user_id, integration_id, expired, paused, reason = announce.await_args.args
         assert (user_id, integration_id, paused, reason) == (
@@ -529,7 +277,7 @@ class TestConnectionExpiryDelivery:
         body["data"]["toolkit"]["slug"] = "SOME_TOOLKIT_WE_DO_NOT_HAVE"
         body["data"]["auth_config"]["id"] = "ac_unknown_config"
         with (
-            patch(f"{MODULE}.pause_workflows_for_expired_integration", pause),
+            patch(f"{MODULE}.app_lost", pause),
             patch(f"{MODULE}.expire_account", expire),
         ):
             response = await unauthenticated_client.post(

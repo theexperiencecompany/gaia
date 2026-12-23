@@ -54,7 +54,7 @@ from app.agents.tools.coding.query_json_tool import query_json
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.execute.execute_tool import build_execute_tool
 from app.agents.tools.execute.resolver import ResolvedTool
-from app.agents.tools.todo_tools import TODO_TOOL_NAMES
+from app.agents.tools.step_tools import STEP_TOOL_NAMES
 from app.agents.workspace.offload import read_offload
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY
 from app.constants.integrations import IntegrationStatus
@@ -543,7 +543,7 @@ class TestGmailFetchThroughTheExecutor:
             )
             return ToolExecutionResult(ok=True, resolved_name=kwargs["tool_name"], output=envelope)
 
-        injected_by_graph = {"handoff", "activate_integration"} | TODO_TOOL_NAMES
+        injected_by_graph = {"handoff", "activate_integration"} | STEP_TOOL_NAMES
         tool_dict: dict[str, BaseTool] = {
             name: _stub_tool(name)
             for name in EXECUTOR_INITIAL_TOOL_IDS

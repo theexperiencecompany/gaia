@@ -60,7 +60,7 @@ def _apply_patches(stack: ExitStack, overrides: dict | None = None):
         f"{_MOD}.get_tool_registry": AsyncMock(
             return_value=MagicMock(get_tool_dict=MagicMock(return_value={"tool_a": MagicMock()})),
         ),
-        f"{_MOD}.create_todo_tools": MagicMock(return_value=[MagicMock(name="plan_tasks")]),
+        f"{_MOD}.create_step_tools": MagicMock(return_value=[MagicMock(name="plan_steps")]),
         f"{_MOD}.create_executor_middleware": MagicMock(return_value=[]),
         f"{_MOD}.create_comms_middleware": MagicMock(return_value=[]),
         f"{_MOD}.build_executor_child_tool_runtime_config": MagicMock(return_value={}),
@@ -453,7 +453,7 @@ class TestBuildCommsGraph:
                 "cancel_executor",
                 "answer_open_item",
                 "find_integrations",
-                "search_public_workflows",
+                "search_task_templates",
                 web_search_tool.name,
                 fetch_webpages.name,
                 get_weather.name,
@@ -684,8 +684,8 @@ class TestBuildExecutorGraph:
                 "ask_user",
                 "execute",
                 "get_tool_schema",
-                "plan_tasks",
-                "update_tasks",
+                "plan_steps",
+                "update_steps",
                 "read",
                 "write",
                 "edit",
@@ -700,14 +700,18 @@ class TestBuildExecutorGraph:
                 "find_integrations",
                 "connect_integration",
                 "disconnect_integration",
-                "create_tracked_todo",
-                "update_tracked_todo",
-                "complete_tracked_todo",
-                "search_todo_context",
-                "list_tracked_todos",
-                "list_trigger_fields",
-                "subscribe_todo_to_trigger",
-                "unsubscribe_todo_from_trigger",
+                "create_task",
+                "update_task",
+                "start_task_when",
+                "stop_starting_task",
+                "complete_task",
+                "delete_tasks",
+                "run_task",
+                "list_tasks",
+                "get_task",
+                "search_tasks",
+                "find_events",
+                "event_fields",
                 "save_learned_skill",
                 "update_skill",
                 "get_user_instructions",
@@ -1088,28 +1092,12 @@ class TestCompileKwargs:
             assert isinstance(call_kwargs["checkpointer"], InMemorySaver)
 
 
-class TestCommsToolRegistry:
-    async def test_the_discovery_tools_are_registered_under_their_own_names(self):
-        with ExitStack() as stack:
-            deps = _apply_patches(stack)
-            from app.agents.core.graph_builder.build_graph import build_comms_graph
-            from app.agents.tools.discovery_tools import search_public_workflows
-            from app.agents.tools.integration_tool import find_integrations
-
-            async with build_comms_graph(chat_llm=deps["llm"], in_memory_checkpointer=True) as _:
-                pass
-
-            registry = deps["mocks"][f"{_MOD}.create_agent"].call_args.args[1]
-            assert registry["find_integrations"] is find_integrations
-            assert registry["search_public_workflows"] is search_public_workflows
-
-
 class TestExecutorToolDict:
     def test_the_executors_todo_tools_are_built_for_the_executor_source(self) -> None:
         from app.agents.core.graph_builder.build_graph import executor_tool_dict
 
         registry = MagicMock(get_tool_dict=MagicMock(return_value={}))
-        with patch(f"{_MOD}.create_todo_tools", return_value=[]) as todo_tools:
+        with patch(f"{_MOD}.create_step_tools", return_value=[]) as todo_tools:
             executor_tool_dict(registry)
 
         todo_tools.assert_called_once_with(source="executor")

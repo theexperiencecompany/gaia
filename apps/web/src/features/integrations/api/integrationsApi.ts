@@ -269,14 +269,4 @@ export const integrationsApi = {
         source: "platform" as const,
       }));
   },
-
-  /**
-   * Get community workflows related to an integration by slug or native ID
-   */
-  getRelatedWorkflows: (identifier: string, limit: number = 10) =>
-    api.get("/api/v1/integrations/public/{identifier}/workflows", {
-      path: { identifier },
-      query: { limit },
-      silent: true,
-    }),
 };

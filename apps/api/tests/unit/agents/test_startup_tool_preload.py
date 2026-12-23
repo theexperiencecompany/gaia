@@ -13,7 +13,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.agents.core.subagents.base_subagent import SubAgentFactory, SubAgentToolConfig
 from app.agents.tools.core import retrieval
 
 
@@ -160,85 +159,3 @@ class TestRenderPreloadBlock:
 
         with patch.object(retrieval, "find_tool", new=AsyncMock(return_value=None)):
             assert await retrieval.render_preload_block("u1", ["GMAIL_GHOST"]) == ""
-
-
-@pytest.mark.unit
-class TestFactoryDoesNotBindIntegrationTools:
-    """The bug pin: gmail-style auto_bind integration tools must not reach initial_tool_ids (provider bind_tools).
-
-    Internal extras still do.
-    """
-
-    @staticmethod
-    async def _initial_ids(
-        config: SubAgentToolConfig, registry: MagicMock, provider_tool_ids: list[str]
-    ) -> list[str]:
-        names = [*provider_tool_ids, "search_memory", "read", "bash", "execute"]
-        scoped = {name: MagicMock(name=name) for name in [*names, "get_tool_schema"]}
-        for name, tool in scoped.items():
-            tool.name = name
-        captured: dict = {}
-
-        def _fake_create_agent(**kwargs):
-            captured.update(kwargs)
-            builder = MagicMock()
-            builder.compile.return_value = MagicMock()
-            return builder
-
-        with (
-            patch(
-                "app.agents.core.subagents.base_subagent.get_catalog_store",
-                new=AsyncMock(),
-            ),
-            patch(
-                "app.agents.core.subagents.base_subagent.get_tool_registry",
-                new=AsyncMock(return_value=registry),
-            ),
-            patch(
-                "app.agents.core.subagents.base_subagent.build_scoped_tool_dict",
-                return_value=(scoped, provider_tool_ids),
-            ),
-            patch(
-                "app.agents.core.subagents.base_subagent.create_subagent_middleware",
-                return_value=[],
-            ),
-            patch(
-                "app.agents.core.subagents.base_subagent.create_todo_tools",
-                return_value=[],
-            ),
-            patch(
-                "app.agents.core.subagents.base_subagent.worker_pre_model_hooks",
-                return_value=[],
-            ),
-            patch(
-                "app.agents.core.subagents.base_subagent.create_agent",
-                side_effect=_fake_create_agent,
-            ),
-            patch(
-                "app.agents.core.subagents.base_subagent.get_checkpointer_manager",
-                new=AsyncMock(
-                    return_value=MagicMock(get_checkpointer=MagicMock(return_value=MagicMock()))
-                ),
-            ),
-        ):
-            await SubAgentFactory.create_provider_subagent(
-                provider="gmail", name="gmail_agent", llm=MagicMock(), config=config
-            )
-        return list(captured["tools_config"].initial_tool_ids)
-
-    async def test_integration_auto_bind_excluded_from_initial_ids(self) -> None:
-        initial_ids = await self._initial_ids(
-            SubAgentToolConfig(
-                tool_space="gmail",
-                auto_bind_tools=["GMAIL_FETCH_MESSAGES"],
-                extra_initial_tools=["query_json"],
-            ),
-            _registry(integration_names={"GMAIL_FETCH_MESSAGES"}, internal_names={"query_json"}),
-            ["GMAIL_FETCH_MESSAGES", "query_json"],
-        )
-
-        assert "query_json" in initial_ids
-        assert "GMAIL_FETCH_MESSAGES" not in initial_ids
-        # The proxy itself always binds: preloaded docs are unusable without it.
-        assert "execute" in initial_ids
-        assert "get_tool_schema" in initial_ids

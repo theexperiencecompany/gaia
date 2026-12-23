@@ -271,13 +271,13 @@ async def _mcp_session(
         yield session
 
 
-async def _listed_todo_titles(session: ClientSession) -> list[str]:
-    """Return the titles list_todos shows the app, read through /mcp as the app reads them."""
-    listed = await session.call_tool("execute", {"tool_name": "list_todos", "data": {}})
+async def _listed_titles(session: ClientSession) -> list[str]:
+    """Return the titles list_tasks shows the app, read through /mcp as the app reads them."""
+    listed = await session.call_tool("execute", {"tool_name": "list_tasks", "data": {}})
     assert not listed.isError, listed.content
     [block] = listed.content
     assert isinstance(block, TextContent)
-    return [todo["title"] for todo in json.loads(block.text)["todos"]]
+    return [task["title"] for task in json.loads(block.text)["tasks"]]
 
 
 async def _grant_row(grant_id: str) -> ConnectedAppGrantDocument:
@@ -409,9 +409,10 @@ class TestDynamicRegistrationJourney:
         assert narrowed.status_code == 200 and narrowed.json()["access"] == "read"
         async with _mcp_session(transport, tokens["access_token"]) as session:
             refused = await session.call_tool(
-                "execute", {"tool_name": "create_todo", "data": {"title": TODO_TITLE}}
+                "execute",
+                {"tool_name": "create_task", "data": {"title": TODO_TITLE, "who": "user"}},
             )
-            listed = await _listed_todo_titles(session)
+            listed = await _listed_titles(session)
         assert refused.isError
         assert refused.structuredContent is not None
         assert refused.structuredContent["error"] == "read_only"
@@ -488,9 +489,9 @@ class TestDynamicRegistrationJourney:
 
 
 def _catalog_answer(op: SearchOp) -> list[SearchItem]:
-    """Rank list_todos first in the todos space, as the real index does for "list my todos"."""
+    """Rank list_tasks first in the general space, as the real index does for "list my tasks"."""
     now = datetime.now(UTC)
-    hits = {"todos": [("list_todos", 0.9), ("create_todo", 0.6)]}.get(op.namespace_prefix[0], [])
+    hits = {"general": [("list_tasks", 0.9), ("create_task", 0.6)]}.get(op.namespace_prefix[0], [])
     return [
         SearchItem(
             namespace=op.namespace_prefix,
@@ -517,12 +518,13 @@ class TestTheMcpResource:
         with patch.object(retrieval, "get_catalog_store", AsyncMock(return_value=index)):
             async with _mcp_session(transport, tokens["access_token"]) as session:
                 tools = await session.list_tools()
-                found = await session.call_tool("search_tools", {"query": "list my todos"})
-                schema = await session.call_tool("get_tool_schema", {"tool_name": "list_todos"})
+                found = await session.call_tool("search_tools", {"query": "list my tasks"})
+                schema = await session.call_tool("get_tool_schema", {"tool_name": "list_tasks"})
                 refused = await session.call_tool(
-                    "execute", {"tool_name": "create_todo", "data": {"title": TODO_TITLE}}
+                    "execute",
+                    {"tool_name": "create_task", "data": {"title": TODO_TITLE, "who": "user"}},
                 )
-                listed = await _listed_todo_titles(session)
+                listed = await _listed_titles(session)
 
         assert sorted(tool.name for tool in tools.tools) == [
             "ask_gaia",
@@ -534,10 +536,10 @@ class TestTheMcpResource:
         ]
         assert not found.isError, found.content
         assert found.structuredContent is not None
-        assert "list_todos" in [tool["name"] for tool in found.structuredContent["tools"]]
+        assert "list_tasks" in [tool["name"] for tool in found.structuredContent["tools"]]
         assert not schema.isError, schema.content
         assert schema.structuredContent is not None
-        assert schema.structuredContent["tool_name"] == "list_todos"
+        assert schema.structuredContent["tool_name"] == "list_tasks"
         assert refused.isError
         assert refused.structuredContent is not None
         assert refused.structuredContent["error"] == "read_only"
@@ -552,12 +554,12 @@ class TestTheMcpResource:
             wrote = await session.call_tool(
                 "execute",
                 {
-                    "tool_name": "create_todo",
-                    "data": {"title": TODO_TITLE},
+                    "tool_name": "create_task",
+                    "data": {"title": TODO_TITLE, "who": "user"},
                     "idempotency_key": "create-milk",
                 },
             )
-            listed = await _listed_todo_titles(session)
+            listed = await _listed_titles(session)
 
         assert not wrote.isError, wrote.content
         assert TODO_TITLE in listed
@@ -567,7 +569,7 @@ class TestTheMcpResource:
         self, api: httpx.AsyncClient, transport: httpx.ASGITransport, pro_user: str
     ) -> None:
         tokens = await _connect(api, await _register(api), pro_user, access="read_write")
-        await set_tool_override(pro_user, "create_todo", True)
+        await set_tool_override(pro_user, "create_task", True)
 
         with (
             patch("app.services.hil.bridge.notify_approval_pending", AsyncMock()) as pushed,
@@ -576,9 +578,10 @@ class TestTheMcpResource:
         ):
             async with _mcp_session(transport, tokens["access_token"]) as session:
                 asked = await session.call_tool(
-                    "execute", {"tool_name": "create_todo", "data": {"title": TODO_TITLE}}
+                    "execute",
+                    {"tool_name": "create_task", "data": {"title": TODO_TITLE, "who": "user"}},
                 )
-                listed = await _listed_todo_titles(session)
+                listed = await _listed_titles(session)
 
         assert asked.isError
         assert asked.structuredContent is not None

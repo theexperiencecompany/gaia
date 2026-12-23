@@ -19,7 +19,7 @@ tests:
               service: api
             exp_annotations:
               description: >-
-                The work users hand to GAIA (send this, look that up, run this workflow or tracked todo) is ending in an error instead of a result. Read the worker's and the API's executor errors for what the failed runs share: a model provider, the sandbox, a tool, or the Postgres checkpointer.
+                The work users hand to GAIA (send this, look that up, run this task) is ending in an error instead of a result. Read the worker's and the API's executor errors for what the failed runs share: a model provider, the sandbox, a tool, or the Postgres checkpointer.
               runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-executor-runs-failing
               __dashboardUid__: gaia-latency
               __panelId__: '12'

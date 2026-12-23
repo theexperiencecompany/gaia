@@ -10,13 +10,9 @@ from typing import Any, ClassVar, Literal
 from composio.core.models.tools import ToolExecutionResponse
 
 from app.constants.log_tags import LogTag
-from app.db.repositories.workflows import workflow_repository
 from app.models.composio_schemas import (
     NotionFetchDataData,
     NotionFetchDataInput,
-    NotionPageContentUpdatedPayload,
-    NotionPageCreatedPayload,
-    NotionPagePropertiesUpdatedPayload,
 )
 from app.models.trigger_config import TriggerOption, TriggerOptionsQuery
 from app.models.trigger_configs import (
@@ -24,7 +20,7 @@ from app.models.trigger_configs import (
     NotionPageContentUpdatedConfig,
     NotionPageUpdatedConfig,
 )
-from app.models.workflow_models import TriggerConfig, Workflow
+from app.models.workflow_models import TriggerConfig
 from app.services.composio.composio_service import get_composio_service
 from app.services.triggers.base import TriggerHandler
 from app.utils.exceptions import TriggerRegistrationError
@@ -222,42 +218,6 @@ class NotionTriggerHandler(TriggerHandler):
             configs=configs,
             composio_slug=composio_slug,
         )
-
-    async def find_workflows(
-        self, event_type: str, trigger_id: str, data: dict[str, object]
-    ) -> list[Workflow]:
-        """Find workflows matching a Notion trigger event."""
-        log.set_ns("trigger", integration_id="notion", trigger_type=event_type)
-        try:
-            # optional: validate payload for page added events
-            # Validate payload
-            try:
-                if "page_created" in event_type.lower():
-                    NotionPageCreatedPayload.model_validate(data)
-                elif "properties_updated" in event_type.lower():
-                    NotionPagePropertiesUpdatedPayload.model_validate(data)
-                elif "content_updated" in event_type.lower():
-                    NotionPageContentUpdatedPayload.model_validate(data)
-            except Exception as e:
-                log.debug(
-                    f"{LogTag.TRIGGER} Notion payload validation failed",
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-
-            # Match by specific trigger ID since these are manually registered
-            workflows: list[Workflow] = []
-            workflows.extend(await workflow_repository.find_active_by_composio_trigger(trigger_id))
-            return workflows
-
-        except Exception as e:
-            log.error(
-                f"{LogTag.TRIGGER} Error finding workflows for trigger",
-                trigger_id=trigger_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            return []
 
 
 notion_trigger_handler = NotionTriggerHandler()

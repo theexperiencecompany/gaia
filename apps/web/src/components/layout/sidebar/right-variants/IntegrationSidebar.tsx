@@ -11,7 +11,7 @@ import { SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
 import { InstanceSetupCallout } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { IntegrationPermissionsModal } from "@/features/integrations/components/IntegrationPermissionsModal";
-import { IntegrationRelatedWorkflows } from "@/features/integrations/components/IntegrationRelatedWorkflows";
+import { IntegrationTemplates } from "@/features/integrations/components/IntegrationTemplates";
 import { useIntegrationOwnership } from "@/features/integrations/hooks/useIntegrationOwnership";
 import { useIntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
 import { useIntegrationTools } from "@/features/integrations/hooks/useIntegrationTools";
@@ -197,7 +197,7 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
         )}
 
         <div className="shrink-0 pb-4">
-          <IntegrationRelatedWorkflows integrationId={integration.id} />
+          <IntegrationTemplates integrationId={integration.id} />
         </div>
       </SidebarContent>
 

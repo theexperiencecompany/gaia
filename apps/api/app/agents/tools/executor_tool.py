@@ -52,8 +52,6 @@ from app.services.conversation.work_log import (
 )
 from app.services.hil.open_items import chat_question_answered
 from app.services.question_service import close_question
-from app.services.workflow.execution_service import get_last_run_brief
-from app.services.workflow.playbook.check import playbook_check_brief
 from app.utils.background_tasks import spawn_background_task
 from shared.py.wide_events import log
 
@@ -109,7 +107,7 @@ async def call_executor(
     for_messages: Annotated[
         list[int],
         "The [#n] handles of the user's messages this task handles, as numbers (#7 is 7). "
-        "Empty when the request carries no handle (a workflow run, a connected integration).",
+        "Empty when the request carries no handle (a connected integration).",
     ],
     acceptance_criteria: Annotated[
         list[str],
@@ -148,20 +146,17 @@ async def call_executor(
         "With answer_words: every part of the same message that asks for something new, copied "
         "exactly, such as 'add Dune 3 to my calendar'. Those words never answer the question.",
     ] = None,
-    active_todo_id: Annotated[
+    active_task_id: Annotated[
         str | None,
-        "Optional tracked-todo ID to BIND this executor run to. When set, "
-        "the executor's canvas writes default to this todo's canvas and a "
-        "🎯 ACTIVE TODO banner is added to its context. Use when delegating "
-        "work that's clearly about a specific existing tracked todo (e.g. "
-        "'update progress on todo X', 'continue working on Y'). Omit for "
-        "general tasks.",
+        "The id of the user's task this work is about, when it is clearly about one they already "
+        "have (e.g. 'update progress on task X', 'continue working on Y'). The executor is then "
+        "shown that task and writes its notes. Omit for general work.",
     ] = None,
 ) -> str:
     """Delegate a task to the executor agent for background execution.
 
     Use this when the user asks you to do something that requires action
-    (creating todos, checking calendar, sending emails, searching, etc.)
+    (creating tasks, checking calendar, sending emails, searching, etc.)
     or when you need context from your capabilities.
 
     The executor runs in the background and posts its result to the
@@ -169,12 +164,12 @@ async def call_executor(
 
     """
     base_configurable: AgentConfigurable = agent_configurable(config)
-    # Shallow-copy so the executor's overrides (todo binding) never mutate the
+    # Shallow-copy so the executor's overrides (task binding) never mutate the
     # comms agent's live RunnableConfig. The model is inherited from the comms
     # configurable (set by per-plan routing).
     configurable: AgentConfigurable = {**base_configurable}
-    if active_todo_id:
-        configurable["active_todo_id"] = active_todo_id
+    if active_task_id:
+        configurable["active_task_id"] = active_task_id
     conversation_id = configurable.get("thread_id", "")
 
     if not conversation_id:
@@ -197,22 +192,6 @@ async def call_executor(
     # re-transcribe the request corrupted 3 of 4 recipient addresses on a pasted
     # billing table and dropped the verbatim copy entirely.
 
-    # A workflow run's threads are reset before it starts, so its previous run
-    # reaches the executor here — as one recorded trace instead of the whole
-    # replayed transcript. Empty for interactive chat and for a first run.
-    workflow_id = base_configurable.get("workflow_id")
-    last_run = await get_last_run_brief(workflow_id, user_id) if workflow_id else ""
-    # Asked here, not at narration time: write_playbook is an executor tool that
-    # comms (which narrates the result) cannot reach. The stopped-replay record
-    # rides along verbatim for the same reason as the request: comms paraphrases.
-    playbook_check = (
-        await playbook_check_brief(
-            workflow_id, user_id, fallback_note=base_configurable.get("playbook_fallback")
-        )
-        if workflow_id
-        else ""
-    )
-
     # The question closes only when the message passes the open-item reason check; any other message
     # is a new request and the question stays open.
     question = (
@@ -222,17 +201,10 @@ async def call_executor(
         if answer_words
         else None
     )
-    # A run resumed after the user approved its step redeems it; the ticket rides verbatim, like the request.
-    approved = base_configurable.get("approval_ticket")
-    asked_task = f"{task}\n\n{approved}" if approved else task
     composed_task = compose_executor_brief(
-        asked_task
-        if question is None
-        else question_answered_brief(question.subject_name, asked_task),
+        task if question is None else question_answered_brief(question.subject_name, task),
         acceptance_criteria,
         verbatim_request=base_configurable.get("user_request"),
-        last_run=last_run,
-        playbook_check=playbook_check,
         intent=ExecutorIntent(
             desired_outcome=desired_outcome,
             time_horizon=time_horizon,

@@ -40,7 +40,7 @@ describe("handleRateLimitError on the daily cost wall", () => {
 
   it("shows a monthly pause's own reset day without a countdown on top", () => {
     const message =
-      "You've used this month's AI usage allowance, so chat, workflows and tracked todos are paused until December 1, when it resets.";
+      "You've used this month's AI usage allowance, so chat and GAIA's tasks are paused until December 1, when it resets.";
     handleRateLimitError({
       code: "rate_limit_exceeded",
       message,

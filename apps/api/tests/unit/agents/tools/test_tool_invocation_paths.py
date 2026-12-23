@@ -84,7 +84,7 @@ NOT_A_TOOL: dict[tuple[str, str], str] = {
 }
 
 STREAM_ID = "stream-paths"
-WORKFLOW_ID = "wf-paths"
+RUN_ID = "wf-paths"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
 
@@ -188,9 +188,7 @@ class _Passthrough(AgentMiddleware):
 
 
 def _run_config() -> RunnableConfig:
-    return {
-        "configurable": {"stream_id": STREAM_ID, "workflow_id": WORKFLOW_ID, "user_id": USER_ID}
-    }
+    return {"configurable": {"stream_id": STREAM_ID, "task_run_id": RUN_ID, "user_id": USER_ID}}
 
 
 def _one_call(name: str) -> dict[str, Any]:
@@ -199,7 +197,7 @@ def _one_call(name: str) -> dict[str, Any]:
 
 
 async def _recorded() -> list[tuple[str, dict[str, object], str]]:
-    return [(c.tool_name, c.args, c.result_digest) for c in await read_run_record(STREAM_ID)]
+    return [(c.tool_name, c.args, c.result_digest) for c in await read_run_record(RUN_ID)]
 
 
 @pytest.mark.parametrize(
@@ -231,7 +229,7 @@ def test_the_sync_graph_tool_node_records_the_call(monkeypatch: pytest.MonkeyPat
 
     node._func(_one_call("probe_sync"), _run_config(), Runtime())
 
-    recorded = client.lrange(f"run_record:{STREAM_ID}", 0, -1)
+    recorded = client.lrange(f"run_record:{RUN_ID}", 0, -1)
     assert isinstance(recorded, list)
     (raw,) = recorded
     assert '"tool_name":"probe_sync"' in raw
@@ -243,7 +241,7 @@ async def test_a_tool_that_returns_an_error_message_is_recorded_as_failed(fake_r
 
     await node._afunc(_one_call("probe_error"), _run_config(), Runtime())
 
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert call.result_digest == "Permission denied"
     assert call.failed is True
 
@@ -255,7 +253,7 @@ def test_the_sync_node_records_an_error_message_as_failed(monkeypatch: pytest.Mo
 
     node._func(_one_call("probe_error_sync"), _run_config(), Runtime())
 
-    recorded = client.lrange(f"run_record:{STREAM_ID}", 0, -1)
+    recorded = client.lrange(f"run_record:{RUN_ID}", 0, -1)
     assert isinstance(recorded, list)
     (raw,) = recorded
     assert '"failed":true' in raw
@@ -283,7 +281,7 @@ async def test_the_execute_proxy_records_the_real_tool_and_not_itself(fake_redis
 
     assert await _recorded() == [("probe", {"query": "q"}, "answered q")]
     # A playbook replays it through execute; with no account resolved it pins none.
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert (call.proxied, call.account) == (True, None)
 
 
@@ -322,14 +320,14 @@ async def test_the_execute_proxy_records_the_chosen_account_id(
             config=_run_config(),
         )
 
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert call.account == expected
 
 
 async def test_a_directly_bound_call_is_not_recorded_as_proxied(fake_redis: Any) -> None:
     await DynamicToolNode({"probe": probe})._afunc(_one_call("probe"), _run_config(), Runtime())
 
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert (call.proxied, call.account) == (False, None)
 
 
@@ -345,7 +343,7 @@ async def test_a_sandbox_script_calling_back_records_into_its_run(
     )
     configurable = {
         "stream_id": STREAM_ID,
-        "workflow_id": WORKFLOW_ID,
+        "task_run_id": RUN_ID,
         "user_id": USER_ID,
         "subagent_id": subagent_id,
     }
@@ -370,7 +368,7 @@ async def test_a_sandbox_script_calling_back_records_into_its_run(
 
     assert response.ok
     assert await _recorded() == [("probe", {"query": "q"}, "answered q")]
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert call.subagent_id == subagent_id
 
 

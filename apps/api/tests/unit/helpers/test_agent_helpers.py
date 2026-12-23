@@ -1,7 +1,6 @@
 """Comprehensive tests for app/helpers/agent_helpers.py."""
 
 from collections.abc import Iterator
-import inspect
 from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
@@ -11,12 +10,8 @@ import pytest
 from app.agents.llm.lane import AgentRole, ModelLane
 from app.agents.llm.ttft import LLMTtftCallback
 from app.constants import hil as hil_constants
-from app.constants.hil import (
-    HIL_JUDGE_MAX_ASSISTANT_CHARS,
-)
+from app.constants.hil import HIL_JUDGE_MAX_ASSISTANT_CHARS
 from app.constants.llm import LLM_LABEL_METADATA_KEY, LLMProviderName
-from app.constants.notifications import ProactiveMessageClass
-from app.constants.workflows import WorkflowDelivery
 from app.helpers import agent_helpers
 from app.helpers.agent_helpers import (
     AgentIdentity,
@@ -26,7 +21,6 @@ from app.helpers.agent_helpers import (
     AgentTurn,
     _build_agent_callbacks,
     _stamp_langfuse,
-    background_authorization,
     build_agent_config,
 )
 from app.models.agent_models import AgentUserContext, run_analytics_context
@@ -358,7 +352,7 @@ class TestBuildAgentConfig:
             "tool_category": "parent-category",
             "subagent_id": "parent-subagent",
             "vfs_session_id": "parent-vfs",
-            "active_todo_id": "parent-todo",
+            "active_task_id": "parent-todo",
             "execution_mode": "background",
             "conversation_source": "telegram",
         }
@@ -393,7 +387,7 @@ class TestBuildAgentConfig:
                         "tool_category": "parent-category",
                         "subagent_id": "parent-subagent",
                         "vfs_session_id": "parent-vfs",
-                        "active_todo_id": "parent-todo",
+                        "active_task_id": "parent-todo",
                         "execution_mode": "background",
                         "conversation_source": "telegram",
                     },
@@ -403,7 +397,7 @@ class TestBuildAgentConfig:
                 turn=AgentTurn(
                     selected_tool="child-tool",
                     tool_category="child-category",
-                    active_todo_id="child-todo",
+                    active_task_id="child-todo",
                     execution_mode="interactive",
                     source="web",
                 ),
@@ -414,7 +408,7 @@ class TestBuildAgentConfig:
         assert configurable["tool_category"] == "child-category"
         assert configurable["subagent_id"] == "child-subagent"
         assert configurable["vfs_session_id"] == "child-vfs"
-        assert configurable["active_todo_id"] == "child-todo"
+        assert configurable["active_task_id"] == "child-todo"
         assert configurable["execution_mode"] == "interactive"
         assert configurable["conversation_source"] == "web"
 
@@ -673,8 +667,8 @@ class TestBuildAgentConfig:
         assert with_parent["stream_id"] == "stream-9"
         assert without_parent["stream_id"] is None
 
-    async def test_workflow_context_survives_into_a_child_agents_config(self):
-        """The executor and its handoff subagents must see the same workflow the comms configurable stamped, or playbook tools refuse."""
+    async def test_the_task_survives_into_a_child_agents_config(self):
+        """The executor and its handoff subagents must see the same task and run the comms configurable stamped, or playbook tools refuse."""
 
         child = (
             await build_agent_config(
@@ -685,10 +679,8 @@ class TestBuildAgentConfig:
                 ),
                 thread=AgentThread(
                     base_configurable={
-                        "workflow_id": "wf_123",
-                        "workflow_title": "Inbox Triage",
-                        "workflow_delivery": WorkflowDelivery.SILENT,
-                        "workflow_message_class": ProactiveMessageClass.URGENT,
+                        "active_task_id": "task_123",
+                        "task_run_id": "run_123",
                     },
                 ),
             )
@@ -703,11 +695,8 @@ class TestBuildAgentConfig:
             )
         )["configurable"]
 
-        assert child["workflow_id"] == "wf_123"
-        assert child["workflow_title"] == "Inbox Triage"
-        assert child["workflow_delivery"] is WorkflowDelivery.SILENT
-        assert child["workflow_message_class"] is ProactiveMessageClass.URGENT
-        assert "workflow_id" not in top_level
+        assert (child["active_task_id"], child["task_run_id"]) == ("task_123", "run_123")
+        assert not top_level.get("task_run_id")
 
     async def test_a_run_that_only_reads_apps_hands_that_to_every_child(self):
         """A subagent the run spawns is held to the same app reads, or it could write for its parent."""
@@ -822,70 +811,6 @@ class TestBuildAgentConfig:
 # ---------------------------------------------------------------------------
 # build_initial_state
 # ---------------------------------------------------------------------------
-
-
-class TestBackgroundAuthorization:
-    """Schedule text authorizes background runs the way words authorize live turns."""
-
-    def test_interactive_runs_pass_through_untouched(self) -> None:
-        turns = ["send it"]
-        assert (
-            background_authorization(
-                turns,
-                execution_mode="interactive",
-                workflow_title="Morning briefing",
-                todo_title="Brief me",
-            )
-            is turns
-        )
-
-    def test_workflow_definition_is_appended_as_standing_authorization(self) -> None:
-        out = background_authorization(
-            ["Execute workflow: Morning briefing"],
-            execution_mode="background",
-            workflow_title="Morning briefing",
-            workflow_description="Emails my calendar and top emails",
-        )
-        assert out[0] == "Execute workflow: Morning briefing"
-        assert out[1] == "Scheduled workflow: Morning briefing. Emails my calendar and top emails"
-
-    @pytest.mark.parametrize(
-        ("title", "description", "expected"),
-        [
-            ("Morning briefing", "", "Scheduled workflow: Morning briefing"),
-            ("", "Emails my calendar", "Scheduled workflow. Emails my calendar"),
-        ],
-    )
-    def test_either_display_field_alone_still_authorizes(
-        self, title: str, description: str, expected: str
-    ) -> None:
-        out = background_authorization(
-            ["run it"],
-            execution_mode="background",
-            workflow_title=title,
-            workflow_description=description,
-        )
-        assert out == ["run it", expected]
-
-    def test_generated_content_never_authorizes(self) -> None:
-        # Steps and execution prompts may be LLM-generated (GeneratedStep), so the
-        # function does not even accept them — only human-written display fields
-        # travel. A generated step naming a recipient grounds nothing.
-        params = set(inspect.signature(background_authorization).parameters)
-        assert "workflow_steps" not in params
-        assert "workflow_prompt" not in params
-
-    def test_todo_title_is_added_unless_the_prompt_covers_it(self) -> None:
-        assert background_authorization(
-            ["check calendar and brief me"], execution_mode="background", todo_title="Brief me"
-        ) == ["check calendar and brief me", "Tracked todo: Brief me"]
-        assert background_authorization(
-            ["Brief me on today"], execution_mode="background", todo_title="Brief me"
-        ) == ["Brief me on today"]
-
-    def test_a_run_with_no_schedule_text_is_unchanged(self) -> None:
-        turns = ["health check"]
-        assert background_authorization(turns, execution_mode="background") is turns
 
 
 # ---------------------------------------------------------------------------
@@ -1228,25 +1153,6 @@ class TestBuildAgentConfigLangfuseWiring:
 
         assert "langfuse_tags" not in config["configurable"]
         assert "langfuse_tags" not in config["metadata"]
-
-
-class TestBuildAgentConfigWorkflowInheritance:
-    async def test_a_workflow_without_a_title_inherits_the_documented_defaults(self):
-        """No title and no notify preference still produce a titled-by-empty-string, notify-by-default config."""
-
-        config = await build_agent_config(
-            identity=AgentIdentity(
-                conversation_id=CONV_ID,
-                user=FAKE_USER,
-                agent_name="executor",
-            ),
-            thread=AgentThread(base_configurable={"workflow_id": "wf_123"}),
-        )
-
-        configurable = config["configurable"]
-        assert configurable["workflow_id"] == "wf_123"
-        assert configurable["workflow_title"] == ""
-        assert configurable["workflow_delivery"] is WorkflowDelivery.NOW
 
 
 class TestBuildAgentConfigAskTurnInheritance:

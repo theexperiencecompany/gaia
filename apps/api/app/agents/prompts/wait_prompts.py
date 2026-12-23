@@ -1,6 +1,6 @@
 """What a waiter is told once the user did what GAIA asked: what is done, and how to pick back up.
 
-Read by the agent model (a chat's executor, a tracked todo run, a workflow run), never shown
+Read by the agent model (a chat's executor, a task's run), never shown
 to the user as-is.
 """
 
@@ -13,9 +13,6 @@ from app.constants.waits import WaitCondition
 WAIT_MET_SENTENCES = MappingProxyType(
     {
         WaitCondition.INTEGRATION_CONNECTED: "The user just connected {name}.",
-        WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: (
-            'The user just finished setting up the trigger of the workflow "{name}".'
-        ),
     }
 )
 
@@ -30,12 +27,6 @@ WAIT_MET_ENTRY = (
     "be undone, make the call for that action; never stop at describing it.\n"
     "Report what you found the way a person would: lead with the point, in plain words, "
     "without announcing what they did at length."
-)
-
-
-#: Why a tracked todo woke when the user did what it was waiting on; the note at the top says what.
-WAIT_MET_WAKE_REASON: Final = (
-    "The user did what this todo was waiting on, as the note at the top says."
 )
 
 

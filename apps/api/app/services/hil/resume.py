@@ -1,101 +1,67 @@
-"""Resume driver: wake a background owner parked on a decided approval.
+"""Wake a task parked on an approval once it is decided.
 
-Live runs get the ticket through the executor inbox. Background runs have no
-live run to wake, so an approval RE-ENQUEUES the owning work carrying the ticket
-(that resume is the one continuation), and a denial leaves a trace where the
-owner actually looks:
-
-- Tracked todos: log the grant on the todo's activity and re-enqueue the todo
-  in its parked conversation, which redeems the ticket; a denial is recorded on
-  the same log, which its next run reads.
-- Workflows: re-queue with the ticket in the trigger context, so the run
-  redeems it and continues with the trace in its conversation.
-
-Every resume costs a fresh human tap, so no count cap is needed; one that
-cannot be enqueued raises, and the decision's hand-off is retried by the sweeper.
+A live run gets the ticket through the executor inbox. A task's run has ended by then, so the
+decision is kept as an event of the task: its next run goes on where the parked one stopped,
+with the ticket after a yes, or with what the user said after a no. An answer that cannot be
+kept raises, and the decision's hand-off is retried by the sweeper.
 """
 
-from app.constants.hil import APPROVAL_TICKET_CONTEXT_KEY
-from app.constants.todos import TodoActivityEvent
+from datetime import UTC, datetime
+
+from app.db.repositories.task_events import task_event_repository
+from app.db.repositories.task_triggers import task_trigger_repository
 from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument
+from app.models.task_models import TaskAnswer
 from app.services.analytics_service import capture
-from app.services.hil.errors import ResumeNotQueuedError, UnknownResumeOwnerError
-from app.services.hil.prompts import RESUMED_WORKFLOW_LEAD
+from app.services.hil.errors import UnknownResumeOwnerError
+from app.services.hil.prompts import TASK_DENIED_NOTE, TASK_EXPIRED_NOTE
 from app.services.hil.ticket import approval_ticket
-from app.services.todo_activity import record_todo_activity
-from app.services.workflow.queue_service import WorkflowQueueService
-from app.utils.redis_utils import RedisPoolManager
-from app.workers.queue import enqueue_worker_job
+from app.services.tasks.state import starts_again
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import HilResumed
+from shared.py.approvals import ApprovalOutcome
 
 
-async def resume_owner_after_approval(
+async def resume_task_after_approval(
     row: ApprovalLedgerDocument, decision: ApprovalDecided
 ) -> None:
-    """Re-enqueue the background owner parked on this approved row; the decision's hand-off lease makes it once."""
-    match row.owner_run_type:
-        case "todo":
-            await _resume_todo(row)
-        case "workflow":
-            await _resume_workflow(row, decision)
-        case _:
-            raise UnknownResumeOwnerError(row.approval_id, row.owner_run_type)
-
-
-async def record_owner_deny(row: ApprovalLedgerDocument, feedback: str | None) -> None:
-    """Leave a denial trace where a background owner looks. Never raises."""
-    if row.owner_run_type != "todo" or not row.owner_id:
-        return
-    await record_todo_activity(
-        row.owner_id,
+    """Keep the ticket for the run that goes on where the parked one stopped."""
+    if row.owner_run_type != "task" or not row.owner_id:
+        raise UnknownResumeOwnerError(row.approval_id, row.owner_run_type)
+    kept = await task_event_repository.answer(
         row.user_id,
-        TodoActivityEvent.APPROVAL_DENIED,
-        {"approval": row.approval_id, "action": row.summary}
-        | ({"feedback": feedback} if feedback else {}),
+        row.owner_id,
+        f"approval:{row.approval_id}",
+        TaskAnswer(
+            note=approval_ticket(row, decision),
+            conversation_id=row.conversation_id,
+            approved=row.summary,
+        ),
+        datetime.now(UTC),
     )
+    if kept:
+        capture(UserId(row.user_id), HilResumed(approval_id=row.approval_id, owner_run_type="task"))
 
 
-async def _resume_todo(row: ApprovalLedgerDocument) -> None:
-    """Resume in the PARKED conversation so the receipt joins the run's own thread.
+async def tell_task_no(row: ApprovalLedgerDocument, outcome: ApprovalOutcome) -> None:
+    """Let a task go on without what the user refused or never answered; raises when that is not kept.
 
-    The lock/defer machinery stays the arbiter of concurrency, exactly like a
-    scheduled fire. The grant is logged here, at the hand-off, because
-    the resume job itself may be deferred and run again.
+    A plain no to a task that comes round again by itself needs no run: it was not done, and that is all.
     """
-    await record_todo_activity(
-        row.owner_id,
+    task_id = row.owner_id or ""
+    if outcome is ApprovalOutcome.DENIED and row.feedback is None:
+        triggers = await task_trigger_repository.for_tasks(row.user_id, [task_id])
+        if starts_again(triggers.get(task_id, [])):
+            return
+    said = f' They said: "{row.feedback}".' if row.feedback else ""
+    note = TASK_DENIED_NOTE if outcome is ApprovalOutcome.DENIED else TASK_EXPIRED_NOTE
+    await task_event_repository.answer(
         row.user_id,
-        TodoActivityEvent.APPROVAL_GRANTED,
-        {"approval": row.approval_id, "action": row.summary},
-    )
-    pool = await RedisPoolManager.get_pool()
-    await enqueue_worker_job(
-        pool,
-        "resume_tracked_todo",
-        row.owner_id,
-        row.conversation_id,
-        row.approval_id,
-        row.summary,
-    )
-    capture(UserId(row.user_id), HilResumed(approval_id=row.approval_id, owner_run_type="todo"))
-
-
-async def _resume_workflow(row: ApprovalLedgerDocument, decision: ApprovalDecided) -> None:
-    """Re-queue the workflow with the ticket in its trigger context, so the run redeems the granted step.
-
-    Re-enters through the normal queue; the ticket names the approval, so the deterministic job id
-    dedups a racing re-fire.
-    """
-    queued = await WorkflowQueueService.queue_workflow_execution(
-        row.owner_id,
-        row.user_id,
-        {APPROVAL_TICKET_CONTEXT_KEY: f"{RESUMED_WORKFLOW_LEAD}\n{approval_ticket(row, decision)}"},
-    )
-    if not queued:
-        raise ResumeNotQueuedError(row.approval_id, row.owner_run_type)
-    capture(
-        UserId(row.user_id),
-        HilResumed(approval_id=row.approval_id, owner_run_type="workflow"),
+        task_id,
+        f"approval:{row.approval_id}",
+        TaskAnswer(
+            note=note.format(action=row.summary, said=said), conversation_id=row.conversation_id
+        ),
+        datetime.now(UTC),
     )

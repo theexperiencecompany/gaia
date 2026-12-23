@@ -1445,14 +1445,15 @@ def _doc_run(thread_id: str, call_id: str) -> RunnableConfig:
             "user_id": USER_ID,
             "thread_id": thread_id,
             "execute_call_id": call_id,
-            "workflow_id": "wf_1",
+            "active_task_id": "task_1",
+            "task_run_id": "run_1",
         }
     }
 
 
 @pytest.mark.usefixtures("fake_redis")
 class TestDocCreateOnce:
-    """The logical guard: a re-fired workflow must not create the same document twice."""
+    """The logical guard: a task run again must not create the same document twice."""
 
     async def test_a_second_run_with_a_new_call_id_reuses_the_document(self) -> None:
         tool = _doc_tool()
@@ -1461,7 +1462,8 @@ class TestDocCreateOnce:
                 "user_id": USER_ID,
                 "thread_id": "t1",
                 "execute_call_id": "call-1",
-                "workflow_id": "wf_1",
+                "active_task_id": "task_1",
+                "task_run_id": "run_1",
             }
         }
         second_config: RunnableConfig = {
@@ -1469,7 +1471,8 @@ class TestDocCreateOnce:
                 "user_id": USER_ID,
                 "thread_id": "t2",
                 "execute_call_id": "call-2",
-                "workflow_id": "wf_1",
+                "active_task_id": "task_1",
+                "task_run_id": "run_1",
             }
         }
         data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
@@ -1496,7 +1499,8 @@ class TestDocCreateOnce:
                 "user_id": USER_ID,
                 "thread_id": "t1",
                 "execute_call_id": "call-1",
-                "workflow_id": "wf_1",
+                "active_task_id": "task_1",
+                "task_run_id": "run_1",
             }
         }
 
@@ -1506,7 +1510,8 @@ class TestDocCreateOnce:
                 "user_id": USER_ID,
                 "thread_id": "t2",
                 "execute_call_id": "call-2",
-                "workflow_id": "wf_1",
+                "active_task_id": "task_1",
+                "task_run_id": "run_1",
             }
         }
         await _create_in_graph(tool, other, {"title": "A", "markdown_text": "two"})
@@ -1537,7 +1542,8 @@ class TestDocCreateOnce:
                 "user_id": USER_ID,
                 "thread_id": "t1",
                 "execute_call_id": "call-1",
-                "workflow_id": "wf_1",
+                "active_task_id": "task_1",
+                "task_run_id": "run_1",
             }
         }
         other: RunnableConfig = {
@@ -1545,7 +1551,8 @@ class TestDocCreateOnce:
                 "user_id": USER_ID,
                 "thread_id": "t2",
                 "execute_call_id": "call-2",
-                "workflow_id": "wf_1",
+                "active_task_id": "task_1",
+                "task_run_id": "run_1",
             }
         }
         data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
@@ -1569,7 +1576,8 @@ class TestDocCreateOnce:
                     "user_id": USER_ID,
                     "thread_id": thread,
                     "execute_call_id": call,
-                    "workflow_id": "wf_1",
+                    "active_task_id": "task_1",
+                    "task_run_id": "run_1",
                 }
             }
 
@@ -1592,7 +1600,8 @@ class TestDocCreateOnce:
                     "user_id": USER_ID,
                     "thread_id": thread,
                     "execute_call_id": call,
-                    "workflow_id": "wf_1",
+                    "active_task_id": "task_1",
+                    "task_run_id": "run_1",
                 }
             }
 
@@ -1619,7 +1628,7 @@ class TestDocCreateOnce:
 
 _DOC_TOOL = "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
 _DOC_ARGS: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
-_WF_CONFIG: RunnableConfig = {"configurable": {"workflow_id": "wf_1"}}
+_WF_CONFIG: RunnableConfig = {"configurable": {"active_task_id": "task_1", "task_run_id": "run_1"}}
 
 
 def _choice(account_id: str, *, primary: bool) -> AccountChoice:
@@ -1647,7 +1656,7 @@ class TestDocCreateGuard:
         with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=None):
             key, prior = await _doc_create_guard(USER_ID, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG)
 
-        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS)
+        assert key == doc_create_key(USER_ID, "task_1", _DOC_TOOL, _DOC_ARGS)
         assert prior is None
 
     async def test_the_account_segment_is_part_of_the_key(self) -> None:
@@ -1657,7 +1666,7 @@ class TestDocCreateGuard:
                 USER_ID, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG, "ca_personal"
             )
 
-        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS, "ca_personal")
+        assert key == doc_create_key(USER_ID, "task_1", _DOC_TOOL, _DOC_ARGS, "ca_personal")
         assert prior is None
         claimed.assert_awaited_once_with(key)
 
@@ -1692,7 +1701,7 @@ class TestDocCreateGuard:
         ):
             key, result = await _doc_create_guard(USER_ID, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG)
 
-        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS)
+        assert key == doc_create_key(USER_ID, "task_1", _DOC_TOOL, _DOC_ARGS)
         assert result is not None
         assert result.ok is True
         assert result.resolved_name == _DOC_TOOL

@@ -73,6 +73,10 @@ _RESERVED_EVENT_KEYS = frozenset(
     }
 )
 
+# What wide_task() itself puts on the event. A setter that writes one replaces it for the rest of
+# the job or request, and every reader of the ambient event (LLM metering among them) breaks on it.
+_BOUNDARY_KEYS = frozenset({"task"})
+
 # Ratchet allowlist of path suffixes that legitimately use loguru/logging
 # directly. Remove an entry when it is migrated; never add one.
 ALLOWLIST_SUFFIXES: tuple[str, ...] = (
@@ -132,13 +136,16 @@ def _reserved_key_calls(tree: ast.Module) -> list[tuple[int, str]]:
         # set_ns keywords merge UNDER the namespace — only the namespace
         # argument itself is a top-level write, so it is the sole collision
         # candidate (and only when it is a literal that can be compared).
+        taken = _RESERVED_EVENT_KEYS | (
+            _BOUNDARY_KEYS if func.attr in _EVENT_SETTER_METHODS else frozenset()
+        )
         if func.attr == "set_ns":
             namespace = (
                 node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else None
             )
-            reserved = [str(namespace)] if namespace in _RESERVED_EVENT_KEYS else []
+            reserved = [str(namespace)] if namespace in taken else []
         else:
-            reserved = sorted(kw.arg for kw in node.keywords if kw.arg in _RESERVED_EVENT_KEYS)
+            reserved = sorted(kw.arg for kw in node.keywords if kw.arg in taken)
         if reserved:
             hits.append((node.lineno, f"{func.value.id}.{func.attr}({', '.join(reserved)}=...)"))
     return hits
@@ -206,7 +213,7 @@ def check(files: list[Path]) -> list[Violation]:
                     path=path,
                     line=line,
                     detail=f"reserved wide-event key ({detail})",
-                    fix="rename the field to a domain-specific name — time/level/message/logger/module/line/worker are the JSON line's core keys, and the sink re-emits collisions as ctx_<key>",
+                    fix="rename the field to a domain-specific name — time/level/message/logger/module/line/worker are the JSON line's core keys, which the sink re-emits as ctx_<key>, and task is the background job's name",
                 )
             )
         for line, detail in _interpolated_message_calls(tree):

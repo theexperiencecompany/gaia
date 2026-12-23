@@ -28,11 +28,7 @@ from app.models.notification.details_models import (
     ApprovalNotification,
     NotificationDetails,
     QuestionNotification,
-    ReminderNotification,
-    TodoFailedNotification,
-    TodoNotification,
-    WorkflowCompletedNotification,
-    WorkflowFailedNotification,
+    TaskNotification,
 )
 from app.models.notification.notification_models import (
     ActionConfig,
@@ -111,7 +107,7 @@ class TestStorage:
             channels=[ChannelConfig(channel_type="telegram", priority=2)],
             message_class=ProactiveMessageClass.USER_TIMED,
             conversation_id=CONVERSATION_ID,
-            message="Your todo finished.",
+            message="Your task finished.",
         )
         stored = await repo.create(_record("uuid-1", original_request=request))
 
@@ -402,7 +398,7 @@ async def test_a_redirect_that_keeps_the_notification_open_leaves_its_status(rep
     action = NotificationAction(
         type=ActionType.REDIRECT,
         label="Open",
-        config=ActionConfig(redirect=RedirectConfig(url="/todos", close_notification=False)),
+        config=ActionConfig(redirect=RedirectConfig(url="/tasks", close_notification=False)),
     )
     request = _request(
         "redirect", content=NotificationContent(title="t", body="b", actions=[action])
@@ -422,34 +418,21 @@ async def test_a_redirect_that_keeps_the_notification_open_leaves_its_status(rep
     assert executed.executed is True
 
 
-TODO_ID = "6812f0b3c9a14e2b7d5a9101"
-WORKFLOW_ID = "6812f0b3c9a14e2b7d5a9102"
-REMINDER_ID = "6812f0b3c9a14e2b7d5a9103"
+TASK_ID = "6812f0b3c9a14e2b7d5a9101"
 APPROVAL_ID = "approval-1"
 #: The bind values every PARENTS statement draws on.
 PARENT_KEYS = {
     "user": USER,
-    "todo": TODO_ID,
-    "workflow": WORKFLOW_ID,
-    "reminder": REMINDER_ID,
+    "task": TASK_ID,
     "approval": APPROVAL_ID,
     "conversation": CONVERSATION_ID,
 }
 #: (insert, delete) for each kind of row a notification's details name.
 PARENTS: dict[str, tuple[str, str]] = {
-    "todo": (
-        "INSERT INTO todos (id, user_id, title) VALUES (:todo, :user, 'Pay rent')",
-        "DELETE FROM todos WHERE id = :todo",
-    ),
-    "workflow": (
-        "INSERT INTO workflows (id, user_id, title, trigger_type, delivery, created_at) "
-        "VALUES (:workflow, :user, 'Digest', 'manual', 'now', now())",
-        "DELETE FROM workflows WHERE id = :workflow",
-    ),
-    "reminder": (
-        "INSERT INTO reminders (id, user_id, payload) "
-        'VALUES (:reminder, :user, \'{"title": "t", "body": "b"}\')',
-        "DELETE FROM reminders WHERE id = :reminder",
+    "task": (
+        "INSERT INTO tasks (id, user_id, title, assignee, origin)"
+        " VALUES (:task, :user, 'Pay rent', 'gaia', 'chat')",
+        "DELETE FROM tasks WHERE id = :task",
     ),
     "approval": (
         "INSERT INTO approval_ledger (approval_id, conversation_id, user_id, fingerprint, tool_name)"
@@ -463,44 +446,16 @@ PARENTS: dict[str, tuple[str, str]] = {
 }
 #: Every typed detail column, read back by name.
 DETAIL_COLUMNS_SQL = (
-    "SELECT request_todo_id, request_workflow_id, request_reminder_id, request_approval_id,"
+    "SELECT request_task_id, request_approval_id,"
     " request_details_conversation_id, request_details FROM notifications"
 )
 #: (details naming a row, the kind of row, the column its id is stored in, the field holding it)
 DETAIL_REFERENCES = [
     (
-        TodoNotification(kind=NotificationKind.TODO, todo_id=TODO_ID),
-        "todo",
-        "request_todo_id",
-        "todo_id",
-    ),
-    (
-        TodoFailedNotification(kind=NotificationKind.TODO_FAILED, todo_id=TODO_ID, retry_count=3),
-        "todo",
-        "request_todo_id",
-        "todo_id",
-    ),
-    (
-        ReminderNotification(kind=NotificationKind.REMINDER, reminder_id=REMINDER_ID),
-        "reminder",
-        "request_reminder_id",
-        "reminder_id",
-    ),
-    (
-        WorkflowFailedNotification(kind=NotificationKind.WORKFLOW_FAILED, workflow_id=WORKFLOW_ID),
-        "workflow",
-        "request_workflow_id",
-        "workflow_id",
-    ),
-    (
-        WorkflowCompletedNotification(
-            kind=NotificationKind.WORKFLOW_COMPLETED,
-            workflow_id=WORKFLOW_ID,
-            conversation_id=CONVERSATION_ID,
-        ),
-        "conversation",
-        "request_details_conversation_id",
-        "conversation_id",
+        TaskNotification(kind=NotificationKind.TASK, task_id=TASK_ID),
+        "task",
+        "request_task_id",
+        "task_id",
     ),
     (
         ApprovalNotification(
@@ -554,9 +509,9 @@ class TestDetailReferences:
         assert fetched.original_request.details == details.model_copy(update={field: None})
 
     async def test_a_detail_cannot_name_another_users_row(self, repo):
-        details = TodoNotification(kind=NotificationKind.TODO, todo_id=TODO_ID)
+        details = TaskNotification(kind=NotificationKind.TASK, task_id=TASK_ID)
 
-        with pytest.raises(RepositoryError, match="notifications_request_todo_id_user_id_fkey"):
+        with pytest.raises(RepositoryError, match="notifications_request_task_id_user_id_fkey"):
             await repo.create(
                 _record("n", OTHER, original_request=_request("n", OTHER, details=details))
             )

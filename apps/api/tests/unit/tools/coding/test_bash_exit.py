@@ -129,7 +129,7 @@ def test_metrics_failure_does_not_break_exit_code_recording(
 
 async def test_a_command_refused_before_it_runs_is_a_failed_run() -> None:
     request = bash_tool._BashRequest(
-        command="  ", cwd="", timeout=5, background=False, run_todo_id=None
+        command="  ", cwd="", timeout=5, background=False, task_id=None
     )
 
     result = await bash_tool._run_bash(

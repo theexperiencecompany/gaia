@@ -25,7 +25,7 @@ class CountName(StrEnum):
     DONE = GroupState.DONE.value
     IN_PROGRESS = GroupState.IN_PROGRESS.value
     WHILE_AWAY = "while_away"
-    #: The user's own todos in GAIA, never another app's tasks: the name says which list.
+    #: The user's own tasks in GAIA, never another app's tasks: the name says which list.
     OPEN_TODOS = "gaia_todos"
     OVERDUE_TODOS = "overdue_gaia_todos"
     #: GAIA's open tracked work, each subject once, however much the brief places.

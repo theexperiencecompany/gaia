@@ -2,62 +2,40 @@
 import type { Metadata } from "next";
 import { describe, expect, it } from "vitest";
 
-import type { UseCase } from "@/types/features/workflowTypes";
 import { generateUseCaseMetadata } from "@/utils/seoUtils";
 import {
   generateUseCaseDescription,
   generateUseCaseTitle,
 } from "@/utils/useCaseMeta";
+import { template } from "./fixtures/template";
 
-/** One workflow step per tool category, as the explore API returns them. */
-function stepsFor(categories: readonly string[]): UseCase["steps"] {
-  return categories.map((category, index) => ({
-    id: `step_${index}`,
-    title: category,
-    description: "",
-    category,
-  }));
-}
+const GMAIL = { id: "gmail", name: "Gmail" };
+const CALENDAR = { id: "googlecalendar", name: "Google Calendar" };
 
-/** Shapes of production explore workflows (/workflows/explore). */
-function makeUseCase(overrides: Partial<UseCase> = {}): UseCase {
-  const integrations = overrides.integrations ?? ["reminders"];
-  return {
-    title: "Rent Reminder",
-    description:
-      "A heads-up three days before month-end, so rent is never late.",
-    action_type: "workflow",
-    categories: ["featured"],
-    published_id: "id",
-    slug: "rent-reminder",
-    trigger_config: { type: "schedule" },
-    integrations,
-    steps: stepsFor(integrations),
-    ...overrides,
-  };
-}
-
-const INBOX_TRIAGE = makeUseCase({
+const INBOX_TRIAGE = template({
   title: "Inbox Triage",
-  description:
-    "Daily digest: triages the last day's emails and creates todos for action items.",
-  integrations: ["gmail", "gaia", "todos"],
+  summary:
+    "Daily digest: triages the last day's emails and makes tasks for action items.",
+  apps: [GMAIL],
   slug: "inbox-triage",
 });
 
-const MEETING_BRIEFING = makeUseCase({
+const MEETING_BRIEFING = template({
   title: "Meeting Briefing",
-  description:
-    "Researches attendees and prepares a briefing before each meeting.",
-  integrations: ["googlecalendar", "gmail", "gaia"],
-  trigger_config: { type: "integration" },
+  summary: "Researches attendees and prepares a briefing before each meeting.",
+  apps: [CALENDAR, GMAIL],
+  trigger: {
+    kind: "event",
+    cron: null,
+    trigger_name: "calendar_event_starting_soon",
+  },
   slug: "meeting-briefing",
 });
 
-const LONG_TITLE = makeUseCase({
+const LONG_TITLE = template({
   title:
     "Weekly Cross-Team Engineering Retrospective and Planning Digest for Leads",
-  integrations: ["github", "googlecalendar"],
+  apps: [{ id: "github", name: "GitHub" }, CALENDAR],
 });
 
 /** The title as rendered: the /use-cases layout drops the root template, so only an absolute title is shown as built. */
@@ -73,8 +51,8 @@ function renderedTitle(metadataTitle: Metadata["title"]): string {
 }
 
 describe("generateUseCaseTitle", () => {
-  it("leads with 'AI <task>' and names the external apps, not GAIA's built-in steps", () => {
-    expect(generateUseCaseTitle(makeUseCase())).toBe(
+  it("leads with 'AI <task>' and names the apps it uses", () => {
+    expect(generateUseCaseTitle(template())).toBe(
       "AI Rent Reminder: Automated Workflow",
     );
     expect(generateUseCaseTitle(INBOX_TRIAGE)).toBe(
@@ -87,14 +65,14 @@ describe("generateUseCaseTitle", () => {
 
   it("does not double an AI or Workflow already in the title", () => {
     const title = generateUseCaseTitle(
-      makeUseCase({ title: "AI Morning Workflow", integrations: [] }),
+      template({ title: "AI Morning Workflow" }),
     );
     expect(title).toBe("AI Morning Workflow");
   });
 
   it("renders within 60 characters including the brand suffix", () => {
     for (const input of [
-      makeUseCase(),
+      template(),
       INBOX_TRIAGE,
       MEETING_BRIEFING,
       LONG_TITLE,
@@ -108,10 +86,8 @@ describe("generateUseCaseTitle", () => {
   });
 
   it("picks a longer candidate over one too short to describe the page", () => {
-    const shortTitle = makeUseCase({
+    const shortTitle = template({
       title: "Plan",
-      integrations: ["general"],
-      steps: stepsFor(["general"]),
     });
     const rendered = renderedTitle(generateUseCaseMetadata(shortTitle).title);
     expect(rendered.length, rendered).toBeGreaterThanOrEqual(30);
@@ -127,26 +103,29 @@ describe("generateUseCaseTitle", () => {
 });
 
 describe("generateUseCaseDescription", () => {
-  it("adds steps, apps and trigger to the short API summary to reach 120-160 chars", () => {
-    expect(generateUseCaseDescription(makeUseCase())).toBe(
-      "A heads-up three days before month-end, so rent is never late. A 1-step GAIA workflow using Reminders. Runs on a schedule. Add it to your GAIA from this page.",
+  it("adds the apps and when it runs to the short summary, within the snippet", () => {
+    expect(generateUseCaseDescription(template())).toBe(
+      "A heads-up three days before month-end, so rent is never late. Runs on a schedule. Add it to your GAIA from this page.",
     );
-    for (const input of [makeUseCase(), INBOX_TRIAGE, MEETING_BRIEFING]) {
+    expect(generateUseCaseDescription(MEETING_BRIEFING)).toContain(
+      "A GAIA workflow using Google Calendar and Gmail.",
+    );
+    for (const input of [template(), INBOX_TRIAGE, MEETING_BRIEFING]) {
       const desc = generateUseCaseDescription(input);
-      expect(desc.length, desc).toBeGreaterThanOrEqual(120);
+      expect(desc.length, desc).toBeGreaterThanOrEqual(110);
       expect(desc.length, desc).toBeLessThanOrEqual(160);
     }
   });
 
-  it("lists GAIA's apps without naming GAIA twice", () => {
-    expect(generateUseCaseDescription(INBOX_TRIAGE)).toContain(
-      "A 3-step GAIA workflow using Gmail and Todos.",
+  it("says one with nothing to start it runs when you need it", () => {
+    expect(generateUseCaseDescription(template({ trigger: null }))).toContain(
+      "Run it whenever you need it.",
     );
   });
 
   it("trims a summary longer than the snippet at a word with an ellipsis", () => {
     const desc = generateUseCaseDescription(
-      makeUseCase({ description: "word ".repeat(60) }),
+      template({ summary: "word ".repeat(60) }),
     );
     expect(desc.length).toBeLessThanOrEqual(160);
     expect(desc.endsWith("word…")).toBe(true);

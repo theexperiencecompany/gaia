@@ -21,7 +21,7 @@ from app.services.email import (
 from app.services.email.senders import (
     LIMIT_EMAIL_WINDOW,
     send_limit_reached_email,
-    send_workflows_paused_email,
+    send_tasks_paused_email,
 )
 from app.services.providers.provider_credentials_service import ProviderConfig
 from tests.helpers import captured_wide_event
@@ -236,7 +236,7 @@ class TestSendInactiveUserEmail:
 
 
 # ===========================================================================
-# Async: send_workflows_paused_email (shares weekly dedupe with the upsell)
+# Async: send_tasks_paused_email (shares weekly dedupe with the upsell)
 # ===========================================================================
 
 
@@ -259,14 +259,14 @@ class TestSendWorkflowsPausedEmail:
             ) as claim,
         ):
             get.return_value = _limit_email_user()
-            sent = await send_workflows_paused_email("user-1")
+            sent = await send_tasks_paused_email("user-1")
 
         assert sent is True
         get.assert_awaited_once_with("user-1")
-        assert mock_render.call_args[0][0] == "workflows_paused.html"
+        assert mock_render.call_args[0][0] == "tasks_paused.html"
         assert mock_render.call_args[1] == {
             "user_name": "Alice",
-            "workflows_url": f"{settings.FRONTEND_URL}/workflows",
+            "tasks_url": f"{settings.FRONTEND_URL}/tasks",
             "pricing_url": f"{settings.FRONTEND_URL}/pricing",
             "contact_email": CONTACT_EMAIL,
         }
@@ -289,7 +289,7 @@ class TestSendWorkflowsPausedEmail:
             ),
         ):
             get.return_value = _limit_email_user(datetime.now(UTC) - timedelta(days=2))
-            sent = await send_workflows_paused_email("user-1")
+            sent = await send_tasks_paused_email("user-1")
 
         assert sent is False
         mock_send.assert_not_called()
@@ -421,7 +421,7 @@ class TestTheWeeklyWindowIsClaimedNotJustRead:
         ):
             get.return_value = _limit_email_user(previously)
             with pytest.raises(RuntimeError):
-                await send_workflows_paused_email("user-1")
+                await send_tasks_paused_email("user-1")
 
         release.assert_awaited_once_with("user-1", previously)
 

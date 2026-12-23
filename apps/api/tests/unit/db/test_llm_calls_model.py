@@ -122,7 +122,7 @@ def test_the_document_round_trips_every_field_it_was_given() -> None:
         lane_thread=f"executor_{CONVERSATION}",
         root_request_id="req-1",
         workflow_id="wf-1",
-        workflow_execution_id="exec_wf-1_ab12cd34",
+        task_run_id="exec_wf-1_ab12cd34",
         job_id="job-9",
         task_name="run_workflow",
         duration_ms=1843,
@@ -141,8 +141,7 @@ def test_every_optional_identifier_defaults_to_none_rather_than_a_placeholder() 
     assert doc.provider is None
     assert doc.model_served is None
     assert doc.generation_id is None
-    assert doc.workflow_id is None
-    assert doc.workflow_execution_id is None
+    assert doc.task_run_id is None
     assert doc.job_id is None
     assert doc.task_name is None
     assert doc.duration_ms is None

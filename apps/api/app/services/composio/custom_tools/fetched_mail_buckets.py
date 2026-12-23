@@ -1,6 +1,6 @@
-"""The seam where a tracked todo run's own Gmail fetch meets the Inbox desk's mail buckets.
+"""The seam where a task run's own Gmail fetch meets the Inbox desk's mail buckets.
 
-The bucketing reads the desk's todo and asks JEV, both above this Composio layer, so
+The bucketing reads the desk's task and asks JEV, both above this Composio layer, so
 startup installs it here instead of this layer importing it back.
 """
 
@@ -17,7 +17,7 @@ _installed: list[FetchedMailBucketer] = []
 
 
 def install_fetched_mail_bucketer(bucketer: FetchedMailBucketer) -> None:
-    """Install what buckets a todo run's fetch; startup calls it once per process."""
+    """Install what buckets a task run's fetch; startup calls it once per process."""
     _installed[:] = [bucketer]
 
 

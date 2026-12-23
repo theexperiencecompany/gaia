@@ -16,13 +16,13 @@ from app.agents.core.outcome_review import (
     record_folded_work,
     review_outcome,
     review_state,
-    todo_left_asleep,
+    task_left_asleep,
     work_calls,
 )
-from app.agents.prompts import todo_prompts
-from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
+from app.agents.prompts import task_run_prompts
+from app.agents.prompts.task_run_prompts import TASK_REARM_BRIEF
 from app.agents.tools.finish_task_tool import finish_task
-from app.agents.tools.todo_tools import Todo
+from app.agents.tools.step_tools import Step
 from app.constants.agents import OutcomeState
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
@@ -53,8 +53,8 @@ def _finish(outcome: str | None) -> list[AnyMessage]:
     return _call(FINISH_TASK_NAME, args, "finish")
 
 
-#: The problem a run that spent its todo's check without setting another is fed back.
-LEFT_ASLEEP = "the todo was left open with no next check, so nothing will look at it again"
+#: The problem a run that spent its task's check without setting another is fed back.
+LEFT_ASLEEP = "the task was left open with no next check, so nothing will look at it again"
 
 
 def _task() -> HumanMessage:
@@ -123,20 +123,20 @@ class TestWorkCalls:
 
 class TestReviewOutcome:
     def test_no_declared_outcome_is_never_verified(self) -> None:
-        review = review_outcome([_task(), *_call("create_todo", {}, "c1"), *_finish(None)])
+        review = review_outcome([_task(), *_call("create_task", {}, "c1"), *_finish(None)])
 
         assert review.declared is None
         assert not review.verified
 
     def test_done_backed_by_a_successful_call_is_verified(self) -> None:
-        review = review_outcome([_task(), *_call("create_todo", {}, "c1"), *_finish("done")])
+        review = review_outcome([_task(), *_call("create_task", {}, "c1"), *_finish("done")])
 
         assert review.declared is OutcomeState.DONE
         assert review.verified
 
     def test_done_with_only_a_failed_call_is_not_verified(self) -> None:
         review = review_outcome(
-            [_task(), *_call("create_todo", {}, "c1", error=True), *_finish("done")]
+            [_task(), *_call("create_task", {}, "c1", error=True), *_finish("done")]
         )
 
         assert review == OutcomeReview(
@@ -158,7 +158,7 @@ class TestReviewOutcome:
 
         assert review == OutcomeReview(
             OutcomeState.SCHEDULE,
-            "schedule was declared but no tracked todo was scheduled to wake GAIA",
+            "schedule was declared but no task of yours was left to wake you",
         )
 
     def test_a_reminder_backs_done_for_a_plain_remind_me(self) -> None:
@@ -168,25 +168,23 @@ class TestReviewOutcome:
 
         assert review.verified
 
-    def test_schedule_backed_by_a_scheduled_tracked_todo_is_verified(self) -> None:
+    def test_schedule_backed_by_a_scheduled_task_is_verified(self) -> None:
         review = review_outcome(
             [
                 _task(),
-                *_call(
-                    "create_tracked_todo", {"title": "visa", "scheduled_at": "2026-10-30"}, "c1"
-                ),
+                *_call("create_task", {"title": "visa", "check_again": "2026-10-30"}, "c1"),
                 *_finish("schedule"),
             ]
         )
 
         assert review.verified
 
-    def test_a_tracked_todo_with_only_a_due_date_does_not_back_schedule(self) -> None:
-        """Seen live: a due_date-only tracked todo for 'make sure I don't forget' never wakes."""
+    def test_a_task_with_only_a_due_date_does_not_back_schedule(self) -> None:
+        """Seen live: a due_date-only task for 'make sure I don't forget' never wakes."""
         review = review_outcome(
             [
                 _task(),
-                *_call("create_tracked_todo", {"title": "tax", "due_date": "2026-11-20"}, "c1"),
+                *_call("create_task", {"title": "tax", "due": "2026-11-20"}, "c1"),
                 *_finish("schedule"),
             ]
         )
@@ -199,7 +197,7 @@ class TestReviewOutcome:
                 _task(),
                 *_call(
                     "execute",
-                    {"tool_name": "create_tracked_todo", "data": {"recurrence": "weekly"}},
+                    {"tool_name": "create_task", "data": {"starts": [{"every": "weekly"}]}},
                     "c1",
                 ),
                 *_finish("schedule"),
@@ -215,7 +213,7 @@ class TestReviewOutcome:
                 _task(),
                 *_call(
                     "execute",
-                    {"tool_name": "create_tracked_todo", "data": '{"recurrence": "weekly"}'},
+                    {"tool_name": "create_task", "data": '{"starts": [{"every": "weekly"}]}'},
                     "c1",
                 ),
                 *_finish("schedule"),
@@ -225,15 +223,18 @@ class TestReviewOutcome:
         assert review.verified
 
     def test_subscribe_needs_a_trigger_watch(self) -> None:
-        unbacked = review_outcome(
-            [_task(), *_call("create_tracked_todo", {}, "c1"), *_finish("subscribe")]
-        )
+        unbacked = review_outcome([_task(), *_call("create_task", {}, "c1"), *_finish("subscribe")])
         backed = review_outcome(
-            [_task(), *_call("subscribe_todo_to_trigger", {}, "c1"), *_finish("subscribe")]
+            [
+                _task(),
+                *_call("start_task_when", {"task_id": "t", "start": {"event": "x"}}, "c1"),
+                *_finish("subscribe"),
+            ]
         )
 
         assert unbacked == OutcomeReview(
-            OutcomeState.SUBSCRIBE, "subscribe was declared but no trigger watch was set"
+            OutcomeState.SUBSCRIBE,
+            "subscribe was declared but no task of yours listens for anything",
         )
         assert backed.verified
 
@@ -272,7 +273,7 @@ class TestTheRunSaysItFoundNothingForTheUser:
 
         assert review == OutcomeReview(
             OutcomeState.SCHEDULE,
-            "schedule was declared but no tracked todo was scheduled to wake GAIA",
+            "schedule was declared but no task of yours was left to wake you",
             nothing_for_user=True,
         )
 
@@ -311,7 +312,7 @@ class TestReviewRun:
     def test_a_previous_delegation_s_work_does_not_back_this_one(self) -> None:
         thread: list[AnyMessage] = [
             HumanMessage(content="first task"),
-            *_call("create_tracked_todo", {"scheduled_at": "2026-10-30"}, "c1"),
+            *_call("create_task", {"check_again": "2026-10-30"}, "c1"),
             AIMessage(content="first done"),
             HumanMessage(content="second task"),
             *_finish("schedule"),
@@ -328,7 +329,7 @@ class TestAFoldKeepsTheWorkItRemoves:
         request = HumanMessage(content="remind me friday", id="request-1")
         older = HumanMessage(content="an older request", id="request-0")
         steps = [
-            *_call("create_tracked_todo", {"scheduled_at": "2026-10-30"}, "c1"),
+            *_call("create_task", {"check_again": "2026-10-30"}, "c1"),
             *_call("read", {"path": "notes.md"}, "c2", error=True),
         ]
         for index, message in enumerate(steps):
@@ -344,8 +345,8 @@ class TestAFoldKeepsTheWorkItRemoves:
             WorkRecord(
                 request_id="request-1",
                 call={
-                    "name": "create_tracked_todo",
-                    "args": {"scheduled_at": "2026-10-30"},
+                    "name": "create_task",
+                    "args": {"check_again": "2026-10-30"},
                     "id": "c1",
                     "type": "tool_call",
                 },
@@ -373,7 +374,7 @@ class TestAFoldKeepsTheWorkItRemoves:
 
     def test_an_older_requests_folded_calls_are_never_recorded_for_this_one(self) -> None:
         request, thread = self._thread()
-        before = _call("create_tracked_todo", {"scheduled_at": "2026-10-01"}, "c0")
+        before = _call("create_task", {"check_again": "2026-10-01"}, "c0")
         for index, message in enumerate(before):
             message.id = f"before-{index}"
         thread = [thread[0], *before, *thread[1:]]
@@ -434,11 +435,11 @@ class TestAFoldKeepsTheWorkItRemoves:
 
         assert record["result"] == "a" * 600
 
-    def test_a_folded_rearm_keeps_a_briefed_todo_awake(self) -> None:
+    def test_a_folded_rearm_keeps_a_briefed_task_awake(self) -> None:
         request = HumanMessage(
-            content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}", id="request-1"
+            content=f"Execute the scheduled task: ship it\n\n{TASK_REARM_BRIEF}", id="request-1"
         )
-        steps = _call("update_tracked_todo", {"scheduled_at": "3d"}, "c1")
+        steps = _call("update_task", {"check_again": "3d"}, "c1")
         for index, message in enumerate(steps):
             message.id = f"step-{index}"
         folded = record_folded_work([request, *steps], steps, kept=[])
@@ -449,9 +450,9 @@ class TestAFoldKeepsTheWorkItRemoves:
         assert review_state(State(messages=[request, *_finish("schedule")])).problem == LEFT_ASLEEP
 
     def test_done_with_several_open_items_names_each_one(self) -> None:
-        todos: list[Todo] = [
-            Todo(id="t1", content="draft it", status="pending", created_at=""),
-            Todo(id="t2", content="send it", status="in_progress", created_at=""),
+        todos: list[Step] = [
+            Step(id="t1", content="draft it", status="pending", created_at=""),
+            Step(id="t2", content="send it", status="in_progress", created_at=""),
         ]
 
         review = review_outcome([_task(), *_call("x", {}, "c1"), *_finish("done")], todos=todos)
@@ -465,21 +466,21 @@ def _record_call(name: str) -> ToolCall:
     return {"name": name, "args": {}, "id": f"{name}-1", "type": "tool_call"}
 
 
-class TestATodoIsNeverLeftAsleep:
-    """Seen in real use: tracked todos run once with no next check stayed open forever.
+class TestATaskIsNeverLeftAsleep:
+    """Seen in real use: tasks run once with no next check stayed open forever.
 
     Creating one without a next step is refused in code, so only a run that spent its
-    scheduled check can leave a todo asleep.
+    scheduled check can leave a task asleep.
     """
 
-    BRIEFED = HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}")
+    BRIEFED = HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TASK_REARM_BRIEF}")
 
-    def test_a_run_that_only_reads_must_close_or_rearm_the_todo(self) -> None:
+    def test_a_run_that_only_reads_must_close_or_rearm_the_task(self) -> None:
         asleep = [self.BRIEFED, *_call("read", {"path": "canvas.md"}, "c1"), *_finish("done")]
 
         assert review_outcome(asleep) == OutcomeReview(OutcomeState.DONE, LEFT_ASLEEP)
 
-    def test_a_run_that_asks_the_user_leaves_its_todo_to_the_answer(self) -> None:
+    def test_a_run_that_asks_the_user_leaves_its_task_to_the_answer(self) -> None:
         ask = _call(ASK_USER_TOOL_NAME, {"question": "Share the database?"}, "a1")
         ask[-1] = ToolMessage(
             content="Share the database?", tool_call_id="a1", name=ASK_USER_TOOL_NAME
@@ -492,9 +493,9 @@ class TestATodoIsNeverLeftAsleep:
     @pytest.mark.parametrize(
         "ending",
         [
-            ("update_tracked_todo", {"todo_id": "t", "scheduled_at": "3d", "waiting_on": "time"}),
-            ("update_tracked_todo", {"todo_id": "t", "recurrence": "daily"}),
-            ("complete_tracked_todo", {"todo_id": "t", "summary": "done"}),
+            ("update_task", {"task_id": "t", "check_again": "3d", "waits_on": "time"}),
+            ("start_task_when", {"task_id": "t", "start": {"every": "daily"}}),
+            ("complete_task", {"task_id": "t", "summary": "done"}),
         ],
     )
     def test_closing_it_or_setting_its_next_check_ends_the_run_cleanly(
@@ -503,46 +504,43 @@ class TestATodoIsNeverLeftAsleep:
         name, args = ending
         delegation = [self.BRIEFED, *_call(name, args, "c1"), *_finish("ask")]
 
-        assert todo_left_asleep(delegation) is None
+        assert task_left_asleep(delegation) is None
 
     @pytest.mark.parametrize(
         "not_a_next_check",
         [
-            ("subscribe_todo_to_trigger", {"todo_id": "t", "trigger_name": "x"}),
-            ("bash", {"command": "run", "run_todo_id": "t"}),
-            ("update_tracked_todo", {"todo_id": "t", "priority": "high"}),
+            ("start_task_when", {"task_id": "t"}),
+            ("bash", {"command": "run", "run_task_id": "t"}),
+            ("update_task", {"task_id": "t", "priority": "high"}),
         ],
     )
-    def test_a_watch_or_an_unrelated_edit_is_not_a_next_check(
+    def test_an_unrelated_edit_is_not_a_next_check(
         self, not_a_next_check: tuple[str, dict[str, Any]]
     ) -> None:
-        """The watch wakes the todo early, but the backup check this run spent is still owed."""
         name, args = not_a_next_check
         delegation = [self.BRIEFED, *_call(name, args, "c1"), *_finish("ask")]
 
-        assert todo_left_asleep(delegation) is not None
+        assert task_left_asleep(delegation) is not None
 
     def test_a_failed_next_check_does_not_count(self) -> None:
         delegation = [
             self.BRIEFED,
-            *_call("update_tracked_todo", {"todo_id": "t", "scheduled_at": "3d"}, "c1", error=True),
+            *_call("update_task", {"task_id": "t", "check_again": "3d"}, "c1", error=True),
             *_finish("ask"),
         ]
 
-        assert todo_left_asleep(delegation) is not None
+        assert task_left_asleep(delegation) is not None
 
     def test_a_delegation_that_does_not_open_with_its_task_is_never_flagged(self) -> None:
-        assert todo_left_asleep([*_call("read", {"path": "canvas.md"}, "c1")]) is None
-        assert todo_left_asleep([]) is None
+        assert task_left_asleep([*_call("read", {"path": "canvas.md"}, "c1")]) is None
+        assert task_left_asleep([]) is None
 
     def test_an_unbriefed_run_is_never_flagged(self) -> None:
-        """Creating a todo with no next step is refused by the tool itself, not judged here."""
-        assert todo_left_asleep([_task(), *_call("create_todo", {}, "c1")]) is None
-        assert (
-            todo_left_asleep([_task(), *_call("create_tracked_todo", {"title": "t"}, "c1")]) is None
-        )
+        """Creating a task with no next step is refused by the tool itself, not judged here."""
+        assert task_left_asleep([_task(), *_call("create_task", {}, "c1")]) is None
+        assert task_left_asleep([_task(), *_call("create_task", {"title": "t"}, "c1")]) is None
 
-    def test_a_plain_text_ending_that_strands_a_todo_still_reports_why(self) -> None:
+    def test_a_plain_text_ending_that_strands_a_task_still_reports_why(self) -> None:
         review = review_outcome([self.BRIEFED, *_call("read", {"path": "canvas.md"}, "c1")])
 
         assert review == OutcomeReview(None, LEFT_ASLEEP)
@@ -550,18 +548,18 @@ class TestATodoIsNeverLeftAsleep:
 
 def _wakes_again_task() -> HumanMessage:
     return HumanMessage(
-        content=f"Execute the scheduled task: call mom\n\n{todo_prompts.TODO_WAKES_AGAIN_BRIEF}"
+        content=f"Execute the scheduled task: call mom\n\n{task_run_prompts.TASK_WAKES_AGAIN_BRIEF}"
     )
 
 
-class TestARunOfATodoThatWakesAgain:
-    """Seen live: an hourly 'keep after me' todo's own run sent the same reminder twice.
+class TestARunOfATaskThatWakesAgain:
+    """Seen live: an hourly 'keep after me' task's own run sent the same reminder twice.
 
     Its recurrence already wakes GAIA, so schedule was rejected as unbacked, the
     completion nudge sent the run back, and it reminded the user again.
     """
 
-    def test_schedule_is_backed_by_the_wake_the_todo_already_has(self) -> None:
+    def test_schedule_is_backed_by_the_wake_the_task_already_has(self) -> None:
         review = review_outcome(
             [
                 _wakes_again_task(),
@@ -575,7 +573,7 @@ class TestARunOfATodoThatWakesAgain:
     def test_done_still_needs_a_work_call(self) -> None:
         assert not review_outcome([_wakes_again_task(), *_finish("done")]).verified
 
-    def test_an_unbriefed_run_still_needs_a_tracked_todo_for_schedule(self) -> None:
+    def test_an_unbriefed_run_still_needs_a_task_for_schedule(self) -> None:
         review = review_outcome(
             [
                 _task(),
@@ -587,11 +585,11 @@ class TestARunOfATodoThatWakesAgain:
         assert review.problem is not None
 
 
-class TestAPlainStopOfABriefedTodo:
-    """The finish gate holds a plain-text stop to the todo's next check, folded work included."""
+class TestAPlainStopOfABriefedTask:
+    """The finish gate holds a plain-text stop to the task's next check, folded work included."""
 
     REQUEST = HumanMessage(
-        content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}", id="request-1"
+        content=f"Execute the scheduled task: ship it\n\n{TASK_REARM_BRIEF}", id="request-1"
     )
 
     def _folded(self, name: str, args: dict[str, Any]) -> list[WorkRecord]:
@@ -601,7 +599,7 @@ class TestAPlainStopOfABriefedTodo:
         return record_folded_work([self.REQUEST, *steps], steps, kept=[])
 
     def test_a_rearm_a_fold_took_away_still_lets_it_stop(self) -> None:
-        folded = self._folded("update_tracked_todo", {"scheduled_at": "3d"})
+        folded = self._folded("update_task", {"check_again": "3d"})
         state = State(messages=[self.REQUEST, AIMessage(content="shipped")], work_log=folded)
 
         assert finish_gate(state) is None

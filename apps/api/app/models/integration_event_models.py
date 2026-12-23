@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 
 class IntegrationConnectedPayload(BaseModel):
-    """An app account that signed in: the integration_connected event a todo can watch."""
+    """An app account that signed in: the integration_connected event a task can watch."""
 
     integration_id: str
     integration_name: str

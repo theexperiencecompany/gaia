@@ -16,7 +16,7 @@ turns:
     settleMs: 10000
     expect:
       - excludes: ["Never said.", "Sub done."]
-  - send: 'one more [[tool:create_todo {"title":"after-tool-stop"}]] [[say:Added after-tool-stop.]]'
+  - send: 'one more [[tool:create_task {"title":"after-tool-stop"}]] [[say:Added after-tool-stop.]]'
     settleMs: 10000
     expect:
       - bubbles: ["Added after-tool-stop."]

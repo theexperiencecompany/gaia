@@ -1,1 +1,1 @@
-"""Playbook authoring and replay for workflows."""
+"""Playbook authoring and replay for tasks."""

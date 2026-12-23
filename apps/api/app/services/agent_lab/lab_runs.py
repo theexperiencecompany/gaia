@@ -1,32 +1,29 @@
-"""Per-run identity for agent-lab runs: workdir layout plus the todo's run subscription.
+"""Per-run identity for agent-lab runs: workdir layout plus the trigger its task hears it by.
 
-A run is owned by the tracked todo that launched it through one trigger
-subscription: every event the run reports fires that subscription, which runs
-the todo with the event attached. Composio ids stay empty, so the ordinary
-subscription teardown ends the run's watch without touching anything upstream.
+A run belongs to the task that launched it through one event trigger: every event
+the run reports starts that task with the event attached.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Final
 
 from app.constants.execute import SANDBOX_LAB_MAX_RUN_SECONDS
-from app.db.repositories.todos import todo_repository
+from app.constants.tasks import TriggerSetter
+from app.db.repositories.task_triggers import task_trigger_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators.entitlements import is_paid
-from app.models.todo_models import TodoDocument
+from app.memory.user_time import resolve_user_timezone
+from app.models.task_models import TaskDocument, TaskTriggerDocument
 from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
-from app.models.trigger_subscription_models import (
-    SubscriptionAction,
-    SubscriptionResolution,
-    TriggerSubscription,
-)
+from app.schemas.tasks import EventTriggerInput
 from app.services.agent_lab.agents_home import AGENTS_RUNS_DIR
 from app.services.feature_flags import is_agent_lab_enabled
-from app.services.triggers.subscription_service import store_subscription
-from app.utils.errors import AppError
+from app.services.tasks import making
 
-#: Key in the subscription's trigger_data naming the run it watches.
+#: Key in the trigger's config naming the run it hears.
 RUN_ID_KEY: Final[str] = "run_id"
 
 #: Seed runs CLI installs, so allow time for a cold download.
@@ -38,14 +35,16 @@ def run_dir(run_id: str) -> str:
     return f"{AGENTS_RUNS_DIR}/{run_id}"
 
 
-def run_subscriptions(todo: TodoDocument) -> list[TriggerSubscription]:
-    """Return the todo's subscriptions to its sandbox runs."""
-    return [s for s in todo.trigger_subscriptions if s.trigger_name == SANDBOX_RUN_TRIGGER]
+async def run_triggers(user_id: str) -> list[TaskTriggerDocument]:
+    """Return the triggers of the user's open tasks that hear a sandbox run."""
+    return await task_trigger_repository.listening(
+        SANDBOX_RUN_TRIGGER, user_id=user_id, provider_trigger_id=None
+    )
 
 
-def run_id_of(subscription: TriggerSubscription) -> str:
-    """Return the run a sandbox-run subscription watches."""
-    return str(subscription.trigger_data[RUN_ID_KEY])
+def run_id_of(trigger: TaskTriggerDocument) -> str:
+    """Return the run a trigger hears."""
+    return str((trigger.config or {})[RUN_ID_KEY])
 
 
 class LabAccess(StrEnum):
@@ -70,64 +69,46 @@ async def lab_access(user_id: str) -> LabAccess:
 
 @dataclass(frozen=True)
 class RunCapStatus:
-    """Whether any watched run is still within the run cap, and the todos whose runs all passed it."""
+    """Whether any run is still within the run cap, and the tasks whose runs all passed it."""
 
     live: bool
-    capped_todo_ids: list[str]
+    capped_task_ids: list[str]
 
 
-def run_cap_status(todos: list[TodoDocument]) -> RunCapStatus:
-    """Split the todos' watched runs by SANDBOX_LAB_MAX_RUN_SECONDS since each run started."""
+def run_cap_status(triggers: Sequence[TaskTriggerDocument]) -> RunCapStatus:
+    """Split the runs by SANDBOX_LAB_MAX_RUN_SECONDS since each started."""
     now = datetime.now(UTC)
-    started = [(todo.id, sub.created_at) for todo in todos for sub in run_subscriptions(todo)]
-    live = any((now - at).total_seconds() <= SANDBOX_LAB_MAX_RUN_SECONDS for _, at in started)
-    capped = [] if live else sorted({todo_id for todo_id, _ in started})
-    return RunCapStatus(live=live, capped_todo_ids=capped)
+    live = any(not _is_past_cap(trigger, now) for trigger in triggers)
+    capped = [] if live else sorted({trigger.task_id for trigger in triggers})
+    return RunCapStatus(live=live, capped_task_ids=capped)
 
 
 async def lab_run_status(user_id: str) -> RunCapStatus:
-    """Split the user's watched runs by the cap; a live one keeps the sandbox awake.
+    """Split the user's runs by the cap; a live one keeps the sandbox awake.
 
     A coding agent works without GAIA calls, so nothing else holds the sandbox.
     The flag gates launching a run, never this: it reads off whenever PostHog
     is unreachable, and a running agent must not freeze on that.
     """
-    todos = await todo_repository.find_active_by_user_and_trigger(user_id, SANDBOX_RUN_TRIGGER)
-    return run_cap_status(todos)
+    return run_cap_status(await run_triggers(user_id))
 
 
-def find_run(
-    todos: list[TodoDocument], run_id: str
-) -> tuple[TodoDocument, TriggerSubscription] | None:
-    """Return the todo subscribed to run_id with that subscription, if any todo is."""
-    for todo in todos:
-        for subscription in run_subscriptions(todo):
-            if run_id_of(subscription) == run_id:
-                return todo, subscription
-    return None
-
-
-async def subscribe_todo_to_run(todo: TodoDocument, run_id: str) -> TriggerSubscription:
-    """Attach the run's subscription to the todo; cooldown 0 so no event is ever suppressed."""
-    subscription = TriggerSubscription(
-        trigger_name=SANDBOX_RUN_TRIGGER,
-        action=SubscriptionAction.EXECUTE,
-        cooldown_seconds=0,
-        resolution=SubscriptionResolution.ACCOUNT,
-        trigger_data={RUN_ID_KEY: run_id},
+@unit_of_work
+async def hear_run(task: TaskDocument, run_id: str) -> str:
+    """Have every event of a run start the task, until no run can last longer; return what hears it."""
+    hears = await making.add_trigger(
+        task.user_id,
+        task.id,
+        EventTriggerInput(
+            trigger_name=SANDBOX_RUN_TRIGGER,
+            config={RUN_ID_KEY: run_id},
+            expires_at=datetime.now(UTC) + timedelta(seconds=SANDBOX_LAB_MAX_RUN_SECONDS),
+        ),
+        (await resolve_user_timezone(task.user_id)).value,
+        TriggerSetter.GAIA,
     )
-    stored = await store_subscription(
-        todo,
-        subscription,
-        repaired=False,
-        activity={"sandbox_run": run_id, "run_folder": str(run_dir(run_id))},
-    )
-    if stored is None:
-        raise AppError(
-            message="the todo could not be subscribed to its sandbox run",
-            why=f"todo {todo.id} is gone",
-            fix="check the tracked todo still exists, then launch the run again",
-            status_code=404,
-            code="todo_subscription_not_stored",
-        )
-    return stored[0]
+    return hears.id
+
+
+def _is_past_cap(trigger: TaskTriggerDocument, now: datetime) -> bool:
+    return (now - trigger.created_at).total_seconds() > SANDBOX_LAB_MAX_RUN_SECONDS

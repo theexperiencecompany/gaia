@@ -2,8 +2,8 @@ import { ApiError } from "@shared/api";
 import type {
   AuthenticatedUserResponse,
   Body_user_update_holo_card_colors,
-  TodoResponse,
-  TodoUpdateRequest,
+  TaskDetailResponse,
+  TaskUpdateRequest,
 } from "@shared/api/generated";
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
@@ -51,26 +51,26 @@ describe("path-typed api client", () => {
     await api.get("/api/v1/calendar/events", {
       query: { max_results: 2, selected_calendars: ["a b", "c"] },
     });
-    await api.get("/api/v1/todos/{todo_id}", { path: { todo_id: "t/1" } });
+    await api.get("/api/v1/tasks/{task_id}", { path: { task_id: "t/1" } });
 
     expect(requestedUrl(0)).toBe(
       "http://localhost:8000/api/v1/calendar/events" +
         "?max_results=2&selected_calendars=a%20b&selected_calendars=c",
     );
-    expect(requestedUrl(1)).toBe("http://localhost:8000/api/v1/todos/t%2F1");
+    expect(requestedUrl(1)).toBe("http://localhost:8000/api/v1/tasks/t%2F1");
   });
 
   it("sends the body and keeps the toast options", async () => {
-    await api.put("/api/v1/todos/{todo_id}", {
-      path: { todo_id: "t1" },
+    await api.patch("/api/v1/tasks/{task_id}", {
+      path: { task_id: "t1" },
       body: { title: "Renamed" },
       silent: true,
     });
 
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({
-        method: "PUT",
-        url: "http://localhost:8000/api/v1/todos/t1",
+        method: "PATCH",
+        url: "http://localhost:8000/api/v1/tasks/t1",
         data: JSON.stringify({ title: "Renamed" }),
       }),
     );
@@ -86,24 +86,24 @@ describe("path-typed api client", () => {
       ApiResponse<"get", "/api/v1/user/me">
     >();
     expectTypeOf<
-      ApiResponse<"put", "/api/v1/todos/{todo_id}">
-    >().toExtend<TodoResponse>();
+      ApiResponse<"patch", "/api/v1/tasks/{task_id}">
+    >().toExtend<TaskDetailResponse>();
     expectTypeOf<
-      ApiResponse<"delete", "/api/v1/todos/{todo_id}">
+      ApiResponse<"delete", "/api/v1/tasks/{task_id}">
     >().toEqualTypeOf<undefined>();
     expectTypeOf<
-      ApiBody<"put", "/api/v1/todos/{todo_id}">
-    >().toEqualTypeOf<TodoUpdateRequest>();
+      ApiBody<"patch", "/api/v1/tasks/{task_id}">
+    >().toEqualTypeOf<TaskUpdateRequest>();
     // Never called: these exist for the compiler, which must reject each one.
     const rejected = () => {
       // @ts-expect-error -- a path the API does not serve
       api.get("/api/v1/nope");
       // @ts-expect-error -- the path parameter is mandatory
-      api.get("/api/v1/todos/{todo_id}");
+      api.get("/api/v1/tasks/{task_id}");
       // @ts-expect-error -- a body the route does not declare
       api.get("/api/v1/user/me", { body: {} });
       // @ts-expect-error -- the body is mandatory
-      api.post("/api/v1/todos", { silent: true });
+      api.post("/api/v1/tasks", { silent: true });
     };
     expect(rejected).toBeTypeOf("function");
   });
@@ -133,7 +133,7 @@ describe("path-typed api client — schema contract", () => {
     request.mockResolvedValue({ status: 204, data: "", headers: {} });
 
     await expect(
-      api.delete("/api/v1/todos/{todo_id}", { path: { todo_id: "t1" } }),
+      api.delete("/api/v1/tasks/{task_id}", { path: { task_id: "t1" } }),
     ).resolves.toBeUndefined();
   });
 

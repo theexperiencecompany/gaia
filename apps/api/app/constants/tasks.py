@@ -1,0 +1,313 @@
+"""The closed value sets of a task, its triggers, its watches and its runs."""
+
+from datetime import timedelta
+from enum import StrEnum
+from types import MappingProxyType
+from typing import Final
+
+
+class Priority(StrEnum):
+    """How much a task matters to the user."""
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    NONE = "none"
+
+
+class TaskAssignee(StrEnum):
+    """Who does the task."""
+
+    USER = "user"
+    GAIA = "gaia"
+
+
+class TaskOrigin(StrEnum):
+    """What made the task."""
+
+    APP = "app"
+    CHAT = "chat"
+    SYSTEM = "system"
+    TEMPLATE = "template"
+
+
+class TaskDelivery(StrEnum):
+    """How a finished run's result reaches the user; a task that broke is always told."""
+
+    #: Pushed as soon as the run finishes: the user's chat platform plus the
+    #: in-app completion notification.
+    NOW = "now"
+    #: Held as a pending brief item for the user's next brief; nothing is pushed.
+    BRIEF = "brief"
+    #: Kept in the task's own chat; nothing is pushed.
+    SILENT = "silent"
+
+
+class TaskFlag(StrEnum):
+    """What GAIA read about a mail thread's task."""
+
+    ACTION_NEEDED = "action_needed"
+    NEEDS_REPLY = "needs_reply"
+    WAITING_FOR_REPLY = "waiting_for_reply"
+
+
+class TaskState(StrEnum):
+    """Where a task stands. Derived from its row, triggers and live run on every read, never stored."""
+
+    OPEN = "open"
+    RUNNING = "running"
+    WAITING = "waiting"
+    SCHEDULED = "scheduled"
+    #: Repeats, or runs whenever its event happens.
+    STANDING = "standing"
+    #: Nothing starts it but the user pressing Run now.
+    ON_DEMAND = "on_demand"
+    PAUSED = "paused"
+    DONE = "done"
+
+
+class TaskNeed(StrEnum):
+    """What a task needs from the user before it can go on."""
+
+    APPROVAL = "approval"
+    QUESTION = "question"
+    CONNECT = "connect"
+    RECONNECT = "reconnect"
+    #: A watch cannot read its source.
+    BLIND = "blind"
+    #: The task it was to follow was deleted, so nothing will ever start it.
+    BROKEN_LINK = "broken_link"
+
+
+class TriggerKind(StrEnum):
+    """What can start or wake a task; each kind reads its own columns of task_triggers."""
+
+    #: Once, at run_at.
+    AT = "at"
+    #: On a cron.
+    SCHEDULE = "schedule"
+    #: A connected app's event.
+    EVENT = "event"
+    #: A request to the task's own URL.
+    WEBHOOK = "webhook"
+    #: A value GAIA keeps reading until it changes the way the user asked.
+    WATCH = "watch"
+    #: Another task finishing.
+    TASK = "task"
+
+
+#: The kinds whose fires arrive from outside as events, and wait in task_events for a run.
+EVENT_KINDS: Final = frozenset({TriggerKind.EVENT, TriggerKind.WEBHOOK, TriggerKind.TASK})
+
+
+class TriggerSetter(StrEnum):
+    """Who set a trigger: the user's is the task's When, GAIA's is what it is waiting for."""
+
+    USER = "user"
+    GAIA = "gaia"
+
+
+class TriggerStatus(StrEnum):
+    ACTIVE = "active"
+    #: The app behind it lost its connection; it resumes when that is back.
+    PAUSED = "paused"
+    #: It fired its last time, or its last day passed.
+    ENDED = "ended"
+
+
+class WatchTemplate(StrEnum):
+    """The shape of change a watch looks for."""
+
+    #: A number passes a limit.
+    THRESHOLD = "threshold"
+    #: A state becomes the one asked for.
+    STATE = "state"
+    #: Something new appears in a list.
+    NEW_ITEMS = "new_items"
+    #: Nobody answered by a deadline.
+    REPLY_BY = "reply_by"
+    #: A site stops answering.
+    UPTIME = "uptime"
+    #: No single source: GAIA looks for it once a day.
+    OPEN = "open"
+
+
+class WatchRung(StrEnum):
+    """How GAIA reads a watched value, cheapest first."""
+
+    CONNECTOR = "connector"
+    API = "api"
+    FEED = "feed"
+    PAGE = "page"
+    BROWSER = "browser"
+    AGENT = "agent"
+
+
+class PickKind(StrEnum):
+    """How a watched value is picked out of what its source sends."""
+
+    #: A dotted path into JSON.
+    JSON = "json"
+    #: A dotted path into the data a page carries for search engines.
+    JSON_LD = "json_ld"
+    #: A CSS selector on the page as it is served.
+    CSS = "css"
+
+
+class BlindReason(StrEnum):
+    """Why a watch cannot read its source."""
+
+    SIGNED_OUT = "signed_out"
+    BLOCKED = "blocked"
+    PAGE_CHANGED = "page_changed"
+    #: It does not answer, or answers with an error of its own.
+    UNREACHABLE = "unreachable"
+
+
+class WebhookSigning(StrEnum):
+    """How a webhook's requests are checked."""
+
+    NONE = "none"
+    SECRET = "secret"  # nosec B105 -- a way of signing, not a credential
+    STRIPE = "stripe"
+    GITHUB = "github"
+
+
+class TaskDocumentKind(StrEnum):
+    """GAIA's own files about a task."""
+
+    CANVAS = "canvas"
+    ACTIVITY = "activity"
+    OBSERVATIONS = "observations"
+    LOG = "log"
+    #: How far a task has read each app it watches, and what it has still to handle.
+    SOURCES = "sources"
+
+
+class RunCause(StrEnum):
+    """What started a run."""
+
+    MANUAL = "manual"
+    SCHEDULE = "schedule"
+    EVENT = "event"
+    WEBHOOK = "webhook"
+    WATCH = "watch"
+    TASK = "task"
+    #: The answer, connection or approval a run was waiting for.
+    RESUME = "resume"
+
+
+#: Tells open pages to read the user's tasks again.
+TASKS_CHANGED_EVENT: Final = "tasks.changed"
+
+#: A title's longest length; a longer one moves whole into the body.
+TASK_TITLE_MAX_CHARS: Final = 200
+TASK_BODY_MAX_CHARS: Final = 20_000
+#: A longer offer is not the one line it was asked for, and is dropped.
+TASK_OFFER_MAX_CHARS: Final = 140
+TASK_CHECKLIST_MAX: Final = 100
+TASK_TRIGGERS_MAX: Final = 10
+#: The most open tasks one page holds: well past the busiest account (587 in December 2026).
+TASK_OPEN_MAX: Final = 2000
+#: Page size of finished tasks and of a task's runs.
+TASK_DONE_PAGE_SIZE: Final = 200
+TASK_RUNS_PAGE_SIZE: Final = 20
+
+#: How long an ignored reminder waits for its one follow-up.
+REMINDER_FOLLOW_UP_AFTER: Final = timedelta(hours=3)
+#: How much of what the user said since a reminder rang the follow-up reads.
+REMINDER_REPLIES_READ: Final = 10
+#: Triggers and retries one tick of the scheduler starts.
+TASK_START_BATCH: Final = 200
+#: The seconds of each minute at which due reminders ring and due tasks start.
+TASK_START_SECONDS: Final = (0, 10, 20, 30, 40, 50)
+#: Events wait for this much quiet, but never longer than the cap after the first of them.
+EVENT_QUIET: Final = timedelta(minutes=1)
+EVENT_QUIET_CAP: Final = timedelta(minutes=15)
+#: The most events one run reads; the rest go to the run after it.
+TASK_RUN_EVENTS_MAX: Final = 50
+#: How long after a failed attempt the next one starts, one entry an attempt.
+TASK_RETRY_AFTER: Final = (timedelta(hours=1), timedelta(hours=4))
+#: How many runs may fail over one event before it is let go.
+TASK_EVENT_TRIES: Final = 1 + len(TASK_RETRY_AFTER)
+#: How long a run may go without a sign of life, and how often it gives one.
+TASK_RUN_LEASE: Final = timedelta(minutes=5)
+TASK_RUN_HEARTBEAT: Final = timedelta(minutes=1)
+#: How long a started run may wait for a worker before it counts as lost.
+TASK_RUN_PICKUP: Final = timedelta(hours=1)
+
+#: The worker job that runs one run, and its id, so a run handed over twice is one job.
+EXECUTE_TASK_RUN: Final = "execute_task_run"
+TASK_RUN_JOB_ID: Final = "task_run:{run_id}"
+
+#: A run's step-by-step record; its summary stays for good.
+TASK_RUN_TRACE_RETENTION: Final = timedelta(days=90)
+#: A handled event's key, kept only to turn a repeat delivery away.
+TASK_EVENT_RETENTION: Final = timedelta(days=30)
+#: Continues a run that went past its time slot, in a job of its own.
+CONTINUE_TASK_RUN: Final = "continue_task_run"
+#: How long a run waits when the task's chat is busy with something else.
+TASK_CHAT_BUSY_WAIT: Final = timedelta(minutes=5)
+#: How much of a run's report its row keeps.
+TASK_RUN_SUMMARY_MAX_CHARS: Final = 2000
+#: How many past runs' outcomes the message about a run is written with.
+TASK_RUN_HISTORY: Final = 5
+#: How long a run may keep going across jobs while its chat stays busy.
+TASK_RUN_LONGEST: Final = timedelta(hours=6)
+#: Offers an app's event to the tasks that listen for it, and how often it is tried.
+HEAR_APP_EVENT: Final = "hear_app_event"
+HEAR_APP_EVENT_TRIES: Final = 4
+HEAR_APP_EVENT_RETRY: Final = timedelta(seconds=30)
+#: The largest request a task's own link accepts, and how many a minute.
+WEBHOOK_BODY_MAX_BYTES: Final = 256 * 1024
+WEBHOOK_RATE_LIMIT: Final = "120/minute"
+#: Random bytes in a link's token and in the secret GAIA makes for it.
+WEBHOOK_TOKEN_BYTES: Final = 32
+#: How old a Stripe signature may be before it counts as replayed.
+STRIPE_SIGNATURE_MAX_AGE: Final = timedelta(minutes=5)
+#: The rungs code reads by itself; on the others every check is GAIA looking, once a day at most.
+CODE_RUNGS: Final = frozenset({WatchRung.API, WatchRung.FEED, WatchRung.PAGE})
+#: The fastest each rung may be read, in minutes.
+WATCH_FLOOR_MINUTES: Final = MappingProxyType(
+    {
+        WatchRung.API: 1,
+        WatchRung.FEED: 1,
+        WatchRung.PAGE: 15,
+        WatchRung.CONNECTOR: 1440,
+        WatchRung.BROWSER: 1440,
+        WatchRung.AGENT: 1440,
+    }
+)
+WATCH_SLOWEST_MINUTES: Final = 7 * 1440
+#: A site's uptime is worth asking every minute, whatever serves it.
+UPTIME_FLOOR_MINUTES: Final = 1
+#: How long a watch lasts when nobody says.
+WATCH_LASTS: Final = timedelta(days=90)
+#: How far past its lead the work a task starts early is looked for, so a late tick misses none.
+RUN_AHEAD_WINDOW: Final = timedelta(hours=1)
+#: How soon a change read once is read again before anyone hears of it.
+WATCH_SECOND_READ: Final = timedelta(minutes=1)
+#: A source out of sight this long needs the user; this much longer, and GAIA looks for another way.
+WATCH_BLIND_GRACE: Final = timedelta(hours=1)
+WATCH_BLIND_LIMIT: Final = timedelta(hours=72)
+#: Checks one tick makes, how many at once, and how long and how large one may be.
+WATCH_BATCH: Final = 200
+WATCHES_AT_ONCE: Final = 20
+WATCH_READ_SECONDS: Final = 20
+#: The words that say which entries of a list count.
+WATCH_WORDS_MAX: Final = 20
+WATCH_READ_MAX_BYTES: Final = 4 * 1024 * 1024
+WATCH_VALUE_MAX_CHARS: Final = 200
+WATCH_ITEMS_MAX: Final = 200
+#: How long a watch remembers something after it was last on its list.
+TASK_WATCH_ITEM_RETENTION: Final = timedelta(days=180)
+
+#: The ARQ task that resumes what a dead sign-in paused, queued by every integration connect.
+RESUME_PAUSED_WORK_TASK: Final = "resume_paused_work"
+#: What send_notification tells a task's run: its delivery setting, not the run, picks where results go.
+TASK_RESULT_ROUTED_BY_DELIVERY: Final = (
+    "A task's run never sends its own notifications: its result reaches the user through the "
+    "task's delivery setting (now, brief or silent, and the channel it names). Put the update "
+    "in your result. If the user wants results somewhere else, that is a change to the task's "
+    "delivery."
+)

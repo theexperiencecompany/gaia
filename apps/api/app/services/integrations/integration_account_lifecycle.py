@@ -1,6 +1,6 @@
 """Connecting, removing and re-ranking a user's accounts on one Composio integration.
 
-The primary is the account workflow triggers are registered against, so any
+The primary is the account task triggers are registered against, so any
 change of primary re-registers them.
 """
 
@@ -35,12 +35,7 @@ from app.services.integrations.integration_accounts import (
 )
 from app.services.integrations.integration_connection_service import disconnect_integration
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
-from app.services.triggers.subscription_service import (
-    AccountScope,
-    resync_subscriptions_for_trigger_names,
-)
-from app.services.workflow.integration_pause import end_watches_for_removed_account
-from app.services.workflow.trigger_service import TriggerService
+from app.services.tasks.engine.circumstances import account_removed, primary_changed
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
@@ -87,25 +82,6 @@ async def _identity_or_empty(
 
 def _same_identity(a: dict[str, str], b: dict[str, str]) -> bool:
     return bool(a) and a == b
-
-
-def _workflow_trigger_names(integration: OAuthIntegration) -> list[str]:
-    return [
-        t.workflow_trigger_schema.slug
-        for t in integration.associated_triggers
-        if t.workflow_trigger_schema
-    ]
-
-
-async def resync_primary_bound_triggers(user_id: str, integration: OAuthIntegration) -> None:
-    """Re-register the integration's workflow and todo triggers on the current primary account."""
-    names = _workflow_trigger_names(integration)
-    if not names:
-        return
-    await TriggerService.resync_user_workflow_triggers(user_id, names)
-    await resync_subscriptions_for_trigger_names(
-        user_id, set(names), AccountScope(account_id=None, every_account=True)
-    )
 
 
 async def _restore_account(
@@ -295,6 +271,7 @@ def _account_not_found(integration_id: str, account_id: str) -> AppError:
     )
 
 
+@unit_of_work
 async def _set_primary_account(
     user_id: str, integration_id: str, account_id: str
 ) -> UserIntegrationDocument:
@@ -309,7 +286,7 @@ async def _set_primary_account(
     if record.primary_account_id == account_id:
         return record
     saved = await save_accounts(user_id, integration_id, record.accounts, account_id)
-    await resync_primary_bound_triggers(user_id, integration)
+    await primary_changed(user_id, integration.id)
     capture(
         UserId(user_id),
         IntegrationPrimaryChanged(
@@ -341,6 +318,7 @@ async def list_accounts(user_id: str, integration_id: str) -> UserIntegrationDoc
     return await get_account_record(user_id, integration_id)
 
 
+@unit_of_work
 async def update_account(
     user_id: str,
     integration_id: str,
@@ -363,24 +341,36 @@ async def remove_account(
     user_id: str, integration_id: str, account_id: str
 ) -> UserIntegrationDocument | None:
     """Revoke one account; the oldest live one takes over as primary. None when it was the last."""
-    integration = composio_integration(integration_id)
+    composio_integration(integration_id)
     record = await _require_record(user_id, integration_id)
     target = _require_account(record, account_id)
     remaining = [a for a in record.accounts if a.id != account_id]
     removed = IntegrationAccountRemoved(integration_id=integration_id, account_count=len(remaining))
     if not remaining:
         # The last account out is a full disconnect: every stale Composio account goes too.
-        await end_watches_for_removed_account(user_id, integration_id, account_id)
+        await account_removed(user_id, integration_id, account_id)
         await disconnect_integration(user_id, integration_id)
         capture(UserId(user_id), removed)
         return None
 
     await get_composio_service().delete_connected_account(target.connected_account_id)
-    primary = pick_primary(remaining, record.primary_account_id)
-    # Before its row goes: a watch's account_id names that row.
-    await end_watches_for_removed_account(user_id, integration_id, account_id)
-    saved = await save_accounts(user_id, integration_id, remaining, primary)
+    saved = await _drop_account(user_id, record, account_id, remaining)
     capture(UserId(user_id), removed)
+    return saved
+
+
+@unit_of_work
+async def _drop_account(
+    user_id: str,
+    record: UserIntegrationDocument,
+    account_id: str,
+    remaining: list[IntegrationAccount],
+) -> UserIntegrationDocument:
+    """Take a revoked account off the record, with what listened to it, and give the app its new primary."""
+    primary = pick_primary(remaining, record.primary_account_id)
+    # Before its row goes: a listener's account_id names that row.
+    await account_removed(user_id, record.integration_id, account_id)
+    saved = await save_accounts(user_id, record.integration_id, remaining, primary)
     if primary != record.primary_account_id:
-        await resync_primary_bound_triggers(user_id, integration)
+        await primary_changed(user_id, record.integration_id)
     return saved

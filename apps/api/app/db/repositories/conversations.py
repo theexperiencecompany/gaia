@@ -101,6 +101,10 @@ _AWAITING = "awaiting_approval"
 _TIMES: Final = frozenset({_CREATED_AT, _ACTIVITY_AT})
 
 
+#: Leaves out the chats reached only from their task: the ones GAIA opened to run it in.
+_NOT_A_TASK_CHAT = or_(_Head.task_id.is_(None), _Head.source != ConversationSource.BACKGROUND.value)
+
+
 @dataclass(frozen=True)
 class Head:
     """A conversation head as the log reads it: the document and the log's runtime columns."""
@@ -169,15 +173,15 @@ class ConversationRepository(
         return await self._count(*self._active(user_id))
 
     async def count_non_onboarding(self, user_id: str) -> int:
-        """Real (non-onboarding) conversations for a user, the chat-usage signal; a todo's chat is its runs' log."""
+        """Real (non-onboarding) conversations for a user, the chat-usage signal; a task's chat is its runs' log."""
         return await self._count(
-            _Head.user_id == user_id, _Head.is_onboarding_demo.is_(False), _Head.todo_id.is_(None)
+            _Head.user_id == user_id, _Head.is_onboarding_demo.is_(False), _NOT_A_TASK_CHAT
         )
 
     async def has_sent_message(self, user_id: str) -> bool:
         """Whether the user has ever sent a message, from any surface.
 
-        A workflow run's own prompt is a user message too, so system-generated conversations are
+        A task run's own prompt is a user message too, so system-generated conversations are
         excluded: the signal is a human typing, not an automation running.
         """
         sent = await self._find_entries(
@@ -203,10 +207,8 @@ class ConversationRepository(
         return await self._distinct("conversation_id", _Head.user_id == user_id)
 
     async def chat_ids_for_user(self, user_id: str) -> list[str]:
-        """Every conversation id the user owns that is not a tracked todo's own chat."""
-        return await self._distinct(
-            "conversation_id", _Head.user_id == user_id, _Head.todo_id.is_(None)
-        )
+        """Every conversation id the user owns that is not a task's own chat."""
+        return await self._distinct("conversation_id", _Head.user_id == user_id, _NOT_A_TASK_CHAT)
 
     async def exists(self, conversation_id: str, *, user_id: str) -> bool:
         """Whether the user owns a conversation with this id."""
@@ -231,20 +233,6 @@ class ConversationRepository(
     async def set_unread(self, conversation_id: str, *, user_id: str, unread: bool) -> bool:
         """Set the conversation's unread flag."""
         return await self._set_fields(conversation_id, user_id, {"is_unread": unread})
-
-    async def set_workflow_binding(
-        self, conversation_id: str, *, user_id: str, workflow_id: str
-    ) -> bool:
-        """Bind an existing conversation to a workflow; does not advance its activity time."""
-        # pragma: no mutate start — RETURNING NULL yields the same rows as RETURNING the id
-        bound = await self._scalars(
-            sql_update(_Head)
-            .where(*head_is(conversation_id, user_id))
-            .values(source=ConversationSource.WORKFLOW_SYSTEM.value, workflow_id=workflow_id)
-            .returning(_Head.conversation_id)
-        )
-        # pragma: no mutate end
-        return bool(bound)
 
     async def artifacts_state(
         self, conversation_id: str, *, user_id: str
@@ -313,6 +301,18 @@ class ConversationRepository(
         )
         return None if not found or found[0] is None else str(found[0])
 
+    async def said_since(self, user_id: str, since: datetime, *, limit: int) -> list[str]:
+        """Return the last limit things the user wrote after since, in any chat, oldest first."""
+        rows = await self._find_entries(
+            user_id,
+            ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+            ENTRIES.at > since,
+            newest_first=True,
+            limit=limit,
+        )
+        entries = [row.logged.entry for row in reversed(rows)]
+        return [entry.text for entry in entries if isinstance(entry, UserMessage)]
+
     async def list_bot_replies_since(
         self, user_id: str, since: datetime, *, limit: int
     ) -> list[BotReplyRow]:
@@ -352,20 +352,13 @@ class ConversationRepository(
         return set(await self._distinct("user_id", _Head.conversation_id == conversation_id))
 
     async def is_system_generated(self, conversation_id: str) -> bool:
-        """Whether GAIA created this conversation itself (workflow, email or reminder runs).
+        """Whether GAIA created this conversation itself (task, email or reminder runs).
 
-        Passive memory ingestion asks before learning from a transcript: a workflow run's "user"
+        Passive memory ingestion asks before learning from a transcript: a task run's "user"
         turn is a generated instruction, not a disclosure by the person.
         """
         return await self._exists(
             _Head.conversation_id == conversation_id, _Head.system_purpose.is_not(None)
-        )
-
-    async def is_workflow_execution(self, conversation_id: str) -> bool:
-        """Whether this is the conversation a workflow's runs execute in (narrower than is_system_generated)."""
-        return await self._exists(
-            _Head.conversation_id == conversation_id,
-            _Head.system_purpose == SystemPurpose.WORKFLOW_EXECUTION.value,
         )
 
     async def find_owner_of_message(self, user_id: str, reply_id: str) -> str | None:
@@ -396,21 +389,6 @@ class ConversationRepository(
         entry = found[0].logged.entry if found else None
         return entry if isinstance(entry, UserMessage) else None
 
-    async def find_workflow_conversation_id(self, user_id: str, workflow_id: str) -> str | None:
-        """Return the id of the system-generated conversation a workflow's runs execute in."""
-        # pragma: no mutate start — the workflow foreign key is owned (workflow_id, user_id), so its chats are the user's own; found[0] makes the limit moot
-        found = await self._scalars(
-            select(_Head.conversation_id)
-            .where(
-                _Head.user_id == user_id,
-                _Head.system_purpose == SystemPurpose.WORKFLOW_EXECUTION.value,
-                _Head.workflow_id == workflow_id,
-            )
-            .limit(1)
-        )
-        # pragma: no mutate end
-        return str(found[0]) if found else None
-
     async def find_system_conversation(
         self, user_id: str, purpose: SystemPurpose
     ) -> ConversationDocument | None:
@@ -425,16 +403,16 @@ class ConversationRepository(
         heads = await self._read_heads(_Head.user_id == user_id, newest_first=True, limit=limit)
         return await self._with_pages(heads)
 
-    async def find_todo_conversation_id(self, user_id: str, todo_id: str) -> str | None:
-        """Return the id of the chat bound to a tracked todo, or None before its first open or run."""
+    async def find_task_conversation_id(self, user_id: str, task_id: str) -> str | None:
+        """Return the id of the chat a task's runs happen in, or None before its first."""
         found = await self._scalars(
-            select(_Head.conversation_id).where(_Head.user_id == user_id, _Head.todo_id == todo_id)
+            select(_Head.conversation_id).where(_Head.user_id == user_id, _Head.task_id == task_id)
         )
         return str(found[0]) if found else None
 
-    async def get_todo_id(self, conversation_id: str, *, user_id: str) -> str | None:
-        """Return the tracked todo this conversation belongs to, or None for any other chat."""
-        found = await self._scalars(select(_Head.todo_id).where(*head_is(conversation_id, user_id)))
+    async def get_task_id(self, conversation_id: str, *, user_id: str) -> str | None:
+        """Return the task this conversation belongs to, or None for any other chat."""
+        found = await self._scalars(select(_Head.task_id).where(*head_is(conversation_id, user_id)))
         return None if not found or found[0] is None else str(found[0])
 
     async def create(self, doc: ConversationDocument) -> StoredConversation:
@@ -442,7 +420,7 @@ class ConversationRepository(
 
         conversation_id is unique across every user: an id this user already holds raises
         ConversationAlreadyExistsError (a concurrent first send lost the race), one another user
-        holds raises ConversationIdTakenError, and a second chat for one tracked todo raises
+        holds raises ConversationIdTakenError, and a second chat for one task raises
         AlreadyExistsError.
         """
         now = datetime.now(UTC)
@@ -474,7 +452,7 @@ class ConversationRepository(
     async def try_create(self, doc: ConversationDocument) -> bool:
         """Insert the conversation; False when a unique key already holds it.
 
-        The partial unique index on (user_id, todo_id) admits one chat per tracked todo, so the
+        The partial unique index on (task_id, user_id) admits one chat per task, so the
         loser of a creation race learns it here instead of duplicating it.
         """
         try:
@@ -484,13 +462,13 @@ class ConversationRepository(
         return True
 
     async def _raise_held(self, doc: ConversationDocument) -> None:
-        """Say who already holds doc's conversation id; a held todo binding is AlreadyExistsError."""
+        """Say who already holds doc's conversation id; a task that has its chat already is AlreadyExistsError."""
         meta: dict[str, object] = {"conversation_id": doc.conversation_id}
         holders = await self._scalars(
             select(_Head.user_id).where(_Head.conversation_id == doc.conversation_id)
         )
         if not holders:
-            raise AlreadyExistsError(f"todo {doc.todo_id} already has a conversation")
+            raise AlreadyExistsError(f"task {doc.task_id} already has a conversation")
         if holders[0] != doc.user_id:
             raise ConversationIdTakenError(
                 message=f"conversation id {doc.conversation_id} belongs to another user",
@@ -504,19 +482,19 @@ class ConversationRepository(
         """Delete the conversation; its entries and everything else it owns go with it."""
         return bool(await self._delete_conversations(user_id, _Head.conversation_id == doc_id))
 
-    async def delete_for_todos(self, user_id: str, todo_ids: Sequence[str]) -> list[str]:
-        """Delete the chats bound to these todos, returning their ids for checkpoint cleanup."""
-        return await self._delete_conversations(user_id, _Head.todo_id.in_(list(todo_ids)))
+    async def delete_for_tasks(self, user_id: str, task_ids: Sequence[str]) -> list[str]:
+        """Delete the chats reached only from these tasks, returning their ids for storage cleanup."""
+        return await self._delete_conversations(
+            user_id, _Head.task_id.in_(list(task_ids)), ~_NOT_A_TASK_CHAT
+        )
 
     @unit_of_work
-    async def retitle_todo_chats(
-        self, user_id: str, todo_ids: Sequence[str], description: str
-    ) -> None:
-        """Give the chats bound to these todos their todo's new title."""
+    async def retitle_task_chat(self, user_id: str, task_id: str, description: str) -> None:
+        """Give the chat reached only from a task the task's new title."""
         uow = current_unit()
         retitled = await self._scalars(
             sql_update(_Head)
-            .where(_Head.user_id == user_id, _Head.todo_id.in_(list(todo_ids)))
+            .where(_Head.user_id == user_id, _Head.task_id == task_id, ~_NOT_A_TASK_CHAT)
             .values(description=description, activity_at=func.now())
             .returning(_Head.conversation_id)
         )
@@ -551,14 +529,14 @@ class ConversationRepository(
     ) -> ConversationSearchResults:
         """Case-insensitive regex search across message text and conversation descriptions, newest first, at most limit of each.
 
-        pattern is treated as a literal: the caller passes an escaped query. A tracked todo's chat
-        is reached from its todo, never from search.
+        pattern is treated as a literal: the caller passes an escaped query. A task's chat
+        is reached from its task, never from search.
         """
         found = await self._find_entries(
             user_id,
             ENTRIES.kind.in_(sorted(TEXT_KINDS)),
             ENTRIES.text.regexp_match(pattern, flags="i"),
-            counted=_Head.todo_id.is_(None),
+            counted=_NOT_A_TASK_CHAT,
             newest_first=True,
             limit=limit,
         )
@@ -566,7 +544,7 @@ class ConversationRepository(
             select(_Head.conversation_id, _Head.description)
             .where(
                 _Head.user_id == user_id,
-                _Head.todo_id.is_(None),
+                _NOT_A_TASK_CHAT,
                 _Head.description.regexp_match(pattern, flags="i"),
             )
             .order_by(_Head.activity_at.desc().nulls_last(), _Head.conversation_id)
@@ -584,8 +562,8 @@ class ConversationRepository(
         return await self._delete_conversations(user_id)
 
     async def delete_all_chats_for_user(self, user_id: str) -> list[str]:
-        """Delete the user's chats, keeping each tracked todo's, which goes only with its todo."""
-        return await self._delete_conversations(user_id, _Head.todo_id.is_(None))
+        """Delete the user's chats, keeping each task's, which goes only with its task."""
+        return await self._delete_conversations(user_id, _NOT_A_TASK_CHAT)
 
     async def delete_onboarding_demos(self, user_id: str) -> int:
         """Delete the user's onboarding-demo conversations."""
@@ -724,8 +702,8 @@ class ConversationRepository(
         ]
 
     def _listed(self) -> tuple[ColumnElement[bool], ...]:
-        # Bot conversations live on their platform and a tracked todo's chat on its todo.
-        return _Head.source.not_in(_BOT_SOURCE_VALUES), _Head.todo_id.is_(None)
+        # Bot conversations live on their platform and a task's chat on its task.
+        return _Head.source.not_in(_BOT_SOURCE_VALUES), _NOT_A_TASK_CHAT
 
     def _active(self, user_id: str) -> tuple[ColumnElement[bool], ...]:
         # Background runs stay out of the sidebar unless their work awaits the user's approval.

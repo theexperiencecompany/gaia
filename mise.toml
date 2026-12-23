@@ -226,10 +226,10 @@ description = "Give this worktree its own ports, Postgres database, Redis and Ra
 run = "uv run --no-project python scripts/dev/wt_env.py"
 
 [tasks.seed]
-description = "Mint + seed the dev bypass user with GAIA Pro against a running API, so chat is not paywalled (override with DEV_USER=email, SEED_TODOS, SEED_CONVERSATIONS, SEED_POSTMARKS; SEED_PRO=false with a new DEV_USER for a free user; it never removes Pro from an existing one)"
+description = "Mint + seed the dev bypass user with GAIA Pro against a running API, so chat is not paywalled (override with DEV_USER=email, SEED_TASKS, SEED_CONVERSATIONS, SEED_POSTMARKS; SEED_PRO=false with a new DEV_USER for a free user; it never removes Pro from an existing one)"
 run = '''
 set -eu
-: "${SEED_TODOS:=5}"
+: "${SEED_TASKS:=5}"
 : "${SEED_CONVERSATIONS:=2}"
 : "${SEED_POSTMARKS:=12}"
 : "${SEED_PRO:=true}"
@@ -237,7 +237,7 @@ base="http://localhost:${API_PORT:-8000}/api/v1/dev"
 curl -sfS -X POST "$base/users" -H 'content-type: application/json' \
   -d "{\"email\": \"$DEV_USER\"}" > /dev/null
 curl -sfS -X POST "$base/seed" -H 'content-type: application/json' \
-  -d "{\"email\": \"$DEV_USER\", \"todos\": $SEED_TODOS, \"conversations\": $SEED_CONVERSATIONS, \"postmarks\": $SEED_POSTMARKS, \"pro\": $SEED_PRO}"
+  -d "{\"email\": \"$DEV_USER\", \"tasks\": $SEED_TASKS, \"conversations\": $SEED_CONVERSATIONS, \"postmarks\": $SEED_POSTMARKS, \"pro\": $SEED_PRO}"
 echo ""
 echo "seeded $DEV_USER (boot with \`mise dev --agent\` or \`mise dev --sim\` — pass DEV_USER=$DEV_USER to bypass-auth as this user)"
 '''
@@ -273,7 +273,7 @@ description = "Run the fast e2e suite against a running `mise dev --sim` stack. 
 run = "E2E_SIM=1 pnpm exec e2e run --exclude-tag \"screen,payments\""
 
 [tasks."e2e:record"]
-description = "Record one test's agent steps on the live model against a running `mise dev --sim` stack, then commit the changed .e2e/cache. The only way a test calls a model: needs OPENCODE_API_KEY, prints its cost, and stops at $0.25 a day per machine (E2E_DAILY_BUDGET_USD). Usage: mise e2e:record tests/todos.e2e.ts:20"
+description = "Record one test's agent steps on the live model against a running `mise dev --sim` stack, then commit the changed .e2e/cache. The only way a test calls a model: needs OPENCODE_API_KEY, prints its cost, and stops at $0.25 a day per machine (E2E_DAILY_BUDGET_USD). Usage: mise e2e:record tests/integrations.e2e.ts:20"
 usage = 'arg "<test>" help="One test, as file:line"'
 run = '''
 #!/usr/bin/env bash
@@ -283,7 +283,7 @@ E2E_SIM=1 E2E_LIVE_MODEL=1 pnpm exec e2e run "$usage_test"
 '''
 
 [tasks."e2e:explore"]
-description = "Let the agent explore the running `mise dev --sim` stack toward a goal and report bugs, signed in as a Pro explorer account that can seed todos. Costs model calls (OPENCODE_API_KEY), at most 3 steps and the $0.25 daily budget e2e:record shares; findings are claims, so check each screenshot. Usage: mise e2e:explore 'Hunt for stale counts in todos'"
+description = "Let the agent explore the running `mise dev --sim` stack toward a goal and report bugs, signed in as a Pro explorer account that can seed to-dos. Costs model calls (OPENCODE_API_KEY), at most 3 steps and the $0.25 daily budget e2e:record shares; findings are claims, so check each screenshot. Usage: mise e2e:explore 'Hunt for stale rows in Tasks'"
 run = "E2E_SIM=1 E2E_LIVE_MODEL=1 pnpm exec e2e explore --config e2e.explore.config.ts --session explorer --agent explorer --max-steps 3"
 
 [tasks."e2e:worker"]
@@ -497,46 +497,6 @@ run = "cd apps/api && uv run --group backend python -m scripts.analytics_ops"
 description = "Make about ten small real calls to every configured LLM provider (or the ones named: `mise llm:conformance cloudflare gemini`) and fail when one behaves differently from what the code assumes: streamed usage and finish_reason counted once, tool calls, structured output, no reply cut at maxLength, an empty tool list, a 429 answered by another provider. Run before changing a model or provider; needs real keys, so team members run it as `mise infisical llm:conformance`. Not a CI lane"
 run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.llm_conformance"
 
-[tasks."db:inventory"]
-description = "Profile the source MongoDB read-only into .agents/db-migration/inventory.json: every collection's documents, field paths with their observed BSON types (mixed types flagged), string and array size extremes, last write and live indexes. Records shapes only, never values. Refuses a login that can write. Needs MIGRATION_SOURCE_MONGO_URI (a read-role user)"
-env = { PYTHONPATH = "apps/api" }
-run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-inventory --out .agents/db-migration/inventory.json"
-
-[tasks."db:snapshot"]
-description = "Copy prod MongoDB (read-only) into the local database gaia_snapshot with every non-structural string overwritten by fake text of the same length: ids, enums, numbers, timestamps and document structure keep their values, string rules come from each collection's document model. Fails if a model-valid document turns invalid, or if Presidio finds PII in the kept strings. Only collections decisions.yaml migrates or creates; `-- --collections a b` for a subset. Needs MIGRATION_SOURCE_MONGO_URI"
-env = { MONGO_DB = "mongodb://localhost:27017/gaia_snapshot", LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
-run = "uv run --project apps/api --frozen --group backend --with-editable 'tools/db-migration[anonymise]' db-snapshot --target-uri mongodb://localhost:27017 --target-db gaia_snapshot --report .agents/db-migration/snapshot-report.json"
-
-[tasks."db:shape"]
-description = "Propose each migrated collection's Postgres shape (SQL type, nullability, column / child table / array / JSONB, with prod array sizes and index use) from its stored models and .agents/db-migration/inventory.json, into .agents/db-migration/shape.json. Input to the schema review"
-env = { MONGO_DB = "mongodb://localhost:27017/gaia_snapshot", LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
-run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-shape --out .agents/db-migration/shape.json"
-
-[tasks."db:transfer"]
-description = "Copy the source MongoDB (read-only login, MIGRATION_SOURCE_MONGO_URI / MIGRATION_SOURCE_DB) into the Postgres at POSTGRES_URL, which must be at the Alembic head: every document normalised, parsed faithfully through its model, loaded with COPY in reference order; deferred keys linked, NOT VALID keys validated, sequences reset. Fails unless every quarantined id is in `-- --accept <file>`. Re-running truncates and reloads. Report in .agents/db-migration/transfer-report.json"
-env = { LOG_LEVEL = "ERROR" }
-run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-transfer"
-
-[tasks."db:catchup-native"]
-description = "Cutover window, after the Mongo catch-up: bring the native tables at POSTGRES_MIGRATION_URL to prod's. Compares each row's key and md5 on prod (read-only, MIGRATION_SOURCE_POSTGRES_URL) and the pre-copy mirror (MIGRATION_MIRROR_POSTGRES_URL); LangGraph's rows are copied as they are, every other changed row is converted by our migrations in a scratch database recreated from MIGRATION_SCRATCH_TEMPLATE_URL (the dump's schema, no rows) and written over its key. Deleted keys are deleted, 0001's memory unfork runs again, NOT VALID keys are validated. Safe to re-run"
-env = { LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
-run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-catchup-native"
-
-[tasks."db:verify"]
-description = "Prove the Postgres at POSTGRES_URL holds exactly the source MongoDB: every document normalised again and compared with what the app's repository reads back (differences by collection, id and field path, never values), counts reconciled with the transfer report's quarantine, every foreign key checked row by row, no constraint left NOT VALID"
-env = { LOG_LEVEL = "ERROR" }
-run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-verify"
-
-[tasks."db:export-back"]
-description = "Rollback: write every Postgres row created, changed or deleted since the cutover back into a MongoDB in the old document shape: mise db:export-back -- --since <ISO time> --target-uri <mongo uri> --target-db <db>"
-env = { LOG_LEVEL = "ERROR" }
-run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-export-back"
-
-[tasks."db:archive"]
-description = "Export the collections decisions.yaml archives to gzip JSONL with a sha256 manifest, from the read-only source: mise db:archive -- --out <dir> [--upload-to r2://bucket/prefix] (the upload is printed, never performed)"
-env = { LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
-run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-archive"
-
 [tasks."db:upgrade"]
 description = "Migrate the Postgres database POSTGRES_URL names to the newest Alembic revision (development also does it on startup; elsewhere the release step, scripts/post_deploy.py, owns it)"
 dir = "apps/api"
@@ -622,7 +582,7 @@ description = "`mise test:one` against this machine's own test-services lane (sc
 run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/test-one.sh {{arg(name=\"paths\", var=true)}}"
 
 [tasks."test:remote"]
-description = "Run API test files on GitHub Actions with the integration slice's real services (Postgres, Redis, RabbitMQ, Chromium), for a machine that cannot: `mise test:remote apps/api/tests/contracts/postgres/test_todos_repository.py` tests the branch's pushed head (refuses unpushed commits), waits for that run and prints the failing tests. ~5 min"
+description = "Run API test files on GitHub Actions with the integration slice's real services (Postgres, Redis, RabbitMQ, Chromium), for a machine that cannot: `mise test:remote apps/api/tests/contracts/postgres/test_tasks_service.py` tests the branch's pushed head (refuses unpushed commits), waits for that run and prints the failing tests. ~5 min"
 run = "uv run python scripts/dev/test_remote.py"
 
 [tasks."test:python:unit"]
@@ -884,7 +844,6 @@ run = "uv run --no-project python scripts/dev/gaia_verify.py"
 # The public values ci.yml's ts-build-test job builds the web app with (its env: block and the
 # repo variables), so the seo check audits the same HTML; change them there and here together.
 env = { NEXT_PUBLIC_API_BASE_URL = "https://api.heygaia.io/api/v1/", NEXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAFmle2JW7do2XZZB" }
-
 
 [tasks."ratchets"]
 description = "Run the touch-to-fix ratchets CI gates on (plr-complexity, mypy-tests) at CI's exact commands, without the rest of ci:local. plr also runs at commit; mypy-tests is ~7s warm, ~3.5min on the first run in a fresh worktree"

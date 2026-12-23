@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.config.settings import settings
 from app.constants.email import SUPPORT_EMAIL
 from app.constants.log_tags import LogTag
-from app.constants.todos import INBOX_DESK_AUTOMATED_SENDERS
+from app.constants.task_work import INBOX_DESK_AUTOMATED_SENDERS
 from app.constants.trigger_gates import TRIGGER_GATE_FIELD_MAX_CHARS
 from app.models.composio_schemas.gmail import GmailHeader, GmailMessageView
 from app.services.composio.custom_tools.gmail_constants import GMAIL_SENT_LABEL

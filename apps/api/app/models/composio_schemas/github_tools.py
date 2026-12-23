@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.models.wire_models import WireModel
 
 
-class GitHubListRepositoriesInput(BaseModel):
+class GitHubListRepositoriesInput(WireModel):
     """Input for GITHUB_LIST_REPOSITORIES_FOR_THE_AUTHENTICATED_USER."""
 
     before: str | None = Field(None, description="Filter for repos updated before timestamp")

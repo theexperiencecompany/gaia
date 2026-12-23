@@ -154,8 +154,7 @@ An entry leaves when its domain moves behind a repository; none is added.
 ## dead-columns
 
 **Rule:** every ORM column under `app/db/tables/` is read somewhere and written somewhere in
-`app/` outside the table and migration modules (the operational `scripts/` count, and so does
-`tools/db-migration` for what it reads by attribute).
+`app/` outside the table and migration modules (the operational `scripts/` count).
 
 **Why:** a column nothing reads is storage for nobody and a column nothing writes is always its
 default. Both are carried by every migration, backup and model.

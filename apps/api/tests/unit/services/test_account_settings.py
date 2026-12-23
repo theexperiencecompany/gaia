@@ -29,9 +29,14 @@ def repo():
         ) as update_prefs,
         patch.object(account_settings.user_repository, "update", new=AsyncMock()) as update,
         patch.object(user_timezone, "resync_briefing_schedules", new=AsyncMock()) as resync,
+        patch.object(user_timezone, "follow_the_user", new=AsyncMock()) as follow,
     ):
         yield SimpleNamespace(
-            set_channels=set_channels, update_prefs=update_prefs, update=update, resync=resync
+            set_channels=set_channels,
+            update_prefs=update_prefs,
+            update=update,
+            resync=resync,
+            follow=follow,
         )
 
 
@@ -91,7 +96,8 @@ async def test_timezone_writes_the_root_level_field(repo) -> None:
     assert update.args[0] == USER_ID
     assert update.args[1].timezone == "Asia/Kolkata"
     # The briefs move onto the new clock with it.
-    repo.resync.assert_awaited_once_with(repo.update.return_value)
+    repo.resync.assert_awaited_once_with(repo.update.return_value, has_moved=True)
+    assert repo.follow.await_args.args[:2] == (USER_ID, "Asia/Kolkata")
 
 
 async def test_voice_resolves_by_name_case_insensitively(repo) -> None:

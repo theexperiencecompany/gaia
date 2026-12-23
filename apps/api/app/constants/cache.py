@@ -69,10 +69,8 @@ LAST_ACTIVE_DEBOUNCE_SECONDS = 60
 
 # Per-repository cache-key prefixes (one namespace per domain).
 NOTE_CACHE_PREFIX = "note"
-TODO_CACHE_PREFIX = "todo"
 USER_INTEGRATION_CACHE_PREFIX = "user_integration"
 INTEGRATION_CACHE_PREFIX = "integration"
-PROJECT_CACHE_PREFIX = "project"
 USER_CACHE_PREFIX = "user"
 BOT_USER_CACHE_PREFIX = "bot_user"
 # A user's paired devices and the servers they expose. Generation scoped (see
@@ -150,10 +148,6 @@ DESKTOP_RELEASE_STALE_KEY = "desktop:release:stale"
 # plus this grace, so it always outlives the wait. The tool deletes the key as
 # soon as it resolves, so this only bounds the orphaned-on-crash case.
 DESKTOP_REQUEST_TTL_GRACE_SECONDS = 15
-# One workflow's "out of runs / budget" notice, keyed by user+workflow. The
-# daily wall it reports is worth exactly one message, not one per fire (a production thread ran to six).
-WORKFLOW_LIMIT_NOTICE_PREFIX = "workflow:limit-notice:"
-WORKFLOW_LIMIT_NOTICE_TTL = ONE_DAY_TTL
 
 # Every tool call one run made, in order, keyed by the run's stream id. Outlives
 # the longest run (a parked approval) so the trace and a playbook write read it whole.
@@ -163,10 +157,6 @@ RUN_RECORD_TTL = ONE_DAY_TTL * 2
 RUN_BLOCKED_INTEGRATIONS_PREFIX = "run_blocked_integrations:"
 
 EXECUTOR_BUSY_PREFIX = "executor:busy:"
-# A workflow fire's admission to its conversation: taken before the fire spends quota, given back
-# when it ends. Short on purpose: the conversation log keeps the fire's run apart from other work.
-WORKFLOW_FIRE_ADMISSION_PREFIX = "workflow:fire_admission:"
-WORKFLOW_FIRE_ADMISSION_TTL = 120
 EXECUTOR_BUSY_TTL = THIRTY_MINUTES_TTL
 # Keyed by holder: whatever holds the busy lock renews this while its process lives (a parked
 # run for as long as its park); a lock without it is a dead holder, reclaimable by anyone.
@@ -221,7 +211,7 @@ EXECUTOR_CONTINUE_BACKOFF: tuple[timedelta, ...] = (
     timedelta(minutes=3),
     timedelta(minutes=10),
 )
-#: Together inside the 10 s Docker stop grace: a cancelled todo job's stop request, then its run's finalize.
+#: Together inside the 10 s Docker stop grace: a cancelled task job's stop request, then its run's finalize.
 TODO_RUN_STOP_REQUEST_SECONDS = 2
 TODO_RUN_STOP_FINALIZE_SECONDS = 5
 # ElevenLabs voice lists (account + shared library) cached for the voice picker.

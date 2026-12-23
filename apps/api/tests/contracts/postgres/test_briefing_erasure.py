@@ -81,7 +81,7 @@ async def _brief_rows(user_id: str) -> None:
     await pending_brief_items_repository.create(
         PendingBriefItemDocument(
             user_id=user_id,
-            source=BriefItemSource.WORKFLOW,
+            source=BriefItemSource.TASK,
             source_title="Digest",
             conversation_id=f"conv-{user_id}",
             text="held",

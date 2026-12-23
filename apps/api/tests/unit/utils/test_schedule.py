@@ -42,7 +42,17 @@ def test_a_broken_schedule_is_rejected_with_its_reason(
 
 @pytest.mark.parametrize(
     "expression",
-    ["0 * * * *", "22 * * * *", "0 9 * * 1-5", "0 9,20 * * *", "0 */2 * * *", "0 0 29 2 *"],
+    [
+        "0 * * * *",
+        "22 * * * *",
+        "0 9 * * 1-5",
+        "0 9,20 * * *",
+        "0 */2 * * *",
+        "0 0 29 2 *",
+        "0 17 * * L5",
+        "0 9 * * 2#1",
+        "0 9 L * *",
+    ],
 )
 def test_hourly_or_slower_schedules_pass(expression: str) -> None:
     assert validate_recurring_schedule(expression) == expression
@@ -53,15 +63,7 @@ def test_the_error_carries_the_user_facing_message_and_reason() -> None:
         validate_recurring_schedule("* * * * *")
 
     assert str(caught.value) == "Schedules can repeat at most once an hour."
-    assert caught.value.as_tool_error() == {
-        "error": "Schedules can repeat at most once an hour.",
-        "error_code": "invalid_schedule",
-        "reason": "too_frequent",
-        "suggestion": (
-            "Tell the user in plain words, then offer an hourly schedule ('0 * * * *') "
-            "or a one-off reminder instead."
-        ),
-    }
+    assert caught.value.reason == "too_frequent"
 
 
 def test_the_annotated_type_surfaces_the_same_message_through_pydantic() -> None:

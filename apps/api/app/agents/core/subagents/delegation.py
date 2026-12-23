@@ -6,7 +6,7 @@ the drive, background dispatch and landing the result in the executor inbox —
 happens here, once.
 
 Background needs a live conversation (interactive, with a stream). A headless run
-(workflow, scheduled todo) delivers its result exactly once, so its subagents run
+(task, scheduled task) delivers its result exactly once, so its subagents run
 blocking and finish inside it; parallel calls in one message still run concurrently.
 """
 
@@ -113,10 +113,10 @@ class Delegation:
 
     @property
     def record_calls(self) -> bool:
-        # Workflow runs append the subagent's calls so write_playbook transcribes
+        # A task's run appends the subagent's calls so write_playbook transcribes
         # real tool names/args; chat runs pay no extra text or tokens.
         parent: AgentConfigurable = self.parent_configurable
-        return bool(parent.get("workflow_id"))
+        return bool(parent.get("task_run_id"))
 
     def running_record(
         self, *, stream_id: str | None, dispatched_by: str | None

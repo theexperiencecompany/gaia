@@ -6,6 +6,7 @@ Exits 1 when any file has a counterexample or cannot be checked, printing what C
 import argparse
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
@@ -22,6 +23,8 @@ MAX_PARALLEL_FILES = 4
 CROSSHAIR = ("check", "--analysis_kind", "asserts", "--per_condition_timeout", "25")
 #: Trees whose Python a properties file reaches only by importing it.
 PRODUCT_ROOTS = ("apps", "libs")
+#: The API is an application, not an installed package: its `app` is found by path.
+API = ROOT / "apps" / "api"
 
 
 def files_to_check(changed: Sequence[str], props: Sequence[str], repo: Path) -> set[str]:
@@ -86,6 +89,7 @@ def _check(crosshair: str, file: str) -> tuple[int, str, float]:
     run = subprocess.run(
         [crosshair, *CROSSHAIR, file],
         cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": str(API)},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

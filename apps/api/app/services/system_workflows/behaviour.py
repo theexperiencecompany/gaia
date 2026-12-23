@@ -1,15 +1,26 @@
-"""How the workflow engine treats a system workflow, declared beside the workflow's definition."""
+"""A task GAIA makes for itself: what it is, and how the engine treats it."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
 from app.models.user_models import UserDocument
+from app.schemas.tasks import TaskCreateRequest
+
+
+@dataclass(frozen=True, slots=True)
+class SystemTask:
+    """One task GAIA sets up for a user, as it is made and as a reset puts it back."""
+
+    key: str
+    #: What it does for them, in the line GAIA describes it with.
+    description: str
+    request: TaskCreateRequest
 
 
 @dataclass(frozen=True, slots=True)
 class RunAhead:
-    """A job every scheduled fire enqueues to run lead before it, given the workflow id and the fire."""
+    """A job every scheduled fire enqueues to run lead before it, given the task id and the fire."""
 
     task: str
     queue: str
@@ -18,10 +29,8 @@ class RunAhead:
 
 @dataclass(frozen=True, slots=True)
 class SystemWorkflowBehaviour:
-    """What sets a system workflow apart from a user's; the defaults are a user workflow's."""
+    """What sets a built-in task apart from a user's; the defaults are a user task's."""
 
-    #: Shown and counted among the user's workflows.
-    listed: bool = True
     #: A failed run tells the user.
     notify_on_failure: bool = True
     #: The dormancy, lapsed-plan and disconnected-integration pauses may switch it off.
@@ -36,5 +45,5 @@ class SystemWorkflowBehaviour:
     on_switched_off: Callable[[str], Awaitable[None]] | None = None
 
 
-#: A workflow with no declared behaviour: every user workflow, and the integration ones.
+#: A task with no declared behaviour: every user task, and the integration ones.
 USER_WORKFLOW_BEHAVIOUR = SystemWorkflowBehaviour()

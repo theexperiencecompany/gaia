@@ -77,7 +77,7 @@ def describe_call(
 
 
 def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
-    """Return the names the call gives what it acts on, as written: the workflow "Saturday run"."""
+    """Return the names the call gives what it acts on, as written: the task "Saturday run"."""
     spec = _spec(tool_name, args, None)
     return tuple(
         item

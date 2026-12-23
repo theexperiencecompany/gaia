@@ -1,34 +1,20 @@
-"""Trigger search enriches each semantic hit with the user's connection and the trigger's config."""
+"""Trigger search enriches each semantic hit with the user's connection."""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-import pytest
-
 from app.constants.catalog import TRIGGERS_NAMESPACE
-from app.models.trigger_config import (
-    TriggerConfig,
-    TriggerConfigFieldSchema,
-    TriggerSearchConfigField,
-    TriggerSearchResult,
-    WorkflowTriggerSchema,
-)
+from app.models.trigger_config import TriggerSearchResult
 from app.services.workflow.trigger_search import TriggerSearchService
 
-EVENT_CREATED = "GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER"
-EVENT_SOON = "GOOGLECALENDAR_EVENT_STARTING_SOON_TRIGGER"
-CALENDAR_ID = TriggerSearchConfigField(
-    type="string",
-    description="Calendar to monitor for new events",
-    default="primary",
-    required=False,
-)
+EVENT_CREATED = "calendar_event_created"
+EVENT_SOON = "calendar_event_starting_soon"
 
 
 def _hit(slug: str, integration_id: str) -> SimpleNamespace:
     return SimpleNamespace(
         value={
-            "slug": slug,
+            "event": slug,
             "name": f"{slug} name",
             "description": f"{slug} fires",
             "integration_id": integration_id,
@@ -55,7 +41,7 @@ async def _search(
 
 
 class TestSearch:
-    async def test_each_hit_carries_its_connection_and_config_fields(self) -> None:
+    async def test_each_hit_carries_its_connection(self) -> None:
         status = AsyncMock(return_value=True)
 
         results, asearch = await _search([_hit(EVENT_CREATED, "googlecalendar")], status, limit=3)
@@ -63,13 +49,12 @@ class TestSearch:
         asearch.assert_awaited_once_with((TRIGGERS_NAMESPACE,), query="new meeting", limit=3)
         assert results == [
             TriggerSearchResult(
-                trigger_slug=EVENT_CREATED,
-                trigger_name=f"{EVENT_CREATED} name",
+                event=EVENT_CREATED,
+                name=f"{EVENT_CREATED} name",
                 description=f"{EVENT_CREATED} fires",
                 integration_id="googlecalendar",
                 integration_name="Googlecalendar",
                 is_connected=True,
-                config_fields={"calendar_id": CALENDAR_ID},
             )
         ]
 
@@ -80,7 +65,7 @@ class TestSearch:
         results, _ = await _search(
             [
                 _hit(EVENT_CREATED, "googlecalendar"),
-                _hit("GMAIL_NEW_GMAIL_MESSAGE", "gmail"),
+                _hit("gmail_new_message", "gmail"),
                 _hit(EVENT_SOON, "googlecalendar"),
             ],
             status,
@@ -98,64 +83,3 @@ class TestSearch:
         results, _ = await _search([_hit(EVENT_CREATED, "googlecalendar")], status)
 
         assert [r.is_connected for r in results] == [False]
-
-
-def _integration(*triggers: TriggerConfig) -> SimpleNamespace:
-    return SimpleNamespace(associated_triggers=list(triggers))
-
-
-class TestConfigFields:
-    def test_a_catalog_trigger_returns_its_config_schema(self) -> None:
-        assert TriggerSearchService.config_fields(EVENT_CREATED) == {"calendar_id": CALENDAR_ID}
-
-    def test_an_unknown_trigger_has_no_fields(self) -> None:
-        assert TriggerSearchService.config_fields("NOT_A_TRIGGER") == {}
-
-    @pytest.mark.parametrize("schema", [None, "empty"])
-    def test_a_trigger_without_config_has_no_fields(self, schema: str | None) -> None:
-        trigger = TriggerConfig(
-            slug="T",
-            name="T",
-            description="d",
-            workflow_trigger_schema=None
-            if schema is None
-            else WorkflowTriggerSchema(slug="t", composio_slug="T", name="T", description="d"),
-        )
-        with patch(
-            "app.services.workflow.trigger_search.all_integrations",
-            return_value=[_integration(), SimpleNamespace(associated_triggers=None)]
-            + [_integration(trigger)],
-        ):
-            assert TriggerSearchService.config_fields("T") == {}
-
-    def test_the_matching_trigger_is_found_past_earlier_ones(self) -> None:
-        def _trigger(slug: str, default: int) -> TriggerConfig:
-            return TriggerConfig(
-                slug=slug,
-                name=slug,
-                description="d",
-                workflow_trigger_schema=WorkflowTriggerSchema(
-                    slug=slug.lower(),
-                    composio_slug=slug,
-                    name=slug,
-                    description="d",
-                    config_schema={
-                        "minutes": TriggerConfigFieldSchema(
-                            type="integer", default=default, description="lead time"
-                        )
-                    },
-                ),
-            )
-
-        with patch(
-            "app.services.workflow.trigger_search.all_integrations",
-            return_value=[
-                _integration(_trigger("A", 5)),
-                _integration(_trigger("C", 1), _trigger("B", 10)),
-            ],
-        ):
-            assert TriggerSearchService.config_fields("B") == {
-                "minutes": TriggerSearchConfigField(
-                    type="integer", description="lead time", default=10, required=False
-                )
-            }

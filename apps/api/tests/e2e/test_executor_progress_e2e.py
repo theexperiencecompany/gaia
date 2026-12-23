@@ -65,9 +65,9 @@ def _model() -> GatedModel:
         content="",
         tool_calls=[
             call(
-                "plan_tasks",
+                "plan_steps",
                 {
-                    "tasks": [
+                    "steps": [
                         {"content": "Find this week's promo emails"},
                         {"content": "Archive them"},
                     ]
@@ -159,7 +159,7 @@ async def test_mid_run_comms_sees_the_plan_and_the_calls_with_their_inputs(
     assert "- [pending] Archive them" in frame
     assert 'get_tool_schema(tool_name="GMAIL_FETCH_EMAILS")' in frame
     # The plan is shown as the plan, never as a call.
-    assert "plan_tasks(" not in frame
+    assert "plan_steps(" not in frame
 
 
 async def test_once_the_run_ends_its_progress_is_gone(

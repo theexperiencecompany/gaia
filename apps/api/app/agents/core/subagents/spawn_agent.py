@@ -113,7 +113,7 @@ async def _build_spawn_graph(
         "llm": llm,
         "tool_registry": scoped_tools,
         "agent_config": AgentConfig(agent_name=SPAWN_AGENT_NAME, middleware=middleware_factory()),
-        # No todo hook and no memory end-hook: a spawn is a one-shot scratch
+        # No task hook and no memory end-hook: a spawn is a one-shot scratch
         # task, not an agent that owns a task list or learns per-integration
         # facts about the user.
         "hooks_config": HookConfig(

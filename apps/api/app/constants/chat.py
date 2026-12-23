@@ -98,7 +98,7 @@ class SourceCategory(StrEnum):
     traces and tools branch on origin without enumerating every platform.
     """
 
-    BG = "bg"  # work no GAIA client follows: workflows, scheduled todos, sweeps, MCP turns
+    BG = "bg"  # work no GAIA client follows: tasks, scheduled tasks, sweeps, MCP turns
     UI = "ui"  # first-party clients (web, mobile, desktop)
     BOT = "bot"  # messaging-platform bots (whatsapp, telegram, discord, slack)
 

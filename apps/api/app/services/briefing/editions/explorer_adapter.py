@@ -92,7 +92,7 @@ class ExplorerEdition(TypedDict):
     recipient: ExplorerRecipient | None
     #: The brief's drawn blocks in reading order, the calendar among them.
     blocks: list[ExplorerBlock]
-    #: Todos waiting on the reader (a grouped ask counts each); None when nothing waits.
+    #: Tasks waiting on the reader (a grouped ask counts each); None when nothing waits.
     awaiting: int | None
     stats: ExplorerStats | None
     #: The apps the brief read, for the "made from your apps" line.

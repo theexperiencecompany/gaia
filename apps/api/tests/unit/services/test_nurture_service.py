@@ -120,12 +120,7 @@ class TestSelectStep:
         return_value=0,
     )
     @patch(
-        "app.services.nurture.predicates.todo_repository.count_for_user",
-        new_callable=AsyncMock,
-        return_value=0,
-    )
-    @patch(
-        "app.services.nurture.predicates.workflow_repository.count_for_user",
+        "app.services.nurture.predicates.task_repository.count_made",
         new_callable=AsyncMock,
         return_value=0,
     )

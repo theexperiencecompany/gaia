@@ -3,7 +3,7 @@
 Two ways a link comes to exist, with one rule between them: sharing is the
 owner's call. share is the owner asking for a link (the share menu) and always
 yields one. attach_link is GAIA attaching a link to something it hands over (a
-file it wrote, a finished todo, a workflow result, a brief): it opens for the
+file it wrote, a finished task, a task result, a brief): it opens for the
 owner alone until they widen it, it never re-shares a target the owner turned
 off, let expire, or GAIA took down, and a failed mint costs only the link, never
 the message carrying it. What a model is told is a placeholder (placeholders.py),

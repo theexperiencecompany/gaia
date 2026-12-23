@@ -7,9 +7,9 @@ point), and the tool-execution reconciliation path runs it silently (the user is
 mid-conversation and is handed a connect card in the same turn).
 
 The integration itself only reads as expired once every account has died.
-Pausing workflows is the *caller's* job, decided off the returned outcome: the
+Pausing tasks is the *caller's* job, decided off the returned outcome: the
 transition is reachable from the Composio tool wrapper, so importing the
-workflow layer here would close an import cycle (workflow.service ->
+task layer here would close an import cycle (task.service ->
 trigger_service/generation_service -> composio_service -> back to this module).
 """
 
@@ -55,8 +55,8 @@ class AccountExpired:
     integration_expired: bool
 
     @property
-    def stops_workflows(self) -> bool:
-        """Workflow triggers live on the primary, so its death halts them even with others alive."""
+    def stops_tasks(self) -> bool:
+        """Task triggers live on the primary, so its death halts them even with others alive."""
         return self.integration_expired or self.was_primary
 
 
@@ -161,7 +161,7 @@ async def announce_account_expiry(
     user_id: str,
     integration_id: str,
     expired: AccountExpired,
-    paused_workflows: Sequence[str],
+    paused_tasks: Sequence[str],
     reason: str | None,
 ) -> None:
     """Flip an open integrations page live, then leave a persistent Reconnect nudge."""
@@ -179,7 +179,7 @@ async def announce_account_expiry(
                     integration=integration_name,
                     account=expired.account.display_name if expired.account_count > 1 else None,
                     cause=_expiry_cause(reason),
-                    paused_workflows=tuple(paused_workflows),
+                    paused_tasks=tuple(paused_tasks),
                 ),
             ),
             links=(
@@ -194,7 +194,7 @@ async def announce_account_expiry(
             details=IntegrationExpiredNotification(
                 kind=NotificationKind.INTEGRATION_EXPIRED,
                 integration_id=integration_id,
-                paused_workflows=len(paused_workflows),
+                paused_workflows=len(paused_tasks),
             ),
         )
     )

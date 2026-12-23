@@ -50,12 +50,12 @@ async def create_dev_user(payload: CreateDevUserRequest) -> UserDocument:
 
 @router.post("/seed")
 async def seed_dev_user_data(payload: SeedDevDataRequest) -> SeedDevDataResponse:
-    """Seed deterministic todos/conversations/briefs/platform links for an existing dev user."""
+    """Seed deterministic tasks/conversations/briefs/platform links for an existing dev user."""
     log.set(
         dev={
             "operation": "seed",
             "email": payload.email,
-            "todos": payload.todos,
+            "tasks": payload.tasks,
             "conversations": payload.conversations,
             "postmarks": payload.postmarks,
             "editions": payload.editions,

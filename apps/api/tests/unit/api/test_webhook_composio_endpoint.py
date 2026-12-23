@@ -343,16 +343,16 @@ class TestTheBackgroundExpiry:
             integration_expired=False,
         )
 
-    async def test_a_dead_account_that_halts_workflows_pauses_them_and_names_them(self) -> None:
-        """The paused titles become the notification copy, so the pause completes first and hands them over."""
-        expired = self._expired(stops_workflows=True)
+    @pytest.mark.parametrize("is_primary", [True, False])
+    async def test_what_an_accounts_death_stops_is_named_in_what_the_user_hears(
+        self, is_primary: bool
+    ) -> None:
+        """The stopped titles become the notification's words, so stopping completes first."""
+        expired = self._expired(stops_workflows=is_primary)
+        stopped = ["Morning digest"] if is_primary else []
         with (
             patch(f"{MODULE}.expire_account", AsyncMock(return_value=expired)) as expire,
-            patch(
-                f"{MODULE}.pause_workflows_for_expired_integration",
-                AsyncMock(return_value=["Morning digest"]),
-            ) as pause,
-            patch(f"{MODULE}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
+            patch(f"{MODULE}.app_lost", AsyncMock(return_value=stopped)) as lost,
             patch(f"{MODULE}.announce_account_expiry", AsyncMock()) as announce,
         ):
             await _endpoint()._expire_connection("user-1", "gmail", "refresh_token_revoked", "ca_1")
@@ -360,42 +360,22 @@ class TestTheBackgroundExpiry:
         expire.assert_awaited_once_with(
             "user-1", "gmail", "ca_1", trigger="webhook", reason="refresh_token_revoked"
         )
-        pause.assert_awaited_once_with("user-1", "gmail")
-        pause_watches.assert_awaited_once_with(
-            "user-1", "gmail", "acct_1", integration_expired=False
+        lost.assert_awaited_once_with(
+            "user-1", "gmail", "acct_1", is_primary=is_primary, is_last=False
         )
         announce.assert_awaited_once_with(
-            "user-1", "gmail", expired, ["Morning digest"], "refresh_token_revoked"
+            "user-1", "gmail", expired, stopped, "refresh_token_revoked"
         )
-
-    async def test_a_secondary_account_dying_pauses_only_its_own_watches(self) -> None:
-        """Workflows run as the primary, so they keep going; the dead account's watches stop."""
-        expired = self._expired(stops_workflows=False)
-        with (
-            patch(f"{MODULE}.expire_account", AsyncMock(return_value=expired)),
-            patch(f"{MODULE}.pause_workflows_for_expired_integration", AsyncMock()) as pause,
-            patch(f"{MODULE}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
-            patch(f"{MODULE}.announce_account_expiry", AsyncMock()) as announce,
-        ):
-            await _endpoint()._expire_connection("user-1", "gmail", "revoked", "ca_1")
-
-        pause.assert_not_awaited()
-        pause_watches.assert_awaited_once_with(
-            "user-1", "gmail", "acct_1", integration_expired=False
-        )
-        announce.assert_awaited_once_with("user-1", "gmail", expired, [], "revoked")
 
     async def test_an_account_that_changed_nothing_is_not_announced(self) -> None:
         with (
             patch(f"{MODULE}.expire_account", AsyncMock(return_value=None)),
-            patch(f"{MODULE}.pause_workflows_for_expired_integration", AsyncMock()) as pause,
-            patch(f"{MODULE}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
+            patch(f"{MODULE}.app_lost", AsyncMock()) as lost,
             patch(f"{MODULE}.announce_account_expiry", AsyncMock()) as announce,
         ):
             await _endpoint()._expire_connection("user-1", "gmail", "revoked", "ca_gone")
 
-        pause.assert_not_awaited()
-        pause_watches.assert_not_awaited()
+        lost.assert_not_awaited()
         announce.assert_not_awaited()
 
     async def test_a_stall_is_logged_rather_than_disappearing_with_the_task(self) -> None:

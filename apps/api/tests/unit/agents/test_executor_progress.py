@@ -150,8 +150,8 @@ class TestApplyFrame:
             {"tool_output": {"tool_call_id": "c1", "output": "secret result"}},
             {"subagent_start": {"subagent_id": "s"}},
             {"tool_data": {"tool_name": "email_fetch_data", "data": {"emails": ["private"]}}},
-            _call("plan_tasks", {"tasks": [{"content": "x"}]}),
-            _call("update_tasks", {"updates": []}),
+            _call("plan_steps", {"tasks": [{"content": "x"}]}),
+            _call("update_steps", {"updates": []}),
             _call(CALL_EXECUTOR_NAME, {"task": "comms' own hand-off"}),
         ],
         ids=[
@@ -160,8 +160,8 @@ class TestApplyFrame:
             "tool_output",
             "lifecycle",
             "result_card",
-            "plan_tasks",
-            "update_tasks",
+            "plan_steps",
+            "update_steps",
             "handoff",
         ],
     )
@@ -177,7 +177,7 @@ class TestApplyFrame:
         frame: dict[str, object] = {
             "tool_data": [
                 {"tool_name": "email_fetch_data", "data": {"emails": []}},
-                _call("plan_tasks", {"tasks": []})["tool_data"],
+                _call("plan_steps", {"tasks": []})["tool_data"],
                 _call("search", {"q": "x"})["tool_data"],
             ]
         }

@@ -2,7 +2,7 @@
 
 Called once, from the request middleware, for every request whose analytics
 context says a user acted. Agent and system work binds actor=agent, so a
-workflow run, a brief or a sweep can never count as its owner being active.
+task run, a brief or a sweep can never count as its owner being active.
 """
 
 from datetime import UTC, datetime

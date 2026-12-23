@@ -6,7 +6,8 @@ a generated, defaulted or identity column itself; a column a response schema car
 the client; a repository's name-prefixed family (snapshot_<field>) is read and written through the
 nested model whose field it spells. A column declared with recorded_fact(Reader) is written for
 analysis and read by SQL, so it needs no app reader. A column declared with cli_owned(...) is read
-and written by the self-host CLI over psql, so it needs neither.
+and written by the self-host CLI over psql, so it needs neither. A generated column its table's
+foreign key names is read by Postgres: it is there to be half of that key.
 """
 
 from __future__ import annotations
@@ -42,6 +43,25 @@ def is_cli_owned(column: Column) -> bool:
     )
 
 
+def _is_half_of_a_key(column: Column, tree: ast.AST) -> bool:
+    """Return whether the column is generated for a foreign key of its own table to hold."""
+    if not any(
+        isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Computed"
+        for node in ast.walk(column.call)
+    ):
+        return False
+    return any(
+        isinstance(name, ast.Constant) and name.value == column.name
+        for table in ast.walk(tree)
+        if isinstance(table, ast.ClassDef) and table.name == column.owner
+        for key in ast.walk(table)
+        if isinstance(key, ast.Call)
+        and getattr(key.func, "id", None) == "ForeignKeyConstraint"
+        and key.args
+        for name in ast.walk(key.args[0])
+    )
+
+
 def _written_by_database(column: Column) -> bool:
     if any(keyword.arg in _DATABASE_WRITTEN for keyword in column.call.keywords):
         return True
@@ -71,6 +91,7 @@ def check(files: list[Path]) -> list[Violation]:
                 usage.reaches(column, usage.reads)
                 or column.name in served
                 or is_recorded_fact(column)
+                or _is_half_of_a_key(column, index.trees[column.path])
             )
             unwritten = not (usage.reaches(column, usage.writes) or _written_by_database(column))
             if unread or unwritten:

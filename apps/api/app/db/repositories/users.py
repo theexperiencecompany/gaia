@@ -81,7 +81,6 @@ from app.models.user_models import (
     PlatformLinkRecord,
     StartingJobs,
     UserDocument,
-    UserHours,
     UserUpdate,
 )
 from app.utils.email_utils import canonical_email
@@ -539,30 +538,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                     )  # pragma: no mutate — no table has two cascading keys to users yet
         return counts
 
-    async def get_hours(self, user_id: str) -> UserHours | None:
-        """Read only the user's timezone and quiet hours, as a migration may: never the whole user."""
-        rows = await self._rows(
-            select(
-                UserRow.timezone,
-                UserRow.quiet_hours_enabled,
-                UserRow.quiet_hours_start_hour,
-                UserRow.quiet_hours_end_hour,
-            ).where(UserRow.id == user_id)
-        )
-        if not rows:
-            return None
-        row = rows[0]
-        hours = (
-            None
-            if row[_USER_COLUMNS.quiet_hours_enabled] is None
-            else QuietHours(
-                enabled=row[_USER_COLUMNS.quiet_hours_enabled],
-                start_hour=row[_USER_COLUMNS.quiet_hours_start_hour],
-                end_hour=row[_USER_COLUMNS.quiet_hours_end_hour],
-            )
-        )
-        return UserHours(timezone=row[_USER_COLUMNS.timezone], quiet_hours=hours)
-
     async def find_named_with_email(self) -> list[NamedEmailRow]:
         """Return every user holding a name, with their email: the derived-name cleanup scan."""
         rows = await self._rows(
@@ -931,12 +906,12 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         is unique per user, so two identical grants in one turn leave one permission.
         """
         grant = pg_insert(UserStandingPermissionRow).from_select(
-            ["user_id", "id", "scope", "todo_id", "integration", "tool", "grant", "granted_at"],
+            ["user_id", "id", "scope", "task_id", "integration", "tool", "grant", "granted_at"],
             select(
                 UserRow.id,
                 literal(permission.id),
                 literal(permission.scope.value),
-                literal(permission.todo_id),
+                literal(permission.task_id),
                 literal(permission.integration),
                 literal(permission.tool),
                 literal(permission.grant),

@@ -33,9 +33,9 @@ import { BriefingScheduleSettings } from "@/features/settings/components/Briefin
 import { httpFailure } from "./helpers/axiosResponses";
 
 const SCHEDULE_PATH = "/briefings/schedule";
-const BRIEF_DELIVERY_WORKFLOWS_EXIST = "brief_delivery_workflows_exist";
+const BRIEF_DELIVERY_TASKS_EXIST = "brief_delivery_tasks_exist";
 
-interface StoredWorkflow {
+interface StoredTask {
   id: string;
   title: string;
   delivery: "now" | "brief" | "silent";
@@ -68,12 +68,12 @@ function scheduleState({ daily, weekly }: Kinds) {
 const bothOff = (kinds: Kinds) => !kinds.daily.enabled && !kinds.weekly.enabled;
 
 let schedule = scheduleState(DAILY_ONLY);
-let workflows: StoredWorkflow[] = [];
+let tasks: StoredTask[] = [];
 const putBodies: Record<string, unknown>[] = [];
 
 const ok = (data: unknown) => ({ status: 200, data, headers: {} });
 
-/** Mirrors set_briefing_schedule: both briefs off is a 409 while a workflow is left on the brief. */
+/** Mirrors set_briefing_schedule: both briefs off is a 409 while a task is left on the brief. */
 const fakeApi = async (config: {
   method: string;
   url: string;
@@ -93,19 +93,19 @@ const fakeApi = async (config: {
   const body = JSON.parse(config.data ?? "{}");
   putBodies.push(body);
   const deliveries: Record<string, "now" | "silent"> =
-    body.workflow_deliveries ?? {};
+    body.task_deliveries ?? {};
   if (bothOff(body)) {
-    const left = workflows.filter(
+    const left = tasks.filter(
       (w) => w.delivery === "brief" && !deliveries[w.id],
     );
     if (left.length > 0) {
       throw httpFailure(409, {
-        message: `${left.length} workflows send their results to your brief`,
-        code: BRIEF_DELIVERY_WORKFLOWS_EXIST,
-        workflows: left.map(({ id, title }) => ({ id, title })),
+        message: `${left.length} tasks send their results to your brief`,
+        code: BRIEF_DELIVERY_TASKS_EXIST,
+        tasks: left.map(({ id, title }) => ({ id, title })),
       });
     }
-    workflows = workflows.map((w) =>
+    tasks = tasks.map((w) =>
       deliveries[w.id] ? { ...w, delivery: deliveries[w.id] } : w,
     );
   }
@@ -137,27 +137,27 @@ const BLOCKED_DIALOG = { name: /send their results to your brief/ };
 
 const dialog = () => screen.findByRole("dialog", BLOCKED_DIALOG);
 
-describe("turning briefs off while workflows deliver to the brief", () => {
+describe("turning briefs off while tasks deliver to the brief", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     schedule = scheduleState(DAILY_ONLY);
-    workflows = [
-      { id: "wf_news", title: "Morning news", delivery: "brief" },
-      { id: "wf_prs", title: "Open PRs", delivery: "brief" },
-      { id: "wf_ping", title: "Deploy pings", delivery: "now" },
+    tasks = [
+      { id: "task_news", title: "Morning news", delivery: "brief" },
+      { id: "task_prs", title: "Open PRs", delivery: "brief" },
+      { id: "task_ping", title: "Deploy pings", delivery: "now" },
     ];
     putBodies.length = 0;
     request.mockImplementation(fakeApi);
   });
 
-  it("is blocked: briefs stay on and the dialog names each brief workflow", async () => {
+  it("is blocked: briefs stay on and the dialog names each brief task", async () => {
     renderSettings();
 
     await chooseOff();
 
     const modal = await dialog();
     expect(
-      within(modal).getByText("2 workflows send their results to your brief"),
+      within(modal).getByText("2 tasks send their results to your brief"),
     ).toBeTruthy();
     expect(within(modal).getByText("Morning news")).toBeTruthy();
     expect(within(modal).getByText("Open PRs")).toBeTruthy();
@@ -171,7 +171,7 @@ describe("turning briefs off while workflows deliver to the brief", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it("turns briefs off once every workflow has a new delivery", async () => {
+  it("turns briefs off once every task has a new delivery", async () => {
     renderSettings();
     await chooseOff();
     const modal = await dialog();
@@ -200,14 +200,14 @@ describe("turning briefs off while workflows deliver to the brief", () => {
         weekly: DAILY_ONLY.weekly,
       }),
     );
-    expect(putBodies.at(-1)?.workflow_deliveries).toEqual({
-      wf_news: "now",
-      wf_prs: "silent",
+    expect(putBodies.at(-1)?.task_deliveries).toEqual({
+      task_news: "now",
+      task_prs: "silent",
     });
-    expect(workflows.map((w) => w.delivery)).toEqual(["now", "silent", "now"]);
+    expect(tasks.map((w) => w.delivery)).toEqual(["now", "silent", "now"]);
   });
 
-  it("cancel leaves the schedule and every workflow as they were", async () => {
+  it("cancel leaves the schedule and every task as they were", async () => {
     renderSettings();
     await chooseOff();
     const modal = await dialog();
@@ -222,12 +222,12 @@ describe("turning briefs off while workflows deliver to the brief", () => {
     );
     expect(putBodies).toHaveLength(1);
     expect(schedule.daily.enabled).toBe(true);
-    expect(workflows.map((w) => w.delivery)).toEqual(["brief", "brief", "now"]);
+    expect(tasks.map((w) => w.delivery)).toEqual(["brief", "brief", "now"]);
     expect(((await dailySwitch()) as HTMLInputElement).checked).toBe(true);
   });
 
-  it("turns briefs off at once when no workflow delivers to the brief", async () => {
-    workflows = workflows.filter((w) => w.delivery !== "brief");
+  it("turns briefs off at once when no task delivers to the brief", async () => {
+    tasks = tasks.filter((w) => w.delivery !== "brief");
     renderSettings();
 
     await chooseOff();

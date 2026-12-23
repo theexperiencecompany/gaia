@@ -33,37 +33,14 @@ PRODUCER_DETAILS: dict[str, dict[str, object]] = {
         "card": {**_CARD, "kind": "weekly", "edition_name": None},
     },
     "quiet note (briefing/delivery)": {"kind": "briefing_note"},
-    "todo run result / health check": {"kind": "todo", "todo_id": "todo-1"},
-    "tracked todo out of attempts": {"kind": "todo_failed", "todo_id": "todo-1", "retry_count": 3},
-    "todo trigger fired": {
-        "kind": "todo_trigger_fired",
-        "todo_id": "todo-1",
-        "subscription_id": "sub-1",
-    },
-    "dormant todo digest": {"kind": "dormant_todos", "todo_count": 2},
-    "reminder": {"kind": "reminder", "reminder_id": "rem-1"},
-    "workflow completed": {
-        "kind": "workflow_completed",
-        "workflow_id": "wf-1",
-        "conversation_id": "conv-1",
-    },
-    "workflow failed (worker)": {
-        "kind": "workflow_failed",
-        "workflow_id": "wf-1",
-        "error_type": "RuntimeError",
-    },
-    "workflow failed (executor)": {"kind": "workflow_failed", "workflow_id": "wf-1"},
-    "workflow paused for integrations": {
-        "kind": "workflow_paused",
-        "workflow_id": "wf-1",
-        "missing_integrations": ["gmail", "notion"],
-    },
+    "a task's result, or what it needs": {"kind": "task", "task_id": "task-1"},
+    "one kept from before tasks, whose thing is gone": {"kind": "task", "task_id": None},
     "integration expired": {
         "kind": "integration_expired",
         "integration_id": "gmail",
         "paused_workflows": 1,
     },
-    "system workflows provisioned": {
+    "built-in tasks set up": {
         "kind": "system_workflows_provisioned",
         "integration_display_name": "Gmail",
     },
@@ -78,16 +55,15 @@ PRODUCER_DETAILS: dict[str, dict[str, object]] = {
 }
 
 REFUSED_DETAILS: dict[str, dict[str, object]] = {
-    "a kind no producer declares": {"kind": "todo_due", "todo_id": "todo-1"},
-    "no kind at all (the old free-form bag)": {"todo_id": "todo-1"},
-    "a key its kind does not carry": {"kind": "todo", "todo_id": "todo-1", "title": "x"},
-    "a field of the wrong type": {"kind": "dormant_todos", "todo_count": "two"},
-    "a required field missing": {"kind": "workflow_completed", "workflow_id": "wf-1"},
-    "the old comma-joined integrations": {
-        "kind": "workflow_paused",
-        "workflow_id": "wf-1",
-        "missing_integrations": "gmail,notion",
+    "a kind no producer declares": {"kind": "todo", "todo_id": "todo-1"},
+    "no kind at all (the old free-form bag)": {"task_id": "task-1"},
+    "a key its kind does not carry": {"kind": "task", "task_id": "task-1", "title": "x"},
+    "a field of the wrong type": {
+        "kind": "integration_expired",
+        "integration_id": "gmail",
+        "paused_workflows": "two",
     },
+    "a required field missing": {"kind": "integration_expired", "integration_id": "gmail"},
     "an edition without its card": {"kind": "briefing_daily", "brief_url": "https://x"},
 }
 
@@ -95,7 +71,7 @@ REFUSED_DETAILS: dict[str, dict[str, object]] = {
 def _request(details: dict[str, object] | None) -> NotificationRequest:
     return NotificationRequest.model_validate(
         {
-            "id": notification_id("user-1", "todo", "todo-1"),
+            "id": notification_id("user-1", "task", "task-1"),
             "user_id": "user-1",
             "source": "background_job",
             "content": {"title": "t", "body": "b"},

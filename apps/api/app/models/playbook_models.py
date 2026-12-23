@@ -1,4 +1,4 @@
-"""Playbook models — a workflow's settled tool-call sequence, written down.
+"""Playbook models — a task's settled tool-call sequence, written down.
 
 A playbook is authored by the agent at the end of a run it judges repeatable,
 and replayed by a script-driven subagent instead of being re-reasoned from
@@ -13,7 +13,7 @@ Bounded repetition is not branching, and ``for_each`` is where that line is
 drawn. A step may repeat over a list, capped by ``max_items``, with ``$item``
 addressing the element. The order of steps is still fixed and known before the
 run; only how many times one of them repeats varies. Without it the commonest
-workflow shape GAIA has — fetch the mail, then act on the ones that need it —
+task shape GAIA has — fetch the mail, then act on the ones that need it —
 was unfreezable, and declined as "the call order depends on what the fetch
 finds" when the order never changed at all.
 
@@ -86,7 +86,7 @@ class DeclineKind(str, Enum):
     :data:`BLOCKED_DECLINE_KINDS`.
     """
 
-    #: The workflow needs an integration the user has never connected. The run
+    #: The task needs an integration the user has never connected. The run
     #: could only check integration status and report the gap.
     BLOCKED_MISSING_INTEGRATION = "blocked_missing_integration"
     #: The integration is connected but its authorisation is dead (expired
@@ -176,7 +176,7 @@ def is_work_call(tool_name: str) -> bool:
     return any(part in WORK_CALL_VERBS for part in parts)
 
 
-#: Blocked kinds that name integrations and can therefore pause the workflow.
+#: Blocked kinds that name integrations and can therefore pause the task.
 INTEGRATION_DECLINE_KINDS = frozenset(
     {
         DeclineKind.BLOCKED_MISSING_INTEGRATION,
@@ -186,11 +186,11 @@ INTEGRATION_DECLINE_KINDS = frozenset(
 
 
 class PlaybookRunStatus(str, Enum):
-    """How the workflow's most recent run went for this playbook.
+    """How the task's most recent run went for this playbook.
 
     Kept on the playbook rather than the execution record because it answers a
     question about the playbook: is the frozen sequence still carrying the
-    workflow, or did it break and need re-authoring? ``NOT_RUN`` is a playbook
+    task, or did it break and need re-authoring? ``NOT_RUN`` is a playbook
     written but not yet replayed. ``SUSPECT`` is a replay that completed but
     whose results the runner did not trust.
     """
@@ -557,18 +557,18 @@ class PlaybookDocument(PlaybookBody, Document):
     """A playbook as stored.
 
     Identity is the business key ``playbook_id``; one active playbook per
-    workflow. The structured body is the only stored form: the YAML the agent
+    task. The structured body is the only stored form: the YAML the agent
     reads back is rendered from it on demand, so there is no second copy to
     drift out of sync with the steps that actually replay.
     """
 
     playbook_id: NonBlankStr = Field(default_factory=lambda: f"pb_{uuid.uuid4().hex[:12]}")
-    workflow_id: str
+    task_id: str
     user_id: str
-    #: Hash of the workflow's prompt + steps at authoring time. A mismatch means
-    #: the user edited the workflow, so the frozen sequence no longer matches
-    #: what was asked and the playbook is skipped rather than replayed blind.
-    workflow_hash: str
+    #: Hash of what the task asks for when this was written. A mismatch means the
+    #: user edited it, so the frozen sequence no longer matches what was asked and
+    #: the playbook is dropped rather than replayed blind.
+    task_hash: str
     #: The run (its stream id) that wrote this body. A run is one decision: a
     #: decline voiced after the write in the same run is not a second one.
     authored_run_id: str | None = None
@@ -589,7 +589,7 @@ class PlaybookDocument(PlaybookBody, Document):
     @property
     def log_fields(self) -> dict[str, str]:
         """What names this playbook on a log line."""
-        return {"playbook_id": self.playbook_id, "workflow_id": self.workflow_id}
+        return {"playbook_id": self.playbook_id, "task_id": self.task_id}
 
 
 class PlaybookUpdate(BaseModel):
@@ -599,7 +599,7 @@ class PlaybookUpdate(BaseModel):
 
     description: str | None = None
     steps: list[PlaybookStep] | None = None
-    workflow_hash: str | None = None
+    task_hash: str | None = None
     authored_run_id: str | None = None
     last_run_status: PlaybookRunStatus | None = None
     last_run_reason: str | None = None

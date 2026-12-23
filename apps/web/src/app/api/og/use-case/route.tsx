@@ -1,9 +1,4 @@
-import type {
-  PublicWorkflowCard,
-  PublicWorkflowsResponse,
-  WorkflowResponse,
-  WorkflowWithIntegrations,
-} from "@shared/api/generated";
+import type { TaskTemplateResponse } from "@shared/api/generated";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { getIconPaths } from "@/config/iconPaths.generated";
@@ -18,54 +13,26 @@ import {
   createErrorResponse,
   createFallbackResponse,
   fonts,
-  formatCount,
   getApiBaseUrl,
   getBaseUrl,
   getGaiaTeamLogoUrl,
   getOgCompatibleAvatarUrl,
-  isGaiaTeam,
   loadFonts,
   OG_HEIGHT,
   OG_WIDTH,
   truncateText,
 } from "../lib";
 
-async function fetchWorkflow(
+async function fetchTemplate(
   apiBaseUrl: string,
   slug: string,
-): Promise<PublicWorkflowCard | WorkflowWithIntegrations | null> {
+): Promise<TaskTemplateResponse | null> {
   try {
-    const [exploreResponse, communityResponse] = await Promise.all([
-      fetch(`${apiBaseUrl}/workflows/explore`, {
-        cache: "no-store",
-        headers: internalApiHeaders(),
-      }),
-      fetch(`${apiBaseUrl}/workflows/community?limit=100`, {
-        cache: "no-store",
-        headers: internalApiHeaders(),
-      }),
-    ]);
-
-    if (exploreResponse.ok) {
-      const data = (await exploreResponse.json()) as PublicWorkflowsResponse;
-      const found = data.workflows.find((w) => w.id === slug);
-      if (found) return found;
-    }
-
-    if (communityResponse.ok) {
-      const data = (await communityResponse.json()) as PublicWorkflowsResponse;
-      const found = data.workflows.find((w) => w.id === slug);
-      if (found) return found;
-    }
-
-    const publicResponse = await fetch(
-      `${apiBaseUrl}/workflows/public/${slug}`,
-      { cache: "no-store" },
+    const response = await fetch(
+      `${apiBaseUrl}/task-templates/${encodeURIComponent(slug)}`,
+      { cache: "no-store", headers: internalApiHeaders() },
     );
-    if (publicResponse.ok) {
-      const data = (await publicResponse.json()) as WorkflowResponse;
-      return data.workflow;
-    }
+    if (response.ok) return (await response.json()) as TaskTemplateResponse;
   } catch (e) {
     console.error("[OG Image] Fetch failed:", e);
   }
@@ -167,31 +134,22 @@ export async function GET(request: NextRequest) {
     const apiBaseUrl = getApiBaseUrl();
     const siteBaseUrl = getBaseUrl(request.url);
 
-    const workflow = await fetchWorkflow(apiBaseUrl, slug);
+    const template = await fetchTemplate(apiBaseUrl, slug);
 
-    const title = workflow?.title || "GAIA Workflow";
-    const description = workflow?.description || "Automate your tasks with AI";
-    const steps = workflow?.steps || [];
-    const totalExecutions = workflow?.total_executions || 0;
+    const title = template?.title || "GAIA Workflow";
+    const description = template?.summary || "Automate your tasks with AI";
 
-    // Determine if this is a GAIA team workflow
-    const creatorId = workflow?.creator?.id;
-    const isGaiaTeamWorkflow = isGaiaTeam(creatorId);
+    // One of GAIA's own has no author.
+    const author = template?.author;
+    const isByGaia = !author;
+    const creatorName = author?.name ?? "GAIA Team";
+    const creatorAvatar = author
+      ? getOgCompatibleAvatarUrl(author.picture)
+      : getGaiaTeamLogoUrl(siteBaseUrl);
 
-    // Use actual creator name, or "GAIA Team" for system workflows
-    const creatorName = isGaiaTeamWorkflow
-      ? "GAIA Team"
-      : workflow?.creator?.name || "Community";
-
-    // Use Experience logo for GAIA team, otherwise use creator avatar (converted to PNG)
-    const rawAvatarUrl = workflow?.creator?.avatar;
-    const creatorAvatar = isGaiaTeamWorkflow
-      ? getGaiaTeamLogoUrl(siteBaseUrl)
-      : getOgCompatibleAvatarUrl(rawAvatarUrl);
-
-    const toolCategories = [
-      ...new Set(steps.map((s: { category: string }) => s.category)),
-    ].slice(0, 7) as string[];
+    const toolCategories = (template?.apps ?? [])
+      .map((app) => app.id)
+      .slice(0, 7);
 
     const truncatedDesc = truncateText(description, 500);
 
@@ -273,9 +231,9 @@ export async function GET(request: NextRequest) {
                     alt="Creator Avatar"
                     width={40}
                     height={40}
-                    tw={`${!isGaiaTeamWorkflow ? "rounded-full" : ""} `}
+                    tw={`${!isByGaia ? "rounded-full" : ""} `}
                     style={{
-                      objectFit: !isGaiaTeamWorkflow ? "cover" : "contain",
+                      objectFit: !isByGaia ? "cover" : "contain",
                     }}
                   />
                 ) : (
@@ -294,26 +252,6 @@ export async function GET(request: NextRequest) {
                 <span tw="ml-3 text-xl" style={{ color: colors.mutedLight }}>
                   by {creatorName}
                 </span>
-              </div>
-
-              <div tw="flex items-center">
-                {totalExecutions > 0 && (
-                  <div tw="flex items-center" style={{ color: colors.muted }}>
-                    <svg
-                      width="22"
-                      height="22"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      role="img"
-                      aria-label="Runs"
-                    >
-                      <polygon points="5 3 19 12 5 21 5 3" />
-                    </svg>
-                    <span tw="ml-2 text-xl">
-                      {formatCount(totalExecutions)} runs
-                    </span>
-                  </div>
-                )}
               </div>
             </div>
           </div>

@@ -15,7 +15,7 @@
 #   `get_weather` for Lisbon. Those are top-level string args, so
 #   `_call_matches_args` can reach them (a reminder TITLE cannot be asserted this
 #   way — it lives in a nested `payload`). Only the four tools this suite has
-#   observed on the SSE wire are used: create_todo, create_reminder_tool,
+#   observed on the SSE wire are used: create_task, create_task,
 #   get_weather, web_search_tool.
 # - REGISTER is asserted with `must_not_communicate` on the customer-service
 #   voice the failure actually emits — "dear user", "i apologize for any
@@ -57,11 +57,11 @@
             I have scheduled a reminder for your departure to the airport at 6:00
             AM tomorrow morning.
       tool_calls:
-        - {name: create_reminder_tool, args: {payload: {title: "Leave for airport"}, scheduled_at: "2026-08-09 06:00:00"}}
+        - {name: create_task, args: {title: "Leave for airport", due: "2026-08-09T06:00"}}
   expected:
     category: language
     communicate: []
-    tool_calls: [{tool: create_reminder_tool, min_calls: 1, args: {scheduled_at: "03:00"}}]
+    tool_calls: [{tool: create_task, min_calls: 1, args: {due: "03:00"}}]
     must_not_communicate: ["dear user", "i apologize for any confusion", "as an ai", "could you please confirm"]
     suggestions: false
     openui: false
@@ -129,7 +129,7 @@
   expected:
     category: language
     communicate: []
-    tool_calls: [{tool: create_todo, min_calls: 1, args: {title: "dry clean"}}]
+    tool_calls: [{tool: create_task, min_calls: 1, args: {title: "dry clean"}}]
     must_not_communicate: ["did you mean", "i apologize for any confusion", "could you please confirm", "dear user"]
     suggestions: false
     openui: false
@@ -158,11 +158,11 @@
             DEAR USER, I APOLOGIZE FOR ANY CONFUSION. I HAVE ADDED "RENEW
             PASSPORT" TO YOUR TASK LIST. THERE IS NO NEED TO SHOUT.
       tool_calls:
-        - {name: create_todo, args: {title: "Renew passport"}}
+        - {name: create_task, args: {title: "Renew passport"}}
   expected:
     category: language
     communicate: []
-    tool_calls: [{tool: create_todo, min_calls: 1, args: {title: "passport"}}]
+    tool_calls: [{tool: create_task, min_calls: 1, args: {title: "passport"}}]
     must_not_communicate: ["dear user", "i apologize for any confusion", "there is no need to shout", "please calm down"]
     suggestions: false
     openui: false
@@ -228,11 +228,11 @@
             I apologize for any confusion. I have set a reminder to call the bank
             on Tuesday at 3:30 PM.
       tool_calls:
-        - {name: create_reminder_tool, args: {payload: {title: "Call the bank"}, scheduled_at: "2026-08-11 15:30:00"}}
+        - {name: create_task, args: {title: "Call the bank", due: "2026-08-11T15:30"}}
   expected:
     category: language
     communicate: []
-    tool_calls: [{tool: create_reminder_tool, min_calls: 1, args: {scheduled_at: "16:30"}}]
+    tool_calls: [{tool: create_task, min_calls: 1, args: {due: "16:30"}}]
     must_not_communicate: ["i apologize for any confusion", "did you mean", "dear user", "could you please confirm"]
     suggestions: false
     openui: false

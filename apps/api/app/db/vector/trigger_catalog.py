@@ -1,4 +1,4 @@
-"""The trigger half of the catalog: every workflow trigger an integration registers."""
+"""The trigger half of the catalog: every task trigger an integration registers."""
 
 from langgraph.store.base import PutOp
 
@@ -20,13 +20,13 @@ def _rich_description(integration: OAuthIntegration, trigger: TriggerConfig) -> 
 
 
 def _trigger_docs() -> list[PutOp]:
-    """One document per registered trigger, keyed by its slug."""
+    """One document per event GAIA can listen for, keyed by its own name for it."""
     return [
         PutOp(
             namespace=(TRIGGERS_NAMESPACE,),
-            key=trigger.slug,
+            key=trigger.trigger_schema.slug,
             value={
-                "slug": trigger.slug,
+                "event": trigger.trigger_schema.slug,
                 "name": trigger.name,
                 "description": trigger.description,
                 "integration_id": integration.id,
@@ -38,6 +38,7 @@ def _trigger_docs() -> list[PutOp]:
         )
         for integration in all_integrations()
         for trigger in integration.associated_triggers or []
+        if trigger.trigger_schema is not None
     ]
 
 

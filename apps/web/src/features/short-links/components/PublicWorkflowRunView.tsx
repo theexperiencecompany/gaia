@@ -1,7 +1,7 @@
 "use client";
 
 import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
-import { ExecutionStatusBadge } from "@/features/workflows/components/ExecutionStatusBadge";
+import { ExecutionStatusBadge } from "@/features/short-links/components/ExecutionStatusBadge";
 import type { PublicWorkflowRun } from "@/types/features/shortLinkTypes";
 
 import { useReaderDateLabel } from "../hooks/useReaderDateLabel";

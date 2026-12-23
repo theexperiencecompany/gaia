@@ -51,7 +51,7 @@ async def _patched_seams() -> AsyncIterator[_Seams]:
     with (
         patch(f"{MODULE}.capture") as capture,
         patch(f"{MODULE}.send_limit_reached_email", new_callable=AsyncMock) as upsell,
-        patch(f"{MODULE}.send_workflows_paused_email", new_callable=AsyncMock) as paused,
+        patch(f"{MODULE}.send_tasks_paused_email", new_callable=AsyncMock) as paused,
         patch(f"{MODULE}.spawn_background_task") as spawn,
     ):
         yield _Seams(capture=capture, upsell=upsell, paused=paused, spawn=spawn)

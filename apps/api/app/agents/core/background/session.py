@@ -14,13 +14,11 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
-from app.constants.notifications import ProactiveMessageClass
-from app.constants.workflows import WorkflowDelivery
 from app.models.agent_models import AgentConfigurable, AgentConfigurableView
 from app.models.chat_models import SourceCategory
 from app.models.user_models import AuthenticatedUser
 from shared.py.analytics import Dedupe
-from shared.py.wide_events import current_workflow_execution_id
+from shared.py.wide_events import current_task_run_id
 
 
 class RunKind(StrEnum):
@@ -135,15 +133,9 @@ class ExecutorRun:
     #: pause/resume (see ``executor_runner._record_pause``); a plain queued
     #: dispatch mints a fresh message keyed on ``task_id`` instead.
     bot_message_id: str | None = None
-    workflow_id: str | None = None
-    #: The workflow execution this run belongs to. Read off the workflow task's
-    #: wide event at construction (it exists nowhere else), so the executor's
-    #: own boundary can carry it and the ledger can attribute its calls to the run.
-    workflow_execution_id: str | None = None
-    workflow_title: str = ""
-    workflow_delivery: WorkflowDelivery = WorkflowDelivery.NOW
-    workflow_message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
-    active_todo_id: str | None = None
+    #: The task's run this one is part of, so the ledger can say what that run cost.
+    task_run_id: str | None = None
+    active_task_id: str | None = None
     #: Where the turn that spawned this run came from. Defaults to background
     #: work, matching ``build_agent_config``: the only callers that leave the
     #: source unset are the silent background paths.
@@ -156,7 +148,7 @@ class ExecutorRun:
     dispatched_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     #: Carried from ``RunIdentity`` — see its comment.
     resumes: bool = False
-    #: Whoever awaits the run continues it when its time slot ends (a tracked todo's job);
+    #: Whoever awaits the run continues it when its time slot ends (a task's job);
     #: otherwise the runner queues the continuation itself.
     owner_continues: bool = False
 
@@ -166,14 +158,13 @@ class ExecutorRun:
         configurable: AgentConfigurable,
         *,
         identity: RunIdentity,
-        workflow_execution_id: str | None = None,
+        task_run_id: str | None = None,
     ) -> "ExecutorRun":
         """Build the run context from a LangGraph configurable dict.
 
-        workflow_execution_id is the stored one when rebuilding from a queue
-        item or HIL resume record (those rebuild in a context with no workflow
-        boundary); a live dispatch leaves it unset and reads the execution in
-        flight off the boundary it is being built in.
+        task_run_id is the stored one when rebuilding from a queue
+        item or HIL resume record; a live dispatch leaves it unset and reads it off
+        the configurable, else off the boundary it is being built in.
         """
         view = AgentConfigurableView.model_validate(configurable)
         return cls(
@@ -184,12 +175,8 @@ class ExecutorRun:
             task_id=identity.task_id,
             user_message_id=identity.user_message_id,
             bot_message_id=identity.bot_message_id,
-            workflow_id=view.workflow_id,
-            workflow_execution_id=workflow_execution_id or current_workflow_execution_id(),
-            workflow_title=view.workflow_title,
-            workflow_delivery=view.workflow_delivery,
-            workflow_message_class=view.workflow_message_class,
-            active_todo_id=view.active_todo_id,
+            task_run_id=task_run_id or view.task_run_id or current_task_run_id(),
+            active_task_id=view.active_task_id,
             source_category=SourceCategory(view.source_category or SourceCategory.BG.value),
             t_dispatch_perf=identity.t_dispatch_perf,
             queued=identity.queued,

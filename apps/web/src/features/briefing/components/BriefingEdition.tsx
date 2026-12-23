@@ -12,8 +12,8 @@ import { formatClockTime } from "@shared/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
-
 import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
+import { TASKS_PATH } from "@/features/tasks/constants";
 import { cn } from "@/lib/utils";
 
 import {
@@ -46,14 +46,14 @@ export interface BriefingEditionProps {
   leftOut?: EditionLeftOut;
 }
 
-/** An item bound to a todo opens it in the app; any other opens the link the brief shows. */
+/** An item about a task opens it in the app; any other opens the link the brief shows. */
 function itemHref(item: EditionItem): string | null {
-  if (item.todo_id) return `/todos?todoId=${item.todo_id}`;
+  if (item.todo_id) return `${TASKS_PATH}/${item.todo_id}`;
   return item.link ?? null;
 }
 
 function poolItemHref(item: UncomposedItem): string | null {
-  if (item.todo_id) return `/todos?todoId=${item.todo_id}`;
+  if (item.todo_id) return `${TASKS_PATH}/${item.todo_id}`;
   return item.url;
 }
 

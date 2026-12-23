@@ -37,7 +37,6 @@ from shared.py.analytics.catalog.chat import ChatMessageSubmitted
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 from shared.py.conversation_wire import ReplyToMessageData
 from tests.factories import make_authenticated_user
-from tests.unit.services.conversation.log_helpers import workflow_run
 from tests.unit.services.conversation.runtime_doubles import (
     USER,
     EffectCall,
@@ -265,7 +264,6 @@ async def test_a_send_into_an_open_conversation_is_neither_created_nor_titled(
         text="again",
         reply_to="m0",
         voice=True,
-        selected_workflow=workflow_run().workflow,
         selected_calendar_event=CALENDAR_EVENT,
     )
     accepted = await submit_message(CONVERSATION, world.user, body, ConversationSource.WEB)
@@ -277,7 +275,6 @@ async def test_a_send_into_an_open_conversation_is_neither_created_nor_titled(
             text="again",
             surface=ConversationSource.VOICE,
             reply_to="m0",
-            selected_workflow=workflow_run().workflow,
             selected_calendar_event=CALENDAR_EVENT,
         )
     ]

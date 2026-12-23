@@ -21,7 +21,7 @@ from app.constants.brief_slots import (
     SCOUT_QUEUE_MAX_JOBS,
 )
 from app.constants.scouts import REFRESH_SCOUTS_TASK
-from app.constants.workflows import EXECUTE_WORKFLOW_TASK
+from app.constants.tasks import EXECUTE_TASK_RUN
 from app.workers import queue_workers
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
 from app.workers.config.worker_settings import (
@@ -36,7 +36,7 @@ pytestmark = pytest.mark.unit
 @pytest.mark.parametrize(
     ("build", "queue", "task", "max_jobs"),
     [
-        (build_brief_worker, BRIEF_QUEUE, EXECUTE_WORKFLOW_TASK, BRIEF_QUEUE_MAX_JOBS),
+        (build_brief_worker, BRIEF_QUEUE, EXECUTE_TASK_RUN, BRIEF_QUEUE_MAX_JOBS),
         (build_scout_worker, SCOUT_QUEUE, REFRESH_SCOUTS_TASK, SCOUT_QUEUE_MAX_JOBS),
     ],
 )
@@ -46,7 +46,7 @@ async def test_each_brief_queue_is_served_by_its_own_worker_at_its_own_concurren
     worker: Worker = build()
 
     assert worker.queue_name == queue
-    assert list(worker.functions) == [task]
+    assert set(worker.functions) == {task}
     assert worker.max_jobs == max_jobs
     assert worker.max_jobs != WorkerSettings.max_jobs
     assert worker.functions[task].timeout_s == (
@@ -80,15 +80,6 @@ async def test_building_a_queue_worker_leaves_the_processs_signals_to_the_main_w
     build_scout_worker()
 
     assert (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT)) == before
-
-
-async def test_the_main_worker_still_runs_a_workflow_fire_armed_before_its_queue_moved() -> None:
-    """A brief armed on the shared queue before this release still has a worker to run it."""
-    from app.worker import TASK_FUNCTIONS
-
-    names = {getattr(f, "name", getattr(f, "__name__", None)) for f in TASK_FUNCTIONS}
-
-    assert EXECUTE_WORKFLOW_TASK in names
 
 
 class _FakeWorker:

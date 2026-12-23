@@ -15,7 +15,7 @@ from itertools import zip_longest
 import re
 
 from app.agents.prompts import brief_check_prompts as says
-from app.constants.todos import TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_item_models import ItemState
 from app.models.brief_pool_models import DataSeries, SeriesShape
@@ -53,8 +53,8 @@ class BriefFact:
     #: The app its line names it under; None for a fact that is no item.
     app: str | None = None
     #: Who finished a done item, as its line says it; None for anything else.
-    done_by: TodoCompleter | None = None
-    #: A todo linked to a stated goal: only such work may be called the goal's.
+    done_by: TaskCompleter | None = None
+    #: A task linked to a stated goal: only such work may be called the goal's.
     goal_work: bool = False
 
 
@@ -139,7 +139,7 @@ _SLOT_LIST_RE = re.compile(
     rf"{_ANY_SLOT_RE.pattern}(?:(?:,\s*(?:and\s+|or\s+)?|\s+(?:and|or|/|&)\s+){_ANY_SLOT_RE.pattern})*"
     r"(?:,\s*respectively)?"
 )
-# A count slot, then the plural verb it governs a few plain words on ("[[count:x]] of your todos are").
+# A count slot, then the plural verb it governs a few plain words on ("[[count:x]] of your tasks are").
 _COUNT_VERB_RE = re.compile(
     rf"\[\[{re.escape(SlotKind.COUNT.value)}:(\w+)\]\](?:\s+[\w']+){{0,4}}?\s+(are|were|have)\b"
 )

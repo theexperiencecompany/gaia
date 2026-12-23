@@ -227,10 +227,10 @@ class TestLedgerBranch:
         assert "Approvals tab" not in str(result.content)
         assert "when this run ends" not in str(result.content)
 
-    async def test_background_workflow_run_tags_the_ledger_owner(self) -> None:
-        """The resume driver needs to know WHAT parked: a background workflow run stamps its owner on the row; nothing else does."""
+    async def test_a_tasks_run_tags_the_ledger_owner(self) -> None:
+        """The resume driver needs to know what parked: a task's run stamps its owner on the row; nothing else does."""
         ledger = _ledger()
-        request = _gated_request(execution_mode="background", workflow_id="wf-1")
+        request = _gated_request(execution_mode="background", active_task_id="task-9")
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -239,27 +239,13 @@ class TestLedgerBranch:
         ):
             await gate.decide_tool_call(request)
 
-        assert ledger.register.await_args.args[0].owner_run_type == "workflow"
-        assert ledger.register.await_args.args[0].owner_id == "wf-1"
-
-    async def test_background_todo_run_tags_the_ledger_owner(self) -> None:
-        ledger = _ledger()
-        request = _gated_request(execution_mode="background", active_todo_id="todo-9")
-        with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
-            patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
-        ):
-            await gate.decide_tool_call(request)
-
-        assert ledger.register.await_args.args[0].owner_run_type == "todo"
-        assert ledger.register.await_args.args[0].owner_id == "todo-9"
+        assert ledger.register.await_args.args[0].owner_run_type == "task"
+        assert ledger.register.await_args.args[0].owner_id == "task-9"
 
     async def test_live_run_with_ids_tags_no_owner(self) -> None:
         """Owner tagging is resume-scoped: a live run resumes through the executor inbox and must never re-enqueue, even carrying the keys."""
         ledger = _ledger()
-        request = _gated_request(workflow_id="wf-1", active_todo_id="todo-9")
+        request = _gated_request(task_run_id="wf-1", active_task_id="task-9")
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -578,10 +564,10 @@ class TestLedgerRegistration:
         self, gate_seams: GateSeams
     ) -> None:
         """Two calls of the amended tool follow a yes with a change; only the one naming it is its redo."""
-        todo = "create_todo"
+        tool = "create_task"
         amended = _row(
             outcome=ApprovalOutcome.APPROVED,
-            tool_name=todo,
+            tool_name=tool,
             approval_id="ap_before",
             args={"title": "Pay rent", "priority": None},
             feedback="yes but make it high priority",
@@ -595,13 +581,13 @@ class TestLedgerRegistration:
 
         gate_seams.ledger.find_amended.side_effect = find_amended
         redo = {
-            "task_description": "Create the todo",
-            "tool_name": todo,
+            "task_description": "Create the task",
+            "tool_name": tool,
             "data": {"title": "Pay rent", "priority": "high"},
             "amends": "ap_before",
         }
         await gate.decide_tool_call(
-            gated_request(name=todo, args={"title": "Pay rent", "priority": "low"})
+            gated_request(name=tool, args={"title": "Pay rent", "priority": "low"})
         )
         await gate.decide_tool_call(gated_request(name=EXECUTE_TOOL_NAME, args=redo))
 
@@ -1077,17 +1063,17 @@ class TestLedgerAutoMode:
         mine = hil_models.StandingPermission(
             id="sp_1",
             scope=hil_constants.PermissionScope.TASK,
-            todo_id="todo-outreach",
+            task_id="task-outreach",
             integration="gmail",
             grant="for outreach you don't ask, just send",
         )
-        elsewhere = mine.model_copy(update={"id": "sp_2", "todo_id": "todo-other"})
+        elsewhere = mine.model_copy(update={"id": "sp_2", "task_id": "task-other"})
         gate_seams.prefs.side_effect = None
         gate_seams.prefs.return_value = hil_models.HILPreferences(
             standing_permissions=[mine, elsewhere]
         )
 
-        await gate.decide_tool_call(gated_request(active_todo_id="todo-outreach"))
+        await gate.decide_tool_call(gated_request(active_task_id="task-outreach"))
 
         (context,) = gate_seams.judge.await_args.args
         assert context.permissions == (
@@ -1134,7 +1120,7 @@ class TestLedgerAutoMode:
                 hil_models.StandingPermission(
                     id="sp_1",
                     scope=hil_constants.PermissionScope.TASK,
-                    todo_id="todo-outreach",
+                    task_id="task-outreach",
                     integration="gmail",
                     grant="just send",
                 )
@@ -1290,16 +1276,16 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         gate_seams.gated_tool.side_effect = None
-        gate_seams.gated_tool.return_value = make_tool("create_todo")
-        todo = gated_request(
-            name="create_todo",
-            args={"title": "Pay rent", "due_date": "2026-11-15"},
+        gate_seams.gated_tool.return_value = make_tool("create_task")
+        rent = gated_request(
+            name="create_task",
+            args={"title": "Pay rent", "who": "user", "due": "2026-11-15"},
             user_timezone="Asia/Kolkata",
         )
 
-        await gate.decide_tool_call(todo)
+        await gate.decide_tool_call(rent)
         gate_seams.policy.return_value = "auto"
-        await gate.decide_tool_call(todo)
+        await gate.decide_tool_call(rent)
 
         asked = gate_seams.requested.await_args.args[2].description.headline
         judged = gate_seams.judge.await_args.kwargs["call"].summary

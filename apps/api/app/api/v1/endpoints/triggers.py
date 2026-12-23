@@ -1,8 +1,8 @@
 """
-Triggers API endpoints for workflow automation.
+Triggers API endpoints for task automation.
 
 Provides endpoints for fetching available trigger schemas
-that can be used in workflow configuration.
+that can be used in task configuration.
 """
 
 from typing import Annotated
@@ -29,10 +29,10 @@ async def get_trigger_schemas(
     _: AuthenticatedUser = Depends(get_current_user),
 ) -> list[WorkflowTriggerResponse]:
     """
-    Get all available workflow trigger schemas.
+    Get all available task trigger schemas.
 
     Returns a list of trigger configurations that can be used when creating
-    or editing workflows, including their config schemas for dynamic UI generation.
+    or editing tasks, including their config schemas for dynamic UI generation.
     """
     log.set(operation="list_trigger_schemas")
     triggers = await TriggerService.get_all_workflow_triggers()

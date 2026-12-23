@@ -2,13 +2,10 @@
 
 from typing import Any, ClassVar
 
-from app.constants.log_tags import LogTag
-from app.db.repositories.workflows import workflow_repository
 from app.models.trigger_configs import TodoistNewTaskCreatedConfig
-from app.models.workflow_models import TriggerConfig, Workflow
+from app.models.workflow_models import TriggerConfig
 from app.services.triggers.base import TriggerHandler
 from app.utils.exceptions import TriggerRegistrationError
-from shared.py.wide_events import log
 
 
 class TodoistTriggerHandler(TriggerHandler):
@@ -68,25 +65,6 @@ class TodoistTriggerHandler(TriggerHandler):
             configs=[composio_trigger_config],
             composio_slug=composio_slug,
         )
-
-    async def find_workflows(
-        self, event_type: str, trigger_id: str, _data: dict[str, object]
-    ) -> list[Workflow]:
-        """Find workflows matching a Todoist trigger event."""
-        log.set_ns("trigger", integration_id="todoist", trigger_type=event_type)
-        try:
-            workflows: list[Workflow] = []
-            workflows.extend(await workflow_repository.find_active_by_composio_trigger(trigger_id))
-            return workflows
-
-        except Exception as e:
-            log.error(
-                f"{LogTag.TRIGGER} Error finding workflows for trigger",
-                trigger_id=trigger_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            return []
 
 
 todoist_trigger_handler = TodoistTriggerHandler()

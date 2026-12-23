@@ -2,15 +2,15 @@
 
 The approval's entry in the conversation log is its record: open clients render
 it off the events stream and a bot's conversation follower asks about it. The
-phone is woken by a push. An approval asked in GAIA's own work (a todo's or a
-workflow's chat) has no follower, so it also goes to the chat app that work's
+phone is woken by a push. An approval asked in GAIA's own work (a task's or a
+task's chat) has no follower, so it also goes to the chat app that work's
 results go to, answered by a reply there (open_items.py). GAIA writes each message
 from the facts (tell.py); one tell keyed by what waits, so a replayed gate tells once.
 
 A question or a browser step from GAIA's own work is queued and the ask batch
 (ask_batch_tasks.py) tells it right away; what one step raises together (a question and the
 connection it waits on) is queued before the batch, so it goes out as one message. A question
-whose todo reports in the brief is held for the brief.
+whose task reports in the brief is held for the brief.
 In a chat someone follows, the reply that asks it is already in front of them.
 """
 

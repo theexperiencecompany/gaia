@@ -18,7 +18,7 @@ from app.models.short_link_models import (
 )
 
 OWNER = "6812f0b3c9a14e2b7d5a91cc"
-#: Each link's slug and the id of the owner's todo it shares.
+#: Each link's slug and the id of the owner's task it shares.
 LINKS = {"s1": "6812f0b3c9a14e2b7d5a9101", "s2": "6812f0b3c9a14e2b7d5a9102"}
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
@@ -30,15 +30,17 @@ async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> LinkReportsReposi
     await make_user(OWNER)
     async with pg_engine.begin() as connection:
         await connection.execute(
-            text("INSERT INTO todos (id, user_id, title) VALUES (:id, :user_id, 't')"),
-            [{"id": todo_id, "user_id": OWNER} for todo_id in LINKS.values()],
+            text(
+                "INSERT INTO tasks (id, user_id, title, assignee) VALUES (:id, :user_id, 't', 'gaia')"
+            ),
+            [{"id": task_id, "user_id": OWNER} for task_id in LINKS.values()],
         )
-    for slug, todo_id in LINKS.items():
+    for slug, task_id in LINKS.items():
         await short_link_repository.create(
             ShortLink(
                 slug=slug,
                 user_id=OWNER,
-                target=RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id),
+                target=RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=task_id),
             )
         )
     return LinkReportsRepository()

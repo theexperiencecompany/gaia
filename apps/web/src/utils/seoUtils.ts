@@ -1,6 +1,6 @@
+import type { TaskTemplateResponse } from "@shared/api/generated";
 import type { Metadata } from "next";
-import type { HowTo, HowToStep, WithContext } from "schema-dts";
-import { isSystemCreator } from "@/features/workflows/utils/creator";
+import type { HowTo, WithContext } from "schema-dts";
 import { type BlogContentPost, blogLastModified } from "@/lib/blog";
 import {
   brandedTitle,
@@ -8,7 +8,6 @@ import {
   organizationRef,
   siteConfig,
 } from "@/lib/seo";
-import type { UseCase } from "@/types/features/workflowTypes";
 import {
   generateUseCaseDescription,
   generateUseCaseTitle,
@@ -36,18 +35,18 @@ export function generateBlogMetadata(blog: BlogContentPost): Metadata {
 
 /** Metadata for a use case page; a copy of another page passes that page's slug as canonical. */
 export function generateUseCaseMetadata(
-  useCase: UseCase,
-  canonicalSlug: string = useCase.slug,
+  template: TaskTemplateResponse,
+  canonicalSlug: string = template.slug,
 ): Metadata {
-  const description = generateUseCaseDescription(useCase);
+  const description = generateUseCaseDescription(template);
   const canonicalUrl = `/use-cases/${canonicalSlug}`;
-  const ogImageUrl = `/api/og/use-case?slug=${useCase.slug}`;
+  const ogImageUrl = `/api/og/use-case?slug=${template.slug}`;
 
-  const title = brandedTitle(generateUseCaseTitle(useCase));
+  const title = brandedTitle(generateUseCaseTitle(template));
   const keywords = [
-    useCase.title,
-    ...useCase.categories,
-    ...useCase.integrations,
+    template.title,
+    ...template.categories,
+    ...template.apps.map((app) => app.name),
     "AI automation",
     "workflow automation",
     siteConfig.short_name,
@@ -58,9 +57,9 @@ export function generateUseCaseMetadata(
     title: { absolute: title },
     description,
     keywords,
-    authors: useCase.creator
-      ? [{ name: useCase.creator.name }]
-      : [{ name: `${siteConfig.short_name} Team` }],
+    authors: [
+      { name: template.author?.name ?? `${siteConfig.short_name} Team` },
+    ],
 
     openGraph: {
       title,
@@ -72,7 +71,7 @@ export function generateUseCaseMetadata(
           url: ogImageUrl,
           width: 1200,
           height: 630,
-          alt: `${useCase.title} - GAIA Workflow`,
+          alt: `${template.title} - GAIA Workflow`,
         },
       ],
       type: "article",
@@ -86,7 +85,7 @@ export function generateUseCaseMetadata(
           url: ogImageUrl,
           width: 1200,
           height: 630,
-          alt: `${useCase.title} - GAIA Workflow`,
+          alt: `${template.title} - GAIA Workflow`,
         },
       ],
       site: "@trygaia",
@@ -101,52 +100,40 @@ export function generateUseCaseMetadata(
  * Generates JSON-LD structured data for a use case page
  */
 export function generateUseCaseStructuredData(
-  useCase: UseCase,
+  template: TaskTemplateResponse,
 ): WithContext<HowTo> {
-  const ogImageUrl = `${siteConfig.url}/api/og/use-case?slug=${useCase.slug}`;
-  const url = `${siteConfig.url}/use-cases/${useCase.slug}`;
+  const ogImageUrl = `${siteConfig.url}/api/og/use-case?slug=${template.slug}`;
+  const url = `${siteConfig.url}/use-cases/${template.slug}`;
 
   const structuredData: WithContext<HowTo> = {
     "@context": "https://schema.org",
     "@type": "HowTo",
     "@id": `${url}#howto`,
-    name: useCase.title,
-    description: useCase.detailed_description || useCase.description,
+    name: template.title,
+    description: template.summary,
     image: ogImageUrl,
     publisher: organizationRef,
     url,
     inLanguage: "en-US",
   };
 
-  // GAIA's own workflows are authored by the organization. A community creator has
+  // GAIA's own templates are authored by the organization. A community author has
   // no public profile to identify them by, so they get the visible byline, not a Person.
-  if (isSystemCreator(useCase.creator)) {
-    structuredData.author = organizationRef;
-  }
+  if (!template.author) structuredData.author = organizationRef;
 
-  if (useCase.steps && useCase.steps.length > 0) {
-    structuredData.step = useCase.steps.map(
-      (step, index): HowToStep => ({
-        "@type": "HowToStep",
-        position: index + 1,
-        name: step.title || `Step ${index + 1}`,
-        text: step.description,
-      }),
-    );
-  }
-
-  // Generate tools from steps
-  if (useCase.steps && useCase.steps.length > 0) {
-    const toolsFromSteps = useCase.steps.map((step) => ({
+  structuredData.step = [
+    {
+      "@type": "HowToStep",
+      position: 1,
+      name: template.title,
+      text: template.body,
+    },
+  ];
+  if (template.apps.length > 0)
+    structuredData.tool = template.apps.map((app) => ({
       "@type": "HowToTool" as const,
-      name: step.category,
-      description: step.description,
+      name: app.name,
     }));
-
-    if (toolsFromSteps.length > 0) {
-      structuredData.tool = toolsFromSteps;
-    }
-  }
 
   return structuredData;
 }

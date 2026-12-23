@@ -10,7 +10,6 @@ from app.models.user_models import (
 )
 from app.services.blob_store import blob_store
 from app.utils.errors import AppError, create_error
-from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 
@@ -41,12 +40,6 @@ async def require_user(user_id: str) -> UserDocument:
     if user is None:
         raise user_not_found(user_id)
     return user
-
-
-async def get_profile_timezone(user_id: str) -> Timezone:
-    """Return the timezone on the user's profile; UTC when they have none."""
-    user = await get_user_by_id(user_id)
-    return Timezone.parse_strict(user.timezone if user else None)
 
 
 async def update_user_profile(

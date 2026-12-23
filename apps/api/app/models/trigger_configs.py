@@ -81,7 +81,7 @@ class GmailPollInboxConfig(BaseTriggerConfigData):
 
     Uses GMAIL_NEW_GMAIL_MESSAGE with an interval so Composio polls Gmail
     on a schedule rather than firing on every single incoming email.
-    Designed for system workflows that batch-process emails periodically.
+    Designed for built-in tasks that batch-process emails periodically.
     """
 
     trigger_name: Literal["gmail_poll_inbox"] = "gmail_poll_inbox"
@@ -253,7 +253,7 @@ class NotionPageUpdatedConfig(BaseTriggerConfigData):
 class NotionAllPageEventsConfig(BaseTriggerConfigData):
     """Config for the retired notion_all_page_events trigger.
 
-    Kept only so stored workflow documents still deserialize; Composio
+    Kept only so stored task documents still deserialize; Composio
     retired the underlying slug and new registrations are rejected.
     """
 
@@ -388,7 +388,7 @@ def trigger_config_classes() -> dict[str, type[BaseTriggerConfigData]]:
     return classes
 
 
-#: Every trigger a workflow or todo may name: the owned registry the trigger_name CHECKs admit.
+#: Every trigger a task may name: the owned registry the trigger_name CHECKs admit.
 TRIGGER_CONFIG_CLASSES = trigger_config_classes()
 
 #: A trigger name the registry owns, the set the trigger_name CHECKs admit.
@@ -397,13 +397,13 @@ TriggerName = Annotated[
     StringConstraints(pattern="^(?:" + "|".join(map(re.escape, TRIGGER_CONFIG_CLASSES)) + ")$"),
 ]
 
-#: Trigger name of a todo's subscription to one of its sandbox runs; no workflow can name it.
+#: Trigger name of a task's subscription to one of its sandbox runs; no task can name it.
 SANDBOX_RUN_TRIGGER: Final = "sandbox_run"
 
-#: Every trigger a todo may subscribe to: the registry's, its own sandbox runs, and GAIA's own events.
+#: Every trigger a task may subscribe to: the registry's, its own sandbox runs, and GAIA's own events.
 TODO_TRIGGER_NAMES = (*TRIGGER_CONFIG_CLASSES, SANDBOX_RUN_TRIGGER, *sorted(GAIA_EVENT_TRIGGERS))
 
-#: A trigger name a todo's subscription may carry, the set its trigger_name CHECK admits.
+#: A trigger name a task's subscription may carry, the set its trigger_name CHECK admits.
 SubscriptionTriggerName = Annotated[
     str,
     StringConstraints(pattern="^(?:" + "|".join(map(re.escape, TODO_TRIGGER_NAMES)) + ")$"),

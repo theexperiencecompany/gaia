@@ -2,9 +2,9 @@
 
 from datetime import date
 
-from app.agents.prompts.todo_prompts import INBOX_DESK_OBSERVATIONS_FILE
-from app.constants.todos import OBSERVATIONS_PROMPT_MAX_CHARS
-from app.services.todo_observations import bounded_observations, with_carried_lines
+from app.agents.prompts.inbox_desk_prompts import INBOX_DESK_OBSERVATIONS_FILE
+from app.constants.task_work import OBSERVATIONS_PROMPT_MAX_CHARS
+from app.services.todo_observations import bounded_observations
 
 TODAY = date(2026, 10, 3)
 
@@ -45,51 +45,6 @@ def test_conclusions_past_the_cap_are_cut_at_a_whole_line() -> None:
     assert len(shown) <= OBSERVATIONS_PROMPT_MAX_CHARS
     assert set(shown.splitlines()[1:]) <= set(observations.splitlines())
     assert len(shown) > OBSERVATIONS_PROMPT_MAX_CHARS - len(entry)
-
-
-def test_a_line_with_no_sub_heading_or_colon_is_carried_under_senders_whole() -> None:
-    carried = with_carried_lines(
-        "# Observations\n\n## Senders\n", "<!-- c -->\n- digest mail\n", TODAY
-    )
-
-    assert carried == (
-        "# Observations\n\n## Senders\n\n### digest mail\n- conclusion: digest mail\n"
-        "- confidence: low\n- first seen: before 2026-10-03\n"
-    )
-
-
-def test_a_carried_pattern_without_a_conclusion_states_the_pattern_itself() -> None:
-    """An old canvas line that named no treatment still has to record one."""
-    carried = with_carried_lines(
-        "# Observations\n\n## Senders\n", "- airline statements, ~2/month\n", TODAY
-    )
-
-    assert "- conclusion: airline statements, ~2/month\n" in carried
-
-
-def test_several_carried_patterns_under_one_heading_are_kept_apart() -> None:
-    """Each pattern is its own block."""
-    carried = with_carried_lines(
-        "# Observations\n\n## Senders\n",
-        "### Recurring\n- airline: monthly\n- hotel: on check-in\n",
-        TODAY,
-    )
-
-    assert carried == (
-        "# Observations\n\n## Senders\n\n## Recurring\n### airline\n- conclusion: monthly\n"
-        "- confidence: low\n- first seen: before 2026-10-03"
-        "\n\n### hotel\n- conclusion: on check-in\n"
-        "- confidence: low\n- first seen: before 2026-10-03\n"
-    )
-
-
-def test_a_sub_heading_the_file_lacks_becomes_its_own_section() -> None:
-    carried = with_carried_lines("# Observations\n", "### Travel\n- airline: monthly", TODAY)
-
-    assert carried == (
-        "# Observations\n\n## Travel\n### airline\n- conclusion: monthly\n"
-        "- confidence: low\n- first seen: before 2026-10-03\n"
-    )
 
 
 def test_a_comment_spanning_lines_does_not_take_the_conclusion_below_it() -> None:

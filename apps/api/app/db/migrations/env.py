@@ -12,6 +12,7 @@ from app.constants.db import SCHEMA_BOOTSTRAP_LOCK_ID
 from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE
 from app.db.tables import metadata
+from app.db.tables.retired import RETIRED_TABLES
 
 #: Tables langgraph's checkpointer creates and migrates itself.
 LANGGRAPH_TABLES = frozenset(
@@ -29,7 +30,7 @@ MIGRATION_STATEMENT_TIMEOUT = "10min"
 def _include_object(
     item: SchemaItem, name: str | None, type_: str, reflected: bool, compare_to: SchemaItem | None
 ) -> bool:
-    return not (type_ == "table" and name in LANGGRAPH_TABLES)
+    return not (type_ == "table" and name in LANGGRAPH_TABLES | RETIRED_TABLES)
 
 
 def _run(connection: Connection) -> None:

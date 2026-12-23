@@ -15,9 +15,9 @@ import type {
   ReplyItem,
   ReplyToMessageData,
   SelectedCalendarEventData,
-  SelectedWorkflowDataOutput,
+  SelectedWorkflowData,
+  TaskWakeKind,
   TodoRunWake,
-  TodoWakeKind,
   TodoWokeItem,
   ToolTimeline,
   UserItem,
@@ -66,13 +66,13 @@ const ConversationSourceSchema = z.enum([
   "background",
 ]) satisfies z.ZodType<ConversationSource>;
 
-/** Keyed by every TodoWakeKind, so a kind the API adds fails to compile until this parser takes it. */
+/** Keyed by every TaskWakeKind, so a kind the API adds fails to compile until this parser takes it. */
 const TODO_WAKE_KINDS = {
   schedule: "schedule",
   trigger: "trigger",
   approval: "approval",
   watch_expired: "watch_expired",
-} as const satisfies { [Kind in TodoWakeKind]: Kind };
+} as const satisfies { [Kind in TaskWakeKind]: Kind };
 
 const TodoRunWakeSchema = z.object({
   kind: z.enum(TODO_WAKE_KINDS),
@@ -119,7 +119,7 @@ const SelectedWorkflowSchema = z.object({
       category: z.string(),
     }),
   ),
-}) satisfies z.ZodType<SelectedWorkflowDataOutput>;
+}) satisfies z.ZodType<SelectedWorkflowData>;
 
 const CalendarEventTimeSchema = z
   .object({

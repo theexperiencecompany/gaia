@@ -167,7 +167,7 @@ def _assert_envelope(response, status_code: int) -> dict[str, Any]:
 @pytest.mark.integration
 class TestEveryErrorIsTheEnvelope:
     async def test_unauthenticated_401(self, stack: AsyncClient) -> None:
-        body = _assert_envelope(await stack.get("/api/v1/todos", headers=ORIGIN_HEADER), 401)
+        body = _assert_envelope(await stack.get("/api/v1/tasks", headers=ORIGIN_HEADER), 401)
         assert body["message"]
 
     async def test_unknown_route_404(self, stack: AsyncClient) -> None:

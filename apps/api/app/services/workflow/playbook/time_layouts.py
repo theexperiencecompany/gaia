@@ -53,7 +53,7 @@ def detect_layout(value: object) -> str | None:
     Text around the date is part of the layout: "Plan for September 5, 2026"
     is "Plan for %B %d, %Y", so a slot written from it renders the same
     words again. Seen live (D4): the bare-date hint had the model drop the
-    words, and the replay made a todo titled by the date alone.
+    words, and the replay made a task titled by the date alone.
     """
     found = _dated(value)
     if found is None:

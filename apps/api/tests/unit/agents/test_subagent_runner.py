@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 import json
 import time
-from typing import Any, cast
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import fakeredis.aioredis
@@ -52,13 +52,7 @@ from app.agents.core.subagents.subagent_runner import (
     thread_state,
 )
 from app.agents.llm.lane import AgentRole
-from app.agents.prompts.workflow_prompts import WORKFLOW_DELIVERY_SECTIONS
-from app.constants.agents import (
-    NO_ANSWER_NOTICE,
-    RUN_STALLED_NOTICE,
-    AgentTag,
-    wrap_agent_payload,
-)
+from app.constants.agents import NO_ANSWER_NOTICE, RUN_STALLED_NOTICE, AgentTag, wrap_agent_payload
 from app.constants.general import EXECUTOR_INTEGRATION_ID
 from app.constants.graphs import GraphName
 from app.constants.llm import (
@@ -68,9 +62,7 @@ from app.constants.llm import (
     LOOP_GUARD_SIGNAL_KWARG,
     STOP_ANSWER_METADATA_KEY,
 )
-from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread
-from app.models.agent_config import AgentConfigurable
 from app.models.mcp_config import MCPConfig, SubAgentConfig
 from app.models.stream_events import ToolRunOutcome
 from app.models.subagent_models import Subagent
@@ -849,7 +841,7 @@ class TestProcessUpdatesPayload:
     @pytest.mark.asyncio
     async def test_a_budget_stop_is_the_runs_answer_not_a_silent_end(self):
         """The wall answers without a model, so no token streams: its stop text must still be the result."""
-        stop = "You've used this month's AI usage allowance, so chat, workflows and tracked todos are paused until December 8, when it resets."
+        stop = "You've used this month's AI usage allowance, so chat and the tasks GAIA does are paused until December 8, when it resets."
         wall = AIMessage(content=stop, response_metadata={STOP_ANSWER_METADATA_KEY: True})
         run = _make_run()
 
@@ -1556,14 +1548,13 @@ class TestPrepareExecutorExecution:
         assert call_kwargs["thread"].vfs_session_id == "t1"
 
     @pytest.mark.asyncio
-    async def test_the_seed_carries_the_tier_the_user_and_the_unenhanced_query(self):
-        """The query must stay the ORIGINAL task; the workflow section injected into enhanced_task would pollute the search."""
+    async def test_the_seed_carries_the_tier_the_user_and_the_task_as_its_query(self):
         build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
         graph, config, system, context = self._prepare_patches(build_config)
         with graph, config, system, context as mock_assemble:
             ctx, error = await prepare_executor_execution(
                 task="run tests",
-                configurable={"user_id": "u1", "thread_id": "t1", "workflow_id": "wf-1"},
+                configurable={"user_id": "u1", "thread_id": "t1", "active_task_id": "task-1"},
             )
 
         assert error is None
@@ -1577,59 +1568,8 @@ class TestPrepareExecutorExecution:
             for m in ctx.initial_state["messages"]
             if m.type == "human" and not m.additional_kwargs.get("time_context")
         )
-        # The seeded turn is the enhanced text, addressed to the executor by name.
         assert task_msg.additional_kwargs["visible_to"] == {"executor_agent"}
-        assert task_msg.content.startswith("run tests\n")
-        assert task_msg.content != "run tests"
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("delivery", list(WorkflowDelivery))
-    async def test_a_workflow_run_is_told_its_delivery_mode(
-        self, delivery: WorkflowDelivery
-    ) -> None:
-        build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
-        graph, config, system, context = self._prepare_patches(build_config)
-        with graph, config, system, context:
-            ctx, _ = await prepare_executor_execution(
-                task="run tests",
-                configurable={
-                    "user_id": "u1",
-                    "thread_id": "t1",
-                    "workflow_id": "wf-1",
-                    "workflow_delivery": delivery,
-                },
-            )
-
-        task_msg = next(
-            m
-            for m in ctx.initial_state["messages"]
-            if m.type == "human" and not m.additional_kwargs.get("time_context")
-        )
-        assert task_msg.content == f"run tests\n{WORKFLOW_DELIVERY_SECTIONS[delivery]}"
-
-    @pytest.mark.asyncio
-    async def test_a_legacy_silent_run_is_told_it_is_silent(self) -> None:
-        """A run queued before deploy carries only workflow_notify_on_completion=False."""
-        build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
-        graph, config, system, context = self._prepare_patches(build_config)
-        legacy: dict[str, object] = {
-            "user_id": "u1",
-            "thread_id": "t1",
-            "workflow_id": "wf-1",
-            "workflow_notify_on_completion": False,
-        }
-        with graph, config, system, context:
-            ctx, _ = await prepare_executor_execution(
-                task="run tests", configurable=cast("AgentConfigurable", legacy)
-            )
-
-        task_msg = next(
-            m
-            for m in ctx.initial_state["messages"]
-            if m.type == "human" and not m.additional_kwargs.get("time_context")
-        )
-        silent = WORKFLOW_DELIVERY_SECTIONS[WorkflowDelivery.SILENT]
-        assert task_msg.content == f"run tests\n{silent}"
+        assert task_msg.content == "run tests"
 
     async def _task_for_category(self, tool_category: str, *known: Subagent) -> str:
         """Prepare an executor run for the category; return its task message text."""

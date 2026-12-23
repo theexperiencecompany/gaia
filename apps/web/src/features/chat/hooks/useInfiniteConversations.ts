@@ -40,7 +40,7 @@ export const useInfiniteConversations = () => {
 
       if (response.conversations.length > 0) {
         // Convert API conversations to IConversation format and store in IndexedDB,
-        // keeping what only a sync row carries (hasOlder, artifacts, todoId).
+        // keeping what only a sync row carries (hasOlder, artifacts, taskId).
         const stored = new Map(
           useChatStore.getState().conversations.map((conv) => [conv.id, conv]),
         );

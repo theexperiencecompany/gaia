@@ -12,7 +12,7 @@ Rules:
   attempts survive (so a body that keeps coming back suspect still hits
   the limit) unless the body was SUCCESS, which clears both.
 * discarded when heal attempts or suspect streak hit their limit, or the
-  workflow it was written for changed underneath it.
+  task it was written for changed underneath it.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ HEAL_STATUSES = frozenset({PlaybookRunStatus.FAILED, PlaybookRunStatus.SUSPECT})
 
 
 class DiscardReason(str, Enum):
-    """Why the worker dropped a playbook. Stored on the workflow, read in Loki."""
+    """Why the worker dropped a playbook. Stored on the task, read in Loki."""
 
     STALE_WORKFLOW_HASH = "stale_workflow_hash"
     HEAL_ATTEMPTS_EXHAUSTED = "heal_attempts_exhausted"

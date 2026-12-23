@@ -37,8 +37,8 @@ COMMS_AGENT_NAME = "comms_agent"
 SPAWN_THREAD_PREFIX = "spawn_"
 
 # Thread-id prefix for the executor's checkpoint thread (`executor_<conversation>`).
-# Shared because prepare_executor_execution mints these and the workflow thread
-# reset selects on them — a drift would replay a workflow's whole history.
+# Shared because prepare_executor_execution mints these and the task thread
+# reset selects on them — a drift would replay a task's whole history.
 EXECUTOR_THREAD_PREFIX = "executor_"
 # SubagentExecutionContext.integration_id of an executor run — the one run the
 # executor tier drives with the worker driver without being a delegated worker.

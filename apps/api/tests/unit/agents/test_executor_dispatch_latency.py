@@ -113,11 +113,9 @@ class TestDispatchLatency:
         real_from_config = ExecutorRun.from_configurable
 
         def _capture_from_config(
-            cls: Any, configurable: Any, *, identity: Any, workflow_execution_id: Any = None
+            cls: Any, configurable: Any, *, identity: Any, task_run_id: Any = None
         ) -> ExecutorRun:
-            run = real_from_config(
-                configurable, identity=identity, workflow_execution_id=workflow_execution_id
-            )
+            run = real_from_config(configurable, identity=identity, task_run_id=task_run_id)
             captured["run"] = run
             return run
 

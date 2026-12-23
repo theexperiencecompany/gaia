@@ -87,7 +87,7 @@ TASK = "run the standup summary"
 def _run(
     kind: RunKind,
     *,
-    workflow_id: str | None = None,
+    task_run_id: str | None = None,
     stream_id: str = "s1",
     source_category: SourceCategory = SourceCategory.UI,
 ) -> ExecutorRun:
@@ -98,7 +98,7 @@ def _run(
         kind=kind,
         task_id="task-1",
         user_message_id=None,
-        workflow_id=workflow_id,
+        task_run_id=task_run_id,
         source_category=source_category,
     )
 
@@ -1341,7 +1341,7 @@ class TestARunsEndIsLoggedAsItEnded:
     async def test_a_todo_or_workflow_run_is_not_continued_by_a_decision(
         self, todo: str | None, execution: str | None
     ) -> None:
-        run = replace(_run(RunKind.LIVE), active_todo_id=todo, workflow_execution_id=execution)
+        run = replace(_run(RunKind.LIVE), active_task_id=todo, task_run_id=execution)
         outcome = er.TerminalOutcome(result_text="r", result_type="final", was_cancelled=False)
 
         logged = await self._log(run, outcome)
@@ -1501,7 +1501,7 @@ class TestARunPausedAtItsTimeSlot:
         settled.assert_not_awaited()
 
     async def test_a_run_its_owner_does_not_continue_queues_its_own_continuation(self) -> None:
-        run = replace(_run(RunKind.LIVE), workflow_execution_id="exec-9")
+        run = replace(_run(RunKind.LIVE), task_run_id="exec-9")
         with (
             patch.object(er, "_run_executor", AsyncMock(return_value=er.RunCut.PAUSED)),
             patch.object(er, "queue_continuation", new_callable=AsyncMock) as queued,
@@ -1512,7 +1512,7 @@ class TestARunPausedAtItsTimeSlot:
         conversation_id, item = queued.await_args.args
         assert conversation_id == run.conversation_id
         assert (item["task"], item["task_id"], item["resumes"]) == ("the task", run.task_id, True)
-        assert item["workflow_execution_id"] == "exec-9"
+        assert item["task_run_id"] == "exec-9"
         # The continuation takes over the lock this run kept, named by its stream.
         assert item["paused_stream_id"] == run.stream_id
 

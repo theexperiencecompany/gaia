@@ -3,7 +3,7 @@
 Spawned by the call_executor tool (live runs) or the previous run's finalize
 step (queued runs) via asyncio.create_task(). Runs the executor agent graph
 with a Redis stream writer for tool events, then finalizes: signals
-executor-done so a waiting todo run can read the result; logs the run's end as
+executor-done so a waiting task run can read the result; logs the run's end as
 WorkFinished, which the conversation step narrates; for queued runs tears down
 the session and closes the stream; then hands the busy lock to the next queued
 task, or releases it.
@@ -124,8 +124,8 @@ from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.context import analytics_context
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import (
-    WorkflowContext,
-    current_workflow_execution_id,
+    TaskRunContext,
+    current_task_run_id,
     get_trace_id,
     log,
     wide_task,
@@ -164,7 +164,7 @@ async def run_executor_background(
             task=task,
             configurable=configurable,
             identity=replace(run.identity, resumes=True),
-            workflow_execution_id=run.workflow_execution_id,
+            task_run_id=run.task_run_id,
             paused_stream_id=run.stream_id,
         )
         try:
@@ -267,16 +267,11 @@ async def _run_executor(
         # (handed a bare config) can still name it — without it a web turn is
         # metered as "system", undercounting COGS exactly where it matters most.
         conversation_source=AgentConfigurableView.model_validate(configurable).conversation_source,
-        # The workflow run this executor is part of; the workflow task stamped it
-        # on ITS boundary, this one is fresh. Without it every model call lands in
-        # the ledger with no execution, so "what did this run cost" reads only comms.
+        # This boundary is fresh: without the task's run on it the ledger could not say
+        # what that run cost.
         **(
-            {
-                "workflow": WorkflowContext(
-                    id=run.workflow_id, execution_id=run.workflow_execution_id
-                )
-            }
-            if run.workflow_id and run.workflow_execution_id
+            {"task_run": TaskRunContext(id=run.task_run_id, task_id=run.active_task_id or "")}
+            if run.task_run_id
             else {}
         ),
     ):
@@ -643,7 +638,7 @@ async def _close_executor_run(
     finished = result_type == "final" and cut is None
     was_cancelled = bool(run.stream_id) and not finished and await stop_requested(run.stream_id)
 
-    # Snapshot the approval cards BEFORE signalling done: a waiting todo run tears the
+    # Snapshot the approval cards BEFORE signalling done: a waiting task run tears the
     # session down the moment done_event fires.
     approval_cards = session_approval_cards(run.stream_id)
 
@@ -810,7 +805,7 @@ async def _log_work_finished(
                 image=published.image,
                 awaits_decision=review.asked is not None,
             ),
-            continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
+            continued_by_decision=run.active_task_id is None and run.task_run_id is None,
         )
     except ConversationNotFoundError:
         # The user deleted the conversation while its work ran: the result has nowhere to land.
@@ -846,7 +841,7 @@ async def deliver_to_executor(
     task: str,
     *,
     tag: AgentTag | None = None,
-    workflow_execution_id: str | None = None,
+    task_run_id: str | None = None,
     continues: str | None = None,
 ) -> None:
     """Give the executor work from outside a comms turn — the one way to do it.
@@ -860,7 +855,7 @@ async def deliver_to_executor(
         conversation_id,
         user,
         task,
-        workflow_execution_id=workflow_execution_id,
+        task_run_id=task_run_id,
         continues=continues,
     ):
         return
@@ -872,7 +867,7 @@ async def deliver_to_executor(
     await wake_executor_for_inbox(
         conversation_id,
         user,
-        workflow_execution_id=workflow_execution_id,
+        task_run_id=task_run_id,
         continues=continues,
     )
 
@@ -881,7 +876,7 @@ async def wake_executor_for_inbox(
     conversation_id: str,
     user: AuthenticatedUser,
     *,
-    workflow_execution_id: str | None = None,
+    task_run_id: str | None = None,
     continues: str | None = None,
 ) -> None:
     """Start a run to read work already in the inbox when no live run will drain it.
@@ -894,7 +889,7 @@ async def wake_executor_for_inbox(
         conversation_id,
         user,
         EXECUTOR_CARRY_TASK,
-        workflow_execution_id=workflow_execution_id,
+        task_run_id=task_run_id,
         continues=continues,
     ):
         log.info(
@@ -909,12 +904,12 @@ async def _prepare_executor_run(
     task: str,
     task_id: str,
     *,
-    workflow_execution_id: str | None = None,
+    task_run_id: str | None = None,
 ) -> PreparedQueuedTask | None:
     """Claim the conversation and materialize a detached run for the task, its work on the log.
 
     Built from the user alone, never a caller's configurable; a chat run adds its conversation's
-    surface and the user's recent turns, so auto mode can ground its calls; a workflow's run never.
+    surface and the user's recent turns, so auto mode can ground its calls; a task's run never.
     None means another run holds the conversation (or Redis is down).
     """
     configurable: AgentConfigurable = {
@@ -925,10 +920,10 @@ async def _prepare_executor_run(
         "thread_id": conversation_id,
         "execution_mode": "interactive",
     }
-    # The run's owner as build_run_item records it: a wake from inside a workflow carries no
-    # id, yet the run is the workflow's, and a workflow's run never borrows the chat's words.
-    workflow_execution_id = workflow_execution_id or current_workflow_execution_id()
-    if workflow_execution_id is None:
+    # The run's owner as build_run_item records it: a wake from inside a task's run
+    # carries no id, yet the run is the task's, and a task's run never borrows the chat's words.
+    task_run_id = task_run_id or current_task_run_id()
+    if task_run_id is None:
         # What a live run inherits from comms; metering books a run without it as "system".
         source = await conversation_repository.get_source(conversation_id, user_id=user.user_id)
         configurable["conversation_source"] = source.value if source is not None else None
@@ -955,7 +950,7 @@ async def _prepare_executor_run(
             task=task,
             configurable=configurable,
             identity=identity,
-            workflow_execution_id=workflow_execution_id,
+            task_run_id=task_run_id,
         ),
     )
 
@@ -965,7 +960,7 @@ async def _start_executor_run(
     user: AuthenticatedUser,
     task: str,
     *,
-    workflow_execution_id: str | None = None,
+    task_run_id: str | None = None,
     continues: str | None = None,
 ) -> bool:
     """Materialize, log and spawn a detached run for the task. Returns whether it started.
@@ -974,7 +969,7 @@ async def _start_executor_run(
     """
     task_id = str(uuid4())
     prepared = await _prepare_executor_run(
-        conversation_id, user, task, task_id, workflow_execution_id=workflow_execution_id
+        conversation_id, user, task, task_id, task_run_id=task_run_id
     )
     if prepared is None:
         return False
@@ -1016,7 +1011,7 @@ async def _carry_pending_into_new_run(
             run.conversation_id,
             run.user,
             EXECUTOR_CARRY_TASK,
-            workflow_execution_id=run.workflow_execution_id,
+            task_run_id=run.task_run_id,
             continues=run.task_id,
         )
         # Equivalent under mutation: the branch guards only a log.info.

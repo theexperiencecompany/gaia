@@ -3,14 +3,12 @@
 import type React from "react";
 
 import { useCalendarEventSelection } from "@/features/chat/hooks/useCalendarEventSelection";
-import { useWorkflowSelection } from "@/features/chat/hooks/useWorkflowSelection";
 import { sendMessage } from "@/features/chat/live/sendMessage";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import {
   useComposerFiles,
   useComposerIsUploading,
   useComposerModeSelection,
-  useComposerStore,
   useComposerTextActions,
   useInputText,
   useReplyToMessage,
@@ -23,8 +21,8 @@ interface UseComposerSubmitParams {
 }
 
 /**
- * Sending a chat message from the composer: the guards (workflow auto-send,
- * pending uploads, empty input), dispatch and post-send cleanup, plus the
+ * Sending a chat message from the composer: the guards (pending uploads,
+ * empty input), dispatch and post-send cleanup, plus the
  * Enter/Escape keyboard contract on the input.
  */
 export function useComposerSubmit({
@@ -42,30 +40,24 @@ export function useComposerSubmit({
   } = useComposerModeSelection();
   const { uploadedFiles, uploadedFileData, clearAllFiles } = useComposerFiles();
   const isUploadingFiles = useComposerIsUploading();
-  const { selectedWorkflow, clearSelectedWorkflow } = useWorkflowSelection();
   const { selectedCalendarEvent, clearSelectedCalendarEvent } =
     useCalendarEventSelection();
   const { replyToMessage, clearReplyToMessage } = useReplyToMessage();
-  const autoSend = useComposerStore((state) => state.workflowAutoSend);
   const { isPaid, isUnknown: isSubscriptionStatusUnknown } = useIsPaid();
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
 
   const handleFormSubmit = (e?: React.FormEvent<HTMLFormElement>) => {
     if (e) e.preventDefault();
 
-    // Prevent double execution when workflow is auto-sending
-    if (autoSend) return;
-
     // Hold the send until every attachment has finished uploading, otherwise the
     // message goes out before its file data is ready and the attachment is lost.
     if (isUploadingFiles) return;
 
-    // Only prevent submission if there's no text AND no files AND no selected tool AND no selected workflow AND no selected calendar event
+    // Only prevent submission if there's no text AND no files AND no selected tool AND no selected calendar event
     if (
       !inputText &&
       uploadedFiles.length === 0 &&
       !selectedTool &&
-      !selectedWorkflow &&
       !selectedCalendarEvent
     ) {
       return;
@@ -82,7 +74,6 @@ export function useComposerSubmit({
       files: uploadedFileData,
       selected_tool: selectedTool ?? null,
       tool_category: selectedToolCategory ?? null,
-      selected_workflow: selectedWorkflow,
       selected_calendar_event: selectedCalendarEvent,
       reply_to_message: replyToMessage,
     }).catch((error) => {
@@ -91,7 +82,6 @@ export function useComposerSubmit({
     clearInputText();
     clearAllFiles();
     clearToolSelection();
-    clearSelectedWorkflow();
     clearSelectedCalendarEvent();
     clearReplyToMessage();
 
@@ -119,11 +109,6 @@ export function useComposerSubmit({
       if (selectedTool) {
         event.preventDefault();
         handleRemoveSelectedTool();
-      }
-      // If there's a selected workflow, clear it
-      else if (selectedWorkflow) {
-        event.preventDefault();
-        clearSelectedWorkflow();
       }
       // If there's a reply-to message, clear it
       else if (replyToMessage) {

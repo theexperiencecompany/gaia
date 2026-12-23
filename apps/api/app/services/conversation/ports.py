@@ -323,10 +323,6 @@ class Effects(Protocol):
         """React to a just-accepted user message."""
         ...
 
-    async def reset_workflow_threads(self, conversation_id: str) -> None:
-        """Start a workflow fire's run from clean threads; called by the step under its claim."""
-        ...
-
     async def fold_history(self, conversation_id: str, user_id: str) -> None:
         """Fold the settled comms thread past its budget beside the step, one fold per conversation at a time."""
         ...

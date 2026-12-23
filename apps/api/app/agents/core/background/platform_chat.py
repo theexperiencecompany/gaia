@@ -1,7 +1,7 @@
 """Post a proactive message into the user's chat with GAIA on a messaging platform.
 
 Anything GAIA sends on its own initiative to Telegram/WhatsApp/Discord/Slack/
-iMessage (a workflow result, a fired reminder, a notification, the morning
+iMessage (a task result, a fired reminder, a notification, the morning
 brief with its edition image) goes through post_to_platform_chat, so it lands
 where the user will reply: logged as a Notice in their DM conversation, which
 the bot's follower sends and the next comms step reads.

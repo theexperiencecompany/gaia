@@ -1,11 +1,11 @@
 """Tell a user everything GAIA's own work is waiting on them for, as one message GAIA writes.
 
 A question, a browser step or a signed-out integration (its status reads expired) from a
-todo's or a workflow's run is queued when it is made (hil/notify.py), and this job runs at
+task's run is queued when it is made (hil/notify.py), and this job runs at
 once: it takes what is queued and hands it to tell_user as the facts of one Tell:
 GAIA writes the message, and the pages the user must go to (a browser step, a sign-in) ride
-as buttons. A question a reply in the chat app answers carries no link. A question of a todo
-or workflow that reports in the brief is held for the brief instead. A sign-in and the
+as buttons. A question a reply in the chat app answers carries no link. A question of a
+task that reports in the brief is held for the brief instead. A sign-in and the
 question the run asked about it are one item, and an integration signed out is one item
 however many runs hit it.
 
@@ -28,19 +28,19 @@ from app.constants.notifications import (
     NotificationChannel,
     ProactiveMessageClass,
 )
+from app.constants.tasks import TaskDelivery
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
-from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.conversations import conversation_repository
-from app.db.repositories.todos import todo_repository
+from app.db.repositories.tasks import task_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.waits import wait_repository
-from app.db.repositories.workflows import workflow_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.notification.notification_models import (
     ChannelConfig,
     NotificationSourceEnum,
     notification_id,
 )
+from app.models.task_models import TaskDocument
 from app.models.tell_models import (
     AccountSignedOut,
     AskedWhere,
@@ -72,14 +72,6 @@ from shared.py.wide_events import log
 
 
 @dataclass(frozen=True, slots=True)
-class _Owner:
-    """The todo or workflow whose run asked: its name, and where its results go."""
-
-    title: str
-    delivery: WorkflowDelivery
-
-
-@dataclass(frozen=True, slots=True)
 class _Ask:
     """One fact of the message, the page the user must go to for it if any, and the waits and browser steps it stands for."""
 
@@ -106,14 +98,10 @@ class _HandoverUnrecorded(RuntimeError):
     """The Tell was handed over but the asks could not be recorded told."""
 
 
-async def _owner_of(wait: WaitDocument) -> _Owner | None:
-    if wait.waiter is WaiterKind.TODO:
-        todo = await todo_repository.get(wait.waiter_id, user_id=wait.user_id)
-        return None if todo is None else _Owner(todo.title, todo.delivery)
-    if wait.waiter is WaiterKind.WORKFLOW:
-        workflow = await workflow_repository.get_for_user(wait.waiter_id, wait.user_id)
-        return None if workflow is None else _Owner(workflow.title, workflow.delivery)
-    return None
+async def _owner_of(wait: WaitDocument) -> TaskDocument | None:
+    if wait.waiter is not WaiterKind.TASK:
+        return None
+    return await task_repository.get(wait.waiter_id, user_id=wait.user_id)
 
 
 def _question_ask(wait: WaitDocument, *, chat_replies: bool) -> _Ask:
@@ -154,17 +142,9 @@ def _handoff_ask(
 
 async def _chat_of_waiter(wait: WaitDocument) -> str | None:
     """Return the chat the waiting run executes in; None when it has not made one."""
-    match wait.waiter:
-        case WaiterKind.TODO:
-            return await conversation_repository.find_todo_conversation_id(
-                wait.user_id, wait.waiter_id
-            )
-        case WaiterKind.WORKFLOW:
-            return await conversation_repository.find_workflow_conversation_id(
-                wait.user_id, wait.waiter_id
-            )
-        case WaiterKind.CHAT:
-            return wait.waiter_id
+    if wait.waiter is WaiterKind.CHAT:
+        return wait.waiter_id
+    return await conversation_repository.find_task_conversation_id(wait.user_id, wait.waiter_id)
 
 
 async def _sign_in_ask(waits: list[WaitDocument]) -> _Ask:
@@ -185,7 +165,7 @@ async def _sign_in_ask(waits: list[WaitDocument]) -> _Ask:
 
 
 async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> str:
-    """Tell the user's queued asks as one message GAIA writes, and hold the ones their todo reports in the brief.
+    """Tell the user's queued asks as one message GAIA writes, and hold the ones their task reports in the brief.
 
     A failed step retries the job with a doubling delay; a batch that never lands lets the
     failure surface and queues what it took again.
@@ -296,7 +276,7 @@ async def _plan(
     ]
     owners = {wait.id: await _owner_of(wait) for wait in questions}
     reports_in_brief = any(
-        owner and owner.delivery is WorkflowDelivery.BRIEF for owner in owners.values()
+        owner and owner.delivery is TaskDelivery.BRIEF for owner in owners.values()
     ) and await brief_carries_today(user_id)
     asks: list[_Ask] = []
     held: list[tuple[HeldSource, str]] = []
@@ -312,7 +292,7 @@ async def _plan(
         if (
             reports_in_brief
             and owner
-            and owner.delivery is WorkflowDelivery.BRIEF
+            and owner.delivery is TaskDelivery.BRIEF
             and not ask.handoff_ids
         ):
             held.append(
@@ -323,7 +303,6 @@ async def _plan(
                         owner.title,
                         wait.subject_id,
                         ask_wait_id=wait.id,
-                        asked_by=wait.waiter,
                     ),
                     wait.subject_name,
                 )

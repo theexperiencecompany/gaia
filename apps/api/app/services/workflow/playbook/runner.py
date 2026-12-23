@@ -50,8 +50,8 @@ from app.constants.execute import DOC_CREATE_TOOLS
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.integrations import MANAGED_BY_COMPOSIO
 from app.constants.log_tags import LogTag
+from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.agent_models import AgentConfigurable
 from app.models.playbook_models import (
@@ -197,7 +197,7 @@ class _Run:
     registry: ToolRegistry
     base: RunContext
     configurable: AgentConfigurable
-    #: The workflow's own instructions: the authority on what the write-up says and how.
+    #: The task's own instructions: the authority on what the write-up says and how.
     instructions: str = ""
     #: Recent executions' traces, newest first: the baseline an empty result is judged against.
     recent_traces: Sequence[Sequence[RecordedCall]] = ()
@@ -261,9 +261,9 @@ async def _new_run(
         "user_id": subject.user_id,
         "conversation_id": conversation_id,
         "execution_mode": "background",
-        # The workflow this replay belongs to, so steps keyed by workflow (the
-        # document create-once claim) resolve the same id a dispatched run would.
-        "workflow_id": getattr(subject, "workflow_id", None) or "",
+        # The task this replay belongs to, so steps keyed by it (the document
+        # create-once claim) resolve the same id a dispatched run would.
+        "active_task_id": getattr(subject, "task_id", None) or "",
     }
     previous = recent_traces[0] if recent_traces else None
     return _Run(
@@ -311,11 +311,11 @@ async def replay_calls(
 
 @dataclass(frozen=True, slots=True)
 class ReplayFire:
-    """What one fire hands its replay: its trigger context, and the workflow's own instructions."""
+    """What one fire hands its replay: its trigger context, and the task's own instructions."""
 
     #: The webhook payload or batched events, addressable as $trigger.<path>.
     trigger: Mapping[str, object]
-    #: The workflow's prompt: what the write-up says and how it reads.
+    #: The task's prompt: what the write-up says and how it reads.
     instructions: str
 
 
@@ -333,8 +333,8 @@ async def run_playbook(
     A dry run calls only its allowlisted reads; every other step answers with what it
     would have called. A cancel of stream_id stops the replay before its next call.
     """
-    recent = await workflow_executions_repository.find_recent_with_trace(
-        playbook.workflow_id, playbook.user_id, limit=PLAYBOOK_SUSPECT_BASELINE_WINDOW
+    recent = await task_run_repository.recent_with_trace(
+        playbook.task_id, playbook.user_id, limit=PLAYBOOK_SUSPECT_BASELINE_WINDOW
     )
     run = await _new_run(
         playbook,
@@ -342,7 +342,7 @@ async def run_playbook(
         conversation_id=conversation_id,
         stream_id=stream_id,
         trigger=fire.trigger,
-        recent_traces=[execution.trace for execution in recent],
+        recent_traces=[run.trace for run in recent],
     )
     run.dry_run = dry_run
     run.instructions = fire.instructions
@@ -652,15 +652,15 @@ async def _pre_step_answer(
             tool_call_id=f"dry_run_{call.position}",
         )
     # Logical create-once, the replay twin of the dispatch guard: the same
-    # document must not be created by a re-fired run of this workflow.
+    # document must not be created by another run of this task.
     if call.tool_name not in DOC_CREATE_TOOLS:
         return None, None
     view = AgentConfigurableView.model_validate(run.configurable)
-    if not view.user_id or not view.workflow_id:
+    if not view.user_id or not view.active_task_id:
         return None, None
     doc_key = doc_create_key(
         view.user_id,
-        view.workflow_id,
+        view.active_task_id,
         call.tool_name,
         call.args,
         await _primary_account_segment(view.user_id, call.tool_name),
@@ -1002,7 +1002,7 @@ async def _fill_asks(
 async def _narrate(playbook: PlaybookDocument, run: _Run) -> PlaybookNarration:
     """Return the end-of-run model call: the user's result and a verdict on what ran.
 
-    Written from the workflow's own instructions and every step's result, never the
+    Written from the task's own instructions and every step's result, never the
     recorded playbook's wording, so a frozen recipe decides how data is fetched and
     nothing about how the result reads. The filled asks ride along for context only.
     """

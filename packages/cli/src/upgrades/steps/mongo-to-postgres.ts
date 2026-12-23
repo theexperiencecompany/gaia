@@ -2,9 +2,11 @@
  * Move an install's data from the MongoDB volume a release before PostgreSQL
  * left behind into the stack's PostgreSQL.
  *
- * A temporary MongoDB container opens the old volume on the compose network,
- * the `migrate` service's image runs `db-transfer` (then `db-verify`) against
- * it, and the container is removed whether that worked or not. The volume is kept.
+ * A temporary MongoDB container opens the old volume on the compose network and
+ * TOOL_IMAGE, the last build that knew both databases, creates its own tables in
+ * PostgreSQL and runs `db-transfer` (then `db-verify`) against it. This release's
+ * migrations take them from there. The container is removed whether that worked
+ * or not. The volume is kept.
  *
  * @module upgrades/steps/mongo-to-postgres
  */
@@ -42,8 +44,12 @@ const READER_USER = "gaia-migrate";
 const READER_PASSWORD_ENV = "GAIA_MIGRATE_READER_PASSWORD";
 export const SOURCE_URI_ENV = "MIGRATION_SOURCE_MONGO_URI";
 
-/** The stack service whose image and settings (POSTGRES_URL) the tools run with. */
+/** The stack service whose settings (POSTGRES_URL) the tools run with, in TOOL_IMAGE. */
 export const TOOL_SERVICE = "migrate";
+const TOOL_REPOSITORY = "ghcr.io/theexperiencecompany/gaia";
+/** Built from 8a0014f20 for amd64 and arm64: the tools left with the tables they loaded. */
+const TOOL_VERSION = "2612.22.8a0014f";
+export const TOOL_IMAGE = `${TOOL_REPOSITORY}:${TOOL_VERSION}`;
 
 /** The transfer and verify reports, on the host under the install and in the tool's container. */
 const REPORTS_DIR = "upgrade-reports";
@@ -80,7 +86,7 @@ async function composeRunsMongo(install: UpgradeInstall): Promise<boolean> {
   return LEGACY_MONGO_SERVICE in services;
 }
 
-/** Run one db-migration tool in the `migrate` image, reading the old data through `sourceUri`. */
+/** Run one command in TOOL_IMAGE, which reads the old data through `sourceUri`. */
 async function runTool(
   install: UpgradeInstall,
   sourceUri: string,
@@ -105,7 +111,14 @@ async function runTool(
       TOOL_SERVICE,
       ...command,
     ],
-    { cwd: install.dockerDir, env: { [SOURCE_URI_ENV]: sourceUri } },
+    {
+      cwd: install.dockerDir,
+      env: {
+        [SOURCE_URI_ENV]: sourceUri,
+        GAIA_API_IMAGE: TOOL_REPOSITORY,
+        GAIA_VERSION: TOOL_VERSION,
+      },
+    },
   );
 }
 
@@ -235,15 +248,22 @@ export const mongoToPostgres: UpgradeStep = {
   needed: async (install) =>
     (await dockerVolumeExists(LEGACY_MONGO_VOLUME)) &&
     !(await composeRunsMongo(install)),
+  runsBeforeSchema: true,
   // db-transfer clears every table it loads first, so a rerun starts clean.
-  run: (install) =>
-    withSourceContainer(install, (uri) =>
-      runTool(install, uri, [
+  run: async (install) => {
+    // Pulled first: an install built from source would build a missing image from this release's code.
+    await runCommand("docker", ["pull", TOOL_IMAGE], {
+      cwd: install.dockerDir,
+    });
+    await withSourceContainer(install, async (uri) => {
+      await runTool(install, uri, ["python", "-m", "scripts.migrate_schema"]);
+      await runTool(install, uri, [
         "db-transfer",
         "--report",
         `${CONTAINER_REPORTS}/${TRANSFER_REPORT}`,
-      ]),
-    ),
+      ]);
+    });
+  },
   verify: (install) =>
     withSourceContainer(install, async (uri) => {
       try {

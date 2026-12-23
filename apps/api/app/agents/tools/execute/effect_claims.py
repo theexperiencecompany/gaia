@@ -183,12 +183,12 @@ def _doc_text(args: Mapping[str, object], *names: str) -> str:
 
 def doc_create_key(
     user_id: str,
-    workflow_id: str,
+    automation_id: str,
     tool_name: str,
     args: Mapping[str, object],
     account_id: str = "",
 ) -> str:
-    """The logical identity of one document create: same user, workflow, account, title and content.
+    """The logical identity of one document create: same user, task, account, title and content.
 
     account_id is the producing account's connected-account id ("" only when
     no account was resolved): the same document requested in another account
@@ -202,7 +202,7 @@ def doc_create_key(
         canonical = json.dumps(args, sort_keys=True, default=str).encode()
         digest = hashlib.sha256(canonical).hexdigest()
     return (
-        f"{DOC_CREATE_CLAIM_KEY_PREFIX}{user_id}:{workflow_id}:{tool_name}:"
+        f"{DOC_CREATE_CLAIM_KEY_PREFIX}{user_id}:{automation_id}:{tool_name}:"
         f"{account_id}:{title}:{digest}"
     )
 

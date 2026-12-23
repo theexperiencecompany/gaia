@@ -77,8 +77,6 @@ def test_authenticated_user_is_frozen_and_closed() -> None:
         user.user_id = "u2"
     with pytest.raises(ValidationError):
         AuthenticatedUser.model_validate({"user_id": "u1", "_id": "legacy"})
-    assert user.with_timezone("Asia/Kolkata").timezone == "Asia/Kolkata"
-    assert user.timezone is None
 
 
 def test_every_auth_context_key_is_actually_set_somewhere() -> None:

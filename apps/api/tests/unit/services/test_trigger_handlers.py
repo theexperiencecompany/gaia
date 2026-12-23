@@ -1,37 +1,16 @@
 """Tests for Google Sheets trigger handler."""
 
-from pathlib import Path
-import sys
-import types
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.constants.log_tags import LogTag
 from app.models.trigger_config import TriggerOption, TriggerOptionGroup, TriggerOptionsQuery
-from tests.helpers import captured_wide_event
-
-# Break the cycle triggers -> handlers -> base -> workflow -> triggers by pre-seeding
-# app.services.workflow as a stub module before triggers imports from it.
-
-_api_root = Path(__file__).resolve().parents[3]
-
-# Stub the workflow sub-package so triggers.base can import WorkflowQueueService
-if "app.services.workflow" not in sys.modules:
-    _wf_pkg = types.ModuleType("app.services.workflow")
-    _wf_pkg.__path__ = [str(_api_root / "app" / "services" / "workflow")]
-    _wf_pkg.__package__ = "app.services.workflow"
-    sys.modules["app.services.workflow"] = _wf_pkg
-
-if "app.services.workflow.queue_service" not in sys.modules:
-    _qs_mod = types.ModuleType("app.services.workflow.queue_service")
-    _qs_mod.WorkflowQueueService = MagicMock()  # type: ignore[attr-defined]  # stub module gains the service attribute for patching
-    sys.modules["app.services.workflow.queue_service"] = _qs_mod
-
 from app.services.triggers.handlers.google_sheets import (
     GoogleSheetsTriggerHandler,
     google_sheets_trigger_handler,
 )
+from tests.helpers import captured_wide_event
 
 # ---------------------------------------------------------------------------
 # Properties and class attributes
@@ -553,63 +532,3 @@ class TestRegister:
 # ---------------------------------------------------------------------------
 # find_workflows
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-class TestFindWorkflows:
-    def setup_method(self) -> None:
-        self.handler = GoogleSheetsTriggerHandler()
-
-    # find_workflows delegates the query + row parsing to
-    # workflow_repository.find_active_by_composio_trigger (contract-tested). Here we
-    # verify the handler's delegation, payload validation, and fail-loud-swallow.
-    @patch("app.services.triggers.handlers.google_sheets.workflow_repository")
-    async def test_finds_matching_workflows(self, mock_repo: MagicMock) -> None:
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[MagicMock()])
-
-        result = await self.handler.find_workflows(
-            "GOOGLESHEETS_NEW_ROWS_TRIGGER", "tid1", {"row": "data"}
-        )
-
-        assert len(result) == 1
-        mock_repo.find_active_by_composio_trigger.assert_awaited_once_with("tid1")
-
-    @patch("app.services.triggers.handlers.google_sheets.workflow_repository")
-    async def test_returns_empty_on_no_match(self, mock_repo: MagicMock) -> None:
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        result = await self.handler.find_workflows("GOOGLESHEETS_NEW_ROWS_TRIGGER", "tid1", {})
-        assert result == []
-
-    @patch("app.services.triggers.handlers.google_sheets.workflow_repository")
-    async def test_handles_db_error(self, mock_repo: MagicMock) -> None:
-        mock_repo.find_active_by_composio_trigger = AsyncMock(side_effect=RuntimeError("db down"))
-
-        result = await self.handler.find_workflows("GOOGLESHEETS_NEW_ROWS_TRIGGER", "tid1", {})
-        assert result == []
-
-    @patch("app.services.triggers.handlers.google_sheets.GoogleSheetsNewRowPayload")
-    @patch("app.services.triggers.handlers.google_sheets.workflow_repository")
-    async def test_validates_new_row_payload(
-        self, mock_repo: MagicMock, mock_payload: MagicMock
-    ) -> None:
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        result = await self.handler.find_workflows(
-            "GOOGLESHEETS_NEW_ROWS_TRIGGER", "tid1", {"invalid": "payload"}
-        )
-        assert result == []
-        mock_payload.model_validate.assert_called_once()
-
-    @patch("app.services.triggers.handlers.google_sheets.GoogleSheetsNewSheetAddedPayload")
-    @patch("app.services.triggers.handlers.google_sheets.workflow_repository")
-    async def test_validates_new_sheet_event(
-        self, mock_repo: MagicMock, mock_payload: MagicMock
-    ) -> None:
-        mock_repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
-
-        result = await self.handler.find_workflows(
-            "GOOGLESHEETS_NEW_SHEET_ADDED_TRIGGER", "tid1", {"sheet": "data"}
-        )
-        assert result == []
-        mock_payload.model_validate.assert_called_once()

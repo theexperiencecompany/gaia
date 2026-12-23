@@ -4,11 +4,7 @@ import type {
   ArtifactRegistryEntry,
 } from "@shared/api/generated";
 
-export type {
-  ImageData,
-  WorkflowCreatedData,
-  WorkflowDraftData,
-} from "@shared/api/generated";
+export type { ImageData } from "@shared/api/generated";
 export type { CodeData, GoogleDocsData } from "@shared/chat";
 
 /** Inline contents only artifact_data cards stored before the artifact registry carry. */

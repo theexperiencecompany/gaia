@@ -13,7 +13,6 @@ so a new read fails loudly instead of reaching a real store.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -24,9 +23,6 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.store.memory import InMemoryStore
 import time_machine
 
-from app.agents.context import section_context
-from app.agents.context.assemble import assemble_context
-from app.agents.context.section_context import SectionContext
 from app.agents.context.slots import PromptSlot, slot_of
 from app.agents.context.tiers import AgentTier
 from app.agents.core.messages import (
@@ -41,7 +37,6 @@ from app.agents.core.nodes.pre_model_hooks import (
 )
 from app.agents.core.subagents.subagent_runner import ThreadSeed, build_initial_messages
 from app.agents.llm.lane import ModelLane
-from app.agents.prompts.subagent_prompts import WORKFLOW_AGENT_SYSTEM_PROMPT
 from app.agents.templates.agent_template import EXECUTOR_PROMPT_TEMPLATE
 from app.constants.chat import ConversationSource
 from app.constants.llm import LLMProviderName
@@ -51,12 +46,10 @@ from app.helpers.agent_helpers import (
     AgentTurn,
     build_agent_config,
 )
-from app.helpers.message_helpers import build_current_time_message
 from app.models.agent_models import AgentConfigurable, AgentUserContext, agent_configurable
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.override.langgraph_bigtool.hooks import HookType, execute_hooks
 from app.override.langgraph_bigtool.utils import State
-from app.services.workflow import workflow_subagent
 from app.utils.artifact_utils import FILE_LINKS
 from tests._harness.context_sources import ContextSources, fake_context_sources
 
@@ -83,7 +76,6 @@ _AGENT_NAMES = {
     AgentTier.COMMS: "comms_agent",
     AgentTier.EXECUTOR: "executor_agent",
     AgentTier.SPAWN: "spawn_agent",
-    AgentTier.WORKFLOW_AUTHORING: "workflow_agent",
 }
 
 
@@ -229,20 +221,17 @@ async def seed_context(
             ),
         )
 
-    if tier is AgentTier.SPAWN:
-        return await build_initial_messages(
-            system_message=SystemMessage(content=SPAWN_SYSTEM_PROMPT),
-            agent_name="spawn_agent",
-            task=f"Task:\n{query}",
-            seed=ThreadSeed(
-                tier=AgentTier.SPAWN,
-                configurable=configurable,
-                user_id=user.user_id,
-                retrieval_query=query,
-            ),
-        )
-
-    return await _seed_workflow(user=user, query=query, configurable=configurable)
+    return await build_initial_messages(
+        system_message=SystemMessage(content=SPAWN_SYSTEM_PROMPT),
+        agent_name="spawn_agent",
+        task=f"Task:\n{query}",
+        seed=ThreadSeed(
+            tier=AgentTier.SPAWN,
+            configurable=configurable,
+            user_id=user.user_id,
+            retrieval_query=query,
+        ),
+    )
 
 
 async def _seed_comms(
@@ -263,41 +252,11 @@ async def _seed_comms(
             user_dict=user_dict,
             conversation_id="conv-1",
             source=ConversationSource(configurable.get("conversation_source")),
-            active_todo_id=configurable.get("active_todo_id"),
+            active_task_id=configurable.get("active_task_id"),
             execution_mode=configurable.get("execution_mode") or "interactive",
             presence=configurable.get("presence"),
         ),
     )
-
-
-async def _seed_workflow(
-    *, user: HarnessUser, query: str, configurable: AgentConfigurable
-) -> list[AnyMessage]:
-    """Mirrors the seed built inside WorkflowSubagentRunner.execute."""
-    system_message = SystemMessage(
-        content=WORKFLOW_AGENT_SYSTEM_PROMPT,
-        additional_kwargs={"visible_to": {"workflow_agent"}},
-    )
-    assembled = await assemble_context(
-        SectionContext.from_configurable(
-            AgentTier.WORKFLOW_AUTHORING,
-            configurable,
-            section_context.SectionScope(query=query, user_id=user.user_id),
-        )
-    )
-    # Through the module so the harness sees the same patched binding production
-    # does, rather than a second reference resolved at import time. Read from
-    # the module namespace because the name is an import there, not an export.
-    build_hint: Callable[[str], Awaitable[str]] = vars(workflow_subagent)[
-        "build_connected_integrations_hint"
-    ]
-    hint = await build_hint(user.user_id)
-    human_message = HumanMessage(
-        content=f"{hint}\n\n---\n\nRequest: {query}",
-        additional_kwargs={"visible_to": {"workflow_agent"}},
-    )
-    time_message = build_current_time_message(user_timezone=user.timezone)
-    return [system_message, *assembled.messages(), human_message, time_message]
 
 
 @dataclass(frozen=True)

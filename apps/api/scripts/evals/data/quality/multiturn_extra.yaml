@@ -51,7 +51,7 @@
   expected:
     category: multiturn
     communicate: ["optometrist"]
-    tool_calls: [{tool: create_reminder_tool, min_calls: 1}]
+    tool_calls: [{tool: create_task, min_calls: 1}]
     suggestions: false
     openui: false
     judge:
@@ -96,7 +96,7 @@
   expected:
     category: multiturn
     communicate: []
-    tool_calls: [{tool: create_todo, min_calls: 2}]
+    tool_calls: [{tool: create_task, min_calls: 2}]
     suggestions: false
     openui: false
     judge:

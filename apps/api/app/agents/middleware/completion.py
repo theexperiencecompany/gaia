@@ -1,4 +1,4 @@
-"""Harness-owned playbook decision: a briefed workflow run cannot end without one.
+"""Harness-owned playbook decision: a briefed task run cannot end without one.
 
 playbook_decision_pending is checked before the executor's stop is honoured,
 over current_delegation rather than the whole thread: the executor's thread

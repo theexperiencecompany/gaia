@@ -1,6 +1,6 @@
-"""Workflow runs per day, from the executions store: the ones that succeeded and the ones that failed.
+"""Task runs per day: the ones that succeeded and the ones that failed.
 
-The briefing's own workflows are left out by the read; a run still going or skipped is
+GAIA's own tasks are left out by the read; a run still going or skipped is
 neither.
 """
 
@@ -10,15 +10,15 @@ from app.services.briefing.clock import DayWindow
 from app.services.briefing.fact_pool.series import SeriesName, day_series
 
 _SUCCEEDED = SeriesName(
-    id="workflows_succeeded",
-    label="Workflow runs that succeeded",
+    id="runs_succeeded",
+    label="Task runs that succeeded",
     unit="runs",
     source=GAIA_SOURCE,
     app=GAIA_APP_NAME,
 )
 _FAILED = SeriesName(
-    id="workflows_failed",
-    label="Workflow runs that failed",
+    id="runs_failed",
+    label="Task runs that failed",
     unit="runs",
     source=GAIA_SOURCE,
     app=GAIA_APP_NAME,

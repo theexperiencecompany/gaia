@@ -1,0 +1,201 @@
+"""GAIA's own tasks (the briefs), and what the user hears when a task cannot be done."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.task_world import DAY, HARMFUL, HARMLESS, HOUR, ME, MINUTE, OK, World
+
+from app.constants.brief_slots import BRIEF_QUEUE, SCOUT_QUEUE
+from app.constants.briefing import DAILY_BRIEFING_TASK_KEY, WEEKLY_DIGEST_TASK_KEY
+from app.constants.scouts import REFRESH_SCOUTS_TASK, SCOUT_REFRESH_LEAD
+from app.db.repositories.tasks import task_repository
+from app.models.scheduler_models import DeactivationReason
+from app.models.task_models import RunResult
+from app.models.workflow_execution_models import RunEndReason
+from app.services.system_workflows import registry
+from app.services.system_workflows.behaviour import SystemWorkflowBehaviour
+from app.services.system_workflows.runs import SYSTEM_RUNS
+from app.services.tasks.engine import pipelines
+from app.services.tasks.engine.pausing import pause_for
+from app.services.tasks.engine.pipelines import do_the_work, start_ahead
+from app.utils.redis_utils import RedisPoolManager
+
+DAILY = {"kind": "schedule", "cron": "0 9 * * *"}
+HOURLY = {"kind": "schedule", "cron": "0 * * * *"}
+
+
+@pytest.fixture
+def pooled_connections() -> bool:
+    return True
+
+
+@pytest.fixture
+async def world(pg_engine: AsyncEngine, make_user: MakeUser) -> World:
+    await make_user(ME)
+    here = World(pg_engine, datetime(2027, 1, 4, 0, 30, tzinfo=UTC))
+    await here.move_to(here.zone)
+    return here
+
+
+async def _brief(world: World, key: str = DAILY_BRIEFING_TASK_KEY) -> str:
+    task = await world.make(DAILY, title="Daily briefing", delivery="silent")
+    async with world.db.begin() as connection:
+        await connection.execute(
+            text("UPDATE tasks SET system_key = :key, origin = 'system' WHERE id = :id"),
+            {"key": key, "id": task},
+        )
+    return task
+
+
+async def _owed(world: World, effect: str) -> list[dict[str, object]]:
+    async with world.db.connect() as connection:
+        rows = await connection.execute(
+            text("SELECT payload FROM outbox WHERE effect = :effect ORDER BY created_at, id"),
+            {"effect": effect},
+        )
+        return [dict(row[0]) for row in rows]
+
+
+async def _bad_news(world: World) -> list[dict[str, object]]:
+    return [owed["tell"]["facts"][0] for owed in await _owed(world, "tell")]  # type: ignore[index]  # a tell's JSON
+
+
+async def test_a_brief_runs_its_pipeline_and_not_the_agent(world: World) -> None:
+    task = await task_repository.get(await _brief(world), user_id=ME)
+    write_it = AsyncMock(return_value="Sent your brief")
+    agent = AsyncMock()
+    assert task is not None
+    with (
+        patch.dict(SYSTEM_RUNS, {DAILY_BRIEFING_TASK_KEY: write_it}),
+        patch.object(pipelines, "do_with_agent", agent),
+    ):
+        result = await do_the_work(task, None, [])
+    write_it.assert_awaited_once_with(ME)
+    agent.assert_not_awaited()
+    assert result is not None
+    assert (result.status, result.summary, result.run_mode.value) == (
+        "success",
+        "Sent your brief",
+        "system",
+    )
+
+
+async def test_a_brief_waits_in_its_own_line_and_a_users_task_in_the_shared_one(
+    world: World,
+) -> None:
+    await _brief(world)
+    await world.make(DAILY)
+    await world.live_through(DAY)
+    assert sorted(str(owed["queue"]) for owed in await _owed(world, "task_run")) == sorted(
+        [BRIEF_QUEUE, "None"]
+    )
+
+
+async def test_the_work_before_a_brief_is_queued_for_a_quarter_hour_before_it(world: World) -> None:
+    task = await _brief(world)
+    due = (await world.trigger(task)).next_fire_at
+    assert due is not None
+    queued = AsyncMock()
+    with (
+        patch.object(pipelines, "enqueue_worker_job", queued),
+        patch.object(RedisPoolManager, "get_pool", AsyncMock()),
+    ):
+        assert await start_ahead(due - SCOUT_REFRESH_LEAD - 2 * HOUR) == 0
+        assert await start_ahead(due - SCOUT_REFRESH_LEAD - 30 * MINUTE) == 1
+        assert await start_ahead(due - SCOUT_REFRESH_LEAD) == 0
+        await world.change(task, is_paused=True)
+        assert await start_ahead(due - SCOUT_REFRESH_LEAD - 30 * MINUTE) == 0
+    [call] = queued.await_args_list
+    assert call.args[1:3] == (REFRESH_SCOUTS_TASK, ME)
+    assert call.kwargs["_queue_name"] == SCOUT_QUEUE
+    assert call.kwargs["_defer_until"] == due - SCOUT_REFRESH_LEAD
+
+
+@pytest.mark.parametrize(
+    ("key", "lets_go"), [(DAILY_BRIEFING_TASK_KEY, True), (WEEKLY_DIGEST_TASK_KEY, False)]
+)
+async def test_switching_the_daily_brief_off_sends_what_it_was_holding(
+    world: World, key: str, lets_go: bool
+) -> None:
+    task = await task_repository.get(await _brief(world, key), user_id=ME)
+    assert task is not None
+    release = AsyncMock()
+    behaviour = registry.behaviour_of(key)
+    held = behaviour.on_switched_off is not None
+    assert held is lets_go
+    changed = SystemWorkflowBehaviour(on_switched_off=release if held else None)
+    with patch.dict(registry._BEHAVIOURS, {key: changed}):
+        await pause_for(task, DeactivationReason.SUBSCRIPTION_LAPSED, world.now)
+    assert release.await_count == int(lets_go)
+
+
+async def test_a_task_that_fails_after_all_its_tries_says_so_once(world: World) -> None:
+    task = await world.make(
+        {"kind": "at", "run_at": (world.now + HOUR).isoformat()}, title="Book it"
+    )
+    await world.live_through(DAY, result=HARMLESS)
+    assert len(await world.runs(task)) == 3
+    [news] = await _bad_news(world)
+    assert (news["title"], news["after"], news["attempts"]) == ("Book it", "stopped", 3)
+
+
+async def test_an_hourly_task_that_stays_broken_says_so_once_until_it_works_again(
+    world: World,
+) -> None:
+    await world.make(HOURLY)
+    await world.live_through(6 * HOUR, result=HARMFUL)
+    [news] = await _bad_news(world)
+    assert news["after"] == "next_occurrence"
+    await world.live_through(2 * HOUR, result=OK)
+    await world.live_through(3 * HOUR, result=HARMFUL)
+    assert len(await _bad_news(world)) == 2
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        OK,
+        RunResult(status="failed", end_reason=RunEndReason.STOPPED),
+        RunResult(status="skipped", end_reason=RunEndReason.UNPAID, changed_something=False),
+    ],
+)
+async def test_nothing_is_said_when_it_worked_or_the_user_stopped_it(
+    world: World, ending: RunResult
+) -> None:
+    await world.make(DAILY)
+    await world.live_through(2 * DAY, result=ending)
+    assert await _bad_news(world) == []
+
+
+async def test_a_brief_that_fails_is_not_told_as_a_broken_task(world: World) -> None:
+    await _brief(world)
+    await world.live_through(2 * DAY, result=HARMFUL)
+    assert await _bad_news(world) == []
+
+
+async def test_a_change_that_will_be_tried_again_is_not_bad_news_yet(world: World) -> None:
+    world.web.put("https://shop.example/", "<b>$120</b>")
+    task = await world.watch(
+        sentence="tell me when it is under $100",
+        template="threshold",
+        source={
+            "rung": "page",
+            "label": "Desk",
+            "url": "https://shop.example/",
+            "pick": {"kind": "css", "at": "b"},
+        },
+        condition={"direction": "below", "value": 100},
+        every_minutes=60,
+    )
+    world.web.put("https://shop.example/", "<b>$80</b>")
+    await world.live_through(HOUR + timedelta(minutes=5), result=HARMLESS)
+    assert len(await world.runs(task)) == 1
+    assert await _bad_news(world) == []
+    await world.live_through(12 * HOUR, result=HARMLESS)
+    assert len(await _bad_news(world)) == 1

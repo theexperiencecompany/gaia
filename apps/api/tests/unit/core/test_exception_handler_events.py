@@ -34,7 +34,7 @@ pytestmark = pytest.mark.unit
 HANDLERS_LOG = "app.core.exception_handlers.wide_log"
 
 
-def _request(method: str = "POST", path: str = "/api/v1/todos") -> Request:
+def _request(method: str = "POST", path: str = "/api/v1/tasks") -> Request:
     return Request(
         {"type": "http", "method": method, "path": path, "headers": [], "query_string": b""}
     )
@@ -65,7 +65,7 @@ async def test_a_client_app_error_is_a_warning_naming_the_failure() -> None:
             "provider": "stripe",
         },
         status_code=402,
-        path="/api/v1/todos",
+        path="/api/v1/tasks",
         method="POST",
     )
 
@@ -83,7 +83,7 @@ async def test_a_500_app_error_is_an_error_carrying_its_exception() -> None:
         exc_info=exc,
         error={"message": "Store down", "code": "store_down"},
         status_code=500,
-        path="/api/v1/todos",
+        path="/api/v1/tasks",
         method="POST",
     )
 
@@ -161,7 +161,7 @@ async def test_a_4xx_http_exception_is_a_warning_with_its_detail() -> None:
         "http_exception",
         status_code=404,
         detail="Todo not found",
-        path="/api/v1/todos",
+        path="/api/v1/tasks",
         method="GET",
     )
 

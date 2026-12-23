@@ -24,7 +24,7 @@ const toConversationRow = (conv: IConversation, messageCount: number) => ({
   system_purpose: conv.systemPurpose,
   is_unread: conv.isUnread,
   awaiting_approval: conv.awaitingApproval ?? false,
-  todo_id: conv.todoId ?? null,
+  task_id: conv.taskId ?? null,
   user_id: conv.userId,
   created_at: conv.createdAt.toISOString(),
   updated_at: conv.updatedAt.toISOString(),
@@ -37,7 +37,7 @@ export type ConversationRow = ReturnType<typeof toConversationRow>;
 
 /**
  * The conversations the user browses: every one the server lists. A client that
- * opened an unlisted chat (a todo's, a bot DM) keeps it in its local store.
+ * opened an unlisted chat (a task's, a bot DM) keeps it in its local store.
  */
 export const useConversationList = () => {
   const conversations = useChatStore((state) => state.conversations);
@@ -70,7 +70,7 @@ export const useConversationList = () => {
   };
 };
 
-/** One conversation by id, listed or not — a tracked todo's chat included. */
+/** One conversation by id, listed or not — a task's chat included. */
 export const useConversationRow = (
   conversationId: string | undefined,
 ): ConversationRow | undefined => {

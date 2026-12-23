@@ -42,7 +42,7 @@ class TestExecuteToken:
                 user_id="u1",
                 run_id="run-9",
                 stream_id="s7",
-                workflow_id="wf7",
+                task_run_id="wf7",
                 scoped_tool_names=None,
                 app=None,
             ),
@@ -52,7 +52,7 @@ class TestExecuteToken:
         assert claims.user_id == "u1"
         assert claims.run_id == "run-9"
         assert claims.stream_id == "s7"
-        assert claims.workflow_id == "wf7"
+        assert claims.task_run_id == "wf7"
 
     def test_tampered_signature_is_rejected(self) -> None:
         token = mint_execute_token(
@@ -234,7 +234,7 @@ class _PreviousReleaseClaims(SandboxRunClaims):
     model_config = ConfigDict(extra="forbid")
 
     stream_id: str | None = None
-    workflow_id: str | None = None
+    task_run_id: str | None = None
     subagent_id: str | None = None
     sandbox_id: str | None = None
     scoped_tool_names: list[str] | None

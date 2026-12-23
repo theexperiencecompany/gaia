@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 //
-// Only the draft survives a reload. A workflow or calendar selection that
-// outlives the session can auto-send something the user never meant to, so
-// neither is persisted, and a version-1 blob that still carries them is
+// Only the draft survives a reload. A selection that outlives the session can
+// send something the user never meant to, so it is not persisted, and a version-1 blob that still carries them is
 // stripped on the way in.
 import { describe, expect, it } from "vitest";
 
@@ -44,9 +43,7 @@ describe("composer persistence", () => {
     useComposerStore.getState().setInputText("hello");
     useComposerStore
       .getState()
-      .selectWorkflow({ id: "wf-1", title: "Morning brief" } as never, {
-        autoSend: true,
-      });
+      .selectCalendarEvent({ id: "evt-1", summary: "Standup" } as never);
     const stored = JSON.parse(
       globalThis.localStorage.getItem("composer-storage") ?? "{}",
     ) as { state?: Record<string, unknown>; version?: number };

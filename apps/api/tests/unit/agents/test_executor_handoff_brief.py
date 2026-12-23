@@ -15,14 +15,11 @@ from pydantic import BaseModel
 import pytest
 
 from app.agents.core.subagents.subagent_runner import compose_executor_brief
-from app.agents.prompts.playbook_prompts import PLAYBOOK_CHECK_BRIEF
 from app.agents.tools.executor_tool import call_executor
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
     TIME_HORIZON_BRIEF,
-    AgentTag,
     TimeHorizon,
-    wrap_agent_payload,
 )
 from app.models.agent_config import StepTurnRef
 from app.models.ownership_models import ExecutorIntent
@@ -54,22 +51,6 @@ class TestComposeTaskBrief:
         )
         assert out.startswith("Original request (verbatim):\npls archive the junk mail")
         assert "archive the promos and flag the offer letter" in out
-
-    def test_the_previous_run_folds_in_after_the_task(self):
-        out = compose_executor_brief(
-            "run the morning briefing",
-            ["digest sent"],
-            last_run="<last_run>\nat: 2026-08-27T09:00:00+00:00\n</last_run>\n",
-        )
-
-        assert out == (
-            "run the morning briefing"
-            "\n\n"
-            "<last_run>\nat: 2026-08-27T09:00:00+00:00\n</last_run>"
-            "\n\n"
-            "Definition of done (every item must be true before you finish):\n- digest sent\n"
-            f"{DONE_EVIDENCE_RULE}"
-        )
 
     def test_the_brief_layout_is_exact(self):
         """The layout is the contract: sections separated by a blank line, criteria one per line."""
@@ -216,7 +197,7 @@ class TestVerbatimRequestComesFromTheServer:
         assert long_request in dispatched_task
 
     async def test_absent_user_request_leaves_the_brief_verbatim_free(self):
-        """Non-chat roots (workflow triggers) have no literal user turn."""
+        """Non-chat roots (a task's own run) have no literal user turn."""
         dispatched_task = await _dispatched_brief(
             {"task": "triage inbox", "acceptance_criteria": ["promos archived"]},
             {"thread_id": "conv-1"},
@@ -226,69 +207,7 @@ class TestVerbatimRequestComesFromTheServer:
         assert dispatched_task.startswith("triage inbox")
 
 
-@pytest.mark.usefixtures("fake_redis")
-class TestPreviousRunReachesTheExecutor:
-    """A workflow run's checkpoint threads are dropped before it starts.
-
-    The previous run reaches the worker tier here or not at all.
-    """
-
-    async def test_a_workflow_run_carries_its_previous_run_into_the_brief(self):
-        last_run = '<last_run>\nGMAIL_FETCH({"query": "is:unread"})\n</last_run>\n'
-
-        with patch(
-            "app.agents.tools.executor_tool.get_last_run_brief",
-            new=AsyncMock(return_value=last_run),
-        ) as mock_last_run:
-            dispatched_task = await _dispatched_brief(
-                {"task": "run the briefing", "acceptance_criteria": ["digest sent"]},
-                {"thread_id": "conv-1", "workflow_id": "wf-1", "user_id": "u-1"},
-            )
-
-        mock_last_run.assert_awaited_once_with("wf-1", "u-1")
-        assert '<last_run>\nGMAIL_FETCH({"query": "is:unread"})\n</last_run>' in dispatched_task
-
-    async def test_the_playbook_check_is_asked_about_this_workflow_and_this_user(self):
-        """Asked about the wrong workflow or user, the check answers about a run that never happened."""
-        with (
-            patch(
-                "app.agents.tools.executor_tool.get_last_run_brief",
-                new=AsyncMock(return_value=""),
-            ),
-            patch(
-                "app.agents.tools.executor_tool.playbook_check_brief",
-                new=AsyncMock(return_value=""),
-            ) as mock_check,
-        ):
-            await _dispatched_brief(
-                {"task": "run the briefing", "acceptance_criteria": ["digest sent"]},
-                {
-                    "thread_id": "conv-1",
-                    "workflow_id": "wf-1",
-                    "user_id": "u-1",
-                    "playbook_fallback": "the replay stopped at step 3",
-                },
-            )
-
-        assert mock_check.await_args.args == ("wf-1", "u-1")
-        assert mock_check.await_args.kwargs == {"fallback_note": "the replay stopped at step 3"}
-
-    async def test_an_interactive_chat_turn_never_looks_for_one(self):
-        with patch(
-            "app.agents.tools.executor_tool.get_last_run_brief", new=AsyncMock(return_value="")
-        ) as mock_last_run:
-            dispatched_task = await _dispatched_brief(
-                {"task": "triage inbox", "acceptance_criteria": ["promos archived"]},
-                {"thread_id": "conv-1", "user_id": "u-1"},
-            )
-
-        mock_last_run.assert_not_awaited()
-        assert "last_run" not in dispatched_task
-
-
-_SCRIPT = '[[tool:create_reminder {"title": "stretch"}]] [[say:Reminder set!]]'
-_LAST_RUN = wrap_agent_payload(AgentTag.LAST_RUN, "status: completed\ncreate_reminder({})")
-_FALLBACK_NOTE = wrap_agent_payload(AgentTag.PLAYBOOK_FALLBACK, "Replay stopped at step 2.")
+_SCRIPT = '[[tool:create_task {"title": "stretch"}]] [[say:Reminder set!]]'
 # Every call_executor hand-off carries one, so it sits between the task and the definition of done.
 _INTENT = ExecutorIntent(desired_outcome="a reminder to stretch", time_horizon=TimeHorizon.ONE_SHOT)
 
@@ -300,29 +219,13 @@ class TestTheSimStubRunsABriefsScriptOnce:
         "sections",
         [
             {"acceptance_criteria": ["done"]},
-            {"acceptance_criteria": ["done"], "last_run": _LAST_RUN},
-            {"acceptance_criteria": [], "last_run": _LAST_RUN},
-            {
-                "acceptance_criteria": [],
-                "playbook_check": f"{_FALLBACK_NOTE}\n\n{PLAYBOOK_CHECK_BRIEF}",
-            },
             {"acceptance_criteria": ["done"], "intent": _INTENT},
             {"acceptance_criteria": [], "intent": _INTENT},
-            {
-                "acceptance_criteria": ["done"],
-                "last_run": _LAST_RUN,
-                "intent": _INTENT,
-                "playbook_check": f"{_FALLBACK_NOTE}\n\n{PLAYBOOK_CHECK_BRIEF}",
-            },
         ],
         ids=[
             "criteria",
-            "last-run",
-            "last-run-no-criteria",
-            "playbook-note",
             "intent",
             "intent-no-criteria",
-            "every-section",
         ],
     )
     def test_a_brief_quoting_the_request_yields_one_tool_call(
@@ -330,7 +233,7 @@ class TestTheSimStubRunsABriefsScriptOnce:
     ) -> None:
         stub = load_llm_stub_module("directives")
         brief = compose_executor_brief(_SCRIPT, verbatim_request=_SCRIPT, **sections)
-        tools = frozenset({"create_reminder"})
+        tools = frozenset({"create_task"})
         turn: list[dict[str, object]] = [{"role": "user", "content": brief}]
         after_one: list[dict[str, object]] = [
             *turn,
@@ -341,7 +244,7 @@ class TestTheSimStubRunsABriefsScriptOnce:
                     {
                         "id": "call_1",
                         "type": "function",
-                        "function": {"name": "create_reminder", "arguments": "{}"},
+                        "function": {"name": "create_task", "arguments": "{}"},
                     }
                 ],
             },
@@ -349,7 +252,7 @@ class TestTheSimStubRunsABriefsScriptOnce:
         ]
 
         assert stub.resolve_response(turn, tools) == stub.ToolCallResponse(
-            name="create_reminder", args={"title": "stretch"}
+            name="create_task", args={"title": "stretch"}
         )
         assert stub.resolve_response(after_one, tools) == stub.SayResponse(text="Reminder set!")
 
@@ -358,7 +261,7 @@ class TestTheSimStubRunsABriefsScriptOnce:
 def test_the_stubs_scripted_hand_off_is_a_call_the_real_tool_accepts() -> None:
     """Regression: call_executor gained required args the stub never sent, so --sim and the browser stack started nothing."""
     stub = load_llm_stub_module("directives")
-    script = '[[tool:create_reminder {"title": "x"}]] [[say:ok]]'
+    script = '[[tool:create_task {"title": "x"}]] [[say:ok]]'
 
     hand_off = stub.resolve_response(
         [{"role": "user", "content": script}], frozenset({stub.CALL_EXECUTOR_TOOL})

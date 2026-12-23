@@ -1,7 +1,7 @@
 """Fold a bot DM's legacy session row onto its canonical session key.
 
 One DM can end up under two session keys: the old literal :dm suffix
-workflow delivery wrote, or (Discord/Slack) an inbound DM keyed by its
+task delivery wrote, or (Discord/Slack) an inbound DM keyed by its
 channel id, which differs from the user id backend delivery keys by. Either
 way the chat forks into a second conversation carrying none of the history.
 

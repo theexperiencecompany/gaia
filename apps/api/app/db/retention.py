@@ -2,14 +2,14 @@
 
 Each is a (table, column, keep_for) row
 of RETENTIONS, and purge_expired deletes everything older in one statement per row, run by the
-purge_expired cron. A rule may narrow itself to some rows (the webhook claim that never got an
+purge_expired cron. A rule may empty one column instead and keep the row. A rule may narrow itself to some rows (the webhook claim that never got an
 outcome), and a table may carry more than one rule.
 """
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, delete
+from sqlalchemy import ColumnElement, delete, update
 
 from app.constants.briefing import PENDING_BRIEF_ITEM_RETENTION_SECONDS
 from app.constants.browser import BROWSER_PROFILE_TTL_SECONDS
@@ -24,6 +24,11 @@ from app.constants.payments import (
 )
 from app.constants.retention import BOT_SESSION_RETENTION, USAGE_RECORD_RETENTION
 from app.constants.scouts import SIGNAL_MEMORY_RETENTION
+from app.constants.tasks import (
+    TASK_EVENT_RETENTION,
+    TASK_RUN_TRACE_RETENTION,
+    TASK_WATCH_ITEM_RETENTION,
+)
 from app.constants.waits import WAIT_TTL_SECONDS
 from app.db.postgresql import Base
 from app.db.tables.automation import ToolReadOnlyVerdictRow, WaitRow
@@ -33,18 +38,23 @@ from app.db.tables.browser_sandbox import BrowserProfileRow
 from app.db.tables.conversations import BotSessionRow
 from app.db.tables.notifications import NotificationRow
 from app.db.tables.outbox import OutboxRow
+from app.db.tables.tasks import HAS_TRACE, TaskEventRow, TaskRunRow, TaskWatchItemRow
 from app.db.tables.usage import UsageSnapshotRow
 from app.db.unit_of_work import current_unit, unit_of_work
 
 
 @dataclass(frozen=True)
 class Retention:
-    """Rows of table whose column is older than keep_for are deleted; only narrows the rule to some rows."""
+    """Rows of table whose column is older than keep_for are deleted; only narrows the rule to some rows.
+
+    With empties set, the row stays and just that column goes back to an empty list.
+    """
 
     table: type[Base]
     column: str
     keep_for: timedelta
     only: ColumnElement[bool] | None = None
+    empties: str | None = None
 
 
 RETENTIONS: tuple[Retention, ...] = (
@@ -69,6 +79,16 @@ RETENTIONS: tuple[Retention, ...] = (
         only=ProcessedWebhookRow.status == CLAIMED_STATUS,
     ),
     Retention(SignalMemoryRow, "last_seen", SIGNAL_MEMORY_RETENTION),
+    Retention(TaskEventRow, "handled_at", TASK_EVENT_RETENTION),
+    Retention(
+        TaskRunRow,
+        "completed_at",
+        TASK_RUN_TRACE_RETENTION,
+        only=HAS_TRACE,
+        empties="trace",
+    ),
+    # Kept long past the last time it was on the list, so nothing old is ever told as new.
+    Retention(TaskWatchItemRow, "seen_at", TASK_WATCH_ITEM_RETENTION),
     Retention(ToolReadOnlyVerdictRow, "classified_at", TOOL_READ_ONLY_VERDICT_TTL),
     Retention(UsageSnapshotRow, "created_at", USAGE_RECORD_RETENTION),
     Retention(WaitRow, "created_at", timedelta(seconds=WAIT_TTL_SECONDS)),
@@ -97,11 +117,16 @@ async def purge_expired(now: datetime) -> dict[str, int]:
 
 @unit_of_work
 async def _purge(rule: Retention, now: datetime) -> int:
-    """Delete the rows rule holds past their retention at now; return how many went."""
+    """Delete or empty the rows rule holds past their retention at now; return how many."""
     table = rule.table.__table__
     where = [table.c[rule.column] < now - rule.keep_for]
     if rule.only is not None:
         where.append(rule.only)
-    result = await current_unit().execute(delete(rule.table).where(*where))
-    # a DELETE always carries a rowcount, so the default is never read
+    expire = (
+        delete(rule.table)
+        if rule.empties is None
+        else update(rule.table).values({rule.empties: []})
+    )
+    result = await current_unit().execute(expire.where(*where))
+    # a DELETE or UPDATE always carries a rowcount, so the default is never read
     return int(getattr(result, "rowcount", 0))  # pragma: no mutate

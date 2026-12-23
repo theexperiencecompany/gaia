@@ -8,13 +8,20 @@ declared types that match the payload model's annotation.
 from types import UnionType
 from typing import Union, get_args, get_origin
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 import pytest
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.triggers import GAIA_EVENT_TRIGGERS
+from app.models.composio_schemas import (
+    GoogleDocsDocumentUpdatedPayload,
+    LinearIssueCreatedPayload,
+    NotionPageCreatedPayload,
+    SlackChannelCreatedPayload,
+)
 from app.models.trigger_subscription_models import (
     OPERATORS_BY_FIELD_TYPE,
+    MatchableField,
     MatchableFieldType,
     MatchableTrigger,
 )
@@ -24,17 +31,13 @@ from app.services.triggers.matchable_fields import MATCHABLE_TRIGGERS, get_match
 pytestmark = pytest.mark.unit
 
 
-class _DummyPayload(BaseModel):
-    """Stand-in payload model — the factories only store it, never introspect it."""
-
-
 def _offered_trigger_names() -> set[str]:
     """Every GAIA-facing trigger name the workflow catalog publishes."""
     return {
-        trigger.workflow_trigger_schema.slug
+        trigger.trigger_schema.slug
         for integration in OAUTH_INTEGRATIONS
         for trigger in integration.associated_triggers
-        if trigger.workflow_trigger_schema
+        if trigger.trigger_schema
     }
 
 
@@ -59,13 +62,9 @@ def _resolve(model: type[BaseModel], dotted_name: str) -> object:
     return current
 
 
-_EXPECTED_ANNOTATION: dict[MatchableFieldType, object] = {
-    MatchableFieldType.STRING: str,
-    MatchableFieldType.INTEGER: int,
-    MatchableFieldType.NUMBER: float,
-    MatchableFieldType.STRING_LIST: list[str],
-    MatchableFieldType.BOOLEAN: bool,
-}
+def _field(name: str, type_: MatchableFieldType) -> MatchableField:
+    return MatchableField(name=name, type=type_, description="Any", example="any")
+
 
 _CATALOG_ITEMS = sorted(MATCHABLE_TRIGGERS.items())
 
@@ -119,18 +118,19 @@ class TestCatalogCoverage:
 
 
 class TestCatalogFields:
-    @pytest.mark.parametrize(("trigger_name", "entry"), _CATALOG_ITEMS)
-    def test_fields_exist_on_the_payload_model_with_the_declared_type(
-        self, trigger_name: str, entry: MatchableTrigger
-    ) -> None:
-        for field in entry.fields:
-            annotation = _resolve(entry.payload_model, field.name)
-            assert annotation is not None, (
-                f"{trigger_name}.{field.name} is not a field on {entry.payload_model.__name__}"
+    @pytest.mark.parametrize("name", ["nowhere", "id.deeper"])
+    def test_a_field_the_payload_does_not_carry_is_refused(self, name: str) -> None:
+        with pytest.raises(ValidationError, match="SlackChannelCreatedPayload"):
+            MatchableTrigger(
+                payload_model=SlackChannelCreatedPayload,
+                fields=(_field(name, MatchableFieldType.STRING),),
             )
-            assert annotation == _EXPECTED_ANNOTATION[field.type], (
-                f"{trigger_name}.{field.name} is declared {field.type} but the payload "
-                f"model annotates it {annotation!r}"
+
+    def test_a_field_carried_as_another_type_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="not string"):
+            MatchableTrigger(
+                payload_model=SlackChannelCreatedPayload,
+                fields=(_field("created", MatchableFieldType.STRING),),
             )
 
     @pytest.mark.parametrize(("trigger_name", "entry"), _CATALOG_ITEMS)
@@ -238,7 +238,7 @@ class TestFactoryHelpers:
         assert field.example == "18c9f0a1"
 
     def test_google_doc_factory_builds_the_full_field_set(self) -> None:
-        entry = mf._google_doc(_DummyPayload, "Id of the sentinel document")
+        entry = mf._google_doc(GoogleDocsDocumentUpdatedPayload, "Id of the sentinel document")
 
         assert [(f.name, f.type, f.description, f.example) for f in entry.fields] == [
             ("document.id", _STRING, "Id of the sentinel document", "1AbCdEfGhIjKlMnOpQ"),
@@ -264,7 +264,7 @@ class TestFactoryHelpers:
         }
 
     def test_notion_factory_builds_the_full_field_set(self) -> None:
-        entry = mf._notion(_DummyPayload, "Id of the sentinel page")
+        entry = mf._notion(NotionPageCreatedPayload, "Id of the sentinel page")
 
         assert [(f.name, f.type, f.description, f.example) for f in entry.fields] == [
             ("page_id", _STRING, "Id of the sentinel page", "1f2e3d4c5b6a7890"),
@@ -277,7 +277,7 @@ class TestFactoryHelpers:
         assert dict(entry.excluded) == {"data": mf._NESTED_BLOB, "authors": mf._OBJECT_LIST}
 
     def test_linear_factory_builds_the_full_field_set(self) -> None:
-        entry = mf._linear(_DummyPayload, "create")
+        entry = mf._linear(LinearIssueCreatedPayload, "create")
 
         assert [(f.name, f.type, f.description, f.example) for f in entry.fields] == [
             ("action", _STRING, "What happened to the resource", "create"),

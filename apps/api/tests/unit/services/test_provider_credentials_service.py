@@ -35,6 +35,7 @@ from app.services.providers.provider_credentials_service import (
     resolve,
     upsert,
 )
+from app.services.runtime import secrets_store
 from app.services.runtime.config_updates import RUNTIME_CONFIG_CHANNEL
 from app.services.runtime.secrets_store import fernet_key_from
 from tests.helpers import captured_wide_event
@@ -151,7 +152,7 @@ def fixed_secret(monkeypatch):
     async def _fake_get_instance_secret() -> str:
         return INSTANCE_SECRET
 
-    monkeypatch.setattr(service_module, "get_instance_secret", _fake_get_instance_secret)
+    monkeypatch.setattr(secrets_store, "get_instance_secret", _fake_get_instance_secret)
     monkeypatch.setattr(service_module, "existing_instance_secret", _fake_get_instance_secret)
 
 

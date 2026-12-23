@@ -1,0 +1,251 @@
+"""The tasks page: the list, a task's panel, its runs, and every edit the page makes."""
+
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
+
+from app.api.v1.dependencies.oauth_dependencies import (
+    get_user_id,
+    get_user_timezone_from_preferences,
+)
+from app.decorators import tiered_rate_limit
+from app.schemas.tasks import (
+    ChecklistItemCreateRequest,
+    ChecklistItemUpdateRequest,
+    TaskAnswerRequest,
+    TaskConversationResponse,
+    TaskCreateRequest,
+    TaskDetailResponse,
+    TaskListResponse,
+    TaskRunListResponse,
+    TaskUpdateRequest,
+    TriggerInput,
+    WatchReadRequest,
+    WatchReadResponse,
+)
+from app.services.briefing.errors import refuse_a_missing_brief
+from app.services.system_workflows.provisioner import reset_to_default
+from app.services.tasks import making, reading, talking, writing
+from app.services.tasks.engine.jobs import enqueue_run
+from app.services.tasks.engine.starting import run_now
+from app.services.tasks.watching.planning import read_sentence
+from shared.py.wide_events import log
+
+router = APIRouter(prefix="/tasks")
+
+UserId = Annotated[str, Depends(get_user_id)]
+UserTimezone = Annotated[str, Depends(get_user_timezone_from_preferences)]
+#: The plan allowance every write counts against, shared with the to-dos these replace.
+_WRITES = "task_operations"
+
+
+@router.get("")
+async def list_tasks(
+    user_id: UserId,
+    timezone: UserTimezone,
+    search: Annotated[str | None, Query(max_length=200)] = None,
+    include_done: bool = False,
+    done_before: datetime | None = None,
+) -> TaskListResponse:
+    """List open tasks and those finished today; done_before pages back through finished ones."""
+    log.set(user={"id": user_id}, user_task={"operation": "list", "is_search": search is not None})
+    page = await reading.list_tasks(
+        user_id, timezone, search=search, include_done=include_done, done_before=done_before
+    )
+    log.set_ns("user_task", result_count=len(page.tasks))
+    return page
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+@tiered_rate_limit(_WRITES)
+async def create_task(
+    request: TaskCreateRequest, user_id: UserId, timezone: UserTimezone
+) -> TaskDetailResponse:
+    """Make a task: the user's own, or one for GAIA."""
+    log.set(
+        user={"id": user_id},
+        user_task={
+            "operation": "create",
+            "assignee": request.assignee.value,
+            "trigger_kinds": [trigger.kind.value for trigger in request.triggers],
+        },
+    )
+    await refuse_a_missing_brief(user_id, request.delivery)
+    task = await making.make_task(user_id, request, timezone)
+    log.set_ns("user_task", id=task.id)
+    if request.starts_now:
+        await _start(user_id, task.id)
+    return await reading.get_task(user_id, task.id)
+
+
+async def _start(user_id: str, task_id: str) -> None:
+    """Run a task now. The outbox owes the job too; handing it over here only spares the user the wait."""
+    run = await run_now(user_id, task_id, datetime.now(UTC))
+    await enqueue_run(run.id)
+
+
+@router.post("/watch")
+@tiered_rate_limit(_WRITES)
+async def read_watch_sentence(
+    request: WatchReadRequest, user_id: UserId, timezone: UserTimezone
+) -> WatchReadResponse:
+    """Read "tell me when ..." as a watch to confirm, checking GAIA can really see it."""
+    log.set(
+        user={"id": user_id},
+        user_task={"operation": "read_watch", "has_url": request.url is not None},
+    )
+    return await read_sentence(user_id, request, timezone)
+
+
+@router.get("/{task_id}")
+async def get_task(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Open a task."""
+    log.set(user={"id": user_id}, user_task={"operation": "get", "id": task_id})
+    return await reading.get_task(user_id, task_id)
+
+
+@router.patch("/{task_id}")
+@tiered_rate_limit(_WRITES)
+async def update_task(
+    task_id: str, request: TaskUpdateRequest, user_id: UserId, timezone: UserTimezone
+) -> TaskDetailResponse:
+    """Edit a task, tick it, or switch it off. Fields left out stay; null clears one."""
+    log.set(
+        user={"id": user_id},
+        user_task={
+            "operation": "update",
+            "id": task_id,
+            "fields": sorted(request.model_fields_set),
+        },
+    )
+    await writing.update_task(user_id, task_id, request, timezone)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+@tiered_rate_limit(_WRITES)
+async def delete_task(task_id: str, user_id: UserId) -> None:
+    """Delete a task and its subtasks."""
+    log.set(user={"id": user_id}, user_task={"operation": "delete", "id": task_id})
+    await writing.delete_task(user_id, task_id)
+
+
+@router.post("/{task_id}/runs", status_code=status.HTTP_201_CREATED)
+@tiered_rate_limit(_WRITES)
+async def run_task(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Run a task now."""
+    log.set(user={"id": user_id}, user_task={"operation": "run", "id": task_id})
+    await _start(user_id, task_id)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/answer")
+@tiered_rate_limit(_WRITES)
+async def answer_task(
+    task_id: str, request: TaskAnswerRequest, user_id: UserId
+) -> TaskDetailResponse:
+    """Answer the question a task is waiting on."""
+    log.set(user={"id": user_id}, user_task={"operation": "answer", "id": task_id})
+    await talking.answer(user_id, task_id, request.text)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/conversation")
+@tiered_rate_limit(_WRITES)
+async def open_task_conversation(task_id: str, user_id: UserId) -> TaskConversationResponse:
+    """Open the chat about a task, making it when nothing was said there yet."""
+    log.set(user={"id": user_id}, user_task={"operation": "open_conversation", "id": task_id})
+    return TaskConversationResponse(conversation_id=await talking.open_chat(user_id, task_id))
+
+
+@router.post("/{task_id}/reset")
+@tiered_rate_limit(_WRITES)
+async def reset_task(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Put a task GAIA set up back to how it was made."""
+    log.set(user={"id": user_id}, user_task={"operation": "reset", "id": task_id})
+    await reset_to_default(user_id, task_id)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.get("/{task_id}/runs")
+async def list_task_runs(
+    task_id: str, user_id: UserId, before: datetime | None = None
+) -> TaskRunListResponse:
+    """List what GAIA did for a task, newest run first."""
+    log.set(user={"id": user_id}, user_task={"operation": "list_runs", "id": task_id})
+    return await reading.list_runs(user_id, task_id, before=before)
+
+
+@router.post("/{task_id}/triggers", status_code=status.HTTP_201_CREATED)
+@tiered_rate_limit(_WRITES)
+async def add_task_trigger(
+    task_id: str, request: TriggerInput, user_id: UserId, timezone: UserTimezone
+) -> TaskDetailResponse:
+    """Give a task one more thing that starts it."""
+    log.set(
+        user={"id": user_id},
+        user_task={"operation": "add_trigger", "id": task_id, "kind": request.kind.value},
+    )
+    await making.add_trigger(user_id, task_id, request, timezone)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.put("/{task_id}/triggers/{trigger_id}")
+@tiered_rate_limit(_WRITES)
+async def replace_task_trigger(
+    task_id: str,
+    trigger_id: str,
+    request: TriggerInput,
+    user_id: UserId,
+    timezone: UserTimezone,
+) -> TaskDetailResponse:
+    """Change when a task starts."""
+    log.set(
+        user={"id": user_id},
+        user_task={"operation": "replace_trigger", "id": task_id, "kind": request.kind.value},
+    )
+    await making.replace_trigger(user_id, task_id, trigger_id, request, timezone)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.delete("/{task_id}/triggers/{trigger_id}")
+@tiered_rate_limit(_WRITES)
+async def remove_task_trigger(task_id: str, trigger_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Take a trigger off a task."""
+    log.set(user={"id": user_id}, user_task={"operation": "remove_trigger", "id": task_id})
+    await writing.remove_trigger(user_id, task_id, trigger_id)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/checklist", status_code=status.HTTP_201_CREATED)
+@tiered_rate_limit(_WRITES)
+async def add_task_checklist_item(
+    task_id: str, request: ChecklistItemCreateRequest, user_id: UserId
+) -> TaskDetailResponse:
+    """Add a line to a task's checklist."""
+    log.set(user={"id": user_id}, user_task={"operation": "add_checklist_item", "id": task_id})
+    await writing.add_checklist_item(user_id, task_id, request.title)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.patch("/{task_id}/checklist/{item_id}")
+@tiered_rate_limit(_WRITES)
+async def edit_task_checklist_item(
+    task_id: str, item_id: str, request: ChecklistItemUpdateRequest, user_id: UserId
+) -> TaskDetailResponse:
+    """Rename, tick or move one line, leaving the others alone."""
+    log.set(user={"id": user_id}, user_task={"operation": "edit_checklist_item", "id": task_id})
+    await writing.edit_checklist_item(user_id, task_id, item_id, request)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.delete("/{task_id}/checklist/{item_id}")
+@tiered_rate_limit(_WRITES)
+async def remove_task_checklist_item(
+    task_id: str, item_id: str, user_id: UserId
+) -> TaskDetailResponse:
+    """Take a line off a task's checklist."""
+    log.set(user={"id": user_id}, user_task={"operation": "remove_checklist_item", "id": task_id})
+    await writing.remove_checklist_item(user_id, task_id, item_id)
+    return await reading.get_task(user_id, task_id)

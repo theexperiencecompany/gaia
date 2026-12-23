@@ -118,7 +118,7 @@ class AiLlmCallCompleted(ServerEvent):
     channel: Identifier | None = None
     generation_id: Identifier | None = None
     conversation_id: Identifier | None = None
-    workflow_id: Identifier | None = None
+    task_id: Identifier | None = None
     llm_call_id: Identifier
 
 
@@ -147,12 +147,12 @@ class QuestionAsked(ServerEvent):
 
 
 class QuestionAnswered(ServerEvent):
-    """A run's open question was closed: the user's reply or the awaited event continued it, or a new run replaced it."""
+    """A run's open question was closed: the user's reply or the awaited event continued it, a new run replaced it, or its task ended."""
 
     event: ClassVar[str] = "agent:question_answered"
     budget_per_user_day: ClassVar[int] = 50
 
-    via: Literal["reply", "event", "new_run"]
+    via: Literal["reply", "event", "new_run", "task_over"]
     # A WaiterKind value: what the answer continued.
     waiter: Identifier
     # Minutes between the ask and its answer.

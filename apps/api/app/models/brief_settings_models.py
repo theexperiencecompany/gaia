@@ -13,7 +13,7 @@ from app.constants.briefing import (
     EditionChoice,
     EditionFamily,
 )
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskDelivery
 from app.schemas.common import ResponseModel
 from app.schemas.errors import ErrorEnvelope
 
@@ -81,27 +81,25 @@ class BriefingScheduleState(BriefingSchedule, ResponseModel):
     )
 
 
-#: Where a workflow's results can go once there is no brief to hold them.
-BriefFreeDelivery = Literal[WorkflowDelivery.NOW, WorkflowDelivery.SILENT]
+#: Where a task's results can go once there is no brief to hold them.
+BriefFreeDelivery = Literal[TaskDelivery.NOW, TaskDelivery.SILENT]
 
 
 class BriefingScheduleUpdate(BaseModel):
-    """A new briefing schedule, both kinds whole; turning every brief off also says where brief-delivery workflows go."""
+    """A new briefing schedule, both kinds whole; turning every brief off also says where brief-delivery tasks go."""
 
     daily: DailyBriefSettings
     weekly: WeeklyBriefSettings
-    workflow_deliveries: dict[str, BriefFreeDelivery] = Field(
+    task_deliveries: dict[str, BriefFreeDelivery] = Field(
         default_factory=dict,
-        description="New delivery per workflow id, for workflows that deliver to the brief",
+        description="New delivery per task id, for tasks that deliver to the brief",
     )
 
     @model_validator(mode="after")
     def deliveries_only_when_turning_off(self) -> "BriefingScheduleUpdate":
         """Refuse new deliveries unless every brief is being turned off."""
-        if self.workflow_deliveries and (self.daily.enabled or self.weekly.enabled):
-            raise ValueError(
-                "workflow_deliveries is only accepted when daily and weekly are both off"
-            )
+        if self.task_deliveries and (self.daily.enabled or self.weekly.enabled):
+            raise ValueError("task_deliveries is only accepted when daily and weekly are both off")
         return self
 
     @property
@@ -129,14 +127,14 @@ class BriefingEditionsUpdate(BaseModel):
     choices: dict[str, EditionChoice]
 
 
-class BriefDeliveryWorkflow(BaseModel):
-    """A workflow whose results wait for the brief."""
+class BriefDeliveryTask(BaseModel):
+    """A task whose results wait for the brief."""
 
     id: str
     title: str
 
 
-class BriefDeliveryWorkflowsConflict(ErrorEnvelope):
-    """The 409 body when briefs cannot turn off: the workflows still delivering to the brief."""
+class BriefDeliveryTasksConflict(ErrorEnvelope):
+    """The 409 body when briefs cannot turn off: the tasks still delivering to the brief."""
 
-    workflows: list[BriefDeliveryWorkflow]
+    tasks: list[BriefDeliveryTask]

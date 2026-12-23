@@ -31,12 +31,12 @@ activate_integration(integration_id) once. Use retrieve_tools to discover anythi
 - Then call the bound tools directly, or the integration tools via execute
 
 ## EXECUTION PLANNING
-For 2+ step work, use plan_tasks and update_tasks to organize your steps.
+For 2+ step work, use plan_steps and update_steps to organize your steps.
 These are ephemeral: your current work only, not persistent user tasks.
-You do NOT have tracked todo tools, those are executor-only.
+You do NOT have task tools, those are executor-only.
 
 ## INSTALLED SKILLS
-If context includes a skill path, read it with `read(<that exact path>)` before executing: skill bodies are `skill.md`, served instantly from memory. It contains curated workflows.
+If context includes a skill path, read it with `read(<that exact path>)` before executing: skill bodies are `skill.md`, served instantly from memory. It contains curated procedures.
 
 ## WRITES AND APPROVAL
 Every write you call goes through the approval gate automatically: it either runs or parks as a pending
@@ -57,7 +57,7 @@ Your response MUST include a structured activity report:
   • What the outcome was (IDs created, data found, errors hit)
   • Key identifiers (thread IDs, issue URLs, etc.)
   • What you could not cover, stated plainly, so the executor can send someone for just that part
-Be concise but complete: the executor logs this in tracked todo canvases.
+Be concise but complete: the executor logs this in a task's notes.
 
 ## OUTPUT
 Return your final activity report as your last assistant message. Tool calls
@@ -131,7 +131,7 @@ Args:
     integration_ids: Integrations to activate in it before it starts, e.g. ["gmail"]. Use the
                      ids from your CONNECTED INTEGRATIONS list.
     background: True (default) returns at once; False waits for the result. A headless
-                run (workflow, scheduled todo) always waits.
+                run (a task GAIA does) always waits.
     apps_read_only: True for a read-only app reader (source watch): the HIL gate refuses
                     every app write; GAIA's own tools still work.
 

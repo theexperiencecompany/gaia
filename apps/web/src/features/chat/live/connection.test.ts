@@ -283,13 +283,7 @@ describe("following a conversation's events", () => {
 });
 
 describe("sending", () => {
-  it("sends the picked tool, workflow, calendar event and quoted message with the text", async () => {
-    const workflow = {
-      id: "w1",
-      title: "Weekly digest",
-      description: "Digest the week",
-      steps: [{ id: "s1", title: "Read", description: "r", category: "gmail" }],
-    };
+  it("sends the picked tool, calendar event and quoted message with the text", async () => {
     const event = {
       id: "e1",
       summary: "Standup",
@@ -303,7 +297,6 @@ describe("sending", () => {
       conversationId: CONVERSATION,
       selected_tool: "gmail_send",
       tool_category: "gmail",
-      selected_workflow: workflow,
       selected_calendar_event: event,
       reply_to_message: quoted,
     });
@@ -313,24 +306,10 @@ describe("sending", () => {
       text: "run it",
       selected_tool: "gmail_send",
       tool_category: "gmail",
-      selected_workflow: workflow,
       selected_calendar_event: event,
       reply_to: "m0",
       reply_to_message: quoted,
     });
-  });
-
-  it("sends a workflow picked with no text", async () => {
-    await sendMessage("", {
-      conversationId: CONVERSATION,
-      selected_workflow: {
-        id: "w1",
-        title: "Digest",
-        description: "",
-        steps: [],
-      },
-    });
-    expect(sendResult.calls).toHaveLength(1);
   });
 
   it("delivers a burst in send order, each once the one before it was answered", async () => {

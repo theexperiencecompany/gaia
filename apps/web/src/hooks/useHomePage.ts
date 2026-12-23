@@ -10,12 +10,15 @@ import { useCalendarsQuery } from "@/features/calendar/hooks/useCalendarsQuery";
 import { useUpcomingEventsQuery } from "@/features/calendar/hooks/useUpcomingEventsQuery";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { useUnreadEmailsQuery } from "@/features/mail/hooks/useUnreadEmailsQuery";
-import { useTodoData } from "@/features/todo/hooks/useTodoData";
-import { useWorkflows } from "@/features/workflows/hooks/useWorkflows";
+import { useTasks } from "@/features/tasks/hooks/useTasks";
+import { isRepeating } from "@/features/tasks/model/taskModel";
 
 export function useHomePage() {
   const user = useCurrentUser();
-  const { counts: todoCounts, loading: todosLoading } = useTodoData();
+  const { tasks, isPending: tasksLoading } = useTasks({
+    search: "",
+    includeDone: false,
+  });
   const { getIntegrationStatus } = useIntegrations();
 
   // Check integrations. The state (not just the boolean) drives the CTA verb, so
@@ -46,7 +49,6 @@ export function useHomePage() {
     isFetchingNextPage: emailsFetchingMore,
   } = useUnreadEmailsQuery(10, { enabled: isGmailConnected });
   const unreadEmails = unreadEmailsData?.pages.flatMap((p) => p.messages) ?? [];
-  const { workflows, isLoading: workflowsLoading } = useWorkflows(true);
 
   // Calculate today's data
   const today = new Date().toDateString();
@@ -58,26 +60,30 @@ export function useHomePage() {
       return eventDate.toDateString() === today;
     }).length || 0;
 
-  // Filter active workflows and calculate counts
-  const activeWorkflows =
-    workflows?.filter((w) => w.activated === true).length || 0;
-  const tasksDue = todoCounts?.today || 0;
-  const overdueTodosCount = todoCounts?.overdue || 0;
+  const mine = tasks.filter(
+    (task) => task.assignee === "you" && task.state !== "done",
+  );
+  const overdueTasks = mine.filter((task) => task.when.overdue).length;
+  const tasksDue = mine.filter(
+    (task) => task.when.isToday && !task.when.overdue,
+  ).length;
+  const activeWorkflows = tasks.filter(
+    (task) =>
+      task.assignee === "gaia" &&
+      isRepeating(task.when) &&
+      task.state !== "paused",
+  ).length;
   const unreadEmailsCount = unreadEmails?.length || 0;
 
   const simpleGreeting = getSimpleTimeGreeting();
   const isLoading =
-    todosLoading ||
-    eventsLoading ||
-    calendarsLoading ||
-    workflowsLoading ||
-    emailsLoading;
+    tasksLoading || eventsLoading || calendarsLoading || emailsLoading;
 
   // Only show "today" if there are actual time-bound items (meetings or tasks due today)
   const hasTodayItems = todaysMeetings > 0 || tasksDue > 0;
   const hasData =
     hasTodayItems ||
-    overdueTodosCount > 0 ||
+    overdueTasks > 0 ||
     unreadEmailsCount > 0 ||
     activeWorkflows > 0;
 
@@ -90,14 +96,13 @@ export function useHomePage() {
     counts: {
       todaysMeetings,
       tasksDue,
-      overdueTodosCount,
+      overdueTasks,
       unreadEmailsCount,
       activeWorkflows,
     },
     events,
     calendars,
     unreadEmails,
-    workflows,
     isCalendarConnected,
     isGmailConnected,
     calendarConnectLabel: CONNECT_ACTION_LABEL[calendarState],

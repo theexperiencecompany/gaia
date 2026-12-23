@@ -1,8 +1,8 @@
 """Compact record of the tool calls a subagent actually ran.
 
-A workflow run's executor writes playbooks from what it can see, but a handoff
+A task run's executor writes playbooks from what it can see, but a handoff
 only ever shows it the subagent's final text — so it guessed tool names and
-argument shapes and burned write_playbook attempts on inventions. Workflow
+argument shapes and burned write_playbook attempts on inventions. Task
 handoffs append this record to the result so the executor transcribes the
 subagent's real calls instead.
 """

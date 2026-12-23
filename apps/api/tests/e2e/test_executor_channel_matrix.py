@@ -448,7 +448,7 @@ def _executor_config(conversation: str = CONVERSATION) -> dict[str, Any]:
 
 
 def plan(*contents: str) -> ToolCall:
-    return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, "p1")
+    return call("plan_steps", {"steps": [{"content": c} for c in contents]}, "p1")
 
 
 async def _run_with_handover(

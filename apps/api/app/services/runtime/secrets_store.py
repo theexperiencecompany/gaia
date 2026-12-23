@@ -11,6 +11,8 @@ from collections.abc import Mapping
 from hashlib import sha256
 import secrets
 
+from cryptography.fernet import Fernet
+
 from app.config.settings import settings
 from app.db.repositories.instance_settings import instance_settings_repository
 from app.utils.errors import AppError
@@ -98,3 +100,15 @@ def _secret_value(value: Mapping[str, object]) -> str | None:
     if isinstance(candidate, str) and candidate:
         return candidate
     return None
+
+
+async def seal(plaintext: str) -> str:
+    """Encrypt a value for storage under the instance's secret."""
+    return Fernet(fernet_key_from(await get_instance_secret())).encrypt(plaintext.encode()).decode()
+
+
+async def unseal(ciphertext: str) -> str:
+    """Decrypt a value seal() stored; raises InvalidToken once the instance's secret has changed."""
+    return (
+        Fernet(fernet_key_from(await get_instance_secret())).decrypt(ciphertext.encode()).decode()
+    )

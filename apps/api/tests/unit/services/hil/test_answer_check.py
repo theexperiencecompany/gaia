@@ -35,7 +35,7 @@ CALENDAR = "Can u add calendar events for doomsday and dune 3"
 WHOOP = OpenItem(
     id="q-whoop",
     kind=OpenItemKind.QUESTION,
-    owner="todo:t1",
+    owner="task:t1",
     summary=WHOOP_QUESTION,
     created_at=NOW,
     expires_at=None,
@@ -44,7 +44,7 @@ WHOOP = OpenItem(
 SNAPCHAT = OpenItem(
     id="q-snap",
     kind=OpenItemKind.QUESTION,
-    owner="todo:t2",
+    owner="task:t2",
     summary=SNAPCHAT_QUESTION,
     created_at=NOW,
     expires_at=None,
@@ -165,7 +165,7 @@ class TestWhyThisItem:
         unnamed = OpenItem(
             id="q0",
             kind=OpenItemKind.QUESTION,
-            owner="todo:t",
+            owner="task:t",
             summary="Which one?",
             created_at=NOW,
             expires_at=None,
@@ -364,7 +364,7 @@ class TestEdges:
         unnamed = OpenItem(
             id="q0",
             kind=OpenItemKind.QUESTION,
-            owner="todo:t",
+            owner="task:t",
             summary="Which one?",
             created_at=NOW,
             expires_at=None,
@@ -445,7 +445,7 @@ class TestReviewRoundTwo:
         twin = OpenItem(
             id="q-twin",
             kind=OpenItemKind.QUESTION,
-            owner="todo:t3",
+            owner="task:t3",
             summary=WHOOP_QUESTION,
             created_at=NOW,
             expires_at=None,
@@ -484,7 +484,7 @@ class TestRoundTwoWording:
         twin = OpenItem(
             id="q-twin",
             kind=OpenItemKind.QUESTION,
-            owner="todo:t3",
+            owner="task:t3",
             summary=WHOOP_QUESTION,
             created_at=NOW,
             expires_at=None,
@@ -501,9 +501,9 @@ class TestRoundTwoWording:
         errands, groceries = (
             OpenItem(
                 id=approval_id,
-                kind=OpenItemKind.WORKFLOW_DRAFT,
-                owner="workflow:wf1",
-                summary=f"Create the workflow “{title}”",
+                kind=OpenItemKind.APPROVAL,
+                owner="task:t9",
+                summary=f"Add “{title}” to your tasks",
                 created_at=NOW,
                 expires_at=None,
                 titles=(title,),
@@ -516,9 +516,9 @@ class TestRoundTwoWording:
         words = "No, skip the Sunday groceries one"
         said = _said(words, *ASKED_SNAPCHAT_THEN_WHOOP)
         assert refusal(errands, _why(words, "named"), said, rivals=(groceries,)) == (
-            "That isn't recorded: the quote doesn't name what “Create the workflow “Saturday "
-            "errands”” is about (Saturday errands). Their words fit “Create the workflow “Sunday "
-            "groceries”” instead: call answer_open_item again with item_id='ap-groc' if that is "
+            "That isn't recorded: the quote doesn't name what “Add “Saturday errands” "
+            "to your tasks” is about (Saturday errands). Their words fit “Add “Sunday groceries” "
+            "to your tasks” instead: call answer_open_item again with item_id='ap-groc' if that is "
             "the one they answered."
         )
 

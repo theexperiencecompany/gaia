@@ -49,7 +49,7 @@ from app.models.agent_models import (
 from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
 from app.utils.general_utils import is_json_safe
 from app.utils.liveness import keep_proving
-from shared.py.wide_events import current_workflow_execution_id, log
+from shared.py.wide_events import current_task_run_id, log
 
 # Cosmetic prefix for queued stream ids — kept for log greppability only.
 # The run kind is carried explicitly on ExecutorRun, never parsed from the id.
@@ -339,14 +339,14 @@ def build_run_item(
     task: str,
     configurable: AgentConfigurable,
     identity: RunIdentity,
-    workflow_execution_id: str | None = None,
+    task_run_id: str | None = None,
     paused_stream_id: str | None = None,
 ) -> ExecutorRunItem:
     """Build the one serialized run-context shape the queue and HIL resume store write.
 
     Read back by prepare_run_from_item; add fields here, not at the write sites,
-    or a resumed run silently drops what a queued run keeps. workflow_execution_id
-    defaults to the execution in flight on the caller's wide event.
+    or a resumed run silently drops what a queued run keeps. task_run_id
+    defaults to the task run in flight on the caller's wide event.
     """
     return {
         "task": task,
@@ -355,7 +355,7 @@ def build_run_item(
         "conversation_id": identity.conversation_id,
         "user_message_id": identity.user_message_id,
         "bot_message_id": identity.bot_message_id,
-        "workflow_execution_id": workflow_execution_id or current_workflow_execution_id(),
+        "task_run_id": task_run_id or current_task_run_id(),
         "dispatched_at": identity.dispatched_at.isoformat(),
         "resumes": identity.resumes,
         "paused_stream_id": paused_stream_id,
@@ -437,7 +437,7 @@ async def prepare_run_from_item(
             ),
             resumes=item.get("resumes", False),
         ),
-        workflow_execution_id=item.get("workflow_execution_id"),
+        task_run_id=item.get("task_run_id"),
     )
     return PreparedQueuedTask(run=run, task=task, configurable=configurable)
 

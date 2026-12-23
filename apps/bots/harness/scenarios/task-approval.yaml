@@ -1,0 +1,20 @@
+# A task's own run asks before it acts. No bot follows the task's chat, so the
+# question reaches Telegram on its own: once, with a link to approve it in the
+# app, and never an invitation to reply YES, which answers nothing there.
+#
+#   mise dev --sim   (its API runs the scheduler)
+#   nx run bot-harness:sim -- run apps/bots/harness/scenarios/task-approval.yaml
+name: task approval
+emulate: telegram
+user: bot-task-approval-scenario@gaia.local
+askBefore: [add_memory]
+turns:
+  - send: 'do it for me [[tool:create_task {"title":"bot-task-ap","who":"gaia","details":"[[tool:add_memory {\"content\":\"from-task\"}]] [[say:Added from-task.]]","starts":[{"kind":"at","at":"1m"}]}]] [[say:On it.]]'
+    # The run starts a minute after it is set; the outbound consumer waits for its question.
+    settleMs: 150000
+    expect:
+      # The ask is GAIA's own writing, which the sim's model stub renders as "x"; its link rides as a button.
+      - delivered:
+          - "On it."
+          - "x"
+      - excludes: ["Reply YES", "reply yes", "Added from-task."]

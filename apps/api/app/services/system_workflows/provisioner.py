@@ -1,21 +1,13 @@
-"""
-SystemWorkflowProvisioner.
+"""Making the tasks GAIA sets up for a user: the briefs, and what an app they connect comes with."""
 
-Auto-creates GAIA-managed workflows when users connect integrations.
-Called from handle_oauth_connection() as a background task.
+from collections.abc import Sequence
 
-These workflows are standard Workflow rows in Postgres — identical to
-user-created workflows except for is_system_workflow=True. The entire existing
-execution pipeline (trigger → webhook → queue → agent) handles them with no changes.
-"""
-
-from collections.abc import Callable
-
-from app.constants.log_tags import LogTag
-from app.constants.notifications import WORKFLOWS_PATH, LinkPurpose, NotificationKind
+from app.constants.notifications import TASKS_PATH, LinkPurpose, NotificationKind
+from app.constants.tasks import TaskOrigin
 from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.tasks import task_repository
 from app.db.repositories.users import user_repository
-from app.db.repositories.workflows import workflow_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators.entitlements import is_paid
 from app.models.notification.details_models import SystemWorkflowsProvisionedNotification
 from app.models.notification.notification_models import (
@@ -24,376 +16,145 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.scheduler_models import DeactivationReason
-from app.models.tell_models import Tell, TellLink, WorkflowsSetUp
-from app.models.workflow_models import (
-    CreateWorkflowRequest,
-    SystemWorkflowDefinition,
-    TriggerConfig,
-    TriggerType,
-    Workflow,
-    WorkflowDocument,
-    WorkflowOrigin,
-)
+from app.models.task_models import TaskExtras
+from app.models.tell_models import TasksSetUp, Tell, TellLink
+from app.models.user_models import UserDocument
+from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest, TaskUpdateRequest
 from app.services.briefing.schedule import resync_briefing_schedules
 from app.services.conversation.tell_queue import tell_user
-from app.services.system_workflows.definitions import SYSTEM_WORKFLOWS_BY_INTEGRATION
-from app.services.system_workflows.definitions.briefing import BRIEFING_SYSTEM_WORKFLOWS
+from app.services.system_workflows.behaviour import SystemTask
+from app.services.system_workflows.definitions import SYSTEM_TASKS_BY_INTEGRATION
+from app.services.system_workflows.definitions.briefing import BRIEFING_SYSTEM_TASKS
 from app.services.system_workflows.recipes import install_recipe
 from app.services.system_workflows.registry import behaviour_of
-from app.services.user_service import get_profile_timezone
-from app.services.workflow.scheduler import workflow_scheduler
-from app.services.workflow.service import WorkflowService
-from app.services.workflow.trigger_service import TriggerService
-from app.services.workflow.workflow_utils import ensure_trigger_config_object
+from app.services.tasks import writing
+from app.services.tasks.errors import rule_broken
+from app.services.tasks.making import make_task
+from app.services.tasks.reading import require_task
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
-WorkflowEntries = list[tuple[str, Callable[[], CreateWorkflowRequest]]]
-
-# Flat registry: system_workflow_key -> factory (for reset-to-default). Includes
-# the integration-triggered workflows plus the always-provisioned briefings.
-SYSTEM_WORKFLOW_REGISTRY: dict[str, Callable[[], CreateWorkflowRequest]] = {
-    key: factory
-    for entries in (*SYSTEM_WORKFLOWS_BY_INTEGRATION.values(), BRIEFING_SYSTEM_WORKFLOWS)
-    for key, factory in entries
+#: Every task GAIA sets up, by key: what a reset puts back.
+SYSTEM_TASKS: dict[str, SystemTask] = {
+    task.key: task
+    for tasks in (*SYSTEM_TASKS_BY_INTEGRATION.values(), BRIEFING_SYSTEM_TASKS)
+    for task in tasks
 }
 
 
-async def provision_system_workflows(
-    user_id: str,
-    integration_id: str,
-    integration_display_name: str,
-    notify: bool = True,
+async def provision_built_in_tasks(
+    user_id: str, integration_id: str, integration_display_name: str, notify: bool = True
 ) -> None:
-    """Create system workflows for a newly connected integration.
+    """Make the tasks a newly connected app comes with; one the user already has is left alone.
 
-    Called as a background task from handle_oauth_connection().
-    Idempotent: checks system_workflow_key to avoid duplicates on reconnect.
-    notify is set False during onboarding so provisioning is silent (the
-    onboarding UI surfaces the workflows itself).
+    notify is False during onboarding, whose own screen shows them.
     """
-    log.set(
-        component="system_workflow_provisioner",
-        operation="provision_system_workflows",
-        user_id=user_id,
-        integration_id=integration_id,
-        integration_display_name=integration_display_name,
+    log.set_ns("system_tasks", integration_id=integration_id)
+    made = await _provision(
+        await _require_user(user_id), SYSTEM_TASKS_BY_INTEGRATION.get(integration_id, ())
     )
-    entries = SYSTEM_WORKFLOWS_BY_INTEGRATION.get(integration_id)
-    if not entries:
-        log.debug(
-            f"{LogTag.WORKFLOW} No system workflows defined for integration",
-            integration_id=integration_id,
-        )
-        return
-
-    log.info(
-        f"{LogTag.WORKFLOW} Provisioning system workflow(s)",
-        entries_count=len(entries),
-        user_id=user_id,
-        integration_id=integration_id,
-    )
-
-    created = await _provision_entries(user_id, entries)
-
-    if created and notify:
-        await _notify_workflows_provisioned(user_id, integration_display_name, created)
+    if made and notify:
+        await _say_what_was_set_up(user_id, integration_display_name, made)
 
 
-async def _provision_entries(user_id: str, entries: WorkflowEntries) -> list[CreateWorkflowRequest]:
-    """Create each (key, factory) workflow for the user, idempotent by key.
+async def provision_briefing_tasks(user_id: str) -> None:
+    """Make the user's briefs, then fit them, new or not, to their schedule and plan."""
+    user = await _require_user(user_id)
+    await _provision(user, BRIEFING_SYSTEM_TASKS)
+    await resync_briefing_schedules(user)
 
-    Fits scheduled definitions to the user (factories can't know them), skips keys
-    that already exist, and switches each new one on for a paying user. Any failure
-    raises: a half-provisioned user retries. Returns the requests actually created.
+
+async def _provision(user: UserDocument, wanted: Sequence[SystemTask]) -> list[SystemTask]:
+    """Make each task the user has never had; a failure raises, and trying again makes the rest.
+
+    A free user's waits for Pro, switched off for the lapsed plan, which upgrading undoes.
     """
-    created: list[CreateWorkflowRequest] = []
-
-    for key, factory in entries:
-        if await workflow_repository.find_system_workflow(user_id, key):
+    had = {task.system_key for task in await task_repository.system_tasks(user.id)}
+    timezone = _zone(user)
+    made = []
+    for definition in wanted:
+        if definition.key in had:
             continue
-        request = factory()
-        trigger_config = ensure_trigger_config_object(request.trigger_config)
-        await _stamp_user_schedule(key, trigger_config, user_id)
-        request.trigger_config = trigger_config
         try:
-            workflow = await WorkflowService.create_workflow(
-                request, user_id, created_via=WorkflowOrigin.SYSTEM
-            )
+            await _set_up(user, definition, timezone)
         except AlreadyExistsError:
-            # A concurrent provisioning created it first; that one carries on.
+            # Another provisioning made it first; that one carries on.
             continue
-        created.append(request)
-        log.info(f"{LogTag.WORKFLOW} Provisioned system workflow for user", key=key)
-        await _switch_on_or_wait_for_pro(workflow, user_id)
-        # Last: the workflow runs without its recipe (the agent authors one), so a
-        # failed install costs only the shortcut.
-        await install_recipe(key, workflow.id, user_id, workflow.prompt, workflow.steps)
-
-    return created
+        made.append(definition)
+    log.set_ns("system_tasks", made=[definition.key for definition in made])
+    return made
 
 
-async def _switch_on_or_wait_for_pro(workflow: Workflow, user_id: str) -> None:
-    """Leave a freshly provisioned system workflow on for a Pro user, switching it on if create could not.
-
-    A free user's waits for Pro, paused as SUBSCRIPTION_LAPSED: the restore on upgrade
-    switches on exactly those.
-    """
-    if await is_paid(user_id):
-        if workflow.activated:
-            return
-        switched = await WorkflowService.activate_workflow(workflow.id, user_id)
-    else:
-        switched = await WorkflowService.deactivate_workflow(
-            workflow.id, user_id, reason=DeactivationReason.SUBSCRIPTION_LAPSED
-        )
-    if switched is None:
-        raise LookupError(f"System workflow {workflow.id} vanished right after it was created")
+@unit_of_work
+async def _set_up(user: UserDocument, definition: SystemTask, timezone: str) -> None:
+    """Make one task with its recipe, off when the user's plan does not run it: all of it or nothing."""
+    extras = TaskExtras(origin=TaskOrigin.SYSTEM, system_key=definition.key)
+    task = await make_task(user.id, await _fitted(definition, user), timezone, extras)
+    await install_recipe(task)
+    if not await is_paid(user.id):
+        await writing.switch_off_for(user.id, task.id, DeactivationReason.SUBSCRIPTION_LAPSED)
 
 
-async def provision_briefing_workflows(user_id: str) -> list[CreateWorkflowRequest]:
-    """Provision the daily-brief and weekly-recap system workflows for a user.
-
-    Called at onboarding completion and by the existing-user backfill. Idempotent
-    by system_workflow_key. The announcement is the caller's responsibility
-    (app/services/briefing/rollout.py); this only wires the schedules, then fits
-    them, new or not, to the user's briefing frequency and plan.
-    """
-    log.set(
-        component="system_workflow_provisioner",
-        operation="provision_briefing_workflows",
-        user_id=user_id,
+async def _fitted(definition: SystemTask, user: UserDocument) -> TaskCreateRequest:
+    """Return what to make for this user: a brief comes at the time their schedule gives it."""
+    cron_for = behaviour_of(definition.key).cron_for
+    if cron_for is None:
+        return definition.request
+    return definition.request.model_copy(
+        update={"triggers": [ScheduleTriggerInput(cron=await cron_for(user))]}
     )
-    created = await _provision_entries(user_id, BRIEFING_SYSTEM_WORKFLOWS)
+
+
+@unit_of_work
+async def reset_to_default(user_id: str, task_id: str) -> None:
+    """Put a task GAIA set up back as it was made; whether it is on, and its runs, stay."""
+    task = await require_task(user_id, task_id)
+    definition = SYSTEM_TASKS.get(task.system_key) if task.system_key is not None else None
+    if definition is None:
+        raise rule_broken("Only a task GAIA set up can be put back to how it was")
+    user = await _require_user(user_id)
+    request = await _fitted(definition, user)
+    await writing.replace_all_triggers(user_id, task_id, request.triggers, _zone(user))
+    await writing.update_task(
+        user_id,
+        task_id,
+        TaskUpdateRequest(
+            title=request.title,
+            body=request.body,
+            delivery=request.delivery,
+            app_ids=request.app_ids,
+        ),
+        _zone(user),
+    )
+    await install_recipe(await require_task(user_id, task_id))
+
+
+async def _say_what_was_set_up(user_id: str, app: str, made: Sequence[SystemTask]) -> None:
+    titles = [definition.request.title for definition in made]
+    await tell_user(
+        Tell(
+            id=notification_id(
+                user_id, "system_workflows_provisioned", app, ",".join(sorted(titles))
+            ),
+            user_id=user_id,
+            facts=(TasksSetUp(integration=app, tasks=tuple(titles)),),
+            links=(TellLink(purpose=LinkPurpose.OPEN_TASKS, url=TASKS_PATH),),
+            source=NotificationSourceEnum.SYSTEM_WORKFLOWS_PROVISIONED,
+            type=NotificationType.SUCCESS,
+            priority=2,
+            details=SystemWorkflowsProvisionedNotification(
+                kind=NotificationKind.SYSTEM_WORKFLOWS_PROVISIONED, integration_display_name=app
+            ),
+        )
+    )
+
+
+async def _require_user(user_id: str) -> UserDocument:
     user = await user_repository.get(user_id)
     if user is None:
-        raise LookupError(f"Cannot fit the briefs to unknown user {user_id}")
-    await resync_briefing_schedules(user)
-    return created
+        raise LookupError(f"Cannot set up tasks for unknown user {user_id}")
+    return user
 
 
-async def _notify_workflows_provisioned(
-    user_id: str,
-    integration_display_name: str,
-    created: list[CreateWorkflowRequest],
-) -> None:
-    """Tell the user which workflows were just set up for the integration."""
-    try:
-        await tell_user(
-            Tell(
-                id=notification_id(
-                    user_id,
-                    "system_workflows_provisioned",
-                    integration_display_name,
-                    ",".join(sorted(r.title for r in created)),
-                ),
-                user_id=user_id,
-                facts=(
-                    WorkflowsSetUp(
-                        integration=integration_display_name,
-                        workflows=tuple(r.title for r in created),
-                    ),
-                ),
-                links=(TellLink(purpose=LinkPurpose.OPEN_WORKFLOWS, url=WORKFLOWS_PATH),),
-                source=NotificationSourceEnum.SYSTEM_WORKFLOWS_PROVISIONED,
-                type=NotificationType.SUCCESS,
-                priority=2,
-                details=SystemWorkflowsProvisionedNotification(
-                    kind=NotificationKind.SYSTEM_WORKFLOWS_PROVISIONED,
-                    integration_display_name=integration_display_name,
-                ),
-            )
-        )
-        log.info(
-            f"{LogTag.WORKFLOW} Sent system workflow provisioning notification to user for integration",
-            user_id=user_id,
-            integration_display_name=integration_display_name,
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.WORKFLOW} Failed to send provisioning notification for user",
-            user_id=user_id,
-            error=str(e),
-            error_type=type(e).__name__,
-            exc_info=True,
-        )
-
-
-async def _stamp_user_schedule(key: str, trigger_config: TriggerConfig, user_id: str) -> None:
-    """Fit a schedule definition to its user, then recompute next_run.
-
-    Factories can't know the user, so scheduled definitions carry no timezone:
-    the profile timezone is stamped so the cron fires on the user's clock, and a
-    definition that fits its cron to the user (the briefs) gets the user's own.
-    """
-    if trigger_config.type != TriggerType.SCHEDULE:
-        return
-    if not trigger_config.timezone:
-        trigger_config.timezone = (await get_profile_timezone(user_id)).value
-    if cron_for := behaviour_of(key).cron_for:
-        user = await user_repository.get(user_id)
-        if user is None:
-            raise LookupError(f"Cannot schedule {key} for unknown user {user_id}")
-        trigger_config.cron_expression = await cron_for(user)
-    if trigger_config.cron_expression:
-        trigger_config.update_next_run(user_timezone=trigger_config.timezone)
-
-
-async def _reregister_triggers_for_reset(
-    trigger_config: TriggerConfig, workflow_id: str, user_id: str
-) -> list[str] | None:
-    """Register fresh triggers for a reset. Registers old still active if this fails.
-
-    Returns the new trigger ids, [] when no re-registration is needed, or None
-    when registration failed and the caller must abort the reset.
-    """
-    if trigger_config.type != TriggerType.INTEGRATION or not trigger_config.trigger_name:
-        return []
-    try:
-        new_trigger_ids = await TriggerService.register_triggers(
-            user_id=user_id,
-            owner_id=workflow_id,
-            trigger_name=trigger_config.trigger_name,
-            trigger_config=trigger_config,
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.WORKFLOW} Failed to re-register triggers, aborting reset of",
-            workflow_id=workflow_id,
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-        return None
-
-    if not new_trigger_ids:
-        log.error(
-            f"{LogTag.WORKFLOW} New trigger registration returned an empty result, aborting reset to avoid leaving the workflow without triggers",
-            workflow_id=workflow_id,
-            user_id=user_id,
-        )
-        return None
-    return new_trigger_ids
-
-
-async def _unregister_old_triggers_for_reset(
-    old_trigger_ids: list[str], trigger_name: str | None, workflow_id: str, user_id: str
-) -> None:
-    """Unregister the pre-reset triggers. Non-fatal: only called after new ones are confirmed."""
-    if not (old_trigger_ids and trigger_name):
-        return
-    try:
-        await TriggerService.unregister_triggers(
-            user_id=user_id,
-            trigger_name=trigger_name,
-            trigger_ids=old_trigger_ids,
-            workflow_id=workflow_id,
-        )
-    except Exception as e:
-        log.warning(
-            f"{LogTag.WORKFLOW} Failed to unregister old triggers during reset of (non-fatal)",
-            workflow_id=workflow_id,
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-
-
-async def _rearm_reset_schedule(
-    existing: WorkflowDocument, trigger_config: TriggerConfig, workflow_id: str, user_id: str
-) -> bool:
-    """Re-arm the schedule after a reset; return False only if arming was required and failed."""
-    if not (
-        existing.activated
-        and trigger_config.type == TriggerType.SCHEDULE
-        and trigger_config.next_run
-    ):
-        return True
-    armed = await workflow_scheduler.schedule_workflow_execution(
-        workflow_id,
-        trigger_config.next_run,
-        repeat=trigger_config.cron_expression,
-    )
-    if not armed:
-        log.error(
-            f"{LogTag.WORKFLOW} Reset applied but re-arming the schedule failed",
-            workflow_id=workflow_id,
-            user_id=user_id,
-        )
-        return False
-    return True
-
-
-async def reset_system_workflow_to_default(workflow_id: str, user_id: str) -> bool:
-    """Re-apply the original definition to a system workflow document.
-
-    Restores title, description, prompt, steps, trigger_config; preserves
-    _id, user_id, activated state, execution stats, created_at. Schedule
-    triggers get the profile timezone stamped and next_run recomputed, and
-    an activated workflow is re-armed with a queued fire.
-    """
-    log.set(
-        component="system_workflow_provisioner",
-        operation="reset_system_workflow_to_default",
-        user_id=user_id,
-        workflow_id=workflow_id,
-    )
-    existing = await workflow_repository.get_system_workflow_for_user(workflow_id, user_id)
-    if not existing:
-        return False
-
-    key: str | None = existing.system_workflow_key
-    factory = SYSTEM_WORKFLOW_REGISTRY.get(key) if key else None
-    if not factory:
-        log.warning(
-            f"{LogTag.WORKFLOW} No definition found for system_workflow_key on workflow",
-            key=key,
-            workflow_id=workflow_id,
-            user_id=user_id,
-        )
-        return False
-
-    request = factory()
-    trigger_config = ensure_trigger_config_object(request.trigger_config)
-
-    await _stamp_user_schedule(key, trigger_config, user_id)
-
-    old_trigger_ids: list[str] = existing.trigger_config.composio_trigger_ids or []
-    trigger_name: str | None = existing.trigger_config.trigger_name
-
-    # Register fresh triggers FIRST (old still active if this fails)
-    new_trigger_ids = await _reregister_triggers_for_reset(trigger_config, workflow_id, user_id)
-    if new_trigger_ids is None:
-        return False
-
-    # Only unregister old triggers AFTER new ones are confirmed registered
-    await _unregister_old_triggers_for_reset(old_trigger_ids, trigger_name, workflow_id, user_id)
-
-    reset = await workflow_repository.reset_system_workflow(
-        workflow_id,
-        SystemWorkflowDefinition(
-            title=request.title,
-            description=request.description or "",
-            prompt=request.prompt,
-            steps=request.steps or [],
-            trigger_config=trigger_config,
-            composio_trigger_ids=new_trigger_ids,
-        ),
-    )
-    if reset is None:
-        return False
-
-    # A failed re-arm must fail the reset: reporting success would leave a
-    # workflow that looks reset but never fires (retrying re-arms it).
-    if not await _rearm_reset_schedule(existing, trigger_config, workflow_id, user_id):
-        return False
-    # After the re-arm: the reset's new hash makes the old playbook stale and the
-    # shipped recipe replaces it, but a failed install must not cost the next fire.
-    await install_recipe(key, workflow_id, user_id, reset.prompt, reset.steps)
-
-    log.info(
-        f"{LogTag.WORKFLOW} Reset system workflow to default for user",
-        key=key,
-        workflow_id=workflow_id,
-        user_id=user_id,
-    )
-    return True
+def _zone(user: UserDocument) -> str:
+    return user.timezone or Timezone.utc().value

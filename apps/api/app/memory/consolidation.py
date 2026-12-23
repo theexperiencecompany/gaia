@@ -96,7 +96,7 @@ _waiters: dict[str, asyncio.Task] = {}
 def infer_doc_types(facts: list[ExtractedFact]) -> set[MemoryDocType]:
     """Which LLM-written core documents this ingestion's facts touch.
 
-    Only durable facts qualify. A state value ("18 workflows active") must
+    Only durable facts qualify. A state value ("18 tasks active") must
     never be consolidated into a document that is injected into every prompt,
     and task/journal assertions are not facts at all by the time they
     get here — they were routed to the agenda and the journal upstream.

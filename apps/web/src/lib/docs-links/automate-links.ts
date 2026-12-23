@@ -38,7 +38,7 @@ const TOOL_GUIDES: Record<string, DocsGuideLink> = {
 };
 
 const FALLBACK_GUIDE: DocsGuideLink = {
-  title: "Building Your First Workflow",
+  title: "Tasks GAIA Does for You",
   url: `${DOCS_BASE}/guides/building-workflows`,
 };
 

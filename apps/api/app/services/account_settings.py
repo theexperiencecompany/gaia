@@ -7,6 +7,7 @@ tool wrapper's job).
 """
 
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.user_models import OnboardingPreferences
 from app.services.user_timezone import set_user_timezone
 from app.services.voice_service import list_voices, set_user_voice
@@ -45,7 +46,6 @@ async def set_preferences(
             status_code=400,
         )
 
-    updated: list[str] = []
     if response_style is not None:
         style = response_style.strip()
         if not style:
@@ -65,6 +65,16 @@ async def set_preferences(
 
     # Everything validated — only now does any write happen, so a bad
     # timezone can't ride in behind a good style (or vice versa).
+    updated = await _store_preferences(user_id, response_style, timezone)
+    return f"Preferences updated: {'; '.join(updated)}."
+
+
+@unit_of_work
+async def _store_preferences(
+    user_id: str, response_style: str | None, timezone: str | None
+) -> list[str]:
+    """Store the given preferences, both or neither; return what each was set to."""
+    updated: list[str] = []
     if response_style is not None:
         result = await user_repository.update_onboarding_preferences(
             user_id,
@@ -81,7 +91,7 @@ async def set_preferences(
         await set_user_timezone(user_id, tz)
         updated.append(f"timezone set to {tz}")
 
-    return f"Preferences updated: {'; '.join(updated)}."
+    return updated
 
 
 async def select_voice(user_id: str, *, voice: str) -> str:

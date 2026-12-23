@@ -42,7 +42,6 @@ from app.agents.prompts.memory_prompts import (
     REDDIT_MEMORY_PROMPT,
     SKILLS_MEMORY_PROMPT,
     SLACK_MEMORY_PROMPT,
-    TODO_MEMORY_PROMPT,
     TODOIST_MEMORY_PROMPT,
     TRELLO_MEMORY_PROMPT,
     TWITTER_MEMORY_PROMPT,
@@ -82,7 +81,6 @@ from app.agents.prompts.subagent_prompts import (
     REDDIT_AGENT_SYSTEM_PROMPT,
     SKILLS_AGENT_SYSTEM_PROMPT,
     SLACK_AGENT_SYSTEM_PROMPT,
-    TODO_AGENT_SYSTEM_PROMPT,
     TODOIST_AGENT_SYSTEM_PROMPT,
     TRELLO_AGENT_SYSTEM_PROMPT,
     TWITTER_AGENT_SYSTEM_PROMPT,
@@ -125,11 +123,9 @@ from app.config.oauth_content import (
     PERPLEXITY_CONTENT,
     POSTHOG_CONTENT,
     REDDIT_CONTENT,
-    REMINDERS_CONTENT,
     SKILLS_CONTENT,
     SLACK_CONTENT,
     TODOIST_CONTENT,
-    TODOS_CONTENT,
     TRELLO_CONTENT,
     TWITTER_CONTENT,
     YELP_CONTENT,
@@ -185,7 +181,7 @@ from app.models.oauth_models import OAuthIntegration
 from app.models.trigger_config import (
     TriggerConfig,
     TriggerConfigFieldSchema,
-    WorkflowTriggerSchema,
+    TriggerSchema,
 )
 
 # Define all integrations dynamically
@@ -224,7 +220,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Event Created",
                 description="Polling trigger that fires when a new calendar event is created.",
                 auto_activate=True,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="calendar_event_created",
                     composio_slug="GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER",
                     name="New Calendar Event",
@@ -244,7 +240,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Event Starting Soon",
                 description="Triggers when a calendar event is starting soon",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="calendar_event_starting_soon",
                     composio_slug="GOOGLECALENDAR_EVENT_STARTING_SOON_TRIGGER",
                     name="Event Starting Soon",
@@ -316,7 +312,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="New Document Created",
                 description="Triggers when a new Google Doc is created in your workspace.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="google_docs_new_document",
                     composio_slug="GOOGLEDOCS_PAGE_ADDED_TRIGGER",
                     name="New Google Doc Created",
@@ -329,7 +325,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Document Deleted",
                 description="Triggers when a Google Doc is deleted in your workspace.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="google_docs_document_deleted",
                     composio_slug="GOOGLEDOCS_DOCUMENT_DELETED_TRIGGER",
                     name="Document Deleted",
@@ -342,7 +338,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Document Updated",
                 description="Triggers when a Google Doc is updated in your workspace.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="google_docs_document_updated",
                     composio_slug="GOOGLEDOCS_DOCUMENT_UPDATED_TRIGGER",
                     name="Document Updated",
@@ -414,50 +410,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         ),
         content=GOOGLEDRIVE_CONTENT,
     ),
-    OAuthIntegration(
-        id="todos",
-        name="Todos",
-        description="Manage tasks, projects, and personal productivity with AI assistance",
-        category="productivity",
-        provider="todos",
-        available=True,
-        is_featured=False,
-        short_name="todos",
-        managed_by="internal",
-        subagent_config=SubAgentConfig(
-            has_subagent=True,
-            agent_name="todo_agent",
-            tool_space="todos",
-            domain="task and productivity management",
-            capabilities="creating todos, managing tasks, organizing projects, tracking priorities, setting due dates, using labels, bulk operations, searching tasks, and providing productivity insights",
-            use_cases="managing personal todos, organizing tasks by project, tracking deadlines, bulk task operations, or any productivity-related task",
-            system_prompt=TODO_AGENT_SYSTEM_PROMPT,
-            auto_bind_tools=[
-                "create_todo",
-                "list_todos",
-                "update_todo",
-                "delete_todo",
-                "search_todos",
-                "get_today_todos",
-                "add_checklist_item",
-            ],
-            memory_prompt=TODO_MEMORY_PROMPT,
-        ),
-        content=TODOS_CONTENT,
-    ),
-    # Internal Reminders System (no OAuth required)
-    OAuthIntegration(
-        id="reminders",
-        name="Reminders",
-        description="Schedule time-based reminders with AI assistance",
-        category="productivity",
-        provider="reminders",
-        available=True,
-        is_featured=False,
-        short_name="reminders",
-        managed_by="internal",
-        content=REMINDERS_CONTENT,
-    ),
     # Internal Skills System (no OAuth required)
     OAuthIntegration(
         id="skills",
@@ -477,7 +429,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             capabilities="installing skills from GitHub, creating custom skills inline, updating existing skills, listing installed skills, enabling/disabling skills, uninstalling skills, managing skill scopes and targets",
             use_cases="installing agent skills, creating custom procedures, managing installed skills, or any skill-related task",
             system_prompt=SKILLS_AGENT_SYSTEM_PROMPT,
-            use_direct_tools=True,
             disable_retrieve_tools=True,
             memory_prompt=SKILLS_MEMORY_PROMPT,
         ),
@@ -505,7 +456,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 description="Triggered when a new Gmail message arrives",
                 config={"labelIds": "INBOX", "user_id": "me", "interval": 1},
                 auto_activate=True,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug=GMAIL_NEW_MESSAGE_TRIGGER_NAME,
                     composio_slug="GMAIL_NEW_GMAIL_MESSAGE",
                     name="New Gmail Message",
@@ -521,7 +472,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 description="Triggered when you send an email from Gmail",
                 config={"interval": 1},
                 auto_activate=True,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug=GMAIL_EMAIL_SENT_TRIGGER_NAME,
                     composio_slug=GMAIL_EMAIL_SENT_COMPOSIO_SLUG,
                     name="Email Sent",
@@ -535,7 +486,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 description="Polls your Gmail inbox at a set interval to batch-process new emails",
                 config={"labelIds": "INBOX", "user_id": "me", "interval": 15},
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="gmail_poll_inbox",
                     composio_slug="GMAIL_NEW_GMAIL_MESSAGE",
                     name="Poll Inbox",
@@ -615,7 +566,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="New Page in Database",
                 description="Triggers when a new page is created in a Notion data source or under a parent page.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="notion_new_page_in_db",
                     composio_slug="NOTION_PAGE_CREATED",
                     name="New Page in Database",
@@ -634,7 +585,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Page Updated",
                 description="Triggers when the properties of a specified Notion page are updated.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="notion_page_updated",
                     composio_slug="NOTION_PAGE_PROPERTIES_UPDATED",
                     name="Page Updated",
@@ -653,7 +604,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Page Content Updated",
                 description="Triggers when the body content of a specified Notion page is updated.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="notion_page_content_updated",
                     composio_slug="NOTION_PAGE_CONTENT_UPDATED",
                     name="Page Content Updated",
@@ -773,7 +724,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="New Rows in Sheet",
                 description="Triggered when new rows are added to a specific Google Sheet.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="google_sheets_new_row",
                     composio_slug="GOOGLESHEETS_NEW_ROWS_TRIGGER",
                     name="New Row Added",
@@ -797,7 +748,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="New Sheet Added",
                 description="Triggered when a new sheet/tab is created in a Google Spreadsheet.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="google_sheets_new_sheet",
                     composio_slug="GOOGLESHEETS_NEW_SHEET_ADDED_TRIGGER",
                     name="New Spreadsheet",
@@ -893,7 +844,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Commit Event",
                 description="Triggered when a new commit is pushed to a repository.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="github_commit_event",
                     composio_slug="GITHUB_COMMIT_EVENT",
                     name="New Commit",
@@ -917,7 +868,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Pull Request Event",
                 description="Triggered when a pull request is opened, closed, or synchronized.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="github_pr_event",
                     composio_slug="GITHUB_PULL_REQUEST_EVENT",
                     name="Pull Request Updates",
@@ -941,7 +892,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Star Added",
                 description="Triggered when a new star is added to the repository.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="github_star_added",
                     composio_slug="GITHUB_STAR_ADDED_EVENT",
                     name="New Repository Star",
@@ -965,7 +916,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Issue Added",
                 description="Triggered when a new issue is added to the repository.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="github_issue_added",
                     composio_slug="GITHUB_ISSUE_ADDED_EVENT",
                     name="New Issue Created",
@@ -1113,7 +1064,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Issue Created",
                 description="Triggered when a new issue is created in Linear.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="linear_issue_created",
                     composio_slug="LINEAR_ISSUE_CREATED_TRIGGER",
                     name="New Linear Issue",
@@ -1132,7 +1083,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Issue Updated",
                 description="Triggered when an issue is updated in Linear.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="linear_issue_updated",
                     composio_slug="LINEAR_ISSUE_UPDATED_TRIGGER",
                     name="Updated Linear Issue",
@@ -1151,7 +1102,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Comment Received",
                 description="Triggered when a new comment is posted on an issue.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="linear_comment_added",
                     composio_slug="LINEAR_COMMENT_EVENT_TRIGGER",
                     name="New Comment",
@@ -1223,7 +1174,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="New Message",
                 description="Triggered when messages are posted in Slack",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="slack_new_message",
                     composio_slug="SLACK_RECEIVE_MESSAGE",
                     name="New Slack Message",
@@ -1267,7 +1218,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Channel Created",
                 description="Triggered when a new channel is created",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="slack_channel_created",
                     composio_slug="SLACK_CHANNEL_CREATED",
                     name="New Slack Channel",
@@ -1407,7 +1358,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="New Task Created",
                 description="Trigger when a new task is added to Todoist.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="todoist_new_task_created",
                     composio_slug="TODOIST_NEW_TASK_CREATED",
                     name="New Task Created",
@@ -1524,7 +1475,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             domain="video conferencing and meeting management",
             capabilities="scheduling meetings, managing video conferences, creating meeting links, and organizing virtual collaboration",
             use_cases="scheduling video meetings, managing Google Meet conferences, or virtual collaboration tasks",
-            use_direct_tools=True,
             disable_retrieve_tools=True,
             system_prompt=GOOGLE_MEET_AGENT_SYSTEM_PROMPT,
             auto_bind_tools=[
@@ -1592,7 +1542,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                 name="Task Trigger",
                 description="Triggered when a new task is created in a monitored project.",
                 auto_activate=False,
-                workflow_trigger_schema=WorkflowTriggerSchema(
+                trigger_schema=TriggerSchema(
                     slug="asana_task_trigger",
                     composio_slug="ASANA_TASK_CREATED",
                     name="Task Trigger",
@@ -1978,7 +1928,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             capabilities="reading wiki structure, viewing documentation contents, asking questions about any GitHub repository",
             use_cases="exploring codebases, understanding repositories, asking questions about GitHub projects",
             system_prompt=DEEPWIKI_AGENT_SYSTEM_PROMPT,
-            use_direct_tools=True,
             disable_retrieve_tools=True,
             memory_prompt=DEEPWIKI_MEMORY_PROMPT,
         ),
@@ -2003,7 +1952,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             capabilities="browsing Hacker News, searching stories, reading comments and discussions",
             use_cases="checking top stories, searching for tech news, reading discussions",
             system_prompt=HACKERNEWS_AGENT_SYSTEM_PROMPT,
-            use_direct_tools=True,
             disable_retrieve_tools=True,
             memory_prompt=HACKERNEWS_MEMORY_PROMPT,
         ),
@@ -2028,7 +1976,6 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             capabilities="searching local businesses, finding restaurants, reading reviews, getting business information",
             use_cases="finding restaurants, searching local services, reading reviews",
             system_prompt=YELP_AGENT_SYSTEM_PROMPT,
-            use_direct_tools=True,
             disable_retrieve_tools=True,
             memory_prompt=YELP_MEMORY_PROMPT,
         ),

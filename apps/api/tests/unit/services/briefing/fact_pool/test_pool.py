@@ -5,29 +5,26 @@ Faked seams: the repository reads the pool makes. Every producer runs for real.
 
 from dataclasses import replace
 from datetime import UTC, date, datetime
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
 from tests.briefing_helpers import user_clock
-from tests.factories import make_todo, make_user_id
+from tests.factories import make_brief_task, make_user_id
 
 from app.agents.prompts.brief_fact_prompts import CALENDAR_UNAVAILABLE, NO_CALENDAR_CONNECTED
 from app.constants.briefing import (
     BRIEF_GROUP_LINES_CHARS,
     BRIEF_GROUP_TITLES_CHARS,
-    BRIEFING_RHYTHM_WORKFLOW_KEYS,
     BriefAction,
     BriefOutcome,
 )
 from app.constants.desk_buckets import DeskBucket
 from app.constants.integrations import ReadReason
-from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.db.repositories.email_verdicts import email_verdict_repository
-from app.db.repositories.todos import todo_repository
-from app.db.repositories.workflow_executions import workflow_executions_repository
-from app.db.repositories.workflows import workflow_repository
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.tasks import task_repository
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, MustShowReason
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import UnreadSource
@@ -47,7 +44,6 @@ from app.models.scout_models import (
     SignalImportance,
     SignalMemoryDocument,
 )
-from app.models.todo_models import ExternalRefSource
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import DayWindow
@@ -68,7 +64,7 @@ from app.services.briefing.fact_pool.render import (
 )
 from app.services.briefing.goals import StatedGoal
 from app.services.briefing.slots import BriefFact
-from app.services.briefing.work import read_work
+from app.services.briefing.work import BriefReads, CompletedWork
 
 USER_ID = make_user_id()
 KOLKATA = ZoneInfo("Asia/Kolkata")
@@ -113,36 +109,33 @@ class Stores:
     """What each store holds for the user: a realistic week."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.completed = AsyncMock(
-            return_value=[
-                make_todo(
-                    "GAIA privacy labels",
-                    GAIA_TRACKED_LABEL,
-                    completed=True,
-                    completed_at=_at(10, 9),
-                    completed_by=TodoCompleter.GAIA,
-                ),
-                make_todo("Call the bank", completed=True, completed_at=_at(11, 7)),
-            ]
+        self.reads = BriefReads(
+            completed=CompletedWork.of(
+                [
+                    make_brief_task(
+                        "GAIA privacy labels",
+                        "gaia-tracked",
+                        completed=True,
+                        completed_at=_at(10, 9),
+                        completed_by=TaskCompleter.GAIA,
+                    ),
+                    make_brief_task("Call the bank", completed=True, completed_at=_at(11, 7)),
+                ]
+            ),
+            open_tracked=[],
+            open_own=[make_brief_task("GAIA beta invite email")],
         )
         self.threads = AsyncMock(
             return_value=ThreadActivity(taken=[0, 0, 0, 0, 0, 1, 0], closed=[0] * 7)
         )
         self.verdicts = AsyncMock(return_value={DeskBucket.JUNK: 3})
-        self.rhythm = AsyncMock(return_value=[SimpleNamespace(id="wf-daily-brief")])
         self.runs = AsyncMock(
             return_value=RunsPerDay(succeeded=[0] * 7, failed=[0, 0, 0, 0, 1, 0, 0])
         )
-        self.open_todos = AsyncMock(return_value=[make_todo("GAIA beta invite email")])
-        self.tracked = AsyncMock(return_value=[])
         for owner, name, mock in (
-            (todo_repository, "list_completed_since", self.completed),
-            (todo_repository, "count_external_ref_activity_by_day", self.threads),
-            (todo_repository, "list_open_user_todos", self.open_todos),
-            (todo_repository, "list_active_tracked", self.tracked),
+            (task_repository, "threads_by_day", self.threads),
             (email_verdict_repository, "count_by_bucket_since", self.verdicts),
-            (workflow_repository, "find_system_workflows", self.rhythm),
-            (workflow_executions_repository, "count_runs_by_day", self.runs),
+            (task_run_repository, "count_by_day", self.runs),
         ):
             monkeypatch.setattr(owner, name, mock)
 
@@ -152,7 +145,7 @@ def stores(monkeypatch: pytest.MonkeyPatch) -> Stores:
     return Stores(monkeypatch)
 
 
-async def _reads() -> PoolReads:
+async def _reads(work: BriefReads) -> PoolReads:
     items = {
         1: BriefCandidate(
             origin=CandidateOrigin.APP_SIGNAL,
@@ -188,19 +181,19 @@ async def _reads() -> PoolReads:
         signals=[_MAYA, _INVOICE],
         calendar=[meeting],
         goals=[StatedGoal("Launch the GAIA mobile app", ("GAIA",))],
-        work=await read_work(USER_ID, WINDOW.start),
+        work=work,
     )
 
 
-async def _pool() -> FactPool:
-    return await build_fact_pool(USER_ID, WINDOW, await _reads(), CONTEXT, NOW)
+async def _pool(stores: Stores) -> FactPool:
+    return await build_fact_pool(USER_ID, WINDOW, await _reads(stores.reads), CONTEXT, NOW)
 
 
 class TestTheFactPool:
     async def test_every_source_adds_its_series_quotes_and_goals_beside_the_items(
         self, stores: Stores
     ) -> None:
-        pool = await _pool()
+        pool = await _pool(stores)
 
         assert [s.id for s in pool.series] == [
             "gaia_finished",
@@ -208,7 +201,7 @@ class TestTheFactPool:
             "calendar_meeting_hours",
             "gmail_threads_taken",
             "gmail_sorted",
-            "workflows_failed",
+            "runs_failed",
             "stripe_open_invoice_usd",
         ]
         assert [(q.id, q.author, q.item_id) for q in pool.quotes] == [("q1", "Maya Chen", 1)]
@@ -221,36 +214,29 @@ class TestTheFactPool:
         assert pool.composable
 
     async def test_each_store_is_read_for_this_user_over_the_window(self, stores: Stores) -> None:
-        await _pool()
+        await _pool(stores)
 
-        stores.completed.assert_awaited_once_with(USER_ID, since=WINDOW.start)
-        stores.threads.assert_awaited_once_with(
-            USER_ID, ExternalRefSource.GMAIL_THREAD, day_starts=WINDOW.day_starts
-        )
+        stores.threads.assert_awaited_once_with(USER_ID, WINDOW.day_starts)
         stores.verdicts.assert_awaited_once_with(
             USER_ID, since=datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
         )
-        stores.runs.assert_awaited_once_with(
-            USER_ID, WINDOW.day_starts, exclude_workflow_ids=["wf-daily-brief"]
-        )
-        stores.rhythm.assert_awaited_once_with(USER_ID, BRIEFING_RHYTHM_WORKFLOW_KEYS)
-        stores.open_todos.assert_awaited_once_with(USER_ID, limit=0)
-        stores.tracked.assert_awaited_once_with(USER_ID, limit=0)
+        stores.runs.assert_awaited_once_with(USER_ID, WINDOW.day_starts)
 
     async def test_a_goals_open_work_untouched_a_week_by_now_is_stuck(self, stores: Stores) -> None:
-        stores.open_todos.return_value = [
-            make_todo("GAIA beta invite email", activity_at=_at(10, 9)),
-            make_todo("GAIA store listing", activity_at=_at(3, 9)),
+        untouched = [
+            make_brief_task("GAIA beta invite email", activity_at=_at(10, 9)),
+            make_brief_task("GAIA store listing", activity_at=_at(3, 9)),
         ]
+        stores.reads = replace(stores.reads, open_own=untouched)
 
-        [goal] = (await _pool()).goals
+        [goal] = (await _pool(stores)).goals
 
         assert goal.stalled == ["GAIA store listing"]
 
     async def test_a_failure_and_a_deadline_today_reach_the_composer_marked_must_show(
         self, stores: Stores
     ) -> None:
-        reads = await _reads()
+        reads = await _reads(stores.reads)
         failed = BriefCandidate(
             origin=CandidateOrigin.FAILED_RUN,
             source="gaia",
@@ -281,11 +267,11 @@ class TestTheFactPool:
     async def test_a_pool_of_only_the_calendar_has_nothing_to_compose(
         self, stores: Stores, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        stores.completed.return_value = []
+        stores.reads = BriefReads(completed=CompletedWork(), open_tracked=[], open_own=[])
         stores.threads.return_value = ThreadActivity(taken=[0] * 7, closed=[0] * 7)
         stores.verdicts.return_value = {}
         stores.runs.return_value = RunsPerDay(succeeded=[0] * 7, failed=[0] * 7)
-        reads = await _reads()
+        reads = await _reads(stores.reads)
         only_event = PoolReads(
             items={3: reads.items[3]},
             signals=[],
@@ -301,7 +287,7 @@ class TestTheFactPool:
 
 class TestThePoolAsTheComposerReadsIt:
     async def test_every_item_series_quote_and_goal_is_laid_out_by_id(self, stores: Stores) -> None:
-        block = pool_block(await _pool())
+        block = pool_block(await _pool(stores))
 
         # Every reader of the pool, the composer and its checkers, reads the states alike.
         # Done means done in this brief's own window, never "overnight" whatever the window.
@@ -334,7 +320,7 @@ class TestThePoolAsTheComposerReadsIt:
 
 class TestSeveralOfEachPart:
     async def test_series_quotes_and_goals_each_take_a_line(self, stores: Stores) -> None:
-        pool = await _pool()
+        pool = await _pool(stores)
         crowded = replace(
             pool,
             quotes=[pool.quotes[0], pool.quotes[0].model_copy(update={"id": "q2"})],
@@ -450,7 +436,7 @@ class TestTheVoicesLine:
 
         assert item_line(7, item, CONTEXT.clock, Voiced(fact, linkable=True)) == (
             "7. [GAIA] waiting on you: Maya's term sheet | at [[fact:7.time]] (3:00 PM)"
-            " | [[fact:7.count]] (3) todos on this one subject | linkable"
+            " | [[fact:7.count]] (3) tasks on this one subject | linkable"
         )
 
     def test_a_must_show_item_says_why_to_the_composition_and_the_voice_does_not_hear_it(
@@ -608,7 +594,7 @@ class TestAnItemLine:
         shown = SignalMemoryDocument(
             user_id=USER_ID,
             integration_id=None,
-            external_id="todo:t1",
+            external_id="task:t1",
             first_seen=datetime(2026, 11, 8, 3, tzinfo=UTC),
             times_shown=2,
             last_shown=datetime(2026, 11, 10, 3, tzinfo=UTC),
@@ -657,7 +643,7 @@ class TestAnItemLine:
         assert item_line(7, item, CONTEXT.clock) == (
             "7. [GitHub] failed, important: Deploy broke | CI red on main | at 4:00 PM"
             " | due Thu Nov 12 | names Maya Chen, Ravi Rao (the app does not say their part in it)"
-            " | 3 todos on this one subject | action retry | outcome drafted | linkable"
+            " | 3 tasks on this one subject | action retry | outcome drafted | linkable"
             " | GAIA can only read GitHub: no offer on it | also found by Slack, Linear"
         )
 
@@ -689,13 +675,13 @@ class TestAnItemLine:
     @pytest.mark.parametrize(
         ("finished_by", "state"),
         [
-            (TodoCompleter.GAIA, "done by GAIA"),
-            (TodoCompleter.USER, "done by the user"),
+            (TaskCompleter.GAIA, "done by GAIA"),
+            (TaskCompleter.USER, "done by the user"),
             (None, "done, who finished it is not recorded"),
         ],
     )
     def test_a_done_todo_says_who_finished_it(
-        self, finished_by: TodoCompleter | None, state: str
+        self, finished_by: TaskCompleter | None, state: str
     ) -> None:
         item = BriefCandidate(
             origin=CandidateOrigin.TRACKED,
@@ -802,7 +788,7 @@ class TestAnItemLine:
         assert item_line(1, item, CONTEXT.clock) == (
             "1. [Stripe] note: Payout | GAIA can only read Stripe: no offer on it"
         )
-        assert "| 2 todos on this one subject |" in item_line(1, grouped, CONTEXT.clock)
+        assert "| 2 tasks on this one subject |" in item_line(1, grouped, CONTEXT.clock)
 
     @pytest.mark.parametrize(("url", "todo_id"), [("https://x.test", None), (None, "t1")])
     def test_an_item_with_either_a_url_or_a_todo_is_linkable(
@@ -886,7 +872,7 @@ class TestAnEmptyPool:
     ) -> None:
         """Founder ask (Dec 15): each mention says what changed since yesterday."""
         memory = SignalMemoryDocument(
-            user_id="u", integration_id=None, external_id="todo:1", last_state="gaia"
+            user_id="u", integration_id=None, external_id="task:1", last_state="gaia"
         )
         mine = TestTheVoicesLine._item
         moved = mine(memory=memory, moved=True)
@@ -1140,13 +1126,13 @@ class TestAnEmptyPool:
             " needs the user; failed: broke and needs the user; note: news that needs nothing;"
             " found by its scout: a row from one of the user's apps, its line says how the app"
             " shows it and which question it answers;"
-            " on their list, undated: an undated todo of their own, never news and never the"
+            " on their list, undated: an undated task of their own, never news and never the"
             " lead. An item marked already shown, still open was already shown, unchanged: not"
             " news, so it never leads)"
         )
 
     async def test_several_items_each_take_a_line(self, stores: Stores) -> None:
-        reads = await _reads()
+        reads = await _reads(stores.reads)
         pool = FactPool(items=reads.items, series=[], quotes=[], goals=[], context=CONTEXT)
 
         lines = pool_block(pool).split("\n")

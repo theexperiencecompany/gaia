@@ -10,6 +10,7 @@ from importlib import import_module
 from arq.worker import Function
 
 from app.constants.onboarding import INTELLIGENCE_TASK
+from app.constants.tasks import EXECUTE_TASK_RUN
 from app.workers.config.worker_settings import WorkerSettings
 
 
@@ -30,8 +31,8 @@ def test_worker_settings_registers_all_task_functions() -> None:
     assert len(settings.functions) >= 15
 
 
-def test_worker_settings_registers_tracked_todo_execution() -> None:
-    assert "execute_tracked_todo" in _registered_names()
+def test_worker_settings_registers_the_run_of_a_task() -> None:
+    assert EXECUTE_TASK_RUN in _registered_names()
 
 
 def test_the_personalization_task_keeps_no_result() -> None:

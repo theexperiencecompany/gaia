@@ -9,7 +9,7 @@
  * against.
  */
 
-import type { QuietHours, TodoListResponse } from "@gaia/shared/api/generated";
+import type { QuietHours, TaskListResponse } from "@gaia/shared/api/generated";
 import { allCommands, type PlatformName, withTimeout } from "@gaia/shared/bots";
 import { HarnessAdapter } from "./adapter";
 import { isEmulatablePlatform, resolveEmulation } from "./emulation";
@@ -133,35 +133,35 @@ async function asDevUser<T>(
   return (await res.json()) as T;
 }
 
-/** Why the todos created since `since` break the assertion's todo expectations; [] when they hold. */
-async function todoFailures(
+/** Why the tasks created since `since` break the assertion's task expectations; [] when they hold. */
+async function taskFailures(
   apiUrl: string,
   email: string,
   since: Date,
   assertion: ScenarioAssertion,
 ): Promise<string[]> {
-  if (!assertion.noTodosTitled && !assertion.createdTodos) return [];
-  const todos = await asDevUser<TodoListResponse>(
+  if (!assertion.noTasksTitled && !assertion.createdTasks) return [];
+  const listed = await asDevUser<TaskListResponse>(
     apiUrl,
     email,
     "GET",
-    "/api/v1/todos?per_page=100",
+    "/api/v1/tasks?include_done=true",
   );
-  const created = todos.data.filter(
-    (todo) => new Date(todo.created_at) >= since,
+  const created = listed.tasks.filter(
+    (task) => new Date(task.created_at) >= since,
   );
   const failures = created
-    .filter((todo) => assertion.noTodosTitled?.includes(todo.title))
+    .filter((task) => assertion.noTasksTitled?.includes(task.title))
     .map(
-      (todo) =>
-        `a todo titled ${JSON.stringify(todo.title)} was created at ${todo.created_at}`,
+      (task) =>
+        `a task titled ${JSON.stringify(task.title)} was created at ${task.created_at}`,
     );
-  if (assertion.createdTodos) {
-    const got = created.map((todo) => todo.title).sort();
-    const want = [...assertion.createdTodos].sort();
+  if (assertion.createdTasks) {
+    const got = created.map((task) => task.title).sort();
+    const want = [...assertion.createdTasks].sort();
     if (JSON.stringify(got) !== JSON.stringify(want)) {
       failures.push(
-        `expected todos created ${JSON.stringify(want)}, got ${JSON.stringify(got)}`,
+        `expected tasks created ${JSON.stringify(want)}, got ${JSON.stringify(got)}`,
       );
     }
   }
@@ -185,7 +185,7 @@ async function askBefore(
 }
 
 /**
- * Turns the user's quiet hours off, so a proactive delivery (a todo run's question)
+ * Turns the user's quiet hours off, so a proactive delivery (a task run's question)
  * arrives whatever the hour the run happens at, not held for the user's morning.
  */
 async function quietHoursOff(apiUrl: string, email: string): Promise<void> {
@@ -344,7 +344,7 @@ export async function runScenario(
   let adapter = await bootAdapter(platform, apiUrl, transcript);
   const cutShort = terminationRequested();
   const failures: string[] = [];
-  // A scenario user keeps the todos of earlier runs; only this run's are its evidence.
+  // A scenario user keeps the tasks of earlier runs; only this run's are its evidence.
   const runStartedAt = new Date();
 
   try {
@@ -383,7 +383,7 @@ export async function runScenario(
       for (const assertion of turn.expect ?? []) {
         for (const failure of [
           ...evaluateAssertion(turnEvents, assertion),
-          ...(await todoFailures(apiUrl, user.email, runStartedAt, assertion)),
+          ...(await taskFailures(apiUrl, user.email, runStartedAt, assertion)),
         ]) {
           failures.push(`turn ${index + 1} (${turnLabel(turn)}): ${failure}`);
         }

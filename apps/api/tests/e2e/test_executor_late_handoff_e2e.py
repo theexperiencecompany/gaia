@@ -97,9 +97,9 @@ async def _raise() -> None:
 def _executor() -> list[Any]:
     # Each run does one pure call of work, so its done is backed by work it ran.
     return [
-        call("read_manual", {"topic": "goals"}, call_id="r1"),
+        call("read_manual", {"topic": "tasks"}, call_id="r1"),
         finished(CLEANED),
-        call("read_manual", {"topic": "goals"}, call_id="r2"),
+        call("read_manual", {"topic": "tasks"}, call_id="r2"),
         finished(SPAM_CHECKED),
     ]
 

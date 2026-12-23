@@ -445,7 +445,7 @@ def _still_active(messages: Sequence[AnyMessage], integration_id: str) -> bool:
     """Whether a reply that loaded integration_id is still in the run's history.
 
     The executor's thread outlives a turn, so a follow-up request still sees the
-    earlier activation. Whatever drops that reply (summarization, a tracked-todo
+    earlier activation. Whatever drops that reply (summarization, a task
     run's thread reset) drops the evidence with it, and the next call reloads.
     """
     return any(

@@ -14,8 +14,10 @@ and the site that strips one (app/services/conversation/reply_text.py) can never
 disagree.
 """
 
+from collections.abc import Mapping
 from enum import StrEnum
 import re
+from typing import Final
 
 from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
@@ -82,10 +84,6 @@ def leading_agent_tag(text: str) -> AgentTag | None:
     return AgentTag(match.group(0)[1:].lower()) if match else None
 
 
-# The trigger-context key carrying a stopped playbook replay's report into the
-# agent run that takes over. Named once here because a drift between the
-# writer (workflow worker) and reader (format_workflow_execution_message) is silent.
-PLAYBOOK_FALLBACK_CONTEXT_KEY = "playbook_fallback"
 # A replay's stream id, which is also the task id its logged work carries, so a Stop can name it.
 PLAYBOOK_REPLAY_STREAM_ID_PREFIX = "playbook_"
 #: Calls a playbook never replays: delegation, whose children are in the run
@@ -166,34 +164,39 @@ class OutcomeState(StrEnum):
     SUBSCRIBE = "subscribe"
 
 
-#: The calls whose success backs a declared outcome (outcome_review.review_outcome).
-#: Only a tracked todo with a schedule or a recurrence wakes GAIA again; a
-#: reminder just notifies the user, so it backs done, never schedule.
-OUTCOME_CREATE_TODO_TOOL = "create_tracked_todo"
-OUTCOME_TRACKED_TODO_TOOLS = frozenset({OUTCOME_CREATE_TODO_TOOL, "update_tracked_todo"})
-OUTCOME_SCHEDULE_ARGS = ("scheduled_at", "recurrence")
-OUTCOME_SUBSCRIBE_TOOL = "subscribe_todo_to_trigger"
-OUTCOME_COMPLETE_TOOL = "complete_tracked_todo"
+#: The calls whose success backs a declared outcome (outcome_review.review_outcome), each with the
+#: arguments that leave something to wake GAIA again; the user's own to-do or reminder wakes nobody.
+OUTCOME_WAKING_ARGS: Final[Mapping[str, tuple[str, ...]]] = {
+    "create_task": ("starts", "check_again", "email_thread"),
+    "update_task": ("check_again",),
+    "start_task_when": ("start",),
+}
+#: Of those, the ones that listen for something rather than look again at a time.
+OUTCOME_LISTENING_ARGS: Final[Mapping[str, tuple[str, ...]]] = {
+    "create_task": ("starts", "email_thread"),
+    "start_task_when": ("start",),
+}
+#: The argument saying whose task it is: one for the user wakes nobody.
+OUTCOME_OWNER_ARG = "who"
+OUTCOME_COMPLETE_TOOL = "complete_task"
 
-#: Opens a scheduled tracked todo run's brief: the run spent the check that woke
-#: it and must close the todo or set a new one. outcome_review reads it off the
-#: task turn, so the brief and the check cannot drift apart on a string.
-TODO_REARM_TAG = "<todo_rearm>"
-#: Opens the brief of a run whose todo wakes GAIA again on its own (its recurrence,
-#: or the watch that fired it): that wake backs a schedule outcome without a new check.
-TODO_WAKES_AGAIN_TAG = "<todo_wakes_again>"
+#: Opens the brief of a run whose task nothing else will start: the run must finish the task or
+#: say when to look next. outcome_review reads it off the brief, so the two cannot drift apart.
+TASK_REARM_TAG = "<task_rearm>"
+#: Opens the brief of a run whose task starts again on its own: that backs a schedule outcome.
+TASK_WAKES_AGAIN_TAG = "<task_wakes_again>"
 
 
 #: What the executor brief tells the run each horizon demands before it may finish.
 TIME_HORIZON_BRIEF: dict[TimeHorizon, str] = {
     TimeHorizon.ONE_SHOT: "one_shot: finish it in this run.",
     TimeHorizon.DEADLINE: (
-        "deadline: unless it is fully done in this run, leave a tracked todo scheduled "
-        "to wake you before the date."
+        "deadline: unless it is fully done in this run, leave a task of yours that wakes "
+        "you before the date."
     ),
     TimeHorizon.ONGOING: (
-        "ongoing: it needs attention after this run. Leave a tracked todo with a schedule, "
-        "recurrence or trigger watch before you finish."
+        "ongoing: it needs attention after this run. Leave a task of yours that repeats, "
+        "listens or has a next check before you finish."
     ),
 }
 

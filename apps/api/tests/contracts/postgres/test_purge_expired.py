@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
 
 from app.constants.payments import CLAIMED_STATUS, PROCESSED_WEBHOOK_RETENTION, ClaimedStatus
@@ -104,6 +105,35 @@ async def test_a_bot_session_quiet_past_its_retention_is_purged(pg_engine: Async
     assert (await purge_expired(NOW))["bot_sessions"] == 1
     assert await sessions.get_by_session_key("quiet") is None
     assert await sessions.get_by_session_key("live") is not None
+
+
+async def test_a_run_loses_its_details_after_ninety_days_and_keeps_its_summary(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    await make_user("6812f0b3c9a14e2b7d5a9c02")
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO tasks (id, user_id, assignee, title) VALUES ('t', :me, 'gaia', 't')"),
+            {"me": "6812f0b3c9a14e2b7d5a9c02"},
+        )
+        for run, days in (("old", 91), ("recent", 89)):
+            await connection.execute(
+                text(
+                    "INSERT INTO task_runs (id, task_id, user_id, cause, status, started_at,"
+                    " completed_at, summary, trace) VALUES (:id, 't', :me, 'manual', 'success',"
+                    " :at, :at, 'Sent it', '[{\"tool\": \"x\"}]')"
+                ),
+                {"id": run, "me": "6812f0b3c9a14e2b7d5a9c02", "at": NOW - timedelta(days=days)},
+            )
+
+    assert (await purge_expired(NOW))["task_runs"] == 1
+    assert (await purge_expired(NOW))["task_runs"] == 0
+
+    async with pg_engine.connect() as connection:
+        rows = await connection.execute(
+            text("SELECT id, summary, jsonb_array_length(trace) FROM task_runs ORDER BY id")
+        )
+        assert [tuple(row) for row in rows] == [("old", "Sent it", 0), ("recent", "Sent it", 1)]
 
 
 async def test_every_declared_table_is_purged_and_reported() -> None:

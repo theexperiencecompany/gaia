@@ -96,7 +96,7 @@ class _World:
         return SimpleNamespace(
             conversation_id=CONVERSATION,
             user=USER,
-            workflow_execution_id=None,
+            task_run_id=None,
             task_id=f"task-{name}",
             stream_id=f"stream-{name}",
         )

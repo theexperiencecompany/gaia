@@ -11,8 +11,7 @@ from app.constants.notifications import (
     DeliveryChannelType,
     NotificationChannel,
 )
-from app.constants.workflows import WORKFLOW_RESULT_ROUTED_BY_DELIVERY, WorkflowDelivery
-from app.db.repositories.todos import todo_repository
+from app.constants.tasks import TASK_RESULT_ROUTED_BY_DELIVERY
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_config import AgentConfigurableView, read_agent_configurable
 from app.models.agent_models import current_stream_writer, get_user_id
@@ -273,7 +272,7 @@ async def mark_notifications_read(
 
 def reply_channel_of_run(configurable: AgentConfigurableView) -> ReplyChannel | None:
     """The notification channel this run's own result is delivered into, or None when it reaches no chat."""
-    # Workflow and tracked-todo runs carry no conversation_source, so source + conversation suffice.
+    # Task runs carry no conversation_source, so source + conversation suffice.
     source = ConversationSource.coerce(configurable.conversation_source)
     if source is None or not configurable.conversation_id:
         return None
@@ -283,18 +282,6 @@ def reply_channel_of_run(configurable: AgentConfigurableView) -> ReplyChannel | 
         case SourceCategory.BOT:
             return source
     return None
-
-
-async def result_is_delivered_automatically(
-    configurable: AgentConfigurableView, user_id: str
-) -> bool:
-    """True for a background tracked-todo run whose own result is sent to the user."""
-    if configurable.execution_mode != "background":
-        return False
-    if configurable.active_todo_id:
-        todo = await todo_repository.get(configurable.active_todo_id, user_id=user_id)
-        return todo is not None and todo.delivery is not WorkflowDelivery.SILENT
-    return False
 
 
 @tool
@@ -338,9 +325,9 @@ async def send_notification(
         resolved_type = notification_type or NotificationType.INFO
 
         configurable = read_agent_configurable(config)
-        if configurable.execution_mode == "background" and configurable.workflow_id:
-            # The workflow's delivery setting is the one owner of where its results go.
-            return {"error": WORKFLOW_RESULT_ROUTED_BY_DELIVERY, "success": False}
+        if configurable.execution_mode == "background" and configurable.automation_id:
+            # The task's delivery setting is the one owner of where its results go.
+            return {"error": TASK_RESULT_ROUTED_BY_DELIVERY, "success": False}
 
         # Never an empty list: the orchestrator would auto-inject every user-enabled
         # channel and over-notify. Unnamed means where the user is reachable now, so
@@ -352,13 +339,6 @@ async def send_notification(
             channels = (
                 [NotificationChannel.INAPP] if isinstance(target, InApp) else [target.source.value]
             )
-            # A tracked-todo run's result goes to this same place on its own.
-            if reply_channel is None and await result_is_delivered_automatically(
-                configurable, user_id
-            ):
-                reply_channel = (
-                    NotificationChannel.INAPP if isinstance(target, InApp) else target.source
-                )
 
         # Unknown channel names would otherwise be accepted and silently skipped
         # at delivery, so reject them here where the LLM can read the error and
@@ -409,8 +389,6 @@ async def send_notification(
             type=resolved_type,
             channels=channel_configs,
             content=NotificationContent(title=resolved_title, body=resolved_message),
-            # A workflow run the gate let through quiet hours sends its pings now too.
-            message_class=configurable.workflow_message_class,
         )
 
         record = (await notification_service.notify(request)).record

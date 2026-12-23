@@ -83,21 +83,19 @@ vi.mock("@/features/pricing/lib/serverPricingApi", () => ({
   ],
 }));
 
-vi.mock("@/features/workflows/lib/serverWorkflowsApi", () => ({
-  getExploreWorkflowsServer: async () => [
+vi.mock("@/features/use-cases/lib/serverTemplatesApi", () => ({
+  getFeaturedTemplatesServer: async () => [
     {
       title: "Morning briefing",
       slug: "morning-briefing",
-      description: "A daily summary of email and calendar.",
-      categories: ["featured"],
+      summary: "A daily summary of email and calendar.",
     },
   ],
-  getAllCommunityWorkflowsServer: async () => [
+  getCommunityTemplatesServer: async () => [
     {
       title: "Slack standup",
       slug: "slack-standup",
-      description: "Post a standup reminder to Slack.",
-      categories: ["community"],
+      summary: "Post a standup reminder to Slack.",
     },
   ],
 }));

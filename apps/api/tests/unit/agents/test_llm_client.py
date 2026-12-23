@@ -1219,7 +1219,6 @@ class TestAinvokeLlm:
                 "user_id": USER_ID,
                 "conversation_id": "conv-1",
                 "thread_id": "executor_conv-1",
-                "workflow_id": "wf-1",
             }
         )
 
@@ -1235,7 +1234,6 @@ class TestAinvokeLlm:
         assert context.charge_to_budget is False
         assert context.conversation_id == "conv-1"
         assert context.thread_id == "executor_conv-1"
-        assert context.workflow_id == "wf-1"
 
     async def test_an_auxiliary_calls_wall_time_is_reported_in_milliseconds(self) -> None:
         """Measured around the whole retry/fallback chain with a pinned clock: 499.4 ms rounds to 499 whole milliseconds, where a scale error of even a tenth of a percent would read 500."""
@@ -1265,7 +1263,6 @@ class TestAinvokeLlm:
         context = record.await_args.kwargs["context"]
         assert context.conversation_id is None
         assert context.thread_id is None
-        assert context.workflow_id is None
         # Background work nobody typed a message for: "system", per the rule.
         # It used to come out null, which is neither answer the rule promises.
         assert context.channel == "system"

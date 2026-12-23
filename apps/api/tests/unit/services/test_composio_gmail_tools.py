@@ -16,7 +16,7 @@ from pydantic import BaseModel, ValidationError
 import pytest
 import time_machine
 
-from app.agents.prompts import todo_prompts
+from app.agents.prompts import inbox_desk_prompts
 from app.agents.tools.coding.query_json_tool import _apply_query, _Query
 from app.agents.tools.execute.dispatch import dispatch_config_for
 from app.constants.desk_buckets import DeskBucket
@@ -811,7 +811,7 @@ class TestTheDesksSweep:
             request=FetchMessagesInput(
                 query="after:1790000000",
                 max_messages=1000,
-                fields=list(todo_prompts.INBOX_DESK_SWEEP_FIELDS),
+                fields=list(inbox_desk_prompts.INBOX_DESK_SWEEP_FIELDS),
                 body_processing=body_processing,
             ),
             execute_request=MagicMock(),
@@ -854,7 +854,7 @@ class TestTheDesksSweep:
         )
 
         assert formats == ["metadata"] * OFFLOAD_MIN_MESSAGES
-        assert set(records[0]) <= set(todo_prompts.INBOX_DESK_SWEEP_FIELDS)
+        assert set(records[0]) <= set(inbox_desk_prompts.INBOX_DESK_SWEEP_FIELDS)
 
     @pytest.mark.parametrize(
         ("size", "estimate", "expected_format"),
@@ -995,7 +995,7 @@ class TestTheDesksSweep:
 class TestATodoRunsFetchIsBucketed:
     """A tracked todo's mail fetch is handed to the desk bucketer; a body-less count never is."""
 
-    DESK_RUN: ClassVar[dict[str, Any]] = {"configurable": {"active_todo_id": "desk-1"}}
+    DESK_RUN: ClassVar[dict[str, Any]] = {"configurable": {"active_task_id": "desk-1"}}
 
     def _fetch(
         self, mock_proxy: MagicMock, bucketer: AsyncMock | None, **request: Any
@@ -1064,7 +1064,7 @@ class TestATodoRunsFetchIsBucketed:
         result = self._fetch(
             mock_proxy,
             bucketer,
-            fields=list(todo_prompts.INBOX_DESK_SWEEP_FIELDS),
+            fields=list(inbox_desk_prompts.INBOX_DESK_SWEEP_FIELDS),
             body_processing="none",
         )
 

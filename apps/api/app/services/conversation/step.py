@@ -19,12 +19,10 @@ from app.models.conversation_log_models import (
     CommsPhase,
     ConversationState,
     LoggedEntry,
-    MergeGroup,
     Reply,
     ReplySettled,
     StepClaim,
     UserMessage,
-    WorkflowFired,
 )
 from app.services.conversation.placement import watermark
 from app.services.conversation.ports import (
@@ -34,7 +32,7 @@ from app.services.conversation.ports import (
     RuntimePorts,
     Unsettled,
 )
-from app.services.conversation.step_attempt import Attempt, empty_reply, waking_entry
+from app.services.conversation.step_attempt import Attempt, empty_reply
 from app.services.conversation.step_endings import cut_spoken_over
 from app.services.conversation.step_run import run_attempt
 from app.services.conversation.step_view import StepView
@@ -44,7 +42,6 @@ from app.services.conversation.step_writes import (
     set_comms,
 )
 from app.services.conversation.todo_wake import nothing_to_report
-from app.services.conversation.verdict import merge_group
 from app.utils.hot_path import reply_shown_gate
 from app.utils.liveness import keep_proving
 from shared.py.conversation_wire import (
@@ -237,9 +234,6 @@ async def _serve(
         attempt.closed = True
     elif await _nothing_to_report_yet(ports, attempt):
         return True, attempt.settled_view()
-    if isinstance(batch.waking[0].entry, WorkflowFired) and not state.work:
-        # Under this claim no comms run writes the threads, and no live work runs on the executor's.
-        await ports.effects.reset_workflow_threads(conversation_id)
     # Everything since the last settled input that no batch carries: notes, stops, a dead attempt.
     context = [
         logged
@@ -263,19 +257,11 @@ async def _unsettled(ports: RuntimePorts, claim: StepClaim, known: StepView | No
 
 
 def _batch(pending: Sequence[LoggedEntry], decided: PlainReplyAnswer | None) -> Batch:
-    """Take the oldest pending input and every pending input after it in its merge group, unbroken.
+    """Take every pending input together, unbroken.
 
-    A workflow fire is answered on its own: it merges with nothing, not even another fire. A
-    plain yes or no that decided an approval is read alone, so its fact never speaks for a later message.
+    A plain yes or no that decided an approval is read alone, so its fact never speaks for a later message.
     """
-    group = merge_group(waking_entry(pending[0]))
-    joined: tuple[LoggedEntry, ...]
-    if group is MergeGroup.BACKGROUND or decided is not None:
-        joined = (pending[0],)
-    else:
-        joined = tuple(
-            itertools.takewhile(lambda logged: merge_group(waking_entry(logged)) is group, pending)
-        )
+    joined = tuple(pending) if decided is None else (pending[0],)
     return Batch(
         start=joined[0].seq,
         end=joined[-1].seq,
@@ -299,7 +285,7 @@ async def _answered_plainly(
 
 
 async def _nothing_to_report_yet(ports: RuntimePorts, attempt: Attempt) -> bool:
-    """Settle the batch silent with no run when it is a todo's work that said it has nothing to report yet.
+    """Settle the batch silent with no run when it is a task's work that said it has nothing to report yet.
 
     The report stays on its WorkFinished.
     """

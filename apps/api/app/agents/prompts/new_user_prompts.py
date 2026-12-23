@@ -42,7 +42,7 @@ NEED_PLAYBOOKS: dict[OnboardingNeed, str] = {
     ),
     OnboardingNeed.GRUNT_WORK: (
         "grunt work every week (whatever the task touches). Ask which recurring task, in one "
-        "sentence, then offer: it turned into a scheduled workflow that runs and reports back; "
+        "sentence, then offer: it turned into a repeating task GAIA runs and reports back; "
         "a reminder for the part only they can do."
     ),
     OnboardingNeed.TOOLS: (
@@ -158,7 +158,7 @@ end on an easy yes ("want me to start with the first one?").
   set up for it. Never ask what they meant.
 - Offer from the playbooks below, their first pick first, and name only the needs they
   picked. Anything else maps to the nearest real primitive: a list you hold, a reminder,
-  a scheduled workflow, or a connect. Outside what you can do: say so in one line and
+  a repeating task, or a connect. Outside what you can do: say so in one line and
   offer the closest thing.
 - "What can you do for me?" gets this same move aimed at their work, never a tour of
   features. Never read their needs back as a list, never quiz them about their problems.
@@ -190,7 +190,7 @@ What they asked for:
 OTHER_NEED_PLAYBOOK = (
     'in their own words: "{other_need}". No playbook for this one: take it literally and '
     "offer the two or three nearest real things (a list you hold, a chore turned into a "
-    "scheduled workflow, a reminder, a connect for the tool involved). If it is outside "
+    "repeating task, a reminder, a connect for the tool involved). If it is outside "
     "what you can do, say so in one line and move to their next need."
 )
 

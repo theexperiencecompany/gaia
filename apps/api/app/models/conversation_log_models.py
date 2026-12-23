@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, JsonValue, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
@@ -13,8 +13,6 @@ from app.models.hil_models import ApprovalDescription
 from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
 from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_models import TriggerType
-from app.models.workflow_trigger_models import WorkflowTriggerContext
-from app.utils.timezone import ValidTimezone
 from shared.py.analytics.catalog.attribution import Attribution
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome
@@ -107,10 +105,11 @@ class UserMessage(_Entry):
     file_ids: tuple[str, ...] = ()
     # The attached files as stored when the message was accepted, so every device shows them.
     files: tuple[FileData, ...] = ()
-    # What reframes the turn, as a chat send carried it: a pinned tool, a workflow to run,
-    # a calendar event, the message replied to.
+    # What reframes the turn, as a chat send carried it: a pinned tool, a
+    # calendar event, the message replied to.
     selected_tool: Identifier | None = None
     tool_category: Identifier | None = None
+    # Only on messages sent before tasks replaced workflows; old chats still show it.
     selected_workflow: SelectedWorkflowData | None = None
     selected_calendar_event: SelectedCalendarEventData | None = None
     reply_to_message: ReplyToMessageData | None = None
@@ -120,7 +119,7 @@ class UserMessage(_Entry):
     # Sent at account linking and answered there by the bot's introduction: it wakes no step.
     first_contact: bool = False
     pinned: bool = False
-    # Shown on a todo run's wake message written before TodoWoke existed.
+    # Shown on a task run's wake message written before TodoWoke existed.
     todo_run_wake: TodoRunWake | None = None
     # History the entries migration rewrote: already answered, it wakes no step.
     imported: bool = False
@@ -146,22 +145,15 @@ class BargeIn(_Entry):
 
 
 class WorkflowRun(BaseModel):
-    """What a workflow's turn runs: the workflow, the trigger that fired it, and the fire's bookkeeping."""
+    """What a workflow's turn ran, as old chats show it; the rest of what was stored is dropped."""
 
-    model_config = WIRE_CONFIG
+    model_config = ConfigDict(extra="ignore")
 
     workflow: SelectedWorkflowData
-    # The execution record this run closes; its tool calls are recorded under this id.
-    execution_id: str = Field(min_length=1)
-    # The zone the run's clock reads, resolved by the fire.
-    timezone: ValidTimezone
-    trigger: WorkflowTriggerContext
-    # Who fired it, so the run that answers the fire is attributed to its schedule, trigger or user.
-    attribution: Attribution
 
 
 class WorkflowFired(_Entry):
-    """A workflow fired into this conversation; it is answered on its own, never merged."""
+    """A workflow fired into this conversation, before tasks replaced them; old chats still show it."""
 
     kind: Literal[EntryKind.WORKFLOW_FIRED] = EntryKind.WORKFLOW_FIRED
     run: WorkflowRun
@@ -169,15 +161,8 @@ class WorkflowFired(_Entry):
     replayed: bool = False
 
 
-class TodoReportForm(StrEnum):
-    """The report form a run logged before every report became a write-up; read from old entries only."""
-
-    WRITE_UP = "write_up"
-    AS_WRITTEN = "as_written"
-
-
 class TodoRun(BaseModel):
-    """One run of a tracked todo: the todo, the run and what woke it."""
+    """One run of a task: the todo, the run and what woke it."""
 
     model_config = WIRE_CONFIG
 
@@ -195,7 +180,7 @@ class TodoRun(BaseModel):
 
 
 class TodoWoke(_Entry):
-    """A tracked todo's run woke; the work it starts answers it, and so does the reply that reports that work."""
+    """A task's run woke; the work it starts answers it, and so does the reply that reports that work."""
 
     kind: Literal[EntryKind.TODO_WOKE] = EntryKind.TODO_WOKE
     run: TodoRun
@@ -315,7 +300,7 @@ class WorkFinished(_Entry):
     # The image the work generated, shown in the work's bubble.
     image: ImageData | None = None
     # A chat run that left its proposals to the user: the decision starts the work that carries
-    # them out, so while one waits this work is not finished. Todo and workflow runs report instead.
+    # them out, so while one waits this work is not finished. Todo and task run report instead.
     continued_by_decision: bool = False
     # The run ended waiting on the user's answer to its question (ask_user).
     awaits_decision: bool = False
@@ -416,8 +401,6 @@ Entry = Annotated[
     Field(discriminator="kind"),
 ]
 
-WakingEntry = UserMessage | WorkflowFired | WorkFinished | WaitMet
-
 
 class LoggedEntry(BaseModel):
     """An entry at its position in the conversation's order."""
@@ -495,7 +478,7 @@ class FinishedWork(BaseModel):
 
 
 # Fields a stored state may still carry from before their removal (extra keys are forbidden).
-_RETIRED_STATE_FIELDS = frozenset({"amended_approvals"})
+_RETIRED_STATE_FIELDS = frozenset({"amended_approvals", "unsettled_fires"})
 
 
 class ConversationState(BaseModel):
@@ -516,8 +499,6 @@ class ConversationState(BaseModel):
     work: tuple[LiveWork, ...]
     # One per WorkFinished seq in unsettled_waking.
     finished_work: tuple[FinishedWork, ...] = ()
-    # Seqs of WorkflowFired entries in unsettled_waking: a fire while one is here is refused.
-    unsettled_fires: tuple[int, ...] = ()
     # How many approvals were asked since none was open: the next request takes the number after it.
     approvals_asked: int = Field(default=0, ge=0)
 
@@ -655,13 +636,6 @@ class Verdict(StrEnum):
     STOP = "stop"
     TRUNCATE = "truncate"
     LOST = "lost"
-
-
-class MergeGroup(StrEnum):
-    """Waking inputs merge into one attempt only within a group."""
-
-    INTERACTIVE = "interactive"
-    BACKGROUND = "background"
 
 
 class Batch(BaseModel):

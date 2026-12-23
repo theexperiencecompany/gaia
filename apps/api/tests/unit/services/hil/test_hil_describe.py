@@ -1,7 +1,6 @@
 """Attacks on the plain-language description of a gated call (app/services/hil/describe.py)."""
 
 from datetime import UTC, datetime
-from typing import Final
 
 import pytest
 
@@ -25,13 +24,12 @@ EMAIL_ARGS: dict[str, object] = {
     "subject": "Q3 numbers",
     "body": "Hi both, attaching the Q3 numbers before Friday's review.",
 }
-TODO_BEFORE: dict[str, object] = {
+TASK_BEFORE: dict[str, object] = {
     "title": "run5 change-test",
-    "due_date": "2026-11-17T00:00:00+05:30",
-    "due_date_timezone": "Asia/Calcutta",
+    "due": "2026-11-17T00:00:00+05:30",
     "priority": None,
 }
-TODO_AFTER: dict[str, object] = {**TODO_BEFORE, "priority": "high"}
+TASK_AFTER: dict[str, object] = {**TASK_BEFORE, "priority": "high"}
 
 
 def describe(
@@ -110,27 +108,27 @@ class TestEmail:
         assert headline_of("GMAIL_REPLY_TO_THREAD", {"body": "ok"}) == "Reply"
 
 
-class TestTodo:
-    def test_the_founders_todo_reads_as_due_tomorrow(self) -> None:
-        described = describe("create_todo", TODO_BEFORE, "todos")
+class TestTask:
+    def test_the_founders_task_reads_as_due_tomorrow(self) -> None:
+        described = describe("create_task", TASK_BEFORE, "tasks")
 
-        assert described.headline == f"Add {quoted('run5 change-test')} to your todos for tomorrow"
+        assert described.headline == f"Add {quoted('run5 change-test')} to your tasks for tomorrow"
         assert described.details == []
 
     def test_no_raw_timestamp_timezone_or_category_name_reaches_the_user(self) -> None:
-        words = every_word(describe("create_todo", TODO_AFTER, "todos"))
+        words = every_word(describe("create_task", TASK_AFTER, "tasks"))
 
-        for raw in ("2026", "T00:00", "+05:30", "Asia/Calcutta", "in todos", "wants to"):
+        for raw in ("2026", "T00:00", "+05:30", "in tasks", "wants to"):
             assert raw not in words
 
     def test_a_fact_the_sentence_does_not_say_is_a_detail(self) -> None:
-        assert describe("create_todo", TODO_AFTER, "todos").details == [
+        assert describe("create_task", TASK_AFTER, "tasks").details == [
             ApprovalDetail(label="Priority", value="high")
         ]
 
-    def test_a_todo_with_no_due_date_drops_the_when(self) -> None:
-        assert headline_of("create_todo", {"title": "Pay rent"}) == (
-            f"Add {quoted('Pay rent')} to your todos"
+    def test_a_task_with_no_due_date_drops_the_when(self) -> None:
+        assert headline_of("create_task", {"title": "Pay rent"}) == (
+            f"Add {quoted('Pay rent')} to your tasks"
         )
 
 
@@ -264,24 +262,24 @@ class TestAmendedCall:
     """Run 4 bug 20: the re-ask after "yes but make it high priority" must carry the change."""
 
     def test_the_re_ask_carries_the_change(self) -> None:
-        described = describe("create_todo", TODO_AFTER, "todos", amended=TODO_BEFORE)
+        described = describe("create_task", TASK_AFTER, "tasks", amended=TASK_BEFORE)
 
         assert described.changes == [ApprovalDetail(label="Priority", value="high")]
 
     def test_a_moved_date_is_named_in_words(self) -> None:
-        moved = {**TODO_BEFORE, "due_date": "2026-11-20T00:00:00+05:30"}
+        moved = {**TASK_BEFORE, "due": "2026-11-20T00:00:00+05:30"}
 
-        described = describe("create_todo", moved, "todos", amended=TODO_BEFORE)
+        described = describe("create_task", moved, "tasks", amended=TASK_BEFORE)
 
-        assert described.changes == [ApprovalDetail(label="Due date", value="Fri")]
+        assert described.changes == [ApprovalDetail(label="Due", value="Fri")]
 
     def test_a_first_ask_names_no_change(self) -> None:
-        described = describe("create_todo", TODO_AFTER, "todos")
+        described = describe("create_task", TASK_AFTER, "tasks")
 
         assert described.changes == []
 
     def test_a_re_ask_that_changed_nothing_carries_no_change(self) -> None:
-        described = describe("create_todo", TODO_BEFORE, "todos", amended=TODO_BEFORE)
+        described = describe("create_task", TASK_BEFORE, "tasks", amended=TASK_BEFORE)
 
         assert described.changes == []
 
@@ -342,31 +340,10 @@ def test_a_standing_permission_names_what_stops_being_asked() -> None:
     assert asked.headline == "Stop asking before gmail"
 
 
-_DRAFTED_ARGS: Final[dict[str, object]] = {
-    "title": "Morning digest",
-    "prompt": "Summarize my unread email",
-    "trigger_config": {"type": "schedule", "cron_expression": "0 9 * * *"},
-    "delivery": "now",
-}
-
-
-class TestDraftedWorkflow:
-    def test_the_headline_names_the_workflow_it_creates(self) -> None:
-        described = describe("create_drafted_workflow", _DRAFTED_ARGS)
-
-        assert described.headline == f"Create the workflow {quoted('Morning digest')}"
-
-    def test_its_trigger_is_read_from_inside_the_trigger_config(self) -> None:
-        details = describe("create_drafted_workflow", _DRAFTED_ARGS).details
-
-        assert ApprovalDetail(label="Schedule", value="0 9 * * *") in details
-        assert ApprovalDetail(label="Trigger", value="schedule") in details
-
-
 class TestCallTitles:
-    def test_a_drafted_workflow_is_named_by_its_title(self) -> None:
-        args = {"title": "Saturday run", "description": "Every Saturday at 7:00 AM"}
-        assert call_titles("create_drafted_workflow", args) == ("Saturday run",)
+    def test_a_task_is_named_by_its_title(self) -> None:
+        args = {"title": "Saturday run", "details": "Every Saturday at 7:00 AM"}
+        assert call_titles("create_task", args) == ("Saturday run",)
 
     def test_every_event_of_a_calendar_call_names_it(self) -> None:
         args = {"events": [{"summary": "Dune 3"}, {"summary": "Doomsday"}]}

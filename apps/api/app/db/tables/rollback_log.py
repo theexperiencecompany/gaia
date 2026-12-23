@@ -1,19 +1,8 @@
-"""The temporary change log that lets a cutover roll back to Mongo: dropped with Mongo.
+"""The change log that let the move from Mongo be undone: 0002 put it on, 0027 took it off.
 
-Every table moved from a Mongo collection carries a trigger that logs, per inserted, updated
-or deleted row, the Mongo document the row is part of: its own id, or for a table split out of
-a document, the parent's key (MONGO_DOCUMENT_ID). Export-back reads only this log, so a write
-to any row of a document marks that document, whether or not the parent row changed.
+It logged, per written row, the Mongo document the row was part of: its own id, or for a table
+split out of a document, the parent's key (MONGO_DOCUMENT_ID). Only those migrations use it.
 """
-
-from datetime import datetime
-
-from sqlalchemy import BigInteger, Identity, Index, Text, UniqueConstraint, func
-from sqlalchemy.orm import Mapped, mapped_column
-
-from app.db.postgresql import Base
-from app.db.tables.column_kinds import Reader, own_handle, recorded_fact
-from app.db.tables.columns import AwareDateTime
 
 LOG_CHANGE = "rollback_log_change"
 
@@ -116,33 +105,6 @@ CREATE_FUNCTIONS: tuple[str, ...] = (
     "so a cutover can roll back to Mongo'",
 )
 DROP_FUNCTIONS: tuple[str, ...] = (f"DROP FUNCTION {LOG_CHANGE}()",)
-
-
-class RowChangeRow(Base):
-    """A Mongo document one of whose rows was written since cutover: its table, the id, and when."""
-
-    __tablename__ = "row_changes"
-
-    #: A surrogate key: user_id is NULL for ownerless documents, so it cannot be in a primary key.
-    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    table_name: Mapped[str] = mapped_column(Text, nullable=False)
-    id: Mapped[str] = mapped_column(Text, nullable=False)
-    #: The written row's owner, where it has one: with id, the key of a document keyed per user.
-    user_id: Mapped[str | None] = mapped_column(Text, **own_handle())
-    changed_at: Mapped[datetime] = mapped_column(
-        AwareDateTime(),
-        nullable=False,
-        server_default=func.now(),
-        **recorded_fact(Reader.EXPORT_BACK),
-    )
-
-    __table_args__ = (
-        # With the owner, so two users' documents sharing an id in one transaction both log.
-        UniqueConstraint(
-            "table_name", "id", "user_id", "changed_at", postgresql_nulls_not_distinct=True
-        ),
-        Index("ix_row_changes_changed_at", "changed_at"),
-    )
 
 
 def attach_trigger(table: str, document_id_column: str = "id") -> str:

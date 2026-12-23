@@ -84,7 +84,7 @@ JOURNEYS: list[Journey] = [
             ),
             Step(
                 message="wait what's a workflow anyway",
-                intent="Explain workflow vs reminder vs tracked todo in plain words from the capability block, two or three lines, no brochure.",
+                intent="Explain a task GAIA does vs a reminder vs a to-do in plain words from the capability block, two or three lines, no brochure.",
             ),
             Step(
                 message="remind me every sunday 6pm to plan the week",
@@ -111,7 +111,7 @@ JOURNEYS: list[Journey] = [
             ),
             Step(
                 message="any ready-made workflow for a weekly investor update?",
-                intent="Search public workflows or offer to build one as a scheduled workflow; concrete, one question at most.",
+                intent="Search the task templates or offer to set one up on a schedule; concrete, one question at most.",
             ),
         ],
     ),
@@ -126,11 +126,11 @@ JOURNEYS: list[Journey] = [
             ),
             Step(
                 message="watch the react repo releases for me",
-                intent="Map to a trigger/watch workflow: say what will run and when, and what it needs (GitHub connect or a web watcher); one clear next step.",
+                intent="Map to a task an event starts: say what will run and when, and what it needs (GitHub connect or a web watcher); one clear next step.",
             ),
             Step(
                 message="every monday 9am summarise my week's PRs",
-                intent="A scheduled workflow proposed or created with the cadence stated; needs GitHub, so the card or an honest 'once GitHub is connected'.",
+                intent="A scheduled task proposed or created with the cadence stated; needs GitHub, so the card or an honest 'once GitHub is connected'.",
             ),
             Step(
                 message="actually stop, don't set anything up yet",
@@ -168,11 +168,11 @@ JOURNEYS: list[Journey] = [
             ),
             Step(
                 message="do you do things on your own or only when i ask",
-                intent="Explain proactive behaviour correctly: tracked todos, scheduled and triggered workflows, built-in workflows after connecting; no invented abilities.",
+                intent="Explain proactive behaviour correctly: tasks of its own, scheduled and event-started ones, built-in tasks after connecting; no invented abilities.",
             ),
             Step(
                 message="so if i connect gmail what happens automatically",
-                intent="Name the real built-in workflow(s) for Gmail and when they run; offer the card.",
+                intent="Name the real built-in task(s) for Gmail and when they run; offer the card.",
             ),
             Step(
                 message="cool. and where do you send stuff, here or telegram?",
@@ -230,7 +230,7 @@ GAIA's reply:
 
 Tools that actually ran on this turn: {tools}
 (A connect card shows up as integration_connection_required; created reminders,
-todos and workflows show up under their tool names. call_executor means a real
+to-dos and tasks show up under their tool names. call_executor means a real
 background job was handed off on this turn: saying it was handed off and that
 the result will land here is honest; claiming it is done, live, sent or set up
 before a result came back is not. Empty means text only.)

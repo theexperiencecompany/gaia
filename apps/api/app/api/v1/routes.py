@@ -47,7 +47,6 @@ from app.api.v1.endpoints import (
     payments,
     platform_auth,
     platform_links,
-    reminders,
     sandbox_execute,
     search,
     sessions,
@@ -58,15 +57,16 @@ from app.api.v1.endpoints import (
     short_links,
     skills,
     support,
-    todos,
+    task_templates,
+    tasks,
     tools,
     triggers,
     usage,
     user,
     voice,
     webhook_composio,
+    webhook_tasks,
     websocket,
-    workflows,
 )
 from app.api.v1.endpoints.integrations import router as integrations_router
 from app.config.settings import settings
@@ -117,11 +117,11 @@ router.include_router(blob.router, tags=["Blob"])
 router.include_router(notification.router, tags=["Notification"])
 router.include_router(websocket.router, tags=["WebSocket"])
 router.include_router(webhook_composio.router, tags=["Composio Webhook"])
+router.include_router(webhook_tasks.router, tags=["Tasks"])
 router.include_router(briefings.router, tags=["Briefings"])
-router.include_router(todos.router, tags=["Todos"])
-router.include_router(workflows.router, tags=["Workflows"])
+router.include_router(tasks.router, tags=["Tasks"])
+router.include_router(task_templates.router, tags=["Tasks"])
 router.include_router(triggers.router, tags=["Triggers"])
-router.include_router(reminders.router, tags=["Reminders"])
 router.include_router(short_links.router)
 router.include_router(link_content.router)
 router.include_router(openui_artifacts.router)

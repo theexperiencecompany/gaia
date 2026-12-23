@@ -403,7 +403,6 @@ class OnboardingSubdocument(BaseModel):
     writing_style: dict[str, Any] | None = None
     triage_summary: dict[str, Any] | None = None
     social_profiles: list[dict[str, Any]] = Field(default_factory=list)
-    suggested_workflows: list[str] = Field(default_factory=list)
 
     # Holo card.
     house: str | None = None
@@ -474,12 +473,6 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     feature_flags: FeatureFlagChoices | None = None
     # Self-host (local auth) accounts only; hosted users never carry a role.
     role: InstanceRole | None = None
-
-
-class UserHours(HoldsQuietHours):
-    """Projection of a user's timezone and quiet hours: all placing a daily schedule reads."""
-
-    timezone: ValidTimezone | None = None
 
 
 class NamedEmailRow(BaseModel):
@@ -568,10 +561,6 @@ class AuthenticatedUser(BaseModel):
     signup_method: AuthenticationMethod | None = None
     last_login_at: datetime | None = None
     last_login_method: AuthenticationMethod | None = None
-
-    def with_timezone(self, timezone: str) -> "AuthenticatedUser":
-        """A copy carrying the resolved home timezone (the model is frozen)."""
-        return self.model_copy(update={"timezone": timezone})
 
 
 class OnboardingStatusResponse(BaseModel):
@@ -687,7 +676,7 @@ class UpdateHoloCardColorsResponse(BaseModel):
 class PublicHoloCardResponse(BaseModel):
     """Public-facing subset of a user's profile, keyed by user id (``card_id``).
 
-    Deliberately excludes everything else on ``UserDocument`` (email, workflows,
+    Deliberately excludes everything else on ``UserDocument`` (email, tasks,
     integration state, etc.) — this endpoint is unauthenticated.
     """
 

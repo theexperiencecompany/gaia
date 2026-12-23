@@ -8,19 +8,23 @@ from app.config.oauth_config import all_integrations
 from app.constants.catalog import TRIGGERS_NAMESPACE
 from app.db.vector import trigger_catalog
 from app.db.vector.trigger_catalog import _trigger_docs
+from app.services.triggers.matchable_fields import get_matchable_trigger
 
 
-def test_every_registered_trigger_has_a_document() -> None:
+def test_every_event_has_a_document_under_the_name_a_task_listens_by() -> None:
     expected = {
-        trigger.slug
+        trigger.trigger_schema.slug
         for integration in all_integrations()
         for trigger in integration.associated_triggers or []
+        if trigger.trigger_schema is not None
     }
 
     docs = _trigger_docs()
 
     assert expected, "the integration catalog registers triggers"
     assert {doc.key for doc in docs} == expected
+    assert len(docs) == len(expected)
+    assert all(get_matchable_trigger(doc.key) for doc in docs)
 
 
 def test_a_document_carries_what_trigger_search_reads_back() -> None:
@@ -29,19 +33,24 @@ def test_a_document_carries_what_trigger_search_reads_back() -> None:
     assert doc.namespace == (TRIGGERS_NAMESPACE,)
     assert doc.index == ["rich_description"]
     assert doc.value is not None
-    assert {"slug", "name", "integration_id", "integration_name", "rich_description"} <= set(
+    assert {"event", "name", "integration_id", "integration_name", "rich_description"} <= set(
         doc.value
     )
-    assert doc.value["slug"] == doc.key
+    assert doc.value["event"] == doc.key
 
 
-@pytest.mark.parametrize("field", ["slug", "name", "integration_id", "integration_name"])
+@pytest.mark.parametrize("field", ["event", "name", "integration_id", "integration_name"])
 def test_the_fields_trigger_search_validates_are_never_empty(field: str) -> None:
     assert all(doc.value and doc.value[field] for doc in _trigger_docs())
 
 
 def _registered(monkeypatch: pytest.MonkeyPatch, *, category: str | None, description: str) -> None:
-    trigger = SimpleNamespace(slug="NEW_MAIL", name="New mail", description=description)
+    trigger = SimpleNamespace(
+        slug="NEW_MAIL",
+        name="New mail",
+        description=description,
+        trigger_schema=SimpleNamespace(slug="new_mail"),
+    )
     integration = SimpleNamespace(
         id="gmail", name="Gmail", category=category, associated_triggers=[trigger]
     )
@@ -56,7 +65,7 @@ def test_a_trigger_document_holds_exactly_the_fields_search_reads_back(
     (doc,) = _trigger_docs()
 
     assert doc.value == {
-        "slug": "NEW_MAIL",
+        "event": "new_mail",
         "name": "New mail",
         "description": "Fires on a new message",
         "integration_id": "gmail",

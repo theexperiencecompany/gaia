@@ -24,6 +24,7 @@ from app.config.settings import settings
 from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import upgrade_to_head
 from app.db.tables import metadata
+from app.db.tables.retired import RETIRED_TABLES
 
 FROM_MODELS = "gaia_parity_models"
 FROM_MIGRATIONS = "gaia_parity_migrations"
@@ -97,7 +98,7 @@ async def _catalog(database: str) -> Catalog:
             rows |= {
                 (kind, str(table), str(name), str(definition).removesuffix(NOT_VALID))
                 for table, name, definition in result
-                if str(table) not in LIBRARY_TABLES
+                if str(table) not in RETIRED_TABLES.union(LIBRARY_TABLES)
             }
     await engine.dispose()
     return rows

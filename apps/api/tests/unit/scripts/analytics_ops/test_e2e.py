@@ -40,7 +40,7 @@ AGENT_WEB: dict[str, object] = {**WEB, "actor": "agent"}
 AGENT_BOT: dict[str, object] = {**BOT, "actor": "agent"}
 CONVERSATION = "6d3dbe42-7de8-4f11-a897-fedb2cb44193"
 BOT_CONVERSATION = "2014a5eb-fff2-4414-9a74-530e562a9f96"
-WORKFLOW_CONVERSATION = "acd858d4-2d9b-46a6-ade1-ca7de0f1ada1"
+TASK_CONVERSATION = "acd858d4-2d9b-46a6-ade1-ca7de0f1ada1"
 TURN: dict[str, object] = {"conversation_id": CONVERSATION, "mode": "interactive", "agent": "comms"}
 BOT_TURN: dict[str, object] = {
     "conversation_id": BOT_CONVERSATION,
@@ -61,8 +61,8 @@ ARTIFACT_CREATED: dict[str, object] = {
     "first_component_ms": 2600.0,
     "total_ms": 5200.0,
 }
-WORKFLOW_RUN: dict[str, object] = {
-    "conversation_id": WORKFLOW_CONVERSATION,
+TASK_RUN: dict[str, object] = {
+    "conversation_id": TASK_CONVERSATION,
     "mode": "background",
     "agent": "comms",
 }
@@ -149,24 +149,21 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
         },
     ),
     (
-        "workflow:created",
+        "task:created",
         {
             **WEB,
-            "origin": "user_created",
-            "steps_count": 1,
-            "generated_immediately": False,
-            "delivery": "now",
-            "trigger_type": "manual",
+            "assignee": "gaia",
+            "origin": "app",
+            "is_reminder": False,
+            "has_due_date": False,
+            "is_subtask": False,
+            "trigger_kinds": [],
         },
     ),
-    ("workflow:executed", WEB),
-    # The ARQ worker's run of that workflow.
-    (
-        "chat:conversation_created",
-        {**AGENT_WEB, "is_system_generated": True, "system_purpose": "workflow_execution"},
-    ),
-    ("agent:run_started", {**AGENT_WEB, **WORKFLOW_RUN}),
-    ("agent:run_completed", {**AGENT_WEB, **WORKFLOW_RUN}),
+    ("task:ran", {**WEB, "cause": "manual", "is_system": False}),
+    # The ARQ worker's run of that task.
+    ("agent:run_started", {**AGENT_WEB, **TASK_RUN}),
+    ("agent:run_completed", {**AGENT_WEB, **TASK_RUN}),
     (
         "settings:briefing_schedule_updated",
         {
@@ -181,16 +178,18 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
         },
     ),
     (
-        "workflow:created",
+        "task:created",
         {
             **WEB,
-            "origin": "user_created",
-            "steps_count": 1,
-            "generated_immediately": False,
-            "delivery": "now",
-            "trigger_type": "manual",
+            "assignee": "gaia",
+            "origin": "app",
+            "is_reminder": False,
+            "has_due_date": False,
+            "is_subtask": False,
+            "trigger_kinds": ["schedule"],
         },
     ),
+    ("task:updated", {**WEB, "fields": ["delivery"]}),
     ("settings:briefs_off_blocked", {**WEB, "workflow_count": 1, "via": "settings"}),
     (
         "settings:briefs_off_resolved",
@@ -250,16 +249,15 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ),
     ("artifact:pdf_exported", {**WEB_SERVER, "kind": "dashboard", "pages": 1}),
     (
-        "todos:created",
+        "task:created",
         {
             **WEB,
-            "priority": "none",
+            "assignee": "user",
+            "origin": "app",
+            "is_reminder": False,
             "has_due_date": False,
-            "has_description": False,
-            "labels_count": 0,
-            "subtasks_count": 0,
-            "has_project": False,
-            "is_sub_todo": False,
+            "is_subtask": False,
+            "trigger_kinds": [],
         },
     ),
     (
@@ -372,9 +370,9 @@ def test_questions_answered_without_where_they_heard_of_gaia_fails() -> None:
 
 
 def test_a_missing_event_fails() -> None:
-    events = [event for event in CLEAN if event[0] != "workflow:executed"]
+    events = [event for event in CLEAN if event[0] != "task:ran"]
 
-    assert _judge(events) == ["workflow: workflow:executed: arrived 0x, expected 1x"]
+    assert _judge(events) == ["task run: task:ran [cause=manual]: arrived 0x, expected 1x"]
 
 
 def test_a_browser_event_outside_the_browsers_session_fails() -> None:
@@ -399,9 +397,9 @@ def test_a_property_the_catalog_does_not_declare_fails() -> None:
 
 
 def test_a_property_of_the_wrong_kind_fails_catalog_validation() -> None:
-    [failure] = _judge(_with(_index("workflow:created"), steps_count="one"))
+    [failure] = _judge(_with(_index("task:created"), is_reminder="maybe"))
 
-    assert failure.startswith("workflow: workflow:created: catalog validation")
+    assert failure.startswith("task run: task:created [assignee=gaia]: catalog validation")
 
 
 @pytest.mark.parametrize(
@@ -472,12 +470,12 @@ def test_a_query_that_fills_the_row_cap_stops_the_run() -> None:
         e2e.fetch(reader, stack, datetime.now(UTC))
 
 
-def test_a_workflow_run_the_worker_never_finished_fails() -> None:
-    events = [event for event in CLEAN if event[1].get("conversation_id") != WORKFLOW_CONVERSATION]
+def test_a_task_run_the_worker_never_finished_fails() -> None:
+    events = [event for event in CLEAN if event[1].get("conversation_id") != TASK_CONVERSATION]
 
     assert _judge(events) == [
-        "workflow: agent:run_started [surface=web, mode=background]: arrived 0x, expected 1x",
-        "workflow: agent:run_completed [surface=web, mode=background]: arrived 0x, expected 1x",
+        "task run: agent:run_started [surface=web, mode=background]: arrived 0x, expected 1x",
+        "task run: agent:run_completed [surface=web, mode=background]: arrived 0x, expected 1x",
     ]
 
 

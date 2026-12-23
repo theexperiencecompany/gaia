@@ -1,10 +1,4 @@
-"""The daily brief and weekly digest workflows every user gets are built as the product shows them.
-
-They are provisioned at onboarding, not on connect, and the user meets them as two
-cards in their workflow list. The provisioner's tests pass fake factories, so a wrong
-title, a dropped description or a disabled trigger here would first surface on a
-real user's workflow page.
-"""
+"""The daily brief and the weekly digest as the tasks every user gets."""
 
 from __future__ import annotations
 
@@ -13,109 +7,51 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.briefing import (
-    DAILY_BRIEFING_WORKFLOW_KEY,
-    WEEKLY_DIGEST_WORKFLOW_KEY,
+    DAILY_BRIEFING_TASK_KEY,
+    WEEKLY_DIGEST_TASK_KEY,
 )
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskAssignee, TaskDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.models.briefing_state_models import BriefingStateDocument
 from app.models.user_models import UserDocument
-from app.models.workflow_models import CreateWorkflowRequest, TriggerType
+from app.schemas.tasks import ScheduleTriggerInput
+from app.services.system_workflows.behaviour import SystemTask
 from app.services.system_workflows.definitions.briefing import (
     BRIEFING_BEHAVIOURS,
-    BRIEFING_SYSTEM_WORKFLOWS,
+    BRIEFING_SYSTEM_TASKS,
 )
 from app.workers.brief_slots import slot_minute
 from tests.brief_schedule_helpers import WEEKDAYS
 from tests.factories import make_user_id
 
 
-def _built(key: str) -> CreateWorkflowRequest:
-    return next(factory() for registered, factory in BRIEFING_SYSTEM_WORKFLOWS if registered == key)
-
-
 @pytest.mark.unit
-class TestBriefingSystemWorkflows:
-    def test_the_registry_holds_exactly_the_daily_brief_and_the_weekly_digest(self) -> None:
-        assert [key for key, _ in BRIEFING_SYSTEM_WORKFLOWS] == [
-            DAILY_BRIEFING_WORKFLOW_KEY,
-            WEEKLY_DIGEST_WORKFLOW_KEY,
+class TestTheBriefsAsTasks:
+    def test_there_are_exactly_the_daily_brief_and_the_weekly_digest(self) -> None:
+        assert [(made.key, made.request.title) for made in BRIEFING_SYSTEM_TASKS] == [
+            (DAILY_BRIEFING_TASK_KEY, "Daily Briefing"),
+            (WEEKLY_DIGEST_TASK_KEY, "Weekly Digest"),
         ]
 
-    @pytest.mark.parametrize("key", [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY])
-    def test_each_is_a_silent_schedule_system_workflow_under_its_key(self, key: str) -> None:
-        built = _built(key)
+    @pytest.mark.parametrize("made", BRIEFING_SYSTEM_TASKS, ids=lambda made: made.key)
+    def test_each_is_gaias_and_silent_for_it_delivers_itself(self, made: SystemTask) -> None:
+        assert made.request.assignee is TaskAssignee.GAIA
+        assert made.request.delivery is TaskDelivery.SILENT
 
-        assert built.system_workflow_key == key
-        # The brief delivers itself; a notifying run would double every morning.
-        assert built.delivery is WorkflowDelivery.SILENT
-        assert built.trigger_config is not None
-        assert built.trigger_config.type is TriggerType.SCHEDULE
-
-    def test_the_daily_brief_card_reads_as_the_morning_brief(self) -> None:
-        built = _built(DAILY_BRIEFING_WORKFLOW_KEY)
-
-        assert built.title == "Daily Briefing"
-        assert built.description == (
-            "Your morning brief: curates your list, looks back at yesterday, and plans today."
-        )
-        assert built.prompt == (
-            "Generate the user's daily briefing: curate the todo list, compare yesterday's "
-            "plan to what actually happened, and plan today's work within budget. Emit one "
-            "structured briefing payload."
-        )
-        assert [(step.title, step.category, step.description) for step in built.steps or []] == [
-            (
-                "Curate, look back, and plan",
-                "gaia",
-                "Compare yesterday's briefing to completed todos and workflow runs, "
-                "then plan today's items within budget.",
-            )
+    def test_they_default_to_eight_each_day_and_sunday_at_five(self) -> None:
+        crons = [
+            trigger.cron
+            for made in BRIEFING_SYSTEM_TASKS
+            for trigger in made.request.triggers
+            if isinstance(trigger, ScheduleTriggerInput)
         ]
-
-    def test_the_weekly_digest_card_reads_as_the_sunday_zoom_out(self) -> None:
-        built = _built(WEEKLY_DIGEST_WORKFLOW_KEY)
-
-        assert built.title == "Weekly Digest"
-        assert built.description == "Sunday zoom-out: your week's completed work."
-        assert built.prompt == (
-            "Generate the user's weekly digest: summarize the week's completed work (by GAIA "
-            "and by the user). Emit one structured payload."
-        )
-        assert [(step.title, step.category, step.description) for step in built.steps or []] == [
-            (
-                "Summarize the week",
-                "gaia",
-                "Aggregate the week's completed todos (GAIA's and the user's) and "
-                "compile the weekly digest payload.",
-            )
-        ]
-
-    def test_the_daily_brief_defaults_to_every_day_at_8(self) -> None:
-        trigger = _built(DAILY_BRIEFING_WORKFLOW_KEY).trigger_config
-
-        assert trigger is not None
-        assert trigger.cron_expression == "0 8 * * *"
-
-    def test_the_weekly_digest_runs_on_the_weekly_cron(self) -> None:
-        trigger = _built(WEEKLY_DIGEST_WORKFLOW_KEY).trigger_config
-
-        assert trigger is not None
-        assert trigger.cron_expression == "0 17 * * 0"
-
-    @pytest.mark.parametrize("key", [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY])
-    def test_a_fresh_build_mints_new_step_ids_so_two_users_never_share_one(self, key: str) -> None:
-        first = [step.id for step in _built(key).steps or []]
-        second = [step.id for step in _built(key).steps or []]
-
-        assert all(first)
-        assert set(first).isdisjoint(second)
+        assert crons == ["0 8 * * *", "0 17 * * 0"]
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("key", "cron"),
-    [(DAILY_BRIEFING_WORKFLOW_KEY, "8 * * 1-5"), (WEEKLY_DIGEST_WORKFLOW_KEY, "17 * * 0")],
+    [(DAILY_BRIEFING_TASK_KEY, "8 * * 1-5"), (WEEKLY_DIGEST_TASK_KEY, "17 * * 0")],
 )
 async def test_a_brief_runs_on_the_cron_its_users_schedule_gives_it(key: str, cron: str) -> None:
     cron_for = BRIEFING_BEHAVIOURS[key].cron_for

@@ -1,21 +1,16 @@
 """Shared building blocks for VFS materializers under /workspace/.
 
-The two materializers (gaia_tasks_vfs, user_todos_vfs) project Postgres state
-into JuiceFS as a hash-gated tree of folders, differing only in the per-doc
-body fields, the active-set filter, the on-disk path constants, and the
-GUIDE.md/index.md prose.
-
-Everything else — slug/shortid naming, marker read/write, the shutil.rmtree
-chmod-and-retry hook, meta-JSON encoding, the "only rewrite if changed" guard
-— is identical and lives here. Keep this module dependency-free (no app
+The materializers (tasks, memory) project Postgres state into JuiceFS as a
+hash-gated tree. Slug/shortid naming, marker read/write, the shutil.rmtree
+chmod-and-retry hook, meta-JSON encoding and the "only rewrite if changed" guard
+live here. Keep this module dependency-free (no app
 imports) so it stays cheap to load and safe to reference from anywhere in
 app.services.storage.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import datetime
+from collections.abc import Callable, Mapping
 import hashlib
 import json
 from pathlib import Path
@@ -58,21 +53,6 @@ class VfsProjection(TypedDict):
     id: str
 
 
-class TodoProjectionMeta(TypedDict):
-    """The meta.json fields every todo projection carries, as its Postgres glue builds them from a TodoDocument."""
-
-    title: str
-    completed: bool
-    completed_at: datetime | None
-    priority: str
-    due_date: datetime | None
-    due_date_timezone: str | None
-    labels: list[str]
-    project_id: str | None
-    created_at: datetime | None
-    updated_at: datetime | None
-
-
 # ====================================================================
 # naming
 # ====================================================================
@@ -108,24 +88,10 @@ def folder_name(doc_id: str, title: str | None) -> str:
 # ====================================================================
 
 
-def hash_meta_only(meta: TodoProjectionMeta) -> str:
+def hash_meta(meta: Mapping[str, object]) -> str:
     """sha256 of the canonical JSON encoding of meta."""
     payload = json.dumps(meta, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
-
-
-def hash_body_with_meta(*bodies: str, meta: TodoProjectionMeta) -> str:
-    """sha256 of each body then meta, NUL-separated.
-
-    Used by materializers that project a body bigger than just the
-    metadata (currently only gaia_tasks_vfs).
-    """
-    h = hashlib.sha256()
-    for body in bodies:
-        h.update(body.encode("utf-8"))  # pragma: no mutate — codec names are case-insensitive
-        h.update(b"\x00")
-    h.update(json.dumps(meta, sort_keys=True, default=str).encode("utf-8"))
-    return h.hexdigest()
 
 
 def catalog_signature(per_doc: dict[str, str]) -> str:
@@ -247,17 +213,6 @@ def write_rw_body(target: Path, content: str) -> None:
     target.chmod(RW_MODE)
 
 
-def meta_body(meta: TodoProjectionMeta) -> str:
+def meta_body(meta: Mapping[str, object]) -> str:
     """Serialize meta to canonical JSON for on-disk storage."""
     return json.dumps(meta, sort_keys=True, default=str, indent=2) + "\n"
-
-
-# ====================================================================
-# index rendering
-# ====================================================================
-
-
-def updated_at_key(meta: TodoProjectionMeta) -> str:
-    """Sort key for index.md — updated_at, then created_at, then ""."""
-    stamp = meta["updated_at"] or meta["created_at"]
-    return stamp.isoformat() if stamp else ""

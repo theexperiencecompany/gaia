@@ -1,6 +1,6 @@
 """Mail series, from what the Inbox desk stores: threads it took on and closed per day, and today's sort.
 
-Each mail thread the desk takes on is a Gmail-thread todo, opened when it took the thread
+Each mail thread the desk takes on is a Gmail-thread task, opened when it took the thread
 and completed when the thread was handled. Each email the arrival gate or the desk sorted
 keeps its verdict for two days; the last day's verdicts, by bucket, are how the mail
 that arrived since yesterday was sorted.

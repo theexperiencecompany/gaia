@@ -25,16 +25,14 @@ from shared.py.analytics.catalog import (
     memory,
     notifications,
     onboarding,
-    reminders,
     search,
     settings,
     short_links,
     support,
-    todos,
+    tasks,
     triggers,
     ui,
     voice,
-    workflows,
 )
 from shared.py.analytics.catalog.base import AnalyticsEvent, registered_events
 
@@ -57,16 +55,14 @@ DOMAIN_MODULES = (
     memory,
     notifications,
     onboarding,
-    reminders,
     search,
     settings,
     short_links,
     support,
-    todos,
+    tasks,
     triggers,
     ui,
     voice,
-    workflows,
 )
 
 CATALOG: Mapping[str, type[AnalyticsEvent]] = dict(sorted(registered_events().items()))

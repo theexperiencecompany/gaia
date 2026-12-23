@@ -28,7 +28,7 @@ from app.agents.core.background import executor_runner
 from app.agents.core.background.executor_runner import _ExecutorResult
 from app.agents.core.background.session import ExecutorRun, RunKind
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
-from app.agents.prompts import todo_prompts
+from app.agents.prompts import task_run_prompts
 from app.agents.tools import manual_tool
 from app.constants.general import ASK_USER_TOOL_NAME, EXECUTOR_INTEGRATION_ID
 from app.constants.llm import (
@@ -58,11 +58,11 @@ from tests.e2e._harness.graph_run import (
 pytestmark = pytest.mark.e2e
 
 #: A brief whose todo wakes GAIA again on its own, so a schedule finish needs no work this run.
-_WAKES_AGAIN = f"Execute the scheduled task: wrap up\n\n{todo_prompts.TODO_WAKES_AGAIN_BRIEF}"
+_WAKES_AGAIN = f"Execute the scheduled task: wrap up\n\n{task_run_prompts.TASK_WAKES_AGAIN_BRIEF}"
 
 
 def plan(*contents: str, plan_id: str = "p1") -> ToolCall:
-    return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, plan_id)
+    return call("plan_steps", {"steps": [{"content": c} for c in contents]}, plan_id)
 
 
 class TestToolsBoundFromTurnOne:
@@ -75,8 +75,8 @@ class TestToolsBoundFromTurnOne:
     @pytest.mark.parametrize(
         "tool",
         [
-            "plan_tasks",
-            "update_tasks",
+            "plan_steps",
+            "update_steps",
             "activate_integration",
             "retrieve_tools",
             # spawn_subagent comes from the middleware stack, not
@@ -114,8 +114,8 @@ class TestMixedTurns:
             [
                 [
                     {
-                        "name": "plan_tasks",
-                        "args": {"tasks": [{"content": "step one"}]},
+                        "name": "plan_steps",
+                        "args": {"steps": [{"content": "step one"}]},
                         "id": "p1",
                     },
                     {"name": "web_search_tool", "args": {"query": "cats"}, "id": "s1"},
@@ -125,7 +125,7 @@ class TestMixedTurns:
         ) as graph:
             run = await run_graph(graph, "plan and search")
 
-        assert run.ran("plan_tasks"), "the bound tool was dropped because a sibling was unbound"
+        assert run.ran("plan_steps"), "the bound tool was dropped because a sibling was unbound"
         assert [t["content"] for t in run.todos] == ["step one"]
         assert REJECT_NODE in run.nodes()
         assert not run.ran("web_search_tool")
@@ -136,8 +136,8 @@ class TestMixedTurns:
             [
                 [
                     {
-                        "name": "plan_tasks",
-                        "args": {"tasks": [{"content": "step one"}]},
+                        "name": "plan_steps",
+                        "args": {"steps": [{"content": "step one"}]},
                         "id": "p1",
                     },
                     {"name": "web_search_tool", "args": {"query": "cats"}, "id": "s1"},
@@ -147,20 +147,20 @@ class TestMixedTurns:
         ) as graph:
             run = await run_graph(graph, "plan and search")
 
-        assert run.result_for("plan_tasks")
+        assert run.result_for("plan_steps")
         assert "web_search_tool" in " ".join(run.results_from(REJECT_NODE))
 
 
 class TestTodoState:
     async def test_planning_writes_the_todos_channel(self):
-        """plan_tasks is a state-mutating tool: its whole effect is the todos channel."""
+        """plan_steps is a state-mutating tool: its whole effect is the todos channel."""
         async with executor_graph(
             [plan("draft the email", "send it"), asked("Planned. Shall I go ahead?")]
         ) as graph:
             run = await run_graph(graph, "email my landlord")
 
         assert [t["content"] for t in run.todos] == ["draft the email", "send it"]
-        assert run.ran("plan_tasks")
+        assert run.ran("plan_steps")
 
     async def test_the_first_task_starts_in_progress_and_the_rest_wait(self):
         """All-pending or all-in-progress would both be wrong."""
@@ -170,7 +170,7 @@ class TestTodoState:
         assert [t["status"] for t in run.todos] == ["in_progress", "pending", "pending"]
 
     async def test_each_task_gets_its_own_id(self):
-        """update_tasks addresses tasks by id; duplicates would land an update on the wrong row."""
+        """update_steps addresses tasks by id; duplicates would land an update on the wrong row."""
         async with executor_graph([plan("one", "two", "three"), "Planned."]) as graph:
             run = await run_graph(graph, "do three things")
 
@@ -185,7 +185,7 @@ class TestTodoState:
         ) as graph:
             run = await run_graph(graph, "email my landlord")
 
-        result = run.result_for("plan_tasks") or ""
+        result = run.result_for("plan_steps") or ""
         assert not result.startswith("Command("), (
             "the tool's Command was rendered into the tool message instead of applied"
         )
@@ -195,14 +195,14 @@ class TestTodoState:
         async with executor_graph(
             [
                 plan("first", "second"),
-                call("update_tasks", {"updates": [{"content": "third"}]}, call_id="u1"),
+                call("update_steps", {"updates": [{"content": "third"}]}, call_id="u1"),
                 "Done.",
             ]
         ) as graph:
             run = await run_graph(graph, "do three things")
 
         assert [t["content"] for t in run.todos] == ["first", "second", "third"]
-        assert "no changes" not in (run.result_for("update_tasks") or "")
+        assert "no changes" not in (run.result_for("update_steps") or "")
 
     async def test_planning_reports_the_plan_back_to_the_model(self):
         async with executor_graph(
@@ -210,22 +210,22 @@ class TestTodoState:
         ) as graph:
             run = await run_graph(graph, "email my landlord")
 
-        result = run.result_for("plan_tasks")
+        result = run.result_for("plan_steps")
         assert result is not None
-        assert "2 tasks" in result
+        assert "2 steps" in result
         assert "draft the email" in result
 
     async def test_planning_nothing_leaves_the_channel_empty(self):
         """An empty plan must not crash the tool or fabricate a task."""
-        async with executor_graph([call("plan_tasks", {"tasks": []}, call_id="p1"), "ok"]) as graph:
+        async with executor_graph([call("plan_steps", {"steps": []}, call_id="p1"), "ok"]) as graph:
             run = await run_graph(graph, "nothing to do")
 
         assert run.todos == []
-        assert run.ran("plan_tasks")
+        assert run.ran("plan_steps")
 
 
 class TestPlanInTheThread:
-    """The plan reaches the model as plan_tasks' result, written into the thread where it was set.
+    """The plan reaches the model as plan_steps' result, written into the thread where it was set.
 
     No hook re-renders it before each call: the next request extends the
     previous one, so the plan the model reads is the ToolMessage itself.
@@ -238,7 +238,7 @@ class TestPlanInTheThread:
             run = await run_graph(graph, "email my landlord")
 
         [plan_result] = [
-            m for m in run.last_prompt() if isinstance(m, ToolMessage) and m.name == "plan_tasks"
+            m for m in run.last_prompt() if isinstance(m, ToolMessage) and m.name == "plan_steps"
         ]
         assert "draft the email" in str(plan_result.content)
         assert "send it" in str(plan_result.content)
@@ -296,8 +296,8 @@ class TestTermination:
             [
                 [
                     {
-                        "name": "plan_tasks",
-                        "args": {"tasks": [{"content": "late"}]},
+                        "name": "plan_steps",
+                        "args": {"steps": [{"content": "late"}]},
                         "id": "p1",
                     },
                     {
@@ -349,7 +349,7 @@ class TestRecursionWrapup:
     async def test_the_model_is_warned_before_it_runs_out_of_steps(self):
         """The warning is the model's one chance to wrap up before the recursion limit kills the run."""
         async with executor_graph(
-            [call("plan_tasks", {"tasks": []}, call_id=f"c{i}") for i in range(30)]
+            [call("plan_steps", {"steps": []}, call_id=f"c{i}") for i in range(30)]
         ) as graph:
             run = await run_graph(graph, "a long job", recursion_limit=10)
 
@@ -397,7 +397,7 @@ class TestRecursionWrapup:
         """remaining_steps is a managed value: echoing it back was dropped with a warning every step."""
         caplog.set_level(logging.WARNING, logger="langgraph")
         async with executor_graph(
-            [call("read_manual", {"topic": "goals"}, call_id="c1"), "Read it."]
+            [call("read_manual", {"topic": "tasks"}, call_id="c1"), "Read it."]
         ) as graph:
             await run_graph(graph, "read the goals manual")
 
@@ -406,7 +406,7 @@ class TestRecursionWrapup:
 
 
 #: Two topics alternated so consecutive calls differ and the repeat guard stays out of it.
-_TOPICS = ("goals", "memory")
+_TOPICS = ("tasks", "memory")
 WRAPUP_REPORT = "Report: checked everything, nothing left to do."
 _WRAPUP_MARKER = "almost out of steps"
 #: Tool turns a slow model still takes after it is first warned, before it answers.
@@ -515,7 +515,7 @@ class _LoopsUntilToolless(StreamingScriptedModel):
         bound, self._tools_bound = self._tools_bound, False
         turn = len(self._prompts)
         message = (
-            AIMessage(content="", tool_calls=[call("read_manual", {"topic": "goals"}, f"l{turn}")])
+            AIMessage(content="", tool_calls=[call("read_manual", {"topic": "tasks"}, f"l{turn}")])
             if bound
             else AIMessage(content=STALL_REPORT)
         )
@@ -557,7 +557,7 @@ class TestARepeatedCallIsNotRerun:
     async def test_the_call_past_the_repeat_limit_never_reaches_the_tool(self):
         repeats = LOOP_GUARD_STOP_REPEAT + 2
         script: list[Any] = [
-            call("read_manual", {"topic": "goals"}, call_id=f"r{i}") for i in range(repeats)
+            call("read_manual", {"topic": "tasks"}, call_id=f"r{i}") for i in range(repeats)
         ]
         with patch.object(manual_tool, "get_manual", wraps=manual_tool.get_manual) as reads:
             async with executor_graph([*script, "Read it."]) as graph:
@@ -582,7 +582,7 @@ class TestARepeatedCallIsNotRerun:
         delegations = LOOP_GUARD_STOP_REPEAT + 1
         script: list[Any] = []
         for i in range(delegations):
-            script += [call("read_manual", {"topic": "goals"}, call_id=f"d{i}"), "Read it."]
+            script += [call("read_manual", {"topic": "tasks"}, call_id=f"d{i}"), "Read it."]
         with patch.object(manual_tool, "get_manual", wraps=manual_tool.get_manual) as reads:
             async with executor_graph(script) as graph:
                 for i in range(delegations):
@@ -643,8 +643,8 @@ class TestTheFinishGateIsPerDelegation:
         )
 
 
-class TestARecurringTodoRunIsNotSentBack:
-    """Seen live: an hourly todo's run sent its reminder, declared schedule, was sent back, and sent it again."""
+class TestARepeatingTasksRunIsNotSentBack:
+    """Seen live: an hourly task's run sent its reminder, declared schedule, was sent back, and sent it again."""
 
     SCRIPT = (
         plan("remind the user to call mom"),
@@ -653,12 +653,12 @@ class TestARecurringTodoRunIsNotSentBack:
     )
 
     async def test_its_schedule_outcome_ends_the_run_on_the_first_finish(self):
-        brief = f"Execute the scheduled task: call mom\n\n{todo_prompts.TODO_WAKES_AGAIN_BRIEF}"
+        brief = f"Execute the scheduled task: call mom\n\n{task_run_prompts.TASK_WAKES_AGAIN_BRIEF}"
         async with executor_graph(self.SCRIPT) as graph:
             run = await run_graph(graph, brief)
 
         assert run.results_from(FINISH_NODE) == ["Reminded."], (
-            "the run was sent back to redo work its todo already covers"
+            "the run was sent back to redo work its schedule already covers"
         )
 
     async def test_a_schedule_with_nothing_to_wake_gaia_is_still_sent_back(self):
@@ -666,7 +666,7 @@ class TestARecurringTodoRunIsNotSentBack:
             run = await run_graph(graph, "check on me later about calling mom", recursion_limit=6)
 
         refused = run.results_from(FINISH_NODE)[0]
-        assert "schedule was declared but no tracked todo was scheduled to wake GAIA" in refused
+        assert "schedule was declared but no task of yours was left to wake you" in refused
 
 
 class TestThreadContinuity:
@@ -737,7 +737,7 @@ class TestARunPastItsTimeSlot:
 
     async def test_it_pauses_between_steps_and_its_continuation_redoes_none_of_them(self):
         script: list[Any] = [
-            call("read_manual", {"topic": "goals"}, call_id="r0"),
+            call("read_manual", {"topic": "tasks"}, call_id="r0"),
             call("read_manual", {"topic": "integrations"}, call_id="r1"),
             finished("read both manuals"),
         ]
@@ -764,4 +764,4 @@ class TestARunPastItsTimeSlot:
         assert reads_when_paused < 2, "the slot never paused the run"
         assert continued.paused is False
         assert continued.text == "read both manuals"
-        assert [c.args[0] for c in reads.call_args_list] == ["goals", "integrations"]
+        assert [c.args[0] for c in reads.call_args_list] == ["tasks", "integrations"]

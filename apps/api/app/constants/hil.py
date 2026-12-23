@@ -27,7 +27,6 @@ from app.constants.integrations import (
     PUBLISH_INTEGRATION_TOOL,
     UNPUBLISH_INTEGRATION_TOOL,
 )
-from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from shared.py.approvals import ApprovalOutcome, DecidedOutcome
 
 
@@ -206,7 +205,7 @@ HIL_PLAIN_REPLY_WORDS: Final[dict[str, ApprovalDecision]] = {
     **dict.fromkeys(("no", "n", "nope", "cancel", "deny"), "deny"),
 }
 # Phrases a plain decisions reply reads as "yes" (services/hil/reply_grammar.py): saying
-# "create" to a workflow draft approves it, and asks for no change.
+# "create" to a task draft approves it, and asks for no change.
 HIL_PLAIN_APPROVE_PHRASES: Final[tuple[str, ...]] = (
     "yes create it",
     "create it",
@@ -224,8 +223,6 @@ HILToolMessageStatus = Literal["denied", "error", "pending"]
 # timeout. Set by how long a human plausibly takes to answer a push
 # notification, NOT infrastructure — HIL gates irreversible, third-party-visible actions.
 HIL_APPROVAL_TIMEOUT_SECONDS = 6 * 60 * 60
-#: The workflow run context key carrying the approval a resumed run redeems.
-APPROVAL_TICKET_CONTEXT_KEY: Final = "approval_ticket"
 #: The most open items an agent's context lists; the rest are counted.
 OPEN_ITEMS_SHOWN = 10
 
@@ -273,8 +270,8 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
         ANSWER_OPEN_ITEM_TOOL_NAME,
         FINISH_TASK_NAME,
         ASK_USER_TOOL_NAME,
-        "plan_tasks",
-        "update_tasks",
+        "plan_steps",
+        "update_steps",
         "add_memory",
         "search_memory",
         REACT_TOOL_NAME,
@@ -414,13 +411,12 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         SET_APPROVAL_RULE_TOOL,
         GRANT_STANDING_PERMISSION_TOOL,
         REVOKE_STANDING_PERMISSION_TOOL,
-        CREATE_DRAFTED_WORKFLOW_TOOL,
     }
 )
 
 
 #: The background unit of work an approval parks, which its verdict wakes.
-BackgroundOwner = Literal["todo", "workflow"]
+BackgroundOwner = Literal["todo", "workflow", "task"]
 #: Who owns a ledger ask: a background unit of work, or an outside app's grant (CONNECTED_APP_OWNER).
 LedgerOwner = BackgroundOwner | Literal["connected_app"]
 

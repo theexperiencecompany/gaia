@@ -1,0 +1,316 @@
+"""A task that asks before it acts: what a yes, a no, silence or ticking it off does next.
+
+The conversation log is pretend (it takes the first decision, as the real one does); the ledger,
+the task and its runs are real.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
+
+from app.constants.tasks import RunCause
+from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
+from app.db.repositories.task_events import task_event_repository
+from app.models.agent_models import AgentConfigurableView
+from app.models.conversation_log_models import ApprovalDecided
+from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
+from app.models.outbox_models import TaskAsksWithdrawal
+from app.models.task_models import RunResult
+from app.services.conversation.work_log import DecisionTaken
+from app.services.conversation_service import get_or_create_task_conversation
+from app.services.hil import ledger_decide
+from app.services.hil.errors import UnknownResumeOwnerError
+from app.services.hil.resume import resume_task_after_approval
+from app.services.question_service import ask_question, open_question_of, resume_with_answer
+from app.services.tasks import reading
+from shared.py.approvals import ApprovalDecider, ApprovalOutcome, ApprovalStatus
+
+WAITING = RunResult(status="success", summary="Waiting for your approval", is_waiting=True)
+DAILY = {"kind": "schedule", "cron": "0 9 * * *"}
+
+
+@pytest.fixture
+def pooled_connections() -> bool:
+    return True
+
+
+@pytest.fixture
+async def world(pg_engine: AsyncEngine, make_user: MakeUser) -> World:
+    await make_user(ME)
+    here = World(pg_engine, datetime.now(UTC))
+    await here.move_to(here.zone)
+    return here
+
+
+@pytest.fixture(autouse=True)
+def decided() -> Iterator[dict[str, ApprovalDecided]]:
+    """Take each approval's first decision and read it back for every later one."""
+    taken: dict[str, ApprovalDecided] = {}
+
+    async def record(
+        _conversation: str,
+        _user: str,
+        approval_id: str,
+        outcome: ApprovalOutcome,
+        decider: ApprovalDecider | None,
+        *,
+        feedback: str | None = None,
+    ) -> DecisionTaken:
+        is_first = approval_id not in taken
+        if is_first:
+            taken[approval_id] = ApprovalDecided(
+                id=f"approval:{approval_id}:decided",
+                approval_id=approval_id,
+                outcome=outcome,
+                decider=decider,
+                feedback=feedback,
+            )
+        return DecisionTaken(stands=taken[approval_id], taken=is_first)
+
+    async def status(_conversation: str, _user: str, approval_id: str, _now: datetime) -> object:
+        return ApprovalStatus.APPROVED if approval_id in taken else ApprovalStatus.WAITING
+
+    with (
+        patch.object(ledger_decide, "record_approval_decided", record),
+        patch.object(ledger_decide, "logged_status", status),
+        patch.object(ledger_decide, "stopped_since_decided", AsyncMock(return_value=False)),
+    ):
+        yield taken
+
+
+async def _asks(world: World, task: str, summary: str = "Send Sam the quote") -> str:
+    """Start the task and have its run stop to ask before it acts."""
+    if task not in await world.running():
+        await world.tick()
+    approval = await _card(task, summary)
+    await world.play(task, WAITING)
+    return approval
+
+
+async def _card(task: str, summary: str = "Send Sam the quote") -> str:
+    chat = await get_or_create_task_conversation(ME, task, "Task")
+    return await approval_ledger_repository.register(
+        ApprovalProposal(
+            conversation_id=chat,
+            user_id=ME,
+            fingerprint=summary,
+            tool_name="GMAIL_SEND_EMAIL",
+            args={"to": "sam@acme.com"},
+            summary=summary,
+            owner_run_type="task",
+            owner_id=task,
+        ),
+        new_approval_id(),
+    )
+
+
+async def _row(approval: str) -> ApprovalLedgerDocument:
+    row = await approval_ledger_repository.get_by_approval_id(approval)
+    assert row is not None
+    return row
+
+
+async def _answer(approval: str, outcome: ApprovalOutcome, feedback: str | None = None) -> bool:
+    row = await _row(approval)
+    return (
+        await ledger_decide._decide(row, outcome, ApprovalDecider.USER, feedback=feedback)
+    ).taken
+
+
+async def _carry_out_what_is_owed(world: World) -> None:
+    async with world.db.begin() as connection:
+        rows = await connection.execute(
+            text("DELETE FROM outbox WHERE effect = 'task_asks' RETURNING payload")
+        )
+        owed = [TaskAsksWithdrawal.model_validate(row[0]) for row in rows]
+    for each in owed:
+        await ledger_decide.withdraw_asks_of_finished_task(each)
+
+
+async def _note_of_next_run(world: World, task: str) -> str:
+    world.now = max(world.now, datetime.now(UTC)) + MINUTE
+    await world.tick()
+    run = await world.live(task)
+    assert run.cause is RunCause.RESUME
+    [event] = await task_event_repository.of_run(run.id)
+    return str(event.payload["note"])
+
+
+async def _one_off(world: World) -> str:
+    task = await world.make({"kind": "at", "run_at": (world.now + MINUTE).isoformat()})
+    world.now += 2 * MINUTE
+    return task
+
+
+async def test_a_yes_goes_on_with_exactly_what_was_approved(world: World) -> None:
+    task = await _one_off(world)
+    approval = await _asks(world, task)
+    assert await _answer(approval, ApprovalOutcome.APPROVED)
+    note = await _note_of_next_run(world, task)
+    assert f"APPROVAL_READY {approval}: the user approved Send Sam the quote" in note
+
+
+async def test_two_taps_on_approve_start_one_run(world: World) -> None:
+    task = await _one_off(world)
+    approval = await _asks(world, task)
+    assert await _answer(approval, ApprovalOutcome.APPROVED)
+    assert not await _answer(approval, ApprovalOutcome.APPROVED)
+    await _note_of_next_run(world, task)
+    await world.play(task)
+    before = len(await world.runs(task))
+    world.now += HOUR
+    await world.tick()
+    assert len(await world.runs(task)) == before
+
+
+async def test_a_no_with_words_is_followed_not_sent_anyway(world: World) -> None:
+    task = await _one_off(world)
+    approval = await _asks(world, task)
+    await _answer(approval, ApprovalOutcome.DENIED, "make it 10% cheaper first")
+    note = await _note_of_next_run(world, task)
+    assert note.startswith("The user did not approve: Send Sam the quote.")
+    assert 'They said: "make it 10% cheaper first".' in note
+
+
+async def test_a_plain_no_to_a_daily_task_waits_for_tomorrow(world: World) -> None:
+    task = await world.make(DAILY)
+    trigger = await world.trigger(task)
+    assert trigger.next_fire_at is not None
+    world.now = trigger.next_fire_at
+    approval = await _asks(world, task)
+    await _answer(approval, ApprovalOutcome.DENIED)
+    runs = len(await world.runs(task))
+    world.now += HOUR
+    await world.tick()
+    assert len(await world.runs(task)) == runs
+    world.now += DAY
+    await world.tick()
+    assert len(await world.runs(task)) == runs + 1
+
+
+async def test_a_plain_no_to_a_one_off_still_lets_it_finish_the_rest(world: World) -> None:
+    task = await _one_off(world)
+    approval = await _asks(world, task)
+    await _answer(approval, ApprovalOutcome.DENIED)
+    assert "must not be tried another way" in await _note_of_next_run(world, task)
+
+
+async def test_an_approval_nobody_answered_lets_the_task_go_on_without_it(world: World) -> None:
+    task = await _one_off(world)
+    approval = await _asks(world, task)
+    assert await ledger_decide.expire_ledger_approval(await _row(approval))
+    assert "never answered" in await _note_of_next_run(world, task)
+
+
+@pytest.mark.regression
+async def test_ticking_a_task_off_takes_its_card_back(world: World) -> None:
+    """You sent the quote yourself and ticked it off: the card stayed, and a yes to it did nothing."""
+    task = await _one_off(world)
+    approval = await _asks(world, task)
+    assert (await reading.asks_of(ME))[task].id == approval
+    await world.change(task, is_done=True)
+    await _carry_out_what_is_owed(world)
+    assert (await _row(approval)).outcome is ApprovalOutcome.WITHDRAWN
+    assert not await _answer(approval, ApprovalOutcome.APPROVED)
+    world.now += HOUR
+    assert await world.tick() == 0
+
+
+async def test_only_the_finished_tasks_cards_are_taken_back(world: World) -> None:
+    done, other = await _one_off(world), await _one_off(world)
+    gone, kept = await _asks(world, done), await _asks(world, other)
+    await world.change(done, is_done=True)
+    await _carry_out_what_is_owed(world)
+    assert (await _row(gone)).outcome is ApprovalOutcome.WITHDRAWN
+    assert (await _row(kept)).outcome is None
+
+
+async def test_a_task_opened_again_at_once_keeps_its_card(world: World) -> None:
+    """Ticked by mistake and undone a second later: the ask is still wanted."""
+    task = await _one_off(world)
+    approval = await _asks(world, task)
+    await world.change(task, is_done=True)
+    await world.change(task, is_done=False)
+    await _carry_out_what_is_owed(world)
+    assert (await _row(approval)).outcome is None
+    assert await _answer(approval, ApprovalOutcome.APPROVED)
+    assert "APPROVAL_READY" in await _note_of_next_run(world, task)
+
+
+async def test_an_ask_made_after_the_task_was_ticked_off_is_taken_back_too(world: World) -> None:
+    """The run was still going when you ticked it off, and only then stopped to ask."""
+    task = await _one_off(world)
+    await world.tick()
+    await world.change(task, is_done=True)
+    await _carry_out_what_is_owed(world)
+    approval = await _card(task)
+    await world.play(task, WAITING)
+    await _carry_out_what_is_owed(world)
+    assert (await _row(approval)).outcome is ApprovalOutcome.WITHDRAWN
+
+
+async def test_ticking_a_task_off_closes_its_question(world: World) -> None:
+    task = await _one_off(world)
+    await world.tick()
+    chat = await get_or_create_task_conversation(ME, task, "Task")
+    asked = await ask_question(
+        AgentConfigurableView(
+            execution_mode="background",
+            task_run_id="run",
+            active_task_id=task,
+            conversation_id=chat,
+            user_id=ME,
+        ),
+        ME,
+        "Which Sam?",
+        about="the recipient",
+    )
+    assert asked is not None
+    await world.play(task, WAITING)
+    await world.change(task, is_done=True)
+    assert await open_question_of(ME, asked.waiter, task) is None
+    assert not await resume_with_answer(asked, "Sam Lee", "reply")
+
+
+async def test_a_subtasks_card_goes_with_its_parent(world: World) -> None:
+    parent = await world.make()
+    child = await world.make(
+        {"kind": "at", "run_at": (world.now + MINUTE).isoformat()}, parent_id=parent
+    )
+    world.now += 2 * MINUTE
+    approval = await _asks(world, child)
+    await world.change(parent, is_done=True)
+    await _carry_out_what_is_owed(world)
+    assert (await _row(approval)).outcome is ApprovalOutcome.WITHDRAWN
+
+
+async def test_a_paused_tasks_card_still_works(world: World) -> None:
+    task = await world.make(DAILY)
+    trigger = await world.trigger(task)
+    assert trigger.next_fire_at is not None
+    world.now = trigger.next_fire_at
+    approval = await _asks(world, task)
+    await world.change(task, is_paused=True)
+    await _carry_out_what_is_owed(world)
+    assert await _answer(approval, ApprovalOutcome.APPROVED)
+    assert "APPROVAL_READY" in await _note_of_next_run(world, task)
+
+
+async def test_a_yes_for_something_that_is_no_task_fails_loud(
+    world: World, decided: dict[str, ApprovalDecided]
+) -> None:
+    task = await _one_off(world)
+    row = (await _row(await _card(task))).model_copy(update={"owner_run_type": "todo"})
+    yes = ApprovalDecided(
+        id="d", approval_id=row.approval_id, outcome=ApprovalOutcome.APPROVED, decider=None
+    )
+    with pytest.raises(UnknownResumeOwnerError):
+        await resume_task_after_approval(row, yes)

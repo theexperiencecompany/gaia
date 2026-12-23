@@ -129,7 +129,7 @@ run = "uv sync --group backend --group dev"
 
 [tasks."seed:workflows"]
 description = "Seed the explore workflow templates (Postgres)"
-run = "uv run --group backend python scripts/seed_explore_workflows.py"
+run = "uv run --group backend python -m scripts.seed_task_templates --apply"
 
 [tasks."test:unit"]
 description = "Run unit tests only (no real services needed)"

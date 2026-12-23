@@ -1,10 +1,10 @@
 import Image from "next/image";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PastWorkflowCard } from "@/features/chat/components/bubbles/PastWorkflowCard";
 import SelectedCalendarEventIndicator from "@/features/chat/components/composer/SelectedCalendarEventIndicator";
 import SelectedReplyIndicator from "@/features/chat/components/composer/SelectedReplyIndicator";
 import SelectedToolIndicator from "@/features/chat/components/composer/SelectedToolIndicator";
-import SelectedWorkflowIndicator from "@/features/chat/components/composer/SelectedWorkflowIndicator";
 import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
 import { useChatBubbleUser } from "@/features/chat/hooks/useChatBubbleUser";
 import { cn } from "@/lib/utils";
@@ -66,7 +66,10 @@ function BubbleIndicators({
 
       {selectedWorkflow && (
         <div className="flex justify-end">
-          <SelectedWorkflowIndicator workflow={selectedWorkflow} />
+          <PastWorkflowCard
+            title={selectedWorkflow.title}
+            description={selectedWorkflow.description}
+          />
         </div>
       )}
 

@@ -49,9 +49,9 @@ class ConversationDocument(OwnedDocument, ConversationModel):
     starred: bool = False
     # Derived on read from the log's state (never stored): live work awaits the user's approval.
     awaiting_approval: bool = Field(default=False, exclude=True)
-    # The tracked todo whose chat this is: its runs execute here. Such a chat is
-    # reached only from its todo, never listed (see _listed). Set once at creation.
-    todo_id: str | None = None
+    # The task whose runs happen here. One GAIA opened for it is reached only from the task,
+    # never listed. Set once at creation.
+    task_id: str | None = None
     # The connected app's grant whose ask_gaia opened this conversation: only it may continue
     # or read it over MCP. Set once at creation.
     connected_app_grant_id: str | None = None
@@ -65,8 +65,9 @@ class ConversationDocument(OwnedDocument, ConversationModel):
 
     @property
     def listed(self) -> bool:
-        """Whether the conversation list shows it: a bot chat lives on its platform, a todo's chat on its todo."""
-        return self.todo_id is None and self.source not in BOT_CONVERSATION_SOURCES
+        """Whether the conversation list shows it: a bot chat lives on its platform, a task's chat on its task."""
+        is_task_chat = self.task_id is not None and self.source is ConversationSource.BACKGROUND
+        return not is_task_chat and self.source not in BOT_CONVERSATION_SOURCES
 
 
 class ConversationUpdate(BaseModel):
@@ -207,9 +208,9 @@ class ConversationSyncRow(ConversationEntriesPage, SystemPurposed):
     artifacts: list[ArtifactRegistryEntry] = Field(default_factory=list)
     # Live work in the conversation awaits the user's approval: the sidebar's dot.
     awaiting_approval: bool = False
-    todo_id: str | None = None
+    task_id: str | None = None
     source: ConversationSource | None = None
-    # False for a chat the conversation list never shows (a todo's, a bot's): absent there is not deleted.
+    # False for a chat the conversation list never shows (a task's, a bot's): absent there is not deleted.
     listed: bool
 
 
@@ -218,7 +219,7 @@ class BatchSyncResponse(ResponseModel):
 
     conversations: list[ConversationSyncRow] = Field(default_factory=list)
     # Requested ids the user has no conversation for: a client drops them, as it
-    # cannot learn of a deleted chat that is never listed (a tracked todo's).
+    # cannot learn of a deleted chat that is never listed (a task's).
     missing: list[str] = Field(default_factory=list)
 
 

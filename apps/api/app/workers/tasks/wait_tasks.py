@@ -1,7 +1,7 @@
 """Pick a waiter back up once the user did what GAIA asked, from the job report_wait_met queued.
 
 Each WaiterKind resumes its own way: a chat logs the news on its conversation and answers,
-a tracked todo gets a run, a workflow gets a run. Every one is told the same thing: what was
+a task gets a run. Both are told the same thing: what was
 done, how long ago it was asked, and to stay read-only until the user confirms anything else.
 """
 
@@ -14,37 +14,28 @@ from arq import Retry
 from app.agents.prompts.wait_prompts import WAIT_MET_SENTENCES, wait_met_entry
 from app.agents.tools.run_record import unblock_integration
 from app.constants.log_tags import LogTag
-from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
 from app.constants.waits import (
     RESUME_WAITER_MAX_TRIES,
     RESUME_WAITER_RETRY_DELAY,
-    WAIT_MET_CONTEXT_KEY,
-    WAIT_MET_TRIGGER,
     WaitCondition,
     WaiterKind,
 )
+from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import WaitMet
-from app.models.trigger_subscription_models import TriggerOrigin
+from app.models.task_models import TaskAnswer
 from app.models.user_models import AuthenticatedUser
-from app.models.wait_models import WaitDocument, WaitMetPayload
+from app.models.wait_models import WaitDocument
 from app.services.analytics_service import capture
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
 from app.services.question_service import open_question_of, resume_with_answer
-from app.services.workflow.queue_service import WorkflowQueueService
 from app.utils.auth_utils import require_owner
-from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import age_since
-from app.workers.queue import enqueue_worker_job
 from app.workers.task_envelope import ArqJobContext
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import WaitResumed
 from shared.py.wide_events import log
-
-
-class WorkflowNotQueuedError(RuntimeError):
-    """A workflow waiter's run could not be queued; the job fails so the loss is seen."""
 
 
 async def _resume_chat(wait: WaitDocument, user: AuthenticatedUser, _entry: str) -> None:
@@ -58,23 +49,14 @@ async def _resume_chat(wait: WaitDocument, user: AuthenticatedUser, _entry: str)
     await accept(runtime_ports(), wait.waiter_id, user.user_id, met)
 
 
-async def _resume_todo(wait: WaitDocument, _user: AuthenticatedUser, entry: str) -> None:
-    # A trigger origin, not a plain run: a wake landing mid-run is held for the drain, not dropped.
-    origin = TriggerOrigin(
-        subscription_id=wait.id,
-        trigger_name=WAIT_MET_TRIGGER,
-        payload=WaitMetPayload(message=entry).model_dump(),
+async def _resume_task(wait: WaitDocument, _user: AuthenticatedUser, entry: str) -> None:
+    await task_event_repository.answer(
+        wait.user_id,
+        wait.waiter_id,
+        f"{wait.condition.value}:{wait.id}:{wait.created_at.isoformat()}",
+        TaskAnswer(note=entry),
+        datetime.now(UTC),
     )
-    pool = await RedisPoolManager.get_pool()
-    await enqueue_worker_job(pool, EXECUTE_TRACKED_TODO_TASK, wait.waiter_id, origin)
-
-
-async def _resume_workflow(wait: WaitDocument, user: AuthenticatedUser, entry: str) -> None:
-    queued = await WorkflowQueueService.queue_workflow_execution(
-        wait.waiter_id, user.user_id, context={WAIT_MET_CONTEXT_KEY: entry}
-    )
-    if not queued:
-        raise WorkflowNotQueuedError(wait.waiter_id)
 
 
 _RESUMERS: MappingProxyType[
@@ -82,8 +64,7 @@ _RESUMERS: MappingProxyType[
 ] = MappingProxyType(
     {
         WaiterKind.CHAT: _resume_chat,
-        WaiterKind.TODO: _resume_todo,
-        WaiterKind.WORKFLOW: _resume_workflow,
+        WaiterKind.TASK: _resume_task,
     }
 )
 
@@ -93,7 +74,7 @@ async def _resume(wait: WaitDocument) -> None:
     # The asking run blocked the integration after its card; if it is still live it must be able to use it now.
     if wait.condition is WaitCondition.INTEGRATION_CONNECTED and wait.stream_id:
         await unblock_integration(wait.stream_id, wait.subject_id)
-    # A todo or workflow whose last run asked about this continues that run, the event its answer:
+    # A task whose last run asked about this continues that run, the event its answer:
     # what the user did, under the run's own rules, not the read-only ones a fresh wake gets.
     if wait.waiter is not WaiterKind.CHAT and (
         question := await open_question_of(wait.user_id, wait.waiter, wait.waiter_id)

@@ -20,14 +20,14 @@ OWNER = "6812f0b3c9a14e2b7d5a9201"
 SOMEONE_ELSE = "6812f0b3c9a14e2b7d5a9202"
 CONVERSATION_ID = "conv-1"
 SOMEONE_ELSES_CONVERSATION = "conv-2"
-WORKFLOW_ID = "6812f0b3c9a14e2b7d5a9f05"
+TASK_ID = "6812f0b3c9a14e2b7d5a9f05"
 
 
 def _item(user_id: str, minutes: int, body: str) -> PendingBriefItemDocument:
     conversation_id = CONVERSATION_ID if user_id == OWNER else SOMEONE_ELSES_CONVERSATION
     return PendingBriefItemDocument(
         user_id=user_id,
-        source=BriefItemSource.WORKFLOW,
+        source=BriefItemSource.TASK,
         source_title="Morning digest",
         conversation_id=conversation_id,
         text=body,
@@ -41,15 +41,14 @@ async def _execute(engine: AsyncEngine, sql: str, **params: object) -> None:
 
 
 @pytest.fixture
-async def workflow(repo: PendingBriefItemsRepository, pg_engine: AsyncEngine) -> str:
+async def task(repo: PendingBriefItemsRepository, pg_engine: AsyncEngine) -> str:
     await _execute(
         pg_engine,
-        "INSERT INTO workflows (id, user_id, title, trigger_type, delivery)"
-        " VALUES (:id, :user, 'Morning digest', 'manual', 'brief')",
-        id=WORKFLOW_ID,
+        "INSERT INTO tasks (id, user_id, title, assignee) VALUES (:id, :user, 'Morning digest', 'gaia')",
+        id=TASK_ID,
         user=OWNER,
     )
-    return WORKFLOW_ID
+    return TASK_ID
 
 
 @pytest.fixture
@@ -94,24 +93,16 @@ class TestPendingBriefItems:
         assert await repo.consume(OWNER, []) == 0
         assert len(await repo.list_for_user(OWNER)) == 1
 
-    async def test_a_deleted_workflows_held_result_stays_under_its_title(
-        self, repo, workflow, pg_engine
-    ):
-        held = await repo.create(
-            _item(OWNER, 0, "the digest").model_copy(update={"workflow_id": workflow})
-        )
+    async def test_a_deleted_tasks_held_result_stays_under_its_title(self, repo, task, pg_engine):
+        held = await repo.create(_item(OWNER, 0, "the digest").model_copy(update={"task_id": task}))
 
-        await _execute(pg_engine, "DELETE FROM workflows WHERE id = :id", id=workflow)
+        await _execute(pg_engine, "DELETE FROM tasks WHERE id = :id", id=task)
 
         kept = await repo.get(held.id, user_id=OWNER)
         assert kept is not None
-        assert (kept.workflow_id, kept.source_title) == (None, "Morning digest")
+        assert (kept.task_id, kept.source_title) == (None, "Morning digest")
 
-    async def test_a_workflows_result_cannot_name_a_todo(self, repo):
-        with pytest.raises(RepositoryError, match="todo_id_only_from_a_todo"):
-            await repo.create(_item(OWNER, 0, "the digest").model_copy(update={"todo_id": "t1"}))
-
-    async def test_another_users_workflow_cannot_be_named(self, repo, workflow):
-        theirs = _item(SOMEONE_ELSE, 0, "theirs").model_copy(update={"workflow_id": workflow})
-        with pytest.raises(RepositoryError, match="workflow_id_user_id_fkey"):
+    async def test_another_users_task_cannot_be_named(self, repo, task):
+        theirs = _item(SOMEONE_ELSE, 0, "theirs").model_copy(update={"task_id": task})
+        with pytest.raises(RepositoryError, match="task_id_user_id_fkey"):
             await repo.create(theirs)

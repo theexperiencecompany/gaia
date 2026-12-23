@@ -50,7 +50,7 @@ from app.schemas.hil_schemas import (
 )
 from app.services.conversation.screen import decided_status
 from app.services.conversation.work_log import DecisionTaken
-from app.services.hil import errors as hil_errors, ledger_decide
+from app.services.hil import ledger_decide
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -72,6 +72,7 @@ from app.services.hil.ledger_decide import (
     redeem_approved,
     revoke_ticket,
 )
+from app.services.hil.ticket import approval_ticket
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import (
     ApprovalDecided as ApprovalDecidedEvent,
@@ -1101,7 +1102,7 @@ class TestRevokeTicket:
 
 @pytest.mark.unit
 class TestApproveResumesBackgroundOwner:
-    @pytest.mark.parametrize("owner_run_type", ["todo", "workflow"])
+    @pytest.mark.parametrize("owner_run_type", ["task"])
     async def test_approving_a_background_owners_approval_starts_exactly_one_continuation(
         self, owner_run_type: str, logged_decisions: dict[str, ApprovalDecided]
     ) -> None:
@@ -1114,7 +1115,7 @@ class TestApproveResumesBackgroundOwner:
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
             patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
-            patch.object(ledger_decide, "resume_owner_after_approval", new=AsyncMock()) as resume,
+            patch.object(ledger_decide, "resume_task_after_approval", new=AsyncMock()) as resume,
         ):
             outcome = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
 
@@ -1133,7 +1134,7 @@ class TestApproveResumesBackgroundOwner:
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
             patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
-            patch.object(ledger_decide, "resume_owner_after_approval", new=AsyncMock()) as resume,
+            patch.object(ledger_decide, "resume_task_after_approval", new=AsyncMock()) as resume,
         ):
             await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
 
@@ -1150,7 +1151,7 @@ class TestApproveResumesBackgroundOwner:
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_row())),
             patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
-            patch.object(ledger_decide, "resume_owner_after_approval", new=AsyncMock()) as resume,
+            patch.object(ledger_decide, "resume_task_after_approval", new=AsyncMock()) as resume,
         ):
             outcome = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
 
@@ -1261,16 +1262,16 @@ class TestApproveResumesBackgroundOwner:
         stopped.assert_awaited_with("conv-1", USER_ID, "ap_abc")
         deliver.assert_awaited_once()
 
-    async def test_deny_records_todo_skip_and_resumes_nothing(self) -> None:
+    async def test_a_no_tells_the_task_and_carries_no_ticket(self) -> None:
         from app.services.hil import ledger_decide
         from app.services.hil.ledger_decide import decide_ledger
 
-        repo = _repo(_row(owner_run_type="todo", owner_id="todo-9"))
+        repo = _repo(_row(owner_run_type="task", owner_id="task-9"))
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
             patch.object(ledger_decide, "_deliver_verdict", new=AsyncMock()),
-            patch.object(ledger_decide, "resume_owner_after_approval", new=AsyncMock()) as resume,
-            patch.object(ledger_decide, "record_owner_deny", new=AsyncMock()) as record,
+            patch.object(ledger_decide, "resume_task_after_approval", new=AsyncMock()) as resume,
+            patch.object(ledger_decide, "tell_task_no", new=AsyncMock()) as record,
         ):
             outcome = await decide_ledger(
                 "ap_abc", user_id=USER_ID, kind="deny", feedback="nope", via="card"
@@ -1394,7 +1395,6 @@ class TestApproveWithAChange:
         """Regression for conversation a0a0b079: "go ahead but make it high priority" was denied."""
         from app.services.hil import ledger_decide
         from app.services.hil.ledger_decide import decide_ledger
-        from app.services.hil.ticket import approval_ticket
 
         repo = _repo(_row())
         with (
@@ -1540,7 +1540,6 @@ class TestTicketCarriesAge:
         """No server refuse: a 3-day-old approve commits like any other, and the ticket wake carries the age so the model judges freshness."""
         from app.services.hil import ledger_decide
         from app.services.hil.ledger_decide import decide_ledger
-        from app.services.hil.ticket import approval_ticket
 
         old = _row()
         old.created_at = datetime.now(UTC) - timedelta(days=3)
@@ -1714,8 +1713,8 @@ def seams(logged_decisions: dict[str, ApprovalDecided]) -> Iterator[LedgerSeams]
         patch(f"{MODULE}.log") as log,
         patch(f"{MODULE}.ExecutorInbox", new=inbox),
         patch(f"{MODULE}.redis_cache", new=redis),
-        patch(f"{MODULE}.resume_owner_after_approval", new=AsyncMock()) as resume_owner,
-        patch(f"{MODULE}.record_owner_deny", new=AsyncMock()) as record_deny,
+        patch(f"{MODULE}.resume_task_after_approval", new=AsyncMock()) as resume_owner,
+        patch(f"{MODULE}.tell_task_no", new=AsyncMock()) as record_deny,
         patch(f"{RUNNER}.deliver_to_executor", new=AsyncMock()) as deliver,
         patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
         patch(
@@ -1910,12 +1909,6 @@ class TestDecideLedgerOutcomes:
                 AgentTag.HIL_DECISION, f"DECISION ap_1=DENIED Send it :: nope{_DENY_TAIL}"
             ),
             continues="t-asked",
-        )
-        [(denied, note)] = [call.args for call in seams.record_deny.await_args_list]
-        assert (denied.approval_id, denied.outcome, note) == (
-            "ap_1",
-            ApprovalOutcome.DENIED,
-            "nope",
         )
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.DENIED
@@ -2495,65 +2488,6 @@ class TestDecideLedgerAlwaysToolScope:
         repo.settle.assert_not_awaited()
 
 
-_DRAFT = {
-    "title": "Morning digest",
-    "prompt": "Summarize my unread email",
-    "trigger_config": {"type": "schedule", "cron_expression": "0 9 * * *"},
-    "delivery": "now",
-}
-
-
-class TestApproveWithEditedArgs:
-    """A drafted workflow's approval may carry the user's edit; no other tool's may."""
-
-    async def _decide(self, repo: MagicMock, **tap: Any) -> None:
-        with (
-            patch(f"{MODULE}.approval_ledger_repository", new=repo),
-            patch(f"{MODULE}._deliver_ticket", new=AsyncMock()),
-            patch(f"{MODULE}._deliver_verdict", new=AsyncMock()),
-            patch(f"{MODULE}._wake_agent", new=AsyncMock()),
-        ):
-            await ledger_decide.decide_ledger_card(
-                "ap_abc", user_id=USER_ID, tap=ApprovalDecisionRequest(**tap)
-            )
-
-    def _drafted_repo(self) -> MagicMock:
-        repo = _repo(_row(tool_name="create_drafted_workflow", args=dict(_DRAFT)))
-        repo.amend_args = AsyncMock(return_value=True)
-        return repo
-
-    async def test_the_edit_replaces_the_call_and_the_approval_commits(self) -> None:
-        repo = self._drafted_repo()
-        edited = {**_DRAFT, "title": "Evening digest"}
-        await self._decide(repo, decision="approve", args=edited)
-        [amended] = repo.amend_args.await_args_list
-        assert amended.args[0] == "ap_abc"
-        assert amended.args[1]["title"] == "Evening digest"
-        repo.settle.assert_awaited_once()
-
-    def test_an_edit_the_tool_would_refuse_is_refused_with_the_request(self) -> None:
-        with pytest.raises(ValidationError, match="title"):
-            ApprovalDecisionRequest.model_validate(
-                {"decision": "approve", "args": {**_DRAFT, "title": "  "}}
-            )
-
-    @pytest.mark.regression
-    async def test_a_tool_that_takes_no_edits_refuses_changed_args(self) -> None:
-        repo = _repo(_row())
-        repo.amend_args = AsyncMock(return_value=True)
-        with pytest.raises(hil_errors.ApprovalArgsNotEditableError):
-            await self._decide(repo, decision="approve", args=_DRAFT)
-        repo.amend_args.assert_not_awaited()
-        repo.settle.assert_not_awaited()
-
-    @pytest.mark.parametrize(("decision", "scope"), [("deny", "once"), ("approve", "always_tool")])
-    def test_args_ride_only_a_one_time_approve(self, decision: str, scope: str) -> None:
-        with pytest.raises(ValueError, match=r"Value error, args ride only a one-time approve \["):
-            ApprovalDecisionRequest.model_validate(
-                {"decision": decision, "scope": scope, "args": _DRAFT}
-            )
-
-
 _UNLEDGERED = ApprovalRequested(
     id="approval:ap-gone", task_id="t1", approval_id="ap-gone", description=described("Send it")
 )
@@ -3005,10 +2939,26 @@ class TestAnAppsAsksWhenItsGrantChanges:
 @pytest.mark.unit
 class TestApprovalLedgerOwner:
     @pytest.mark.parametrize(
-        "half", [{"owner_run_type": "workflow"}, {"owner_id": "wf-1"}], ids=["type_only", "id_only"]
+        "half", [{"owner_run_type": "task"}, {"owner_id": "task-1"}], ids=["type_only", "id_only"]
     )
     def test_an_owner_missing_its_run_type_or_its_id_is_refused(self, half: dict[str, str]) -> None:
         with pytest.raises(
             ValidationError, match=value_error_match("owner_run_type and owner_id are set together")
         ):
             _doc(**half)
+
+
+def test_a_yes_with_a_change_hands_the_redo_its_amendment_id() -> None:
+    changed = ApprovalDecided(
+        id="approval:ap_abc:decided",
+        approval_id="ap_abc",
+        outcome=ApprovalOutcome.APPROVED,
+        decider=ApprovalDecider.USER,
+        feedback="send it to Sam too",
+    )
+    row = _row()
+    ticket = approval_ticket(row, changed)
+
+    assert "Do not run the stored call" in ticket
+    assert f'execute(tool_name="{row.tool_name}", ' in ticket
+    assert 'amends="ap_abc")' in ticket

@@ -1,0 +1,418 @@
+"""What the tasks page sends and reads."""
+
+from datetime import date, datetime, time as wall_clock
+from typing import Annotated, Any, Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, StringConstraints
+
+from app.constants.notifications import NotificationChannel
+from app.constants.tasks import (
+    TASK_BODY_MAX_CHARS,
+    TASK_CHECKLIST_MAX,
+    TASK_TITLE_MAX_CHARS,
+    TASK_TRIGGERS_MAX,
+    WATCH_SLOWEST_MINUTES,
+    Priority,
+    RunCause,
+    TaskAssignee,
+    TaskDelivery,
+    TaskFlag,
+    TaskNeed,
+    TaskOrigin,
+    TaskState,
+    TriggerKind,
+    TriggerSetter,
+    TriggerStatus,
+    WatchTemplate,
+    WebhookSigning,
+)
+from app.models.scheduler_models import DeactivationReason
+from app.models.task_models import (
+    ChecklistItem,
+    TaskApp,
+    TaskLink,
+    TaskNote,
+    TaskProgress,
+    TaskWatch,
+    TaskWebhook,
+    WatchCondition,
+    WatchSource,
+)
+from app.models.trigger_gate_models import GateCondition
+from app.models.trigger_subscription_models import (
+    ConditionMatch,
+    RepeatCooldown,
+    SubscriptionAction,
+    SubscriptionCondition,
+)
+from app.models.workflow_execution_models import RunEndReason
+from app.schemas.common import ResponseModel
+from app.utils.schedule import RecurringSchedule
+from app.utils.timezone import ValidTimezone
+
+_Title = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TASK_TITLE_MAX_CHARS)
+]
+_Body = Annotated[str, StringConstraints(max_length=TASK_BODY_MAX_CHARS)]
+_Color = Annotated[str, StringConstraints(to_lower=True, pattern=r"^#[0-9a-fA-F]{6}$")]
+
+
+# ---- what the page sends ----
+
+
+class DueInput(BaseModel):
+    """The day a task is due, and the time when it has one. No timezone means the user's own."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    on: date
+    time: wall_clock | None = None
+    timezone: ValidTimezone | None = None
+
+
+class _TriggerInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_fires: int | None = Field(default=None, ge=1)
+    expires_at: AwareDatetime | None = None
+
+
+class AtTriggerInput(_TriggerInput):
+    """Start once, at a moment."""
+
+    kind: Literal[TriggerKind.AT] = TriggerKind.AT
+    run_at: AwareDatetime
+
+
+class ScheduleTriggerInput(_TriggerInput):
+    """Start on a cron. No timezone follows the user as they travel."""
+
+    kind: Literal[TriggerKind.SCHEDULE] = TriggerKind.SCHEDULE
+    cron: RecurringSchedule
+    timezone: ValidTimezone | None = None
+
+
+class FollowTriggerInput(_TriggerInput):
+    """Start when another of the user's tasks finishes."""
+
+    kind: Literal[TriggerKind.TASK] = TriggerKind.TASK
+    after_task_id: str
+
+
+class EventTriggerInput(_TriggerInput):
+    """Start when something happens in a connected app."""
+
+    kind: Literal[TriggerKind.EVENT] = TriggerKind.EVENT
+    trigger_name: str
+    config: dict[str, Any] = Field(
+        default_factory=dict,
+        description="The event's own settings, as its app's trigger lists them",
+    )
+    account_id: str | None = Field(
+        default=None, description="Only this connected account; null for every one of them"
+    )
+    conditions: list[SubscriptionCondition] = Field(default_factory=list, max_length=20)
+    match: ConditionMatch = ConditionMatch.ALL
+    only_if: GateCondition | None = Field(
+        default=None, description="A condition in words; GAIA checks each event against it"
+    )
+    action: SubscriptionAction = Field(
+        default=SubscriptionAction.EXECUTE,
+        description="Run the task, mark it done, or only tell the user",
+    )
+    cooldown_seconds: int = Field(default=0, ge=0)
+    repeat_cooldown: RepeatCooldown | None = Field(
+        default=None, description="Hold off events about the same thing for a while"
+    )
+
+
+class WebhookTriggerInput(_TriggerInput):
+    """Start when another service calls the task's own link."""
+
+    kind: Literal[TriggerKind.WEBHOOK] = TriggerKind.WEBHOOK
+    signing: WebhookSigning = WebhookSigning.NONE
+    secret: str | None = Field(
+        default=None,
+        min_length=8,
+        max_length=200,
+        description="The secret the other service signs with, which GAIA never shows again",
+    )
+
+
+class WatchTriggerInput(_TriggerInput):
+    """Start when something GAIA keeps an eye on changes the way the user asked."""
+
+    kind: Literal[TriggerKind.WATCH] = TriggerKind.WATCH
+    sentence: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    template: WatchTemplate
+    source: WatchSource
+    condition: WatchCondition
+    every_minutes: int = Field(ge=1, le=WATCH_SLOWEST_MINUTES)
+
+
+class WatchReadRequest(BaseModel):
+    """A sentence to make a watch of, and the page it is about when the user gave one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sentence: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    url: str | None = Field(default=None, max_length=2000)
+
+
+class WatchReadResponse(ResponseModel):
+    """What GAIA made of the sentence: a watch to confirm, one question, or why it can't."""
+
+    watch: WatchTriggerInput | None = None
+    reading: str | None = Field(default=None, description="What it says right now")
+    question: str | None = None
+    trouble: str | None = None
+
+
+TriggerInput = Annotated[
+    AtTriggerInput
+    | ScheduleTriggerInput
+    | FollowTriggerInput
+    | EventTriggerInput
+    | WebhookTriggerInput
+    | WatchTriggerInput,
+    Field(discriminator="kind"),
+]
+
+
+class TaskCreateRequest(BaseModel):
+    """A new task, theirs or GAIA's."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: _Title
+    body: _Body | None = None
+    assignee: TaskAssignee = TaskAssignee.USER
+    priority: Priority = Priority.NONE
+    parent_id: str | None = None
+    is_reminder: bool = False
+    due: DueInput | None = None
+    triggers: list[TriggerInput] = Field(default_factory=list, max_length=TASK_TRIGGERS_MAX)
+    checklist: list[_Title] = Field(default_factory=list, max_length=TASK_CHECKLIST_MAX)
+    app_ids: list[str] = Field(default_factory=list, max_length=50)
+    delivery: TaskDelivery = TaskDelivery.NOW
+    delivery_channel: NotificationChannel | None = None
+    reads_only_from_apps: bool = False
+    icon: str | None = Field(default=None, max_length=64)
+    icon_color: _Color | None = None
+    starts_now: bool = Field(
+        default=False,
+        description="Run it right away, for one GAIA is handed with nothing to wait for",
+    )
+
+
+class TaskUpdateRequest(BaseModel):
+    """An edit: a field left out stays, a field sent as null is cleared."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: _Title | None = None
+    body: _Body | None = None
+    assignee: TaskAssignee | None = None
+    priority: Priority | None = None
+    is_reminder: bool | None = None
+    due: DueInput | None = None
+    app_ids: list[str] | None = Field(default=None, max_length=50)
+    delivery: TaskDelivery | None = None
+    delivery_channel: NotificationChannel | None = None
+    reads_only_from_apps: bool | None = None
+    icon: str | None = Field(default=None, max_length=64)
+    icon_color: _Color | None = None
+    dismisses_suggestion: bool = Field(default=False, description="Drop GAIA's suggestion")
+    is_done: bool | None = Field(default=None, description="Tick it, or open it again")
+    is_paused: bool | None = Field(default=None, description="Switch it off, or back on")
+    seen_run_id: str | None = None
+
+
+class TaskAnswerRequest(BaseModel):
+    """The user's reply to what GAIA asked about a task."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TASK_BODY_MAX_CHARS)
+    ]
+
+
+class ChecklistItemCreateRequest(BaseModel):
+    """A new line at the end of a task's checklist."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: _Title
+
+
+class ChecklistItemUpdateRequest(BaseModel):
+    """A change to one line: its words, its tick, or where it stands, counted from 0."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: _Title | None = None
+    completed: bool | None = None
+    position: int | None = Field(default=None, ge=0)
+
+
+# ---- what the page reads ----
+
+
+class TaskTriggerResponse(ResponseModel):
+    """One thing that starts or wakes the task."""
+
+    id: str
+    kind: TriggerKind
+    set_by: TriggerSetter = Field(
+        description="The user's is the task's When; GAIA's is what it is waiting for"
+    )
+    status: TriggerStatus
+    run_at: datetime | None = None
+    cron: str | None = None
+    timezone: ValidTimezone | None = None
+    next_fire_at: datetime | None = None
+    trigger_name: str | None = None
+    integration_id: str | None = Field(default=None, description="The app its event comes from")
+    account_id: str | None = None
+    config: dict[str, JsonValue] | None = None
+    conditions: list[SubscriptionCondition] = Field(default_factory=list)
+    match: ConditionMatch = ConditionMatch.ALL
+    action: SubscriptionAction = SubscriptionAction.EXECUTE
+    cooldown_seconds: int = 0
+    repeat_cooldown: RepeatCooldown | None = None
+    after_task_id: str | None = None
+    only_if: str | None = None
+    max_fires: int | None = None
+    fire_count: int = 0
+    expires_at: datetime | None = None
+    watch: TaskWatch | None = None
+    webhook: TaskWebhook | None = None
+    webhook_url: str | None = Field(
+        default=None, description="The address another service calls to start the task"
+    )
+
+
+class TaskLatestRun(ResponseModel):
+    """The task's newest run."""
+
+    id: str
+    status: str
+    started_at: datetime
+    summary: str | None = None
+    error_message: str | None = None
+    is_unseen_failure: bool
+
+
+class TaskResponse(ResponseModel):
+    """A task as a row of the page: everything the list shows, already worked out."""
+
+    id: str
+    title: str
+    assignee: TaskAssignee
+    state: TaskState
+    needs: TaskNeed | None = None
+    priority: Priority
+    is_reminder: bool
+    is_repeating: bool
+    parent_id: str | None = None
+    parent_title: str | None = None
+    due_on: date | None = None
+    due_time: wall_clock | None = None
+    due_at: datetime | None = None
+    delivery: TaskDelivery | None = Field(
+        default=None,
+        description="How the user will hear about it; null when there is no moment to",
+    )
+    delivery_channel: NotificationChannel | None = None
+    icon: str | None = None
+    icon_color: str | None = None
+    flags: list[TaskFlag]
+    triggers: list[TaskTriggerResponse]
+    apps: list[TaskApp]
+    progress: TaskProgress
+    waiting_for: str | None = None
+    pause_reason: DeactivationReason | None = None
+    latest_run: TaskLatestRun | None = None
+    run_count: int = 0
+    completed_at: datetime | None = None
+    created_at: datetime
+
+
+class TaskListResponse(ResponseModel):
+    """The page's tasks, open first, and whether any were left out."""
+
+    tasks: list[TaskResponse]
+    has_more: bool
+
+
+class TaskAskResponse(ResponseModel):
+    """What GAIA is asking before it goes on."""
+
+    kind: TaskNeed
+    id: str
+    prompt: str
+    preview: str | None = None
+    choices: list[str]
+
+
+class TaskDetailResponse(TaskResponse):
+    """A task opened in the panel."""
+
+    body: str | None = None
+    checklist: list[ChecklistItem]
+    subtasks: list[TaskResponse]
+    related: list[TaskLink]
+    notes: list[TaskNote]
+    ask: TaskAskResponse | None = None
+    suggestion: str | None = None
+    reads_only_from_apps: bool
+    origin: TaskOrigin | None = None
+    source_url: str | None = Field(default=None, description="The email thread it is about")
+    conversation_id: str | None = Field(
+        default=None, description="The chat its runs happen in; null before the first one"
+    )
+    is_published: bool = Field(description="Whether a copy of it is on Explore")
+
+
+class TaskConversationResponse(ResponseModel):
+    """The chat about a task."""
+
+    conversation_id: str
+
+
+class WebhookAckResponse(ResponseModel):
+    """The answer to a call of a task's link."""
+
+    accepted: bool = Field(description="False when this delivery came before, or the task is off")
+
+
+class TaskRunCall(ResponseModel):
+    """One thing a run did."""
+
+    app: str | None = None
+    label: str = Field(description="What it was, in words: 'Searching the web'")
+    failed: bool
+
+
+class TaskRunResponse(ResponseModel):
+    """One run of a task."""
+
+    id: str
+    cause: RunCause
+    status: str
+    end_reason: RunEndReason | None = None
+    started_at: datetime
+    completed_at: datetime | None = None
+    duration_seconds: float | None = None
+    summary: str | None = None
+    error_message: str | None = None
+    calls: list[TaskRunCall]
+    conversation_id: str | None = None
+
+
+class TaskRunListResponse(ResponseModel):
+    """A page of runs, newest first; send next_before back for the older ones."""
+
+    runs: list[TaskRunResponse]
+    next_before: datetime | None = None

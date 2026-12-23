@@ -5,14 +5,15 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from tests.factories import make_todo
+from tests.factories import make_brief_task
 
 from app.constants.desk_buckets import DeskBucket
-from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.models.brief_pool_models import RunsPerDay, SeriesPoint, SeriesShape, ThreadActivity
+from app.models.brief_task_models import BriefTask
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
+from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.scout_models import Signal
-from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.services.briefing.clock import DayWindow
 from app.services.briefing.fact_pool.calendar_series import calendar_series
 from app.services.briefing.fact_pool.mail_series import sorted_mail_series, thread_series
@@ -52,23 +53,23 @@ class TestWindow:
         )
 
 
-def _done(title: str, by: TodoCompleter, at: datetime) -> TodoDocument:
+def _done(title: str, by: TaskCompleter, at: datetime) -> BriefTask:
     """Return one of GAIA's tracked todos, closed at at by by."""
-    return make_todo(title, GAIA_TRACKED_LABEL, completed=True, completed_at=at, completed_by=by)
+    return make_brief_task(title, "gaia-tracked", completed=True, completed_at=at, completed_by=by)
 
 
 class TestWorkSeries:
     def test_completions_are_counted_per_local_day_by_who_finished_them(self) -> None:
         completed = [
-            _done("Investor update", TodoCompleter.GAIA, _local(5, 9)),
-            _done("Lisbon flights", TodoCompleter.GAIA, _local(9, 23)),
-            _done("Deck research", TodoCompleter.GAIA, _local(9, 7)),
-            make_todo("Call the bank", completed=True, completed_at=_local(11, 8)),
+            _done("Investor update", TaskCompleter.GAIA, _local(5, 9)),
+            _done("Lisbon flights", TaskCompleter.GAIA, _local(9, 23)),
+            _done("Deck research", TaskCompleter.GAIA, _local(9, 7)),
+            make_brief_task("Call the bank", completed=True, completed_at=_local(11, 8)),
             # GAIA's tracked todos the user closed are the user's; an event's closure is no one's.
-            _done("Pay the invoice", TodoCompleter.USER, _local(11, 9)),
-            _done("Wait for Sam", TodoCompleter.TRIGGER, _local(10, 9)),
-            make_todo(
-                "Before records", GAIA_TRACKED_LABEL, completed=True, completed_at=_local(8, 9)
+            _done("Pay the invoice", TaskCompleter.USER, _local(11, 9)),
+            _done("Wait for Sam", TaskCompleter.TRIGGER, _local(10, 9)),
+            make_brief_task(
+                "Before records", "gaia-tracked", completed=True, completed_at=_local(8, 9)
             ),
         ]
 
@@ -82,23 +83,23 @@ class TestWorkSeries:
         assert (user.id, user.unit, user.points) == ("you_finished", "todos", _ys([0] * 6 + [2]))
 
     def test_mail_threads_are_the_mail_series_and_an_owner_with_none_is_left_out(self) -> None:
-        thread = make_todo(
+        thread = make_brief_task(
             "Re: offsite",
-            GAIA_TRACKED_LABEL,
+            "gaia-tracked",
             completed=True,
             completed_at=_local(6, 10),
-            completed_by=TodoCompleter.GAIA,
+            completed_by=TaskCompleter.GAIA,
             external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1"),
         )
-        triaged = make_todo(
+        triaged = make_brief_task(
             "Invoice from Acme",
-            GAIA_TRACKED_LABEL,
+            "gaia-tracked",
             completed=True,
             completed_at=_local(7, 10),
-            completed_by=TodoCompleter.USER,
+            completed_by=TaskCompleter.USER,
             external_ref=ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail"),
         )
-        done = _done("Board memo", TodoCompleter.GAIA, _local(6, 11))
+        done = _done("Board memo", TaskCompleter.GAIA, _local(6, 11))
 
         assert [
             (s.id, s.points) for s in work_series(CompletedWork.of([thread, triaged, done]), WINDOW)
@@ -247,10 +248,10 @@ class TestRunSeries:
         succeeded, failed = run_series(runs, WINDOW)
 
         assert (succeeded.id, succeeded.points) == (
-            "workflows_succeeded",
+            "runs_succeeded",
             _ys([0, 0, 0, 2, 0, 0, 0]),
         )
-        assert (failed.id, failed.points) == ("workflows_failed", _ys([0, 0, 0, 1, 0, 0, 0]))
+        assert (failed.id, failed.points) == ("runs_failed", _ys([0, 0, 0, 1, 0, 0, 0]))
 
     def test_a_week_without_finished_runs_is_no_series(self) -> None:
         assert run_series(RunsPerDay(succeeded=[0] * 7, failed=[0] * 7), WINDOW) == []
@@ -367,7 +368,7 @@ def test_a_series_must_have_one_value_per_window_day() -> None:
 
 def test_a_window_moment_outside_every_day_counts_nowhere() -> None:
     later = [
-        make_todo(
+        make_brief_task(
             "0f950da185fc88f4093db03f",
             completed=True,
             completed_at=WINDOW.end + timedelta(minutes=1),

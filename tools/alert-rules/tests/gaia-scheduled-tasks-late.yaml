@@ -20,7 +20,7 @@ tests:
               kind: reminder
             exp_annotations:
               description: >-
-                Reminders are arriving late and scheduled workflows are starting late. The queues are behind: the API was down and is catching up, its queue is backed up behind long jobs, or the due-task scan is slow. Check the ARQ dashboard for queue depth and task duration, and whether gaia-target-down fired for the API just before this.
+                Reminders are arriving late and scheduled tasks are starting late. The queues are behind: the API was down and is catching up, its queue is backed up behind long jobs, or the due-task scan is slow. Check the ARQ dashboard for queue depth and task duration, and whether gaia-target-down fired for the API just before this.
               runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-scheduled-tasks-late
 
   - name: gaia-scheduled-tasks-late stays quiet when every reminder is claimed within five minutes
