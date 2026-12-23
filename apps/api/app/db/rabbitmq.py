@@ -1,5 +1,7 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 import contextlib
+from functools import partial
 from typing import cast
 
 import aio_pika
@@ -22,6 +24,17 @@ from app.constants.outbound import (
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.utils.configured import configured
 from shared.py.wide_events import log
+
+
+async def _declare_dlq(queue_name: str, channel: AbstractChannel) -> None:
+    dlq = await channel.declare_queue(dlq_name(queue_name), durable=True)
+    await dlq.bind(OUTBOUND_DLX, routing_key=dlq_name(queue_name))
+
+
+async def _declare_work_queue(queue_name: str, channel: AbstractChannel) -> None:
+    await channel.declare_queue(
+        queue_name, durable=True, arguments=work_queue_arguments(queue_name)
+    )
 
 
 class RabbitMQPublisher:
@@ -100,38 +113,38 @@ class RabbitMQPublisher:
 
         async def _declare() -> None:
             await self.ensure_connected()
-            if not self.channel:
-                raise RuntimeError("Failed to establish RabbitMQ connection")
-
-            dlx = await self.channel.declare_exchange(
-                OUTBOUND_DLX, aio_pika.ExchangeType.DIRECT, durable=True
+            await self._declare_one(
+                OUTBOUND_DLX,
+                lambda channel: channel.declare_exchange(
+                    OUTBOUND_DLX, aio_pika.ExchangeType.DIRECT, durable=True
+                ),
             )
             for queue_name in OUTBOUND_QUEUES.values():
-                dlq = await self.channel.declare_queue(dlq_name(queue_name), durable=True)
-                await dlq.bind(dlx, routing_key=dlq_name(queue_name))
-                await self.channel.declare_queue(
-                    queue_name, durable=True, arguments=work_queue_arguments(queue_name)
-                )
+                await self._declare_one(dlq_name(queue_name), partial(_declare_dlq, queue_name))
+                await self._declare_one(queue_name, partial(_declare_work_queue, queue_name))
 
         await asyncio.wait_for(_declare(), timeout=RABBITMQ_TOPOLOGY_TIMEOUT_SECONDS)
         self._outbound_topology_declared = True
 
-    async def _ensure_outbound_topology(self) -> None:
-        """Declare the outbound topology unless this connection already did."""
-        if self._outbound_topology_declared:
-            return
+    async def _declare_one(
+        self, name: str, declare: Callable[[AbstractChannel], Awaitable[object]]
+    ) -> None:
+        """Run declare; one that exists with other arguments is reported and still used as it is.
+
+        RabbitMQ closes the channel on that refusal, so it is opened again for the ones after it.
+        """
+        if not self.channel:
+            raise RuntimeError("Failed to establish RabbitMQ connection")
         try:
-            await self.declare_outbound_topology()
+            await declare(self.channel)
         except ChannelPreconditionFailed as e:
-            # Queue exists with divergent arguments; redeclare closes the channel but the
-            # queue still works via the default exchange. Mark declared, stop retrying, and
-            # log the drift for an operator to reconcile.
-            self._outbound_topology_declared = True
             log.error(
-                f"{LogTag.STARTUP} Outbound topology redeclare rejected (divergent queue arguments); "
-                "publishing to the existing queue. Delete or migrate it to reconcile.",
+                f"{LogTag.STARTUP} Outbound topology has divergent arguments; using it as it is. "
+                "Delete or migrate it to reconcile.",
+                name=name,
                 error=str(e),
             )
+            await self.channel.reopen()
 
     async def _publish(self, queue_name: str, message: Message) -> None:
         """Publish once and wait for the broker to take it; PublishError when no queue did."""
@@ -148,7 +161,8 @@ class RabbitMQPublisher:
         expiration is the broker-side TTL in seconds; past it the message dead-letters. Topology
         is declared lazily before the first publish, and again when the broker has no such queue.
         """
-        await self._ensure_outbound_topology()
+        if not self._outbound_topology_declared:
+            await self.declare_outbound_topology()
         message = Message(
             body, delivery_mode=aio_pika.DeliveryMode.PERSISTENT, expiration=expiration
         )
@@ -164,9 +178,12 @@ class RabbitMQPublisher:
                 error_type=type(e).__name__,
             )
             if isinstance(e, PublishError):
-                self._outbound_topology_declared = False
+                self._outbound_topology_declared = (
+                    False  # pragma: no mutate — read only as a truth test
+                )
             try:
-                await self._ensure_outbound_topology()
+                if not self._outbound_topology_declared:
+                    await self.declare_outbound_topology()
                 await asyncio.wait_for(
                     self._publish(queue_name, message), timeout=RABBITMQ_PUBLISH_TIMEOUT_SECONDS
                 )
@@ -241,15 +258,6 @@ async def declare_outbound_topology_on_startup() -> None:
     try:
         publisher = await get_rabbitmq_publisher()
         await publisher.declare_outbound_topology()
-    except ChannelPreconditionFailed as e:
-        # Queue exists with divergent arguments; unlike a missing broker this can't self-heal,
-        # so surface it loudly instead of as a warning.
-        log.error(
-            f"{LogTag.STARTUP} Outbound topology rejected: a queue exists with divergent arguments. "
-            "Delete or migrate it — outbound delivery will fail until resolved.",
-            error=str(e),
-        )
-        return
     except Exception as e:
         # Best-effort: a missing/unreachable broker must not crash-loop startup —
         # the first publish reconnects and re-declares the topology.

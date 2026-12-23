@@ -6,6 +6,7 @@ import aio_pika
 import pytest
 
 from app.config.settings import settings
+from app.constants.outbound import OUTBOUND_QUEUES
 from app.db.rabbitmq import RabbitMQPublisher
 from tests.helpers import present, worker_rabbitmq_url
 
@@ -35,3 +36,25 @@ async def test_a_reply_sent_after_the_broker_lost_its_queue_is_delivered() -> No
         message = present(await queue.get(timeout=WAIT_SECONDS))
         await message.ack()
         assert message.body == b"reply"
+
+
+@pytest.mark.service
+async def test_a_queue_with_other_settings_does_not_stop_a_lost_one_from_coming_back() -> None:
+    first = next(iter(OUTBOUND_QUEUES.values()))
+    assert first != QUEUE
+    url = worker_rabbitmq_url(present(settings.RABBITMQ_URL))
+    async with asyncio.timeout(WAIT_SECONDS), await aio_pika.connect(url) as connection:
+        channel = await connection.channel()
+        for queue in (first, QUEUE):
+            await channel.queue_delete(queue)
+        await channel.declare_queue(first, durable=True)
+        try:
+            publisher = RabbitMQPublisher(url)
+            await publisher.publish_outbound(QUEUE, b"reply")
+            await publisher.close()
+
+            message = present(await (await channel.get_queue(QUEUE)).get(timeout=WAIT_SECONDS))
+            await message.ack()
+            assert message.body == b"reply"
+        finally:
+            await channel.queue_delete(first)

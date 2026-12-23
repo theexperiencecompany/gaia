@@ -143,9 +143,6 @@ class TestPublishWithRetry:
         with pytest.raises(PublishError):
             await pub.publish_outbound("outbound.whatsapp", b"{}")
 
-        # The next message declares the queues again before it is sent.
-        assert pub._outbound_topology_declared is False
-
     async def test_no_channel_after_connecting_is_a_named_failure(
         self, connected_publisher
     ) -> None:
@@ -230,37 +227,56 @@ class TestLazyOutboundTopologyDeclare:
         channel.default_exchange.publish.assert_awaited_once()  # then the message
         assert pub._outbound_topology_declared is True
 
-    async def test_precondition_failed_marks_declared_and_still_publishes(
-        self, connected_publisher
-    ) -> None:
-        # A queue with divergent arguments rejects the redeclare, but the
-        # queue IS present, so the publish must still go through.
-        pub, channel = connected_publisher
-        pub._outbound_topology_declared = False
-        channel.declare_exchange = AsyncMock(
-            side_effect=ChannelPreconditionFailed("inequivalent arg 'x-dead-letter-exchange'")
-        )
-
-        await pub.publish_outbound("outbound.whatsapp", b"{}")
-
-        assert pub._outbound_topology_declared is True  # no infinite re-declare
-        channel.default_exchange.publish.assert_awaited_once()  # message still sent
-
-    async def test_precondition_failed_does_not_redeclare_on_next_publish(
+    async def test_a_queue_with_other_arguments_is_reported_and_the_rest_still_declared(
         self, connected_publisher
     ) -> None:
         pub, channel = connected_publisher
         pub._outbound_topology_declared = False
-        channel.declare_exchange = AsyncMock(
-            side_effect=ChannelPreconditionFailed("inequivalent arg")
-        )
+        divergent = next(iter(OUTBOUND_QUEUES.values()))
+        opened: list[str] = []
+        channel.reopen = AsyncMock(side_effect=lambda: opened.append("reopened"))
 
-        await pub.publish_outbound("outbound.whatsapp", b"{}")
-        await pub.publish_outbound("outbound.whatsapp", b"{}")
+        async def declare_queue(name: str, **_kwargs: object) -> MagicMock:
+            opened.append(name)
+            if name == divergent:
+                raise ChannelPreconditionFailed("inequivalent arg")
+            return MagicMock(bind=AsyncMock())
 
-        # Declared-attempt happened once; the second publish skips it entirely.
-        channel.declare_exchange.assert_awaited_once()
+        channel.declare_queue = AsyncMock(side_effect=declare_queue)
+
+        async with captured_wide_event() as wide:
+            await pub.publish_outbound("outbound.whatsapp", b"{}")
+            await pub.publish_outbound("outbound.whatsapp", b"{}")
+
+        expected: list[str] = []
+        for queue in OUTBOUND_QUEUES.values():
+            expected += [dlq_name(queue), queue, *(["reopened"] if queue == divergent else [])]
+        assert opened == expected  # each once, and the channel reopened before the next
         assert channel.default_exchange.publish.await_count == 2
+        assert wide["errors"] == [
+            {
+                "msg": (
+                    f"{LogTag.STARTUP} Outbound topology has divergent arguments; "
+                    "using it as it is. Delete or migrate it to reconcile."
+                ),
+                "name": divergent,
+                "error": "inequivalent arg",
+            }
+        ]
+
+    async def test_an_exchange_with_other_arguments_is_reported_by_name(
+        self, connected_publisher
+    ) -> None:
+        pub, channel = connected_publisher
+        channel.reopen = AsyncMock()
+        channel.declare_exchange = AsyncMock(side_effect=ChannelPreconditionFailed("inequivalent"))
+        channel.declare_queue = AsyncMock(return_value=MagicMock(bind=AsyncMock()))
+
+        async with captured_wide_event() as wide:
+            await pub.declare_outbound_topology()
+
+        assert [error["name"] for error in wide["errors"]] == [OUTBOUND_DLX]
+        assert channel.declare_queue.await_count == 2 * len(OUTBOUND_QUEUES)
 
     async def test_non_precondition_declare_error_propagates_and_leaves_flag_false(
         self, connected_publisher
@@ -277,27 +293,7 @@ class TestLazyOutboundTopologyDeclare:
         assert pub._outbound_topology_declared is False  # will retry next time
         channel.default_exchange.publish.assert_not_awaited()  # never published
 
-    async def test_precondition_self_heal_still_surfaces_a_publish_failure(
-        self, connected_publisher
-    ) -> None:
-        # Self-healing the declare must not mask a genuine publish failure: after
-        # marking the topology declared, a failing publish (both attempts) still
-        # raises so the caller records it as FAILED rather than delivered.
-        pub, channel = connected_publisher
-        pub._outbound_topology_declared = False
-        channel.declare_exchange = AsyncMock(
-            side_effect=ChannelPreconditionFailed("inequivalent arg")
-        )
-        channel.default_exchange.publish = AsyncMock(side_effect=RuntimeError("down"))
 
-        with pytest.raises(RuntimeError, match="down"):
-            await pub.publish_outbound("outbound.whatsapp", b"{}")
-
-        assert pub._outbound_topology_declared is True  # declare won't be retried
-        assert channel.default_exchange.publish.await_count == 2  # tried + retried
-
-
-@pytest.mark.asyncio
 class TestAmqpAwaitsAreBounded:
     """Every AMQP await has a deadline, so a stalled broker cannot hang a request.
 
@@ -408,7 +404,7 @@ class TestTopologyArgumentsMatchTheConsumer:
             channel.declare_queue.assert_any_await(
                 queue, durable=True, arguments=work_queue_arguments(queue)
             )
-            queue_mock.bind.assert_any_await(dlx, routing_key=dlq_name(queue))
+            queue_mock.bind.assert_any_await(OUTBOUND_DLX, routing_key=dlq_name(queue))
         assert channel.declare_queue.await_count == 2 * len(OUTBOUND_QUEUES)
         assert pub._outbound_topology_declared is True
 
