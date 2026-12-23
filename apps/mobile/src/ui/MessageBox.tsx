@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -9,12 +9,12 @@ import {
 import { ArrowUp02Icon } from "@/components/icons";
 import { GlassSurface } from "./glass";
 import { haptics } from "./haptics";
+import { messageBoxButton } from "./message-box-button";
 import { colors, fonts } from "./theme";
 
 export const MESSAGE_BOX_RADIUS = 28;
 const MIN_INPUT = 44;
 const MAX_INPUT = 160;
-const BUTTON = 36;
 
 interface SendButtonProps {
   isReady: boolean;
@@ -76,7 +76,6 @@ export function MessageBox({
   controls,
   ...input
 }: MessageBoxProps) {
-  const [height, setHeight] = useState(MIN_INPUT);
   return (
     <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
       {above}
@@ -87,33 +86,12 @@ export function MessageBox({
         multiline
         selectionColor={colors.accent}
         cursorColor={colors.accent}
-        onContentSizeChange={({ nativeEvent }) =>
-          setHeight(
-            Math.min(
-              MAX_INPUT,
-              Math.max(MIN_INPUT, nativeEvent.contentSize.height + 4),
-            ),
-          )
-        }
-        style={[styles.input, { height }]}
+        style={styles.input}
       />
       <View style={styles.controls}>{controls}</View>
     </GlassSurface>
   );
 }
-
-/** Every round button in the box looks like this. */
-export const messageBoxButton = StyleSheet.create({
-  round: {
-    width: BUTTON,
-    height: BUTTON,
-    borderRadius: BUTTON / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surfaceStrong,
-  },
-  pressed: { opacity: 0.8, transform: [{ scale: 0.95 }] },
-});
 
 const styles = StyleSheet.create({
   glass: {
@@ -121,7 +99,10 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     overflow: "hidden",
   },
+  // Its words decide the height. Told a height, iOS never says again that they outgrew it.
   input: {
+    minHeight: MIN_INPUT,
+    maxHeight: MAX_INPUT,
     color: colors.text,
     fontFamily: fonts.regular,
     fontSize: 17,
