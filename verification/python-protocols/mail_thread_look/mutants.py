@@ -31,10 +31,11 @@ MUTANTS = (
         return
 """,
         becomes="""def finish() -> None:
-    global event
+    global event, woken
     if phase != "finish":
         return
     event = False
+    woken = False
 """,
         breaks="no_message_is_forgotten",
     ),
