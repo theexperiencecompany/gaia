@@ -15,7 +15,7 @@ const settle = async (): Promise<HandoffDecisionResponse> => ({
 
 /** The streamed frame stand-in: ?frame=<image url> (a real step screenshot), else a blank page. */
 function Frame({ src }: { src: string | null }) {
-  if (!src) return <div className="aspect-[8/5] w-full bg-ink" />;
+  if (!src) return <div className="aspect-[8/5] w-full bg-card" />;
   return (
     <Image
       src={src}

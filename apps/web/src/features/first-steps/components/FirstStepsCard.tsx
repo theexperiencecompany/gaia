@@ -35,7 +35,7 @@ export function FirstStepsCard() {
             step={step}
             onActivate={runStep}
             className={surfaceVariants({
-              tone: "panel",
+              tone: "raised",
               size: "sm",
               className: "hover:bg-card-hover",
             })}

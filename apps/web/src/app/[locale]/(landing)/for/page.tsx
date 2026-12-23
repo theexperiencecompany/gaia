@@ -110,7 +110,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
           {heroPersona && (
             <SiteLink
               href="/for/startup-founders"
-              className="group mb-4 flex flex-col gap-3 rounded-3xl bg-accent-soft p-6 transition-colors hover:bg-accent-soft-hover"
+              className="group mb-4 flex flex-col gap-3 rounded-3xl bg-accent-wash p-6 transition-colors hover:bg-accent-soft"
             >
               <div className="flex items-center gap-3">
                 <h2 className="text-2xl font-semibold text-accent">
@@ -133,7 +133,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
               <SiteLink
                 key={persona.slug}
                 href={`/for/${persona.slug}`}
-                className="group flex flex-col gap-2 rounded-3xl bg-accent-soft p-5 transition-colors hover:bg-accent-soft-hover"
+                className="group flex flex-col gap-2 rounded-3xl bg-accent-wash p-5 transition-colors hover:bg-accent-soft"
               >
                 <h2 className="text-xl font-semibold text-accent transition-colors">
                   {persona.role}

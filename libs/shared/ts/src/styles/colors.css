@@ -28,6 +28,8 @@
   /* Over a blur, and under everything. */
   --color-glass: light-dark(rgb(255 255 255 / 0.82), rgb(24 24 27 / 0.7));
   --color-sunken: light-dark(#f5f4f1, #09090b);
+  /* A blurred pane on a photo, which is dark in every theme. */
+  --color-frost: rgb(244 244 245 / 0.1);
 
   /* Text and icons, from loudest to quietest. */
   --color-ink-strong: light-dark(#32302c, #ffffff);
@@ -49,6 +51,8 @@
    */
   --color-accent: #00bbff;
   --color-accent-soft: light-dark(#c2efff, rgb(0 187 255 / 0.2));
+  /* The brand behind a whole panel, where -soft would shout. */
+  --color-accent-wash: light-dark(#ebf9ff, rgb(0 187 255 / 0.1));
   --text-color-accent: light-dark(#00628c, #00bbff);
   --color-success: light-dark(#10b981, #34d399);
   --color-success-soft: light-dark(#d4f2e8, rgb(52 211 153 / 0.15));

@@ -76,7 +76,7 @@ function DemoTodoItem({
   return (
     <button
       type="button"
-      className={`block w-full cursor-pointer p-4 pl-5 text-left transition-all hover:bg-tint ${isSelected ? "bg-accent-soft" : ""} ${todo.completed ? "opacity-30" : ""}`}
+      className={`block w-full cursor-pointer p-4 pl-5 text-left transition-all hover:bg-tint ${isSelected ? "bg-accent-wash" : ""} ${todo.completed ? "opacity-30" : ""}`}
       onClick={onClick}
     >
       <div className="flex h-full items-start gap-3">

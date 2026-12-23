@@ -240,7 +240,7 @@ export default function ComparisonGrid() {
                   <th
                     key={c.name}
                     className={`px-5 py-3 text-center align-middle ${
-                      c.slug === null ? "bg-accent-soft" : ""
+                      c.slug === null ? "bg-accent-wash" : ""
                     }`}
                   >
                     <Tooltip>
@@ -284,7 +284,7 @@ export default function ComparisonGrid() {
                     <td
                       key={COMPETITORS[j]?.name ?? `cell-${j}`}
                       className={`p-5 text-center align-middle ${
-                        COMPETITORS[j]?.slug === null ? "bg-accent-soft" : ""
+                        COMPETITORS[j]?.slug === null ? "bg-accent-wash" : ""
                       }`}
                     >
                       <Cell value={value} />

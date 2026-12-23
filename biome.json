@@ -381,7 +381,10 @@
         "!apps/web/src/app/api/og/**",
         "!**/__tests__/**"
       ],
-      "plugins": ["./config/biome-rules/no-faded-surface.grit"]
+      "plugins": [
+        "./config/biome-rules/no-faded-surface.grit",
+        "./config/biome-rules/no-ink-surface.grit"
+      ]
     },
     {
       "includes": [

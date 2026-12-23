@@ -34,9 +34,8 @@ export function BlogCard({
       <div
         className={surfaceVariants({
           tone: "panel",
-          size: "lg",
-          pad: "none",
-          className: `group flex h-full flex-col overflow-hidden transition-all hover:bg-tint ${isLarge ? "p-1" : ""}`,
+          className:
+            "group flex h-full flex-col overflow-hidden transition-all hover:bg-tint",
         })}
       >
         {blog.image && image && (

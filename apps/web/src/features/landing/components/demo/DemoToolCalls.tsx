@@ -42,7 +42,7 @@ export default function DemoToolCalls({
             >
               {getToolCategoryIcon(t.category, { width: 21, height: 21 }) ?? (
                 <div
-                  className={`rounded-lg p-1 ${light ? "bg-ink" : "bg-card"}`}
+                  className={`rounded-lg p-1 ${light ? "bg-black/10" : "bg-card"}`}
                 >
                   <Wrench01Icon width={14} height={14} />
                 </div>
@@ -83,7 +83,7 @@ export default function DemoToolCalls({
                         height: 20,
                       }) ?? (
                         <div
-                          className={`rounded-lg p-1 ${light ? "bg-ink" : "bg-card"}`}
+                          className={`rounded-lg p-1 ${light ? "bg-black/10" : "bg-card"}`}
                         >
                           <Wrench01Icon width={14} height={14} />
                         </div>
@@ -91,7 +91,7 @@ export default function DemoToolCalls({
                     </div>
                     {i < tools.length - 1 && (
                       <div
-                        className={`min-h-3 w-px flex-1 ${light ? "bg-ink-body" : "bg-control"}`}
+                        className={`min-h-3 w-px flex-1 ${light ? "bg-black/20" : "bg-control"}`}
                       />
                     )}
                   </div>

@@ -24,7 +24,7 @@ import { type ArtifactDensity, ArtifactDensityContext } from "../renderContext";
 // Views stay file-private: this module's surface is the defs (react-refresh/only-export-components).
 
 const TONE_SURFACE: Record<z.infer<typeof calloutTone>, string> = {
-  note: "bg-accent-soft",
+  note: "bg-accent-wash",
   good: "bg-success-soft",
   warn: "bg-warning-soft",
   risk: "bg-danger-soft",
