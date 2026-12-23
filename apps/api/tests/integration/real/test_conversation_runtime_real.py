@@ -530,8 +530,11 @@ async def rig_for(
             return Rig(conversation_id, user_id, ports, effects, turns)
 
         yield build
-        for task in running_steps():
+        steps = running_steps()
+        for task in steps:
             task.cancel()
+        # A cancelled step still holds its connection until it has unwound.
+        await asyncio.gather(*steps, return_exceptions=True)
 
 
 @pytest.fixture
