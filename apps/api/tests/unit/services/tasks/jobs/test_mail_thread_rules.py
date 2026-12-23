@@ -244,6 +244,10 @@ def _decision(**said: object) -> MailDecision:
         ({"state": "waiting_for_reply"}, "no nudge is due"),
         ({"draft": "keep"}, "a reply is owed and there is no draft"),
         ({"tell_now": True}, "tell_now is true but message is empty"),
+        (
+            {"state": "done", "draft": "keep", "tell_now": True, "message": "Called off"},
+            "asks nothing of the user",
+        ),
         ({"now_true": ""}, "now_true is empty"),
         ({"log": " "}, "log is empty"),
     ],
@@ -272,6 +276,12 @@ def test_an_answer_that_holds_is_kept(
     said: dict[str, object], standing: DraftStanding, nudge_due: bool
 ) -> None:
     assert problems_with(_decision(**said), _facts(standing=standing, nudge_due=nudge_due)) == []
+
+
+@pytest.mark.parametrize("why", [{"answers": ("The second floor",)}, {"was_asked_for": True}])
+def test_a_done_thread_is_told_to_a_user_who_answered_or_asked(why: dict[str, object]) -> None:
+    said = _decision(state="done", draft="keep", tell_now=True, message="All settled")
+    assert problems_with(said, replace(_facts(), **why)) == []
 
 
 def test_the_thread_is_written_out_saying_whose_each_message_is() -> None:

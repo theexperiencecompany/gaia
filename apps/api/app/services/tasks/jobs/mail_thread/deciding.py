@@ -99,6 +99,9 @@ def problems_with(decision: MailDecision, facts: MailFacts) -> list[str]:
         and facts.standing is DraftStanding.NONE
         and not decision.question.strip(),
         "tell_now is true but message is empty": decision.tell_now and not decision.message.strip(),
+        "a done thread asks nothing of the user, so tell_now is false": decision.tell_now
+        and decision.state is ThreadState.DONE
+        and not (facts.answers or facts.was_asked_for),
         "now_true is empty": not decision.now_true.strip(),
         "log is empty": not decision.log.strip(),
     }
