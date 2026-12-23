@@ -29,7 +29,7 @@
 #                            and release_groups to
 #                            $GITHUB_OUTPUT, and each task's files to
 #                            $TASK_FILES_PATH when set. Every task on a
-#                            dispatch, unless --since-last-success.
+#                            dispatch with no base, unless --since-last-success.
 #   shipped-base             On a master push, widen NX_BASE (via $GITHUB_ENV)
 #                            back to the ci/shipped tag when that is older, so
 #                            a run that went green without deploying cannot
@@ -412,6 +412,8 @@ cmd_affected() {
   # build.yml measures every event from nx-set-shas: a dispatched redeploy
   # ships what changed since the last good run, not every image.
   [[ "${1:-}" == "--since-last-success" ]] && event=push
+  # A dispatch given a base asks what the queue would: only the checks the branch reaches.
+  [[ "$event" == workflow_dispatch && -n "${GAIA_PR_BASE:-}" ]] && event=merge_group
   case "$event" in
     workflow_dispatch)
       python3 "$(dirname "$0")/lib/nx_affected.py" --all
