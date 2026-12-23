@@ -1,81 +1,18 @@
-import {
-  createServer,
-  connect as dial,
-  type Server,
-  type Socket,
-} from "node:net";
-import type { MobileFixtures } from "@e2e-dev/mobile";
 import type { Screen } from "e2e";
+import { Door } from "./support/door";
 import {
-  API_ORIGIN,
   createAccount,
   createQrCode,
   describe,
   expect,
   linkedPhones,
-  qrDeepLink,
   removeAccount,
+  signIn,
   test,
   unlinkPhones,
 } from "./support/fixtures";
 
 const SEEDED_CHAT = "Sample conversation 1";
-
-/** The API behind a door the test can shut: what a phone sees when it loses its connection. */
-class Door {
-  private readonly sockets = new Set<Socket>();
-  private server: Server | null = null;
-  private port = 0;
-
-  get origin(): string {
-    return `http://localhost:${this.port}`;
-  }
-
-  async unlock(): Promise<void> {
-    const api = new URL(API_ORIGIN);
-    const server = createServer((phone) => {
-      const upstream = dial(Number(api.port), api.hostname);
-      for (const socket of [phone, upstream]) {
-        this.sockets.add(socket);
-        socket.on("error", () => socket.destroy());
-        socket.on("close", () => this.sockets.delete(socket));
-      }
-      phone.pipe(upstream).pipe(phone);
-    });
-    await new Promise<void>((resolve) => server.listen(this.port, resolve));
-    const address = server.address();
-    if (address === null || typeof address === "string")
-      throw new Error("the door listens on no port");
-    this.port = address.port;
-    this.server = server;
-  }
-
-  async shut(): Promise<void> {
-    const { server } = this;
-    if (!server) return;
-    this.server = null;
-    const closed = new Promise((resolve) => server.close(resolve));
-    for (const socket of this.sockets) socket.destroy();
-    await closed;
-  }
-}
-
-/** Scan the code the web shows, through origin when the test stands between phone and API. */
-async function signIn(
-  device: MobileFixtures["device"],
-  screen: Screen,
-  code: string,
-  origin?: string,
-): Promise<void> {
-  await device.openLink(qrDeepLink(code, origin));
-  // iOS may ask "Open in “Gaia”?" when a custom scheme opens from outside the app.
-  await screen
-    .getByRole("button", "Open")
-    .tap({ timeout: 10_000 })
-    .catch(() => undefined);
-  await screen.getByTestId("qr-login-screen-confirm").tap();
-  await expect(screen.getByTestId("chat-screen")).toBeVisible();
-}
 
 /** Sign out from the account settings, through the system's confirmation. */
 async function signOut(screen: Screen): Promise<void> {

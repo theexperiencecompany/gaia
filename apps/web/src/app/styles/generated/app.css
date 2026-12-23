@@ -881,6 +881,7 @@
 @source "../../../features/pricing/components/CheckoutConfirming.tsx";
 @source "../../../features/pricing/components/CheckoutFailed.tsx";
 @source "../../../features/pricing/components/EnterpriseCard.tsx";
+@source "../../../features/pricing/components/LogOutLink.tsx";
 @source "../../../features/pricing/components/PlanFeature.tsx";
 @source "../../../features/pricing/components/PostPaymentReceipt.tsx";
 @source "../../../features/pricing/components/PricingCard.tsx";
@@ -893,6 +894,7 @@
 @source "../../../features/pricing/components/ReceiptPrinter.tsx";
 @source "../../../features/pricing/components/UpgradeModal.tsx";
 @source "../../../features/pricing/components/UpgradeModalModes.tsx";
+@source "../../../features/pricing/components/UpgradeModalPaymentFailed.tsx";
 @source "../../../features/pricing/hooks/useAnnualSavings.ts";
 @source "../../../features/pricing/hooks/useCheckoutResume.ts";
 @source "../../../features/pricing/hooks/useClearPaywallWhenPaid.ts";
@@ -900,6 +902,7 @@
 @source "../../../features/pricing/hooks/useDodoPayments.ts";
 @source "../../../features/pricing/hooks/useEntitlement.ts";
 @source "../../../features/pricing/hooks/useIsPaid.ts";
+@source "../../../features/pricing/hooks/usePaywallAction.ts";
 @source "../../../features/pricing/hooks/usePendingCheckout.ts";
 @source "../../../features/pricing/hooks/usePricing.ts";
 @source "../../../features/pricing/hooks/usePricingCardCta.ts";
@@ -950,6 +953,7 @@
 @source "../../../features/settings/components/GlobalInstructionsEditor.tsx";
 @source "../../../features/settings/components/HilApprovalMode.tsx";
 @source "../../../features/settings/components/IntegrationInstructionsSettings.tsx";
+@source "../../../features/settings/components/LapsedSubscription.tsx";
 @source "../../../features/settings/components/LinkedAccountsSettings.tsx";
 @source "../../../features/settings/components/ManageBillingButton.tsx";
 @source "../../../features/settings/components/MembersSettings.tsx";
