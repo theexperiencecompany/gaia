@@ -13,7 +13,9 @@ import {
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 
-const GLOBE_FRAME = "relative h-[clamp(320px,52vh,480px)] w-full bg-sunken";
+// The world at night, so its sky is dark in both themes.
+const GLOBE_FRAME =
+  "on-media relative h-[clamp(320px,52vh,480px)] w-full bg-sunken";
 
 /** Settings > Postmarks: where the user's Air Mail briefs came from. */
 export function PostmarksSettings() {
