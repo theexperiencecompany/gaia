@@ -1,0 +1,248 @@
+"""Run the suite in forked workers: load the app and collect once, then fork.
+
+xdist starts each worker as a new interpreter, which loads the app and collects every test
+again. On a 4-core runner a slice of 9,522 tests spent 70 s of 102 on that, five times over,
+and 34 s on the tests.
+
+pytest -p tests._harness.forks --forks 4. Workers take the next chunk of tests as they free
+up. Each gets what an xdist worker does: PYTEST_XDIST_WORKER, worker_id, a tmp_path of its
+own and session fixtures of its own. A worker that dies, or a test nobody reported, fails the run.
+"""
+
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+import gc
+from multiprocessing.connection import Connection, Pipe, wait
+import os
+import struct
+import sys
+import traceback
+from typing import Any, NoReturn, cast
+import warnings
+
+from _pytest.capture import CaptureManager
+from _pytest.reports import TestReport
+from _pytest.terminal import TerminalReporter
+from _pytest.tmpdir import TempPathFactory
+import pytest
+
+#: Chunks per worker: few enough that a module's fixtures are reused, enough to end together.
+CHUNKS_PER_WORKER = 16
+#: A chunk as the shared pipe carries it: its first test's index and how many follow.
+CHUNK = struct.Struct("II")
+
+
+@dataclass(frozen=True)
+class Started:
+    nodeid: str
+    location: tuple[str, int | None, str]
+
+
+@dataclass(frozen=True)
+class Reported:
+    data: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Finished:
+    """One test's whole protocol ended, reruns and teardown included."""
+
+
+@dataclass(frozen=True)
+class Broke:
+    """The worker failed outside any test."""
+
+    detail: str
+
+
+@dataclass
+class _Worker:
+    name: str
+    pid: int
+    running: str = "no test yet"
+    broke: list[str] = field(default_factory=list)
+
+
+class _Reporter(TerminalReporter):
+    """A worker's terminal: every report goes to the parent, which prints it.
+
+    Still a real one, because plugins read it: rerunfailures its stats, and
+    pytest-timeout its writer, for a hung test's stacks.
+    """
+
+    def __init__(self, config: pytest.Config, parent: Connection) -> None:
+        super().__init__(config)
+        self.parent = parent
+
+    def pytest_runtest_logstart(self, nodeid: str, location: tuple[str, int | None, str]) -> None:
+        self.parent.send(Started(nodeid, location))
+
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        data = self.config.hook.pytest_report_to_serializable(config=self.config, report=report)
+        self.parent.send(Reported(data))
+
+    def pytest_runtest_logfinish(self, nodeid: str) -> None:
+        """Print no progress: the parent does, for every worker."""
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--forks", type=int, default=0, help="run the tests in this many forked workers"
+    )
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtestloop(session: pytest.Session) -> bool | None:
+    count = min(session.config.getoption("--forks"), len(session.items))
+    # pytest's own loop reports a collection error, --collect-only and a run of one.
+    if count < 2 or session.testsfailed or session.config.option.collectonly:
+        return None
+    _run(session, count)
+    return True
+
+
+def _run(session: pytest.Session, count: int) -> None:
+    # Made before the fork, so every worker's own sits in this run's directory.
+    _tmp_factory(session.config).getbasetemp()
+    work, fill = os.pipe()
+    size = max(1, len(session.items) // (count * CHUNKS_PER_WORKER))
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # What is loaded stays loaded: no worker's collector walks it, or copies its pages.
+    gc.collect()
+    gc.freeze()
+    workers: dict[Connection, _Worker] = {}
+    for index in range(count):
+        receive, send = Pipe(duplex=False)
+        name = f"gw{index}"
+        with warnings.catch_warnings():
+            # The one other thread is rerunfailures' idle socket server, which no worker uses.
+            warnings.filterwarnings(
+                "ignore", "This process .* is multi-threaded", DeprecationWarning
+            )
+            pid = os.fork()
+        if pid == 0:
+            os.close(fill)
+            for other in (receive, *workers):
+                other.close()
+            _work(session, name, count, work, send)
+        send.close()
+        workers[receive] = _Worker(name, pid)
+    os.close(work)
+    with os.fdopen(fill, "wb", buffering=0) as chunks:
+        for first in range(0, len(session.items), size):
+            chunks.write(CHUNK.pack(first, min(size, len(session.items) - first)))
+    _collect_reports(session, workers)
+
+
+def _collect_reports(session: pytest.Session, workers: dict[Connection, _Worker]) -> None:
+    """Replay every worker's reports through this process's plugins until all workers end."""
+    hook = session.config.hook
+    finished = 0
+    lost: list[str] = []
+    while workers:
+        for ready in wait(list(workers)):
+            connection = cast("Connection", ready)
+            worker = workers[connection]
+            try:
+                message = connection.recv()
+            except EOFError:
+                del workers[connection]
+                _, status = os.waitpid(worker.pid, 0)
+                if status:
+                    code = os.waitstatus_to_exitcode(status)
+                    lost.append(f"{worker.name} exited {code} running {worker.running}")
+                    lost += worker.broke
+                continue
+            match message:
+                case Started(nodeid, location):
+                    worker.running = nodeid
+                    hook.pytest_runtest_logstart(nodeid=nodeid, location=location)
+                case Reported(data):
+                    report = hook.pytest_report_from_serializable(config=session.config, data=data)
+                    hook.pytest_runtest_logreport(report=report)
+                case Finished():
+                    finished += 1
+                case Broke(detail):
+                    worker.broke.append(detail)
+    if finished != len(session.items):
+        lost.append(f"{len(session.items) - finished} test(s) never ran")
+    if lost:
+        _fail(session, "\n".join(lost))
+    if session.shouldfail:
+        raise session.Failed(session.shouldfail)
+
+
+def _fail(session: pytest.Session, detail: str) -> NoReturn:
+    """Report the loss as a failed test, so the summary and the JUnit file name it, and stop."""
+    where = "tests/_harness/forks.py"
+    report = TestReport(f"{where}::workers", (where, None, where), {}, "failed", detail, "call")
+    session.config.hook.pytest_runtest_logreport(report=report)
+    raise session.Failed(detail)
+
+
+def _work(
+    session: pytest.Session, name: str, count: int, work: int, parent: Connection
+) -> NoReturn:
+    """Run chunks until none is left, then leave without the parent's shutdown."""
+    code = 1
+    try:
+        _become_worker(session.config, name, count, parent)
+        indexes = _indexes(work)
+        current = next(indexes, None)
+        while current is not None:
+            # Looked up before the test runs: its teardown keeps what the next one still uses.
+            following = next(indexes, None)
+            upcoming = None if following is None else session.items[following]
+            item = session.items[current]
+            item.config.hook.pytest_runtest_protocol(item=item, nextitem=upcoming)
+            parent.send(Finished())
+            current = following
+        _save_coverage(session.config)
+        code = 0
+    except BaseException:  # the one place left to say why, before the process is gone
+        parent.send(Broke(traceback.format_exc()))
+    finally:
+        parent.close()
+        os._exit(code)
+
+
+def _indexes(work: int) -> Iterator[int]:
+    """Yield the tests of each chunk this worker takes; a read this small is never split."""
+    while chunk := os.read(work, CHUNK.size):
+        first, length = CHUNK.unpack(chunk)
+        yield from range(first, first + length)
+
+
+def _become_worker(config: pytest.Config, name: str, count: int, parent: Connection) -> None:
+    os.environ["PYTEST_XDIST_WORKER"] = name
+    os.environ["PYTEST_XDIST_WORKER_COUNT"] = str(count)
+    # What xdist's worker_id fixture reads.
+    vars(config)["workerinput"] = {"workerid": name}
+    factory = _tmp_factory(config)
+    own = factory.getbasetemp() / f"popen-{name}"
+    own.mkdir()
+    vars(factory)["_basetemp"] = own
+    # The capture files came with the fork, so four workers would write into one another's.
+    capture = config.pluginmanager.get_plugin("capturemanager")
+    assert isinstance(capture, CaptureManager)
+    capture.stop_global_capturing()
+    capture.start_global_capturing()
+    reporter = _Reporter(config, parent)
+    config.pluginmanager.unregister(name="terminalreporter")
+    config.pluginmanager.register(reporter, "terminalreporter")
+
+
+def _tmp_factory(config: pytest.Config) -> TempPathFactory:
+    factory = vars(config)["_tmp_path_factory"]
+    assert isinstance(factory, TempPathFactory)
+    return factory
+
+
+def _save_coverage(config: pytest.Config) -> None:
+    """Write what this worker traced beside the parent's file, which pytest-cov then combines."""
+    plugin = config.pluginmanager.get_plugin("_cov")
+    controller = getattr(plugin, "cov_controller", None)
+    if controller is not None:
+        controller.cov.stop()
+        controller.cov.save()

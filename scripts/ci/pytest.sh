@@ -163,6 +163,8 @@ cmd_slice() {
   # If a fixture goes missing after a dependency change, the plugin belongs in
   # this list — that is a visible error, unlike the silent per-worker cost.
   export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+  # A plugin named by -p loads before pytest puts apps/api on sys.path.
+  export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PWD"
   EXTRA+=(-p asyncio -p xdist -p timeout -p pytest_mock -p randomly -p pytest_rerunfailures
           -p hypothesis.extra.pytestplugin -p respx.plugin -p time_machine -p anyio.pytest_plugin -p pytest_check)
   # One shuffle, and on master one Hypothesis draw, per commit: unseeded, both
@@ -185,8 +187,6 @@ cmd_slice() {
   # meaningless), and tracing costs ~35 CPU-points per lane — pure waste there.
   if [ -n "${COVERAGE:-}" ]; then
     # The libraries load before the tracer starts, or it slows every one of their imports.
-    # A plugin named here loads before pytest puts apps/api on sys.path.
-    export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PWD"
     EXTRA+=(-p tests.preload_libraries -p pytest_cov --cov=app --cov-report= --cov-fail-under=0)
     if [ -n "${COV_CONTEXT:-}" ]; then
       EXTRA+=(--cov-context="${COV_CONTEXT}")
@@ -205,7 +205,7 @@ cmd_slice() {
   set +e
   FLAKE_GATE_SELECTION="$([ "$SELECTION" = "FILE" ] && echo 1)" \
     "${measure[@]}" bash "$SCRIPT_DIR/pytest.sh" flake-gate \
-    uv run --frozen pytest -n "$WORKERS" --dist worksteal \
+    uv run --frozen pytest -p tests._harness.forks --forks "$WORKERS" \
     "${TARGETS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} \
     --tb=short -q \
     --junitxml="$JUNIT" --durations=30 2>&1 \
