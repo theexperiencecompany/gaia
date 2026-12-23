@@ -68,6 +68,13 @@ cmd_prepare() {
 
   if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
     df -h /
+    # The image store Docker 29 installs with: the runner's older one unpacked the website's
+    # 300,000 build files in 82-138 s, this one in about 40 s.
+    local config=/etc/docker/daemon.json
+    { sudo cat "$config" 2> /dev/null || echo '{}'; } \
+      | jq '.features["containerd-snapshotter"] = true' | sudo tee "$config.new" > /dev/null
+    sudo mv -f "$config.new" "$config"
+    sudo systemctl restart docker
     # What `gaia up` serves gaia.local with, and would stop to install itself.
     nohup sudo sh -c 'apt-get update -qq && apt-get install -y -qq avahi-utils' >/dev/null 2>&1 &
   fi
