@@ -17,10 +17,19 @@ import inspect
 from typing import cast
 
 from composio import Composio
+from langchain_core.tools import BaseTool
 import pytest
 
+from app.agents.tools.execute.effect import (
+    declared_effect,
+    voices_write_intent,
+    writes_to_an_app,
+)
+from app.agents.tools.execute.resolver import ResolvedTool
+from app.constants.hil import COMPOSIO_CUSTOM_READ_TOOLS
+from app.models.execute_models import ToolEffect
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
-from app.services.composio.langchain_composio_service import ComposioClient
+from app.services.composio.langchain_composio_service import ComposioClient, LangchainProvider
 
 # Imported for its side effect: app.patches installs the custom-tool schema
 # patches at import time, and the contracts asserted below depend on them.
@@ -157,3 +166,44 @@ class TestRegistryAgreesWithReality:
         registry.initialize(registry._composio)
 
         assert len(tools) == before
+
+
+class TestReadsAreDeclared:
+    """The SDK tags every custom tool [], which reads as a write, so a read-only run was refused them all."""
+
+    @pytest.fixture(scope="class")
+    def wrapped(self, registered: tuple[dict, CustomToolsRegistry]) -> dict[str, BaseTool]:
+        tools, _ = registered
+        provider = LangchainProvider()
+        return {
+            slug: provider.wrap_tool(tool.info, lambda slug, arguments: {})
+            for slug, tool in tools.items()
+        }
+
+    def test_every_declared_read_is_a_registered_tool(self, wrapped: dict[str, BaseTool]) -> None:
+        assert set(wrapped) >= COMPOSIO_CUSTOM_READ_TOOLS
+
+    async def test_a_read_only_run_may_call_every_declared_read(
+        self, wrapped: dict[str, BaseTool]
+    ) -> None:
+        refused = [
+            slug
+            for slug in sorted(COMPOSIO_CUSTOM_READ_TOOLS)
+            if await writes_to_an_app(ResolvedTool(slug, wrapped[slug], is_integration=True))
+        ]
+        assert refused == []
+
+    def test_every_other_custom_tool_stays_a_write_and_says_so(
+        self, wrapped: dict[str, BaseTool]
+    ) -> None:
+        """A new read left out of the set fails here, as nothing in its text names a write."""
+        others = {
+            slug: tool for slug, tool in wrapped.items() if slug not in COMPOSIO_CUSTOM_READ_TOOLS
+        }
+        assert {declared_effect(tool) for tool in others.values()} == {ToolEffect.WRITE}
+        silent = [
+            slug
+            for slug, tool in others.items()
+            if not voices_write_intent(tool.name, tool.description)
+        ]
+        assert silent == []

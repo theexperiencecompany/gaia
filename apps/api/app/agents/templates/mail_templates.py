@@ -48,11 +48,22 @@ _HTML_MIME_TYPE = "text/html"
 _WIRE_ENCODING_HEADER = "content-transfer-encoding"
 
 
+def _single_line(value: str) -> str:
+    """Join a folded value into one line: EmailMessage raises on any line break in a header."""
+    return " ".join(line.strip() for line in value.splitlines())
+
+
 def _copy_headers(part: GmailMessagePart, target: email.message.EmailMessage) -> None:
-    """Copy a Gmail MIME part's headers onto an EmailMessage, minus the transfer encoding set_content owns."""
+    """Copy a Gmail MIME part's headers onto an EmailMessage, minus the transfer encoding set_content owns.
+
+    EmailMessage raises on a second Subject, From or other single-use header, so the first one stands.
+    """
     for header in part.headers:
-        if header.name and header.value and header.name.lower() != _WIRE_ENCODING_HEADER:
-            target[header.name] = header.value
+        if not header.name or not header.value or header.name.lower() == _WIRE_ENCODING_HEADER:
+            continue
+        if target.policy.header_max_count(header.name) and header.name in target:
+            continue
+        target[header.name] = _single_line(header.value)
 
 
 def _set_decoded_content(
@@ -181,7 +192,9 @@ class GmailMessageParser:
                     # Remove existing Content-Disposition header if present
                     if "Content-Disposition" in part:
                         del part["Content-Disposition"]
-                    part.add_header("Content-Disposition", "attachment", filename=filename)
+                    part.add_header(
+                        "Content-Disposition", "attachment", filename=_single_line(filename)
+                    )
 
             # Attach part to main message
             msg.attach(part)
