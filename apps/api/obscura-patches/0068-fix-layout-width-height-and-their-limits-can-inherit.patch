@@ -1,0 +1,138 @@
+From c8c1b21f6a70e3311498262e33c2b8c6c736a192 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:49:45 +0530
+Subject: [PATCH 68/78] fix(layout): width, height and their limits can inherit
+
+---
+ .../src/chrome_geometry_tests.rs              |  8 +++++
+ crates/obscura-render/src/dom.rs              | 30 +++++++++++++++++++
+ crates/obscura-render/src/lib.rs              |  4 +++
+ crates/obscura-render/src/style.rs            |  6 ++++
+ 4 files changed, 48 insertions(+)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index 5e0cec99..f06134ff 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -498,3 +498,11 @@ fn a_wrapped_link_is_hit_on_its_lines_only() {
+         );
+     }
+ }
++
++#[test]
++fn sizes_can_inherit() {
++    check(
++        r#"<div style="width:300px;height:40px;max-width:50%"><div id="child" style="width:inherit;height:inherit;max-width:inherit">x</div></div>"#,
++        &[("child", [0.0, 0.0, 150.0, 40.0])],
++    );
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index a4338c97..a8f0449c 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -5988,6 +5988,21 @@ fn layout_dom_once(
+                 }
+                 continue;
+             }
++            let inherited_sizes = styles
++                .get(&id)
++                .filter(|style| style.size_inherit.contains(&true))
++                .and_then(|_| rendered_parent(tree, id))
++                .and_then(|parent| styles.get(&parent))
++                .map(|parent| {
++                    [
++                        parent.width,
++                        parent.height,
++                        parent.min_width,
++                        parent.min_height,
++                        parent.max_width,
++                        parent.max_height,
++                    ]
++                });
+             let inherited_grid_auto_tracks = styles.get(&id).and_then(|style| {
+                 (style.grid_auto_columns_inherit || style.grid_auto_rows_inherit).then(|| {
+                     rendered_parent(tree, id)
+@@ -6004,6 +6019,21 @@ fn layout_dom_once(
+                 })
+             });
+             if let Some(style) = styles.get_mut(&id) {
++                if let Some(parent) = inherited_sizes {
++                    let sizes = [
++                        &mut style.width,
++                        &mut style.height,
++                        &mut style.min_width,
++                        &mut style.min_height,
++                        &mut style.max_width,
++                        &mut style.max_height,
++                    ];
++                    for ((size, value), inherits) in sizes.into_iter().zip(parent).zip(style.size_inherit) {
++                        if inherits {
++                            *size = value;
++                        }
++                    }
++                }
+                 if style.grid_auto_columns_inherit {
+                     style.grid_auto_columns = inherited_grid_auto_tracks
+                         .as_ref()
+diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
+index a05a73d6..0c1a15fc 100644
+--- a/crates/obscura-render/src/lib.rs
++++ b/crates/obscura-render/src/lib.rs
+@@ -1101,6 +1101,10 @@ pub struct LayoutStyle {
+     pub content_visibility_hidden: bool,
+     /// `caption-side:bottom` on a table caption.
+     pub caption_side_bottom: bool,
++    /// `inherit` on width, height, min-width, min-height, max-width and
++    /// max-height, in that order; replaced by the parent's value in the
++    /// top-down pass.
++    pub size_inherit: [bool; 6],
+     /// `appearance:none`: a native control drops its built-in decorations.
+     pub appearance_none: bool,
+     pub min_width_keyword: Option<IntrinsicWidth>,
+diff --git a/crates/obscura-render/src/style.rs b/crates/obscura-render/src/style.rs
+index a0d1be49..8495dd85 100644
+--- a/crates/obscura-render/src/style.rs
++++ b/crates/obscura-render/src/style.rs
+@@ -1202,12 +1202,14 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+         // between logical and physical longhands.
+         "width" | "inline-size" => {
+             style.width = dimension_value(value);
++            style.size_inherit[0] = value.trim().eq_ignore_ascii_case("inherit");
+             style.width_keyword = crate::IntrinsicWidth::parse(value);
+             style.size_expressions[0] = deferred_length_expression(value);
+             style.width_set = true;
+         }
+         "height" | "block-size" => {
+             style.height = dimension_value(value);
++            style.size_inherit[1] = value.trim().eq_ignore_ascii_case("inherit");
+             style.height_is_intrinsic = crate::IntrinsicWidth::parse(value)
+                 .is_some_and(|keyword| keyword != crate::IntrinsicWidth::Stretch);
+             style.size_expressions[1] = deferred_length_expression(value);
+@@ -1242,20 +1244,24 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+         }
+         "min-width" | "min-inline-size" => {
+             style.min_width = dimension_value(value);
++            style.size_inherit[2] = value.trim().eq_ignore_ascii_case("inherit");
+             style.min_width_keyword = crate::IntrinsicWidth::parse(value);
+             style.size_expressions[2] = deferred_length_expression(value);
+         }
+         "min-height" | "min-block-size" => {
+             style.min_height = dimension_value(value);
++            style.size_inherit[3] = value.trim().eq_ignore_ascii_case("inherit");
+             style.size_expressions[3] = deferred_length_expression(value);
+         }
+         "max-width" | "max-inline-size" => {
+             style.max_width = dimension_value(value);
++            style.size_inherit[4] = value.trim().eq_ignore_ascii_case("inherit");
+             style.max_width_keyword = crate::IntrinsicWidth::parse(value);
+             style.size_expressions[4] = deferred_length_expression(value);
+         }
+         "max-height" | "max-block-size" => {
+             style.max_height = dimension_value(value);
++            style.size_inherit[5] = value.trim().eq_ignore_ascii_case("inherit");
+             style.size_expressions[5] = deferred_length_expression(value);
+         }
+         "aspect-ratio" => {
+-- 
+2.54.0 (Apple Git-157)
+

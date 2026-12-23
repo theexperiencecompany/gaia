@@ -1,0 +1,331 @@
+From 648e4e3688bccc60c3fc9d2f9e15c48d01fecf06 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 42/78] fix(motion): transitions and animations fire their
+ events for the elements that listen
+
+---
+ .../tests/page_loading_parity.rs              |  20 ++
+ crates/obscura-js/js/bootstrap.js             | 219 +++++++++++++++++-
+ 2 files changed, 234 insertions(+), 5 deletions(-)
+
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 7a4874d2..24876474 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -248,3 +248,23 @@ async fn history_moves_in_a_task_and_fragments_fire_popstate() {
+     assert_eq!(page.evaluate_script("seen").unwrap()[0], json!("now ?p=2"));
+     assert!(page.evaluate_script("seen.includes('pop null?p=2#two') && seen.includes('hash two')").unwrap().as_bool().unwrap());
+ }
++
++#[cfg(feature = "render")]
++#[tokio::test(flavor = "current_thread")]
++async fn transitions_and_animations_fire_their_events() {
++    let mut page = open(
++        "<style>@keyframes fade { from { opacity: 0 } to { opacity: 1 } } #a { animation: fade .1s }\
++         #b { width: 10px; transition: width .1s } #b.wide { width: 60px }</style><div id=a></div><div id=b></div>",
++    )
++    .await;
++    assert_eq!(result_of(&mut page, r#"const seen = [];
++        for (const type of ['animationstart', 'animationend']) a.addEventListener(type, e => seen.push([type, e.animationName, e.elapsedTime]));
++        for (const type of ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel'])
++            b.addEventListener(type, e => seen.push([type, e.propertyName, e.elapsedTime]));
++        await new Promise(done => setTimeout(done, 300));
++        b.className = 'wide'; await new Promise(done => setTimeout(done, 300));
++        b.className = 'wide same'; await new Promise(done => setTimeout(done, 100));
++        return seen;"#).await,
++        json!([["animationstart", "fade", 0], ["animationend", "fade", 0.1],
++               ["transitionrun", "width", 0], ["transitionstart", "width", 0], ["transitionend", "width", 0.1]]));
++}
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index d2bfafe6..564b73a4 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -189,11 +189,14 @@ let _domMutationEpoch = 0;
+ let _canvasElementClass = null;
+ // CSS transition and animation events; see _runMotionCheckpoint.
+ const _MOTION_EVENTS = /^(webkit)?(transition(run|start|end|cancel)|animation(start|iteration|end|cancel))$/i;
+-// Elements someone listens on, held weakly, and what each looked like last.
++// Elements someone listens on, held weakly. Of these: the ones whose look may
++// have changed, the ones an animation may already run on, the ones in motion.
+ const _motionTargets = new Set();
+ const _motionStates = new WeakMap();
++const _motionTouched = new Set();
++const _motionUnseen = new Set();
++const _motionRunning = new Set();
+ let _motionCheckpointPending = false;
+-let _motionEpoch = -1;
+ let _treeMutationEpoch = 0;
+ let _activeFontDemandSet = null;
+ let _fontFaceIdentitySheets = null;
+@@ -217,6 +220,7 @@ let _realmFrameId = 0;
+ let _realmContextId = 0;
+ 
+ const _dom = (cmd, a1, a2) => {
++  if (_motionTargets.size && (cmd === "set_attribute" || cmd === "remove_attribute")) _beforeMotionChange(a1);
+   let result = __obscuraCore.ops.op_dom(cmd, String(a1 ?? ""), String(a2 ?? ""), _realmFrameId);
+   if (result.startsWith('{"__obscuraFrameRetirements":')) {
+     const mutation = JSON.parse(result);
+@@ -228,6 +232,7 @@ const _dom = (cmd, a1, a2) => {
+   }
+   if (_DOM_MUTATION_COMMANDS.has(cmd)) {
+     _domMutationEpoch++;
++    if (_motionUnseen.size || _motionRunning.size) _scheduleMotionCheckpoint();
+     if (_activeFontDemandSet?._hasUnloadedFaces && !_activeFontDemandSet._demandDirty)
+       _activeFontDemandSet._scheduleDemand();
+     // Resize observation is tied to rendering-invalidating DOM work. The
+@@ -1380,7 +1385,7 @@ let _renderOpportunityScheduled = false;
+ let _renderOpportunityRunning = false;
+ 
+ function _renderOpportunityHasWork() {
+-  return _rafFrameScheduled || _resizeRenderCheckpointPending
++  return _motionCheckpointPending || _rafFrameScheduled || _resizeRenderCheckpointPending
+     || _intersectionRenderCheckpointPending;
+ }
+ 
+@@ -1405,6 +1410,7 @@ function _runRenderingOpportunity() {
+   _renderOpportunityScheduled = false;
+   _renderOpportunityRunning = true;
+   try {
++    if (_motionCheckpointPending) _runMotionCheckpoint();
+     if (_rafFrameScheduled) _runAnimationFrameBatch();
+     if (_resizeRenderCheckpointPending) _runResizeRenderCheckpoint();
+     if (_intersectionRenderCheckpointPending) _runIntersectionRenderCheckpoint();
+@@ -2336,6 +2342,7 @@ function _eventTargetAdd(target, type, callback, options) {
+   };
+   listeners.push(entry);
+   _eventTargetListenerChanged.get(target)?.();
++  if (_MOTION_EVENTS.test(type)) _watchMotion(target, type);
+   if (signal && typeof signal.addEventListener === "function") {
+     entry.abortHandler = () => _eventTargetRemove(target, type, callback, capture);
+     signal.addEventListener("abort", entry.abortHandler, { once: true });
+@@ -4136,6 +4143,193 @@ function _navigateToScript(href) {
+   if (_scheduleAfter(0, run) === undefined) run();
+ }
+ 
++// ---- CSS transition and animation events -------------------------------------
++// Pages wait for these to remove overlays, unlock carousels and unmount what
++// has faded out. An element someone listens on is compared, in the rendering
++// update, with how it looked at the last one: a changed value its transition
++// covers, or a new animation name, starts the events on their clock.
++const _TRANSITIONED = ['opacity', 'transform', 'visibility', 'color', 'background-color', 'width', 'height', 'max-width',
++  'max-height', 'min-width', 'min-height', 'top', 'right', 'bottom', 'left', 'margin-top', 'margin-right', 'margin-bottom',
++  'margin-left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'border-top-color', 'border-top-width',
++  'border-bottom-color', 'border-bottom-width', 'box-shadow', 'filter', 'backdrop-filter', 'clip-path', 'translate', 'scale',
++  'rotate', 'flex-basis', 'flex-grow', 'font-size', 'letter-spacing', 'line-height', 'fill', 'stroke', 'stroke-dashoffset',
++  'background-position', 'background-size', 'grid-template-rows', 'grid-template-columns'];
++const _milliseconds = value => (parseFloat(value) || 0) * (/ms\s*$/.test(value) ? 1 : 1000);
++const _cssList = value => String(value || '').split(/,(?![^(]*\))/).map(part => part.trim());
++function _motionStyle(el) {
++  const style = _webdriverComputedStyle(el);
++  // Asking for the length takes every value in one layout; asking for them
++  // name by name can lay the page out once for each.
++  if (!style.length) return { rendered: false, timings: new Map(), values: new Map(), animations: new Map() };
++  const read = name => _cssList(style.getPropertyValue(name));
++  const rendered = style.display !== 'none';
++  const durations = read('transition-duration').map(_milliseconds), delays = read('transition-delay').map(_milliseconds);
++  const timings = new Map();
++  if (rendered && durations.some((duration, i) => duration + Math.max(0, delays[i % delays.length]) > 0)) {
++    read('transition-property').forEach((property, i) => {
++      const timing = { duration: durations[i % durations.length], delay: delays[i % delays.length] };
++      for (const name of property === 'all' ? _TRANSITIONED : _TRANSITIONED.filter(name => name === property || name.startsWith(property + '-'))) {
++        timings.set(name, timing);
++      }
++    });
++  }
++  const values = new Map();
++  if (rendered) for (const name of _TRANSITIONED) values.set(name, style.getPropertyValue(name));
++  const animations = new Map();
++  if (rendered) {
++    const duration = read('animation-duration'), delay = read('animation-delay'), count = read('animation-iteration-count');
++    read('animation-name').forEach((name, i) => {
++      if (name && name !== 'none') animations.set(name, {
++        duration: _milliseconds(duration[i % duration.length]), delay: _milliseconds(delay[i % delay.length]),
++        count: count[i % count.length] === 'infinite' ? Infinity : parseFloat(count[i % count.length]) || 0,
++      });
++    });
++  }
++  return { rendered, timings, values, animations };
++}
++// Reading styles can lay the page out. However large the page, all of it takes
++// at most a hundredth of the page's time.
++let _motionSpent = 0;
++const _canSpendOnMotion = () => _motionSpent <= 10 + _performanceNow() / 100;
++function _spendOnMotion(work) {
++  const started = _performanceNow();
++  try { work(); }
++  finally { _motionSpent += _performanceNow() - started; }
++}
++function _watchMotion(el, type) {
++  if (!(el instanceof Element)) return;
++  let state = _motionStates.get(el);
++  if (!state) {
++    state = { before: null, running: new Map(), reference: new WeakRef(el) };
++    _motionStates.set(el, state);
++    _motionTargets.add(state.reference);
++  }
++  // An animation needs no change to start: it may already be on.
++  if (/animation/i.test(type)) {
++    _motionUnseen.add(state.reference);
++    _scheduleMotionCheckpoint();
++  }
++}
++// An attribute of `nid` is about to change: note how the watched elements it
++// can restyle look now. Nothing is read for the others.
++function _beforeMotionChange(nid) {
++  if (!_canSpendOnMotion()) return;
++  const changing = _cache.get(+nid);
++  if (!changing?.isConnected) return;
++  for (const reference of _motionTargets) {
++    if (!_canSpendOnMotion()) return;
++    _spendOnMotion(() => {
++      const el = reference.deref();
++      if (!el) { _motionTargets.delete(reference); return; }
++      if (_motionTouched.has(el) || !changing.contains(el)) return;
++      _motionTouched.add(el);
++      _motionStates.get(el).before = _motionStyle(el);
++      _scheduleMotionCheckpoint();
++    });
++  }
++}
++function _scheduleMotionCheckpoint() {
++  if (_motionCheckpointPending) return;
++  _motionCheckpointPending = true;
++  _scheduleRenderingOpportunity();
++}
++function _fireMotion(el, Ctor, type, init) {
++  _dispatchDomEvent(el, _trusted(new Ctor(type, { bubbles: true, ...init })));
++}
++function _cancelMotion(el, running, key) {
++  const motion = running.get(key);
++  running.delete(key);
++  for (const timer of motion.timers) _cancelScheduled(timer);
++  const elapsedTime = Math.max(0, _performanceNow() - motion.started - motion.delay) / 1000;
++  if (motion.property) _fireMotion(el, TransitionEvent, 'transitioncancel', { propertyName: motion.property, elapsedTime });
++  else _fireMotion(el, AnimationEvent, 'animationcancel', { animationName: motion.name, elapsedTime });
++}
++function _startMotion(el, running, key, motion, steps) {
++  motion.started = _performanceNow();
++  motion.timers = [];
++  running.set(key, motion);
++  for (const [after, step] of steps) {
++    const run = () => { if (running.get(key) === motion) step(); };
++    if (after <= 0) run();
++    else motion.timers.push(_scheduleAfter(after, run));
++  }
++}
++function _startTransition(el, running, property, { duration, delay }) {
++  const event = (type, elapsedTime) => _fireMotion(el, TransitionEvent, type, { propertyName: property, elapsedTime });
++  event('transitionrun', 0);
++  _startMotion(el, running, 'transition:' + property, { property, delay }, [
++    [delay, () => event('transitionstart', Math.max(0, -delay) / 1000)],
++    [Math.max(1, delay + duration), () => { running.delete('transition:' + property); event('transitionend', duration / 1000); }],
++  ]);
++}
++function _startAnimation(el, running, name, { duration, delay, count }) {
++  const event = (type, elapsedTime) => _fireMotion(el, AnimationEvent, type, { animationName: name, elapsedTime });
++  const steps = [[delay, () => event('animationstart', 0)]];
++  const key = 'animation:' + name;
++  const motion = { name, delay };
++  if (count !== Infinity) {
++    for (let i = 1; i < count && i < 1000; i++) steps.push([delay + duration * i, () => event('animationiteration', duration * i / 1000)]);
++    steps.push([Math.max(1, delay + duration * count), () => { motion.ended = true; event('animationend', duration * count / 1000); }]);
++  } else if (duration > 0) {
++    const iterate = i => {
++      event('animationiteration', duration * i / 1000);
++      motion.timers = [_scheduleAfter(duration, () => { if (running.get(key) === motion) iterate(i + 1); })];
++    };
++    steps.push([delay + duration, () => iterate(1)]);
++  }
++  _startMotion(el, running, key, motion, steps);
++}
++function _isInMotion(el) {
++  for (const motion of _motionStates.get(el).running.values()) if (!motion.ended) return true;
++  return false;
++}
++function _runMotionCheckpoint() {
++  _motionCheckpointPending = false;
++  for (const reference of _motionUnseen) {
++    const el = reference.deref();
++    if (el?.isConnected) _motionTouched.add(el);
++    if (!el || el.isConnected) _motionUnseen.delete(reference);
++  }
++  for (const el of _motionRunning) {
++    if (!el.isConnected) _motionTouched.add(el);
++    else if (!_isInMotion(el)) _motionRunning.delete(el);
++  }
++  for (const el of _motionTouched) {
++    const state = _motionStates.get(el);
++    if (_canSpendOnMotion()) _spendOnMotion(() => _compareMotion(el, state));
++    state.before = null;
++    if (_isInMotion(el)) _motionRunning.add(el);
++    else _motionRunning.delete(el);
++  }
++  _motionTouched.clear();
++}
++function _compareMotion(el, { before, running }) {
++  const now = el.isConnected ? _motionStyle(el) : null;
++  if (!now?.rendered) {
++    for (const key of [...running.keys()]) {
++      if (running.get(key).ended) running.delete(key);
++      else _cancelMotion(el, running, key);
++    }
++    return;
++  }
++  if (before?.rendered) {
++    for (const [property, timing] of now.timings) {
++      if (before.values.get(property) === now.values.get(property) || timing.duration + timing.delay <= 0) continue;
++      if (running.has('transition:' + property)) _cancelMotion(el, running, 'transition:' + property);
++      _startTransition(el, running, property, timing);
++    }
++  }
++  for (const key of [...running.keys()]) {
++    const motion = running.get(key);
++    if (!motion?.name || now.animations.has(motion.name)) continue;
++    if (motion.ended) running.delete(key);
++    else _cancelMotion(el, running, key);
++  }
++  for (const [name, animation] of now.animations) {
++    if (!running.has('animation:' + name)) _startAnimation(el, running, name, animation);
++  }
++}
++
+ // ---- User input ------------------------------------------------------------
+ // What a browser does with a pointer or a key: the events, in order, and their
+ // default actions. The host names the event (crates/obscura-cdp input.rs).
+@@ -9361,6 +9555,7 @@ function _eventHandlerSet(name, kind, value) {
+   if (kind === 'element' && name === 'onload' && _isWindowReflectingBodyElement(this)) {
+     return _eventHandlerSet.call(globalThis, name, 'window', value);
+   }
++  if (value && _MOTION_EVENTS.test(name.slice(2))) _watchMotion(this, name.slice(2));
+   return values[name] = value !== null && (typeof value === 'object' || typeof value === 'function') ? value : null;
+ }
+ function _eventHandlerAttributeChanged(element, name) {
+@@ -13856,8 +14051,22 @@ globalThis.PointerEvent = class extends MouseEvent {
+     this._isPrimary=!!o.isPrimary;
+   }
+ };
+-globalThis.AnimationEvent = class extends Event {};
+-globalThis.TransitionEvent = class extends Event {};
++globalThis.AnimationEvent = class AnimationEvent extends Event {
++  constructor(type, init = {}) {
++    super(type, init);
++    this.animationName = init.animationName === undefined ? '' : String(init.animationName);
++    this.elapsedTime = +init.elapsedTime || 0;
++    this.pseudoElement = init.pseudoElement === undefined ? '' : String(init.pseudoElement);
++  }
++};
++globalThis.TransitionEvent = class TransitionEvent extends Event {
++  constructor(type, init = {}) {
++    super(type, init);
++    this.propertyName = init.propertyName === undefined ? '' : String(init.propertyName);
++    this.elapsedTime = +init.elapsedTime || 0;
++    this.pseudoElement = init.pseudoElement === undefined ? '' : String(init.pseudoElement);
++  }
++};
+ globalThis.UIEvent = class extends Event {
+   constructor(t,o={}) { super(t,o);this._view=o.view||null;this._detail=o.detail||0; }
+   // Legacy DOM Level 2 initializer. Positional signature per UI Events spec.
+-- 
+2.54.0 (Apple Git-157)
+

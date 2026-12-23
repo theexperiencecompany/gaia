@@ -1,0 +1,1116 @@
+From eae320797e07fbeed1385335ce97c93934b8ece7 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 36/78] fix(events): uncaught errors reach error listeners, and
+ a document announces each step of its load
+
+---
+ crates/obscura-browser/src/page.rs            |  44 ++---
+ .../tests/page_loading_parity.rs              | 129 ++++++++++++++
+ crates/obscura-js/js/bootstrap.js             | 167 ++++++++++++------
+ crates/obscura-js/src/frame.rs                |  37 ++--
+ crates/obscura-js/src/ops.rs                  |  23 ++-
+ crates/obscura-js/src/runtime.rs              | 132 ++++++++------
+ 6 files changed, 386 insertions(+), 146 deletions(-)
+ create mode 100644 crates/obscura-browser/tests/page_loading_parity.rs
+
+diff --git a/crates/obscura-browser/src/page.rs b/crates/obscura-browser/src/page.rs
+index 4b29f8a5..fe2c0f76 100644
+--- a/crates/obscura-browser/src/page.rs
++++ b/crates/obscura-browser/src/page.rs
+@@ -1664,7 +1664,9 @@ impl Page {
+                 None
+             } else if let Ok(parsed) = Url::parse(&url) {
+                 match self.do_fetch(&parsed).await {
+-                    Ok(response) => Some(String::from_utf8_lossy(&response.body).into_owned()),
++                    Ok(response) if script_response_is_executable(response.status) =>
++                        Some(String::from_utf8_lossy(&response.body).into_owned()),
++                    Ok(_) => None,
+                     Err(error) => {
+                         tracing::warn!("frame script {} failed: {}", url, error);
+                         None
+@@ -3537,12 +3539,15 @@ impl Page {
+                 .max(1)
+                 .min(u128::from(u64::MAX)) as u64
+         };
+-        let evaluation_budget_ms = |remaining_active_ms: u64| -> Option<u64> {
++        // How long a module's top-level awaits may hold the page, and how long
++        // its own JavaScript may run: a browser runs a slow module to its end.
++        let evaluation_budget_ms = |remaining_active_ms: u64| -> Option<(u64, u64)> {
+             let remaining_page_ms = remaining_budget_ms(script_deadline)?;
+             let budget = remaining_active_ms
+                 .saturating_add(module_hostcall_grace_ms)
+                 .min(remaining_page_ms);
+-            (budget != 0).then_some(budget)
++            let synchronous = if module_budget_override.is_some() { budget } else { remaining_page_ms };
++            (budget != 0).then_some((budget, synchronous))
+         };
+ 
+         let execute_classic =
+@@ -3567,7 +3572,7 @@ impl Page {
+                                 "<current-script>",
+                                 &format!("globalThis.__currentScriptNid={};", script.nid),
+                             );
+-                            if let Err(error) = js.execute_script_guarded(&execution_url, &code) {
++                            if let Err(error) = js.execute_script(&execution_url, &code) {
+                                 tracing::warn!("Script error ({}): {}", execution_url, error);
+                             }
+                             let _ = js.execute_script(
+@@ -3586,7 +3591,7 @@ impl Page {
+                             &format!("globalThis.__currentScriptNid={};", script.nid),
+                         );
+                         if let Err(error) =
+-                            js.execute_script_guarded(&script.base_url, &script.inline)
++                            js.execute_script(&script.base_url, &script.inline)
+                         {
+                             tracing::warn!("Inline script error: {}", error);
+                         }
+@@ -3742,7 +3747,7 @@ impl Page {
+                         else {
+                             unreachable!();
+                         };
+-                        let Some(evaluation_budget_ms) = evaluation_budget_ms(remaining_active_ms)
++                        let Some((evaluation_budget_ms, synchronous_budget_ms)) = evaluation_budget_ms(remaining_active_ms)
+                         else {
+                             tracing::warn!(
+                                 module = url.as_deref().unwrap_or("<inline>"),
+@@ -3756,7 +3761,7 @@ impl Page {
+                         let evaluation_started = std::time::Instant::now();
+                         let result = match &mut self.js {
+                             Some(js) => {
+-                                js.evaluate_prepared_module(prepared, evaluation_budget_ms)
++                                js.evaluate_prepared_module(prepared, evaluation_budget_ms, synchronous_budget_ms)
+                                     .await
+                             }
+                             None => continue,
+@@ -3774,8 +3779,9 @@ impl Page {
+                         );
+                         if let Err(error) = result {
+                             tracing::warn!("ES module evaluation error: {}", error);
+-                        } else if let Some(url) = url {
+-                            tracing::info!("ES module loaded: {}", url);
++                        }
++                        // A module that threw was still fetched and run.
++                        if url.is_some() {
+                             Self::fire_script_event(self, nid, "load");
+                         }
+                     } else {
+@@ -3792,7 +3798,7 @@ impl Page {
+             js.record_navigation_timing("domInteractive");
+             let _ = js.execute_script(
+                 "<ready-state-interactive>",
+-                "globalThis.__documentReadyState__ = 'interactive';",
++                "globalThis.__obscura_documentLifecycle('interactive');",
+             );
+         }
+ 
+@@ -3824,7 +3830,7 @@ impl Page {
+                     graph_elapsed_ms,
+                     queued_at,
+                 } => {
+-                    let Some(evaluation_budget_ms) = evaluation_budget_ms(remaining_active_ms)
++                    let Some((evaluation_budget_ms, synchronous_budget_ms)) = evaluation_budget_ms(remaining_active_ms)
+                     else {
+                         tracing::warn!(
+                             module = url.as_deref().unwrap_or("<inline>"),
+@@ -3838,7 +3844,7 @@ impl Page {
+                     let evaluation_started = std::time::Instant::now();
+                     let result = match &mut self.js {
+                         Some(js) => {
+-                            js.evaluate_prepared_module(prepared, evaluation_budget_ms)
++                            js.evaluate_prepared_module(prepared, evaluation_budget_ms, synchronous_budget_ms)
+                                 .await
+                         }
+                         None => continue,
+@@ -3856,8 +3862,8 @@ impl Page {
+                     );
+                     if let Err(error) = result {
+                         tracing::warn!("ES module evaluation error: {}", error);
+-                    } else if let Some(url) = url {
+-                        tracing::info!("ES module loaded: {}", url);
++                    }
++                    if url.is_some() {
+                         Self::fire_script_event(self, nid, "load");
+                     }
+                 }
+@@ -3876,8 +3882,7 @@ impl Page {
+             js.record_navigation_timing("domContentLoadedEventStart");
+             let completed = js.execute_script(
+                 "<dom-content-loaded>",
+-                "try { document.dispatchEvent(new Event('DOMContentLoaded', {bubbles:false,cancelable:false})); } catch(e) {}\n\
+-                 try { window.dispatchEvent(new Event('DOMContentLoaded', {bubbles:false,cancelable:false})); } catch(e) {}",
++                "globalThis.__obscura_documentLifecycle('DOMContentLoaded');",
+             );
+             if completed.is_ok() {
+                 js.record_navigation_timing("domContentLoadedEventEnd");
+@@ -3922,11 +3927,8 @@ impl Page {
+         js.record_navigation_timing("loadEventStart");
+         let completed = js.execute_script(
+             "<load-event>",
+-            "globalThis.__documentReadyState__ = 'complete';\n\
+-             try {\n\
+-               const loadEvent = new Event('load', {bubbles:false,cancelable:false});\n\
+-               try { window.dispatchEvent(loadEvent); } catch(e) {}\n\
+-             } catch(e) {}",
++            "globalThis.__obscura_documentLifecycle('complete');\
++             globalThis.__obscura_documentLifecycle('load');",
+         );
+         if completed.is_ok() {
+             js.record_navigation_timing("loadEventEnd");
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+new file mode 100644
+index 00000000..24de97cc
+--- /dev/null
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -0,0 +1,129 @@
++//! How a page's scripts, events, requests, workers and frames play out.
++//! Every expected value was read from the same page in Chrome.
++
++use std::io::{Read as _, Write as _};
++use std::net::TcpStream;
++use std::time::Duration;
++
++use obscura_browser::{BrowserContext, Page};
++use serde_json::{json, Value};
++
++fn reply(stream: &mut TcpStream, status: &str, kind: &str, headers: &str, body: &str) {
++    let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{headers}Connection: close\r\n\r\n{body}", body.len());
++}
++
++/// Routes shared by the tests; `document` is served at `/`.
++fn answer(mut stream: TcpStream, document: &str) {
++    let mut request = [0u8; 8192];
++    let length = stream.read(&mut request).unwrap_or(0);
++    let request = String::from_utf8_lossy(&request[..length]).into_owned();
++    let path = request.split(' ').nth(1).unwrap_or("/").to_string();
++    match path.as_str() {
++        "/" => reply(&mut stream, "200 OK", "text/html", "", document),
++        "/log.js" => reply(&mut stream, "200 OK", "text/javascript", "", "seen.push('external ' + !!document.getElementById('after'));"),
++        "/slow.js" => {
++            std::thread::sleep(Duration::from_millis(700));
++            reply(&mut stream, "200 OK", "text/javascript", "", "seen.push('slow');");
++        }
++        "/picture.js" => reply(&mut stream, "200 OK", "image/png", "", "seen.push('ran');"),
++        "/value.js" => reply(&mut stream, "200 OK", "text/javascript", "", "export const value = 42; self.loads = (self.loads || 0) + 1;"),
++        "/lib.js" => reply(&mut stream, "200 OK", "text/javascript", "", "self.lib = (self.lib || 0) + 1;"),
++        "/data.json" => reply(&mut stream, "200 OK", "application/json", "", r#"{"n":1}"#),
++        "/fragment" => reply(&mut stream, "200 OK", "text/html", "", "<p id=q>1</p>"),
++        "/hang" => std::thread::sleep(Duration::from_secs(3)),
++        "/moved" => reply(&mut stream, "302 Found", "text/plain", "Location: /data.json\r\n", ""),
++        "/refresh" => reply(&mut stream, "200 OK", "text/html", "", "<meta http-equiv=REFRESH content='0; url=/arrived'>"),
++        "/arrived" => reply(&mut stream, "200 OK", "text/html", "", "<p>arrived</p>"),
++        "/child" => reply(&mut stream, "200 OK", "text/html", "",
++            "<script>parent.heard = [parent.greeting, frameElement.id, top === parent]; parent.document.title = 'renamed';</script>"),
++        "/chunks" => {
++            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n");
++            for part in ["one", "two"] {
++                let _ = write!(stream, "{:x}\r\n{part}\r\n", part.len());
++                let _ = stream.flush();
++                std::thread::sleep(Duration::from_millis(150));
++            }
++            let _ = write!(stream, "0\r\n\r\n");
++        }
++        "/events" => {
++            let again = request.contains("last-event-id: 7") || request.contains("Last-Event-ID: 7");
++            let body = if again { "data: again\n\n" } else { "retry: 20\nid: 7\nevent: named\ndata: a\ndata: b\n\n" };
++            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{body}");
++        }
++        _ => reply(&mut stream, "404 Not Found", "text/html", "", "<h1>nope</h1>"),
++    }
++}
++
++fn serve(document: &'static str) -> String {
++    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
++    let address = listener.local_addr().unwrap();
++    std::thread::spawn(move || {
++        for stream in listener.incoming().flatten() {
++            std::thread::spawn(move || answer(stream, document));
++        }
++    });
++    format!("http://{address}")
++}
++
++async fn open(document: &'static str) -> Page {
++    let context = BrowserContext::with_storage_and_network("loading".into(), None, false, None, None, true);
++    let mut page = Page::new("loading".into(), std::sync::Arc::new(context));
++    page.navigate(&format!("{}/", serve(document))).await.unwrap();
++    page
++}
++
++/// Run the page until `expression` is truthy, and return it.
++async fn wait_for(page: &mut Page, expression: &str) -> Value {
++    for _ in 0..80 {
++        let value = page.evaluate_script(expression).unwrap();
++        if !matches!(value, Value::Null | Value::Bool(false)) { return value; }
++        page.settle_for_duration(50).await;
++    }
++    panic!("never became true: {expression}; seen: {}", page.evaluate_script("JSON.stringify(window.seen)").unwrap());
++}
++
++/// Evaluate an async function body and wait for what it returns.
++async fn result_of(page: &mut Page, body: &str) -> Value {
++    page.evaluate_script(&format!(
++        "(window.outcome = undefined, (async () => {{ {body} }})().then(value => outcome = JSON.stringify(value), error => outcome = JSON.stringify('threw ' + error.name + ': ' + error.message)), true)"
++    )).unwrap();
++    let outcome = wait_for(page, "window.outcome").await;
++    serde_json::from_str(outcome.as_str().unwrap()).unwrap()
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn uncaught_errors_reach_onerror_and_error_listeners() {
++    let mut page = open(r#"<script>
++        var seen = [];
++        window.onerror = (message, source, line, column, error) => { seen.push(['onerror', message, typeof line, error && error.message]); return message.includes('handled'); };
++        addEventListener('error', event => seen.push(['event', event.message, event.defaultPrevented]));
++        addEventListener('unhandledrejection', event => { seen.push(['rejection', event.reason]); });
++    </script><script>throw new Error('script')</script><script>}{</script>
++    <script>setTimeout(() => { throw new Error('handled') }, 5); Promise.reject('r');
++      const b = document.createElement('b'); b.onclick = () => { throw new Error('listener') }; b.click(); reportError(new Error('told'));</script>"#).await;
++    wait_for(&mut page, "seen.length >= 11").await;
++    assert_eq!(page.evaluate_script("seen").unwrap(), json!([
++        ["onerror", "Uncaught Error: script", "number", "script"], ["event", "Uncaught Error: script", false],
++        ["onerror", "Uncaught SyntaxError: Unexpected token '}'", "number", "Unexpected token '}'"],
++        ["event", "Uncaught SyntaxError: Unexpected token '}'", false],
++        ["onerror", "Uncaught Error: listener", "number", "listener"], ["event", "Uncaught Error: listener", false],
++        ["onerror", "Uncaught Error: told", "number", "told"], ["event", "Uncaught Error: told", false],
++        ["rejection", "r"],
++        ["onerror", "Uncaught Error: handled", "number", "handled"], ["event", "Uncaught Error: handled", true],
++    ]));
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn a_document_announces_each_step_of_its_load() {
++    let mut page = open(r#"<script>
++        var seen = [];
++        document.addEventListener('readystatechange', () => seen.push('state ' + document.readyState));
++        addEventListener('DOMContentLoaded', event => seen.push('dcl ' + (event.target === document) + event.bubbles));
++        addEventListener('load', event => seen.push('load ' + (event.target === document) + event.isTrusted));
++        addEventListener('pageshow', event => seen.push('pageshow ' + event.persisted));
++    </script>"#).await;
++    wait_for(&mut page, "seen.length >= 5").await;
++    assert_eq!(page.evaluate_script("seen").unwrap(), json!([
++        "state interactive", "dcl truetrue", "state complete", "load truetrue", "pageshow false",
++    ]));
++}
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 3512fe72..e72dc40c 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -18,11 +18,11 @@ const __obscuraCore = globalThis.Deno.core;
+ (function _preHideInternals() {
+   var _names = [
+     // runtime-set by Rust (runtime.rs / page.rs)
+-    '__obscura_errors', '__obscura_init', '__obscura_hide_list',
++    '__obscura_init', '__obscura_hide_list',
+     '__obscura_objects', '__obscura_oid', '__obscura_ua',
+     '__obscura_platform', '__obscura_ua_platform', '__obscura_ua_platform_version',
+     '__obscura_stealth', '__obscura_markTrusted', '__obscura_dispatchDomEvent', '__obscura_fireBeforeUnload', '__obscura_core_handoff',
+-    '__obscura_reportParsedPreloads', '__obscura_fireScriptEvent',
++    '__obscura_reportParsedPreloads', '__obscura_reportException', '__obscura_documentLifecycle', '__obscura_fireScriptEvent',
+     // Created by later evaluation, input and emulation paths. Register them
+     // before the snapshot hide list is captured, just like the other internals.
+     '__obscura_await_rejected', '__obscura_click_target',
+@@ -133,13 +133,30 @@ Object.defineProperty(globalThis, "__obscura_binding_called", {
+   configurable: false,
+ });
+ 
+-globalThis.__obscura_errors = [];
+-
+-globalThis.onunhandledrejection = function(e) { if (e?.preventDefault) e.preventDefault(); };
+-
+-globalThis.onerror = function(msg, src, line, col, error) {
+-  globalThis.__obscura_errors.push({msg: String(msg), src: String(src||""), line, error: String(error||"")});
+-};
++// HTML "report the exception": every uncaught error of a script, listener,
++// timer or callback reaches window.onerror and the window's error listeners,
++// then the developer console unless one of them handled it.
++let _reportingException = false;
++function _reportException(error) {
++  // An error thrown while reporting one goes to the console only.
++  let handled = false;
++  if (!_reportingException) {
++    _reportingException = true;
++    try {
++      const at = JSON.parse(__obscuraCore.ops.op_exception_location(error));
++      const event = new _browserErrorEvent("error", {
++        message: at.message, filename: at.filename, lineno: at.line, colno: at.column,
++        error, cancelable: true,
++      });
++      _eventSetAdd(__obscuraCore.ops.__obscura_eventTrust, event);
++      handled = !_eventTargetDispatch(globalThis, event);
++    } finally { _reportingException = false; }
++  }
++  if (!handled) __obscuraCore.ops.op_report_browser_exception(error, _realmFrameId);
++}
++Object.defineProperty(globalThis, "__obscura_reportException", {
++  value: _reportException, writable: false, enumerable: false, configurable: false,
++});
+ // Window and every node inherit these three from EventTarget.prototype and own
+ // no copy. ShadyDOM (YouTube) saves the descriptors it finds there and calls
+ // them on window and on elements. A bare call has no receiver: per WebIDL that
+@@ -486,7 +503,7 @@ async function __runDynScriptTask(task) {
+             const previousNid = globalThis.__currentScriptNid;
+             globalThis.__currentScriptNid = task.nid;
+             try { _executeClassicScript(body); }
+-            catch(e) { console.error('Dynamic script error (' + task.url + '):', e.message); }
++            catch (e) { _reportException(e); }
+             finally { globalThis.__currentScriptNid = previousNid || 0; }
+             resolve();
+           };
+@@ -1211,7 +1228,7 @@ globalThis.setTimeout = (fn, delay = 0, ...args) => {
+       __obscuraPendingTimeoutDeadlines.delete(id);
+       if (state.cancelled) return;
+       _runTimerTask(taskNestingLevel, () => {
+-        try { f(...args); } catch(e) { console.error("Timer error:", e); }
++        try { f(...args); } catch (e) { _reportException(e); }
+       });
+     },
+   );
+@@ -1246,7 +1263,7 @@ globalThis.setInterval = (fn, delay = 0, ...args) => {
+   const tick = () => {
+     if (!_intervals.has(id)) return;
+     _runTimerTask(taskNestingLevel, () => {
+-      try { f(...args); } catch(e) { console.error("Interval error:", e); }
++      try { f(...args); } catch (e) { _reportException(e); }
+     });
+     if (!_intervals.has(id)) return;
+     const nextDelay = _timerDelayForNesting(normalizedDelay, taskNestingLevel);
+@@ -1340,7 +1357,7 @@ function _runAnimationFrameBatch() {
+       if (!batch.has(id)) continue;
+       batch.delete(id);
+       try { callback(timestamp); }
+-      catch (e) { console.error("Animation frame error:", e); }
++      catch (e) { _reportException(e); }
+     }
+   } finally {
+     _rafRunningFrame = false;
+@@ -1437,7 +1454,7 @@ function _browserPostedTaskRunOne(currentGeneration = _invalidPostedTaskGenerati
+ 
+   __obscuraCore.ops.op_begin_render_task?.();
+   try { callback(); }
+-  catch (error) { console.error("Posted task error:", error); }
++  catch (error) { _reportException(error); }
+   finally {
+     if (_browserPostedTaskQueues.some(queue => queue.length)) {
+       _browserPostedTaskScheduleWake();
+@@ -2268,7 +2285,9 @@ function _eventTargetRemove(target, type, callback, options) {
+   if (byType.size === 0) _eventTargetListeners.delete(target);
+   _eventTargetListenerChanged.get(target)?.();
+ }
+-function _eventTargetDispatch(target, event, authorDispatch = false) {
++// `reported` is the target the event names when it is not the one listening:
++// a document's load and pageshow go to its window but name the document.
++function _eventTargetDispatch(target, event, authorDispatch = false, reported = target) {
+   if (!event || typeof event.type === "undefined") {
+     throw new TypeError("Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'.");
+   }
+@@ -2283,7 +2302,7 @@ function _eventTargetDispatch(target, event, authorDispatch = false) {
+   event._dispatching = true;
+   event._propagationStopped = false;
+   event._immediatePropagationStopped = false;
+-  event._target = target;
++  event._target = reported;
+   event._currentTarget = target;
+   event._eventPhase = 2;
+   try {
+@@ -2291,15 +2310,20 @@ function _eventTargetDispatch(target, event, authorDispatch = false) {
+     const eventHandler = target === globalThis ? _nativeEventHandler(target, 'on' + event.type) : null;
+     if (typeof eventHandler === 'function') {
+       try {
+-        const result = eventHandler.call(target, event);
+-        if (event.type === 'beforeunload' && _beforeUnloadValues.has(event)) {
++        const scriptError = event.type === 'error' && event instanceof _browserErrorEvent;
++        const result = scriptError
++          ? eventHandler.call(target, event._message, event._filename, event._lineno, event._colno, event._error)
++          : eventHandler.call(target, event);
++        if (scriptError) {
++          if (result === true) event.preventDefault();
++        } else if (event.type === 'beforeunload' && _beforeUnloadValues.has(event)) {
+           if (result != null) {
+             event.preventDefault();
+             if (event.returnValue === '') event.returnValue = result;
+           }
+         } else if (result === false) event.preventDefault();
+       } catch (error) {
+-        console.error(error);
++        _reportException(error);
+       }
+     }
+     const listeners = (_eventTargetListeners.get(target)?.get(String(event.type)) || []).slice();
+@@ -2312,7 +2336,7 @@ function _eventTargetDispatch(target, event, authorDispatch = false) {
+         if (typeof callback === "function") callback.call(target, event);
+         else callback.handleEvent.call(callback, event);
+       } catch (error) {
+-        console.error(error);
++        _reportException(error);
+       }
+       if (event._immediatePropagationStopped) break;
+     }
+@@ -2367,7 +2391,7 @@ function _domEventInvokeHandlers(target, event, capture, phase) {
+       try {
+         if (inlineFn.call(target, event) === false) event.preventDefault();
+       } catch (error) {
+-        console.error(error);
++        _reportException(error);
+       }
+     }
+   }
+@@ -2382,7 +2406,7 @@ function _domEventInvokeHandlers(target, event, capture, phase) {
+       if (typeof entry.callback === "function") entry.callback.call(target, event);
+       else entry.callback.handleEvent.call(entry.callback, event);
+     } catch (error) {
+-      console.error(error);
++      _reportException(error);
+     }
+     if (event._immediatePropagationStopped) break;
+   }
+@@ -2615,7 +2639,7 @@ function __prepareInsertedScript(script) {
+   } else {
+     globalThis.__currentScriptNid = script._nid;
+     try { _executeClassicScript(code); }
+-    catch(e) { console.error('Dynamic inline script error:', e.message); }
++    catch (e) { _reportException(e); }
+     finally { globalThis.__currentScriptNid = prevNid || 0; }
+   }
+ }
+@@ -2712,7 +2736,7 @@ function _customElementCallback(el, name, args) {
+   const callback = el[name];
+   if (typeof callback !== 'function') return;
+   try { callback.apply(el, args || []); }
+-  catch (e) { globalThis.reportError?.(e); }
++  catch (e) { _reportException(e); }
+ }
+ // attributeChangedCallback: the old value is only read for an upgraded
+ // element whose definition observes the attribute.
+@@ -4400,7 +4424,7 @@ class Animation {
+     this._resolveFinished(this);
+     const event = new Event('finish');
+     this.dispatchEvent(event);
+-    if (typeof this.onfinish === 'function') { try { this.onfinish.call(this, event); } catch (e) { console.error(e); } }
++    if (typeof this.onfinish === 'function') { try { this.onfinish.call(this, event); } catch (e) { _reportException(e); } }
+   }
+   cancel() {
+     if (this._finishTimer != null) clearTimeout(this._finishTimer);
+@@ -4413,7 +4437,7 @@ class Animation {
+     this._rejectFinished(new DOMException('The animation was canceled', 'AbortError'));
+     const event = new Event('cancel');
+     this.dispatchEvent(event);
+-    if (typeof this.oncancel === 'function') { try { this.oncancel.call(this, event); } catch (e) { console.error(e); } }
++    if (typeof this.oncancel === 'function') { try { this.oncancel.call(this, event); } catch (e) { _reportException(e); } }
+     this._resetFinishedPromise();
+   }
+   reverse() { throw new DOMException('reverse() is not implemented for this animation', 'NotSupportedError'); }
+@@ -7573,20 +7597,18 @@ class Document extends Node {
+       // classic script. It must finish before DOMContentLoaded is observable.
+       if (__parserBlockingScriptPending > 0) { setTimeout(finishParsing, 1); return; }
+       _dom('performance_lifecycle', 'domInteractive');
+-      globalThis.__documentReadyState__ = 'interactive';
+-      this.dispatchEvent(new Event('readystatechange'));
++      _documentLifecycle('interactive');
+       _dom('performance_lifecycle', 'domContentLoadedEventStart');
+-      this.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
++      _documentLifecycle('DOMContentLoaded');
+       _dom('performance_lifecycle', 'domContentLoadedEventEnd');
+       _dom('document_lifecycle', 'DOMContentLoaded');
+       const complete = () => {
+         if (generation !== this._writeGeneration) return;
+         if (__dynLoadDelayingPending > 0) { setTimeout(complete, 1); return; }
+         _dom('performance_lifecycle', 'domComplete');
+-        globalThis.__documentReadyState__ = 'complete';
+-        this.dispatchEvent(new Event('readystatechange'));
++        _documentLifecycle('complete');
+         _dom('performance_lifecycle', 'loadEventStart');
+-        globalThis.dispatchEvent(new Event('load'));
++        _documentLifecycle('load');
+         _dom('performance_lifecycle', 'loadEventEnd');
+         _dom('document_lifecycle', 'load');
+         if (generation === this._writeGeneration)
+@@ -8801,11 +8823,11 @@ class NetworkInformation {
+     _demoteAuthorEvent(event);
+     if (!event || !event.type) return true;
+     for (const listener of this._listeners[event.type] || []) {
+-      try { listener.call(this, event); } catch (error) { console.error(error); }
++      try { listener.call(this, event); } catch (error) { _reportException(error); }
+     }
+     const handler = this["on" + event.type];
+     if (typeof handler === "function") {
+-      try { handler.call(this, event); } catch (error) { console.error(error); }
++      try { handler.call(this, event); } catch (error) { _reportException(error); }
+     }
+     return !event.defaultPrevented;
+   }
+@@ -11808,8 +11830,7 @@ function _notifyMutationObservers() {
+ }
+ function _reportMutationObserverError(error) {
+   try {
+-    if (typeof globalThis.reportError === "function") globalThis.reportError(error);
+-    else console.error(error);
++    _reportException(error);
+   } catch (e) { /* reporting must not stop delivery */ }
+ }
+ // Every observing MutationObserver in creation order, which is delivery order.
+@@ -12631,6 +12652,28 @@ const _eventSetAdd = Function.prototype.call.bind(WeakSet.prototype.add);
+ const _eventSetHas = Function.prototype.call.bind(WeakSet.prototype.has);
+ const _eventSetDelete = Function.prototype.call.bind(WeakSet.prototype.delete);
+ globalThis.__obscura_dispatchDomEvent = _dispatchDomEvent;
++function _trusted(event) {
++  _eventSetAdd(__obscuraCore.ops.__obscura_eventTrust, event);
++  return event;
++}
++// One document lifecycle step, shared by the page, its frames and documents
++// written with document.open().
++function _documentLifecycle(step) {
++  if (step === 'DOMContentLoaded') {
++    _domEventDispatch(document, _trusted(new Event('DOMContentLoaded', { bubbles: true })));
++    return;
++  }
++  if (step === 'load') {
++    _eventTargetDispatch(globalThis, _trusted(new Event('load')), false, document);
++    _eventTargetDispatch(globalThis, _trusted(new PageTransitionEvent('pageshow')), false, document);
++    return;
++  }
++  globalThis.__documentReadyState__ = step;
++  _domEventDispatch(document, _trusted(new Event('readystatechange')));
++}
++Object.defineProperty(globalThis, '__obscura_documentLifecycle', {
++  value: _documentLifecycle, writable: false, enumerable: false, configurable: false,
++});
+ let _hasStickyActivation = false;
+ globalThis.__obscura_markTrusted = function(ev) {
+   try {
+@@ -12856,19 +12899,21 @@ globalThis.KeyboardEvent = class extends Event {
+ };
+ globalThis.FocusEvent = class extends Event { constructor(t,o={}) { super(t,o);this._relatedTarget=o.relatedTarget||null; } };
+ globalThis.InputEvent = class extends Event { constructor(t,o={}) { super(t,o);this._data=o.data||null;this._inputType=o.inputType||""; } };
+-globalThis.ErrorEvent = class extends Event { constructor(t,o={}) { super(t,o);this._message=o.message||"";this._error=o.error||null; } };
++globalThis.ErrorEvent = class ErrorEvent extends Event {
++  constructor(type, init = {}) {
++    super(type, init);
++    this._message = init.message === undefined ? "" : String(init.message);
++    this._filename = init.filename === undefined ? "" : String(init.filename);
++    this._lineno = init.lineno >>> 0;
++    this._colno = init.colno >>> 0;
++    this._error = init.error;
++  }
++};
+ const _browserErrorEvent = globalThis.ErrorEvent;
+ __obscuraCore.setReportExceptionCallback(error => {
+   // deno_core's default reporter terminates execution, discarding the rest of
+   // the microtask checkpoint. Browser callback errors must leave queued work live.
+-  let message;
+-  try { message = String(error?.message ?? error); }
+-  catch (_) { message = "Uncaught exception"; }
+-  const event = new _browserErrorEvent("error", { message, error, cancelable: true });
+-  if (_eventTargetDispatch(globalThis, event)) {
+-    __obscuraCore.ops.op_report_browser_exception(error, globalThis.__obscura_frameId || 0);
+-    _consoleFn("error", [error]);
+-  }
++  _reportException(error);
+ });
+ globalThis.PointerEvent = class extends MouseEvent {
+   constructor(t,o={}) {
+@@ -12922,7 +12967,17 @@ globalThis.PopStateEvent = class extends Event {
+     this._state = init && 'state' in init ? init.state : null;
+   }
+ };
+-globalThis.HashChangeEvent = class extends Event {};
++globalThis.HashChangeEvent = class HashChangeEvent extends Event {
++  constructor(type, init = {}) {
++    super(type, init);
++    this.oldURL = init.oldURL === undefined ? '' : String(init.oldURL);
++    this.newURL = init.newURL === undefined ? '' : String(init.newURL);
++  }
++};
++globalThis.PageTransitionEvent = class PageTransitionEvent extends Event {
++  constructor(type, init = {}) { super(type, init); this.persisted = !!init.persisted; }
++};
++_markNative(globalThis.PageTransitionEvent);
+ globalThis.MessageEvent = class extends Event {
+   constructor(t,o={}) {
+     super(t,o);
+@@ -12978,7 +13033,8 @@ __obscuraCore.setUnhandledPromiseRejectionHandler((promise, reason) => {
+     reason,
+     cancelable: true,
+   });
+-  globalThis.dispatchEvent(event);
++  if (_eventTargetDispatch(globalThis, event))
++    __obscuraCore.ops.op_report_browser_exception(reason, _realmFrameId);
+   // Browsers report an unhandled rejection without terminating the page's
+   // event loop. Returning true tells deno_core that the host delivered it.
+   return true;
+@@ -14292,7 +14348,10 @@ globalThis.structuredClone = globalThis.structuredClone || ((v, options) => {
+   }
+   return _structuredClone(v, new Map());
+ });
+-globalThis.reportError = globalThis.reportError || ((e) => console.error(e));
++globalThis.reportError = function reportError(e) {
++  if (arguments.length < 1) throw new TypeError("Failed to execute 'reportError' on 'Window': 1 argument required, but only 0 present.");
++  _reportException(e);
++};
+ 
+ // WHATWG Storage as a legacy platform object: a Proxy routes property access
+ // (localStorage.foo, localStorage["foo"], delete, `in`, Object.keys) through
+@@ -14686,7 +14745,7 @@ globalThis.atob = globalThis.atob || ((s) => {
+       if (!event || !event.type) return true;
+       const list = (listeners[String(event.type)] || []).slice();
+       for (const callback of list) {
+-        try { callback.call(nav, event); } catch (error) { console.error(error); }
++        try { callback.call(nav, event); } catch (error) { _reportException(error); }
+       }
+       return !event.defaultPrevented;
+     },
+@@ -17889,12 +17948,12 @@ class _IframeDocument {
+     const list = this._listeners && this._listeners[type];
+     if (list) {
+       for (const listener of list.slice()) {
+-        try { listener.call(this, event); } catch (error) { console.error(error); }
++        try { listener.call(this, event); } catch (error) { _reportException(error); }
+       }
+     }
+     const handler = this['on' + type];
+     if (typeof handler === 'function') {
+-      try { handler.call(this, event); } catch (error) { console.error(error); }
++      try { handler.call(this, event); } catch (error) { _reportException(error); }
+     }
+     return !event.defaultPrevented;
+   }
+@@ -18159,7 +18218,7 @@ function _sendRealmMessage(targetFrameId, data, targetOrigin, transfer) {
+       _eventTargetDispatch(globalThis, globalThis.__obscura_markTrusted(
+         new MessageEvent('message', { data: clone, origin, source: globalThis })));
+     } catch (error) {
+-      console.error('message listener failed:', error && error.message || error);
++      _reportException(error);
+     }
+   }, 0);
+ }
+@@ -18399,7 +18458,7 @@ globalThis.__obscura_deliverMessage = function(dataJson, origin, sourceFrameId,
+     _eventTargetDispatch(globalThis, globalThis.__obscura_markTrusted(
+       new MessageEvent('message', { data: packet.v, origin, source, ports })));
+   } catch (error) {
+-    console.error('message listener failed:', error && error.message || error);
++    _reportException(error);
+   }
+ };
+ 
+@@ -21869,7 +21928,7 @@ if (typeof FontFace === 'undefined') {
+       this.dispatchEvent(event);
+       const handler = this['on' + type];
+       if (typeof handler === 'function') {
+-        try { handler.call(this, event); } catch (error) { console.error(error); }
++        try { handler.call(this, event); } catch (error) { _reportException(error); }
+       }
+     }
+     _syncNative() {
+diff --git a/crates/obscura-js/src/frame.rs b/crates/obscura-js/src/frame.rs
+index db28f927..6c2f4313 100644
+--- a/crates/obscura-js/src/frame.rs
++++ b/crates/obscura-js/src/frame.rs
+@@ -164,11 +164,8 @@ impl FrameRealm {
+         }
+         self.execute_script(
+             parent,
+-            "globalThis.__documentReadyState__ = 'interactive';\
+-             try { document.dispatchEvent(new Event('DOMContentLoaded', \
+-                 { bubbles: false, cancelable: false })); } catch (_) {}\
+-             try { window.dispatchEvent(new Event('DOMContentLoaded', \
+-                 { bubbles: false, cancelable: false })); } catch (_) {}",
++            "globalThis.__obscura_documentLifecycle('interactive');\
++             globalThis.__obscura_documentLifecycle('DOMContentLoaded');",
+         )?;
+         {
+             let mut state = state.borrow_mut();
+@@ -178,12 +175,8 @@ impl FrameRealm {
+         }
+         let result = self.execute_script(
+             parent,
+-            "globalThis.__documentReadyState__ = 'complete';\
+-             try { document.dispatchEvent(new Event('readystatechange')); } catch (_) {}\
+-             try { const loadEvent = new Event('load', \
+-                 { bubbles: false, cancelable: false }); \
+-                 if (typeof window.onload === 'function') { try { window.onload.call(window, loadEvent); } catch (_) {} } \
+-                 try { window.dispatchEvent(loadEvent); } catch (_) {} } catch (_) {}",
++            "globalThis.__obscura_documentLifecycle('complete');\
++             globalThis.__obscura_documentLifecycle('load');",
+         );
+         if result.is_ok() {
+             state.borrow_mut().navigation_timing.record("loadEventEnd");
+@@ -354,25 +347,26 @@ impl FrameRealm {
+                 }
+ 
+                 let (name, source) = if script.src.is_empty() {
+-                    (format!("inline {index}"), script.text.clone())
++                    (self.url.clone(), script.text.clone())
+                 } else {
+                     let resolved = self.resolve(&script.src);
+                     match load_external(&resolved) {
+                         Some(source) => (resolved, source),
+                         None => {
++                            self.fire_script_event(parent, script.node, "error");
+                             problems.push(format!("frame script {resolved} could not be loaded"));
+                             continue;
+                         }
+                     }
+                 };
+-                if source.trim().is_empty() {
++                if script.src.is_empty() && source.trim().is_empty() {
+                     continue;
+                 }
+                 let (previous, generation) = {
+                     let mut state = state.borrow_mut();
+                     (state.current_script.replace(script.node), state.document_generation)
+                 };
+-                let result = self.execute_script(parent, &source);
++                let result = parent.run_classic_script_in_realm(&self.context, &name, &source);
+                 {
+                     let mut state = state.borrow_mut();
+                     if state.document_generation == generation { state.current_script = previous; }
+@@ -380,11 +374,26 @@ impl FrameRealm {
+                 if let Err(error) = result {
+                     problems.push(format!("frame script {name} failed: {error}"));
+                 }
++                if !script.src.is_empty() {
++                    self.fire_script_event(parent, script.node, "load");
++                }
+             }
+         }
+         problems
+     }
+ 
++    fn fire_script_event(
++        &self,
++        parent: &mut ObscuraJsRuntime,
++        node: obscura_dom::NodeId,
++        event: &str,
++    ) {
++        let source = format!("globalThis.__obscura_fireScriptEvent({}, '{event}');", node.index());
++        if let Err(error) = self.execute_script(parent, &source) {
++            tracing::debug!("frame script {event} event failed: {error}");
++        }
++    }
++
+     /// Absolute URLs of the frame's `src=` classic scripts, in document order.
+     ///
+     /// A caller that fetches over the network needs the list before running
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index 8991b8af..35109dac 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -4252,6 +4252,26 @@ pub(crate) fn record_uncaught_exception(
+     }));
+ }
+ 
++/// The message and 1-based position V8 gives a thrown value, for `ErrorEvent`.
++#[op2]
++#[string]
++fn op_exception_location<'s, 'i>(
++    scope: &mut v8::PinScope<'s, 'i>,
++    error: v8::Local<'s, v8::Value>,
++) -> String {
++    let message = v8::Exception::create_message(scope, error);
++    let filename = message.get_script_resource_name(scope)
++        .filter(|name| name.is_string())
++        .map(|name| name.to_rust_string_lossy(scope))
++        .unwrap_or_default();
++    serde_json::json!({
++        "message": message.get(scope).to_rust_string_lossy(scope),
++        "filename": filename,
++        "line": message.get_line_number(scope).unwrap_or(0),
++        "column": message.get_start_column() + 1,
++    }).to_string()
++}
++
+ #[op2(nofast)]
+ fn op_report_browser_exception<'s, 'i>(
+     scope: &mut v8::PinScope<'s, 'i>,
+@@ -4261,10 +4281,10 @@ fn op_report_browser_exception<'s, 'i>(
+ ) {
+     let Some(owner) = posted_task_owner(state, frame_id) else { return; };
+     let Ok(page) = owner.try_borrow() else { return; };
+-    if !page.runtime_events_enabled { return; }
+     let url = page.url.clone();
+     drop(page);
+     let error = deno_core::error::JsError::from_v8_exception(scope, error);
++    tracing::error!(target: "obscura::console", "{error}");
+     if let Ok(mut page) = owner.try_borrow_mut() {
+         record_uncaught_exception(&mut page, &error, &url);
+     };
+@@ -10027,6 +10047,7 @@ pub fn build_extension() -> Extension {
+         op_fingerprint_seed(),
+         op_console_msg(),
+         op_report_browser_exception(),
++        op_exception_location(),
+         op_fetch_url(),
+         op_fetch_cancel_handle(),
+         op_abort_signal_state(),
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index f3935f29..86407516 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -273,6 +273,23 @@ fn panic_payload_message(payload: &(dyn std::any::Any + Send)) -> &str {
+         .unwrap_or("unknown panic")
+ }
+ 
++/// Hand a script's uncaught exception to its own realm's reporter
++/// (`window.onerror`, `error` listeners, then the console) and describe it.
++fn report_script_exception<'s>(
++    scope: &mut v8::PinScope<'s, '_>,
++    exception: v8::Local<'s, v8::Value>,
++) -> String {
++    let error = deno_core::error::JsError::from_v8_exception(scope, exception);
++    let global = scope.get_current_context().global(scope);
++    let reporter = v8::String::new(scope, "__obscura_reportException")
++        .and_then(|name| global.get(scope, name.into()))
++        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok());
++    if let Some(reporter) = reporter {
++        reporter.call(scope, global.into(), &[exception]);
++    }
++    format!("JS error: {error}")
++}
++
+ /// Whether an event-loop task error is fatal to the page or page-local noise.
+ /// deno_core reports a task's uncaught exception and an unhandled promise
+ /// rejection as an event-loop error, but a browser treats both as page-local:
+@@ -1212,6 +1229,38 @@ impl ObscuraJsRuntime {
+         }
+     }
+ 
++    /// Runs a frame's classic script the way a browser runs one: under its own
++    /// URL, and reporting what it throws to the frame's window.
++    pub(crate) fn run_classic_script_in_realm(
++        &mut self,
++        realm: &deno_core::v8::Global<deno_core::v8::Context>,
++        url: &str,
++        source: &str,
++    ) -> Result<(), String> {
++        use deno_core::v8;
++
++        let mut entered = self.runtime();
++        let isolate = entered.v8_isolate();
++        v8::scope!(let scope, isolate);
++        let context = v8::Local::new(scope, realm);
++        let scope = &mut v8::ContextScope::new(scope, context);
++        v8::tc_scope!(let tc_scope, scope);
++        let code = v8::String::new(tc_scope, source).ok_or("source too large")?;
++        let name = v8::String::new(tc_scope, url).ok_or("script URL too large")?;
++        let origin = v8::ScriptOrigin::new(
++            tc_scope, name.into(), 0, 0, false, 0, None, false, false, false, None,
++        );
++        let ran = v8::Script::compile(tc_scope, code, Some(&origin))
++            .and_then(|script| script.run(tc_scope))
++            .is_some();
++        if ran { return Ok(()); }
++        match tc_scope.exception() {
++            Some(exception) if !tc_scope.is_execution_terminating() =>
++                Err(report_script_exception(tc_scope, exception)),
++            _ => Err(exception_text(tc_scope)),
++        }
++    }
++
+     /// Copies the browser-identity globals from the main realm into `realm`.
+     ///
+     /// A frame must present the same identity as its parent: anti-bot code
+@@ -1771,10 +1820,6 @@ impl ObscuraJsRuntime {
+             .collect()
+     }
+ 
+-    fn record_uncaught_exception(&self, error: &deno_core::error::JsError, fallback_url: &str) {
+-        crate::ops::record_uncaught_exception(&mut self.state.borrow_mut(), error, fallback_url);
+-    }
+-
+     pub fn get_network_response_body(&self, request_id: &str) -> Option<StoredNetworkResponseBody> {
+         self.state
+             .borrow()
+@@ -3636,7 +3681,7 @@ impl ObscuraJsRuntime {
+                 url, budget_ms
+             )
+         })?;
+-        self.evaluate_prepared_module(prepared, remaining_ms).await
++        self.evaluate_prepared_module(prepared, remaining_ms, remaining_ms).await
+     }
+ 
+     pub async fn prepare_module(
+@@ -3781,7 +3826,7 @@ impl ObscuraJsRuntime {
+                 budget_ms
+             )
+         })?;
+-        self.evaluate_prepared_module(prepared, remaining_ms).await
++        self.evaluate_prepared_module(prepared, remaining_ms, remaining_ms).await
+     }
+ 
+     pub async fn prepare_inline_module(
+@@ -3836,10 +3881,14 @@ impl ObscuraJsRuntime {
+         })
+     }
+ 
++    /// Evaluate a prepared module. `budget_ms` bounds how long its top-level
++    /// `await`s may hold the caller; `synchronous_budget_ms` is the ceiling on
++    /// the JavaScript itself, which no timeout can interrupt from outside.
+     pub async fn evaluate_prepared_module(
+         &mut self,
+         prepared: PreparedModule,
+         budget_ms: u64,
++        synchronous_budget_ms: u64,
+     ) -> Result<(), String> {
+         let PreparedModule {
+             module_id,
+@@ -3853,11 +3902,7 @@ impl ObscuraJsRuntime {
+         {
+             return outcome.clone();
+         }
+-        // Tokio timeouts cannot run while synchronous top-level module work
+-        // pins the runtime thread in V8. Pair the async timeout with a hard V8
+-        // watchdog so this budget is a real wall-clock ceiling for both forms
+-        // of evaluation.
+-        let watchdog = self.arm_watchdog(std::time::Duration::from_millis(budget_ms));
++        let watchdog = self.arm_watchdog(std::time::Duration::from_millis(synchronous_budget_ms));
+         let result = self
+             .drive_module_eval(module_id, budget_ms, &description)
+             .await;
+@@ -3865,7 +3910,7 @@ impl ObscuraJsRuntime {
+         let result = if watchdog_fired {
+             Err(format!(
+                 "{} evaluation timed out after {}ms",
+-                description, budget_ms
++                description, synchronous_budget_ms
+             ))
+         } else {
+             result
+@@ -3902,7 +3947,7 @@ impl ObscuraJsRuntime {
+         // &'static str. Browser script URLs are runtime data, and V8 uses this
+         // origin as import()'s referrer, so compile in the runtime's main
+         // context directly instead of substituting the fixed "<script>" name.
+-        let result: Result<(), (String, Option<Box<deno_core::error::JsError>>)> = (|| {
++        let result: Result<(), String> = (|| {
+             let mut entered = self.runtime();
+             let context = entered.main_context();
+             let isolate = entered.v8_isolate();
+@@ -3910,9 +3955,9 @@ impl ObscuraJsRuntime {
+             let context = v8::Local::new(scope, context);
+             let scope = &mut v8::ContextScope::new(scope, context);
+             let source = deno_core::v8::String::new(scope, source)
+-                .ok_or_else(|| ("JS error: source allocation failed".to_string(), None))?;
++                .ok_or_else(|| "JS error: source allocation failed".to_string())?;
+             let name = deno_core::v8::String::new(scope, name)
+-                .ok_or_else(|| ("JS error: script URL allocation failed".to_string(), None))?;
++                .ok_or_else(|| "JS error: script URL allocation failed".to_string())?;
+             let origin = deno_core::v8::ScriptOrigin::new(
+                 scope,
+                 name.into(),
+@@ -3941,41 +3986,21 @@ impl ObscuraJsRuntime {
+             let Some(script) = script else {
+                 if tc_scope.is_execution_terminating() {
+                     tc_scope.cancel_terminate_execution();
+-                    return Err((
+-                        "JS error: Uncaught Error: execution terminated".to_string(),
+-                        None,
+-                    ));
++                    return Err("JS error: Uncaught Error: execution terminated".to_string());
+                 }
+                 return match tc_scope.exception() {
+-                    Some(exception) => {
+-                        let error =
+-                            deno_core::error::JsError::from_v8_exception(tc_scope, exception);
+-                        Err((format!("JS error: {error}"), Some(error)))
+-                    }
+-                    None => Err((
+-                        "JS error: script compilation failed without an exception".to_string(),
+-                        None,
+-                    )),
++                    Some(exception) => Err(report_script_exception(tc_scope, exception)),
++                    None => Err("JS error: script compilation failed without an exception".to_string()),
+                 };
+             };
+             if script.run(tc_scope).is_none() {
+                 if tc_scope.is_execution_terminating() {
+                     tc_scope.cancel_terminate_execution();
+-                    return Err((
+-                        "JS error: Uncaught Error: execution terminated".to_string(),
+-                        None,
+-                    ));
++                    return Err("JS error: Uncaught Error: execution terminated".to_string());
+                 }
+                 return match tc_scope.exception() {
+-                    Some(exception) => {
+-                        let error =
+-                            deno_core::error::JsError::from_v8_exception(tc_scope, exception);
+-                        Err((format!("JS error: {error}"), Some(error)))
+-                    }
+-                    None => Err((
+-                        "JS error: script execution failed without an exception".to_string(),
+-                        None,
+-                    )),
++                    Some(exception) => Err(report_script_exception(tc_scope, exception)),
++                    None => Err("JS error: script execution failed without an exception".to_string()),
+                 };
+             }
+             let cache_accepted = compilation.get_cached_data().is_some_and(|data| !data.rejected());
+@@ -3996,15 +4021,10 @@ impl ObscuraJsRuntime {
+             }
+             Ok(())
+         })();
+-        let result = match result {
+-            Ok(()) => Ok(()),
+-            Err((message, error)) => {
+-                if let Some(error) = error.as_ref() {
+-                    self.record_uncaught_exception(error, &script_url);
+-                }
+-                Err(message)
+-            }
+-        };
++        // The checkpoint ends the task whether or not the script threw.
++        if result.is_err() {
++            self.runtime().v8_isolate().perform_microtask_checkpoint();
++        }
+         self.finish_heap_checked(result)
+     }
+ 
+@@ -8078,7 +8098,7 @@ mod tests {
+             globalThis.reportedMicrotaskErrors = [];
+             addEventListener('error', event => {
+                 reportedMicrotaskErrors.push(event.message);
+-                if (event.message === 'canceled failure') event.preventDefault();
++                if (event.message.endsWith('canceled failure') && event.error.name === 'Error') event.preventDefault();
+             });
+             queueMicrotask(() => { throw new TypeError('uncanceled failure'); });
+             queueMicrotask(() => { throw new Error('canceled failure'); });
+@@ -8087,7 +8107,7 @@ mod tests {
+         })()"#).unwrap();
+         rt.run_event_loop().await.unwrap();
+         assert_eq!(rt.evaluate("reportedMicrotaskErrors").unwrap(),
+-            serde_json::json!(["uncanceled failure", "canceled failure", "after"]));
++            serde_json::json!(["Uncaught TypeError: uncanceled failure", "Uncaught Error: canceled failure", "after"]));
+         let exceptions: Vec<_> = rt.take_pending_runtime_events().into_iter()
+             .filter_map(|event| match event {
+                 RuntimeEvent::Exception(error) => Some(error),
+@@ -11626,7 +11646,7 @@ mod tests {
+             .evaluate(
+                 r#"
+                 const reported = [];
+-                globalThis.reportError = (e) => reported.push(e.message);
++                addEventListener('error', event => reported.push(event.error.message));
+                 class BadEl extends HTMLElement {
+                     connectedCallback() { throw new Error('connect failed'); }
+                 }
+@@ -24187,7 +24207,7 @@ mod tests {
+             const dispatched = window.dispatchEvent(new Event('beforeinput', {cancelable:true}));
+             return [defaults, calls, dispatched, window.onbeforeinput === handler];
+         })()"#).unwrap();
+-        assert_eq!(result, serde_json::json!([["function","function"],1,false,true]));
++        assert_eq!(result, serde_json::json!([["object","object"],1,false,true]));
+     }
+ 
+     #[test]
+@@ -29463,8 +29483,8 @@ mod tests {
+             .await
+             .unwrap();
+ 
+-        rt.evaluate_prepared_module(entry, 1_000).await.unwrap();
+-        rt.evaluate_prepared_module(shared, 1_000).await.unwrap();
++        rt.evaluate_prepared_module(entry, 1_000, 1_000).await.unwrap();
++        rt.evaluate_prepared_module(shared, 1_000, 1_000).await.unwrap();
+ 
+         assert_eq!(
+             rt.evaluate("globalThis.__module_entry_ran === true")
+-- 
+2.54.0 (Apple Git-157)
+

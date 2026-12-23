@@ -1,0 +1,97 @@
+From 0b0255c4069e507c706946f1be15beccb1691b9d Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:17 +0530
+Subject: [PATCH 49/78] fix(events): the first listener a page puts on its
+ window is never lost
+
+---
+ .../tests/page_loading_parity.rs                | 13 +++++++++++++
+ crates/obscura-js/js/bootstrap.js               | 17 +++++++++++------
+ 2 files changed, 24 insertions(+), 6 deletions(-)
+
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 74c4bb1e..38eb8766 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -313,6 +313,19 @@ async fn a_stealth_pages_scripts_and_sheets_come_from_the_same_browser() {
+     assert!(seen.iter().all(|(_, agent)| *agent == seen[0].1 && !agent.is_empty()), "{seen:?}");
+ }
+ 
++#[tokio::test(flavor = "current_thread")]
++async fn a_window_listener_added_after_two_other_targets_still_hears_the_load() {
++    // The registry's first growth lost the window about every second page.
++    for _ in 0..12 {
++        let mut page = open(
++            "<script>const a = new EventTarget, b = new EventTarget; a.addEventListener('x', () => 0);\
++             b.addEventListener('x', () => 0); addEventListener('load', () => { globalThis.loaded = true; });</script>",
++        )
++        .await;
++        assert_eq!(page.evaluate("globalThis.loaded === true"), json!(true));
++    }
++}
++
+ #[cfg(feature = "render")]
+ #[tokio::test(flavor = "current_thread")]
+ async fn transitions_and_animations_fire_their_events() {
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index a4a98e23..88197976 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -2319,6 +2319,11 @@ const _isShadowRoot = _shadowRoots.has.bind(_shadowRoots);
+ // DOM node.  This is also what makes `new EventTarget()` and subclasses used by
+ // framework schedulers work: those targets deliberately have no native node id.
+ const _eventTargetListeners = new WeakMap();
++// The window's own listeners: V8 can drop the window from a WeakMap restored
++// from the snapshot when the map first grows, and a page's load listener with it.
++const _windowListeners = new Map();
++const _listenersOf = (target) =>
++  target === globalThis ? _windowListeners : _eventTargetListeners.get(target);
+ const _eventTargetListenerChanged = new WeakMap();
+ const _eventComposedPaths = new WeakMap();
+ function _demoteAuthorEvent(event) {
+@@ -2338,7 +2343,7 @@ function _eventTargetAdd(target, type, callback, options) {
+   const capture = _eventCapture(options);
+   const signal = options && typeof options === "object" ? options.signal : null;
+   if (signal && signal.aborted) return;
+-  let byType = _eventTargetListeners.get(target);
++  let byType = _listenersOf(target);
+   if (!byType) {
+     byType = new Map();
+     _eventTargetListeners.set(target, byType);
+@@ -2366,7 +2371,7 @@ function _eventTargetAdd(target, type, callback, options) {
+   }
+ }
+ function _eventTargetRemove(target, type, callback, options) {
+-  const byType = _eventTargetListeners.get(target);
++  const byType = _listenersOf(target);
+   if (!byType) return;
+   type = String(type);
+   const listeners = byType.get(type);
+@@ -2426,9 +2431,9 @@ function _eventTargetDispatch(target, event, authorDispatch = false, reported =
+         _reportException(error);
+       }
+     }
+-    const listeners = (_eventTargetListeners.get(target)?.get(String(event.type)) || []).slice();
++    const listeners = (_listenersOf(target)?.get(String(event.type)) || []).slice();
+     for (const entry of listeners) {
+-      const current = _eventTargetListeners.get(target)?.get(String(event.type));
++      const current = _listenersOf(target)?.get(String(event.type));
+       if (!current || !current.includes(entry)) continue;
+       if (entry.once) _eventTargetRemove(target, event.type, entry.callback, entry.capture);
+       const callback = entry.callback;
+@@ -2496,10 +2501,10 @@ function _domEventInvokeHandlers(target, event, capture, phase) {
+     }
+   }
+ 
+-  const listeners = (_eventTargetListeners.get(target)?.get(String(event.type)) || []).slice();
++  const listeners = (_listenersOf(target)?.get(String(event.type)) || []).slice();
+   for (const entry of listeners) {
+     if (entry.capture !== capture) continue;
+-    const current = _eventTargetListeners.get(target)?.get(String(event.type));
++    const current = _listenersOf(target)?.get(String(event.type));
+     if (!current || !current.includes(entry)) continue;
+     if (entry.once) _eventTargetRemove(target, event.type, entry.callback, entry.capture);
+     try {
+-- 
+2.54.0 (Apple Git-157)
+

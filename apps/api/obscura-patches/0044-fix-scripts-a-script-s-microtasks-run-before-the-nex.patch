@@ -1,0 +1,68 @@
+From a5b919e2dabbb6e80946fbbbcc60af39c681351c Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 44/78] fix(scripts): a script's microtasks run before the next
+ script or animation frame callback
+
+---
+ crates/obscura-js/js/bootstrap.js | 10 +++++++---
+ crates/obscura-js/src/runtime.rs  |  2 +-
+ 2 files changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 7982f4de..121ee806 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -535,9 +535,11 @@ async function __runDynScriptTask(task) {
+           const execute = () => {
+             const previousNid = globalThis.__currentScriptNid;
+             globalThis.__currentScriptNid = task.nid;
+-            try { _executeClassicScript(body, task.url?.startsWith('data:') ? '' : task.url); }
++            try { _executeClassicScript(body, task.url?.startsWith('data:') ? '' : task.responseUrl || task.url); }
+             catch (e) { _reportException(e); }
+-            finally { globalThis.__currentScriptNid = previousNid || 0; }
++            // The script's microtasks run before it stops being the current one.
++            __obscuraCore.ops.op_run_microtasks();
++            globalThis.__currentScriptNid = previousNid || 0;
+             resolve();
+           };
+           if (_scheduleAfter(0, execute) === undefined) execute();
+@@ -1447,7 +1449,7 @@ function _runAnimationFrameBatch() {
+       try { callback(timestamp); }
+       catch (e) { _reportException(e); }
+       // Each callback is its own entry from the host, so its microtasks run first.
+-      __obscuraCore.runMicrotasks();
++      __obscuraCore.ops.op_run_microtasks();
+     }
+   } finally {
+     _rafRunningFrame = false;
+@@ -8511,10 +8513,12 @@ class Document extends Node {
+   get cookie() {
+     // A document without a browsing context is cookie-averse.
+     if (this._detached) return "";
++    if (_sandboxOpaqueOrigin) throw new DOMException("Failed to read the 'cookie' property from 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag.", "SecurityError");
+     return __obscuraCore.ops.op_get_cookies();
+   }
+   set cookie(v) {
+     if (!v || this._detached) return;
++    if (_sandboxOpaqueOrigin) throw new DOMException("Failed to set the 'cookie' property on 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag.", "SecurityError");
+     __obscuraCore.ops.op_set_cookie(v);
+   }
+   // Inserts into the document's input stream, which the host keeps alive across calls.
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 69cd41fd..dfaf66de 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -14325,8 +14325,8 @@ mod tests {
+                     "microtask-before",
+                     "timer",
+                     "raf-a",
+-                    "raf-b",
+                     "microtask-in-raf",
++                    "raf-b",
+                     "raf-next"
+                 ],
+                 3,
+-- 
+2.54.0 (Apple Git-157)
+

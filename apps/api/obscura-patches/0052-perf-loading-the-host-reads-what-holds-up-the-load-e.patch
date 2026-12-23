@@ -1,0 +1,154 @@
+From 881a5fe364051c99e72868669e4eefb6fb50238f Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 09:22:40 +0530
+Subject: [PATCH 52/78] perf(loading): the host reads what holds up the load
+ event without running a script
+
+---
+ crates/obscura-js/js/bootstrap.js | 20 +++++++++++++-------
+ crates/obscura-js/src/ops.rs      |  9 +++++++++
+ crates/obscura-js/src/runtime.rs  |  5 +----
+ 3 files changed, 23 insertions(+), 11 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 9cc0dcee..36ea1a17 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -385,6 +385,11 @@ let __dynScriptQueue = [];
+ let __dynScriptBusy = false;
+ let __dynClassicPending = 0;
+ let __dynLoadDelayingPending = 0;
++// The host waits on this count at every turn, so the page's own is kept there too.
++function _delayLoad(change) {
++  __dynLoadDelayingPending = Math.max(0, __dynLoadDelayingPending + change);
++  if (_realmFrameId === 0) __obscuraCore.ops.op_load_delays(__dynLoadDelayingPending);
++}
+ let __parserBlockingScriptQueue = [];
+ let __parserBlockingScriptBusy = false;
+ let __parserBlockingScriptPending = 0;
+@@ -554,7 +559,7 @@ async function __runDynScriptTask(task) {
+   } finally {
+     if (task.delaysLoad) {
+       task.delaysLoad = false;
+-      __dynLoadDelayingPending = Math.max(0, __dynLoadDelayingPending - 1);
++      _delayLoad(-1);
+     }
+   }
+ }
+@@ -791,10 +796,10 @@ function _reportStyle(style) {
+     _stylesToReport.clear();
+     for (const el of styles) if (el.isConnected) _fireResourceEvent(el, 'load');
+     // The document's own load comes after its styles'.
+-    __dynLoadDelayingPending = Math.max(0, __dynLoadDelayingPending - 1);
++    _delayLoad(-1);
+   };
+   if (_scheduleAfter(0, report) === undefined) _stylesToReport.clear();
+-  else __dynLoadDelayingPending++;
++  else _delayLoad(1);
+ }
+ // What the parser's stylesheet links have to report, by node id. The sheets are
+ // in place before any script runs, but the event waits for its link to be
+@@ -2685,7 +2690,7 @@ function __prepareInsertedScript(script) {
+       fireEvent: (type) => _fireResourceEvent(script, type),
+       delaysLoad: globalThis.document?.readyState !== 'complete',
+     };
+-    if (task.delaysLoad) __dynLoadDelayingPending++;
++    if (task.delaysLoad) _delayLoad(1);
+     __dynScriptQueue.push(task);
+     __processDynScriptQueue();
+   } else if (parserBlocking && __parserBlockingScriptPending > 0) {
+@@ -2743,7 +2748,7 @@ function _startExternalScript(script, src, isModule, parserInserted, parserBlock
+   // Snapshot the flag at preparation time: changing readyState later must
+   // not turn already-prepared work into a post-load enhancement.
+   task.delaysLoad = globalThis.document?.readyState !== 'complete';
+-  if (task.delaysLoad) __dynLoadDelayingPending++;
++  if (task.delaysLoad) _delayLoad(1);
+   if (parserInserted && !isModule) {
+     if (parserBlocking) __parserBlockingScriptPending++;
+     __parserBlockingScriptQueue.push({ task, blocking: parserBlocking });
+@@ -9061,7 +9066,7 @@ class HTMLImageElement extends Element {
+     // An image asked for while the document loads holds back its load event.
+     if (!this._imageDelaysLoad && this.loading !== "lazy" && document.readyState !== "complete") {
+       this._imageDelaysLoad = true;
+-      __dynLoadDelayingPending++;
++      _delayLoad(1);
+     }
+     _scheduleAfter(1, () => {
+       if (request === this._imageRequest && (!this._imageComplete || reportCachedCompletion)) {
+@@ -9076,7 +9081,7 @@ class HTMLImageElement extends Element {
+   _releaseLoadEvent() {
+     if (!this._imageDelaysLoad) return;
+     this._imageDelaysLoad = false;
+-    __dynLoadDelayingPending = Math.max(0, __dynLoadDelayingPending - 1);
++    _delayLoad(-1);
+   }
+ 
+   _runImageRequest(request) {
+@@ -24024,6 +24029,7 @@ globalThis.__obscura_init = (function(skipFrames, onWrittenLoad) {
+   // globals, so every stealth surface agrees without a per-mode override.
+ 
+   _recordPageTimings('started');
++  _delayLoad(0);
+   // [LegacyUnforgeable]
+   if (!globalThis.__obscura_workerScope) {
+     for (const name of ['document', 'location']) Object.defineProperty(globalThis, name, { configurable: false });
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index cf7f69d3..7211b007 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -755,6 +755,8 @@ pub struct ObscuraState {
+     pub(crate) document_write_inserted_script: Cell<bool>,
+     /// The body element the parser has yet to insert.
+     pub(crate) pending_body: Cell<Option<NodeId>>,
++    /// What the page's document still has to load before its load event.
++    pub(crate) load_delays: Cell<u32>,
+ }
+ 
+ /// A frame document waiting to be given a realm.
+@@ -997,6 +999,7 @@ impl ObscuraState {
+             write_stream: RefCell::new(None),
+             document_write_inserted_script: Cell::new(false),
+             pending_body: Cell::new(None),
++            load_delays: Cell::new(0),
+         }
+     }
+     #[cfg(feature = "render")]
+@@ -8734,6 +8737,11 @@ fn op_initial_frame(
+     })).unwrap_or(0)
+ }
+ 
++#[op2(fast)]
++fn op_load_delays(state: &OpState, count: u32) {
++    state.borrow::<SharedState>().borrow().load_delays.set(count);
++}
++
+ /// Whether async host work can be scheduled without aborting the isolate.
+ ///
+ /// Some low-level embedders intentionally execute a synchronous expression
+@@ -10121,6 +10129,7 @@ pub fn build_extension() -> Extension {
+         op_console_msg(),
+         op_report_browser_exception(),
+         op_exception_location(),
++        op_load_delays(),
+         op_fetch_url(),
+         op_fetch_cancel_handle(),
+         op_abort_signal_state(),
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 794a399f..459773d4 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -4148,10 +4148,7 @@ impl ObscuraJsRuntime {
+     /// handler. Those are ordinary post-load enhancement work and should only
+     /// be driven when an automation caller explicitly asks the page to settle.
+     pub fn has_pending_load_delaying_scripts(&mut self) -> bool {
+-        self.evaluate("globalThis.__obscura_hasPendingLoadDelayingScripts?.() === true")
+-            .ok()
+-            .and_then(|value| value.as_bool())
+-            .unwrap_or(false)
++        self.state.borrow().load_delays.get() > 0
+     }
+ 
+     /// Whether a parser-blocking script inserted by `document.write()` still
+-- 
+2.54.0 (Apple Git-157)
+

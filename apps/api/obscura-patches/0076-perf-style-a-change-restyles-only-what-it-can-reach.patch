@@ -1,0 +1,607 @@
+From d47e1fef7535b2bf60b5a3b2c6290ce477bb998e Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 11:02:26 +0530
+Subject: [PATCH 76/78] perf(style): a change restyles only what it can reach
+
+---
+ crates/obscura-render/src/css.rs | 143 +++++++++++++++++-
+ crates/obscura-render/src/dom.rs | 250 +++++++++++++++++++++++++++++--
+ 2 files changed, 374 insertions(+), 19 deletions(-)
+
+diff --git a/crates/obscura-render/src/css.rs b/crates/obscura-render/src/css.rs
+index abe0d947..cee2ce2a 100644
+--- a/crates/obscura-render/src/css.rs
++++ b/crates/obscura-render/src/css.rs
+@@ -92,6 +92,9 @@ impl InvalidationReaches {
+     /// The selector needs a correctness-first fallback which phase 2 must not
+     /// narrow to a local traversal.
+     pub const CONSERVATIVE: Self = Self(1 << 3);
++    /// The key sits inside `:has()`: only the anchors above or before the
++    /// changed element can match differently.
++    pub const RELATIONAL: Self = Self(1 << 4);
+ 
+     pub fn contains(self, other: Self) -> bool {
+         self.0 & other.0 == other.0
+@@ -110,6 +113,59 @@ pub struct InvalidationDependency {
+     pub reaches: InvalidationReaches,
+ }
+ 
++/// The value test of one attribute selector, such as `[class^=card]`.
++#[derive(Clone, Debug)]
++struct AttributeTest {
++    operator: char,
++    value: String,
++}
++
++impl AttributeTest {
++    /// Parse what follows the attribute name. None for a plain presence test
++    /// and for spellings this parser does not read.
++    fn parse(source: &str) -> Option<Self> {
++        let source = source.trim();
++        if source.contains('\\') {
++            return None;
++        }
++        let (operator, value) = match source.strip_prefix('=') {
++            Some(value) => ('=', value),
++            None => {
++                let operator = source.chars().next().filter(|ch| "~|^$*".contains(*ch))?;
++                (operator, source[1..].strip_prefix('=')?)
++            }
++        };
++        let value = value.trim_start();
++        let value = match value.chars().next()? {
++            quote @ ('"' | '\'') => value[1..].split(quote).next()?,
++            _ => value.split_whitespace().next()?,
++        };
++        Some(Self { operator, value: value.to_string() })
++    }
++
++    fn matches(&self, actual: &str, fold: bool) -> bool {
++        let folded = |text: &str| if fold { text.to_ascii_lowercase() } else { text.to_string() };
++        let (actual, value) = (folded(actual), folded(&self.value));
++        match self.operator {
++            '=' => actual == value,
++            '~' => actual.split_ascii_whitespace().any(|word| word == value),
++            '|' => actual.strip_prefix(&value).is_some_and(|rest| rest.is_empty() || rest.starts_with('-')),
++            '^' => actual.starts_with(&value),
++            '$' => actual.ends_with(&value),
++            _ => actual.contains(&value),
++        }
++    }
++
++    /// Whether the two values can answer the test differently, with or without
++    /// case folding, since the selector's flag and the attribute decide that.
++    fn separates(&self, old: Option<&str>, new: Option<&str>) -> bool {
++        [false, true].into_iter().any(|fold| {
++            let matches = |value: Option<&str>| value.is_some_and(|value| self.matches(value, fold));
++            matches(old) != matches(new)
++        })
++    }
++}
++
+ /// A cheap positive key from the compound which anchors one `:has()`.
+ ///
+ /// This is only an early rejection filter. Compounds without a direct key
+@@ -137,6 +193,9 @@ pub(crate) struct RelationalInvalidation {
+     relative_keys: Vec<RelationalSelectorKey>,
+     pub anchor_reaches: InvalidationReaches,
+     pub unkeyed_subject: bool,
++    /// The last compound of each alternative that has no key, such as
++    /// `:focus-visible`.
++    unkeyed_subjects: Vec<String>,
+     pub sibling_side_effect: bool,
+     pub structural_side_effect: bool,
+     pub text_side_effect: bool,
+@@ -198,6 +257,13 @@ impl RelationalInvalidation {
+         relational_key_may_match(self.anchor_key.as_ref(), tree, node)
+     }
+ 
++    /// Whether an element can be the subject of an alternative without a key.
++    pub(crate) fn unkeyed_subject_may_match(&self, tree: &DomTree, node: NodeId) -> bool {
++        self.unkeyed_subjects
++            .iter()
++            .any(|subject| tree.matches_selector(node, subject).unwrap_or(true))
++    }
++
+     pub(crate) fn relative_path_may_match(&self, tree: &DomTree, node: NodeId) -> bool {
+         let Some(dom_node) = tree.borrow_node(node) else {
+             return false;
+@@ -243,6 +309,7 @@ pub struct InvalidationMap {
+     ids: HashMap<String, Vec<InvalidationDependency>>,
+     classes: HashMap<String, Vec<InvalidationDependency>>,
+     attributes: HashMap<String, Vec<InvalidationDependency>>,
++    attribute_tests: HashMap<String, Vec<(InvalidationDependency, Option<AttributeTest>)>>,
+     local_names: HashMap<String, Vec<InvalidationDependency>>,
+     states: HashMap<String, Vec<InvalidationDependency>>,
+     conservative_rule_orders: Vec<usize>,
+@@ -282,6 +349,22 @@ impl InvalidationMap {
+             .unwrap_or(&[])
+     }
+ 
++    /// Dependencies on one attribute whose selector can match differently now
++    /// that the value went from `old` to `new`.
++    pub(crate) fn changed_attribute_dependencies<'a>(
++        &'a self,
++        attribute: &str,
++        old: Option<&'a str>,
++        new: Option<&'a str>,
++    ) -> impl Iterator<Item = InvalidationDependency> + 'a {
++        self.attribute_tests
++            .get(&attribute.to_ascii_lowercase())
++            .into_iter()
++            .flatten()
++            .filter(move |(_, test)| test.as_ref().is_none_or(|test| test.separates(old, new)))
++            .map(|(dependency, _)| *dependency)
++    }
++
+     pub fn local_name_dependencies(&self, local_name: &str) -> &[InvalidationDependency] {
+         self.local_names
+             .get(&local_name.to_ascii_lowercase())
+@@ -423,7 +506,17 @@ impl InvalidationMap {
+         Self::push(&mut self.classes, key, rule_order, reaches);
+     }
+ 
+-    fn push_attribute(&mut self, key: String, rule_order: usize, reaches: InvalidationReaches) {
++    fn push_attribute(
++        &mut self,
++        key: String,
++        test: Option<AttributeTest>,
++        rule_order: usize,
++        reaches: InvalidationReaches,
++    ) {
++        self.attribute_tests
++            .entry(key.to_ascii_lowercase())
++            .or_default()
++            .push((InvalidationDependency { rule_order, reaches }, test));
+         Self::push(
+             &mut self.attributes,
+             key.to_ascii_lowercase(),
+@@ -488,6 +581,12 @@ fn compose_invalidation_reach(
+ ) -> InvalidationReaches {
+     if outer == InvalidationReaches::SELF {
+         inner
++    } else if outer == InvalidationReaches::RELATIONAL
++        && !inner.contains(InvalidationReaches::CONSERVATIVE)
++    {
++        // Wherever the key sits on the relative path, its anchor is an
++        // ancestor or an earlier sibling of one.
++        outer
+     } else if inner == InvalidationReaches::SELF || inner == outer {
+         outer
+     } else {
+@@ -1195,7 +1294,8 @@ fn note_compound_dependencies(
+                 if attribute.is_empty() || end > close {
+                     map.mark_conservative(rule_order);
+                 } else {
+-                    map.push_attribute(attribute, rule_order, reaches);
++                    let test = chars[end..close].iter().collect::<String>();
++                    map.push_attribute(attribute, AttributeTest::parse(&test), rule_order, reaches);
+                 }
+                 index = close + 1;
+             }
+@@ -1264,9 +1364,19 @@ fn note_compound_dependencies(
+                 match name.as_str() {
+                     "is" | "where" | "not" => {
+                         for alternative in split_selector_list(&arguments) {
++                            let alternative = alternative.trim();
++                            // `:has(:not(.outside .x))` can read an element
++                            // above the anchor, which no anchor search finds.
++                            let reaches = if reaches.contains(InvalidationReaches::RELATIONAL)
++                                && invalidation_compounds(alternative).0.len() > 1
++                            {
++                                InvalidationReaches::CONSERVATIVE
++                            } else {
++                                reaches
++                            };
+                             note_selector_dependencies(
+                                 map,
+-                                alternative.trim(),
++                                alternative,
+                                 reaches,
+                                 rule_order,
+                                 !inside_relational,
+@@ -1294,6 +1404,17 @@ fn note_compound_dependencies(
+                             !relative_selector_subject_has_key(alternative.trim())
+                         });
+                         map.mark_relational(rule_order, unkeyed);
++                        let unkeyed_subjects = alternatives
++                            .iter()
++                            .map(|alternative| alternative.trim())
++                            .filter(|alternative| !relative_selector_subject_has_key(alternative))
++                            .map(|alternative| {
++                                invalidation_compounds(alternative)
++                                    .0
++                                    .pop()
++                                    .map_or_else(|| "*".to_string(), |(subject, _)| subject)
++                            })
++                            .collect();
+                         let sibling_side_effect = alternatives
+                             .iter()
+                             .any(|alternative| {
+@@ -1326,17 +1447,23 @@ fn note_compound_dependencies(
+                             relative_keys,
+                             anchor_reaches: reaches,
+                             unkeyed_subject: unkeyed,
++                            unkeyed_subjects,
+                             sibling_side_effect,
+                             structural_side_effect,
+                             text_side_effect,
+                             unrepresentable_outer_path: reaches
+-                                .contains(InvalidationReaches::CONSERVATIVE),
++                                .contains(InvalidationReaches::CONSERVATIVE)
++                                || reaches.contains(InvalidationReaches::RELATIONAL),
+                         });
+                         for alternative in alternatives {
+                             note_selector_dependencies(
+                                 map,
+                                 alternative.trim(),
+-                                InvalidationReaches::CONSERVATIVE,
++                                if inside_relational {
++                                    InvalidationReaches::CONSERVATIVE
++                                } else {
++                                    InvalidationReaches::RELATIONAL
++                                },
+                                 rule_order,
+                                 false,
+                             );
+@@ -1559,7 +1686,7 @@ fn note_declaration_attribute_dependencies(
+             map.dynamic_attribute_reads = true;
+         }
+         if !attribute.is_empty() && name_end <= close {
+-            map.push_attribute(attribute, rule_order, InvalidationReaches::SELF);
++            map.push_attribute(attribute, None, rule_order, InvalidationReaches::SELF);
+         }
+         index = close + 1;
+     }
+@@ -7986,11 +8113,11 @@ mod tests {
+         assert!(!map.has_unkeyed_relational_rules());
+         assert!(dependencies_reach(
+             map.class_dependencies("badge"),
+-            InvalidationReaches::CONSERVATIVE,
++            InvalidationReaches::RELATIONAL,
+         ));
+         assert!(dependencies_reach(
+             map.class_dependencies("notice"),
+-            InvalidationReaches::CONSERVATIVE,
++            InvalidationReaches::RELATIONAL,
+         ));
+         assert!(dependencies_reach(
+             map.class_dependencies("eligible"),
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 92f2ea42..07867490 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -3588,11 +3588,18 @@ fn add_relational_tree_invalidation(
+     }
+ 
+     for invalidation in map.relational_invalidations() {
++        if !candidates.iter().any(|anchor| invalidation.anchor_may_match(tree, *anchor)) {
++            continue;
++        }
+         let triggered = match mutation {
+                 TreeStyleMutation::Remove { .. } => true,
+-                TreeStyleMutation::Insert { node, .. } => {
++                TreeStyleMutation::Insert { node, old_parent, .. } => {
+                     subtree_may_match_relational_path(tree, invalidation, *node)
+                         || invalidation.unkeyed_subject
++                            && (old_parent.is_some()
++                                || std::iter::once(*node)
++                                    .chain(tree.descendants(*node))
++                                    .any(|id| invalidation.unkeyed_subject_may_match(tree, id)))
+                         || invalidation.sibling_side_effect
+                         || invalidation.structural_side_effect
+                 }
+@@ -3621,6 +3628,79 @@ fn add_relational_tree_invalidation(
+     true
+ }
+ 
++/// Restyle the `:has()` anchors one attribute change can reach. Returns false
++/// when the path outside an anchor cannot be represented.
++fn add_relational_attribute_invalidation(
++    tree: &DomTree,
++    map: &crate::css::InvalidationMap,
++    node: NodeId,
++    rule_order: usize,
++    dirty: &mut HashSet<NodeId>,
++) -> bool {
++    let mut candidates = HashSet::new();
++    add_inserted_relational_anchor_candidates(tree, node, &mut candidates);
++    for invalidation in map
++        .relational_invalidations()
++        .iter()
++        .filter(|invalidation| invalidation.rule_order == rule_order)
++    {
++        for anchor in candidates.iter().copied() {
++            if !invalidation.anchor_may_match(tree, anchor) {
++                continue;
++            }
++            if invalidation.unrepresentable_outer_path {
++                return false;
++            }
++            add_relational_anchor_scope(tree, anchor, invalidation.anchor_reaches, dirty);
++        }
++    }
++    true
++}
++
++#[cfg(test)]
++thread_local! {
++    static FORCE_FULL_CONTAINER_PASSES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
++/// Reuse the previous container pass for every element its container queries
++/// cannot reach. None when most of the page would be restyled anyway.
++fn retained_container_pass(
++    tree: &DomTree,
++    sheet: &crate::css::Stylesheet,
++    previous: &DomLayout,
++    containers: &HashSet<NodeId>,
++) -> Option<(RetainedStyleMaps, HashSet<NodeId>)> {
++    let mut dirty = HashSet::new();
++    add_container_query_reset_scopes(
++        tree, tree.document(), sheet, &mut tree.matcher(), containers, false, false, &mut dirty,
++    );
++    // Each pass restarts the animation timeline, so animated elements must
++    // register with it again.
++    for (node, style) in &previous.styles {
++        let animated = |style: &crate::LayoutStyle| {
++            style.animation_name.is_some() || style.waapi_sample_state.is_some()
++        };
++        if animated(style)
++            || [&style.before_pseudo, &style.after_pseudo]
++                .into_iter()
++                .flatten()
++                .any(|pseudo| animated(pseudo))
++        {
++            add_style_subtree(tree, *node, &mut dirty);
++        }
++    }
++    let fresh = previous.styles.keys().filter(|node| dirty.contains(node)).count();
++    (fresh * 2 < previous.styles.len()).then(|| {
++        (
++            RetainedStyleMaps {
++                styles: previous.styles.clone(),
++                custom_properties: previous.custom_properties.clone(),
++            },
++            dirty,
++        )
++    })
++}
++
+ fn add_style_context_chain(tree: &DomTree, node: NodeId, dirty: &mut HashSet<NodeId>) {
+     dirty.insert(node);
+     dirty.extend(tree.ancestors(node));
+@@ -4120,7 +4200,11 @@ fn retained_style_plan(
+             return RetainedStylePlan::Full;
+         }
+         let mut dependencies = Vec::new();
+-        dependencies.extend_from_slice(map.attribute_dependencies(&name));
++        dependencies.extend(map.changed_attribute_dependencies(
++            &name,
++            mutation.old_value.as_deref(),
++            mutation.new_value.as_deref(),
++        ));
+         if name == "id" {
+             if let Some(old) = mutation.old_value.as_deref() {
+                 dependencies.extend_from_slice(map.id_dependencies(old));
+@@ -4129,12 +4213,16 @@ fn retained_style_plan(
+                 dependencies.extend_from_slice(map.id_dependencies(new));
+             }
+         } else if name == "class" {
+-            for class in mutation
+-                .old_value
+-                .iter()
+-                .chain(&mutation.new_value)
+-                .flat_map(|value| value.split_whitespace())
+-            {
++            // A class on both sides still matches what it matched before.
++            let classes = |value: &Option<String>| {
++                value
++                    .iter()
++                    .flat_map(|value| value.split_whitespace())
++                    .map(str::to_string)
++                    .collect::<HashSet<_>>()
++            };
++            let (old, new) = (classes(&mutation.old_value), classes(&mutation.new_value));
++            for class in old.symmetric_difference(&new) {
+                 dependencies.extend_from_slice(map.class_dependencies(class));
+             }
+         }
+@@ -4164,6 +4252,13 @@ fn retained_style_plan(
+             if reaches.contains(crate::css::InvalidationReaches::CONSERVATIVE) {
+                 return RetainedStylePlan::Full;
+             }
++            if reaches.contains(crate::css::InvalidationReaches::RELATIONAL)
++                && !add_relational_attribute_invalidation(
++                    tree, map, mutation.node, dependency.rule_order, &mut dirty,
++                )
++            {
++                return RetainedStylePlan::Full;
++            }
+             if reaches.contains(crate::css::InvalidationReaches::SELF)
+                 || reaches.contains(crate::css::InvalidationReaches::DESCENDANTS)
+             {
+@@ -5385,7 +5480,21 @@ fn layout_dom_with_web_fonts_pass_limit_and_query_seed(
+             .clamp(4, CONTAINER_LAYOUT_SAFETY_LIMIT)
+     });
+     let mut needs_fallback = false;
++    let reuse_passes = shadow_sheets.is_empty() && !sheet.has_style_container_queries();
++    #[cfg(test)]
++    let reuse_passes = reuse_passes && !FORCE_FULL_CONTAINER_PASSES.get();
++    let mut containers = HashSet::new();
+     for pass in 2..=max_passes {
++        let retained = reuse_passes
++            .then(|| {
++                let previous = previous_candidate.as_ref().map_or(&laid, |(layout, ..)| layout);
++                containers.extend(snapshot.boxes.keys().copied());
++                containers.extend(previous.styles.iter().filter_map(|(node, style)| {
++                    (style.container_type != crate::ContainerType::Normal).then_some(*node)
++                }));
++                retained_container_pass(tree, &sheet, previous, &containers)
++            })
++            .flatten();
+         *animation_timeline = animation_before.as_ref().expect("query timeline").clone();
+         let (next, signature, pass_query, pass_cascade) = layout_dom_once(
+                 tree,
+@@ -5395,7 +5504,7 @@ fn layout_dom_with_web_fonts_pass_limit_and_query_seed(
+                 &sheet,
+                 &shadow_sheets,
+                 Some(&snapshot),
+-                None,
++                retained,
+                 animation_sample,
+                 animation_timeline,
+             );
+@@ -18866,8 +18975,64 @@ mod tests {
+                 target: "subject",
+                 attribute: "data-state",
+                 new_value: "on",
++                expectation: Incremental,
++            },
++            RetainedDifferentialCase {
++                name: "inline style inside a relative selector",
++                css: ".scope:has(.child[style*='none']) .panel{width:89px;height:3px}",
++                target: "child",
++                attribute: "style",
++                new_value: "display:none",
++                expectation: Incremental,
++            },
++            RetainedDifferentialCase {
++                name: "relative selector reaching an earlier sibling",
++                css: ".subject:has(+ .panel[data-state=on]){width:91px}",
++                target: "adjacent",
++                attribute: "data-state",
++                new_value: "on",
++                expectation: Incremental,
++            },
++            RetainedDifferentialCase {
++                name: "relative selector reading above its anchor",
++                css: ".subject:has(.grand:not(.scope[data-mode=on] .grand)){width:93px}",
++                target: "scope",
++                attribute: "data-mode",
++                new_value: "on",
+                 expectation: ConservativeFallback,
+             },
++            RetainedDifferentialCase {
++                name: "nth of a value test the change does not touch",
++                css: ":nth-child(1 of [class^='sub'],[class~=other]){width:95px}",
++                target: "subject",
++                attribute: "class",
++                new_value: "subject seen",
++                expectation: ReuseAll,
++            },
++            RetainedDifferentialCase {
++                name: "attribute value test with a case flag",
++                css: ".subject[data-state='ON' i]{width:96px;height:4px}",
++                target: "subject",
++                attribute: "data-state",
++                new_value: "on",
++                expectation: Incremental,
++            },
++            RetainedDifferentialCase {
++                name: "attribute prefix test",
++                css: ".subject[data-state^=o][data-state$=n]{width:97px;height:4px}",
++                target: "subject",
++                attribute: "data-state",
++                new_value: "on",
++                expectation: Incremental,
++            },
++            RetainedDifferentialCase {
++                name: "a class that stays needs no restyle",
++                css: ".subject.kept .grand,.state-off:lang(fr){width:95px}.subject{height:3px}",
++                target: "subject",
++                attribute: "class",
++                new_value: "state-off  subject seen",
++                expectation: ReuseAll,
++            },
+             RetainedDifferentialCase {
+                 name: "nth of selector structural traversal",
+                 css: ".subject:nth-child(1 of [data-state=on]){width:97px}",
+@@ -18941,12 +19106,12 @@ mod tests {
+                 expectation: Incremental,
+             },
+             RetainedDifferentialCase {
+-                name: "image source relational selector retains full fallback",
++                name: "image source relational selector",
+                 css: "body:has(img[src='replacement.png']){color:#123456}",
+                 target: "image",
+                 attribute: "src",
+                 new_value: "replacement.png",
+-                expectation: ConservativeFallback,
++                expectation: Incremental,
+             },
+             RetainedDifferentialCase {
+                 name: "inherited language semantic mutation",
+@@ -18987,6 +19152,69 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn script_insertion_ignores_relative_selectors_it_cannot_match() {
++        for (inserted, restyles_the_page) in [("<script id=new>1</script>", false), ("<input id=new>", true)] {
++            let tree = parse_html(&format!(
++                r#"<!doctype html><head><style>
++                    :not(.a):has(:focus-visible){{color:red}}
++                    :not(.b):has(> :enabled) .leaf{{width:9px}}
++                </style></head><body><p class=leaf>x</p><main id=main><b>y</b>{inserted}</main></body>"#,
++            ));
++            let main = tree.get_element_by_id("main").unwrap();
++            let node = tree.get_element_by_id("new").unwrap();
++            tree.remove_child(node);
++            let mut cache = crate::css::StylesheetCache::default();
++            let mut initial = layout_dom_with_web_fonts_and_stylesheet_cache(
++                &tree, (320.0, 240.0), &HashMap::new(), &[], &mut cache,
++            );
++            tree.append_child(main, node);
++            let retained = RetainedStyleMaps {
++                styles: std::mem::take(&mut initial.styles),
++                custom_properties: std::mem::take(&mut initial.custom_properties),
++            };
++            let (incremental, telemetry) = layout_dom_with_web_fonts_pass_limit(
++                &tree, (320.0, 240.0), &HashMap::new(), &[], None, Some(&mut cache), Some(retained),
++                &[TreeStyleMutation::Insert { node, old_parent: None, new_parent: main }.into()],
++            );
++            let full = layout_dom(&tree, (320.0, 240.0));
++            assert_computed_styles_match(inserted, &incremental, &full);
++            assert_eq!(telemetry.retained_fallback, 0, "{inserted}: {telemetry:?}");
++            // head, style, p and b keep their styles.
++            assert_eq!(telemetry.retained_reused < 4, restyles_the_page, "{inserted}: {} of {}", telemetry.retained_reused, telemetry.retained_fresh);
++        }
++    }
++
++    #[test]
++    fn container_passes_that_reuse_styles_match_passes_that_do_not() {
++        let clean = "<i class=clean>word</i>".repeat(60);
++        let tree = parse_html(&format!(
++            r#"<!doctype html><style>
++                @keyframes fade{{from{{opacity:0}}to{{opacity:1}}}}
++                .outer{{container-type:inline-size;width:300px;--gap:3px}}
++                .item{{width:11px;height:7px}}
++                .clean{{height:1px;padding-left:2px}}
++                .fading{{animation:fade 2s}}
++                @container (min-width:250px){{
++                    .item{{width:71px;color:#123456;--gap:9px;font-size:30px}}
++                    .inner{{container-type:inline-size;width:200px}}
++                }}
++                @container (max-width:220px){{.deep{{width:33px;margin:var(--gap)}}.deep::before{{content:"d"}}}}
++            </style><main><section class=outer><div class=item><b>text</b></div>
++                <div class=inner><p class=deep>deep <u>child</u></p></div></section>
++                <aside class=fading>{clean}</aside><footer>{clean}</footer></main>"#,
++        ));
++        let reused = layout_dom(&tree, (500.0, 300.0));
++        FORCE_FULL_CONTAINER_PASSES.set(true);
++        let full = layout_dom(&tree, (500.0, 300.0));
++        FORCE_FULL_CONTAINER_PASSES.set(false);
++        assert_computed_styles_match("container passes", &reused, &full);
++        assert_eq!(reused.rects, full.rects);
++        assert_eq!(reused.text_runs, full.text_runs);
++        assert_eq!(reused.custom_properties, full.custom_properties);
++        assert!(reused.styles.values().any(|style| style.width == crate::Dimension::Px(33.0)));
++    }
++
+     #[test]
+     fn retained_unreferenced_ordinary_attribute_keeps_large_tree_clean() {
+         let mut peers = String::new();
+-- 
+2.54.0 (Apple Git-157)
+

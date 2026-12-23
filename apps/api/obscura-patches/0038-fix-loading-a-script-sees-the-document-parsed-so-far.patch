@@ -1,0 +1,921 @@
+From 4f7e34673852f8485aef52c362e8eb68203e2e7f Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 38/78] fix(loading): a script sees the document parsed so far,
+ and async scripts hold up only the load event
+
+---
+ crates/obscura-browser/src/page.rs            | 192 +++++++++++++----
+ .../tests/page_loading_parity.rs              |  38 ++++
+ .../tests/parallel_initial_css_js_fetch.rs    |  24 +--
+ crates/obscura-dom/src/lib.rs                 |   2 +-
+ crates/obscura-dom/src/tree.rs                |  50 ++++-
+ crates/obscura-js/js/bootstrap.js             | 203 +++++++++++++-----
+ crates/obscura-js/src/runtime.rs              |  40 ++++
+ 7 files changed, 429 insertions(+), 120 deletions(-)
+
+diff --git a/crates/obscura-browser/src/page.rs b/crates/obscura-browser/src/page.rs
+index fe2c0f76..54a843b0 100644
+--- a/crates/obscura-browser/src/page.rs
++++ b/crates/obscura-browser/src/page.rs
+@@ -251,6 +251,8 @@ pub enum PendingNavigationOutcome {
+ }
+ 
+ pub struct Page {
++    /// Set while a new document is installed whose scripts have yet to run.
++    document_parsing: bool,
+     pub id: String,
+     pub frame_id: String,
+     pub url: Option<Url>,
+@@ -1327,8 +1329,7 @@ fn register_linked_stylesheet_script(link_nid: usize, response_url: &str) -> Str
+ 
+             syncSheet();
+             globalThis.__obscura_registerLinkedStylesheet(link, {response_url});
+-            try {{ link.dispatchEvent(new Event('load')); }}
+-            finally {{ syncSheet(); }}
++            globalThis.__obscura_parsedSheet({link_nid}, 'load');
+         }})()"#
+     )
+ }
+@@ -1386,7 +1387,7 @@ enum ScriptKind {
+     ImportMap,
+ }
+ 
+-#[derive(Debug)]
++#[derive(Clone, Debug)]
+ struct ScriptInfo {
+     src: Option<String>,
+     inline: String,
+@@ -1398,6 +1399,9 @@ struct ScriptInfo {
+     base_url: String,
+ }
+ 
++/// A script's address, source and response, and whether a client answered for it.
++type FetchedScript = (String, String, obscura_net::Response, bool);
++
+ struct ClassicScriptFetchItem {
+     order: usize,
+     url: String,
+@@ -1461,6 +1465,7 @@ impl Page {
+             frame_id,
+             url: None,
+             dom: None,
++            document_parsing: false,
+             frames: Vec::new(),
+             js: None,
+             lifecycle: LifecycleState::Idle,
+@@ -2452,6 +2457,9 @@ impl Page {
+ 
+         rt.set_navigation_timing(self.navigation_timing.clone());
+         rt.set_frame_preload_scripts(&self.preload_scripts);
++        if self.document_parsing {
++            let _ = rt.execute_script("<ready-state>", "globalThis.__documentReadyState__ = 'loading';");
++        }
+         if incomplete { rt.run_incomplete_page_init(); } else { rt.run_page_init(); }
+         rt.set_media_preferences(self.reduced_motion, self.dark_color_scheme);
+         let _ = rt.execute_script(
+@@ -2655,6 +2663,10 @@ impl Page {
+                     headers: response.headers,
+                     body: response.body,
+                 });
++                // An error page is not a stylesheet, whatever it holds.
++                if !(200..=299).contains(&recorded_events.last().unwrap().status) {
++                    continue;
++                }
+                 if let Some(existing) = aliases.get(&response_key).cloned() {
+                     aliases.insert(key, existing);
+                     continue;
+@@ -2971,7 +2983,9 @@ impl Page {
+         let mut fetch_tasks = Vec::new();
+ 
+         for (i, script) in all_scripts.iter().enumerate() {
+-            if !matches!(script.kind, ScriptKind::Classic) {
++            // An async script is fetched on its own, so a slow one holds up
++            // neither the parse nor the scripts it is independent of.
++            if !matches!(script.kind, ScriptKind::Classic) || script.is_async || script.src.as_deref() == Some("") {
+                 continue;
+             }
+             if let Some(src_url) = &script.src {
+@@ -3013,6 +3027,51 @@ impl Page {
+         fetch_tasks
+     }
+ 
++    /// The script a fetch brought, unless its response may not run as one.
++    fn accept_fetched_script(&mut self, item: ClassicScriptFetchItem) -> Option<FetchedScript> {
++        let ClassicScriptFetchItem { url, result, intercepted_id, intercepted, .. } = item;
++        if let Some(id) = intercepted_id {
++            self.record_intercepted_script_network_event(id, &url, &result);
++        }
++        let (_, resp) = match result {
++            Ok(response) => response,
++            Err(error) => {
++                tracing::warn!("Failed to fetch script {}: {}", url, error);
++                return None;
++            }
++        };
++        if !script_response_is_executable(resp.status) || blocked_script_type(resp.content_type()) {
++            if !intercepted {
++                self.record_network_event_with_body(
++                    &url, "GET", "Script", resp.status, &resp.headers, &resp.body, false,
++                );
++            }
++            tracing::warn!("Refusing to execute script {} after HTTP {}", url, resp.status);
++            return None;
++        }
++        // Only the Content-Type charset matters: a script has no meta charset.
++        let code = obscura_net::decode_non_html(&resp.body, resp.content_type());
++        Some((url, code, resp, intercepted))
++    }
++
++    /// The script at its present address, when the document's base has moved
++    /// since the fetch was planned.
++    async fn refetch_for_moved_base(
++        &mut self,
++        script: &ScriptInfo,
++        deadline: tokio::time::Instant,
++    ) -> Option<Option<FetchedScript>> {
++        script.src.as_ref()?;
++        let base = self.js.as_mut()?.evaluate("document.baseURI").ok()?.as_str()?.to_string();
++        if base == script.base_url { return None; }
++        let planned = self.collect_classic_script_fetch_tasks(std::slice::from_ref(script), false);
++        let moved = ScriptInfo { base_url: base, ..script.clone() };
++        let tasks = self.collect_classic_script_fetch_tasks(&[moved], true);
++        if tasks == planned { return None; }
++        let (items, _) = self.fetch_classic_scripts(&tasks, deadline).await;
++        Some(items.into_iter().next().and_then(|(_, _, item)| self.accept_fetched_script(item)))
++    }
++
+     async fn fetch_classic_scripts(
+         &self,
+         fetch_tasks: &[(usize, u32, String)],
+@@ -3347,6 +3406,10 @@ impl Page {
+         }
+ 
+         tracing::info!("Found {} parser-discovered scripts", all_scripts.len());
++        let runs_while_parsing = |script: &ScriptInfo| match script.kind {
++            ScriptKind::Classic => script.src.is_none() || !(script.is_async || script.is_defer),
++            ScriptKind::ImportMap | ScriptKind::Module => false,
++        };
+         let fetch_tasks = self.collect_classic_script_fetch_tasks(&all_scripts, true);
+         let mut fetch_results: Vec<(usize, ClassicScriptFetchItem)> = Vec::new();
+         let mut remaining_fetch_tasks: Vec<(usize, u32, String)> = Vec::new();
+@@ -3395,44 +3458,11 @@ impl Page {
+             );
+         }
+ 
+-        let mut fetched: std::collections::HashMap<usize, (String, String, obscura_net::Response, bool)> =
+-            std::collections::HashMap::new();
++        let mut fetched: std::collections::HashMap<usize, FetchedScript> = std::collections::HashMap::new();
+         for (idx, item) in fetch_results {
+-            let url = item.url;
+-            let intercepted = item.intercepted;
+-            if let Some(id) = item.intercepted_id {
+-                self.record_intercepted_script_network_event(id, &url, &item.result);
+-            }
+-            let (_, resp) = match item.result {
+-                Ok(response) => response,
+-                Err(error) => {
+-                    tracing::warn!("Failed to fetch script {}: {}", url, error);
+-                    continue;
+-                }
+-            };
+-            if !script_response_is_executable(resp.status) {
+-                if !intercepted {
+-                    self.record_network_event_with_body(
+-                        &url,
+-                        "GET",
+-                        "Script",
+-                        resp.status,
+-                        &resp.headers,
+-                        &resp.body,
+-                        false,
+-                    );
+-                }
+-                tracing::warn!(
+-                    "Refusing to execute script {} after HTTP {}",
+-                    url,
+-                    resp.status
+-                );
+-                continue;
++            if let Some(script) = self.accept_fetched_script(item) {
++                fetched.insert(idx, script);
+             }
+-            // Script bodies: only the HTTP Content-Type charset matters
+-            // (no in-band meta-charset for JS).
+-            let code = obscura_net::decode_non_html(&resp.body, resp.content_type());
+-            fetched.insert(idx, (url, code, resp, intercepted));
+         }
+ 
+         // Spec: readyState is "loading" while parser-discovered scripts execute.
+@@ -3603,6 +3633,14 @@ impl Page {
+ 
+         let mut post_parse = Vec::new();
+ 
++        let parser_scripts = all_scripts.iter()
++            .filter(|script| runs_while_parsing(script))
++            .map(|script| obscura_dom::NodeId::new(script.nid))
++            .collect::<std::collections::HashSet<_>>();
++        let mut parser_steps = self.js.as_mut()
++            .map(|js| js.split_document_at_scripts(&parser_scripts))
++            .unwrap_or_default();
++
+         // Process parser-discovered scripts in encounter order. Import maps
+         // register at their exact position; module graphs start there too, but
+         // evaluation of non-async modules remains post-parse.
+@@ -3615,6 +3653,9 @@ impl Page {
+                 break;
+             }
+ 
++            if runs_while_parsing(script) {
++                self.parse_up_to(&mut parser_steps, Some(obscura_dom::NodeId::new(script.nid)));
++            }
+             match script.kind {
+                 ScriptKind::ImportMap => {
+                     if script.src.is_some() {
+@@ -3627,11 +3668,22 @@ impl Page {
+                         }
+                     }
+                 }
++                ScriptKind::Classic if script.src.as_deref() == Some("") => {
++                    Self::fire_script_event(self, script.nid, "error");
++                }
+                 ScriptKind::Classic => {
+-                    if script.is_defer && !script.is_async && script.src.is_some() {
++                    if script.is_async && script.src.is_some() {
++                        if let Some(js) = &mut self.js {
++                            let _ = js.execute_script("<async-script>",
++                                &format!("globalThis.__obscura_startAsyncScript({});", script.nid));
++                        }
++                    } else if script.is_defer && script.src.is_some() {
+                         post_parse.push(ScheduledScript::Classic(index));
+                     } else {
+-                        let fetched_script = fetched.remove(&index);
++                        let mut fetched_script = fetched.remove(&index);
++                        if let Some(moved) = self.refetch_for_moved_base(script, script_deadline).await {
++                            fetched_script = moved;
++                        }
+                         execute_classic(self, script, fetched_script);
+                         if let Some(js) = &mut self.js {
+                             if js.take_document_write_inserted_script()
+@@ -3791,6 +3843,8 @@ impl Page {
+             }
+         }
+ 
++        self.parse_up_to(&mut parser_steps, None);
++
+         // Parsing has finished before defer scripts and non-async modules run.
+         // They still gate DOMContentLoaded, but observe the browser's
+         // `interactive` readyState while they execute.
+@@ -3907,6 +3961,26 @@ impl Page {
+         self.sync_js_network_events();
+     }
+ 
++    /// Insert the parsed nodes up to and including `script`, or all that remain.
++    fn parse_up_to(
++        &mut self,
++        steps: &mut std::collections::VecDeque<obscura_dom::ParserStep>,
++        script: Option<obscura_dom::NodeId>,
++    ) {
++        let mut nodes = Vec::new();
++        while let Some(step) = steps.pop_front() {
++            match step {
++                obscura_dom::ParserStep::Insert { parent, child } => nodes.push((parent, child)),
++                obscura_dom::ParserStep::Script(reached) => {
++                    if script == Some(reached) { break; }
++                }
++            }
++        }
++        if let Some(js) = &mut self.js {
++            js.parser_inserted(&nodes, script.is_none());
++        }
++    }
++
+     /// Fire a parser-inserted script's `load` or `error`: loaders chain on it,
+     /// and a document listener sees it in the capture phase.
+     fn fire_script_event(page: &mut Self, nid: u32, event: &str) {
+@@ -4680,7 +4754,9 @@ impl Page {
+         self.url = Some(if response.redirected_from.is_empty() { url.clone() } else { response.url.clone() });
+         self.referrer = referrer.to_string();
+         self.dom = Some(dom);
++        self.document_parsing = true;
+         self.init_js();
++        self.document_parsing = false;
+         // The new document is installed: this is the commit point. Run any
+         // one-shot observer now, before parser-blocking scripts and
+         // subresources, so CDP can answer Page.navigate as Chrome does.
+@@ -4693,6 +4769,12 @@ impl Page {
+         // the live DOM so any script mutated by a stylesheet load handler is
+         // fetched fresh rather than executing stale bytes.
+         let stylesheet_plan = self.plan_initial_stylesheets();
++        let linked_sheets: Vec<usize> = self.js.as_ref()
++            .and_then(|js| js.with_dom(linked_stylesheet_requests))
++            .unwrap_or_default()
++            .into_iter()
++            .map(|(link, _)| link)
++            .collect();
+         let has_pending_stylesheets = stylesheet_plan
+             .as_ref()
+             .is_some_and(|plan| !plan.pending.is_empty());
+@@ -4731,6 +4813,17 @@ impl Page {
+             self.record_prefetched_intercepted_script_events(prefetched);
+         }
+ 
++        if let Some(js) = &mut self.js {
++            for link in linked_sheets {
++                let loaded = author_stylesheets.iter().any(|(target, ..)|
++                    matches!(target, AuthorStylesheetTarget::Linked(nid) if *nid == link));
++                if !loaded {
++                    let _ = js.execute_script("<fetch_stylesheets>",
++                        &format!("globalThis.__obscura_parsedSheet({link}, 'error');"));
++                }
++            }
++        }
++
+         // Install fetched CSS in native DOM state. Cross-origin bytes must not
+         // become observable through a synthetic style element or page global.
+         if !author_stylesheets.is_empty() {
+@@ -6436,6 +6529,12 @@ impl Page {
+     }
+ }
+ 
++/// Fetch "should response to request be blocked due to its MIME type".
++fn blocked_script_type(content_type: Option<&str>) -> bool {
++    let essence = content_type.unwrap_or("").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
++    ["image/", "audio/", "video/"].iter().any(|kind| essence.starts_with(kind)) || essence == "text/csv"
++}
++
+ fn script_response_is_executable(status: u16) -> bool {
+     (200..=299).contains(&status)
+ }
+@@ -6831,6 +6930,8 @@ mod tests {
+                 &register_linked_stylesheet_script(link_nid, response_url),
+             )
+             .expect("register linked sheet");
++        // The link reports its sheet once the parser has inserted it.
++        runtime.parser_inserted(&[], true);
+     }
+ 
+     // #1044: registration must address the <link> by its node id, not a
+@@ -6871,6 +6972,7 @@ mod tests {
+             &register_linked_stylesheet_script(b_nid, "http://example.com/b.css"),
+         )
+         .expect("register linked sheet");
++        rt.parser_inserted(&[], true);
+ 
+         let b_loaded = rt
+             .evaluate(r#"document.getElementById('b').getAttribute('data-loaded')"#)
+@@ -10979,7 +11081,7 @@ mod tests {
+     }
+ 
+     #[tokio::test(flavor = "current_thread")]
+-    async fn ready_async_classic_script_runs_before_a_later_parser_import_map() {
++    async fn an_async_script_does_not_hold_up_a_later_parser_import_map() {
+         let (base, requests) = spawn_parser_import_map_server(2);
+         let mut page = import_map_test_page(
+             "async-classic-before-map",
+@@ -10997,7 +11099,7 @@ mod tests {
+                 .unwrap()
+                 .evaluate("globalThis.__async_before_map")
+                 .unwrap(),
+-            serde_json::json!("rejected"),
++            serde_json::json!("later-map"),
+         );
+         assert_eq!(
+             requests
+@@ -11005,7 +11107,7 @@ mod tests {
+                 .unwrap(),
+             "/app/async.js"
+         );
+-        assert!(requests.try_recv().is_err());
++        assert_eq!(requests.recv_timeout(std::time::Duration::from_secs(1)).unwrap(), "/app/later.js");
+     }
+ 
+     #[tokio::test(flavor = "current_thread")]
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 20997c1e..c8c451b3 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -128,6 +128,44 @@ async fn a_document_announces_each_step_of_its_load() {
+     ]));
+ }
+ 
++#[tokio::test(flavor = "current_thread")]
++async fn a_script_sees_the_document_parsed_so_far() {
++    let mut page = open(r#"<html><head><script>
++        var seen = ['head ' + document.body];
++        const ids = [];
++        new MutationObserver(records => { for (const r of records) for (const n of r.addedNodes) if (n.id) ids.push(n.id); })
++            .observe(document, { childList: true, subtree: true });
++    </script></head><body><form id=form><table><tr><td><input id=field></table><div id=one><i id=inner></i></div>
++    <script id=first>seen.push(ids.join(), !!document.getElementById('after'), document.body.lastElementChild.lastElementChild.id);
++        document.body.append(Object.assign(document.createElement('u'), { id: 'added' }));</script>
++    <script src="/log.js"></script></form><p id=after></p>
++    <script>seen.push([...document.body.children].map(e => e.id || e.localName).join(), document.getElementById('field').form.id)</script></body></html>"#).await;
++    wait_for(&mut page, "document.readyState === 'complete'").await;
++    assert_eq!(page.evaluate_script("seen").unwrap(), json!([
++        "head null", "form,field,one,inner,first", false, "first", "external false", "form,added,after,script", "form",
++    ]));
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn a_slow_async_script_holds_up_only_the_load_event() {
++    let mut page = open(r#"<script>var seen = []; for (const type of ['DOMContentLoaded', 'load']) addEventListener(type, () => seen.push(type));</script>
++        <script async src="/slow.js"></script><script>seen.push('inline')</script>"#).await;
++    wait_for(&mut page, "seen.includes('load')").await;
++    assert_eq!(page.evaluate_script("seen").unwrap(), json!(["inline", "DOMContentLoaded", "slow", "load"]));
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn refused_scripts_and_sheets_report_errors_where_their_handlers_exist() {
++    let mut page = open(r#"<script>var seen = [];</script>
++        <link rel=stylesheet href="/gone.css" onload="seen.push('sheet load')" onerror="seen.push('sheet error')">
++        <script src="/picture.js" onload="seen.push('load')" onerror="seen.push('error')"></script>
++        <script src="" onerror="seen.push('empty')"></script>"#).await;
++    wait_for(&mut page, "seen.length >= 3").await;
++    let mut seen = page.evaluate_script("seen").unwrap().as_array().unwrap().clone();
++    seen.sort_by_key(Value::to_string);
++    assert_eq!(seen, [json!("empty"), json!("error"), json!("sheet error")]);
++}
++
+ #[tokio::test(flavor = "current_thread")]
+ async fn xml_http_request_follows_its_states() {
+     let mut page = open("<p>").await;
+diff --git a/crates/obscura-browser/tests/parallel_initial_css_js_fetch.rs b/crates/obscura-browser/tests/parallel_initial_css_js_fetch.rs
+index 90422b64..77624cb0 100644
+--- a/crates/obscura-browser/tests/parallel_initial_css_js_fetch.rs
++++ b/crates/obscura-browser/tests/parallel_initial_css_js_fetch.rs
+@@ -123,9 +123,8 @@ async fn check_parallel_stylesheet_and_script(stealth: bool, wait_until: WaitUnt
+ <html>
+   <head>
+     <link rel="stylesheet" href="/style.css">
+-    <script src="/app.js"></script>
+   </head>
+-  <body><div id="box">hello</div></body>
++  <body><div id="box">hello</div><script src="/app.js"></script></body>
+ </html>"#,
+                         )
+                         .await;
+@@ -402,7 +401,7 @@ async fn parallel_prefetch_preserves_script_order_defer_nomodule_base_and_data_u
+ }
+ 
+ #[tokio::test(flavor = "current_thread")]
+-async fn stylesheet_onload_script_and_base_mutations_override_prefetched_scripts() {
++async fn a_base_inserted_by_a_sheet_handler_moves_the_scripts_after_it() {
+     let _env_read = ENV_LOCK.read().await;
+     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+     let origin = format!("http://{}", listener.local_addr().unwrap());
+@@ -502,15 +501,12 @@ async fn stylesheet_onload_script_and_base_mutations_override_prefetched_scripts
+ 
+     assert_eq!(
+         page.evaluate("globalThis.ran"),
+-        json!(["kept", "alt-rel", "kept"])
++        json!(["removed", "original", "alt-rel", "kept"])
+     );
+     let counts = counts.lock().unwrap();
+-    // #s-keep reused its prefetched /kept.js, while #s-rewrite had its src
+-    // changed to /kept.js (a different nid) so it fetched independently once.
+-    assert_eq!(counts.get("/kept.js").copied(), Some(2));
++    // The handler ran before the scripts were parsed, so it found none to change.
++    assert_eq!(counts.get("/kept.js").copied(), Some(1));
+     assert_eq!(counts.get("/alt/rel.js").copied(), Some(1));
+-    // Unused prefetched HTTP responses should still appear in network_events
+-    // so network_events stays consistent with CallbackRegistry / CookieJar.
+     let script_urls: Vec<&str> = page
+         .network_events
+         .iter()
+@@ -522,7 +518,7 @@ async fn stylesheet_onload_script_and_base_mutations_override_prefetched_scripts
+ }
+ 
+ #[tokio::test(flavor = "current_thread")]
+-async fn parallel_prefetch_works_with_request_interception_and_onload_removal() {
++async fn parallel_prefetch_works_with_request_interception() {
+     let _env_read = ENV_LOCK.read().await;
+     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+     let origin = format!("http://{}", listener.local_addr().unwrap());
+@@ -553,10 +549,10 @@ async fn parallel_prefetch_works_with_request_interception_and_onload_removal()
+   <head>
+     <link rel="stylesheet" href="/style.css"
+           onload="var dropped = document.getElementById('s-drop'); if (dropped) dropped.remove();">
+-    <script id="s-keep" src="/intercepted.js"></script>
+-    <script id="s-drop" src="/dropped.js"></script>
+   </head>
+-  <body><div id="el">ok</div></body>
++  <body><div id="el">ok</div>
++    <script id="s-keep" src="/intercepted.js"></script>
++    <script id="s-drop" src="/dropped.js"></script></body>
+ </html>"#,
+                         )
+                         .await;
+@@ -636,7 +632,7 @@ async fn parallel_prefetch_works_with_request_interception_and_onload_removal()
+     assert_eq!(intercept_probe[0], json!(1));
+     #[cfg(feature = "render")]
+     assert_eq!(intercept_probe[1], json!("rgb(99, 88, 77)"));
+-    assert_eq!(page.evaluate("typeof globalThis.__droppedRan"), json!("undefined"));
++    assert_eq!(page.evaluate("globalThis.__droppedRan"), json!(true), "the sheet's handler ran before #s-drop was parsed");
+ 
+     let intercepted_script_urls: Vec<&str> = page
+         .network_events
+diff --git a/crates/obscura-dom/src/lib.rs b/crates/obscura-dom/src/lib.rs
+index 02946726..77dcbfb6 100644
+--- a/crates/obscura-dom/src/lib.rs
++++ b/crates/obscura-dom/src/lib.rs
+@@ -7,7 +7,7 @@ pub mod selector;
+ pub mod serialize;
+ 
+ pub use tree::{
+-    AttachShadowError, Attribute, DomTree, Node, NodeData, NodeId, ShadowRoot,
++    AttachShadowError, Attribute, DomTree, Node, NodeData, NodeId, ParserStep, ShadowRoot,
+     ShadowRootMode,
+ };
+ pub use tree_sink::{parse_fragment, parse_fragment_with_context, parse_html, parse_srcdoc, parse_xml};
+diff --git a/crates/obscura-dom/src/tree.rs b/crates/obscura-dom/src/tree.rs
+index ec80b5e9..48f85e8b 100644
+--- a/crates/obscura-dom/src/tree.rs
++++ b/crates/obscura-dom/src/tree.rs
+@@ -1,6 +1,6 @@
+ use html5ever::{LocalName, Namespace, Prefix, QualName};
+ use std::cell::{Cell, RefCell};
+-use std::collections::{HashMap, HashSet};
++use std::collections::{HashMap, HashSet, VecDeque};
+ use std::fmt;
+ use std::sync::{Arc, Weak};
+ use std::sync::atomic::{AtomicU64, Ordering};
+@@ -8,6 +8,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ pub struct NodeId(pub(crate) u32);
+ 
++/// One step of a parse replayed around its scripts; see [`DomTree::split_at_scripts`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum ParserStep {
++    Insert { parent: NodeId, child: NodeId },
++    /// The parser stops here until this script has run.
++    Script(NodeId),
++}
++
+ impl NodeId {
+     pub fn new(val: u32) -> Self {
+         NodeId(val)
+@@ -1279,6 +1287,46 @@ impl DomTree {
+         self.detach_for_reparent(node_id, true);
+     }
+ 
++    /// Take apart a parsed document at the scripts that run while it is
++    /// parsed: everything after the first one leaves the tree, and the steps
++    /// returned put it back in the order the parser would have inserted it.
++    /// A script then sees the document a browser shows it, which ends with
++    /// that script. Node ids and form owners the parser assigned are kept.
++    pub fn split_at_scripts(&self, scripts: &HashSet<NodeId>) -> VecDeque<ParserStep> {
++        let mut around_script = HashSet::new();
++        for &script in scripts {
++            let mut ancestor = self.with_node(script, |node| node.parent).flatten();
++            while let Some(node) = ancestor {
++                if !around_script.insert(node) { break; }
++                ancestor = self.with_node(node, |node| node.parent).flatten();
++            }
++        }
++        let mut steps = VecDeque::new();
++        let mut started = false;
++        let mut pending: Vec<(NodeId, std::vec::IntoIter<NodeId>)> =
++            vec![(self.document(), self.children(self.document()).into_iter())];
++        while let Some((parent, children)) = pending.last_mut() {
++            let parent = *parent;
++            let Some(child) = children.next() else {
++                pending.pop();
++                continue;
++            };
++            if started { steps.push_back(ParserStep::Insert { parent, child }); }
++            if scripts.contains(&child) {
++                steps.push_back(ParserStep::Script(child));
++                started = true;
++            } else if around_script.contains(&child) {
++                pending.push((child, self.children(child).into_iter()));
++            }
++        }
++        let form_owners = std::mem::take(&mut self.borrow_inner_mut().parser_form_owners);
++        for step in &steps {
++            if let ParserStep::Insert { child, .. } = step { self.detach(*child); }
++        }
++        self.borrow_inner_mut().parser_form_owners = form_owners;
++        steps
++    }
++
+     fn detach_for_reparent(&self, node_id: NodeId, disconnect: bool) {
+         self.parser_depth_cache.set(None);
+         self.invalidate_form_caches();
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 973c878e..8caadd86 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -447,6 +447,10 @@ function _decodeDataScriptUrl(url, encoding) {
+ globalThis.__markParserScripts = function(nids) {
+   for (const nid of nids || []) __obscuraCore.ops.op_script_mark_started(+nid, _realmFrameId);
+ };
++// Fetch "should response to request be blocked due to its MIME type".
++function _isBlockedScriptType(type) {
++  return /^\s*(image\/|audio\/|video\/|text\/csv\b)/i.test(type);
++}
+ async function __fetchDynClassicScript(task) {
+   let body;
+   if (task.url.startsWith('data:')) {
+@@ -467,7 +471,15 @@ async function __fetchDynClassicScript(task) {
+     if (!(parsed.status >= 200 && parsed.status <= 299)) {
+       throw new Error('HTTP ' + (parsed.status || 0));
+     }
+-    body = parsed.body;
++    // Its imports resolve against the address the response came from.
++    task.responseUrl = parsed.url;
++    const type = parsed.headers?.['content-type'] || '';
++    if (_isBlockedScriptType(type)) throw new Error('MIME type ' + type);
++    // The response's charset wins, then the element's, then the document's.
++    const charset = /charset\s*=\s*"?([^";\s]+)/i.exec(type)?.[1] || task.charset || document.characterSet || 'utf-8';
++    // The host already decoded the body as UTF-8.
++    body = /^utf-?8$/i.test(charset) ? parsed.body
++      : _decodeBodyWithCharset(_base64ToUint8Array(parsed.bodyBase64), { get: () => 'text/javascript;charset=' + charset });
+   }
+   return body;
+ }
+@@ -505,7 +517,7 @@ async function __runDynScriptTask(task) {
+           const execute = () => {
+             const previousNid = globalThis.__currentScriptNid;
+             globalThis.__currentScriptNid = task.nid;
+-            try { _executeClassicScript(body); }
++            try { _executeClassicScript(body, task.url?.startsWith('data:') ? '' : task.responseUrl || task.url); }
+             catch (e) { _reportException(e); }
+             finally { globalThis.__currentScriptNid = previousNid || 0; }
+             resolve();
+@@ -750,6 +762,58 @@ function _processLink(link) {
+ globalThis.__obscura_reportParsedPreloads = function() {
+   for (const link of document.querySelectorAll('link[rel][href]')) _reportPreload(link);
+ };
++// What the parser's stylesheet links have to report, by node id. The sheets are
++// in place before any script runs, but the event waits for its link to be
++// parsed: handlers call functions an earlier script defined.
++const _parsedSheetEvents = new Map();
++const _parsedBlankFrames = new Set();
++Object.defineProperties(globalThis, {
++  __obscura_parsedSheet: { value(nid, type) { _parsedSheetEvents.set(nid, type); } },
++  __obscura_parserInserted: { value: _parserInserted },
++});
++function _reportParsedSheets() {
++  for (const [nid, type] of _parsedSheetEvents) {
++    const link = _wrapEl(nid);
++    if (!link?.isConnected) continue;
++    _parsedSheetEvents.delete(nid);
++    _fireResourceEvent(link, type);
++  }
++}
++function _parserInserted(pairs, ended) {
++  // A sheet's event is a task: the script that waited for the sheet ran first.
++  _reportParsedSheets();
++  // The host changed the tree directly.
++  _domMutationEpoch++;
++  _treeMutationEpoch++;
++  const inserted = [];
++  for (const [parentNid, nid] of pairs) {
++    // A script may have removed the element the parser is still inserting into.
++    if (_dom("append_child", parentNid, nid) === "true") inserted.push(_wrap(nid));
++  }
++  for (const node of inserted) {
++    if (_hasMutationObservers()) _queueParsedRecords(node.parentNode, node);
++    if (!(node instanceof Element) || !node.isConnected) continue;
++    _registerWindowNamedTree(node);
++    // Constructing an image wrapper starts its content-handler lifecycle.
++    for (const nid of _domParse("query_selector_all_scoped", node._nid, "img[onload],img[onerror]") || []) _wrapEl(+nid);
++    if (node.localName === 'img') _wrapEl(node._nid);
++    _connectCustomElements(node, true);
++  }
++  for (const frame of _parsedBlankFrames) {
++    if (!ended && !frame.isConnected) continue;
++    _parsedBlankFrames.delete(frame);
++    if (frame.isConnected && _ensureInitialFrameRealm(frame) !== false) _fireResourceEvent(frame, 'load');
++  }
++  if (ended) {
++    _reportParsedSheets();
++    _parsedSheetEvents.clear();
++  }
++}
++// The parser inserts nodes one by one, so an observer hears of each.
++function _queueParsedRecords(parent, node) {
++  _queueTreeMutationRecord(parent, [node], [], node.previousSibling, null);
++  for (let child = node.firstChild; child; child = child.nextSibling) _queueParsedRecords(node, child);
++}
+ globalThis.__obscura_fireScriptEvent = function(nid, type) {
+   const script = _wrapEl(nid);
+   if (script) _fireResourceEvent(script, type);
+@@ -2550,7 +2614,12 @@ function __prepareInsertedScript(script) {
+   // run in a browser that supports module scripts.
+   if (!isModule && script.hasAttribute('nomodule')) return;
+   const src = script.getAttribute('src');
+-  const code = src ? "" : script.textContent;
++  const code = src === null ? script.textContent : "";
++  if (src === '') {
++    // An empty address is a failed fetch, not an inline script.
++    if (_scheduleAfter(0, () => _fireResourceEvent(script, 'error')) === undefined) _fireResourceEvent(script, 'error');
++    return;
++  }
+   if (!src && !code) return;
+   const prevNid = globalThis.__currentScriptNid;
+   const parserInserted = __documentWriteScripts.has(script);
+@@ -2558,62 +2627,10 @@ function __prepareInsertedScript(script) {
+     && !isModule
+     && (!src || (!script.hasAttribute('async') && !script.hasAttribute('defer')));
+   if (src) {
+-    // The document base URL already folds in <base href>. A frame realm reports
+-    // the base it inherited there while its own location is about:blank, and an
+-    // opaque base cannot resolve a protocol-relative source.
+-    let baseUrl;
+-    try { baseUrl = globalThis.document?.baseURI || globalThis.location?.href || 'http://localhost/'; }
+-    catch(e) { baseUrl = globalThis.location?.href || 'http://localhost/'; }
+-    let fullUrl;
+-    try {
+-      fullUrl = /^(https?|data|blob):/.test(src)
+-        ? src
+-        : new URL(src, baseUrl).href;
+-    } catch(e) {
+-      console.error('Dynamic script URL resolve failed (' + src + '):', e.message);
+-      fullUrl = src;
+-    }
+-    const pageOrigin = (function() { try { return new URL(baseUrl).origin; } catch(e) { return ""; } })();
+-    const task = {
+-      url: fullUrl,
+-      isModule,
+-      nid: script._nid,
+-      pageOrigin,
+-      fireEvent: (type) => _fireResourceEvent(script, type),
+-    };
+-    // Non-parser-inserted external scripts are async by default, but scripts
+-    // prepared while the document is still loading still delay window.load.
+-    // Snapshot the flag at preparation time: changing readyState later must
+-    // not turn already-prepared work into a post-load enhancement.
+-    task.delaysLoad = globalThis.document?.readyState !== 'complete';
+-    if (task.delaysLoad) __dynLoadDelayingPending++;
+-    if (parserInserted && !isModule) {
+-      if (parserBlocking) __parserBlockingScriptPending++;
+-      __parserBlockingScriptQueue.push({ task, blocking: parserBlocking });
+-      __processParserBlockingScriptQueue();
+-      return;
+-    }
+-    // A non-parser-inserted classic script is force-async unless script code
+-    // explicitly assigned `.async = false`. Keep that opt-out in insertion
+-    // order; default/async=true scripts fetch concurrently and execute as soon
+-    // as each response is ready.
+-    const explicitlyInOrder = !isModule && _asyncOptedOutScripts.has(script) && !script.async;
+-    if (!isModule) {
+-      // Fetch all dynamically inserted classics immediately. `async=false`
+-      // changes only execution order: browsers still overlap their network
+-      // requests, then hold a ready body behind earlier ordered scripts.
+-      __startDynClassicFetch(task);
+-      if (explicitlyInOrder) {
+-        __dynScriptQueue.push(task);
+-        __processDynScriptQueue();
+-      } else {
+-        __runAsyncClassicScript(task);
+-      }
+-    } else {
+-      __dynScriptQueue.push(task);
+-      __processDynScriptQueue();
+-    }
+-  } else if (isModule) {
++    _startExternalScript(script, src, isModule, parserInserted, parserBlocking);
++    return;
++  }
++  if (isModule) {
+     const dataUrl = 'data:text/javascript;base64,' + btoa(unescape(encodeURIComponent(code)));
+     const task = {
+       url: dataUrl,
+@@ -2647,6 +2664,73 @@ function __prepareInsertedScript(script) {
+   }
+ }
+ 
++function _startExternalScript(script, src, isModule, parserInserted, parserBlocking) {
++  // The document base URL already folds in <base href>. A frame realm reports
++  // the base it inherited there while its own location is about:blank, and an
++  // opaque base cannot resolve a protocol-relative source.
++  let baseUrl;
++  try { baseUrl = globalThis.document?.baseURI || globalThis.location?.href || 'http://localhost/'; }
++  catch(e) { baseUrl = globalThis.location?.href || 'http://localhost/'; }
++  let fullUrl;
++  try {
++    fullUrl = /^(https?|data|blob):/.test(src)
++      ? src
++      : new URL(src, baseUrl).href;
++  } catch(e) {
++    console.error('Dynamic script URL resolve failed (' + src + '):', e.message);
++    fullUrl = src;
++  }
++  const pageOrigin = (function() { try { return new URL(baseUrl).origin; } catch(e) { return ""; } })();
++  const task = {
++    url: fullUrl,
++    isModule,
++    nid: script._nid,
++    pageOrigin,
++    charset: script.getAttribute('charset'),
++    fireEvent: (type) => _fireResourceEvent(script, type),
++  };
++  // Non-parser-inserted external scripts are async by default, but scripts
++  // prepared while the document is still loading still delay window.load.
++  // Snapshot the flag at preparation time: changing readyState later must
++  // not turn already-prepared work into a post-load enhancement.
++  task.delaysLoad = globalThis.document?.readyState !== 'complete';
++  if (task.delaysLoad) __dynLoadDelayingPending++;
++  if (parserInserted && !isModule) {
++    if (parserBlocking) __parserBlockingScriptPending++;
++    __parserBlockingScriptQueue.push({ task, blocking: parserBlocking });
++    __processParserBlockingScriptQueue();
++    return;
++  }
++  // A non-parser-inserted classic script is force-async unless script code
++  // explicitly assigned `.async = false`. Keep that opt-out in insertion
++  // order; default/async=true scripts fetch concurrently and execute as soon
++  // as each response is ready.
++  const explicitlyInOrder = !isModule && _asyncOptedOutScripts.has(script) && !script.async;
++  if (!isModule) {
++    // Fetch all dynamically inserted classics immediately. `async=false`
++    // changes only execution order: browsers still overlap their network
++    // requests, then hold a ready body behind earlier ordered scripts.
++    __startDynClassicFetch(task);
++    if (explicitlyInOrder) {
++      __dynScriptQueue.push(task);
++      __processDynScriptQueue();
++    } else {
++      __runAsyncClassicScript(task);
++    }
++  } else {
++    __dynScriptQueue.push(task);
++    __processDynScriptQueue();
++  }
++}
++// An `async` script of the parser's: fetched beside the parse, run when it
++// arrives, and part of what delays the load event.
++Object.defineProperty(globalThis, '__obscura_startAsyncScript', {
++  value(nid) {
++    const script = _wrapEl(nid);
++    if (script) _startExternalScript(script, script.getAttribute('src'), false, false, false);
++  },
++});
++
+ // Post-connection steps run per inserted node, in tree order, after the whole
+ // insertion. While a script among them runs, an iframe later in tree order
+ // has not run its steps yet, so it has no content window.
+@@ -22691,6 +22775,7 @@ globalThis.__obscura_init_frames = function() {
+     const src = frame.getAttribute('src');
+     if (frame.hasAttribute('srcdoc')) frame._loadIframeSrcdoc();
+     else if (src && src !== 'about:blank') frame._loadIframeSrc(src);
++    else if (globalThis.__documentReadyState__ === 'loading') _parsedBlankFrames.add(frame);
+     else if (_ensureInitialFrameRealm(frame)) frame.dispatchEvent(new Event('load'));
+   }
+ 
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 4ef497f1..b34398c4 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -4771,6 +4771,46 @@ impl ObscuraJsRuntime {
+         state.already_started_scripts.borrow_mut().extend(valid);
+     }
+ 
++    /// Hide the part of the parsed document that follows the first of the
++    /// scripts that run while parsing; see `DomTree::split_at_scripts`.
++    pub fn split_document_at_scripts(
++        &mut self,
++        scripts: &std::collections::HashSet<obscura_dom::NodeId>,
++    ) -> std::collections::VecDeque<obscura_dom::ParserStep> {
++        let steps = {
++            let mut state = self.state.borrow_mut();
++            let Some(dom) = state.dom.as_ref() else { return Default::default(); };
++            let steps = dom.split_at_scripts(scripts);
++            #[cfg(feature = "render")]
++            {
++                state.prepared_render = None;
++                state.style_query_cache = None;
++                state.pending_style_mutations.clear();
++                state.resolved_scroll = None;
++            }
++            steps
++        };
++        self.parser_inserted(&[], false);
++        steps
++    }
++
++    /// Insert parsed nodes, each a (parent, child) pair, and run what a
++    /// browser runs for them. `ended` marks the end of the document.
++    pub fn parser_inserted(
++        &mut self,
++        nodes: &[(obscura_dom::NodeId, obscura_dom::NodeId)],
++        ended: bool,
++    ) {
++        let pairs = nodes.iter()
++            .map(|(parent, child)| format!("[{},{}]", parent.raw(), child.raw()))
++            .collect::<Vec<_>>()
++            .join(",");
++        let source = format!("globalThis.__obscura_parserInserted([{pairs}], {ended});");
++        if let Err(error) = self.execute_script("<parser>", &source) {
++            tracing::warn!("parsed nodes could not be inserted: {error}");
++        }
++    }
++
+     pub fn with_dom<R>(&self, f: impl FnOnce(&DomTree) -> R) -> Option<R> {
+         let state = self.state.borrow();
+         // Native callers can mutate this interior-mutable tree without a JS
+-- 
+2.54.0 (Apple Git-157)
+

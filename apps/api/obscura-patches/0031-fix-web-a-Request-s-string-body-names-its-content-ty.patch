@@ -1,0 +1,27 @@
+From 46a5fd4f1bc666d2a67add736518c9d8980ca4f0 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 05:38:40 +0530
+Subject: [PATCH 31/78] fix(web): a Request's string body names its content
+ type once
+
+---
+ crates/obscura-js/js/bootstrap.js | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 5e38470c..ea52a215 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -9873,7 +9873,8 @@ if (typeof Request === 'undefined') {
+       } else if (own) {
+         const typed = Object.keys(filtered).some(k => k.toLowerCase() === 'content-type');
+         this._bytes = _serializeBody(body, filtered, !typed);
+-        if (!typed && typeof body === 'string') filtered['content-type'] = 'text/plain;charset=UTF-8';
++        // Under the key `_serializeBody` uses, so the header is never listed twice.
++        if (!typed && typeof body === 'string') filtered['Content-Type'] = 'text/plain;charset=UTF-8';
+       } else if (from && from.body !== null) {
+         if (from.bodyUsed) throw new TypeError("Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used.");
+         this._bytes = from._bytes;
+-- 
+2.54.0 (Apple Git-157)
+

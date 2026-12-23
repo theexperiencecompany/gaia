@@ -1,0 +1,76 @@
+From 371232e8cb2650ea37def129e09499ae74d90bf7 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:56:41 +0530
+Subject: [PATCH 69/78] fix(layout): a ratio follows the clamped width
+
+A floated image with max-width:100% was as tall as its container is wide.
+---
+ .../obscura-render/src/chrome_geometry_tests.rs | 17 +++++++++++++++++
+ vendor/taffy/src/compute/block.rs               |  5 +++++
+ vendor/taffy/src/compute/leaf.rs                |  5 +++++
+ 3 files changed, 27 insertions(+)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index f06134ff..a29a3283 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -506,3 +506,20 @@ fn sizes_can_inherit() {
+         &[("child", [0.0, 0.0, 150.0, 40.0])],
+     );
+ }
++
++#[test]
++fn capped_images_keep_their_ratio_when_floated_or_blocks() {
++    let small = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'/%3E";
++    check_with_images(
++        &format!(
++            r#"<div><img id="float" src="{small}" style="float:left;max-width:100%"><p style="margin:0">text</p></div>
++               <div style="clear:both"></div><img id="block" src="{small}" style="display:block;max-width:100%">
++               <img id="capped" src="{SQUARE}" style="display:block;width:100%;max-width:100px">"#
++        ),
++        &[
++            ("float", [0.0, 0.0, 20.0, 20.0]),
++            ("block", [0.0, 20.0, 20.0, 20.0]),
++            ("capped", [0.0, 40.0, 100.0, 100.0]),
++        ],
++    );
++}
+diff --git a/vendor/taffy/src/compute/block.rs b/vendor/taffy/src/compute/block.rs
+index 5193c297..e909b86d 100644
+--- a/vendor/taffy/src/compute/block.rs
++++ b/vendor/taffy/src/compute/block.rs
+@@ -677,9 +677,14 @@ fn generate_item_list(
+                 float,
+                 #[cfg(feature = "float_layout")]
+                 clear: child_style.clear(),
++                // The ratio transfers the used size of the definite axis, so its min and max apply first.
+                 size: child_style
+                     .size()
+                     .maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis))
++                    .maybe_clamp(
++                        child_style.min_size().maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis)),
++                        child_style.max_size().maybe_resolve(node_inner_size, |val, basis| tree.calc(val, basis)),
++                    )
+                     .maybe_apply_aspect_ratio(aspect_ratio)
+                     .maybe_add(box_sizing_adjustment),
+                 min_size: child_style
+diff --git a/vendor/taffy/src/compute/leaf.rs b/vendor/taffy/src/compute/leaf.rs
+index c0333e36..bb7a419c 100644
+--- a/vendor/taffy/src/compute/leaf.rs
++++ b/vendor/taffy/src/compute/leaf.rs
+@@ -51,7 +51,12 @@ where
+             } else {
+                 style.aspect_ratio()
+             };
++            // The ratio transfers the used size of the definite axis, so its min and max apply first.
+             let style_size = resolved_size
++                .maybe_clamp(
++                    style.min_size().maybe_resolve(parent_size, &resolve_calc_value),
++                    style.max_size().maybe_resolve(parent_size, &resolve_calc_value),
++                )
+                 .maybe_apply_aspect_ratio(aspect_ratio)
+                 .maybe_add(box_sizing_adjustment);
+             let style_min_size = style
+-- 
+2.54.0 (Apple Git-157)
+

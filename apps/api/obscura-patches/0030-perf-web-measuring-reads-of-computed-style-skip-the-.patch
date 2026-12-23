@@ -1,0 +1,74 @@
+From f8fee13f131a2454c8afe3d39d8dcdc8285ad400 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 04:59:35 +0530
+Subject: [PATCH 30/78] perf(web): measuring reads of computed style skip the
+ rest of CSSOM
+
+---
+ crates/obscura-js/src/ops.rs               | 22 ++++++++++++++++++++++
+ crates/obscura-render/src/computed/read.rs |  8 ++++++--
+ 2 files changed, 28 insertions(+), 2 deletions(-)
+
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index 58a25a9e..8991b8af 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -11909,6 +11909,16 @@ fn op_computed_style_initials() -> String {
+     serde_json::Value::Object(initials).to_string()
+ }
+ 
++/// Properties `computed_extras` never changes.
++#[cfg(feature = "render")]
++const LAYOUT_VALUES: &[&str] = &[
++    "width", "height", "top", "right", "bottom", "left", "margin-top", "margin-bottom",
++    "padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width",
++    "border-right-width", "border-bottom-width", "border-left-width", "font-size", "font-weight",
++    "line-height", "box-sizing", "max-width", "max-height", "transform", "text-align",
++    "text-transform", "vertical-align",
++];
++
+ #[cfg(feature = "render")]
+ #[op2]
+ #[string]
+@@ -11956,6 +11966,18 @@ fn op_computed_style(
+     };
+     let mut values: std::collections::HashMap<String, String> =
+         snapshot.into_iter().map(|(name, value)| (name.to_string(), value)).collect();
++    // Measuring code reads these in bulk, and layout alone decides them: it
++    // does not pay for the rest of CSSOM.
++    if LAYOUT_VALUES.contains(&property.as_str()) {
++        if let (Some(prepared), Some(dom)) = (gs.prepared_render.as_ref(), gs.dom.as_ref()) {
++            if let Some(insets) = prepared.resolved_insets(dom, nid) {
++                for (name, value) in ["top", "right", "bottom", "left"].into_iter().zip(insets) {
++                    values.insert(name.to_string(), value);
++                }
++            }
++        }
++        return serde_json::json!([false, values]).to_string();
++    }
+     let custom = prepared.computed_custom_properties(nid).unwrap_or_default();
+     let base_url = document_base_url_for_javascript_task(&gs)
+         .and_then(|base| url::Url::parse(&base).ok());
+diff --git a/crates/obscura-render/src/computed/read.rs b/crates/obscura-render/src/computed/read.rs
+index 9e717c7e..64d847d0 100644
+--- a/crates/obscura-render/src/computed/read.rs
++++ b/crates/obscura-render/src/computed/read.rs
+@@ -566,9 +566,13 @@ fn logical_values(out: &mut HashMap<String, String>) {
+         std::mem::swap(&mut inline_start, &mut inline_end);
+     }
+     let sides = [("block-start", block_start), ("block-end", block_end), ("inline-start", inline_start), ("inline-end", inline_end)];
++    // An initial value needs no entry: CSSOM supplies it.
+     let mut copy = |to: String, from: String| {
+-        if let Some(value) = out.get(&from).cloned() {
+-            out.insert(to, value);
++        if let Some(value) = out.get(&from) {
++            if property(&to).is_none_or(|p| p.1 != value) {
++                let value = value.clone();
++                out.insert(to, value);
++            }
+         }
+     };
+     for (logical, physical) in sides {
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,2657 @@
+From 0e701fc8d3927a923fedbe8aab9047ac52c1f032 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 37/78] fix(network): XMLHttpRequest, fetch, EventSource and
+ WebSocket report what arrives as it arrives
+
+---
+ Cargo.lock                                    |  35 +-
+ .../tests/page_loading_parity.rs              |  47 +
+ crates/obscura-cdp/tests/integration.rs       |   1 +
+ crates/obscura-cdp/tests/web_socket.rs        |  64 ++
+ crates/obscura-js/js/bootstrap.js             | 990 +++++++++++-------
+ crates/obscura-js/src/lib.rs                  |   3 +
+ crates/obscura-js/src/module_loader.rs        |  29 +-
+ crates/obscura-js/src/ops.rs                  | 116 +-
+ crates/obscura-js/src/runtime.rs              |  31 +-
+ crates/obscura-js/src/sync_fetch.rs           | 206 ++++
+ crates/obscura-js/src/web_socket.rs           |  98 ++
+ crates/obscura-net/Cargo.toml                 |   4 +-
+ crates/obscura-net/src/body_progress.rs       |  70 ++
+ crates/obscura-net/src/lib.rs                 |   6 +
+ crates/obscura-net/src/web_socket.rs          | 122 +++
+ crates/obscura-net/src/wreq_client.rs         |  86 +-
+ crates/obscura/tests/interception.rs          |   2 +-
+ 17 files changed, 1486 insertions(+), 424 deletions(-)
+ create mode 100644 crates/obscura-cdp/tests/web_socket.rs
+ create mode 100644 crates/obscura-js/src/sync_fetch.rs
+ create mode 100644 crates/obscura-js/src/web_socket.rs
+ create mode 100644 crates/obscura-net/src/body_progress.rs
+ create mode 100644 crates/obscura-net/src/web_socket.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index ae4a410c..1235fd65 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2065,7 +2065,7 @@ dependencies = [
+  "serde_json",
+  "thiserror 2.0.18",
+  "tokio",
+- "tokio-tungstenite",
++ "tokio-tungstenite 0.26.2",
+  "tracing",
+  "url",
+  "uuid",
+@@ -2091,7 +2091,7 @@ dependencies = [
+  "serde_json",
+  "tempfile",
+  "tokio",
+- "tokio-tungstenite",
++ "tokio-tungstenite 0.26.2",
+  "tracing",
+  "tracing-subscriber",
+  "url",
+@@ -3716,7 +3716,19 @@ dependencies = [
+  "futures-util",
+  "log",
+  "tokio",
+- "tungstenite",
++ "tungstenite 0.26.2",
++]
++
++[[package]]
++name = "tokio-tungstenite"
++version = "0.29.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
++dependencies = [
++ "futures-util",
++ "log",
++ "tokio",
++ "tungstenite 0.29.0",
+ ]
+ 
+ [[package]]
+@@ -3881,6 +3893,22 @@ dependencies = [
+  "utf-8",
+ ]
+ 
++[[package]]
++name = "tungstenite"
++version = "0.29.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
++dependencies = [
++ "bytes",
++ "data-encoding",
++ "http",
++ "httparse",
++ "log",
++ "rand 0.9.4",
++ "sha1",
++ "thiserror 2.0.18",
++]
++
+ [[package]]
+ name = "typed-builder"
+ version = "0.23.2"
+@@ -4651,6 +4679,7 @@ dependencies = [
+  "tokio",
+  "tokio-btls",
+  "tokio-socks",
++ "tokio-tungstenite 0.29.0",
+  "tokio-util",
+  "tower",
+  "tower-http",
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 24de97cc..20997c1e 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -127,3 +127,50 @@ async fn a_document_announces_each_step_of_its_load() {
+         "state interactive", "dcl truetrue", "state complete", "load truetrue", "pageshow false",
+     ]));
+ }
++
++#[tokio::test(flavor = "current_thread")]
++async fn xml_http_request_follows_its_states() {
++    let mut page = open("<p>").await;
++    let run = |setup: &str| format!(r#"return await new Promise(done => {{
++        const x = new XMLHttpRequest(), seen = [];
++        for (const type of ['loadstart', 'load', 'error', 'timeout', 'abort', 'loadend']) x.addEventListener(type, () => seen.push(type + x.readyState));
++        x.onloadend = () => setTimeout(() => done([seen, x.status, x.statusText, x.responseType === 'json' ? x.response : x.responseType === 'document' ? x.response.querySelector('#q').textContent : null]));
++        {setup}
++    }});"#);
++    assert_eq!(result_of(&mut page, &run("x.open('GET', '/data.json'); x.responseType = 'json'; x.send();")).await,
++        json!([["loadstart1", "load4", "loadend4"], 200, "OK", {"n": 1}]));
++    assert_eq!(result_of(&mut page, &run("x.open('GET', '/fragment'); x.responseType = 'document'; x.send();")).await,
++        json!([["loadstart1", "load4", "loadend4"], 200, "OK", "1"]));
++    assert_eq!(result_of(&mut page, &run("x.open('GET', '/hang'); x.timeout = 40; x.send();")).await,
++        json!([["loadstart1", "timeout4", "loadend4"], 0, "", null]));
++    assert_eq!(result_of(&mut page, &run("x.open('GET', '/hang'); x.send(); setTimeout(() => x.abort(), 20);")).await,
++        json!([["loadstart1", "abort4", "loadend4"], 0, "", null]));
++    assert_eq!(result_of(&mut page, "const x = new XMLHttpRequest(); x.open('GET', '/data.json', false); x.send(); return [x.status, x.responseText, x.getResponseHeader('content-type')];").await,
++        json!([200, "{\"n\":1}", "application/json"]));
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn fetch_streams_and_reads_local_addresses() {
++    let mut page = open("<p>").await;
++    assert_eq!(result_of(&mut page, "const r = (await fetch('/chunks')).body.getReader(), seen = []; for (;;) { const { done, value } = await r.read(); if (done) return seen; seen.push(new TextDecoder().decode(value)); }").await,
++        json!(["one", "two"]));
++    assert_eq!(result_of(&mut page, "return [await (await fetch('data:text/plain;base64,aGk=')).text(), await (await fetch(URL.createObjectURL(new Blob(['blob'])))).text()];").await,
++        json!(["hi", "blob"]));
++    assert_eq!(result_of(&mut page, "const r = await fetch('/moved', { redirect: 'manual' }); return [r.type, r.status, (await fetch('/moved')).redirected];").await,
++        json!(["opaqueredirect", 0, true]));
++    assert_eq!(result_of(&mut page, "return (await fetch('/moved', { redirect: 'error' })).status;").await,
++        json!("threw TypeError: Failed to fetch"));
++    assert_eq!(result_of(&mut page, "const m = await import(URL.createObjectURL(new Blob(['export default 6'], { type: 'text/javascript' }))); const j = await import('/data.json', { with: { type: 'json' } }); return [m.default, j.default.n];").await,
++        json!([6, 1]));
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn event_source_reads_events_and_reconnects() {
++    let mut page = open("<p>").await;
++    assert_eq!(result_of(&mut page, r#"return await new Promise(done => {
++        const source = new EventSource('/events'), seen = [];
++        source.addEventListener('named', event => seen.push([event.data, event.lastEventId]));
++        source.onerror = () => seen.push('state ' + source.readyState);
++        source.onmessage = event => { seen.push(event.data); source.close(); done(seen); };
++    });"#).await, json!([["a\nb", "7"], "state 0", "again"]));
++}
+diff --git a/crates/obscura-cdp/tests/integration.rs b/crates/obscura-cdp/tests/integration.rs
+index 03525a8a..88ad2ee8 100644
+--- a/crates/obscura-cdp/tests/integration.rs
++++ b/crates/obscura-cdp/tests/integration.rs
+@@ -74,5 +74,6 @@ integration_tests!(
+     textarea_enter_selection,
+     treewalker_document_order,
+     version_identity,
++    web_socket,
+     window_conformance_parity,
+ );
+diff --git a/crates/obscura-cdp/tests/web_socket.rs b/crates/obscura-cdp/tests/web_socket.rs
+new file mode 100644
+index 00000000..70981978
+--- /dev/null
++++ b/crates/obscura-cdp/tests/web_socket.rs
+@@ -0,0 +1,64 @@
++//! A page's WebSocket reaches a real server and reports it as Chrome does.
++#![cfg(feature = "stealth")]
++
++use std::time::Duration;
++
++use futures_util::{SinkExt as _, StreamExt as _};
++use obscura_browser::{BrowserContext, Page};
++use serde_json::json;
++use tokio_tungstenite::tungstenite::Message;
++
++async fn echo_server() -> std::net::SocketAddr {
++    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++    let address = listener.local_addr().unwrap();
++    tokio::spawn(async move {
++        while let Ok((stream, _)) = listener.accept().await {
++            tokio::spawn(async move {
++                let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else { return };
++                while let Some(Ok(message)) = socket.next().await {
++                    if matches!(message, Message::Text(_) | Message::Binary(_)) {
++                        socket.send(message).await.unwrap();
++                    }
++                }
++            });
++        }
++    });
++    address
++}
++
++async fn log_of(script: &str) -> serde_json::Value {
++    let context = BrowserContext::with_storage_and_network("socket".into(), None, true, None, None, true);
++    let mut page = Page::new("socket".into(), std::sync::Arc::new(context));
++    page.navigate("data:text/html,<p>").await.unwrap();
++    page.evaluate_script(&format!("(window.seen = [], (() => {{ {script} }})(), true)")).unwrap();
++    for _ in 0..60 {
++        page.settle_for_duration(50).await;
++        if page.evaluate_script("window.done === true").unwrap() == json!(true) {
++            return page.evaluate_script("seen").unwrap();
++        }
++    }
++    panic!("the socket never closed: {}", page.evaluate_script("seen").unwrap());
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn messages_come_back_and_the_close_is_clean() {
++    let address = echo_server().await;
++    let seen = tokio::time::timeout(Duration::from_secs(10), log_of(&format!(r#"
++        const s = new WebSocket('ws://{address}/');
++        s.binaryType = 'arraybuffer';
++        s.onopen = () => {{ seen.push('open ' + s.readyState); s.send('hi'); s.send(new Uint8Array([1, 2])); }};
++        s.onmessage = e => {{ seen.push(typeof e.data === 'string' ? e.data : e.data.byteLength); if (seen.length === 3) s.close(1000, 'bye'); }};
++        s.onclose = e => {{ seen.push([e.code, e.wasClean, s.readyState]); window.done = true; }};
++    "#))).await.unwrap();
++    assert_eq!(seen, json!(["open 1", "hi", 2, [1000, true, 3]]));
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn an_unreachable_server_is_an_error_and_an_unclean_close() {
++    let seen = log_of(r#"
++        const s = new WebSocket('ws://127.0.0.1:1/');
++        s.onerror = () => seen.push('error ' + s.readyState);
++        s.onclose = e => { seen.push([e.code, e.wasClean]); window.done = true; };
++    "#).await;
++    assert_eq!(seen, json!(["error 3", [1006, false]]));
++}
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index e72dc40c..973c878e 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -62,7 +62,6 @@ const __obscuraCore = globalThis.Deno.core;
+     '_nodeList', '_rngNodeLength', '_rngNodeIndex', '_rngSame', '_rngRoot',
+     '_rngAncestors', '_rngOrder', '_rngCmp', '_rngCheckOffset',
+     '_idbRequest', '_idbObjectStore', '_idbTransaction', '_idbDatabase',
+-    '_makeListenerBox',
+     // WebIDL interfaces. A real browser exposes these on the global as
+     // enumerable:false; here they were assigned with `globalThis.X = X`, which
+     // defaults to enumerable:true and is detectable in one line:
+@@ -452,6 +451,10 @@ async function __fetchDynClassicScript(task) {
+   let body;
+   if (task.url.startsWith('data:')) {
+     body = _decodeDataScriptUrl(task.url);
++  } else if (task.url.startsWith('blob:')) {
++    const blob = _objectUrlBlob(task.url);
++    if (!blob) throw new Error('no Blob for ' + task.url);
++    body = new TextDecoder().decode(blob._bytes);
+   } else {
+     const raw = await __obscuraCore.ops.op_fetch_url(
+       task.url, "GET", "{}", new Uint8Array(0), task.pageOrigin, "no-cors", "same-origin", "Script"
+@@ -573,7 +576,7 @@ function _resolveResourceUrl(src) {
+   try { baseUrl = globalThis.document?.baseURI || globalThis.location?.href || 'http://localhost/'; }
+   catch(e) { baseUrl = globalThis.location?.href || 'http://localhost/'; }
+   try {
+-    return src.startsWith('http') || src.startsWith('data:')
++    return /^(https?|data|blob):/.test(src)
+       ? src
+       : new URL(src, baseUrl).href;
+   } catch(e) { return src; }
+@@ -2563,7 +2566,7 @@ function __prepareInsertedScript(script) {
+     catch(e) { baseUrl = globalThis.location?.href || 'http://localhost/'; }
+     let fullUrl;
+     try {
+-      fullUrl = src.startsWith('http') || src.startsWith('data:')
++      fullUrl = /^(https?|data|blob):/.test(src)
+         ? src
+         : new URL(src, baseUrl).href;
+     } catch(e) {
+@@ -9181,10 +9184,7 @@ async function _readResponseStream(stream) {
+       chunks.push(chunk); total += chunk.byteLength;
+     }
+   } finally { reader.releaseLock(); }
+-  const bytes = new Uint8Array(total);
+-  let offset = 0;
+-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+-  return bytes;
++  return _concatBytes(chunks, total);
+ }
+ 
+ function _installWasmStreamingFallback() {
+@@ -9261,7 +9261,9 @@ function _serializeBody(initBody, headers, synthesizeContentType = true) {
+   if (initBody == null || initBody === '') return new Uint8Array(0);
+   if (initBody instanceof FormData) {
+     const mp = _formDataToMultipart(initBody);
+-    if (synthesizeContentType) headers['Content-Type'] = 'multipart/form-data; boundary=' + mp.boundary;
++    if (synthesizeContentType && !Object.keys(headers).some(k => k.toLowerCase() === 'content-type')) {
++      headers['Content-Type'] = 'multipart/form-data; boundary=' + mp.boundary;
++    }
+     return mp.body;
+   }
+   if (initBody instanceof URLSearchParams) {
+@@ -9282,7 +9284,17 @@ function _serializeBody(initBody, headers, synthesizeContentType = true) {
+   if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(initBody) && initBody.buffer instanceof ArrayBuffer) {
+     return new Uint8Array(initBody.buffer, initBody.byteOffset, initBody.byteLength);
+   }
+-  return new TextEncoder().encode(typeof initBody === 'string' ? initBody : String(initBody));
++  if (synthesizeContentType && !Object.keys(headers).some(k => k.toLowerCase() === 'content-type')) {
++    headers['Content-Type'] = 'text/plain;charset=UTF-8';
++  }
++  return new TextEncoder().encode(String(initBody));
++}
++function _concatBytes(chunks, total) {
++  if (chunks.length === 1) return chunks[0];
++  const bytes = new Uint8Array(total);
++  let offset = 0;
++  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
++  return bytes;
+ }
+ 
+ const _requestHeaderGuards = new WeakSet();
+@@ -9354,6 +9366,13 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+   const signal = inputSignal == null ? null : _createDependentAbortSignal([inputSignal]);
+   const signalState = signal && _abortSignalState(signal);
+   if (signalState && signalState.aborted) throw signalState.reason;
++  // Fetch's scheme fetch: these two carry or name their body and never reach the network.
++  if (url.startsWith('blob:') || url.startsWith('data:')) {
++    const response = _fetchLocalUrl(url, method);
++    await null;
++    if (signalState?.aborted) throw signalState.reason;
++    return response;
++  }
+   const cancelRid = signal ? __obscuraCore.ops.op_fetch_cancel_handle() : undefined;
+   const cancellation = { rid: cancelRid };
+   const removeAbort = signal ? _addAbortAlgorithm(signal, cancellation, _cancelFetchHandle) : null;
+@@ -9369,20 +9388,18 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+       signal ? { cancel_rid: cancelRid, destination: resourceType } : resourceType);
+   } catch (error) {
+     cleanup();
+-    throw signalState && signalState.aborted ? signalState.reason : error;
++    throw signalState && signalState.aborted ? signalState.reason : new TypeError('Failed to fetch');
+   }
+   if (signalState && signalState.aborted) { cleanup(); throw signalState.reason; }
+   const parsed = JSON.parse(raw);
+   if (parsed.blocked) {
+     cleanup();
+-    const err = new TypeError('net::ERR_FAILED');
+-    err.name = 'AbortError';
+-    err.__aborted = true;
+-    throw err;
++    throw new TypeError('Failed to fetch');
+   }
+   if (parsed.corsBlocked) {
+     cleanup();
+-    throw new TypeError('Failed to fetch: ' + (parsed.corsError || 'CORS error'));
++    console.error("Access to fetch at '" + url + "' from origin '" + pageOrigin + "' has been blocked by CORS policy: " + (parsed.corsError || ''));
++    throw new TypeError('Failed to fetch');
+   }
+   const respType = parsed.status === 0 || parsed.opaque ? "opaque" : (parsed.cors ? "cors" : "basic");
+   const exposeRedirectMetadata = respType !== "opaque" && fetchRedirect === "follow";
+@@ -9391,7 +9408,7 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+     : (parsed.bodyBase64 ? _base64ToUint8Array(parsed.bodyBase64) : (parsed.body || ""));
+   const response = _createInternalResponse(responseBody, {
+     status: parsed.status,
+-    statusText: "",
++    statusText: parsed.statusText || "",
+     headers: parsed.headers || {},
+     type: respType,
+     url: exposeRedirectMetadata ? (parsed.url || url) : (respType === "opaque" ? "" : url),
+@@ -9399,13 +9416,12 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+   });
+   _attachResponseAbort(response, signal);
+   if (typeof parsed.bodyRid === 'number') {
+-    // ponytail: preserve bounded one-chunk bodies; incremental delivery needs
+-    // stream backpressure rather than eagerly queuing every network chunk.
++    const failure = error => signalState && signalState.aborted ? signalState.reason : error;
+     const promise = __obscuraCore.ops.op_fetch_body(parsed.bodyRid)
+-      .catch(error => { throw signalState && signalState.aborted ? signalState.reason : error; })
++      .catch(error => { throw failure(error); })
+       .finally(cleanup);
+     promise.catch(() => {}); // An unread/cancelled body must not report an unhandled rejection.
+-    response._fetchBody = { promise, resource: { rid: parsed.bodyRid, consumers: 1 } };
++    response._fetchBody = { promise, resource: { rid: parsed.bodyRid, consumers: 1 }, failure };
+   } else cleanup();
+   if (parsed.requestId) {
+     Object.defineProperty(response, "__obscuraRequestId", {
+@@ -9415,15 +9431,85 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+   }
+   return response;
+ });
+-globalThis.fetch = (input, init = {}) => _fetch(input, init);
++({ fetch: globalThis.fetch } = { fetch(input, init = {}) { return _fetch(input, init); } });
++
++// Object URLs this realm minted, by URL.
++const _objectUrls = new Map();
++function _objectUrlBlob(url) { return _objectUrls.get(String(url).split('#')[0]); }
++function _fetchLocalUrl(url, method) {
++  let type, bytes;
++  if (url.startsWith('blob:')) {
++    const blob = _objectUrlBlob(url);
++    if (!blob || method !== 'GET') throw new TypeError('Failed to fetch');
++    type = blob.type; bytes = blob._bytes.slice();
++  } else {
++    const parsed = _parseDataUrl(url);
++    if (!parsed) throw new TypeError('Failed to fetch');
++    ({ type, bytes } = parsed);
++  }
++  const headers = url.startsWith('blob:') ? { 'content-length': String(bytes.length) } : {};
++  if (type) headers['content-type'] = type;
++  return _createInternalResponse(bytes, { status: 200, statusText: 'OK', headers, type: 'basic', url });
++}
++// The MIME type and bytes of a data: URL, or null when it is malformed.
++function _parseDataUrl(url) {
++  const comma = url.indexOf(',');
++  if (comma < 0) return null;
++  let type = url.slice(5, comma).trim();
++  const fragment = url.indexOf('#', comma);
++  let bytes = _percentDecodeBytes(url.slice(comma + 1, fragment < 0 ? undefined : fragment));
++  if (/;\s*base64$/i.test(type)) {
++    type = type.replace(/;\s*base64$/i, '');
++    try { bytes = _base64ToUint8Array(btoa(atob(_bytesToBinaryString(bytes)))); } catch (_) { return null; }
++  }
++  if (type.startsWith(';')) type = 'text/plain' + type;
++  return { type: /^[^/;\s]+\/[^/;\s]+/.test(type) ? type : 'text/plain;charset=US-ASCII', bytes };
++}
++function _percentDecodeBytes(text) {
++  const source = new TextEncoder().encode(text);
++  const bytes = new Uint8Array(source.length);
++  let length = 0;
++  for (let i = 0; i < source.length; i++) {
++    const high = source[i] === 0x25 ? _hexv(source[i + 1]) : -1;
++    const low = high >= 0 ? _hexv(source[i + 2]) : -1;
++    if (low >= 0) { bytes[length++] = high * 16 + low; i += 2; }
++    else bytes[length++] = source[i];
++  }
++  return bytes.slice(0, length);
++}
++// A synchronous XMLHttpRequest: the page's thread waits for the reply.
++function _fetchSync(url, method, headers, bytes, credentials) {
++  if (url.startsWith('blob:') || url.startsWith('data:')) {
++    try { const response = _fetchLocalUrl(url, method); return { response, bytes: response._bodyBytes }; }
++    catch (_) { return null; }
++  }
++  const raw = __obscuraCore.ops.op_fetch_url_sync(url, method, JSON.stringify(_filterRequestHeaders(headers)),
++    bytes, location.origin, credentials);
++  const parsed = JSON.parse(raw);
++  if (!parsed.status) return null;
++  const response = _createInternalResponse(null, {
++    status: parsed.status, statusText: parsed.statusText, headers: parsed.headers, url: parsed.url,
++  });
++  return { response, bytes: _base64ToUint8Array(parsed.bodyBase64) };
++}
+ 
+ if (typeof Headers === "undefined") {
+   globalThis.Headers = class Headers {
+-    constructor(init={}) { this._h={}; if(init) { if(init instanceof Headers) { init.forEach((v,k)=>{this._h[k]=v;}); } else if(typeof init==="object") { for(const[k,v]of Object.entries(init)) this._h[k.toLowerCase()]=String(v); } } }
++    constructor(init={}) {
++      this._h={};
++      if (init == null) return;
++      if (typeof init !== "object" && typeof init !== "function") throw new TypeError("Failed to construct 'Headers': The provided value is not of type '(record<ByteString, ByteString> or sequence<sequence<ByteString>>)'.");
++      if (typeof init[Symbol.iterator] !== 'function') { for (const [k, v] of Object.entries(init)) this.append(k, v); return; }
++      for (const pair of init) {
++        const [k, v, ...rest] = pair;
++        if (rest.length || v === undefined) throw new TypeError("Failed to construct 'Headers': Invalid value");
++        this.append(k, v);
++      }
++    }
+     get(n) { return this._h[n.toLowerCase()]??null; }
+     set(n,v) { n=String(n).toLowerCase(); v=String(v); if(!_requestHeaderGuards.has(this)||!_isForbiddenRequestHeader(n,v)) this._h[n]=v; }
+     has(n) { return n.toLowerCase() in this._h; } delete(n) { delete this._h[n.toLowerCase()]; }
+-    append(n,v) { n=String(n).toLowerCase(); v=String(v); if(!_requestHeaderGuards.has(this)||!_isForbiddenRequestHeader(n,v)) this._h[n]=v; }
++    append(n,v) { n=String(n).toLowerCase(); v=String(v).trim(); if(!_requestHeaderGuards.has(this)||!_isForbiddenRequestHeader(n,v)) this._h[n]=n in this._h?this._h[n]+', '+v:v; }
+     forEach(cb) { for(const[k,v] of Object.entries(this._h)) cb(v,k,this); }
+     entries() { return Object.entries(this._h)[Symbol.iterator](); }
+     keys() { return Object.keys(this._h)[Symbol.iterator](); }
+@@ -9432,279 +9518,350 @@ if (typeof Headers === "undefined") {
+   };
+ }
+ 
+-// XMLHttpRequestEventTarget: spec-required ancestor for XHR EventTarget methods.
+-// zone.js prefers to walk XMLHttpRequestEventTarget.prototype for addEventListener/
+-// removeEventListener/dispatchEvent descriptors before falling back to XHR.prototype.
+-class XMLHttpRequestEventTarget {
+-  #listeners = null;
+-  #handlers = null;
+-
+-  #setHandler(name, value) {
+-    if (typeof value === 'function') (this.#handlers ||= Object.create(null))[name] = value;
+-    else if (this.#handlers) this.#handlers[name] = null;
+-  }
+-
+-  get onloadstart() { return this.#handlers?.onloadstart ?? null; }
+-  set onloadstart(value) { this.#setHandler('onloadstart', value); }
+-  get onprogress() { return this.#handlers?.onprogress ?? null; }
+-  set onprogress(value) { this.#setHandler('onprogress', value); }
+-  get onabort() { return this.#handlers?.onabort ?? null; }
+-  set onabort(value) { this.#setHandler('onabort', value); }
+-  get onerror() { return this.#handlers?.onerror ?? null; }
+-  set onerror(value) { this.#setHandler('onerror', value); }
+-  get onload() { return this.#handlers?.onload ?? null; }
+-  set onload(value) { this.#setHandler('onload', value); }
+-  get ontimeout() { return this.#handlers?.ontimeout ?? null; }
+-  set ontimeout(value) { this.#setHandler('ontimeout', value); }
+-  get onloadend() { return this.#handlers?.onloadend ?? null; }
+-  set onloadend(value) { this.#setHandler('onloadend', value); }
+-  get onreadystatechange() { return this.#handlers?.onreadystatechange ?? null; }
+-  set onreadystatechange(value) { this.#setHandler('onreadystatechange', value); }
+-
+-  addEventListener(type, handler) {
+-    const listeners = this.#listeners ||= Object.create(null);
+-    if (!listeners[type]) listeners[type] = [];
+-    listeners[type].push(handler);
+-  }
+-  removeEventListener(type, handler) {
+-    if (this.#listeners?.[type]) {
+-      this.#listeners[type] = this.#listeners[type].filter(h => h !== handler);
+-    }
+-  }
+-  dispatchEvent(event) {
+-    _demoteAuthorEvent(event);
+-    if (!event || !event.type) return false;
+-    const ev = (typeof event === 'object') ? event : { type: event };
+-    ev.target = ev.target || this;
+-    ev.currentTarget = ev.currentTarget || this;
+-    this.#dispatch(ev);
+-    return true;
++// on* handler attributes of an EventTarget: a handler runs in the place it was
++// first registered among the other listeners, and assigning it replaces it there.
++const _handlerSlots = new WeakMap();
++function _defineEventHandlers(proto, types) {
++  for (const type of types) {
++    const name = 'on' + type;
++    const descriptor = Object.getOwnPropertyDescriptor({
++      get [name]() { return _handlerSlots.get(this)?.[type]?.callback ?? null; },
++      set [name](value) {
++        const callback = typeof value === 'function' || (typeof value === 'object' && value) ? value : null;
++        let slots = _handlerSlots.get(this);
++        if (!slots) _handlerSlots.set(this, slots = Object.create(null));
++        const slot = slots[type];
++        if (slot) {
++          slot.callback = callback;
++          if (callback) return;
++          _eventTargetRemove(this, type, slot.listener);
++          delete slots[type];
++        } else if (callback) {
++          const added = slots[type] = { callback, listener: null };
++          added.listener = function (event) {
++            if (typeof added.callback === 'function' && added.callback.call(this, event) === false) event.preventDefault();
++          };
++          _eventTargetAdd(this, type, added.listener);
++        }
++      },
++    }, name);
++    _markNative(descriptor.get);
++    _markNative(descriptor.set);
++    Object.defineProperty(proto, name, { ...descriptor, enumerable: true, configurable: true });
+   }
+-
+-  _fireEvent(type) {
+-    this.#dispatch({ type, target: this, currentTarget: this, bubbles: false });
++}
++function _defineTag(ctor, name) {
++  Object.defineProperty(ctor.prototype, Symbol.toStringTag, { value: name, configurable: true });
++  _markNative(ctor);
++  for (const key of Object.getOwnPropertyNames(ctor.prototype)) {
++    const descriptor = Object.getOwnPropertyDescriptor(ctor.prototype, key);
++    if (key === 'constructor') continue;
++    if (typeof descriptor.value === 'function') _markNative(descriptor.value);
++    if (descriptor.get) _markNativeGetter(descriptor.get, key);
++    if (descriptor.set) _markNativeSetter(descriptor.set, key);
++    Object.defineProperty(ctor.prototype, key, { ...descriptor, enumerable: true });
+   }
++}
+ 
+-  #dispatch(event) {
+-    const handlers = this.#listeners?.[event.type] || [];
+-    for (const handler of handlers) { try { handler.call(this, event); } catch (e) {} }
+-    const handler = this.#handlers?.['on' + event.type];
+-    if (typeof handler === 'function') {
+-      try { handler.call(this, event); } catch (e) {}
+-    }
++function _defineReadyStates(ctor, states) {
++  for (const [name, value] of Object.entries(states)) {
++    const descriptor = { value, enumerable: true };
++    Object.defineProperty(ctor, name, descriptor);
++    Object.defineProperty(ctor.prototype, name, descriptor);
+   }
+ }
+-globalThis.XMLHttpRequestEventTarget = XMLHttpRequestEventTarget;
+-_markNative(XMLHttpRequestEventTarget);
+-_markNative(XMLHttpRequestEventTarget.prototype.addEventListener);
+-_markNative(XMLHttpRequestEventTarget.prototype.removeEventListener);
+-_markNative(XMLHttpRequestEventTarget.prototype.dispatchEvent);
+ 
++class XMLHttpRequestEventTarget extends EventTarget {}
++globalThis.XMLHttpRequestEventTarget = XMLHttpRequestEventTarget;
++_defineTag(XMLHttpRequestEventTarget, 'XMLHttpRequestEventTarget');
++_defineEventHandlers(XMLHttpRequestEventTarget.prototype,
++  ['loadstart', 'progress', 'abort', 'error', 'load', 'timeout', 'loadend']);
++class XMLHttpRequestUpload extends XMLHttpRequestEventTarget {}
++globalThis.XMLHttpRequestUpload = XMLHttpRequestUpload;
++_defineTag(XMLHttpRequestUpload, 'XMLHttpRequestUpload');
++
++const _xhrResponseTypes = new Set(['', 'arraybuffer', 'blob', 'document', 'json', 'text']);
+ globalThis.XMLHttpRequest = class XMLHttpRequest extends XMLHttpRequestEventTarget {
+   #readyState = 0;
+   #status = 0;
+   #statusText = "";
+-  #responseText = "";
+-  #responseXML = null;
+   #responseURL = "";
+   #responseType = "";
+-  #response = null;
+   #timeout = 0;
+   #withCredentials = false;
+-  #upload = { addEventListener(){}, removeEventListener(){} };
++  #upload = new XMLHttpRequestUpload();
+   #method = "GET";
+   #url = "";
++  #async = true;
+   #headers = {};
+-  #responseHeaders = {};
+-  #aborted = false;
++  #responseHeaders = null;
+   #overrideMime = null;
++  #sent = false;
++  #bytes = null;
++  #response = undefined;
++  // Each send() is one run; a reply that belongs to an older run is dropped.
++  #run = null;
+ 
+   get readyState() { return this.#readyState; }
+   get status() { return this.#status; }
+   get statusText() { return this.#statusText; }
+-  get responseText() { return this.#responseText; }
+-  get responseXML() { return this.#responseXML; }
+   get responseURL() { return this.#responseURL; }
+-  get response() { return this.#response; }
++  get upload() { return this.#upload; }
+   get responseType() { return this.#responseType; }
+-  set responseType(value) { this.#responseType = value; }
++  set responseType(value) {
++    value = String(value);
++    if (!_xhrResponseTypes.has(value)) return;
++    if (this.#readyState >= 3) throw new DOMException("Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be set if the object's state is LOADING or DONE.", "InvalidStateError");
++    if (!this.#async && this.#readyState > 0) throw new DOMException("Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be changed for synchronous requests made from a document.", "InvalidAccessError");
++    this.#responseType = value;
++  }
+   get timeout() { return this.#timeout; }
+-  set timeout(value) { this.#timeout = value; }
++  set timeout(value) {
++    if (!this.#async && this.#readyState > 0) throw new DOMException("Failed to set the 'timeout' property on 'XMLHttpRequest': Timeouts cannot be set for synchronous requests made from a document.", "InvalidAccessError");
++    this.#timeout = value >>> 0;
++    this.#run?.armTimeout?.();
++  }
+   get withCredentials() { return this.#withCredentials; }
+-  set withCredentials(value) { this.#withCredentials = value; }
+-  get upload() { return this.#upload; }
+-
+-  open(method, url, async_) {
+-    this.#method = method;
+-    this.#url = url;
++  set withCredentials(value) {
++    if (this.#readyState > 1 || this.#sent) throw new DOMException("Failed to set the 'withCredentials' property on 'XMLHttpRequest': The value may only be set if the object's state is UNSENT or OPENED.", "InvalidStateError");
++    this.#withCredentials = !!value;
++  }
++  get responseText() {
++    if (this.#responseType !== '' && this.#responseType !== 'text') {
++      throw new DOMException("Failed to read the 'responseText' property from 'XMLHttpRequest': The value is only accessible if the object's 'responseType' is '' or 'text' (was '" + this.#responseType + "').", "InvalidStateError");
++    }
++    return this.#readyState < 3 || !this.#bytes ? '' : this.#text();
++  }
++  get responseXML() {
++    if (this.#responseType !== '' && this.#responseType !== 'document') {
++      throw new DOMException("Failed to read the 'responseXML' property from 'XMLHttpRequest': The value is only accessible if the object's 'responseType' is '' or 'document' (was '" + this.#responseType + "').", "InvalidStateError");
++    }
++    if (this.#readyState !== 4 || !this.#bytes) return null;
++    // Without a responseType only an XML reply is parsed into a document.
++    if (this.#responseType === '' && !/[/+]xml$/.test(this.#mime())) return null;
++    return this.#document();
++  }
++  get response() {
++    if (this.#responseType === '' || this.#responseType === 'text') return this.responseText;
++    if (this.#readyState !== 4 || !this.#bytes) return null;
++    if (this.#response !== undefined) return this.#response;
++    switch (this.#responseType) {
++      case 'json':
++        try { this.#response = JSON.parse(new TextDecoder().decode(this.#bytes)); } catch (_) { this.#response = null; }
++        break;
++      case 'arraybuffer': this.#response = _arrayBufferFromBytes(this.#bytes); break;
++      case 'blob': this.#response = new Blob([this.#bytes], { type: this.#contentType() }); break;
++      case 'document': return this.#document();
++    }
++    return this.#response;
++  }
++  #contentType() { return this.#overrideMime ?? this.getResponseHeader('content-type') ?? ''; }
++  #mime() { return this.#contentType().split(';')[0].trim().toLowerCase() || 'text/xml'; }
++  #decoded = null;
++  #text() {
++    if (this.#decoded === null) {
++      this.#decoded = _decodeBodyWithCharset(this.#bytes, { get: () => this.#contentType() });
++    }
++    return this.#decoded;
++  }
++  #document() {
++    if (this.#response !== undefined) return this.#response;
++    const mime = this.#mime();
++    const html = mime === 'text/html';
++    if (!html && !/[/+]xml$/.test(mime)) return this.#response = null;
++    const parsed = new DOMParser().parseFromString(this.#text(), html ? 'text/html' : 'application/xml');
++    return this.#response = !html && parsed.querySelector('parsererror') ? null : parsed;
++  }
++
++  open(method, url, async_ = true) {
++    if (arguments.length < 2) throw new TypeError("Failed to execute 'open' on 'XMLHttpRequest': 2 arguments required, but only " + arguments.length + " present.");
++    method = String(method);
++    if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(method)) throw new DOMException("Failed to execute 'open' on 'XMLHttpRequest': '" + method + "' is not a valid HTTP method.", "SyntaxError");
++    if (/^(connect|trace|track)$/i.test(method)) throw new DOMException("Failed to execute 'open' on 'XMLHttpRequest': '" + method + "' HTTP method is unsupported.", "SecurityError");
++    const resolved = _urlResolveOp(String(url), _documentBase() || 'about:blank');
++    if (!resolved) throw new DOMException("Failed to execute 'open' on 'XMLHttpRequest': Invalid URL", "SyntaxError");
++    this.#run?.cancel();
++    this.#run = null;
++    this.#method = /^(delete|get|head|options|post|put)$/i.test(method) ? method.toUpperCase() : method;
++    this.#url = resolved;
++    this.#async = !!async_;
+     this.#headers = {};
+-    this.#responseHeaders = {};
+-    this.#aborted = false;
++    this.#sent = false;
++    this.#reset();
++    if (this.#readyState !== 1) {
++      this.#readyState = 1;
++      this.#fire('readystatechange');
++    }
++  }
++  #reset() {
++    this.#responseHeaders = null;
+     this.#status = 0;
+     this.#statusText = "";
+-    this.#responseText = "";
+-    this.#response = null;
+-    this._setReadyState(1);
++    this.#responseURL = "";
++    this.#bytes = null;
++    this.#decoded = null;
++    this.#response = undefined;
+   }
+ 
+   setRequestHeader(name, value) {
+-    name = String(name); value = String(value);
+-    if (!_isForbiddenRequestHeader(name, value)) this.#headers[name] = value;
++    if (this.#readyState !== 1 || this.#sent) throw new DOMException("Failed to execute 'setRequestHeader' on 'XMLHttpRequest': The object's state must be OPENED.", "InvalidStateError");
++    name = String(name); value = String(value).trim();
++    if (_isForbiddenRequestHeader(name, value)) return;
++    const existing = Object.keys(this.#headers).find(key => key.toLowerCase() === name.toLowerCase());
++    if (existing) this.#headers[existing] += ', ' + value;
++    else this.#headers[name] = value;
+   }
+ 
+-  getResponseHeader(name) {
+-    const lower = name.toLowerCase();
+-    for (const [k, v] of Object.entries(this.#responseHeaders)) {
+-      if (k.toLowerCase() === lower) return v;
+-    }
+-    return null;
++  getResponseHeader(name) { return this.#responseHeaders?.get(String(name)) ?? null; }
++  getAllResponseHeaders() {
++    if (!this.#responseHeaders) return '';
++    return [...this.#responseHeaders].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
++      .map(([name, value]) => name + ': ' + value + '\r\n').join('');
+   }
+ 
+-  getAllResponseHeaders() {
+-    return Object.entries(this.#responseHeaders)
+-      .map(([k, v]) => k + ': ' + v)
+-      .join('\r\n');
++  overrideMimeType(mime) {
++    if (this.#readyState >= 3) throw new DOMException("Failed to execute 'overrideMimeType' on 'XMLHttpRequest': MimeType cannot be overridden when the state is LOADING or DONE.", "InvalidStateError");
++    this.#overrideMime = String(mime);
+   }
+ 
+-  overrideMimeType(mime) { this.#overrideMime = mime; }
++  #fire(type, progress) {
++    const event = progress ? new ProgressEvent(type, progress) : new Event(type);
++    _eventTargetDispatch(this, _trusted(event));
++  }
++  #fireUpload(type, progress) { _eventTargetDispatch(this.#upload, _trusted(new ProgressEvent(type, progress))); }
++  #setState(state) {
++    this.#readyState = state;
++    this.#fire('readystatechange');
++  }
+ 
+   send(body) {
+-    if (this.#readyState !== 1) return;
+-    if (this.#aborted) return;
+-
+-    const xhr = this;
+-    this._fireEvent('loadstart');
+-
+-    // Same rule as fetch: always resolve through the URL parser.
+-    let url = _resolveUrl(this.#url);
+-
+-    _fetch(url, {
+-      method: this.#method,
+-      headers: this.#headers,
+-      body: body || undefined,
+-      mode: 'cors',
+-      credentials: this.#withCredentials ? 'include' : 'same-origin',
+-    }, 'XHR').then(async (resp) => {
+-      if (xhr.#aborted) return;
+-
+-      xhr.#status = resp.status;
+-      xhr.#statusText = resp.statusText || '';
+-      xhr.#responseURL = resp.url || url;
+-
+-      if (resp.headers) {
+-        resp.headers.forEach((v, k) => { xhr.#responseHeaders[k] = v; });
+-      }
+-
+-      xhr._setReadyState(2); // HEADERS_RECEIVED
+-
+-      // Read the body as bytes, ALWAYS. Going through resp.text() and then
+-      // TextEncoder().encode() for the binary responseTypes is not a
+-      // round-trip: the decode is lossy for anything that is not valid UTF-8,
+-      // so bytes >= 0x80 come back re-encoded as the UTF-8 of whatever code
+-      // point they decoded to, and the length changes with the content.
+-      // Emscripten loaders fetch .wasm and data files this way, so they saw
+-      // corrupted assets while fetch() was byte-correct.
+-      const buffer = await resp.arrayBuffer();
+-      if (xhr.#aborted) return;
+-
+-      const wantsText = xhr.#responseType === '' || xhr.#responseType === 'text'
+-                     || xhr.#responseType === 'json' || xhr.#responseType === 'document';
+-      // Decoding a multi-megabyte binary body into a string nobody reads is
+-      // pure waste, and responseText is not defined for the binary types.
+-      // JSON parses UTF-8 bytes; text uses the response charset.
+-      const text = !wantsText ? '' : xhr.#responseType === 'json'
+-        ? new TextDecoder().decode(buffer)
+-        : _decodeBodyWithCharset(buffer, resp.headers);
+-
+-      xhr.#responseText = text;
+-      xhr._setReadyState(3); // LOADING
+-
+-      switch (xhr.#responseType) {
+-        case 'json':
+-          try { xhr.#response = JSON.parse(text); } catch(e) { xhr.#response = null; }
+-          break;
+-        case 'text':
+-        case '':
+-          xhr.#response = text;
+-          break;
+-        case 'arraybuffer':
+-          xhr.#response = buffer;
+-          break;
+-        case 'blob':
+-          xhr.#response = new Blob([buffer]);
+-          break;
+-        case 'document':
+-          xhr.#response = text; // simplified
+-          break;
+-        default:
+-          xhr.#response = text;
+-      }
+-
+-      xhr._setReadyState(4); // DONE
+-      xhr._fireEvent('load');
+-      xhr._fireEvent('loadend');
+-    }).catch((err) => {
+-      if (xhr.#aborted) return;
+-      xhr.#status = 0;
+-      xhr.#readyState = 4;
+-      xhr._fireEvent('readystatechange');
+-      if (err && err.__aborted) {
+-        xhr.#aborted = true;
+-        xhr._fireEvent('abort');
+-        xhr._fireEvent('loadend');
+-      } else {
+-        xhr._fireEvent('error');
+-        xhr._fireEvent('loadend');
+-      }
+-    });
++    if (this.#readyState !== 1 || this.#sent) throw new DOMException("Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.", "InvalidStateError");
++    if (this.#method === 'GET' || this.#method === 'HEAD') body = null;
++    if (body != null && typeof Document === 'function' && body instanceof Document) body = new XMLSerializer().serializeToString(body);
++    const headers = { ...this.#headers };
++    const bytes = _serializeBody(body, headers);
++    this.#sent = true;
++    if (!this.#async) { this.#sendSync(headers, bytes); return; }
++
++    const controller = new AbortController();
++    const run = this.#run = {
++      cancel() { _cancelScheduled(run.timer); controller.abort(); },
++      timer: undefined,
++      started: _performanceNow(),
++      armTimeout: () => {
++        _cancelScheduled(run.timer);
++        if (this.#timeout > 0) {
++          run.timer = _scheduleAfter(Math.max(0, this.#timeout - (_performanceNow() - run.started)), () => {
++            if (this.#run !== run) return;
++            this.#fail(run, 'timeout');
++          });
++        }
++      },
++    };
++    this.#fire('loadstart', { loaded: 0, total: 0 });
++    if (this.#run !== run) return;
++    if (bytes.length) this.#fireUpload('loadstart', { loaded: 0, total: bytes.length, lengthComputable: true });
++    if (this.#run !== run) return;
++    run.armTimeout();
++    this.#receive(run, headers, bytes, controller.signal);
+   }
+ 
+-  abort() {
+-    this.#aborted = true;
+-    if (this.#readyState > 0 && this.#readyState < 4) {
+-      this._setReadyState(4);
+-      this._fireEvent('abort');
+-      this._fireEvent('loadend');
++  async #receive(run, headers, bytes, signal) {
++    let progress = { loaded: 0, total: 0, lengthComputable: false };
++    try {
++      const response = await _fetch(this.#url, {
++        method: this.#method, headers, body: bytes.length ? bytes : undefined, mode: 'cors',
++        credentials: this.#withCredentials ? 'include' : 'same-origin', signal,
++      }, 'XHR');
++      if (this.#run !== run) return;
++      if (bytes.length) {
++        const sent = { loaded: bytes.length, total: bytes.length, lengthComputable: true };
++        for (const type of ['progress', 'load', 'loadend']) this.#fireUpload(type, sent);
++        if (this.#run !== run) return;
++      }
++      this.#adopt(response);
++      this.#setState(2);
++      if (this.#run !== run) return;
++      const length = response.headers.has('content-encoding') ? 0 : +response.headers.get('content-length') || 0;
++      const chunks = [];
++      let loaded = 0, reported = -Infinity;
++      const report = () => {
++        this.#bytes = _concatBytes(chunks, loaded);
++        this.#decoded = null;
++        chunks.length = 0; chunks.push(this.#bytes);
++        this.#readyState = 3;
++        progress = { loaded, total: length, lengthComputable: length > 0 };
++        reported = _performanceNow();
++        this.#fire('readystatechange');
++        if (this.#run === run) this.#fire('progress', progress);
++      };
++      const reader = response.body?.getReader();
++      while (reader) {
++        const { done, value } = await reader.read();
++        if (this.#run !== run) return;
++        if (done) break;
++        chunks.push(value); loaded += value.length;
++        // Browsers report progress at most every 50 ms.
++        if (_performanceNow() - reported >= 50) report();
++        if (this.#run !== run) return;
++      }
++      if (loaded !== progress.loaded) report();
++      if (this.#run !== run) return;
++      this.#bytes ??= new Uint8Array(0);
++    } catch (_) {
++      if (this.#run === run) this.#fail(run, 'error');
++      return;
+     }
+-    this.#readyState = 0;
++    _cancelScheduled(run.timer);
++    this.#sent = false;
++    this.#setState(4);
++    if (this.#run !== run) return;
++    this.#fire('load', progress);
++    if (this.#run !== run) return;
++    this.#run = null;
++    this.#fire('loadend', progress);
++  }
++  #adopt(response) {
++    this.#status = response.status;
++    this.#statusText = response.statusText;
++    this.#responseURL = String(response.url).split('#')[0];
++    this.#responseHeaders = response.headers;
++  }
++  #sendSync(headers, bytes) {
++    const reply = _fetchSync(this.#url, this.#method, headers, bytes, this.#withCredentials ? 'include' : 'same-origin');
++    this.#sent = false;
++    this.#readyState = 4;
++    if (!reply) {
++      throw new DOMException("Failed to execute 'send' on 'XMLHttpRequest': Failed to load '" + this.#url + "'.", "NetworkError");
++    }
++    this.#adopt(reply.response);
++    this.#bytes = reply.bytes;
++    this.#fire('readystatechange');
++    this.#fire('load', { loaded: this.#bytes.length, total: this.#bytes.length });
++    this.#fire('loadend', { loaded: this.#bytes.length, total: this.#bytes.length });
++  }
++  #fail(run, type) {
++    run.cancel();
++    this.#run = null;
++    this.#sent = false;
++    this.#reset();
++    this.#setState(4);
++    this.#fire(type, { loaded: 0, total: 0 });
++    this.#fire('loadend', { loaded: 0, total: 0 });
+   }
+ 
+-  _setReadyState(state) {
+-    this.#readyState = state;
+-    this._fireEvent('readystatechange');
++  abort() {
++    const run = this.#run;
++    if (run) this.#fail(run, 'abort');
++    if (this.#readyState === 4) {
++      this.#readyState = 0;
++      this.#reset();
++    }
+   }
+ };
+-// The handler is stored by XMLHttpRequestEventTarget but exposed on XHR.
+-Object.defineProperty(XMLHttpRequest.prototype, 'onreadystatechange',
+-  Object.getOwnPropertyDescriptor(XMLHttpRequestEventTarget.prototype, 'onreadystatechange'));
+-delete XMLHttpRequestEventTarget.prototype.onreadystatechange;
+-for (const [name, value] of Object.entries({ UNSENT: 0, OPENED: 1, HEADERS_RECEIVED: 2, LOADING: 3, DONE: 4 })) {
+-  const descriptor = { value, enumerable: true };
+-  Object.defineProperty(XMLHttpRequest, name, descriptor);
+-  Object.defineProperty(XMLHttpRequest.prototype, name, descriptor);
+-}
+-for (const [prototype, names] of [
+-  [XMLHttpRequest.prototype, ['readyState', 'status', 'statusText', 'responseText', 'responseXML',
+-    'responseURL', 'response', 'responseType', 'timeout', 'withCredentials', 'upload', 'onreadystatechange']],
+-  [XMLHttpRequestEventTarget.prototype, ['onloadstart', 'onprogress', 'onabort', 'onerror',
+-    'onload', 'ontimeout', 'onloadend']],
+-]) {
+-  for (const name of names) {
+-    Object.defineProperty(prototype, name, {
+-      ...Object.getOwnPropertyDescriptor(prototype, name), enumerable: true,
+-    });
+-  }
+-}
+-_markNative(XMLHttpRequest);
+-_markNative(XMLHttpRequest.prototype.open);
+-_markNative(XMLHttpRequest.prototype.send);
+-_markNative(XMLHttpRequest.prototype.abort);
+-_markNative(XMLHttpRequest.prototype.setRequestHeader);
+-_markNative(XMLHttpRequest.prototype.addEventListener);
+-_markNative(XMLHttpRequest.prototype.removeEventListener);
+-_markNative(XMLHttpRequest.prototype.dispatchEvent);
+-_markNative(XMLHttpRequest.prototype.getResponseHeader);
+-_markNative(XMLHttpRequest.prototype.getAllResponseHeaders);
++_defineEventHandlers(XMLHttpRequest.prototype, ['readystatechange']);
++_defineTag(XMLHttpRequest, 'XMLHttpRequest');
++_defineReadyStates(XMLHttpRequest, { UNSENT: 0, OPENED: 1, HEADERS_RECEIVED: 2, LOADING: 3, DONE: 4 });
+ 
+ // WHATWG URL parsing/serialization is delegated to the Rust `url` crate via
+ // op_url_parse / op_url_set. The op returns the full component set as JSON; the
+@@ -10071,12 +10228,26 @@ if (typeof Response === 'undefined') {
+         this._bodyStream = new ReadableStream({
+           start: (controller) => {
+             if (this._bodyAborted) { controller.error(this._bodyAbortReason); return; }
++            if (this._fetchBody) return;
+             const deliver = (bytes) => {
+               if (bytes.length) controller.enqueue(bytes);
+               controller.close();
+             };
+-            if (this._fetchBody) this._fetchBody.promise.then(deliver, error => controller.error(error));
+-            else deliver(this._bodyBytes);
++            deliver(this._bodyBytes);
++          },
++          // One chunk per read, as the network delivers it.
++          pull: async (controller) => {
++            const body = this._fetchBody;
++            if (!body) return;
++            try {
++              const offset = body.offset || 0;
++              let chunk = await __obscuraCore.ops.op_fetch_body_chunk(body.resource.rid, offset);
++              const ended = chunk.length === 0;
++              if (ended) chunk = (await body.promise).slice(offset);
++              body.offset = offset + chunk.length;
++              if (chunk.length) controller.enqueue(chunk);
++              if (ended) controller.close();
++            } catch (error) { controller.error(body.failure ? body.failure(error) : error); }
+           },
+           cancel: () => {
+             this._bodyUsed = true;
+@@ -19783,7 +19954,7 @@ globalThis.Worker = class Worker {
+     if (arguments.length === 0) throw new TypeError("Worker requires a script URL");
+     url = `${url}`;
+     // Stored blob URLs are already canonical; avoid reparsing each worker's source.
+-    if (!url.startsWith('blob:') || globalThis.__blobStore?.[url] === undefined) {
++    if (!_objectUrlBlob(url)) {
+       url = _urlResolveOp(url, _documentBase() || 'about:blank');
+       if (!url) throw new TypeError("Failed to construct 'Worker': Invalid URL");
+     }
+@@ -19796,9 +19967,9 @@ globalThis.Worker = class Worker {
+     this._pendingMessages = [];
+     const worker = this;
+ 
+-    const blob = globalThis.__blobStore?.[url];
++    const blob = _objectUrlBlob(url);
+     if (blob) {
+-      worker._code = blob;
++      worker._code = new TextDecoder().decode(blob._bytes);
+       // Auto-start on next tick so caller can set onmessage first.
+       setTimeout(() => worker._autoRun(), 0);
+       return;
+@@ -19954,7 +20125,6 @@ globalThis.Worker = class Worker {
+   }
+ };
+ 
+-globalThis.__blobStore = globalThis.__blobStore || {};
+ URL.createObjectURL = function(blob) {
+   // Chrome mints blob:<document-origin>/<v4-uuid> (blob:null/<uuid> on an opaque
+   // origin) and throws a TypeError on missing/non-Blob input. The old code named
+@@ -19986,27 +20156,18 @@ URL.createObjectURL = function(blob) {
+           return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+         });
+     const id = 'blob:' + origin + '/' + uuid;
+-    // Store synchronously so a Worker built from the blob URL in the same
+-    // tick sees its source. Blob-URL Worker construction is synchronous in
+-    // real browsers; the previous async blob.text().then() store raced the
+-    // Worker constructor, so new Worker(blobURL) fell through to fetch() and
+-    // failed (net::ERR_FAILED), which broke AWS WAF's proof-of-work worker.
+-    // The obscura Blob materializes _bytes in its constructor; fall back to
+-    // the async text() store only for foreign Blob shims without _bytes.
+-    if (blob._bytes) {
+-      let text = '';
+-      try { text = new TextDecoder().decode(blob._bytes); } catch (e) {}
+-      globalThis.__blobStore[id] = text;
+-    } else if (typeof blob.text === 'function') {
+-      blob.text().then(text => { globalThis.__blobStore[id] = text; });
+-    } else {
+-      globalThis.__blobStore[id] = '';
++    // The Blob stays in this realm, under its heap limit. Only a blob the host
++    // itself loads, a module script or a frame's document, is copied to it.
++    _objectUrls.set(id, blob);
++    if (/^(text\/(html|(x-)?(java|ecma)script)|application\/((x-)?(java|ecma)script|xhtml\+xml)|image\/svg\+xml)\b/.test(blob.type)) {
++      __obscuraCore.ops.op_blob_url_register(id, blob.type, blob._bytes);
+     }
+     return id;
+   }
+ };
+ URL.revokeObjectURL = function(url) {
+-  delete globalThis.__blobStore[url];
++  _objectUrls.delete(String(url));
++  __obscuraCore.ops.op_blob_url_revoke(String(url));
+ };
+ 
+ // Window-level scrolling (issue #468). #431 gave elements functional
+@@ -20353,6 +20514,7 @@ if (typeof TransformStream === 'undefined') {
+       this.readable = new ReadableStream({
+         start(readableController) { controller = readableController; },
+       });
++      controller.terminate = () => controller.close();
+       this.writable = new WritableStream({
+         async write(chunk) {
+           if (transformer.transform) await transformer.transform(chunk, controller);
+@@ -21177,98 +21339,214 @@ if (typeof FileReader === 'undefined') {
+   Object.assign(globalThis.FileReader.prototype, { EMPTY: 0, LOADING: 1, DONE: 2 });
+ }
+ 
+-// Real network sockets aren't implemented; we don't have a runtime WS / SSE
+-// client in V8. But pages that wait for an `open` event (Vite HMR clients
+-// embedded on docs sites, live-dashboards, anything calling
+-// `await new Promise(r => ws.addEventListener('open', r))`) silently hang
+-// forever otherwise. Fire `open` after a microtask so the consumer at least
+-// proceeds; subsequent messages never arrive, which is no worse than the
+-// current "no signal whatsoever" behaviour.
+-// Minimal EventTarget shared by socket-like classes.
+-function _makeListenerBox(self) {
+-  const map = new Map();
+-  self.addEventListener = function (type, fn) {
+-    if (typeof fn !== 'function') return;
+-    let bucket = map.get(type);
+-    if (!bucket) { bucket = []; map.set(type, bucket); }
+-    bucket.push(fn);
+-  };
+-  self.removeEventListener = function (type, fn) {
+-    const bucket = map.get(type);
+-    if (!bucket) return;
+-    const i = bucket.indexOf(fn);
+-    if (i >= 0) bucket.splice(i, 1);
+-  };
+-  self.dispatchEvent = function (event) {
+-    _demoteAuthorEvent(event);
+-    const bucket = map.get(event.type);
+-    if (!bucket) return true;
+-    for (const fn of bucket.slice()) {
+-      try { fn.call(self, event); } catch (e) { /* swallow */ }
++class EventSource extends EventTarget {
++  #url; #withCredentials; #readyState = 0; #controller = null; #lastEventId = ''; #retry = 3000;
++  constructor(url, init = {}) {
++    super();
++    if (arguments.length < 1) throw new TypeError("Failed to construct 'EventSource': 1 argument required, but only 0 present.");
++    const resolved = _urlResolveOp(String(url), _documentBase() || 'about:blank');
++    if (!resolved) throw new DOMException("Failed to construct 'EventSource': Cannot open an EventSource to '" + url + "'. The URL is invalid.", 'SyntaxError');
++    this.#url = resolved;
++    this.#withCredentials = !!init?.withCredentials;
++    this.#connect();
++  }
++  get url() { return this.#url; }
++  get withCredentials() { return this.#withCredentials; }
++  get readyState() { return this.#readyState; }
++  close() {
++    this.#readyState = 2;
++    this.#controller?.abort();
++    this.#controller = null;
++  }
++  async #connect() {
++    const controller = this.#controller = new AbortController();
++    const headers = { Accept: 'text/event-stream', 'Cache-Control': 'no-cache' };
++    if (this.#lastEventId) headers['Last-Event-ID'] = this.#lastEventId;
++    try {
++      const response = await _fetch(this.#url, {
++        headers, mode: 'cors', credentials: this.#withCredentials ? 'include' : 'same-origin',
++        signal: controller.signal,
++      }, 'EventSource');
++      if (this.#controller !== controller) return;
++      const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
++      // A reply that is not an event stream ends the source for good.
++      if (response.status !== 200 || type !== 'text/event-stream') {
++        controller.abort();
++        this.#readyState = 2;
++        _eventTargetDispatch(this, _trusted(new Event('error')));
++        return;
++      }
++      this.#readyState = 1;
++      _eventTargetDispatch(this, _trusted(new Event('open')));
++      await this.#read(response, controller);
++    } catch (_) {
++      // A dropped connection is retried below.
+     }
+-    return true;
+-  };
+-}
+-
+-if (typeof EventSource === 'undefined') {
+-  globalThis.EventSource = class EventSource {
+-    constructor(url, init) {
+-      this.url = url;
+-      this.readyState = 0; // CONNECTING
+-      this.withCredentials = !!(init && init.withCredentials);
+-      this.onopen = null; this.onmessage = null; this.onerror = null;
+-      _makeListenerBox(this);
+-      Promise.resolve().then(() => {
+-        if (this.readyState !== 0) return;
+-        this.readyState = 1; // OPEN
+-        const ev = new Event('open');
+-        if (typeof this.onopen === 'function') { try { this.onopen(ev); } catch (e) {} }
+-        try { this.dispatchEvent(ev); } catch (e) {}
+-      });
++    if (this.#controller !== controller) return;
++    this.#readyState = 0;
++    _eventTargetDispatch(this, _trusted(new Event('error')));
++    if (this.#controller === controller) {
++      _scheduleAfter(this.#retry, () => { if (this.#controller === controller) this.#connect(); });
+     }
+-    close() { this.readyState = 2; }
+-    static CONNECTING = 0; static OPEN = 1; static CLOSED = 2;
+-  };
++  }
++  async #read(response, controller) {
++    const origin = new URL(response.url).origin;
++    const decoder = new TextDecoder();
++    const reader = response.body.getReader();
++    let pending = '', data = [], type = '';
++    for (;;) {
++      const { done, value } = await reader.read();
++      if (this.#controller !== controller || done) return;
++      pending += decoder.decode(value, { stream: true });
++      let end;
++      while ((end = /\r\n|\n|\r(?!$)/.exec(pending))) {
++        const line = pending.slice(0, end.index);
++        pending = pending.slice(end.index + end[0].length);
++        if (line === '') {
++          if (data.length) {
++            _eventTargetDispatch(this, _trusted(new MessageEvent(type || 'message', {
++              data: data.join('\n'), origin, lastEventId: this.#lastEventId,
++            })));
++            if (this.#controller !== controller) return;
++          }
++          data = []; type = '';
++          continue;
++        }
++        const colon = line.indexOf(':');
++        if (colon === 0) continue;
++        const field = colon < 0 ? line : line.slice(0, colon);
++        const text = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '');
++        if (field === 'data') data.push(text);
++        else if (field === 'event') type = text;
++        else if (field === 'id' && !text.includes('\0')) this.#lastEventId = text;
++        else if (field === 'retry' && /^\d+$/.test(text)) this.#retry = +text;
++      }
++    }
++  }
+ }
++globalThis.EventSource = EventSource;
++_defineEventHandlers(EventSource.prototype, ['open', 'message', 'error']);
++_defineTag(EventSource, 'EventSource');
++_defineReadyStates(EventSource, { CONNECTING: 0, OPEN: 1, CLOSED: 2 });
+ 
+-if (typeof WebSocket === 'undefined') {
+-  globalThis.WebSocket = class WebSocket {
+-    constructor(url, protocols) {
+-      // Validate URL scheme per spec: Chrome throws SyntaxError for non-ws/wss URLs
+-      if (typeof url !== 'string' || !/^wss?:\/\//i.test(url)) {
+-        throw new DOMException(
+-          "Failed to construct 'WebSocket': The URL '" + url + "' is invalid.",
+-          'SyntaxError'
+-        );
+-      }
+-      this.url = url;
+-      this.readyState = 0; // CONNECTING
+-      this.bufferedAmount = 0;
+-      this.binaryType = 'blob';
+-      this.extensions = '';
+-      this.protocol = Array.isArray(protocols) ? (protocols[0] || '') : (protocols || '');
+-      this.onopen = null; this.onmessage = null; this.onerror = null; this.onclose = null;
+-      _makeListenerBox(this);
+-      Promise.resolve().then(() => {
+-        if (this.readyState !== 0) return;
+-        this.readyState = 1; // OPEN
+-        const ev = new Event('open');
+-        if (typeof this.onopen === 'function') { try { this.onopen(ev); } catch (e) {} }
+-        try { this.dispatchEvent(ev); } catch (e) {}
+-      });
++globalThis.CloseEvent = class CloseEvent extends Event {
++  constructor(type, init = {}) {
++    super(type, init);
++    this.wasClean = !!init.wasClean;
++    this.code = init.code >>> 0;
++    this.reason = init.reason === undefined ? '' : String(init.reason);
++  }
++};
++_markNative(globalThis.CloseEvent);
++
++class WebSocket extends EventTarget {
++  #url; #readyState = 0; #rid = null; #protocol = ''; #extensions = ''; #buffered = 0; #binaryType = 'blob';
++  constructor(url, protocols) {
++    super();
++    if (arguments.length < 1) throw new TypeError("Failed to construct 'WebSocket': 1 argument required, but only 0 present.");
++    const resolved = _urlResolveOp(String(url), _documentBase() || 'about:blank');
++    const parsed = resolved && new URL(resolved.replace(/^http/i, 'ws'));
++    if (!parsed) throw new DOMException("Failed to construct 'WebSocket': The URL '" + url + "' is invalid.", 'SyntaxError');
++    if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
++      throw new DOMException("Failed to construct 'WebSocket': The URL's scheme must be either 'http', 'https', 'ws', or 'wss'. '" + parsed.protocol.slice(0, -1) + "' is not allowed.", 'SyntaxError');
+     }
+-    send(data) { /* drop; no real socket */ }
+-    close(code, reason) {
+-      if (this.readyState >= 2) return;
+-      this.readyState = 3; // CLOSED
+-      const ev = new Event('close');
+-      ev.code = code || 1000; ev.reason = reason || ''; ev.wasClean = true;
+-      if (typeof this.onclose === 'function') { try { this.onclose(ev); } catch (e) {} }
+-      try { this.dispatchEvent(ev); } catch (e) {}
++    if (parsed.hash) throw new DOMException("Failed to construct 'WebSocket': The URL contains a fragment identifier ('" + parsed.hash.slice(1) + "'). Fragment identifiers are not allowed in WebSocket URLs.", 'SyntaxError');
++    if (parsed.protocol === 'ws:' && location.protocol === 'https:' && !/^(localhost|127\.|\[::1\])/.test(parsed.hostname)) {
++      throw new DOMException("Failed to construct 'WebSocket': An insecure WebSocket connection may not be initiated from a page loaded over HTTPS.", 'SecurityError');
+     }
+-    static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+-  };
++    const names = protocols === undefined ? [] : (Array.isArray(protocols) ? protocols : [protocols]).map(String);
++    if (new Set(names).size !== names.length || names.some(name => !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(name))) {
++      throw new DOMException("Failed to construct 'WebSocket': The subprotocol is invalid or duplicated.", 'SyntaxError');
++    }
++    this.#url = parsed.href;
++    this.#open(names);
++  }
++  get url() { return this.#url; }
++  get readyState() { return this.#readyState; }
++  get bufferedAmount() { return this.#buffered; }
++  get extensions() { return this.#extensions; }
++  get protocol() { return this.#protocol; }
++  get binaryType() { return this.#binaryType; }
++  set binaryType(value) { if (value === 'blob' || value === 'arraybuffer') this.#binaryType = value; }
++
++  async #open(names) {
++    // A host without an event loop cannot see a connection being made.
++    if (!__obscuraCore.ops.op_async_runtime_available()) return;
++    let opened;
++    try {
++      opened = await __obscuraCore.ops.op_websocket_open(this.#url, location.origin, names);
++    } catch (_) {
++      this.#finish(1006, '', false, true);
++      return;
++    }
++    this.#rid = opened.rid;
++    if (this.#readyState !== 0) {
++      // close() was called while connecting.
++      __obscuraCore.ops.op_try_close(opened.rid);
++      return;
++    }
++    this.#protocol = opened.protocol;
++    this.#readyState = 1;
++    this.#dispatch(new Event('open'));
++    await this.#receive();
++  }
++  async #receive() {
++    const origin = new URL(this.#url).origin;
++    for (;;) {
++      let message;
++      try { message = await __obscuraCore.ops.op_websocket_next(this.#rid); }
++      catch (_) { this.#finish(1006, '', false, true); return; }
++      if (message.kind === 'close') { this.#finish(message.code, message.text, true, false); return; }
++      if (this.#readyState !== 1) continue;
++      let data = message.text;
++      if (message.kind === 'binary') {
++        const bytes = _base64ToUint8Array(message.text);
++        data = this.#binaryType === 'arraybuffer' ? _arrayBufferFromBytes(bytes) : new Blob([bytes]);
++      }
++      this.#dispatch(new MessageEvent('message', { data, origin }));
++    }
++  }
++  #dispatch(event) { _eventTargetDispatch(this, _trusted(event)); }
++  #finish(code, reason, wasClean, failed) {
++    if (this.#readyState === 3) return;
++    this.#readyState = 3;
++    if (this.#rid !== null) __obscuraCore.ops.op_try_close(this.#rid);
++    if (failed) this.#dispatch(new Event('error'));
++    this.#dispatch(new CloseEvent('close', { code, reason, wasClean }));
++  }
++  send(data) {
++    if (arguments.length < 1) throw new TypeError("Failed to execute 'send' on 'WebSocket': 1 argument required, but only 0 present.");
++    if (this.#readyState === 0) throw new DOMException("Failed to execute 'send' on 'WebSocket': Still in CONNECTING state.", 'InvalidStateError');
++    const binary = data instanceof Blob || data instanceof ArrayBuffer || ArrayBuffer.isView(data);
++    const bytes = binary ? _bodyToUint8Array(data) : new TextEncoder().encode(String(data));
++    this.#buffered += bytes.length;
++    if (this.#readyState !== 1) return;
++    __obscuraCore.ops.op_websocket_send(this.#rid, binary, bytes);
++    queueMicrotask(() => { if (this.#readyState === 1) this.#buffered = 0; });
++  }
++  close(code, reason) {
++    if (code !== undefined) {
++      code = Math.max(0, Math.min(65535, Math.trunc(+code) || 0));
++      if (code !== 1000 && (code < 3000 || code > 4999)) {
++        throw new DOMException("Failed to execute 'close' on 'WebSocket': The close code must be either 1000, or between 3000 and 4999. " + code + " is neither.", 'InvalidAccessError');
++      }
++    }
++    reason = reason === undefined ? '' : String(reason);
++    if (new TextEncoder().encode(reason).length > 123) throw new DOMException("Failed to execute 'close' on 'WebSocket': The close reason must not be greater than 123 UTF-8 bytes.", 'SyntaxError');
++    if (this.#readyState >= 2) return;
++    const connecting = this.#readyState === 0;
++    this.#readyState = 2;
++    if (connecting) {
++      _scheduleAfter(0, () => this.#finish(1006, '', false, true));
++      return;
++    }
++    __obscuraCore.ops.op_websocket_close(this.#rid, code ?? 1005, reason);
++  }
+ }
++globalThis.WebSocket = WebSocket;
++_defineEventHandlers(WebSocket.prototype, ['open', 'message', 'error', 'close']);
++_defineTag(WebSocket, 'WebSocket');
++_defineReadyStates(WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+ 
+ if (typeof BroadcastChannel === 'undefined') {
+   // BroadcastChannel is used by authentication/session coordinators and by
+diff --git a/crates/obscura-js/src/lib.rs b/crates/obscura-js/src/lib.rs
+index 6ee08613..6ca8a038 100644
+--- a/crates/obscura-js/src/lib.rs
++++ b/crates/obscura-js/src/lib.rs
+@@ -6,7 +6,10 @@ pub mod markdown;
+ pub mod module_loader;
+ pub mod ops;
+ pub mod runtime;
++mod sync_fetch;
+ pub mod v8_flags;
++#[cfg(feature = "stealth")]
++mod web_socket;
+ mod write_stream;
+ 
+ #[cfg(test)]
+diff --git a/crates/obscura-js/src/module_loader.rs b/crates/obscura-js/src/module_loader.rs
+index b1438da1..2f796270 100644
+--- a/crates/obscura-js/src/module_loader.rs
++++ b/crates/obscura-js/src/module_loader.rs
+@@ -225,6 +225,20 @@ fn io_err(msg: String) -> ModuleLoaderError {
+     JsErrorBox::from_err(std::io::Error::new(std::io::ErrorKind::Other, msg))
+ }
+ 
++impl ObscuraModuleLoader {
++    /// The source behind a blob: module URL, for an object URL this page's
++    /// origin minted and has not revoked.
++    fn blob_module_source(&self, specifier: &ModuleSpecifier) -> Result<String, ModuleLoaderError> {
++        let missing = || io_err(format!("Failed to fetch module {specifier}"));
++        let page = self.page_state.as_ref().and_then(Weak::upgrade).ok_or_else(missing)?;
++        let page = page.try_borrow().map_err(|_| missing())?;
++        let key = specifier.as_str().split('#').next().unwrap_or_default();
++        page.blob_urls.get(key)
++            .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
++            .ok_or_else(missing)
++    }
++}
++
+ impl ModuleLoader for ObscuraModuleLoader {
+     fn resolve(
+         &self,
+@@ -288,6 +302,19 @@ impl ModuleLoader for ObscuraModuleLoader {
+         let activity_guard = is_dyn_import.then(|| activity.begin());
+         let page_state = self.page_state.clone();
+ 
++        // A JSON import is data: deno_core parses it instead of running it.
++        let module_type = match options.requested_module_type {
++            deno_core::RequestedModuleType::Json => deno_core::ModuleType::Json,
++            _ => deno_core::ModuleType::JavaScript,
++        };
++        // A blob: URL names bytes this page holds; it never reaches the network.
++        if module_specifier.scheme() == "blob" {
++            let source = self.blob_module_source(module_specifier).map(|code| ModuleSource::new(
++                module_type, ModuleSourceCode::String(code.into()), module_specifier, None,
++            ));
++            return ModuleLoadResponse::Sync(source);
++        }
++
+         let requested_specifier = module_specifier.clone();
+         let fetch = {
+             let mut inflight = self.inflight.borrow_mut();
+@@ -326,7 +353,7 @@ impl ModuleLoader for ObscuraModuleLoader {
+                 loaded_specifiers.borrow_mut().push(fetched.found.to_string());
+             }
+             Ok(ModuleSource::new_with_redirect(
+-                deno_core::ModuleType::JavaScript,
++                module_type,
+                 ModuleSourceCode::String(fetched.code.into()),
+                 &requested_specifier,
+                 &fetched.found,
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index 35109dac..f38f3a60 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -16,7 +16,7 @@ use obscura_dom::{DomTree, NodeData, NodeId};
+ #[cfg(feature = "stealth")]
+ use obscura_net::StealthHttpClient;
+ use obscura_net::{
+-    CallbackRegistry, CookieJar, ObscuraHttpClient, RequestInfo, ResourceType, Response,
++    BodyProgress, CallbackRegistry, CookieJar, ObscuraHttpClient, RequestInfo, ResourceType, Response,
+     SameSiteContext, same_site,
+ };
+ #[cfg(feature = "render")]
+@@ -532,6 +532,10 @@ pub struct ObscuraState {
+     pub referrer: String,
+     pub navigation_timing: NavigationTiming,
+     pub blocked_urls: Vec<String>,
++    /// Object URLs whose Blob the host itself loads (a module script or a
++    /// frame's document), with the Blob's type and bytes. Every other object
++    /// URL stays in the realm that minted it, under its heap limit.
++    pub blob_urls: HashMap<String, (String, Vec<u8>)>,
+     pub cookie_jar: Option<Arc<CookieJar>>,
+     /// BrowserContext-scoped `localStorage`. Shared by every page of one
+     /// context and keyed by origin, so a realm rebuild cannot lose it.
+@@ -887,6 +891,7 @@ impl ObscuraState {
+             referrer: String::new(),
+             navigation_timing: NavigationTiming::default(),
+             blocked_urls: Vec::new(),
++            blob_urls: HashMap::new(),
+             cookie_jar: None,
+             local_storage: Some(Arc::new(OriginStorage::default())),
+             session_storage: Some(Arc::new(OriginStorage::default())),
+@@ -1217,7 +1222,7 @@ mod retained_body_tests {
+ /// read; it is far larger than `response_body_byte_limit()` (which only decides
+ /// whether a body is *cached*) because real page fetches can be large.
+ /// Configurable via `OBSCURA_FETCH_MAX_BODY_BYTES`.
+-fn fetch_max_body_bytes() -> usize {
++pub(crate) fn fetch_max_body_bytes() -> usize {
+     std::env::var("OBSCURA_FETCH_MAX_BODY_BYTES")
+         .ok()
+         .and_then(|v| v.parse().ok())
+@@ -1229,9 +1234,20 @@ fn fetch_max_body_bytes() -> usize {
+ /// streamed chunks exceed the cap (a lying or chunked server). Streaming keeps
+ /// a multi-GB response from ever being fully allocated.
+ async fn read_body_capped(
+-    mut response: reqwest::Response,
++    response: reqwest::Response,
+     max: usize,
++    progress: &BodyProgress,
+ ) -> Result<Vec<u8>, deno_error::JsErrorBox> {
++    let result = read_body_chunks(response, max, progress).await;
++    let body = progress.finish();
++    result.map(|()| body)
++}
++
++async fn read_body_chunks(
++    mut response: reqwest::Response,
++    max: usize,
++    progress: &BodyProgress,
++) -> Result<(), deno_error::JsErrorBox> {
+     if let Some(len) = response.content_length() {
+         if len > max as u64 {
+             return Err(deno_error::JsErrorBox::generic(format!(
+@@ -1239,20 +1255,19 @@ async fn read_body_capped(
+             )));
+         }
+     }
+-    let mut buf: Vec<u8> = Vec::new();
+     while let Some(chunk) = response
+         .chunk()
+         .await
+         .map_err(|e| deno_error::JsErrorBox::generic(e.to_string()))?
+     {
+-        if buf.len() + chunk.len() > max {
++        if progress.len() + chunk.len() > max {
+             return Err(deno_error::JsErrorBox::generic(format!(
+                 "response body exceeds the maximum of {max} bytes"
+             )));
+         }
+-        buf.extend_from_slice(&chunk);
++        progress.push(&chunk);
+     }
+-    Ok(buf)
++    Ok(())
+ }
+ 
+ struct PageInFlightGuard(Arc<std::sync::atomic::AtomicU32>);
+@@ -1321,6 +1336,7 @@ impl Drop for FetchNetworkGuard {
+ 
+ struct FetchBodyResource {
+     body: RefCell<Option<AsyncResult<Vec<u8>>>>,
++    progress: Arc<BodyProgress>,
+     cancel: Rc<CancelHandle>,
+     opaque: bool,
+ }
+@@ -1351,10 +1367,27 @@ async fn op_fetch_body(
+     result?.map(|bytes| if resource.opaque { Vec::new() } else { bytes })
+ }
+ 
++/// The part of a body past `offset`, as soon as any of it arrives. Empty means
++/// the body ended: `op_fetch_body`, which drives the transfer, has the whole.
++#[op2]
++#[buffer]
++async fn op_fetch_body_chunk(
++    state: Rc<RefCell<OpState>>,
++    rid: u32,
++    offset: u32,
++) -> Vec<u8> {
++    let Ok(resource) = state.borrow().resource_table.get::<FetchBodyResource>(rid) else {
++        return Vec::new();
++    };
++    if resource.opaque { return Vec::new(); }
++    resource.progress.read_past(offset as usize).await
++}
++
+ async fn fetch_body_result(
+     state: &RefCell<OpState>,
+     mut metadata: serde_json::Value,
+     body: AsyncResult<Vec<u8>>,
++    progress: Arc<BodyProgress>,
+     internal_load: bool,
+     cancel: Option<Rc<CancelHandle>>,
+ ) -> Result<String, deno_error::JsErrorBox> {
+@@ -1364,7 +1397,7 @@ async fn fetch_body_result(
+         metadata["bodyBase64"] = serde_json::json!(BASE64.encode(&bytes));
+     } else {
+         let rid = state.borrow_mut().resource_table.add(FetchBodyResource {
+-            body: RefCell::new(Some(body)), cancel: cancel.unwrap_or_else(CancelHandle::new_rc),
++            body: RefCell::new(Some(body)), progress, cancel: cancel.unwrap_or_else(CancelHandle::new_rc),
+             opaque: metadata["opaque"].as_bool().unwrap_or(false),
+         });
+         metadata["bodyRid"] = serde_json::json!(rid);
+@@ -4397,7 +4430,7 @@ fn build_request_client(proxy_url: Option<&str>) -> Result<reqwest::Client, Stri
+         .map_err(|e| format!("failed to build reqwest::Client: {}", e))
+ }
+ 
+-fn fetch_timeout() -> std::time::Duration {
++pub(crate) fn fetch_timeout() -> std::time::Duration {
+     let timeout_ms = std::env::var("OBSCURA_FETCH_TIMEOUT_MS")
+         .ok()
+         .and_then(|s| s.parse().ok())
+@@ -4416,17 +4449,17 @@ fn fetch_timeout() -> std::time::Duration {
+ /// The reqwest default of 10 does not apply here. The redirects are
+ /// followed by hand in this file, one hop per loop iteration, so that
+ /// each hop can be checked against the SSRF rules again.
+-const FETCH_REDIRECT_LIMIT: usize = 20;
++pub(crate) const FETCH_REDIRECT_LIMIT: usize = 20;
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-enum FetchCredentials {
++pub(crate) enum FetchCredentials {
+     Omit,
+     SameOrigin,
+     Include,
+ }
+ 
+ impl FetchCredentials {
+-    fn parse(value: &str) -> Self {
++    pub(crate) fn parse(value: &str) -> Self {
+         match value {
+             "omit" => Self::Omit,
+             "include" => Self::Include,
+@@ -4434,7 +4467,7 @@ impl FetchCredentials {
+         }
+     }
+ 
+-    fn allows(self, page_origin: &str, request_url: &str) -> bool {
++    pub(crate) fn allows(self, page_origin: &str, request_url: &str) -> bool {
+         match self {
+             Self::Omit => false,
+             Self::Include => true,
+@@ -4445,7 +4478,7 @@ impl FetchCredentials {
+     }
+ }
+ 
+-fn request_origin(request_url: &str) -> Option<String> {
++pub(crate) fn request_origin(request_url: &str) -> Option<String> {
+     url::Url::parse(request_url)
+         .ok()
+         .map(|url| url.origin().ascii_serialization())
+@@ -4453,7 +4486,7 @@ fn request_origin(request_url: &str) -> Option<String> {
+ 
+ /// Fetch "append a request `Origin` header": cross-origin requests and any
+ /// request whose method is neither GET nor HEAD carry the requester's origin.
+-fn sends_origin_header(method: &str, cross_origin: bool) -> bool {
++pub(crate) fn sends_origin_header(method: &str, cross_origin: bool) -> bool {
+     cross_origin || !matches!(method, "GET" | "HEAD")
+ }
+ 
+@@ -4463,7 +4496,7 @@ fn sends_origin_header(method: &str, cross_origin: bool) -> bool {
+ /// origin — matching browsers and the Fetch spec (a cross-origin redirect must
+ /// not leak the caller's credentials). When a 301/302/303 downgrades the method
+ /// to GET, the request-body headers are removed since the body is dropped.
+-fn sanitize_redirect_headers(
++pub(crate) fn sanitize_redirect_headers(
+     headers: &mut HashMap<String, String>,
+     crosses_origin: bool,
+     downgraded_to_get: bool,
+@@ -4490,7 +4523,7 @@ fn sanitize_redirect_headers(
+     }
+ }
+ 
+-fn cors_response_allows(
++pub(crate) fn cors_response_allows(
+     credentials: FetchCredentials,
+     page_origin: &str,
+     allowed_origin: &str,
+@@ -4680,7 +4713,7 @@ fn preflight_allows_header(name: &str, allowed: &[&str], credentialed: bool) ->
+         || (!name.eq_ignore_ascii_case("authorization") && !credentialed && allowed.contains(&"*"))
+ }
+ 
+-fn visible_response_headers(
++pub(crate) fn visible_response_headers(
+     headers: &HashMap<String, String>,
+     cross_origin: bool,
+     credentials: FetchCredentials,
+@@ -5045,6 +5078,18 @@ async fn op_fetch_url(
+     }
+ }
+ 
++/// Object URLs belong to the page's origin, not to the realm that minted them.
++#[op2(fast)]
++fn op_blob_url_register(state: &OpState, #[string] url: &str, #[string] kind: &str, #[buffer] bytes: &[u8]) {
++    state.borrow::<SharedState>().borrow_mut().blob_urls
++        .insert(url.to_string(), (kind.to_string(), bytes.to_vec()));
++}
++
++#[op2(fast)]
++fn op_blob_url_revoke(state: &OpState, #[string] url: &str) {
++    state.borrow::<SharedState>().borrow_mut().blob_urls.remove(url);
++}
++
+ #[derive(serde::Deserialize)]
+ #[serde(untagged)]
+ enum FetchOptions {
+@@ -5826,6 +5871,12 @@ async fn fetch_url_inner(
+ 
+     let redirected = redirects_followed > 0;
+     let status = response.status().as_u16();
++    // Only HTTP/1 responses carry a reason phrase.
++    let status_text = if response.version() <= reqwest::Version::HTTP_11 {
++        response.status().canonical_reason().unwrap_or_default()
++    } else {
++        ""
++    };
+ 
+     let resp_headers: std::collections::HashMap<String, String> = response
+         .headers()
+@@ -5875,6 +5926,7 @@ async fn fetch_url_inner(
+ 
+     let metadata = serde_json::json!({
+         "status": if opaque { 0 } else { status },
++        "statusText": if opaque { "" } else { &*status_text },
+         "requestId": request_id,
+         "url": current_url,
+         "redirected": redirected,
+@@ -5884,10 +5936,12 @@ async fn fetch_url_inner(
+     });
+     // A resource must not form an ownership cycle with its OpState table.
+     let body_state = Rc::downgrade(&state);
++    let progress = Arc::new(BodyProgress::default());
++    let reading = progress.clone();
+     let body = Box::pin(async move {
+         let _page_in_flight = _page_in_flight;
+         let mut network_guard = network_guard;
+-        let resp_bytes = read_body_capped(response, fetch_max_body_bytes()).await?;
++        let resp_bytes = read_body_capped(response, fetch_max_body_bytes(), &reading).await?;
+         if let Some(ref cbs) = callbacks {
+             if cbs.has_response_callbacks().await {
+                 let resp = fetch_response(
+@@ -5918,7 +5972,7 @@ async fn fetch_url_inner(
+         tracing::debug!("op_fetch_url completed: {} {} ({} bytes)", method, url, resp_bytes.len());
+         Ok(resp_bytes)
+     });
+-    fetch_body_result(&state, metadata, body, internal_load, cancel).await
++    fetch_body_result(&state, metadata, body, progress, internal_load, cancel).await
+ }
+ 
+ /// Assemble a `Response` for the on_response interception callbacks from the
+@@ -6148,6 +6202,8 @@ async fn stealth_fetch_all(
+     };
+ 
+     let status = response.status;
++    let status_text = response.status_text;
++    let progress = response.progress;
+     let resp_headers = response.headers;
+     let final_is_cross_origin = request_origin(&current_url)
+         .map(|request_origin| request_origin != page_origin)
+@@ -6190,6 +6246,7 @@ async fn stealth_fetch_all(
+ 
+     let metadata = serde_json::json!({
+         "status": if opaque { 0 } else { status },
++        "statusText": if opaque { "" } else { &*status_text },
+         "requestId": network_guard.event.as_ref().unwrap().request_id,
+         "url": current_url,
+         "redirected": redirects_followed > 0,
+@@ -6231,7 +6288,7 @@ async fn stealth_fetch_all(
+         } else { network_guard.event = None; }
+         Ok(resp_bytes)
+     });
+-    fetch_body_result(&state, metadata, body, internal_load, cancel).await
++    fetch_body_result(&state, metadata, body, progress, internal_load, cancel).await
+ }
+ 
+ pub(crate) fn glob_match(pattern: &str, url: &str) -> bool {
+@@ -7130,7 +7187,7 @@ mod tests {
+             .send()
+             .await
+             .expect("request should reach the local server");
+-        let err = read_body_capped(resp, 1024 * 1024)
++        let err = read_body_capped(resp, 1024 * 1024, &super::BodyProgress::default())
+             .await
+             .expect_err("a body larger than the cap must be rejected");
+         assert!(
+@@ -7147,7 +7204,7 @@ mod tests {
+             .send()
+             .await
+             .expect("request should reach the local server");
+-        let body = read_body_capped(resp, 1024 * 1024)
++        let body = read_body_capped(resp, 1024 * 1024, &super::BodyProgress::default())
+             .await
+             .expect("a small body must be read successfully");
+         assert_eq!(body.len(), 1024, "should read the whole small body");
+@@ -7768,7 +7825,7 @@ mod tests {
+     }
+ }
+ 
+-fn validate_fetch_url(url: &url::Url, allow_private_network: bool) -> Result<(), String> {
++pub(crate) fn validate_fetch_url(url: &url::Url, allow_private_network: bool) -> Result<(), String> {
+     let scheme = url.scheme();
+     // file:// is denied by default here, matching Page.navigate /
+     // Target.createTarget (which gate it behind --allow-file-access). The
+@@ -10052,6 +10109,10 @@ pub fn build_extension() -> Extension {
+         op_fetch_cancel_handle(),
+         op_abort_signal_state(),
+         op_fetch_body(),
++        op_fetch_body_chunk(),
++        op_blob_url_register(),
++        op_blob_url_revoke(),
++        crate::sync_fetch::op_fetch_url_sync(),
+         op_get_cookies(),
+         op_set_cookie(),
+         op_storage_access(),
+@@ -10106,6 +10167,13 @@ pub fn build_extension() -> Extension {
+     ];
+     #[cfg(all(feature = "native-webgl", target_os = "linux"))]
+     ops.extend(crate::runtime::native_canvas::declarations());
++    #[cfg(feature = "stealth")]
++    ops.extend([
++        crate::web_socket::op_websocket_open(),
++        crate::web_socket::op_websocket_next(),
++        crate::web_socket::op_websocket_send(),
++        crate::web_socket::op_websocket_close(),
++    ]);
+     // Only registered when the render feature is compiled in. bootstrap.js
+     // probes with typeof before calling, so the op's absence is a clean fallback.
+     #[cfg(feature = "render")]
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 86407516..4ef497f1 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -1603,6 +1603,7 @@ impl ObscuraJsRuntime {
+         gs.activity_generation = 0;
+         gs.page_in_flight = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+         gs.already_started_scripts.borrow_mut().clear();
++        gs.blob_urls.clear();
+         // A new document owns a fresh retained scene and resource cache.
+         #[cfg(feature = "render")]
+         {
+@@ -7377,28 +7378,16 @@ mod tests {
+     // so an async `blob.text().then()` store races the Worker constructor and
+     // the Worker falls through to fetch() and fails; revocation then has to
+     // remove it again rather than leaving the entry readable.
+-    #[test]
+-    fn a_blob_url_is_stored_synchronously_and_revocation_removes_it() {
++    #[tokio::test(flavor = "current_thread")]
++    async fn a_blob_url_is_readable_until_it_is_revoked() {
+         let mut rt = setup_runtime("<html><body></body></html>");
+-
+-        assert_eq!(
+-            rt.evaluate(
+-                r#"(() => {
+-                    const url = URL.createObjectURL(new Blob(["self.onmessage = () => {};"]));
+-                    const stored = globalThis.__blobStore[url];
+-                    URL.revokeObjectURL(url);
+-                    return {
+-                        stored_synchronously: stored === "self.onmessage = () => {};",
+-                        revoked: globalThis.__blobStore[url] === undefined,
+-                    };
+-                })()"#,
+-            )
+-            .unwrap(),
+-            serde_json::json!({
+-                "stored_synchronously": true,
+-                "revoked": true,
+-            })
+-        );
++        let result = rt.call_function_on_for_cdp(r#"async () => {
++            const url = URL.createObjectURL(new Blob(["stored"]));
++            const text = await (await fetch(url)).text();
++            URL.revokeObjectURL(url);
++            return [text, await fetch(url).then(() => "read", error => error.name)];
++        }"#, None, &[], true, true).await.unwrap();
++        assert_eq!(result.value, Some(serde_json::json!(["stored", "TypeError"])));
+     }
+ 
+     // SEC-301 / SEC-302 / #792 — the profile setters must embed values safely.
+diff --git a/crates/obscura-js/src/sync_fetch.rs b/crates/obscura-js/src/sync_fetch.rs
+new file mode 100644
+index 00000000..32f1ecf6
+--- /dev/null
++++ b/crates/obscura-js/src/sync_fetch.rs
+@@ -0,0 +1,206 @@
++//! A synchronous XMLHttpRequest: the page's thread waits while another thread,
++//! with its own runtime and connections, performs the request.
++
++use std::collections::HashMap;
++use std::sync::Arc;
++
++use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
++use deno_core::{op2, OpState};
++use obscura_net::{same_site, CookieJar, ObscuraHttpClient, SameSiteContext};
++
++use crate::ops::{
++    cors_response_allows, fetch_max_body_bytes, request_origin, sanitize_redirect_headers,
++    sends_origin_header, validate_fetch_url, visible_response_headers, FetchCredentials,
++    SharedState, FETCH_REDIRECT_LIMIT,
++};
++
++struct SyncRequest {
++    url: url::Url,
++    method: String,
++    headers: HashMap<String, String>,
++    body: Vec<u8>,
++    origin: String,
++    credentials: FetchCredentials,
++    allow_private_network: bool,
++}
++
++struct Hop { status: u16, status_text: String, headers: HashMap<String, String>, body: Vec<u8> }
++
++/// The transport of the page, rebuilt so it belongs to the calling thread.
++enum Transport {
++    #[cfg(feature = "stealth")]
++    Stealth(obscura_net::StealthHttpClient),
++    Plain(ObscuraHttpClient),
++}
++
++impl Transport {
++    async fn send(
++        &self,
++        jar: &CookieJar,
++        request: &SyncRequest,
++        headers: &HashMap<String, String>,
++        cookies: Option<SameSiteContext>,
++    ) -> Result<Hop, String> {
++        match self {
++            #[cfg(feature = "stealth")]
++            Self::Stealth(client) => {
++                let response = client.send_single_headers_with_context(
++                    &request.method, &request.url, headers, &request.body, cookies,
++                    cookies.is_some(), fetch_max_body_bytes().min(64 * 1024 * 1024),
++                ).await.map_err(|error| error.to_string())?;
++                Ok(Hop {
++                    status: response.status, status_text: response.status_text,
++                    headers: response.headers,
++                    body: response.body.await.map_err(|error| error.to_string())?,
++                })
++            }
++            Self::Plain(client) => {
++                let method = request.method.parse::<reqwest::Method>().map_err(|error| error.to_string())?;
++                let mut outgoing = client.request_client().await.map_err(|error| error.to_string())?
++                    .request(method, request.url.clone())
++                    .header("User-Agent", client.user_agent.read().await.clone());
++                if let Some(context) = cookies {
++                    let cookie = jar.get_cookie_header_in_context(&request.url, context);
++                    if !cookie.is_empty() { outgoing = outgoing.header("Cookie", cookie); }
++                }
++                for (name, value) in headers { outgoing = outgoing.header(name, value); }
++                if !request.body.is_empty() { outgoing = outgoing.body(request.body.clone()); }
++                let response = outgoing.send().await.map_err(|error| error.to_string())?;
++                if cookies.is_some() {
++                    for value in response.headers().get_all("set-cookie") {
++                        if let Ok(value) = value.to_str() { jar.set_cookie(value, &request.url); }
++                    }
++                }
++                let status = response.status();
++                let status_text = if response.version() <= reqwest::Version::HTTP_11 {
++                    status.canonical_reason().unwrap_or_default().to_string()
++                } else {
++                    String::new()
++                };
++                let headers = response.headers().iter()
++                    .map(|(name, value)| (name.to_string(), value.to_str().unwrap_or("").to_string()))
++                    .collect();
++                let body = obscura_net::client::read_reqwest_body_limited(
++                    response, &request.url, fetch_max_body_bytes(),
++                ).await.map_err(|error| error.to_string())?;
++                Ok(Hop { status: status.as_u16(), status_text, headers, body })
++            }
++        }
++    }
++}
++
++async fn perform(
++    transport: Transport,
++    jar: Arc<CookieJar>,
++    mut request: SyncRequest,
++) -> Result<serde_json::Value, String> {
++    let page = url::Url::parse(&request.origin).ok();
++    for _ in 0..=FETCH_REDIRECT_LIMIT {
++        validate_fetch_url(&request.url, request.allow_private_network)?;
++        let cross_origin = request_origin(request.url.as_str()).is_some_and(|origin| origin != request.origin);
++        let same_site = page.as_ref().is_some_and(|page| same_site(page, &request.url));
++        let mut headers: HashMap<String, String> = [
++            ("accept", "*/*"), ("sec-fetch-dest", "empty"), ("sec-fetch-mode", "cors"),
++            ("sec-fetch-site", match (cross_origin, same_site) {
++                (false, _) => "same-origin", (true, true) => "same-site", (true, false) => "cross-site",
++            }),
++        ].into_iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
++        if sends_origin_header(&request.method, cross_origin) {
++            headers.insert("origin".into(), request.origin.clone());
++        }
++        headers.extend(request.headers.iter().map(|(name, value)| (name.to_lowercase(), value.clone())));
++        let cookies = request.credentials.allows(&request.origin, request.url.as_str())
++            .then_some(if same_site { SameSiteContext::SameSite } else { SameSiteContext::CrossSite });
++        let hop = transport.send(&jar, &request, &headers, cookies).await?;
++        if cross_origin {
++            let header = |name: &str| hop.headers.get(name).map(String::as_str).unwrap_or("");
++            if !cors_response_allows(request.credentials, &request.origin,
++                header("access-control-allow-origin"), header("access-control-allow-credentials"))
++            {
++                return Err(format!("{} is not allowed by CORS", request.url));
++            }
++        }
++        let next = (300..400).contains(&hop.status)
++            .then(|| hop.headers.get("location").and_then(|location| request.url.join(location).ok()))
++            .flatten();
++        let Some(next) = next else {
++            return Ok(serde_json::json!({
++                "status": hop.status, "statusText": hop.status_text, "url": request.url.as_str(),
++                "headers": visible_response_headers(&hop.headers, cross_origin, request.credentials),
++                "bodyBase64": BASE64.encode(&hop.body),
++            }));
++        };
++        let becomes_get = matches!(hop.status, 301..=303);
++        if becomes_get {
++            request.method = "GET".into();
++            request.body.clear();
++        }
++        sanitize_redirect_headers(&mut request.headers, request.url.origin() != next.origin(), becomes_get);
++        request.url = next;
++    }
++    Err("too many redirects".into())
++}
++
++/// Perform one request to its end. Any failure is `status` 0, as a page sees it.
++#[op2]
++#[string]
++pub(crate) fn op_fetch_url_sync(
++    state: &OpState,
++    #[string] url: &str,
++    #[string] method: String,
++    #[string] headers_json: &str,
++    #[buffer] body: &[u8],
++    #[string] origin: String,
++    #[string] credentials: &str,
++) -> String {
++    let failed = |reason: String| {
++        tracing::warn!("synchronous request to {url} failed: {reason}");
++        serde_json::json!({ "status": 0 }).to_string()
++    };
++    let page = state.borrow::<SharedState>().borrow();
++    if page.blocked_urls.iter().any(|pattern| crate::ops::url_matches_cdp_pattern(pattern, url)) {
++        return failed("blocked by the client".into());
++    }
++    let parsed = match url::Url::parse(url) {
++        Ok(parsed) => parsed,
++        Err(error) => return failed(error.to_string()),
++    };
++    let http = page.http_client.clone();
++    let proxy = http.as_ref().and_then(|client| client.proxy_url()).map(str::to_string);
++    let allow_private_network = http.as_ref().is_some_and(|client| client.allow_private_network);
++    let user_agent = http.as_ref()
++        .and_then(|client| client.user_agent.try_read().ok().map(|agent| agent.clone()));
++    let jar = page.cookie_jar.clone().unwrap_or_default();
++    #[cfg(feature = "stealth")]
++    let stealth = page.stealth_client.clone();
++    let request = SyncRequest {
++        url: parsed, method,
++        headers: serde_json::from_str(headers_json).unwrap_or_default(),
++        body: body.to_vec(), origin,
++        credentials: FetchCredentials::parse(credentials),
++        allow_private_network,
++    };
++    drop(page);
++    let worker = std::thread::spawn(move || {
++        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()
++            .map_err(|error| error.to_string())?;
++        runtime.block_on(async move {
++            #[cfg(feature = "stealth")]
++            if let Some(client) = stealth {
++                let agent = client.user_agent().await;
++                let own = obscura_net::StealthHttpClient::with_proxy_and_platform(
++                    jar.clone(), proxy.as_deref(), allow_private_network, client.platform(),
++                ).with_user_agent(Some(agent));
++                return perform(Transport::Stealth(own), jar, request).await;
++            }
++            let own = ObscuraHttpClient::with_full_options(jar.clone(), proxy.as_deref(), allow_private_network);
++            if let Some(agent) = user_agent { own.set_user_agent(&agent).await; }
++            perform(Transport::Plain(own), jar, request).await
++        })
++    });
++    match worker.join() {
++        Ok(Ok(reply)) => reply.to_string(),
++        Ok(Err(reason)) => failed(reason),
++        Err(_) => failed("the request thread panicked".into()),
++    }
++}
+diff --git a/crates/obscura-js/src/web_socket.rs b/crates/obscura-js/src/web_socket.rs
+new file mode 100644
+index 00000000..653b250c
+--- /dev/null
++++ b/crates/obscura-js/src/web_socket.rs
+@@ -0,0 +1,98 @@
++//! Native half of the page's `WebSocket` (bootstrap.js).
++
++use std::cell::RefCell;
++use std::rc::Rc;
++
++use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
++use deno_core::{op2, CancelFuture, CancelHandle, OpState, Resource, ResourceId};
++use deno_error::JsErrorBox;
++use obscura_net::{PageWebSocket, StealthHttpClient, WebSocketEvent};
++
++use crate::ops::{validate_fetch_url, SharedState};
++
++struct WebSocketResource {
++    socket: PageWebSocket,
++    cancel: Rc<CancelHandle>,
++}
++
++impl Resource for WebSocketResource {
++    fn close(self: Rc<Self>) { self.cancel.cancel(); }
++}
++
++#[derive(serde::Serialize)]
++struct Opened { rid: ResourceId, protocol: String }
++
++#[derive(serde::Serialize)]
++struct Received { kind: &'static str, text: String, code: u16 }
++
++#[op2]
++#[serde]
++pub(crate) async fn op_websocket_open(
++    state: Rc<RefCell<OpState>>,
++    #[string] url: String,
++    #[string] origin: String,
++    #[serde] protocols: Vec<String>,
++) -> Result<Opened, JsErrorBox> {
++    let url = url::Url::parse(&url).map_err(|error| JsErrorBox::type_error(error.to_string()))?;
++    let client = {
++        let state = state.borrow();
++        let page = state.borrow::<SharedState>().borrow();
++        let http = page.http_client.as_ref();
++        let allow_private = http.is_some_and(|client| client.allow_private_network);
++        // The private-network policy speaks HTTP; ws and wss name the same hosts.
++        let mut target = url.clone();
++        let scheme = if url.scheme() == "wss" { "https" } else { "http" };
++        target.set_scheme(scheme).map_err(|()| JsErrorBox::type_error("Invalid WebSocket URL"))?;
++        validate_fetch_url(&target, allow_private).map_err(JsErrorBox::generic)?;
++        match page.stealth_client.clone() {
++            Some(client) => client,
++            None => std::sync::Arc::new(StealthHttpClient::with_proxy(
++                page.cookie_jar.clone().unwrap_or_default(),
++                http.and_then(|client| client.proxy_url()),
++                allow_private,
++            ).with_user_agent(http.and_then(|client| client.user_agent.try_read().ok().map(|ua| ua.clone())))),
++        }
++    };
++    let socket = client.open_websocket(&url, &origin, protocols).await
++        .map_err(|error| JsErrorBox::generic(error.to_string()))?;
++    let protocol = socket.protocol.clone();
++    let rid = state.borrow_mut().resource_table.add(WebSocketResource {
++        socket, cancel: CancelHandle::new_rc(),
++    });
++    Ok(Opened { rid, protocol })
++}
++
++#[op2]
++#[serde]
++pub(crate) async fn op_websocket_next(
++    state: Rc<RefCell<OpState>>,
++    rid: u32,
++) -> Result<Received, JsErrorBox> {
++    let resource = state.borrow().resource_table.get::<WebSocketResource>(rid)
++        .map_err(|error| JsErrorBox::generic(error.to_string()))?;
++    let event = resource.socket.next().or_cancel(resource.cancel.clone()).await
++        .map_err(|_| JsErrorBox::generic("WebSocket was closed"))?;
++    Ok(match event {
++        Some(WebSocketEvent::Text(text)) => Received { kind: "text", text, code: 0 },
++        Some(WebSocketEvent::Binary(bytes)) =>
++            Received { kind: "binary", text: BASE64.encode(bytes), code: 0 },
++        Some(WebSocketEvent::Closed { code, reason }) =>
++            Received { kind: "close", text: reason, code },
++        None => return Err(JsErrorBox::generic("WebSocket connection lost")),
++    })
++}
++
++#[op2(fast)]
++pub(crate) fn op_websocket_send(state: &OpState, rid: u32, binary: bool, #[buffer] bytes: &[u8]) {
++    if let Ok(resource) = state.resource_table.get::<WebSocketResource>(rid) {
++        resource.socket.send(binary, bytes.to_vec());
++    }
++}
++
++/// 1005 is the "no code given" sentinel and is never sent on the wire.
++#[op2(fast)]
++pub(crate) fn op_websocket_close(state: &OpState, rid: u32, code: u32, #[string] reason: &str) {
++    if let Ok(resource) = state.resource_table.get::<WebSocketResource>(rid) {
++        resource.socket.close((code != 1005).then_some(code as u16), reason.to_string());
++    }
++}
+diff --git a/crates/obscura-net/Cargo.toml b/crates/obscura-net/Cargo.toml
+index 85cb1f60..fc4efc17 100644
+--- a/crates/obscura-net/Cargo.toml
++++ b/crates/obscura-net/Cargo.toml
+@@ -48,7 +48,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
+ # Enabling it on other platforms produces unresolved `build_script_main_*`
+ # symbols at link time (see issue #39).
+ [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+-wreq = { version = "=6.0.0-rc.29", optional = true, features = ["prefix-symbols", "socks", "stream", "gzip", "brotli", "deflate", "zstd"] }
++wreq = { version = "=6.0.0-rc.29", optional = true, features = ["prefix-symbols", "socks", "stream", "ws", "gzip", "brotli", "deflate", "zstd"] }
+ 
+ [target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
+-wreq = { version = "=6.0.0-rc.29", optional = true, features = ["socks", "stream", "gzip", "brotli", "deflate", "zstd"] }
++wreq = { version = "=6.0.0-rc.29", optional = true, features = ["socks", "stream", "ws", "gzip", "brotli", "deflate", "zstd"] }
+diff --git a/crates/obscura-net/src/body_progress.rs b/crates/obscura-net/src/body_progress.rs
+new file mode 100644
+index 00000000..435681bb
+--- /dev/null
++++ b/crates/obscura-net/src/body_progress.rs
+@@ -0,0 +1,70 @@
++use std::sync::Mutex;
++
++use tokio::sync::Notify;
++
++/// A response body as it arrives: the reader appends each chunk, and a page
++/// streaming the body waits for bytes past the ones it has.
++#[derive(Default)]
++pub struct BodyProgress {
++    received: Mutex<Received>,
++    changed: Notify,
++}
++
++#[derive(Default)]
++struct Received { bytes: Vec<u8>, finished: bool }
++
++impl BodyProgress {
++    pub fn push(&self, chunk: &[u8]) {
++        self.lock().bytes.extend_from_slice(chunk);
++        self.changed.notify_waiters();
++    }
++
++    pub fn len(&self) -> usize { self.lock().bytes.len() }
++
++    pub fn is_empty(&self) -> bool { self.len() == 0 }
++
++    /// End the body, whole or broken off, and take what arrived.
++    pub fn finish(&self) -> Vec<u8> {
++        let mut received = self.lock();
++        received.finished = true;
++        let bytes = std::mem::take(&mut received.bytes);
++        drop(received);
++        self.changed.notify_waiters();
++        bytes
++    }
++
++    /// The bytes past `offset` once there are any; empty once the body ended.
++    pub async fn read_past(&self, offset: usize) -> Vec<u8> {
++        loop {
++            let changed = self.changed.notified();
++            tokio::pin!(changed);
++            changed.as_mut().enable();
++            {
++                let received = self.lock();
++                if received.finished { return Vec::new(); }
++                if received.bytes.len() > offset { return received.bytes[offset..].to_vec(); }
++            }
++            changed.await;
++        }
++    }
++
++    fn lock(&self) -> std::sync::MutexGuard<'_, Received> {
++        self.received.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::BodyProgress;
++
++    #[tokio::test]
++    async fn a_reader_gets_each_chunk_as_it_arrives_and_then_the_end() {
++        let body = BodyProgress::default();
++        body.push(b"one");
++        assert_eq!(body.read_past(0).await, b"one");
++        let (read, ()) = tokio::join!(body.read_past(3), async { body.push(b"two"); });
++        assert_eq!(read, b"two");
++        let (end, whole) = tokio::join!(body.read_past(6), async { body.finish() });
++        assert_eq!((end, whole), (Vec::new(), b"onetwo".to_vec()));
++    }
++}
+diff --git a/crates/obscura-net/src/lib.rs b/crates/obscura-net/src/lib.rs
+index 7f625339..2f868f93 100644
+--- a/crates/obscura-net/src/lib.rs
++++ b/crates/obscura-net/src/lib.rs
+@@ -8,7 +8,13 @@ pub mod robots;
+ pub mod blocklist;
+ pub mod stealth_platform;
+ #[cfg(feature = "stealth")]
++mod web_socket;
++#[cfg(feature = "stealth")]
++pub use web_socket::{PageWebSocket, WebSocketEvent};
++#[cfg(feature = "stealth")]
+ pub mod wreq_client;
++mod body_progress;
++pub use body_progress::BodyProgress;
+ 
+ pub use client::{
+     env_allows_private_network, is_forbidden_ip, reqwest_proxy, validate_proxy_url,
+diff --git a/crates/obscura-net/src/web_socket.rs b/crates/obscura-net/src/web_socket.rs
+new file mode 100644
+index 00000000..974d692d
+--- /dev/null
++++ b/crates/obscura-net/src/web_socket.rs
+@@ -0,0 +1,122 @@
++//! A page's WebSocket over the stealth transport, so its handshake carries the
++//! same TLS fingerprint, proxy and cookies as the page's other requests.
++
++use std::collections::HashMap;
++
++use tokio::sync::{mpsc, Mutex};
++use url::Url;
++use wreq::ws::message::{CloseCode, CloseFrame, Message};
++use wreq::ws::WebSocket;
++
++use crate::ObscuraNetError;
++
++pub enum WebSocketEvent {
++    Text(String),
++    Binary(Vec<u8>),
++    /// The closing handshake finished. 1005 means the peer gave no code.
++    Closed { code: u16, reason: String },
++}
++
++/// An open socket. A task owns the connection; dropping this ends it.
++pub struct PageWebSocket {
++    pub protocol: String,
++    outgoing: mpsc::UnboundedSender<Message>,
++    incoming: Mutex<mpsc::UnboundedReceiver<WebSocketEvent>>,
++}
++
++impl PageWebSocket {
++    pub(crate) async fn connect(
++        client: &wreq::Client,
++        url: &Url,
++        headers: &HashMap<String, String>,
++        protocols: Vec<String>,
++        store_cookies: impl Fn(&str),
++    ) -> Result<Self, ObscuraNetError> {
++        let failed = |error: wreq::Error| {
++            ObscuraNetError::Network(format!("WebSocket {url}: {}", crate::client::error_chain(&error)))
++        };
++        // The navigation's default headers do not belong on a handshake.
++        let mut request = client.websocket(url.as_str()).default_headers(false).protocols(protocols);
++        for (name, value) in headers {
++            request = request.header(name.as_str(), value.as_str());
++        }
++        let response = request.send().await.map_err(failed)?;
++        for cookie in response.headers().get_all("set-cookie") {
++            if let Ok(cookie) = cookie.to_str() { store_cookies(cookie); }
++        }
++        let socket = response.into_websocket().await.map_err(failed)?;
++        let protocol = socket.protocol()
++            .and_then(|value| value.to_str().ok())
++            .unwrap_or_default()
++            .to_string();
++        let (outgoing, outgoing_rx) = mpsc::unbounded_channel();
++        let (incoming_tx, incoming) = mpsc::unbounded_channel();
++        tokio::spawn(pump(socket, outgoing_rx, incoming_tx));
++        Ok(Self { protocol, outgoing, incoming: Mutex::new(incoming) })
++    }
++
++    /// Queue one message. A socket that already ended drops it, as a browser does.
++    pub fn send(&self, binary: bool, bytes: Vec<u8>) {
++        let message = if binary {
++            Message::binary(bytes)
++        } else {
++            Message::text(String::from_utf8_lossy(&bytes).into_owned())
++        };
++        let _ = self.outgoing.send(message);
++    }
++
++    /// Start the closing handshake; `Closed` arrives when the peer answers.
++    pub fn close(&self, code: Option<u16>, reason: String) {
++        let _ = self.outgoing.send(Message::Close(code.map(|code| CloseFrame {
++            code: CloseCode::from(code),
++            reason: reason.into(),
++        })));
++    }
++
++    /// The next event, or `None` once the connection was lost without a
++    /// closing handshake.
++    pub async fn next(&self) -> Option<WebSocketEvent> {
++        self.incoming.lock().await.recv().await
++    }
++}
++
++async fn pump(
++    mut socket: WebSocket,
++    mut outgoing: mpsc::UnboundedReceiver<Message>,
++    incoming: mpsc::UnboundedSender<WebSocketEvent>,
++) {
++    loop {
++        let event = tokio::select! {
++            message = outgoing.recv() => match message {
++                Some(message) => {
++                    if let Err(error) = socket.send(message).await {
++                        tracing::debug!("WebSocket send failed: {error}");
++                        return;
++                    }
++                    continue;
++                }
++                None => return,
++            },
++            message = socket.recv() => match message {
++                Some(Ok(Message::Text(text))) => WebSocketEvent::Text(text.as_str().to_string()),
++                Some(Ok(Message::Binary(bytes))) => WebSocketEvent::Binary(bytes.to_vec()),
++                Some(Ok(Message::Close(frame))) => {
++                    let (code, reason) = frame
++                        .map(|frame| (u16::from(frame.code), frame.reason.as_str().to_string()))
++                        .unwrap_or((1005, String::new()));
++                    let _ = incoming.send(WebSocketEvent::Closed { code, reason });
++                    // Drive the reply to the peer's close before dropping the socket.
++                    while let Some(Ok(_)) = socket.recv().await {}
++                    return;
++                }
++                Some(Ok(_)) => continue,
++                Some(Err(error)) => {
++                    tracing::debug!("WebSocket read failed: {error}");
++                    return;
++                }
++                None => return,
++            },
++        };
++        if incoming.send(event).is_err() { return; }
++    }
++}
+diff --git a/crates/obscura-net/src/wreq_client.rs b/crates/obscura-net/src/wreq_client.rs
+index 7c99e2f5..dd007b97 100644
+--- a/crates/obscura-net/src/wreq_client.rs
++++ b/crates/obscura-net/src/wreq_client.rs
+@@ -121,22 +121,31 @@ fn validate_wreq_cors_response(
+ }
+ 
+ #[cfg(feature = "stealth")]
+-async fn read_wreq_body_limited(
++async fn read_wreq_body_into(
+     response: wreq::Response,
+     url: &Url,
+     limit: usize,
+-) -> Result<Vec<u8>, ObscuraNetError> {
+-    let mut body = Vec::new();
+-    read_wreq_body_into(response, url, limit, &mut body).await.map_err(|failure| failure.error)?;
+-    Ok(body)
++    body: &mut Vec<u8>,
++) -> Result<(), BodyReadFailure> {
++    let capacity = response
++        .content_length()
++        .and_then(|length| usize::try_from(length).ok())
++        .unwrap_or(0)
++        .min(limit);
++    body.reserve_exact(capacity);
++    read_wreq_body_chunks(response, url, limit, |chunk| {
++        body.extend_from_slice(chunk);
++        body.len()
++    }).await
+ }
+ 
++/// Hand each chunk to `push`, which returns how much of the body it now holds.
+ #[cfg(feature = "stealth")]
+-async fn read_wreq_body_into(
++async fn read_wreq_body_chunks(
+     response: wreq::Response,
+     url: &Url,
+     limit: usize,
+-    body: &mut Vec<u8>,
++    mut push: impl FnMut(&[u8]) -> usize,
+ ) -> Result<(), BodyReadFailure> {
+     if response
+         .headers()
+@@ -148,14 +157,9 @@ async fn read_wreq_body_into(
+         return Err(BodyReadFailure::failed(response_too_large(url, limit)));
+     }
+ 
+-    let capacity = response
+-        .content_length()
+-        .and_then(|length| usize::try_from(length).ok())
+-        .unwrap_or(0)
+-        .min(limit);
+     let stream = response.bytes_stream();
+     futures_util::pin_mut!(stream);
+-    body.reserve_exact(capacity);
++    let mut received = 0;
+     while let Some(chunk) = stream.next().await {
+         let chunk = chunk.map_err(|error| {
+             BodyReadFailure {
+@@ -163,10 +167,10 @@ async fn read_wreq_body_into(
+                 error: ObscuraNetError::Network(format!("Failed to read body: {}", error_chain(&error))),
+             }
+         })?;
+-        if chunk.len() > limit.saturating_sub(body.len()) {
++        if chunk.len() > limit.saturating_sub(received) {
+             return Err(BodyReadFailure::failed(response_too_large(url, limit)));
+         }
+-        body.extend_from_slice(&chunk);
++        received = push(&chunk);
+     }
+     Ok(())
+ }
+@@ -208,7 +212,11 @@ pub struct StealthHttpClient {
+ #[cfg(feature = "stealth")]
+ pub struct StealthResponseHeaders {
+     pub status: u16,
++    /// The reason phrase, which only HTTP/1 responses have.
++    pub status_text: String,
+     pub headers: HashMap<String, String>,
++    /// What has arrived while `body` is being read.
++    pub progress: Arc<crate::BodyProgress>,
+     pub body: futures_util::future::BoxFuture<'static, Result<Vec<u8>, ObscuraNetError>>,
+ }
+ 
+@@ -681,7 +689,9 @@ impl StealthHttpClient {
+             tracing::debug!("Blocked tracker: {}", url);
+             return Ok(StealthResponseHeaders {
+                 status: 0,
++                status_text: String::new(),
+                 headers: HashMap::new(),
++                progress: Arc::default(),
+                 body: Box::pin(async { Ok(Vec::new()) }),
+             });
+         }
+@@ -745,17 +755,61 @@ impl StealthHttpClient {
+             .iter()
+             .map(|(k, v)| (k.as_str().to_lowercase(), v.to_str().unwrap_or("").to_string()))
+             .collect();
++        let status_text = if resp.version() <= wreq::Version::HTTP_11 {
++            status.canonical_reason().unwrap_or_default().to_string()
++        } else {
++            String::new()
++        };
+         let body_url = url.clone();
++        let progress = Arc::new(crate::BodyProgress::default());
++        let reading = progress.clone();
+         Ok(StealthResponseHeaders {
+             status: status.as_u16(),
++            status_text,
+             headers: response_headers,
++            progress,
+             body: Box::pin(async move {
+                 let _in_flight = in_flight;
+-                read_wreq_body_limited(resp, &body_url, max_body_bytes).await
++                let result = read_wreq_body_chunks(resp, &body_url, max_body_bytes, |chunk| {
++                    reading.push(chunk);
++                    reading.len()
++                }).await;
++                let body = reading.finish();
++                result.map(|()| body).map_err(|failure| failure.error)
+             }),
+         })
+     }
+ 
++    /// Open a page's WebSocket with the browser's handshake headers.
++    pub async fn open_websocket(
++        &self,
++        url: &Url,
++        origin: &str,
++        protocols: Vec<String>,
++    ) -> Result<crate::PageWebSocket, ObscuraNetError> {
++        let mut target = url.clone();
++        let scheme = if url.scheme() == "wss" { "https" } else { "http" };
++        target.set_scheme(scheme).map_err(|()| ObscuraNetError::Network(format!("not a WebSocket URL: {url}")))?;
++        let mut headers = HashMap::from([
++            ("Pragma".to_string(), "no-cache".to_string()),
++            ("Cache-Control".to_string(), "no-cache".to_string()),
++            ("Origin".to_string(), origin.to_string()),
++            ("User-Agent".to_string(), self.user_agent().await),
++            ("Accept-Encoding".to_string(), "gzip, deflate, br, zstd".to_string()),
++            ("Accept-Language".to_string(), "en-US,en;q=0.9".to_string()),
++        ]);
++        let context = if Url::parse(origin).is_ok_and(|origin| crate::same_site(&origin, &target)) {
++            SameSiteContext::SameSite
++        } else {
++            SameSiteContext::CrossSite
++        };
++        let cookies = self.cookie_jar.get_cookie_header_in_context(&target, context);
++        if !cookies.is_empty() { headers.insert("Cookie".to_string(), cookies); }
++        crate::PageWebSocket::connect(self.client()?, url, &headers, protocols, |cookie| {
++            self.cookie_jar.set_cookie(cookie, &target);
++        }).await
++    }
++
+     pub async fn set_extra_headers(&self, headers: HashMap<String, String>) {
+         *self.extra_headers.write().await = headers;
+     }
+diff --git a/crates/obscura/tests/interception.rs b/crates/obscura/tests/interception.rs
+index 03d488ff..463cb7ee 100644
+--- a/crates/obscura/tests/interception.rs
++++ b/crates/obscura/tests/interception.rs
+@@ -268,7 +268,7 @@ async fn unparsable_continue_rewrite_is_blocked() {
+         }
+     }
+     assert_eq!(
+-        outcome, "rejected:AbortError",
++        outcome, "rejected:TypeError",
+         "an unparsable Continue rewrite must be blocked, not attempted"
+     );
+ }
+-- 
+2.54.0 (Apple Git-157)
+

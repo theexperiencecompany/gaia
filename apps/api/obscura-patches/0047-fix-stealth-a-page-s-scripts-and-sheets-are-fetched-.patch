@@ -1,0 +1,240 @@
+From 7bc8bd589de5bc1f004ae006f26c6599be9c1ee0 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:17 +0530
+Subject: [PATCH 47/78] fix(stealth): a page's scripts and sheets are fetched
+ as the browser that fetched the page
+
+---
+ crates/obscura-browser/src/page.rs            | 82 +++++++------------
+ .../tests/page_loading_parity.rs              | 31 +++++++
+ crates/obscura-net/src/client.rs              |  7 ++
+ crates/obscura-net/src/wreq_client.rs         |  2 +-
+ 4 files changed, 69 insertions(+), 53 deletions(-)
+
+diff --git a/crates/obscura-browser/src/page.rs b/crates/obscura-browser/src/page.rs
+index 8ec64dd3..b19f0fc1 100644
+--- a/crates/obscura-browser/src/page.rs
++++ b/crates/obscura-browser/src/page.rs
+@@ -1671,7 +1671,12 @@ impl Page {
+             let source = if self.should_block_url(&url) {
+                 None
+             } else if let Ok(parsed) = Url::parse(&url) {
+-                match self.do_fetch(&parsed).await {
++                let initiator = self.pending_frame_work.front().and_then(|work| match work {
++                    PendingFrameWork::Attached { frame_url, .. } => Url::parse(frame_url).ok(),
++                    PendingFrameWork::Unattached(_) => None,
++                }).filter(|frame| matches!(frame.scheme(), "http" | "https"))
++                    .or_else(|| self.url.clone()).unwrap_or_else(|| parsed.clone());
++                match self.fetch_subresource(ResourceType::Script, &parsed, &initiator).await {
+                     Ok(response) if script_response_is_executable(response.status) =>
+                         Some(String::from_utf8_lossy(&response.body).into_owned()),
+                     Ok(_) => None,
+@@ -2323,6 +2328,23 @@ impl Page {
+         self.http_client.fetch_navigation_request_from_document(url, method, body, headers, initiator, Some(&self.callbacks)).await
+     }
+ 
++    /// Fetch what a document asks for as the browser that fetched the document:
++    /// a site may pin its session to that browser's headers and TLS handshake.
++    async fn fetch_subresource(
++        &self,
++        kind: ResourceType,
++        url: &Url,
++        initiator: &Url,
++    ) -> Result<Response, ObscuraNetError> {
++        let mut request = ResourceRequest::subresource(kind, initiator);
++        request.named_by_document = kind == ResourceType::Script;
++        #[cfg(feature = "stealth")]
++        if let Some(stealth) = &self.stealth_client {
++            return stealth.fetch_resource_with_callbacks(url, request, Some(&self.callbacks)).await;
++        }
++        self.http_client.fetch_resource_with_callbacks(url, request, Some(&self.callbacks)).await
++    }
++
+     async fn do_fetch(&self, url: &Url) -> Result<Response, ObscuraNetError> {
+         #[cfg(feature = "stealth")]
+         if let Some(ref stealth) = self.stealth_client {
+@@ -2600,50 +2622,14 @@ impl Page {
+         let mut recorded_events = Vec::new();
+         while !pending.is_empty() {
+             let batch = std::mem::take(&mut pending);
+-            let client = self.http_client.clone();
+-            #[cfg(feature = "stealth")]
+-            let stealth_client = self.stealth_client.clone();
+-            let callbacks = self.callbacks.clone();
+-            let initiator = document_url.clone();
++            let initiator = &document_url;
+             use futures::StreamExt as _;
+             let results: Vec<_> =
+-                futures::stream::iter(batch.into_iter().map(|(key, requested_url, depth)| {
+-                    let client = client.clone();
+-                    #[cfg(feature = "stealth")]
+-                    let stealth_client = stealth_client.clone();
+-                    let callbacks = callbacks.clone();
+-                    let initiator = initiator.clone();
+-                    async move {
+-                        let request =
+-                            ResourceRequest::subresource(ResourceType::Stylesheet, &initiator);
+-                        #[cfg(feature = "stealth")]
+-                        let result = if let Some(stealth_client) = stealth_client {
+-                            stealth_client
+-                                .fetch_resource_with_callbacks(
+-                                    &requested_url,
+-                                    request,
+-                                    Some(&callbacks),
+-                                )
+-                                .await
+-                        } else {
+-                            client
+-                                .fetch_resource_with_callbacks(
+-                                    &requested_url,
+-                                    request,
+-                                    Some(&callbacks),
+-                                )
+-                                .await
+-                        };
+-                        #[cfg(not(feature = "stealth"))]
+-                        let result = client
+-                            .fetch_resource_with_callbacks(
+-                                &requested_url,
+-                                request,
+-                                Some(&callbacks),
+-                            )
+-                            .await;
+-                        (key, requested_url, depth, result)
+-                    }
++                futures::stream::iter(batch.into_iter().map(|(key, requested_url, depth)| async move {
++                    let result = self
++                        .fetch_subresource(ResourceType::Stylesheet, &requested_url, initiator)
++                        .await;
++                    (key, requested_url, depth, result)
+                 }))
+                 .buffered(16)
+                 .collect()
+@@ -3089,8 +3075,6 @@ impl Page {
+             );
+             return (Vec::new(), true);
+         }
+-        let client = self.http_client.clone();
+-        let page_callbacks = self.callbacks.clone();
+         let script_initiator = self
+             .url
+             .clone()
+@@ -3100,8 +3084,6 @@ impl Page {
+             .iter()
+             .enumerate()
+             .map(|(order, (idx, nid, url))| {
+-                let client = client.clone();
+-                let cbs = page_callbacks.clone();
+                 let initiator = script_initiator.clone();
+                 let url = url.clone();
+                 let idx = *idx;
+@@ -3174,11 +3156,7 @@ impl Page {
+                             },
+                         ));
+                     }
+-                    let request = ResourceRequest::subresource(ResourceType::Script, &initiator);
+-                    match client
+-                        .fetch_resource_with_callbacks(&parsed, request, Some(&cbs))
+-                        .await
+-                    {
++                    match page.fetch_subresource(ResourceType::Script, &parsed, &initiator).await {
+                         Ok(resp) => Some((
+                             idx,
+                             nid,
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 67931fc3..9ea4c491 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -282,6 +282,37 @@ async fn the_performance_timeline_has_what_the_browser_did() {
+         json!(["navigate", true, "fetch", true, ["first-paint", "first-contentful-paint"]]));
+ }
+ 
++#[cfg(feature = "stealth")]
++#[tokio::test(flavor = "current_thread")]
++async fn a_stealth_pages_scripts_and_sheets_come_from_the_same_browser() {
++    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
++    let address = listener.local_addr().unwrap();
++    let (agents, heard) = std::sync::mpsc::channel();
++    std::thread::spawn(move || {
++        for mut stream in listener.incoming().flatten() {
++            let mut request = [0u8; 8192];
++            let length = stream.read(&mut request).unwrap_or(0);
++            let request = String::from_utf8_lossy(&request[..length]).into_owned();
++            let agent = request.lines().find(|line| line.to_lowercase().starts_with("user-agent:")).unwrap_or("").to_string();
++            let path = request.split(' ').nth(1).unwrap_or("/").to_string();
++            agents.send((path.clone(), agent)).unwrap();
++            let (kind, body) = match path.as_str() {
++                "/a.js" | "/b.js" => ("text/javascript", ""),
++                "/a.css" => ("text/css", ""),
++                _ => ("text/html", "<link rel=stylesheet href=/a.css><script src=/a.js></script><script async src=/b.js></script>"),
++            };
++            reply(&mut stream, "200 OK", kind, "", body);
++        }
++    });
++    let context = BrowserContext::with_storage_and_network("stealth".into(), None, true, None, None, true);
++    let mut page = Page::new("stealth".into(), std::sync::Arc::new(context));
++    page.navigate(&format!("http://{address}/")).await.unwrap();
++    wait_for(&mut page, "document.readyState === 'complete'").await;
++    let seen: Vec<_> = heard.try_iter().filter(|(path, _)| path != "/favicon.ico").collect();
++    assert_eq!(seen.len(), 4, "{seen:?}");
++    assert!(seen.iter().all(|(_, agent)| *agent == seen[0].1 && !agent.is_empty()), "{seen:?}");
++}
++
+ #[cfg(feature = "render")]
+ #[tokio::test(flavor = "current_thread")]
+ async fn transitions_and_animations_fire_their_events() {
+diff --git a/crates/obscura-net/src/client.rs b/crates/obscura-net/src/client.rs
+index 8775b095..cc5d12b6 100644
+--- a/crates/obscura-net/src/client.rs
++++ b/crates/obscura-net/src/client.rs
+@@ -271,6 +271,10 @@ pub struct ResourceRequest {
+     /// Hard limit for the decoded response body retained by this request.
+     /// Callers can lower it for especially constrained resource consumers.
+     pub max_response_bytes: usize,
++    /// Reaches the network even when it goes to a blocked tracker. A script the
++    /// document itself names is part of the page: ad-shielded sites blank
++    /// themselves when one does not load.
++    pub named_by_document: bool,
+ }
+ 
+ impl ResourceRequest {
+@@ -287,6 +291,7 @@ impl ResourceRequest {
+             mode: RequestMode::Navigate,
+             credentials: RequestCredentials::Include,
+             max_response_bytes: 64 * 1024 * 1024,
++            named_by_document: false,
+         }
+     }
+ 
+@@ -323,6 +328,7 @@ impl ResourceRequest {
+                 | ResourceType::Xhr
+                 | ResourceType::Fetch => 64 * 1024 * 1024,
+             },
++            named_by_document: false,
+         }
+     }
+ 
+@@ -344,6 +350,7 @@ impl ResourceRequest {
+                 .ok()
+                 .and_then(|v| v.parse().ok())
+                 .unwrap_or(32 * 1024 * 1024),
++            named_by_document: false,
+         }
+     }
+ 
+diff --git a/crates/obscura-net/src/wreq_client.rs b/crates/obscura-net/src/wreq_client.rs
+index dd007b97..7023b7d3 100644
+--- a/crates/obscura-net/src/wreq_client.rs
++++ b/crates/obscura-net/src/wreq_client.rs
+@@ -436,7 +436,7 @@ impl StealthHttpClient {
+ 
+         let mut current_url = url.clone();
+ 
+-        if is_tracker_blocked(&current_url, self.block_trackers) {
++        if !request.named_by_document && is_tracker_blocked(&current_url, self.block_trackers) {
+             tracing::debug!("Blocked tracker: {}", current_url);
+             return Ok(Response {
+                 status: 0,
+-- 
+2.54.0 (Apple Git-157)
+

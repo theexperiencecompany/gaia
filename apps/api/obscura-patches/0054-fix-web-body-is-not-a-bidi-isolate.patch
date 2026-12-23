@@ -1,0 +1,49 @@
+From 7ba957ba01c94aca3c1c76e4413129186651bc90 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 08:33:20 +0530
+Subject: [PATCH 54/78] fix(web): body is not a bidi isolate
+
+---
+ crates/obscura-js/src/computed_style_tests.rs | 5 +++--
+ crates/obscura-render/src/computed/read.rs    | 2 +-
+ 2 files changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/crates/obscura-js/src/computed_style_tests.rs b/crates/obscura-js/src/computed_style_tests.rs
+index 9c27d29f..ecd524c3 100644
+--- a/crates/obscura-js/src/computed_style_tests.rs
++++ b/crates/obscura-js/src/computed_style_tests.rs
+@@ -30,7 +30,8 @@ fn computed_style_reports_properties_layout_does_not_use() {
+             a.objectFit, a.userSelect, a.aspectRatio, a.flexGrow, a.flexBasis, a.textDecorationStyle,
+             a.backgroundImage, a.backgroundPosition, a.counterIncrement, a.minWidth, a.outlineWidth,
+             a.animationName, a.getPropertyValue('clip-path'), a.marginInlineStart,
+-            b.boxShadow, b.webkitFontSmoothing, b.fontStyle, b.caretColor];
++            b.boxShadow, b.webkitFontSmoothing, b.fontStyle, b.caretColor,
++            getComputedStyle(document.body).unicodeBidi];
+     })()"#).unwrap();
+     assert_eq!(result, json!([
+         "rgb(255, 0, 0) 2px 3px 4px 1px, rgba(0, 0, 255, 0.533) 0px 0px 20px 0px inset",
+@@ -38,7 +39,7 @@ fn computed_style_reports_properties_layout_does_not_use() {
+         "cover", "none", "16 / 9", "1", "0%", "wavy",
+         "url(\"http://style.test/dir/a.png\")", "50% 50%", "y 1", "0px", "3px",
+         "none", "none", "0px",
+-        "none", "antialiased", "normal", "rgb(0, 0, 0)",
++        "none", "antialiased", "normal", "rgb(0, 0, 0)", "normal",
+     ]));
+ }
+ 
+diff --git a/crates/obscura-render/src/computed/read.rs b/crates/obscura-render/src/computed/read.rs
+index 64d847d0..08aa1044 100644
+--- a/crates/obscura-render/src/computed/read.rs
++++ b/crates/obscura-render/src/computed/read.rs
+@@ -266,7 +266,7 @@ fn declared_outside_css(tree: &DomTree, id: NodeId) -> Vec<(&'static str, String
+         return declared;
+     }
+     let control = matches!(tag, "button" | "input" | "select" | "textarea");
+-    if matches!(tag, "address" | "article" | "aside" | "blockquote" | "body" | "caption" | "center" | "dd" | "details"
++    if matches!(tag, "address" | "article" | "aside" | "blockquote" | "caption" | "center" | "dd" | "details"
+         | "dialog" | "dir" | "div" | "dl" | "dt" | "fieldset" | "figcaption" | "figure" | "footer" | "form" | "h1" | "h2"
+         | "h3" | "h4" | "h5" | "h6" | "header" | "hgroup" | "hr" | "html" | "legend" | "li" | "main" | "menu" | "nav" | "ol"
+         | "p" | "pre" | "section" | "summary" | "table" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr" | "ul")
+-- 
+2.54.0 (Apple Git-157)
+

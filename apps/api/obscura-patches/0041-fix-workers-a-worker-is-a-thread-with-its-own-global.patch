@@ -1,0 +1,1578 @@
+From 72aef9772801aa21bf6da69d2569f2567fe03594 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 41/78] fix(workers): a worker is a thread with its own global
+ scope, and messages are structured clones
+
+---
+ crates/obscura-browser/src/page.rs            |  54 +-
+ .../tests/page_loading_parity.rs              |  25 +
+ crates/obscura-js/js/bootstrap.js             | 648 ++++++++++--------
+ crates/obscura-js/src/lib.rs                  |   1 +
+ crates/obscura-js/src/ops.rs                  |  20 +-
+ crates/obscura-js/src/runtime.rs              |  96 +--
+ crates/obscura-js/src/sync_fetch.rs           |  10 +-
+ crates/obscura-js/src/worker.rs               | 261 +++++++
+ .../obscura-js/tests/frame_posted_messages.rs |  14 +-
+ crates/obscura/tests/stale_frame_metadata.rs  |   6 +-
+ 10 files changed, 690 insertions(+), 445 deletions(-)
+ create mode 100644 crates/obscura-js/src/worker.rs
+
+diff --git a/crates/obscura-browser/src/page.rs b/crates/obscura-browser/src/page.rs
+index dbb8df21..5686489f 100644
+--- a/crates/obscura-browser/src/page.rs
++++ b/crates/obscura-browser/src/page.rs
+@@ -3632,6 +3632,9 @@ impl Page {
+             };
+ 
+         let mut post_parse = Vec::new();
++        // An async module runs when its graph has arrived. The graphs are
++        // loaded before the parse resumes, so that is when the parse ends.
++        let mut async_modules = Vec::new();
+ 
+         let parser_scripts = all_scripts.iter()
+             .filter(|script| runs_while_parsing(script))
+@@ -3788,54 +3791,7 @@ impl Page {
+                         queued_at: std::time::Instant::now(),
+                     };
+                     if script.is_async {
+-                        let ScheduledScript::Module {
+-                            nid,
+-                            prepared,
+-                            url,
+-                            remaining_active_ms,
+-                            graph_elapsed_ms,
+-                            queued_at,
+-                        } = scheduled
+-                        else {
+-                            unreachable!();
+-                        };
+-                        let Some((evaluation_budget_ms, synchronous_budget_ms)) = evaluation_budget_ms(remaining_active_ms)
+-                        else {
+-                            tracing::warn!(
+-                                module = url.as_deref().unwrap_or("<inline>"),
+-                                graph_elapsed_ms,
+-                                queue_wait_ms = queued_at.elapsed().as_millis(),
+-                                "ES module exhausted the page budget before evaluation",
+-                            );
+-                            continue;
+-                        };
+-                        let queue_wait_ms = queued_at.elapsed().as_millis();
+-                        let evaluation_started = std::time::Instant::now();
+-                        let result = match &mut self.js {
+-                            Some(js) => {
+-                                js.evaluate_prepared_module(prepared, evaluation_budget_ms, synchronous_budget_ms)
+-                                    .await
+-                            }
+-                            None => continue,
+-                        };
+-                        tracing::debug!(
+-                            phase = "module-evaluation",
+-                            module = url.as_deref().unwrap_or("<inline>"),
+-                            elapsed_ms = evaluation_started.elapsed().as_millis(),
+-                            graph_elapsed_ms,
+-                            queue_wait_ms,
+-                            remaining_active_ms,
+-                            evaluation_ceiling_ms = evaluation_budget_ms,
+-                            success = result.is_ok(),
+-                            "ES module phase complete",
+-                        );
+-                        if let Err(error) = result {
+-                            tracing::warn!("ES module evaluation error: {}", error);
+-                        }
+-                        // A module that threw was still fetched and run.
+-                        if url.is_some() {
+-                            Self::fire_script_event(self, nid, "load");
+-                        }
++                        async_modules.push(scheduled);
+                     } else {
+                         post_parse.push(scheduled);
+                     }
+@@ -3856,7 +3812,7 @@ impl Page {
+             );
+         }
+ 
+-        for scheduled in post_parse {
++        for scheduled in async_modules.into_iter().chain(post_parse) {
+             if tokio::time::Instant::now() >= script_deadline {
+                 tracing::warn!("execute_scripts: deadline reached during post-parse scripts");
+                 break;
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 98f87a24..7a4874d2 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -213,6 +213,31 @@ async fn event_source_reads_events_and_reconnects() {
+     });"#).await, json!([["a\nb", "7"], "state 0", "again"]));
+ }
+ 
++#[tokio::test(flavor = "current_thread")]
++async fn workers_have_a_global_scope_of_their_own() {
++    let mut page = open("<p>").await;
++    let worker = |source: &str, options: &str, after: &str| format!(r#"return await new Promise(done => {{
++        const w = new Worker(URL.createObjectURL(new Blob([{source}])), {options});
++        w.onmessage = event => done(event.data); w.onerror = event => {{ event.preventDefault(); done(['error', event.message]); }};
++        {after}
++    }});"#);
++    assert_eq!(result_of(&mut page, &worker(
++        "`importScripts('${location.origin}/lib.js', '${location.origin}/lib.js'); postMessage([lib, typeof window, typeof document, typeof RangeError, self === globalThis, self instanceof DedicatedWorkerGlobalScope])`", "{}", "")).await,
++        json!([2, "undefined", "undefined", "function", true, true]));
++    assert_eq!(result_of(&mut page, &worker(
++        "`import { value } from '${location.origin}/value.js'; postMessage([value, name])`", "{ type: 'module', name: 'n' }", "")).await,
++        json!([42, "n"]));
++    assert_eq!(result_of(&mut page, &worker("'setTimeout(() => { throw new Error(\"late\") })'", "{}", "")).await,
++        json!(["error", "Uncaught Error: late"]));
++    assert_eq!(result_of(&mut page, &worker(
++        "'onmessage = event => { event.ports[0].onmessage = e => postMessage([event.data.b.byteLength, event.data.m instanceof Map, e.data]); event.ports[0].postMessage(1); }'", "{}",
++        "const b = new ArrayBuffer(8), c = new MessageChannel(); c.port1.onmessage = () => c.port1.postMessage('back ' + b.byteLength); w.postMessage({ b, m: new Map() }, [b, c.port2]);")).await,
++        json!([8, true, "back 0"]));
++    // The worker computes on its own thread: a busy one leaves the page alone.
++    assert_eq!(result_of(&mut page, "const w = new Worker(URL.createObjectURL(new Blob(['for (;;);']))); await new Promise(r => setTimeout(r, 100)); w.terminate(); return 'free';").await,
++        json!("free"));
++}
++
+ #[tokio::test(flavor = "current_thread")]
+ async fn history_moves_in_a_task_and_fragments_fire_popstate() {
+     let mut page = open(r##"<a id=link href="#two"></a><script>var seen = [];
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 23b2f3bf..d2bfafe6 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -151,8 +151,12 @@ function _reportException(error) {
+       handled = !_eventTargetDispatch(globalThis, event);
+     } finally { _reportingException = false; }
+   }
+-  if (!handled) __obscuraCore.ops.op_report_browser_exception(error, _realmFrameId);
++  if (!handled) _reportUnhandledException(error);
+ }
++// Where an error nobody handled ends up; a worker hands it to its page instead.
++let _reportUnhandledException = error => {
++  __obscuraCore.ops.op_report_browser_exception(error, _realmFrameId);
++};
+ Object.defineProperty(globalThis, "__obscura_reportException", {
+   value: _reportException, writable: false, enumerable: false, configurable: false,
+ });
+@@ -181,6 +185,15 @@ Object.setPrototypeOf(globalThis.Window.prototype, EventTarget.prototype);
+ Object.setPrototypeOf(globalThis, globalThis.Window.prototype);
+ 
+ let _domMutationEpoch = 0;
++// Kept beside the global of the same name, which a worker's scope lacks.
++let _canvasElementClass = null;
++// CSS transition and animation events; see _runMotionCheckpoint.
++const _MOTION_EVENTS = /^(webkit)?(transition(run|start|end|cancel)|animation(start|iteration|end|cancel))$/i;
++// Elements someone listens on, held weakly, and what each looked like last.
++const _motionTargets = new Set();
++const _motionStates = new WeakMap();
++let _motionCheckpointPending = false;
++let _motionEpoch = -1;
+ let _treeMutationEpoch = 0;
+ let _activeFontDemandSet = null;
+ let _fontFaceIdentitySheets = null;
+@@ -492,8 +505,8 @@ function __startDynClassicFetch(task) {
+     error => ({ error }),
+   );
+ }
+-function _executeClassicScript(source) {
+-  __obscuraCore.ops.op_execute_classic_script(_executeClassicScript, source);
++function _executeClassicScript(source, url = '') {
++  __obscuraCore.ops.op_execute_classic_script(_executeClassicScript, source, url);
+ }
+ async function __runDynScriptTask(task) {
+   try {
+@@ -517,7 +530,7 @@ async function __runDynScriptTask(task) {
+           const execute = () => {
+             const previousNid = globalThis.__currentScriptNid;
+             globalThis.__currentScriptNid = task.nid;
+-            try { _executeClassicScript(body, task.url?.startsWith('data:') ? '' : task.responseUrl || task.url); }
++            try { _executeClassicScript(body, task.url?.startsWith('data:') ? '' : task.url); }
+             catch (e) { _reportException(e); }
+             finally { globalThis.__currentScriptNid = previousNid || 0; }
+             resolve();
+@@ -1770,15 +1783,10 @@ function _messagePortScheduleDelivery(port) {
+     if (!current) return;
+     current.messageDeliveryPending = false;
+     if (current.closed || !current.messageQueueEnabled || !current.messageQueue.length) return;
+-    const queued = _messagePortQueueShift(current.messageQueue).data;
+-    const data = current.crossRealm ? _structuredClone(queued, new Map(), true) : queued;
+-    const event = new MessageEvent("message", {
+-      data,
+-      origin: "",
+-      lastEventId: "",
+-      source: null,
+-      ports: [],
+-    });
++    const queued = _messagePortQueueShift(current.messageQueue);
++    const ports = queued.ports.map(state => _messagePortAdopt(state));
++    // Read in the receiving realm, so the objects are its own.
++    const event = _trusted(new MessageEvent("message", { data: _deserializeMessage(queued.bytes, ports), ports }));
+     _eventTargetDispatch(port, event);
+     _messagePortScheduleDelivery(port);
+   }, _schedulerPriorityRank["user-visible"] * 2, deliveryGeneration, () => {
+@@ -1869,18 +1877,15 @@ class MessagePort {
+     // Structured serialization happens before inspecting the entanglement.
+     // This preserves the browser-observable DataCloneError on closed ports and
+     // prevents mutations after postMessage from changing the delivered value.
+-    let cloned;
+-    try {
+-      if (options !== undefined) {
+-        const transfers = Array.isArray(options) ? options : options?.transfer;
+-        if (transfers !== undefined && Array.from(transfers).length) {
+-          throw new DOMException('MessagePort transfer is not supported here.', 'DataCloneError');
+-        }
+-      }
+-      cloned = globalThis.structuredClone(message, options);
+-    } catch (error) {
+-      throw error;
+-    }
++    const transfer = _transferOf(options);
++    if (transfer && Array.from(transfer).includes(this)) throw _cloneError();
++    const cloned = _serializeMessage(message, transfer);
++    const ports = cloned.ports.map(port => {
++      const state = _messagePortStateFor(port);
++      if (state.closed || state.detached) throw _cloneError();
++      _messagePortDetach(port, state);
++      return state;
++    });
+     const state = _messagePortStateFor(this);
+     const targetState = state.entangled || state.pendingTarget?.deref();
+     if (targetState?.pendingTransferToken &&
+@@ -1894,7 +1899,7 @@ class MessagePort {
+     if (state.closed || !targetState || targetState.closed) return;
+     if (targetState.pendingTransferToken && targetState.messageQueue.length >= 4096) return;
+     _messagePortQueuePush(targetState.messageQueue, {
+-      data: cloned,
++      bytes: cloned.bytes, ports,
+       generation: _browserPostedTaskGeneration(),
+     });
+     if (targetState.scheduleDelivery) targetState.scheduleDelivery();
+@@ -5155,9 +5160,13 @@ class Animation {
+     this._native('finish');
+     if (this._finishTimer != null) clearTimeout(this._finishTimer);
+     this._resolveFinished(this);
+-    const event = new Event('finish');
+-    this.dispatchEvent(event);
+-    if (typeof this.onfinish === 'function') { try { this.onfinish.call(this, event); } catch (e) { _reportException(e); } }
++    // The event follows the promise, with the next frame's events.
++    const report = () => {
++      const event = new Event('finish');
++      this.dispatchEvent(event);
++      if (typeof this.onfinish === 'function') { try { this.onfinish.call(this, event); } catch (e) { _reportException(e); } }
++    };
++    if (_scheduleAfter(0, report) === undefined) report();
+   }
+   cancel() {
+     if (this._finishTimer != null) clearTimeout(this._finishTimer);
+@@ -9098,7 +9107,7 @@ const _elementClassFor = (function _elementClassFor(nid) {
+     return globalThis.HTMLIFrameElement;
+   }
+   if (tag === "IMG") return HTMLImageElement;
+-  if (tag === "CANVAS" && globalThis.HTMLCanvasElement) return globalThis.HTMLCanvasElement;
++  if (tag === "CANVAS" && _canvasElementClass) return _canvasElementClass;
+   if (tag === "AUDIO") return HTMLAudioElement;
+   if (tag === "VIDEO") return HTMLVideoElement;
+   if (tag === "TRACK") return HTMLTrackElement;
+@@ -9124,7 +9133,7 @@ const _elementClassForKnownName = (function _elementClassForKnownName(namespace,
+     if (tag === "SLOT" && globalThis.HTMLSlotElement) return globalThis.HTMLSlotElement;
+     if (tag === "IFRAME" && globalThis.HTMLIFrameElement) return globalThis.HTMLIFrameElement;
+     if (tag === "IMG") return HTMLImageElement;
+-    if (tag === "CANVAS" && globalThis.HTMLCanvasElement) return globalThis.HTMLCanvasElement;
++    if (tag === "CANVAS" && _canvasElementClass) return _canvasElementClass;
+     if (tag === "AUDIO") return HTMLAudioElement;
+     if (tag === "VIDEO") return HTMLVideoElement;
+     if (tag === "TRACK") return HTMLTrackElement;
+@@ -9174,7 +9183,7 @@ let _document = null;
+ Object.defineProperty(globalThis, "document", {
+   get() { return _document; },
+   enumerable: true,
+-  configurable: false,
++  configurable: true, // until __obscura_init: a worker's scope has neither
+ });
+ function _resolveUrl(url) {
+   url = String(url);
+@@ -9258,7 +9267,7 @@ const _locationObj = globalThis.location;
+ Object.defineProperty(globalThis, 'location', {
+   get() { return _locationObj; },
+   set(url) { __locationNavigate(String(url), false); },
+-  configurable: false,
++  configurable: true,
+   enumerable: true,
+ });
+ 
+@@ -10232,7 +10241,7 @@ function _fetchSync(url, method, headers, bytes, credentials) {
+     catch (_) { return null; }
+   }
+   const raw = __obscuraCore.ops.op_fetch_url_sync(url, method, JSON.stringify(_filterRequestHeaders(headers)),
+-    bytes, location.origin, credentials);
++    bytes, location.origin, credentials, true);
+   const parsed = JSON.parse(raw);
+   if (!parsed.status) return null;
+   const response = _createInternalResponse(null, {
+@@ -15150,6 +15159,7 @@ globalThis.Crypto = class Crypto {
+   }
+ };
+ globalThis.crypto = globalThis.crypto || new globalThis.Crypto();
++function _uint8ArrayToBase64(bytes) { return btoa(_bytesToBinaryString(bytes)); }
+ // Real structured clone (not JSON). JSON.parse(JSON.stringify) silently drops
+ // ArrayBuffer/TypedArray (they serialize to {}), so Cloudflare's turnstile
+ // orchestrate loses every byte it tries to round-trip through postMessage and
+@@ -15264,10 +15274,14 @@ function _structuredClone(value, seen, crossRealm = false) {
+   return out;
+ }
+ globalThis.structuredClone = globalThis.structuredClone || ((v, options) => {
+-  if (options?.transfer !== undefined && Array.from(options.transfer).length) {
+-    throw new DOMException("Failed to execute 'structuredClone': unsupported transfer.", "DataCloneError");
+-  }
+-  return _structuredClone(v, new Map());
++  const transfer = options?.transfer === undefined ? [] : Array.from(options.transfer);
++  if (!transfer.length) return _structuredClone(v, new Map());
++  const { bytes, ports } = _serializeMessage(v, transfer);
++  return _deserializeMessage(bytes, ports.map(port => {
++    const state = _messagePortStateFor(port);
++    _messagePortDetach(port, state);
++    return _messagePortAdopt(state);
++  }));
+ });
+ globalThis.reportError = function reportError(e) {
+   if (arguments.length < 1) throw new TypeError("Failed to execute 'reportError' on 'Window': 1 argument required, but only 0 present.");
+@@ -19055,47 +19069,17 @@ function _postMessageTargetOrigin(value) {
+   catch (_) { throw new DOMException('Invalid target origin.', 'SyntaxError'); }
+ }
+ 
+-function _serializeFrameMessage(data, transferIndexes) {
+-  let json;
+-  // Structured clone cannot cross realms here. JSON carries what postMessage is
+-  // actually used for; anything else throws the same DataCloneError a browser
+-  // throws for an unclonable value, rather than arriving silently as null.
+-  try {
+-    if (!transferIndexes) {
+-      json = JSON.stringify({ v: data === undefined ? null : data });
+-    } else {
+-      const paths = new WeakMap();
+-      const references = [];
+-      const packet = { v: data === undefined ? null : data };
+-      paths.set(packet, []);
+-      json = JSON.stringify(packet, function (key, value) {
+-        const path = paths.has(this) ? paths.get(this).concat(key) : [];
+-        if (_messagePortState.has(value)) {
+-          const index = transferIndexes.get(value);
+-          if (index === undefined) throw new DOMException('The object could not be cloned.', 'DataCloneError');
+-          references.push([path, index]);
+-          return null;
+-        }
+-        if (value && typeof value === 'object') paths.set(value, path);
+-        return value;
+-      });
+-      if (references.length) json = json.slice(0, -1) + ',"p":' + JSON.stringify(references) + '}';
+-    }
+-  } catch (_) {
+-    throw new DOMException('The object could not be cloned.', 'DataCloneError');
++function _serializeFrameMessage(data, transfer) {
++  // Most messages are plain strings, which need no encoding of their own.
++  if (data === null || ['string', 'boolean'].includes(typeof data) || Number.isFinite(data)) {
++    if (!transfer?.length) return JSON.stringify({ v: data });
+   }
+-  if (json === undefined) json = '{"v":null}';
+-  return json;
++  const { bytes } = _serializeMessage(data, transfer);
++  return JSON.stringify({ b: _uint8ArrayToBase64(bytes) });
+ }
+-
+-function _postMessageTargetOrigin(value) {
+-  const options = value !== null && typeof value === 'object';
+-  if (options) value = value.targetOrigin;
+-  if (value === undefined || (value === null && !options)) return '/';
+-  value = String(value);
+-  if (value === '*' || value === '/') return value;
+-  try { return new URL(value).origin; }
+-  catch (_) { throw new DOMException('Invalid target origin.', 'SyntaxError'); }
++function _readFrameMessage(json, ports) {
++  const packet = JSON.parse(json);
++  return packet.b === undefined ? packet.v : _deserializeMessage(_base64ToUint8Array(packet.b), ports);
+ }
+ 
+ function _sendContextMessage(contextId, data, targetOrigin, transfer) {
+@@ -19107,10 +19091,7 @@ function _sendContextMessage(contextId, data, targetOrigin, transfer) {
+     transfer = targetOrigin.transfer;
+     targetOrigin = targetOrigin.targetOrigin;
+   }
+-  if (transfer !== undefined && _messagePortTransferList(transfer).ports.length) {
+-    throw new DOMException('The target browsing context is gone.', 'DataCloneError');
+-  }
+-  _serializeFrameMessage(data);
++  _serializeFrameMessage(data, transfer);
+   _postMessageTargetOrigin(originArgument);
+ }
+ 
+@@ -19121,18 +19102,19 @@ function _sendRealmMessage(targetFrameId, data, targetOrigin, transfer) {
+     transfer = targetOrigin.transfer;
+     targetOrigin = targetOrigin.targetOrigin;
+   }
+-  if (transfer !== undefined) {
+-    const prepared = _messagePortTransferList(transfer);
+-    if (prepared.ports.length) return _sendRealmMessageWithPorts(targetFrameId, data, originArgument, prepared);
++  const items = transfer === undefined ? [] : Array.from(transfer);
++  const transferredPorts = items.filter(item => _messagePortState.has(item));
++  if (transferredPorts.length) {
++    return _sendRealmMessageWithPorts(targetFrameId, data, originArgument, _messagePortTransferList(transferredPorts), items);
+   }
+-  const json = _serializeFrameMessage(data);
++  const json = _serializeFrameMessage(data, items);
+   const to = _postMessageTargetOrigin(originArgument);
+   if (__obscuraCore.ops.op_post_frame_message(targetFrameId >>> 0, to, json)) return;
+   // Top-level self-posts also work in a standalone runtime without a Page to
+   // drain cross-realm messages. Serialize only once, before scheduling.
+   const origin = _realmOrigin();
+   if (!_targetOriginAllows(to, origin, origin)) return;
+-  const clone = JSON.parse(json).v;
++  const clone = _readFrameMessage(json, []);
+   setTimeout(() => {
+     try {
+       _eventTargetDispatch(globalThis, globalThis.__obscura_markTrusted(
+@@ -19143,8 +19125,8 @@ function _sendRealmMessage(targetFrameId, data, targetOrigin, transfer) {
+   }, 0);
+ }
+ 
+-function _sendRealmMessageWithPorts(targetFrameId, data, originArgument, prepared) {
+-  const json = _serializeFrameMessage(data, prepared.indexes);
++function _sendRealmMessageWithPorts(targetFrameId, data, originArgument, prepared, transfer) {
++  const json = _serializeFrameMessage(data, transfer);
+   const to = _postMessageTargetOrigin(originArgument);
+   _messagePortValidateTransfer(prepared);
+   if (targetFrameId === _realmFrameId) {
+@@ -19159,10 +19141,8 @@ function _sendRealmMessageWithPorts(targetFrameId, data, originArgument, prepare
+         for (const port of ports) port.close();
+         return;
+       }
+-      const packet = JSON.parse(json);
+-      _restoreFrameTransferredData(packet, ports);
+       _eventTargetDispatch(globalThis, globalThis.__obscura_markTrusted(
+-        new MessageEvent('message', { data: packet.v, origin, source: globalThis, ports })));
++        new MessageEvent('message', { data: _readFrameMessage(json, ports), origin, source: globalThis, ports })));
+     }, _schedulerPriorityRank['user-visible'] * 2, generation,
+     () => { for (const port of ports) port.close(); });
+     return;
+@@ -19188,28 +19168,6 @@ function _sendRealmMessageWithPorts(targetFrameId, data, originArgument, prepare
+   }
+ }
+ 
+-function _restoreFrameTransferredData(packet, ports) {
+-  if (!Array.isArray(packet.p)) return;
+-  for (const entry of packet.p) {
+-    if (!Array.isArray(entry) || entry.length !== 2) continue;
+-    const [path, index] = entry;
+-    if (!Array.isArray(path) || !path.length || !Number.isInteger(index) || index < 0 || index >= ports.length) continue;
+-    let owner = packet;
+-    for (let i = 0; i + 1 < path.length; i++) {
+-      if (!owner || typeof owner !== 'object' || !Object.prototype.hasOwnProperty.call(owner, path[i])) {
+-        owner = null;
+-        break;
+-      }
+-      owner = owner[path[i]];
+-    }
+-    const key = path[path.length - 1];
+-    if (!owner || typeof owner !== 'object' || !Object.prototype.hasOwnProperty.call(owner, key) || owner[key] !== null) continue;
+-    Object.defineProperty(owner, key, {
+-      value: ports[index], enumerable: true, writable: true, configurable: true,
+-    });
+-  }
+-}
+-
+ // The frame's own window and document, when this page is allowed to touch
+ // them. Same isolate, so these are the frame's real objects rather than a copy:
+ // `contentWindow.someGlobal` reads the frame's global and `contentDocument` is
+@@ -19354,8 +19312,6 @@ globalThis.__obscura_deliverMessage = function(dataJson, origin, sourceFrameId,
+   // origin, the same check a real browser does at delivery time. A mismatch
+   // drops the message silently.
+   if (!_targetOriginAllows(targetOrigin, _realmOrigin(), origin)) return;
+-  let packet = { v: null };
+-  try { packet = JSON.parse(dataJson); } catch (_) {}
+   const states = portTransferId ? __obscuraCore.ops.op_take_frame_ports(portTransferId) : [];
+   if (portTransferId && !states.length) return;
+   const ports = states.map(state => {
+@@ -19363,7 +19319,7 @@ globalThis.__obscura_deliverMessage = function(dataJson, origin, sourceFrameId,
+     if (state.entangled) state.entangled.crossRealm = true;
+     return _messagePortAdopt(state);
+   });
+-  _restoreFrameTransferredData(packet, ports);
++  const data = _readFrameMessage(dataJson, ports);
+   // Who to reply to: the frame above, or one of the frames below.
+   const source = globalThis.__obscura_frameId !== 0
+                   && sourceFrameId === globalThis.__obscura_parentFrameId
+@@ -19376,7 +19332,7 @@ globalThis.__obscura_deliverMessage = function(dataJson, origin, sourceFrameId,
+     // drop anything untrusted, so an untrusted event is not merely suspicious,
+     // it is silently discarded and the widget waits forever.
+     _eventTargetDispatch(globalThis, globalThis.__obscura_markTrusted(
+-      new MessageEvent('message', { data: packet.v, origin, source, ports })));
++      new MessageEvent('message', { data, origin, source, ports })));
+   } catch (error) {
+     _reportException(error);
+   }
+@@ -20359,6 +20315,7 @@ class HTMLCanvasElement extends Element {
+   }
+ }
+ globalThis.HTMLCanvasElement = HTMLCanvasElement;
++_canvasElementClass = HTMLCanvasElement;
+ Object.defineProperty(HTMLCanvasElement, 'length', {value: 0, configurable: true});
+ Object.defineProperty(HTMLCanvasElement.prototype, Symbol.toStringTag, {value: 'HTMLCanvasElement', configurable: true});
+ 
+@@ -20682,197 +20639,257 @@ navigator.wakeLock = { request() { return Promise.reject(new DOMException('Not a
+ 
+ globalThis.opener = null;
+ 
+-const WORKER_GLOBALS = [
+-  'Object', 'Function', 'Array', 'Number', 'parseFloat', 'parseInt', 'Infinity', 'NaN', 'undefined',
+-  'Boolean', 'String', 'Symbol', 'Date', 'Promise', 'RegExp', 'Error', 'AggregateError', 'EvalError',
+-  'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'URIError', 'JSON', 'Math', 'Intl',
+-  'ArrayBuffer', 'SharedArrayBuffer', 'Atomics', 'Uint8Array', 'Int8Array', 'Uint16Array', 'Int16Array',
+-  'Uint32Array', 'Int32Array', 'Float32Array', 'Float64Array', 'Uint8ClampedArray', 'BigUint64Array',
+-  'BigInt64Array', 'DataView', 'Map', 'BigInt', 'Set', 'WeakMap', 'WeakSet', 'WeakRef',
+-  'FinalizationRegistry', 'Proxy', 'Reflect', 'WebAssembly', 'decodeURI', 'decodeURIComponent',
+-  'encodeURI', 'encodeURIComponent', 'escape', 'unescape', 'isFinite', 'isNaN',
+-  'queueMicrotask', 'structuredClone', 'URL', 'URLSearchParams', 'Blob', 'File', 'FormData', 'Headers',
+-  'Request', 'Response', 'AbortController', 'AbortSignal', 'Event', 'CustomEvent', 'EventTarget',
+-  'MessageChannel', 'MessagePort', 'BroadcastChannel', 'ReadableStream', 'WritableStream',
+-  'ByteLengthQueuingStrategy', 'CountQueuingStrategy',
+-  'TransformStream', 'XMLHttpRequest', 'WebSocket', 'indexedDB', 'navigator', 'DOMException',
++// ---- Structured messages -----------------------------------------------------
++// One serializer for every message that leaves its realm: V8's structured clone
++// format, with the platform objects V8 does not know written by their own rules.
++const _hostObjectBrand = Symbol.for('Deno.core.hostObject');
++const _clonableHosts = [
++  [() => globalThis.Blob, 'Blob', blob => blob instanceof File
++    ? { bytes: blob._bytes, kind: blob.type, name: blob.name, lastModified: blob.lastModified }
++    : { bytes: blob._bytes, kind: blob.type },
++  data => data.name === undefined ? new Blob([data.bytes], { type: data.kind })
++    : new File([data.bytes], data.name, { type: data.kind, lastModified: data.lastModified })],
++  [() => globalThis.DOMException, 'DOMException', error => ({ message: error.message, name: error.name }),
++    data => new DOMException(data.message, data.name)],
++  [() => globalThis.ImageData, 'ImageData', image => ({ data: image.data, width: image.width, height: image.height }),
++    data => new ImageData(data.data, data.width, data.height)],
+ ];
++const _messageDeserializers = {};
++for (const [, type, , read] of _clonableHosts) _messageDeserializers[type] = read;
++const _cloneError = message => new DOMException(message || 'The object could not be cloned.', 'DataCloneError');
++// Returns the bytes and the ports that go with them. Transferred buffers and
++// ports are detached from this realm once everything else has succeeded.
++function _serializeMessage(value, transfer) {
++  const buffers = [], ports = [];
++  for (const item of transfer || []) {
++    if (_messagePortState.has(item)) ports.push(item);
++    else if (Object.prototype.toString.call(item) === '[object ArrayBuffer]') buffers.push(item);
++    else throw _cloneError('Value at index ' + (buffers.length + ports.length) + ' does not have a transferable type.');
++  }
++  if (new Set(ports).size !== ports.length || buffers.some(buffer => buffer.detached)) throw _cloneError();
++  // Marked only while V8 walks the value, so pages never see the marks.
++  const marked = [];
++  const mark = (prototype, write) => {
++    if (!prototype || Object.prototype.hasOwnProperty.call(prototype, _hostObjectBrand)) return;
++    Object.defineProperty(prototype, _hostObjectBrand, { value: write, configurable: true });
++    marked.push(prototype);
++  };
++  try {
++    for (const [host, type, write] of _clonableHosts) mark(host()?.prototype, function () { return { type, ...write(this) }; });
++    mark(MessagePort.prototype, null);
++    mark(Node.prototype, function () { throw _cloneError(); });
++    const bytes = __obscuraCore.ops.op_serialize(value, ports, undefined, false, message => { throw _cloneError(message); });
++    for (const buffer of buffers) ArrayBuffer.prototype.transfer.call(buffer);
++    return { bytes, ports };
++  } catch (error) {
++    throw error instanceof DOMException || !/clone|Unsupported object/i.test(error?.message) ? error : _cloneError(error.message);
++  } finally {
++    for (const prototype of marked) delete prototype[_hostObjectBrand];
++  }
++}
++function _deserializeMessage(bytes, ports) {
++  const value = __obscuraCore.ops.op_deserialize(bytes, ports, undefined, _messageDeserializers, false);
++  // The host reads it in the page's realm; a frame's objects are its own.
++  return _realmFrameId && value && typeof value === 'object' ? _structuredClone(value, new Map(), true) : value;
++}
++
++// ---- Workers -----------------------------------------------------------------
++// A page and its worker exchange messages over one link. A port that crosses it
++// leaves a stand-in behind: what the stand-in hears goes to the other side's.
++class _WorkerLink {
++  #send; #ports = new Map(); #lastPort; #step = 2;
++  // The two ends number the ports they send from different sets.
++  constructor(send, side) { this.#send = send; this.#lastPort = side; }
++  #bridge(id, port) {
++    this.#ports.set(id, port);
++    port.onmessage = event => this.post(event.data, event.ports, id);
++  }
++  post(value, transfer, to = 0) {
++    const { bytes, ports } = _serializeMessage(value, transfer);
++    const ids = ports.map(port => {
++      const state = _messagePortStateFor(port);
++      if (state.closed || state.detached) throw _cloneError();
++      _messagePortDetach(port, state);
++      const id = this.#lastPort += this.#step;
++      this.#bridge(id, _messagePortAdopt(state));
++      return id;
++    });
++    this.#send(JSON.stringify({ to, ids }), bytes);
++  }
++  // A message for the page or worker itself, or null when it was for a port.
++  receive(note, bytes) {
++    const ports = note.ids.map(id => {
++      const { port1, port2 } = new MessageChannel();
++      this.#bridge(id, port2);
++      return port1;
++    });
++    const data = _deserializeMessage(_base64ToUint8Array(bytes), ports);
++    if (!note.to) return { data, ports };
++    this.#ports.get(note.to)?.postMessage(data, ports);
++    return null;
++  }
++}
++const _transferOf = options => Array.isArray(options) ? options : options?.transfer;
+ 
+-globalThis.Worker = class Worker {
+-  constructor(url) {
+-    if (arguments.length === 0) throw new TypeError("Worker requires a script URL");
+-    url = `${url}`;
+-    // Stored blob URLs are already canonical; avoid reparsing each worker's source.
+-    if (!_objectUrlBlob(url)) {
+-      url = _urlResolveOp(url, _documentBase() || 'about:blank');
+-      if (!url) throw new TypeError("Failed to construct 'Worker': Invalid URL");
+-    }
+-    this.onmessage = null;
+-    this.onerror = null;
+-    this._terminated = false;
+-    this._listeners = {};
+-    this._scope = null;
+-    this._url = url;
+-    this._pendingMessages = [];
+-    const worker = this;
+-
+-    const blob = _objectUrlBlob(url);
+-    if (blob) {
+-      worker._code = new TextDecoder().decode(blob._bytes);
+-      // Auto-start on next tick so caller can set onmessage first.
+-      setTimeout(() => worker._autoRun(), 0);
+-      return;
+-    }
+-    (async () => {
+-      try {
+-        const resp = await fetch(url);
+-        worker._url = resp.url || url;
+-        worker._code = await resp.text();
+-        if (!worker._terminated) worker._autoRun();
+-      } catch(e) { if (worker.onerror) worker.onerror(e); }
+-    })();
+-  }
+-  _makeScope() {
+-    const worker = this;
+-    const workerUrl = worker._url;
+-    const URLImpl = globalThis.URL;
+-    const fetchImpl = globalThis.fetch;
+-    const RequestImpl = globalThis.Request;
+-    let workerLocation;
+-    const scope = {
+-      get location() {
+-        if (!workerLocation) {
+-          const parsed = new URLImpl(workerUrl);
+-          workerLocation = {};
+-          for (const name of ['href', 'origin', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash']) {
+-            Object.defineProperty(workerLocation, name, {value:parsed[name], enumerable:true});
+-          }
+-          Object.defineProperty(workerLocation, 'toString', {value:_markNative({toString() { return parsed.href; }}.toString)});
+-        }
+-        return workerLocation;
+-      },
+-      onmessage: null,
+-      WorkerGlobalScope: function WorkerGlobalScope() {},
+-      DedicatedWorkerGlobalScope: function DedicatedWorkerGlobalScope() {},
+-      postMessage: (msg) => {
+-        if (worker._terminated) return;
+-        const evt = { data: msg };
+-        if (worker.onmessage) worker.onmessage(evt);
+-        const ls = worker._listeners['message'] || [];
+-        for (const h of ls) h(evt);
+-      },
+-      addEventListener: (type, fn) => {
+-        if (!scope._ev) scope._ev = {};
+-        if (!scope._ev[type]) scope._ev[type] = [];
+-        scope._ev[type].push(fn);
+-      },
+-      close: () => { worker.terminate(); },
+-      crypto: globalThis.crypto,
+-      Crypto: globalThis.Crypto,
+-      TextEncoder: globalThis.TextEncoder,
+-      TextDecoder: globalThis.TextDecoder,
+-      atob: globalThis.atob,
+-      btoa: globalThis.btoa,
+-      setTimeout: globalThis.setTimeout,
+-      setInterval: globalThis.setInterval,
+-      clearTimeout: globalThis.clearTimeout,
+-      clearInterval: globalThis.clearInterval,
+-      scheduler: globalThis.scheduler,
+-      Scheduler: globalThis.Scheduler,
+-      // Only URL resolution is worker-local; transport and its security policy stay shared.
+-      fetch(input, init = {}) {
+-        try {
+-          return fetchImpl.call(this, input instanceof RequestImpl ? input : new URLImpl(input, workerUrl).href, init);
+-        } catch (error) { return Promise.reject(error); }
+-      },
+-      console: globalThis.console,
+-      performance: globalThis.performance,
+-    };
+-    _markNative(Object.getOwnPropertyDescriptor(scope, 'location').get);
+-    Object.defineProperty(scope, 'Request', {value:class Request extends RequestImpl {
+-      constructor(input, init = {}) {
+-        super(input instanceof RequestImpl ? input : new URLImpl(input, workerUrl).href, init);
+-      }
+-      clone() { return Object.setPrototypeOf(super.clone(), Request.prototype); }
+-    }, writable:true, configurable:true});
+-    Object.defineProperty(scope, 'Worker', {value:class Worker extends globalThis.Worker {
+-      constructor(url, ...options) {
+-        if (arguments.length === 0) throw new TypeError("Worker requires a script URL");
+-        super(new URLImpl(url, workerUrl).href, ...options);
+-      }
+-    }, writable:true, configurable:true});
+-    _markNative(scope.fetch);
+-    _markNative(scope.Request);
+-    _markNative(scope.Request.prototype.clone);
+-    _markNative(scope.Worker);
+-    scope.self = scope;
+-    // A worker global carries the ECMAScript builtins and the worker-visible
+-    // web APIs as properties. Bare identifiers already resolved through the
+-    // page global via `with (scope)`, but code that treats `self` as the global
+-    // object (Go's wasm_exec runs with `global = self`, reading `self.Object`,
+-    // `self.Promise`, `self.JSON`, ...) saw undefined and the wasm panicked with
+-    // "syscall/js: call of Value.Invoke on undefined".
+-    for (const name of WORKER_GLOBALS) {
+-      if (!(name in scope) && name in globalThis) {
+-        Object.defineProperty(scope, name, { value: globalThis[name], writable: true, configurable: true });
+-      }
+-    }
+-    // Bare `globalThis` inside a worker is the worker scope, not the page window.
+-    Object.defineProperty(scope, 'globalThis', { value: scope, writable: true, configurable: true });
+-    return scope;
+-  }
+-  _autoRun() {
+-    if (this._terminated || this._scope || this._code === undefined) return;
+-    const scope = this._makeScope();
++globalThis.Worker = class Worker extends EventTarget {
++  #rid = null; #link; #queued = []; #terminated = false;
++  constructor(url, options = {}) {
++    super();
++    if (arguments.length === 0) throw new TypeError("Failed to construct 'Worker': 1 argument required, but only 0 present.");
++    const resolved = _urlResolveOp(String(url), _documentBase() || 'about:blank');
++    if (!resolved) throw new DOMException("Failed to construct 'Worker': '" + url + "' is not a valid URL.", 'SyntaxError');
++    const own = /^(blob|data):/.test(resolved);
++    if (!own && new URL(resolved).origin !== _realmOrigin()) {
++      throw new DOMException("Failed to construct 'Worker': Script at '" + resolved + "' cannot be accessed from origin '" + _realmOrigin() + "'.", 'SecurityError');
++    }
++    const type = String(options?.type ?? 'classic');
++    if (type !== 'classic' && type !== 'module') throw new TypeError("Failed to construct 'Worker': The provided value '" + type + "' is not a valid enum value of type WorkerType.");
++    this.#link = new _WorkerLink((note, bytes) => {
++      if (this.#rid === null) this.#queued.push([note, bytes]);
++      else __obscuraCore.ops.op_worker_post(this.#rid, note, bytes);
++    }, 1);
++    this.#start(resolved, String(options?.name ?? ''), type === 'module', own ? _fetchLocalSource(resolved) : undefined);
++  }
++  async #start(url, name, module, source) {
+     try {
+-      // Direct eval preserves script directives and resolves bare handler names
+-      // against the worker scope. Run once so message closures retain their state.
+-      const fn = new Function('scope', 'source', 'with (scope) { eval(source); }');
+-      fn.call(scope, scope, this._code);
+-    } catch(e) {
+-      console.error('Worker error:', e.message);
+-      if (this.onerror) this.onerror(e);
+-    } finally {
+-      if (!this._terminated) {
+-        this._scope = scope;
+-        for (const data of this._pendingMessages.splice(0)) this.postMessage(data);
++      if (source === null) throw new TypeError('Failed to fetch');
++      if (source === undefined && !module) {
++        const response = await _fetch(url, {}, 'Fetch');
++        if (!response.ok) throw new TypeError('Failed to fetch');
++        url = response.url || url;
++        source = await response.text();
+       }
+-    }
+-  }
+-  postMessage(data) {
+-    if (this._terminated) return;
+-    if (!this._scope) {
+-      this._pendingMessages.push(data);
++    } catch (_) {
++      if (!this.#terminated) _eventTargetDispatch(this, _trusted(new Event('error', { cancelable: true })));
+       return;
+     }
+-    const worker = this;
+-    setTimeout(() => {
+-      if (worker._terminated || !worker._scope) return;
+-      const scope = worker._scope;
+-      try {
+-        const event = { data };
+-        if (typeof scope.onmessage === 'function') scope.onmessage.call(scope, event);
+-        const evs = (scope._ev && scope._ev['message']) || [];
+-        for (const handler of evs.slice()) handler.call(scope, event);
+-      } catch(e) {
+-        console.error('Worker error:', e.message);
+-        if (worker.onerror) worker.onerror(e);
++    if (this.#terminated) return;
++    this.#rid = __obscuraCore.ops.op_worker_spawn({
++      url, name, module, source: source || '', user_agent: navigator.userAgent,
++      platform: String(globalThis.__obscura_platform ?? ''), ua_platform: String(globalThis.__obscura_ua_platform ?? ''),
++      ua_platform_version: String(globalThis.__obscura_ua_platform_version ?? ''), stealth: !!globalThis.__obscura_stealth,
++    });
++    for (const [note, bytes] of this.#queued.splice(0)) __obscuraCore.ops.op_worker_post(this.#rid, note, bytes);
++    for (;;) {
++      const received = await __obscuraCore.ops.op_worker_next(this.#rid);
++      if (!received || this.#terminated) return;
++      const note = JSON.parse(received.note);
++      let event;
++      if (note.ids) {
++        const message = this.#link.receive(note, received.bytes);
++        if (!message) continue;
++        event = new MessageEvent('message', message);
++      } else {
++        // An error the worker did not handle, or a module that did not load.
++        event = note.filename === undefined ? new Event('error', { cancelable: true })
++          : new _browserErrorEvent('error', { ...note, error: null, cancelable: true });
+       }
+-    }, 0);
++      const proceed = _eventTargetDispatch(this, _trusted(event));
++      if (proceed && event.type === 'error') console.error(note.message);
++    }
+   }
++  postMessage(message, options) { if (!this.#terminated) this.#link.post(message, _transferOf(options)); }
+   terminate() {
+-    this._terminated = true;
+-    this._pendingMessages.length = 0;
+-    this._scope = null;
+-  }
+-  addEventListener(type, fn) {
+-    if (!this._listeners[type]) this._listeners[type] = [];
+-    this._listeners[type].push(fn);
+-  }
+-  removeEventListener(type, fn) {
+-    if (this._listeners[type]) this._listeners[type] = this._listeners[type].filter(h => h !== fn);
++    this.#terminated = true;
++    if (this.#rid !== null) __obscuraCore.ops.op_try_close(this.#rid);
+   }
+ };
++_defineEventHandlers(Worker.prototype, ['message', 'messageerror', 'error']);
++_defineTag(Worker, 'Worker');
++function _fetchLocalSource(url) {
++  try { return new TextDecoder().decode(_fetchLocalUrl(url, 'GET')._bodyBytes); }
++  catch (_) { return url.startsWith('blob:') ? __obscuraCore.ops.op_blob_url_text(url) : null; }
++}
++
++const _WINDOW_ONLY = new RegExp('^(HTML|SVG|MathML|CSS(?!$)|XML(?!Http)|XPath|Mutation|Resize|Intersection|Selection|Range(?!Error)|Static|Node|Tree'
++  + '|Element|Document|Shadow|Text(?!Encod|Decod|Metrics)|Comment|Character|Attr$|NamedNode|DOM(Parser|Token|Implementation|StringMap)'
++  + '|Mouse|Pointer|Keyboard|Touch|Wheel|Focus|Input|Composition|Clipboard|Drag|Submit|FormDataEvent|UIEvent|Storage(?!Manager)|History|Location$'
++  + '|Navigation|PopState|HashChange|PageTransition|BeforeUnload|Image$|Audio|Option$|Speech|Custom(Element|State)|Screen|VisualViewport'
++  + '|Animation|KeyframeEffect|Window$|SharedWorker$|on)');
++const _WINDOW_ONLY_NAMES = ['window', 'document', 'parent', 'top', 'frames', 'frameElement', 'opener', 'length', 'closed', 'localStorage',
++  'sessionStorage', 'history', 'navigation', 'customElements', 'screen', 'visualViewport', 'event', 'external', 'alert', 'confirm', 'prompt',
++  'print', 'open', 'stop', 'focus', 'blur', 'find', 'getComputedStyle', 'getSelection', 'matchMedia', 'moveTo', 'moveBy', 'resizeTo',
++  'resizeBy', 'scroll', 'scrollTo', 'scrollBy', 'scrollX', 'scrollY', 'pageXOffset', 'pageYOffset', 'innerWidth', 'innerHeight',
++  'outerWidth', 'outerHeight', 'screenX', 'screenY', 'screenLeft', 'screenTop', 'devicePixelRatio', 'locationbar', 'menubar',
++  'personalbar', 'scrollbars', 'statusbar', 'toolbar', 'status', 'clientInformation', 'chrome', 'speechSynthesis',
++  'requestIdleCallback', 'cancelIdleCallback', 'releaseEvents', 'captureEvents', 'cookieStore', 'styleMedia'];
++class WorkerGlobalScope extends EventTarget { constructor() { throw new TypeError('Illegal constructor'); } }
++class DedicatedWorkerGlobalScope extends WorkerGlobalScope {}
++class WorkerLocation { constructor() { throw new TypeError('Illegal constructor'); } }
++class WorkerNavigator { constructor() { throw new TypeError('Illegal constructor'); } }
++// The host turns a fresh page runtime into a worker's global scope with this,
++// once, before the worker's script runs.
++Object.defineProperty(globalThis, '__obscura_becomeWorker', { configurable: true, value: function (name, module) {
++  delete globalThis.__obscura_becomeWorker;
++  delete globalThis.__obscura_workerScope;
++  const ops = __obscuraCore.ops;
++  const parsed = new URL(_domParse('document_url'));
++  const location = Object.create(WorkerLocation.prototype);
++  for (const part of ['href', 'origin', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash']) {
++    Object.defineProperty(location, part, { value: parsed[part], enumerable: true });
++  }
++  Object.defineProperty(location, 'toString', { value: _markNative({ toString() { return parsed.href; } }.toString) });
++  for (const key of Object.getOwnPropertyNames(globalThis)) {
++    if (_WINDOW_ONLY.test(key) || _WINDOW_ONLY_NAMES.includes(key)) delete globalThis[key];
++    // An interface is not among the scope's enumerable members.
++    else if (/^[A-Z]/.test(key) && Object.getOwnPropertyDescriptor(globalThis, key).configurable) {
++      Object.defineProperty(globalThis, key, { enumerable: false });
++    }
++  }
++  const define = (key, value) => Object.defineProperty(globalThis, key, { value, writable: true, enumerable: true, configurable: true });
++  for (let source = Object.getPrototypeOf(navigator); source && source !== Object.prototype; source = Object.getPrototypeOf(source)) {
++    for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(source))) {
++      if (!Object.prototype.hasOwnProperty.call(WorkerNavigator.prototype, key)) Object.defineProperty(WorkerNavigator.prototype, key, descriptor);
++    }
++  }
++  Object.setPrototypeOf(navigator, WorkerNavigator.prototype);
++  for (const type of [WorkerGlobalScope, DedicatedWorkerGlobalScope, WorkerLocation, WorkerNavigator]) {
++    _defineTag(type, type.name);
++    Object.defineProperty(globalThis, type.name, { value: type, writable: true, configurable: true });
++  }
++  Object.setPrototypeOf(globalThis, DedicatedWorkerGlobalScope.prototype);
++  _defineEventHandlers(globalThis, ['message', 'messageerror', 'error', 'languagechange', 'online', 'offline',
++    'rejectionhandled', 'unhandledrejection']);
++  const link = new _WorkerLink((note, bytes) => ops.op_worker_self_post(note, bytes), 2);
++  Object.defineProperty(globalThis, 'location', { get: _markNative(() => location), set: undefined, enumerable: true, configurable: true });
++  define('name', name);
++  define('self', globalThis);
++  define('postMessage', _markNative(function postMessage(message, options) { link.post(message, _transferOf(options)); }));
++  define('close', _markNative(function close() { ops.op_worker_self_close(); }));
++  define('importScripts', _markNative(function importScripts(...urls) {
++    if (module) throw new TypeError("Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts().");
++    const resolved = urls.map(url => {
++      const absolute = _urlResolveOp(String(url), parsed.href);
++      if (!absolute) throw new DOMException("Failed to execute 'importScripts' on 'WorkerGlobalScope': The URL '" + url + "' is invalid.", 'SyntaxError');
++      return absolute;
++    });
++    for (const url of resolved) {
++      let source = null;
++      if (/^(blob|data):/.test(url)) source = _fetchLocalSource(url);
++      else {
++        const reply = JSON.parse(ops.op_fetch_url_sync(url, 'GET', '{}', new Uint8Array(0), parsed.origin, 'same-origin', false));
++        if (reply.status >= 200 && reply.status < 300 && !_isBlockedScriptType(reply.headers['content-type'] || '')) {
++          source = new TextDecoder().decode(_base64ToUint8Array(reply.bodyBase64));
++        }
++      }
++      if (source === null) throw new DOMException("Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at '" + url + "' failed to load.", 'NetworkError');
++      _executeClassicScript(source, url);
++    }
++  }));
++  _reportUnhandledException = error => {
++    const at = JSON.parse(ops.op_exception_location(error));
++    ops.op_worker_self_post(JSON.stringify({ message: at.message, filename: at.filename, lineno: at.line, colno: at.column }), new Uint8Array(0));
++  };
++  Object.defineProperty(globalThis, '__obscura_workerReady', { configurable: true, value: async function () {
++    delete globalThis.__obscura_workerReady;
++    for (;;) {
++      const received = await ops.op_worker_self_next();
++      if (!received) return;
++      const message = link.receive(JSON.parse(received.note), received.bytes);
++      if (message) _eventTargetDispatch(globalThis, _trusted(new MessageEvent('message', message)));
++    }
++  } });
++} });
+ 
+ URL.createObjectURL = function(blob) {
+   // Chrome mints blob:<document-origin>/<v4-uuid> (blob:null/<uuid> on an opaque
+@@ -22477,15 +22494,34 @@ if (typeof CanvasRenderingContext2D === 'undefined') {
+ }
+ 
+ if (typeof OffscreenCanvas === 'undefined') {
+-  globalThis.OffscreenCanvas = class OffscreenCanvas {
+-    constructor(w, h) { this.width = w; this.height = h; }
+-    getContext(type) {
++  // Drawn by a canvas element no document shows. A worker has no `document`
++  // to name, but its realm still has the one the host gave it.
++  globalThis.OffscreenCanvas = class OffscreenCanvas extends EventTarget {
++    #canvas;
++    constructor(width, height) {
++      super();
++      this.#canvas = _document.createElement('canvas');
++      this.width = width;
++      this.height = height;
++    }
++    get width() { return this.#canvas.width; }
++    set width(value) { this.#canvas.width = value; }
++    get height() { return this.#canvas.height; }
++    set height(value) { this.#canvas.height = value; }
++    getContext(type, options) {
+       type = `${type}`;
+       if (type === 'webgl' || type === 'experimental-webgl' || type === 'webgl2') return null;
+-      return globalThis.document?.createElement('canvas')?.getContext(type) || null;
++      return this.#canvas.getContext(type, options);
++    }
++    async convertToBlob(options = {}) {
++      const { type, bytes } = _parseDataUrl(this.#canvas.toDataURL(options.type || 'image/png', options.quality));
++      return new Blob([bytes], { type });
++    }
++    transferToImageBitmap() {
++      const bitmap = new ImageBitmap();
++      bitmap.width = this.width; bitmap.height = this.height;
++      return bitmap;
+     }
+-    convertToBlob() { return Promise.resolve(new Blob([''])); }
+-    transferToImageBitmap() { return {}; }
+   };
+ }
+ 
+@@ -23549,6 +23585,12 @@ globalThis.__obscura_init = (function(skipFrames, onWrittenLoad) {
+   // version from navigator.userAgent and read the platform from the page
+   // globals, so every stealth surface agrees without a per-mode override.
+ 
++  _recordPageTimings('started');
++  // [LegacyUnforgeable]
++  if (!globalThis.__obscura_workerScope) {
++    for (const name of ['document', 'location']) Object.defineProperty(globalThis, name, { configurable: false });
++  }
++
+   // Before any of this document's own scripts run: `parent === window` is how
+   // a document decides it is top-level, and one script taking that branch
+   // wrongly changes everything after it.
+diff --git a/crates/obscura-js/src/lib.rs b/crates/obscura-js/src/lib.rs
+index 6ca8a038..1a31555f 100644
+--- a/crates/obscura-js/src/lib.rs
++++ b/crates/obscura-js/src/lib.rs
+@@ -10,6 +10,7 @@ mod sync_fetch;
+ pub mod v8_flags;
+ #[cfg(feature = "stealth")]
+ mod web_socket;
++mod worker;
+ mod write_stream;
+ 
+ #[cfg(test)]
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index f38f3a60..f937a814 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -2588,13 +2588,14 @@ fn op_execute_classic_script<'s, 'i>(
+     scope: &mut v8::PinScope<'s, 'i>,
+     realm: v8::Local<'s, v8::Object>,
+     source: v8::Local<'s, v8::String>,
++    name: v8::Local<'s, v8::String>,
+ ) -> Result<(), deno_error::JsErrorBox> {
+     // Bound ops live in main; use the private caller's creation realm for frames.
+     let context = realm.get_creation_context(scope)
+         .ok_or_else(|| deno_error::JsErrorBox::type_error("Invalid script realm"))?;
+     let scope = &mut v8::ContextScope::new(scope, context);
+-    // shortcut: preserve document-based imports until per-script bases are tracked.
+-    let name = v8::String::empty(scope);
++    // A fetched script's URL names it in stacks and is its import() base; an
++    // inline one has none, and its imports resolve against the document.
+     let origin = v8::ScriptOrigin::new(scope, name.into(), 0, 0, false, 0, None,
+         false, false, false, None);
+     if let Some(script) = v8::Script::compile(scope, source, Some(&origin)) {
+@@ -5085,6 +5086,14 @@ fn op_blob_url_register(state: &OpState, #[string] url: &str, #[string] kind: &s
+         .insert(url.to_string(), (kind.to_string(), bytes.to_vec()));
+ }
+ 
++/// The text of an object URL another realm of this page, or a worker's page, minted.
++#[op2]
++#[string]
++fn op_blob_url_text(state: &OpState, #[string] url: &str) -> Option<String> {
++    state.borrow::<SharedState>().borrow().blob_urls.get(url)
++        .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
++}
++
+ #[op2(fast)]
+ fn op_blob_url_revoke(state: &OpState, #[string] url: &str) {
+     state.borrow::<SharedState>().borrow_mut().blob_urls.remove(url);
+@@ -10112,6 +10121,13 @@ pub fn build_extension() -> Extension {
+         op_fetch_body_chunk(),
+         op_blob_url_register(),
+         op_blob_url_revoke(),
++        op_blob_url_text(),
++        crate::worker::op_worker_spawn(),
++        crate::worker::op_worker_post(),
++        crate::worker::op_worker_next(),
++        crate::worker::op_worker_self_post(),
++        crate::worker::op_worker_self_next(),
++        crate::worker::op_worker_self_close(),
+         crate::sync_fetch::op_fetch_url_sync(),
+         op_get_cookies(),
+         op_set_cookie(),
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 9bfce74b..f88d9eb5 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -4771,6 +4771,15 @@ impl ObscuraJsRuntime {
+         state.already_started_scripts.borrow_mut().extend(valid);
+     }
+ 
++    pub(crate) fn set_blob_urls(&self, urls: HashMap<String, (String, Vec<u8>)>) {
++        self.state.borrow_mut().blob_urls = urls;
++    }
++
++    pub(crate) fn put_op_state<T: 'static>(&mut self, value: T) {
++        let state = self.runtime().op_state();
++        state.borrow_mut().put(value);
++    }
++
+     /// Hide the part of the parsed document that follows the first of the
+     /// scripts that run while parsing; see `DomTree::split_at_scripts`.
+     pub fn split_document_at_scripts(
+@@ -8275,58 +8284,6 @@ mod tests {
+         );
+     }
+ 
+-    #[tokio::test(flavor = "current_thread")]
+-    async fn worker_request_and_fetch_keep_their_original_page_bindings() {
+-        let mut rt = setup_runtime("<html><body></body></html>");
+-        rt.execute_script("worker-original-page-bindings", r#"
+-            globalThis.__workerBindings = [];
+-            const originalFetch = globalThis.fetch, OriginalRequest = globalThis.Request, OriginalURL = globalThis.URL;
+-            globalThis.fetch = async () => ({text:async () => 'original'});
+-            const source = `postMessage('ready'); onmessage = async event => {
+-                if (event.data === 'fetch') postMessage({fetch:await fetch('https://example.com/value.txt').then(r => r.text())});
+-                else {
+-                    try { postMessage({protocol:location.protocol,request:new Request('https://example.com/value.txt').url}); }
+-                    catch (error) { postMessage({request:error.name}); }
+-                }
+-            };`;
+-            const url = URL.createObjectURL(new Blob([source], {type:'text/javascript'}));
+-            const worker = new Worker(url);
+-            worker.onmessage = event => {
+-                if (event.data === 'ready') {
+-                    globalThis.fetch = async () => ({text:async () => 'replacement'});
+-                    worker.postMessage('fetch');
+-                } else if ('fetch' in event.data) {
+-                    __workerBindings.push(event.data.fetch);
+-                    globalThis.Request = null; globalThis.URL = null; worker.postMessage('request');
+-                } else {
+-                    __workerBindings.push(event.data.request);
+-                    __workerBindings.push(event.data.protocol);
+-                    globalThis.fetch = originalFetch; globalThis.Request = OriginalRequest; globalThis.URL = OriginalURL;
+-                    worker.terminate(); URL.revokeObjectURL(url);
+-                }
+-            };
+-        "#).unwrap();
+-        rt.run_event_loop_bounded(100).await.unwrap();
+-        assert_eq!(rt.evaluate("__workerBindings").unwrap(),
+-            serde_json::json!(["original", "https://example.com/value.txt", "blob:"]));
+-    }
+-
+-    #[test]
+-    fn worker_url_coercion_precedes_document_base_lookup() {
+-        let mut rt = setup_runtime("<html><head><base href='https://example.com/before/'></head><body></body></html>");
+-        assert_eq!(rt.evaluate(r#"(() => {
+-            let requested;
+-            const originalFetch = globalThis.fetch;
+-            globalThis.fetch = async url => { requested = url; return {text:async () => ''}; };
+-            const worker = new Worker({toString() {
+-                document.querySelector('base').setAttribute('href', 'https://example.com/after/');
+-                return 'entry.js';
+-            }});
+-            worker.terminate(); globalThis.fetch = originalFetch;
+-            return requested;
+-        })()"#).unwrap(), serde_json::json!("https://example.com/after/entry.js"));
+-    }
+-
+     #[tokio::test(flavor = "current_thread")]
+     async fn worker_urls_use_the_entry_script_without_mutating_the_document() {
+         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+@@ -8387,10 +8344,9 @@ mod tests {
+             });
+             worker.terminate();
+             const source = `onmessage = async () => {
+-                let fetchError, requestError;
++                let fetchError;
+                 try { await fetch('value.txt'); } catch (e) { fetchError = e.name; }
+-                try { new Request('value.txt'); } catch (e) { requestError = e.name; }
+-                postMessage([location.href.startsWith('blob:'), fetchError, requestError]);
++                postMessage([location.href.startsWith('blob:'), fetchError]);
+             };`;
+             const blob = URL.createObjectURL(new Blob([source], {type:'text/javascript'}));
+             const blobWorker = new Worker(blob);
+@@ -8415,7 +8371,7 @@ mod tests {
+                  ["fetch", 1, "function fetch() { [native code] }", "[object Function]", false],
+                  ["toString", 0, "function toString() { [native code] }", "[object Function]", false]
+              ], true, true],
+-            [true, "TypeError", "TypeError"], [true, "TypeError", "TypeError"],
++            [true, "TypeError"], [true, "TypeError"],
+             "/pages/document.html", "", "document-value"
+         ]));
+     }
+@@ -8551,32 +8507,6 @@ mod tests {
+         .unwrap();
+     }
+ 
+-    #[tokio::test(flavor = "current_thread")]
+-    async fn worker_queues_messages_while_source_is_loading() {
+-        let mut rt = setup_runtime("<html><body></body></html>");
+-        rt.execute_script("worker-queued-messages", r#"
+-            globalThis.__workerReplies = [];
+-            const originalFetch = globalThis.fetch;
+-            let finishSource;
+-            globalThis.fetch = async () => ({ text: () => new Promise(resolve => { finishSource = resolve; }) });
+-            const worker = new Worker('https://example.com/worker.js');
+-            worker.onmessage = event => __workerReplies.push(event.data);
+-            worker.postMessage('first');
+-            worker.postMessage('second');
+-            setTimeout(() => {
+-                globalThis.fetch = originalFetch;
+-                finishSource('let count = 0; onmessage = event => postMessage([++count, event.data]);');
+-            }, 0);
+-        "#).unwrap();
+-        rt.run_event_loop_bounded(100).await.unwrap();
+-        assert_eq!(
+-            rt.evaluate("__workerReplies").unwrap(),
+-            serde_json::json!([[1, "first"], [2, "second"]])
+-        );
+-        rt.execute_script("worker-cleanup", "worker.terminate();")
+-            .unwrap();
+-    }
+-
+     #[tokio::test(flavor = "current_thread")]
+     async fn worker_termination_discards_queued_messages() {
+         let mut rt = setup_runtime("<html><body></body></html>");
+@@ -8706,7 +8636,7 @@ mod tests {
+         );
+         assert_eq!(
+             rt.evaluate("__workerErrors").unwrap(),
+-            serde_json::json!(["initialization failed"])
++            serde_json::json!(["Uncaught Error: initialization failed"])
+         );
+         rt.execute_script(
+             "worker-cleanup",
+diff --git a/crates/obscura-js/src/sync_fetch.rs b/crates/obscura-js/src/sync_fetch.rs
+index 32f1ecf6..6a4f32be 100644
+--- a/crates/obscura-js/src/sync_fetch.rs
++++ b/crates/obscura-js/src/sync_fetch.rs
+@@ -22,6 +22,8 @@ struct SyncRequest {
+     origin: String,
+     credentials: FetchCredentials,
+     allow_private_network: bool,
++    /// importScripts() may load a script from anywhere; a request may not.
++    cors: bool,
+ }
+ 
+ struct Hop { status: u16, status_text: String, headers: HashMap<String, String>, body: Vec<u8> }
+@@ -100,7 +102,8 @@ async fn perform(
+         let cross_origin = request_origin(request.url.as_str()).is_some_and(|origin| origin != request.origin);
+         let same_site = page.as_ref().is_some_and(|page| same_site(page, &request.url));
+         let mut headers: HashMap<String, String> = [
+-            ("accept", "*/*"), ("sec-fetch-dest", "empty"), ("sec-fetch-mode", "cors"),
++            ("accept", "*/*"), ("sec-fetch-dest", if request.cors { "empty" } else { "script" }),
++            ("sec-fetch-mode", if request.cors { "cors" } else { "no-cors" }),
+             ("sec-fetch-site", match (cross_origin, same_site) {
+                 (false, _) => "same-origin", (true, true) => "same-site", (true, false) => "cross-site",
+             }),
+@@ -112,7 +115,7 @@ async fn perform(
+         let cookies = request.credentials.allows(&request.origin, request.url.as_str())
+             .then_some(if same_site { SameSiteContext::SameSite } else { SameSiteContext::CrossSite });
+         let hop = transport.send(&jar, &request, &headers, cookies).await?;
+-        if cross_origin {
++        if cross_origin && request.cors {
+             let header = |name: &str| hop.headers.get(name).map(String::as_str).unwrap_or("");
+             if !cors_response_allows(request.credentials, &request.origin,
+                 header("access-control-allow-origin"), header("access-control-allow-credentials"))
+@@ -152,6 +155,7 @@ pub(crate) fn op_fetch_url_sync(
+     #[buffer] body: &[u8],
+     #[string] origin: String,
+     #[string] credentials: &str,
++    cors: bool,
+ ) -> String {
+     let failed = |reason: String| {
+         tracing::warn!("synchronous request to {url} failed: {reason}");
+@@ -178,7 +182,7 @@ pub(crate) fn op_fetch_url_sync(
+         headers: serde_json::from_str(headers_json).unwrap_or_default(),
+         body: body.to_vec(), origin,
+         credentials: FetchCredentials::parse(credentials),
+-        allow_private_network,
++        allow_private_network, cors,
+     };
+     drop(page);
+     let worker = std::thread::spawn(move || {
+diff --git a/crates/obscura-js/src/worker.rs b/crates/obscura-js/src/worker.rs
+new file mode 100644
+index 00000000..e71ad52b
+--- /dev/null
++++ b/crates/obscura-js/src/worker.rs
+@@ -0,0 +1,261 @@
++//! Dedicated workers: each one is its own runtime on its own thread, so it
++//! computes beside the page, and talks to it in serialized messages.
++
++use std::cell::RefCell;
++use std::collections::HashMap;
++use std::rc::Rc;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Arc, Mutex};
++
++use deno_core::{op2, CancelFuture, CancelHandle, OpState, Resource, ResourceId};
++use deno_error::JsErrorBox;
++use tokio::sync::mpsc;
++
++use crate::ops::SharedState;
++use crate::runtime::{IsolateHandle, ObscuraJsRuntime};
++
++/// A thread and a heap each; more than any page we have measured starts.
++const MAX_WORKERS: usize = 64;
++
++/// One structured-cloned value on its way between a page and its worker, or,
++/// with no `bytes`, an uncaught error (`note` holds its JSON).
++#[derive(serde::Serialize)]
++struct Received { note: String, #[serde(with = "serde_bytes_base64")] bytes: Vec<u8> }
++
++mod serde_bytes_base64 {
++    use base64::{engine::general_purpose::STANDARD, Engine as _};
++    pub fn serialize<S: serde::Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
++        serializer.serialize_str(&STANDARD.encode(bytes))
++    }
++}
++
++type Message = (String, Vec<u8>);
++
++#[derive(serde::Deserialize)]
++pub(crate) struct WorkerSpec {
++    url: String,
++    name: String,
++    module: bool,
++    source: String,
++    user_agent: String,
++    platform: String,
++    ua_platform: String,
++    ua_platform_version: String,
++    stealth: bool,
++}
++
++struct WorkerHandle {
++    to_worker: RefCell<Option<mpsc::UnboundedSender<Message>>>,
++    from_worker: tokio::sync::Mutex<mpsc::UnboundedReceiver<Message>>,
++    isolate: Arc<Mutex<Option<IsolateHandle>>>,
++    terminated: Arc<AtomicBool>,
++    cancel: Rc<CancelHandle>,
++}
++
++impl WorkerHandle {
++    fn terminate(&self) {
++        self.terminated.store(true, Ordering::SeqCst);
++        self.to_worker.borrow_mut().take();
++        let isolate = self.isolate.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        if let Some(isolate) = isolate.as_ref() { isolate.terminate_execution(); }
++        self.cancel.cancel();
++    }
++}
++
++impl Resource for WorkerHandle {
++    fn close(self: Rc<Self>) { self.terminate(); }
++}
++
++impl Drop for WorkerHandle {
++    fn drop(&mut self) { self.terminate(); }
++}
++
++/// The worker's end, in its own runtime's op state.
++struct WorkerLink {
++    to_page: mpsc::UnboundedSender<Message>,
++    from_page: Rc<tokio::sync::Mutex<mpsc::UnboundedReceiver<Message>>>,
++    closing: Rc<tokio::sync::Notify>,
++    closed: Rc<std::cell::Cell<bool>>,
++}
++
++/// What a worker shares with the page that started it.
++struct PageContext {
++    proxy: Option<String>,
++    allow_private_network: bool,
++    cookie_jar: Arc<obscura_net::CookieJar>,
++    indexed_db: Arc<crate::indexed_db::IndexedDbStorage>,
++    blob_urls: HashMap<String, (String, Vec<u8>)>,
++    #[cfg(feature = "stealth")]
++    stealth: Option<obscura_net::StealthPlatform>,
++}
++
++#[op2]
++#[smi]
++pub(crate) fn op_worker_spawn(
++    state: &mut OpState,
++    #[serde] spec: WorkerSpec,
++) -> Result<ResourceId, JsErrorBox> {
++    let live = state.resource_table.names().filter(|(_, name)| name.contains("WorkerHandle")).count();
++    if live >= MAX_WORKERS {
++        return Err(JsErrorBox::generic("too many workers"));
++    }
++    let context = {
++        let page = state.borrow::<SharedState>().borrow();
++        let http = page.http_client.as_ref();
++        PageContext {
++            proxy: http.and_then(|client| client.proxy_url()).map(str::to_string),
++            allow_private_network: http.is_some_and(|client| client.allow_private_network),
++            cookie_jar: page.cookie_jar.clone().unwrap_or_default(),
++            indexed_db: page.indexed_db.clone(),
++            blob_urls: page.blob_urls.clone(),
++            #[cfg(feature = "stealth")]
++            stealth: page.stealth_client.as_ref().map(|client| client.platform()),
++        }
++    };
++    let (to_worker, from_page) = mpsc::unbounded_channel();
++    let (to_page, from_worker) = mpsc::unbounded_channel();
++    let isolate = Arc::new(Mutex::new(None));
++    let terminated = Arc::new(AtomicBool::new(false));
++    let thread = (isolate.clone(), terminated.clone());
++    std::thread::Builder::new()
++        .name("obscura-worker".into())
++        .stack_size(8 * 1024 * 1024)
++        .spawn(move || {
++            let (isolate, terminated) = thread;
++            let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
++                Ok(runtime) => runtime,
++                Err(error) => { tracing::error!("worker runtime: {error}"); return; }
++            };
++            runtime.block_on(tokio::task::LocalSet::new().run_until(
++                run(spec, context, to_page, from_page, isolate, terminated)));
++        })
++        .map_err(|error| JsErrorBox::generic(error.to_string()))?;
++    Ok(state.resource_table.add(WorkerHandle {
++        to_worker: RefCell::new(Some(to_worker)),
++        from_worker: tokio::sync::Mutex::new(from_worker),
++        isolate, terminated, cancel: CancelHandle::new_rc(),
++    }))
++}
++
++async fn run(
++    spec: WorkerSpec,
++    context: PageContext,
++    to_page: mpsc::UnboundedSender<Message>,
++    from_page: mpsc::UnboundedReceiver<Message>,
++    isolate: Arc<Mutex<Option<IsolateHandle>>>,
++    terminated: Arc<AtomicBool>,
++) {
++    let mut js = ObscuraJsRuntime::with_base_url_and_proxy(&spec.url, context.proxy.clone());
++    *isolate.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(js.isolate_handle());
++    if terminated.load(Ordering::SeqCst) { return; }
++    js.set_url(&spec.url);
++    js.set_user_agent(&spec.user_agent);
++    js.set_platform(&spec.platform, &spec.ua_platform, &spec.ua_platform_version);
++    js.set_stealth(spec.stealth);
++    js.set_cookie_jar(context.cookie_jar.clone());
++    js.set_indexed_db(context.indexed_db);
++    // Connections belong to the thread that opened them, so a worker has its own.
++    let http = obscura_net::ObscuraHttpClient::with_full_options(
++        context.cookie_jar.clone(), context.proxy.as_deref(), context.allow_private_network);
++    http.set_user_agent(&spec.user_agent).await;
++    js.set_http_client(Arc::new(http));
++    #[cfg(feature = "stealth")]
++    if let Some(platform) = context.stealth {
++        js.set_stealth_client(Arc::new(obscura_net::StealthHttpClient::with_proxy_and_platform(
++            context.cookie_jar, context.proxy.as_deref(), context.allow_private_network, platform,
++        ).with_user_agent(Some(spec.user_agent.clone()))));
++    }
++    js.set_dom(obscura_dom::parse_html(""));
++    let mut blob_urls = context.blob_urls;
++    if spec.module && spec.url.starts_with("blob:") {
++        blob_urls.insert(spec.url.clone(), ("text/javascript".into(), spec.source.clone().into_bytes()));
++    }
++    js.set_blob_urls(blob_urls);
++    let closed = Rc::new(std::cell::Cell::new(false));
++    js.put_op_state(WorkerLink {
++        to_page: to_page.clone(),
++        from_page: Rc::new(tokio::sync::Mutex::new(from_page)),
++        closing: Rc::default(),
++        closed: closed.clone(),
++    });
++    let _ = js.execute_script("<worker>", "globalThis.__obscura_workerScope = true;");
++    js.run_page_init();
++    let name = serde_json::to_string(&spec.name).unwrap_or_else(|_| "\"\"".into());
++    let started = js.execute_script("<worker>",
++        &format!("globalThis.__obscura_becomeWorker({name}, {});", spec.module));
++    if let Err(error) = started {
++        tracing::error!("worker global scope: {error}");
++        return;
++    }
++    let ran = if spec.module {
++        js.load_module(&spec.url, 24 * 60 * 60 * 1000).await
++    } else {
++        js.execute_script(&spec.url, &spec.source)
++    };
++    if let Err(error) = ran {
++        tracing::warn!("worker script error ({}): {error}", spec.url);
++        // A classic script's own exception was already reported by its realm.
++        if spec.module {
++            let _ = to_page.send((serde_json::json!({ "message": error }).to_string(), Vec::new()));
++        }
++    }
++    // Messages may be read from here on, even after a script that threw.
++    let _ = js.execute_script("<worker>", "globalThis.__obscura_workerReady();");
++    while !closed.get() && !terminated.load(Ordering::SeqCst) {
++        if let Err(error) = js.run_event_loop().await {
++            if crate::runtime::is_fatal_event_loop_error(&error) { break; }
++            tracing::warn!("worker task error: {error}");
++        }
++    }
++    isolate.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
++}
++
++#[op2(fast)]
++pub(crate) fn op_worker_post(state: &OpState, rid: u32, #[string] note: String, #[buffer] bytes: &[u8]) {
++    let Ok(worker) = state.resource_table.get::<WorkerHandle>(rid) else { return };
++    let sender = worker.to_worker.borrow();
++    // A worker that has ended drops messages, as a browser does.
++    if let Some(sender) = sender.as_ref() { let _ = sender.send((note, bytes.to_vec())); }
++}
++
++#[op2]
++#[serde]
++pub(crate) async fn op_worker_next(state: Rc<RefCell<OpState>>, rid: u32) -> Option<Received> {
++    let worker = state.borrow().resource_table.get::<WorkerHandle>(rid).ok()?;
++    let cancel = worker.cancel.clone();
++    let (note, bytes) = async { worker.from_worker.lock().await.recv().await }
++        .or_cancel(cancel).await.ok()??;
++    Some(Received { note, bytes })
++}
++
++#[op2(fast)]
++pub(crate) fn op_worker_self_post(state: &OpState, #[string] note: String, #[buffer] bytes: &[u8]) {
++    let _ = state.borrow::<WorkerLink>().to_page.send((note, bytes.to_vec()));
++}
++
++#[op2]
++#[serde]
++pub(crate) async fn op_worker_self_next(state: Rc<RefCell<OpState>>) -> Option<Received> {
++    let (incoming, closing) = {
++        let state = state.borrow();
++        let link = state.borrow::<WorkerLink>();
++        if link.closed.get() { return None; }
++        (link.from_page.clone(), link.closing.clone())
++    };
++    let received = tokio::select! {
++        received = async { incoming.lock().await.recv().await } => received,
++        () = closing.notified() => None,
++    };
++    let Some((note, bytes)) = received else {
++        state.borrow().borrow::<WorkerLink>().closed.set(true);
++        return None;
++    };
++    Some(Received { note, bytes })
++}
++
++#[op2(fast)]
++pub(crate) fn op_worker_self_close(state: &OpState) {
++    let link = state.borrow::<WorkerLink>();
++    link.closed.set(true);
++    link.closing.notify_one();
++}
+diff --git a/crates/obscura-js/tests/frame_posted_messages.rs b/crates/obscura-js/tests/frame_posted_messages.rs
+index 9ddfe6bd..dd043641 100644
+--- a/crates/obscura-js/tests/frame_posted_messages.rs
++++ b/crates/obscura-js/tests/frame_posted_messages.rs
+@@ -150,8 +150,18 @@ async fn transferred_port_in_empty_named_property_keeps_its_path() {
+         parent.postMessage({'': channel.port2}, '*', [channel.port2]);").unwrap();
+     let queued = parent.take_pending_frame_messages();
+     assert_eq!(queued.len(), 1);
+-    let packet: serde_json::Value = serde_json::from_str(&queued[0].data_json).unwrap();
+-    assert_eq!(packet["p"][0][0], serde_json::json!(["v", ""]));
++    let message = &queued[0];
++    parent.execute_script("delivery", &format!(
++        "addEventListener('message', event => received = [Object.keys(event.data), event.data[''] === event.ports[0]]); \
++         __obscura_deliverMessage({}, {}, {}, '*', {}, {});",
++        serde_json::to_string(&message.data_json).unwrap(),
++        serde_json::to_string(&message.origin).unwrap(),
++        message.source_frame_id,
++        message.source_context_id.map_or(-1i64, i64::from),
++        message.port_transfer_id,
++    )).unwrap();
++    parent.run_event_loop().await.unwrap();
++    assert_eq!(parent.evaluate("received").unwrap(), serde_json::json!([[""], true]));
+ }
+ 
+ #[tokio::test(flavor = "current_thread")]
+diff --git a/crates/obscura/tests/stale_frame_metadata.rs b/crates/obscura/tests/stale_frame_metadata.rs
+index 68955982..ab604271 100644
+--- a/crates/obscura/tests/stale_frame_metadata.rs
++++ b/crates/obscura/tests/stale_frame_metadata.rs
+@@ -335,13 +335,13 @@ async fn rejected_frame_keeps_metadata_without_aliasing_root_or_retaining_realm_
+         pending.contentWindow.postMessage({get value(){conversions++;return 7;}},
+             {toString(){conversions++;return '*';}});
+         const cyclic = {}; cyclic.self = cyclic;
+-        let cloneError = false;
++        let cloned = true;
+         try {pending.contentWindow.postMessage(cyclic, '*');}
+-        catch (error) {cloneError = error.name === 'DataCloneError';}
++        catch (error) {cloned = false;}
+         return [frames.length, pending.contentWindow !== window,
+             pending._iframeWin !== window,
+             Object.keys(__obscura_frameWindows).length,
+-            Object.keys(__obscura_frameElements).length, conversions, cloneError,
++            Object.keys(__obscura_frameElements).length, conversions, cloned,
+             pending.contentWindow === frames[owners.indexOf(pending)]];
+     })()"#), json!([2, true, true, 1, 1, 1, true, true]));
+ }
+-- 
+2.54.0 (Apple Git-157)
+

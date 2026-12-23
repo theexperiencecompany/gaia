@@ -1,0 +1,216 @@
+From 1fe34db14bafceb6427389c57cae6c3517832675 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 03:03:40 +0530
+Subject: [PATCH 70/78] fix(layout): hidden overlays no longer take clicks;
+ z-index takes math functions
+
+Hit testing read only a box's own visibility declaration. A forced break also
+ends a nowrap line.
+---
+ .../src/chrome_geometry_tests.rs              | 27 ++++++++++
+ crates/obscura-render/src/dom.rs              | 49 ++++++++++---------
+ crates/obscura-render/src/paint.rs            |  2 +-
+ crates/obscura-render/src/style.rs            | 20 ++++++--
+ 4 files changed, 71 insertions(+), 27 deletions(-)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index a29a3283..22aee2e4 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -523,3 +523,30 @@ fn capped_images_keep_their_ratio_when_floated_or_blocks() {
+         ],
+     );
+ }
++
++#[test]
++fn a_forced_break_ends_a_line_that_may_not_wrap() {
++    check(
++        r#"<div style="width:100px;white-space:nowrap"><i id="box" style="display:inline-block;width:80px;height:30px"></i><br><i id="next" style="display:inline-block;width:80px;height:20px"></i></div>"#,
++        &[("box", [0.0, 0.0, 80.0, 30.0]), ("next", [0.0, ANY, 80.0, 20.0])],
++    );
++}
++
++#[test]
++fn hidden_overlays_and_computed_z_indexes_are_honoured_by_hit_testing() {
++    let tree = page(
++        r#"<a id="link" style="display:block;height:40px"></a>
++           <div style="position:fixed;inset:0;visibility:hidden;z-index:9"><div style="height:600px"></div></div>
++           <div style="position:relative;height:50px"><div style="position:absolute;inset:0;z-index:100"></div><div id="raised" style="position:absolute;inset:0;z-index:calc(100 + 1)"></div><div style="position:absolute;inset:0;z-index:100"></div></div>"#,
++    );
++    let mut cache = crate::RenderResourceCache::default();
++    let prepared = crate::prepare_dom(&tree, VIEWPORT, None, &mut cache).unwrap();
++    let scroll = prepared.resolve_scroll_state(&tree, (0.0, 0.0), &HashMap::new());
++    for (point, id) in [((20.0, 20.0), "link"), ((20.0, 60.0), "raised")] {
++        assert_eq!(
++            prepared.hit_test(&tree, &scroll, point.0, point.1),
++            tree.get_element_by_id(id),
++            "{point:?} should hit #{id}"
++        );
++    }
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index a8f0449c..3cadda3a 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -14684,6 +14684,10 @@ fn build_mixed_block(
+                     }
+                 }
+                 let mut atoms: Vec<taffy::NodeId> = Vec::new();
++                // A line that may not wrap cannot hold a full-width breaker, so
++                // each forced break there starts a line box of its own.
++                let nowrap = is_nowrap(style);
++                let mut broken_lines: Vec<Vec<taffy::NodeId>> = Vec::new();
+                 let collapse_after_break = matches!(
+                     style.white_space.unwrap_or_default(),
+                     crate::WhiteSpace::Normal | crate::WhiteSpace::NoWrap,
+@@ -14737,7 +14741,11 @@ fn build_mixed_block(
+                             },
+                             ..Default::default()
+                         };
+-                        atoms.push(taffy_tree.new_leaf(breaker_style).ok()?);
++                        if nowrap {
++                            broken_lines.push(std::mem::take(&mut atoms));
++                        } else {
++                            atoms.push(taffy_tree.new_leaf(breaker_style).ok()?);
++                        }
+                         after_break = collapse_after_break;
+                     } else {
+                         if after_break && tree.borrow_node(rc).is_some_and(|node| {
+@@ -14789,24 +14797,21 @@ fn build_mixed_block(
+                     atoms.extend(after_leaves.iter().copied());
+                     after_pending = false;
+                 }
+-                if atoms.is_empty() {
+-                    // Whitespace-only run between blocks: no anonymous box.
+-                    continue;
+-                }
+-                let wrapper_style = run_wrapper_style(style, has_text_strut);
+-                for &atom in &atoms {
+-                    // A line overflows; it never squeezes an atomic box below
+-                    // the width it was given.
+-                    let mut item = taffy_tree.style(atom).ok()?.clone();
+-                    if wrapper_style.flex_wrap == taffy::FlexWrap::NoWrap
+-                        || !item.size.width.is_auto()
+-                    {
+-                        item.flex_shrink = 0.0;
+-                        taffy_tree.set_style(atom, item).ok()?;
++                // A run of only whitespace between blocks makes no line.
++                broken_lines.push(atoms);
++                for line in broken_lines.into_iter().filter(|line| !line.is_empty()) {
++                    for &atom in &line {
++                        // A line overflows; it never squeezes an atomic box
++                        // below the width it was given.
++                        let mut item = taffy_tree.style(atom).ok()?.clone();
++                        if nowrap || !item.size.width.is_auto() {
++                            item.flex_shrink = 0.0;
++                            taffy_tree.set_style(atom, item).ok()?;
++                        }
+                     }
++                    let wrapper_style = run_wrapper_style(style, has_text_strut);
++                    child_ids.push(taffy_tree.new_with_children(wrapper_style, &line).ok()?);
+                 }
+-                let wrapper = taffy_tree.new_with_children(wrapper_style, &atoms).ok()?;
+-                child_ids.push(wrapper);
+             }
+         }
+     }
+@@ -15074,6 +15079,10 @@ pub(crate) fn flatten_boxless_inline_children(
+     }
+ }
+ 
++fn is_nowrap(style: &crate::LayoutStyle) -> bool {
++    matches!(style.white_space, Some(crate::WhiteSpace::NoWrap | crate::WhiteSpace::Pre))
++}
++
+ /// Style for a single-leaf inline run: a block-level box that fills the
+ /// containing block's width, with height from the shaped text (measure fn).
+ fn run_leaf_style() -> taffy::Style {
+@@ -15094,10 +15103,6 @@ fn run_leaf_style() -> taffy::Style {
+ /// justify-content, exactly as the old whole-container
+ /// promotion did, but scoped to the run so sibling blocks stay full width.
+ fn run_wrapper_style(parent: &crate::LayoutStyle, has_text_strut: bool) -> taffy::Style {
+-    let nowrap = matches!(
+-        parent.white_space,
+-        Some(crate::WhiteSpace::NoWrap | crate::WhiteSpace::Pre)
+-    );
+     let justify = match parent.text_align {
+         Some(taffy::AlignItems::FLEX_END) => Some(taffy::JustifyContent::FLEX_END),
+         Some(taffy::AlignItems::CENTER) => Some(taffy::JustifyContent::CENTER),
+@@ -15113,7 +15118,7 @@ fn run_wrapper_style(parent: &crate::LayoutStyle, has_text_strut: bool) -> taffy
+         direction: parent.direction.unwrap_or(taffy::Direction::Ltr),
+         display: taffy::style::Display::Flex,
+         flex_direction: taffy::FlexDirection::Row,
+-        flex_wrap: if nowrap { taffy::FlexWrap::NoWrap } else { taffy::FlexWrap::Wrap },
++        flex_wrap: if is_nowrap(parent) { taffy::FlexWrap::NoWrap } else { taffy::FlexWrap::Wrap },
+         // Text and atomic boxes share a baseline near the bottom of the line.
+         align_items: Some(taffy::AlignItems::FLEX_END),
+         justify_content: justify,
+diff --git a/crates/obscura-render/src/paint.rs b/crates/obscura-render/src/paint.rs
+index f530dfdd..61c43138 100644
+--- a/crates/obscura-render/src/paint.rs
++++ b/crates/obscura-render/src/paint.rs
+@@ -2065,7 +2065,7 @@ impl PreparedRender {
+             };
+             if style.display == crate::Display::None
+                 || style.display_contents
+-                || style.visibility_hidden.unwrap_or(false)
++                || style.computed_visibility_hidden
+                 || style.pointer_events_none.unwrap_or(false)
+             {
+                 continue;
+diff --git a/crates/obscura-render/src/style.rs b/crates/obscura-render/src/style.rs
+index 8495dd85..8a2b3e7b 100644
+--- a/crates/obscura-render/src/style.rs
++++ b/crates/obscura-render/src/style.rs
+@@ -927,6 +927,18 @@ fn legacy_display(value: &str) -> String {
+     single.to_string()
+ }
+ 
++/// A CSS `<integer>`: a literal, or a math function rounded to the nearest one.
++fn css_integer(value: &str) -> Option<i32> {
++    let value = value.trim();
++    value.parse().ok().or_else(|| {
++        let number = value
++            .contains('(')
++            .then(|| resolve_contextual_length(value, 16.0, 16.0, 0.0, 0.0, 0.0))
++            .flatten()?;
++        number.is_finite().then(|| (number + 0.5).floor() as i32)
++    })
++}
++
+ /// Advance of `0` in the bundled sans face, in ems: the used size of `1ch`.
+ const ZERO_ADVANCE_EM: f32 = 0.556;
+ 
+@@ -1640,7 +1652,7 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+             }
+         }
+         "order" => {
+-            if let Ok(order) = value.trim().parse::<i32>() {
++            if let Some(order) = css_integer(value) {
+                 style.order = order;
+             }
+         }
+@@ -1894,7 +1906,7 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+         "z-index" => {
+             style.z_index = match value.trim() {
+                 "auto" | "inherit" | "initial" => None,
+-                v => v.parse::<i32>().ok(),
++                v => css_integer(v),
+             };
+         }
+         "clear" => {
+@@ -3301,9 +3313,9 @@ fn supports_conservative_known_value(name: &str, value: &str) -> bool {
+                     .is_ok_and(|number| number >= 0.0)
+         }
+         "flex" => supports_flex_value(value),
+-        "order" => value.trim().parse::<i32>().is_ok(),
++        "order" => css_integer(value).is_some(),
+         "opacity" => finite_number(value),
+-        "z-index" => lower == "auto" || value.trim().parse::<i32>().is_ok(),
++        "z-index" => lower == "auto" || css_integer(value).is_some(),
+         "clear" => matches!(
+             lower.as_str(),
+             "none" | "left" | "right" | "both" | "inline-start" | "inline-end"
+-- 
+2.54.0 (Apple Git-157)
+

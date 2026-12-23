@@ -1,0 +1,240 @@
+From c00d10e5b763f4cce4428c7ac726f3cf0b3d087b Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 10:12:58 +0530
+Subject: [PATCH 53/78] perf(scripts): async and inserted scripts share their
+ compiled code between pages
+
+---
+ crates/obscura-js/js/bootstrap.js |   2 +-
+ crates/obscura-js/src/ops.rs      |  14 ++-
+ crates/obscura-js/src/runtime.rs  | 137 ++++++++++++++++++++++--------
+ 3 files changed, 113 insertions(+), 40 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 36ea1a17..7f309631 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -516,7 +516,7 @@ function __startDynClassicFetch(task) {
+   );
+ }
+ function _executeClassicScript(source, url = '') {
+-  __obscuraCore.ops.op_execute_classic_script(_executeClassicScript, source, url);
++  __obscuraCore.ops.op_execute_classic_script(_executeClassicScript, source, url, url && _domParse('document_url') || '');
+ }
+ async function __runDynScriptTask(task) {
+   try {
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index 7211b007..db3e6b51 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -2598,6 +2598,7 @@ fn op_execute_classic_script<'s, 'i>(
+     realm: v8::Local<'s, v8::Object>,
+     source: v8::Local<'s, v8::String>,
+     name: v8::Local<'s, v8::String>,
++    #[string] document: &str,
+ ) -> Result<(), deno_error::JsErrorBox> {
+     // Bound ops live in main; use the private caller's creation realm for frames.
+     let context = realm.get_creation_context(scope)
+@@ -2607,8 +2608,17 @@ fn op_execute_classic_script<'s, 'i>(
+     // inline one has none, and its imports resolve against the document.
+     let origin = v8::ScriptOrigin::new(scope, name.into(), 0, 0, false, 0, None,
+         false, false, false, None);
+-    if let Some(script) = v8::Script::compile(scope, source, Some(&origin)) {
+-        let _ = script.run(scope);
++    let url = name.to_rust_string_lossy(scope);
++    // Matching a shared compilation takes the text; the rest runs without a copy.
++    let text = if crate::runtime::ClassicCode::is_shared(&url, source.length()) {
++        source.to_rust_string_lossy(scope)
++    } else {
++        String::new()
++    };
++    let code = crate::runtime::ClassicCode::new(document, &url, &text);
++    if let Some((script, shared)) = code.compile(scope, source, &origin) {
++        let ran = script.run(scope).is_some();
++        if ran && !shared { code.remember(scope, script); }
+     }
+     Ok(())
+ }
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 459773d4..6b115014 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -195,6 +195,69 @@ fn remember_classic_code(origin: &str, name: &str, source: &str, data: &[u8]) {
+     });
+ }
+ 
++/// A classic script and its compiled form, shared by the pages of one origin.
++/// Only serialized compilation data is reused, never a context or live value.
++/// Exact source matching also protects same-URL, same-length edits that V8's
++/// cache validation alone does not identify. Internal and eval snippets and
++/// opaque document origins do not enter this process-wide cache.
++pub(crate) struct ClassicCode<'a> {
++    origin: Option<String>,
++    name: &'a str,
++    text: &'a str,
++    cached: Option<std::sync::Arc<[u8]>>,
++}
++
++impl<'a> ClassicCode<'a> {
++    pub(crate) fn is_shared(name: &str, length: usize) -> bool {
++        length >= 4096 && length <= CLASSIC_CODE_CACHE_BYTES / 2
++            && url::Url::parse(name).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
++    }
++
++    pub(crate) fn new(document: &str, name: &'a str, text: &'a str) -> Self {
++        let origin = Self::is_shared(name, text.len())
++            .then(|| url::Url::parse(document).ok())
++            .flatten()
++            .filter(|url| matches!(url.scheme(), "http" | "https"))
++            .map(|url| url.origin().ascii_serialization());
++        let cached = origin.as_deref().and_then(|origin| cached_classic_code(origin, name, text));
++        Self { origin, name, text, cached }
++    }
++
++    /// The compiled script, and whether the shared compilation served it.
++    pub(crate) fn compile<'s, 'i>(
++        &self,
++        scope: &v8::PinScope<'s, 'i>,
++        source: v8::Local<'s, v8::String>,
++        origin: &v8::ScriptOrigin<'s>,
++    ) -> Option<(v8::Local<'s, v8::Script>, bool)> {
++        let mut compilation = match self.cached.as_deref() {
++            Some(bytes) => v8::script_compiler::Source::new_with_cached_data(
++                source, Some(origin), v8::script_compiler::CachedData::new(bytes)),
++            None => v8::script_compiler::Source::new(source, Some(origin)),
++        };
++        let script = v8::script_compiler::compile(
++            scope, &mut compilation,
++            if self.cached.is_some() { v8::script_compiler::CompileOptions::ConsumeCodeCache }
++            else { v8::script_compiler::CompileOptions::NoCompileOptions },
++            v8::script_compiler::NoCacheReason::NoReason,
++        )?;
++        let accepted = compilation.get_cached_data().is_some_and(|data| !data.rejected());
++        #[cfg(test)]
++        if accepted {
++            CLASSIC_CODE_CACHE_ACCEPTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        }
++        Some((script, accepted))
++    }
++
++    /// Share what V8 compiled, including the functions the script has run.
++    pub(crate) fn remember<'s, 'i>(&self, scope: &v8::PinScope<'s, 'i>, script: v8::Local<'s, v8::Script>) {
++        let Some(origin) = self.origin.as_deref() else { return };
++        if let Some(data) = script.get_unbound_script(scope).create_code_cache() {
++            remember_classic_code(origin, self.name, self.text, &data);
++        }
++    }
++}
++
+ /// Enter a tokio runtime context when the caller is not already in one.
+ ///
+ /// deno_core registers each isolate with the tokio handle current at
+@@ -3931,19 +3994,8 @@ impl ObscuraJsRuntime {
+ 
+     fn execute_classic_script(&mut self, name: &str, source: &str) -> Result<(), String> {
+         self.begin_javascript_task();
+-        let script_url = name.to_string();
+-        // Reuse only serialized compilation data, never a context or live value.
+-        // Exact source matching also protects same-URL, same-length edits that
+-        // V8's cache validation alone does not identify. Internal/eval snippets
+-        // and opaque document origins do not enter this process-wide cache.
+-        let cache_origin = (source.len() >= 4096 && source.len() <= CLASSIC_CODE_CACHE_BYTES / 2
+-            && url::Url::parse(name).is_ok_and(|url| matches!(url.scheme(), "http" | "https")))
+-            .then(|| url::Url::parse(&self.state.borrow().url).ok())
+-            .flatten()
+-            .filter(|url| matches!(url.scheme(), "http" | "https"))
+-            .map(|url| url.origin().ascii_serialization());
+-        let cached = cache_origin.as_deref().and_then(|origin| cached_classic_code(origin, name, source));
+-        let source_text = source;
++        let document = self.state.borrow().url.clone();
++        let code = ClassicCode::new(&document, name, source);
+         // JsRuntime::execute_script in deno_core 0.350 restricts `name` to a
+         // &'static str. Browser script URLs are runtime data, and V8 uses this
+         // origin as import()'s referrer, so compile in the runtime's main
+@@ -3973,18 +4025,8 @@ impl ObscuraJsRuntime {
+                 None,
+             );
+             v8::tc_scope!(let tc_scope, scope);
+-            let mut compilation = match cached.as_deref() {
+-                Some(bytes) => v8::script_compiler::Source::new_with_cached_data(
+-                    source, Some(&origin), v8::script_compiler::CachedData::new(bytes)),
+-                None => v8::script_compiler::Source::new(source, Some(&origin)),
+-            };
+-            let script = v8::script_compiler::compile(
+-                tc_scope, &mut compilation,
+-                if cached.is_some() { v8::script_compiler::CompileOptions::ConsumeCodeCache }
+-                else { v8::script_compiler::CompileOptions::NoCompileOptions },
+-                v8::script_compiler::NoCacheReason::NoReason,
+-            );
+-            let Some(script) = script else {
++            let compiled = code.compile(tc_scope, source, &origin);
++            let Some((script, cache_accepted)) = compiled else {
+                 if tc_scope.is_execution_terminating() {
+                     tc_scope.cancel_terminate_execution();
+                     return Err("JS error: Uncaught Error: execution terminated".to_string());
+@@ -4004,22 +4046,11 @@ impl ObscuraJsRuntime {
+                     None => Err("JS error: script execution failed without an exception".to_string()),
+                 };
+             }
+-            let cache_accepted = compilation.get_cached_data().is_some_and(|data| !data.rejected());
+-            #[cfg(test)]
+-            if cache_accepted {
+-                CLASSIC_CODE_CACHE_ACCEPTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+-            }
+             // A browser runs the microtask checkpoint at the end of each task.
+             // queueMicrotask/observer delivery from this script is observable
+             // to the caller (canvas damage, resize/intersection bookkeeping).
+             tc_scope.perform_microtask_checkpoint();
+-            if !cache_accepted {
+-                if let Some(cache_origin) = cache_origin.as_deref() {
+-                    if let Some(data) = script.get_unbound_script(tc_scope).create_code_cache() {
+-                        remember_classic_code(cache_origin, &script_url, source_text, &data);
+-                    }
+-                }
+-            }
++            if !cache_accepted { code.remember(tc_scope, script); }
+             Ok(())
+         })();
+         // The checkpoint ends the task whether or not the script threw.
+@@ -6642,6 +6673,38 @@ mod tests {
+         })"#).unwrap(), serde_json::json!(true));
+     }
+ 
++    #[tokio::test(flavor = "current_thread")]
++    async fn inserted_scripts_share_their_compilation_between_pages() {
++        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
++        let address = listener.local_addr().unwrap();
++        std::thread::spawn(move || {
++            use std::io::{Read as _, Write as _};
++            let body = format!("{}globalThis.answer = f7();",
++                (0..256).map(|i| format!("function f{i}(){{return {i};}}")).collect::<String>());
++            for mut stream in listener.incoming().flatten() {
++                let _ = stream.read(&mut [0u8; 2048]);
++                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
++            }
++        });
++        for _ in 0..2 {
++            let url = format!("http://{address}/page");
++            let mut rt = ObscuraJsRuntime::with_base_url(&url);
++            rt.set_dom(parse_html("<html><head></head><body></body></html>"));
++            rt.set_url(&url);
++            rt.set_http_client(std::sync::Arc::new(obscura_net::ObscuraHttpClient::with_full_options(
++                std::sync::Arc::new(obscura_net::CookieJar::new()), None, true,
++            )));
++            rt.run_page_init();
++            let result = rt.call_function_on_for_cdp(r#"async () => {
++                const script = document.createElement('script'); script.src = '/app.js';
++                await new Promise(resolve => { script.onload = resolve; script.onerror = resolve; document.head.append(script); });
++                return globalThis.answer;
++            }"#, None, &[], true, true).await.unwrap();
++            assert_eq!(result.value.unwrap(), serde_json::json!(7.0));
++        }
++        assert_eq!(super::CLASSIC_CODE_CACHE_ACCEPTED.load(std::sync::atomic::Ordering::Relaxed), 1);
++    }
++
+     #[test]
+     fn classic_code_cache_reuses_compilation_not_page_state() {
+         use std::sync::atomic::Ordering;
+-- 
+2.54.0 (Apple Git-157)
+

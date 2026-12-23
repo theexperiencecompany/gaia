@@ -1,0 +1,168 @@
+From 9839d80fcc1902b4b46055e9a2a563001c198a9c Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:20:11 +0530
+Subject: [PATCH 63/78] fix(layout): canvas attributes are its natural size;
+ generated content shares a line
+
+Percentages below a percent height resolve against the resolved height.
+---
+ .../src/chrome_geometry_tests.rs              | 24 ++++++++
+ crates/obscura-render/src/dom.rs              | 58 +++++++++++++++++--
+ crates/obscura-render/tests/layout_test.rs    |  3 +-
+ 3 files changed, 78 insertions(+), 7 deletions(-)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index 648669a7..b89dde57 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -434,3 +434,27 @@ fn a_float_elsewhere_does_not_leave_percent_heights_unresolved() {
+         &[("image", [0.0, 10.0, 100.0, 100.0])],
+     );
+ }
++
++#[test]
++fn frames_and_canvases_keep_their_natural_size() {
++    check(
++        r#"<iframe id="frame" style="display:block"></iframe>
++           <canvas id="canvas" style="display:block" width="80" height="40"></canvas>
++           <div style="height:100px"><canvas id="scaled" style="height:100%" width="384" height="384"></canvas></div>"#,
++        &[
++            ("frame", [0.0, 0.0, 304.0, 154.0]),
++            ("canvas", [0.0, 154.0, 80.0, 40.0]),
++            ("scaled", [0.0, 194.0, 100.0, 100.0]),
++        ],
++    );
++}
++
++#[test]
++fn before_and_after_content_share_a_line() {
++    let tree = page(
++        r#"<style>#box{display:inline-block;white-space:nowrap}#box::before{content:"A B"}#box::after{content:"C D"}</style><div id="box"></div>"#,
++    );
++    let laid = layout_dom(&tree, VIEWPORT);
++    let [_, _, _, height] = rect(&tree, &laid, "box");
++    assert!((height - 20.0).abs() <= 1.0, "one 20px line, got {height}");
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index ee779a10..cfc73261 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -1972,7 +1972,11 @@ fn resolve_inline_percentage_heights(
+         let Ok(layout) = taffy_tree.layout(node) else {
+             return;
+         };
+-        let own_content_height = layout.content_box_height().max(0.0);
++        let mut own_content_height = layout.content_box_height().max(0.0);
++        let block_edges = layout.padding.top
++            + layout.padding.bottom
++            + layout.border.top
++            + layout.border.bottom;
+         let dom_id = id_map.get(&node).copied();
+ 
+         let percent = dom_id
+@@ -2014,8 +2018,14 @@ fn resolve_inline_percentage_heights(
+             {
+                 if let Ok(current) = taffy_tree.style(node) {
+                     let mut resolved = current.clone();
+-                    resolved.size.height =
+-                        taffy::Dimension::length((percent * containing_block_height).max(0.0));
++                    let height = (percent * containing_block_height).max(0.0);
++                    resolved.size.height = taffy::Dimension::length(height);
++                    // Percentages below resolve against this height, not the
++                    // preliminary one.
++                    own_content_height = match resolved.box_sizing {
++                        taffy::BoxSizing::ContentBox => height,
++                        taffy::BoxSizing::BorderBox => (height - block_edges).max(0.0),
++                    };
+                     if taffy_tree.set_style(node, resolved).is_ok() {
+                         *changed = true;
+                     }
+@@ -2443,7 +2453,9 @@ fn apply_presentational_hints(node: &obscura_dom::tree::Node, style: &mut crate:
+     if let Some(bgcolor) = node.get_attribute("bgcolor") {
+         crate::style::apply_inline(style, &format!("background-color: {}", bgcolor));
+     }
+-    if let Some(width) = node.get_attribute("width") {
++    // A canvas's attributes are its bitmap size, not presentational hints.
++    let maps_dimensions = !node.as_element().is_some_and(|name| name.local.as_ref() == "canvas");
++    if let Some(width) = node.get_attribute("width").filter(|_| maps_dimensions) {
+         if width.chars().all(|c| c.is_ascii_digit()) {
+             crate::style::apply_inline(style, &format!("width: {}px", width));
+         } else {
+@@ -2461,7 +2473,7 @@ fn apply_presentational_hints(node: &obscura_dom::tree::Node, style: &mut crate:
+             crate::style::apply_inline(style, &format!("border-spacing: {}px", cellspacing));
+         }
+     }
+-    if let Some(height) = node.get_attribute("height") {
++    if let Some(height) = node.get_attribute("height").filter(|_| maps_dimensions) {
+         if height.chars().all(|c| c.is_ascii_digit()) {
+             crate::style::apply_inline(style, &format!("height: {}px", height));
+         } else {
+@@ -13742,9 +13754,37 @@ fn build(
+             has_controls,
+             has_embed_source,
+         ) {
++            let is_bitmap = matches!(_name.local.as_ref(), "canvas" | "video");
++            let (width, height) = if _name.local.as_ref() == "canvas" {
++                let attribute = |name| tree.with_node(id, |node| {
++                    node.get_attribute(name).and_then(|value| value.trim().parse::<u32>().ok())
++                }).flatten().map(|value| value as f32);
++                (attribute("width").unwrap_or(width), attribute("height").unwrap_or(height))
++            } else {
++                (width, height)
++            };
++            // An auto width is the natural one; a block parent must not
++            // stretch it as it would an ordinary block.
++            if style.width == crate::Dimension::Auto
++                && style.size_expressions[0].is_none()
++                && !matches!(style.height, crate::Dimension::Percent(_))
++                && !is_in_flow_grid_item(tree, id, style, styles)
++            {
++                let natural = if is_bitmap {
++                    crate::inline::constrained_auto_replaced_size(width, height, style).width
++                } else {
++                    width
++                };
++                let edges = if style.box_sizing == crate::BoxSizing::BorderBox {
++                    style.padding.left + style.padding.right + style.border.left + style.border.right
++                } else {
++                    0.0
++                };
++                taffy_style.size.width = taffy::Dimension::length(natural + edges);
++            }
+             // Only bitmap media carry their default size's 2:1 ratio; a frame
+             // or a gauge sizes each axis on its own.
+-            let context = if matches!(_name.local.as_ref(), "canvas" | "video") {
++            let context = if is_bitmap {
+                 engine.register_replaced(width, height, style)
+             } else {
+                 engine.register_native_control(width, height, style)
+@@ -14736,6 +14776,12 @@ fn build_mixed_block(
+         }
+     }
+     // Pseudo content that found no adjacent run to join.
++    if before_pending && after_pending && child_ids.is_empty() {
++        let line: Vec<_> = before_leaves.iter().chain(&after_leaves).copied().collect();
++        child_ids.push(taffy_tree.new_with_children(run_wrapper_style(style, true), &line).ok()?);
++        before_pending = false;
++        after_pending = false;
++    }
+     if before_pending {
+         let wrapper = taffy_tree
+             .new_with_children(run_wrapper_style(style, true), &before_leaves)
+diff --git a/crates/obscura-render/tests/layout_test.rs b/crates/obscura-render/tests/layout_test.rs
+index 021ef140..63a0440d 100644
+--- a/crates/obscura-render/tests/layout_test.rs
++++ b/crates/obscura-render/tests/layout_test.rs
+@@ -2918,7 +2918,8 @@ fn auto_width_flex_button_keeps_native_intrinsic_sizing() {
+     assert!(
+         button.width > 120.0
+             && button.width < 220.0
+-            && (button.x - (600.0 - button.width) / 2.0).abs() < 0.01,
++            // Box edges land on whole pixels.
++            && (button.x - (600.0 - button.width) / 2.0).abs() <= 0.5,
+         "the auto-width flex button should shrink-wrap and center: {button:?}"
+     );
+ }
+-- 
+2.54.0 (Apple Git-157)
+

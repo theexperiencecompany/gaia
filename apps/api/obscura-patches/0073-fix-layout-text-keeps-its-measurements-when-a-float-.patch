@@ -1,0 +1,96 @@
+From abcbac1366fe2496a7ca1f304c58333ab571cdac Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 06:11:25 +0530
+Subject: [PATCH 73/78] fix(layout): text keeps its measurements when a float
+ comes and goes beside it
+
+---
+ crates/obscura-render/src/inline.rs | 42 ++++++++++++++++++++---------
+ 1 file changed, 30 insertions(+), 12 deletions(-)
+
+diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
+index 57dac710..83288e95 100644
+--- a/crates/obscura-render/src/inline.rs
++++ b/crates/obscura-render/src/inline.rs
+@@ -859,8 +859,13 @@ pub struct InlineItem {
+     /// Mixed-content IFCs own only this sibling range. Caret queries replay
+     /// the collector on demand rather than retaining a map for every glyph.
+     caret_run: Option<(NodeId, NodeId)>,
+-    /// Exact measurement results retained across repeated Taffy probes.
++    /// Exact measurement results retained across repeated Taffy probes. They
++    /// hold for the text in open space, whatever floats it is laid out beside
++    /// in between.
+     measured: Vec<(Option<u32>, Wrap, (f32, f32))>,
++    /// The latest result beside floats, with the bands it was measured in.
++    /// Boxed: most text never meets a float.
++    measured_beside_floats: Option<Box<(Vec<Rect>, Option<u32>, Wrap, (f32, f32))>>,
+ }
+ 
+ pub(crate) struct TextMeasure<'a>(pub &'a mut TextEngine);
+@@ -905,7 +910,6 @@ impl taffy::tree::LeafMeasure<usize> for &mut TextMeasure<'_> {
+                     item.source_buffer = Some(item.buffer.clone());
+                 }
+                 item.float_bands = bands;
+-                item.measured.clear();
+                 if item.float_bands.is_empty() && item.boundary_events.is_empty()
+                     && matches!(item.text_indent, Dimension::Px(value) if value == 0.0)
+                 {
+@@ -2136,6 +2140,7 @@ impl TextEngine {
+             relative_owner_ranges: Vec::new(),
+             caret_run: None,
+             measured: Vec::new(),
++            measured_beside_floats: None,
+         });
+         Some(idx)
+     }
+@@ -2161,13 +2166,22 @@ impl TextEngine {
+ 
+     fn measure_text_with_wrap(&mut self, idx: usize, width: Option<f32>, wrap: Wrap) -> (f32, f32) {
+         let key = width.map(f32::to_bits);
+-        if let Some((_, _, size)) = self.items[idx]
+-            .measured
+-            .iter()
+-            .find(|(cached_width, cached_wrap, _)| self.items[idx].float_bands.is_empty()
+-                && *cached_width == key && *cached_wrap == wrap)
+-        {
+-            return *size;
++        let item = &self.items[idx];
++        let known = if item.float_bands.is_empty() {
++            item.measured
++                .iter()
++                .find(|(cached_width, cached_wrap, _)| *cached_width == key && *cached_wrap == wrap)
++                .map(|(_, _, size)| *size)
++        } else {
++            item.measured_beside_floats
++                .as_deref()
++                .filter(|(bands, cached_width, cached_wrap, _)| {
++                    *cached_width == key && *cached_wrap == wrap && *bands == item.float_bands
++                })
++                .map(|(.., size)| *size)
++        };
++        if let Some(size) = known {
++            return size;
+         }
+         let TextEngine {
+             font_system, items, ..
+@@ -2183,10 +2197,14 @@ impl TextEngine {
+                 height.max(item.forced_min_height)
+             },
+         );
+-        if item.measured.len() == 16 {
+-            item.measured.remove(0);
++        if item.float_bands.is_empty() {
++            if item.measured.len() == 16 {
++                item.measured.remove(0);
++            }
++            item.measured.push((key, wrap, size));
++        } else {
++            item.measured_beside_floats = Some(Box::new((item.float_bands.clone(), key, wrap, size)));
+         }
+-        item.measured.push((key, wrap, size));
+         size
+     }
+ 
+-- 
+2.54.0 (Apple Git-157)
+

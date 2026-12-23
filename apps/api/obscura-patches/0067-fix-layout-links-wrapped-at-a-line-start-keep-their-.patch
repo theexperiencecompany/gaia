@@ -1,0 +1,131 @@
+From 7b57b16f7ca972f06cd02b20c0b63ed72546afa9 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:41:05 +0530
+Subject: [PATCH 67/78] fix(layout): links wrapped at a line start keep their
+ width and are hit on their lines
+
+rem font sizes count as absolute for the monospace size rule.
+---
+ .../src/chrome_geometry_tests.rs              | 25 +++++++++++++++++--
+ crates/obscura-render/src/dom.rs              |  4 ++-
+ crates/obscura-render/src/inline.rs           | 14 +++++------
+ crates/obscura-render/src/paint.rs            | 11 +++++++-
+ 4 files changed, 43 insertions(+), 11 deletions(-)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index ef15c83e..5e0cec99 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -77,13 +77,13 @@ fn a_legend_sits_in_its_fieldsets_border() {
+ #[test]
+ fn keyword_font_sizes_shrink_in_generic_monospace_only() {
+     let tree = parse_html(
+-        r#"<code id="keyword">x</code><small id="small">x</small>
++        r#"<code id="keyword">x</code><code id="rem" style="font-size:.75rem">x</code><small id="small">x</small>
+            <div style="font-size:16px"><code id="absolute">x</code></div>
+            <code id="listed" style="font-family:monospace,monospace">x</code>
+            <code><span id="back" style="font-family:arial">x</span></code>"#,
+     );
+     let laid = layout_dom(&tree, VIEWPORT);
+-    for (id, size) in [("keyword", 13.0), ("small", 13.333), ("absolute", 16.0), ("listed", 16.0), ("back", 16.0)] {
++    for (id, size) in [("keyword", 13.0), ("rem", 12.0), ("small", 13.333), ("absolute", 16.0), ("listed", 16.0), ("back", 16.0)] {
+         let used = laid.styles[&tree.get_element_by_id(id).unwrap()].font_size.unwrap_or(16.0);
+         assert!((used - size).abs() < 0.01, "#{id}: Chrome {size}, engine {used}");
+     }
+@@ -221,6 +221,10 @@ fn a_wrapped_link_spans_from_its_first_to_its_last_line() {
+         r##"<div style="font-size:14px;width:380px"><p style="margin:0">Not your computer? Use Guest mode to sign in <a href="#" id="link">privately. Learn more about using Guest mode</a></p></div>"##,
+         &[("link", [0.0, 2.0, 350.7, 36.0])],
+     );
++    check(
++        r##"<div style="font-size:14px;width:380px">Not your computer? Use Guest mode to sign in privatelyyyyy <a href="#" id="link">Learn more about using Guest mode</a></div>"##,
++        &[("link", [0.0, 22.0, 228.0, 16.0])],
++    );
+ }
+ 
+ #[test]
+@@ -477,3 +481,20 @@ fn a_fixed_box_between_two_insets_is_as_tall_as_its_keyword_says() {
+         &[("dialog", [368.6, 280.0, 62.7, 40.0]), ("canvas", [0.0, 0.0, 800.0, 600.0])],
+     );
+ }
++
++#[test]
++fn a_wrapped_link_is_hit_on_its_lines_only() {
++    let tree = page(
++        r##"<div style="font-size:14px;width:380px"><b id="before">Not your computer? Use Guest mode to sign</b> <a href="#" id="link">privately yyyy</a></div>"##,
++    );
++    let mut cache = crate::RenderResourceCache::default();
++    let prepared = crate::prepare_dom(&tree, VIEWPORT, None, &mut cache).unwrap();
++    let scroll = prepared.resolve_scroll_state(&tree, (0.0, 0.0), &HashMap::new());
++    for (point, id) in [((149.0, 10.0), "before"), ((15.0, 30.0), "link")] {
++        assert_eq!(
++            prepared.hit_test(&tree, &scroll, point.0, point.1),
++            tree.get_element_by_id(id),
++            "{point:?} should hit #{id}"
++        );
++    }
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 1f2dcc31..a4338c97 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -6069,7 +6069,9 @@ fn layout_dom_once(
+                 let relative_to_parent = style.font_size.is_none()
+                     && style.font_size_expression.is_none();
+                 if relative_to_parent {
+-                    style.font_size_from_keyword = inh.font_size_from_keyword;
++                    // `rem` counts as an absolute size here.
++                    style.font_size_from_keyword = inh.font_size_from_keyword
++                        && !matches!(style.font_size_raw, Some(crate::Dimension::Rem(_)));
+                 }
+                 if let Some(expression) = style.font_size_expression.as_deref() {
+                     style.font_size = crate::style::resolve_contextual_length(
+diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
+index 26ad9d65..57dac710 100644
+--- a/crates/obscura-render/src/inline.rs
++++ b/crates/obscura-render/src/inline.rs
+@@ -3469,13 +3469,13 @@ fn run_cursor_x(run: &cosmic_text::LayoutRun<'_>, byte: usize) -> f32 {
+     if let Some((x, _)) = run.highlight(cursor, cursor) {
+         return x;
+     }
+-    if byte == 0 {
+-        run.glyphs.first().map_or(0.0, |glyph| glyph.x)
+-    } else {
+-        run.glyphs
+-            .last()
+-            .map_or(run.line_w, |glyph| glyph.x + glyph.w)
+-    }
++    // The highlight of an empty range has no edge at a line's own start.
++    run.glyphs
++        .iter()
++        .find(|glyph| glyph.start >= byte)
++        .map(|glyph| glyph.x)
++        .or_else(|| run.glyphs.last().map(|glyph| glyph.x + glyph.w))
++        .unwrap_or(if byte == 0 { 0.0 } else { run.line_w })
+ }
+ 
+ /// Leftmost and rightmost edge of a source range's glyphs on one line, when any
+diff --git a/crates/obscura-render/src/paint.rs b/crates/obscura-render/src/paint.rs
+index 624163d7..f530dfdd 100644
+--- a/crates/obscura-render/src/paint.rs
++++ b/crates/obscura-render/src/paint.rs
+@@ -2073,7 +2073,16 @@ impl PreparedRender {
+             let Some(rect) = self.viewport_rect_with_scroll(id, scroll) else {
+                 continue;
+             };
+-            if x < rect.x || x >= rect.x + rect.width || y < rect.y || y >= rect.y + rect.height {
++            let contains = |rect: &crate::Rect| {
++                x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
++            };
++            // A wrapped inline is its line fragments, not the box around them.
++            let hit = contains(&rect)
++                && (!style.ignores_used_box_sizes()
++                    || self
++                        .viewport_client_rects_with_scroll(id, scroll)
++                        .is_some_and(|rects| rects.iter().any(contains)));
++            if !hit {
+                 continue;
+             }
+             if scroll
+-- 
+2.54.0 (Apple Git-157)
+

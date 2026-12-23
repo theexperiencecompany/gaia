@@ -1,0 +1,438 @@
+From 334f8b523eb516660528b23e1960520e48e71a76 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 01:32:58 +0530
+Subject: [PATCH 56/78] fix(layout): wrapped links, captions, line struts and
+ skipped contents match Chrome
+
+- a wrapped inline's fragments start at its own lines, not the paragraph's
+- text no font covers keeps its script's width instead of a .notdef box's
+- table captions are laid out; a table box around blocks shrinks to fit
+- images stand on the baseline and a line is at least one strut tall
+- an inline-block stacks text and blocks; content-visibility:hidden and
+  hidden=until-found skip their contents
+---
+ crates/obscura-render/src/dom.rs           | 113 +++++++++++++++++++--
+ crates/obscura-render/src/inline.rs        |  28 ++++-
+ crates/obscura-render/src/lib.rs           |  10 ++
+ crates/obscura-render/src/style.rs         |  17 +++-
+ crates/obscura-render/tests/layout_test.rs |   2 +-
+ vendor/cosmic-text/src/shape.rs            |  29 +++++-
+ 6 files changed, 181 insertions(+), 18 deletions(-)
+
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index d1204a52..0ebd4238 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -2110,6 +2110,11 @@ struct IfcRegistry {
+     /// `flatten_boxless_inline_children`). They own no taffy node; their
+     /// fragments are rebuilt from their descendants after layout.
+     split_inlines: HashSet<NodeId>,
++    /// Tables laid out as ordinary blocks because their content is not rows of
++    /// cells. A table's auto width still shrinks to its content.
++    shrink_to_fit_tables: HashSet<NodeId>,
++    /// The anonymous box around a captioned table, keyed by its grid node.
++    table_wrappers: HashMap<taffy::NodeId, taffy::NodeId>,
+ }
+ 
+ #[derive(Clone, Copy, Debug, Default)]
+@@ -2750,7 +2755,9 @@ fn cascade_node_style(
+         // `.lightbox-dialog[role=dialog]:not([hidden]){display:flex}`), so
+         // without this the hidden overlay paints its full-page dark backdrop.
+         if let Some(h) = node.get_attribute("hidden") {
+-            if !h.eq_ignore_ascii_case("until-found") {
++            if h.eq_ignore_ascii_case("until-found") {
++                style.content_visibility_hidden = true;
++            } else {
+                 style.display = crate::Display::None;
+             }
+         }
+@@ -7713,6 +7720,13 @@ fn layout_dom_once(
+                             s.size.width = length(used_declaration);
+                             let _ = taffy_tree.set_style(tnode, s);
+                         }
++                        if let Some(&wrapper) = ifc_items.table_wrappers.get(&tnode) {
++                            if let Ok(current) = taffy_tree.style(wrapper) {
++                                let mut sized = current.clone();
++                                sized.size.width = length(used_outer);
++                                let _ = taffy_tree.set_style(wrapper, sized);
++                            }
++                        }
+                     }
+                     table_index = group_end;
+                 }
+@@ -7722,6 +7736,7 @@ fn layout_dom_once(
+                     && apply_fit_content_widths(
+                         &mut taffy_tree,
+                         &id_map,
++                        &ifc_items.shrink_to_fit_tables,
+                         &styles,
+                         initial_cb_width,
+                         |tree, node, width| {
+@@ -7778,6 +7793,7 @@ fn layout_dom_once(
+                             if apply_fit_content_widths(
+                                 tree,
+                                 &id_map,
++                                &ifc_items.shrink_to_fit_tables,
+                                 resolved_styles,
+                                 initial_cb_width,
+                                 |tree, node, width| {
+@@ -7863,6 +7879,7 @@ fn layout_dom_once(
+                     && apply_fit_content_widths(
+                         &mut taffy_tree,
+                         &id_map,
++                        &ifc_items.shrink_to_fit_tables,
+                         &styles,
+                         initial_cb_width,
+                         |tree, node, width| {
+@@ -7912,6 +7929,7 @@ fn layout_dom_once(
+                             if apply_fit_content_widths(
+                                 tree,
+                                 &id_map,
++                                &ifc_items.shrink_to_fit_tables,
+                                 resolved_styles,
+                                 initial_cb_width,
+                                 |tree, node, width| {
+@@ -11824,6 +11842,7 @@ fn reliable_table_available_width(
+ fn apply_fit_content_widths<F>(
+     taffy_tree: &mut TaffyTree<usize>,
+     id_map: &HashMap<taffy::NodeId, NodeId>,
++    shrink_to_fit_tables: &HashSet<NodeId>,
+     styles: &HashMap<NodeId, crate::LayoutStyle>,
+     initial_cb_width: f32,
+     mut intrinsic_width: F,
+@@ -11847,7 +11866,10 @@ where
+         .iter()
+         .filter_map(|(&node, &dom)| {
+             let style = styles.get(&dom)?;
+-            let keywords = [style.width_keyword, style.min_width_keyword, style.max_width_keyword];
++            let width_keyword = style.width_keyword.or_else(|| {
++                shrink_to_fit_tables.contains(&dom).then_some(crate::IntrinsicWidth::FitContent)
++            });
++            let keywords = [width_keyword, style.min_width_keyword, style.max_width_keyword];
+             if keywords.iter().all(Option::is_none) || style.ignores_used_box_sizes() {
+                 return None;
+             }
+@@ -12794,8 +12816,56 @@ fn build_table(
+         width: length(horizontal_spacing),
+         height: length(vertical_spacing),
+     };
++    let caption = if native_html_table {
++        rendered_children(tree, id).into_iter().find(|&child| {
++            element_local_name(tree, child).as_deref() == Some("caption")
++        })
++    } else {
++        None
++    };
++    let caption_node = caption.and_then(|caption| {
++        build(tree, caption, taffy_tree, id_map, words, engine, ifc_items, styles)
++    });
++    // A caption sits outside the table's own border, in a wrapper box that
++    // takes over the table's place in the outer layout.
++    let wrapper_style = caption_node.map(|_| {
++        let wrapper = taffy::Style {
++            display: taffy::Display::Block,
++            box_sizing: taffy::BoxSizing::BorderBox,
++            size: taffy::Size { width: tstyle.size.width, height: Dimension::auto() },
++            padding: taffy::Rect::zero(),
++            border: taffy::Rect::zero(),
++            grid_template_columns: Vec::new(),
++            grid_template_rows: Vec::new(),
++            ..tstyle.clone()
++        };
++        tstyle.margin = taffy::Rect::zero();
++        tstyle.position = taffy::Position::Relative;
++        tstyle.inset = taffy::Rect::auto();
++        tstyle.float = taffy::Float::None;
++        if matches!(style.width, crate::Dimension::Percent(_)) {
++            tstyle.size.width = Dimension::percent(1.0);
++        }
++        wrapper
++    });
+     let table_node = taffy_tree.new_with_children(tstyle, &children).ok()?;
+     id_map.insert(table_node, id);
++    let outer_node = match (caption_node, wrapper_style) {
++        (Some(caption_node), Some(wrapper_style)) => {
++            // `caption-side` is inherited, and usually declared on the table.
++            let below = style.caption_side_bottom
++                || caption.and_then(|caption| styles.get(&caption)).is_some_and(|caption| caption.caption_side_bottom);
++            let order = if below {
++                [table_node, caption_node]
++            } else {
++                [caption_node, table_node]
++            };
++            let wrapper = taffy_tree.new_with_children(wrapper_style, &order).ok()?;
++            ifc_items.table_wrappers.insert(table_node, wrapper);
++            wrapper
++        }
++        _ => table_node,
++    };
+     ifc_items.table_rows.insert(table_node, row_min);
+     if fixed_layout {
+         ifc_items.fixed_table_cols.insert(table_node, fixed_columns);
+@@ -12803,7 +12873,7 @@ fn build_table(
+     if col_px.iter().any(Option::is_some) || col_pct.iter().any(Option::is_some) {
+         ifc_items.table_cols.insert(table_node, (col_px, col_pct));
+     }
+-    Some(table_node)
++    Some(outer_node)
+ }
+ 
+ /// Effective size-query containment for this generated box.
+@@ -13721,6 +13791,9 @@ fn build(
+         ) {
+             return Some(node);
+         }
++        if style.width == crate::Dimension::Auto && style.width_keyword.is_none() {
++            ifc_items.shrink_to_fit_tables.insert(id);
++        }
+     }
+ 
+     let mut taffy_style = to_taffy_style(style);
+@@ -13805,6 +13878,15 @@ fn build(
+         }
+     }
+ 
++    // Skipped contents generate no boxes, and the box is sized as if empty.
++    if style.content_visibility_hidden && !style.is_replaced_box
++        && style.display != crate::Display::Inline
++    {
++        let leaf = taffy_tree.new_leaf(taffy_style).ok()?;
++        id_map.insert(leaf, id);
++        return Some(leaf);
++    }
++
+     // A native form control is a leaf with an intrinsic content size; its
+     // descendants (a select's options, a textarea's text) are its value, not
+     // boxes in its layout.
+@@ -14278,6 +14360,7 @@ fn build(
+     // child is out-of-flow) to width 0 and let text and blocks share lines.
+     // Floats still take the legacy zone path below.
+     if ((style.display == crate::Display::Block
++        || (style.display == crate::Display::Inline && style.is_inline_block)
+         || (is_internal_table_cell && has_in_flow_block_child))
+         && has_inline_ish_content
+         || centers_content)
+@@ -14757,7 +14840,8 @@ fn build_mixed_block(
+                 child_ids.extend(built);
+             }
+             Seg::Run(run) => {
+-                let has_text_strut = run.iter().any(|&cid| {
++                // Quirks mode drops the line's strut when it holds no text.
++                let has_text_strut = !tree.is_quirks() || run.iter().any(|&cid| {
+                     tree.borrow_node(cid).map_or(false, |node| {
+                         matches!(node.data, obscura_dom::tree::NodeData::Text { .. })
+                     })
+@@ -14862,6 +14946,22 @@ fn build_mixed_block(
+                         if !built.is_empty() {
+                             after_break = false;
+                         }
++                        let on_baseline = has_text_strut && styles.get(&rc).is_some_and(|atom| {
++                            atom.vertical_align.is_none()
++                                && (atom.has_replaced_sizing || tree.with_node(rc, |node| {
++                                    node.as_element().is_some_and(|name| name.local.as_ref() == "svg")
++                                }).unwrap_or(false))
++                        });
++                        if let (true, &[atom]) = (on_baseline, built.as_slice()) {
++                            // A replaced box stands on the baseline, so the
++                            // strut's descent stays below it.
++                            let mut item = taffy_tree.style(atom).ok()?.clone();
++                            let margin = styles.get(&rc).map_or(0.0, |atom| atom.margin.bottom);
++                            item.margin.bottom = taffy::style::LengthPercentageAuto::length(
++                                margin + engine.strut_descent(style),
++                            );
++                            taffy_tree.set_style(atom, item).ok()?;
++                        }
+                         atoms.extend(built);
+                     }
+                 }
+@@ -14879,7 +14979,7 @@ fn build_mixed_block(
+                     // the width it was given.
+                     let mut item = taffy_tree.style(atom).ok()?.clone();
+                     if wrapper_style.flex_wrap == taffy::FlexWrap::NoWrap
+-                        || item.size.width.into_option().is_some()
++                        || !item.size.width.is_auto()
+                     {
+                         item.flex_shrink = 0.0;
+                         taffy_tree.set_style(atom, item).ok()?;
+@@ -15185,7 +15285,8 @@ fn run_wrapper_style(parent: &crate::LayoutStyle, has_text_strut: bool) -> taffy
+         display: taffy::style::Display::Flex,
+         flex_direction: taffy::FlexDirection::Row,
+         flex_wrap: if nowrap { taffy::FlexWrap::NoWrap } else { taffy::FlexWrap::Wrap },
+-        align_items: Some(taffy::AlignItems::FLEX_START),
++        // Text and atomic boxes share a baseline near the bottom of the line.
++        align_items: Some(taffy::AlignItems::FLEX_END),
+         justify_content: justify,
+         size: taffy::Size {
+             width: taffy::style::Dimension::percent(1.0),
+diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
+index 15faa873..c8471bff 100644
+--- a/crates/obscura-render/src/inline.rs
++++ b/crates/obscura-render/src/inline.rs
+@@ -1509,6 +1509,13 @@ impl TextEngine {
+         fitted_font_box_metrics(style.font_size.unwrap_or(16.0), font.metrics)
+     }
+ 
++    /// How far a line's strut reaches below the baseline: the font's descent
++    /// plus half of the leading.
++    pub(crate) fn strut_descent(&self, style: &LayoutStyle) -> f32 {
++        let (ascent, descent) = self.inline_font_box_metrics(style);
++        ((self.selected_line_height(style) - ascent - descent) / 2.0 + descent).max(0.0)
++    }
++
+     /// Used line-height for the same selected face. Kept beside
+     /// [`inline_font_box_height`](Self::inline_font_box_height) so layout can
+     /// distribute leading around the raw fragment using one font decision.
+@@ -3480,11 +3487,22 @@ fn rtl_glyph_extent(run: &cosmic_text::LayoutRun<'_>, start: usize, end: usize)
+ fn visual_line_source_bounds(item: &InlineItem, run: &cosmic_text::LayoutRun<'_>,
+     paragraph_start: usize) -> (usize, usize)
+ {
+-    if item.float_bands.is_empty() {
+-        return (paragraph_start, paragraph_start + run.text.len());
+-    }
+-    (paragraph_start + run.glyphs.iter().map(|glyph| glyph.start).min().unwrap_or(0),
+-        paragraph_start + run.glyphs.iter().map(|glyph| glyph.end).max().unwrap_or(run.text.len()))
++    // `run.text` is the whole paragraph on every line it wraps to, so a line's
++    // own range is its glyphs'. Whitespace dropped at the paragraph's edges
++    // still belongs to its first and last line.
++    let start = run.glyphs.iter().map(|glyph| glyph.start).min();
++    let end = run.glyphs.iter().map(|glyph| glyph.end).max();
++    let lines = item.buffer.lines.get(run.line_i).and_then(|line| line.layout_opt());
++    let is_first = lines.and_then(|lines| lines.first()).is_none_or(|line| {
++        line.glyphs.iter().map(|glyph| glyph.start).min() == start
++    });
++    let is_last = lines.and_then(|lines| lines.last()).is_none_or(|line| {
++        line.glyphs.iter().map(|glyph| glyph.end).max() == end
++    });
++    (
++        paragraph_start + if is_first { 0 } else { start.unwrap_or(0) },
++        paragraph_start + if is_last { run.text.len() } else { end.unwrap_or(run.text.len()) },
++    )
+ }
+ 
+ fn glyph_relative_offset(
+diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
+index 327fd5bf..a2e7fb97 100644
+--- a/crates/obscura-render/src/lib.rs
++++ b/crates/obscura-render/src/lib.rs
+@@ -252,6 +252,12 @@ pub mod inline {
+             None
+         }
+ 
++        /// See the shaped engine: how far a line's strut reaches below the baseline.
++        pub(crate) fn strut_descent(&self, style: &crate::LayoutStyle) -> f32 {
++            let font_size = style.font_size.unwrap_or(16.0);
++            ((self.selected_line_height(style) - font_size) / 2.0 + font_size * 0.2).max(0.0)
++        }
++
+         /// Layout-only builds do not load page fonts. Preserve the same
+         /// line-vs-fragment contract with deterministic bundled metrics.
+         pub(crate) fn inline_font_box_height(&self, style: &crate::LayoutStyle) -> f32 {
+@@ -1089,6 +1095,10 @@ pub struct LayoutStyle {
+     /// dimension itself remains `Auto` while the DOM layout convergence pass
+     /// resolves the keyword from min/max-content measurements.
+     pub width_keyword: Option<IntrinsicWidth>,
++    /// `content-visibility:hidden`: the box's contents are skipped.
++    pub content_visibility_hidden: bool,
++    /// `caption-side:bottom` on a table caption.
++    pub caption_side_bottom: bool,
+     /// `appearance:none`: a native control drops its built-in decorations.
+     pub appearance_none: bool,
+     pub min_width_keyword: Option<IntrinsicWidth>,
+diff --git a/crates/obscura-render/src/style.rs b/crates/obscura-render/src/style.rs
+index f178be5e..faf6c3b1 100644
+--- a/crates/obscura-render/src/style.rs
++++ b/crates/obscura-render/src/style.rs
+@@ -1415,6 +1415,9 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+                 _ => style.font_family = Some(v),
+             }
+         }
++        "caption-side" => {
++            style.caption_side_bottom = value.trim().eq_ignore_ascii_case("bottom");
++        }
+         "appearance" | "-webkit-appearance" => {
+             style.appearance_none = value.trim().eq_ignore_ascii_case("none");
+         }
+@@ -2082,11 +2085,15 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+             });
+             set_containing_block_trigger(style, crate::CB_TRIGGER_WILL_CHANGE, establishes);
+         }
+-        "content-visibility" => set_containing_block_trigger(
+-            style,
+-            crate::CB_TRIGGER_CONTENT_VISIBILITY,
+-            value.trim().eq_ignore_ascii_case("auto"),
+-        ),
++        "content-visibility" => {
++            let value = value.trim();
++            style.content_visibility_hidden = value.eq_ignore_ascii_case("hidden");
++            set_containing_block_trigger(
++                style,
++                crate::CB_TRIGGER_CONTENT_VISIBILITY,
++                value.eq_ignore_ascii_case("auto") || style.content_visibility_hidden,
++            );
++        }
+         "box-shadow" | "-webkit-box-shadow" => {
+             style.box_shadow = parse_box_shadow(value, style.color, style.color_scheme_dark);
+         }
+diff --git a/crates/obscura-render/tests/layout_test.rs b/crates/obscura-render/tests/layout_test.rs
+index a2d185b5..cc1fad8a 100644
+--- a/crates/obscura-render/tests/layout_test.rs
++++ b/crates/obscura-render/tests/layout_test.rs
+@@ -5008,7 +5008,7 @@ fn fit_content_width_shrink_wraps_a_grid_item_instead_of_stretching() {
+     let rect = layout.rects[&id];
+ 
+     assert!(
+-        layout.styles[&id].width_fit_content,
++        layout.styles[&id].width_keyword.is_some(),
+         "the intrinsic keyword must survive the computed-style translation"
+     );
+     assert!(
+diff --git a/vendor/cosmic-text/src/shape.rs b/vendor/cosmic-text/src/shape.rs
+index ea7cd1f3..2e16c5b1 100644
+--- a/vendor/cosmic-text/src/shape.rs
++++ b/vendor/cosmic-text/src/shape.rs
+@@ -177,6 +177,25 @@ fn cluster_allows_letter_spacing(line: &str, cluster_start: usize) -> bool {
+         .map_or(true, |base| !is_cursive_script(base.script()))
+ }
+ 
++/// Advance, in ems, of a cluster no loaded font covers, when its script has a
++/// characteristic one. The `.notdef` box is about a third of an em wide, which
++/// lays Chinese, Japanese and Korean text out at a third of its real width.
++fn missing_glyph_advance(text: &str, continues_cluster: bool) -> Option<f32> {
++    let c = text.chars().next()?;
++    let advance = match c.script() {
++        Script::Han | Script::Hiragana | Script::Katakana | Script::Bopomofo | Script::Yi => 1.0,
++        Script::Hangul => 0.92,
++        Script::Thai | Script::Lao => 0.62,
++        Script::Devanagari | Script::Bengali | Script::Gujarati | Script::Gurmukhi
++        | Script::Tamil | Script::Telugu | Script::Kannada | Script::Malayalam
++        | Script::Oriya | Script::Sinhala => 0.55,
++        // CJK punctuation and full-width forms belong to no single script.
++        _ if matches!(c, '\u{3000}'..='\u{303f}' | '\u{30fb}' | '\u{30fc}' | '\u{ff01}'..='\u{ff60}' | '\u{ffe0}'..='\u{ffe6}') => 1.0,
++        _ => return None,
++    };
++    Some(if continues_cluster { 0.0 } else { advance })
++}
++
+ fn shape_fallback(
+     scratch: &mut ShapeBuffer,
+     glyphs: &mut Vec<ShapeGlyph>,
+@@ -339,7 +358,15 @@ fn shape_fallback(
+                 0.0
+             }
+         });
+-        let x_advance = pos.x_advance as f32 / font_scale + letter_spacing + word_spacing;
++        let glyph_advance = if info.glyph_id == 0 {
++            let continues_cluster = glyph_index > 0
++                && glyph_infos[glyph_index - 1].cluster == info.cluster;
++            missing_glyph_advance(&line[start_glyph..], continues_cluster)
++        } else {
++            None
++        };
++        let x_advance = glyph_advance.unwrap_or(pos.x_advance as f32 / font_scale)
++            + letter_spacing + word_spacing;
+         let y_advance = pos.y_advance as f32 / font_scale;
+         let x_offset = pos.x_offset as f32 / font_scale;
+         let y_offset = pos.y_offset as f32 / font_scale;
+-- 
+2.54.0 (Apple Git-157)
+

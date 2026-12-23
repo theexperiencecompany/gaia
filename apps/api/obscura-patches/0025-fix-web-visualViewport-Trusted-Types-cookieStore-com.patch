@@ -1,0 +1,515 @@
+From 5ffa8a2722b0d5ac219aff78d4a588e4c6f609c8 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:50:47 +0530
+Subject: [PATCH 25/78] fix(web): visualViewport, Trusted Types, cookieStore,
+ compression streams and the other window APIs Chrome exposes
+
+---
+ Cargo.lock                                  |   1 +
+ crates/obscura-js/Cargo.toml                |   2 +
+ crates/obscura-js/js/bootstrap.js           | 320 +++++++++++++++++++-
+ crates/obscura-js/src/frame.rs              |   6 +-
+ crates/obscura-js/src/ops.rs                |  32 ++
+ crates/obscura-js/src/runtime.rs            |   4 -
+ crates/obscura-js/src/web_platform_tests.rs |  36 +++
+ 7 files changed, 390 insertions(+), 11 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 8ef35e11..2ddc38c4 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2126,6 +2126,7 @@ dependencies = [
+  "data-url",
+  "deno_core",
+  "deno_error",
++ "flate2",
+  "getrandom 0.2.17",
+  "hkdf",
+  "hmac",
+diff --git a/crates/obscura-js/Cargo.toml b/crates/obscura-js/Cargo.toml
+index 330b77ff..7d325281 100644
+--- a/crates/obscura-js/Cargo.toml
++++ b/crates/obscura-js/Cargo.toml
+@@ -41,6 +41,8 @@ html5ever = { workspace = true }
+ deno_error = "0.7"
+ base64 = { workspace = true }
+ data-url = "0.3"
++# CompressionStream / DecompressionStream.
++flate2 = "1"
+ sha1 = "0.10"
+ sha2 = "0.10"
+ # WebCrypto (crypto.subtle) primitives. RustCrypto, pure Rust, no CMake/OpenSSL,
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 10952749..be424ba6 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -9053,7 +9053,6 @@ globalThis.__obscura_set_screen_override = function(w, h, emulated) {
+   const fallback = _fp('screen');
+   _applyScreenSize(fallback[0], fallback[1], !!emulated);
+ };
+-globalThis.visualViewport = { width:1920, height:1000, offsetLeft:0, offsetTop:0, scale:1, addEventListener(){}, removeEventListener(){} };
+ globalThis.devicePixelRatio = 1;
+ globalThis.innerWidth = 1920; globalThis.innerHeight = 1000;
+ globalThis.outerWidth = 1920; globalThis.outerHeight = 1080;
+@@ -15767,6 +15766,324 @@ for (const [interfaces, members] of [
+   }
+ }
+ 
++// Window APIs Chrome exposes that need no subsystem.
++{
++  const define = (holder, name, value) => {
++    Object.defineProperty(holder, name, { value, writable: true, configurable: true });
++  };
++  const readOnly = (holder, members) => {
++    for (const name of Object.keys(members)) {
++      const get = Object.getOwnPropertyDescriptor(members, name).get;
++      Object.defineProperty(holder, name, { get, enumerable: true, configurable: true });
++      _markNativeGetter(get, name);
++    }
++  };
++  const expose = (ctor, name = ctor.name) => {
++    Object.defineProperty(ctor, 'name', { value: name, configurable: true });
++    _exposeInterface(ctor);
++    define(globalThis, name, ctor);
++  };
++  const illegal = () => { throw new TypeError('Illegal constructor'); };
++  const internal = Symbol('internal');
++  const construct = (token) => { if (token !== internal) illegal(); };
++
++  class VisualViewport extends EventTarget {
++    constructor(token) { construct(token); super(); this._onresize = this._onscroll = this._onscrollend = null; }
++    get offsetLeft() { return 0; }
++    get offsetTop() { return 0; }
++    get pageLeft() { return globalThis.scrollX; }
++    get pageTop() { return globalThis.scrollY; }
++    get width() { return globalThis.innerWidth; }
++    get height() { return globalThis.innerHeight; }
++    get scale() { return 1; }
++    get onresize() { return this._onresize; }
++    set onresize(handler) { this._onresize = handler; }
++    get onscroll() { return this._onscroll; }
++    set onscroll(handler) { this._onscroll = handler; }
++    get onscrollend() { return this._onscrollend; }
++    set onscrollend(handler) { this._onscrollend = handler; }
++  }
++  expose(VisualViewport);
++  define(globalThis, 'visualViewport', new VisualViewport(internal));
++
++  // Trusted Types without enforcement: policies wrap strings, and sinks take
++  // the wrapper's string value.
++  const trusted = new WeakSet();
++  const trustedValue = (name) => {
++    const Interface = class {
++      constructor(token, value) { construct(token); this._value = value; trusted.add(this); }
++      toString() { return this._value; }
++      toJSON() { return this._value; }
++    };
++    expose(Interface, name);
++    return Interface;
++  };
++  const kinds = {
++    createHTML: trustedValue('TrustedHTML'),
++    createScript: trustedValue('TrustedScript'),
++    createScriptURL: trustedValue('TrustedScriptURL'),
++  };
++  class TrustedTypePolicy {
++    constructor(token, name, rules) { construct(token); this._name = name; this._rules = rules; }
++    get name() { return this._name; }
++  }
++  for (const [method, Value] of Object.entries(kinds)) {
++    define(TrustedTypePolicy.prototype, method, {
++      [method](input, ...rest) {
++        const rule = this._rules[method];
++        if (typeof rule !== 'function') {
++          throw new TypeError(`Failed to execute '${method}' on 'TrustedTypePolicy': Policy ${this._name}'s TrustedTypePolicyOptions did not specify a '${method}' member.`);
++        }
++        return new Value(internal, String(rule(String(input), ...rest) ?? ''));
++      },
++    }[method]);
++  }
++  expose(TrustedTypePolicy);
++  const isInstance = (Value) => (value) => value instanceof Value && trusted.has(value);
++  class TrustedTypePolicyFactory {
++    constructor(token) {
++      construct(token);
++      this._defaultPolicy = null;
++      this._emptyHTML = new kinds.createHTML(internal, '');
++      this._emptyScript = new kinds.createScript(internal, '');
++    }
++    get defaultPolicy() { return this._defaultPolicy; }
++    get emptyHTML() { return this._emptyHTML; }
++    get emptyScript() { return this._emptyScript; }
++    createPolicy(name, rules = {}) {
++      name = String(name);
++      if (name === 'default' && this._defaultPolicy) {
++        throw new TypeError("Failed to execute 'createPolicy' on 'TrustedTypePolicyFactory': Policy with name \"default\" already exists.");
++      }
++      const policy = new TrustedTypePolicy(internal, name, { ...rules });
++      if (name === 'default') this._defaultPolicy = policy;
++      return policy;
++    }
++    isHTML(value) { return isInstance(kinds.createHTML)(value); }
++    isScript(value) { return isInstance(kinds.createScript)(value); }
++    isScriptURL(value) { return isInstance(kinds.createScriptURL)(value); }
++    getAttributeType(tag, attribute) {
++      tag = String(tag).toLowerCase(); attribute = String(attribute).toLowerCase();
++      if (attribute.startsWith('on')) return 'TrustedScript';
++      if (tag === 'script' && attribute === 'src') return 'TrustedScriptURL';
++      return tag === 'iframe' && attribute === 'srcdoc' ? 'TrustedHTML' : null;
++    }
++    getPropertyType(tag, property) {
++      tag = String(tag).toLowerCase();
++      if (property === 'innerHTML' || property === 'outerHTML') return 'TrustedHTML';
++      if (tag === 'script' && property === 'src') return 'TrustedScriptURL';
++      if (tag === 'script' && ['text', 'textContent', 'innerText'].includes(property)) return 'TrustedScript';
++      return null;
++    }
++  }
++  expose(TrustedTypePolicyFactory);
++  define(globalThis, 'trustedTypes', new TrustedTypePolicyFactory(internal));
++
++  const cookies = () => document.cookie.split('; ').filter(Boolean).map((pair) => {
++    const at = pair.indexOf('=');
++    return { name: at < 0 ? '' : pair.slice(0, at), value: pair.slice(at + 1) };
++  });
++  const cookieName = (query) => typeof query === 'object' && query !== null ? query.name : query;
++  class CookieStore extends EventTarget {
++    constructor(token) { construct(token); super(); }
++    async get(query) {
++      const name = cookieName(query);
++      return cookies().find(cookie => name === undefined || cookie.name === String(name)) ?? null;
++    }
++    async getAll(query) {
++      const name = cookieName(query);
++      return cookies().filter(cookie => name === undefined || cookie.name === String(name));
++    }
++    async set(options, value) {
++      const cookie = typeof options === 'object' && options !== null ? options : { name: options, value };
++      const name = String(cookie.name ?? ''), text = String(cookie.value ?? '');
++      if (/[;\u0000-\u001f\u007f]/.test(name + text) || name.includes('=')) {
++        throw new TypeError("Failed to execute 'set' on 'CookieStore': Cookie name or value contains an invalid character");
++      }
++      let line = `${name}=${text}; path=${cookie.path ?? '/'}; samesite=${cookie.sameSite ?? 'strict'}`;
++      if (cookie.domain) line += `; domain=${cookie.domain}`;
++      if (cookie.expires != null) line += `; expires=${new Date(cookie.expires).toUTCString()}`;
++      if (location.protocol === 'https:') line += '; secure';
++      document.cookie = line;
++    }
++    async delete(options) {
++      const cookie = typeof options === 'object' && options !== null ? options : { name: options };
++      await this.set({ ...cookie, value: '', expires: 0 });
++    }
++  }
++  expose(CookieStore);
++  define(globalThis, 'cookieStore', new CookieStore(internal));
++
++  // HTTPS, and the loopback hosts a browser trusts without it.
++  readOnly(globalThis, {
++    get isSecureContext() {
++      const url = _urlParseOp(_domParse('document_url') || 'about:blank');
++      return !url || url.protocol !== 'http:' || /^(localhost|127(\.\d+){3}|\[::1\])$|\.localhost$/.test(url.hostname);
++    },
++  });
++
++  const transform = (name, decompress) => {
++    const Interface = class {
++      constructor(format) {
++        format = String(format);
++        if (!['gzip', 'deflate', 'deflate-raw'].includes(format)) {
++          throw new TypeError(`Failed to construct '${name}': Unsupported compression format: '${format}'`);
++        }
++        const chunks = [];
++        const stream = new TransformStream({
++          transform(chunk) {
++            if (!(chunk instanceof ArrayBuffer) && !ArrayBuffer.isView(chunk)) {
++              throw new TypeError('The provided value is not of type \'(ArrayBuffer or ArrayBufferView)\'');
++            }
++            chunks.push(_bodyToUint8Array(chunk).slice());
++          },
++          flush(controller) {
++            const input = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
++            let offset = 0;
++            for (const chunk of chunks) { input.set(chunk, offset); offset += chunk.length; }
++            const output = __obscuraCore.ops.op_compression(format, input, decompress);
++            if (output.length) controller.enqueue(output);
++          },
++        });
++        this._readable = stream.readable;
++        this._writable = stream.writable;
++      }
++      get readable() { return this._readable; }
++      get writable() { return this._writable; }
++    };
++    expose(Interface, name);
++  };
++  transform('CompressionStream', false);
++  transform('DecompressionStream', true);
++
++  expose(class QuotaExceededError extends DOMException {
++    constructor(message = '', options = {}) {
++      super(message, 'QuotaExceededError');
++      this._quota = options.quota ?? null;
++      this._requested = options.requested ?? null;
++    }
++    get quota() { return this._quota; }
++    get requested() { return this._requested; }
++  });
++
++  class Touch {
++    constructor(init) {
++      if (!init || init.identifier === undefined || init.target === undefined) {
++        throw new TypeError("Failed to construct 'Touch': required member identifier or target is undefined.");
++      }
++      this._init = init;
++    }
++  }
++  for (const name of ['identifier', 'target', 'clientX', 'clientY', 'screenX', 'screenY', 'pageX', 'pageY',
++    'radiusX', 'radiusY', 'rotationAngle', 'force']) {
++    Object.defineProperty(Touch.prototype, name, {
++      get() { return name === 'target' ? this._init.target : Number(this._init[name] ?? 0); }, configurable: true,
++    });
++  }
++  expose(Touch);
++  class TouchEvent extends UIEvent {
++    constructor(type, init = {}) {
++      super(type, init);
++      this._init = init;
++    }
++    get touches() { return [...(this._init.touches ?? [])]; }
++    get targetTouches() { return [...(this._init.targetTouches ?? [])]; }
++    get changedTouches() { return [...(this._init.changedTouches ?? [])]; }
++    get altKey() { return !!this._init.altKey; }
++    get metaKey() { return !!this._init.metaKey; }
++    get ctrlKey() { return !!this._init.ctrlKey; }
++    get shiftKey() { return !!this._init.shiftKey; }
++  }
++  expose(TouchEvent);
++  expose(class DragEvent extends MouseEvent {
++    constructor(type, init = {}) { super(type, init); this._dataTransfer = init.dataTransfer ?? null; }
++    get dataTransfer() { return this._dataTransfer; }
++  });
++
++  class BarProp {
++    constructor(token) { construct(token); }
++    get visible() { return true; }
++  }
++  expose(BarProp);
++  for (const name of ['locationbar', 'menubar', 'personalbar', 'scrollbars', 'statusbar', 'toolbar']) {
++    define(globalThis, name, new BarProp(internal));
++  }
++  class External {
++    constructor(token) { construct(token); }
++    AddSearchProvider() {}
++    IsSearchProviderInstalled() {}
++  }
++  expose(External);
++  define(globalThis, 'external', new External(internal));
++  define(globalThis, 'status', '');
++  // A tab the page did not open ignores these.
++  for (const name of ['moveTo', 'moveBy', 'resizeTo', 'resizeBy']) {
++    if (!(name in globalThis)) define(globalThis, name, _markNative({ [name](x, y) {} }[name]));
++  }
++
++  for (const name of ['previousElementSibling', 'nextElementSibling']) {
++    Object.defineProperty(CharacterData.prototype, name, Object.getOwnPropertyDescriptor(Element.prototype, name));
++  }
++  if (!('childElementCount' in DocumentFragment.prototype)) {
++    readOnly(DocumentFragment.prototype, { get childElementCount() { return this.children.length; } });
++  }
++
++  // Fullscreen is never granted here, so it behaves as a denied request does.
++  const denied = (message) => Promise.reject(new TypeError(message));
++  define(Element.prototype, 'requestFullscreen', _markNative({ requestFullscreen() {
++    return denied('Permissions check failed');
++  } }.requestFullscreen));
++  define(Element.prototype, 'webkitRequestFullscreen', _markNative({ webkitRequestFullscreen() {
++    queueMicrotask(() => this.dispatchEvent(new Event('webkitfullscreenerror', { bubbles: true })));
++  } }.webkitRequestFullscreen));
++  for (const [name, operation] of Object.entries({
++    exitFullscreen() { return denied('Document not active'); },
++    webkitExitFullscreen() {},
++    // A top-level document always has access to its own storage.
++    hasStorageAccess() { return Promise.resolve(true); },
++    requestStorageAccess() { return Promise.resolve(); },
++  })) define(Document.prototype, name, _markNative(operation));
++  const twoDigits = (value) => String(value).padStart(2, '0');
++  Object.defineProperty(Document.prototype, 'dir', {
++    get() {
++      const dir = this.documentElement?.getAttribute('dir')?.toLowerCase();
++      return dir === 'ltr' || dir === 'rtl' || dir === 'auto' ? dir : '';
++    },
++    set(value) { this.documentElement?.setAttribute('dir', String(value)); },
++    enumerable: true, configurable: true,
++  });
++
++  class XPathEvaluator {
++    createExpression(expression, resolver = null) {
++      const source = String(expression);
++      return { evaluate: (context, type = 0, result = null) => document.evaluate(source, context, resolver, type, result) };
++    }
++    createNSResolver(node) { return node; }
++    evaluate(expression, context, resolver = null, type = 0, result = null) {
++      return document.evaluate(expression, context, resolver, type, result);
++    }
++  }
++  expose(XPathEvaluator);
++
++  readOnly(Document.prototype, {
++    get fullscreen() { return false; },
++    get fullscreenEnabled() { return false; },
++    get fullscreenElement() { return null; },
++    get webkitFullscreenEnabled() { return false; },
++    get webkitFullscreenElement() { return null; },
++    // Without a Last-Modified header, a document reports the current time.
++    get lastModified() {
++      const now = new Date();
++      return `${twoDigits(now.getMonth() + 1)}/${twoDigits(now.getDate())}/${now.getFullYear()} `
++        + `${twoDigits(now.getHours())}:${twoDigits(now.getMinutes())}:${twoDigits(now.getSeconds())}`;
++    },
++    get wasDiscarded() { return false; },
++    get prerendering() { return false; },
++    get webkitHidden() { return this.hidden; },
++    get webkitVisibilityState() { return this.visibilityState; },
++  });
++}
++
+ HTMLScriptElement.supports = {
+   supports(type) {
+     if (arguments.length < 1) throw new TypeError("HTMLScriptElement.supports requires a script type");
+@@ -21747,7 +22064,6 @@ globalThis.__obscura_init = (function(skipFrames, onWrittenLoad) {
+   const vh = Number.isFinite(globalThis.__obscura_viewport_h) && globalThis.__obscura_viewport_h > 0
+     ? globalThis.__obscura_viewport_h : sh - 80;
+   _applyScreenSize(sw, sh, !!globalThis.__obscura_screen_emulated);
+-  globalThis.visualViewport = { width:vw, height:vh, offsetLeft:0, offsetTop:0, scale:1, addEventListener(){}, removeEventListener(){} };
+   // Screen dimensions do not determine the output device scale. The embedding
+   // browser applies an explicit device metric after page initialization; the
+   // standalone runtime has the same 1x default as Obscura's render surface.
+diff --git a/crates/obscura-js/src/frame.rs b/crates/obscura-js/src/frame.rs
+index 254843d3..db28f927 100644
+--- a/crates/obscura-js/src/frame.rs
++++ b/crates/obscura-js/src/frame.rs
+@@ -258,11 +258,7 @@ impl FrameRealm {
+         self.execute_script(
+             parent,
+             &format!(
+-                "globalThis.innerWidth={width};globalThis.innerHeight={height};\
+-                 if(globalThis.visualViewport){{\
+-                   globalThis.visualViewport.width={width};\
+-                   globalThis.visualViewport.height={height};\
+-                 }}"
++                "globalThis.innerWidth={width};globalThis.innerHeight={height};"
+             ),
+         )
+     }
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index f7801bbd..58a25a9e 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -8789,6 +8789,37 @@ fn crypto_err(msg: impl std::fmt::Display) -> deno_error::JsErrorBox {
+     deno_error::JsErrorBox::generic(msg.to_string())
+ }
+ 
++/// The whole input of a CompressionStream or DecompressionStream, transformed.
++#[op2]
++#[buffer]
++fn op_compression(
++    #[string] format: &str,
++    #[buffer] data: &[u8],
++    decompress: bool,
++) -> Result<Vec<u8>, deno_error::JsErrorBox> {
++    use std::io::Read;
++    const OUTPUT_LIMIT: u64 = 512 * 1024 * 1024;
++    let level = flate2::Compression::default();
++    let reader: Box<dyn Read + '_> = match (format, decompress) {
++        ("gzip", false) => Box::new(flate2::bufread::GzEncoder::new(data, level)),
++        ("deflate", false) => Box::new(flate2::bufread::ZlibEncoder::new(data, level)),
++        ("deflate-raw", false) => Box::new(flate2::bufread::DeflateEncoder::new(data, level)),
++        ("gzip", true) => Box::new(flate2::bufread::GzDecoder::new(data)),
++        ("deflate", true) => Box::new(flate2::bufread::ZlibDecoder::new(data)),
++        ("deflate-raw", true) => Box::new(flate2::bufread::DeflateDecoder::new(data)),
++        _ => return Err(deno_error::JsErrorBox::type_error("Unsupported compression format")),
++    };
++    let mut out = Vec::new();
++    reader
++        .take(OUTPUT_LIMIT + 1)
++        .read_to_end(&mut out)
++        .map_err(|error| deno_error::JsErrorBox::type_error(error.to_string()))?;
++    if out.len() as u64 > OUTPUT_LIMIT {
++        return Err(deno_error::JsErrorBox::type_error("Decompressed data is too large"));
++    }
++    Ok(out)
++}
++
+ /// HMAC sign. `hash` is a normalized SubtleCrypto hash name; any key length is
+ /// accepted (HMAC pads or hashes the key per RFC 2104). Returns the MAC bytes;
+ /// the shim does the constant-time-insensitive compare for `verify`.
+@@ -10031,6 +10062,7 @@ pub fn build_extension() -> Extension {
+         op_binding_called(),
+         op_subtle_digest(),
+         op_subtle_hmac(),
++        op_compression(),
+         op_subtle_aes_gcm(),
+         op_subtle_aes_cbc(),
+         op_subtle_aes_ctr(),
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 22f9cb84..f3935f29 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -1905,10 +1905,6 @@ impl ObscuraJsRuntime {
+                  globalThis.outerWidth=Math.max(globalThis.screen.width,{width});\
+                  globalThis.outerHeight=Math.max(globalThis.screen.availHeight,{height});\
+                  globalThis.__obscura_recompute_media_queries();\
+-                 if(globalThis.visualViewport){{\
+-                   globalThis.visualViewport.width={width};\
+-                   globalThis.visualViewport.height={height};\
+-                 }}\
+                  if(typeof globalThis.__obscura_recompute_intersections==='function'){{\
+                    globalThis.__obscura_recompute_intersections();\
+                  }}\
+diff --git a/crates/obscura-js/src/web_platform_tests.rs b/crates/obscura-js/src/web_platform_tests.rs
+index 612ca1ca..9a9d3765 100644
+--- a/crates/obscura-js/src/web_platform_tests.rs
++++ b/crates/obscura-js/src/web_platform_tests.rs
+@@ -106,3 +106,39 @@ async fn by_value_results_ignore_the_page_to_json() {
+     assert_eq!(result.value, Some(json!({ "a": [1, [2]], "d": {}, "f": {}, "n": null,
+         "t": { "toJSON": {}, "x": 1 }, "s": [null, {}], "b": true })));
+ }
++
++#[tokio::test(flavor = "current_thread")]
++async fn compression_streams_round_trip() {
++    let result = run(r#"
++        const through = async (bytes, stream) =>
++            new Uint8Array(await new Response(new Response(bytes).body.pipeThrough(stream)).arrayBuffer());
++        const out = [];
++        for (const format of ['gzip', 'deflate', 'deflate-raw']) {
++            const packed = await through('hello hello hello', new CompressionStream(format));
++            out.push(new TextDecoder().decode(await through(packed, new DecompressionStream(format))));
++            out.push(packed.length < 40);
++        }
++        return out;
++    "#).await;
++    assert_eq!(result, json!(["hello hello hello", true, "hello hello hello", true, "hello hello hello", true]));
++}
++
++#[test]
++fn window_interfaces_behave_as_in_chrome() {
++    let mut rt = page();
++    let result = rt.evaluate(r#"(() => {
++        const policy = trustedTypes.createPolicy('p', { createHTML: value => '<b>' + value + '</b>' });
++        const html = policy.createHTML('x');
++        document.body.innerHTML = html;
++        let script;
++        try { policy.createScript('x'); } catch (e) { script = e.name; }
++        const quota = new QuotaExceededError('full', { quota: 2, requested: 3 });
++        const touch = new Touch({ identifier: 1, target: document.body, clientX: 5 });
++        const event = new TouchEvent('touchstart', { touches: [touch] });
++        return [document.body.innerHTML, trustedTypes.isHTML(html), trustedTypes.isHTML('<b>'), script,
++            quota instanceof DOMException, quota.name, quota.quota, event.touches[0].clientX,
++            visualViewport.width === innerWidth, visualViewport.scale, isSecureContext, toolbar.visible];
++    })()"#).unwrap();
++    assert_eq!(result, json!(["<b>x</b>", true, false, "TypeError", true, "QuotaExceededError", 2, 5,
++        true, 1, false, true]));
++}
+-- 
+2.54.0 (Apple Git-157)
+
