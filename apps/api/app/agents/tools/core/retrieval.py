@@ -341,96 +341,27 @@ def _is_platform_tool_space(tool_space: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _RETRIEVE_TOOLS_BASE_DOC = """\
-Discover and load tools for execution. Supports two modes: discovery and binding.
+Discover and load tools. Pass exactly ONE of `query` or `exact_tool_names`; neither, or both, loads nothing.
 
-REQUIRED: pass exactly ONE of `query` (to discover by intent) or `exact_tool_names`
-(to bind known names). Calling with NEITHER argument is invalid and returns corrective
-guidance instead of binding anything. If you are looking for a capability, pass
-query="what you want to do".
+query: DISCOVER BY INTENT
+Semantic search over tool names and descriptions; returns names and loads nothing.
+- Say the action and the integration in plain words: "list github pull requests", "send
+  email". Never an id, uuid or slug: those embed to noise.
+- Several intents fit in one query: "list pull requests, get repo info".
+- One well-formed query is enough. Search again only when the hits are clearly irrelevant,
+  never to be thorough, and never for the same intent in other words.
 
-DISCOVERY MODE (query)
-Semantic search that returns tool names matching your intent. Tools are NOT loaded yet.
-
-Rules:
-- This is semantic vector search over tool names and descriptions. Phrase the query in
-  natural language using the INTEGRATION'S NAME ("github", "gmail", "notion") and the
-  action, NEVER an id, uuid, slug, or internal key. Ids carry no semantic meaning, so
-  they embed to noise and return irrelevant tools. Search "list github pull requests",
-  not the repo/connection id.
-- One well-formed query is enough for most tasks. Do not retry unless results are clearly irrelevant.
-- Do not search repeatedly to be thorough. If the first result looks right, move to binding.
-- Comma-separated intents work: "list pull requests, get repo info"
-
-SCHEMA/BINDING MODE (exact_tool_names)
-Resolves exact names so they can be run. Use this after discovery or when you already know the name. Two outcomes by tool kind:
-- INTEGRATION tools (Gmail, GitHub, Notion, MCP, ... — ALLCAPS names): returns each
-  tool's args schema. They are NEVER bound and CANNOT be called by name. Run them with
-  execute(task_description="...", tool_name="TOOL_NAME", data={...}) where `data`
-  matches the schema exactly. task_description is one short user-facing line.
-  Docs show the args and may inline the return shape. With no Returns line, or a
-  depth-collapsed one, learn the shape before consuming output or chaining on its
-  fields: get_tool_schema("TOOL_NAME") here, or inside bash scripts
-  gaia.schema("TOOL_NAME") / the cached tool-docs file. Never guess fields.
-- INTERNAL tools (snake_case names like plan_tasks): bound as callable tools; call
-  them directly.
-
-Rules:
-- Only request tools you are about to use in the next 1-2 steps
-- Unknown names are reported back; do not retry them verbatim
-- If execute returns invalid_args, fix `data` per the error detail and retry once
-
-STANDARD WORKFLOW (integration tools)
-Step 1: retrieve_tools(query="your intent")           → discover tool names
-Step 2: retrieve_tools(exact_tool_names=["TOOL_A"])   → get the args schema
-Step 3: execute(task_description="...", tool_name="TOOL_A", data={...})
-
-Shortcut: If you already know the exact tool name, skip Step 1.
-
-EFFICIENCY RULES (follow these strictly)
-- Do not call retrieve_tools more than twice for a single task unless the first discovery returned completely irrelevant results
-- Do not discover the same intent twice with different wording unless the first returned nothing useful
-- Do not bind tools you are not going to call immediately
-- Once a tool is bound and returns results, use those results. Do not search for alternative tools.
-
-TOOL NAME FORMAT
-Tools follow ALLCAPS_SNAKE_CASE naming: "GITHUB_LIST_PULL_REQUESTS", "GMAIL_SEND_EMAIL"
-Internal tools follow snake_case: "plan_tasks", "vfs_read"
-
-ARGS
-query:
-    Natural language description of what you want to do.
-    Be specific about the action and name the integration in plain words
-    ("github", "gmail", "notion"), NOT an id, uuid, or slug. This is semantic
-    vector search; ids do not embed and will not match.
-    Example: "list pull requests", "send email", "create github issue"
-
-exact_tool_names:
-    List of exact tool names to load and make executable.
-    Example: ["GITHUB_LIST_PULL_REQUESTS", "GITHUB_GET_PULL_REQUEST"]
-
-RETURNS
-response: tool names discovered or validated
-tools_to_bind: tools that are now loaded and ready to call
-
-EXAMPLES
-
-Simple read task:
-  retrieve_tools(query="list pull requests")
-  → ["GITHUB_LIST_PULL_REQUESTS", ...]
-  retrieve_tools(exact_tool_names=["GITHUB_LIST_PULL_REQUESTS"])
-  → returns the args schema
-  → execute(task_description="Listing open PRs", tool_name="GITHUB_LIST_PULL_REQUESTS",
-            data={"sort": "updated", "direction": "desc"})
-  → First result is the answer. Stop.
-
-Multi-tool task:
-  retrieve_tools(query="fetch emails, send reply")
-  → ["GMAIL_FETCH_MESSAGES", "GMAIL_REPLY_TO_THREAD", ...]
-  retrieve_tools(exact_tool_names=["GMAIL_FETCH_MESSAGES", "GMAIL_REPLY_TO_THREAD"])
-  → returns both schemas
-  → execute(task_description="Finding the thread", tool_name="GMAIL_FETCH_MESSAGES", data={...})
-  → execute(task_description="Sending the reply", tool_name="GMAIL_REPLY_TO_THREAD", data={...})
-  → Done.
+exact_tool_names: LOAD BY NAME
+Skip the search when you know the names, and load everything the task needs in ONE call.
+- INTEGRATION tools (ALLCAPS names such as GMAIL_SEND_EMAIL, and MCP tools) return their
+  args schema. They are NEVER callable by name: run them with
+  execute(task_description="Listing open PRs", tool_name="GITHUB_LIST_PULL_REQUESTS",
+  data={...}), where data matches the schema exactly and task_description is one short line
+  the user sees. On invalid_args, fix data per the error and retry once. When a doc has no
+  Returns line, or a depth-collapsed one, learn the shape before you use its fields:
+  get_tool_schema("TOOL_NAME") here, gaia.schema("TOOL_NAME") in a bash script.
+- INTERNAL tools (snake_case names such as create_reminder_tool) become callable by name.
+- Unknown names are reported back; do not retry them as they are.
 """
 
 
