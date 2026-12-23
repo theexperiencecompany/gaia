@@ -5,7 +5,8 @@ reads before it writes, so a re-run after an apply plans nothing. Reads need a
 personal API key (POSTHOG_PERSONAL_API_KEY for prod, POSTHOG_E2E_PERSONAL_API_KEY
 for gaia-test); writes need that project's token. Postgres is read through
 ANALYTICS_POSTGRES_URL. Order the backfills merge-email-persons, then
-backfill-paid-status, then backfill-history.
+backfill-paid-status, then backfill-history. backfill-llm-costs corrects the llm_calls ledger
+instead, on the app's own settings.
 """
 
 from __future__ import annotations
@@ -20,7 +21,14 @@ from typing import cast
 from app.db.repositories.analytics_ground_truth import analytics_ground_truth
 from app.db.repositories.subscriptions import subscription_repository
 
-from . import backfill_history, backfill_paid_status, e2e, merge_email_persons, reconcile
+from . import (
+    backfill_history,
+    backfill_llm_costs,
+    backfill_paid_status,
+    e2e,
+    merge_email_persons,
+    reconcile,
+)
 from .ground_truth import analytics_postgres_url, read_truth, require_postgres_for
 from .posthog_api import TARGETS, Sender, TargetName, reader
 
@@ -173,6 +181,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     history = add("backfill-history", cmd_history, backfill_history.__doc__ or "")
     history.add_argument("--apply", action="store_true", help="send the historical events")
+    backfill_llm_costs.add_parser(sub)
     e2e.add_parser(sub)
     return parser
 

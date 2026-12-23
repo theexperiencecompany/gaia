@@ -5,21 +5,36 @@ usage block, price and finish reason become after LangChain has had its way with
 """
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable, Iterator
-from typing import Any, cast
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
+from typing import Any, cast, override
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.callbacks import AsyncCallbackHandler, AsyncCallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessageChunk
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    HumanMessage,
+    message_chunk_to_message,
+)
+from langchain_core.messages.ai import UsageMetadata, add_ai_message_chunks
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult, LLMResult
 from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langchain_core.runnables.configurable import RunnableConfigurableFields
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 import pytest
 
 from app.agents.llm import client as llm_client
-from app.agents.llm.client import ainvoke_llm, init_openai_llm, metered_config, one_shot_client
+from app.agents.llm.client import (
+    LLMInvokeOptions,
+    ainvoke_llm,
+    init_openai_llm,
+    metered_config,
+    one_shot_client,
+)
 from app.agents.llm.exceptions import LLMStreamStallError
 from app.agents.llm.openai_direct import ChatOpenAIDirect
+from app.agents.llm.prompt_shape import PromptShape
 from app.agents.llm.recorded import (
     ChatGoogleGenerativeAI,
     ChatOpenAI,
@@ -31,11 +46,11 @@ from app.agents.llm.wire import ModelRunnable
 from app.agents.llm.workers_ai import ChatWorkersAI
 from app.config.settings import settings
 from app.constants.llm import CLOUDFLARE_MODEL_NAME, DEFAULT_MODEL_NAME, LLMProviderName, ModelUse
-from app.db.repositories.llm_calls import llm_calls_repository
-from app.models.llm_call_models import LLMCallDocument
+from app.constants.llm_ledger import LlmJob, LlmStep
 import app.patches  # noqa: F401 -- the patched usage readers are what production runs
 from app.services.providers.provider_credentials_service import ProviderConfig
-from tests.model_wire import USAGE, ModelWire
+from tests.helpers import last_await
+from tests.model_wire import UPSTREAM, USAGE, LedgerRecorder, ModelWire, served
 
 USER = "6a40d2f0c1b2a3d4e5f60718"
 KEY = SecretStr("sk-test")
@@ -45,23 +60,6 @@ KEY = SecretStr("sk-test")
 def wire() -> Iterator[ModelWire]:
     with ModelWire() as server:
         yield server
-
-
-@pytest.fixture
-def ledger() -> Iterator[AsyncMock]:
-    async def stored(doc: LLMCallDocument) -> LLMCallDocument:
-        return doc
-
-    with patch.object(llm_calls_repository, "create", AsyncMock(side_effect=stored)) as create:
-        yield create
-
-
-async def _rows(ledger: AsyncMock) -> list[LLMCallDocument]:
-    """Let the spawned inserts finish and return every row written."""
-    pending = [t for t in asyncio.all_tasks() if t.get_name().startswith("llm_calls_ledger")]
-    if pending:
-        await asyncio.wait(pending, timeout=5)
-    return [call.args[0] for call in ledger.await_args_list]
 
 
 def _openai_direct(wire: ModelWire, streaming: bool) -> BaseChatModel:
@@ -169,11 +167,20 @@ _CLIENTS = [
 ]
 
 
+#: The model each answer says served it, and the upstream where the API names one.
+_SERVED_BY = {
+    "gpt-6-luna": (served("gpt-6-luna"), None),
+    CLOUDFLARE_MODEL_NAME: (served(CLOUDFLARE_MODEL_NAME), None),
+    DEFAULT_MODEL_NAME: (served(DEFAULT_MODEL_NAME), UPSTREAM),
+    "gemini-3.1-flash-lite": ("gemini-served", None),
+}
+
+
 @pytest.mark.parametrize("streaming", [True, False], ids=["streamed", "whole"])
 @pytest.mark.parametrize("client", _CLIENTS)
 async def test_one_answer_is_one_row_at_the_providers_own_counts(
     wire: ModelWire,
-    ledger: AsyncMock,
+    llm_ledger: LedgerRecorder,
     client: tuple[Callable[[ModelWire, bool], BaseChatModel], str, int, str, float],
     streaming: bool,
 ) -> None:
@@ -182,7 +189,7 @@ async def test_one_answer_is_one_row_at_the_providers_own_counts(
 
     await ainvoke_llm(build(wire, streaming), "hi", config=metered_config(USER), label="chatbot")
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert (row.model_requested, row.user_id, row.status) == (model, USER, "ok")
     assert (row.input_tokens, row.cached_tokens, row.output_tokens, row.reasoning_tokens) == (
         USAGE.input_tokens,
@@ -195,10 +202,228 @@ async def test_one_answer_is_one_row_at_the_providers_own_counts(
     assert row.cost_usd == pytest.approx(cost)
     assert row.finish_reason is not None
     assert row.duration_ms is not None
+    assert (row.model_served, row.provider) == _SERVED_BY[model]
+
+
+@pytest.mark.parametrize("streaming", [True, False], ids=["streamed", "whole"])
+@pytest.mark.parametrize(
+    ("build", "generation"),
+    [(_openai_direct, "resp_1"), (_openrouter, "gen-1")],
+    ids=["openai", "openrouter"],
+)
+async def test_the_row_keeps_the_id_its_provider_can_look_the_call_up_by(
+    wire: ModelWire,
+    llm_ledger: LedgerRecorder,
+    build: Callable[[ModelWire, bool], BaseChatModel],
+    generation: str,
+    streaming: bool,
+) -> None:
+    await build(wire, streaming).ainvoke("hi")
+
+    assert (await llm_ledger.row()).generation_id == generation
+
+
+@pytest.mark.parametrize("arguments", ['{"path": "a.txt"}', "not json"], ids=["valid", "invalid"])
+@pytest.mark.parametrize("streaming", [True, False], ids=["streamed", "whole"])
+async def test_a_step_that_called_a_tool_is_a_tool_step(
+    wire: ModelWire, llm_ledger: LedgerRecorder, streaming: bool, arguments: str
+) -> None:
+    """Even one whose arguments no tool can take: the model still chose to call it."""
+    wire.calls_tool = ("read_file", arguments)
+
+    await _agent_step(_openai_chat(wire, streaming))
+
+    assert (await llm_ledger.row()).step is LlmStep.TOOL_STEP
+
+
+async def test_a_step_that_answered_in_words_is_a_reply(
+    wire: ModelWire, llm_ledger: LedgerRecorder
+) -> None:
+    await _agent_step(_openai_chat(wire, True))
+
+    assert (await llm_ledger.row()).step is LlmStep.REPLY
+
+
+async def _agent_step(client: ModelRunnable) -> None:
+    config: RunnableConfig = {
+        "configurable": {"user_id": USER, "thread_id": "executor_1", "job": LlmJob.CHAT}
+    }
+    await ainvoke_llm(
+        client,
+        "hi",
+        config=config,
+        label="executor_agent",
+        options=LLMInvokeOptions(meter_auxiliary=False),
+    )
+
+
+@pytest.mark.parametrize(
+    ("bound", "cache_key"),
+    [
+        ({"prompt_cache_key": "conv-executor", "session_id": "s-1"}, "conv-executor"),
+        ({"session_id": "s-1"}, "s-1"),
+        ({}, None),
+    ],
+    ids=["openai", "openrouter", "none"],
+)
+async def test_a_steps_prompt_is_measured_with_its_tools_model_and_cache_key(
+    wire: ModelWire, llm_ledger: LedgerRecorder, bound: dict[str, str], cache_key: str | None
+) -> None:
+    tools = [{"type": "function", "function": {"name": "read_file", "parameters": {}}}]
+    explain = AsyncMock(return_value=None)
+    scripted = _RecordedScript(chunks=[_words("ok", usage=(10, 1))])
+
+    with patch("app.services.llm_metering.explain_cache_use", explain):
+        await _agent_step(scripted.bind(tools=tools, **bound))
+        await llm_ledger.rows()
+
+    [shape] = last_await(explain).args
+    assert shape == PromptShape.of(
+        [HumanMessage("hi")], tools, model="scripted-model", cache_key=cache_key
+    )
+
+
+# --- what the recorder passes through -------------------------------------------- #
+
+
+def _words(text: str, usage: tuple[int, int] | None = None) -> AIMessageChunk:
+    counts = (
+        None
+        if usage is None
+        else UsageMetadata(input_tokens=usage[0], output_tokens=usage[1], total_tokens=sum(usage))
+    )
+    return AIMessageChunk(content=text, usage_metadata=counts)
+
+
+class _Script(BaseChatModel):
+    """Answers with fixed chunks and notes what each request was handed."""
+
+    model: str = "scripted-model"
+    chunks: list[AIMessageChunk]
+    handed: list[dict[str, Any]] = Field(default_factory=list)
+
+    @property
+    @override
+    def _llm_type(self) -> str:
+        return "script"
+
+    @override
+    def _generate(self, *args: Any, **kwargs: Any) -> ChatResult:
+        raise NotImplementedError
+
+    @override
+    async def _agenerate(
+        self, messages: Any, stop: Any = None, run_manager: Any = None, **kwargs: Any
+    ) -> ChatResult:
+        self.handed.append({"stop": stop, "run_manager": run_manager, **kwargs})
+        message = cast(AIMessage, message_chunk_to_message(add_ai_message_chunks(*self.chunks)))
+        return ChatResult(generations=[ChatGeneration(message=message)])
+
+    @override
+    async def _astream(
+        self, messages: Any, stop: Any = None, run_manager: Any = None, **kwargs: Any
+    ) -> AsyncIterator[ChatGenerationChunk]:
+        self.handed.append({"stop": stop, "run_manager": run_manager, **kwargs})
+        for chunk in self.chunks:
+            yield ChatGenerationChunk(message=chunk)
+
+
+class _RecordedScript(RecordedChatModel, _Script):
+    """The script, recorded."""
+
+
+@pytest.mark.usefixtures("llm_ledger")
+async def test_a_request_reaches_the_client_as_it_was_made() -> None:
+    client = _RecordedScript(chunks=[_words("ok", usage=(10, 1))])
+    manager = cast(AsyncCallbackManagerForLLMRun, object())
+    asked = {"stop": ["END"], "run_manager": manager, "seed": 7}
+
+    await client._agenerate([HumanMessage("hi")], **asked)
+    async for _chunk in client._astream([HumanMessage("hi")], **asked):
+        pass
+
+    assert client.handed == [asked, asked]
+
+
+async def test_a_config_stop_and_parameters_given_to_the_call_all_arrive(
+    llm_ledger: LedgerRecorder,
+) -> None:
+    client = _RecordedScript(chunks=[_words("ok", usage=(10, 1))])
+    heard = _Heard()
+    config: RunnableConfig = {"configurable": {"user_id": USER}, "callbacks": [heard]}
+
+    await client.ainvoke("hi", config, stop=["END"], seed=7)
+    async for _chunk in client.astream("hi", config, stop=["END"], seed=7):
+        pass
+
+    assert [(each["stop"], each["seed"]) for each in client.handed] == [(["END"], 7)] * 2
+    assert heard.ended == 2
+    # Nothing made this config ambient, and the row still says whose call it was.
+    assert [row.user_id for row in await llm_ledger.rows()] == [USER, USER]
+
+
+class _Heard(AsyncCallbackHandler):
+    def __init__(self) -> None:
+        self.ended = 0
+
+    @override
+    async def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        self.ended += 1
+
+
+async def test_a_reader_is_not_booked_under_the_stream_it_reads(
+    llm_ledger: LedgerRecorder,
+) -> None:
+    """Its own calls run between chunks, in the stream's context."""
+    client = _RecordedScript(chunks=[_words("a", usage=(10, 1)), _words("b")])
+    async for _chunk in client.astream("hi", {"configurable": {"user_id": USER}}):
+        await _RecordedScript(chunks=[_words("ok", usage=(3, 1))]).ainvoke("mine")
+
+    assert {row.input_tokens: row.user_id for row in await llm_ledger.rows()} == {
+        10: USER,
+        3: None,
+    }
+
+
+async def test_usage_told_in_parts_adds_up(llm_ledger: LedgerRecorder) -> None:
+    """LangChain's own rule for a stream: each chunk's counts are what it adds."""
+    client = _RecordedScript(
+        chunks=[_words("a", usage=(100, 1)), _words("b", usage=(0, 5)), _words("c")]
+    )
+
+    async for _chunk in client.astream("hi"):
+        pass
+
+    row = await llm_ledger.row()
+    assert (row.input_tokens, row.output_tokens) == (100, 6)
+
+
+async def test_a_client_that_answers_by_streaming_from_itself_is_one_call(
+    wire: ModelWire, llm_ledger: LedgerRecorder
+) -> None:
+    """ChatOpenRouter's _agenerate reads its own _astream when the client streams."""
+    client = cast(ChatOpenRouter, _openrouter(wire, True))
+
+    await client._agenerate([HumanMessage("hi")])
+    async for _chunk in client._astream([HumanMessage("hi")]):
+        pass
+
+    assert len(await llm_ledger.rows()) == len(wire.requests) == 2
+
+
+async def test_a_client_that_names_no_model_is_said_to_have_none(
+    llm_ledger: LedgerRecorder,
+) -> None:
+    class _Nameless(RecordedChatModel, _Script):
+        model: Any = None
+
+    await _Nameless(chunks=[_words("ok", usage=(10, 1))]).ainvoke("hi")
+
+    assert (await llm_ledger.row()).model_requested == "unknown"
 
 
 async def test_a_bare_call_on_a_client_is_recorded_however_it_is_wrapped(
-    wire: ModelWire, ledger: AsyncMock
+    wire: ModelWire, llm_ledger: LedgerRecorder
 ) -> None:
     """bind, with_config, abatch and astream each reach the provider their own way."""
     client = _openai_direct(wire, True)
@@ -212,14 +437,14 @@ async def test_a_bare_call_on_a_client_is_recorded_however_it_is_wrapped(
 
     await RunnableLambda(every_way).ainvoke(None, metered_config(USER))
 
-    rows = await _rows(ledger)
+    rows = await llm_ledger.rows()
     assert len(rows) == len(wire.requests) == 5
     assert {row.user_id for row in rows} == {USER}
 
 
 @pytest.mark.regression
 async def test_a_client_rebuilt_for_a_runs_own_model_still_records(
-    wire: ModelWire, ledger: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    wire: ModelWire, llm_ledger: LedgerRecorder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """LangChain rebuilds a configurable client from its fields on every call that picks a model."""
     monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
@@ -234,7 +459,7 @@ async def test_a_client_rebuilt_for_a_runs_own_model_still_records(
 
     await ainvoke_llm(configurable, "hi", config=config, label="chatbot")
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert row.model_requested == "gpt-5.6-luna"
 
 
@@ -242,7 +467,7 @@ async def test_a_client_rebuilt_for_a_runs_own_model_still_records(
 
 
 async def test_every_refused_request_is_its_own_error_row(
-    wire: ModelWire, ledger: AsyncMock
+    wire: ModelWire, llm_ledger: LedgerRecorder
 ) -> None:
     """A retry is another request: an outage must read as every call the provider dropped."""
     wire.refuse_with = 400
@@ -252,7 +477,7 @@ async def test_every_refused_request_is_its_own_error_row(
             _openai_chat(wire, True), "hi", config=metered_config(USER), label="chatbot"
         )
 
-    rows = await _rows(ledger)
+    rows = await llm_ledger.rows()
     assert len(rows) == len(wire.requests) == 1
     assert (rows[0].status, rows[0].error_family) == ("error", "invalid_request")
     assert (rows[0].cost_usd, rows[0].input_tokens, rows[0].user_id) == (0.0, 0, USER)
@@ -260,7 +485,7 @@ async def test_every_refused_request_is_its_own_error_row(
 
 @pytest.mark.parametrize("streaming", [True, False], ids=["streamed", "whole"])
 async def test_a_call_its_caller_gave_up_on_leaves_a_cancelled_row(
-    wire: ModelWire, ledger: AsyncMock, streaming: bool
+    wire: ModelWire, llm_ledger: LedgerRecorder, streaming: bool
 ) -> None:
     """A deadline or a Stop ends our side only; without a row nothing shows the provider was paid."""
     wire.answering.clear()
@@ -269,29 +494,22 @@ async def test_a_call_its_caller_gave_up_on_leaves_a_cancelled_row(
         async with asyncio.timeout(0.5):
             await _openai_direct(wire, streaming).ainvoke("hi")
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert (row.status, row.error_family) == ("error", "cancelled")
 
 
 async def test_a_stream_its_reader_leaves_after_the_usage_arrived_is_still_paid_for(
-    wire: ModelWire, ledger: AsyncMock
+    wire: ModelWire, llm_ledger: LedgerRecorder
 ) -> None:
-    written = asyncio.Event()
-
-    async def store(doc: LLMCallDocument) -> LLMCallDocument:
-        written.set()
-        return doc
-
-    ledger.side_effect = store
     stream = cast("AsyncGenerator[AIMessageChunk]", _openai_direct(wire, True).astream("hi"))
     async for chunk in stream:
         if chunk.usage_metadata:
             break
     await stream.aclose()
     # LangChain leaves the client's own stream to the loop's finalizer, a few turns away.
-    await asyncio.wait_for(written.wait(), timeout=5)
+    await llm_ledger.written()
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert (row.status, row.input_tokens) == ("ok", USAGE.input_tokens)
 
 
@@ -300,7 +518,7 @@ def test_a_sync_call_is_refused_before_it_costs_anything(wire: ModelWire, call: 
     """There is no loop to write its row on, so it would be spend nobody sees."""
     client = _openai_direct(wire, False)
 
-    with pytest.raises(SyncModelCallError):
+    with pytest.raises(SyncModelCallError, match="ChatOpenAIDirect is async only: await it"):
         list([client.invoke("hi")] if call == "invoke" else client.stream("hi"))
 
     assert wire.requests == []
@@ -359,7 +577,7 @@ def test_the_sim_client_is_recorded() -> None:
 
 
 async def test_a_stalled_stream_is_the_callers_to_handle_and_the_ledgers_to_note(
-    wire: ModelWire, ledger: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    wire: ModelWire, llm_ledger: LedgerRecorder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(llm_client, "LLM_FIRST_CHUNK_DEADLINE_SECONDS", 0.3)
     monkeypatch.setattr(llm_client, "LLM_RETRY_MAX_ATTEMPTS", 1)
@@ -368,5 +586,5 @@ async def test_a_stalled_stream_is_the_callers_to_handle_and_the_ledgers_to_note
     with pytest.raises(LLMStreamStallError):
         await llm_client.with_llm_retry(_openai_direct(wire, True), max_attempts=1).ainvoke("hi")
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert row.error_family == "cancelled"

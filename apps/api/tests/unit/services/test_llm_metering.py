@@ -12,6 +12,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.messages.ai import InputTokenDetails
 import pytest
 
+from app.config.model_pricing import TokenCost
 from app.constants.llm import UNKNOWN_MODEL_NAME
 from app.constants.llm_ledger import LlmJob, LlmStep
 from app.models.llm_call_models import ModelCallSpend
@@ -208,7 +209,7 @@ _UNCHARGED = replace(_CONTEXT, background=True, charge_to_budget=False)
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
 @patch(
     "app.services.llm_metering.calculate_token_cost",
-    return_value={"total_cost": 0.25},
+    return_value=TokenCost(0.0, 0.0, 0.0, 0.0, 0.25),
 )
 async def test_the_priced_call_reaches_the_rollup_whole(
     _price: MagicMock, usage: AsyncMock
@@ -232,7 +233,7 @@ async def test_the_priced_call_reaches_the_rollup_whole(
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
 @patch(
     "app.services.llm_metering.calculate_token_cost",
-    return_value={"total_cost": 0.25},
+    return_value=TokenCost(0.0, 0.0, 0.0, 0.0, 0.25),
 )
 async def test_an_unreported_reasoning_count_is_booked_as_none_of_it(
     _price: MagicMock, usage: AsyncMock
@@ -325,7 +326,7 @@ def test_a_negative_price_falls_back_to_the_table() -> None:
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
 @patch(
     "app.services.llm_metering.calculate_token_cost",
-    return_value={"total_cost": 0.25},
+    return_value=TokenCost(0.0, 0.0, 0.0, 0.0, 0.25),
 )
 async def test_the_provider_price_wins_over_the_table(price: MagicMock, usage: AsyncMock) -> None:
     cost = await record_llm_call(
@@ -347,7 +348,7 @@ async def test_the_provider_price_wins_over_the_table(price: MagicMock, usage: A
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
 @patch(
     "app.services.llm_metering.calculate_token_cost",
-    return_value={"total_cost": 0.25},
+    return_value=TokenCost(0.0, 0.0, 0.0, 0.0, 0.25),
 )
 async def test_a_non_finite_provider_price_is_repriced_from_the_table(
     price: MagicMock, usage: AsyncMock, bad_cost: float
@@ -370,7 +371,7 @@ async def test_a_non_finite_provider_price_is_repriced_from_the_table(
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
 @patch(
     "app.services.llm_metering.calculate_token_cost",
-    return_value={"total_cost": 0.25},
+    return_value=TokenCost(0.0, 0.0, 0.0, 0.0, 0.25),
 )
 async def test_a_free_call_is_booked_as_free_not_repriced(
     price: MagicMock, usage: AsyncMock
@@ -391,7 +392,7 @@ async def test_a_free_call_is_booked_as_free_not_repriced(
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
 @patch(
     "app.services.llm_metering.calculate_token_cost",
-    return_value={"total_cost": 0.25},
+    return_value=TokenCost(0.0, 0.0, 0.0, 0.0, 0.25),
 )
 async def test_a_lane_that_reports_no_price_still_uses_the_table(
     price: MagicMock, usage: AsyncMock

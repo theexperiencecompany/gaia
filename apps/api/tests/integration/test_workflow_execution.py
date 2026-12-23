@@ -827,8 +827,6 @@ class TestGenerationServiceRetries:
                 "app.agents.llm.client._structured_runnable",
                 return_value=RunnableLambda(capped_reply),
             ),
-            patch("app.agents.llm.client.record_failed_llm_call", new_callable=AsyncMock),
-            patch("app.agents.llm.client._record_auxiliary_usage", new_callable=AsyncMock),
             # Patch the local binding in generation_service (where it is imported),
             # not the source registry module.
             patch(

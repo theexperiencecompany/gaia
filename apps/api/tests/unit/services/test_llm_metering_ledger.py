@@ -27,6 +27,7 @@ from openrouter.errors import (
 from pydantic import ValidationError
 import pytest
 
+from app.config.model_pricing import TokenCost
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.constants.llm import (
@@ -195,7 +196,10 @@ async def test_the_row_holds_no_prompt_or_completion_text() -> None:
 
 async def test_a_table_priced_call_says_so() -> None:
     """cost_source is what makes provider-price coverage measurable; a table guess recorded as a provider price would overstate coverage."""
-    with patch("app.services.llm_metering.calculate_token_cost", return_value={"total_cost": 0.25}):
+    with patch(
+        "app.services.llm_metering.calculate_token_cost",
+        return_value=TokenCost(0.0, 0.0, 0.0, 0.0, 0.25),
+    ):
         doc = await _record(provider_cost=None)
 
     assert doc.cost_source == "table"

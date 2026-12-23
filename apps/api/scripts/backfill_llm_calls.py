@@ -231,7 +231,7 @@ def price_event(event: LedgerEvent, record: GenerationRecord | None) -> Priced:
     )
     if computed is None:
         return Priced(cost=event.logged_cost, source="logged")
-    return Priced(cost=computed["total_cost"], source="table")
+    return Priced(cost=computed.total_cost, source="table")
 
 
 def build_document(event: LedgerEvent, record: GenerationRecord | None) -> LLMCallDocument:

@@ -54,6 +54,7 @@ from app.agents.tools.core.registry import init_tool_registry
 from app.config.posthog import init_posthog
 from app.core.lazy_loader import MissingKeyStrategy, ProviderRegistry, providers
 from app.db.redis import AsyncRedisCommands, redis_cache
+from app.db.repositories.llm_calls import llm_calls_repository
 from app.embeddings import engine as embeddings_engine
 from app.models.payment_models import (
     PlanType,
@@ -65,6 +66,7 @@ from app.utils.concurrency import reset_captured_loop
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context
+from tests.model_wire import LedgerRecorder
 
 # Hermetic by default (USE_REAL_SERVICES=0): a bare local run stays offline
 # via the Redis fence below. CI sets USE_REAL_SERVICES=1 so
@@ -1006,3 +1008,11 @@ def _isolate_wide_event_state() -> Iterator[None]:
     yield
     wide_events._event_state.set(None)
     wide_events._trace_id.set("")
+
+
+@pytest.fixture
+def llm_ledger(monkeypatch: pytest.MonkeyPatch) -> LedgerRecorder:
+    """Collect the llm_calls rows the recorder writes."""
+    recorder = LedgerRecorder()
+    monkeypatch.setattr(llm_calls_repository, "create", recorder.create)
+    return recorder

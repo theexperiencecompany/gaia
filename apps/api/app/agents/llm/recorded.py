@@ -12,7 +12,7 @@ Async only: a sync call has no loop to record on, so it is refused before it cos
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, aclosing
 from contextvars import ContextVar
-from typing import cast, override
+from typing import Annotated, cast, override
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import LanguageModelInput
@@ -24,6 +24,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_google_genai import ChatGoogleGenerativeAI as _ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI as _ChatOpenAI
 from langchain_openrouter import ChatOpenRouter as _ChatOpenRouter
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 
 from app.agents.llm.prompt_shape import PromptShape
 from app.constants.llm import UNKNOWN_MODEL_NAME
@@ -36,11 +37,9 @@ from app.services.llm_metering import (
     extract_message_model,
     extract_message_provider,
     extract_message_usage,
+    mapping_or_none,
     recorded_call,
 )
-
-#: The request parameters that name a provider's prompt cache, in the order they win.
-_CACHE_KEY_PARAMS = ("prompt_cache_key", "session_id")
 
 #: Set while a client's _agenerate runs: ChatOpenRouter answers it by streaming from itself.
 _answering: ContextVar[bool] = ContextVar("recorded_call_answering", default=False)
@@ -48,6 +47,24 @@ _answering: ContextVar[bool] = ContextVar("recorded_call_answering", default=Fal
 
 class SyncModelCallError(RuntimeError):
     """A chat client was called synchronously, where its spend could not be recorded."""
+
+
+class _ReplyOutput(BaseModel):
+    """What LangChain leaves beside an unstreamed reply; the provider's price is among its usage."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    token_usage: Annotated[dict[str, object] | None, BeforeValidator(mapping_or_none)] = None
+
+
+class _RequestParams(BaseModel):
+    """The parameters bound to a request that shape its prompt or name the provider's cache of it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    tools: object = None
+    prompt_cache_key: str | None = None
+    session_id: str | None = None
 
 
 class _Heard:
@@ -60,10 +77,9 @@ class _Heard:
 
     def result(self, result: ChatResult) -> None:
         # The non-streaming path leaves the id, the price and the finish reason beside the message.
-        output: Mapping[str, object] = result.llm_output or {}
+        output = result.llm_output or {}
         self._facts.update(output)
-        if isinstance(reported := output.get("token_usage"), Mapping):
-            self._facts.update(cast("Mapping[str, object]", reported))
+        self._facts.update(_ReplyOutput.model_validate(output).token_usage or {})
         for generation in result.generations:
             self._message(generation.message, generation.generation_info)
         self.settle()
@@ -79,16 +95,14 @@ class _Heard:
         self._facts.update(message.response_metadata)
         if not isinstance(message, AIMessage):
             return
-        calls = bool(message.tool_calls or message.invalid_tool_calls)
-        if isinstance(message, AIMessageChunk):
-            calls = calls or bool(message.tool_call_chunks)
-        self._answer.called_tools = self._answer.called_tools or calls
+        if message.tool_calls or message.invalid_tool_calls:
+            self._answer.called_tools = True
         if message.usage_metadata is not None:
             self._usage = add_usage(self._usage, message.usage_metadata)
 
     def settle(self) -> None:
         """Write what was heard so far on the answer, read the one way every reply is read."""
-        said = AIMessage(content="", usage_metadata=self._usage, response_metadata=self._facts)
+        said = AIMessage([], usage_metadata=self._usage, response_metadata=self._facts)
         self._answer.usage = extract_message_usage(said)
         self._answer.cost = extract_message_cost(said)
         self._answer.model_served = extract_message_model(said)
@@ -131,9 +145,7 @@ class RecordedChatModel(BaseChatModel):
             # The request is made for the first chunk. Past it the consumer's own calls run between
             # chunks, in this same context, and must not read this one's config.
             with calling_with(config):
-                first = await anext(stream, None)
-            if first is None:
-                return
+                first = await anext(stream)
             yield first
             async for chunk in stream:
                 yield chunk
@@ -201,25 +213,21 @@ class RecordedChatModel(BaseChatModel):
         self, messages: Sequence[BaseMessage], params: Mapping[str, object]
     ) -> AbstractAsyncContextManager[ModelAnswer]:
         """Hold this request open as the call the ambient run says it is."""
-        model = self._model_id()
+        model, sent = self._model_id(), _RequestParams.model_validate(params)
         return recorded_call(
             model,
             shape=lambda: PromptShape.of(
-                messages, params.get("tools"), model=model, cache_key=_cache_key(params)
+                messages,
+                sent.tools,
+                model=model,
+                cache_key=sent.prompt_cache_key or sent.session_id,
             ),
         )
 
     def _model_id(self) -> str:
-        """Return the model this client asks for; OpenAI-wire clients and Gemini keep it under different names."""
-        for name in ("model_name", "model"):
-            value = getattr(self, name, None)
-            if isinstance(value, str) and value:
-                return value
-        return UNKNOWN_MODEL_NAME
-
-
-def _cache_key(params: Mapping[str, object]) -> str | None:
-    return next((str(params[name]) for name in _CACHE_KEY_PARAMS if params.get(name)), None)
+        """Return the model this client asks for, which every client GAIA builds has as model."""
+        model = getattr(self, "model", None)
+        return model if isinstance(model, str) else UNKNOWN_MODEL_NAME
 
 
 class ChatOpenAI(RecordedChatModel, _ChatOpenAI):

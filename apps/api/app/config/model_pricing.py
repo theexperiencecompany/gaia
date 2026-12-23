@@ -9,7 +9,7 @@ in production its calls are recorded as unpriced, with an error.
 """
 
 from dataclasses import dataclass
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple
 
 from app.constants.catalog import GEMINI_EMBEDDING_MODEL
 from app.constants.hil import HIL_JEV_JUDGE_MODEL_NAME, HIL_JEV_MODEL_NAME
@@ -210,7 +210,10 @@ def input_token_budget(model_name: str | None) -> int:
     return min(DEFAULT_MAX_TOKENS, pricing.long_context.above_input_tokens)
 
 
-class TokenCost(TypedDict):
+@dataclass(frozen=True)
+class TokenCost:
+    """What one request cost in USD, by the rate each part was billed at."""
+
     input_cost: float
     cached_input_cost: float
     cache_write_cost: float
@@ -259,13 +262,13 @@ def calculate_token_cost(model_name: str, tokens: BilledTokens) -> TokenCost | N
         cache_write_cost += long_lived / 1000 * pricing.cache_write.cost_per_1k_12h
     output_cost = tokens.output_tokens / 1000 * pricing.output_cost_per_1k
     total = input_cost + cached_input_cost + cache_write_cost + output_cost
-    return {
-        "input_cost": round(input_cost, _COST_DECIMALS),
-        "cached_input_cost": round(cached_input_cost, _COST_DECIMALS),
-        "cache_write_cost": round(cache_write_cost, _COST_DECIMALS),
-        "output_cost": round(output_cost, _COST_DECIMALS),
-        "total_cost": round(total, _COST_DECIMALS),
-    }
+    return TokenCost(
+        input_cost=round(input_cost, _COST_DECIMALS),
+        cached_input_cost=round(cached_input_cost, _COST_DECIMALS),
+        cache_write_cost=round(cache_write_cost, _COST_DECIMALS),
+        output_cost=round(output_cost, _COST_DECIMALS),
+        total_cost=round(total, _COST_DECIMALS),
+    )
 
 
 def calculate_audio_cost(model_name: str, seconds: float) -> float | None:

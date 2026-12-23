@@ -32,8 +32,8 @@ async def job_of_run(
 
 async def _workflow_job(user_id: str | None, workflow_id: str) -> LlmJob:
     workflow = await workflow_repository.get_for_user(workflow_id, user_id) if user_id else None
-    key = (workflow.system_workflow_key if workflow else None) or ""
-    if key.startswith(_CALENDAR_KEY_PREFIX):
+    key = workflow.system_workflow_key if workflow else None
+    if key is not None and key.startswith(_CALENDAR_KEY_PREFIX):
         return LlmJob.MEETING_PREP
     return LlmJob.BRIEF if key in _BRIEF_KEYS else LlmJob.WORKFLOW
 

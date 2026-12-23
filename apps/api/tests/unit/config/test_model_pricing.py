@@ -217,8 +217,8 @@ class TestAuxModelPricing:
         result = _cost(AUX_MODEL_NAME, 100_000, 2_000, cached=80_000)
         rate = _card(AUX_MODEL_NAME)
 
-        assert result["input_cost"] == pytest.approx(20_000 / 1000 * rate.input_cost_per_1k)
-        assert result["cached_input_cost"] == pytest.approx(
+        assert result.input_cost == pytest.approx(20_000 / 1000 * rate.input_cost_per_1k)
+        assert result.cached_input_cost == pytest.approx(
             80_000 / 1000 * rate.cached_input_cost_per_1k
         )
         assert rate.cached_input_cost_per_1k == pytest.approx(rate.input_cost_per_1k / 10)
@@ -244,40 +244,40 @@ class TestCalculateTokenCost:
     """Arithmetic and rounding, isolated from the table's own rates."""
 
     def test_input_and_output_are_each_billed_at_their_rate(self) -> None:
-        assert _cost("any-model", 1000, 500) == {
-            "input_cost": 0.01,
-            "cached_input_cost": 0.0,
-            "cache_write_cost": 0.0,
-            "output_cost": 0.015,
-            "total_cost": 0.025,
-        }
+        assert _cost("any-model", 1000, 500) == TokenCost(
+            input_cost=0.01,
+            cached_input_cost=0.0,
+            cache_write_cost=0.0,
+            output_cost=0.015,
+            total_cost=0.025,
+        )
 
     def test_zero_tokens_cost_nothing(self) -> None:
-        assert _cost("any-model", 0)["total_cost"] == 0.0
+        assert _cost("any-model", 0).total_cost == 0.0
 
     def test_a_single_cheap_token_still_costs_something(self) -> None:
         """One embedded query costs under a millionth of a dollar; rounding there booked it as free."""
-        assert _cost("text-embedding-3-small", 5)["total_cost"] == 0.0000001
+        assert _cost("text-embedding-3-small", 5).total_cost == 0.0000001
 
     def test_cached_tokens_are_billed_at_their_own_rate(self) -> None:
         result = _cost("any-model", 1000, cached=600)
 
-        assert result["input_cost"] == pytest.approx(0.004)
-        assert result["cached_input_cost"] == pytest.approx(0.0006)
-        assert result["total_cost"] == pytest.approx(0.0046)
+        assert result.input_cost == pytest.approx(0.004)
+        assert result.cached_input_cost == pytest.approx(0.0006)
+        assert result.total_cost == pytest.approx(0.0046)
 
     def test_a_token_written_to_the_cache_is_billed_once_at_the_write_rate(self) -> None:
         result = _cost("any-model", 1000, cached=600, written=300)
 
-        assert result["input_cost"] == pytest.approx(0.001)
-        assert result["cached_input_cost"] == pytest.approx(0.0006)
-        assert result["cache_write_cost"] == pytest.approx(0.00375)
-        assert result["total_cost"] == pytest.approx(0.00535)
+        assert result.input_cost == pytest.approx(0.001)
+        assert result.cached_input_cost == pytest.approx(0.0006)
+        assert result.cache_write_cost == pytest.approx(0.00375)
+        assert result.total_cost == pytest.approx(0.00535)
 
     def test_a_write_kept_for_twelve_hours_is_billed_at_its_own_rate(self) -> None:
         result = _cost("any-model", 1000, written=1000, written_12h=400)
 
-        assert result["cache_write_cost"] == pytest.approx(0.6 * 0.0125 + 0.4 * 0.025)
+        assert result.cache_write_cost == pytest.approx(0.6 * 0.0125 + 0.4 * 0.025)
 
     def test_a_provider_that_does_not_charge_for_writes_bills_them_as_input(self) -> None:
         plain = _cost("gemini-3.1-flash-lite", 1000)
@@ -293,8 +293,8 @@ class TestCalculateTokenCost:
         """A provider reporting more cached than prompt tokens must not produce a negative uncached cost."""
         result = _cost("any-model", 100, cached=cached, written=written)
 
-        assert result["input_cost"] == 0.0
-        assert result["total_cost"] <= 100 / 1000 * 0.0125
+        assert result.input_cost == 0.0
+        assert result.total_cost <= 100 / 1000 * 0.0125
 
 
 class TestCacheWritePricing:
@@ -316,13 +316,13 @@ class TestCacheWritePricing:
         short = _cost(model_id, 100_000, written=100_000)
         long = _cost(model_id, 100_000, written=100_000, written_12h=100_000)
 
-        assert short["total_cost"] == pytest.approx(per_million_30m / 10)
-        assert long["total_cost"] == pytest.approx(per_million_12h / 10)
+        assert short.total_cost == pytest.approx(per_million_30m / 10)
+        assert long.total_cost == pytest.approx(per_million_12h / 10)
 
     def test_the_price_doubles_past_the_long_context_tier(self) -> None:
-        assert _cost(OPENAI_AGENT_MODEL_NAME, 400_000, written=400_000)[
-            "cache_write_cost"
-        ] == pytest.approx(0.1)
+        result = _cost(OPENAI_AGENT_MODEL_NAME, 400_000, written=400_000)
+
+        assert result.cache_write_cost == pytest.approx(0.1)
 
 
 class TestLongContextPricing:
@@ -333,22 +333,22 @@ class TestLongContextPricing:
         result = _cost(OPENAI_AGENT_MODEL_NAME, 300_000, 1_000, cached=280_000)
 
         # 20K uncached @ $0.20/1M, 280K cached @ $0.02/1M, 1K out @ $0.75/1M
-        assert result["input_cost"] == pytest.approx(0.004)
-        assert result["cached_input_cost"] == pytest.approx(0.0056)
-        assert result["output_cost"] == pytest.approx(0.00075)
-        assert result["total_cost"] == pytest.approx(0.01035)
+        assert result.input_cost == pytest.approx(0.004)
+        assert result.cached_input_cost == pytest.approx(0.0056)
+        assert result.output_cost == pytest.approx(0.00075)
+        assert result.total_cost == pytest.approx(0.01035)
 
     def test_a_request_at_the_tier_stays_on_the_standard_rate(self) -> None:
         result = _cost(OPENAI_AGENT_MODEL_NAME, 272_000, 1_000)
 
-        assert result["input_cost"] == pytest.approx(0.0272)
-        assert result["output_cost"] == pytest.approx(0.0005)
+        assert result.input_cost == pytest.approx(0.0272)
+        assert result.output_cost == pytest.approx(0.0005)
 
     @pytest.mark.regression
     def test_the_openrouter_id_carries_the_same_tier(self) -> None:
         result = _cost(DEFAULT_MODEL_NAME, 300_000)
 
-        assert result["input_cost"] == pytest.approx(0.06)
+        assert result.input_cost == pytest.approx(0.06)
 
 
 class TestInputTokenBudget:

@@ -5,7 +5,11 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 import pytest
 
 from app.agents.llm.prompt_shape import PromptShape
-from app.constants.llm_ledger import PROMPT_CACHE_LIFETIME_SECONDS, CacheBreak
+from app.constants.llm_ledger import (
+    CACHE_FINGERPRINT_TTL_SECONDS,
+    PROMPT_CACHE_LIFETIME_SECONDS,
+    CacheBreak,
+)
 from app.services import llm_prompt_cache
 from app.services.llm_prompt_cache import PromptFingerprint, cache_break, explain_cache_use
 
@@ -106,3 +110,42 @@ async def test_an_unreachable_redis_costs_the_reason_and_nothing_else(
     monkeypatch.setattr(llm_prompt_cache.redis_cache, "redis", None)
 
     assert await _explain(_shape([PROMPT, ASKED]), 0) is None
+
+
+def test_nine_tenths_of_the_reusable_prefix_is_reuse_and_less_is_not() -> None:
+    earlier = PromptFingerprint.of(_shape([PROMPT, ASKED]), 1_000, sent_at=1_000.0)
+
+    def why(cached: int) -> CacheBreak | None:
+        return cache_break(
+            _shape(GROWN), input_tokens=1_200, cached_tokens=cached, earlier=earlier, now=1_010.0
+        )
+
+    assert why(900) is None
+    assert why(899) is CacheBreak.PROVIDER_MISS
+
+
+def test_a_prompt_lives_to_the_last_second_it_was_promised() -> None:
+    assert _break(_shape(GROWN), at=1_000.0 + PROMPT_CACHE_LIFETIME_SECONDS) is (
+        CacheBreak.PROVIDER_MISS
+    )
+
+
+async def test_each_agent_of_a_thread_is_compared_with_itself_for_a_day(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await _explain(_shape([PROMPT, ASKED]), 0)
+
+    assert await fake_redis.keys("*") in (
+        ["llm_prompt:executor_1:executor_agent"],
+        [b"llm_prompt:executor_1:executor_agent"],
+    )
+    ttl = await fake_redis.ttl("llm_prompt:executor_1:executor_agent")
+    assert 0 < ttl <= CACHE_FINGERPRINT_TTL_SECONDS
+
+
+async def test_a_fingerprint_of_an_older_release_starts_the_thread_over(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await fake_redis.set("llm_prompt:executor_1:executor_agent", '{"shape": "older"}')
+
+    assert await _explain(_shape([PROMPT, ASKED]), 0) is CacheBreak.FIRST_CALL

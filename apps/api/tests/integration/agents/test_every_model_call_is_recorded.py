@@ -5,7 +5,6 @@ ledger insert and the Redis budget counters are fakes. A fold summary, a tool di
 chunk summary, a JEV decision and an embedding all cost money with no row before December 2026.
 """
 
-import asyncio
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import date
 from unittest.mock import AsyncMock, patch
@@ -27,9 +26,8 @@ from app.agents.middleware.summarization import WorkspaceArchivingSummarizationM
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.constants.llm_ledger import LlmJob, LlmStep
-from app.db.repositories.llm_calls import llm_calls_repository
 from app.embeddings import hosted
-from app.models.llm_call_models import LLMCallDocument, ModelCallSpend
+from app.models.llm_call_models import ModelCallSpend
 from app.models.openui_artifact_models import ArtifactKind
 from app.services import llm_metering
 from app.services.conversation.ack import decide_reaction
@@ -37,7 +35,7 @@ from app.services.files.file_utils import DocumentProcessor
 from app.services.hil import jev_client
 from app.services.openui_artifacts.generate import ArtifactRequest, generate_reply
 from app.services.providers.provider_credentials_service import ProviderConfig
-from tests.model_wire import USAGE, ModelWire
+from tests.model_wire import USAGE, LedgerRecorder, ModelWire
 
 USER = "6a40d2f0c1b2a3d4e5f60718"
 CONVERSATION = "8f2a1c4e-0b3d-4a71-9c62-5d8e1f0a7b34"
@@ -67,17 +65,6 @@ class _Offline:
 def wire() -> Iterator[ModelWire]:
     with ModelWire() as server:
         yield server
-
-
-@pytest.fixture
-def ledger() -> Iterator[AsyncMock]:
-    """Collect the rows the recorder inserts."""
-
-    async def stored(doc: LLMCallDocument) -> LLMCallDocument:
-        return doc
-
-    with patch.object(llm_calls_repository, "create", AsyncMock(side_effect=stored)) as create:
-        yield create
 
 
 @pytest.fixture
@@ -114,14 +101,6 @@ async def _under(config: RunnableConfig, call: Callable[[], Awaitable[object]]) 
         await call()
 
     await RunnableLambda(node).ainvoke(None, config)
-
-
-async def _rows(ledger: AsyncMock) -> list[LLMCallDocument]:
-    """Let the spawned inserts finish and return every row written."""
-    pending = {t for t in asyncio.all_tasks() if t is not asyncio.current_task()}
-    if pending:
-        await asyncio.wait(pending, timeout=5)
-    return [call.args[0] for call in ledger.await_args_list]
 
 
 async def _agent_step() -> None:
@@ -211,12 +190,15 @@ _IN_THE_TOOL_NODE: RunnableConfig = {
     ],
 )
 async def test_a_call_no_middleware_sees_still_writes_its_row(
-    route: Callable[[], Awaitable[None]], config: RunnableConfig, ledger: AsyncMock, wire: ModelWire
+    route: Callable[[], Awaitable[None]],
+    config: RunnableConfig,
+    llm_ledger: LedgerRecorder,
+    wire: ModelWire,
 ) -> None:
     """Folds and digests alone were 14-41% of sampled spend in December 2026, with no row at all."""
     await _under(config, route)
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert len(wire.requests) == 1
     assert row.input_tokens == USAGE.input_tokens
     assert row.user_id == USER
@@ -226,11 +208,11 @@ async def test_a_call_no_middleware_sees_still_writes_its_row(
 @pytest.mark.integration
 @pytest.mark.regression
 async def test_an_agent_step_writes_its_row_without_the_accounting_middleware(
-    ledger: AsyncMock, budget: AsyncMock
+    llm_ledger: LedgerRecorder, budget: AsyncMock
 ) -> None:
     await _under(RUN, _agent_step)
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert (row.agent_name, row.user_id, row.conversation_id) == (
         "executor_agent",
         USER,
@@ -253,11 +235,11 @@ async def test_an_agent_step_writes_its_row_without_the_accounting_middleware(
 @pytest.mark.integration
 @pytest.mark.parametrize("route", [_one_shot, _artifact], ids=["one-shot", "artifact"])
 async def test_a_call_that_always_had_a_row_still_has_exactly_one(
-    route: Callable[[], Awaitable[None]], ledger: AsyncMock
+    route: Callable[[], Awaitable[None]], llm_ledger: LedgerRecorder
 ) -> None:
     await _under(RUN, route)
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert row.input_tokens == USAGE.input_tokens
     assert row.cached_tokens == USAGE.cached_tokens
     assert row.output_tokens == USAGE.output_tokens
@@ -333,7 +315,7 @@ async def test_the_row_says_which_job_and_which_step(
     job: LlmJob,
     step: LlmStep,
     agent: str,
-    ledger: AsyncMock,
+    llm_ledger: LedgerRecorder,
 ) -> None:
     config: RunnableConfig = {
         **_THREAD_RUN,
@@ -342,18 +324,18 @@ async def test_the_row_says_which_job_and_which_step(
 
     await _under(config, route)
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert (row.job, row.step, row.agent_name) == (job, step, agent)
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize("route", [_agent_step, _fold, _artifact], ids=["step", "fold", "artifact"])
 async def test_the_row_carries_the_cache_writes_and_what_the_input_was_made_of(
-    route: Callable[[], Awaitable[None]], ledger: AsyncMock
+    route: Callable[[], Awaitable[None]], llm_ledger: LedgerRecorder
 ) -> None:
     await _under(RUN, route)
 
-    [row] = await _rows(ledger)
+    row = await llm_ledger.row()
     assert row.cache_write_tokens == USAGE.cache_write_tokens
     parts = (row.tool_schema_tokens, row.static_prompt_tokens, row.new_content_tokens)
     assert None not in parts
@@ -361,11 +343,11 @@ async def test_the_row_carries_the_cache_writes_and_what_the_input_was_made_of(
 
 
 @pytest.mark.integration
-async def test_a_call_nothing_explains_is_recorded_and_reported(ledger: AsyncMock) -> None:
+async def test_a_call_nothing_explains_is_recorded_and_reported(llm_ledger: LedgerRecorder) -> None:
     """The next caller to forget everything still cannot hide what it spent."""
     with patch.object(llm_metering.log, "error") as errored:
         await resolve_model().ainvoke("hi")
-        [row] = await _rows(ledger)
+        row = await llm_ledger.row()
 
     assert (row.job, row.step, row.user_id) == ("unattributed", "unattributed", None)
     assert row.input_tokens == USAGE.input_tokens

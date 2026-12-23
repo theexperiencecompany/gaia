@@ -202,7 +202,8 @@ class EnclosingRun:
 
     @classmethod
     def now(cls) -> Self:
-        ambient, passed = ensure_config(), _passed_config.get() or {}
+        ambient: RunnableConfig = ensure_config()
+        passed: RunnableConfig = _passed_config.get() or {}
         return cls(
             configurable=agent_configurable(
                 {"configurable": with_enclosing_run(passed.get("configurable") or {})}
@@ -219,7 +220,8 @@ def with_enclosing_run(configurable: Mapping[str, object]) -> dict[str, object]:
     A helper called inside a run often passes a config of its own naming only the user, and
     LangChain replaces the ambient configurable whole with it.
     """
-    enclosing: Mapping[str, object] = ensure_config().get("configurable") or {}
+    ambient: RunnableConfig = ensure_config()
+    enclosing: Mapping[str, object] = ambient.get("configurable") or {}
     kept = {key: enclosing[key] for key in _IDENTITY_KEYS if enclosing.get(key) is not None}
     return {**kept, **configurable}
 
@@ -267,12 +269,13 @@ def subject_of(run: EnclosingRun) -> CallSubject | None:
 
 def agent_of(run: EnclosingRun) -> str:
     """Return the agent whose run it is, for a call that carries no label of its own."""
-    return run.configurable.get("agent_name") or run.metadata.llm_label or UNKNOWN_AGENT_NAME
+    configurable: AgentConfigurable = run.configurable
+    return configurable.get("agent_name") or run.metadata.llm_label or UNKNOWN_AGENT_NAME
 
 
 def call_run(run: EnclosingRun, *, background: bool, user_id: str | None = None) -> CallRun:
     """Name the run a call is made in; user_id wins where the call site holds one."""
-    configurable = run.configurable
+    configurable: AgentConfigurable = run.configurable
     event = _wide_event()
     owner = (
         user_id

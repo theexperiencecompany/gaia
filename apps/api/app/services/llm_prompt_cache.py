@@ -37,13 +37,12 @@ class PromptFingerprint(BaseModel):
 
     @classmethod
     def of(cls, shape: PromptShape, input_tokens: int, *, sent_at: float) -> "PromptFingerprint":
-        count = len(shape.message_digests)
         return cls(
             model=shape.model,
             cache_key=shape.cache_key,
             tools=shape.tools_digest,
-            messages=count,
-            prefix=shape.prefix_digest(count),
+            messages=len(shape.message_digests),
+            prefix=shape.prefix_digest(),
             input_tokens=input_tokens,
             sent_at=sent_at,
         )

@@ -18,13 +18,19 @@ from sqlalchemy import (
     ColumnClause,
     ColumnElement,
     Date,
+    Integer,
+    Numeric,
     Select,
     Subquery,
+    Text,
+    column,
     func,
     literal,
     literal_column,
     or_,
     select,
+    update,
+    values,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstrumentedAttribute
@@ -32,13 +38,13 @@ from sqlalchemy.orm import InstrumentedAttribute
 from app.constants.general import EXECUTOR_THREAD_PREFIX, SPAWN_THREAD_PREFIX
 from app.constants.llm import UNATTENDED_CHANNELS
 from app.db.live_parents import live_parents
-from app.db.repositories.postgres_base import PostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
 from app.db.tables.automation import WorkflowExecutionRow, WorkflowRow
 from app.db.tables.conversations import ConversationRow
 from app.db.tables.usage import LLMCallRow
 from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
-from app.models.llm_call_models import LLMCallDocument, LLMCallUpdate
+from app.models.llm_call_models import LLMCallDocument, LLMCallUpdate, Repricing
 from app.utils.timezone import Timezone
 
 # EXECUTOR_THREAD_PREFIX puts the conversation uuid at the TAIL, SPAWN_THREAD_PREFIX
@@ -98,6 +104,13 @@ class DailyUsage(BaseModel):
     reasoning_tokens: int
 
 
+class _LedgerPast(BaseModel):
+    """When the first call was made, and the first one the recorder wrote."""
+
+    first: datetime | None
+    recorded: datetime
+
+
 _UTC_ZONE: ColumnClause[str] = literal_column("'UTC'")
 _DailyUsageSelect = Select[tuple[str, calendar_date, int, int, int, int, int]]
 
@@ -153,6 +166,50 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         )
         # pragma: no mutate end
         return await self._rowcount(statement)
+
+    async def before_recorder(self) -> tuple[datetime, datetime] | None:
+        """Return when the ledger's first call was made and when the recorder's was, or now before it has any.
+
+        Only the recorder names a call's job. None when the ledger holds no older call.
+        """
+        made_first = func.min(LLMCallRow.created_at)
+        recorded_first = func.coalesce(made_first.filter(LLMCallRow.job.is_not(None)), func.now())
+        [row] = await self._rows(
+            select(made_first.label("first"), recorded_first.label("recorded"))
+        )
+        past = _LedgerPast.model_validate(dict(row))
+        if past.first is None or past.first >= past.recorded:
+            return None
+        return past.first, past.recorded
+
+    async def made_between(self, start: datetime, end: datetime) -> list[LLMCallDocument]:
+        """Return every user's calls from start until end, oldest first."""
+        return await self._find(
+            LLMCallRow.created_at >= start,
+            LLMCallRow.created_at < end,
+            sort=[("created_at", ASCENDING)],
+        )
+
+    @unit_of_work
+    async def reprice(self, prices: Sequence[Repricing]) -> int:
+        """Correct the price of stored calls; returns how many were."""
+        if not prices:
+            return 0
+        corrected = values(
+            column("id", Text), column("cost_usd", Numeric), column("cache_write_tokens", Integer)
+        )
+        corrected = corrected.data(
+            [(price.id, price.cost_usd, price.cache_write_tokens) for price in prices]
+        ).alias("corrected")
+        return await self._rowcount(
+            update(LLMCallRow)
+            .where(LLMCallRow.id == corrected.c.id)
+            .values(
+                cost_usd=corrected.c.cost_usd,
+                cache_write_tokens=corrected.c.cache_write_tokens,
+                cost_source="table",
+            )
+        )
 
     async def _clear_gone_runs(self, docs: Sequence[LLMCallDocument]) -> list[LLMCallDocument]:
         """Clear each run id naming no live row of its call's user; the live ones stay locked until commit.

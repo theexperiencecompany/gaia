@@ -1,13 +1,16 @@
-"""One loopback server answering every model API GAIA calls, so a test drives the real clients.
+"""One loopback server answering every model API GAIA calls, so a test drives the real clients, and the ledger they write to.
 
 It speaks chat completions and OpenAI's Responses (streamed and not), Gemini, embeddings, JEV's
 Decisions, image generation and transcription. Every answer reports the same usage, USAGE, in that API's own shape.
 """
 
+import asyncio
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
 from typing import Any, NamedTuple, Self, override
+
+from app.models.llm_call_models import LLMCallDocument
 
 
 class WireUsage(NamedTuple):
@@ -16,6 +19,8 @@ class WireUsage(NamedTuple):
     input_tokens: int = 5000
     cached_tokens: int = 1500
     cache_write_tokens: int = 3000
+    #: Those of them kept for 12 hours; only OpenAI's own APIs say.
+    cache_write_12h_tokens: int = 0
     output_tokens: int = 70
     reasoning_tokens: int = 20
     #: What OpenRouter says it charged; no other API here states a price.
@@ -25,6 +30,43 @@ class WireUsage(NamedTuple):
 
 USAGE = WireUsage()
 REPLY_TEXT = "Done."
+#: The upstream OpenRouter names on every chat reply.
+UPSTREAM = "Fireworks"
+
+
+def served(model: str) -> str:
+    """Return the dated name a provider answers under when asked for model."""
+    return f"{model}-2026-12-01"
+
+
+class LedgerRecorder:
+    """Stands in for the llm_calls insert, which every recorded call spawns and nobody awaits."""
+
+    def __init__(self) -> None:
+        self._stored: list[LLMCallDocument] = []
+        self._written = asyncio.Event()
+
+    async def create(self, doc: LLMCallDocument) -> LLMCallDocument:
+        stored = doc.model_copy(update={"id": f"{len(self._stored) + 1:024x}"})
+        self._stored.append(stored)
+        self._written.set()
+        return stored
+
+    async def rows(self) -> list[LLMCallDocument]:
+        """Let the spawned inserts finish and return every row written."""
+        inserts = [t for t in asyncio.all_tasks() if t.get_name().startswith("llm_calls_ledger")]
+        if inserts:
+            await asyncio.wait(inserts, timeout=5)
+        return self._stored
+
+    async def written(self) -> None:
+        """Wait for the first row, for a call whose recorder only the loop still holds."""
+        await asyncio.wait_for(self._written.wait(), timeout=5)
+
+    async def row(self) -> LLMCallDocument:
+        """Return the only row written."""
+        [row] = await self.rows()
+        return row
 
 
 def _chat_usage(usage: WireUsage) -> dict[str, Any]:
@@ -40,17 +82,19 @@ def _chat_usage(usage: WireUsage) -> dict[str, Any]:
     }
 
 
-def _responses_usage(usage: WireUsage) -> dict[str, Any]:
-    return {
-        "input_tokens": usage.input_tokens,
-        "input_tokens_details": {
-            "cached_tokens": usage.cached_tokens,
+def _responses_usage(usage: WireUsage, *, states_writes: bool) -> dict[str, Any]:
+    details: dict[str, Any] = {"cached_tokens": usage.cached_tokens}
+    if states_writes:
+        details |= {
             "cache_write_tokens": usage.cache_write_tokens,
             "cache_write_tokens_details": {
-                "ttl_30m_tokens": usage.cache_write_tokens,
-                "ttl_12h_tokens": 0,
+                "ttl_30m_tokens": usage.cache_write_tokens - usage.cache_write_12h_tokens,
+                "ttl_12h_tokens": usage.cache_write_12h_tokens,
             },
-        },
+        }
+    return {
+        "input_tokens": usage.input_tokens,
+        "input_tokens_details": details,
         "output_tokens": usage.output_tokens,
         "output_tokens_details": {"reasoning_tokens": usage.reasoning_tokens},
         "total_tokens": usage.input_tokens + usage.output_tokens,
@@ -73,13 +117,15 @@ class ModelWire:
         self.requests: list[tuple[str, dict[str, Any]]] = []
         #: Whether a chat reply states what it cost, as only OpenRouter's do.
         self.states_price = True
+        #: Whether OpenAI's Responses usage counts its cache writes; models before GPT-5.6 do not.
+        self.states_writes = True
         #: The status every call is refused with; None answers normally.
         self.refuse_with: int | None = None
         #: Holds every answer back until set, so a test can give up on a call in flight.
         self.answering = threading.Event()
         self.answering.set()
-        #: The function the next chat reply calls, in place of text.
-        self.calls_tool: tuple[str, dict[str, Any]] | None = None
+        #: The function every chat reply calls in place of text, and its arguments as the model wrote them.
+        self.calls_tool: tuple[str, str] | None = None
         wire = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -149,7 +195,8 @@ class ModelWire:
         if path.endswith("/decisions"):
             return {
                 "id": "gen-dec-1",
-                "model": body["model"],
+                "model": served(body["model"]),
+                "provider": UPSTREAM,
                 "answers": {
                     name: {"type": "noul", "noul": 0.03} for name in body.get("questions", {})
                 },
@@ -191,7 +238,7 @@ class ModelWire:
                         "id": "call_1",
                         "index": 0,
                         "type": "function",
-                        "function": {"name": name, "arguments": json.dumps(args)},
+                        "function": {"name": name, "arguments": args},
                     }
                 ],
             }
@@ -199,7 +246,13 @@ class ModelWire:
         usage = _chat_usage(self.usage)
         if self.states_price:
             usage |= {"cost": self.usage.cost, "is_byok": False}
-        head = {"id": "gen-1", "created": 1, "model": body["model"], "system_fingerprint": None}
+        head = {
+            "id": "gen-1",
+            "created": 1,
+            "model": served(body["model"]),
+            "provider": UPSTREAM,
+            "system_fingerprint": None,
+        }
         if not streams:
             choice = {"index": 0, "message": message, "finish_reason": finish, "logprobs": None}
             answer = {**head, "object": "chat.completion", "choices": [choice], "usage": usage}
@@ -253,13 +306,13 @@ class ModelWire:
             "id": "resp_1",
             "object": "response",
             "created_at": 1,
-            "model": body["model"],
+            "model": served(body["model"]),
             "status": "completed",
             "output": [item],
             "parallel_tool_calls": True,
             "tool_choice": "auto",
             "tools": [],
-            "usage": _responses_usage(self.usage),
+            "usage": _responses_usage(self.usage, states_writes=self.states_writes),
         }
         if not streams:
             return 200, "application/json", json.dumps(response).encode()

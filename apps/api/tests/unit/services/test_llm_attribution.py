@@ -7,6 +7,7 @@ import pytest
 
 from app.agents.llm.client import call_config, metered_config
 from app.constants.general import COMMS_AGENT_NAME
+from app.constants.llm import BackgroundCostChannel
 from app.constants.llm_ledger import (
     DIGEST_LABEL,
     EMAIL_VERDICT_LABEL,
@@ -21,8 +22,10 @@ from app.services.llm_attribution import (
     _JOB_OF_FEATURE,
     _JOB_OUTSIDE_A_RUN,
     _STEP_BY_LABEL,
+    CallRun,
     CallSubject,
     EnclosingRun,
+    _RunMetadata,
     agent_of,
     call_run,
     calling_with,
@@ -209,6 +212,75 @@ def test_outside_a_run_the_request_says_whose_call_it_is() -> None:
     log.set(user={"id": USER})
 
     assert call_run(EnclosingRun.now(), background=True).user_id == USER
+
+
+def test_a_call_is_named_by_everything_its_run_says() -> None:
+    run = EnclosingRun(
+        configurable={
+            "user_id": USER,
+            "conversation_id": CONVERSATION,
+            "thread_id": f"executor_{CONVERSATION}",
+            "root_request_id": "req-1",
+            "workflow_id": "wf-1",
+            "provider": "openai",
+            "conversation_step": {
+                "epoch": 3,
+                "batch_start": 5,
+                "cause_through": 7,
+                "answers": ["m1"],
+                "asked": True,
+            },
+        },
+        metadata=_RunMetadata(langgraph_step=4),
+    )
+
+    assert call_run(run, background=True) == CallRun(
+        user_id=USER,
+        conversation_id=CONVERSATION,
+        thread_id=f"executor_{CONVERSATION}",
+        root_request_id="req-1",
+        workflow_id="wf-1",
+        channel=BackgroundCostChannel.WORKFLOW,
+        cause_seq=7,
+        step_index=4,
+        provider="openai",
+    )
+
+
+def test_a_run_that_says_nothing_names_nothing() -> None:
+    run = EnclosingRun(configurable={"conversation_id": ""}, metadata=_RunMetadata())
+
+    assert call_run(run, background=False) == CallRun(*[None] * 9)
+    assert call_run(run, background=True).channel is BackgroundCostChannel.SYSTEM
+
+
+def test_the_call_site_names_the_owner_before_the_run_and_the_run_before_the_request() -> None:
+    log.set(user={"id": "from-the-request"}, user_id="from-the-task")
+    run = EnclosingRun(configurable={"user_id": USER}, metadata=_RunMetadata())
+    nobodys = EnclosingRun(configurable={}, metadata=_RunMetadata())
+
+    assert call_run(run, background=True, user_id="given").user_id == "given"
+    assert call_run(run, background=True).user_id == USER
+    assert call_run(nobodys, background=True).user_id == "from-the-request"
+
+
+def test_a_task_that_names_only_its_user_still_owns_its_calls() -> None:
+    log.set(user_id=USER)
+
+    assert call_run(EnclosingRun.now(), background=True).user_id == USER
+
+
+def test_an_agent_named_by_its_run_is_that_agent() -> None:
+    with _run(EXECUTOR, agent_name="gmail_agent") as context:
+        assert agent_of(context.run(EnclosingRun.now)) == "gmail_agent"
+
+
+@pytest.mark.parametrize(
+    ("label", "job"),
+    [("hil_intent", LlmJob.CHAT), ("research_queries", LlmJob.CHAT)],
+)
+def test_a_helper_outside_any_run_is_booked_by_what_it_does(label: str, job: LlmJob) -> None:
+    assert job_of(CallSubject(label), EnclosingRun.now()) is job
 
 
 def test_a_config_with_no_configurable_inherits_the_runs_whole() -> None:

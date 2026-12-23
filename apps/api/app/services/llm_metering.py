@@ -16,11 +16,13 @@ from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from http import HTTPStatus
 import math
 import time
 from typing import Annotated, NotRequired, TypedDict, cast
 
 from google.genai.errors import ServerError as GeminiServerError
+import httpx
 from langchain_core.messages import AIMessage
 import openai
 from openrouter.errors import (
@@ -96,6 +98,7 @@ _TIMEOUT_ERRORS: tuple[type[BaseException], ...] = (
     # wall-clock ceiling lands here too.
     TimeoutError,
     LLMStreamStallError,
+    httpx.TimeoutException,
 )
 _UNAVAILABLE_ERRORS: tuple[type[BaseException], ...] = (
     InternalServerResponseError,
@@ -107,6 +110,8 @@ _UNAVAILABLE_ERRORS: tuple[type[BaseException], ...] = (
     openai.InternalServerError,
     openai.APIConnectionError,
     ConnectionError,
+    # Any other transport failure of a raw httpx call: its timeouts are caught above.
+    httpx.TransportError,
 )
 _INVALID_REQUEST_ERRORS: tuple[type[BaseException], ...] = (
     BadRequestResponseError,
@@ -135,7 +140,7 @@ _AGENT_STEPS = frozenset({LlmStep.TOOL_STEP, LlmStep.REPLY})
 _Count = int | float | str | None
 
 
-def _mapping_or_none(value: object) -> object:
+def mapping_or_none(value: object) -> object:
     """Pass a mapping through; anything else a provider sent in its place reads as absent."""
     return value if isinstance(value, Mapping) else None
 
@@ -155,8 +160,8 @@ class _UsageMetadata(BaseModel):
 
     input_tokens: _Count = None
     output_tokens: _Count = None
-    input_token_details: Annotated[_TokenDetails | None, BeforeValidator(_mapping_or_none)] = None
-    output_token_details: Annotated[_TokenDetails | None, BeforeValidator(_mapping_or_none)] = None
+    input_token_details: Annotated[_TokenDetails | None, BeforeValidator(mapping_or_none)] = None
+    output_token_details: Annotated[_TokenDetails | None, BeforeValidator(mapping_or_none)] = None
 
 
 class _NativeUsage(BaseModel):
@@ -185,10 +190,10 @@ class _ResponseMetadata(BaseModel):
     finish_reason: object = None
     native_finish_reason: object = None
     status: object = None
-    incomplete_details: Annotated[_IncompleteDetails | None, BeforeValidator(_mapping_or_none)] = (
+    incomplete_details: Annotated[_IncompleteDetails | None, BeforeValidator(mapping_or_none)] = (
         None
     )
-    usage_metadata: Annotated[_NativeUsage | None, BeforeValidator(_mapping_or_none)] = None
+    usage_metadata: Annotated[_NativeUsage | None, BeforeValidator(mapping_or_none)] = None
 
 
 class _CostDetails(BaseModel):
@@ -201,7 +206,7 @@ class _SpendReport(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     cost: object = None
-    cost_details: Annotated[_CostDetails | None, BeforeValidator(_mapping_or_none)] = None
+    cost_details: Annotated[_CostDetails | None, BeforeValidator(mapping_or_none)] = None
 
 
 class TokenUsage(TypedDict):
@@ -325,10 +330,10 @@ def call_context(
     subject: CallSubject | None,
     run: EnclosingRun,
     *,
-    owner: CallOwner = CallOwner(),
-    called_tools: bool = False,
-    duration_ms: int | None = None,
-    shape: PromptShape | None = None,
+    owner: CallOwner,
+    called_tools: bool,
+    duration_ms: int,
+    shape: PromptShape | None,
 ) -> LLMCallContext:
     """Describe a call from the run it is made in and what its owner states.
 
@@ -559,7 +564,7 @@ def _report_gaps(context: LLMCallContext, model_name: str) -> None:
 
 
 def _cost_of(
-    model_name: str, table_cost: float | None, *, estimated: bool
+    model_name: str, table_cost: float | None, *, estimated: bool = False
 ) -> tuple[float, CostSource]:
     """Return a table price and its source; a model with no price is unpriced and never guessed."""
     if table_cost is not None:
@@ -612,7 +617,7 @@ async def record_llm_call(
             ),
         )
         cost, source = _cost_of(
-            model_name, None if priced is None else priced["total_cost"], estimated=estimated
+            model_name, None if priced is None else priced.total_cost, estimated=estimated
         )
     return await _record(
         _PricedCall(model_name=model_name, usage=usage, total_cost=cost, cost_source=source),
@@ -628,7 +633,7 @@ async def record_audio_call(*, model_name: str, seconds: float, context: LLMCall
     if seconds <= 0:
         _record_no_usage(model_name, context)
         return 0.0
-    cost, source = _cost_of(model_name, calculate_audio_cost(model_name, seconds), estimated=False)
+    cost, source = _cost_of(model_name, calculate_audio_cost(model_name, seconds))
     return await _record(
         _PricedCall(
             model_name=model_name,
@@ -923,6 +928,15 @@ def extract_finish_reason(message: AIMessage) -> str | None:
     return str(reason) or None if reason else None
 
 
+def _family_of_status(status: int) -> ErrorFamily:
+    """Bucket a refusal seen as its bare HTTP status, on an API called without its SDK."""
+    if status == HTTPStatus.TOO_MANY_REQUESTS:
+        return "rate_limit"
+    return (
+        "provider_unavailable" if status >= HTTPStatus.INTERNAL_SERVER_ERROR else "invalid_request"
+    )
+
+
 def classify_error_family(error: BaseException) -> ErrorFamily:
     """Bucket a failed provider call by exception TYPE, never by message text.
 
@@ -932,6 +946,8 @@ def classify_error_family(error: BaseException) -> ErrorFamily:
     """
     if isinstance(error, _CANCELLATIONS):
         return "cancelled"
+    if isinstance(error, httpx.HTTPStatusError):
+        return _family_of_status(error.response.status_code)
     if isinstance(error, RATE_LIMIT_ERRORS):
         return "rate_limit"
     if isinstance(error, _TIMEOUT_ERRORS):

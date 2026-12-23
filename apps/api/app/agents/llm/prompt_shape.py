@@ -12,14 +12,33 @@ import hashlib
 import json
 from typing import Self
 
-from langchain_core.messages import AIMessage, BaseMessage, ToolCall, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from pydantic import BaseModel, ConfigDict
 
 #: An image's share of the prompt in characters: about 1,000 tokens, whatever its base64 weighs.
 _IMAGE_CHARS = 4_000
-#: Keys whose text is not what the provider counts: ciphertext, and media inlined as base64.
-_OPAQUE_KEYS = frozenset({"encrypted_content", "signature", "id"})
+#: Keys whose text is not what the provider counts: ciphertext and the block's own labels.
+_OPAQUE_KEYS = frozenset({"encrypted_content", "signature", "id", "type"})
 _IMAGE_BLOCK_TYPES = frozenset({"image", "image_url", "input_image"})
 _DIGEST_BYTES = 8
+#: Joins a message's parts before they are digested; no message carries it.
+_SEPARATOR = "\x1f"
+
+
+class _Block(BaseModel):
+    """One content block, read for its kind; the rest is measured as it comes."""
+
+    model_config = ConfigDict(extra="allow")
+
+    type: str | None = None
+
+    @property
+    def is_image(self) -> bool:
+        return self.type in _IMAGE_BLOCK_TYPES
+
+    @property
+    def is_call(self) -> bool:
+        return self.type == "function_call"
 
 
 def _digest(text: str) -> str:
@@ -27,21 +46,19 @@ def _digest(text: str) -> str:
 
 
 def _as_json(value: object) -> str:
-    return json.dumps(value, sort_keys=True, default=str, ensure_ascii=False)
+    return json.dumps(value, default=str, ensure_ascii=False)
 
 
-def _block_chars(block: object) -> int:
+def _block_chars(block: str | dict[str, object]) -> int:
     """Return the size of one content block as the provider reads it."""
     if isinstance(block, str):
         return len(block)
-    if not isinstance(block, dict):
-        return 0
-    if block.get("type") in _IMAGE_BLOCK_TYPES:
+    if _Block.model_validate(block).is_image:
         return _IMAGE_CHARS
     return sum(
         len(value) if isinstance(value, str) else len(_as_json(value))
         for key, value in block.items()
-        if key not in _OPAQUE_KEYS and key != "type"
+        if key not in _OPAQUE_KEYS
     )
 
 
@@ -55,19 +72,18 @@ def _calls_json(message: BaseMessage) -> str:
     """Return a reply's tool calls as text; a Responses reply also lists them in its content."""
     if not isinstance(message, AIMessage) or not message.tool_calls:
         return ""
-    calls: list[ToolCall] = message.tool_calls
     listed = isinstance(message.content, list) and any(
-        isinstance(block, dict) and block.get("type") == "function_call"
+        isinstance(block, dict) and _Block.model_validate(block).is_call
         for block in message.content
     )
-    return "" if listed else _as_json([(call["name"], call["args"]) for call in calls])
+    return "" if listed else _as_json(message.tool_calls)
 
 
 def _message_digest(message: BaseMessage) -> str:
     content = message.content
     text = content if isinstance(content, str) else _as_json(content)
     answers = message.tool_call_id if isinstance(message, ToolMessage) else ""
-    return _digest("\x1f".join((message.type, answers, text, _calls_json(message))))
+    return _digest(_SEPARATOR.join((message.type, answers, text, _calls_json(message))))
 
 
 @dataclass(frozen=True)
@@ -154,6 +170,6 @@ class PromptShape:
             new_content_tokens=round(input_tokens * self.new_chars / self._chars),
         )
 
-    def prefix_digest(self, messages: int) -> str:
-        """Digest the first messages messages, as an earlier request of that length digested itself."""
+    def prefix_digest(self, messages: int | None = None) -> str:
+        """Digest the first messages messages, as an earlier request of that length digested itself; all of them without."""
         return _digest("".join(self.message_digests[:messages]))

@@ -20,6 +20,7 @@ import pytest
 from sentry_sdk.types import Event
 import time_machine
 
+from app.constants.llm_ledger import LlmJob
 from app.constants.trigger_gates import GateAuthor
 from app.constants.workflows import WorkflowDelivery
 from app.db.redis import redis_cache
@@ -31,6 +32,7 @@ from app.services.triggers.handlers.gmail import GmailTriggerHandler
 from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.triggers import TriggerGateDecided
 from tests.helpers import captured_wide_event, trigger_gate_seams
+from tests.model_wire import LedgerRecorder
 
 pytestmark = pytest.mark.unit
 
@@ -78,6 +80,9 @@ class _Handler(GmailTriggerHandler):
         return self._workflows
 
 
+_JEV_USAGE = {"input_tokens": 301, "output_tokens": 21, "cost": 1.2642e-05}
+
+
 def _gate_answer(not_needed: float) -> dict[str, object]:
     return {
         "type": "choice",
@@ -88,7 +93,7 @@ def _gate_answer(not_needed: float) -> dict[str, object]:
 
 
 def _jev_body(not_needed: float) -> dict[str, object]:
-    return {"answers": {"gate": _gate_answer(not_needed)}}
+    return {"answers": {"gate": _gate_answer(not_needed)}, "usage": _JEV_USAGE}
 
 
 def _night_body(*, can_wait: float, not_needed: float = 0.1) -> dict[str, object]:
@@ -98,7 +103,8 @@ def _night_body(*, can_wait: float, not_needed: float = 0.1) -> dict[str, object
         "answers": {
             "gate": _gate_answer(not_needed),
             "urgent": {"type": "choice", "choice": "can_wait", "probabilities": urgent},
-        }
+        },
+        "usage": _JEV_USAGE,
     }
 
 
@@ -446,6 +452,17 @@ async def test_the_gate_asks_about_each_workflow_under_its_own_id(seams: SimpleN
     assert set(event["trigger_gate"]) == {WORKFLOW_ID, "wf_gated000002"}
     automations = {json.loads(c.request.content)["state"]["automation"] for c in seams.jev.calls}
     assert automations == {"Draft replies: Draft a reply to mail that needs one"}
+
+
+async def test_the_gates_question_is_booked_to_the_workflows_owner(
+    seams: SimpleNamespace, llm_ledger: LedgerRecorder
+) -> None:
+    seams.jev.mock(return_value=httpx.Response(200, json=_jev_body(0.1)))
+
+    await _fire([_workflow()])
+
+    row = await llm_ledger.row()
+    assert (row.agent_name, row.user_id, row.job) == ("trigger_gate", USER_ID, LlmJob.EVENT_GATE)
 
 
 async def test_a_workflow_whose_trigger_names_nothing_is_gated_under_the_event(

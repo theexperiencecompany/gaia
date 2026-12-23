@@ -167,13 +167,22 @@ class LLMCallDocument(StoredDocument):
 
 
 class LLMCallUpdate(BaseModel):
-    """No field is settable: the ledger is append-only.
+    """No field is settable: a recorded call is a historical fact.
 
-    A recorded call is a historical fact. Nothing corrects one in place — a
-    re-pricing is a new row with its own backfill_key.
+    Only a price found to be wrong is corrected, in place, by a backfill (Repricing).
     """
 
     model_config = ConfigDict(extra="forbid")
+
+
+class Repricing(BaseModel):
+    """What one stored call cost after all, priced from our table."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    cost_usd: FiniteFloat
+    cache_write_tokens: Int32
 
 
 class ModelCallSpend(BaseModel):

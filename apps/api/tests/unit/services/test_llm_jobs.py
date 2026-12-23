@@ -115,6 +115,15 @@ async def test_a_todos_run_names_its_job_and_every_child_inherits_it(todo: Async
     todo.assert_awaited_once()
 
 
+async def test_a_workflows_run_names_the_workflows_job(workflow: AsyncMock) -> None:
+    workflow.return_value = SimpleNamespace(system_workflow_key="calendar:meeting_prep")
+
+    root = await _configurable(AgentTurn(workflow_id="wf-1", active_todo_id="todo-1"))
+
+    assert root.get("job") is LlmJob.MEETING_PREP
+    workflow.assert_awaited_once_with("wf-1", USER)
+
+
 async def test_a_user_writing_in_a_todos_chat_is_chatting(todo: AsyncMock) -> None:
     turn = AgentTurn(active_todo_id="todo-1", job=LlmJob.CHAT)
 

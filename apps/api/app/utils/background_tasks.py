@@ -50,6 +50,16 @@ def guard_task(task: asyncio.Task[T]) -> asyncio.Task[T]:
     return task
 
 
+async def finish_background_tasks(within_seconds: float) -> None:
+    """Wait for this loop's detached tasks and those they spawn, for a process about to exit and drop them."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + within_seconds
+    while pending := {task for task in _background_tasks if task.get_loop() is loop}:
+        if (left := deadline - loop.time()) <= 0:
+            return
+        await asyncio.wait(pending, timeout=left)
+
+
 def _failure_reporter(task_name: str, trace_id: str) -> Callable[[asyncio.Task[T]], None]:
     """Build the done-callback that emits a failed event when the task raised.
 

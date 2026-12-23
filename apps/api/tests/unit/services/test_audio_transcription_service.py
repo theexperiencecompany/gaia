@@ -149,8 +149,7 @@ class TestTranscribeAudio:
         kwargs = await_args.kwargs
         assert kwargs["model"] == "whisper-1"
         # OpenAI SDK accepts (filename, file_obj, content_type) tuples
-        assert kwargs["file"][0] == "voice.ogg"
-        assert kwargs["file"][2] == "audio/ogg"
+        assert kwargs["file"] == ("voice.ogg", b"fake-opus-bytes", "audio/ogg")
 
     @patch("app.agents.llm.openai_sdk.AsyncOpenAI")
     @patch(

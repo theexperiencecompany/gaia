@@ -228,3 +228,12 @@ def test_an_ok_row_with_no_tokens_and_no_cost_is_refused() -> None:
 
     [error] = exc_info.value.errors()
     assert error["msg"] == "Value error, an ok llm_calls row carries no tokens and no cost"
+
+
+def test_only_a_call_nobody_can_price_may_say_nothing_of_what_it_used() -> None:
+    silent = {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+
+    assert _doc(**silent, cost_source="unpriced").status == "ok"
+    for source in ("table", "provider", "estimated"):
+        with pytest.raises(ValidationError, match="no tokens and no cost"):
+            _doc(**silent, cost_source=source)

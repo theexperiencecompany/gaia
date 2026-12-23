@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import finish_background_tasks, spawn_background_task
 from shared.py.wide_events import log, wide_task
 from tests.helpers import WideEventRecorder
 
@@ -96,3 +96,33 @@ class TestSpawnBackgroundTaskFailureEvent:
             await _settle(task)
 
         assert seen == [True]
+
+
+class TestFinishBackgroundTasks:
+    async def test_a_script_waits_for_what_it_detached_and_what_that_detached(self) -> None:
+        done: list[str] = []
+
+        async def later(name: str, then: str | None = None) -> None:
+            await asyncio.sleep(0.01)
+            done.append(name)
+            if then is not None:
+                spawn_background_task(later(then))
+
+        spawn_background_task(later("row", then="mirror"))
+
+        await finish_background_tasks(within_seconds=5)
+
+        assert done == ["row", "mirror"]
+
+    async def test_a_task_that_never_ends_holds_the_exit_no_longer_than_it_may(self) -> None:
+        stuck = spawn_background_task(asyncio.Event().wait())
+
+        async with asyncio.timeout(5):
+            await finish_background_tasks(within_seconds=0.05)
+
+        assert not stuck.done()
+        stuck.cancel()
+
+    async def test_with_nothing_detached_there_is_nothing_to_wait_for(self) -> None:
+        async with asyncio.timeout(1):
+            await finish_background_tasks(within_seconds=30)

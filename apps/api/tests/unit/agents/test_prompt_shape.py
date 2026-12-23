@@ -1,5 +1,7 @@
 """What a request was made of: the split of its input, and digests that say what changed since the last one."""
 
+from datetime import date
+
 from langchain_core.messages import (
     AIMessage,
     AnyMessage,
@@ -7,6 +9,7 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
+import pytest
 
 from app.agents.llm.prompt_shape import PromptShape
 
@@ -108,3 +111,79 @@ def test_a_shape_holds_no_text() -> None:
     assert "secret" not in repr(shape)
     assert "address" not in repr(shape)
     assert "tool text" not in repr(shape)
+
+
+def _sizes(*messages: AnyMessage) -> int:
+    """Return how many characters the messages measure, as new content or as history."""
+    shape = _shape(list(messages))
+    return shape.static_chars + shape.history_chars + shape.new_chars
+
+
+def test_content_blocks_measure_what_they_say_and_not_how_they_are_labelled() -> None:
+    blocks = HumanMessage(["ab", {"type": "text", "text": "cdefg", "id": "a-long-block-id"}])
+
+    assert _sizes(blocks) == 7
+
+
+def test_a_nested_part_of_a_block_measures_as_the_json_it_is_sent_as() -> None:
+    assert _sizes(HumanMessage([{"type": "custom", "input": {"a": 1}}])) == len('{"a": 1}')
+
+
+def test_an_image_measures_as_a_thousand_tokens_beside_its_caption() -> None:
+    shown = HumanMessage(["ab", {"type": "input_image", "image_url": "data:" + "x" * 9_000}])
+
+    assert _sizes(shown) == 4_002
+
+
+def test_text_in_any_script_measures_by_its_letters() -> None:
+    """Escaped, one Hindi letter would count as six."""
+    called = AIMessage("", tool_calls=[{"name": "say", "args": {"q": "\u0928\u092e"}, "id": "c"}])
+    ascii_call = AIMessage("", tool_calls=[{"name": "say", "args": {"q": "ab"}, "id": "c"}])
+
+    assert _sizes(called) == _sizes(ascii_call)
+
+
+def test_a_call_with_an_argument_json_cannot_hold_is_still_measured() -> None:
+    """Measuring runs on a call already paid for: it must never be what fails."""
+    called = AIMessage(
+        "", tool_calls=[{"name": "book", "args": {"on": date(2026, 12, 23)}, "id": "c"}]
+    )
+
+    assert _sizes(called) > 0
+
+
+def test_a_call_a_reply_lists_in_its_content_is_not_measured_twice() -> None:
+    call = {"name": "read", "args": {"path": "a.txt"}, "id": "c1"}
+    listed = {"type": "function_call", "name": "read", "arguments": '{"path": "a.txt"}'}
+    text = {"type": "text", "text": "Reading"}
+
+    content_only = _sizes(AIMessage([text, listed]))
+
+    assert _sizes(AIMessage([text, listed], tool_calls=[call])) == content_only
+    assert _sizes(AIMessage([text], tool_calls=[call])) > _sizes(AIMessage([text]))
+    assert _sizes(AIMessage(["Reading"], tool_calls=[call])) > _sizes(AIMessage(["Reading"]))
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (HumanMessage("a"), HumanMessage("b")),
+        (
+            HumanMessage([{"type": "text", "text": "a"}]),
+            HumanMessage([{"type": "text", "text": "b"}]),
+        ),
+        (HumanMessage("a"), SystemMessage("a")),
+        (ToolMessage("a", tool_call_id="c1"), ToolMessage("a", tool_call_id="c2")),
+        (_call("read"), _call("write")),
+        (HumanMessage("a"), AIMessage("a")),
+    ],
+    ids=["text", "block", "kind", "answered-call", "called-tool", "speaker"],
+)
+def test_any_change_to_a_message_changes_its_digest(before: AnyMessage, after: AnyMessage) -> None:
+    assert _shape([before]).message_digests != _shape([after]).message_digests
+
+
+def test_the_whole_requests_digest_is_that_of_every_message() -> None:
+    shape = _shape([PROMPT, ASKED])
+
+    assert shape.prefix_digest() == shape.prefix_digest(2) != shape.prefix_digest(1)

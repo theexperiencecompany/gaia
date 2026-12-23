@@ -183,24 +183,27 @@ async def _probe_openai_wire(
     label = PROVIDER_SPECS[provider].preset.label
     api_key = config.api_key
     model = config.model or LLM_MODEL_PROFILES[LLMProviderName(provider)].chat
-    async with recorded_call(
-        model or UNKNOWN_MODEL_NAME, CallSubject(PROVIDER_PROBE_LABEL)
-    ) as answer:
-        response = await client.post(
-            f"{_openai_wire_api_url(provider, config)}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={
-                "model": model,
-                "messages": [{"role": "user", "content": _PROBE_PROMPT}],
-                "max_completion_tokens": _PROBE_MAX_COMPLETION_TOKENS,
-            },
-        )
-        if response.is_success:
+    try:
+        async with recorded_call(
+            model or UNKNOWN_MODEL_NAME, CallSubject(PROVIDER_PROBE_LABEL)
+        ) as answer:
+            response = await client.post(
+                f"{_openai_wire_api_url(provider, config)}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "model": model,
+                    "messages": [{"role": "user", "content": _PROBE_PROMPT}],
+                    "max_completion_tokens": _PROBE_MAX_COMPLETION_TOKENS,
+                },
+            )
+            response.raise_for_status()
             answer.usage = _reported_usage(response)
-    if response.is_success:
+    except httpx.HTTPStatusError as e:
+        refused = e.response
+    else:
         return ProbeResult(ok=True, detail=f"Connected to {label}")
-    reason = _wire_error_reason(response, api_key)
-    failure = _http_failure(response.status_code)
+    reason = _wire_error_reason(refused, api_key)
+    failure = _http_failure(refused.status_code)
     if failure is ProviderTestFailure.AUTH_REJECTED:
         return ProbeResult(ok=False, detail=f"{label} rejected the key: {reason}", failure=failure)
     return ProbeResult(

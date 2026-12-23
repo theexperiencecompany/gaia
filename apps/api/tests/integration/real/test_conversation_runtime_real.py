@@ -75,6 +75,7 @@ from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
 from app.agents.core.nodes.memory_node import memory_node
 from app.agents.core.subagents.subagent_runner import prepare_executor_execution
+from app.agents.llm.recorded import RecordedChatModel
 from app.agents.middleware.factory import create_comms_history_fold
 from app.agents.tools import executor_tool
 from app.agents.tools.core.registry import init_tool_registry
@@ -1011,6 +1012,10 @@ PLAIN_TURN = _Budget(postgres=29, postgres_before_text=11, redis=30, redis_befor
 WORK_TURN = _Budget(postgres=46, postgres_before_text=21, redis=32, redis_before_text=20)
 
 
+class _RecordedModel(RecordedChatModel, GatedModel):
+    """A scripted model that writes its ledger rows, as every production client does."""
+
+
 @contextmanager
 def _counting_statements(engine: AsyncEngine) -> Generator[list[str]]:
     """Record every statement the repository engine sends while the block runs."""
@@ -1125,7 +1130,8 @@ def _within(spent: _Budget, budget: _Budget) -> None:
 async def test_a_plain_turn_stays_within_its_postgres_and_redis_budget(
     rig_for: RigFactory, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rig = await rig_for(gated("first answer", "second answer"), tick=_no_tick)
+    model = gated("first answer", "second answer", model=_RecordedModel)
+    rig = await rig_for(model, tick=_no_tick)
     turn = await _measured_turn(rig, pg_engine, monkeypatch)
     _within(turn.spent, PLAIN_TURN)
     # The optional writes wait for the first text and still happen exactly once.
