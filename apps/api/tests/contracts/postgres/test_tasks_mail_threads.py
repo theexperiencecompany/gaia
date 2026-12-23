@@ -1117,6 +1117,7 @@ async def test_what_a_task_has_to_say_goes_to_its_chat_and_to_the_user_once(
 
     monkeypatch.setattr(delivering.notification_service, "notify", _notify)
     monkeypatch.setattr(delivering, "accept", _accept)
+    monkeypatch.setattr(delivering, "runtime_ports", lambda: None)
     monkeypatch.setattr(delivering, "capture", lambda _user, event: counted.append(event))
     task = await _follow()
     owed = TaskMessage(

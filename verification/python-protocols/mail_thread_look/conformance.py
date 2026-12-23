@@ -137,10 +137,6 @@ class _Replay:
         await self.db.execute(
             "UPDATE task_runs SET retry_at = now() - interval '1 second' WHERE retry_at IS NOT NULL"
         )
-        await self.db.execute(
-            "UPDATE task_events SET ready_at = now() - interval '1 second'"
-            " WHERE run_id IS NULL AND ready_at IS NOT NULL"
-        )
         now = datetime.now(UTC)
         if what == "retry":
             (broken,) = await starting.task_run_repository.due_retries(now, limit=5)
@@ -165,6 +161,7 @@ class _Replay:
         (stored,) = await self.db.fetch(
             "SELECT (SELECT last_message_id FROM task_mail_threads) AS last,"
             " (SELECT count(*) FROM task_events WHERE run_id IS NULL AND handled_at IS NULL) AS events,"
+            " (SELECT next_fire_at IS NOT NULL FROM task_triggers) AS woken,"
             " (SELECT count(*) FROM task_runs WHERE retry_at IS NOT NULL) AS retries,"
             " (SELECT count(*) FROM outbox WHERE effect = 'task_message') AS told"
         )
@@ -179,6 +176,7 @@ class _Replay:
         _expect("draft", state["draft"], on_thread[0].get("by", "gaia") if on_thread else "none")
         _expect("drafts", int(state["draft"] != "none"), len(on_thread))
         _expect("event", state["event"], stored["events"] > 0)
+        _expect("woken", state["woken"], stored["woken"])
         _expect("retry", state["retry"], stored["retries"] > 0)
         _expect("told", sum(int(str(each)) for each in dealt), stored["told"])
         phase = str(state["phase"])

@@ -15,14 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.mail_world import Mailbox
 from tests.contracts.postgres.task_world import ME, World
-from tests.helpers import at
+from tests.helpers import at, ensure_postgres_conversation
 
 from app.agents.tools import task_tools
 from app.agents.tools.task_tools import create_task, get_task, list_tasks, start_task_when
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.services.tasks import threads
 
-AS_ME = RunnableConfig(configurable={"user_id": ME, "conversation_id": "6812f0b3c9a14e2b7d5a9c01"})
+CHAT = "6812f0b3c9a14e2b7d5a9c01"
+AS_ME = RunnableConfig(configurable={"user_id": ME, "conversation_id": CHAT})
 
 
 @pytest.fixture(autouse=True)
@@ -36,6 +37,7 @@ def cards() -> Iterator[list[object]]:
 @pytest.fixture
 async def world(pg_engine: AsyncEngine, make_user: MakeUser) -> World:
     await make_user(ME)
+    await ensure_postgres_conversation(pg_engine, CHAT, ME)
     here = World(pg_engine, datetime(2027, 1, 4, 0, 30, tzinfo=UTC))
     await here.move_to(here.zone)
     return here
@@ -113,7 +115,7 @@ async def test_a_task_of_gaias_with_nothing_to_wake_it_is_refused_and_a_blank_th
     call = {"type": "tool_call", "id": "c1", "name": create_task.name}
     for asked, why in (
         ({"title": "Chase the rent"}, "A task of yours needs a next step or it is forgotten"),
-        ({"title": "Priya", "email_thread": ""}, "Name the thread"),
+        ({"title": "Priya", "email_thread": "", "check_again": "3d"}, "Name the thread"),
         ({"title": "Priya", "email_thread": "t-1", "email_account": "work"}, "no Gmail account"),
     ):
         said = await create_task.ainvoke({**call, "args": {"who": "gaia", **asked}}, AS_ME)

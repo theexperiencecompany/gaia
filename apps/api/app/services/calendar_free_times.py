@@ -52,9 +52,7 @@ def gaps(events: Sequence[GoogleCalendarEventResource], zone: tzinfo, now: datet
         opens = datetime.combine(day, time(FREE_TIME_FROM_HOUR), tzinfo=zone)
         at, closes = max(opens, here), datetime.combine(day, time(FREE_TIME_TO_HOUR), tzinfo=zone)
         for starts, ends in busy:
-            if starts >= closes or ends <= at:
-                continue
-            _keep(free, at, starts)
+            _keep(free, at, min(starts, closes))
             at = max(at, ends)
         _keep(free, at, closes)
     return free
