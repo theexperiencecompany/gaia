@@ -39,17 +39,37 @@ class TestFormatUtc:
 
 class TestWhereItsMessagesLand:
     @pytest.mark.parametrize(
-        ("target", "place"),
+        ("target", "lands", "land", "place"),
         [
-            (ChatChannel(ConversationSource.TELEGRAM, "tg-1"), "to Telegram, first in their"),
-            (Phone(), "to the GAIA app on their phone, first in their"),
-            (InApp(), "in the GAIA app (no phone or chat app reaches them)"),
+            (
+                ChatChannel(ConversationSource.TELEGRAM, "tg-1"),
+                "goes",
+                "go",
+                "to Telegram, first in their chat order",
+            ),
+            (
+                Phone(),
+                "goes",
+                "go",
+                "to the GAIA app on their phone, first in their chat order",
+            ),
+            (
+                InApp(),
+                "only shows",
+                "only show",
+                "in the GAIA app (no phone or chat app reaches them)",
+            ),
         ],
         ids=["chat-app", "phone", "app-only"],
     )
-    def test_the_agent_is_told_the_one_place(self, target: ProactiveTarget, place: str) -> None:
-        assert place in destination_phrase(target)
-        assert place in own_messages_phrase(target)
+    def test_the_agent_is_told_the_one_place(
+        self, target: ProactiveTarget, lands: str, land: str, place: str
+    ) -> None:
+        assert destination_phrase(target) == f"{lands} {place}"
+        assert own_messages_phrase(target) == (
+            "Messages you send on your own (reminders, tracked todo updates, workflow results)"
+            f" {land} {place}."
+        )
 
 
 class TestNoteIsDue:
