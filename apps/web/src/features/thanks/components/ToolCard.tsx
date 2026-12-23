@@ -7,12 +7,18 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { memo, useRef, useState } from "react";
-import tinycolor from "tinycolor2";
 import { type Tool, toolFaviconUrl } from "@/data/tools";
 
 const FAVICON_SAMPLE_PX = 10;
+/** A tile brings its own background, so only a mark on transparency can vanish. */
+const TILE_COVERAGE = 0.85;
+const DARK_INK = 60;
+const WHITE_INK = 200;
 
-/** The favicon scaled down to 10x10, so the browser does the averaging. */
+/**
+ * The favicon scaled down to 10x10, so the browser does the averaging. Only readable because
+ * next/image serves it from this origin: the favicon service sends no CORS header.
+ */
 function readPixels(image: HTMLImageElement): Uint8ClampedArray | null {
   const canvas = document.createElement("canvas");
   canvas.width = FAVICON_SAMPLE_PX;
@@ -23,27 +29,24 @@ function readPixels(image: HTMLImageElement): Uint8ClampedArray | null {
   return ctx.getImageData(0, 0, FAVICON_SAMPLE_PX, FAVICON_SAMPLE_PX).data;
 }
 
-/** The class that inverts a favicon in the theme it would vanish in; empty when it shows in both. */
-function flipFor(data: Uint8ClampedArray | null): string {
+/** The class that inverts a one-tone mark in the theme it would vanish in; empty when it shows in both. */
+export function flipFor(data: Uint8ClampedArray | null): string {
   if (!data) return "";
-  const pixelCount = data.length / 4;
   const sum = [0, 0, 0];
-  let opaque = 0;
-  let white = 0;
+  let ink = 0;
   for (let i = 0; i < data.length; i += 4) {
-    const rgb = [data[i], data[i + 1], data[i + 2]];
-    rgb.forEach((value, channel) => {
-      sum[channel] += value;
-    });
-    if (data[i + 3] <= 128) continue;
-    opaque += 1;
-    if (Math.min(...rgb) > 200) white += 1;
+    const alpha = data[i + 3] / 255;
+    ink += alpha;
+    for (let channel = 0; channel < 3; channel += 1) {
+      sum[channel] += data[i + channel] * alpha;
+    }
   }
-  const [r, g, b] = sum.map((total) => Math.round(total / pixelCount));
-  if (tinycolor({ r, g, b }).getBrightness() < 30) return "flip-on-dark";
-  // A white mark on transparency; a white tile is opaque to its corners.
-  const isWhiteMark = white > opaque * 0.7 && opaque < pixelCount * 0.8;
-  return isWhiteMark ? "flip-on-light" : "";
+  const isTile = ink / (data.length / 4) > TILE_COVERAGE;
+  if (ink === 0 || isTile) return "";
+  const average = sum.map((total) => total / ink);
+  if (Math.max(...average) < DARK_INK) return "flip-on-dark";
+  if (Math.min(...average) > WHITE_INK) return "flip-on-light";
+  return "";
 }
 
 interface ToolCardProps {
@@ -58,12 +61,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
   const [faviconError, setFaviconError] = useState(false);
 
   const checkImageBrightness = (imgElement: HTMLImageElement) => {
-    try {
-      setFaviconFlip(flipFor(readPixels(imgElement)));
-    } catch {
-      // CORS or other errors - skip brightness check
-      setFaviconFlip("");
-    }
+    setFaviconFlip(flipFor(readPixels(imgElement)));
   };
 
   // Never the tool's own favicon URL: the visitor's browser would call that site
@@ -100,7 +98,6 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
                 alt={`${tool.name} favicon`}
                 className={`h-6 w-6 object-contain ${faviconFlip}`}
                 src={favicon}
-                unoptimized
                 onLoad={(e) => checkImageBrightness(e.currentTarget)}
                 onError={handleFaviconError}
               />
@@ -144,7 +141,6 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
                   alt={`${tool.name} favicon`}
                   className={`h-5 w-5 rounded-sm ${faviconFlip}`}
                   src={favicon}
-                  unoptimized
                   onLoad={(e) => checkImageBrightness(e.currentTarget)}
                   onError={handleFaviconError}
                 />
