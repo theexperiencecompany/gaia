@@ -115,7 +115,7 @@ async def test_a_user_who_signed_out_before_the_send_gets_nothing(world: World) 
     world.phones.list_active_tokens.return_value = []
     route = world.expo.post(SEND_URL)
 
-    assert await send_push({}, MESSAGE) == "accepted:0"
+    assert await send_push({"job_try": 1}, MESSAGE) == "accepted:0"
 
     assert not route.called
     world.enqueue.assert_not_awaited()
@@ -125,7 +125,7 @@ async def test_a_gone_phone_is_retired_and_any_other_refusal_is_reported(world: 
     world.phones.list_active_tokens.return_value = [PHONE, TABLET, OLD_PHONE]
     world.expo.post(SEND_URL).mock(return_value=_tickets(TOO_BIG, {**OK, "id": "t2"}, GONE))
 
-    assert await send_push({}, MESSAGE) == "accepted:1"
+    assert await send_push({"job_try": 1}, MESSAGE) == "accepted:1"
 
     world.phones.deactivate.assert_awaited_once_with([OLD_PHONE])
     world.errors.assert_called_once_with(
@@ -157,7 +157,30 @@ async def test_the_last_failed_send_is_given_up_on_loudly(world: World) -> None:
 
     assert (event["outcome"], event["reason"]) == ("failed", "expo_unavailable")
     assert (event["notification_id"], event["user"]) == ("n1", {"id": "u1"})
+    world.errors.assert_called_once_with(
+        "[NOTIFICATION] push given up on", tries=5, error="Expo answered 503"
+    )
     world.enqueue.assert_not_awaited()
+
+
+async def test_a_send_that_never_connected_says_what_stopped_it(world: World) -> None:
+    world.expo.post(SEND_URL).mock(side_effect=httpx.ConnectTimeout("slow"))
+
+    await send_push({"job_try": 5}, MESSAGE)
+
+    world.errors.assert_called_once_with(
+        "[NOTIFICATION] push given up on", tries=5, error="ConnectTimeout: slow"
+    )
+
+
+async def test_an_answer_that_does_not_cover_every_phone_fails_loudly(world: World) -> None:
+    """Tickets pair with phones by position, so a short answer would retire the wrong one."""
+    world.expo.post(SEND_URL).mock(return_value=_tickets(GONE))
+
+    with pytest.raises(ValueError, match="zip"):
+        await send_push({"job_try": 1}, MESSAGE)
+
+    world.phones.deactivate.assert_not_awaited()
 
 
 async def test_a_request_expo_calls_malformed_is_not_tried_again(world: World) -> None:
@@ -172,7 +195,9 @@ async def test_receipts_retire_the_phones_that_uninstalled_the_app(world: World)
         return_value=httpx.Response(200, json={"data": {"t1": OK, "t2": GONE, "t3": UNEXPLAINED}})
     )
 
-    outcome = await check_push_receipts({}, {"t1": PHONE, "t2": TABLET, "t3": OLD_PHONE})
+    outcome = await check_push_receipts(
+        {"job_try": 1}, {"t1": PHONE, "t2": TABLET, "t3": OLD_PHONE}
+    )
 
     assert outcome == "read:3"
     assert json.loads(route.calls.last.request.content) == {"ids": ["t1", "t2", "t3"]}

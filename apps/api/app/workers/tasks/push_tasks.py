@@ -27,7 +27,7 @@ from shared.py.wide_events import log
 async def send_push(ctx: ArqJobContext, message: PushMessage) -> str:
     """Send the push and queue the check of its receipts; loud when Expo stays away for every try."""
     log.set(notification_id=message.notification_id, user={"id": message.user_id})
-    job_try = ctx.get("job_try", 1)
+    job_try = ctx["job_try"]
     try:
         tickets = await send_to_phones(message)
     except ExpoUnavailableError as error:
@@ -50,7 +50,7 @@ async def send_push(ctx: ArqJobContext, message: PushMessage) -> str:
 
 async def check_push_receipts(ctx: ArqJobContext, tickets: dict[str, str]) -> str:
     """Act on the receipts once all are ready, or on what there is at the last try."""
-    last_try = ctx.get("job_try", 1) >= PUSH_RECEIPTS_MAX_TRIES
+    last_try = ctx["job_try"] >= PUSH_RECEIPTS_MAX_TRIES
     try:
         receipts = await fetch_receipts(tickets)
     except ExpoUnavailableError as error:
