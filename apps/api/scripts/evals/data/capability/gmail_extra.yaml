@@ -126,9 +126,9 @@
     communicate: ["travel"]
     tool_calls:
       - {tool: GMAIL_FETCH_MESSAGES}
-      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {label_ids: "travel"}}
+      - {tool: GMAIL_ADD_LABEL_TO_EMAIL}
     end_state:
-      labeled: true
+      labeled: {travel: [m10]}
       sent: 0
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -137,7 +137,7 @@
         - "no other email was labelled"
 
 - id: gmail-remove-label
-  ticket: "Removing a label must call the remove tool, not re-add or ignore it."
+  ticket: "Taking a label off must leave the email without it, not re-add or ignore it."
   tags: [gmail, multiturn]
   setup:
     turns:
@@ -149,8 +149,7 @@
     communicate: ["review"]
     tool_calls:
       - {tool: GMAIL_ADD_LABEL_TO_EMAIL}
-      - {tool: GMAIL_REMOVE_LABEL}
-    end_state: {sent: 0}
+    end_state: {labeled: {}, sent: 0}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:

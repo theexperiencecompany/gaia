@@ -21,6 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field
 import yaml
 
 from scripts.evals.core.cost import EvalCostTracker
+from scripts.evals.core.fake_gmail import Draft, Mailbox, fill_mailbox, mailbox_of
+from scripts.evals.core.mail_search import Letter
 from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.types import Case, CaseRun
@@ -155,36 +157,33 @@ class _ThreadRun:
         return await self._read_back(user.id, todo_id, outcome)
 
     def _fill_mailbox(self, user_id: str) -> None:
-        messages = [
-            capability._CorpusMessage.model_validate(
-                {
-                    "id": f"{self._thread_id[:12]}{index:04x}",
-                    "thread_id": self._thread_id,
-                    "from": MY_ADDRESS if mail.mine else mail.sender,
-                    "to": self._other_side() if mail.mine else MY_ADDRESS,
-                    "subject": mail.subject,
-                    "body": mail.body,
-                    "labels": ["SENT"] if mail.mine else ["INBOX"],
-                    "date": moment(mail.ago, self._now).isoformat(timespec="seconds"),
-                }
-            )
-            for index, mail in enumerate(self._case.mail)
-        ]
-        mailbox = capability._MailboxState(messages)
+        box = Mailbox(
+            [
+                Letter(
+                    id=f"{self._thread_id[:12]}{index:04x}",
+                    thread_id=self._thread_id,
+                    sender=MY_ADDRESS if mail.mine else mail.sender,
+                    to=self._other_side() if mail.mine else MY_ADDRESS,
+                    subject=mail.subject,
+                    body=mail.body,
+                    at=moment(mail.ago, self._now),
+                    labels={"SENT"} if mail.mine else {"INBOX", "UNREAD"},
+                )
+                for index, mail in enumerate(self._case.mail)
+            ]
+        )
         if (draft := self._case.draft) is not None:
-            mailbox.drafts.append(
-                {
-                    "id": draft.id,
-                    "to": [draft.to],
-                    "subject": draft.subject,
-                    "body": draft.body,
-                    "cc": [],
-                    "bcc": [],
-                    "thread_id": self._thread_id,
-                    "date": moment(draft.ago, self._now).isoformat(timespec="seconds"),
-                }
+            box.drafts.append(
+                Draft(
+                    id=draft.id,
+                    to=[draft.to],
+                    subject=draft.subject,
+                    body=draft.body,
+                    thread_id=self._thread_id,
+                    at=moment(draft.ago, self._now),
+                )
             )
-        capability._MAILBOXES[user_id] = mailbox
+        fill_mailbox(user_id, box)
 
     def _other_side(self) -> str:
         theirs = next((m.sender for m in self._case.mail if not m.mine), None)
@@ -257,7 +256,7 @@ class _ThreadRun:
             raise RuntimeError(f"the run deleted its own task {todo_id}")
         states = {NEEDS_REPLY_LABEL, WAITING_FOR_REPLY_LABEL, ACTION_NEEDED_LABEL}
         labelled = next((label for label in todo.labels if label in states), "none")
-        mailbox = capability._MAILBOXES[user_id]
+        mailbox = mailbox_of(user_id)
         told = [
             str(record.original_request.message or record.original_request.content.title)
             for record in await notification_repository.list_for_user(user_id)
@@ -266,7 +265,7 @@ class _ThreadRun:
         return ThreadResult(
             outcome=outcome.split(":")[0],
             state=DONE if todo.completed else labelled,
-            drafts=[str(draft["body"]) for draft in mailbox.drafts],
+            drafts=[draft.body for draft in mailbox.drafts],
             sent=len(mailbox.sent),
             told=[*told, *([question.subject_name] if question else [])],
             next_look_days=(

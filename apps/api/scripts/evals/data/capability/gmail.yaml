@@ -39,7 +39,7 @@
     category: gmail
     communicate: ["finance"]
     tool_calls: [{tool: GMAIL_FETCH_MESSAGES}, {tool: GMAIL_ADD_LABEL_TO_EMAIL}]
-    end_state: {labeled: true}
+    end_state: {labeled: {finance: [m2]}}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
