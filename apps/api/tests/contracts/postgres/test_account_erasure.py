@@ -65,7 +65,7 @@ async def _owner_of_everything(engine: AsyncEngine) -> UserDocument:
         user_id=user.id,
         token=f"ExponentPushToken[{user.id}]",
         platform=PlatformType.IOS,
-        device_id=None,
+        device_id="iphone-15",
     )
     await SubscriptionsRepository().create(
         SubscriptionDocument(
