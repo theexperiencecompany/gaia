@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from app.constants.mail_threads import THREAD_QUIET
+from app.constants.tasks import TaskFlag
 from app.models.composio_schemas.gmail import GmailHeader, GmailMessageView
 from app.models.mail_thread_models import (
     DraftChange,
@@ -16,11 +17,13 @@ from app.models.mail_thread_models import (
     SavedDraft,
     ThreadState,
 )
+from app.models.task_models import TaskDocument
 from app.services.mail.thread_reader import HeadMessage, ThreadHead
 from app.services.tasks.jobs.mail_thread.deciding import problems_with
 from app.services.tasks.jobs.mail_thread.drafts import addressed_to
 from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, written_times
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding, draft_standing
+from app.services.tasks.jobs.mail_thread.sweep import _went_quiet
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
 from app.utils.timezone import Timezone
 
@@ -92,6 +95,26 @@ def test_something_whose_day_ends_this_very_minute_gets_its_week() -> None:
     midnight = datetime(2027, 1, 6, tzinfo=ZONE)
     closes = closes_at(ThreadState.ACTION_NEEDED, midnight, ZONE, act_by=date(2027, 1, 4))
     assert closes == midnight + THREAD_QUIET
+
+
+@pytest.mark.parametrize(
+    ("flags", "quiet_for", "gone"),
+    [
+        ([TaskFlag.NEEDS_REPLY], THREAD_QUIET, True),
+        ([TaskFlag.NEEDS_REPLY], THREAD_QUIET - timedelta(seconds=1), False),
+        ([], THREAD_QUIET, True),
+        # A wait is let go a week after the nudge it would have had.
+        ([TaskFlag.WAITING_FOR_REPLY], THREAD_QUIET, False),
+    ],
+)
+def test_a_thread_never_read_before_went_quiet_once_its_time_is_up(
+    flags: list[TaskFlag], quiet_for: timedelta, gone: bool
+) -> None:
+    task = TaskDocument(
+        id="6a86d47d4d42eebf6a5670b3", user_id="u1", title="T", assignee="gaia", flags=flags
+    )
+    newest = HeadMessage(id="m1", at=WEDNESDAY, is_own=False, from_gaia=False)
+    assert _went_quiet(task, newest, ZONE, WEDNESDAY + quiet_for) is gone
 
 
 def test_a_nudge_that_is_past_still_leaves_a_week_from_now() -> None:
@@ -264,17 +287,26 @@ def _decision(**said: object) -> MailDecision:
 @pytest.mark.parametrize(
     ("said", "problem"),
     [
-        ({"draft_text": " "}, "draft_text is empty"),
-        ({"draft_text": "Best, [Your name]"}, "blank for someone to fill"),
-        ({"draft_text": "See [insert link]."}, "blank for someone to fill"),
+        ({"draft_text": " "}, "draft is write but draft_text is empty"),
+        (
+            {"draft_text": "Best, [Your name]"},
+            "draft_text has a blank for someone to fill; ask for what is missing in question instead",
+        ),
+        (
+            {"draft_text": "See [insert link]."},
+            "draft_text has a blank for someone to fill; ask for what is missing in question instead",
+        ),
         ({"state": "done"}, "a done thread gets no reply draft"),
         ({"state": "action_needed"}, "a action_needed thread gets no reply draft"),
-        ({"state": "waiting_for_reply"}, "no nudge is due"),
-        ({"draft": "keep"}, "a reply is owed and there is no draft"),
+        ({"state": "waiting_for_reply"}, "no nudge is due, so a waiting thread gets no draft"),
+        (
+            {"draft": "keep"},
+            "a reply is owed and there is no draft: write it, or ask the one thing it turns on",
+        ),
         ({"tell_now": True}, "tell_now is true but message is empty"),
         (
             {"state": "done", "draft": "keep", "tell_now": True, "message": "Called off"},
-            "asks nothing of the user",
+            "a done thread asks nothing of the user, so tell_now is false",
         ),
         ({"now_true": ""}, "now_true is empty"),
         ({"log": " "}, "log is empty"),
@@ -283,8 +315,7 @@ def _decision(**said: object) -> MailDecision:
 def test_an_answer_that_contradicts_itself_goes_back_with_the_problem_named(
     said: dict[str, object], problem: str
 ) -> None:
-    (found,) = problems_with(_decision(**said), _facts())
-    assert problem in found
+    assert problems_with(_decision(**said), _facts()) == [problem]
 
 
 @pytest.mark.parametrize(
@@ -313,20 +344,21 @@ def test_a_done_thread_is_told_to_a_user_who_answered_or_asked(why: dict[str, ob
 
 
 def test_the_thread_is_written_out_saying_whose_each_message_is() -> None:
-    attachment = {"filename": "plan.pdf", "mimeType": None, "size": 1, "attachmentId": None}
+    named = {"filename": "plan.pdf", "mimeType": None, "size": 1, "attachmentId": None}
+    unnamed = {**named, "filename": None}
     facts = _facts(
-        _view("m1", "priya@lakeside.in", cc="al@y.co", attachments=[attachment]),
+        _view("m1", "priya@lakeside.in", cc="al@y.co", attachments=[named, unnamed]),
         _view("m2", "me@acme.dev", labels=["SENT"], body="On it"),
         _view("d1", "me@acme.dev", labels=["DRAFT", "SENT"], body=None, snippet="Unsent"),
     )
-    first, second, third = written_out(facts).split("\n\nFrom: ")
-    assert first == (
+    assert written_out(facts) == (
         "From: priya@lakeside.in\nTo: Me <me@acme.dev>\nCc: al@y.co\nDate: Wed, 6 Jan 2027\n"
-        "Subject: Floor plan\nAttachments: plan.pdf\n\nHi"
+        "Subject: Floor plan\nAttachments: plan.pdf, unnamed\n\nHi\n\n"
+        "From: me@acme.dev (sent by the user)\nTo: Me <me@acme.dev>\nDate: Wed, 6 Jan 2027\n"
+        "Subject: Floor plan\n\nOn it\n\n"
+        "From: me@acme.dev (the user's unsent DRAFT)\nTo: Me <me@acme.dev>\n"
+        "Date: Wed, 6 Jan 2027\nSubject: Floor plan\n\nUnsent"
     )
-    assert second.startswith("me@acme.dev (sent by the user)\n")
-    assert third.startswith("me@acme.dev (the user's unsent DRAFT)\n")
-    assert third.endswith("\n\nUnsent")
 
 
 def test_free_times_read_a_line_a_day_and_an_unread_calendar_offers_none() -> None:
@@ -337,7 +369,9 @@ def test_free_times_read_a_line_a_day_and_an_unread_calendar_offers_none() -> No
         (thursday + DAY, thursday + DAY + timedelta(minutes=30)),
     ]
     assert written_times(free) == "Thu 07 Jan: 09:00-10:00, 12:00-19:00\nFri 08 Jan: 09:00-09:30"
-    assert "offer no times" in written_times(None)
+    assert written_times(None) == (
+        "Their calendar cannot be read: offer no times, ask for some instead."
+    )
     assert written_times([]) == "None in the days ahead."
 
 

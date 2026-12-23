@@ -130,8 +130,10 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             .returning(*self._document_columns())
         )
         kept = await self._one(statement)
+        # pragma: no mutate start — an upsert always returns its row
         if kept is None:
             raise RuntimeError(f"the wait of {key.waiter.value} {key.waiter_id} was not kept")
+        # pragma: no mutate end
         return kept
 
     async def find_met(

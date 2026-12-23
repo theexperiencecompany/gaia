@@ -14,8 +14,10 @@ from app.constants.waits import (
     WaiterKind,
 )
 from app.models.agent_config import AgentConfigurableView
+from app.models.task_models import TaskDocument
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.services.question_service import (
+    ask_for_task,
     ask_question,
     close_question,
     open_question_of,
@@ -85,6 +87,28 @@ class TestAsking:
                 about="Notion",
                 choices=["Tasks", "Projects"],
             ),
+        )
+        capture.assert_called_once_with(UserId(USER), QuestionAsked(waiter="task"))
+
+    async def test_a_tasks_own_code_asks_with_no_run_to_go_on_with_the_answer(self) -> None:
+        kept = _question()
+        task = TaskDocument(id="6a86d47d4d42eebf6a5670b3", user_id=USER, title="T", assignee="gaia")
+        with (
+            patch(f"{MODULE}.wait_repository.keep", AsyncMock(return_value=kept)) as keep,
+            patch(f"{MODULE}.capture") as capture,
+        ):
+            asked = await ask_for_task(task, "task-chat", "Which day?", about="Priya")
+
+        assert asked is kept
+        keep.assert_awaited_once_with(
+            WaitKey(
+                user_id=USER,
+                condition=QUESTION,
+                subject_id="task-chat",
+                waiter=WaiterKind.TASK,
+                waiter_id=task.id,
+            ),
+            WaitUpdate(subject_name="Which day?", stream_id=None, about="Priya"),
         )
         capture.assert_called_once_with(UserId(USER), QuestionAsked(waiter="task"))
 

@@ -368,6 +368,7 @@ STAMP = {"name": "X-Gaia-Mail", "value": "1"}
     ("sender", "headers", "from_gaia"),
     [
         ("GAIA <brief@heygaia.io>", [], True),
+        (None, [STAMP], False),
         ("Brief@HeyGaia.IO", [], True),
         ("GAIA Support <support@heygaia.io>", [], True),
         # A person writes from the founder's address too, so only the stamped mail is GAIA's.
