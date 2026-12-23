@@ -356,7 +356,7 @@ for a in "$@"; do
     case "$a" in xdist|pytest_rerunfailures|tests._harness.forks) args+=(-p "$a") ;; esac
     continue
   fi
-  case "$a" in -p) plugin=1 ;; --randomly-seed=*|--hypothesis-seed=*) ;; *) args+=("$a") ;; esac
+  case "$a" in -p) plugin=1 ;; --randomly-seed=*|--hypothesis-seed=*|--timeout=*) ;; *) args+=("$a") ;; esac
 done
 exec {sys.executable} -m pytest "${{args[@]}}"
 """
@@ -524,10 +524,22 @@ def test_flake_gate_passes_a_selection_the_markers_deselected(tmp_path: Path) ->
     assert _flake_gate_on_exit(tmp_path, 5, FLAKE_GATE_SELECTION="1") == 0
 
 
-def test_the_slice_takes_its_markers_and_timeout_from_pytest_ini(tmp_path: Path) -> None:
-    """It overrode addopts and restated -m and --timeout, a second copy pytest.ini could drift from."""
+def test_the_slice_takes_its_markers_from_pytest_ini(tmp_path: Path) -> None:
+    """It overrode addopts and restated -m, a second copy pytest.ini could drift from."""
     argv = _suite_argv(tmp_path, "c" * 40)
-    assert not [a for a in argv if a.startswith(("--override-ini", "--timeout")) or a == "-m"], argv
+    assert not [a for a in argv if a.startswith("--override-ini") or a == "-m"], argv
+
+
+@pytest.mark.parametrize(("services", "seconds"), [("false", 30), ("true", 90)])
+def test_the_slice_stops_a_test_that_takes_too_long(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, services: str, seconds: int
+) -> None:
+    """Its own limit: pytest.ini's 300 s only catches a hang, on a busy laptop too."""
+    monkeypatch.setenv("SLICE_SERVICES", services)
+
+    argv = _suite_argv(tmp_path, "c" * 40)
+
+    assert [a for a in argv if a.startswith("--timeout")] == [f"--timeout={seconds}"]
 
 
 # --- regression-proof: a test tree that cannot be collected on base ----------

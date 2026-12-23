@@ -40,7 +40,7 @@
 # Env contract:
 #   files             TEST_FILES, and XDIST_N (the slice's own requirements) to run.
 #   slice             SLICE_NAME, SLICE_PATHS, XDIST_N (all required);
-#                     SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
+#                     SLICE_SERVICES (a test's time limit), SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
 #                     GITHUB_EVENT_NAME and GITHUB_RUN_ID (the queue's retry).
 #   flake-gate        FLAKE_REPORT=<file> receives the JSON list of tests that passed
 #                     only on the rerun (verdict.py flaky-tests).
@@ -174,7 +174,12 @@ cmd_slice() {
   local CACHE="$SCRATCH/pytest-cache-$SLICE"
   rm -rf "$CACHE"
   EXTRA+=(-o "cache_dir=$CACHE")
-  # Under pytest.ini's 300 s: a test stuck where that cannot interrupt it still says where.
+  # One test's limit, fixtures included, over twice the slowest seen: 13 s without services,
+  # 40 s with them. A test marked with its own timeout keeps it.
+  local TEST_SECONDS=30
+  [ "${SLICE_SERVICES:-false}" = "true" ] && TEST_SECONDS=90
+  EXTRA+=(--timeout="$TEST_SECONDS")
+  # Before the job's cap: a test stuck where that cannot interrupt it still says where.
   EXTRA+=(-o faulthandler_timeout=240)
   # The retry below runs without coverage: it must not erase the slice's data.
   local RETRY_EXTRA=(${EXTRA[@]+"${EXTRA[@]}"})
